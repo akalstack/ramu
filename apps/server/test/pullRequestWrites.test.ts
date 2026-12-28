@@ -39,7 +39,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   db = openDb(':memory:')
   ws = new Workspace(db, '/tmp/ramu-pr-writes-test')
-  const binding = { cwd: '/repo', repoId: 'repo', repoName: 'r' }
+  const binding = { taskId: 'task', cwd: '/repo', repoId: 'repo', repoName: 'r' }
   vi.spyOn(ws, 'listBindings').mockReturnValue([binding] as ReturnType<Workspace['listBindings']>)
   vi.spyOn(ws, 'getBinding').mockReturnValue(binding as ReturnType<Workspace['getBinding']>)
   session = {

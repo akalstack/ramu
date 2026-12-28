@@ -59,6 +59,7 @@ import { ServerService } from './background/servers'
 import { memorySize, type HostWaits, type ProcessRoot, type RunningWork } from '@ramu/shared/resources'
 import { conversationPlace, isConversationThread, isInAppChat, threadChatApp } from './workspace/channelThreads'
 import { ChatContextService } from './workspace/chatContext'
+import { ProjectWork } from './workspace/projectWork'
 import { ChatInstructionsService } from './workspace/chatInstructions'
 import { ChatPause } from './background/chatPause'
 import { ChatFolderNames } from './workspace/chatFolderNames'
@@ -129,6 +130,7 @@ import type {
 import type { InstalledApp } from '@ramu/shared/updates'
 import { readPicture, registerThemeTools } from './themeTools'
 import { registerScriptTools } from './agent/scriptTools'
+import { RepositorySettings } from './settings/repositorySettings'
 import { SettingsChanges } from './settings/settingsChanges'
 import { registerSettingsTools } from './settings/settingsTools'
 import type { SettingsSnapshot } from '@ramu/shared/settingsCompatibility'
@@ -2305,6 +2307,7 @@ const settingsChanges = new SettingsChanges(
   },
   (taskId) => workspace.getTask(taskId).title,
   () => send('workspace:changed', {}),
+  new RepositorySettings(workspace),
 )
 pullRequestIndex.drafts = () => pullRequestDrafts.list()
 pullRequestIndex.watched = () => clients.size > 0
@@ -2356,7 +2359,10 @@ agents.reviewHooks = {
   followup: (sessionId) => reviews.beforeFollowup(sessionId),
   complete: (sessionId) => reviews.complete(sessionId),
   validateFeedback: (reviewId) => reviews.requireOriginalCheckout(reviewId),
-  observe: (sessionId, event) => reviews.observe(sessionId, event),
+  observe: (sessionId, event) => {
+    reviews.observe(sessionId, event)
+    projectWork.observe(sessionId, event)
+  },
 }
 const memory = new MemoryService(db, workspace, agents, () => send('memory:changed', {}), join(userData, 'memory'))
 // Once a second identity exists, notes also have an identity level between a project and everywhere.
@@ -2511,6 +2517,8 @@ const contextOf = (session: AgentSessionInfo) => {
     return []
   }
 }
+pullRequestWrites.reach = reachOf
+learning.reach = externalSkills.reach = (sessionId) => reachOf(agents.get(sessionId))
 memory.contextOf = (taskId) => {
   const session = agents.list(taskId).at(-1)
   return session ? contextOf(session) : []
@@ -3116,7 +3124,7 @@ const threadForks = new ThreadForks({
   threads,
   invoke: async (method, args) => await origin.run({ network: false }, () => dispatcher.invoke(method, args)),
 })
-const delegation = new Delegation({ db, agents, workspace, threads, subagents: subagentGate })
+const delegation = new Delegation({ db, agents, workspace, threads, subagents: subagentGate, reach: reachOf })
 routines.admission = admission
 // A thread's checkout goes to a private ref on its remote at checkpoints, and linked hosts with the project learn of it,
 // so the thread can continue there when this host goes offline.
@@ -3170,6 +3178,38 @@ const threadClear = new ThreadClear(
 )
 const chatInstructions = new ChatInstructionsService(db, () => send('workspace:changed', {}))
 const chatContext = new ChatContextService(db, () => send('workspace:changed', {}))
+const projectWork = new ProjectWork({
+  db,
+  workspace,
+  session: (id) => agents.get(id),
+  context: chatContext,
+  reach: reachOf,
+  // After the event that caused it, so the line follows the call it is about.
+  record: (id, event) => queueMicrotask(() => agents.recordProjectContext(id, event)),
+  alsoWrites: (id, root) => reviews.alsoWrites(id, root),
+  ask: async (sessionId, question, signal) => {
+    const reply = await agents.askQuestion(
+      sessionId,
+      {
+        blocking: true,
+        questions: [
+          {
+            id: 'choice',
+            question,
+            header: 'Context',
+            multiSelect: false,
+            options: ['Use it', 'Cancel'].map((label) => ({ label, description: '' })),
+          },
+        ],
+      },
+      signal,
+    )
+    return reply.answers.choice === 'Use it'
+  },
+})
+threads.projectWork = projectWork
+threads.reach = (sessionId) => reachOf(agents.get(sessionId))
+agents.writesElsewhere = (id, cwd) => projectWork.writesAt(id, cwd)
 // Old tool details in every thread, and old messages in chats, are cleared in the hourly cleanup sweep.
 const historyTrim = new HistoryTrim(db, {
   isConversation: (taskId) => isConversationThread(db, taskId),
@@ -4238,10 +4278,19 @@ const mcpHttp = createServer(async (req, res) => {
     (detail, signal) => agents.requestPermission(source.id, 'Background command', detail, signal),
     {
       queue: commandQueue,
-      kindOf: (command) => recognition.kindOf({ command, taskId: source.taskId, root: agents.get(source.id).cwd }),
+      kindOf: (command, root) => recognition.kindOf({ command, taskId: source.taskId, root }),
     },
-    () => projectOwnCommands(agents.get(source.id).cwd),
+    (cwd) => projectOwnCommands(cwd),
     (ids) => commandWakes.watch(ids),
+    (repository) => {
+      const { id, name } = reachOf(source).named(repository)
+      // The thread's own repository is its checkout, which may be a worktree.
+      if (id === projectOf(source)) return { name, cwd: agents.get(source.id).cwd }
+      const project = workspace.listProjects().find((entry) => entry.id === id)
+      const cwd = project && workspace.projectFolder(project)
+      if (!cwd) throw new Error(`${name} has no folder on this host.`)
+      return { name, cwd }
+    },
   )
   if (tracksBackgroundCommands(source))
     registerBackgroundWaitTools(server, (taskIds, waiting) => agents.awaitCommands(source.id, taskIds, waiting))
@@ -4257,7 +4306,7 @@ const mcpHttp = createServer(async (req, res) => {
       return { ...read, attachment: (await attachmentStore.save(found.name, read.bytes)).id }
     },
   )
-  registerSettingsTools(server, source.id, settingsChanges)
+  registerSettingsTools(server, source.id, settingsChanges, () => reachOf(source))
   // Only where a script has something to call: MCP connector tools this chat may use, on a provider without its own scripts.
   if (usesRamuToolScripts(source) && hasExternalConnections(getMcpConnector(), externalSource(source)))
     registerScriptTools(server, (name, args, signal) =>

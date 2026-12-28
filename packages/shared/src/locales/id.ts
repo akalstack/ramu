@@ -2802,6 +2802,15 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Named from your changes when you commit. Staged and unstaged files are kept.':
     'Diberi nama dari perubahanmu saat commit. File yang di-stage dan belum di-stage tetap ada.',
   'Names for Choose for me…': 'Nama untuk Pilihkan untukku…',
+  'Other names': 'Nama lain',
+  'Added {0} to this project’s Context': '{0} ditambahkan ke Konteks proyek ini',
+  'This project’s threads worked in {0}. Add to Context to use it by default.':
+    'Thread proyek ini bekerja di {0}. Tambahkan ke Konteks agar dipakai secara default.',
+  'Add to Context': 'Tambahkan ke Konteks',
+  'Started the project “{0}”': 'Memulai proyek “{0}”',
+  'Started the project “{0}”. {1} threads report there now.':
+    'Memulai proyek “{0}”. {1} thread kini melapor ke sana.',
+  'What it is for': 'Kegunaannya',
   'New branch (you are on {0})': 'Branch baru (kamu di {0})',
   'No branch': 'Tanpa branch',
   'No changes': 'Tidak ada perubahan',
