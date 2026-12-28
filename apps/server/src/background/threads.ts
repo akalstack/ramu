@@ -1322,8 +1322,11 @@ export class ThreadService {
   releaseWorktree?: (taskId: string) => Promise<boolean>
   /** Supplied by the host: whether this session follows a pull request that is still open. */
   followsPullRequest?: (sessionId: string) => boolean
-  /** Supplied by the host: what the thread's pull request is now, read from the forge when none is linked. */
-  readPullRequest?: (taskId: string) => Promise<PullRequestRead>
+  /**
+   * Supplied by the host: what the thread's pull request is, read from the forge when none is linked, or when `fresh`
+   * asks past what was last seen of it.
+   */
+  readPullRequest?: (taskId: string, fresh?: boolean) => Promise<PullRequestRead>
 
   /** What the host knows about a thread's work; set once the host has it. */
   deliveries?: {
@@ -3390,8 +3393,8 @@ With continue (the default), a thread with no repository moves into this reposit
     if (pending && !force) return { marking: true, threadId: task.id, note: 'It is marked done when this turn ends.' }
     if (pending) this.cancelDone(task.id)
     // Work in an open pull request is done when it merges or closes (Ramu then moves the thread itself), unless the
-    // person asked for it now.
-    if (!force && (await this.heldByPullRequest(task)))
+    // person asked for it now. What was last seen can be minutes old, so its service is asked before refusing.
+    if (!force && (await this.heldByPullRequest(task)) && (await this.heldByPullRequest(task, true)))
       throw new Error(
         'Not marked done: its pull request is still open (or cannot be read yet). The thread moves to Done by itself once the pull request is merged or closed. Pass force: true only if the person asked to mark it done anyway.',
       )
@@ -8462,9 +8465,9 @@ With continue (the default), a thread with no repository moves into this reposit
   }
 
   /** Whether the thread's pull request is open (a draft too), or cannot be read yet and the thread finished recently. */
-  private async heldByPullRequest(task: Task): Promise<boolean> {
+  private async heldByPullRequest(task: Task, fresh = false): Promise<boolean> {
     if (!this.readPullRequest) return false
-    const read = await this.readPullRequest(task.id).catch((): PullRequestRead => 'unreadable')
+    const read = await this.readPullRequest(task.id, fresh).catch((): PullRequestRead => 'unreadable')
     return pullRequestHolds(read, Date.now() - task.lastActiveAt)
   }
 

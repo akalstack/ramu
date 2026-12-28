@@ -3136,8 +3136,9 @@ pullRequestWatches.settlesMerged = (sessionId) => threads.idleAfterMerge(session
 pullRequestWatches.settleMerged = (sessionId, pr) => threads.doneAfterMerge(sessionId, pr)
 threads.mergedHeads = (taskId, repoId) =>
   pullRequestIndex.mergedOf(taskId, repoId).flatMap(({ headCommit }) => headCommit ?? [])
-threads.readPullRequest = async (taskId) => {
+threads.readPullRequest = async (taskId, fresh) => {
   try {
+    if (fresh) await pullRequestIndex.rereadOpen(taskId)
     const known = pullRequestIndex.forTask(workspace.getTask(taskId))
     if (known?.state === 'open') return 'open'
     // What the index read of a thread's own pull requests decides; a delivery noted before a merge says nothing then.

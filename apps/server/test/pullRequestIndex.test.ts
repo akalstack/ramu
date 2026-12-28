@@ -16,6 +16,7 @@ import {
   listInvolvedPullRequests,
   listPullRequests,
   listRepositoryPullRequests,
+  onePullRequest,
   reviewThreads,
 } from '../src/workspace/forge'
 import { currentBranch } from '../src/workspace/git'
@@ -873,4 +874,27 @@ it('makes the kept lists due and tells the apps when pull requests or accounts c
   // Seen again, it is no news.
   index.link('worktree', 'repo', linked)
   expect(told).toHaveBeenCalledTimes(2)
+})
+
+describe('reading a thread’s open pull requests again', () => {
+  const one = (found: Partial<PullRequestSummary>) => ({
+    availability: 'ready' as const,
+    viewer: 'me',
+    pullRequests: [pr(found)],
+  })
+
+  it('sees one that landed without Ramu, and leaves one it cannot read as it was', async () => {
+    await at(0)
+    expect(index.forTask(tasks[0]!)?.state).toBe('open')
+    vi.mocked(onePullRequest).mockRejectedValueOnce(new Error('offline'))
+    await index.rereadOpen('worktree')
+    expect(index.forTask(tasks[0]!)?.state).toBe('open')
+    vi.mocked(onePullRequest).mockResolvedValueOnce(one({ state: 'merged' }))
+    await index.rereadOpen('worktree')
+    expect(onePullRequest).toHaveBeenLastCalledWith('/repo', 'https://github.com/o/r/pull/1')
+    expect(index.forTask(tasks[0]!)?.state).toBe('merged')
+    // Nothing of it is open now, so nothing is asked.
+    await index.rereadOpen('worktree')
+    expect(onePullRequest).toHaveBeenCalledTimes(2)
+  })
 })
