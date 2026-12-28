@@ -440,6 +440,23 @@ describe('phone layout', () => {
     expect(runtime.list(user).find((entry) => entry.id === tab.id)?.viewport).toBeUndefined()
   })
 
+  it('lays a free page out for the phone that looks at it, but not one on this computer’s screen', async () => {
+    const { runtime, created } = setup()
+    const { tab } = await runtime.open(user, 'https://a.test')
+    runtime.giveToAgent(tab.id, 'local', 'r1')
+    runtime.endRun({ ...user, runId: 'r1' })
+    const fit = vi.fn(async () => {})
+    Object.assign(created[0]!.page, { fit })
+    const size = { width: 390, height: 700 }
+    expect(await runtime.fitToViewer(tab.id, 'phone', size, user)).toEqual({ fitted: true })
+    expect(runtime.list(user)[0]).toMatchObject({ controller: 'none', fitted: true })
+    // Another phone looking at it does not lay it out again under the first.
+    expect(await runtime.fitToViewer(tab.id, 'tablet', { width: 800, height: 900 }, user)).toEqual({ fitted: false })
+    runtime.show(tab.id, { x: 0, y: 0, width: 800, height: 600 })
+    expect(fit).toHaveBeenLastCalledWith(null)
+    expect(await runtime.fitToViewer(tab.id, 'phone', size, user)).toEqual({ fitted: false })
+  })
+
   it('leaves a page shown on a desktop untouched', async () => {
     const { runtime } = setup()
     const { tab } = await runtime.open({ ...user }, 'https://a.test')

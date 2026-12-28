@@ -33,9 +33,11 @@ export interface ComputerGrant {
 
 export type ComputerButton = 'left' | 'right' | 'middle'
 export type ComputerModifier = 'Alt' | 'Control' | 'Meta' | 'Shift'
+/** The size of the picture a person pointed at, so a screen that turned since is not measured by its old size. */
+type Picture = { picture?: { width: number; height: number } }
 export type ComputerAction =
   /** `ref` names an element from the latest observation, reached wherever it is now; x and y stand in for the rest. */
-  | {
+  | ({
       kind: 'click'
       x?: number
       y?: number
@@ -43,24 +45,31 @@ export type ComputerAction =
       clickCount?: 1 | 2 | 3
       ref?: string
       longPressMs?: number
-    }
+    } & Picture)
   | { kind: 'type'; text: string; ref?: string; clear?: boolean }
   | { kind: 'key'; key: string; modifiers?: ComputerModifier[] }
-  | { kind: 'scroll'; x?: number; y?: number; dx: number; dy: number; ref?: string }
-  | {
+  | ({ kind: 'scroll'; x?: number; y?: number; dx: number; dy: number; ref?: string } & Picture)
+  | ({
       kind: 'drag'
       fromX: number
       fromY: number
       toX: number
       toY: number
       /** Both ends were named by ref. */ named?: true
-    }
+    } & Picture)
   /** One of the other things an element can do, by the name the outline gave it. */
   | { kind: 'action'; ref: string; name: string }
   /** Selects words in an element, or puts the cursor before or after them. `prefix` and `suffix` tell repeats apart. */
   | { kind: 'select'; ref: string; text: string; prefix?: string; suffix?: string; cursor?: 'before' | 'after' }
   /** The person's pointer moving over the viewer, so the computer's pointer follows it. Clicks still carry a point. */
   | { kind: 'move'; x: number; y: number }
+
+/** The action with the size of the picture it was made on, for one that points at it. */
+export function onPicture(action: ComputerAction, shown: { width: number; height: number }): ComputerAction {
+  return action.kind === 'click' || action.kind === 'scroll' || action.kind === 'drag'
+    ? { ...action, picture: { width: shown.width, height: shown.height } }
+    : action
+}
 
 export interface ComputerCapture {
   mimeType: 'image/png' | 'image/jpeg' | 'image/webp'

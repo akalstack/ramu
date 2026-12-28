@@ -1195,8 +1195,10 @@ export class TestDevices {
 
   /** Sends the person's action over the input socket, as fractions of the screen. */
   private async personInput(entry: Held, action: ComputerAction, scale: number) {
-    const width = entry.points! * scale
-    const height = entry.pointsHigh! * scale
+    // By the picture the person touched: the device may have turned since it was last measured.
+    const shown = 'picture' in action ? action.picture : undefined
+    const width = shown?.width ?? entry.points! * scale
+    const height = shown?.height ?? entry.pointsHigh! * scale
     const at = (x: number, y: number) => ({ x: x / width, y: y / height })
     const input = this.input(entry)
     if (action.kind === 'click' && !action.ref && action.x !== undefined && action.y !== undefined)

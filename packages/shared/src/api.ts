@@ -641,6 +641,15 @@ export interface RamuMethods extends ArtifactMethods {
   ): BrowserTabInfo
   /** The kind of field focused in the page, for the controlling device's keyboard. Never the field's value. */
   'hostBrowser.focus'(taskId: string, tabId: string): import('./browserBridge').BrowserFieldFocus
+  /**
+   * What a finger is about to press, so a phone's keyboard can rise with the tap instead of after it. Presses nothing
+   * and takes no control.
+   */
+  'hostBrowser.probe'(
+    taskId: string,
+    tabId: string,
+    point: { x: number; y: number; on?: import('./browserBridge').BrowserLayout },
+  ): import('./browserBridge').BrowserFieldFocus
   /** Lays the page out at the controlling device's screen size, or restores the default with `null`. */
   'hostBrowser.fit'(taskId: string, tabId: string, size: { width: number; height: number } | null): { fitted: boolean }
   'hostBrowser.disconnect'(): void

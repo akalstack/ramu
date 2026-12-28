@@ -3,11 +3,12 @@ import { expect, it, vi } from 'vitest'
 import type { WebContents } from 'electron'
 import { BrowserDebugger } from '../src/main/browserDebugger'
 
-function setup() {
+function setup(ask?: ConstructorParameters<typeof BrowserDebugger>[2]) {
   const listeners = new EventEmitter()
   let attached = false
   const commands = vi.fn(async (_method: string, _params?: unknown) => ({}))
   const contents = {
+    getZoomFactor: () => 2,
     debugger: {
       on: (name: string, listener: (...args: unknown[]) => void) => listeners.on(name, listener),
       removeListener: (name: string, listener: (...args: unknown[]) => void) =>
@@ -23,7 +24,7 @@ function setup() {
     },
   } as unknown as WebContents
   const changed = vi.fn()
-  const driver = new BrowserDebugger(contents, changed)
+  const driver = new BrowserDebugger(contents, changed, ask)
   const event = (method: string, params: unknown) => listeners.emit('message', null, method, params)
   return { driver, commands, event, changed, listeners }
 }
@@ -154,4 +155,62 @@ it('lays the page out at a controlling phone’s size over the hidden pane’s, 
   expect(metrics()[0]).toBe('Emulation.clearDeviceMetricsOverride')
   expect(driver.layoutSize).toBeNull()
   driver.dispose()
+})
+
+it('places a tap on the picture it was made on, scroll bar and zoom included, and presses nothing on a resized page', async () => {
+  const { driver, commands } = setup()
+  commands.mockImplementation(async (method) =>
+    method === 'Page.getLayoutMetrics' ? { cssLayoutViewport: { clientWidth: 385, clientHeight: 400 } } : {},
+  )
+  const click = { kind: 'click', x: 0.9, y: 0.5, button: 'left', clickCount: 1 } as const
+  await driver.remoteInput({ ...click, on: { layout: 1, width: 800, height: 800 } })
+  expect(commands).toHaveBeenCalledWith(
+    'Input.dispatchMouseEvent',
+    expect.objectContaining({ type: 'mousePressed', x: 360, y: 200 }),
+  )
+  commands.mockClear()
+  await driver.remoteInput({ ...click, on: { layout: 1, width: 800, height: 1400 } })
+  expect(commands.mock.calls.map(([method]) => method)).toEqual(['Page.getLayoutMetrics'])
+  driver.dispose()
+})
+
+it('sends a finger’s tap as touch, to where the thing under it moved when the page was laid out again', async () => {
+  const ask = vi.fn(async () => ({ ok: true, points: [{ x: 30, y: 40 }] }))
+  const { driver, commands } = setup(ask as never)
+  commands.mockImplementation(async (method) =>
+    method === 'Page.getLayoutMetrics' ? { cssLayoutViewport: { clientWidth: 400, clientHeight: 400 } } : {},
+  )
+  const tap = { kind: 'click', x: 0.5, y: 0.5, button: 'left', clickCount: 1, touch: true } as const
+  await driver.remoteInput({ ...tap, on: { layout: 3, width: 800, height: 1400 } })
+  // The picture is twice the page's own pixels here.
+  expect(ask).toHaveBeenCalledWith('relocate', { kind: 'spot', layout: 3, x: 200, y: 350 })
+  const sent = commands.mock.calls.filter(([method]) => method.startsWith('Input.'))
+  expect(sent).toEqual([
+    [
+      'Input.dispatchTouchEvent',
+      { type: 'touchStart', touchPoints: [{ x: 30, y: 40, radiusX: expect.any(Number), radiusY: expect.any(Number) }] },
+    ],
+    ['Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }],
+  ])
+  driver.dispose()
+})
+
+it('goes on with taps on a page that never answers', async () => {
+  vi.useFakeTimers()
+  try {
+    const { driver, commands } = setup(() => new Promise(() => {}))
+    commands.mockImplementation(async (method) =>
+      method === 'Page.getLayoutMetrics' ? { cssLayoutViewport: { clientWidth: 400, clientHeight: 400 } } : {},
+    )
+    const click = { kind: 'click', x: 0.5, y: 0.5, button: 'left', clickCount: 1 } as const
+    const lost = driver.remoteInput({ ...click, on: { layout: 3, width: 800, height: 1400 } })
+    await vi.advanceTimersByTimeAsync(2000)
+    await lost
+    expect(commands.mock.calls.some(([method]) => method.startsWith('Input.'))).toBe(false)
+    await driver.remoteInput(click)
+    expect(commands).toHaveBeenCalledWith('Input.dispatchMouseEvent', expect.objectContaining({ type: 'mousePressed' }))
+    driver.dispose()
+  } finally {
+    vi.useRealTimers()
+  }
 })

@@ -9,6 +9,7 @@ import type {
   BrowserBridgeCommand,
   BrowserBridgeRequest,
   BrowserHumanInput,
+  BrowserLayout,
   BrowserTabAdjust,
 } from '@ramu/shared/browserBridge'
 import { BrowserProfiles } from './browserProfiles'
@@ -442,7 +443,7 @@ export class HostBrowser implements HostedBrowserBackend {
       threadId: thread,
     })
   }
-  // Asking about the page or laying it out is not using it, so neither takes a free one.
+  // Asking about the page or laying it out is not using it, so none of these takes a free one.
   focus(device: string, thread: string, tabId: string) {
     return this.held(device, thread, tabId).focusedFieldForHuman(tabId, device, {
       hostId: HOST,
@@ -450,7 +451,12 @@ export class HostBrowser implements HostedBrowserBackend {
     })
   }
   fit(device: string, thread: string, tabId: string, size: { width: number; height: number } | null) {
-    return this.held(device, thread, tabId).fitToViewer(tabId, device, size, { hostId: HOST, threadId: thread })
+    const runtime = this.authorized(device, thread)
+    this.presence.seen(device)
+    return runtime.fitToViewer(tabId, device, size, { hostId: HOST, threadId: thread })
+  }
+  probe(device: string, thread: string, tabId: string, point: { x: number; y: number; on?: BrowserLayout }) {
+    return this.authorized(device, thread).fieldAtForViewer(tabId, device, point, { hostId: HOST, threadId: thread })
   }
   dialog(device: string, thread: string, tabId: string) {
     return this.authorized(device, thread).dialogForAgent(tabId, { hostId: HOST, threadId: thread })

@@ -26,7 +26,7 @@ import { controlBar, turnOpen } from '@ramu/shared/control/status'
 import { ControlBar, useControlNudge } from './ControlBar'
 import { clampPan, pinchZoom, screenPoint, screenRect } from '../runtime/computerGestures'
 import { translate } from '@ramu/shared/i18n'
-import { COMPUTER_FRAME_STALE_MS, type ComputerAction } from '@ramu/shared/computerBridge'
+import { COMPUTER_FRAME_STALE_MS, onPicture, type ComputerAction } from '@ramu/shared/computerBridge'
 import type { ComputerSessionSummary } from '@ramu/shared/api'
 import {
   computerShortcuts,
@@ -309,7 +309,10 @@ function ComputerViewer({
     onClose()
     afterDismissals(() => router.push(hostSettingsLink(store, chat.computerId, action.section)))
   }
-  const surface = live && video.streamURL && webrtc() ? video : frame
+  // The video's own size, which changes when a test device turns; taps are placed in it.
+  const [videoSize, setVideoSize] = useState<{ width: number; height: number } | null>(null)
+  useEffect(() => setVideoSize(null), [video.streamURL])
+  const surface = live && video.streamURL && webrtc() ? (videoSize ?? video) : frame
   const act = async (work: () => Promise<unknown>) => {
     if (!writable()) return
     try {
@@ -320,8 +323,10 @@ function ComputerViewer({
     }
   }
   // Control changing hands under a touch is no error to show: the control line says who has the screen.
-  const send = (action: ComputerAction): Promise<void> => {
+  const send = (pointed: ComputerAction): Promise<void> => {
     if (!human || (!live && !frame)) return Promise.resolve()
+    // A test device can turn at any moment; its touch is placed on the picture it was made on.
+    const action = device && surface ? onPicture(pointed, surface) : pointed
     const generation = live ? current.generation : frame!.generation
     const capturedAt = live ? Date.now() : frame!.capturedAt
     return act(() =>
@@ -717,7 +722,14 @@ function ComputerViewer({
               (() => {
                 const { RTCView } = webrtc()!
                 return (
-                  <RTCView streamURL={video.streamURL} objectFit="contain" style={{ width: '100%', height: '100%' }} />
+                  <RTCView
+                    streamURL={video.streamURL}
+                    objectFit="contain"
+                    onDimensionsChange={({ nativeEvent: { width, height } }) => {
+                      if (width > 0 && height > 0) setVideoSize({ width, height })
+                    }}
+                    style={{ width: '100%', height: '100%' }}
+                  />
                 )
               })()
             ) : frame ? (

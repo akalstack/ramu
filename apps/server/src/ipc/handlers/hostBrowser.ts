@@ -14,26 +14,42 @@ const NO_TRANSFERS =
 const tab = z.string().uuid()
 const importSource = z.enum(IMPORT_SOURCE_IDS)
 const importText = z.string().min(1).max(200)
+const share = z.number().min(0).max(1)
+const screenSize = z.object({
+  width: z.number().int().min(240).max(1920),
+  height: z.number().int().min(160).max(1920),
+})
+const layout = z.object({
+  layout: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+  width: z.number().positive().max(20000),
+  height: z.number().positive().max(20000),
+})
 const input = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('click'),
-    x: z.number().min(0).max(1),
-    y: z.number().min(0).max(1),
+    x: share,
+    y: share,
     button: z.enum(['left', 'right', 'middle']),
     clickCount: z.union([z.literal(1), z.literal(2)]),
+    on: layout.optional(),
+    touch: z.literal(true).optional(),
+    fit: screenSize.optional(),
   }),
   z.object({
     kind: z.literal('scroll'),
     x: z.number().min(-2000).max(2000),
     y: z.number().min(-2000).max(2000),
-    at: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).optional(),
+    at: z.object({ x: share, y: share }).optional(),
+    on: layout.optional(),
+    touch: z.literal(true).optional(),
   }),
   z.object({
     kind: z.literal('drag'),
-    x: z.number().min(0).max(1),
-    y: z.number().min(0).max(1),
-    toX: z.number().min(0).max(1),
-    toY: z.number().min(0).max(1),
+    x: share,
+    y: share,
+    toX: share,
+    toY: share,
+    on: layout.optional(),
   }),
   z.object({ kind: z.literal('text'), text: z.string().min(1).max(2000) }),
   z
@@ -336,14 +352,12 @@ export const registerHostBrowserHandlers: RegisterHandlers = ({
       args: z.tuple([id, tab]),
       run: (taskId, tabId) => viewer(taskId, tabId).focus(device(), thread(taskId), tabId),
     },
+    'hostBrowser.probe': {
+      args: z.tuple([id, tab, z.object({ x: share, y: share, on: layout.optional() })]),
+      run: (taskId, tabId, point) => viewer(taskId, tabId).probe(device(), thread(taskId), tabId, point),
+    },
     'hostBrowser.fit': {
-      args: z.tuple([
-        id,
-        tab,
-        z
-          .object({ width: z.number().int().min(240).max(1920), height: z.number().int().min(160).max(1920) })
-          .nullable(),
-      ]),
+      args: z.tuple([id, tab, screenSize.nullable()]),
       run: (taskId, tabId, size) => viewer(taskId, tabId).fit(device(), thread(taskId), tabId, size),
     },
     'hostBrowser.disconnect': {

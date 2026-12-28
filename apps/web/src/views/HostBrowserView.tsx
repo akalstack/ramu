@@ -18,6 +18,7 @@ import type {
   BrowserDialog,
   BrowserHumanInput,
   BrowserInputModifier,
+  BrowserLayout,
   BrowserScreenshot,
   BrowserPageSnapshot,
 } from '@ramu/shared/browserBridge'
@@ -468,7 +469,8 @@ export function HostBrowserView({
     }
   }
   // A press that moves is a drag, not the click the browser reports after it.
-  const press = useRef<{ x: number; y: number; point: { x: number; y: number } } | null>(null)
+  const press = useRef<{ x: number; y: number; point: { x: number; y: number }; on?: BrowserLayout } | null>(null)
+  const pressed = useRef<{ point: { x: number; y: number }; on?: BrowserLayout } | undefined>(undefined)
   const dragged = useRef(false)
   const zoom = useScreenZoom(!own)
   const attachZoom = zoom.attach
@@ -481,12 +483,18 @@ export function HostBrowserView({
     },
     [attachZoom],
   )
-  const clickAt = (event: { clientX: number; clientY: number }, button: 'left' | 'right' | 'middle', count = 1) => {
-    const point = pointOn(event)
+  /** The page layout of the picture pressed on, so the host never presses what has taken its place since. */
+  const seen = (on = image?.page) => (on ? { on } : {})
+  const clickAt = (
+    event: { clientX: number; clientY: number },
+    button: 'left' | 'right' | 'middle',
+    count = 1,
+    { point, on }: { point?: { x: number; y: number }; on?: BrowserLayout } = { point: pointOn(event) },
+  ) => {
     if (!point) return
     if (own) taps.mark(event, frameBox.current)
     else refused()
-    input({ kind: 'click', ...point, button, clickCount: count >= 2 ? 2 : 1 })
+    input({ kind: 'click', ...point, button, clickCount: count >= 2 ? 2 : 1, ...seen(on) })
   }
   // The mouse's own back and forward buttons move the page's history, not the app's.
   const historyButton = (button: number) =>
@@ -502,6 +510,7 @@ export function HostBrowserView({
       x: Math.max(-2000, Math.min(2000, event.deltaX * unit)),
       y: Math.max(-2000, Math.min(2000, event.deltaY * unit)),
       ...(at ? { at } : {}),
+      ...seen(),
     })
   }
   const wheelListener = useRef((event: WheelEvent) => wheelAction.current(event)).current
@@ -872,7 +881,9 @@ export function HostBrowserView({
                 onPointerDown={(event) => {
                   dragged.current = false
                   const point = pointOn(event)
-                  press.current = event.button === 0 && point ? { x: event.clientX, y: event.clientY, point } : null
+                  press.current =
+                    event.button === 0 && point ? { x: event.clientX, y: event.clientY, point, on: image.page } : null
+                  pressed.current = press.current ?? undefined
                   if (!own) return
                   keys.current?.focus({ preventScroll: true })
                   event.preventDefault()
@@ -888,10 +899,11 @@ export function HostBrowserView({
                   if (!start || !end || !tab?.canDrag) return
                   if (Math.hypot(event.clientX - start.x, event.clientY - start.y) <= DRAG_SLOP) return
                   dragged.current = true
-                  input({ kind: 'drag', ...start.point, toX: end.x, toY: end.y })
+                  input({ kind: 'drag', ...start.point, toX: end.x, toY: end.y, ...seen(start.on) })
                 }}
                 onClick={(event) => {
-                  if (!dragged.current) clickAt(event, 'left', event.detail)
+                  // Where it was pressed, on the picture it was pressed on: a new one may have arrived since.
+                  if (!dragged.current) clickAt(event, 'left', event.detail, pressed.current)
                 }}
                 onAuxClick={(event) => {
                   if (event.button === 1) clickAt(event, 'middle')

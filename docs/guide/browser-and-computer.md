@@ -54,7 +54,7 @@ There is no switch to let agents use the browser: the thread's access mode decid
 
 On the phone, the Browser pill opens a full-screen viewer. **Open on this phone** loads the page in a private browser on the phone. A dev server listening only on the host's `localhost` works too: the host opens a port for that phone alone and closes it when you leave the page or after 30 minutes ([Security](../security-model.md#remote-access)).
 
-While the phone controls a page, the page is laid out at the phone's width, on a host Chromium and in the desktop app's browser alike (the desktop shows that layout too until control ends). **Display → Layout → Desktop** keeps the wide layout.
+While the phone controls a page, the page is laid out at the phone's width, on a host Chromium and in the desktop app's browser alike (the desktop shows that layout too until control ends). **Display → Layout → Desktop** keeps the wide layout. A page nobody drives is laid out this way as soon as you open it on the phone, unless it is on the computer's screen, so nothing moves with your first tap. Your taps there are touches: they reach a small button you touch just beside, and leave no tooltip behind. A tap made while the page changes size presses what you saw under your finger, or nothing. The Desktop layout uses a mouse.
 
 When you use a page from another device's viewer, drag on it to move sliders and maps or select text (on the phone, hold first, then drag), right-click and the mouse's back and forward buttons work, and scrolling moves what is under the pointer.
 

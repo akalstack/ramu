@@ -290,6 +290,26 @@ export function panView(area: Size, base: PageBox, rect: PageRect, dx: number, d
   }
 }
 
+/** The middle of a field the host placed on the page, as fractions of the page. */
+export const fieldPoint = (box: { x: number; y: number; width: number; height: number }): Point => ({
+  x: box.x + box.width / 2,
+  y: box.y + box.height / 2,
+})
+
+/**
+ * Where to show the page while a field on it is typed into: made readable when the page is shown much smaller than it
+ * is, and moved so the field is in sight. One answer for both, so the page moves once.
+ */
+export function typingView(
+  area: Size,
+  base: PageBox,
+  view: PageView | null,
+  pageWidth: number,
+  point: Point,
+): PageView | null {
+  return revealView(area, base, view ?? readableView(area, base, pageWidth, point), point)
+}
+
 /** Keeps a page point, such as the field being typed into, in sight after the keyboard takes part of the viewer. */
 export function revealView(area: Size, base: PageBox, view: PageView | null, point: Point): PageView | null {
   const rect = pageRect(area, base, view)
