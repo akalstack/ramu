@@ -4453,6 +4453,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Projects take no goal; the work goes to a thread': 'Proyek tidak punya tujuan; pekerjaannya masuk ke utas',
   'A project has no work of its own to finish': 'Proyek tidak punya pekerjaan sendiri untuk diselesaikan',
   'Add a host': 'Tambah host',
+  'Add a host…': 'Tambah host…',
   Address: 'Alamat',
   'All networks': 'Semua jaringan',
   'Cannot listen on {0}:{1} ({2}). Local use still works, and Ramu keeps retrying.':
@@ -11518,7 +11519,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Starting to merge pull request stack': 'Memulai merge stack pull request',
   'Finish rebasing #{0}': 'Selesaikan rebase #{0}',
   'Run on': 'Jalankan di',
-  'Connecting to {host}…': 'Menghubungkan ke {host}…',
   'Reconnecting to {host}…': 'Menghubungkan ulang ke {host}…',
   'Getting {project} ready on {host}…': 'Menyiapkan {project} di {host}…',
   'Getting {project} ready there…': 'Menyiapkan {project} di sana…',
