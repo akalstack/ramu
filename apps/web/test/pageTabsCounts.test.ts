@@ -10,7 +10,7 @@ vi.mock('../src/i18n', () => ({
     text.replace(/\{(\w+)\}/g, (_all, key) => String(values[key])),
 }))
 
-const render = (tab: { badge?: number; count?: number }) =>
+const render = (tab: { count?: number }) =>
   renderToStaticMarkup(
     createElement(PageTabs, {
       label: 'Show',
@@ -20,12 +20,8 @@ const render = (tab: { badge?: number; count?: number }) =>
     }),
   )
 
-it('shows only the amber badge when something waits on the person, never a second count beside it', () => {
-  const html = render({ badge: 3, count: 53 })
-  expect(html).toContain('>3<')
-  expect(html).not.toContain('53')
-})
-
-it('shows the plain count when nothing waits on the person', () => {
+it('shows a tab’s count as a plain number, and none for nothing', () => {
   expect(render({ count: 53 })).toContain('>53<')
+  expect(render({ count: 53 })).not.toContain('need you')
+  expect(render({ count: 0 })).not.toContain('>0<')
 })

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Pressable, View } from 'react-native'
+import { repeat } from '@ramu/shared/repeat'
 import type { ListedHostInfo } from '@ramu/shared/account'
 import { translate } from '@ramu/shared/i18n'
 import { ChevronRight, Monitor } from '../icons'
@@ -30,10 +31,10 @@ export function useAccountHosts(): { signedIn: boolean | undefined; hosts: Liste
       if (alive) setState((current) => ({ signedIn: true, hosts: hosts ?? current.hosts }))
     }
     void read()
-    const timer = setInterval(() => void read(), 5000)
+    const stop = repeat(read, 5000)
     return () => {
       alive = false
-      clearInterval(timer)
+      stop()
     }
   }, [])
   return state

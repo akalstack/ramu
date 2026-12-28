@@ -4,14 +4,14 @@
   "name": "ramu-site",
   "compatibility_date": "2026-11-01",
   "workers_dev": true,
-  // Only /download/* runs the Worker, which redirects to the newest release's installer; the rest is static.
+  // The Worker redirects /download/* to the newest release's installer and sends the film in parts; the rest is static.
   "main": "./worker/index.ts",
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
     // An address without a page gets 404.html, with a 404 status.
     "not_found_handling": "404-page",
-    "run_worker_first": ["/download/*"],
+    "run_worker_first": ["/download/*", "/media/*.mp4"],
   },
   // Cloudflare creates the DNS records and HTTPS certificates for these.
   "routes": [

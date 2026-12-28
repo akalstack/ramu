@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { repeat } from '@ramu/shared/repeat'
 import type { RamuMethods } from '@ramu/shared/api'
 import { Button } from '@/components/desktop-button'
 import { Check } from '@/icons'
@@ -41,11 +42,11 @@ export function useComputerSetup(hostId: string, readOnly = false) {
     const check = () => {
       if (document.visibilityState !== 'hidden') void refresh().catch(() => {})
     }
-    const timer = setInterval(check, 3000)
+    const stop = repeat(refresh, 3000)
     window.addEventListener('focus', check)
     document.addEventListener('visibilitychange', check)
     return () => {
-      clearInterval(timer)
+      stop()
       window.removeEventListener('focus', check)
       document.removeEventListener('visibilitychange', check)
     }

@@ -1,6 +1,7 @@
 import { useLocalSearchParams } from 'expo-router'
 import { useChat } from '../../../runtime/store'
 import { readRevision } from '../../../runtime/gitRevision'
+import { ThreadNotHere } from '../../../components/ThreadNotHere'
 import { FileViewer } from '../../../components/FileViewer'
 /** A thread's file, opened from the transcript or Source Control. */
 export default function ThreadFile() {
@@ -14,11 +15,12 @@ export default function ThreadFile() {
     stash?: string
   }>()
   const chat = useChat(id)
+  if (!chat) return <ThreadNotHere id={id} />
   return (
     <FileViewer
       key={JSON.stringify([id, repoId, path, oid, stash])}
-      computerId={chat?.computerId}
-      contextId={chat?.taskId}
+      computerId={chat.computerId}
+      contextId={chat.taskId}
       repoId={repoId}
       path={path}
       line={line}

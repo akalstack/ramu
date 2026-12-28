@@ -69,7 +69,7 @@ const failedResult = (tool: ToolUse, result: ToolResult | undefined) =>
  * the verb and file name, a titled call its title, and any other call its verb and what it acted on. A failed file or
  * untitled call says what it could not do ("Couldn’t run pnpm test").
  */
-function toolRow(rawTool: ToolUse, r: ToolResult | undefined, cwd: string, active: boolean) {
+export function toolRow(rawTool: ToolUse, r: ToolResult | undefined, cwd: string, active: boolean) {
   const t = normalizeToolUse(rawTool)
   const toolRunning = toolIsRunning(r, active)
   const failed = failedResult(t, r)
@@ -470,7 +470,7 @@ const ToolCall = memo(function ToolCall({
           {translate('Goal')}
         </Button>
       )}
-      <FoldPanel className={cn(TOOL_DISCLOSURE_PANEL_CLASS, 'col-span-full min-w-0')} holds={[t, r]}>
+      <FoldPanel className={cn(TOOL_DISCLOSURE_PANEL_CLASS, 'col-span-full min-w-0')} holds={[t, r]} quiet>
         <ToolCallDetail
           tool={t}
           result={r}

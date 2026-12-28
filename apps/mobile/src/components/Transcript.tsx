@@ -15,12 +15,13 @@ import { readToolLog } from '../runtime/toolLog'
 import { openKeysOf, openRowsOf, runNames } from '../runtime/openFolds'
 import { parseToolPicture } from '@ramu/shared/chat/toolPictures'
 import { copyText, openLink } from '../runtime/feedback'
-import { hasScheme, transcript } from '../runtime/transcript'
+import { hasScheme } from '../runtime/transcript'
 import { knownRatio, rememberRatio } from '../runtime/imageRatio'
 import { commandLine } from '@ramu/shared/chat/commandLine'
 import { ImagePreview } from './ImagePreview'
 import { GalleryItem } from './ImageGallery'
 import { QuoteSheet } from './QuoteSheet'
+import { MessageTextSheet } from './MessageTextSheet'
 import { pullRequestChipLink, quoteLink, shortQuote } from '../runtime/nativeMarkdownSource'
 import { openPullRequestLink } from '../runtime/openPullRequest'
 import { openThreadLink } from '../runtime/openThreadLink'
@@ -138,6 +139,7 @@ import {
   FolderGit2,
   type LucideIcon,
   Undo2,
+  TextSelect,
 } from '../icons'
 import { TRANSLATED_FACTS, type ApprovalIcon } from '@ramu/shared/approvalCard'
 import {
@@ -165,7 +167,9 @@ import { useSay } from '../i18n'
 import { agentErrorView } from '@ramu/shared/chat/agentErrorView'
 import { knownToolFailure } from '@ramu/shared/chat/toolFailure'
 import { settledGroupRow, toolMark } from '../runtime/toolGroupLine'
-import { earlierWorkRow } from '@ramu/shared/chat/earlierWork'
+import { thoughtsIn } from '../runtime/chatFind'
+import { FindWork, workSteps } from '../runtime/useFindWork'
+import { earlierWorkRow, workKey } from '@ramu/shared/chat/earlierWork'
 import { LoadingLine } from './LoadingLine'
 import { endingError } from '../runtime/turns'
 import { sameRowChat } from '../runtime/rowRedraw'
@@ -407,6 +411,8 @@ interface MessageMenuActions {
   continueElsewhere?(): void
   /** Start a thread from this, in a chat: the reply becomes a thread's brief in a project the person picks. */
   startThread?(text: string): void
+  /** Opens the whole message as plain text to select from. */
+  selectText?(text: string): void
   /** Opens the bottom sheet of actions for a message. */
   openActions?(target: MessageSheetTarget): void
   /** Scrolls the chat to a row, such as a document's newest version. */
@@ -427,11 +433,13 @@ function menuActionContext(menu: MessageMenuActions | null): MessageActionContex
     inChat: menu.inChat,
     canFork: !!menu.fork,
     canStartThread: !!menu.startThread,
+    canSelectText: !!menu.selectText,
   }
 }
 
 const MESSAGE_ACTION_ICONS: Record<MessageActionKind, Icon> = {
   copy: Copy,
+  'select-text': TextSelect,
   quote: Quote,
   aside: MessageCircleDashed,
   'quote-new': Plus,
@@ -459,6 +467,7 @@ function MessageActionSheet({
     const execute = () => {
       const current = latestMenu.current
       if (kind === 'copy') void copyText(target.text)
+      else if (kind === 'select-text') current.selectText?.(target.text)
       else if (kind === 'quote') !current.readOnly && current.quote(target.text)
       else if (kind === 'aside') !current.readOnly && current.aside(target.text, target.from)
       else if (kind === 'quote-new') current.quoteNew(target.text)
@@ -503,6 +512,7 @@ export function MessageMenuProvider({ actions, children }: { actions: MessageMen
   const startsThreads = !!actions.startThread
   const opensGoal = !!actions.openGoal
   const [sheetTarget, setSheetTarget] = useState<MessageSheetTarget | null>(null)
+  const [selectingText, setSelectingText] = useState<string | null>(null)
   const menu = useMemo<MessageMenuActions>(
     () => ({
       readOnly,
@@ -517,6 +527,7 @@ export function MessageMenuProvider({ actions, children }: { actions: MessageMen
       fork: (seq) => latest.current.fork?.(seq),
       continueElsewhere: () => latest.current.continueElsewhere?.(),
       startThread: startsThreads ? (text) => latest.current.startThread?.(text) : undefined,
+      selectText: setSelectingText,
       openActions: (target) => {
         if (target.text.trim()) setSheetTarget(target)
       },
@@ -530,6 +541,7 @@ export function MessageMenuProvider({ actions, children }: { actions: MessageMen
     <MessageMenu.Provider value={menu}>
       {children}
       <MessageActionSheet target={sheetTarget} menu={menu} onClose={() => setSheetTarget(null)} />
+      <MessageTextSheet text={selectingText} onClose={() => setSelectingText(null)} />
     </MessageMenu.Provider>
   )
 }
@@ -1408,7 +1420,6 @@ function MessageCard({
   const { place, project } = useThreadPlace({
     live,
     computerId: chat.computerId,
-    name,
     host: thread?.host,
     here: chat,
   })
@@ -4289,22 +4300,22 @@ function EarlierWork({ item, chat }: { item: Extract<TranscriptItem, { kind: 'ea
   // Once read, it goes by the names its steps will have when the turn is loaded in full, so it is still open then.
   const [steps, setSteps] = useState<readonly string[]>([])
   const [open, setOpen] = useFold([`work:${item.from}`, ...steps], [])
-  const [work, setWork] = useState<TranscriptItem[] | 'loading' | 'failed' | null>(null)
+  const [work, setWork] = useState<readonly TranscriptItem[] | 'loading' | 'failed' | null>(null)
   const reading = useRef(false)
+  // Read by Find already, when a match of it is what opens this row.
+  const readByFind = useContext(FindWork).get(workKey(item))
+  const take = (items: readonly TranscriptItem[]) => {
+    const tools = items.flatMap((each) => (each.kind === 'tools' ? each.tools : each.kind === 'tool' ? [each] : []))
+    const thought = items.find((each) => each.kind === 'thinking')
+    setWork(items)
+    setSteps(tools.length ? runNames({ id: item.id, tools }) : thought ? [`thinking:${thought.id}`] : [])
+  }
   const read = async () => {
     if (reading.current || !chat.sessionId) return
     reading.current = true
     setWork('loading')
     try {
-      const rows = await store().invoke(chat.computerId, 'agent.work', chat.sessionId, item.from, item.to)
-      const items = transcript(
-        rows.map((row) => row.event),
-        rows.map((row) => row.seq),
-      )
-      const tools = items.flatMap((each) => (each.kind === 'tools' ? each.tools : each.kind === 'tool' ? [each] : []))
-      const thought = items.find((each) => each.kind === 'thinking')
-      setWork(items)
-      setSteps(tools.length ? runNames({ id: item.id, tools }) : thought ? [`thinking:${thought.id}`] : [])
+      take(workSteps(await store().invoke(chat.computerId, 'agent.work', chat.sessionId, item.from, item.to)))
     } catch {
       setWork('failed')
     } finally {
@@ -4313,7 +4324,9 @@ function EarlierWork({ item, chat }: { item: Extract<TranscriptItem, { kind: 'ea
   }
   // Opened, or left open when the row was drawn again: what it holds is read then.
   useEffect(() => {
-    if (open && work === null) void read()
+    if (!open || work !== null) return
+    if (readByFind) take(readByFind)
+    else void read()
   })
   const row = earlierWorkRow(item, say)
   // A group of Ramu's own tools wears its mark, as a settled group of them does.
@@ -4346,19 +4359,21 @@ function EarlierWork({ item, chat }: { item: Extract<TranscriptItem, { kind: 'ea
         {loaded ? (
           row.thought ? (
             <View style={THOUGHT_BODY}>
-              <Markdown
-                text={loaded.flatMap((step) => (step.kind === 'thinking' ? [step.text.trim()] : [])).join('\n\n')}
-                density="compact"
-                muted
-              />
+              <FindStep item={loaded[0]?.id ?? ''}>
+                <Markdown text={thoughtsIn(loaded)} density="compact" muted />
+              </FindStep>
             </View>
           ) : (
             <View style={{ gap: space.xs }}>
               {loaded.map((step) =>
                 step.kind === 'tool' ? (
-                  <ToolRow key={step.id} item={step} chatId={chat.id} />
+                  <FindStep key={step.id} item={step.id}>
+                    <ToolRow item={step} chatId={chat.id} />
+                  </FindStep>
                 ) : step.kind === 'thinking' ? (
-                  <ThinkingRow key={step.id} id={step.id} text={step.text} live={false} />
+                  <FindStep key={step.id} item={step.id}>
+                    <ThinkingRow id={step.id} text={step.text} live={false} />
+                  </FindStep>
                 ) : null,
               )}
             </View>

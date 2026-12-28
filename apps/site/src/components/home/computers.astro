@@ -1,5 +1,6 @@
 ---
 /* Where agents run and whose logins they use: a stem from the phone to each computer. */
+import Logo from '@/components/logo.astro'
 import { PROVIDERS } from '@/lib/site'
 
 const provider = (id: string) => PROVIDERS.find((each) => each.id === id)!
@@ -39,7 +40,7 @@ const COMPUTERS = [
         <ul>
           {computer.logins.map((login) => (
             <li>
-              <img src={login.provider.logo} alt="" width="22" height="22" />
+              <Logo provider={login.provider} size={22} />
               <b>{login.provider.name}</b> {login.name}
             </li>
           ))}
@@ -68,7 +69,7 @@ const COMPUTERS = [
     left: 0;
     width: 100%;
     height: 56px;
-    background: #7d6cff;
+    background: var(--stem);
   }
   .machine:first-child::before {
     border-radius: 28px 0 0 28px;
@@ -108,7 +109,7 @@ const COMPUTERS = [
     min-height: 38px;
   }
   li b {
-    color: #fff;
+    color: var(--text);
     font-weight: 600;
   }
   @media (max-width: 760px) {

@@ -147,6 +147,8 @@ const CHARS: Record<string, number> = {
   '`': 50,
 }
 
+const NEEDS_APP = 'That works only on a control of an app the thread was given, not on the whole display.'
+
 /**
  * One input as a line for the native input helper (see ramu-input.swift), in screen points. Null for a key this Mac has
  * no code for.
@@ -174,6 +176,9 @@ export function inputCommand(action: ComputerAction, scale: number): string | nu
       if (code === null) return null
       return `key ${code} ${(action.modifiers ?? []).reduce((all, key) => all | FLAGS[key], 0)}`
     }
+    case 'action':
+    case 'select':
+      throw new ComputerNotRun(NEEDS_APP)
     case 'type':
       return `type ${Buffer.from(action.text, 'utf8').toString('base64')}`
   }
@@ -228,6 +233,9 @@ export function actionScript(action: ComputerAction, scale: number): string {
         `var s=$.CGEventCreateScrollWheelEvent(null,$.kCGScrollEventUnitPixel,2,${-Math.round(action.dy)},${-Math.round(action.dx)});${post('s')}`
       )
     }
+    case 'action':
+    case 'select':
+      throw new ComputerNotRun(NEEDS_APP)
     case 'type':
       // One Unicode event per character keeps IME, accents and emoji intact. The character must be passed as a typed
       // UniChar reference: the bridge turns a plain array or string into nothing, and key code 0 then types "a".

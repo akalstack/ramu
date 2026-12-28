@@ -61,7 +61,7 @@ function Thread({ events, view }: { events: AgentEvent[]; view: View }) {
     stick: useRef(true),
     reach,
     readHistory: async () => {},
-    readEarlierWork: async () => {},
+    openQuotedWork: async () => {},
     hostName: 'Studio',
   })
   return createElement(

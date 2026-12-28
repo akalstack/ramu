@@ -38,6 +38,11 @@ function harness(tab, { dialog = null, status = 'running' } = {}) {
       calls.push(method)
       if (method === 'hostBrowser.list') return [{ ...state.tab }]
       if (method === 'hostBrowser.dialog') return dialog
+      if (method === 'hostBrowser.open') {
+        state.opened = args.slice(1)
+        state.tab = { ...state.tab, id: 'new', url: args[1], generation: 1 }
+        return { tab: { ...state.tab } }
+      }
       if (method === 'hostBrowser.input') state.inputs.push((state.input = args[3]))
       if (method === 'hostBrowser.take')
         state.tab = { ...state.tab, controller: 'human', controlledHere: true, free: false, generation: 9 }
@@ -130,7 +135,9 @@ function harness(tab, { dialog = null, status = 'running' } = {}) {
       },
     },
     '@ramu/shared/closedBrowserTabs': closedBrowserTabs,
-    '@ramu/shared/i18n': { translate: (_language, text) => text },
+    '@ramu/shared/i18n': {
+      translate: (_language, text, values = {}) => text.replace(/\{(\w+)\}/g, (_, key) => values[key]),
+    },
     '../runtime/store': { useStore: () => store },
     '../runtime/browserViewerState': viewerState,
     '../theme': { font: numbers, space: numbers, radius: numbers, useTheme: () => ({ c: numbers }) },
@@ -159,6 +166,8 @@ function harness(tab, { dialog = null, status = 'running' } = {}) {
     draw,
     count: (method) => calls.filter((entry) => entry === method).length,
     says: (text) => nodes(tree).some((node) => node.children?.includes(text)),
+    node: (type, title) =>
+      nodes(tree).find((node) => node.type === type && (title === undefined || node.props.title === title)),
     button: (label) => nodes(tree).find((node) => node.props.label === label),
     /** Every control button on screen: the bar's own, and any other that would offer the same step. */
     controls: () => {
@@ -171,6 +180,15 @@ function harness(tab, { dialog = null, status = 'running' } = {}) {
       )
     },
     bar: () => nodes(tree).find((node) => node.type === bar.ControlBar)?.props,
+    /** What the bar draws, and what a screen reader hears of it. */
+    status: () => {
+      const props = nodes(tree).find((node) => node.type === bar.ControlBar)?.props
+      const drawn = props ? nodes(bar.ControlBar(props)) : []
+      return {
+        heard: drawn.find((node) => node.props.accessibilityLiveRegion)?.props.accessibilityLabel,
+        seen: drawn.filter((node) => node.props.numberOfLines).flatMap((node) => node.children),
+      }
+    },
     said,
     /** A short touch on the page area. */
     tapPage: async (x = 100, y = 100) => {
@@ -327,4 +345,38 @@ test('the bar keeps its place through an agent’s turn, and is gone without one
   await held.draw()
   assert.equal(held.bar().bar.status, null)
   assert.deepEqual(held.controls(), [])
+})
+
+test('a new tab is the start page, runs nothing, and opens its first address in place', async () => {
+  const viewer = harness({ controller: 'agent', generation: 1 })
+  await viewer.draw()
+  assert.equal(viewer.node('BrowserStart'), undefined)
+  viewer.node('SheetOption', 'New tab').props.onPress()
+  await viewer.draw()
+  const start = viewer.node('BrowserStart')
+  assert.ok(start)
+  assert.equal(viewer.node('TextInput').props.autoFocus, undefined)
+  assert.equal(viewer.count('hostBrowser.open'), 0)
+  start.props.onProfile('work')
+  await viewer.draw()
+  viewer.node('BrowserStart').props.onOpen('http://localhost:3000')
+  await viewer.draw()
+  assert.deepEqual(viewer.state.opened, ['http://localhost:3000', 'work'])
+  assert.equal(viewer.count('hostBrowser.navigate'), 0)
+  assert.equal(viewer.node('BrowserStart'), undefined)
+})
+
+test('the bar shows what the agent does, tells a screen reader who has the page, and the picture is outlined', async () => {
+  const viewer = harness({ controller: 'agent', generation: 1, doing: { kind: 'press', name: 'Sign in' } })
+  await viewer.draw()
+  viewer.layoutPage()
+  await viewer.draw()
+  assert.deepEqual(viewer.status(), { heard: 'Agent is using this page', seen: ['Agent is clicking Sign in'] })
+  assert.ok(viewer.mounted('AgentOutline'))
+  const free = harness({ controller: 'none', free: true, generation: 1 })
+  await free.draw()
+  free.layoutPage()
+  await free.draw()
+  assert.deepEqual(free.status(), { heard: undefined, seen: [] })
+  assert.ok(!free.mounted('AgentOutline'))
 })
