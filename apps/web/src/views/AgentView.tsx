@@ -160,6 +160,7 @@ import { QueuedOpening } from './agent/components/QueuedOpening'
 import { TranscriptTurn, TurnDate } from './agent/components/TranscriptTurn'
 import { OpeningTurn } from './agent/components/StartingThread'
 import { useQueueHandover } from './agent/hooks/useQueueHandover'
+import { sameSender } from '@ramu/shared/chat/messageSender'
 import { inQueueTray } from '@ramu/shared/chat/queueHandover'
 import { inConversation } from '@ramu/shared/chat/steerRows'
 import { usePendingSteers } from './agent/hooks/usePendingSteers'
@@ -1109,12 +1110,13 @@ export const AgentView = memo(function AgentView({
     sendableNow.length && !queueTray.rows.length && !trayPending.length
       ? pendingSteers.rows.find((row) => sendableNow.includes(row.item.id))?.item.id
       : undefined
-  const steerRows = pendingSteers.rows.map((row) => ({
+  const steerRows = pendingSteers.rows.map((row, index) => ({
     key: row.key,
     node: (
       <PendingSteer
         message={row.item}
         rise={row.mine}
+        follows={sameSender(pendingSteers.rows[index - 1]?.item.from, row.item.from)}
         editing={queuedEdit.edit?.id === row.item.id}
         {...(viewOnly || row.local || hostOffline
           ? {}

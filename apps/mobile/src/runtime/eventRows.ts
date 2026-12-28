@@ -1,5 +1,6 @@
 import { foldEventRuns, foldUpdates, LOUD_GOALS, type EventFamily } from '@ramu/shared/chat/eventRuns'
 import { dividerShown, withoutOpeningChanges, type DividerEvent } from '@ramu/shared/chat/threadDivider'
+import { sameSender } from '@ramu/shared/chat/messageSender'
 import { userMessageShown } from '@ramu/shared/chat/messageShown'
 import { reportPlacesOf } from './reportPlaces'
 import type { TranscriptItem } from './types'
@@ -112,6 +113,19 @@ export function closeRows(rows: readonly TranscriptItem[], items: readonly Trans
   return close
 }
 
+/** The messages right under another from the same sender, whose header names both. */
+export function followingRows(rows: readonly TranscriptItem[], items: readonly TranscriptItem[]): ReadonlySet<string> {
+  const places = reportPlacesOf(items)
+  const following = new Set<string>()
+  let last: TranscriptItem | undefined
+  for (const row of rows) {
+    if (drawsNothing(row, places)) continue
+    if (row.kind === 'user' && last?.kind === 'user' && sameSender(last.from, row.from)) following.add(row.id)
+    last = row
+  }
+  return following
+}
+
 /** The agent's words and work, which sit close together while its turn is at work. */
 const step = (item: TranscriptItem) =>
   ['text', 'thinking', 'tool', 'tools', 'agents', 'earlier-work'].includes(item.kind) ||
@@ -119,7 +133,7 @@ const step = (item: TranscriptItem) =>
 
 /**
  * The rows with a small gap under them: a step of the turn at work with another right after it, so they read as one
- * block.
+ * block, and the line that folds the older steps, which stands closer to what follows than to the message above.
  */
 export function stepRows(rows: readonly TranscriptItem[]): string[] {
   const top = rows.findLastIndex((row) => row.kind === 'summary' && !!row.live)
@@ -129,6 +143,6 @@ export function stepRows(rows: readonly TranscriptItem[]): string[] {
   if (at < 0) return []
   return rows.flatMap((row, index) => {
     const next = rows[index + 1]
-    return index >= at && next && step(row) && step(next) ? [row.id] : []
+    return index >= at && next && step(row) && (step(next) || row.kind === 'summary') ? [row.id] : []
   })
 }

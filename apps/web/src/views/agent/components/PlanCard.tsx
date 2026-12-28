@@ -36,6 +36,7 @@ export function PlanCard({ id, entries }: { id: string; entries: PlanEntries }) 
       title={translate('Plan')}
       ongoing={done < entries.length}
       memoryKey={`plan:${id}`}
+      card
       startsOpen
     >
       <PlanSteps entries={entries} />

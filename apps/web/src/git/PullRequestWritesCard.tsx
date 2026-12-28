@@ -96,6 +96,7 @@ function WritesCard({ card, onChange }: { card: PullRequestWriteCard; onChange: 
       : t('Posts on {0}', { '0': FORGE_NAMES[card.service] })) +
     (card.role === 'reviewer' ? ` · ${t('someone else’s pull request')}` : '')
   const only = card.items.length === 1
+  const asks = card.items.some((item) => item.state === 'waiting')
   const rows = card.items.map((item) => (
     <WriteRow
       key={item.id}
@@ -113,6 +114,7 @@ function WritesCard({ card, onChange }: { card: PullRequestWriteCard; onChange: 
           </>
         )
       }
+      asksAround={asks && !only}
       busy={busy}
       editing={editing === item.id}
       text={edits[item.id]}
@@ -143,7 +145,8 @@ function WritesCard({ card, onChange }: { card: PullRequestWriteCard; onChange: 
       icon={<GitPullRequest />}
       title={link}
       note={account}
-      asks={card.items.some((item) => item.state === 'waiting')}
+      asks={asks}
+      cards
       actions={
         waiting.length > 1 && (
           <>
@@ -179,6 +182,7 @@ function WriteRow({
   repoId,
   on,
   about,
+  asksAround,
   memoryKey,
   busy,
   editing,
@@ -197,6 +201,8 @@ function WriteRow({
   on: string | false
   /** Its link and the account it posts as, likewise. */
   about: ReactNode
+  /** It is on a card that asks, which is the surface for its rows. */
+  asksAround: boolean
   memoryKey: string
   busy: boolean
   editing: boolean
@@ -266,6 +272,7 @@ function WriteRow({
       note={[detail, on].filter(Boolean).join(' · ')}
       ongoing={open || held}
       asks={!!on && item.state === 'waiting'}
+      card={!asksAround && item.state !== 'waiting'}
       line={
         hold
           ? { text: <MergeHoldLine hold={hold} />, tone: 'muted' }
