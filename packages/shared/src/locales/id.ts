@@ -254,7 +254,22 @@ export const indonesian: Readonly<Record<string, string>> = {
   'A new folder with its own Git repository. Start a thread in it when you want something built.': 'Folder baru dengan repositori Git sendiri. Mulai thread di sana saat ingin membuat sesuatu.',
   'No repositories on this host yet. Add a folder, or make an empty repository.': 'Belum ada repositori di host ini. Tambahkan folder, atau buat repositori kosong.',
   'Starting with no repository; the agent makes one if the work needs it': 'Mulai tanpa repositori; agent membuatnya jika pekerjaannya memerlukan',
-  'Ramu picks one or more repositories from your first message': 'Ramu memilih satu atau beberapa repositori dari pesan pertama Anda',
+  'Ramu picks the repository from your message. If it needs several, it starts a project.':
+    'Ramu memilih repositori dari pesanmu. Kalau perlu beberapa, Ramu memulai proyek.',
+  'Starting a project…': 'Memulai proyek…',
+  'Start a project with {0}': 'Mulai proyek dengan {0}',
+  'One project that plans the work and starts a thread in each':
+    'Satu proyek yang merencanakan pekerjaan dan memulai thread di masing-masing',
+  'This needs {0} and {1}, so it started as a project': 'Ini perlu {0} dan {1}, jadi dimulai sebagai proyek',
+  'Use one repository instead': 'Pakai satu repositori saja',
+  'Needed for this request': 'Diperlukan untuk permintaan ini',
+  'This project already started a thread, so it stays.': 'Proyek ini sudah memulai thread, jadi tetap ada.',
+  'This needs repositories on different hosts, which one project can’t work with. Choose where to start.':
+    'Ini perlu repositori di host yang berbeda, yang tidak bisa dikerjakan satu proyek. Pilih tempat memulainya.',
+  'This needs repositories of different identities. Choose where to start.':
+    'Ini perlu repositori dari identitas yang berbeda. Pilih tempat memulainya.',
+  'This needs several repositories, and projects are turned off on that host. Choose where to start.':
+    'Ini perlu beberapa repositori, dan proyek dimatikan di host itu. Pilih tempat memulainya.',
   'Ask in a project': 'Tanya di proyek',
   'Talk it through with Ramu first; it can start the threads': 'Bahas dulu dengan Ramu; Ramu bisa memulai thread-nya',
   Stack: 'Stack',
@@ -4216,7 +4231,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Starting in {0}…': 'Memulai di {0}…',
   'Choose for me': 'Pilihkan untukku',
   'Starting with no repository, since it needs none': 'Memulai tanpa repositori, karena tidak perlu',
-  'Started a thread in each of {0}': 'Memulai thread di masing-masing {0}',
   '{0}, {1}, last seen {2}': '{0}, {1}, terakhir terlihat {2}',
   'last seen {0}': 'terakhir terlihat {0}',
   'What this computer may do there': 'Yang boleh dilakukan komputer ini di sana',
@@ -6028,7 +6042,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Remove comment': 'Hapus komentar',
   'Reset key rail': 'Atur ulang baris tombol',
   'Restored the files': 'File dipulihkan',
-  'Review comment for the agent…': 'Komentar tinjauan untuk agent…',
   'Show all of {0}': 'Tampilkan seluruh {0}',
   'In use now': 'Sedang dipakai',
   'Effort · optional': 'Effort · opsional',
@@ -8330,15 +8343,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Undo this run?': 'Urungkan run ini?',
   delete: 'hapus',
   '{count} conflicting files will be skipped.': '{count} file yang berkonflik akan dilewati.',
-  'Send review': 'Kirim review',
   'Send 1 comment': 'Kirim 1 komentar',
   'Send {count} comments': 'Kirim {count} komentar',
   'Choose a recorded run first.': 'Pilih run yang terekam dulu.',
   'There is nothing to undo.': 'Tidak ada yang bisa diurungkan.',
-  'Write a review comment first.': 'Tulis komentar review dulu.',
-  'This run has no recorded files.': 'Run ini tidak punya file yang terekam.',
-  'Could not find the saved comment.': 'Komentar yang disimpan tidak ditemukan.',
-  'Tap a diff line to add a comment first.': 'Ketuk baris diff untuk menambahkan komentar dulu.',
   Aborted: 'Dibatalkan',
   'Commit completed': 'Commit selesai',
   Continued: 'Dilanjutkan',
@@ -8581,7 +8589,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Agent perlu mengerjakan apa? Terkirim saat host online lagi',
   'Choose a repository first.': 'Pilih repositori dulu.',
   'Worktree unavailable': 'Worktree tidak tersedia',
-  'That host is no longer online.': 'Host itu sudah tidak online.',
   'Open Ramu on the execution host to use its integrated browser.':
     'Buka Ramu di host eksekusi untuk memakai browser bawaannya.',
   "{0}'s model default can't be used. Choose a model, then send again.":
@@ -11893,6 +11900,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Close review': 'Tutup review',
   'Review files': 'Review file',
   'Continue review': 'Lanjutkan review',
+  'Comment on the whole run': 'Komentari seluruh proses',
+  'For one line, open its file and tap the line instead.':
+    'Untuk satu baris saja, buka file-nya lalu ketuk barisnya.',
   'Top level': 'Folder utama',
   '{0} viewed': '{0} sudah dilihat',
   'Mark viewed': 'Tandai dilihat',

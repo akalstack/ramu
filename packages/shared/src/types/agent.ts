@@ -772,6 +772,8 @@ type AgentEventBody =
    * with `suggested`, its threads worked in them before and the person may add them.
    */
   | { kind: 'project-context'; repositories: { id: string; name: string }[]; suggested?: true }
+  /** Choose for me started this project, since the request needs changes in each of these repositories. */
+  | { kind: 'project-chosen'; repositories: { id: string; name: string }[] }
   /** The agent started another of the person's projects, which stands on its own; `moved` threads report there now. */
   | { kind: 'project-started'; taskId: string; title: string; moved?: number }
   /** Recorded by hosts up to 1.1.0-beta.10, which made commands wait for another thread's; no longer shown. */

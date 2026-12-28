@@ -28,6 +28,12 @@ it('writes a generated lockfile’s line counts with separators, in the edit row
   expect(stats).toContain('48,213 lines added')
 })
 
+it('leaves out a count of no lines, and both for a file that was only renamed', () => {
+  const drawn = (addedLines: number, removedLines: number) =>
+    render(createElement(LineStats, { files: [{ binary: false, addedLines, removedLines }] })).replace(/<[^>]+>/g, '')
+  expect([drawn(1, 0), drawn(0, 77), drawn(2, 3), drawn(0, 0)]).toEqual(['+1', '−77', '+2−3', ''])
+})
+
 it('takes initials by letter, never half an emoji or a bare accent', () => {
   const initials = (name: string) => render(createElement(CommentAvatar, { name })).replace(/<[^>]+>/g, '')
   expect(initials('🦊 Fox')).toBe('🦊F')

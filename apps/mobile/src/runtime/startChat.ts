@@ -23,12 +23,19 @@ export async function startChat(
     works?: readonly ChatContextItem[]
     /** The issue it starts from: it names the project, and its text goes to the agent with the first message. */
     issue?: ProjectIssue | null
+    /** What Choose for me started it for; the project says so and offers to go on in one repository instead. */
+    chosen?: { id: string; name: string }[]
     model: ModelChoice
   },
 ): Promise<string> {
   const { taskId } = await store().invoke(host, 'chats.start')
   try {
     if (message.works?.length) await store().invoke(host, 'chats.setContext', taskId, [...message.works])
+    // Without the line the project works the same.
+    if (message.chosen)
+      await store()
+        .invoke(host, 'chats.chosen', taskId, message.chosen)
+        .catch(() => {})
     if (message.issue) await store().invoke(host, 'tasks.rename', taskId, issueProjectTitle(message.issue.row.issue))
     await store().refresh(host, true)
     const id = store().resolveChat(host, taskId)

@@ -226,11 +226,12 @@ function load(file, os, given = {}, globals = {}) {
   // What a ⋯ button offers, readable from the button on iOS and from its sheet elsewhere.
   const headerActions = {
     menuOf: (actions) =>
-      Array.from(actions, ({ label, symbol, onPress, danger }) => ({
+      Array.from(actions, ({ label, symbol, onPress, danger, disabled }) => ({
         label,
         icon: symbol,
         onPress,
         ...(danger ? { destructive: true } : {}),
+        ...(disabled ? { disabled } : {}),
       })),
     HeaderActionsSheet: 'HeaderActionsSheet',
   }
@@ -240,6 +241,7 @@ function load(file, os, given = {}, globals = {}) {
   const mocks = {
     './HeaderActions': headerActions,
     '../components/HeaderActions': headerActions,
+    '../../../components/HeaderActions': headerActions,
     './ViewAll': { ViewAll: 'ViewAll' },
     './sourceKinds': sourceKinds,
     '../../../components/sourceKinds': sourceKinds,
@@ -660,6 +662,7 @@ function load(file, os, given = {}, globals = {}) {
         )
       if (id.endsWith('/viewerAccess')) return viewerAccess
       if (id.endsWith('/navigation')) return navigation
+      if (id.endsWith('/screenNames')) return appModule('runtime/screenNames')
       if (id.endsWith('/composerDrafts')) return explorerDrafts
       if (id.endsWith('/runtime/newChat')) return appModule('runtime/newChat')
       if (id === '../components/ChatsSection') return { useInAppChat: () => () => undefined }
@@ -3729,6 +3732,112 @@ test('Find in an open file marks every match in it, and in an edit gives the tex
   assert.deepEqual(calls, ['focus'])
   hooks.dispose()
 })
+
+for (const host of ['new', 'older', 'viewer'])
+  test(`a run’s Changes on ${host === 'viewer' ? 'a device that only reads' : `${host === 'new' ? 'a new' : 'an older'} host`}: the run is under the title, and a general comment names no file`, async () => {
+    const hooks = hookHarness()
+    const calls = []
+    const file = { id: 'f1', repoId: 'r', repoName: 'Repo', path: 'CHANGELOG.md', status: 'modified' }
+    const run = (id, more = {}) => ({ id, createdAt: 1, state: 'ready', comments: [], files: [file], ...more })
+    const reviews = [run('two'), run('one', { state: 'failed' })]
+    const store = {
+      language: 'en',
+      computers: [{ id: 'a', status: 'online', ...(host === 'viewer' ? { access: 'viewer' } : {}) }],
+      chats: [],
+      invoke: async (_host, method, ...args) => {
+        if (method === 'reviews.list') return reviews
+        if (method === 'reviews.get')
+          return {
+            ...reviews.find((each) => each.id === args[0]),
+            files: [{ ...file, oldContent: 'a', newContent: 'b' }],
+          }
+        if (method === 'reviews.sendComments' && host === 'older' && !args[1].length)
+          throw new Error('Select unsent comments first')
+        calls.push([method, ...args])
+      },
+    }
+    const { default: Changes } = load('app/chat/[id]/changes.tsx', 'ios', {
+      react: hooks.react,
+      'expo-router': { useLocalSearchParams: () => ({ id: 'a:t' }), useRouter: () => ({}) },
+      '../../../runtime/store': {
+        useStore: () => store,
+        useChat: () => ({ id: 'a:t', taskId: 't', computerId: 'a', sessionId: 's', branch: 'main' }),
+      },
+      '../../../runtime/openFile': { useOpenFile: () => ({ open() {} }) },
+      '../../../runtime/useHostChanges': { useHostChanges() {} },
+      '../../../runtime/viewedFiles': { useViewedFiles: () => ({ viewedMarks: {}, markViewed() {} }) },
+      '@ramu/shared/review/viewed': { changeViewed: () => false, changeViewedKey: () => '' },
+      '@ramu/shared/review/runComment': sharedModule('review/runComment'),
+      '@ramu/shared/chat/chatDates': { formatChatDate: () => 'Today 00.18' },
+      '../../../runtime/diff': { changedFile: (path, repo) => ({ path, repo, additions: 1, deletions: 0, lines: [] }) },
+      '../../../components/ReviewFiles': {
+        reviewRows: (files) => files.map((each) => ({ file: each })),
+        ReviewProgress: 'ReviewProgress',
+        RunReviewBar: 'RunReviewBar',
+        ReviewComposer: 'ReviewComposer',
+        FileReview: 'FileReview',
+        ReviewListRow: 'ReviewListRow',
+        LineCounts: 'LineCounts',
+        sendCommentsLabel: (count) => `Send ${count}`,
+      },
+      '../../../components/Screen': {
+        Header: 'Header',
+        HeaderMenu: 'HeaderMenu',
+        PageLegendList: 'PageLegendList',
+        Screen: 'Screen',
+      },
+    })
+    const draw = async () => {
+      for (let turn = 0; turn < 3; turn++) {
+        hooks.render(() => Changes())
+        await settle()
+      }
+      return hooks.render(() => Changes())
+    }
+    let tree = await draw()
+    const header = () => find(tree, 'Header').props
+    const line = () => nodes(header().subtitle).find((node) => node.type === 'T').props.children
+    assert.match(String(line()), /2.* · Today 00\.18$/, 'a finished run says no state, and the branch is not here')
+    const bar = find(tree, 'RunReviewBar').props
+    assert.deepEqual([bar.files.length, bar.waiting], [1, 0])
+    if (host === 'viewer') {
+      assert.equal(header().right, undefined)
+      assert.deepEqual([bar.onSend, bar.onComment], [undefined, undefined])
+      hooks.dispose()
+      return
+    }
+    assert.deepEqual(
+      Array.from(header().right.props.actions, ({ label, destructive, disabled }) => [label, destructive, disabled]),
+      [['Undo run', true, undefined]],
+    )
+    bar.onComment()
+    tree = await draw()
+    const composer = () => nodes(tree).find((node) => node.type === 'ReviewComposer').props
+    composer().onChange('  Split this up ')
+    tree = await draw()
+    composer().onSubmit()
+    tree = await draw()
+    assert.equal(calls.length, 1)
+    const [method, ...args] = JSON.parse(JSON.stringify(calls[0]))
+    if (host === 'new') {
+      assert.equal(method, 'reviews.sendComments')
+      assert.deepEqual(args, ['two', [], 'Split this up'])
+    } else {
+      assert.equal(method, 'agent.submit')
+      assert.equal(args[0], 's')
+      assert.match(args[1], /^Split this up\n\n<ramu-context>\nThis is a general comment/)
+    }
+    assert.equal(composer().value, '')
+    // Another run is picked from the line under the title; one that failed says so.
+    header().onTitlePress()
+    tree = await draw()
+    nodes(tree)
+      .filter((node) => node.type === 'SheetOption')[1]
+      .props.onPress()
+    tree = await draw()
+    assert.match(String(line()), /failed$/)
+    hooks.dispose()
+  })
 
 test('file previews discard late host reads and an absent standalone binding never allocates a folder', async () => {
   const hooks = hookHarness()
@@ -11012,16 +11121,66 @@ test('a test device’s pill is named as the desktop’s chip, never as a comput
   hooks.dispose()
 })
 
-test('tab stacks have blank initial titles and no generated back labels', () => {
+test('every stack starts with a blank bar and names the screen under each one for the menu on Back', () => {
+  const stackMocks = {
+    '../theme': { useTheme: () => ({ c: { page: 'page', stage: 'stage' } }) },
+    '../i18n': { useSay: () => (text) => text, useT: () => ({ needsYouTab: 'Needs you' }) },
+    '../runtime/store': {
+      useStore: () => ({ chats: [{ id: 'pc:1', title: 'Fix login' }], computers: [], projects: [] }),
+    },
+  }
+  const { AppStack } = load('components/AppStack.tsx', 'ios', stackMocks)
   for (const layout of ['(tabs)/work', '(tabs)/needs-you', '(tabs)/pulls', '(tabs)/issues', '(tabs)/more']) {
     const { default: Layout } = load('app/' + layout + '/_layout.tsx', 'ios', {
       '../../../components/Screen': load('components/Screen.tsx', 'ios'),
+      '../../../components/AppStack': { AppStack },
     })
-    const options = Layout().props.screenOptions
-    assert.equal(options.title, '')
-    assert.equal(options.headerBackButtonDisplayMode, 'minimal')
-    assert.equal(options.headerStyle.backgroundColor, 'page')
+    assert.equal(Layout().type, AppStack)
   }
+  const tab = (name) => ({ key: 't', name: '(tabs)', state: { index: 0, routes: [{ key: name, name }] } })
+  const optionsOf = (routes, at) =>
+    AppStack({ children: null }).props.screenOptions({
+      navigation: { getState: () => ({ index: routes.length - 1, routes }) },
+      // As the navigator gives it: with no word of the tab showing inside.
+      route: { key: routes[at].key, name: routes[at].name },
+    })
+  const thread = { key: 'c', name: 'chat/[id]/index', params: { id: 'pc:1' } }
+  const changes = { key: 'd', name: 'chat/[id]/changes', params: { id: 'pc:1' } }
+  const first = optionsOf([tab('needs-you'), thread, changes], 1)
+  // The bar itself starts empty and the name is only in the menu, so nothing on screen changes as a title loads.
+  assert.equal(first.title, '')
+  assert.equal(first.headerBackButtonDisplayMode, 'minimal')
+  assert.equal(first.headerStyle.backgroundColor, 'page')
+  assert.equal(first.headerBackTitle, 'Needs you')
+  assert.equal(optionsOf([tab('pulls'), thread], 1).headerBackTitle, 'Pull requests')
+  assert.equal(optionsOf([tab('work'), thread, changes], 2).headerBackTitle, 'Fix login')
+  assert.equal(optionsOf([tab('pulls'), thread], 0).title, 'Pull requests')
+})
+
+test('a header names its screen for the back menus when its title is drawn, a notice, or beside a list', () => {
+  const { screenTitles } = appModule('runtime/screenNames')
+  const nameOf = (props, os = 'ios', given = {}) => {
+    screenTitles.clear()
+    const { Header } = load('components/Screen.tsx', os, given)
+    return { tree: Header(props), name: [...screenTitles.values()][0] }
+  }
+  for (const os of ['ios', 'android']) {
+    assert.equal(nameOf({ title: 'Fix login' }, os).name, 'Fix login')
+    assert.equal(nameOf({ title: { type: 'View', props: {} }, name: 'Fix login' }, os).name, 'Fix login')
+    assert.equal(nameOf({ title: '#12', name: '#12 Fix login' }, os).name, '#12 Fix login')
+    // Its kind of screen stands in for a notice.
+    assert.equal(nameOf({ title: 'This thread was deleted', name: '' }, os).name, undefined)
+  }
+  const { tree } = nameOf({ title: '#12', name: '#12 Fix login', subtitle: 'akalstack/ramu' })
+  assert.ok(nodes(tree).some((node) => node.props?.children === '#12'))
+  assert.ok(!nodes(tree).some((node) => node.props?.children === '#12 Fix login'))
+  // Beside a list the native bar is hidden, but UIKit still lists the screen by its title.
+  const pane = nameOf({ title: 'Fix login' }, 'ios', {
+    './paneContext': { useInDetailPane: () => true },
+  }).tree
+  const { options } = find(pane, 'StackScreen').props
+  assert.equal(options.headerShown, false)
+  assert.equal(options.title, 'Fix login')
 })
 
 test('each tab list starts under the same transparent large-title header it draws, not an opaque bar', () => {

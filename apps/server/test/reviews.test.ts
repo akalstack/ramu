@@ -532,6 +532,19 @@ describe('saved reviews and live workspaces', () => {
       { repoId: 'general', repoName: 'Thread files', currentBranch: null, targetBranch: null, recordedBranch: null },
     ])
   })
+  it('sends a general comment as one on the run, with no file or line and no line comment sent along', async () => {
+    human()
+    await service.sendComments(review.id, [], ' Too many changes at once ')
+    const [session, prompt, mode] = submit.mock.calls[0]! as unknown as string[]
+    expect([session, mode]).toEqual(['session', 'queue'])
+    expect(prompt).toMatch(/^Too many changes at once\n\n<ramu-context>\n/)
+    expect(prompt).toContain('not on one file or line')
+    expect(prompt).toContain('changed.txt')
+    expect(prompt).not.toContain('review-comments')
+    // The line comment still waits.
+    expect(service.get(review.id).comments.map((comment) => comment.state)).toEqual(['draft'])
+    await expect(service.sendComments(review.id, [], ' ')).rejects.toThrow('Select unsent comments first')
+  })
   it('sends current-file context and outdated state without resolving the comment', async () => {
     const comment = human().comments[0]!
     writeFileSync(join(cwd, 'changed.txt'), 'External replacement\n')

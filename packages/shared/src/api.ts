@@ -1121,7 +1121,10 @@ export interface RamuMethods extends ArtifactMethods {
   'reviews.removeReply'(id: string, commentId: string, replyId: string): ChangeReview
   'reviews.removeComment'(id: string, commentId: string): ChangeReview
   'reviews.resolveComment'(id: string, commentId: string): ChangeReview
-  /** `messageId` is the sending device's own id for the message, as for `agent.submit`. */
+  /**
+   * With no comments, `note` goes to the agent as a comment on the run as a whole. `messageId` is the sending device's
+   * own id for the message, as for `agent.submit`.
+   */
   'reviews.sendComments'(
     id: string,
     commentIds: string[],
@@ -2316,6 +2319,13 @@ export interface RamuMethods extends ArtifactMethods {
   'chats.setInstructions'(taskId: string, text: string): import('./chat/chatInstructions').InstructionsView
   /** The repositories and folders the person gave a chat to work with. */
   'chats.context'(taskId: string): import('./chat/chatContext').ChatContextEntry[]
+  /** Says at the top of a project just started that Choose for me chose one, for these repositories. */
+  'chats.chosen'(taskId: string, repositories: { id: string; name: string }[]): void
+  /**
+   * Removes a project Choose for me started and gives its first message back, to go on in one repository; refused once
+   * a thread of it has started.
+   */
+  'chats.useOne'(taskId: string): { text: string; attachments: import('./types').Attachment[] }
   /** Replaces a chat's context; an empty list removes it. */
   'chats.setContext'(
     taskId: string,

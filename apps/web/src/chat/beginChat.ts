@@ -6,36 +6,37 @@ import { issueProjectTitle, type ProjectIssue } from '@ramu/shared/issueStart'
 import { openThread } from '../navigation/openThread'
 import { startingThreads, type StartingThread } from '../workspace/startingThreads'
 
+interface ChatStart {
+  context?: FileContext[]
+  /** The repositories and folders it works with, there before its agent starts. */
+  works?: readonly ChatContextItem[]
+  /** The issue it starts from: it names the project, and its text goes to the agent with the first message. */
+  issue?: ProjectIssue | null
+  /** What Choose for me started it for; the project says so and offers to go on in one repository instead. */
+  chosen?: { id: string; name: string }[]
+  onSent?: () => void
+}
+
 /**
- * Makes a chat with its first message, starts its agent and opens it. A chat exists only with its first message: one
- * whose agent did not start is deleted again, so no empty row stays.
+ * Makes a chat with its first message on the host of `invoke` and starts its agent. A chat exists only with its first
+ * message: one whose agent did not start is deleted again, so no empty row stays.
  */
-export async function beginChat(
-  ws: Parameters<typeof openThread>[0] & { refresh(): Promise<unknown> },
+export async function startChat(
+  refresh: () => Promise<unknown>,
   invoke: RamuBridge['invoke'],
   opening: StartingThread,
-  {
-    context = [],
-    works = [],
-    issue = null,
-    onSent,
-  }: {
-    context?: FileContext[]
-    /** The repositories and folders it works with, there before its agent starts. */
-    works?: readonly ChatContextItem[]
-    /** The issue it starts from: it names the project, and its text goes to the agent with the first message. */
-    issue?: ProjectIssue | null
-    onSent?: () => void
-  } = {},
-): Promise<void> {
+  { context = [], works = [], issue = null, chosen, onSent }: ChatStart = {},
+): Promise<string> {
   let created: string | null = null
   try {
     const { taskId } = await invoke('chats.start')
     created = taskId
     if (works.length) await invoke('chats.setContext', taskId, [...works])
+    // Without the line the project works the same.
+    if (chosen) await invoke('chats.chosen', taskId, chosen).catch(() => {})
     if (issue) await invoke('tasks.rename', taskId, issueProjectTitle(issue.row.issue))
     startingThreads.set(taskId, opening)
-    const listed = ws.refresh().catch(() => {})
+    const listed = refresh().catch(() => {})
     const files = opening.attachments.map((file) => file.id)
     const text = withHiddenContext(opening.text, issue?.hidden ?? '')
     await invoke('agent.start', taskId, text, opening.settings, files, context, undefined, opening.messageId)
@@ -46,13 +47,25 @@ export async function beginChat(
     }
     onSent?.()
     await listed
-    openThread(ws, taskId)
+    return taskId
   } catch (cause) {
     if (created) {
       startingThreads.delete(created)
       await invoke('tasks.delete', created, false).catch(() => {})
-      void ws.refresh().catch(() => {})
+      void refresh().catch(() => {})
     }
     throw cause
   }
+}
+
+/** Starts a chat on the host whose store this is, and opens it. */
+export async function beginChat(
+  ws: Parameters<typeof openThread>[0] & { refresh(): Promise<unknown> },
+  invoke: RamuBridge['invoke'],
+  opening: StartingThread,
+  start?: ChatStart,
+): Promise<string> {
+  const taskId = await startChat(() => ws.refresh(), invoke, opening, start)
+  openThread(ws, taskId)
+  return taskId
 }
