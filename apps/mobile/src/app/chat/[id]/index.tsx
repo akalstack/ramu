@@ -1434,6 +1434,7 @@ function ChatView({
                 ? tr('Thread not found')
                 : (listedOn.name ?? '')
           }
+          name={listedOn.name ?? ''}
         />
         {missing === 'missing' || missing === 'deleted' ? (
           <T tone="text2" style={{ textAlign: 'center', padding: space.xl }}>

@@ -621,7 +621,7 @@ export function FileViewer({
   if (!computerId || !taskId || !store.computers.some((host) => host.id === computerId) || !repoId || !path)
     return (
       <Screen>
-        <Header title={say('File not found')} />
+        <Header title={say('File not found')} name="" />
       </Screen>
     )
   const thread = store.chats.find((chat) => chat.computerId === computerId && chat.taskId === taskId)

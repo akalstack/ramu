@@ -2,7 +2,9 @@ import { pastScrollEdge, returnHold, returnOffset } from '../runtime/scrollSurfa
 import { boundedRevealOffset, type ScrollMetrics } from '../runtime/revealOffset'
 import { LegendList, type LegendListProps, type LegendListRef } from '@legendapp/list/react-native'
 import { KeyboardAwareLegendList } from '@legendapp/list/keyboard'
-import { backHistory, goBackOrHome, screenTitles } from '../runtime/navigation'
+import { goBackOrHome } from '../runtime/navigation'
+import { backHistory, keepScreenTitle, type NavigationNode } from '../runtime/screenNames'
+import { useLatestStore } from '../runtime/store'
 import {
   Children,
   createContext,
@@ -46,7 +48,7 @@ import { TEXT_SCALE, control, font, radius, space, transcriptRow, useTheme } fro
 import { Glass, floatingChrome } from './Glass'
 import { Button, IconButton, T, tap, type Icon } from './ui'
 import { useReadableColumn } from './ReadableColumn'
-import { useSay } from '../i18n'
+import { useSay, useT } from '../i18n'
 import { useInDetailPane } from './paneContext'
 import { ScreenCovered, useScreenCovered } from './screenCovered'
 
@@ -481,7 +483,12 @@ function AndroidBack() {
   const router = useRouter()
   const navigation = useNavigation()
   const menu = useRef<MenuComponentRef>(null)
-  const history = backHistory(navigation.getState() ?? { routes: [] })
+  const t = useT()
+  const latest = useLatestStore()
+  const read = () =>
+    backHistory((navigation.getState() as NavigationNode | undefined) ?? { routes: [] }, { say, t, store: latest() })
+  // Read again as the button is touched, so the menu says what each screen is called and which tab shows by then.
+  const [history, setHistory] = useState(read)
   return (
     <View>
       {/* The menu only anchors the list to the button; the button above it takes every touch. */}
@@ -500,6 +507,7 @@ function AndroidBack() {
         label={say('Back')}
         hint={history.length > 1 ? say('Hold to choose an earlier screen') : undefined}
         tone="text"
+        onPressIn={() => setHistory(read())}
         onPress={() => goBackOrHome(router)}
         onLongPress={
           history.length > 1
@@ -530,6 +538,7 @@ function countItems(children: ReactNode): number {
  */
 export function Header({
   title,
+  name,
   subtitle,
   left,
   right,
@@ -545,6 +554,11 @@ export function Header({
   solid = false,
 }: {
   title?: ReactNode
+  /**
+   * What the back menus call this screen when its title is drawn, or says less than they should. Empty while the title
+   * is a notice (loading, deleted), so the kind of screen stands in. Never shown on the screen itself.
+   */
+  name?: string
   subtitle?: ReactNode
   left?: ReactNode
   right?: ReactNode
@@ -576,8 +590,8 @@ export function Header({
   // Names this screen in the back menus of the screens opened after it. Route keys are unique, so writing on every render
   // is idempotent, and a closed screen's entry is never looked up again.
   const routeKey = useRoute().key
-  const label = typeof title === 'string' && title ? title : typeof subtitle === 'string' ? subtitle : ''
-  if (label) screenTitles.set(routeKey, label)
+  const label = typeof title === 'string' ? title : (name ?? '')
+  keepScreenTitle(routeKey, name ?? label)
   const close = () => goBackOrHome(router)
   const nativeItems = (children: ReactNode): ReactNode[] =>
     Children.toArray(children).flatMap<ReactNode>((child, index) => {
@@ -816,6 +830,8 @@ export function Header({
             headerTintColor: c.text,
             headerStyle: { backgroundColor: background },
             headerTransparent: barOver,
+            // A drawn title leaves UIKit without words for its list of earlier screens; a plain one is set below.
+            title: label,
             headerShadowVisible: false,
             scrollEdgeEffects: scrollEdges,
             headerBackVisible: back && !modal,
@@ -896,7 +912,7 @@ export function Header({
     ) : null)
   return (
     <View style={{ paddingTop: insets.top + space.s, paddingBottom: space.s, backgroundColor: headerSurface }}>
-      {inPane ? <Stack.Screen options={{ headerShown: false }} /> : null}
+      {inPane ? <Stack.Screen options={{ headerShown: false, title: name ?? label }} /> : null}
       <View
         style={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.l, gap: space.s }}
       >

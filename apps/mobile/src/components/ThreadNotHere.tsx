@@ -23,7 +23,7 @@ export function ThreadNotHere({ id }: { id: string }) {
     missing === 'deleted' ? say('This thread was deleted') : missing === 'missing' ? say('Thread not found') : ''
   return (
     <Screen bg="canvas">
-      <Header title={title} />
+      <Header title={title} name="" />
       {missing === 'loading' ? <LoadingLine style={{ marginVertical: space.xl }} /> : null}
       {missing === 'offline' || missing === 'error' ? (
         <T tone="text2" style={{ textAlign: 'center', padding: space.xl }}>
