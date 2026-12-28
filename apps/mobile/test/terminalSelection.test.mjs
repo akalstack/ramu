@@ -2,10 +2,12 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
-import { terminalHoldMessage, terminalSelectionMessage } from '../src/runtime/terminalSelection.ts'
 import { terminalBlockAt, terminalRowsText } from '../../../packages/shared/src/workspace/terminalBlocks.ts'
 import { terminalLinkAt } from '../../../packages/shared/src/workspace/terminalLinks.ts'
 import { terminalHtml } from '../src/assets/terminal.ts'
+import { appModule } from './tsModule.mjs'
+
+const { terminalHoldMessage, terminalSelectionMessage } = appModule('runtime/terminalSelection.ts')
 
 const CELL = { width: 10, height: 20 }
 

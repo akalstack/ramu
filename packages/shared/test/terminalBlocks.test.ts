@@ -20,7 +20,10 @@ function fakeTerminal(rows: Row[] = []) {
     getLine: (y: number) =>
       lines[y] && {
         isWrapped: !!lines[y]!.wrapped,
-        translateToString: (trim?: boolean) => (trim ? lines[y]!.text.trimEnd() : lines[y]!.text),
+        translateToString: (trim?: boolean, from?: number, to?: number) => {
+          const text = lines[y]!.text.slice(from, to)
+          return trim ? text.trimEnd() : text
+        },
       },
   }
   const term = {
