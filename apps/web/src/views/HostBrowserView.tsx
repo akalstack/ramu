@@ -36,7 +36,7 @@ import { takeBrowserNavigation, onBrowserNavigation } from './browserNavigation'
 import { takeWantedTab, onWantedTab, NEW_TAB } from './browserPane'
 import { HostBrowserDownloads } from './HostBrowserDownloads'
 import { useScreenZoom, useTapMarks } from '../chat/screenZoom'
-import { AgentPointerLayer } from '../chat/AgentPointer'
+import { AgentOutline, AgentPointerLayer } from '../chat/AgentPointer'
 import { onHostEvent } from '../workspace/workspace'
 import { hasClosedTab, rememberClosedTabs, takeClosedTab } from '@ramu/shared/closedBrowserTabs'
 import { PermissionNeeded, useMayUse } from '../settings/DevicePermissions'
@@ -123,6 +123,9 @@ export function HostBrowserView({
     turn,
     mayUse: !viewOnly && mayControl,
     settling: controlled && readyGeneration.current !== controlKey,
+    // A page that asks something first or cannot be shown may need the person to take it over.
+    connecting: tab && !image && !dialog && !error && !screenError && !frameError ? 'Connecting…' : null,
+    doing: tab?.doing,
   })
   // Control follows use: a page nobody uses takes this window's clicks and keys, and the host makes it the person's at
   // the first one. Looking at it takes nothing.
@@ -879,6 +882,7 @@ export function HostBrowserView({
                   if (own && historyButton(event.button)) event.preventDefault()
                 }}
               />
+              {tab?.controller === 'agent' && <AgentOutline picture={image} style={zoom.style} />}
               <AgentPointerLayer pointer={tab?.pointer ?? null} picture={image} style={zoom.style} />
               {taps.marks}
               {zoom.zoomed && (
@@ -894,10 +898,10 @@ export function HostBrowserView({
                 </div>
               )}
             </div>
-          ) : !listed || busy || opening || !!tab ? (
+          ) : tab && !busy && !opening ? null : !listed || busy || opening ? (
             <div className="flex items-center justify-center gap-2 p-6 text-muted-foreground">
               <LoaderCircle size={15} className="spin [animation:spin_0.9s_linear_infinite]" aria-hidden />
-              <span>{busy || opening ? t('Opening page…') : tab ? t('Loading the page…') : t('Loading…')}</span>
+              <span>{busy || opening ? t('Opening page…') : t('Loading…')}</span>
             </div>
           ) : (
             <p className="p-6 text-center text-muted-foreground">

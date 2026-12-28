@@ -25,6 +25,8 @@ import {
   parseApps,
   setActiveOcu,
   supportedOcu,
+  unfit,
+  type OcuTool,
 } from './ocu'
 
 const PACKAGE = 'open-computer-use'
@@ -34,27 +36,19 @@ const NEEDED: Record<string, string[]> = {
   list_apps: [],
   list_windows: ['app'],
   get_app_state: ['app', 'window_id', 'max_tree_nodes'],
-  click: ['app', 'x', 'y', 'mouse_button', 'click_count', 'click_method'],
+  click: ['app', 'element_index', 'x', 'y', 'mouse_button', 'click_count', 'click_method'],
+  set_value: ['app', 'element_index', 'value'],
   type_text: ['app', 'text', 'key_method'],
   press_key: ['app', 'key', 'key_method'],
   scroll: ['app', 'element_index', 'direction', 'pages'],
   drag: ['app', 'from_x', 'from_y', 'to_x', 'to_y'],
 }
 
-export interface OcuTool {
-  name: string
-  inputSchema?: { properties?: Record<string, unknown>; required?: string[] }
-}
-
 /** What is missing from a release's tools for Ramu, or null when they fit. */
 export function toolProblem(tools: OcuTool[]): string | null {
   for (const [name, args] of Object.entries(NEEDED)) {
-    const tool = tools.find((entry) => entry.name === name)
-    if (!tool) return `it no longer has the ${name} tool`
-    const missing = args.find((arg) => !(arg in (tool.inputSchema?.properties ?? {})))
-    if (missing) return `its ${name} tool no longer takes ${missing}`
-    const added = (tool.inputSchema?.required ?? []).find((arg) => !args.includes(arg))
-    if (added) return `its ${name} tool now needs ${added}`
+    const problem = unfit(tools, name, args)
+    if (problem) return problem
   }
   return null
 }

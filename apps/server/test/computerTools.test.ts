@@ -335,7 +335,8 @@ it('reuses backend post-action capture without a second capture call and allows 
     width: 800,
     height: 600,
     scale: 1,
-    text: 'after-ok',
+    outline: [{ depth: 0, role: 'button', name: 'after-ok', ref: 1 }],
+    tellsLittle: true as const,
   }
   const backend: ComputerBackend & { capture: ReturnType<typeof vi.fn>; perform: ReturnType<typeof vi.fn> } = {
     status: () => ({ available: true as const, computer: { id: 'local', name: 'Mac' } }),
@@ -369,7 +370,7 @@ it('reuses backend post-action capture without a second capture call and allows 
   )
   const nextJson = JSON.parse((scrolled.content as { text: string }[])[0]!.text)
   expect(nextJson.observationId).not.toBe(firstId)
-  expect(nextJson.accessibility).toBe('after-ok')
+  expect((scrolled.content as { text: string }[])[1]!.text).toBe('[1] button "after-ok"')
 
   // Explicitly passing the old observationId or zero-delta scroll still fails.
   expect(
