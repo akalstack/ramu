@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { isUploading } from '@ramu/shared/outbox'
 import type { Attachment } from '@ramu/shared/types'
 import { attachmentPreview } from '../runtime/attachmentPreviews'
 import { useStore } from '../runtime/store'
@@ -12,7 +13,7 @@ export function useAttachmentThumbnail(file: Attachment, computerId: string) {
   // The host has no thumbnail to give: only then does a picture show as a file chip.
   const [failed, setFailed] = useState(false)
   useEffect(() => {
-    if (!image || uri || !store.isOnline(computerId)) return
+    if (!image || uri || isUploading(file) || !store.isOnline(computerId)) return
     let alive = true
     setFailed(false)
     void store.invoke(computerId, 'attachments.preview', file.id).then(

@@ -182,13 +182,13 @@ export const useGoToNextWaiting = () => useContext(NextCtx).go
 /**
  * Composer handler: send, then open the next thread that waits on the person. None while nothing else waits.
  */
-export function sendThenNext<Context>(
+export function sendThenNext<Message extends unknown[]>(
   go: (() => void) | null,
-  send: (context: Context) => unknown,
-): ((context: Context) => Promise<void>) | undefined {
+  send: (...message: Message) => unknown,
+): ((...message: Message) => Promise<void>) | undefined {
   if (!go) return undefined
-  return async (context) => {
-    await send(context)
+  return async (...message) => {
+    await send(...message)
     go()
   }
 }

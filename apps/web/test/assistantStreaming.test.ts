@@ -72,6 +72,7 @@ it('shows the outgoing message immediately without a Sending label', () => {
       onRetry: () => {},
       onEdit: () => {},
       onRemove: () => {},
+      onSendWithout: () => {},
     }),
   )
   expect(html).toContain('My message')

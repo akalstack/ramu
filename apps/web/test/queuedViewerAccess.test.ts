@@ -52,6 +52,7 @@ const render = (readOnly: boolean, editingId: string | null = null, onSendAll?: 
       },
       onSend: vi.fn(),
       ...(onSendAll ? { onSendAll } : {}),
+      waitingRow: () => null,
       onEditPending: vi.fn(),
       editingId,
       onEdit: vi.fn(),
@@ -130,6 +131,7 @@ it('keeps a queued message in the stack, and a leaving row out of reordering', (
         await work()
       },
       onSend: vi.fn(),
+      waitingRow: () => null,
       onEditPending: vi.fn(),
       editingId: null,
       onEdit: vi.fn(),
@@ -173,6 +175,7 @@ it('draws a waiting message on one line, with one file glimpsed and the rest cou
         await work()
       },
       onSend: vi.fn(),
+      waitingRow: () => null,
       onEditPending: vi.fn(),
       editingId: null,
       onEdit: vi.fn(),

@@ -1,11 +1,12 @@
 ---
 import '@/styles/home.css'
 import Computers from '@/components/home/computers.astro'
-import Demo from '@/components/home/demo.astro'
 import Film from '@/components/home/film.astro'
 import Limits from '@/components/home/limits.astro'
 import Phones from '@/components/home/phones.astro'
 import Pulls from '@/components/home/pulls.astro'
+import Scene from '@/components/home/scene.astro'
+import Screen from '@/components/home/screen.astro'
 import Stems from '@/components/home/stems.astro'
 import Logo from '@/components/logo.astro'
 import { LinkButton } from '@/components/site-button'
@@ -60,6 +61,10 @@ const MORE = [
   ['Work and personal, apart', `${GUIDE}/identities.md`],
   ['Plugins', '/plugins'],
 ] as const
+
+const HERO =
+  'Ramu on a computer. One message started three threads: one is working, one is finished with its checks passed, and one asks a question.'
+const HERO_PHONE = 'The same project in the phone app, with the same three threads and the question ready to answer.'
 ---
 
 <Base
@@ -86,6 +91,7 @@ const MORE = [
           <LinkButton tone="primary" size="big" href="#download" data-download-button>Download Ramu</LinkButton>
           <a href={STORES[0]!.href}>iPhone and iPad</a>
           <a href="#android">Android</a>
+          <Film />
         </div>
         <p class="fine">
           Free and open source.{' '}
@@ -93,7 +99,14 @@ const MORE = [
         </p>
       </div>
     </div>
-    <div class="wrap hero-film"><Film /></div>
+    <div class="wrap hero-screens">
+      <div>
+        <div class="window">
+          <Screen name="desktop-asks" width={1160} height={740} first="(min-width: 761px)" alt={HERO} />
+        </div>
+        <div class="handset"><Screen name="phone-asks" width={402} height={874} first="all" alt={HERO_PHONE} /></div>
+      </div>
+    </div>
     <div class="wrap works-with">
       <h2>The agents you already use, on your own plans.</h2>
       <ul>
@@ -109,10 +122,12 @@ const MORE = [
     </div>
   </section>
 
-  <section class="wrap part" id="why">
-    <h2>One message, many threads.</h2>
-    <p class="lead">Each gets its own agent, repository and branch, and they work side by side. Try it: answer the question, then merge.</p>
-    <Demo />
+  <section class="part" id="why">
+    <div class="wrap">
+      <h2>One message, many threads.</h2>
+      <p class="lead">Each gets its own agent, repository and branch, and they work side by side.</p>
+    </div>
+    <Scene />
   </section>
 
   <section class="wrap part" id="control">
