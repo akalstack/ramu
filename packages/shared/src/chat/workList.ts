@@ -14,6 +14,7 @@ import {
   type WorkArtifactPage,
   type WorkArtifactValues,
   type WorkPull,
+  type WorkPullCounts,
   type WorkPullFilter,
   type WorkPullValues,
   type WorkScope,
@@ -34,6 +35,7 @@ export type HeldPull = LinkedPull & WorkPull
 interface WorkPage<T, V> extends CursorPage<T> {
   total: number
   values: V
+  counts?: WorkPullCounts
 }
 
 /** One host whose threads the list is about. */
@@ -58,6 +60,8 @@ export interface WorkView<T, V> {
   /** How many there are without the search and filters, as far as is known. */
   total: number
   values: V
+  /** How many the filter leaves on every host, a pull request two of them link counted on each; null while one does not say. */
+  counts: WorkPullCounts | null
   more: boolean
   loading: boolean
   /** Whether a host in reach has not answered yet, so no rows may still mean some are coming. */
@@ -146,10 +150,25 @@ export class WorkList<T extends object, F extends object, V, H = never> {
       waiting,
       total: known.reduce((sum, { total }) => sum + total, 0),
       values: valuesOf(known.map(({ values }) => values)),
+      counts: this.counted(hosts),
       more,
       loading: this.pager.loading,
       error: [...this.pager.failed.values(), ...this.failed.values()][0] ?? null,
     }
+  }
+
+  /** The same list for a search of its own, which leaves this one as it is. */
+  another = () => new WorkList<T, F, V, H>(this.source)
+
+  private counted(hosts: readonly WorkHost<H>[]): WorkPullCounts | null {
+    const sum = { open: 0, done: 0 }
+    for (const host of hosts) {
+      const { counts } = this.pages.get(host.id) ?? this.heldPage(host)
+      if (!counts) return null
+      sum.open += counts.open
+      sum.done += counts.done
+    }
+    return sum
   }
 
   /** How many these hosts hold without the search and filters, as far as is known; they are what `read` asks from now on. */
@@ -229,8 +248,8 @@ export const workPullList = (call: WorkCall) =>
     placeOf: ({ pullRequest: { url, state }, updatedAt }) => pullPlace({ url, state, updatedAt }),
     page: ({ id, scope }, filter, cursor, limit) => call(id, 'work.pullRequests', scope, filter, cursor, limit),
     heldPage: (held, filter) => {
-      const { listed, total, values } = listWorkPulls(held, filter)
-      return { items: listed, next: null, total, values }
+      const { listed, ...rest } = listWorkPulls(held, filter)
+      return { items: listed, next: null, ...rest }
     },
     valuesOf: (hosts) => ({
       states: union(hosts.map(({ states }) => states)),
