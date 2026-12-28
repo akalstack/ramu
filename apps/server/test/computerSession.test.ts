@@ -344,12 +344,12 @@ describe('computer session', () => {
     const first = await session.observe('run')
     backend.perform = async (_target, action) => {
       backend.performed.push(action)
-      return { mimeType: 'image/png', data: 'QUZURVI=', width: 400, height: 300, scale: 2, text: 'after-tree' }
+      return { mimeType: 'image/png', data: 'QUZURVI=', width: 400, height: 300, scale: 2, selected: 'after' }
     }
     const next = await session.act('run', first.id, { kind: 'click', x: 10, y: 10 })
     expect(next).not.toBeNull()
     expect(next!.id).not.toBe(first.id)
-    expect(next!.capture.text).toBe('after-tree')
+    expect(next!.capture.selected).toBe('after')
     expect(session.currentObservationId()).toBe(next!.id)
     await expect(session.act('run', first.id, { kind: 'key', key: 'Enter' })).rejects.toThrow(/out of date/)
     await expect(session.act('run', next!.id, { kind: 'key', key: 'Enter' })).resolves.toMatchObject({

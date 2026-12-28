@@ -5,7 +5,7 @@
   "workspaces": {
     ".": {
       "entry": ["scripts/**/*.mjs"],
-      "ignoreBinaries": ["openssl", "swift"],
+      "ignoreBinaries": ["ffmpeg", "openssl", "swift"],
       "ignoreDependencies": ["node-pty", "typescript7", "vitest"]
     },
     "apps/desktop": {

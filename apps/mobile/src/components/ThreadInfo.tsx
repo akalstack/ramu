@@ -23,6 +23,7 @@ import { openPullRequestLink } from '../runtime/openPullRequest'
 import { DetailsActions } from './DetailsActions'
 import { showError } from '../runtime/toast'
 import { useSay } from '../i18n'
+import { CutText } from './CutText'
 import { CreatePullRequest } from './CreatePullRequest'
 import { creationFor } from '@ramu/shared/pullRequestCreation'
 import { usePullRequestCreations } from '../runtime/pullRequestCreations'
@@ -227,13 +228,12 @@ export function ThreadInfoSheet({
                 {chat.title}
               </T>
               <View style={{ flexDirection: 'row' }}>
-                {/* The one place with room to name what it waits for in full. */}
                 <LifecycleChip chat={chat} lines={2} />
               </View>
               {notes.length ? (
-                <T size={font.caption} tone="text2" numberOfLines={4}>
+                <CutText size={font.caption} tone="text2" lines={4}>
                   {notes.join(' · ')}
-                </T>
+                </CutText>
               ) : null}
             </View>
             {offered ? (

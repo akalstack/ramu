@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ChatBlock } from '@ramu/shared/chat/chatFolding'
+import { dividerEvent } from '@ramu/shared/chat/threadDivider'
 import { threadNoteOf } from '@ramu/shared/chat/threadNotes'
 import type { AgentEvent } from '@ramu/shared/types'
 import type { ToolUse } from '../types'
@@ -105,7 +106,7 @@ export function blockOpenKeys(block: ChatBlock, sequences: SequenceLookup | null
   if (block.kind === 'tools')
     return [{ names: runNames(block.tools), inside: block.tools.map((tool) => `tool:${tool.toolUseId}`) }]
   const { event } = block
-  if (threadNoteOf(event)) return [eventRunKey(block, sequences)]
+  if (threadNoteOf(event) || dividerEvent(event)) return [eventRunKey(block, sequences)]
   switch (event.kind) {
     case 'thinking':
       return [thinkingKey(event, sequences)].filter((key) => key !== undefined)

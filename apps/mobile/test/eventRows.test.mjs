@@ -104,3 +104,40 @@ test('three small lines of different kinds fold into one, and what needs the per
   assert.deepEqual(shape([note('a'), slept('s'), goal('g', 'blocked')]), ['a', 's', 'g'])
   assert.deepEqual(findInRows([run], 'Thread a')[0].folds, ['updates:a'])
 })
+
+const opus = { provider: 'claude-code', model: 'opus', effort: 'medium', access: 'auto' }
+const change = (id, previous, settings) => ({
+  kind: 'note',
+  id,
+  title: `Changed ${id}`,
+  settings,
+  previous,
+  divider: { kind: 'settings', settings, previous, reason: '', handoff: false },
+})
+const high = { ...opus, effort: 'high' }
+const compacted = {
+  kind: 'note',
+  id: 'c',
+  title: 'Compacted',
+  divider: { kind: 'compaction', state: 'completed', beforeTokens: 373_000, afterTokens: 16_000 },
+}
+
+test('what happened to the thread between two messages is one divider, which small lines never fold away', () => {
+  const rows = [text('x'), change('a', opus, high), compacted, note('n'), goal('g', 'resumed'), text('y')]
+  assert.deepEqual(shape(rows), ['x', ['divider', 2], 'n', 'g', 'y'])
+})
+
+test('settings changed and changed back leave no divider and no gap, and what else happened stays', () => {
+  const back = [change('a', opus, high), change('b', high, opus)]
+  const gone = [text('x'), ...back, text('y')]
+  assert.deepEqual([...closeRows(draw(gone), gone)], ['a'])
+  const kept = [text('x'), back[0], compacted, back[1], text('y')]
+  assert.deepEqual([...closeRows(draw(kept), kept)], [])
+  // Before anything was said, the conversation simply starts on them.
+  assert.deepEqual(shape([change('a', opus, high), text('x')]), ['x'])
+})
+
+test('Find reaches the words of a divider, with nothing to open', () => {
+  const [run] = draw([text('x'), change('a', opus, high), compacted]).slice(1)
+  assert.deepEqual(findInRows([run], 'Changed a')[0].folds, [])
+})

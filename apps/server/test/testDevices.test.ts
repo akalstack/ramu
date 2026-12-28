@@ -10,7 +10,7 @@ import {
   testDeviceList,
   TestDevices,
 } from '../src/testDevice/testDevices'
-import { elementsText, parseSnapshot, type AgentDeviceSession } from '../src/testDevice/agentDevice'
+import { parseSnapshot, type AgentDeviceSession } from '../src/testDevice/agentDevice'
 import {
   chosenConfig,
   configValue,
@@ -22,6 +22,7 @@ import {
 } from '../src/testDevice/simlock'
 import { avccUnits, FrameReader, parameterSets } from '../src/testDevice/deviceVideo'
 import { ComputerService } from '../src/computer/service'
+import { ComputerNotRun } from '@ramu/shared/computerBridge'
 import { HUMAN_IDLE_MS } from '../src/computer/session'
 import { deviceSource } from '../src/recording/tools'
 
@@ -30,42 +31,8 @@ vi.mock('../src/testDevice/simlock', async (original) => ({
   simlockInstalled: () => true,
 }))
 
-it('reads agent-device elements and lists them with refs and centres in screenshot pixels', () => {
-  const elements = parseSnapshot(
-    JSON.stringify({
-      success: true,
-      data: {
-        nodes: [
-          {
-            ref: 'e1',
-            kind: 'other',
-            label: 'Settings',
-            rect: { x: 0, y: 0, width: 402, height: 874 },
-            depth: 0,
-            hittable: false,
-          },
-          { ref: 'e7', kind: 'cell', label: 'General', rect: { x: 16, y: 300, width: 370, height: 52 }, depth: 2 },
-          { ref: 'e9', kind: 'other', rect: { x: 0, y: 0, width: 1, height: 1 }, depth: 2, hittable: false },
-          {
-            ref: 'e16',
-            kind: 'search',
-            label: 'Search',
-            editable: true,
-            rect: { x: 10, y: 800, width: 380, height: 40 },
-            depth: 1,
-          },
-        ],
-      },
-    }),
-  )
-  expect(elementsText(elements, 3)).toBe(
-    [
-      '@e1 other "Settings" @603,1311',
-      '    @e7 cell "General" @603,978',
-      '  @e16 search "Search" (editable) @600,2460',
-    ].join('\n'),
-  )
-})
+/** What agent-device answers for these elements, read as Ramu reads it. */
+const elements = (nodes: object[]) => parseSnapshot(JSON.stringify({ data: { nodes } }))
 
 it('turns simlock doctor findings into checklist items per platform', () => {
   expect(
@@ -521,17 +488,8 @@ it('lets go of a device whose token was revoked', async () => {
 })
 
 it('measures the screen by the app, never by a system alert over it', () => {
-  const element = (kind: string, width: number, depth = 0) => ({
-    ref: 'e1',
-    kind,
-    label: null,
-    value: null,
-    identifier: null,
-    rect: { x: 0, y: 0, width, height: 100 },
-    hittable: true,
-    editable: false,
-    depth,
-  })
+  const element = (kind: string, width: number, depth = 0) =>
+    elements([{ ref: 'e1', kind, rect: { x: 0, y: 0, width, height: 100 }, depth }])[0]!
   expect(screenElement([element('application', 402)])?.rect.width).toBe(402)
   expect(screenElement([element('alert', 320), element('button', 100, 1)])).toBeUndefined()
 })
@@ -621,7 +579,8 @@ it('makes one new operator token when its own was revoked, and leaves a threadâ€
 })
 
 it('never lists the elements of a screen that changed before its picture', async () => {
-  const named = (label: string) => [{ ref: 'e1', type: 'Button', label, rect: { x: 0, y: 0, width: 400, height: 800 } }]
+  const named = (label: string) =>
+    elements([{ ref: 'e1', type: 'Button', label, rect: { x: 0, y: 0, width: 400, height: 800 } }])
   const look = async (pictures: string[], lists: string[], forViewer = false) => {
     const bytes = vi.fn(async () => Buffer.from(pictures.length > 1 ? pictures.shift()! : pictures[0]!))
     const read = vi.fn(async () => named(lists.length > 1 ? lists.shift()! : lists[0]!))
@@ -636,7 +595,7 @@ it('never lists the elements of a screen that changed before its picture', async
     await testDevices.releaseThread('thread-a')
     return {
       picture: Buffer.from(seen.data, 'base64').toString(),
-      text: seen.text ?? '',
+      text: (seen.outline ?? []).map((node) => node.name).join(),
       reads: read.mock.calls.length,
     }
   }
@@ -842,19 +801,13 @@ it('clamps test_device_scroll swipe endpoints inside screen bounds and wires lon
   png.set([0x89, 0x50, 0x4e, 0x47])
   png.writeUInt32BE(1206, 16)
   png.writeUInt32BE(2622, 20)
-  vi.mocked(session.snapshot).mockResolvedValue([
-    {
-      ref: 'e1',
-      kind: 'application',
-      label: 'App',
-      value: null,
-      identifier: null,
-      rect: { x: 0, y: 0, width: 402, height: 874 },
-      hittable: false,
-      editable: false,
-      depth: 0,
-    },
-  ])
+  vi.mocked(session.snapshot).mockResolvedValue(
+    elements([
+      { ref: 'e1', kind: 'application', label: 'App', rect: { x: 0, y: 0, width: 402, height: 874 } },
+      { ref: 'e3', kind: 'text-field', label: 'Name', rect: { x: 0, y: 0, width: 402, height: 40 }, depth: 1 },
+      { ref: 'e4', kind: 'scroll-area', label: 'Days', rect: { x: 0, y: 100, width: 400, height: 100 }, depth: 1 },
+    ]),
+  )
   const testDevices = devices({ run, bytes: async () => png })
   vi.mocked(session.open).mockResolvedValueOnce({
     serial: 'emulator-5554',
@@ -869,10 +822,15 @@ it('clamps test_device_scroll swipe endpoints inside screen bounds and wires lon
   await backend.perform(target, { kind: 'scroll', x: 603, y: 1311, dx: 0, dy: 5000 })
   expect(session.swipe).toHaveBeenLastCalledWith({ x: 201, y: 437 }, { x: 201, y: 70 })
 
-  await backend.perform(target, { kind: 'click', ref: '@e1~s2', longPressMs: 750 })
-  expect(session.longpress).toHaveBeenCalledWith({ ref: 'e1~s2' }, 750)
+  await backend.perform(target, { kind: 'click', ref: '@e1', longPressMs: 750 })
+  expect(session.longpress).toHaveBeenCalledWith({ ref: 'e1' }, 750)
 
-  await backend.perform(target, { kind: 'type', ref: 'e3', text: '', clear: true })
+  // A part scrolls inside itself, whatever the distance.
+  await backend.perform(target, { kind: 'scroll', ref: '4', dx: 3000, dy: 0 })
+  expect(session.swipe).toHaveBeenLastCalledWith({ x: 360, y: 150 }, { x: 40, y: 150 })
+  await expect(backend.perform(target, { kind: 'click', ref: '9' })).rejects.toBeInstanceOf(ComputerNotRun)
+
+  await backend.perform(target, { kind: 'type', ref: '3', text: '', clear: true })
   expect(session.fill).toHaveBeenCalledWith('e3', '')
 
   await backend.perform(target, { kind: 'key', key: 'DismissKeyboard' })

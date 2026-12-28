@@ -14,12 +14,10 @@ test('a model change held for a waiting question keeps the pick and says when it
   assert.equal(note.detail, 'Applies when this turn ends')
 })
 
-test('a change that sends a limited thread back to work, or waits on the new choice, says so, translated', () => {
+test('a change at a limit is still told as the one the person chose', () => {
   for (const reason of [RESUME_ON_CHOICE, WAIT_ON_CHOICE, 'Trying again on your new choice']) {
     const rows = transcript([user, { kind: 'settings', settings: after, previous: before, reason }])
     const note = rows.find((row) => row.kind === 'note' && row.settings)
-    assert.equal(note.detail, reason)
-    assert.equal(note.detailIsCopy, true)
     assert.ok(note.chosen)
   }
 })

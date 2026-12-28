@@ -1,6 +1,7 @@
 import type { ComputerBackend, ComputerGrant } from '@ramu/shared/computerBridge'
 import type { ThreadHold } from '@ramu/shared/types'
 import type { AgentPointer } from '@ramu/shared/agentPointer'
+import type { AgentDoing } from '@ramu/shared/control/doing'
 import { EvidenceFiles } from './evidence'
 import { ComputerSession } from './session'
 import { TargetClaims } from './claims'
@@ -44,8 +45,8 @@ export class ComputerService {
   waitingChanged: () => void = () => {}
   /** Whether the app on this computer is open, where the person at it takes and gives back control. */
   localViewer: () => boolean = () => true
-  /** Told where a thread's agent acts on its screen, and null once its pointer goes away. */
-  pointerChanged: (threadId: string, pointer: AgentPointer | null) => void = () => {}
+  /** Told where a thread's agent acts on its screen and what it does, and null once that goes away. */
+  pointerChanged: (threadId: string, pointer: AgentPointer | null, doing: AgentDoing | null) => void = () => {}
 
   /** Threads waiting in line for their display or app, each with its place; the thread using it is number 1. */
   holds(): Map<string, ThreadHold> {
@@ -96,7 +97,7 @@ export class ComputerService {
           generation,
         )
       : new ComputerSession(grant, this.backend, this.now, undefined, this.claims, generation)
-    session.pointerChanged = (pointer) => this.pointerChanged(threadId, pointer)
+    session.pointerChanged = (pointer, doing) => this.pointerChanged(threadId, pointer, doing)
     session.localViewer = () => this.localViewer()
     this.sessions.set(threadId, session)
     return session
