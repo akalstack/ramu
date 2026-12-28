@@ -109,7 +109,14 @@ export interface TranscriptTool {
    */
   images?: { uri: string; alt?: string }[]
   /** One of Ramu's own tools: what it did in words, and the few facts that matter, never the raw JSON. */
-  ramu?: { done: string; running: string; subject?: string; facts: { label: string; value: string }[] }
+  ramu?: {
+    done: string
+    running: string
+    subject?: string
+    facts: { label: string; value: string }[]
+    /** The background command it started. */
+    terminal?: string
+  }
   /** A resolved approval belonging to this tool call, folded into this row so consecutive tools stay one group. */
   approval?: TranscriptToolApproval
 }

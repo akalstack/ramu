@@ -7,7 +7,21 @@ import {
   commandReadFailed,
   type CommandRead,
 } from '@ramu/shared/chat/commandRead'
-import { useLatestStore } from './store'
+import type { BackgroundTerminalInfo, CommandOutput } from '@ramu/shared/api'
+import { terminalLog } from '@ramu/shared/chat/backgroundCommands'
+import { useLatestStore, type useStore } from './store'
+import { liveCommand } from './useThreadCommands'
+
+/** What the host holds of a command's output, and for one Ramu runs itself how the command stands. */
+async function readOutput(
+  invoke: ReturnType<typeof useStore>['invoke'],
+  command: { computerId: string; sessionId?: string; commandId: string; terminalOf?: string },
+): Promise<{ answer: CommandOutput | null; info?: BackgroundTerminalInfo }> {
+  const { computerId, sessionId, commandId, terminalOf } = command
+  if (!terminalOf) return { answer: await invoke(computerId, 'agent.commandOutput', sessionId!, commandId) }
+  const { output, ...info } = await invoke(computerId, 'term.background.inspect', terminalOf, commandId)
+  return { answer: { output: terminalLog(output), truncated: info.cursor > output.length }, info }
+}
 
 /**
  * What a background command has printed: read when it opens, every two seconds while it runs and the app is in front,
@@ -17,6 +31,7 @@ export function useCommandOutput({
   computerId,
   sessionId,
   commandId,
+  terminalOf,
   running,
   online,
 }: {
@@ -24,16 +39,20 @@ export function useCommandOutput({
   sessionId: string | undefined
   /** Null while closed. */
   commandId: string | null
+  /** The thread of a command Ramu runs itself; the host says how that one stands with its output. */
+  terminalOf?: string
   running: boolean
   online: boolean
-}): { read: CommandRead; retry: () => void } {
+}): { read: CommandRead; terminal: BackgroundTerminalInfo | null; retry: () => void } {
   const store = useLatestStore()
   const key = `${computerId}:${sessionId}:${commandId}`
   const [state, setState] = useState({ key, read: NO_COMMAND_READ })
+  const [terminal, setTerminal] = useState<BackgroundTerminalInfo | null>(null)
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
-    if (!commandId || !sessionId || !online) return
+    if (!commandId || !online || (!sessionId && !terminalOf)) return
     let active = true
+    let goesOn = running
     let reading = false
     let timer: ReturnType<typeof setTimeout> | undefined
     const change = (next: (before: CommandRead) => CommandRead) =>
@@ -46,18 +65,23 @@ export function useCommandOutput({
       if (reading) return
       reading = true
       try {
-        const answer = await store().invoke(computerId, 'agent.commandOutput', sessionId, commandId)
-        if (active) change((before) => commandAnswered(before, answer))
+        const next = await readOutput(store().invoke, { computerId, sessionId, commandId, terminalOf })
+        if (active) {
+          if (next.info) {
+            goesOn = liveCommand(next.info)
+            setTerminal(next.info)
+          }
+          change((before) => commandAnswered(before, next.answer))
+        }
       } catch {
         if (active) change(commandReadFailed)
       }
       reading = false
       clearTimeout(timer)
-      if (active && running && AppState.currentState === 'active')
-        timer = setTimeout(() => void load(), COMMAND_POLL_MS)
+      if (active && goesOn && AppState.currentState === 'active') timer = setTimeout(() => void load(), COMMAND_POLL_MS)
     }
     const listener = AppState.addEventListener('change', (next) => {
-      if (next === 'active' && running) void load()
+      if (next === 'active' && goesOn) void load()
       else clearTimeout(timer)
     })
     void load()
@@ -66,6 +90,10 @@ export function useCommandOutput({
       clearTimeout(timer)
       listener.remove()
     }
-  }, [store, key, computerId, sessionId, commandId, running, online, attempt])
-  return { read: state.key === key ? state.read : NO_COMMAND_READ, retry: () => setAttempt((count) => count + 1) }
+  }, [store, key, computerId, sessionId, commandId, terminalOf, running, online, attempt])
+  return {
+    read: state.key === key ? state.read : NO_COMMAND_READ,
+    terminal: terminal?.id === commandId ? terminal : null,
+    retry: () => setAttempt((count) => count + 1),
+  }
 }

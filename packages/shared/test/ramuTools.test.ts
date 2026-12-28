@@ -512,6 +512,13 @@ describe('protected edits in review threads', () => {
       describeRamuTool(ramuTool(use('mcp__ramu__background_terminal_launch', { command: 'pnpm dev' }))!).subject,
     ).toBe('pnpm dev')
   })
+
+  it('names the background command a launch started, so its output can be opened from the row', () => {
+    const call = ramuTool(use('mcp__ramu__background_terminal_launch', { command: 'pnpm dev' }))!
+    const launched = { isError: false, summary: JSON.stringify({ id: 'term-1', command: 'pnpm dev' }) }
+    expect(describeRamuTool(call, launched).terminal).toBe('term-1')
+    expect(describeRamuTool(call).terminal).toBeUndefined()
+  })
 })
 
 it('reads a catalog call as the tool it ran, pull request tools included', () => {

@@ -12,6 +12,8 @@ export type RamuToolRow = {
   running: string
   subject?: string
   facts: { label: string; value: string }[]
+  /** The background command it started, whose output the host keeps after it ends. */
+  terminal?: string
 }
 
 const KNOWN = new Set([
@@ -880,7 +882,10 @@ export function describeRamuTool(call: RamuToolCall, result?: RamuToolResult): R
         ],
       )
     case 'background_terminal_launch':
-      return reply('Started in the background', 'Starting in the background', 'terminal', command(args.command))
+      return {
+        ...reply('Started in the background', 'Starting in the background', 'terminal', command(args.command)),
+        ...(text(data.id) ? { terminal: text(data.id)! } : {}),
+      }
     case 'background_terminal_list':
       return reply('Listed background commands', 'Listing background commands', 'terminal')
     case 'background_terminal_inspect':

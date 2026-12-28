@@ -188,7 +188,8 @@ import {
   type TranscriptItem,
   type TranscriptToolApproval,
 } from '../runtime/types'
-import { useAppLanguage, useLatestStore, useStore, useStoreValue } from '../runtime/store'
+import { useAppLanguage, useChat, useLatestStore, useStore, useStoreValue } from '../runtime/store'
+import { canWriteHost } from '../runtime/viewerAccess'
 import { Markdown, ReferenceBadge, ReferenceContext } from './Markdown'
 import { draftChip } from '@ramu/shared/chat/referenceChip'
 import { deviceClock } from '@ramu/shared/chat/deviceClock'
@@ -2441,6 +2442,7 @@ function ToolRow({
     item.ramu?.facts.length ||
     images.length ||
     item.approval ||
+    item.ramu?.terminal ||
     (goalTool && openGoal),
   )
   const approvalInfo = item.approval ? approvalOutcome(item.approval.outcome, item.approval.pattern) : null
@@ -2565,6 +2567,9 @@ function ToolRow({
                 </T>
               </Pressable>
             )}
+            {item.ramu?.terminal && chatId ? (
+              <LaunchedOutput chatId={chatId} id={item.ramu.terminal} name={item.ramu.subject ?? ''} />
+            ) : null}
             {facts.length > 0 && (
               <ToolPart>
                 <View style={{ gap: 4 }}>
@@ -3871,6 +3876,27 @@ function CommandNote({
           chat={chat}
         />
       ) : null}
+    </>
+  )
+}
+
+/** What a command Ramu runs in the background printed, still there once it ended and left the Running chip. */
+function LaunchedOutput({ chatId, id, name }: { chatId: string; id: string; name: string }) {
+  const say = useSay()
+  const chat = useChat(chatId)
+  const writable = useStoreValue((store) =>
+    canWriteHost(store.computers.find((computer) => computer.id === chat?.computerId)),
+  )
+  const [open, setOpen] = useState<boolean | null>(null)
+  // A view-only device is refused what runs in a thread's terminals.
+  if (!chat || !writable) return null
+  return (
+    <>
+      <ShowAll label={say('Show output')} onPress={() => setOpen(true)} />
+      {/* Once opened the sheet stays mounted, so it can leave the screen when it closes. */}
+      {open === null ? null : (
+        <CommandSheet command={{ id, name, terminal: true }} open={open} onClose={() => setOpen(false)} chat={chat} />
+      )}
     </>
   )
 }

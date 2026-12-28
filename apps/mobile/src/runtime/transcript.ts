@@ -508,7 +508,17 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         },
         verb: file?.verb ?? plain.verb,
         subject: file ? `${file.name}${file.others ? ` +${file.others}` : ''}` : plain.subject,
-        ...(ramu ? { ramu: { done: ramu.done, running: ramu.running, subject: ramu.subject, facts: ramu.facts } } : {}),
+        ...(ramu
+          ? {
+              ramu: {
+                done: ramu.done,
+                running: ramu.running,
+                subject: ramu.subject,
+                facts: ramu.facts,
+                ...(ramu.terminal ? { terminal: ramu.terminal } : {}),
+              },
+            }
+          : {}),
         ...(file ? { file, diffs: fileToolDiffs(tool, result) } : {}),
         status: result
           ? result.isError

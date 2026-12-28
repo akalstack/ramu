@@ -9,7 +9,7 @@ import * as toolLog from '../../../packages/shared/src/chat/toolLog.ts'
 import * as presentation from '../../../packages/shared/src/chat/helperPresentation.ts'
 
 /** The sheet and its output reading over one host, with hooks that keep their values between draws. */
-function harness({ task, answer, access = 'owner' }) {
+function harness({ task, answer, access = 'owner', terminal }) {
   const slots = []
   let cursor = 0
   let effects = []
@@ -41,7 +41,7 @@ function harness({ task, answer, access = 'owner' }) {
     eventsOf: () => [call],
     invoke: async (...args) => {
       calls.push(args)
-      if (args[1] === 'agent.commandOutput') return state.answer()
+      if (args[1] === 'agent.commandOutput' || args[1] === 'term.background.inspect') return state.answer()
     },
   }
   const same = (a, b) => a?.length === b?.length && a?.every((value, index) => Object.is(value, b[index]))
@@ -63,6 +63,7 @@ function harness({ task, answer, access = 'owner' }) {
   const named = (given = {}) => new Proxy(given, { get: (target, name) => (name in target ? target[name] : name) })
   const element = (type, { children, ...props }) => ({ type, props, children: [children].flat(Infinity) })
   const latest = () => store
+  const commands = { liveCommand: ({ state }) => state === 'running' || state === 'stopping' }
   const load = (path, mocks) => {
     const module = { exports: {} }
     runInNewContext(
@@ -87,6 +88,8 @@ function harness({ task, answer, access = 'owner' }) {
             '@ramu/shared/chat/agentTasks': { latestTasks: () => (state.task ? [state.task] : []) },
             '../i18n': { useSay: () => (text) => text },
             '../theme': { font: numbers, space: numbers },
+            './useThreadCommands': commands,
+            '../runtime/useThreadCommands': commands,
             './store': { useLatestStore: () => latest },
             '../runtime/store': { useStore: () => store },
             '../runtime/viewerAccess': { canWriteHost: (host) => host?.access !== 'viewer' },
@@ -106,10 +109,10 @@ function harness({ task, answer, access = 'owner' }) {
   const render = () => {
     cursor = 0
     const tree = CommandSheet({
-      command: { id: 'b1', name: 'Run the tests' },
+      command: { id: 'b1', name: 'Run the tests', ...(terminal ? { terminal } : {}) },
       open,
       onClose() {},
-      chat: { computerId: 'host', sessionId: 's', items: [] },
+      chat: { computerId: 'host', taskId: 'task', sessionId: 's', items: [] },
     })
     for (const effect of effects.splice(0)) effect()
     return { sheet: tree, log: tree.children[0] }
@@ -260,4 +263,22 @@ test('Stop asks first, stops only this command, and is not offered to a view-onl
   ])
   view.state.access = 'viewer'
   assert.equal(view.render().log.children[0], null)
+})
+
+test('a command Ramu runs keeps its output and how it ended once it leaves the Running chip', async () => {
+  const info = { id: 'b1', taskId: 'task', command: 'pnpm dev', cursor: 3, output: 'one' }
+  const view = harness({ terminal: true, answer: () => ({ ...info, state: 'running' }) })
+  view.render()
+  await settle()
+  assert.equal(view.render().log.props.follow, true)
+  assert.deepEqual(Array.from(view.calls[0]), ['host', 'term.background.inspect', 'task', 'b1'])
+
+  view.state.answer = () => ({ ...info, state: 'failed', cursor: 900, output: 'one\ntwo' })
+  await view.tick()
+  const { log } = view.render()
+  assert.equal(log.props.output, 'one\ntwo')
+  assert.equal(log.props.follow, false)
+  assert.ok(words(log.props.header).includes('Failed'))
+  assert.ok(words(log.props.notice).some((word) => word.includes('Earlier output is left out')))
+  assert.equal(view.waiting().length, 0, 'nothing is read again once it ended')
 })
