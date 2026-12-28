@@ -1,5 +1,5 @@
 import { NO_PROJECT } from '../types/workspace'
-import { repositoriesOfThreads } from './terminalPlaces'
+import { repositoriesOfThreads } from './repositoryGroups'
 
 /**
  * Where a project works, told the same way on every device: its own folder, the repositories its threads have used, and

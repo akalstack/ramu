@@ -75,7 +75,7 @@ const render = (answer?: string, multiSelect = false, rowOpen = true) => {
 
 it('settles to one closed line saying how it ended and what it asked, like a tool row', () => {
   const html = render('Create under a Story', false, false)
-  expect(rowText(html)).toBe('Answered · Which Jira target? · Asked a question')
+  expect(rowText(html)).toBe('Which Jira target? · Answered · Asked a question')
   expect(html).toContain('aria-expanded="false"')
   expect(html).toContain('data-question-request="jira"')
   expect(html).not.toContain('>Answer</span>')

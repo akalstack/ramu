@@ -1,3 +1,4 @@
+import { isWorkspaceContext } from '@ramu/shared/resources'
 import { z } from 'zod'
 import { GLOBAL_PAGES, type TaskUiState, type WorkspaceUiState } from '@ramu/shared/types'
 import type { SavedView } from '@ramu/shared/workspace/savedViews'
@@ -182,7 +183,7 @@ export const registerUiHandlers: RegisterHandlers = ({ workspace }) => ({
       for (const t of ws.openTaskIds) {
         try {
           tasks[t] = workspace.getTaskUi(t)
-          if (!t.startsWith('project:') && !t.startsWith('worktree:')) {
+          if (!isWorkspaceContext(t)) {
             const task = workspace.getTask(t)
             const context = task.workspaceId ? `worktree:${task.workspaceId}` : `project:${task.projectId}`
             tasks[context] = workspace.getTaskUi(context)

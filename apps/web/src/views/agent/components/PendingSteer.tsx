@@ -16,6 +16,7 @@ export function PendingSteer({
   message,
   rise,
   editing = false,
+  follows,
   onSendNow,
   onSendAll,
   onEdit,
@@ -28,6 +29,8 @@ export function PendingSteer({
   rise: boolean
   /** It is open in the message box here, which has Save and Cancel, so its own actions wait. */
   editing?: boolean
+  /** The message right above is from the same sender, whose header names both. */
+  follows?: boolean
   /** Sends it without waiting for the current step. Left out, as the others, while the host does not have it yet and
    * for viewers. */
   onSendNow?: () => void
@@ -47,6 +50,7 @@ export function PendingSteer({
       latest
       start={rise}
       busy
+      follows={follows}
       actions={
         <MessageActions latest className="gap-1 text-caption">
           <span className="min-w-0 truncate text-muted-foreground">
