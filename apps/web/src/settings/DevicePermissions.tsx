@@ -15,6 +15,7 @@ import {
   type PermissionAnswer,
   type PermissionGrant,
 } from '@ramu/shared/devicePermissions'
+import { repeat } from '@ramu/shared/repeat'
 import type { Computer, NetworkDevice, NetworkStatus } from '@ramu/shared/types'
 import { useCallback, useEffect, useState } from 'react'
 import { Dropdown } from '../Menu'
@@ -275,8 +276,7 @@ function useHostPermissions(host: string) {
   const waiting = !!view?.pending.length
   useEffect(() => {
     if (!waiting) return
-    const timer = window.setInterval(() => void load(), 4000)
-    return () => window.clearInterval(timer)
+    return repeat(load, 4000)
   }, [waiting, load])
   const request = (permissions: DevicePermission[]) =>
     Promise.all(permissions.map((permission) => invokeOn(host, 'device.requestPermission', permission))).then(

@@ -16,19 +16,22 @@ import {
   reclaimable,
   selectedBytes,
   STORAGE_CATEGORY_LABEL,
+  fullestFirst,
   type LowDisk,
   type ReclaimLimits,
   type StorageCategory,
-  type StorageDisk,
+  type StorageDiskUse,
   type StorageFreeResult,
   type StorageItem,
   type StorageSnapshot,
   SCRATCHPAD_KEEP_MS,
   type StorageThreadState,
+  type StorageUse,
   type StorageWork,
 } from '@ramu/shared/storage'
-import { readDisk } from './disks'
+import { hostDisks, type DiskReading, type Disks } from './disks'
 import { onlyCopy } from './onlyCopy'
+import { foldersInUse, type LooseFolder } from './worktreeOwners'
 import { checkpointCommit, snapshotTree } from '../workspace/checkpointRefs'
 import { git } from '../workspace/git'
 import * as gitCli from '../workspace/git'
@@ -75,10 +78,18 @@ export interface StorageScratchpadThread {
 
 export interface StorageHost {
   userData: string
-  /** The default worktrees folder, on the disk whose free space is watched. */
+  /** The default worktrees folder. */
   worktreesRoot: string
-  /** A disk nearly full right now, whichever one of those work is written to. */
-  fullDisk?(): { name?: string; space: StorageDisk } | null
+  /** The folders of the added repositories, whose disks are shown too. */
+  repositories?(): string[]
+  /** Tells which disk a folder is on; the host's own when not given. */
+  disks?: Pick<Disks, 'of' | 'away'>
+  /** The threads that made worktrees Ramu has no record of, by folder, for those that can be told. */
+  worktreeMakers?(folders: readonly LooseFolder[]): Promise<Map<string, string>>
+  /** The worktrees an open thread uses, by folder, with that thread's title. */
+  worktreeUses?(paths: readonly string[]): Promise<Map<string, string>>
+  /** The folders a running program uses; null where that cannot be told. */
+  foldersInUse?(paths: readonly string[]): Promise<Set<string> | null>
   /** Every worktrees folder, the default one and those on other volumes; the default alone when not given. */
   worktreeRoots?(): string[]
   trashRoot: string
@@ -97,7 +108,10 @@ export interface StorageHost {
   attachmentsInUse(): Promise<Set<string>>
   /** The folder holding every thread's scratchpad, one folder per thread id; absent where there are none. */
   scratchpadRoot?: string
-  /** Every thread by id, for the scratchpads; a scratchpad whose id is missing belonged to a deleted thread. */
+  /**
+   * Every thread by id, for the scratchpads and the worktrees agents made; a scratchpad whose id is missing belonged to
+   * a deleted thread.
+   */
   scratchpadThreads?(): Map<string, StorageScratchpadThread>
   /** A command still runs from the thread's scratchpad. */
   scratchpadInUse?(taskId: string): boolean
@@ -206,6 +220,37 @@ async function workOf(cwd: string): Promise<StorageWork> {
   }
 }
 
+/** What Ramu holds on one disk. */
+type Held = Pick<StorageDiskUse, 'ramuBytes' | 'totals' | 'scratchpadBytes'>
+interface Measured {
+  /** By disk id. */
+  held: Map<string, Held>
+  items: StorageItem[]
+  measuredAt: number
+}
+type UsedDisk = DiskReading & { uses: StorageUse[]; main: boolean }
+/** Counts bytes on the disk a folder is on. */
+type Count = (category: StorageCategory, bytes: number, path: string) => Promise<string>
+
+/**
+ * Whether what is installed in a folder may share its files with others: pnpm and Bun clone or link them from their
+ * store, so removing one copy frees only what no other uses. Checked on macOS: of two clones of a 200 MB file, each
+ * reads as 200 MB and removing one frees nothing.
+ */
+const sharesFiles = (cache: string) =>
+  basename(cache) === 'node_modules' &&
+  (existsSync(join(cache, '.modules.yaml')) ||
+    ['bun.lock', 'bun.lockb'].some((name) => existsSync(join(dirname(cache), name))))
+
+type Reason = NonNullable<StorageItem['blocked']>
+/** Where the system does not say what programs use, as on Windows. One Ramu made for a thread it deleted can still go. */
+const UNSURE: Reason = { text: 'Ramu cannot tell whether a program uses it' }
+const OTHER_COPY: Reason = { text: 'Another copy of Ramu may be using it' }
+
+/** Which disks are low, as one string to tell when that changes. */
+const lowState = (disks: readonly UsedDisk[]) =>
+  JSON.stringify(disks.flatMap(({ id, space }) => (isLowDisk(space) ? [[id, isCriticalDisk(space)]] : [])))
+
 const WORST: StorageWork[] = ['unknown', 'uncommitted', 'unpushed', 'saved']
 const worst = (works: StorageWork[]) => WORST.find((work) => works.includes(work)) ?? 'saved'
 
@@ -239,23 +284,21 @@ async function worktreeFolders(root: string, depth = 3): Promise<string[]> {
 }
 
 /**
- * What Ramu holds on the host's disk, measured in the background with `du` and kept, because a large worktree takes a
+ * What Ramu holds on the host's disks, measured in the background with `du` and kept, because a large worktree takes a
  * while to read: a look returns the last figures at once and starts a new measurement when they are old. Free up space
  * removes only items from the last measurement, by id, after checking each again, and only inside Ramu's own folders.
  */
 export class StorageService {
-  private last: Omit<StorageSnapshot, 'disk' | 'low' | 'critical' | 'measuring'> = {
-    ramuBytes: 0,
-    totals: {},
-    items: [],
-    measuredAt: 0,
-  }
+  private last: Measured = { held: new Map(), items: [], measuredAt: 0 }
   private measuring: Promise<void> | null = null
-  private disk: { at: number; value: StorageDisk | null } | null = null
+  private disks: { at: number; value: UsedDisk[] } | null = null
+  private readingDisks: Promise<UsedDisk[]> | null = null
   private timer?: NodeJS.Timeout
   private reclaiming: Promise<StorageFreeResult | null> | null = null
   /** The first reclaim waits a few minutes after start, so a restart does not race threads resuming their work. */
   private reclaimedAt: number
+  /** While a disk is low, that disk alone is freed more often. */
+  private lowReclaimedAt = 0
   /** Repositories found for leftover worktrees, by worktree folder. */
   private leftovers = new Map<string, string>()
   /** Scratchpads found to hold nobody's only copy, by folder, with what they were like then. */
@@ -340,55 +383,115 @@ export class StorageService {
 
   /** Once a minute: a low disk is measured again now and then, so Needs you can say what would free it. */
   private async checkDisk() {
-    const before = this.lowDisk()
-    const disk = await this.readDiskNow()
-    const low = isLowDisk(disk) || !!this.host.fullDisk?.()
-    if (this.now() - this.reclaimedAt >= (low ? LOW_RECLAIM_EVERY_MS : RECLAIM_EVERY_MS))
-      void this.reclaim().catch((error: unknown) => console.error('Freeing finished threads’ disk use:', error))
-    else if (low && this.now() - this.last.measuredAt >= LOW_REMEASURE_MS) void this.measure()
-    if (!!before !== isLowDisk(disk) || before?.critical !== isCriticalDisk(disk)) this.host.changed?.()
+    const before = lowState(this.disks?.value ?? [])
+    const disks = await this.readDisks()
+    const now = this.now()
+    const low = disks.some(({ space }) => isLowDisk(space))
+    const failed = (error: unknown) => console.error('Freeing finished threads’ disk use:', error)
+    if (now - this.reclaimedAt >= RECLAIM_EVERY_MS) void this.reclaim().catch(failed)
+    else if (low && now - Math.max(this.lowReclaimedAt, this.reclaimedAt) >= LOW_RECLAIM_EVERY_MS)
+      void this.reclaim(true).catch(failed)
+    else if (low && now - this.last.measuredAt >= LOW_REMEASURE_MS) void this.measure()
+    if (lowState(disks) !== before) this.host.changed?.()
   }
 
-  private async readDiskNow(): Promise<StorageDisk | null> {
-    const at = existsSync(this.host.worktreesRoot) ? this.host.worktreesRoot : this.host.userData
-    const value = await readDisk(at)
-    this.disk = { at: this.now(), value }
+  private get reader() {
+    return this.host.disks ?? hostDisks
+  }
+
+  /** Whether a folder is on a drive that is gone or does not answer; nothing reads it then. */
+  private away(path: string) {
+    return this.reader.away(path)
+  }
+
+  private there(path: string) {
+    return !this.away(path) && existsSync(path)
+  }
+
+  /** The disks that hold something of Ramu's or an added repository, each once however many folders are on it. */
+  private readDisks(): Promise<UsedDisk[]> {
+    this.readingDisks ??= this.readDisksNow().finally(() => (this.readingDisks = null))
+    return this.readingDisks
+  }
+
+  private async readDisksNow(): Promise<UsedDisk[]> {
+    const { userData, worktreesRoot, scratchpadRoot, trashRoot } = this.host
+    // Asked first, so that whether a drive is away is known before anything looks into its folders.
+    const repositories = this.host.repositories?.() ?? []
+    const [main] = await Promise.all([worktreesRoot, ...repositories].map((path) => this.reader.of(path)))
+    const folders: [string, StorageUse][] = [
+      [userData, 'data'],
+      [trashRoot, 'data'],
+      ...this.worktreeRoots().map((path): [string, StorageUse] => [path, 'worktrees']),
+      ...this.host
+        .threads()
+        .flatMap(({ worktrees }) => worktrees.map(({ cwd }): [string, StorageUse] => [cwd, 'worktrees'])),
+      ...(scratchpadRoot ? [[scratchpadRoot, 'scratchpads'] as [string, StorageUse]] : []),
+      ...repositories.map((path): [string, StorageUse] => [path, 'repositories']),
+    ]
+    const found = new Map<string, UsedDisk>()
+    const read = await Promise.all(folders.map(([path]) => this.reader.of(path)))
+    folders.forEach(([, use], index) => {
+      const disk = read[index]!
+      const known = found.get(disk.id) ?? { ...disk, uses: [], main: disk.id === main!.id }
+      if (!known.uses.includes(use)) known.uses.push(use)
+      found.set(disk.id, known)
+    })
+    const value = [...found.values()].sort(fullestFirst)
+    this.disks = { at: this.now(), value }
     return value
   }
 
-  private async currentDisk(): Promise<StorageDisk | null> {
-    return this.disk && this.now() - this.disk.at < DISK_FRESH_MS ? this.disk.value : this.readDiskNow()
+  private async currentDisks(): Promise<UsedDisk[]> {
+    return this.disks && this.now() - this.disks.at < DISK_FRESH_MS ? this.disks.value : this.readDisks()
   }
 
-  /** The last disk reading, for the line for room and Needs you; null until the first one. */
-  diskNow(): StorageDisk | null {
-    return this.disk?.value ?? null
-  }
-
-  /** Set while the disk is low, for Needs you. */
+  /** Set while a disk is low, for Needs you: a nearly full one first, then the one with least left. */
   lowDisk(): LowDisk | null {
-    // Of several disks, one that already holds work back is the one to say.
-    const full = this.host.fullDisk?.()
-    const disk = full?.space ?? this.diskNow()
-    if (!disk || !isLowDisk(disk)) return null
+    const disks = this.disks?.value ?? []
+    const [disk] = disks
+      .filter(({ space }) => isLowDisk(space))
+      .sort(
+        (a, b) =>
+          Number(isCriticalDisk(b.space)) - Number(isCriticalDisk(a.space)) || a.space!.freeBytes - b.space!.freeBytes,
+      )
+    if (!disk?.space) return null
+    // Only what is on that disk helps it.
+    const items = this.last.items.filter((item) => item.disk === disk.id)
+    const safe = new Set(preselected(items))
     return {
-      freeBytes: disk.freeBytes,
-      totalBytes: disk.totalBytes,
-      safeBytes: selectedBytes(this.last.items, preselected(this.last.items)),
-      critical: isCriticalDisk(disk),
-      ...(full?.name ? { name: full.name } : {}),
+      ...disk.space,
+      safeBytes: selectedBytes(items, [...safe]),
+      ...(items.some((item) => safe.has(item.id) && item.shares) ? { safeUpTo: true } : {}),
+      critical: isCriticalDisk(disk.space),
+      ...(disks.length > 1 && disk.name ? { name: disk.name } : {}),
     }
   }
 
   /** The last figures at once; a new measurement starts in the background when they are old. */
   async snapshot(): Promise<StorageSnapshot> {
     if (!this.measuring && this.now() - this.last.measuredAt >= STALE_MS) void this.measure()
-    const disk = await this.currentDisk()
+    const read = await this.currentDisks()
+    const { held, items, measuredAt } = this.last
+    const heldOn = (id: string): Held => held.get(id) ?? { ramuBytes: 0, totals: {} }
+    const disks = read.map(({ id, name, space, uses }): StorageDiskUse => ({
+      id,
+      ...(name ? { name } : {}),
+      space,
+      low: isLowDisk(space),
+      critical: isCriticalDisk(space),
+      uses,
+      ...heldOn(id),
+    }))
+    const main = read.find((disk) => disk.main)
     return {
-      ...this.last,
-      disk,
-      low: isLowDisk(disk),
-      critical: isCriticalDisk(disk),
+      disks,
+      disk: main?.space ?? null,
+      low: isLowDisk(main?.space ?? null),
+      critical: isCriticalDisk(main?.space ?? null),
+      ...heldOn(main?.id ?? ''),
+      items,
+      measuredAt,
       measuring: !!this.measuring,
       checksOnFree: true,
     }
@@ -408,15 +511,24 @@ export class StorageService {
     return this.measuring
   }
 
-  private async read(): Promise<typeof this.last> {
+  private async read(): Promise<Measured> {
     const items: StorageItem[] = []
-    const totals: Partial<Record<StorageCategory, number>> = {}
-    const add = (category: StorageCategory, bytes: number) => (totals[category] = (totals[category] ?? 0) + bytes)
+    const held = new Map<string, Held>()
+    // Read again first: a drive unplugged since is left alone.
+    await this.readDisks()
+    const add: Count = async (category, bytes, path) => {
+      const { id } = await this.reader.of(path)
+      const on = held.get(id) ?? { ramuBytes: 0, totals: {} }
+      on.totals[category] = (on.totals[category] ?? 0) + bytes
+      on.ramuBytes += bytes
+      held.set(id, on)
+      return id
+    }
     const known = new Set<string>()
     const leftovers = new Map<string, string>()
 
     for (const thread of this.host.threads()) {
-      const cwds = thread.worktrees.map((tree) => tree.cwd).filter((cwd) => existsSync(cwd))
+      const cwds = thread.worktrees.map((tree) => tree.cwd).filter((cwd) => this.there(cwd))
       if (!cwds.length) continue
       for (const cwd of cwds) known.add(resolve(cwd))
       const measured = await this.measureWorktrees(cwds)
@@ -441,8 +553,12 @@ export class StorageService {
         ...(thread.busy ? { busy: true } : {}),
         ...(thread.pinned || thread.kept ? { held: true } : {}),
       }
+      const own = measured.total - measured.caches.reduce((sum, cache) => sum + cache.bytes, 0)
+      const disk = await add('worktree', own, path)
       items.push({
         ...base,
+        disk,
+        ...(measured.caches.some((cache) => cache.shares) ? { shares: true } : {}),
         id: `worktree:${thread.taskId}`,
         category: 'worktree',
         label: thread.title,
@@ -452,10 +568,11 @@ export class StorageService {
         removable: state !== 'active' && !thread.shared && !thread.busy && !foreign,
         undo: worst(works) === 'saved' ? 'on-remote' : 'kept-in-git',
       })
-      add('worktree', measured.total - measured.caches.reduce((sum, cache) => sum + cache.bytes, 0))
       for (const cache of measured.caches) {
         items.push({
           ...base,
+          disk,
+          ...(cache.shares ? { shares: true } : {}),
           id: `cache:${cache.path}`,
           category: 'build-cache',
           label: `${thread.title} · ${relative(path, cache.path)}`,
@@ -464,62 +581,37 @@ export class StorageService {
           removable: !foreign,
           undo: 'rebuilt',
         })
-        add('build-cache', cache.bytes)
+        await add('build-cache', cache.bytes, cache.path)
       }
     }
 
-    // Worktrees no thread uses any more: a deleted thread's, or one a crash left.
-    const leftoverFolders: { cwd: string; root: string }[] = []
+    const checkouts: { cwd: string; root: string }[] = []
     for (const root of this.worktreeRoots())
-      for (const cwd of await worktreeFolders(root)) leftoverFolders.push({ cwd, root })
-    for (const { cwd, root } of leftoverFolders) {
-      if (known.has(resolve(cwd))) continue
-      // A folder with no thread here may be another copy's thread at work.
-      const owned = (await this.host.worktreeClaim(cwd)) === 'mine'
-      const measured = await this.measureWorktrees([cwd])
-      const work = await workOf(cwd)
-      const repo = await git(cwd, ['rev-parse', '--path-format=absolute', '--git-common-dir']).catch(() => '')
-      if (repo.trim()) leftovers.set(resolve(cwd), dirname(repo.trim()))
-      items.push({
-        id: `worktree:${cwd}`,
-        category: 'worktree',
-        label: relative(root, cwd),
-        path: cwd,
-        bytes: measured.total,
-        thread: 'none',
-        work,
-        removable: owned && !!repo.trim(),
-        undo: work === 'saved' ? 'on-remote' : 'kept-in-git',
-      })
-      add('worktree', measured.total - measured.caches.reduce((sum, cache) => sum + cache.bytes, 0))
-      for (const cache of measured.caches) {
-        items.push({
-          id: `cache:${cache.path}`,
-          category: 'build-cache',
-          label: `${relative(root, cwd)} · ${relative(cwd, cache.path)}`,
-          path: cache.path,
-          bytes: cache.bytes,
-          thread: 'none',
-          removable: owned,
-          undo: 'rebuilt',
-        })
-        add('build-cache', cache.bytes)
-      }
-    }
+      if (!this.away(root)) for (const cwd of await worktreeFolders(root)) checkouts.push({ cwd, root })
+    const loose = checkouts.filter(({ cwd }) => !known.has(resolve(cwd)))
+    items.push(...(await this.looseWorktrees(loose, leftovers, add)))
     this.leftovers = leftovers
-    for (const item of await this.leftoverFolders(leftoverFolders.map(({ cwd }) => cwd))) {
-      items.push(item)
-      add('worktree', item.bytes)
-    }
+    const left = await this.leftoverFolders(checkouts.map(({ cwd }) => cwd))
+    for (const item of left) items.push({ ...item, disk: await add('worktree', item.bytes, item.path) })
+    items.push(
+      ...(await this.otherFiles(
+        [
+          ...known,
+          ...[...checkouts.map(({ cwd }) => cwd), ...left.map(({ path }) => path)].map((path) => resolve(path)),
+        ],
+        add,
+      )),
+    )
 
     const data = this.host.userData
     const names = await readdir(data).catch(() => [] as string[])
     for (const name of names.filter((entry) => LOG.test(entry))) {
       const path = join(data, name)
       const bytes = (await lstat(path).catch(() => null))?.size ?? 0
-      add('logs', bytes)
+      const disk = await add('logs', bytes, path)
       if (ROTATED_LOG.test(name))
         items.push({
+          disk,
           id: `log:${name}`,
           category: 'logs',
           label: name,
@@ -550,11 +642,12 @@ export class StorageService {
     }
     for (const [category, total] of Object.entries(media) as [keyof typeof media, number][]) {
       if (!total) continue
-      add(category, total)
+      const disk = await add(category, total, attachmentRoot)
       const aged = category === 'attachments' ? [] : old.filter((entry) => entry.category === category)
       const agedBytes = aged.reduce((sum, entry) => sum + entry.bytes, 0)
       if (agedBytes)
         items.push({
+          disk,
           id: `old:${category}`,
           category,
           label: category === 'recordings' ? 'Old recordings' : 'Old screenshots and pictures',
@@ -566,6 +659,7 @@ export class StorageService {
       const bytes = total - agedBytes
       if (!bytes) continue
       items.push({
+        disk,
         id: `kept:${category}`,
         category,
         label: STORAGE_CATEGORY_LABEL[category],
@@ -584,8 +678,8 @@ export class StorageService {
       const info = await lstat(path).catch(() => null)
       if (this.downloading(name, info?.mtimeMs)) continue
       const bytes = info?.size ?? 0
-      add('updates', bytes)
       items.push({
+        disk: await add('updates', bytes, path),
         id: `update:${name}`,
         category: 'updates',
         label: name,
@@ -598,8 +692,8 @@ export class StorageService {
     }
 
     for (const runtime of await this.oldRuntimes()) {
-      add('updates', runtime.bytes)
       items.push({
+        disk: await add('updates', runtime.bytes, runtime.path),
         id: `runtime:${basename(runtime.path)}`,
         category: 'updates',
         label: `Background runtime ${basename(runtime.path).slice(0, 8)}`,
@@ -610,15 +704,16 @@ export class StorageService {
     }
 
     const others = [...APP_CACHES.map((name) => join(data, name)), ...this.host.otherCaches()].filter((path) =>
-      existsSync(path),
+      this.there(path),
     )
-    const trash = existsSync(this.host.trashRoot) ? [this.host.trashRoot] : []
+    const trash = this.there(this.host.trashRoot) ? [this.host.trashRoot] : []
     const measured = await this.measureSizes([...trash, ...others])
     for (const path of trash) {
       const bytes = measured.get(path) ?? 0
-      add('trash', bytes)
+      const disk = await add('trash', bytes, path)
       if (bytes)
         items.push({
+          disk,
           id: 'trash',
           category: 'trash',
           label: STORAGE_CATEGORY_LABEL.trash,
@@ -630,9 +725,10 @@ export class StorageService {
     }
     for (const path of others) {
       const bytes = measured.get(path) ?? 0
-      add('caches', bytes)
+      const disk = await add('caches', bytes, path)
       if (bytes)
         items.push({
+          disk,
           id: `other:${basename(path)}`,
           category: 'caches',
           label: basename(path),
@@ -643,29 +739,169 @@ export class StorageService {
         })
     }
 
-    const scratchpadBytes = await this.readScratchpads(items, add)
+    await this.readScratchpads(items, held, add)
 
     items.sort((a, b) => b.bytes - a.bytes)
-    const ramuBytes = Object.values(totals).reduce((sum, bytes) => sum + (bytes ?? 0), 0)
-    return { ramuBytes, totals, items, measuredAt: this.now(), ...(scratchpadBytes ? { scratchpadBytes } : {}) }
+    return { held, items, measuredAt: this.now() }
+  }
+
+  /**
+   * Worktrees that belong to no thread Ramu made them for: an agent's own `git worktree add`, a deleted thread's, or one
+   * a crash left. One whose maker can be told goes with that thread once it is finished. The others stay until the
+   * person picks them, and only while nothing uses them; one Ramu has no record of also only while its work is saved.
+   */
+  private async looseWorktrees(
+    found: readonly { cwd: string; root: string }[],
+    repositories: Map<string, string>,
+    add: Count,
+  ): Promise<StorageItem[]> {
+    if (!found.length) return []
+    const items: StorageItem[] = []
+    const folders = await Promise.all(
+      found.map(async ({ cwd }) => ({
+        path: cwd,
+        madeAt: Math.round((await lstat(join(cwd, '.git')).catch(() => null))?.birthtimeMs ?? 0),
+      })),
+    )
+    const makers = (await this.host.worktreeMakers?.(folders)) ?? new Map<string, string>()
+    const threads = this.host.scratchpadThreads?.() ?? new Map<string, StorageScratchpadThread>()
+    const uses = await this.usesOf(found.map(({ cwd }) => cwd))
+    for (const { cwd, root } of found) {
+      const claim = await this.host.worktreeClaim(cwd)
+      const measured = await this.measureWorktrees([cwd])
+      const work = await workOf(cwd)
+      const repo = await git(cwd, ['rev-parse', '--path-format=absolute', '--git-common-dir']).catch(() => '')
+      if (repo.trim()) repositories.set(resolve(cwd), dirname(repo.trim()))
+      const merged = await landed(cwd).catch(() => false)
+      const branch = await git(cwd, ['branch', '--show-current'])
+        .then(async (name) => name.trim() || (await git(cwd, ['rev-parse', '--short', 'HEAD'])).trim())
+        .catch(() => '')
+      const maker = makers.get(cwd)
+      const thread = maker ? threads.get(maker) : undefined
+      const used = uses.get(cwd)
+      const blocked: Reason | undefined = !repo.trim()
+        ? { text: 'Its repository is gone' }
+        : claim === 'other'
+          ? OTHER_COPY
+          : used === UNSURE && claim === 'mine'
+            ? undefined
+            : used
+      const base = {
+        disk: await add('worktree', measured.total - measured.caches.reduce((sum, cache) => sum + cache.bytes, 0), cwd),
+        ...(blocked ? { blocked } : {}),
+        ...(maker && thread
+          ? {
+              taskId: maker,
+              projectId: thread.projectId,
+              projectName: thread.projectName,
+              thread: thread.state,
+              ...(thread.busy ? { busy: true } : {}),
+              ...(thread.held ? { held: true } : {}),
+            }
+          : { thread: 'none' as const }),
+      }
+      const label = thread ? thread.title : relative(root, cwd)
+      items.push({
+        ...base,
+        id: `worktree:${cwd}`,
+        category: 'worktree',
+        label,
+        path: cwd,
+        bytes: measured.total,
+        work,
+        ...(branch ? { branch } : {}),
+        ...(merged ? { merged } : {}),
+        ...(measured.caches.some((cache) => cache.shares) ? { shares: true } : {}),
+        // Work in one Ramu made is kept in Git first; in one it has no record of, nothing is touched while it is unsaved.
+        removable:
+          !blocked &&
+          !thread?.busy &&
+          thread?.state !== 'active' &&
+          (work === 'saved' || (claim === 'mine' && !thread)),
+        undo: work === 'saved' ? 'on-remote' : 'kept-in-git',
+      })
+      for (const cache of measured.caches) {
+        await add('build-cache', cache.bytes, cache.path)
+        items.push({
+          ...base,
+          id: `cache:${cache.path}`,
+          category: 'build-cache',
+          label: `${label} · ${relative(cwd, cache.path)}`,
+          path: cache.path,
+          bytes: cache.bytes,
+          ...(cache.shares ? { shares: true } : {}),
+          removable: claim === 'mine' && !blocked,
+          undo: 'rebuilt',
+        })
+      }
+    }
+    return items
+  }
+
+  /** Why each folder that something uses now stays, by folder. */
+  private async usesOf(paths: readonly string[]): Promise<Map<string, Reason>> {
+    const running = await (this.host.foldersInUse ?? foldersInUse)(paths)
+    const threads = (await this.host.worktreeUses?.(paths)) ?? new Map<string, string>()
+    const uses = new Map<string, Reason>()
+    for (const path of paths) {
+      const thread = threads.get(path)
+      if (thread) uses.set(path, { text: 'Used by {0}', values: { 0: thread } })
+      else if (!running) uses.set(path, UNSURE)
+      else if (running.has(path)) uses.set(path, { text: 'A running program uses it' })
+    }
+    return uses
+  }
+
+  /**
+   * What else is in the worktrees folders, one row a folder, so that the figures add up: a checkout still being set up,
+   * files an agent put beside its worktree lately, one still being removed.
+   */
+  private async otherFiles(counted: readonly string[], add: Count): Promise<StorageItem[]> {
+    const items: StorageItem[] = []
+    for (const root of this.worktreeRoots()) {
+      if (this.away(root)) continue
+      const rest: string[] = []
+      const walk = async (dir: string): Promise<void> => {
+        for (const entry of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
+          const path = join(dir, entry.name)
+          if (counted.includes(resolve(path))) continue
+          if (entry.isDirectory() && counted.some((one) => strictlyInside(one, resolve(path)))) await walk(path)
+          else rest.push(path)
+        }
+      }
+      await walk(root)
+      const measured = await this.measureSizes(rest)
+      const bytes = [...measured.values()].reduce((sum, size) => sum + size, 0)
+      if (!bytes) continue
+      items.push({
+        disk: await add('worktree', bytes, root),
+        id: `beside:${root}`,
+        category: 'caches',
+        label: 'Files beside the worktrees',
+        path: root,
+        bytes,
+        removable: false,
+        undo: 'none',
+      })
+    }
+    return items
   }
 
   /**
    * Each thread's scratchpad, counted with Ramu's other caches; one with a thread that is open stays, and one whose
-   * thread this copy deleted can always go. One Ramu cannot tell is its own stays. Returns what they hold together.
+   * thread this copy deleted can always go. One Ramu cannot tell is its own stays.
    */
-  private async readScratchpads(items: StorageItem[], add: (category: StorageCategory, bytes: number) => void) {
+  private async readScratchpads(items: StorageItem[], held: Map<string, Held>, add: Count): Promise<void> {
     const root = this.host.scratchpadRoot
-    if (!root) return 0
+    if (!root || this.away(root)) return
     const names = (await readdir(root, { withFileTypes: true }).catch(() => []))
       .filter((entry) => entry.isDirectory())
       .map((entry) => entry.name)
-    if (!names.length) return 0
+    if (!names.length) return
     const threads = this.host.scratchpadThreads?.() ?? new Map<string, StorageScratchpadThread>()
     const measured = await this.measureSizes(names.map((name) => join(root, name)))
     const uses = (await this.host.scratchpadUses?.()) ?? new Map<string, string>()
     const { worktreeDays } = this.host.limits()
-    let total = 0
     for (const name of names) {
       const path = join(root, name)
       const bytes = measured.get(path) ?? 0
@@ -674,8 +910,9 @@ export class StorageService {
       const owned = claim === 'mine' || (claim === 'unknown' && !!thread)
       // An empty folder of an open thread is just where its agent was told to write.
       if (!bytes && (thread || !owned)) continue
-      total += bytes
-      add('caches', bytes)
+      const disk = await add('caches', bytes, path)
+      const on = held.get(disk)!
+      on.scratchpadBytes = (on.scratchpadBytes ?? 0) + bytes
       const removable = owned && (!thread || (thread.state !== 'active' && !thread.busy))
       const only = removable ? await this.onlyCopyIn(path, bytes, thread?.lastActiveAt ?? 0) : null
       const usedBy = removable ? uses.get(name) : undefined
@@ -687,6 +924,7 @@ export class StorageService {
           ? thread.lastActiveAt + Math.max(SCRATCHPAD_KEEP_MS, thread.state === 'done' ? worktreeDays * 86_400_000 : 0)
           : 0
       items.push({
+        disk,
         id: `scratchpad:${name}`,
         category: 'caches',
         label: thread?.title ?? (owned ? 'Scratchpad of a deleted thread' : 'Scratchpad Ramu cannot tell is its own'),
@@ -711,7 +949,6 @@ export class StorageService {
         undo: 'none',
       })
     }
-    return total
   }
 
   /**
@@ -720,7 +957,7 @@ export class StorageService {
    */
   private async leftoverFolders(checkouts: readonly string[]): Promise<StorageItem[]> {
     const found: { path: string; label: string; holds: string[] }[] = []
-    for (const root of this.worktreeRoots())
+    for (const root of this.worktreeRoots().filter((path) => !this.away(path)))
       for (const project of await subfolders(root))
         for (const path of await subfolders(project)) {
           if (checkouts.some((cwd) => cwd === path || strictlyInside(cwd, path))) continue
@@ -835,7 +1072,9 @@ export class StorageService {
     const inside = await this.measureSizes(caches)
     return {
       total: cwds.reduce((sum, cwd) => sum + (trees.get(cwd) ?? 0), 0),
-      caches: caches.map((path) => ({ path, bytes: inside.get(path) ?? 0 })).filter((cache) => cache.bytes > 0),
+      caches: caches
+        .map((path) => ({ path, bytes: inside.get(path) ?? 0, shares: sharesFiles(path) }))
+        .filter((cache) => cache.bytes > 0),
     }
   }
 
@@ -912,8 +1151,9 @@ export class StorageService {
       result.removed.map((entry) => entry.id),
     )
     const removed = new Set(result.removed.map((entry) => entry.id))
+    if (measured.some((item) => removed.has(item.id) && item.shares)) result.upTo = true
     this.last = { ...this.last, items: this.last.items.filter((item) => !removed.has(item.id)) }
-    this.disk = null
+    this.disks = null
     // One already under way may have read what is now gone, so measure once more after it.
     if (this.measuring) void this.measuring.then(() => this.measure())
     else void this.measure()
@@ -947,39 +1187,29 @@ export class StorageService {
     }
     // The trash and old media are found again by their owners; everything else by its path.
     const byPath = !['trash', 'screenshots', 'recordings'].includes(item.category)
+    if (this.away(item.path)) return 'skip:Its disk is not connected.'
     if (byPath && !existsSync(item.path)) return 'skip:It is no longer there; measure again.'
     switch (item.category) {
       case 'worktree': {
+        if (item.id === `worktree:${item.path}`) return this.removeLoose(item, confirmed)
         const thread = item.taskId ? threads.get(item.taskId) : undefined
-        if (item.taskId && !thread) return 'skip:Its thread is gone; measure again.'
-        if (thread?.busy) return 'skip:Its thread is working now.'
-        if (thread?.pullRequestOpen && !thread.archived) return 'skip:Its pull request is still open.'
-        const cwds = thread ? thread.worktrees.map((tree) => tree.cwd).filter((cwd) => existsSync(cwd)) : [item.path]
+        if (!thread) return 'skip:Its thread is gone; measure again.'
+        if (thread.busy) return 'skip:Its thread is working now.'
+        if (thread.pullRequestOpen && !thread.archived) return 'skip:Its pull request is still open.'
+        const cwds = thread.worktrees.map((tree) => tree.cwd).filter((cwd) => existsSync(cwd))
         // Landed is read again: the thread may have committed since the measurement.
-        if (thread && !thread.archived && !thread.done) {
+        if (!thread.archived && !thread.done) {
           const onDefault = item.thread === 'landed' && (await Promise.all(cwds.map(landed))).every(Boolean)
           if (!onDefault) return 'skip:Its thread is still open.'
         }
-        if (thread ? await this.foreign(cwds) : (await this.host.worktreeClaim(item.path)) !== 'mine')
-          return 'skip:Another copy of Ramu may be using it.'
+        if (await this.foreign(cwds)) return 'skip:Another copy of Ramu may be using it.'
         const work = worst(await Promise.all(cwds.map(workOf)))
         if (work !== 'saved' && !confirmed) return 'skip:It has work that is not pushed; confirm to remove it.'
         if (work === 'unknown') return 'skip:Git cannot read it, so Ramu leaves it.'
         const kept: string[] = []
-        if (work !== 'saved') for (const cwd of cwds) kept.push(await keepInGit(cwd, item.taskId ?? basename(cwd)))
-        if (thread) {
-          if (!(await this.host.releaseWorktrees(thread.taskId, work !== 'saved')))
-            return 'skip:Another thread shares this worktree, or Git refused.'
-        } else {
-          const repo = this.leftovers.get(resolve(item.path))
-          if (!repo) return 'skip:Git does not know this worktree.'
-          await removeWorktree(repo, item.path, {
-            roots: this.worktreeRoots(),
-            discardChanges: work !== 'saved',
-            owner: ownerName(this.host.userData),
-            skillExports: skillExportRoot(this.host.userData),
-          })
-        }
+        if (work !== 'saved') for (const cwd of cwds) kept.push(await keepInGit(cwd, thread.taskId))
+        if (!(await this.host.releaseWorktrees(thread.taskId, work !== 'saved')))
+          return 'skip:Another thread shares this worktree, or Git refused.'
         return kept.length ? kept.join(', ') : null
       }
       case 'build-cache': {
@@ -1046,18 +1276,48 @@ export class StorageService {
     }
   }
 
+  /** Removes a worktree no thread was given, after looking again at whose it is, its work and what uses it. */
+  private async removeLoose(item: StorageItem, confirmed: boolean): Promise<string | null> {
+    const claim = await this.host.worktreeClaim(item.path)
+    if (claim === 'other') return 'skip:Another copy of Ramu may be using it.'
+    const thread = item.taskId ? this.host.scratchpadThreads?.().get(item.taskId) : undefined
+    if (item.taskId && !thread) return 'skip:Its thread is gone; measure again.'
+    if (thread?.busy) return 'skip:Its thread is working now.'
+    if (thread?.state === 'active') return 'skip:Its thread is still open.'
+    const used = (await this.usesOf([item.path])).get(item.path)
+    if (used && !(used === UNSURE && claim === 'mine'))
+      return `skip:${used.values ? 'An open thread uses it.' : `${used.text}.`}`
+    const work = await workOf(item.path)
+    if (work === 'unknown') return 'skip:Git cannot read it, so Ramu leaves it.'
+    if (work !== 'saved' && (claim !== 'mine' || thread))
+      return 'skip:It has work that is not pushed, so Ramu leaves it.'
+    // Nobody finished a thread for this one, so only the person's own choice removes it.
+    if (!confirmed && (!thread || work !== 'saved')) return 'skip:It belongs to no thread; confirm to remove it.'
+    const repo = this.leftovers.get(resolve(item.path))
+    if (!repo) return 'skip:Git does not know this worktree.'
+    const kept = work === 'saved' ? null : await keepInGit(item.path, basename(item.path))
+    await removeWorktree(repo, item.path, {
+      roots: this.worktreeRoots(),
+      discardChanges: work !== 'saved',
+      owner: ownerName(this.host.userData),
+      skillExports: skillExportRoot(this.host.userData),
+    })
+    return kept
+  }
+
   /**
    * Frees by itself what `reclaimable` allows, from a fresh measurement and after the person's waits. Work not committed
-   * and pushed is never removed here; it stays for the person's Free up space, which asks. A reclaim already under way is
-   * joined.
+   * and pushed is never removed here; it stays for the person's Free up space, which asks. With `lowOnly`, only from
+   * disks that are low: freeing another one would not help them. A reclaim already under way is joined.
    */
-  reclaim(): Promise<StorageFreeResult | null> {
-    this.reclaiming ??= this.reclaimNow().finally(() => (this.reclaiming = null))
+  reclaim(lowOnly = false): Promise<StorageFreeResult | null> {
+    this.reclaiming ??= this.reclaimNow(lowOnly).finally(() => (this.reclaiming = null))
     return this.reclaiming
   }
 
-  private async reclaimNow(): Promise<StorageFreeResult | null> {
-    this.reclaimedAt = this.now()
+  private async reclaimNow(lowOnly: boolean): Promise<StorageFreeResult | null> {
+    this.lowReclaimedAt = this.now()
+    if (!lowOnly) this.reclaimedAt = this.now()
     await this.finishRemovals()
     await this.measure()
     // Read after measuring: a thread that started working meanwhile keeps its folders.
@@ -1071,10 +1331,12 @@ export class StorageService {
     for (const [taskId, thread] of this.host.scratchpadThreads?.() ?? [])
       if (!thread.busy && !threads.has(taskId))
         threads.set(taskId, { lastActiveAt: thread.lastActiveAt, held: thread.held })
+    const low = new Set((await this.readDisks()).filter(({ space }) => isLowDisk(space)).map(({ id }) => id))
+    const onLow = (item: StorageItem) => !!item.disk && low.has(item.disk)
     const ids = reclaimable(
-      this.last.items,
+      lowOnly ? this.last.items.filter(onLow) : this.last.items,
       threads,
-      isLowDisk(await this.currentDisk()) || !!this.host.fullDisk?.(),
+      onLow,
       this.now(),
       this.host.limits(),
     )

@@ -1,9 +1,9 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { goalReason, isUserPaused } from '@ramu/shared/chat/goalHold'
 import { describeInputCounts } from '@ramu/shared/chat/inputSummary'
+import { runsOnText, threadRunsOn } from '@ramu/shared/chat/threadCard'
 import { statusKind, titleSourceNote, type ThreadStatus } from '@ramu/shared/chat/threadStatus'
 import { threadTime } from '@ramu/shared/doneThreads'
-import { providerName } from '@ramu/shared/providers/providers'
 import { outsideRepository, pullRequestWaitingDetail } from '@ramu/shared/pullRequests'
 import { pullRequestGlance, pullRequestNeedsWords } from '@ramu/shared/pullRequestState'
 import type { RepositoryBinding, Task, TaskPullRequest } from '@ramu/shared/types'
@@ -12,6 +12,7 @@ import { MiddleCut } from '@/components/middle-cut'
 import { ProjectIcon } from '@/components/project-icon'
 import { StatusGlyph } from '@/components/status-glyph'
 import { TONE_TEXT } from '@/components/tone'
+import { ProviderIcon } from '../../models/ProviderIcon'
 import { Bot, CircleHelp, FolderClosed, FolderGit2, GitFork, GitPullRequest, Target } from '@/icons'
 import { cachedDataOn } from '../../dataQueries'
 import { queryInvokerFor } from '../../git/hostQuery'
@@ -122,9 +123,7 @@ function ThreadCardBody({
   }
   const goal = task.goalState
   const titleNote = titleSourceNote(task.titleSource)
-  // One agent is what a thread has; only several say something.
-  const agents =
-    (task.providers?.length ?? 0) > 1 ? task.providers!.map((provider) => providerName(provider)).join(', ') : ''
+  const runs = threadRunsOn(task, {}, t)
   const startedFrom = task.startedFrom && !listedUnderOrigin?.() ? threadOriginLabel(task.startedFrom, t) : ''
   const request = task.inputSummary?.requests[0]
   return (
@@ -200,9 +199,13 @@ function ThreadCardBody({
             )}
           </CardRow>
         )}
-        {agents && (
-          <CardRow icon={<Bot aria-hidden="true" />} name={t('Agents')} title={agents}>
-            <CardText>{agents}</CardText>
+        {runs && (
+          <CardRow
+            icon={runs.provider ? <ProviderIcon provider={runs.provider} /> : <Bot aria-hidden="true" />}
+            name={t('Model')}
+            title={runsOnText(runs)}
+          >
+            <CardText>{runs.words}</CardText>
           </CardRow>
         )}
         {startedFrom && (

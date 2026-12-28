@@ -405,3 +405,18 @@ it('offers an earlier project the repositories its threads used, once, and adds 
   expect(lines[0]!.repositories.map(({ name }) => name).sort()).toEqual(['api', 'web'])
   expect(inContext(service)).toEqual([])
 })
+
+it('may change a repository in its Context or one the person names, and never another identity’s', async () => {
+  const { work } = projectWork()
+  const root = (name: string) => ({ name, root: join(dir, 'code', name) })
+  expect(work.placeFor('s-project', api, false)).toBeNull()
+  expect(work.placeFor('s-project', api, true)).toEqual(root('api'))
+  await context(api)
+  expect(work.placeFor('s-project', api, false)).toEqual(root('api'))
+  expect(work.placeFor('s-project', NO_PROJECT, false)).toBeNull()
+  // Naming a client's repository does not open it to a project that works for someone else.
+  clients = [client]
+  expect(work.placeFor('s-project', client, true)).toBeNull()
+  // A thread of a repository keeps its own rule.
+  expect(work.placeFor('s-api-thread', api, true)).toBeUndefined()
+})

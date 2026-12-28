@@ -41,8 +41,8 @@ export function useNotedThreads(chat: Chat) {
 const viewed = (thread: Chat | undefined) => thread && { task: thread, goal: thread.goal ?? thread.goalState }
 
 /** The thread's project, where it is not the one being read. */
-function useNoteProject(thread: Chat | undefined, title: string, chat: Chat) {
-  const { place, project } = useThreadPlace({ live: thread, computerId: chat.computerId, name: title, here: chat })
+function useNoteProject(thread: Chat | undefined, chat: Chat) {
+  const { place, project } = useThreadPlace({ live: thread, computerId: chat.computerId, here: chat })
   return place.project ? <ThreadPlaceLine place={place} project={project} /> : undefined
 }
 
@@ -97,7 +97,7 @@ function NoteLine({ event, chat }: { event: ThreadNoteEvent; chat: Chat }) {
   const thread = threads.threadOf(event.taskId)
   const note = threadNote(event, thread, undone)
   const title = thread?.title || event.title
-  const project = useNoteProject(thread, title, chat)
+  const project = useNoteProject(thread, chat)
   return (
     <TranscriptRow
       label={say(note.text, { ...note.values, 0: title })}
@@ -176,7 +176,7 @@ function NotedThread({
 }) {
   const say = useSay()
   const { undo, view } = row
-  const project = useNoteProject(threads.threadOf(row.taskId), row.title, chat)
+  const project = useNoteProject(threads.threadOf(row.taskId), chat)
   return (
     <TranscriptRow
       label={`${row.title}, ${view.state}`}

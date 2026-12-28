@@ -7,7 +7,7 @@ import { FindingText, unfoldAround } from '../src/chat/unfold'
 import { TurnSummary } from '../src/views/agent/components/TurnSummary'
 import { OpenRows } from '../src/views/agent/lib/openRows'
 
-// A turn's line with tool calls hidden: its steps are made when it opens, or when Find looks for words they hold.
+// A turn's line with tool calls hidden: its steps are made when it opens, or when a link leads to words they hold.
 
 let root: Root
 let box: HTMLElement
@@ -28,7 +28,7 @@ const draw = (folds: OpenMemory, needle = '') =>
     root.render(
       createElement(
         FindingText.Provider,
-        { value: { needle, atOnce: true } },
+        { value: needle },
         createElement(
           OpenRows.Provider,
           { value: folds },
@@ -55,7 +55,7 @@ it('makes its steps only once it is opened, and stays as the person left it', ()
   expect(folds.has('turn-summary:seq:2')).toBe(true)
 })
 
-it('lets Find reach the words in it and open it, and draws nothing for words it does not hold', () => {
+it('lets a link reach the words in it and open it, and draws nothing for words it does not hold', () => {
   steps.mockClear()
   const folds = memory()
   draw(folds, 'nowhere')
@@ -67,7 +67,7 @@ it('lets Find reach the words in it and open it, and draws nothing for words it 
   expect(line().getAttribute('aria-expanded')).toBe('true')
 })
 
-it('keeps an open line as it is when Find starts and ends', () => {
+it('keeps an open line as it is when a link leads there and is done', () => {
   const folds = memory()
   draw(folds)
   act(() => line().click())

@@ -1,19 +1,8 @@
 import { Fragment, type ReactNode } from 'react'
 import type { ThreadPlace } from '@ramu/shared/chat/threadRow'
-import { providerName } from '@ramu/shared/providers/providers'
 import { ProjectIcon, ProjectTile } from '@/components/project-icon'
-import { ProviderIcon } from '../models/ProviderIcon'
 import { t } from '../i18n'
-
-/** A thread's provider mark beside the words that name its model or provider. */
-function ProviderMark({ provider, words }: { provider: NonNullable<ThreadPlace['provider']>; words: string }) {
-  return (
-    <span title={providerName(provider)}>
-      <ProviderIcon provider={provider} size={12} className="mr-1 inline-block align-[-2px]" />
-      {words}
-    </span>
-  )
-}
+import { ModelMark } from './ModelMark'
 
 /** The place line: the project's icon and name, then the provider's mark and the model, where it runs and the branch. */
 export function ThreadPlaceLine({ place, project }: { place: ThreadPlace; project?: { id?: string; name: string } }) {
@@ -30,11 +19,7 @@ export function ThreadPlaceLine({ place, project }: { place: ThreadPlace; projec
     ) : (
       place.project
     ),
-    place.provider && place.model ? (
-      <ProviderMark key="model" provider={place.provider} words={place.model} />
-    ) : (
-      place.model
-    ),
+    place.runs ? <ModelMark key="model" runs={place.runs} /> : '',
     place.login ? t('Login: {0}', { 0: place.login }) : '',
     place.host ? t('on {0}', { '0': place.host }) : '',
     place.branch ? (

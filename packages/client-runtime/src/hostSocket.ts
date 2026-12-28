@@ -37,6 +37,17 @@ const hosts = new Map<string, Entry>()
 /** Run with `NODE_DEBUG=ramu` to see why a host connection was dropped or replaced. */
 const debug = debuglog('ramu')
 
+let crowdedAt = 0
+let noteCrowded = (line: string) => console.warn(line)
+/** Sends the line that names the reads piling up to an app's own log. */
+export const onCrowdedReads = (note: (line: string) => void) => void (noteCrowded = note)
+/** One line a minute at most: enough to see which screen asks too often, without filling the log while it does. */
+function tellCrowded(host: string, counts: string) {
+  if (Date.now() - crowdedAt < 60_000) return
+  crowdedAt = Date.now()
+  noteCrowded(`Many reads wait for ${host}: ${counts}`)
+}
+
 const keyOf = (endpoint: RuntimeEndpoint) =>
   // The key never holds the token itself: a rotated token is a new socket, and the old one is closed with its entry.
   endpoint.kind === 'socket'
@@ -100,6 +111,9 @@ function open(
       onEvent: (channel, payload) => {
         for (const l of [...listeners]) l.event(channel, payload)
       },
+      // Below what the service takes from one connection, so a burst while the app starts is not refused.
+      maxInFlight: 24,
+      onCrowded: (counts) => tellCrowded(local ? 'this computer' : 'another host', counts),
       onDrop: (reason) => debug('host connection lost, reconnecting: %s', reason),
       onState: (state, resumed) => {
         for (const l of [...listeners]) l.state?.(state, resumed)
