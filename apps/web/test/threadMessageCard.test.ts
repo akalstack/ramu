@@ -22,7 +22,7 @@ vi.mock('../src/models/ModelSets', () => ({
   modelDisplayName: (id: string) => id,
 }))
 vi.mock('@/components/app-toaster', () => ({ notify: { add: vi.fn() } }))
-vi.mock('../src/views/agent/components/OpenThreadQuestion', () => ({ OpenThreadQuestion: () => null }))
+vi.mock('../src/views/agent/components/RowAsk', () => ({ RowQuestion: () => null, RowActionButtons: () => null }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
 vi.mock('../src/chat/MarkdownText', () => ({
   MarkdownText: ({ children }: { children: string }) => createElement('p', null, children),
@@ -216,7 +216,12 @@ it('shows what it asks under the title with Answer, and its pictures only once o
       status: 'needs-input',
       executionState: 'running',
       lifecycle: undefined,
-      inputSummary: { count: 1, approvals: 0, connectors: 0, requests: [] },
+      inputSummary: {
+        count: 1,
+        approvals: 0,
+        connectors: 0,
+        requests: [{ sessionId: 's', requestId: 'q', kind: 'question', title: 'Which endpoint?' }],
+      },
     }),
   ]
   const html = render(asks)
@@ -342,7 +347,7 @@ it("offers Don't report back only on a report from a thread that still reports h
   expect(draw('chat')).toContain(menu)
 })
 
-it('names an open pull request beside the title with its checks, and offers Merge only when it can merge now', () => {
+it('says in one phrase how its pull request stands, and offers Merge only when it can merge now', () => {
   const pullRequest = (stage: string, checks: string) =>
     ({
       repoId: 'r',
@@ -356,7 +361,8 @@ it('names an open pull request beside the title with its checks, and offers Merg
     }) as never
   ui.tasks = [sidebar({ pullRequest: pullRequest('checks-pending', 'pending') })]
   const running = render({ ...finished, delivery: 'pull-request' })
-  expect(running).toMatch(/data-row-pull-request.*#251.*Checks running/)
+  expect(running).toContain('Pull request #251 is open')
+  expect(running).not.toContain('Checks running')
   expect(running).not.toContain('data-row-merge')
   ui.tasks = [sidebar({ pullRequest: pullRequest('ready', 'success') })]
   expect(render({ ...finished, delivery: 'pull-request' })).toContain('data-row-merge')

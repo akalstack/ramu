@@ -41,9 +41,23 @@
   margin-top: 18px;
   font-size: 14.5px;
 }
-.hero-film {
+.hero-screens {
   position: relative;
   margin-top: -290px;
+}
+.hero-screens > div {
+  --u: calc(min(100vw - 2 * var(--pad), var(--max) - 2 * var(--pad)) / 1160);
+  position: relative;
+}
+.hero-screens .window {
+  margin-right: calc(90 * var(--u));
+}
+.hero-screens .handset {
+  position: absolute;
+  right: 0;
+  bottom: calc(-36 * var(--u));
+  width: calc(270 * var(--u));
+  --u: calc(min(100vw - 2 * var(--pad), var(--max) - 2 * var(--pad)) / 1160 * 270 / 426);
 }
 .home .works-with {
   margin-top: clamp(56px, 7vw, 96px);
@@ -159,20 +173,38 @@
 }
 @media (max-width: 760px) {
   .hero .field {
-    padding-top: 28px;
-    padding-bottom: 500px;
+    padding-top: 24px;
+    padding-bottom: 32px;
   }
-  /* On a phone the stems stand between the words and the window instead of beside them. */
-  .hero .stems {
-    top: auto;
-    right: var(--pad);
-    bottom: 490px;
-    width: 250px;
-    translate: 0 100%;
-    opacity: 1;
+  .hero .field .stems {
+    display: none;
   }
-  .hero-film {
-    margin-top: -210px;
+  /* The screen begins above the fold of a phone. */
+  .hero-copy > p:not(.fine) {
+    margin-top: 20px;
+  }
+  .hero .actions {
+    gap: 6px 22px;
+    margin-top: 24px;
+  }
+  .hero .actions a:not([data-download-button]) {
+    font-size: 15px;
+  }
+  .fine {
+    margin-top: 8px;
+  }
+  .hero-screens {
+    margin-top: 0;
+  }
+  .hero-screens .window {
+    display: none;
+  }
+  .hero-screens .handset {
+    --u: calc(min(78vw, 330px) / 426);
+    position: relative;
+    bottom: 0;
+    width: calc(426 * var(--u));
+    margin-inline: auto;
   }
   .facts,
   .ways {

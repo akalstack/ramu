@@ -23,6 +23,7 @@ export function PendingSteer({
   onRelease,
   onQueue,
   onCancel,
+  note,
 }: {
   message: QueuedMessage
   /** It was sent from this window, so it rises from the message box. */
@@ -41,6 +42,8 @@ export function PendingSteer({
   onRelease?: () => void
   onQueue?: () => void
   onCancel?: () => void
+  /** What it waits for while its files are on their way to the host, in place of the agent's step. */
+  note?: string
 }) {
   if (!queuedShows(message)) return null
   const settled = !message.sending && !editing
@@ -55,11 +58,13 @@ export function PendingSteer({
         <MessageActions latest className="gap-1 text-caption">
           <span className="min-w-0 truncate text-muted-foreground">
             {editing && <span className="text-primary">{translate('Open in the message box')} · </span>}
-            {message.sending
-              ? translate('Sending…')
-              : message.held || editing
-                ? translate('Held while editing')
-                : translate('Sends after the current step')}
+            {note && !editing
+              ? note
+              : message.sending
+                ? translate('Sending…')
+                : message.held || editing
+                  ? translate('Held while editing')
+                  : translate('Sends after the current step')}
           </span>
           {settled && !message.held && onSendNow && (
             <Button

@@ -65,6 +65,7 @@ vi.mock('../src/lib/selection', () => ({
   useChosen: (_group: string, _key: string, active: boolean) => active,
 }))
 vi.mock('../src/composer/outbox', () => ({ useWaitingMessages: () => state.waiting }))
+vi.mock('../src/views/agent/lib/unsentSubmissions', () => ({ useUnsentMessages: () => ({ waiting: 0, failed: 0 }) }))
 vi.mock('../src/models/LoginPicker', () => ({ LoginPicker: () => null }))
 vi.mock('../src/models/ModelSets', () => ({ useModelSets: () => ({ initialSettings: DEFAULT_AGENT_SETTINGS }) }))
 vi.mock('../src/Menu', () => ({

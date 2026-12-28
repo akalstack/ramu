@@ -11,6 +11,9 @@ import { Button, T, tap } from './ui'
 import { SheetSlot } from './SheetSlot'
 import { MessageActions, MessageFooter, UserBubble } from './Transcript'
 import { heldBehind, visibleText } from '../runtime/transcript'
+import { uploadStep } from '@ramu/shared/outbox'
+import type { TranslationValues } from '@ramu/shared/i18n'
+import { uploadsLeft } from '../runtime/messageUploads'
 import { copyText } from '../runtime/feedback'
 import { plainSystemError } from '@ramu/shared/systemErrors'
 
@@ -22,8 +25,9 @@ export function confirmCancel(
   item: OutboxItem,
   onEdit: ((item: OutboxItem) => void) | undefined,
   cancel: ((id: string) => string | undefined) | undefined,
-  say: (text: string) => string,
+  say: (text: string, values?: TranslationValues) => string,
   resend?: (id: string) => void,
+  sendWithout?: (id: string) => void,
 ) {
   const first = item.kind === 'chat'
   const title = first ? say('Cancel this new thread?') : say('Cancel this message?')
@@ -42,9 +46,25 @@ export function confirmCancel(
   const remove = () => cancel?.(item.id)
   const edit = () => onEdit?.(item)
   const again = item.state === 'uncertain' || item.state === 'refused'
+  const left = uploadsLeft(item)
+  const missing = left.length === 1 ? item.files?.find((file) => file.id === left[0])?.name : undefined
+  const rest = !!item.text.trim() || (item.attachments?.length ?? 0) > left.length
   const actions = [
-    ...(resend && !first && !item.held && (again || (item.state ?? 'waiting') === 'waiting')
+    ...(resend &&
+    (!first || left.length) &&
+    !item.held &&
+    (again || (!left.length && (item.state ?? 'waiting') === 'waiting'))
       ? [{ label: again ? say('Send again') : say('Send now'), run: () => resend(item.id) }]
+      : []),
+    ...(sendWithout && item.state === 'refused' && left.length && rest
+      ? [
+          {
+            label: missing
+              ? say('Send without {0}', { 0: missing })
+              : say('Send without the {0} files', { 0: left.length }),
+            run: () => sendWithout(item.id),
+          },
+        ]
       : []),
     ...(onEdit && !first ? [{ label: say('Edit message'), run: edit }] : []),
     { label: say('Delete'), run: remove },
@@ -113,7 +133,12 @@ export function SentBubble({
 export function outboxDelivering(item: OutboxItem, online: boolean, viewOnly: boolean, blocked = false): boolean {
   return (
     item.state === 'accepted' ||
-    (!viewOnly && !item.held && !blocked && online && (item.state === 'sending' || item.state === 'waiting'))
+    (!uploadsLeft(item).length &&
+      !viewOnly &&
+      !item.held &&
+      !blocked &&
+      online &&
+      (item.state === 'sending' || item.state === 'waiting'))
   )
 }
 
@@ -135,7 +160,7 @@ export function OutboxFooter({
 }) {
   const { c } = useTheme()
   const store = useStore()
-  const { cancelOutbox, resendOutbox } = store
+  const { cancelOutbox, resendOutbox, sendWithoutFiles } = store
   const viewOnly = store.computers?.find((host) => host.id === item.computerId)?.access === 'viewer'
   const blocked = !!heldBehind(store.outbox, item)
   const delivering = outboxDelivering(item, store.isOnline(item.computerId), viewOnly, blocked)
@@ -145,7 +170,7 @@ export function OutboxFooter({
   const text = visibleText(item.text)
   // A raw system error reads as plain words; its own words stay one tap away under Details.
   const plain = item.error ? plainSystemError(item.error) : null
-  const act = () => confirmCancel(item, onEdit, cancelOutbox, say, resendOutbox)
+  const act = () => confirmCancel(item, onEdit, cancelOutbox, say, resendOutbox, sendWithoutFiles)
   // On its way it still offers what can be done with it, so a send that never settles never leaves the person stuck.
   if (delivering)
     return (
@@ -157,6 +182,7 @@ export function OutboxFooter({
         onEdit={!viewOnly && item.state !== 'sending' && item.state !== 'accepted' ? act : undefined}
       />
     )
+  const step = uploadStep(item.attachments, item.uploads)
   const ModeIcon = item.mode === 'steer' ? CornerDownRight : item.mode === 'queue' ? ListPlus : Clock
   const doubt = item.state === 'uncertain' || item.state === 'refused' || item.state === 'review'
   const state =
@@ -181,7 +207,9 @@ export function OutboxFooter({
         ? item.error && (plain ? say(plain.text, plain.values) : say(item.error))
         : blocked
           ? say('Waiting for the message above')
-          : say('Sends when {0} is back', { 0: computer })
+          : step && store.isOnline(item.computerId)
+            ? say('Sending · uploading {0} of {1}', { 0: step.at, 1: step.total })
+            : say('Sends when {0} is back', { 0: computer })
   // The line is one line beside Cancel on a narrow phone. A reason too long for that, why it was not sent or why this
   // device may not send it, stays whole under Details; otherwise the reason says enough alone, next to the mode's icon.
   const long = viewOnly || (doubt && !!why)
