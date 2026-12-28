@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { DragHandle } from '@/components/drag-handle'
 import { t as translate, useLanguage } from '../../../i18n'
 import { Button } from '@/components/desktop-button'
@@ -19,17 +20,19 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { CircleAlert, CornerDownRight, ListEnd, ListOrdered, Pencil, RotateCcw, Send, Trash2 } from '@/icons'
+import { CircleAlert, CornerDownRight, ListEnd, ListOrdered, Pause, Pencil, RotateCcw, Send, Trash2 } from '@/icons'
 import type { QueuedMessage } from '@ramu/shared/types'
 import {
   oneLine,
-  queuedText,
+  queueHeader,
+  queuedRowText,
   queuedWaitText,
   sendable,
   sendAllChoice,
   type SendAllKind,
 } from '@ramu/shared/chat/queueActions'
 import { parseTaskMessage } from '@ramu/shared/chat/agentTasks'
+import { cn } from 'cn'
 import { AttachmentGlimpse } from '../../../composer/Attachments'
 import { useHost } from '../../../workspace/HostProvider'
 import { useHeldOrder } from '../../../lib/heldOrder'
@@ -41,54 +44,68 @@ import { ICON_BUTTON_CLASS, QUEUED_MESSAGE_CLASS } from '../styles'
 /** Runs an action and shows its failure above the message box. */
 type Act = (fn: () => Promise<unknown>) => Promise<void>
 
-/**
- * Remove, "Edit message" and, while a turn runs, "Send now" for a queued row: the message goes into the running turn at
- * once, without waiting for the running tools, as Claude Code's own send now does.
- */
-function QueuedRowActions({
-  removeDisabled,
-  onRemove,
-  editDisabled,
-  onEdit,
+/** One of a row's actions: its icon, with its name and what it does in the tooltip. */
+function RowAction({
+  label,
+  tip = label,
+  disabled,
+  onClick,
+  children,
 }: {
-  removeDisabled?: boolean
-  onRemove: () => void
-  editDisabled?: boolean
-  onEdit: () => void
+  label: string
+  tip?: string
+  disabled?: boolean
+  onClick: () => void
+  children: ReactNode
+}) {
+  return (
+    <Button
+      variant="ghost"
+      size="icon-xs"
+      className={ICON_BUTTON_CLASS}
+      disabled={disabled}
+      aria-label={label}
+      title={tip}
+      onClick={onClick}
+    >
+      {children}
+    </Button>
+  )
+}
+
+/** Edit and Remove, each only where it can be done; `disabled` holds one back for a moment without moving the rest. */
+function EditAndRemove({
+  disabled,
+  onEdit,
+  onRemove,
+}: {
+  disabled?: boolean
+  onEdit?: () => void
+  onRemove?: () => void
 }) {
   return (
     <>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        className={ICON_BUTTON_CLASS}
-        disabled={editDisabled}
-        aria-label={translate('Edit message')}
-        title={translate('Edit message')}
-        onClick={onEdit}
-      >
-        <Pencil size={14} />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        className={ICON_BUTTON_CLASS}
-        disabled={removeDisabled}
-        aria-label={translate('Drop this waiting message')}
-        title={translate('Remove')}
-        onClick={onRemove}
-      >
-        <Trash2 size={14} />
-      </Button>
+      {onEdit && (
+        <RowAction label={translate('Edit message')} disabled={disabled} onClick={onEdit}>
+          <Pencil size={14} />
+        </RowAction>
+      )}
+      {onRemove && (
+        <RowAction
+          label={translate('Drop this waiting message')}
+          tip={translate('Remove')}
+          disabled={disabled}
+          onClick={onRemove}
+        >
+          <Trash2 size={14} />
+        </RowAction>
+      )}
     </>
   )
 }
 
-/**
- * What a queued row says about when it goes: when the turn ends. While it is being sent or held for an edit, that
- * instead.
- */
-export function queuedModeLabel(message: QueuedMessage, busyAgent: boolean): { label: string; tip?: string } {
+/** What a queued row says about when it goes, only where that differs from the header above it. */
+export function queuedRowState(message: QueuedMessage, busyAgent: boolean): { label: string; tip?: string } | null {
   if (message.sending) return { label: translate('Sending…') }
   if (message.held) return { label: translate('Held while editing') }
   if (message.waits) {
@@ -102,7 +119,16 @@ export function queuedModeLabel(message: QueuedMessage, busyAgent: boolean): { l
       label: translate('Goes with other reports'),
       tip: translate('Waits a little for the others, or goes with your next message'),
     }
-  return { label: translate('Send when done'), ...(busyAgent ? { tip: translate('Sends when this turn ends') } : {}) }
+  return null
+}
+
+/** A row's state after its words. A long one is cut before it takes the message's room. */
+function RowState({ label, tip }: { label: string; tip?: string }) {
+  return (
+    <span className="queued-mode max-w-2/5 truncate" title={tip ?? label}>
+      {label}
+    </span>
+  )
 }
 
 /** A message queued on the host for when the turn is done. It stays here until the agent takes it. */
@@ -112,6 +138,7 @@ function HostQueuedRow({
   busyAgent,
   supportsSteering,
   configuring,
+  readOnly,
   reorderDisabled,
   editing,
   leaving,
@@ -125,6 +152,8 @@ function HostQueuedRow({
   busyAgent: boolean
   supportsSteering: boolean
   configuring: boolean
+  /** This device may only read the host, so the row has no actions. */
+  readOnly: boolean
   reorderDisabled: boolean
   /** This message is open in the message box, held on the host until it is saved or cancelled. */
   editing: boolean
@@ -137,22 +166,19 @@ function HostQueuedRow({
   onRemoved: () => void
 }) {
   const { invoke } = useHost()
-  const mode = queuedModeLabel(message, busyAgent)
+  const mode = editing ? null : queuedRowState(message, busyAgent)
   const locked = configuring || leaving || !!message.sending
   const relay = parseTaskMessage(message.text)
-  const full = relay
-    ? `To ${relay.name}: ${relay.body}`
+  const { sender, text } = relay
+    ? { sender: `To ${relay.name}`, text: relay.body }
     : message.from
-      ? queuedText(message, translate)
-      : visibleText(message.text) || (message.attachments ?? []).map((file) => file.name).join(', ')
+      ? queuedRowText(message, translate)
+      : { text: visibleText(message.text) || (message.attachments ?? []).map((file) => file.name).join(', ') }
   // Two ways not to wait for the turn to end: Steer joins it once the active tools finish; Send now waits for nothing.
   // Where the agent takes input mid-turn it gets the message at once, elsewhere the host stops the turn first.
   const steer = () => onSend(message.id, false)
   const sendNow = () => onSend(message.id, true)
-  const unsendable = locked || editing || !!message.held || !sendable(message)
-  const steerTip = supportsSteering
-    ? translate('Send after active tools finish')
-    : translate("This provider can't steer a running turn")
+  const canSend = !message.sending && !editing && !message.held && sendable(message)
   const sendTip = message.waits
     ? queuedWaitText(message.waits, translate).detail
     : !busyAgent
@@ -162,7 +188,7 @@ function HostQueuedRow({
         : translate('Stop the turn and send it now')
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: message.id,
-    disabled: locked || reorderDisabled || editing,
+    disabled: locked || readOnly || reorderDisabled || editing,
   })
   return (
     <div
@@ -187,60 +213,94 @@ function HostQueuedRow({
           {...listeners}
         />
       )}
-      <ListEnd size={15} className="queued-icon flex-none text-muted-foreground" aria-hidden="true" />
-      <span className="queued-text" title={full}>
+      <span className={cn('queued-text', reorderDisabled && 'pl-0.5')} title={sender ? `${sender}: ${text}` : text}>
         {editing ? <span className="text-primary">{translate('Open in the message box')} · </span> : null}
-        {oneLine(full)}
+        {sender ? <span className="queued-sender text-muted-foreground">{oneLine(sender)}: </span> : null}
+        {oneLine(text)}
       </span>
       {message.attachments?.length ? <AttachmentGlimpse files={message.attachments} /> : null}
-      <div className="ml-auto flex flex-none items-center gap-1">
-        {/* A narrow tray drops the usual state and the button words before it cuts the message to nothing. */}
-        <span className="queued-mode @max-[36rem]:hidden" title={mode.tip}>
-          {mode.label}
-        </span>
-        {busyAgent && (
-          <div className="inline-flex flex-none" title={steerTip}>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="queued-steer text-muted-foreground disabled:pointer-events-none"
-              disabled={unsendable || !supportsSteering}
+      {mode && <RowState {...mode} />}
+      {!readOnly && (
+        <div className="flex flex-none items-center gap-1">
+          {busyAgent && supportsSteering && canSend && (
+            <RowAction
+              label={translate('Steer')}
+              tip={`${translate('Steer')}: ${translate('Send after active tools finish')}`}
+              disabled={locked}
               onClick={steer}
             >
               <CornerDownRight size={14} />
-              <span className="@max-[28rem]:sr-only">{translate('Steer')}</span>
-            </Button>
-          </div>
-        )}
-        <div className="inline-flex flex-none" title={sendTip}>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-muted-foreground disabled:pointer-events-none"
-            disabled={unsendable}
-            onClick={sendNow}
-          >
-            <Send size={14} />
-            <span className="@max-[28rem]:sr-only">{translate('Send now')}</span>
-          </Button>
+            </RowAction>
+          )}
+          {canSend && (
+            <RowAction label={translate('Send now')} tip={sendTip} disabled={locked} onClick={sendNow}>
+              <Send size={14} />
+            </RowAction>
+          )}
+          <EditAndRemove
+            disabled={locked}
+            // Another sender's message is worded for the agent, so it is not opened in the message box.
+            {...(message.sending || editing || relay || message.from ? {} : { onEdit })}
+            {...(message.sending
+              ? {}
+              : {
+                  onRemove: () => {
+                    onRemoved()
+                    void act(() => invoke('agent.removeQueued', sessionId, message.id))
+                  },
+                })}
+          />
         </div>
-        <QueuedRowActions
-          removeDisabled={locked}
-          // Another sender's message is worded for the agent, so it is not opened in the message box.
-          editDisabled={locked || editing || !!relay || !!message.from}
-          onRemove={() => {
-            onRemoved()
-            void act(() => invoke('agent.removeQueued', sessionId, message.id))
-          }}
-          onEdit={onEdit}
-        />
-      </div>
+      )}
       {/* Its own line, so what to do is read without hovering, however narrow the tray is. */}
       {message.waits && !editing && (
-        <span className="text-muted-foreground text-caption basis-full pl-6 pb-1">
+        <span
+          className={cn('basis-full pb-1 text-caption text-muted-foreground', reorderDisabled ? 'pl-0.5' : 'pl-6.5')}
+        >
           {queuedWaitText(message.waits, translate).detail}
         </span>
       )}
+    </div>
+  )
+}
+
+/** A row's lead mark, in the room a drag handle takes. */
+function Lead({ children }: { children?: ReactNode }) {
+  return <span className="flex w-[18px] flex-none items-center justify-center">{children}</span>
+}
+
+/** What is true of every waiting message, once above them all, with what sends or resumes them. */
+function QueueHead({
+  label,
+  hint,
+  paused,
+  onResume,
+  children,
+}: {
+  label: string
+  hint?: string
+  paused: boolean
+  onResume?: () => void
+  children?: ReactNode
+}) {
+  return (
+    <div className="queued-head flex min-h-(--action-size) items-center gap-2 text-control text-muted-foreground">
+      <Lead>{paused ? <Pause size={14} aria-hidden="true" /> : <ListEnd size={14} aria-hidden="true" />}</Lead>
+      <span className="min-w-0 truncate" title={hint}>
+        {label}
+      </span>
+      {onResume && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="font-normal"
+          title={translate('Resume messages')}
+          onClick={onResume}
+        >
+          {translate('Resume')}
+        </Button>
+      )}
+      <div className="ml-auto flex-none">{children}</div>
     </div>
   )
 }
@@ -251,6 +311,8 @@ function OutboxRow({
   hostName,
   hostOffline,
   readOnly,
+  besideQueued,
+  besideHandles,
   editing,
   onEdit,
 }: {
@@ -258,6 +320,10 @@ function OutboxRow({
   hostName: string
   hostOffline: boolean
   readOnly: boolean
+  /** Messages queued on the host are above, so the header speaks for those and this row says when it goes. */
+  besideQueued: boolean
+  /** The rows above have drag handles, whose room this row keeps so the words line up. */
+  besideHandles: boolean
   /** This message is open in the message box, held on this device until it is saved or cancelled. */
   editing: boolean
   onEdit: () => void
@@ -274,39 +340,36 @@ function OutboxRow({
   return (
     <div className={QUEUED_MESSAGE_CLASS} aria-current={editing || undefined}>
       {sending ? (
-        <Send size={15} className="queued-icon flex-none text-(--run)" aria-hidden="true" />
+        <Lead>
+          <Send size={14} className="text-(--run)" aria-hidden="true" />
+        </Lead>
       ) : failed ? (
-        <CircleAlert size={15} className="queued-icon flex-none text-bad" aria-hidden="true" />
+        <Lead>
+          <CircleAlert size={14} className="text-bad" aria-hidden="true" />
+        </Lead>
       ) : (
-        <ListEnd size={15} className="queued-icon flex-none text-muted-foreground" aria-hidden="true" />
+        besideHandles && <Lead />
       )}
-      <span className="queued-text" title={`${full}\n\n${status}`}>
+      <span
+        className={cn('queued-text', !sending && !failed && !besideHandles && 'pl-0.5')}
+        title={failed ? `${full}\n\n${status}` : full}
+      >
         {editing ? <span className="text-primary">{translate('Open in the message box')} · </span> : null}
         {oneLine(full)}
-        {!sending && <span className="sr-only">{status}</span>}
+        {failed && <span className="sr-only">{status}</span>}
       </span>
       {item.attachments.length ? <AttachmentGlimpse files={item.attachments} /> : null}
-      {sending && <span className="queued-mode">{status}</span>}
-      {failed && (
-        <div className="inline-flex flex-none" title={hostOffline ? status : translate('Retry')}>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            className={`${ICON_BUTTON_CLASS} queued-steer gap-[5px] text-muted-foreground disabled:pointer-events-none`}
-            aria-label={translate('Retry')}
-            disabled={hostOffline || readOnly || editing}
-            onClick={() => outbox(host).retry(item.id)}
-          >
+      {(sending || (!failed && besideQueued)) && !editing && <RowState label={status} />}
+      <div className="flex flex-none items-center gap-1">
+        {failed && !hostOffline && !readOnly && !editing && (
+          <RowAction label={translate('Retry')} onClick={() => outbox(host).retry(item.id)}>
             <RotateCcw size={14} />
-          </Button>
-        </div>
-      )}
-      <QueuedRowActions
-        removeDisabled={sending}
-        onRemove={() => outbox(host).remove(item.id)}
-        editDisabled={sending || editing || readOnly}
-        onEdit={onEdit}
-      />
+          </RowAction>
+        )}
+        {!sending && (
+          <EditAndRemove {...(editing || readOnly ? {} : { onEdit })} onRemove={() => outbox(host).remove(item.id)} />
+        )}
+      </div>
     </div>
   )
 }
@@ -326,6 +389,7 @@ export function QueuedMessages({
   hostOffline,
   busyAgent,
   paused = false,
+  stopped = false,
   steers,
   supportsSteering,
   configuring,
@@ -350,6 +414,8 @@ export function QueuedMessages({
   busyAgent: boolean
   /** The queue waits for the person to resume it. */
   paused?: boolean
+  /** The person's Stop is what paused it. */
+  stopped?: boolean
   /** Whether the agent takes messages mid-turn, as its host says; an older host does not. */
   steers?: boolean
   supportsSteering: boolean
@@ -390,6 +456,12 @@ export function QueuedMessages({
       }),
     )
   }
+  const onHost = queued.length > 0
+  const handles = !readOnly && queued.length > 1
+  // Only messages kept on this device: they wait for the host rather than for a turn.
+  const head: ReturnType<typeof queueHeader> = onHost
+    ? queueHeader({ running: busyAgent, paused, stopped })
+    : { label: 'Sends when {0} is back' }
   return (
     <ComposerTraySection
       className="message-queue"
@@ -400,13 +472,22 @@ export function QueuedMessages({
       icon={<ListOrdered />}
     >
       <div className="message-queue-list @container">
-        {onSendAll && !readOnly && (
-          <SendAllControl
-            choice={sendAllChoice({ running: busyAgent, paused, steers })}
-            disabled={configuring || hostOffline}
-            onSend={onSendAll}
-          />
-        )}
+        <QueueHead
+          label={translate(head.label, { 0: hostName })}
+          {...(head.hint ? { hint: translate(head.hint) } : {})}
+          paused={onHost && paused}
+          {...(onHost && paused && !readOnly && !hostOffline
+            ? { onResume: () => void act(() => Promise.resolve(invoke('agent.resumeQueue', sessionId))) }
+            : {})}
+        >
+          {onSendAll && !readOnly && (
+            <SendAllControl
+              choice={sendAllChoice({ running: busyAgent, paused, steers })}
+              disabled={configuring || hostOffline}
+              onSend={onSendAll}
+            />
+          )}
+        </QueueHead>
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={reorder}>
           <SortableContext items={ids} strategy={verticalListSortingStrategy}>
             {queued.map((message) => (
@@ -416,8 +497,9 @@ export function QueuedMessages({
                 sessionId={sessionId}
                 busyAgent={busyAgent}
                 supportsSteering={supportsSteering}
-                configuring={configuring || readOnly}
-                reorderDisabled={readOnly || queued.length < 2}
+                configuring={configuring}
+                readOnly={readOnly}
+                reorderDisabled={!handles}
                 editing={editingId === message.id}
                 leaving={leaving.has(message.id)}
                 act={act}
@@ -436,6 +518,8 @@ export function QueuedMessages({
             hostName={hostName}
             hostOffline={hostOffline}
             readOnly={readOnly}
+            besideQueued={onHost}
+            besideHandles={handles}
             editing={editingId === item.id}
             onEdit={() => onEditPending(item)}
           />

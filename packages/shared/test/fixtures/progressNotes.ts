@@ -2,7 +2,8 @@ import type { AgentEvent, AgentSessionState } from '../../src/types'
 
 /**
  * Turns as both apps must draw them, so the desktop's and the phone's own rows are checked against one answer. A row
- * reads as its words: `[…]` a turn's line or fold, `~` a note in the quieter colour, `#` calls, anything else as is.
+ * reads as its words: `[…]` a turn's line or fold, `~` the note a turn was cut off on, in the quieter colour, `#`
+ * calls, anything else as is.
  */
 export interface NotesCase {
   name: string
@@ -43,43 +44,32 @@ const thanks = user('Thanks', 300)
 
 export const NOTES_CASES: NotesCase[] = [
   {
-    name: 'a running turn quiets every note but the newest',
+    name: 'a running turn keeps every note in the full text colour',
     events: [user('Go', 0), ...notes(3)],
     state: 'running',
-    shown: ['Go', '[Working]', '~Note 1', '#c1', '~Note 2', '#c2', 'Note 3', '#c3'],
-    hidden: ['Go', '[Working]', '~Note 1', '~Note 2', 'Note 3'],
+    shown: ['Go', '[Working]', 'Note 1', '#c1', 'Note 2', '#c2', 'Note 3', '#c3'],
+    hidden: ['Go', '[Working]', 'Note 1', 'Note 2', 'Note 3'],
   },
   {
-    name: 'a reply still streaming keeps full strength, and quiets the note before it',
+    name: 'a reply still streaming leaves the note before it as it was',
     events: [user('Go', 0), ...notes(1), say('All done, and here is', 20)],
     state: 'running',
-    shown: ['Go', '[Working]', '~Note 1', '#c1', 'All done, and here is'],
-    hidden: ['Go', '[Working]', '~Note 1', 'All done, and here is'],
+    shown: ['Go', '[Working]', 'Note 1', '#c1', 'All done, and here is'],
+    hidden: ['Go', '[Working]', 'Note 1', 'All done, and here is'],
   },
   {
     name: 'a long running turn keeps its last three notes open',
     events: [user('Go', 0), ...notes(6)],
     state: 'running',
-    shown: ['Go', '[Working]', '[6 earlier steps]', '~Note 4', '#c4', '~Note 5', '#c5', 'Note 6', '#c6'],
-    hidden: ['Go', '[Working]', '[3 earlier steps]', '~Note 4', '~Note 5', 'Note 6'],
+    shown: ['Go', '[Working]', '[6 earlier steps]', 'Note 4', '#c4', 'Note 5', '#c5', 'Note 6', '#c6'],
+    hidden: ['Go', '[Working]', '[3 earlier steps]', 'Note 4', 'Note 5', 'Note 6'],
   },
   {
     name: 'an older note that asks the person something stays in view at full strength',
     events: [user('Go', 0), ...notes(2), say('Which branch?', 25), ...call('q', 26), ...notes(4).map(later)],
     state: 'running',
-    shown: [
-      'Go',
-      '[Working]',
-      '[7 earlier steps]',
-      'Which branch?',
-      '~Note 2',
-      '#c2',
-      '~Note 3',
-      '#c3',
-      'Note 4',
-      '#c4',
-    ],
-    hidden: ['Go', '[Working]', '[3 earlier steps]', 'Which branch?', '~Note 2', '~Note 3', 'Note 4'],
+    shown: ['Go', '[Working]', '[7 earlier steps]', 'Which branch?', 'Note 2', '#c2', 'Note 3', '#c3', 'Note 4', '#c4'],
+    hidden: ['Go', '[Working]', '[3 earlier steps]', 'Which branch?', 'Note 2', 'Note 3', 'Note 4'],
   },
   {
     name: 'a running turn with no notes',
@@ -147,8 +137,8 @@ export const NOTES_CASES: NotesCase[] = [
       ...call('d', 17),
     ],
     state: 'running',
-    shown: ['Go', '[Working]', '~Note 1', '#c1', 'Use b.ts', 'Using b.ts', '#d'],
-    hidden: ['Go', '[Working]', '~Note 1', 'Use b.ts', 'Using b.ts'],
+    shown: ['Go', '[Working]', 'Note 1', '#c1', 'Use b.ts', 'Using b.ts', '#d'],
+    hidden: ['Go', '[Working]', 'Note 1', 'Use b.ts', 'Using b.ts'],
   },
   {
     name: 'work a goal carries on with keeps what came before it folded',
@@ -163,8 +153,8 @@ export const NOTES_CASES: NotesCase[] = [
       ...call('m', 51),
     ],
     state: 'running',
-    shown: ['Go', '[Working]', 'First part done.', '~Next part', '#n', 'Checking it', '#m'],
-    hidden: ['Go', '[Working]', 'First part done.', '~Next part', 'Checking it'],
+    shown: ['Go', '[Working]', 'First part done.', 'Next part', '#n', 'Checking it', '#m'],
+    hidden: ['Go', '[Working]', 'First part done.', 'Next part', 'Checking it'],
   },
 ]
 

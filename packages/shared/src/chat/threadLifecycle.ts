@@ -1,4 +1,4 @@
-import { waitReason } from '../resources'
+import { PAUSED_REASONS, waitReason } from '../resources'
 import type { ChatGoal } from '../types/goal'
 import type { Task, ThreadHold } from '../types/workspace'
 import type { Ordinal } from '../i18n'
@@ -295,7 +295,7 @@ const PERSON_LABELS: Record<Extract<LifecycleWait, { on: 'person' }>['why'], str
 /** A hold's own words: what the host is short of, or the screen or app it waits for. */
 function holdChip(hold: ThreadHold): LifecycleChip {
   // The same words as the thread's status row, so a queued thread reads alike everywhere.
-  if (hold.kind === 'room' && hold.paused) return { label: 'Paused · host busy', tone: 'quiet' }
+  if (hold.kind === 'room' && hold.paused) return { label: PAUSED_REASONS[hold.paused.why], tone: 'quiet' }
   if (hold.kind === 'room' && hold.next) return { label: 'Next turn waits', tone: 'quiet' }
   if (hold.kind === 'room' || hold.kind === 'command') {
     const { text, values } = waitReason({ ...hold, why: hold.why ?? 'agents' })

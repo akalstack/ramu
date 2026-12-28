@@ -197,6 +197,8 @@ export function PullRequestView({
   const shown = useShownWrites()
   const asRead = found ?? (listsRead ? undefined : listed?.pr)
   const pr = asRead && pullRequestWithWrites(asRead, shown, overlaid)
+  const conflicts = pr?.mergeable === 'conflicts'
+  const resolving = conflicts ? list.data?.resolving?.[view.url] : undefined
   // The diff under review stays as read; a newer head the list reports is offered, never swapped in.
   const commits = useNewCommits(taskId, view.repoId, view.url, pr?.headCommit)
   // Comments not sent yet stay on the code they were written on when a newer diff replaces it.
@@ -310,13 +312,16 @@ export function PullRequestView({
 
   const [notice, setNotice] = useState<{ text: string; warn: boolean } | null>(null)
   const [threadsDetails, setThreadsDetails] = useState(false)
-  /** The service updates the branch when it can; otherwise the thread's checkout merges the base in and pushes. */
+  /** The service updates the branch when it can; otherwise the host merges the base in, or gives it to an agent. */
   const updateBranch = () =>
     run(
       'update-branch',
       async () => {
         setNotice(null)
-        const result = await invoke('forge.updateBranch', taskId, view.repoId, view.url)
+        const result = await invoke('forge.updateBranch', taskId, view.repoId, view.url, initialSettings)
+        // Its button now names that thread; a new one is not in the lists yet.
+        if (result.where === 'thread') return void ws.refresh().catch(() => {})
+        // An older host leaves the merge stopped in the thread's checkout for the person.
         if (result.conflicts && result.taskId) {
           ws.openTask(result.taskId)
           setNotice({
@@ -330,7 +335,7 @@ export function PullRequestView({
           })
         } else if (result.pushed) setNotice({ text: t('The base branch was merged in and pushed.'), warn: false })
       },
-      { kind: 'action', action: { kind: 'update-branch' } },
+      conflicts ? 'pull-request' : { kind: 'action', action: { kind: 'update-branch' } },
     )
 
   const act = (action: PullRequestAction) =>
@@ -576,6 +581,7 @@ export function PullRequestView({
                     onUpdate:
                       step === 'update-branch' ||
                       step === 'resolve-conflicts' ||
+                      !!resolving ||
                       (pr.mergeable === 'conflicts' && !!outside)
                         ? undefined
                         : () => void updateBranch(),
@@ -823,6 +829,8 @@ export function PullRequestView({
               openThreads={openThreads.length}
               step={step}
               busy={!!busy}
+              resolving={busy === 'update-branch' && conflicts ? 'merging' : resolving}
+              onOpenThread={ws.openTask}
               onStep={takeStep}
               notice={held.wait && <MergeWaitNotice wait={held.wait} onCancel={held.cancel} onRetry={held.retry} />}
               merge={mergeOffer !== 'none' ? (button) => <MergeBlock form={mergeForm} button={button} /> : undefined}

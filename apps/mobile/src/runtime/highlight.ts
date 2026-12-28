@@ -1,6 +1,7 @@
 // Syntax highlighting for chat code, files and diffs. Pure (no React), so it is unit-tested in Node.
 import hljs from 'highlight.js/lib/core'
 import { codeLanguage } from '@ramu/shared/workspace/codeLanguage'
+import { MAX_TOOL_COLOR, type CodeSection } from '@ramu/shared/chat/toolLanguage'
 import bash from 'highlight.js/lib/languages/bash'
 import c from 'highlight.js/lib/languages/c'
 import cpp from 'highlight.js/lib/languages/cpp'
@@ -104,7 +105,8 @@ const GRAMMAR: Record<string, string> = {
 /** Above this, code stays plain so a huge log or file never stalls the phone. */
 const MAX_HIGHLIGHT = 100_000
 
-export type Token = { text: string; scope?: string }
+/** `mark` is set on words a find is on: every match, and the one being shown. */
+export type Token = { text: string; scope?: string; mark?: 'match' | 'current' }
 
 /** The grammar for a fenced block (`hint` is its label) or a file (`hint` is its path). */
 export function grammarFor(source: string, hint?: string): string | undefined {
@@ -146,4 +148,30 @@ export function highlightLines(source: string, grammar: string | undefined): Tok
       })
   }
   return lines
+}
+
+const plainLines = (text: string): Token[][] => text.split('\n').map((line) => (line ? [{ text: line }] : []))
+
+/** A tool's text by its sections, each in its own language, as lines of tokens; `null` when all of it stays plain. */
+export function highlightSections(sections: readonly CodeSection[]): Token[][] | null {
+  if (sections.reduce((length, { text }) => length + text.length, 0) > MAX_TOOL_COLOR) return null
+  let colored = false
+  const lines = sections.flatMap(({ text, language }) => {
+    const found = language ? highlightLines(text, grammarFor(text, language)) : null
+    colored ||= !!found
+    return found ?? plainLines(text)
+  })
+  return colored ? lines : null
+}
+
+/** The number and mark before each line of a file as agents read it ("12→"). */
+const READ_LINE = /^(\s*\d+(?:→|\t|\| ))([^]*)$/
+
+/** A file as an agent read it, coloured by the file's language with its line numbers left as they are. */
+export function highlightRead(text: string, language: string): Token[][] | null {
+  const lines = text.split('\n').map((line) => READ_LINE.exec(line) ?? [line, '', line])
+  const colored = highlightSections([{ text: lines.map((line) => line[2]!).join('\n'), language }])
+  return (
+    colored && colored.map((tokens, index) => (lines[index]![1] ? [{ text: lines[index]![1]! }, ...tokens] : tokens))
+  )
 }

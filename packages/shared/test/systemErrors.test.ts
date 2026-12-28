@@ -67,6 +67,17 @@ describe('file tab problems', () => {
     expect(fileProblemView(deleted, { hostName: 'Mac' }).actions).toEqual(['close'])
   })
 
+  it('says a file that is too large or of another kind can’t be shown here, with nothing to close or retry', () => {
+    const large = fileProblemView('Files larger than 100 MB cannot be previewed.', { hostName: 'Mac' })
+    const other = fileProblemView('This is a binary file and cannot be shown as text.', { hostName: 'Mac' })
+    expect([large.kind, other.kind]).toEqual(['tooLarge', 'binary'])
+    for (const view of [large, other]) {
+      expect(view.title).toBe('This file can’t be shown here')
+      expect(view.actions).toEqual([])
+      expect(view.body).not.toContain('host')
+    }
+  })
+
   it('names the host it cannot reach, sends folders to the tree and keeps unknown words for Details', () => {
     expect(fileProblemView({ message: 'x', notSent: true }, { hostName: 'Studio' })).toMatchObject({
       kind: 'offline',

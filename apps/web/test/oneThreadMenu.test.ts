@@ -100,6 +100,7 @@ vi.mock('../src/workspace/threadScreen', () => ({
 }))
 import { TaskRow } from '../src/sidebar/projects/TaskRow'
 import { useOpenThreadMenu } from '../src/workspace/threadMenu'
+import { setGroupedProjects } from '../src/navigation/projectGroups'
 
 const thread: Task = {
   id: 't1',
@@ -278,4 +279,29 @@ it('says where a thread works when no row under a message box does', () => {
   state.viewOnly = true
   expect(place(thread)).toEqual(['# garden · Isolated worktree · main', '# api · Isolated worktree · dev'])
   state.bindings = {}
+})
+
+it('offers a project the groups of every host, a new one and the way out, but not on a host that keeps none', () => {
+  const work = { id: 'g', name: 'Work', place: 0, at: 1 }
+  const source = (host: string, tasks: Task[]) => ({ host, store: null, projects: [], tasks }) as never
+  const project = { ...chat, group: work }
+  setGroupedProjects([
+    source('studio', [project]),
+    source('mini', [{ ...chat, id: 'c3', group: { ...work, id: 'h', name: 'Home', place: 1 } }]),
+  ])
+  const offered = (task: Task) => {
+    const entry = title(task).find((each) => each.key === 'group')
+    if (!entry || !('submenu' in entry)) return undefined
+    return entry.submenu!.map((each): [string, boolean] => [each.key, 'selected' in each && !!each.selected])
+  }
+  expect(offered(project)).toEqual([
+    ['g', true],
+    ['h', false],
+    ['groups-separator', false],
+    ['new-group', false],
+    ['no-group', false],
+  ])
+  expect(offered({ ...chat, group: null })?.map(([key]) => key)).toEqual(['g', 'h', 'groups-separator', 'new-group'])
+  expect(offered(chat)).toBeUndefined()
+  expect(offered(thread)).toBeUndefined()
 })

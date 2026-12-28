@@ -43,18 +43,54 @@ export function queuedShows(message: QueuedMessage): boolean {
   return !automaticCompactionOrigin(message.from) && userMessageShown(message)
 }
 
-/**
- * What a queued message says in its row: one the person did not write is named as its card will be, without the
- * wording meant for the agent.
- */
-export function queuedText(message: QueuedMessage, say: (text: string, values?: Record<string, string>) => string) {
+type Say = (text: string, values?: Record<string, string>) => string
+
+/** A waiting message's words, and who sent it when that is not the person writing here. */
+function queuedParts(message: QueuedMessage, say: Say): { sender?: string; text: string } {
   const report = parseTaskReport(message.text)
-  if (report) return `${report.name}: ${report.body}`
-  if (message.from?.kind === 'ramu') return say(message.from.title, message.from.values)
-  if (message.from?.kind === 'channel-message') return `${message.from.sender}: ${message.from.detail}`
-  if (message.from?.kind === 'thread-report' || message.from?.kind === 'thread-message')
-    return [message.from.title, message.from.detail].filter(Boolean).join(': ')
-  return visibleMessage(message.text).trim()
+  if (report) return { sender: report.name, text: report.body }
+  const { from } = message
+  if (from?.kind === 'ramu') return { text: say(from.title, from.values) }
+  if (from?.kind === 'channel-message') return { sender: from.sender, text: from.detail }
+  if (from?.kind === 'thread-report' || from?.kind === 'thread-message')
+    return from.detail ? { sender: from.title, text: from.detail } : { text: from.title }
+  return { text: visibleMessage(message.text).trim() }
+}
+
+/**
+ * What a queued message says where only text fits: one the person did not write is named as its card will be, without
+ * the wording meant for the agent.
+ */
+export function queuedText(message: QueuedMessage, say: Say) {
+  const { sender, text } = queuedParts(message, say)
+  return sender ? `${sender}: ${text}` : text
+}
+
+/** The same for its row, which names the sender apart from the words and only when the words do not already. */
+export function queuedRowText(message: QueuedMessage, say: Say): { sender?: string; text: string } {
+  const { sender, text } = queuedParts(message, say)
+  return sender && !text.toLowerCase().includes(sender.toLowerCase()) ? { sender, text } : { text }
+}
+
+/**
+ * What the header above the waiting messages says for all of them, so a row says only what differs: when they go, or
+ * that they are paused.
+ */
+export function queueHeader({ running, paused, stopped }: { running: boolean; paused: boolean; stopped?: boolean }): {
+  label: string
+  hint?: string
+} {
+  if (paused)
+    return {
+      label: 'Paused',
+      hint: stopped
+        ? 'You stopped this thread. These messages wait until you resume them.'
+        : 'These messages wait until you resume them.',
+    }
+  return {
+    label: 'Send when done',
+    ...(running ? { hint: 'These go out by themselves, in order, when the current turn ends.' } : {}),
+  }
 }
 
 /** Whether Send now can deliver a waiting message: the host would only refuse the rest. */
@@ -115,10 +151,7 @@ export function sendAllChoice({
 }
 
 /** What a row of feedback that cannot go out yet says: the short label, and what to do about it. */
-export function queuedWaitText(
-  { reason, branch, on = '' }: QueuedWait,
-  say: (text: string, values?: Record<string, string>) => string,
-): { label: string; detail: string } {
+export function queuedWaitText({ reason, branch, on = '' }: QueuedWait, say: Say): { label: string; detail: string } {
   const values = { 0: branch, 1: on }
   switch (reason) {
     case 'turn':

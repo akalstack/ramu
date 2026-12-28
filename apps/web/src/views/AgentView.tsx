@@ -1984,6 +1984,7 @@ export const AgentView = memo(function AgentView({
                               hostOffline={hostOffline}
                               busyAgent={busyAgent}
                               paused={queuePaused}
+                              stopped={queueStopped}
                               steers={queueSteers}
                               supportsSteering={supportsSteering}
                               configuring={configuring}

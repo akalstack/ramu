@@ -47,7 +47,7 @@ export function ThreadTitleMenu({ task, menu }: { task: Task; menu: () => MenuEn
       label={task.title}
       align="start"
       items={menu}
-      className="header-menu ghost no-drag h-(--action-size) min-w-0 max-w-full flex-initial justify-start gap-1 rounded-(--radius-s) border-transparent bg-transparent px-2 text-body font-medium text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover [-webkit-app-region:no-drag]"
+      className="header-menu ghost no-drag h-(--action-size) min-w-0 max-w-full flex-initial justify-start gap-1 rounded-(--radius-s) border-transparent bg-transparent px-2 text-body font-medium text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover [-webkit-app-region:no-drag]"
       icon={
         <>
           <span className="min-w-0 truncate">{task.title}</span>

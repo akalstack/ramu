@@ -159,7 +159,6 @@ it('leaves Reveal in Finder out of a remote tree’s menu and keeps it for this 
       download: () => {},
       systemFiles: [],
       copy: () => Promise.resolve(),
-      fail: () => {},
     })
   expect(keys(menu(false))).not.toContain('reveal')
   choose(menu(true), 'reveal')

@@ -1,6 +1,7 @@
 import { shownFilePath } from '@ramu/shared/workspace/fileLinks'
 import { pickThen, useChosen } from '../lib/selection'
 import { ThreadProvider } from '../views/agent/lib/threadAgents'
+import { fileActionEntries, fileActions } from '../views/fileActions'
 import { ComposerStack } from '../composer/ComposerStack'
 import { UnstartedThreadStrip } from '../needs-you/ThreadStateStrip'
 import { ChatGreeting, START_COMPOSER_CLASS } from '../chat/ChatStart'
@@ -744,7 +745,7 @@ export const TaskPane = memo(function TaskPane({
                             <Menu
                               label={t('Earlier conversations')}
                               icon={<History size={14} />}
-                              className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
+                              className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
                               align="end"
                               items={[...sessions]
                                 .sort((a, b) => b.createdAt - a.createdAt)
@@ -899,7 +900,7 @@ export const TaskPane = memo(function TaskPane({
                     <Button
                       variant="ghost"
                       size={chatAway ? 'sm' : 'icon-sm'}
-                      className="ghost relative bg-transparent border-transparent text-muted-foreground hover:bg-transparent hover:text-foreground aria-pressed:bg-transparent aria-expanded:bg-transparent gap-1.5 px-2 min-h-(--action-size) flex-none justify-center"
+                      className="ghost relative bg-transparent border-transparent text-muted-foreground hover:bg-transparent hover:text-foreground aria-pressed:bg-transparent gap-1.5 px-2 min-h-(--action-size) flex-none justify-center"
                       aria-label={chatAway ? backLabel : t('Maximize workspace')}
                       aria-pressed={chatAway}
                       title={`${chatAway ? backLabel : t('Maximize workspace')} (${formatKeys('mod+alt+c')})`}
@@ -1215,7 +1216,8 @@ function FileTab({
 }) {
   useLanguage()
   const ws = useWorkspace()
-  const { id: hostId } = useHost()
+  const host = useHost()
+  const hostId = host.id
   const workspaceId = ws.workspaceOf(taskId)
   const files = tabs.filter((tab) => tab.kind !== 'agent' && tab.kind !== 'threads' && tab.id !== tab.kind)
   const contextLabel = fileTabContextLabel(ws, view, workspaceId)
@@ -1273,6 +1275,9 @@ function FileTab({
       onSelect: () => ws.reopenClosedView(taskId),
     },
     { key: 'reveal-separator', separator: true },
+    ...(view.kind === 'file'
+      ? fileActionEntries(fileActions(host, view.taskId ?? taskId, view.repoId, view.path))
+      : []),
     ...(view.kind === 'file' || view.kind === 'diff'
       ? [
           {

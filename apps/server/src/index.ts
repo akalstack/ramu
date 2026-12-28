@@ -24,7 +24,7 @@ import { NO_PROJECT_GUIDE, projectFactsText } from './workspace/projectCreate'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
 import { SimlockUpdates } from './testDevice/simlockUpdate'
 import { TEST_DEVICE_GUIDE, TestDevices, testDeviceList } from './testDevice/testDevices'
-import { mergeNoteText } from '@ramu/shared/mergeWait'
+import { MERGE_WAIT, mergeNoteText } from '@ramu/shared/mergeWait'
 import { ramuMessage } from '@ramu/shared/chat/visibleMessage'
 import { commitBranchInfo, currentBranch, git } from './workspace/git'
 import { TEST_DEVICE_ORIENTATIONS } from '@ramu/shared/testDevices'
@@ -38,6 +38,7 @@ import {
 import { diskOf } from './background/disks'
 import { RoomWatch } from './background/roomWatch'
 import { commandTrees, PressurePauser } from './background/pressurePause'
+import { resumeLeftSuspended } from './background/leftSuspended'
 import { eventWrites } from './agent/eventWrites'
 import { AdmissionQueue, threadsAtWork } from './background/admission'
 import { CLOSE_RESTED_MS, stopRestingAgents, type IdleStop } from './agent/idleAgents'
@@ -105,6 +106,7 @@ import { InteractiveStore } from './interactive/store'
 import { HeldFiles } from './agent/heldFiles'
 import { AttachmentStore } from './attachments'
 import { serveAttachmentStream } from './attachmentStream'
+import { serveFileStream } from './workspace/fileStreams'
 import { ARTIFACT_TOOL_GUIDE, registerInteractiveTools } from './interactive/tools'
 import { BROWSER_SUMMARY, COMPUTER_SUMMARY, registerToolGuides, TEST_DEVICE_SUMMARY } from './agent/toolGuides'
 import { RESOURCES_TOOL_GUIDE, THREADS_GUIDE } from './agent/threadGuide'
@@ -304,6 +306,7 @@ import { ISSUE_PAGE_MAX } from '@ramu/shared/issues'
 import { clipText } from '@ramu/shared/text'
 import { githubCheckouts } from './background/webhookSetup'
 import { WEBHOOK_PATH, WebhookReceiver, readWebhookBody } from './background/webhookReceiver'
+import { ConflictWork } from './background/conflictWork'
 import { PullRequestWatchService } from './background/pullRequestWatches'
 import { checkoutTurnEnded, checkoutTurnStarted } from './background/checkoutWork'
 import { WorkSplits } from './background/workSplits'
@@ -355,6 +358,7 @@ import { endTestService, watchParent } from './parentWatch'
 import { ownerIsLive } from './runtimeOwner'
 import { ReviewService } from './review/reviews'
 import { MemoryService, registerMemoryTools } from './memory/memory'
+import { repositoryReach } from './workspace/agentRepositories'
 import { RuleStore } from './rules/rules'
 import { RuleFiles } from './rules/ruleFiles'
 import { CONNECTOR_ACCOUNT_PREFIX, ConnectorService } from './connectors/service'
@@ -1475,7 +1479,7 @@ const stopIdleAgents = async (taskIds: string[]): Promise<IdleStop> => {
   for (const taskId of taskIds) await servers.stopDaemons(taskId).catch(() => null)
   return result
 }
-/** The threads whose heavy commands stand still under pressure, for Resources. */
+/** The threads whose commands stand still while memory is short, for Resources. */
 const pausedThreads = () =>
   [...new Set((pauser?.all() ?? []).map((entry) => entry.taskId))].flatMap((taskId) => {
     const hold = pauser!.holdOf(taskId)
@@ -1486,7 +1490,7 @@ const pausedThreads = () =>
     } catch {
       // A thread deleted while its command stood still keeps its line until the command is gone.
     }
-    return [{ taskId, title, commands: hold.commands, why: hold.why }]
+    return [{ taskId, title, commands: hold.commands, why: hold.why, ...(hold.names ? { names: hold.names } : {}) }]
   })
 /** How long ago a thread last moved, in milliseconds; 0 for one that is gone. */
 const threadIdleFor = (taskId: string): number => {
@@ -1813,14 +1817,14 @@ eventWrites(db).offScreen = {
 // When several threads' streams have more queued than one slice, a thread on some device's screen goes first.
 streamTurns.onScreen = (sessionId) => mobilePush.onScreen(sessionId)
 /**
- * Under pressure that holding starts and stopping idle agents did not end, the heavy commands of the least important
- * threads stand still until the host is calm. Windows has no way to suspend a process tree from here.
+ * While memory stays short although starts wait and idle agents were stopped, the heavy commands of the least important
+ * threads stand still until some is free. Windows has no way to suspend a process tree from here.
  */
 const pauser: PressurePauser | null =
   process.platform === 'win32'
     ? null
     : new PressurePauser({
-        pressure: () => resources.pausePressure(),
+        short: () => resources.memoryCritical(),
         work: async () => {
           const holding = commandQueue.runningTasks()
           if (!holding.size) return []
@@ -1846,8 +1850,13 @@ const pauser: PressurePauser | null =
             return false
           }
         },
+        commands: (taskId) => commandQueue.commandsOf(taskId),
         changed: () => send('workspace:changed', {}),
       })
+if (pauser)
+  void resumeLeftSuspended((owner) => !!sessionTask(owner)).catch((error: unknown) =>
+    console.error('Resuming commands an earlier run left suspended:', error),
+  )
 measuring.commands = new CommandWatch({
   queue: commandQueue,
   recognition,
@@ -2231,6 +2240,8 @@ const mergeWaits = new MergeWaits(workspace, threadRowsChanged, (taskId, cwd, ac
   guardForge({ identities, workspace, agents }, taskId, cwd, action),
 )
 pullRequestWrites.merges = mergeWaits
+const conflictWork = new ConflictWork(workspace, agents)
+pullRequestIndex.resolvingConflicts = (url, pr) => conflictWork.of(url, pr)
 pullRequestIndex.heldMerge = (url) => mergeWaits.current(url)?.state ?? null
 mergeWaits.updated = (wait) => pullRequestWrites.held(wait)
 const checksReruns = new ChecksReruns(
@@ -2254,6 +2265,7 @@ mergeWaits.gaveUp = (place, url, note) =>
     url,
     /(\d+)\/?$/.exec(url)?.[1] ?? '',
     mergeNoteText(note).replace(/^./, (c) => c.toLowerCase()),
+    note.text === MERGE_WAIT.conflicts,
   )
 agents.awaitsWatchedChecks = (id) => pullRequestWatches.awaitsChecks(id)
 agents.deliversWatchedChecks = (id) => pullRequestWatches.deliversChecks(id)
@@ -2296,6 +2308,7 @@ forgeTriggers.liveRoot = (root) => livePullRequests.isLive(root)
 pullRequestWatches.liveRoot = (root) => livePullRequests.isLive(root)
 pullRequestWatches.drafts = pullRequestDrafts
 pullRequestWatches.index = pullRequestIndex
+pullRequestWatches.conflictWork = conflictWork
 pullRequestWrites.linked = (taskId) =>
   pullRequestIndex
     .linksOf(workspace.getTask(taskId))
@@ -2470,7 +2483,33 @@ const projectOf = (session: AgentSessionInfo) => {
     return null
   }
 }
-agents.memoryInstructions = (session) => memory.instructions(session, projectOf(session))
+/** The repositories a session's tools may name, and those they work on unasked. */
+const reachOf = (session: AgentSessionInfo) =>
+  repositoryReach(
+    db,
+    workspace,
+    {
+      identityOf: (projectId) =>
+        identities.settings().identities.length >= 2 ? identities.forProject(projectId) : null,
+      loginAllowed: (projectId, { provider, settings }) =>
+        identities.allowed(projectId, accountKey('provider', provider, settings.accountId ?? 'default')),
+    },
+    session,
+  )
+/** A project's Context, whose notes its agent has at hand; a thread has its own repository's instead. */
+const contextOf = (session: AgentSessionInfo) => {
+  try {
+    const { own, usual } = reachOf(session)
+    return own ? [] : usual
+  } catch {
+    return []
+  }
+}
+memory.contextOf = (taskId) => {
+  const session = agents.list(taskId).at(-1)
+  return session ? contextOf(session) : []
+}
+agents.memoryInstructions = (session) => memory.instructions(session, projectOf(session), contextOf(session))
 const rules = new RuleStore(db)
 const ruleFiles = new RuleFiles({
   rules: () => rules.list(),
@@ -3468,6 +3507,7 @@ const dispatcher = createDispatcher(
     threadCheckpoints,
     connectorTriggers,
     pullRequestWatches,
+    conflictWork,
     livePullRequests,
     pullRequestIndex,
     lifecycleFacts,
@@ -3999,7 +4039,9 @@ const handle = () => async (req: import('node:http').IncomingMessage, res: Serve
   try {
     // A player on a paired device streams a video attachment by its single-file address, which is its own permission.
     // From outside, whoever carries it could read the address and the file, so apps ask for files over their sealed connection.
-    if (!clientAddress(req, publicTunnel()).tunneled && serveAttachmentStream(req, res, attachmentStore)) return
+    if (!clientAddress(req, publicTunnel()).tunneled) {
+      if (serveAttachmentStream(req, res, attachmentStore) || serveFileStream(req, res)) return
+    }
     if (sendToBrowserPage(req, res, { page: config.browserPage, address: publicCandidates()[0]?.url })) return
     // A service's redirect after sign-in arrives from a browser with no device token; the transaction's state is the proof.
     if (req.method === 'GET' && (req.url ?? '').split('?')[0] === HOSTED_CALLBACK_PATH) {
@@ -4330,7 +4372,7 @@ const mcpHttp = createServer(async (req, res) => {
   if (usesRamuQuestionTools(launched.asyncQuestions, source)) registerQuestionTools(server, agents, source.id)
   // A chat hands work to threads and their goals; it keeps its goal tools only while it still has a goal of its own.
   if (agents.offersGoals(source.id)) registerGoalTools(server, agents, source.id)
-  if (launched.memory) registerMemoryTools(server, memory, source, projectOf(source))
+  if (launched.memory) registerMemoryTools(server, memory, source, () => reachOf(source))
   const result = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] })
   const scope = workspace.getTask(source.taskId)
   const input = routineSchema.omit({ sourceTaskId: true, targetTaskId: true }).extend({
@@ -4816,7 +4858,6 @@ const socketOptions = {
 const responsiveness = watchResponsiveness(runningCalls, (message) => console.error(message))
 resources.responsiveness = () => responsiveness.summary()
 resources.memoryLevel = () => readMemoryPressure()
-resources.servicePaused = () => responsiveness.sustained()
 const localSockets = serveSockets(runtime, localSocketHost, socketOptions)
 /** Any way a device can reach this host right now, beyond this computer. */
 function reachable() {

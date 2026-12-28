@@ -1,3 +1,4 @@
+import { folderOf } from '../src/workspace/forge/mergeBase'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSessionInfo, PullRequestInfo, PullRequestThread } from '@ramu/shared/types'
 import { openDb, type Db } from '../src/db'
@@ -29,6 +30,7 @@ vi.mock('../src/workspace/git', () => ({
   headOid: vi.fn(),
   git: vi.fn(),
 }))
+vi.mock('../src/workspace/forge/mergeBase', () => ({ folderOf: vi.fn(async () => null) }))
 vi.mock('../src/workspace/forge', () => ({
   commitChecks: vi.fn(),
   commitChecksFeedback: vi.fn(),
@@ -926,6 +928,23 @@ describe('checks turning green', () => {
     expect(enqueue).toHaveBeenCalledTimes(1)
     expect(enqueue.mock.calls[0]![1]).toContain('Merge of PR #7 did not happen: it is behind its base branch.')
     expect(enqueue.mock.calls[0]![3]).toMatchObject({ title: 'Merge did not happen on {0}' })
+  })
+
+  it('hands the thread the conflicts that ended its queued merge, once, wherever the branch is', async () => {
+    await watch()
+    service.index = { known: () => [{ repoId: 'repo', pr }] } as never
+    vi.mocked(folderOf).mockResolvedValueOnce('/worktrees/fix')
+    service.mergeGaveUp('/repo', pr.url, '7', 'it has conflicts.', true)
+    await vi.waitFor(() => expect(enqueue).toHaveBeenCalledTimes(1))
+    expect(enqueue.mock.calls[0]![1]).toContain('now has merge conflicts with main')
+    expect(enqueue.mock.calls[0]![1]).toContain('ask for the merge again')
+    expect(enqueue.mock.calls[0]![2]).toEqual({ cwd: '/worktrees/fix', branch: 'fix' })
+    expect(enqueue.mock.calls[0]![4]).toBe(false)
+    // The same conflicts again only say that the merge is off, with whatever the thread hears next.
+    service.mergeGaveUp('/repo', pr.url, '7', 'it has conflicts.', true)
+    await vi.waitFor(() => expect(enqueue).toHaveBeenCalledTimes(2))
+    expect(enqueue.mock.calls[1]![1]).toContain('did not happen')
+    expect(enqueue.mock.calls[1]![4]).toBe(true)
   })
 })
 

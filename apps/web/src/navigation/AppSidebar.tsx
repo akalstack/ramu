@@ -393,7 +393,7 @@ function NewButton({
     <Menu
       label={t('New project or thread')}
       icon={icon}
-      className={cn(className, 'aria-expanded:bg-hover aria-expanded:text-foreground')}
+      className={cn(className, 'popup-open:bg-hover popup-open:text-foreground')}
       items={[
         { key: 'chat', label: t('New project'), keys: formatKeys(NEW_CHAT_KEYS), onSelect: onNewChat },
         { key: 'thread', label: t('New thread'), keys: formatKeys('mod+n'), onSelect: onNewThread },
