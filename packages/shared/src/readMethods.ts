@@ -84,6 +84,7 @@ const otherReads = new Set<string>([
   'agent.counts',
   'agent.files',
   'agent.mcpStatus',
+  'agent.newest',
   'agent.picture',
   'agent.sourceCalls',
   'agent.sourceDetail',

@@ -1,6 +1,6 @@
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const state = vi.hoisted(() => ({
   session: null as Error | null,
@@ -15,6 +15,13 @@ const state = vi.hoisted(() => ({
   rows: [] as { seq: number; event: object }[],
   work: [] as { seq: number; event: object }[],
   asked: 0,
+  newest: { seq: 0 } as { seq: number; reply?: { seq: number; length: number } },
+  checks: 0,
+  noted: [] as unknown[][],
+  /** What runs when a host that could not be told which threads to stream has been told after all. */
+  late: null as (() => void) | null,
+  refused: false,
+  host: '',
 }))
 state.on = (channel, listener) => {
   state.listeners.set(channel, listener as (payload: unknown) => void)
@@ -30,6 +37,10 @@ state.invoke = async (method, ...args) => {
     await state.gate
     return { reset: false, cursor: 1, lastSeq: 0, revision: 1, events: state.rows }
   }
+  if (method === 'agent.newest') {
+    state.checks++
+    return state.newest
+  }
   if (method === 'agent.tail') return null
   if (method === 'agent.work') {
     state.asked++
@@ -44,14 +55,22 @@ vi.mock('../src/dataQueries', () => ({
   ipcQueryKeyOn: () => [],
   queryClient: { setQueryData: () => {} },
 }))
-vi.mock('../src/ipc', () => ({ ramu: {} }))
+vi.mock('../src/ipc', () => ({
+  ramu: {},
+  bridge: { invoke: async (method: string, ...args: unknown[]) => void state.noted.push([method, ...args]) },
+}))
 vi.mock('../src/hosts', () => ({ ownHostId: () => '' }))
 vi.mock('../src/workspace/TaskPane', () => ({ errorText: (error: Error) => error.message }))
 vi.mock('../src/workspace/HostProvider', () => ({
-  useHost: () => ({ id: '', invoke: state.invoke, status: 'connected' }),
+  useHost: () => ({ id: state.host, invoke: state.invoke, status: 'connected' }),
 }))
 vi.mock('../src/workspace/workspace', () => ({ useHostRuntime: () => ({ on: state.on }) }))
-vi.mock('../src/views/agent/lib/threadFollow', () => ({ followThread: () => null }))
+vi.mock('../src/views/agent/lib/threadFollow', () => ({
+  followThread: (_host: string, _session: string, late: () => void) => {
+    state.late = late
+    return { ready: state.refused ? Promise.reject(new Error('busy')) : Promise.resolve(), stop() {} }
+  },
+}))
 vi.mock('../src/hostStorage', () => ({ storeForHost: () => null }))
 vi.mock('../src/workspace/offlineCopy', () => ({ keepsOfflineCopy: () => false }))
 
@@ -95,6 +114,12 @@ beforeEach(() => {
   state.session = null
   state.history = null
   state.gate = null
+  state.rows = []
+  state.newest = { seq: 0 }
+  state.checks = 0
+  state.noted = []
+  state.refused = false
+  state.host = ''
   state.listeners.clear()
 })
 afterEach(() => {
@@ -196,4 +221,96 @@ it('puts back only the earlier work a quote stands in', async () => {
   await open()
   await act(async () => stream!.openQuotedWork('weigh pecans'))
   expect(stream!.events.map((event) => event.kind)).toEqual(['earlier-work', 'text', 'thinking', 'thinking'])
+})
+
+const textRow = (seq: number, text: string) => ({ seq, event: { kind: 'text', text } })
+const texts = () => stream!.events.map((event) => ('text' in event ? event.text : event.kind))
+const send = (seq: number | undefined, event: object) =>
+  act(async () => state.listeners.get('agent:event')!({ sessionId: 's', seq, event }))
+const pass = async (ms: number) => {
+  await act(async () => vi.advanceTimersByTimeAsync(ms))
+  await turns()
+}
+describe('a reply that did not arrive', () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] }))
+  afterEach(() => vi.useRealTimers())
+  /** An open thread of one question, read up to date. */
+  async function asked() {
+    holdTranscript('', 's', { rows: new Map(), cursor: 0 })
+    state.rows = [{ seq: 1, event: { kind: 'user', text: 'Question' } }]
+    await open()
+    expect(texts()).toEqual(['Question'])
+  }
+
+  it('is read when a later row shows that some were left out', async () => {
+    await asked()
+    state.rows = [textRow(2, 'Answer'), { seq: 3, event: { kind: 'result' } }]
+    await send(3, { kind: 'result' })
+    expect(texts()).toEqual(['Question', 'result'])
+    await pass(600)
+    expect(texts()).toEqual(['Question', 'Answer', 'result'])
+    expect(state.noted).toEqual([['computers.missedRows', '', 's', 'gap', 1]])
+  })
+
+  it('is read when the turn ends and nothing of it came', async () => {
+    await asked()
+    state.rows = [textRow(2, 'Answer')]
+    state.newest = { seq: 2, reply: { seq: 2, length: 6 } }
+    await send(undefined, { kind: 'state', state: 'idle' })
+    await pass(1_600)
+    expect(texts()).toEqual(['Question', 'Answer'])
+    expect(state.noted).toEqual([['computers.missedRows', '', 's', 'turn', 1]])
+  })
+
+  it('is read to its end when only its first words came', async () => {
+    await asked()
+    await send(2, { kind: 'text', text: 'Ans' })
+    state.rows = [textRow(2, 'Answer')]
+    state.newest = { seq: 2, reply: { seq: 2, length: 6 } }
+    await send(undefined, { kind: 'state', state: 'idle' })
+    await pass(1_600)
+    expect(texts()).toEqual(['Question', 'Answer'])
+  })
+
+  it('costs one question and no read when nothing is missing', async () => {
+    await asked()
+    await send(2, { kind: 'text', text: 'Answer' })
+    await send(3, { kind: 'result' })
+    state.newest = { seq: 3, reply: { seq: 2, length: 6 } }
+    state.history = new Error('nothing should be read')
+    await send(undefined, { kind: 'state', state: 'idle' })
+    await pass(60_000)
+    expect(state.checks).toBe(1)
+    expect(state.noted).toEqual([])
+  })
+
+  it('is read again after the read that follows a dropped connection failed', async () => {
+    await asked()
+    state.rows = [textRow(2, 'Answer')]
+    state.history = new Error('too many remote requests')
+    const connection = state.listeners.get('background:connection')!
+    await act(async () => connection({ connected: false }))
+    await act(async () => connection({ connected: true }))
+    await turns()
+    expect(stream!.catchingUp).toBe(false)
+    expect(texts()).toEqual(['Question'])
+    await pass(1_000)
+    state.history = null
+    await pass(3_000)
+    expect(texts()).toEqual(['Question', 'Answer'])
+    expect(state.noted).toEqual([['computers.missedRows', '', 's', 'failed', 1]])
+  })
+
+  it('is read from another host that could not be told at first which threads to stream', async () => {
+    holdTranscript('mini', 's', { rows: new Map(), cursor: 0 })
+    state.host = 'mini'
+    state.refused = true
+    state.rows = [{ seq: 1, event: { kind: 'user', text: 'Question' } }]
+    await open()
+    expect(texts()).toEqual(['Question'])
+    state.rows = [textRow(2, 'Answer')]
+    await act(async () => state.late!())
+    await turns()
+    expect(texts()).toEqual(['Question', 'Answer'])
+  })
 })

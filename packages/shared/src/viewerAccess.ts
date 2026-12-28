@@ -34,6 +34,7 @@ const viewerMethods = new Set([
   'agent.commandOutput',
   'agent.work',
   'agent.changes',
+  'agent.newest',
   'agent.goal',
   'agent.context',
   'agent.checkpoint',

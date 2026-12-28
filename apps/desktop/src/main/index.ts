@@ -64,6 +64,7 @@ import { runtimeBuild } from '@ramu/server/build'
 import { deviceProverFor, loadDeviceKey } from './deviceKeyStore'
 import { unloadLoginService } from './runtimeLauncher'
 import { createInvokeLog } from './invokeLog'
+import { missedRowsLine } from '@ramu/shared/chat/missedRows'
 import type { AppUpdateStatus } from '@ramu/shared/updates'
 import { configureDesktopLanguage, desktopLanguage, t } from './localization'
 import { existsSync, writeFileSync } from 'node:fs'
@@ -2040,6 +2041,10 @@ async function main() {
       if (typeof id !== 'string' || !computers.exists(id) || computers.status(id) !== 'connected')
         throw new Error('That host is not connected')
       return overviewReads.read(id)
+    }
+    if (method === 'computers.missedRows') {
+      invokeLog.note(missedRowsLine(args))
+      return
     }
     if (method === 'computers.appMemory') {
       return app.getAppMetrics().reduce((sum, metric) => sum + metric.memory.workingSetSize * 1024, 0)
