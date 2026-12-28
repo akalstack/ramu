@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ACCESS_LABELS } from '@ramu/shared/accessLabels'
 import { pullRequestRowDetail } from '@ramu/shared/pullRequests'
+import { partRunsOn, sharedRunsOn, type RunsOn } from '@ramu/shared/chat/threadCard'
 import { roomActionLabel, type RoomAction } from '@ramu/shared/chat/threadStatus'
 import {
   canDoHere,
@@ -268,9 +269,13 @@ export function SplitCardView({
   const pulls = split.mergeOrder
     ?.map((id) => split.parts.find((part) => part.id === id))
     .filter((part): part is WorkSplitPart => !!part?.pullRequest)
-  const parts = split.parts.map((part) => (
+  const ws = useWorkspace()
+  const runs = split.parts.map((part) => partRunsOn(part, part.host ? undefined : ws.task(part.taskId ?? ''), t))
+  const shared = split.withdrawn ? null : sharedRunsOn(runs)
+  const parts = split.parts.map((part, index) => (
     <PartRow
       key={part.id}
+      runs={shared ? null : runs[index]!}
       part={part}
       splitId={split.id}
       single={single}
@@ -379,6 +384,7 @@ export function SplitCardView({
           )
         ))
       }
+      runs={shared}
       data-split-card=""
     >
       {parts}
@@ -462,6 +468,7 @@ function ConflictRow({
  */
 function PartRow({
   part,
+  runs,
   splitId,
   single,
   splitState,
@@ -475,6 +482,8 @@ function PartRow({
   onAct,
 }: {
   part: WorkSplitPart
+  /** What it runs on, unless the line above says it for every part. */
+  runs: RunsOn | null
   splitId: string
   single: boolean
   splitState: WorkSplit['state']
@@ -515,6 +524,7 @@ function PartRow({
       card={!waiting}
       onPress={!waiting && canOpen ? () => ws.openTask(part.taskId!) : undefined}
       meta={waiting ? [t('Not started')] : [t('Thread')]}
+      runs={runs}
       title={part.job}
       titleText={chip.title ? `${part.job} · ${t(chip.title.text, chip.title.values)}` : part.job}
       note={
@@ -601,9 +611,6 @@ function PartRow({
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 text-caption text-muted-foreground">
         {!waiting && part.needs.length > 0 && <span>{t('After {0}', { 0: part.needs.map(jobOf).join(', ') })}</span>}
         {part.branch && <span className="min-w-0 truncate font-mono">{part.branch}</span>}
-        {part.model && (
-          <span className="min-w-0 truncate">{[part.model, part.effort].filter(Boolean).join(' · ')}</span>
-        )}
         {login && <span className="min-w-0 truncate">{t('Login: {0}', { 0: login })}</span>}
         {part.access && <span>{t(ACCESS_LABELS[part.access])}</span>}
       </div>
