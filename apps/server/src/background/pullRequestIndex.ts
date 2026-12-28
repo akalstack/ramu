@@ -46,6 +46,7 @@ import {
   listInvolvedElsewhere,
   listInvolvedPullRequests,
   listPullRequests,
+  onePullRequest,
   listRepositoryPullRequests,
   pullRequestPage,
   resolvedAccountChoice,
@@ -97,6 +98,7 @@ interface Link {
     | 'approvedBy'
     | 'changesRequestedBy'
     | 'changesRequestedAt'
+    | 'checksCancelled'
     | 'answers'
   > & {
     /** When its service last changed it; absent on links kept from before it was. */
@@ -188,6 +190,8 @@ export class PullRequestIndex {
   /** Supplied by the merge service: whether Ramu itself holds a pull request's merge, or stopped holding it. */
   /** Set by the server: the thread resolving a pull request's conflicts now. */
   resolvingConflicts: (url: string, pr: { headCommit?: string }) => ConflictWorker | null = () => null
+  /** Set by the server: whether a thread or a re-run is at a pull request's conflicts or failed checks now. */
+  handled: (pr: Pick<PullRequestSummary, 'url' | 'headCommit' | 'checks' | 'mergeable'>) => boolean = () => false
   heldMerge: (url: string) => Pick<MergeWait, 'state' | 'hold'> | null = () => null
   /** Supplied by the host: whether any app is connected to see the lists. The look after one connects catches up. */
   watched: () => boolean = () => true
@@ -430,6 +434,7 @@ export class PullRequestIndex {
       draft: entry.snapshot.draft,
       stage,
       ...(entry.snapshot.checks ? { checks: entry.snapshot.checks } : {}),
+      ...(entry.snapshot.checksCancelled ? { checksCancelled: true } : {}),
       ...(role ? { role } : {}),
       ...(reviewStage ? { reviewStage } : {}),
       ...(draftsReady && prepared ? { prepared } : {}),
@@ -499,6 +504,7 @@ export class PullRequestIndex {
       this.saveUnlinked({ ...unlinked, [taskId]: unlinked[taskId]!.filter((entry) => entry !== pr.url) })
     }
     if (this.saveLinks({ ...all, [taskId]: next })) this.changed()
+    if (!previous) this.onAnnounced?.()
     this.tell(taskId, next)
   }
 
@@ -819,7 +825,10 @@ export class PullRequestIndex {
       const linked = this.threadsFor(pr.url).filter((taskId) => titles.has(taskId))
       if (linked.length) threads[pr.url] = linked.map((taskId) => ({ taskId, title: titles.get(taskId)! }))
       const { draftsReady, agentWorking } = this.localState(pr.url, linked, batches)
-      if (draftsReady || agentWorking) local[pr.url] = { draftsReady, agentWorking }
+      const handled =
+        pr.state === 'open' && (pr.mergeable === 'conflicts' || pr.checks === 'failure') && this.handled(pr)
+      if (draftsReady || agentWorking || handled)
+        local[pr.url] = { draftsReady, agentWorking, ...(handled ? { handled } : {}) }
     }
     return { threads, local }
   }
@@ -1040,6 +1049,15 @@ export class PullRequestIndex {
   }
 
   /**
+   * The list of just the pull request `url` names, always read from the service: what decides about one the kept lists
+   * do not have (merged since, further back than they go, or only just opened).
+   */
+  async one(cwd: string, url: string): Promise<PullRequestList> {
+    const readAt = Date.now()
+    return this.answeredList(await onePullRequest(cwd, url), readAt)
+  }
+
+  /**
    * A repository in no project, read through `cwd`'s account with its merged and closed pull requests. No thread or
    * database branch belongs to it, so nothing is linked from the list.
    */
@@ -1090,6 +1108,16 @@ export class PullRequestIndex {
     for (const search of this.involved.values()) search.at = 0
     if (this.elsewhere) this.elsewhere.at = 0
   }
+  /**
+   * A pull request was opened, linked, merged, closed or reverted, or the accounts changed: the kept lists are due and
+   * every app reads again. Without `repoId`, that is every repository's.
+   */
+  announce(repoId?: string): void {
+    for (const id of repoId === undefined ? [...this.entries.keys()] : [repoId]) this.invalidate(id)
+    this.onAnnounced?.()
+  }
+  /** Tells the apps to read pull requests again. */
+  onAnnounced: (() => void) | null = null
   /** How often each repository changed through Ramu or a live update, to tell a read that began before from one after. */
   private readonly changes = new Map<string, number>()
   private changesOf = (repoId: string) => this.changes.get(repoId) ?? 0
@@ -1453,6 +1481,7 @@ function snapshotOf(pr: PullRequestSummary, previous?: Link['snapshot']): Link['
     state: pr.state,
     draft: pr.draft,
     checks: pr.checks,
+    ...(pr.checksCancelled ? { checksCancelled: true } : {}),
     reviewDecision: pr.reviewDecision,
     mergeable: pr.mergeable,
     ...(pr.merging ? { merging: pr.merging } : {}),

@@ -15,6 +15,10 @@ Uncaught errors in the background service, the desktop window and the phone, and
 
 **Settings → About → Diagnostics → Problems** (on the phone, **Settings → Diagnostics → Problems**) lists them newest first. Open one to read its diagnostics, mark it fixed with the commit that fixed it, or **Copy for an agent**, a Markdown brief to paste into a thread. Agents read the same log with `problems_list` and `problem_read` (see `tool_guide` topic `problems`), so you can ask a thread to fix today's open problems.
 
+## When the phone gets slower
+
+If Ramu on the phone feels slower the longer it is open, open **Settings → Diagnostics → App memory**. It shows how much memory the app's own code holds now and held when the app started. Tap it to copy a reading for about every ten minutes of use, with how many threads were held, and paste them into your report. Pictures and web pages are kept by the system and are not counted.
+
 ## Crash reports
 
 **Settings → About → Keep local crash reports** is off by default. With it on, Ramu keeps error metadata and Electron crash dumps on this computer only; nothing is uploaded. Restart Ramu after changing it.

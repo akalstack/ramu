@@ -1,0 +1,328 @@
+/* The home page's scroll scene and the app's screens in their frames. Sizes inside a picture are in units of the app's own
+   points: --u is how large one of them is. */
+.window,
+.handset {
+  position: relative;
+  border-radius: calc(12 * var(--u));
+  background: light-dark(#fff, #111113);
+  box-shadow:
+    0 0 0 1px light-dark(rgb(23 19 46 / 0.14), rgb(255 255 255 / 0.14)),
+    0 calc(30 * var(--u)) calc(70 * var(--u)) calc(-24 * var(--u)) rgb(10 4 50 / 0.45);
+}
+.window {
+  aspect-ratio: 1160 / 740;
+}
+.handset {
+  aspect-ratio: 426 / 898;
+  border: calc(12 * var(--u)) solid #2b2b31;
+  border-radius: calc(66 * var(--u));
+  background: #2b2b31;
+}
+.window picture,
+.handset picture {
+  display: block;
+  overflow: hidden;
+  height: 100%;
+  border-radius: calc(12 * var(--u));
+}
+.handset picture {
+  border-radius: calc(54 * var(--u));
+}
+.window img,
+.handset img,
+.piece img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+/* The window buttons belong to macOS, so the app's own picture has none. */
+.window::after {
+  content: '';
+  position: absolute;
+  top: 1.95%;
+  left: 1.2%;
+  width: 4.6%;
+  aspect-ratio: 52 / 12;
+  background:
+    radial-gradient(circle closest-side, #ff5f57 94%, transparent) 0 0 / 23.1% 100%,
+    radial-gradient(circle closest-side, #febc2e 94%, transparent) 50% 0 / 23.1% 100%,
+    radial-gradient(circle closest-side, #28c840 94%, transparent) 100% 0 / 23.1% 100%;
+  background-repeat: no-repeat;
+}
+
+.scene {
+  --sky1: light-dark(#ece8fb, #16132a);
+  --sky2: light-dark(#d9d0ff, #241b52);
+  --sky3: light-dark(#ffe2a6, #3a2706);
+  --sky4: light-dark(#ffd3bd, #431d10);
+  --sky5: light-dark(#c4f0d4, #0a3320);
+  --sky6: light-dark(#ece8fb, #16132a);
+  margin-top: clamp(40px, 6vw, 72px);
+}
+.scene h3 {
+  color: var(--text);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1.04;
+}
+
+/* Stacked: each step with its own picture. */
+.scene:not([data-live]) :is(.sky, .stage) {
+  display: none;
+}
+.scene:not([data-live]) ol {
+  display: grid;
+  gap: clamp(56px, 7vw, 96px) clamp(24px, 4vw, 56px);
+  max-width: var(--max);
+  margin-inline: auto;
+  padding-inline: var(--pad);
+}
+.scene:not([data-live]) h3 {
+  font-size: clamp(26px, 3vw, 40px);
+}
+.scene:not([data-live]) li p {
+  max-width: 34em;
+  margin-top: 10px;
+}
+.still {
+  --u: calc(min(100vw - 2 * var(--pad), var(--max)) / 1300);
+  display: flex;
+  gap: calc(40 * var(--u));
+  align-items: center;
+  margin-top: 28px;
+}
+.still .window {
+  flex: 1160;
+}
+.still .handset {
+  flex: 426;
+  max-width: 300px;
+}
+@media (max-width: 899px) {
+  .still {
+    --u: 0.7px;
+  }
+  .still .window:not(:last-child) {
+    display: none;
+  }
+}
+@media (min-width: 560px) and (max-width: 899px) {
+  .scene:not([data-live]) ol {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Live: the track is as tall as the scroll it takes, and what it holds stays in view until it has passed. */
+.scene[data-live] {
+  /* The window without a phone's address bar; the picture is as tall as the window with it. */
+  --view: 100vh;
+  --tall: 100vh;
+  --step: 0.6;
+  --move: calc(var(--step) * var(--view));
+  --words: 104px;
+  --words-top: calc(50% - 20px);
+  position: relative;
+  height: calc(var(--tall) + 5 * var(--move));
+  view-timeline: --story block;
+  /* The page's scroll padding would shift the start otherwise. */
+  view-timeline-inset: 0px;
+}
+@supports (height: 1svh) {
+  .scene[data-live] {
+    --view: 100svh;
+    --tall: 100lvh;
+  }
+}
+.scene[data-live] :is(.sky, .stage) {
+  position: sticky;
+  top: 0;
+  height: var(--tall);
+  overflow: clip;
+}
+.scene[data-live] .stage {
+  margin-top: calc(-1 * var(--tall));
+  pointer-events: none;
+}
+.sky div {
+  position: absolute;
+  inset: 0;
+}
+.sky1 {
+  background: var(--sky1);
+}
+.sky2 {
+  background: var(--sky2);
+}
+.sky3 {
+  background: var(--sky3);
+}
+.sky4 {
+  background: var(--sky4);
+}
+.sky5 {
+  background: var(--sky5);
+}
+.sky6 {
+  background: var(--sky6);
+}
+
+/* The words scroll with the page and hold at the same place while their step rests. */
+.scene[data-live] ol {
+  position: absolute;
+  inset: 0;
+}
+.scene[data-live] li {
+  height: var(--move);
+  padding-top: calc(0.6 * var(--move) - var(--words));
+}
+.scene[data-live] li:first-child {
+  height: calc(var(--words-top) + var(--words) + 0.2 * var(--move));
+  padding-top: var(--words-top);
+}
+.scene[data-live] li:last-child {
+  height: calc(0.8 * var(--move));
+}
+.scene[data-live] h3 {
+  position: sticky;
+  top: var(--words-top);
+  height: var(--words);
+}
+.scene[data-live] li p {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.scene[data-live] .still {
+  display: none;
+}
+
+.world {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+.actor {
+  position: absolute;
+  top: calc(var(--h) * var(--m) * var(--u) / -2);
+  left: calc(var(--w) * var(--m) * var(--u) / -2);
+  width: calc(var(--w) * var(--m) * var(--u));
+  height: calc(var(--h) * var(--m) * var(--u));
+}
+.wipe {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+}
+.wipe .actor {
+  inset: 0;
+}
+.wipe path {
+  fill: none;
+  stroke: light-dark(#5b48d0, #7d6cff);
+  stroke-width: 15;
+  stroke-linecap: round;
+}
+.center {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+}
+.piece {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(var(--w) * var(--m) * var(--u));
+  height: calc(var(--h) * var(--m) * var(--u));
+}
+.piece picture {
+  display: block;
+  overflow: hidden;
+  height: 100%;
+  border-radius: calc(var(--r) * var(--m) * var(--u));
+  box-shadow:
+    0 0 0 1px light-dark(rgb(23 19 46 / 0.1), rgb(255 255 255 / 0.12)),
+    0 calc(14 * var(--u)) calc(34 * var(--u)) calc(-12 * var(--u)) rgb(10 4 50 / 0.4);
+}
+.glass {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: calc(54 * var(--u));
+}
+.screen {
+  position: absolute;
+  inset: 0;
+}
+/* The color behind the app's messages. */
+.patch {
+  background: light-dark(#f3f3f5, #09090b);
+  box-shadow: 0 0 0 calc(2 * var(--u)) light-dark(#f3f3f5, #09090b);
+}
+
+/* The words on the left, the picture beside them out to the window's edge. */
+@media (min-width: 900px) {
+  .scene[data-live] {
+    --left: max(var(--pad), calc((100vw - var(--max)) / 2 + var(--pad)));
+    --column: clamp(270px, 29vw, 420px);
+    --art: calc(100vw - var(--left) - var(--column) - 32px - var(--pad));
+    --u: min(var(--art) / 760, (var(--view) - 110px) / 620, 1.4px);
+    --words-top: calc(var(--view) / 2 + 32px - var(--words) / 2);
+    --words: calc(2.08 * clamp(36px, 4vw, 58px));
+  }
+  .scene[data-live] h3 {
+    width: var(--column);
+    margin-left: var(--left);
+    font-size: clamp(36px, 4vw, 58px);
+    text-wrap: balance;
+  }
+  .world {
+    top: calc(var(--view) / 2 + 32px);
+    left: calc(var(--left) + var(--column) + 32px + var(--art) / 2);
+  }
+  .world.narrow {
+    display: none;
+  }
+}
+/* The words above, and the phone below them as large as fits, down past the window's edge. */
+@media (max-width: 899px) {
+  .scene[data-live] {
+    --step: 0.46;
+    --words: 40px;
+    --words-top: 86px;
+    --u: min(86vw / 426, (var(--view) - 148px) / 640, 1.1px);
+  }
+  .scene[data-live] h3 {
+    font-size: clamp(24px, 7.5vw, 36px);
+    text-align: center;
+    white-space: nowrap;
+  }
+  .world {
+    top: calc(148px + 449 * var(--u));
+    left: 50%;
+  }
+  .world.wide {
+    display: none;
+  }
+}
+
+/* The scroll is the clock. Where the browser can't use it, scene.ts sets the time. */
+.scene[data-live] [style*='animation-name'] {
+  animation-duration: 1s;
+  animation-timing-function: cubic-bezier(0.5, 0, 0.2, 1);
+  animation-fill-mode: both;
+  animation-play-state: paused;
+}
+.scene[data-near] .stage [style*='animation-name'] {
+  will-change: transform, opacity;
+}
+@supports (animation-timeline: view()) {
+  .scene[data-live] [style*='animation-name'] {
+    animation-duration: auto;
+    animation-play-state: running;
+    animation-timeline: --story;
+    animation-range: exit-crossing 0% exit-crossing calc(5 * var(--move));
+  }
+}

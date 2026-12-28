@@ -2,6 +2,8 @@ import { t as translate, useLanguage, currentLanguage, formatLocale } from '../.
 import { foldEventRuns, foldUpdates, quietLine, type EventFamily, type EventRun } from '@ramu/shared/chat/eventRuns'
 import { threadNoteOf } from '@ramu/shared/chat/threadNotes'
 import { changedLogin, chosenByPerson } from '@ramu/shared/chat/settingsChanges'
+import { sameSender } from '@ramu/shared/chat/messageSender'
+import { userMessageShown } from '@ramu/shared/chat/messageShown'
 import { dividerEvent } from '@ramu/shared/chat/threadDivider'
 import { foldSteps, workCompactions, type ChatBlock as Block } from '@ramu/shared/chat/chatFolding'
 import { hiddenTurnSteps } from '@ramu/shared/chat/hiddenTurnFold'
@@ -10,6 +12,7 @@ import { formatChatDate } from '@ramu/shared/chat/chatDates'
 import { elapsedText } from '@ramu/shared/chat/agentActivity'
 import { outcomeHeadline, toolCountsLine, turnOutcome, workingHeadline } from '@ramu/shared/chat/turnHeadline'
 import type { AgentEvent, ChatGoal } from '@ramu/shared/types'
+import { FoundEvent, includesEvent, InFoundRow } from '../../../chat/unfold'
 import { GoalDone, GoalNote } from '../../../chat/GoalBar'
 import { TurnChanges } from '../../../Changes'
 import { agentOf, blockAt, blockIndex, groupAgentRuns, movedOn, newestSettings, relativize } from '../lib/blocks'
@@ -18,6 +21,7 @@ import { isLiveText } from '../lib/liveText'
 import type { Turn, TranscriptContext } from '../types'
 import { AgentGroup } from './AgentGroup'
 import { AgentTaskRow } from './AgentTaskRow'
+import { CARD_SURFACE } from '../../../chat/TranscriptRow'
 import { DividerLine } from './DividerLine'
 import { EventRow } from './EventRow'
 import { EarlierSteps } from './EarlierSteps'
@@ -39,7 +43,7 @@ import { agentsKey, blockOpenKeys, earlierKey, eventRunKey, hiddenTurnKey, summa
 import { groupToolThinking, isLiveToolGroup, type ToolEntry } from '../lib/toolThinking'
 import { conversationBlocks } from '../lib/conversationBlocks'
 import { sameTurnProps } from '../lib/turnProps'
-import { Fragment, memo, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { Fragment, memo, useContext, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { reducedMotion } from '../../../workspace/panelMotion'
 import { TurnMemory } from '../../../learning/TurnMemory'
 
@@ -79,8 +83,10 @@ function TranscriptBlock({
   latest = false,
   toolEntries,
   thoughts,
+  events,
   step = false,
   quiet = false,
+  follows = false,
   children,
 }: {
   block: Block
@@ -93,10 +99,14 @@ function TranscriptBlock({
   toolEntries?: ToolEntry[]
   /** Thoughts back to back that this block, the first of them, stands for: their words, and the blocks themselves. */
   thoughts?: { text: string; blocks: Block[] }
+  /** Every event the row stands for, when that is more than its block. */
+  events?: readonly AgentEvent[]
   /** One of the steps of a turn at work, which sit close together (`chat.css`). */
   step?: boolean
   /** The note a turn was cut off on: the same words in the quieter text colour (`chat.css`). */
   quiet?: boolean
+  /** The message right above is from the same sender. */
+  follows?: boolean
   children?: React.ReactNode
 }) {
   const index = blockIndex(b, ctx.blocks)
@@ -104,6 +114,8 @@ function TranscriptBlock({
   // A run arrives with its first entry, which may be a thought that was on screen before the calls joined it.
   const event = toolEntries?.[0] ?? (b.kind === 'tools' ? b.tools[0] : b.event)
   const { claimArrival } = ctx
+  const found = useContext(FoundEvent)
+  const holdsFound = !!found && includesEvent([b, toolEntries, thoughts?.blocks, events], found)
   useLayoutEffect(() => {
     if (!event || !claimArrival?.(event) || reducedMotion()) return
     const node = row.current
@@ -127,88 +139,94 @@ function TranscriptBlock({
       ref={row}
       className="empty:hidden"
       data-block-index={index}
+      data-found-row={holdsFound ? '' : undefined}
       data-step={step ? '' : undefined}
       data-quiet={quiet ? '' : undefined}
     >
-      {children ??
-        // The asking thread's own row above shows it.
-        (ctx.reports.asked.has(b) ? null : b.kind === 'tools' ? (
-          <ToolGroup
-            tools={b.tools}
-            entries={toolEntries}
-            results={ctx.results}
-            approvals={ctx.toolApprovals}
-            cwd={ctx.cwd}
-            active={ctx.busyAgent && !finished}
-            live={isLiveToolGroup(b, ctx.statusGroup, turn.items)}
-            taskId={ctx.taskId}
-            onBackground={ctx.onBackground}
-            onForgetApproval={ctx.onForgetApproval}
-            onOpenGoal={ctx.onOpenGoal}
-          />
-        ) : b.event.kind === 'goal' ? (
-          ctx.goalNotes.has(b.event) ? (
-            <GoalNote change={ctx.goalNotes.get(b.event)!} onOpenGoal={ctx.onOpenGoal} />
-          ) : null
-        ) : b.event.kind === 'agent' ? (
-          <AgentTaskRow
-            task={b.event}
-            live={ctx.live}
-            onOpen={() => ctx.onOpenAgent(b.event.kind === 'agent' ? b.event.agentId : null)}
-            onOpenNewTab={
-              ctx.onOpenAgentInNewTab
-                ? () => {
-                    if (b.event.kind === 'agent') ctx.onOpenAgentInNewTab?.(b.event.agentId)
-                  }
-                : undefined
-            }
-            onStop={ctx.onStopTask}
-            readOnly={ctx.readOnly}
-          />
-        ) : (
-          <EventRow
-            event={
-              b.event.kind === 'permission-request' && ctx.outcomes.has(b.event.requestId)
-                ? b.event
-                : relativize(b.event, ctx.cwd)
-            }
-            taskId={ctx.taskId}
-            sessionId={ctx.sessionId}
-            cwd={ctx.cwd}
-            live={ctx.live}
-            assistantActions={assistantActions}
-            generating={
-              ctx.working &&
-              (isLiveText(b.event, ctx.liveText) ||
-                (b.event.kind === 'thinking' && (thoughts?.blocks ?? [b]).includes(turn.items.at(-1)!)))
-            }
-            thought={thoughts?.text}
-            fresh={ctx.freshArrival?.(b.event)}
-            outcomes={ctx.outcomes}
-            resolutions={ctx.resolutions}
-            questionStates={ctx.questionStates}
-            askedQuestions={ctx.askedQuestions}
-            interactive={ctx.interactive}
-            latest={latest}
-            news={ctx.reports.rows.get(b)}
-            reports={ctx.reports.left.get(b)}
-            later={ctx.reports.later.get(b)}
-            forkSeq={ctx.canFork && b.event.kind === 'text' ? ctx.eventSequences.get(b.event) : undefined}
-            inChat={ctx.chat}
-            onEdit={
-              ctx.onEditMessage && ctx.eventSequences.has(b.event)
-                ? (text, files) => ctx.onEditMessage?.(text, files, ctx.eventSequences.get(b.event))
-                : undefined
-            }
-            onOpenAgent={ctx.onOpenAgent}
-            onOpenQuestion={ctx.onOpenQuestion}
-            onReviewAccess={ctx.onReviewAccess}
-            readOnly={ctx.readOnly}
-            repeats={b.repeats}
-            onRetry={!ctx.busyAgent && !ctx.needsInput && !movedOn(index, ctx.blocks) ? ctx.onRetry : undefined}
-            onContinue={ctx.onContinue}
-          />
-        ))}
+      <InFoundRow value={holdsFound}>
+        {children ??
+          // The asking thread's own row above shows it.
+          (ctx.reports.asked.has(b) ? null : b.kind === 'tools' ? (
+            <ToolGroup
+              tools={b.tools}
+              entries={toolEntries}
+              results={ctx.results}
+              approvals={ctx.toolApprovals}
+              cwd={ctx.cwd}
+              active={ctx.busyAgent && !finished}
+              live={isLiveToolGroup(b, ctx.statusGroup, turn.items)}
+              taskId={ctx.taskId}
+              onBackground={ctx.onBackground}
+              onForgetApproval={ctx.onForgetApproval}
+              onOpenGoal={ctx.onOpenGoal}
+            />
+          ) : b.event.kind === 'goal' ? (
+            ctx.goalNotes.has(b.event) ? (
+              <GoalNote change={ctx.goalNotes.get(b.event)!} onOpenGoal={ctx.onOpenGoal} />
+            ) : null
+          ) : b.event.kind === 'agent' ? (
+            <div className={`${CARD_SURFACE} p-1`} data-card="">
+              <AgentTaskRow
+                task={b.event}
+                live={ctx.live}
+                onOpen={() => ctx.onOpenAgent(b.event.kind === 'agent' ? b.event.agentId : null)}
+                onOpenNewTab={
+                  ctx.onOpenAgentInNewTab
+                    ? () => {
+                        if (b.event.kind === 'agent') ctx.onOpenAgentInNewTab?.(b.event.agentId)
+                      }
+                    : undefined
+                }
+                onStop={ctx.onStopTask}
+                readOnly={ctx.readOnly}
+              />
+            </div>
+          ) : (
+            <EventRow
+              event={
+                b.event.kind === 'permission-request' && ctx.outcomes.has(b.event.requestId)
+                  ? b.event
+                  : relativize(b.event, ctx.cwd)
+              }
+              taskId={ctx.taskId}
+              sessionId={ctx.sessionId}
+              cwd={ctx.cwd}
+              live={ctx.live}
+              assistantActions={assistantActions}
+              generating={
+                ctx.working &&
+                (isLiveText(b.event, ctx.liveText) ||
+                  (b.event.kind === 'thinking' && (thoughts?.blocks ?? [b]).includes(turn.items.at(-1)!)))
+              }
+              thought={thoughts?.text}
+              fresh={ctx.freshArrival?.(b.event)}
+              outcomes={ctx.outcomes}
+              resolutions={ctx.resolutions}
+              questionStates={ctx.questionStates}
+              askedQuestions={ctx.askedQuestions}
+              interactive={ctx.interactive}
+              latest={latest}
+              news={ctx.reports.rows.get(b)}
+              reports={ctx.reports.left.get(b)}
+              later={ctx.reports.later.get(b)}
+              follows={follows}
+              forkSeq={ctx.canFork && b.event.kind === 'text' ? ctx.eventSequences.get(b.event) : undefined}
+              inChat={ctx.chat}
+              onEdit={
+                ctx.onEditMessage && ctx.eventSequences.has(b.event)
+                  ? (text, files) => ctx.onEditMessage?.(text, files, ctx.eventSequences.get(b.event))
+                  : undefined
+              }
+              onOpenAgent={ctx.onOpenAgent}
+              onOpenQuestion={ctx.onOpenQuestion}
+              onReviewAccess={ctx.onReviewAccess}
+              readOnly={ctx.readOnly}
+              repeats={b.repeats}
+              onRetry={!ctx.busyAgent && !ctx.needsInput && !movedOn(index, ctx.blocks) ? ctx.onRetry : undefined}
+              onContinue={ctx.onContinue}
+            />
+          ))}
+      </InFoundRow>
     </div>
   )
 }
@@ -322,6 +340,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
     toolEntries?: ToolEntry[],
     first: Block = b,
     thoughts?: { text: string; blocks: Block[] },
+    follows = false,
   ) => (
     <TranscriptBlock
       key={blockIndex(first, blocks)}
@@ -335,6 +354,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
       latest={latest}
       step={live.has(first) && stepBlock(b)}
       quiet={quiet.has(b)}
+      follows={follows}
     />
   )
   const eventOf = (block: Block) => (block.kind === 'event' ? block.event : null)
@@ -370,6 +390,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
         turn={turn}
         finished={finished}
         assistantActions={false}
+        events={events}
       >
         {family === 'divider' ? (
           <ThreadEvents
@@ -431,6 +452,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
           turn={turn}
           finished={finished}
           assistantActions={false}
+          events={item.flatMap(blockEvents)}
           step={live.has(item[0]!)}
         >
           <AgentGroup
@@ -565,6 +587,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
               key={`earlier-${blockIndex(past[0]!, blocks)}`}
               steps={stepCount(past, STEPS)}
               memoryKey={earlierKey(items[0]!, ctx.eventSequences)}
+              events={past}
               inside={past.flatMap((block) => blockOpenKeys(block, ctx.eventSequences))}
             >
               {renderList(past)}
@@ -599,6 +622,19 @@ export const TranscriptTurn = memo(function TranscriptTurn({
     if (ctx.offline) return `${translate('Last known')} · ${workingHeadline(translate, workingOpts)}`
     return workingHeadline(translate, { ...workingOpts, ...(clock !== null ? { elapsed: elapsedText(clock) } : {}) })
   })()
+  /** Nothing stands between a message steered in and the one before it, and one sender wrote both. */
+  const follows = (index: number) => {
+    for (let at = index - 1; at >= 0; at--) {
+      if (parts[at]!.items.length || partChanges(at + 1)) return false
+      const above = parts[at]!.steer ?? (topLine === null ? turn.user : null)
+      if (!above) return false
+      const event = eventOf(above)
+      if (event?.kind !== 'user') return false
+      const own = eventOf(parts[index]!.steer!)
+      if (userMessageShown(event)) return own?.kind === 'user' && sameSender(event.from, own.from)
+    }
+    return false
+  }
   return (
     <div className="turn [&_>_[data-block-index]:has(.msg.user)]:flex [&_>_[data-block-index]:has(.msg.user)]:justify-end flex flex-col gap-4 min-w-0">
       {dateSeparator !== undefined && <TurnDate at={dateSeparator} now={dateNow} />}
@@ -611,6 +647,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
             label={topLine}
             memoryKey={lineKey}
             inside={lineInside}
+            events={[...inLine]}
             holds={() =>
               [...inLine].map((b) =>
                 b.kind === 'tools' ? [b, b.tools.map((tool) => ctx.results.get(tool.toolUseId))] : b,
@@ -650,7 +687,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
             >
               {part.steer && partMemory(index)}
               {partChanges(index)}
-              {part.steer && renderBlock(part.steer)}
+              {part.steer && renderBlock(part.steer, false, undefined, part.steer, undefined, follows(index))}
               {!workHidden && part.folded.length > 0 && (
                 <TurnSummary
                   clockRef={first ? clockRef : undefined}
@@ -668,6 +705,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
                     earlierKey(part.items[0]!, ctx.eventSequences),
                     ...part.folded.flatMap((block) => blockOpenKeys(block, ctx.eventSequences)),
                   ]}
+                  events={part.folded}
                   sourceIndex={ctx.hasSourceSeq ? blockIndex(part.folded[0]!, blocks) : undefined}
                 >
                   {renderList(part.folded)}

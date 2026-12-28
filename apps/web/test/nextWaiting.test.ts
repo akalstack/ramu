@@ -34,6 +34,7 @@ vi.mock('@/components/desktop-button', () => ({
   },
 }))
 
+const { putOnScreen } = await import('../src/needs-you/onScreen')
 const { NextWaitingPill, WaitingThreadsProvider, sendThenNext, waitingOrderFromItems } =
   await import('../src/needs-you/NextWaiting')
 
@@ -81,10 +82,15 @@ const items = (
     model: { quiet: [] },
   }) as unknown as Items
 
-const render = (shown: Items, taskId: string) =>
-  renderToStaticMarkup(
+/** One conversation on screen, with its message box. */
+const render = (shown: Items, taskId: string) => {
+  const leave = putOnScreen({ host: 'mac', taskId, main: true, box: true })
+  const html = renderToStaticMarkup(
     createElement(WaitingThreadsProvider, { items: shown, children: createElement(NextWaitingPill, { taskId }) }),
   )
+  leave()
+  return html
+}
 
 beforeEach(() => {
   state.buttons = []
@@ -193,7 +199,7 @@ it('sends and then moves on; with nothing else waiting returns undefined', async
   expect(calls).toEqual(['send:ctx', 'next'])
 
   calls.length = 0
-  const failing = sendThenNext(go, () => Promise.reject(new Error('offline')))
+  const failing = sendThenNext(go, (_context: string) => Promise.reject(new Error('offline')))
   await expect(failing!('ctx')).rejects.toThrow('offline')
   expect(calls).toEqual([])
 

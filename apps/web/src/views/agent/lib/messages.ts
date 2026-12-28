@@ -24,6 +24,12 @@ const plainReason = (error: string) => {
 export const unsentDetail = (error: string | undefined): string | null =>
   error && plainSystemError(error) ? error : null
 
+/** What a message says while it waits for its files, or for an earlier message's. */
+export const waitingSendNote = (waits: { at: number; total: number } | 'earlier'): string =>
+  waits === 'earlier'
+    ? translate('Sends after the message before it')
+    : translate('Sending · uploading {0} of {1}', { 0: waits.at, 1: waits.total })
+
 /** The error for a full outbox: messages wait on this device while the host is unreachable, up to a limit. */
 export const outboxFullError = (hostName: string) =>
   new Error(

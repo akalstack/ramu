@@ -19,7 +19,9 @@ import type { StartingThread } from '../../../workspace/startingThreads'
 import { nextTurnDate } from '../lib/derive'
 import { composerInset } from '../lib/composerInset'
 import { COMPOSER_DOCK_CLASS, LIVE_ITEM_CLASS, TRANSCRIPT_COLUMN_CLASS, TRANSCRIPT_VIEWPORT_CLASS } from '../styles'
-import { SentMessage } from './PendingSubmission'
+import { useUploadStep } from '../../../composer/uploads'
+import { waitingSendNote } from '../lib/messages'
+import { SentMessage, type WaitingSend } from './PendingSubmission'
 import { UserEntry } from './UserEntry'
 import { TurnDate } from './TranscriptTurn'
 
@@ -34,6 +36,7 @@ export function OpeningTurn({
   sentAt,
   now,
   start = false,
+  waiting,
 }: {
   text: string
   /** The thread whose agent wrote it, or Ramu: drawn as the incoming message the transcript shows. */
@@ -43,6 +46,7 @@ export function OpeningTurn({
   now: number
   /** Begins the sent message's rise; the copies that take its place later carry it on. */
   start?: boolean
+  waiting?: WaitingSend | null
 }) {
   const date = nextTurnDate([], sentAt)
   return (
@@ -51,7 +55,7 @@ export function OpeningTurn({
       {from && (from.kind === 'ramu' || messageSender(from).kind !== 'person') ? (
         <UserEntry event={{ kind: 'user', text, from, at: sentAt }} latest />
       ) : (
-        <SentMessage text={text} attachments={attachments} at={sentAt} start={start} />
+        <SentMessage text={text} attachments={attachments} at={sentAt} start={start} waiting={waiting} />
       )}
     </div>
   )
@@ -61,6 +65,7 @@ export function OpeningTurn({
 export function StartingTranscript({ thread, start = false }: { thread: StartingThread; start?: boolean }) {
   useLanguage()
   const [now] = useState(Date.now)
+  const step = useUploadStep(thread.attachments)
   return (
     <MessageScrollerProvider autoScroll defaultScrollPosition="end">
       <div className="transcript-frame relative flex-1 min-h-0 min-w-0 flex [container:transcript-frame_/_inline-size] flex-col">
@@ -78,9 +83,16 @@ export function StartingTranscript({ thread, start = false }: { thread: Starting
                   sentAt={thread.sentAt}
                   now={now}
                   start={start}
+                  waiting={
+                    step && {
+                      note: waitingSendNote(step),
+                      onEdit: thread.back?.edit,
+                      onCancel: thread.back?.cancel,
+                    }
+                  }
                 />
               </MessageScrollerItem>
-              <ChatStatus label={thread.status} enter={start} />
+              {!step && <ChatStatus label={thread.status} enter={start} />}
             </MessageScrollerContent>
           </MessageScrollerViewport>
         </MessageScroller>

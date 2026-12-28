@@ -88,6 +88,11 @@
         background: rgb(23 19 46 / 0.32);
         box-shadow: 0 0 0 2px rgb(255 255 255 / 0.75);
       }
+      .far {
+        margin: -20% 0 0 -20%;
+        border: 46px solid;
+        border-radius: 50%;
+      }
       .ring {
         border: 3px solid;
         border-radius: 50%;
@@ -186,7 +191,51 @@
         const root = make(document.body, 'div', 'scene')
         scenes.push({ root, from, until, update: build(root) })
       }
-      const camera = (parent) => make(parent, 'div', 'camera')
+      /** What a scene is seen through. Each move turns the view around a point that stays where it is, then shifts it.
+          Returns where a point of the scene ends up on screen, so the next scene can start from there. */
+      const camera = (parent) => {
+        const view = make(parent, 'div', 'camera', { transformOrigin: '0 0' })
+        const look = (...moves) => {
+          const each = moves.map(({ x = W / 2, y = H / 2, scale = 1, dx = 0, dy = 0 }) => ({
+            x: x + dx - x * scale,
+            y: y + dy - y * scale,
+            scale,
+          }))
+          set(
+            view,
+            'transform',
+            each.map(({ x, y, scale }) => `translate(${px(x)}, ${px(y)}) scale(${scale.toFixed(5)})`).join(' '),
+          )
+          return (point) =>
+            each.reduceRight((at, move) => ({ x: move.x + at.x * move.scale, y: move.y + at.y * move.scale }), point)
+        }
+        return { view, look }
+      }
+      /** Large shapes far behind a scene. They follow the camera less than what is in front of them, which gives depth. */
+      const distance = (parent, color, places) => {
+        const shapes = places.map(([x, y, size]) =>
+          make(parent, 'div', 'far', {
+            left: px(x * W),
+            top: px(y * H),
+            width: px(size * H),
+            height: px(size * H),
+            color,
+          }),
+        )
+        return (time, dx = 0, scale = 1) =>
+          shapes.forEach((element, index) => {
+            const near = 0.25 + index * 0.2
+            const [across, down] = [
+              dx * near + Math.sin(time * 0.5 + index * 2) * 10,
+              Math.cos(time * 0.4 + index) * 10,
+            ]
+            set(
+              element,
+              'transform',
+              `translate(${px(across)}, ${px(down)}) scale(${(1 + (scale - 1) * near).toFixed(4)})`,
+            )
+          })
+      }
       const FLOOD = 0.8
       /** A colour that grows from a place until it fills the frame, behind a paler edge of itself. */
       const flood = (parent, color, at, place, radius = 0, { pale = 'white', brings = true } = {}) => {
@@ -209,7 +258,7 @@
           }
         }
       }
-      /** Words that rise in one by one and leave together. */
+      /** Words that land one by one, large first and settling at their size, and leave together. */
       const say = (
         parent,
         { words, x, y, size, align, later = Infinity },
@@ -243,8 +292,13 @@
             const start = index < later ? from + index * 0.07 : then + (index - later) * 0.07
             const gone = time < until ? 0 : between(time, until, until + 0.22)
             show(span, between(time, start, start + 0.16) * (1 - gone))
-            const rise = (1 - spring(time - start, 0.6, 0.25)) * 0.7 - gone * gone * 0.4
-            set(span, 'transform', `translateY(${(rise * size).toFixed(2)}px)`)
+            const left = 1 - spring(time - start, 0.5, 0.26)
+            const rise = left * 0.5 - gone * gone * 0.4
+            set(
+              span,
+              'transform',
+              `translateY(${(rise * size).toFixed(2)}px) rotate(${(left * -3).toFixed(3)}deg) scale(${(1 + left * 0.2).toFixed(4)})`,
+            )
           })
         }
       }
@@ -366,10 +420,13 @@
           scale,
         }
       }
+      const sent = { x: composerAt(T.send).x, y: composerAt(T.send).y }
+      sent.x += pressed.x * composerAt(T.send).scale
+      sent.y += pressed.y * composerAt(T.send).scale
       scene(0, T.send + FLOOD, (root) => {
         root.style.background = COLORS.night
         const open = flood(root, COLORS.lilac, 0.12, () => home, home.radius, { brings: false })
-        const view = camera(root)
+        const { view, look } = camera(root)
         const lines = LINES.map((words, index) => {
           const { size } = shape.lines
           const line = make(view, 'div', '', { left: 0, top: px(H / 2), width: px(W) })
@@ -399,7 +456,9 @@
         cursor.id = 'cursor'
         return (time) => {
           open(time)
-          set(view, 'transform', `scale(${(1 + 0.012 * time - 0.012 * T.send).toFixed(5)})`)
+          // The view drifts closer, then dives into the button that is pressed.
+          const dive = between(time, T.send - 0.06, T.send + 0.6) ** 2
+          look({ ...sent, scale: 1 + 1.6 * dive }, { scale: 1 + 0.012 * Math.min(0, time - T.send) })
           const turn = follow(
             time,
             [
@@ -459,12 +518,12 @@
       const glyph = { x: 21, y: list === 'desktop' ? 18 : 19 }
       let asking
       scene(T.send, T.phone + FLOOD, (root) => {
-        const from = () => {
-          const { x, y, scale } = composerAt(T.send)
-          return { x: x + pressed.x * scale, y: y + pressed.y * scale }
-        }
-        const fill = flood(root, COLORS.violet, T.send, from, 15 * shape.composer.to)
-        const view = camera(root)
+        const fill = flood(root, COLORS.violet, T.send, () => sent, 15 * shape.composer.to)
+        const far = distance(root, 'rgb(255 255 255 / 0.05)', [
+          [0.86, 0.1, 0.9],
+          [0.2, 0.95, 0.6],
+        ])
+        const { view, look } = camera(root)
         const stem = draw(view, 'stem', '<path pathLength="1" /><path pathLength="1" /><path pathLength="1" />')
         const paths = [...stem.children]
         const start = make(view, 'div', '', { borderRadius: '50%', background: '#fff' })
@@ -500,10 +559,18 @@
         return (time) => {
           fill(time)
           const near = spring(time - T.asking - 0.1, 1.1, 0)
-          set(view, 'transformOrigin', `${px(W / 2)} ${px(H * 0.8)}`)
-          set(view, 'transform', `scale(${(1 + 0.045 * near + 0.004 * (time - T.send)).toFixed(5)})`)
           titles.forEach((update) => update(time))
           const root0 = { x: lay.stem, y: shape.each.y + shape.each.size * 0.06 }
+          // It starts close on the dot and pulls back while the threads come out of it, leans in on the one that asks, and
+          // whips after its question to the phone.
+          const back = 1 + 1.1 * (1 - spring(time - T.threads, 1.15, 0))
+          const whip = between(time, T.phone, T.phone + 0.6) ** 2 * -0.55 * W
+          const seen = look(
+            { dx: whip, scale: 1 + shape.lean * near, y: H * 0.78 },
+            { x: W * 0.4, y: H * 0.6, scale: 1 + 0.03 * nudge(time, T.finished) },
+            { ...root0, scale: back },
+          )
+          far(time, whip, back)
           const size = radius * spring(time - T.threads - 0.05, 0.6, 0.35)
           set(start, 'width', px(size * 2))
           set(start, 'height', px(size * 2))
@@ -518,7 +585,7 @@
               1 + 0.05 * (index === 1 ? nudge(time, T.finished) : index === 2 ? nudge(time, T.asking) * 1.6 : 0)
             const scale = lay.scale * pop
             const middle = y + (full * lay.scale) / 2
-            show(piece.element, born <= 0 ? 0 : index === 2 ? 1 : 1 - 0.5 * near)
+            show(piece.element, born <= 0 ? 0 : index === 2 ? 1 : 1 - 0.6 * near)
             set(piece.element, 'width', px(width))
             set(piece.element, 'height', px(height))
             set(piece.element, 'borderRadius', px(Math.min(height / 2, piece.radius)))
@@ -545,7 +612,7 @@
             const dot = { x: lay.x + glyph.x * lay.scale, y: y + glyph.y * lay.scale }
             if (index === 1) done(time, T.finished, dot.x, dot.y, 70)
             if (index === 2) {
-              asking = dot
+              asking = seen(dot)
               calls.forEach((call, each) => call(time, T.asking + 0.05 + each * 0.5, dot.x, dot.y, 80))
             }
             y += full * lay.scale + lay.gap
@@ -568,9 +635,17 @@
         )
         return { scale, x: shape.phone.x - 213 * scale, y: shape.phone.y }
       }
+      const submit = (time) => {
+        const { x, y, scale } = rigAt(time)
+        return { x: x + (places.submit.x + 12) * scale, y: y + (places.submit.y + 12) * scale }
+      }
       scene(T.phone, T.back + FLOOD, (root) => {
         const fill = flood(root, COLORS.amber, T.phone, () => asking, 6)
-        const view = camera(root)
+        const far = distance(root, 'rgb(255 255 255 / 0.2)', [
+          [0.12, 0.05, 0.8],
+          [0.95, 0.9, 0.9],
+        ])
+        const { view, look } = camera(root)
         const title = say(view, shape.anywhere, COLORS.ink, T.phone + 0.5)
         const tilted = make(view, 'div', 'rig')
         // A tilted layer is drawn at its own size and then stretched, so it is laid out larger to stay sharp.
@@ -625,10 +700,18 @@
           phone.update(time)
           const { x, y, scale } = rigAt(time)
           const up = spring(time - T.phone - 0.22, 1, 0.2)
+          // The whip ends here: the words stop first, and the phone, which is closer, swings in after them.
+          const whip = (1 - spring(time - T.phone - 0.1, 0.8, 0.1)) * 0.5 * W
+          const dive = between(time, T.submit, T.back + 0.6) ** 2
+          look(
+            { ...submit(T.back), scale: 1 + 0.9 * dive },
+            { x: shape.phone.x, y: H * 0.55, scale: 1 + 0.05 * nudge(time, T.choice), dx: whip },
+          )
+          far(time, whip * 2, 1 + dive)
           const rest = shape.phone.turn
           const sway = Math.sin((time - T.phone) * 0.9) * 1.6
           const [across, down] = [213 * FINE, 449 * FINE]
-          const turn = [mix(38, 3, up), mix(rest - 34, rest + sway, up), mix(7, 0, up)].map((each) => each.toFixed(3))
+          const turn = [mix(38, 3, up), mix(rest - 52, rest + sway, up), mix(12, 0, up)].map((each) => each.toFixed(3))
           pose(
             tilted,
             x,
@@ -678,20 +761,22 @@
       }
       const other = list === 'phone' ? 'desktop' : 'phone'
       scene(T.back, T.leave + 0.35 + FLOOD, (root) => {
-        const fill = flood(root, COLORS.mint, T.back, () => {
-          const { x, y, scale } = rigAt(T.back)
-          return { x: x + (places.submit.x + 12) * scale, y: y + (places.submit.y + 12) * scale }
-        })
+        const fill = flood(root, COLORS.mint, T.back, () => submit(T.back))
+        const far = distance(root, 'rgb(255 255 255 / 0.28)', [
+          [0.9, 0.05, 0.8],
+          [0.1, 0.9, 0.7],
+        ])
         const open = flood(root, COLORS.lilac, T.devices, () => shape.back, 0, { brings: false })
+        const { view, look } = camera(root)
         const titles = [
-          say(root, shape.carries, COLORS.ink, T.back + 0.32, T.third - 0.12),
-          say(root, shape.merge, COLORS.ink, T.third + 0.1, T.devices - 0.05),
-          say(root, shape.pocket, COLORS.ink, T.devices + 0.45, T.leave - 0.05, T.pull + 0.3),
+          say(view, shape.carries, COLORS.ink, T.back + 0.32, T.third - 0.12),
+          say(view, shape.merge, COLORS.ink, T.third + 0.1, T.devices - 0.05),
+          say(view, shape.pocket, COLORS.ink, T.devices + 0.45, T.leave - 0.05, T.pull + 0.3),
         ]
-        const kinds = Object.fromEntries(['desktop', 'phone'].map((kind) => [kind, device(root, kind, [[0, 'done']])]))
+        const kinds = Object.fromEntries(['desktop', 'phone'].map((kind) => [kind, device(view, kind, [[0, 'done']])]))
         const pieces = [
           card(
-            root,
+            view,
             0,
             [
               [0, 'answered'],
@@ -701,7 +786,7 @@
             [T.back, T.second],
           ),
           card(
-            root,
+            view,
             1,
             [
               [0, 'answered'],
@@ -710,7 +795,7 @@
             [Infinity, Infinity],
           ),
           card(
-            root,
+            view,
             2,
             [
               [0, 'answered'],
@@ -719,11 +804,15 @@
             [T.back, T.third],
           ),
         ]
-        const rings = pieces.map(() => ring(root, '#1f9d57'))
+        const rings = pieces.map(() => ring(view, '#1f9d57'))
         return (time) => {
           fill(time)
           open(time)
           titles.forEach((update) => update(time))
+          const hits = nudge(time, T.second) * 0.6 + nudge(time, T.third)
+          const arrive = 1 + 0.5 * (1 - spring(time - T.back, 1.1, 0))
+          look({ ...shape.back, scale: arrive * (1 + 0.05 * hits) })
+          far(time, 0, arrive * (1 + 0.3 * hits))
           const part = spring(time - T.devices, 1.05, 0.08)
           const gone = between(time, T.leave, T.leave + 0.42) ** 3
           const target = shape.devices[list]
@@ -745,14 +834,22 @@
             kinds[kind].update(time)
             pose(kinds[kind].element, centre[0] - size[0] * small, centre[1] - size[1] * small, small, turn)
           }
-          place(list, at, between(time, T.devices, T.devices + 0.18))
+          // Pulled back, the device swings through a tilt and comes to rest flat.
+          const swing = Math.sin(clamp(pulled) * Math.PI) * (time < T.leave ? 1 : 0)
+          const [across, down] = list === 'desktop' ? [720, 450] : [213, 449]
+          place(
+            list,
+            at,
+            between(time, T.devices, T.devices + 0.18),
+            `translate(${across}px, ${down}px) perspective(2600px) rotateY(${(swing * 16).toFixed(3)}deg) rotateX(${(swing * 9).toFixed(3)}deg) translate(${-across}px, ${-down}px)`,
+          )
           const come = spring(time - T.pull - 0.15, 0.95, 0.2)
           const beside = shape.devices[other]
           place(
             other,
             { ...beside, x: beside.x + (1 - come) * 260 + drift, y: beside.y + (1 - come) * H - drift },
             between(time, T.pull + 0.15, T.pull + 0.25),
-            `rotate(${((1 - come) * 14).toFixed(3)}deg)`,
+            `rotate(${((1 - come) * 24).toFixed(3)}deg)`,
           )
           kinds.phone.element.style.zIndex = 1
           let y = last[0].y + inset
@@ -774,7 +871,7 @@
               x - (piece.width / 2) * scale,
               middle - (height / 2) * scale,
               scale,
-              `rotate(${((1 - up) * (index % 2 ? 5 : -5)).toFixed(3)}deg)`,
+              `rotate(${((1 - up) * (index % 2 ? 9 : -9)).toFixed(3)}deg)`,
             )
             piece.update(time)
             rings[index](

@@ -35,3 +35,10 @@ test('a quote is looked for line by line, without list and quote marks', () => {
     'third',
   ])
 })
+
+test('words that Markdown marks part are marked piece by piece', () => {
+  assert.equal(
+    markSource('The **send** [button](https://x.test) works', ['send button'], 0),
+    'The **==[send](ramu-find:)==** [==button==](https://x.test) works',
+  )
+})

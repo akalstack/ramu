@@ -9,6 +9,8 @@ import {
   type WaitingMessage,
 } from '@ramu/shared/chat/queuedEdit'
 import { replaceVisibleMessage, sameAttachments } from '@ramu/shared/chat/visibleMessage'
+import { isUploading } from '@ramu/shared/outbox'
+import { uploadsSettled } from '../../../composer/uploads'
 import { visibleText } from '../lib/messages'
 import { useHost } from '../../../workspace/HostProvider'
 
@@ -137,22 +139,28 @@ export function useQueuedEdit({
   }
 
   /** Saves the box's text and files into the message; false when there was nothing being edited, so the caller sends as usual. */
-  const save = (): boolean => {
+  const save = (files: Attachment[] = attachments): boolean => {
     const current = latest.current
     if (!current) return false
     const next = draft().trim()
-    if (!next && !attachments.length) return true
-    const ids = attachments.map((file) => file.id)
-    const sameFiles = sameAttachments(current.files, ids)
+    if (!next && !files.length) return true
+    const sameFiles = sameAttachments(
+      current.files,
+      files.map((file) => file.id),
+    )
     close(current.aside)
     const mine = localOf(local, current.kind)
-    const box = { text: next, files: attachments }
+    const box = { text: next, files }
     const held = queued?.find((message) => message.id === current.id)?.held
     if (editUnchanged(box, current.raw, current.files)) release(current)
-    else if (mine) mine.save(current.id, replaceVisibleMessage(current.raw, next), attachments)
+    else if (mine && (current.kind === 'unsent' || !files.some(isUploading)))
+      mine.save(current.id, replaceVisibleMessage(current.raw, next), files)
     else
       void act(async () => {
         try {
+          // The message stays held, as it was, until its new files are there: it is changed in one step.
+          const ready = await uploadsSettled(files)
+          if (mine) return mine.save(current.id, replaceVisibleMessage(current.raw, next), ready)
           // Released on another device, or the hold never arrived: the host only changes a held message.
           if (!held) await invoke('agent.holdQueued', sessionId, current.id, true)
           await invoke(
@@ -161,7 +169,7 @@ export function useQueuedEdit({
             current.id,
             replaceVisibleMessage(current.raw, next),
             // Left out when unchanged, so the host keeps the files it already holds.
-            ...(sameFiles ? [] : ([ids] as const)),
+            ...(sameFiles ? [] : ([ready.map((file) => file.id)] as const)),
           )
         } catch (error) {
           reopen(current, box)

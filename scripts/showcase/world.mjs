@@ -309,6 +309,7 @@ async function start(base, at, closing, now) {
     base,
     pageUrl,
     openDesktop,
+    pages,
     openPhone,
     pairOffer,
     /** Starts the tunnel to the host and the phone's page, whose certificate is the `cert` file in `base`. */
@@ -339,8 +340,12 @@ async function start(base, at, closing, now) {
         return (task?.lifecycle?.waiting?.on === 'person' ? 'asking' : task?.lifecycle?.state) === wanted
       }),
     /** The person's message. `hold` keeps Ramu from starting the threads until the cue `project:start`. */
-    send({ hold = false } = {}) {
+    async send({ hold = false } = {}) {
       if (!hold) give(at('cues'), 'project:start')
+      // In the project from the start, so its first threads don't add a line about them.
+      const repositories = (await owner.invoke('projects.list')).filter(({ name }) => name in REPOSITORIES)
+      const context = repositories.map(({ id }) => ({ kind: 'repository', id }))
+      await owner.invoke('chats.setContext', taskId, context)
       return owner.invoke('agent.start', taskId, MESSAGE)
     },
     /** All three threads at work, without the seconds Ramu leaves between starts. */

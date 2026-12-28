@@ -4,6 +4,7 @@ import { IN_APP_CHAT_ID } from '@ramu/shared/chat/conversations'
 import type { ArchivedBy } from '@ramu/shared/archivedThreads'
 import { stripMemoryMarks } from '@ramu/shared/chat/memoryUse'
 import { branchForTitle, validBranchName, type BranchChoice } from '@ramu/shared/workspaceDefaults'
+import { hostDisks } from '../background/disks'
 import { StaleRead } from '../background/staleRead'
 import { forgetReadOnly } from '../agent/readOnlyThreads'
 import { scopeKey } from '../background/threadScopes'
@@ -44,10 +45,12 @@ import { loadProjectConfig } from './projectConfig'
 import { skillExportRoot } from './threadFolder'
 import { claimOf, ownerName, writeOwner, type Claim } from './ownership'
 import { adminDir, removeWorktree } from './worktreeRemoval'
-import { WorktreeRoots } from './worktreeRoots'
+import { statDevice, WorktreeRoots } from './worktreeRoots'
 import * as gitCli from './git'
 import { NO_PROJECT, type ProjectGroup, type ThreadFolder } from '@ramu/shared/types'
-import { isSystemFolder } from '@ramu/shared/workspace/hostFolders'
+import type { ChatContextItem } from '@ramu/shared/chat/chatContext'
+import { folderCtx, folderCtxChat, isFolderCtx } from '@ramu/shared/workspace/folderContext'
+import { folderName, isSystemFolder } from '@ramu/shared/workspace/hostFolders'
 import type { OwnFolder } from '@ramu/shared/workspace/projectPlace'
 import { bodiesOf } from '../agent/eventBodies'
 import type {
@@ -61,6 +64,7 @@ import type {
   RepositoryBinding,
   Task,
   TaskChannel,
+  TaskContext,
   TaskStatus,
   TaskUiState,
   ThreadOrigin,
@@ -151,10 +155,25 @@ const TASK_COLUMNS = `t.id, t.project_id AS projectId, t.title, t.title_generati
       AND json_extract(value, '$.channelId') = '${IN_APP_CHAT_ID}')
     THEN COALESCE((SELECT json_array_length(value) FROM app_state WHERE key = 'chat-context:' || t.id), 0)
   END AS contextItems,
+  CASE WHEN EXISTS (SELECT 1 FROM app_state WHERE key = 'channel-conversation-thread:' || t.id
+      AND json_extract(value, '$.channelId') = '${IN_APP_CHAT_ID}')
+    THEN json_object(
+      'items', json(COALESCE((SELECT value FROM app_state WHERE key = 'chat-context:' || t.id), '[]')),
+      'removed', json(COALESCE((SELECT value FROM app_state WHERE key = 'chat-context-removed:' || t.id), '[]')))
+  END AS context,
   ${STARTED_FROM},
   (SELECT json_group_array(json_object('taskId', f.follower_task_id, 'title', ft.title))
     FROM thread_followers f JOIN tasks ft ON ft.id = f.follower_task_id WHERE f.target_task_id = t.id) AS followedBy,
   ${REPORTS_AND_AWAY}`
+
+/** A project's Context as its list row carries it, each folder with the name its views open it by. */
+function contextOf(taskId: string, text: string): TaskContext {
+  const { items, removed } = JSON.parse(text) as { items: ChatContextItem[]; removed: string[] }
+  return {
+    items: items.map((item) => (item.kind === 'folder' ? { ...item, ctx: folderCtx(taskId, item.path) } : item)),
+    removed,
+  }
+}
 
 /**
  * SQLite returns the origin and the channel as JSON text; a thread nobody else started has no origin, a local origin
@@ -172,6 +191,7 @@ function taskOf(
     archivedBy?: unknown
     instructions?: unknown
     contextItems?: unknown
+    context?: unknown
     branchFromTitle?: unknown
     group?: unknown
   },
@@ -186,6 +206,7 @@ function taskOf(
     archivedBy,
     instructions,
     contextItems,
+    context,
     group,
     ...rest
   } = row
@@ -199,6 +220,7 @@ function taskOf(
     branchNamingFallback: !!row.branchNamingFallback,
     ...(typeof instructions === 'string' ? { instructions: instructions as Task['instructions'] } : {}),
     ...(typeof contextItems === 'number' ? { contextItems } : {}),
+    ...(typeof context === 'string' ? { context: contextOf(row.id, context) } : {}),
     // Only a chat in the app is paused as a whole, so only it says that it is not.
     ...(instructions === 'none' || instructions === 'set' ? { paused: false } : {}),
     ...(followers?.length ? { followedBy: followers } : {}),
@@ -344,7 +366,10 @@ export class Workspace {
     this.owner = ownerName(userData)
     this.skillExports = userData ? skillExportRoot(userData) : undefined
     this.trash = new ChoreTrash(db)
-    this.roots = new WorktreeRoots(worktreesRoot, worktreesByVolume)
+    this.roots = new WorktreeRoots(worktreesRoot, worktreesByVolume, (path) =>
+      // A network drive whose server is gone would hold the whole service up.
+      hostDisks.away(path) ? null : statDevice(path),
+    )
     this.scratchpads = new Scratchpads(
       join(worktreesRoot, '..', 'scratch'),
       () =>
@@ -566,7 +591,7 @@ export class Workspace {
   agentScope(ctx: string): AgentScope {
     if (
       ctx === `${PROJECT_PREFIX}${NO_PROJECT}` ||
-      (!isProjectCtx(ctx) && !isWorktreeCtx(ctx) && this.getTask(ctx).projectId === NO_PROJECT)
+      (!isProjectCtx(ctx) && !isWorktreeCtx(ctx) && this.projectIdOf(ctx) === NO_PROJECT)
     ) {
       const cwd = realpathSync(this.noProjectFolder(ctx, true)!)
       return { cwd, additionalDirs: [], covers: [cwd] }
@@ -806,7 +831,7 @@ export class Workspace {
   workspaceIdOf(ctx: string): string | null {
     return isWorktreeCtx(ctx)
       ? this.getWorktreeWorkspace(ctx.slice(WORKTREE_PREFIX.length)).id
-      : isProjectCtx(ctx)
+      : isProjectCtx(ctx) || isFolderCtx(ctx)
         ? null
         : this.getTask(ctx).workspaceId
   }
@@ -1814,8 +1839,25 @@ export class Workspace {
     return false
   }
 
-  /** The project a context belongs to; a context is a task id or "project:<id>" (the workspace view). */
+  /**
+   * The plain folder of a project's Context that `ctx` names, or null when it names none. Taken out of Context it opens
+   * nothing any more, so a client can reach only folders the person gave the project.
+   */
+  private contextFolder(ctx: string): string | null {
+    if (!isFolderCtx(ctx)) return null
+    const chat = folderCtxChat(ctx)
+    const held = this.getAppState<ChatContextItem[]>(chatContextKey(chat), [])
+    const folder = held.find((item) => item.kind === 'folder' && folderCtx(chat, item.path) === ctx)
+    if (folder?.kind !== 'folder') throw new Error('That folder is no longer in this project’s Context.')
+    return folder.path
+  }
+
+  /**
+   * The project a context belongs to; a context is a task id, "project:<id>" (the workspace view), "worktree:<id>", or
+   * "folder:<task id>:<hash>" for a plain folder in a project's Context.
+   */
   projectIdOf(ctx: string): string {
+    if (this.contextFolder(ctx)) return NO_PROJECT
     if (isWorktreeCtx(ctx)) return this.getWorktreeWorkspace(ctx.slice(WORKTREE_PREFIX.length)).projectId
     return isProjectCtx(ctx) ? this.getProject(ctx.slice(PROJECT_PREFIX.length)).id : this.getTask(ctx).projectId
   }
@@ -1905,6 +1947,17 @@ export class Workspace {
       return folder
     }
     if (isProjectCtx(ctx)) return existing(ramuFolder())
+    const given = this.contextFolder(ctx)
+    if (given) {
+      // The person's own folder: never made for them when it is gone.
+      if (existsSync(given)) return given
+      if (!allocate) return null
+      throw new Error(
+        driveAway(given)
+          ? `The drive with this folder is not connected: ${given}. Connect it first.`
+          : `This folder is not there any more: ${given}`,
+      )
+    }
     const task = this.getTask(ctx)
     const saved = this.getAppState<string | null>(threadFolderKey(task.id), null)
     if (saved) {
@@ -1982,7 +2035,7 @@ export class Workspace {
       {
         taskId: ctx,
         repoId: 'general',
-        repoName: 'Thread files',
+        repoName: isFolderCtx(ctx) ? folderName(this.contextFolder(ctx)!) : 'Thread files',
         folderOnly: true,
         cwd: this.agentScope(ctx).cwd,
         mode: 'current',
@@ -2002,7 +2055,7 @@ export class Workspace {
    */
   scratchpadBinding(ctx: string, repoId: string = SCRATCHPAD_REPO): RepositoryBinding | null {
     const thread = scratchpadThreadOf(repoId, ctx)
-    if (!thread || isProjectCtx(thread) || isWorktreeCtx(thread)) return null
+    if (!thread || isProjectCtx(thread) || isWorktreeCtx(thread) || isFolderCtx(thread)) return null
     const row = this.db
       .prepare('SELECT project_id AS projectId, workspace_id AS workspaceId FROM tasks WHERE id = ?')
       .get(thread) as { projectId: string; workspaceId: string | null } | undefined
@@ -2049,7 +2102,7 @@ export class Workspace {
   // ---- UI state ----
 
   getTaskUi(ctx: string): TaskUiState {
-    if (isProjectCtx(ctx) || isWorktreeCtx(ctx))
+    if (isProjectCtx(ctx) || isWorktreeCtx(ctx) || isFolderCtx(ctx))
       return this.getAppState<TaskUiState>(`ui:${ctx}`, { views: [], activeViewId: null })
     const row = this.db.prepare('SELECT ui_state FROM tasks WHERE id = ?').get(ctx) as
       { ui_state: string | null } | undefined
@@ -2058,7 +2111,7 @@ export class Workspace {
   }
 
   setTaskUi(ctx: string, ui: TaskUiState): void {
-    if (isProjectCtx(ctx) || isWorktreeCtx(ctx)) return this.setAppState(`ui:${ctx}`, ui)
+    if (isProjectCtx(ctx) || isWorktreeCtx(ctx) || isFolderCtx(ctx)) return this.setAppState(`ui:${ctx}`, ui)
     this.db.prepare('UPDATE tasks SET ui_state = ? WHERE id = ?').run(JSON.stringify(ui), ctx)
   }
 

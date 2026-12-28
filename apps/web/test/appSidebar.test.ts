@@ -34,6 +34,7 @@ const render = (current: Section = 'threads', onNewChat?: () => void, counts = {
       current,
       starting: false,
       counts,
+      pullRequestsText: `${counts.pullRequests} need you, 2 of them in Needs you`,
       onPlace() {},
       onNewThread() {},
       onNewChat,
@@ -69,7 +70,7 @@ it('starts a chat from the New row while chats are on', () => {
 it('counts what waits on the person on its rows, and marks the place on screen', () => {
   const html = render('needs-you', undefined, { needsYou: 3, pullRequests: 2 })
   expect(html).toContain('aria-description="3 need you"')
-  expect(html).toContain('aria-description="2 pull requests"')
+  expect(html).toContain('aria-description="2 need you, 2 of them in Needs you"')
   expect(html).toMatch(/aria-current="true"[^>]*data-place="needs-you"|data-place="needs-you"[^>]*aria-current="true"/)
 })
 

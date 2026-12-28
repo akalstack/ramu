@@ -4,6 +4,7 @@ import { access, cp, lstat, mkdir, readFile, readdir, rm, stat, writeFile } from
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { promisify } from 'node:util'
+import { escapeRegExp } from '@ramu/shared/text'
 import { ARTIFACT_MAX_SERVED, type InteractiveFile } from '@ramu/shared/interactive'
 import { KeyedLock } from '../ipc/keyedLock'
 
@@ -267,7 +268,6 @@ const MIME: Record<string, string> = {
 const extension = (path: string) => path.slice(path.lastIndexOf('.') + 1).toLowerCase()
 /** References that leave the folder (absolute URLs, fragments, data, `ramu:kit`) are left for the runtime policy. */
 const external = (ref: string) => /^([a-z][a-z0-9+.-]*:|\/\/|#)/i.test(ref) || ref.trim() === ''
-const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /**
  * The one document the sandboxed frame runs, from what a folder serves. The frame has no origin to fetch files from,

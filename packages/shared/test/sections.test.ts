@@ -9,7 +9,7 @@ import {
   sectionSidebar,
   showsThread,
 } from '../src/sections'
-import { needsYouThreadKeys, pullRequestsWaitingElsewhere } from '../src/countBadges'
+import { needsYouThreadKeys, pullRequestsWaiting } from '../src/countBadges'
 import { GLOBAL_PAGES } from '../src/types/ui'
 import type { MergedPullRequestRow } from '../src/pullRequests'
 
@@ -66,7 +66,7 @@ describe('rail badges', () => {
       sources: [{ host: 'h', threads: threads.map((taskId) => ({ taskId, title: taskId })) }],
     }) as unknown as MergedPullRequestRow
 
-  it('counts only Needs you and pull requests, each thing once', () => {
+  it('counts only what needs the person, on Needs you and on Pull requests', () => {
     const model = {
       waiting: [{ computerId: 'h', taskId: 'a' }],
       failed: [],
@@ -79,11 +79,11 @@ describe('rail badges', () => {
     ]
     const badges = railBadges({
       needsYou: 1,
-      pullRequestsWaiting: pullRequestsWaitingElsewhere(rows, needsYouThreadKeys(model)),
+      pullRequestsWaiting: pullRequestsWaiting(rows, needsYouThreadKeys(model)).count,
     })
     expect(badges['needs-you']).toBe(1)
-    // #1 is held by a thread Needs you already counts; #3 waits on nobody.
-    expect(badges.pulls).toBe(1)
+    // #3 waits on nobody.
+    expect(badges.pulls).toBe(2)
     for (const section of SECTIONS.filter((section) => section !== 'needs-you' && section !== 'pulls'))
       expect(badges[section]).toBe(0)
   })

@@ -6,17 +6,21 @@ const state = vi.hoisted(() => ({
   session: null as Error | null,
   history: null as Error | null,
   // One function for the life of the test, as the host's own is: a new one each render would load again.
-  invoke: (async () => null) as (method: string) => Promise<unknown>,
+  invoke: (async () => null) as (method: string, ...args: unknown[]) => Promise<unknown>,
   on: (_channel: string, _listener: (payload: never) => void) => () => {},
   /** Holds back the next history reads until it resolves. */
   gate: null as Promise<void> | null,
   listeners: new Map<string, (payload: unknown) => void>(),
+  /** The thread as its host sends it, and the work it left there. */
+  rows: [] as { seq: number; event: object }[],
+  work: [] as { seq: number; event: object }[],
+  asked: 0,
 }))
 state.on = (channel, listener) => {
   state.listeners.set(channel, listener as (payload: unknown) => void)
   return () => {}
 }
-state.invoke = async (method) => {
+state.invoke = async (method, ...args) => {
   if (method === 'agent.get') {
     if (state.session) throw state.session
     return { id: 's', state: 'idle' }
@@ -24,9 +28,14 @@ state.invoke = async (method) => {
   if (method === 'agent.changes') {
     if (state.history) throw state.history
     await state.gate
-    return { reset: false, cursor: 1, lastSeq: 0, revision: 1, events: [] }
+    return { reset: false, cursor: 1, lastSeq: 0, revision: 1, events: state.rows }
   }
   if (method === 'agent.tail') return null
+  if (method === 'agent.work') {
+    state.asked++
+    const [, from, to] = args as [string, number, number]
+    return state.work.filter(({ seq }) => seq >= from && seq <= to)
+  }
   throw new Error(`unexpected ${method}`)
 }
 vi.mock('@tanstack/react-query', () => ({ useQuery: () => ({}) }))
@@ -46,13 +55,16 @@ vi.mock('../src/views/agent/lib/threadFollow', () => ({ followThread: () => null
 vi.mock('../src/hostStorage', () => ({ storeForHost: () => null }))
 vi.mock('../src/workspace/offlineCopy', () => ({ keepsOfflineCopy: () => false }))
 
-const { holdTranscript } = await import('../src/views/agent/lib/heldTranscripts')
+const { heldTranscript, holdTranscript } = await import('../src/views/agent/lib/heldTranscripts')
+const { useEarlierWork } = await import('../src/views/agent/hooks/useEarlierWork')
 const { useAgentStream } = await import('../src/views/agent/hooks/useAgentStream')
 
 let root: Root | null = null
 let stream: ReturnType<typeof useAgentStream> | null = null
-function Harness() {
+let earlier: ReturnType<typeof useEarlierWork> | null = null
+function Harness({ searching = false }: { searching?: boolean }) {
   stream = useAgentStream('s')
+  earlier = useEarlierWork('s', stream.events, searching, () => {})
   return null
 }
 async function open() {
@@ -147,4 +159,41 @@ it('is catching up from a dropped connection until what it missed is read', asyn
   expect(stream!.catchingUp).toBe(true)
   await release()
   expect(stream!.catchingUp).toBe(false)
+})
+
+const marker = (from: number, to: number) => ({
+  seq: from - 0.5,
+  event: { kind: 'earlier-work', from, to, steps: 1 },
+})
+const thought = (seq: number, text: string) => ({ seq, event: { kind: 'thinking', text } })
+function longThread() {
+  holdTranscript('', 's', { rows: new Map(), cursor: 0 })
+  state.asked = 0
+  state.rows = [marker(1, 2), { seq: 3, event: { kind: 'text', text: 'One' } }, marker(4, 5)]
+  state.work = [thought(1, 'Weigh walnuts'), thought(2, 'Then act'), thought(4, 'Weigh pecans'), thought(5, 'Stop')]
+}
+
+it('searches earlier work without holding it: closed again, the thread and its held copy are as they were', async () => {
+  longThread()
+  await open()
+  const before = stream!.events
+  expect(before).toHaveLength(3)
+  await act(async () => root!.render(createElement(Harness, { searching: true })))
+  await turns()
+  expect([...earlier!.work.values()].flat()).toHaveLength(4)
+  expect(earlier!.loading).toBe(false)
+  expect(state.asked).toBe(1)
+  expect(stream!.events).toBe(before)
+  await act(async () => root!.render(createElement(Harness, { searching: false })))
+  expect(earlier!.work.size).toBe(0)
+  expect(stream!.events).toBe(before)
+  await act(async () => root!.unmount())
+  expect(heldTranscript('', 's')!.rows.size).toBe(3)
+})
+
+it('puts back only the earlier work a quote stands in', async () => {
+  longThread()
+  await open()
+  await act(async () => stream!.openQuotedWork('weigh pecans'))
+  expect(stream!.events.map((event) => event.kind)).toEqual(['earlier-work', 'text', 'thinking', 'thinking'])
 })

@@ -79,7 +79,7 @@ it('a row’s icon says state only: unread never draws one, and a blocked or wai
   expect(state({ kind: 'failed' })).toBe('failed')
   expect(state({ kind: 'waiting' })).toBe('held')
   expect(state(null, { waits: { tone: 'need' } })).toBe('needs-you')
-  expect(state(null, { waits: { tone: 'quiet' } })).toBe('waiting-threads')
+  expect(state(null, { waits: { tone: 'quiet' } })).toBe('running')
   // Only a thread marked done shows the check mark, whatever else is true of it, as only it is listed under Done.
   for (const status of [null, ...['working', 'failed', 'waiting', 'paused', 'finished'].map((kind) => ({ kind }))])
     expect(state(status, { done: true, waits: { tone: 'need' } })).toBe('done')

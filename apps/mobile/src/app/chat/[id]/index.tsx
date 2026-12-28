@@ -1,3 +1,4 @@
+import { arrivedIds } from '../../../runtime/messageUploads'
 import { StartingBrief, useHostStart } from '../../../components/StartingThread'
 import { shownChat } from '../../../runtime/chatSettings'
 import { chosenLogin } from '@ramu/shared/chat/threadSettings'
@@ -73,10 +74,11 @@ import { quoteNeedles } from '../../../runtime/textMark'
 import { useBackgroundWork } from '../../../runtime/backgroundWork'
 import { useChat, useLatestStore, useStoreFields, useStoreValue, type OutboxItem } from '../../../runtime/store'
 import { scrollBusy } from '../../../runtime/scrollBusy'
+import { FindWork, useFindWork, type FoundWork } from '../../../runtime/useFindWork'
 import { useDelayedStatus } from '../../../runtime/useDelayedStatus'
 
 import { endingError, openStep, rowsShowRun, type HeldTurn } from '../../../runtime/turns'
-import { closeRows, stepRows } from '../../../runtime/eventRows'
+import { closeRows, followingRows, stepRows } from '../../../runtime/eventRows'
 import { threadRows } from '../../../runtime/threadRows'
 import { CHAT_TOOL_CALLS_KEY, TOOL_CALLS_KEY } from '../../../runtime/toolCallRows'
 import {
@@ -214,6 +216,8 @@ import { chatScreenFields } from '../../../runtime/storeFields'
 import { messageWithTerminal, readTerminalDraft, terminalDraftKey } from '../../../runtime/terminalChat'
 import { replyFooters } from '../../../runtime/replyFooters'
 import { PullRefresh } from '../../../components/PullRefresh'
+import { repositorySections } from '@ramu/shared/workspace/repositoryGroups'
+import { projectRepositories } from '../../../runtime/projectRepositories'
 import { quoteInNewChat } from '../../../runtime/newChat'
 
 /** Turns drawn at a time; a chat can have hundreds. */
@@ -227,13 +231,14 @@ const CloseRows = createContext<ReadonlySet<string>>(new Set())
 const StepRows = createContext<ReadonlySet<string>>(new Set())
 
 function RowSeparator({ leadingItem }: { leadingItem: ListRow }) {
+  const earlier = leadingItem.kind === 'summary' && !!leadingItem.earlier
   // One on its way that draws nothing, such as Continue, leaves no gap either.
   const unseen =
     leadingItem.kind === 'pending' &&
     !userMessageShown({ text: leadingItem.outbox.text, attachments: leadingItem.outbox.files })
   const close = useContext(CloseRows).has(leadingItem.id) || unseen
   const step = useContext(StepRows).has(leadingItem.id)
-  return <View style={{ height: close ? 0 : step ? space.s : space.l }} />
+  return <View style={{ height: close ? 0 : step ? (earlier ? space.xs : space.s) : space.l }} />
 }
 
 /** A transcript row, or a message from this phone on its way to the host. */
@@ -317,6 +322,15 @@ export default function ChatScreen() {
         view={viewer ? { viewer, ...(tab ? { tabId: tab } : {}) } : undefined}
       />
     </ThreadSplit>
+  )
+}
+
+/** What every row of the conversation is told: requests are answered above the message box, and what Find has read. */
+function ConversationScope({ findWork, children }: { findWork: FoundWork; children: ReactNode }) {
+  return (
+    <ApprovalsAboveComposer.Provider value>
+      <FindWork.Provider value={findWork}>{children}</FindWork.Provider>
+    </ApprovalsAboveComposer.Provider>
   )
 }
 
@@ -1094,16 +1108,10 @@ function ChatView({
     match?: { item: string; nth: number; query: string }
   } | null>(null)
   const [finding, setFinding] = useState(false)
-  // Find searches the rows on this phone, so the earlier work a long thread leaves on its host is read first, whenever
-  // it arrives.
-  const searchesAll = finding && !!chat?.items?.some((item) => item.kind === 'earlier-work')
-  useEffect(() => {
-    if (!searchesAll || !chat?.sessionId) return
-    void latestStore.current
-      .loadEarlierWork(chat.computerId, chat.sessionId)
-      .catch(() => showError(tr('Earlier steps could not be loaded, so Find may miss some.')))
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when Find has earlier work to read; it uses the latest store
-  }, [searchesAll, chat?.computerId, chat?.sessionId])
+  const [searching, setSearching] = useState(false)
+  const findWork = useFindWork(chat, searching, () =>
+    showError(tr('Earlier steps could not be loaded, so Find may miss some.')),
+  )
   const findBarHeight = useRef(FIND_BAR_HEIGHT)
   const findQuery = useRef('')
   const placement = useFindPlacement({
@@ -1184,7 +1192,7 @@ function ChatView({
     const read =
       step === 'read'
         ? latestStore.current.rereadThread(chat.computerId, chat.sessionId)
-        : latestStore.current.loadEarlierWork(chat.computerId, chat.sessionId).then(() => null)
+        : latestStore.current.openQuotedWork(chat.computerId, chat.sessionId, jump.quote).then(() => null)
     void read.then(
       (failed) =>
         failed
@@ -1231,8 +1239,9 @@ function ChatView({
       if (at) previous = at
     }
     for (const id of replyFooters(pageRows, rowsRunning)) map.set(id, { ...map.get(id), footer: true })
+    for (const id of followingRows(pageRows, chat?.items ?? [])) map.set(id, { ...map.get(id), follows: true })
     return map
-  }, [pageRows, shown.language, rowsRunning])
+  }, [pageRows, shown.language, rowsRunning, chat?.items])
   // Send all is shown once: above the queued rows, or without any, under the first message waiting in the conversation.
   const sendAllOn = (chat?.queue ?? []).some(
     (message) => inQueueTray(message) && !inConversation(message, running || !chat?.queuePaused),
@@ -1251,7 +1260,9 @@ function ChatView({
       [
         rowsRunning ? rows.at(-1)?.id : '',
         found ? `${found.id}:${found.at}:${findTarget?.tick ?? ''}` : '',
-        [...itemMeta].map(([id, meta]) => `${id}:${meta.date ?? ''}:${meta.footer ? 1 : 0}`).join(','),
+        [...itemMeta]
+          .map(([id, meta]) => `${id}:${meta.date ?? ''}:${meta.footer ? 1 : 0}${meta.follows ? 1 : 0}`)
+          .join(','),
         sendAllOn ?? '',
         // Try again belongs to the newest error alone, so an older one is drawn again without it.
         retryAt ? `${retryAt}:${chat?.status}:${chat?.executionState ?? ''}` : '',
@@ -1296,6 +1307,7 @@ function ChatView({
         chat={chat!}
         date={date}
         footer={itemMeta.get(item.id)?.footer}
+        follows={itemMeta.get(item.id)?.follows}
         // The newest row of a running turn is live: reasoning streams, a tool keeps the height of the group it may become,
         // a group's headline follows its latest call, and a reply fades in block by block.
         streaming={['thinking', 'text', 'tool', 'tools'].includes(item.kind) && rowsRunning && item === rows.at(-1)}
@@ -1450,9 +1462,7 @@ function ChatView({
   const headerGlyph = headerWaits ? (
     <>
       <StatusGlyph
-        status={headerWaits.tone === 'need' ? 'needs-you' : headerWaits.tone === 'bad' ? 'failed' : 'idle'}
-        waiting={headerWaits.tone === 'quiet'}
-        held={headerWaits.tone === 'quiet'}
+        status={headerWaits.tone === 'need' ? 'needs-you' : headerWaits.tone === 'bad' ? 'failed' : 'running'}
         size={11}
         label={null}
       />
@@ -2089,7 +2099,7 @@ function ChatView({
   const emptyChat = isConversation(chat) && body.state === 'empty' && !pending.length
   return (
     <RunCommandProvider chat={chat} enabled={computer?.access !== 'viewer' && shown.terminal}>
-      <ApprovalsAboveComposer.Provider value>
+      <ConversationScope findWork={findWork}>
         <Screen covered={!contentScreenFocused}>
           <Header
             align="left"
@@ -2611,7 +2621,9 @@ function ChatView({
                     {finding ? (
                       <ChatFindBar
                         rows={pageRows}
+                        lastSeen={() => scroll.current?.getState().end ?? pageRows.length - 1}
                         top={space.s}
+                        onSearch={setSearching}
                         onJump={jumpToMatch}
                         onHeight={(height) => (findBarHeight.current = height)}
                         onClose={() => {
@@ -2740,7 +2752,9 @@ function ChatView({
                                   showError(attachBlocked)
                                   return false
                                 }
-                                return (await parked.queue(text, attachments, context)) ? undefined : false
+                                return (await parked.queue(text, await arrivedIds(attachments), context))
+                                  ? undefined
+                                  : false
                               }
                               const picked = staged?.chatId === chat.id ? staged.model : undefined
                               if (picked) setStaged(null)
@@ -3095,7 +3109,9 @@ function ChatView({
           />
           <StartThreadSheet
             open={startFrom !== null}
-            projects={store.projects.filter((project) => project.computerId === chat.computerId)}
+            sections={
+              startFrom === null ? [] : repositorySections(projectRepositories(store, chat.computerId, chat.taskId))
+            }
             onClose={() => setStartFrom(null)}
             onPick={(projectId) => void startThreadFrom(projectId)}
           />
@@ -3169,8 +3185,8 @@ function ChatView({
               viewOnly={viewOnly}
               onReview={openChanges}
               onThreads={openThreads}
-              onThread={(taskId) =>
-                router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(chat.computerId, taskId) } })
+              onThread={(taskId, computerId = chat.computerId) =>
+                router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(computerId, taskId) } })
               }
               onArtifact={(id) =>
                 router.push({ pathname: '/artifact/[computer]/[id]', params: { computer: chat.computerId, id } })
@@ -3207,7 +3223,7 @@ function ChatView({
             />
           ) : null}
         </Screen>
-      </ApprovalsAboveComposer.Provider>
+      </ConversationScope>
     </RunCommandProvider>
   )
 }

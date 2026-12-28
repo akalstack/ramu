@@ -37,6 +37,8 @@ vi.mock('../src/git/useGitChangeCount', () => ({
 }))
 vi.mock('../src/git/usePullRequestSupport', () => ({ useFailedChecks: () => 0 }))
 vi.mock('../src/workspace/useSourceCalls', () => ({ useSourceGroups: () => [] }))
+// A project's threads have their own tests (threadSummaryCard.test.ts).
+vi.mock('../src/workspace/SummaryThreads', () => ({ SummaryThreadRows: () => null, ThreadTotals: () => null }))
 vi.mock('../src/workspace/computers', () => ({ useComputers: () => null }))
 vi.mock('../src/workspace/HostSelection', () => ({ useHostSelection: () => ({ select: vi.fn() }) }))
 

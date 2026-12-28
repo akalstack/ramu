@@ -1,16 +1,19 @@
 ---
 import '@/styles/home.css'
-import Away from '@/components/home/away.astro'
 import Computers from '@/components/home/computers.astro'
-import Demo from '@/components/home/demo.astro'
+import Film from '@/components/home/film.astro'
 import Limits from '@/components/home/limits.astro'
+import Phones from '@/components/home/phones.astro'
 import Pulls from '@/components/home/pulls.astro'
+import Scene from '@/components/home/scene.astro'
+import Screen from '@/components/home/screen.astro'
 import Stems from '@/components/home/stems.astro'
+import Logo from '@/components/logo.astro'
 import { LinkButton } from '@/components/site-button'
 import StoreBadges from '@/components/store-badges.astro'
 import Base from '@/layouts/base.astro'
 import { DOWNLOADS, downloadPath, fetchReleases, hasStableRelease, latestRelease } from '@/lib/downloads'
-import { AKALSTACK, FEEDBACK, MOBILE_SETUP, PROVIDERS, RELEASES, REPO } from '@/lib/site'
+import { AKALSTACK, FEEDBACK, MOBILE_SETUP, PROVIDERS, RELEASES, REPO, STORES } from '@/lib/site'
 
 // The release the page names when it was built; the script below refreshes it, and /download/* reads GitHub itself.
 const latest = await fetchReleases(
@@ -47,101 +50,21 @@ const structuredData = {
 
 const GUIDE = `${REPO}/blob/main/docs/guide`
 
-/** What else a person gets, each with the page that explains it. */
+/** What else a person gets, each on the page that explains it. */
 const MORE = [
-  {
-    title: 'Every day',
-    // The older page's name for this part, which links elsewhere may still use.
-    id: 'path',
-    items: [
-      {
-        title: 'Start something new',
-        body: 'Ask in a project, and an agent creates the repository and builds it.',
-        href: '/docs/getting-started',
-      },
-      {
-        title: 'Review file by file',
-        body: 'Tick Viewed and move on. Undo a whole turn, or only the files you don’t want.',
-        href: `${GUIDE}/background-work.md#reviews-and-undo`,
-      },
-      {
-        title: 'A second model reviews',
-        body: 'Have a read-only thread on another model check each branch before its pull request.',
-        href: `${GUIDE}/working-with-agents.md#review-before-pull-requests`,
-      },
-      {
-        title: 'Goals',
-        body: 'Longer work keeps going across turns until the goal is met.',
-        href: `${GUIDE}/goals.md`,
-      },
-      {
-        title: 'Routines',
-        body: 'Jobs that repeat, or start on a webhook, a new issue or a failing check.',
-        href: `${GUIDE}/background-work.md#routines`,
-      },
-    ],
-  },
-  {
-    title: 'Your setup',
-    items: [
-      {
-        title: 'Memory',
-        body: 'Preferences and decisions are kept once and shared by every agent.',
-        href: `${GUIDE}/memory-and-learning.md`,
-      },
-      {
-        title: 'Work and personal, apart',
-        body: 'Git author, logins and accounts follow the repository.',
-        href: `${GUIDE}/identities.md`,
-      },
-      {
-        title: 'Plan usage',
-        body: 'Every login’s limits and reset times, across your computers.',
-        href: `${GUIDE}/providers.md#usage`,
-      },
-      {
-        title: 'Approvals you set',
-        body: 'New threads start in Full access. Choose Auto or Allow edits for work you don’t trust.',
-        href: `${REPO}/blob/main/docs/security-model.md`,
-      },
-      {
-        title: 'Plugins and connectors',
-        body: 'Jira, Linear, Google and Microsoft are built in, beside MCP servers and skills.',
-        href: '/plugins',
-      },
-    ],
-  },
-  {
-    title: 'Beyond the conversation',
-    items: [
-      {
-        title: 'Git where you keep it',
-        body: 'Pull requests on GitHub, GitLab, Bitbucket and Azure DevOps.',
-        href: `${GUIDE}/git-hosting.md`,
-      },
-      {
-        title: 'Deploy to your own hosting',
-        body: 'With the platform’s own tools. Outside Full access, production asks you first.',
-        href: `${GUIDE}/deploy.md`,
-      },
-      {
-        title: 'Browsers and devices',
-        body: 'Agents test in a browser, an iOS Simulator or an Android emulator. Watch, or take over.',
-        href: `${GUIDE}/browser-and-computer.md`,
-      },
-      {
-        title: 'Artifacts',
-        body: 'Small apps, reports and charts you keep, and change by asking.',
-        href: `${GUIDE}/artifacts.md`,
-      },
-      {
-        title: 'Scripts and editors',
-        body: 'Ask from a shell with ramu -p, or run Ramu inside an editor such as Zed.',
-        href: `${GUIDE}/agents-and-editors.md`,
-      },
-    ],
-  },
-]
+  ['Review file by file', `${GUIDE}/background-work.md#reviews-and-undo`],
+  ['Routines', `${GUIDE}/background-work.md#routines`],
+  ['Goals', `${GUIDE}/goals.md`],
+  ['Memory', `${GUIDE}/memory-and-learning.md`],
+  ['Artifacts', `${GUIDE}/artifacts.md`],
+  ['Browsers and devices', `${GUIDE}/browser-and-computer.md`],
+  ['Work and personal, apart', `${GUIDE}/identities.md`],
+  ['Plugins', '/plugins'],
+] as const
+
+const HERO =
+  'Ramu on a computer. One message started three threads: one is working, one is finished with its checks passed, and one asks a question.'
+const HERO_PHONE = 'The same project in the phone app, with the same three threads and the question ready to answer.'
 ---
 
 <Base
@@ -163,13 +86,12 @@ const MORE = [
       <Stems />
       <div class="hero-copy">
         <h1>Tell Ramu. <span>Your agents take it from there.</span></h1>
-        <p>
-          Say what you want done. Ramu starts a thread for each job, in the right repository, on Claude Code, Codex and
-          your other coding agents. All on your own computers.
-        </p>
+        <p>One message starts a thread for each job, on the coding agents you already use and your own computers.</p>
         <div class="actions">
           <LinkButton tone="primary" size="big" href="#download" data-download-button>Download Ramu</LinkButton>
-          <a href={REPO}>Read the source</a>
+          <a href={STORES[0]!.href}>iPhone and iPad</a>
+          <a href="#android">Android</a>
+          <Film />
         </div>
         <p class="fine">
           Free and open source.{' '}
@@ -177,14 +99,21 @@ const MORE = [
         </p>
       </div>
     </div>
-    <div class="wrap hero-demo" id="why"><Demo /></div>
+    <div class="wrap hero-screens">
+      <div>
+        <div class="window">
+          <Screen name="desktop-asks" width={1160} height={740} first="(min-width: 761px)" alt={HERO} />
+        </div>
+        <div class="handset"><Screen name="phone-asks" width={402} height={874} first="all" alt={HERO_PHONE} /></div>
+      </div>
+    </div>
     <div class="wrap works-with">
-      <p>Works with the agents you already use</p>
+      <h2>The agents you already use, on your own plans.</h2>
       <ul>
         {
           PROVIDERS.map((provider) => (
             <li>
-              <img src={provider.logo} alt="" width="26" height="26" />
+              <Logo provider={provider} size={28} />
               {provider.name}
             </li>
           ))
@@ -193,12 +122,19 @@ const MORE = [
     </div>
   </section>
 
+  <section class="part" id="why">
+    <div class="wrap">
+      <h2>One message, many threads.</h2>
+      <p class="lead">Each gets its own agent, repository and branch, and they work side by side.</p>
+    </div>
+    <Scene />
+  </section>
+
   <section class="wrap part" id="control">
     <h2>One plan runs out. Another picks up.</h2>
     <p class="lead">
-      Rank your fallbacks once. At a usage limit the thread moves to the next model with room, and comes back when
-      your first choice has room again. <a href={`${GUIDE}/working-with-agents.md#usage-limits-and-fallback`}
-        >How fallback works</a
+      Rank your fallbacks once. At a usage limit the thread moves on by itself. <a
+        href={`${GUIDE}/working-with-agents.md#usage-limits-and-fallback`}>How fallback works</a
       >
     </p>
     <Limits />
@@ -207,7 +143,7 @@ const MORE = [
   <section class="wrap part" id="review">
     <h2>Pull requests, looked after.</h2>
     <p class="lead">
-      Ask for a pull request and its thread keeps watching it. There are two switches, and merging stays with you. <a
+      Its thread keeps watching each one. Merging stays with you. <a
         href={`${GUIDE}/git-hosting.md#the-pull-request-watch`}>How the watch works</a
       >
     </p>
@@ -215,58 +151,42 @@ const MORE = [
   </section>
 
   <section class="wrap part" id="mobile">
-    <Away>
-    <h2>Answer from wherever you are.</h2>
+    <h2>Carry on from your phone.</h2>
     <p class="lead">
-      The iPhone and Android app has your threads, reviews, pull requests and terminals, and tells you when an agent
-      needs you. Or just message Ramu in a chat app. <a href="/docs/phone">Set up the phone</a>
-      <a href={`${GUIDE}/channels.md`}>Link a chat app</a>
+      The app tells you when an agent needs you. <a href="/docs/phone">Set up the phone</a>
+      <a href={`${GUIDE}/channels.md#setting-up-a-chat-app`}>Or use a chat app</a>
     </p>
-    </Away>
+    <Phones />
   </section>
 
   <section class="wrap part" id="providers">
-    <h2>Your accounts. Your computers.</h2>
+    <h2>All your computers, together.</h2>
     <p class="lead">
-      Each agent runs through its own CLI or SDK, signed in with the plan you already pay for. Ramu resells no model
-      access, and you don’t need a Ramu account to use it. <a href={`${GUIDE}/remote-hosts.md`}>Connect a computer</a>
+      Agents run where your code is, each signed in with your own accounts. <a href={`${GUIDE}/remote-hosts.md`}
+        >Connect a computer</a
+      >
     </p>
     <Computers />
-    <p class="aside">
-      Away from home, your phone connects through Ramu Link with a Ramu account, encrypted to the computer itself. Or
-      use your own VPN or tunnel.
-    </p>
   </section>
 
-  <section class="wrap part" id="work">
-    <h2>And the rest of the job.</h2>
-    <div class="more" id="today">
-      {
-        MORE.map((group) => (
-          <div id={group.id}>
-            <h3>{group.title}</h3>
-            <ul>
-              {group.items.map((item) => (
-                <li>
-                  <a href={item.href}>{item.title}</a>
-                  <p>{item.body}</p>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))
-      }
-    </div>
-    <p class="aside">Some features depend on the agent you use.</p>
+  <section class="wrap part open" id="work">
+    <h2>Free, open source and yours to run.</h2>
+    <ul class="facts">
+      <li><b>No account needed.</b> One is there if you want to reach your computers from anywhere or back up settings.</li>
+      <li><b>Your plans, your price.</b> Ramu resells no model access. You use the accounts you have.</li>
+      <li><b>MIT licensed.</b> Desktop, phone and server. <a href={REPO}>Read the source</a></li>
+    </ul>
+    <p class="more" id="today">
+      <span id="path">There’s more:</span>
+      {MORE.map(([title, href]) => <a href={href}>{title}</a>)}
+    </p>
   </section>
 
   <section class="field closing" id="download">
     <div class="wrap">
       <h2>Give Ramu something to do.</h2>
       <p class="lead">
-        Install the desktop app, connect an agent and say what you want. <a href="/docs/getting-started"
-          >Getting started</a
-        > walks you through it.
+        Install it, connect an agent and say what you want. <a href="/docs/getting-started">Getting started</a>
       </p>
       {/* The script points this at the visitor's computer; without it, the list below has every file. */}
       <div class="actions" id="download-primary">
@@ -318,9 +238,7 @@ const MORE = [
         </div>
       </div>
       <p class="fine" id="source">
-        The desktop app, the phone app and the headless server are all MIT licensed. <a href={REPO}
-          >Browse the source</a
-        > or <a href={FEEDBACK}>ask a question</a>.
+        <a href={REPO}>Browse the source</a> or <a href={FEEDBACK}>ask a question</a>.
       </p>
     </div>
   </section>

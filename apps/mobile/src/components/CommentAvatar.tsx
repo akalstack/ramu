@@ -6,6 +6,8 @@ import { useStore } from '../runtime/store'
 import { useTheme } from '../theme'
 import { T } from './ui'
 
+/** Pictures are kept as text; the oldest goes first. */
+const KEPT = 200
 const pictures = new Map<string, string | null>()
 
 /** A picture at `url`, fetched once through the host as on the desktop, since the phone may not reach the address. */
@@ -19,6 +21,7 @@ export function useHostPicture(computerId: string, url: string | null | undefine
     store.invoke(computerId, 'forge.avatar', url).then(
       (value) => {
         pictures.set(key, value)
+        if (pictures.size > KEPT) pictures.delete(pictures.keys().next().value!)
         if (alive) setPicture(value)
       },
       () => {},

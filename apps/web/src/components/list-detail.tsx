@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { cn } from 'cn'
 import { ArrowLeft, X } from '@/icons'
 import { t } from '../i18n'
-import { sharedPlace } from '../lib/listDetail'
+import { ListShown, sharedPlace } from '../lib/listDetail'
 import { BESIDE_ITEMS, listCss, listRange, type ListPane } from '../workspace/paneSizes'
 import { useRoom } from '../workspace/useRoom'
 import { Button } from './desktop-button'
@@ -81,7 +81,7 @@ export function ListDetail({
           if (event.currentTarget.contains(event.target)) left.current = event.target
         }}
       >
-        {list}
+        <ListShown.Provider value={place !== 'detail'}>{list}</ListShown.Provider>
       </section>
       {open && (
         <div

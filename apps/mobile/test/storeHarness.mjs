@@ -73,7 +73,7 @@ export async function phoneStore(test, { answer, profile = {}, within = () => nu
       Alert: { alert() {} },
       AppState: {
         currentState: 'active',
-        addEventListener: (_, listener) => ((appState = listener), { remove() {} }),
+        addEventListener: (event, listener) => (event === 'change' && (appState = listener), { remove() {} }),
       },
       NativeModules: {},
       Platform: { OS: 'ios' },
@@ -86,6 +86,7 @@ export async function phoneStore(test, { answer, profile = {}, within = () => nu
     },
     'expo-constants': { default: {} },
     'runtime/socketTransport.ts': {},
+    'runtime/readPicked.ts': { pickedBase64: async () => 'YWJj' },
     'runtime/account.ts': { relay: async () => {} },
     'runtime/toast.ts': { showError() {} },
     'runtime/deviceOs.ts': { thisDeviceOs: () => ({}) },
@@ -167,6 +168,8 @@ export async function phoneStore(test, { answer, profile = {}, within = () => nu
       return store
     },
     calls,
+    /** One of the app's own modules, as the store has it. */
+    load,
     /** What was asked since `from`, by method, with how often and how much came back. */
     asked(from = 0) {
       const by = {}

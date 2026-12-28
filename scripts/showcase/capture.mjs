@@ -9,7 +9,7 @@ import { mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { setTimeout as delay } from 'node:timers/promises'
-import { seen, still } from './pages.mjs'
+import { CLEAN, seen, still } from './pages.mjs'
 import { ARTIFACT, ARTIFACT_THREAD, PROJECT, PROJECT_STEPS, THREADS } from './story.mjs'
 import { openWorld, TABLET_SIZE } from './world.mjs'
 
@@ -20,9 +20,6 @@ const { values, positionals } = parseArgs({
 const out = resolve(positionals[0] ?? 'output/showcase')
 const only = values.only?.split(',')
 mkdirSync(out, { recursive: true })
-
-/** Scrollbars, and a search field that the phone's page for browsers lays over the pull request's own buttons. */
-const HIDDEN = '* { scrollbar-width: none !important } input[placeholder^="Search comments"] { visibility: hidden }'
 
 const world = await openWorld()
 try {
@@ -44,7 +41,7 @@ try {
       await page.screenshot({
         path: join(out, `${values.tablet ? name.replace('phone', 'tablet') : name}-${colorScheme}.png`),
         caret: 'hide',
-        style: HIDDEN,
+        style: CLEAN,
       })
     }
     await page.emulateMedia({ colorScheme: 'dark' })

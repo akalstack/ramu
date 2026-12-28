@@ -66,16 +66,7 @@ function RowStateGlyph({ task, row }: { task: Task; row: ReturnType<typeof useRo
   if (state === 'running')
     return <StatusGlyph status="running" goal={status?.kind === 'goal'} label={statusLabel} className="task-state" />
   if (state === 'failed') return <StatusGlyph status="failed" label={statusLabel} className="task-state" />
-  if (state === 'held' || state === 'waiting-threads')
-    return (
-      <StatusGlyph
-        status="idle"
-        held
-        waiting={state === 'waiting-threads'}
-        label={statusLabel}
-        className="task-state"
-      />
-    )
+  if (state === 'held') return <StatusGlyph status="idle" held label={statusLabel} className="task-state" />
   const [Icon, tone, label] =
     state === 'needs-you'
       ? ([CircleHelp, 'text-need', statusLabel] as const)
@@ -99,7 +90,7 @@ function RowStateGlyph({ task, row }: { task: Task; row: ReturnType<typeof useRo
 
 /**
  * The end of a row's first line, the same in every list and on the phone: the thread's state mark beside its age, in
- * one colour. On hover the row's actions (`children`) take the age's place and the mark stays.
+ * one colour. The row places the two, handed to `children`, where its actions take their place on hover.
  */
 export function TaskEnd({
   task,
@@ -119,11 +110,8 @@ export function TaskEnd({
   hidePullRequestState?: boolean
   /** A word that takes the age's place, on a one-line row with no other room to say it. */
   word?: ReactNode
-  /**
-   * The row's content after the mark. As a function it is handed the mark and the age together to place them, so a
-   * row of several lines can end its first line with them.
-   */
-  children?: ReactNode | ((end: ReactNode, parts: { mark: ReactNode; time: ReactNode }) => ReactNode)
+  /** Draws the row around its end, the mark and the age together; a one-line row that starts with its mark takes the two apart. */
+  children: (end: ReactNode, parts: { mark: ReactNode; time: ReactNode }) => ReactNode
 }) {
   const row = useRowState(task, unread, done)
   const { status, held, waits } = row
@@ -155,20 +143,12 @@ export function TaskEnd({
     </span>
   )
   const markSpan = mark && <span className="task-mark inline-flex flex-none items-center">{mark}</span>
-  if (typeof children === 'function')
-    return children(
-      <>
-        {markSpan}
-        {time}
-      </>,
-      { mark: markSpan, time },
-    )
-  return (
+  return children(
     <>
       {markSpan}
-      {children}
       {time}
-    </>
+    </>,
+    { mark, time },
   )
 }
 

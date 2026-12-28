@@ -253,8 +253,9 @@ it('keeps the pull request to one line and bounds worst-case fact values', () =>
   expect(markup).toContain(`<span class="min-w-0 truncate flex-1">${prTitle}</span>`)
   // It waits on someone else, so the mark says it and the words are for those who listen.
   expect(markup).toContain('<span class="sr-only">Waiting on review: </span>')
-  // Several agents are named on one line, whole on hover.
-  expect(markup).toContain('Claude, Codex, OpenCode, Grok Build, Antigravity')
+  // What it runs on is one line; the agents before it are not listed.
+  expect(plain(markup)).toContain('Model: Antigravity')
+  expect(plain(markup)).not.toContain('Codex')
   // Several repositories are counted, so the card keeps its height; each and its branch are named on hover.
   expect(plain(markup)).toContain('organization·2 repositories')
   expect(markup).toContain(`title="organization\n${repoA}: ${branch}\n`)

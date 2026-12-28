@@ -25,14 +25,13 @@ test('a chat’s details sheet reads as a chat and opens its Threads list; a thr
   const info = readFileSync(new URL('../src/components/ThreadInfo.tsx', import.meta.url), 'utf8')
   assert.match(info, /conversation \? say\('Project details'\) : say\('Thread details'\)/)
   assert.match(info, /conversation \? say\('Project ID'\) : say\('Thread ID'\)/)
-  assert.match(info, /conversation \? \(\s*<ChatThreadsRow chat=\{chat\} onOpen=\{then\(onThreads\)!\} \/>/)
-  // The list reads the same shared rules the desktop's started threads do, from the live thread list, not a new call.
+  assert.match(info, /onAll=\{conversation \? then\(onThreads\) : undefined\}/)
+  // The rows follow the shared rules the desktop's summary does, from the live thread list, not a new call.
   const groups = readFileSync(new URL('../src/components/ThreadSummaryGroups.tsx', import.meta.url), 'utf8')
   assert.match(groups, /useLedThreads\(chat\)/)
   const counts = readFileSync(new URL('../src/components/StartedCounts.tsx', import.meta.url), 'utf8')
-  assert.match(counts, /threadSummary\(\s*taskId,/)
-  assert.match(groups, /say\('Done \(\{0\}\)', \{ 0: done\.length \}\)/)
-  assert.match(groups, /trailing=\{<LifecycleChip chat=\{other\} \/>\}/)
+  assert.match(counts, /threadsOf\(\s*taskId,/)
+  assert.match(groups, /summaryThreads\(sections, rowGoal\)\.slice\(0, SUMMARY_THREADS\)/)
 })
 
 test('a thread with held messages says why, and Resume there sends them', () => {

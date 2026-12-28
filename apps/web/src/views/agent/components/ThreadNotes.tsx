@@ -14,9 +14,9 @@ import { useThreadPlace } from './StartedThreads'
 import { UndoNote, useUndoNote } from './UndoNote'
 
 /** The thread's project beside its title, where it is not the one being read. */
-function NoteProject({ taskId, title }: { taskId: string; title: string }) {
+function NoteProject({ taskId }: { taskId: string }) {
   const task = useWorkspace().task(taskId)
-  const { place, project } = useThreadPlace({ task, name: title })
+  const { place, project } = useThreadPlace({ task })
   return <ThreadPlaceLine place={place} project={project} />
 }
 
@@ -50,7 +50,7 @@ function NoteRow({ event }: { event: ThreadNoteEvent }) {
       lead={t(EVENT_MARKS[note.kind].label)}
       title={title}
       titleText={[title, provider && providerName(provider)].filter(Boolean).join(' · ')}
-      note={<NoteProject taskId={event.taskId} title={title} />}
+      note={<NoteProject taskId={event.taskId} />}
       actions={note.undoable && <UndoNote event={event} title={title} onUndone={() => setUndone(true)} />}
       onPress={task ? () => ws.openTask(task.id) : undefined}
       data-thread-note={note.kind}
@@ -93,7 +93,7 @@ function NotesGroup({ notes, memoryKey }: { notes: readonly ThreadNoteEvent[]; m
           icon={row.view.mark && <EventIcon mark={row.view.mark} />}
           state={{ text: row.view.state, tone: row.view.tone }}
           title={row.title}
-          note={row.view.note ?? <NoteProject taskId={row.taskId} title={row.title} />}
+          note={row.view.note ?? <NoteProject taskId={row.taskId} />}
           ongoing={row.view.ongoing}
           actions={row.undo && <UndoNote event={row.undo} title={row.title} />}
           onPress={row.openable ? () => ws.openTask(row.taskId) : undefined}

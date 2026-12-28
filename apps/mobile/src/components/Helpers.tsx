@@ -1,3 +1,4 @@
+import { helperRunsOn, sharedRunsOn } from '@ramu/shared/chat/threadCard'
 import { useSay } from '../i18n'
 import { createContext, useCallback, useContext, useState } from 'react'
 import { Alert, AppState, Pressable, View } from 'react-native'
@@ -30,7 +31,7 @@ import { StatusGlyph } from './StatusGlyph'
 import { Markdown } from './Markdown'
 import { Button, Card, Divider, Pill, T, iconRowDivider, tap } from './ui'
 import { ActivityText } from './Motion'
-import { ROW_FILL, RowAction, rowPreview, TranscriptRow, useFirstLine } from './TranscriptRow'
+import { QuietCard, ROW_FILL, rowPreview, TranscriptRow, useFirstLine } from './TranscriptRow'
 
 type Helper = Extract<TranscriptItem, { kind: 'agents' }>['agents'][number]
 /** What a helper is, beside its name: Sub-agent · Explore, Command (as on the desktop). */
@@ -98,6 +99,7 @@ function HelperRow({
   onOpen,
   still,
   bare,
+  showModel = true,
 }: {
   helper: AgentTask & { agentId: string }
   threadProvider: AgentProvider
@@ -107,6 +109,8 @@ function HelperRow({
   still?: boolean
   /** In the transcript, where a row stands on the page itself and one that has settled reads quieter. */
   bare?: boolean
+  /** Left out where the line above its group says it for every agent. */
+  showModel?: boolean
 }) {
   const { c } = useTheme()
   const say = useSay()
@@ -118,7 +122,7 @@ function HelperRow({
   const waiting = working && !!helper.waitingFor
   const tag = [
     role === 'subagent' ? detail && translate(language, detail) : translate(language, label),
-    helperModelLabel(helper, (text, values) => translate(language, text, values)),
+    showModel ? helperModelLabel(helper, (text, values) => translate(language, text, values)) : '',
   ]
     .filter(Boolean)
     .join(' · ')
@@ -250,6 +254,7 @@ export function Helpers({ item, chat }: { item: Extract<TranscriptItem, { kind: 
     .filter(Boolean)
     .join(' · ')
   const failed = counts.failed ? say('{0} failed', { 0: counts.failed }) : ''
+  const shared = sharedRunsOn(agents.map((task) => helperRunsOn(task, chat.provider, say)))
   const row = (helper: AgentTask) => (
     <HelperRow
       key={helper.agentId}
@@ -258,10 +263,11 @@ export function Helpers({ item, chat }: { item: Extract<TranscriptItem, { kind: 
       online={online}
       onOpen={() => openHelper(helper.agentId)}
       bare
+      showModel={!shared}
     />
   )
   // One sub-agent is its own row: a header naming it again above it said the same thing twice.
-  if (agents.length === 1 && !item.earlier) return row(agents[0]!)
+  if (agents.length === 1 && !item.earlier) return <QuietCard>{row(agents[0]!)}</QuietCard>
   // One sub-agent is named, as its row is on the desktop; a count is only for a group.
   const title = `${agents.length === 1 ? agents[0]!.name : say('{0} agents', { 0: counts.total })}${
     item.earlier ? ` · ${say('Earlier activity')}` : ''
@@ -275,7 +281,9 @@ export function Helpers({ item, chat }: { item: Extract<TranscriptItem, { kind: 
       title={title}
       state={failed ? { text: failed, tone: 'bad' } : undefined}
       note={note}
+      runs={shared}
       ongoing={counts.active + counts.waiting > 0}
+      card
       memoryKey={`agents:${item.id}`}
       startsOpen={helperGroupStartsOpen(agents)}
     >
@@ -374,7 +382,7 @@ export function HelperRoster({ agents, chat }: { agents: Helper[]; chat: Chat })
 
 /**
  * What a sub-agent sent back, as one row: its model's icon, its name and role, how it ended and the first line of its
- * words, which the row opens to. Open leads to that agent.
+ * words, which its arrow opens to. A press leads to that agent.
  */
 export function ReportCard({ item, chat }: { item: Extract<TranscriptItem, { kind: 'report' }>; chat: Chat }) {
   const { language } = useStore()
@@ -393,11 +401,8 @@ export function ReportCard({ item, chat }: { item: Extract<TranscriptItem, { kin
       aside={agent ? <RoleTag task={agent} /> : undefined}
       line={first ? { text: first, tone: item.verb === 'failed' ? 'bad' : 'muted', preview: true } : undefined}
       memoryKey={`report:${item.id}`}
-      actions={
-        agent ? (
-          <RowAction label={translate(language, 'Open')} onPress={() => openHelper(agent.agentId ?? agent.id)} />
-        ) : null
-      }
+      card
+      onPress={agent ? () => openHelper(agent.agentId ?? agent.id) : undefined}
     >
       {more ? <Markdown text={item.body} density="compact" /> : null}
     </TranscriptRow>

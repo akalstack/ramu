@@ -16,18 +16,22 @@ export function PendingSteer({
   message,
   rise,
   editing = false,
+  follows,
   onSendNow,
   onSendAll,
   onEdit,
   onRelease,
   onQueue,
   onCancel,
+  note,
 }: {
   message: QueuedMessage
   /** It was sent from this window, so it rises from the message box. */
   rise: boolean
   /** It is open in the message box here, which has Save and Cancel, so its own actions wait. */
   editing?: boolean
+  /** The message right above is from the same sender, whose header names both. */
+  follows?: boolean
   /** Sends it without waiting for the current step. Left out, as the others, while the host does not have it yet and
    * for viewers. */
   onSendNow?: () => void
@@ -38,6 +42,8 @@ export function PendingSteer({
   onRelease?: () => void
   onQueue?: () => void
   onCancel?: () => void
+  /** What it waits for while its files are on their way to the host, in place of the agent's step. */
+  note?: string
 }) {
   if (!queuedShows(message)) return null
   const settled = !message.sending && !editing
@@ -47,15 +53,18 @@ export function PendingSteer({
       latest
       start={rise}
       busy
+      follows={follows}
       actions={
         <MessageActions latest className="gap-1 text-caption">
           <span className="min-w-0 truncate text-muted-foreground">
             {editing && <span className="text-primary">{translate('Open in the message box')} · </span>}
-            {message.sending
-              ? translate('Sending…')
-              : message.held || editing
-                ? translate('Held while editing')
-                : translate('Sends after the current step')}
+            {note && !editing
+              ? note
+              : message.sending
+                ? translate('Sending…')
+                : message.held || editing
+                  ? translate('Held while editing')
+                  : translate('Sends after the current step')}
           </span>
           {settled && !message.held && onSendNow && (
             <Button

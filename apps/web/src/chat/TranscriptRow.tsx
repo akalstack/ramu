@@ -1,4 +1,5 @@
 import type { MouseEvent, ReactNode } from 'react'
+import { runsOnText, type RunsOn } from '@ramu/shared/chat/threadCard'
 import type { ReportTone } from '@ramu/shared/chat/threadReport'
 import type { StatusKind } from '@ramu/shared/tokens'
 import { cn } from 'cn'
@@ -8,6 +9,7 @@ import { Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { ChevronRight } from '@/icons'
 import { useRememberedOpen } from '../views/agent/lib/openRows'
 import { FoldPanel } from './FoldPanel'
+import { ModelPart } from './ModelMark'
 import { t } from '../i18n'
 import { TOOL_DISCLOSURE_PANEL_CLASS } from '../views/agent/styles'
 
@@ -36,8 +38,8 @@ const UNDER = 'pr-2 pl-8'
 /** What waits on the person: a card with a clear border and a plain fill, so it stands out among the quiet ones. */
 const ASKS = 'my-1.5 rounded-(--radius-m) border border-(--line-2) bg-fill'
 
-/** Something to open: a light border and nothing else. */
-const CARD = 'my-1 rounded-(--radius-m) border border-(--line)'
+/** Something to open or keep: a light border and nothing else. Every card that asks for nothing takes this surface. */
+export const CARD_SURFACE = 'my-1 rounded-(--radius-m) border border-(--line)'
 
 /** What is in a card. It reaches the border on every side, with the card's own corners inside it. */
 const CARD_BLOCK = 'rounded-[calc(var(--radius-m)-1px)] p-1'
@@ -86,6 +88,7 @@ export function TranscriptRow({
   asks = false,
   card = false,
   meta,
+  runs,
   beside,
   line,
   aside,
@@ -122,6 +125,8 @@ export function TranscriptRow({
   card?: boolean
   /** A card's second line, beginning with what it is: "Thread", "ramu", "52m". Empty parts are left out. */
   meta?: readonly ReactNode[]
+  /** What it runs on, at the end of that line (a line's own, without a card): the first thing left out without room. */
+  runs?: RunsOn | null
   /** Counts that belong to a card's title and stay whole beside it, such as changed lines. */
   beside?: ReactNode
   /** One quiet line under the title. A `preview` says the start of what the row opens to, so it gives way to it. */
@@ -215,6 +220,7 @@ export function TranscriptRow({
           {note}
         </span>
       )}
+      {!boxed && runs && <ModelPart runs={runs} dot={!!note} />}
     </>
   )
   const details = foldable && boxed && opens && (
@@ -237,7 +243,7 @@ export function TranscriptRow({
   return (
     <Collapsible
       render={<section role={role} aria-label={label} />}
-      className={cn('min-w-0 text-control', asks ? ASKS : card && CARD)}
+      className={cn('min-w-0 text-control', asks ? ASKS : card && CARD_SURFACE)}
       open={unfolded}
       onOpenChange={toggle}
       data-transcript-card=""
@@ -274,14 +280,16 @@ export function TranscriptRow({
           {menu}
           {details}
         </div>
-        {boxed && (parts.length > 0 || aside) && (
+        {boxed && (parts.length > 0 || runs || aside) && (
           <div
             className={cn('flex min-w-0 items-center gap-2 pb-1.5 text-caption text-muted-foreground', UNDER)}
+            title={runs ? runsOnText(runs) : undefined}
             data-row-meta=""
           >
             <span className="flex min-w-0 items-center">
               {parts.map((part, index) => (
-                <span key={index} className={cn('flex items-center', index ? 'min-w-0' : 'flex-none')}>
+                // A part squeezed to nothing takes its separator with it.
+                <span key={index} className={cn('flex items-center', index ? 'min-w-0 overflow-hidden' : 'flex-none')}>
                   {index > 0 && (
                     <span className="flex-none" aria-hidden="true">
                       &nbsp;·&nbsp;
@@ -290,13 +298,14 @@ export function TranscriptRow({
                   <span className="min-w-0 truncate">{part}</span>
                 </span>
               ))}
+              {runs && <ModelPart runs={runs} dot={parts.length > 0} />}
             </span>
-            {aside && <span className="flex flex-none items-center gap-2">{aside}</span>}
+            {aside && <span className="flex min-w-0 flex-none items-center gap-2 max-w-3/4">{aside}</span>}
           </div>
         )}
         {line && !(line.preview && unfolded) && (
           <p
-            className={cn('m-0 truncate pb-1.5 text-caption', UNDER, TONE[line.tone])}
+            className={cn('m-0 pb-1.5 text-caption', asks ? 'line-clamp-2' : 'truncate', UNDER, TONE[line.tone])}
             title={typeof line.text === 'string' ? line.text : undefined}
             data-row-line=""
           >
@@ -321,6 +330,31 @@ export function TranscriptRow({
   )
 }
 
+/** Words or a button on a card that open what the row holds, as its arrow does. */
+export function RowDetailsButton({
+  children,
+  variant = 'link',
+  ...data
+}: {
+  children: ReactNode
+  variant?: 'link' | 'secondary'
+} & Record<`data-${string}`, string | undefined>) {
+  return (
+    <CollapsibleTrigger
+      render={
+        <Button
+          variant={variant}
+          size={variant === 'link' ? 'sm' : 'xs'}
+          className={variant === 'link' ? 'h-auto min-w-0 shrink p-0 text-caption font-normal' : undefined}
+        />
+      }
+      {...data}
+    >
+      <span className="min-w-0 truncate">{children}</span>
+    </CollapsibleTrigger>
+  )
+}
+
 /**
  * Rows that came together, as sub-agents started together are: one quiet line that says what they are, then the rows
  * under it along one rule, or `cards` under it on the line's own edge. With `folds` the line opens and closes them,
@@ -331,6 +365,7 @@ export function TranscriptRowGroup({
   icon,
   title = label,
   note,
+  runs,
   aside,
   asks = false,
   cards = false,
@@ -343,6 +378,8 @@ export function TranscriptRowGroup({
   icon?: ReactNode
   title?: ReactNode
   note?: ReactNode
+  /** What every row runs on, said here instead of on each. */
+  runs?: RunsOn | null
   /** What a closed group must still say, at the right. */
   aside?: ReactNode
   /** Something in it waits on the person, so the group sits on one card. */
@@ -350,8 +387,8 @@ export function TranscriptRowGroup({
   /** Its rows are cards of their own. */
   cards?: boolean
   actions?: ReactNode
-  /** The name its open state is kept under in the conversation, and the data its rows show, for Find. */
-  folds?: { memoryKey: string; holds: unknown }
+  /** The name its open state is kept under in the conversation, the data its rows show and their events (see `FoldPanel`). */
+  folds?: { memoryKey: string; holds: unknown; events?: unknown }
   children: ReactNode
 } & Record<`data-${string}`, string | undefined>) {
   const [open, setOpen] = useRememberedOpen(folds?.memoryKey)
@@ -369,11 +406,9 @@ export function TranscriptRowGroup({
         {title}
       </span>
       {folds && <Caret />}
-      {note ? (
-        <span className="min-w-0 flex-1 truncate text-caption text-(--text-3)">{note}</span>
-      ) : (
-        <span className="flex-1" />
-      )}
+      {note && <span className={cn('min-w-0 truncate text-caption text-(--text-3)', !runs && 'flex-1')}>{note}</span>}
+      {runs && <ModelPart runs={runs} dot={!!note} />}
+      {(runs || !note) && <span className="flex-1" />}
       {aside && <span className="flex flex-none items-center gap-2 text-caption">{aside}</span>}
     </>
   )
@@ -407,7 +442,7 @@ export function TranscriptRowGroup({
         {actions && <span className="flex flex-none items-center gap-1">{actions}</span>}
       </div>
       {folds ? (
-        <FoldPanel className={TOOL_DISCLOSURE_PANEL_CLASS} holds={folds.holds}>
+        <FoldPanel className={TOOL_DISCLOSURE_PANEL_CLASS} holds={folds.holds} events={folds.events}>
           {rows}
         </FoldPanel>
       ) : (
