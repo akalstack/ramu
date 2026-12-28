@@ -137,10 +137,18 @@ export function PullRequestIcon({
 export function PullRequestStateMark({
   icon,
   tone,
+  running,
   size = 14,
-}: Pick<PullRequestBadge, 'icon' | 'tone'> & { size?: number }) {
+}: Pick<PullRequestBadge, 'icon' | 'tone'> & { running?: boolean; size?: number }) {
   const Icon = STATE_ICON[icon]
-  return <Icon size={size} className={TONE_TEXT[tone]} aria-hidden="true" />
+  return (
+    <Icon
+      size={size}
+      className={cn('flex-none', TONE_TEXT[tone], running && 'animate-pulse motion-reduce:animate-none')}
+      aria-hidden="true"
+      data-pr-mark={icon}
+    />
+  )
 }
 
 const label = (badge: PullRequestBadge) => t(badge.label, badge.values)
@@ -219,7 +227,7 @@ export function StateWord({
 }
 
 /**
- * A small checks chip beside an open pull request on thread rows and summaries: one stable element whose mark, words
+ * A small checks chip beside an open pull request on summaries and cards: one stable element whose mark, words
  * and tone change in place as checks move between running, passed and failed. Hidden when merged, closed or absent.
  */
 export function ChecksChip({

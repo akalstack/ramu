@@ -224,28 +224,30 @@ export function SectionFrame({
   const { folded, toggle } = useContext(SectionContext)
   return (
     <section className="group/section flex h-full min-h-0 min-w-0 flex-col overflow-hidden" aria-label={label}>
-      <div className="flex flex-none items-center gap-0.5 px-2" style={{ height: HEADER_PX }}>
-        <Button
-          variant="ghost"
-          size="sm"
-          // The arrow and label stand in the columns of the rows' arrows and icons.
-          className="min-w-0 flex-1 justify-start gap-1.5 px-2 font-medium text-muted-foreground hover:text-foreground"
-          aria-expanded={!folded}
-          title={title}
-          onClick={toggle}
-          onContextMenu={onContextMenu}
-        >
-          {folded ? <ChevronRight className="size-3!" /> : <ChevronDown className="size-3!" />}
-          {icon}
-          <span className="truncate">{label}</span>
-          {meta}
-        </Button>
-        {actions}
-        {!folded && hoverActions && (
-          <div className="flex flex-none items-center opacity-0 group-focus-within/section:opacity-100 group-hover/section:opacity-100 [@media(hover:none)]:opacity-100">
-            {hoverActions}
-          </div>
-        )}
+      <div className="flex flex-none items-center px-2" style={{ height: HEADER_PX }}>
+        <div className="row-fill flex min-w-0 flex-1 items-center gap-0.5 rounded-(--radius-row)">
+          <Button
+            variant="ghost"
+            size="sm"
+            // The arrow and label stand in the columns of the rows' arrows and icons.
+            className="row-main min-w-0 flex-1 justify-start gap-1.5 px-2 font-medium text-muted-foreground hover:text-foreground"
+            aria-expanded={!folded}
+            title={title}
+            onClick={toggle}
+            onContextMenu={onContextMenu}
+          >
+            {folded ? <ChevronRight className="size-3!" /> : <ChevronDown className="size-3!" />}
+            {icon}
+            <span className="truncate">{label}</span>
+            {meta}
+          </Button>
+          {actions}
+          {!folded && hoverActions && (
+            <div className="flex flex-none items-center opacity-0 group-focus-within/section:opacity-100 group-hover/section:opacity-100 [@media(hover:none)]:opacity-100">
+              {hoverActions}
+            </div>
+          )}
+        </div>
       </div>
       {!folded && <div className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>}
     </section>

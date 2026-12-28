@@ -423,13 +423,11 @@ function ThreadRow({
   return (
     <li className="flex flex-col">
       <div
-        className={cn(
-          'flex h-9 items-center gap-2 rounded-(--radius-row) pr-1.5 hover:bg-hover',
-          open && 'bg-(--selected) hover:bg-(--selected)',
-        )}
+        className={cn('flex h-9 items-center gap-2 rounded-(--radius-row) pr-1.5', parts > 0 && 'row-fill')}
+        data-selected={open || undefined}
       >
         <RowButton
-          className="h-9 min-w-0 flex-1 gap-2 py-0 pr-0 pl-2 hover:bg-transparent"
+          className="row-main h-9 min-w-0 flex-1 gap-2 py-0 pr-0 pl-2"
           aria-expanded={parts > 0 ? open : undefined}
           aria-label={t('Show what {0} uses', { 0: title })}
           disabled={!parts}

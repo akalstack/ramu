@@ -150,13 +150,14 @@ export function ExtensionItem({
       {...rest}
       {...more.handlers}
       className={cn(
-        'group/item relative -mx-2 flex h-9 min-w-0 items-center gap-2 rounded-(--radius-row) hover:bg-hover',
-        selected && 'bg-(--selected) hover:bg-(--selected)',
+        'group/item -mx-2 flex h-9 min-w-0 items-center gap-2 rounded-(--radius-row)',
+        onOpen && 'row-fill',
       )}
+      data-selected={selected || undefined}
     >
       {onOpen ? (
         <RowButton
-          className="h-9 min-h-9 min-w-0 flex-1 gap-2.5 rounded-(--radius-row) px-2 py-0 hover:bg-transparent"
+          className="row-main h-9 min-h-9 min-w-0 flex-1 gap-2.5 rounded-(--radius-row) px-2 py-0"
           aria-current={selected || undefined}
           onClick={onOpen}
         >

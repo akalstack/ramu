@@ -34,17 +34,17 @@ import { boardSummary } from '../runtime/startedSummary'
 import { sameThread } from '../runtime/shareRows'
 import { useMinute } from '../runtime/useMinute'
 import { threadSelection, useThreadSelection } from '../runtime/threadSelection'
-import { pullRequestStageDetail } from '@ramu/shared/pullRequests'
 import {
   otherOpenPullRequests,
   pullRequestTotalsText,
-  pullRequestChecksChip,
+  pullRequestRowMark,
+  pullRequestRowText,
   taskPullRequestState,
 } from '@ramu/shared/pullRequestState'
 import { rowTitleBright, showsHost, threadRowFact, threadRowPlace } from '@ramu/shared/chat/threadRowFact'
 import { NO_PROJECT } from '@ramu/shared/types'
 import { hostShape } from '@ramu/shared/deviceOs'
-import { ChecksChip, PullRequestGlyph } from './PullRequestParts'
+import { PullRequestGlyph, PullRequestStateMark } from './PullRequestParts'
 import { ProjectIcon } from './ProjectIcon'
 import { ThreadRowMark, ThreadRowTime, useThreadRowState } from './ThreadRowState'
 import { useOpenThread, useThreadPicker } from './paneContext'
@@ -162,10 +162,11 @@ export const ChatRow = memo(function ChatRow({
     branchFromTitle: chat.branchFromTitle,
   })
   const pr = chat.pullRequest ?? null
-  const hasChecksChip = !!pullRequestChecksChip(fact?.kind === 'pull-request' ? fact.pullRequest : null)
-  // Where its pull request stands is the glyph's colour, with the words for VoiceOver.
+  // One sign of where it stands, as on the desktop: a mark after its number, which leaves its shape grey, or that
+  // shape's own colour. VoiceOver hears the words, and the row's menu and details show them.
+  const prMark = pr ? pullRequestRowMark(pr) : null
   const prLabel = pr
-    ? say('Pull request #{0}: {1}', { 0: pr.number, 1: pullRequestStageDetail(pr, say) }) +
+    ? say('Pull request #{0}: {1}', { 0: pr.number, 1: pullRequestRowText(pr, say) }) +
       (pr.otherCount ? `. ${say('Pull requests')}: ${pullRequestTotalsText(pr, say)}` : '')
     : null
   const prGlyph = pr ? (
@@ -173,7 +174,7 @@ export const ChatRow = memo(function ChatRow({
       pr={pr}
       state={taskPullRequestState(pr)}
       size={11}
-      color={c[paletteTone(taskPullRequestState(pr).tone)]}
+      color={prMark ? c.text2 : c[paletteTone(taskPullRequestState(pr).tone)]}
     />
   ) : null
   // Where it runs: the project, then the host when the list mixes several. A chat has no project, so its host is its
@@ -426,7 +427,7 @@ export const ChatRow = memo(function ChatRow({
                 />
               ) : null}
               {chat.pinnedAt !== null ? <Pin size={11} color={c.text2} /> : null}
-              <ThreadRowMark chat={chat} state={state} hidePull={hasChecksChip} />
+              <ThreadRowMark chat={chat} state={state} hidePull={!!prMark} />
               <ThreadRowTime chat={chat} state={state} online={online} />
             </View>
             {/* One line under the title on every row, so the list keeps one rhythm: its project and host, then one fact
@@ -471,13 +472,13 @@ export const ChatRow = memo(function ChatRow({
                         {prGlyph}
                         <T
                           size={font.control}
-                          tone={paletteTone(taskPullRequestState(fact.pullRequest).tone)}
+                          tone={prMark ? 'text2' : paletteTone(taskPullRequestState(fact.pullRequest).tone)}
                           numberOfLines={1}
                           style={{ flexShrink: 1, fontVariant: ['tabular-nums'] }}
                         >
                           {`#${fact.pullRequest.number}`}
                         </T>
-                        <ChecksChip pr={fact.pullRequest} />
+                        {prMark ? <PullRequestStateMark icon={prMark.icon} tone={prMark.tone} size={12} /> : null}
                         {otherOpenPullRequests(fact.pullRequest) ? (
                           <T size={font.caption} weight="600" tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
                             {`+${otherOpenPullRequests(fact.pullRequest)}`}

@@ -107,7 +107,7 @@ export function AgentTaskRow({
   return (
     <div
       className={cn(
-        'agent-task-row group/agent flex min-w-0 gap-1 rounded-(--radius-row) pr-2 hover:bg-hover',
+        'agent-task-row row-fill group/agent flex min-w-0 gap-1 rounded-(--radius-row) pr-2',
         wrap ? 'items-start' : 'items-center',
       )}
       onContextMenu={context.onContextMenu}
@@ -117,7 +117,7 @@ export function AgentTaskRow({
       <Row
         height="dense"
         lines={wrap ? 2 : 1}
-        className="w-auto flex-1 bg-transparent hover:bg-transparent"
+        className="row-main w-auto flex-1"
         lead={<HelperAvatar task={task} status={helperGlyph(task, status, offline)} />}
         title={<span className="font-medium">{task.name}</span>}
         reason={

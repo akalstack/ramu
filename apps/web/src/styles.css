@@ -31,6 +31,11 @@
   /* A list row under the pointer, and the open one: hover stays well below the open row, so only one reads as chosen. */
   --row-hover: rgb(var(--ink) / 0.035);
   --row-selected: rgb(var(--ink) / 0.1);
+  /* The chosen row under the pointer: one step up from chosen. */
+  --selected-hover: rgb(var(--ink) / 0.105);
+  --row-selected-hover: rgb(var(--ink) / 0.13);
+  /* A button under the pointer inside a row that is lit itself. It lies over the row's fill, so both are seen. */
+  --over-row: rgb(var(--ink) / 0.12);
   --line: rgb(var(--ink) / 0.07);
   --line-2: rgb(var(--ink) / 0.12);
   /* Only components/ui (upstream-owned) still reads these two names. */
@@ -175,6 +180,9 @@
   --pressed: rgb(var(--ink) / 0.09);
   --row-hover: rgb(var(--ink) / 0.04);
   --row-selected: rgb(var(--ink) / 0.1);
+  --selected-hover: rgb(var(--ink) / 0.09);
+  --row-selected-hover: rgb(var(--ink) / 0.13);
+  --over-row: rgb(var(--ink) / 0.11);
   --line: rgb(var(--ink) / 0.08);
   --line-2: rgb(var(--ink) / 0.13);
   --edge: rgb(var(--ink) / 0.1);
@@ -916,6 +924,55 @@ kbd,
 [data-slot='select-trigger'] {
   @apply w-full;
 }
+/* A row that a press opens, with buttons of its own (docs/contributing/ui.md "One fill for the whole row").
+   `row-fill` is the row and `row-main` the button that does what the row does; the row's other buttons stand beside it,
+   never inside. The fill covers the whole row, and so does what a press on `row-main` reaches, through its `::after`:
+   the room between two buttons acts as the row. Only add `row-fill` to a row that can be pressed. A row with
+   `data-selected` takes the chosen fill. Unlayered, so the button's own hover fill never draws a second box. */
+.row-fill {
+  position: relative;
+  isolation: isolate;
+  background: var(--row-rest, transparent);
+}
+.row-fill[data-selected] {
+  --row-rest: var(--selected);
+  --row-lit: var(--selected-hover);
+}
+.row-fill:is(:hover, :has(:focus-visible), :has([aria-haspopup][aria-expanded='true'])) {
+  background: var(--row-lit, var(--hover));
+}
+.row-fill:has(.row-main:active) {
+  background: var(--pressed);
+}
+/* Neither may hold the `::after` in: it is sized by the row, also while the button is pressed. */
+.row-fill .row-main,
+.row-fill .row-main:is(:hover, :active, [aria-expanded='true']) {
+  position: static;
+  translate: none;
+  background: transparent;
+}
+.row-fill .row-main::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+/* Above a dimmed `row-main` too, whose reach would otherwise lie over them. */
+.row-fill > :not(.row-main) {
+  z-index: 1;
+  pointer-events: none;
+}
+/* A disabled button takes its press too, so the press does not open the row instead. */
+.row-fill :is(button, a, input, label, [role='button'], [role='checkbox'], [tabindex]) {
+  pointer-events: auto;
+}
+/* `row-over`: a row that draws its own fill and holds buttons. Their hover fills are the stronger one, over the row's. */
+:is(.row-fill, .row-over) :is(button, a, label, [role='button']):not(.row-main) {
+  --hover: var(--over-row);
+  --row-hover: var(--over-row);
+  --fill-hover: var(--over-row);
+}
+
 /* Menus, selects and popovers open above dialogs (1000/1001). shadcn's positioners use z-50, so the layer is set here, not in components/ui. */
 :where(div):has(
   > :is(

@@ -1,3 +1,4 @@
+import { cn } from 'cn'
 import { createContext, use, useRef, type ReactNode } from 'react'
 import { ChevronDown, X } from '@/icons'
 import { Button } from '@/components/desktop-button'
@@ -45,7 +46,15 @@ export function StateLine({
     </span>
   )
   return (
-    <div ref={line} className="flex min-h-7 min-w-0 items-center gap-2 px-1 text-caption" data-state-line="" {...data}>
+    <div
+      ref={line}
+      className={cn(
+        'flex min-h-7 min-w-0 items-center gap-2 rounded-(--radius-s) px-1 text-caption',
+        details && 'row-fill',
+      )}
+      data-state-line=""
+      {...data}
+    >
       <span className="flex size-3.5 flex-none items-center justify-center text-muted-foreground" aria-hidden="true">
         {icon}
       </span>
@@ -56,7 +65,7 @@ export function StateLine({
               <Button
                 variant="ghost"
                 size="xs"
-                className="h-6 min-h-6 min-w-0 flex-1 justify-start gap-1 px-1 py-0 text-caption font-normal -ms-1"
+                className="row-main h-6 min-h-6 min-w-0 flex-1 justify-start gap-1 px-1 py-0 text-caption font-normal -ms-1"
                 title={tooltip}
               />
             }
