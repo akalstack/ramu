@@ -2,6 +2,9 @@ import { CHAT_INSTRUCTIONS_MAX } from '@ramu/shared/chat/chatInstructions'
 import { archivedOrder, archivedThreadsPage, type ArchivedBy, type ArchivedCursor } from '@ramu/shared/archivedThreads'
 import { resolveWorkModel, withWorkModel, type WorkModel } from '@ramu/shared/providers/workModel'
 import { branchConvention, generateBranchName } from '../../workspace/branchNaming'
+import { isConversation } from '@ramu/shared/chat/conversations'
+import { sentMessage } from '@ramu/shared/chat/visibleMessage'
+import { hasStartedThreads } from '@ramu/shared/workspace/startAcrossRepositories'
 import { currentBranch } from '../../workspace/git'
 import { projectActionSchema } from '@ramu/shared/projectConfig'
 import { ProjectActions } from '../../workspace/projectActions'
@@ -776,6 +779,33 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
           .optional(),
       ]),
       run: deleteThread,
+    },
+    'chats.chosen': {
+      args: z.tuple([
+        id,
+        z
+          .array(z.object({ id, name: z.string().min(1).max(200) }))
+          .min(2)
+          .max(50),
+      ]),
+      run: (taskId: string, repositories: { id: string; name: string }[]) => {
+        if (!isConversation(workspace.getTask(taskId))) throw new Error('That is not a project.')
+        agents.recordProjectChosen(taskId, repositories)
+      },
+    },
+    'chats.useOne': {
+      args: z.tuple([id]),
+      run: async (taskId: string) => {
+        if (!isConversation(workspace.getTask(taskId))) throw new Error('That is not a project.')
+        // The project leads what it started, so from its first thread on it stays.
+        if (hasStartedThreads(taskId, workspace.listTasks()))
+          throw new Error('This project already started a thread, so it stays.')
+        const session = agents.list(taskId).find((entry) => !entry.parentId)
+        const first = session && agents.eventsOfKinds(session.id, ['user'])[0]
+        if (first?.kind !== 'user') throw new Error('This project has no message to go on with.')
+        await deleteThread(taskId, false)
+        return { text: sentMessage(first.text), attachments: first.attachments ?? [] }
+      },
     },
     'projects.reveal': {
       args: z.tuple([id]),

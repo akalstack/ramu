@@ -71,7 +71,7 @@ export default function Revision() {
   if (!chat || !revision || !params.repoId)
     return (
       <Screen bg="canvas">
-        <Header title={say('Commit not found')} />
+        <Header title={say('Commit not found')} name="" />
       </Screen>
     )
   const subject = params.subject ?? ''
@@ -102,6 +102,7 @@ export default function Revision() {
     <Screen bg="canvas">
       <Header
         title={revision.stash ? (params.ref ?? say('Stash')) : revision.oid.slice(0, 7)}
+        name={revision.stash ? undefined : `${say('Commit')} ${revision.oid.slice(0, 7)}`}
         subtitle={params.repoName}
         right={
           <HeaderButton

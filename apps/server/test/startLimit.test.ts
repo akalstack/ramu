@@ -360,3 +360,22 @@ it('offers a chat held at a limit the best place with room, and nothing while it
   expect(await service.nextRoute(session.id)).not.toHaveProperty('choice')
   expect(await service.nextRoute(session.id)).not.toHaveProperty('noFallback')
 })
+
+it('opens a project’s conversation with why it was started, above its first message', () => {
+  const repositories = [
+    { id: 'r', name: 'ramu' },
+    { id: 'a', name: 'account' },
+  ]
+  service.recordProjectChosen('t', repositories)
+  const session = service.openIdle('t', { cwd, additionalDirs: [], covers: [] } as never, settings('codex'))
+  expect(service.eventsOfKinds(session.id, ['project-chosen'])).toMatchObject([
+    { kind: 'project-chosen', repositories },
+  ])
+  // Another conversation in the same thread later does not say it again.
+  expect(
+    service.eventsOfKinds(
+      service.openIdle('t', { cwd, additionalDirs: [], covers: [] } as never, settings('codex')).id,
+      ['project-chosen'],
+    ),
+  ).toEqual([])
+})

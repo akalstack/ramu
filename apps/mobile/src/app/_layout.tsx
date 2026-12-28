@@ -23,7 +23,8 @@ import {
 } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import * as SystemUI from 'expo-system-ui'
-import { arrivalAnimation, routeTitle } from '../runtime/navigation'
+import { arrivalAnimation } from '../runtime/navigation'
+import { AppStack } from '../components/AppStack'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { KeyboardMotion } from '../components/Keyboard'
@@ -135,16 +136,8 @@ function Navigator() {
       <StatusBar style={statusBarStyle(c.window, scheme)} />
       <ThemeBackground />
       <NavigationThemeProvider value={navigationTheme}>
-        <Stack
-          screenOptions={{
-            title: '',
-            headerBackButtonDisplayMode: 'minimal',
-            headerShown: Platform.OS !== 'web',
-            headerStyle: { backgroundColor: c.page },
-            contentStyle: { backgroundColor: c.stage },
-          }}
-        >
-          <Stack.Screen name="(tabs)" options={({ route }) => ({ headerShown: false, title: routeTitle(route) })} />
+        <AppStack>
+          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="activity" />
           <Stack.Screen name="explorer" />
           <Stack.Screen name="file" />
@@ -196,7 +189,7 @@ function Navigator() {
           <Stack.Screen name="welcome" options={{ presentation: 'fullScreenModal', headerShown: false }} />
           <Stack.Screen name="settings/index" />
           <Stack.Screen name="settings/[section]" />
-        </Stack>
+        </AppStack>
       </NavigationThemeProvider>
     </StartupScreen>
   )

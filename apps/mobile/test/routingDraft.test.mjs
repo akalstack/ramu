@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { appModule } from './tsModule.mjs'
 import {
+  boxSnapshot,
   encodeRouteChoice,
   opensOnComposer,
   readRouteChoice,
@@ -8,6 +10,8 @@ import {
   routingSelectionKey,
   routingSnapshot,
 } from '../src/runtime/routingDraft.ts'
+
+const { draftForNewThread } = appModule('runtime/newThreadDraft')
 
 test('keeps explicit project and Auto choices scoped to their host without falling back from a removed project', () => {
   const drafts = { [routingSelectionKey('a')]: JSON.stringify({ version: 1, auto: false, projectId: 'a:p' }) }
@@ -72,4 +76,44 @@ test('opens on the composer with Auto, and on the project picker when Auto canno
   assert.equal(opensOnComposer({ auto: true, offline: true, projects: 2 }), true)
   assert.equal(opensOnComposer({ auto: true, offline: true, projects: 0 }), true)
   assert.equal(opensOnComposer({ auto: true, offline: false, projects: 0 }), false)
+})
+
+test('shows the choices again once the message is back in the box as it was', () => {
+  const key = 'a:new:none'
+  const box = { text: 'Fix login\n', attachments: [{ id: 'image' }], context: [], mentions: [{ token: '@login' }] }
+  const back = {
+    [key]: box.text,
+    [`${key}:attachments`]: JSON.stringify(box.attachments),
+    [`${key}:context`]: '[]',
+    [`${key}:mentions`]: JSON.stringify(box.mentions),
+  }
+  assert.equal(boxSnapshot(box), routingSnapshot(back, key))
+})
+test('brings a project back to New thread with its files, the repositories to choose and what goes along unseen', () => {
+  const key = 'a:new:none'
+  const read = (drafts) => readRouteChoice(drafts[`${key}:routing-choice`], routingSnapshot(drafts, key), ['r', 'c'])
+  const message = {
+    typed: 'Sign in',
+    whole: 'Sign in\n\n<ramu-context>\nIssue #4\n</ramu-context>',
+    attachments: [{ id: 'photo', name: 'crash.png', size: 5, mimeType: 'image/png', path: '' }],
+    candidates: [
+      { projectId: 'r', reason: 'Needed' },
+      { projectId: 'c', reason: 'Needed' },
+    ],
+  }
+  const bring = (drafts) => {
+    draftForNewThread({ drafts: { ...drafts }, setDraft: (name, text) => (drafts[name] = text) }, 'a', message)
+    return drafts
+  }
+  const empty = bring({})
+  assert.equal(empty[key], 'Sign in')
+  assert.deepEqual(readRoutingSelection(empty, 'a', []), { auto: true, projectId: null })
+  assert.deepEqual(
+    { text: read(empty).text, attachments: read(empty).attachments, count: read(empty).candidates.length },
+    { text: message.whole, attachments: ['photo'], count: 2 },
+  )
+  // Words that waited there stay, so the message sent is what the box shows.
+  const waiting = bring({ [key]: 'Half a thought' })
+  assert.match(waiting[key], /Half a thought/)
+  assert.equal(read(waiting).text, waiting[key])
 })

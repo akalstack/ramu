@@ -8,6 +8,7 @@ import { TranscriptRow } from '../../../chat/TranscriptRow'
 import { ContinuedCard } from './ContinuedCard'
 import { CheckoutClashCard } from './CheckoutClashCard'
 import { ProjectContextRow } from './ProjectContextRow'
+import { ProjectChosenRow } from './ProjectChosenRow'
 import { ProjectStartedRow } from './ProjectStartedRow'
 import { ThemeCard } from '../../../theme/ThemeCard'
 import { InlineUiCard } from '../../../chat/InlineUiCard'
@@ -340,6 +341,8 @@ export function EventRow({
       return <CheckoutClashCard event={e} sessionId={sessionId} taskId={taskId} readOnly={readOnly} />
     case 'project-context':
       return taskId ? <ProjectContextRow event={e} taskId={taskId} readOnly={readOnly} /> : null
+    case 'project-chosen':
+      return taskId ? <ProjectChosenRow event={e} taskId={taskId} readOnly={readOnly} /> : null
     case 'project-started':
       return <ProjectStartedRow event={e} />
     case 'error':

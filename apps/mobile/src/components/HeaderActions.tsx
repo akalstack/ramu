@@ -10,14 +10,16 @@ export interface HeaderAction {
   symbol: HeaderMenuAction['icon']
   onPress: () => void
   danger?: boolean
+  disabled?: boolean
 }
 
 export const menuOf = (actions: readonly HeaderAction[]): HeaderMenuAction[] =>
-  actions.map(({ label, symbol, onPress, danger }) => ({
+  actions.map(({ label, symbol, onPress, danger, disabled }) => ({
     label,
     icon: symbol,
     onPress,
     ...(danger ? { destructive: true } : {}),
+    ...(disabled ? { disabled } : {}),
   }))
 
 /** The rows behind ⋯ where the platform has no menu of its own on the button. */
@@ -35,12 +37,13 @@ export function HeaderActionsSheet({
   return (
     <Sheet open={open} onClose={onClose} title={title}>
       <SheetGroup>
-        {actions.map(({ label, icon, onPress, danger }) => (
+        {actions.map(({ label, icon, onPress, danger, disabled }) => (
           <SheetOption
             key={label}
             icon={icon}
             title={label}
             {...(danger ? { danger } : {})}
+            {...(disabled ? { disabled } : {})}
             onPress={() => {
               onClose()
               onPress()
