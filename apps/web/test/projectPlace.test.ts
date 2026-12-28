@@ -39,16 +39,25 @@ vi.mock('../src/git/hostQuery', () => ({
 vi.mock('../src/composer/useViewOnly', () => ({ useViewOnly: () => state.viewOnly }))
 vi.mock('../src/components/project-icon', () => ({ ProjectIcon: () => null }))
 vi.mock('../src/workspace/HostProvider', () => ({
-  useHost: () => ({ id: 'mac', isLocal: true, invoke: async (...args: string[]) => state.events.push(args.join(' ')) }),
+  useHost: () => ({
+    id: 'mac',
+    isLocal: true,
+    invoke: async (...args: string[]) => {
+      state.events.push(args.join(' '))
+      return []
+    },
+  }),
 }))
 vi.mock('../src/workspace/computers', () => ({
   useComputers: () => ({ computers: state.computers }),
 }))
 vi.mock('../src/workspace/panelOpen', () => ({
   openFiles: (_: unknown, id: string) => state.events.push(`files ${id}`),
-  openRepositories: (_: unknown, id: string) => state.events.push(`repositories ${id}`),
+  openContextList: (_: unknown, id: string) => state.events.push(`context ${id}`),
 }))
-vi.mock('../src/workspace/panelTarget', () => ({ setSavedPanelTarget: () => {} }))
+vi.mock('../src/workspace/panelTarget', () => ({
+  setSavedPanelTarget: (_: string, id: string, ctx: string) => state.events.push(`folder ${id} ${ctx}`),
+}))
 vi.mock('../src/workspace/workspace', () => ({
   useHostRuntime: () => ({ on: runtimeOn }),
   useWorkspace: () => ({
@@ -68,10 +77,9 @@ const runtimeOn = (_: string, listener: () => void) => {
 }
 
 const { queryClient } = await import('../src/dataQueries')
-const { ProjectFolderRow, HostRow, ProjectRepositoryRows, useFolderNotice } =
-  await import('../src/workspace/ProjectPlace')
+const { ProjectFolderRow, HostRow, ProjectContextRows, useFolderNotice } = await import('../src/workspace/ProjectPlace')
 
-const { RepositoriesTab } = await import('../src/workspace/RepositoriesTab')
+const { ContextTab } = await import('../src/workspace/ContextTab')
 
 const Notice = ({ task }: { task: Task }) => useFolderNotice(task) ?? createElement('i', null, 'quiet')
 const draw = (...children: Parameters<typeof createElement>[]) =>
@@ -91,11 +99,15 @@ beforeEach(() => {
 afterEach(cleanup)
 
 it('opens the project folder in Files and its repositories from the details', async () => {
-  draw([ProjectFolderRow, { task: project }] as never, [ProjectRepositoryRows, { task: project }] as never)
+  draw([ProjectFolderRow, { task: project }] as never, [ProjectContextRows, { task: project }] as never)
   await waitFor(() => screen.getByTitle('/Users/me/Ramu/Garden'))
   fireEvent.click(screen.getByTitle('/Users/me/Ramu/Garden'))
-  fireEvent.click(screen.getByRole('button', { name: 'app' }))
-  expect(state.events.filter((event) => event !== 'tasks.folder')).toEqual(['files p', 'repository app'])
+  fireEvent.click(screen.getByRole('button', { name: /^app/ }))
+  expect(state.events.filter((event) => event !== 'tasks.folder')).toEqual([
+    'folder p null',
+    'files p',
+    'repository app',
+  ])
 })
 
 it('names the host only with several of them, or while it can’t be reached', () => {
@@ -112,21 +124,52 @@ it('names the host only with several of them, or while it can’t be reached', (
 
 it.each([2, 3, 4])('shows three of %i repositories at most, and the way to a tab of them all past that', (count) => {
   state.repositories = count
-  draw([ProjectRepositoryRows, { task: project }] as never)
-  const shown = names().filter((name) => screen.queryByRole('button', { name }))
+  draw([ProjectContextRows, { task: project }] as never)
+  const shown = names().filter((name) => screen.queryByRole('button', { name: new RegExp(`^${name}`) }))
   expect(shown).toHaveLength(Math.min(count, 3))
   const all = screen.queryByRole('button', { name: /^View all/ })
   expect(all?.textContent).toBe(count > 3 ? 'View all4' : undefined)
   if (all) fireEvent.click(all)
-  expect(state.events).toEqual(count > 3 ? ['repositories p'] : [])
+  expect(state.events).toEqual(count > 3 ? ['context p'] : [])
 })
 
-it('lists every repository in its tab, with a search once there are several', () => {
+it('lists the Context once: what was added, then what threads used, which can be added', async () => {
+  state.repositories = 3
+  const context = {
+    items: [
+      { kind: 'folder' as const, path: '/notes/plans', ctx: 'folder:p:1' },
+      { kind: 'repository' as const, id: 'api' },
+    ],
+    removed: ['site'],
+  }
+  const held = { ...project, context, contextItems: 2 }
+  draw([ProjectContextRows, { task: held }] as never)
+  expect(
+    screen.getAllByRole('button').map((button) => button.getAttribute('aria-label') ?? button.textContent),
+  ).toEqual(['plans', 'api', 'appUsed by threads', 'Add app to Context', 'Edit context'])
+  fireEvent.click(screen.getByRole('button', { name: 'plans' }))
+  expect(state.events).toEqual(['folder p folder:p:1', 'files p'])
+  state.events = []
+  fireEvent.click(screen.getByRole('button', { name: 'Add app to Context' }))
+  await waitFor(() => expect(state.events).toContain('chats.setContext p [object Object]'))
+  // A viewer reads it, and an older host that does not say what the Context holds has nothing to add.
+  cleanup()
+  state.viewOnly = true
+  draw([ProjectContextRows, { task: held }] as never)
+  expect(screen.queryByRole('button', { name: /Context$|context$|^plans/ })).toBeNull()
+  cleanup()
+  state.viewOnly = false
+  draw([ProjectContextRows, { task: project }] as never)
+  expect(screen.queryByRole('button', { name: /to Context$/ })).toBeNull()
+  expect(screen.getByText('site')).toBeTruthy()
+})
+
+it('lists all of it in its tab, with a search once there are several', () => {
   state.repositories = 8
-  draw([RepositoriesTab, { taskId: 'p' }] as never)
+  draw([ContextTab, { taskId: 'p' }] as never)
   const rows = () => names().filter((name) => screen.queryByText(name))
   expect(rows()).toHaveLength(8)
-  const search = screen.getByRole('textbox', { name: 'Search repositories' })
+  const search = screen.getByRole('textbox', { name: 'Search context' })
   fireEvent.change(search, { target: { value: 'code/ap' } })
   expect(rows()).toEqual(['app', 'api'])
   fireEvent.click(screen.getByText('api'))

@@ -31,7 +31,10 @@ test('a chat’s details sheet reads as a chat and opens its Threads list; a thr
   assert.match(groups, /useLedThreads\(chat\)/)
   const counts = readFileSync(new URL('../src/components/StartedCounts.tsx', import.meta.url), 'utf8')
   assert.match(counts, /threadsOf\(\s*taskId,/)
-  assert.match(groups, /summaryThreads\(sections, rowGoal\)\.slice\(0, SUMMARY_THREADS\)/)
+  assert.match(
+    groups,
+    /summaryThreads\(sections, rowGoal\)\s+\.filter\(\(other\) => !asking\.has\(other\)\)\s+\.slice\(0, SUMMARY_THREADS\)/,
+  )
 })
 
 test('a thread with held messages says why, and Resume there sends them', () => {
@@ -46,14 +49,14 @@ test('a thread with held messages says why, and Resume there sends them', () => 
   assert.match(read('runtime/transcript.ts'), /'Messages resumed by “\{0\}”\.'/)
 })
 
-test('a project’s details hold its folder and the repositories it used, and its menu leads there', () => {
+test('a project’s details hold its folder and its Context, and its menu leads there', () => {
   const read = (file) => readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8')
   assert.match(read('components/ThreadInfo.tsx'), /place=\{\s*conversation \? \(\s*<ProjectPlaceGroups/)
   const place = read('components/ProjectPlace.tsx')
   assert.match(place, /say\('Project folder'\)/)
   assert.match(place, /browse\(chat\.taskId\)/)
   assert.match(place, /say\('Copy path'\)/)
-  assert.match(place, /browse\(`project:\$\{project\.id\}`\)/)
+  assert.match(place, /browse\(contextEntryCtx\(entry\)\)/)
   // From a list the project opens on its details; on its own screen the sheet opens over it.
   assert.match(read('components/ChatActions.tsx'), /params: \{ id: chat\.id, details: '1' \}/)
   const screen = read('app/chat/[id]/index.tsx')

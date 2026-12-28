@@ -56,6 +56,7 @@ import {
   SquareTerminal,
   X,
   FolderGit2,
+  Layers,
   Pin,
 } from '@/icons'
 import {
@@ -136,7 +137,7 @@ import { OutputsTab, PullRequestsTab, RoutinesTab } from './WorkTabs'
 import { StartList } from './StartList'
 import { fileTabContextLabel, isDifferentTabSource, setSavedPanelTarget, useChatPanelTarget } from './panelTarget'
 import { openFiles, openSourceControl, openSources } from './panelOpen'
-import { RepositoriesTab } from './RepositoriesTab'
+import { ContextTab } from './ContextTab'
 import { SourcesTab } from './SourcesTab'
 import { StartedTab, ThreadsTab, ThreadsTabIcon } from './ThreadsTab'
 import { BesideHeader, type BesideActions } from './ThreadTitle'
@@ -1054,7 +1055,7 @@ export const TaskPane = memo(function TaskPane({
                                         )}
                                         {v.kind === 'sources' && <SourcesTab taskId={taskId} />}
                                         {v.kind === 'started' && <StartedTab taskId={taskId} visible={shown} />}
-                                        {v.kind === 'repositories' && <RepositoriesTab taskId={taskId} />}
+                                        {v.kind === 'repositories' && <ContextTab taskId={taskId} />}
                                         {v.kind === 'aside' && <AsideTab view={v} />}
                                         {v.kind === 'agents' && <AgentsTab view={v} />}
                                         {v.kind === 'command' && <CommandTab view={v} />}
@@ -1530,7 +1531,7 @@ function ViewIcon({ kind, path }: { kind: ViewDescriptor['kind']; path?: string 
   if (kind === 'explorer') return <Files size={13} className="kind" />
   if (kind === 'scm') return <FileDiff size={13} className="kind" />
   if (kind === 'sources') return <Plug size={13} className="kind" />
-  if (kind === 'repositories') return <FolderGit2 size={13} className="kind" />
+  if (kind === 'repositories') return <Layers size={13} className="kind" />
   if (kind === 'aside') return <MessageCircleDashed size={13} className="kind" />
   if (kind === 'agents') return <Bot size={13} className="kind" />
   if (kind === 'command') return <SquareTerminal size={13} className="kind" />
@@ -1643,7 +1644,7 @@ function ViewLabel({
   if (v.kind === 'pulls' || v.kind === 'outputs' || v.kind === 'routines') return <>{t(PLACE_META[v.kind].label)}</>
   if (v.kind === 'scm') return <>{t('Changes')}</>
   if (v.kind === 'sources') return <>{t('Sources')}</>
-  if (v.kind === 'repositories') return <>{t('Repositories')}</>
+  if (v.kind === 'repositories') return <>{t('Context')}</>
   if (v.kind === 'aside') {
     // With several chats' asides open, each says whose it is.
     const title = all.filter((other) => other.kind === 'aside').length > 1 ? ws.task(v.taskId ?? '')?.title : undefined

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { indonesian } from '../src/locales/id'
-import { NO_PROJECT } from '../src/types/workspace'
-import { ownFolderNotice, projectNamesHost, projectRepositories, type OwnFolder } from '../src/workspace/projectPlace'
+import { ownFolderNotice, projectNamesHost, type OwnFolder } from '../src/workspace/projectPlace'
 
 describe('the host in a project’s header', () => {
   it('names a project’s only host while it cannot be reached, since work waits on it', () => {
@@ -30,24 +29,4 @@ describe('a project’s folder that needs the person', () => {
       expect(indonesian[notice.text]).toContain('{0}')
     }
   })
-})
-
-it('lists the repositories a project’s threads have used, the last worked in first, each once', () => {
-  const thread = (id: string, projectId: string, lastActiveAt: number, startedFrom = { taskId: 'chat' }) =>
-    ({ id, projectId, lastActiveAt, startedFrom, status: 'idle' }) as never
-  const projects = [{ id: 'app' }, { id: 'site' }, { id: 'unused' }]
-  expect(
-    projectRepositories(
-      'chat',
-      [
-        thread('a', 'app', 1),
-        thread('b', 'site', 3),
-        thread('c', 'app', 2),
-        thread('d', NO_PROJECT, 9),
-        thread('e', 'removed', 8),
-        thread('f', 'unused', 7, { taskId: 'another' }),
-      ],
-      projects,
-    ).map((project) => project.id),
-  ).toEqual(['site', 'app'])
 })

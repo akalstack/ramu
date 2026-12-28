@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 vi.mock('../src/ipc', () => ({ bridge: {}, invoke: vi.fn(), ramu: {} }))
 vi.mock('../src/workspace/computers', () => ({ useComputers: () => null }))
+vi.mock('../src/workspace/ProjectResults', () => ({}))
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'h', invoke: vi.fn() }) }))
 vi.mock('../src/workspace/workspace', () => ({
   useWorkspace: () => {

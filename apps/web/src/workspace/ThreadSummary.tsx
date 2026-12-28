@@ -13,8 +13,8 @@ import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
 import { Popover, PopoverContent } from '@/components/ui/popover'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
-import { GitBranch, GitPullRequest, Layers, ListChecks, Plug } from '@/icons'
-import { openChatContext, openInstructions } from '../chat/openInstructions'
+import { GitBranch, GitPullRequest, ListChecks, Plug } from '@/icons'
+import { openInstructions } from '../chat/openInstructions'
 import { useHost, useHostId } from './HostProvider'
 import type { Task } from '@ramu/shared/types'
 import { isConversation } from '@ramu/shared/chat/conversations'
@@ -28,13 +28,14 @@ import { useGitChangeCount, useGitChanges } from '../git/useGitChangeCount'
 import { useFailedChecks } from '../git/usePullRequestSupport'
 import { formatCount, formatShortCount, t, useLanguage } from '../i18n'
 import { openSourceControl, openSources } from './panelOpen'
-import { SummaryThreadRows, ThreadTotals } from './SummaryThreads'
+import { ProjectAskRows, SummaryThreadRows, ThreadTotals } from './SummaryThreads'
 import { Row, SummaryGroup, SummarySlot } from './summaryParts'
 import { useSummarySlotRefs } from './summarySlot'
 import { useSourceGroups } from './useSourceCalls'
-import { ProjectFolderRow, HostRow, ProjectRepositoryRows } from './ProjectPlace'
+import { ProjectFolderRow, HostRow, ProjectContextRows } from './ProjectPlace'
 import { listCss } from './paneSizes'
 import { summaryButton, useChatCovered, useSummaryActions, useSummaryKey, useSummaryOpen } from './summaryPane'
+import { ProjectContents, ProjectResultRows } from './ProjectResults'
 import { useWorkspace } from './workspace'
 
 /**
@@ -150,6 +151,7 @@ function SummaryRows({ taskId }: { taskId: string }) {
   const key = useSummaryKey(taskId)
   const slotRefs: Partial<Record<SummaryRowName, (element: HTMLElement | null) => void>> = useSummarySlotRefs(taskId)
   const task = useWorkspace().task(taskId)
+  const project = !!task && isConversation(task)
   // The chat holds the state of the rows with a slot and draws them itself (see summarySlot).
   const rows: Partial<Record<SummaryRowName, ReactNode>> = {
     changes: <ChangesRow taskId={taskId} />,
@@ -161,24 +163,22 @@ function SummaryRows({ taskId }: { taskId: string }) {
         <PullRequestRow taskId={taskId} pullRequest={task.pullRequest} />
       )),
     commit: !task || isConversation(task) || viewOnly ? null : <CommitPushButton taskId={taskId} summary />,
-    instructions: task?.instructions && !viewOnly && (
-      <>
-        <InstructionsRow taskId={taskId} kind={task.instructions} />
-        {task.contextItems !== undefined && <ContextRow taskId={taskId} count={task.contextItems} />}
-      </>
-    ),
+    instructions: task?.instructions && !viewOnly && <InstructionsRow taskId={taskId} kind={task.instructions} />,
     threads: task && <SummaryThreadRows taskId={taskId} />,
     host: <HostRow />,
     sources: <SourceRows taskId={taskId} />,
-    ...(task && isConversation(task)
+    ...(project
       ? {
           folder: <ProjectFolderRow task={task} />,
-          repositories: <ProjectRepositoryRows task={task} />,
+          'needs-you': <ProjectAskRows taskId={taskId} />,
+          pulls: <ProjectResultRows taskId={taskId} kind="pulls" />,
+          results: <ProjectResultRows taskId={taskId} kind="artifacts" />,
+          routines: <ProjectResultRows taskId={taskId} kind="routines" />,
+          context: <ProjectContextRows task={task} />,
         }
       : {}),
   }
-  const project = !!task && isConversation(task)
-  return (
+  const list = (
     <OverlayScrollArea data-summary-of={key} className="min-h-0" contentClassName="flex flex-col pt-1 pb-2">
       {detailsGroups(project).map((group) => (
         <SummaryGroup
@@ -195,6 +195,7 @@ function SummaryRows({ taskId }: { taskId: string }) {
       ))}
     </OverlayScrollArea>
   )
+  return project ? <ProjectContents taskId={taskId}>{list}</ProjectContents> : list
 }
 
 /**
@@ -428,22 +429,6 @@ function InstructionsRow({ taskId, kind }: { taskId: string; kind: NonNullable<T
       onClick={() => openInstructions({ hostId, taskId, readOnly: kind === 'started' })}
     >
       {kind === 'none' ? t('Add instructions') : kind === 'started' ? t('Set by its project') : t('View and edit')}
-    </Row>
-  )
-}
-
-/** The repositories and folders the person gave a chat. */
-function ContextRow({ taskId, count }: { taskId: string; count: number }) {
-  useLanguage()
-  const hostId = useHostId()
-  return (
-    <Row
-      quiet={!count}
-      icon={<Layers aria-hidden="true" />}
-      onClick={() => openChatContext({ hostId, taskId })}
-      value={count || undefined}
-    >
-      {count ? t('Context') : t('Add context')}
     </Row>
   )
 }

@@ -341,7 +341,7 @@ const briefThread = (row: BriefRow): string | null =>
 export const BRIEF_ROWS = 5
 
 // A question first, since the agent stops on it; then approvals and sign-ins.
-const blockerRank = (kind: NeedsYouBlockerKind) =>
+export const blockerRank = (kind: NeedsYouBlockerKind) =>
   kind === 'question' ? 0 : kind === 'approval' || kind === 'connector' ? 1 : 3
 const briefRank = (row: BriefRow) =>
   row.kind === 'blocker' ? blockerRank(row.blocker.kind) : row.kind === 'failure' || row.kind === 'pull-request' ? 2 : 4

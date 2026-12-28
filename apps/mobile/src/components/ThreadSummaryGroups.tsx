@@ -1,7 +1,17 @@
-import { ChevronDown, ChevronUp, GitBranch, Layers, ListChecks, MessagesSquare, GitPullRequest, Plug } from '../icons'
+import {
+  ChevronDown,
+  ChevronUp,
+  GitBranch,
+  ListChecks,
+  MessageCircle,
+  MessagesSquare,
+  GitPullRequest,
+  Plug,
+} from '../icons'
 import { Linking, View } from 'react-native'
 import { useSay } from '../i18n'
 import { summaryThreads, SUMMARY_THREADS, threadBoardTotals } from '@ramu/shared/chat/threadBoard'
+import { reasonText, threadAsks } from '@ramu/shared/needsYouReasons'
 import { shownDone } from '@ramu/shared/chat/threadDone'
 import { Fragment, useState, type ReactNode } from 'react'
 import { useStore, useStoreValue } from '../runtime/store'
@@ -47,7 +57,11 @@ export function SummaryThreadsGroup({
     }),
   )
   if (!threads.length) return null
-  const pressing = summaryThreads(sections, rowGoal).slice(0, SUMMARY_THREADS)
+  // A project names those that ask in a part of its own, with what they ask.
+  const asking = new Set(isConversation(chat) ? threadAsks(threads, itself).map(({ thread }) => thread) : [])
+  const pressing = summaryThreads(sections, rowGoal)
+    .filter((other) => !asking.has(other))
+    .slice(0, SUMMARY_THREADS)
   const named = new Set(threads.map((other) => `${other.computerId}:${other.projectId}`)).size > 1
   const row = (other: Chat) => (
     <SummaryThreadRow
@@ -69,6 +83,40 @@ export function SummaryThreadsGroup({
         <ViewAll key="all" icon={MessagesSquare} total={`${threads.length}${partly ? '+' : ''}`} onPress={onAll} />
       ) : null}
     </FoldingGroup>
+  )
+}
+
+const itself = (chat: Chat) => chat
+
+/** The project's threads that ask a question, an approval or a sign-in, with what they ask; one opens where it waits. */
+export function ProjectAsksGroup({
+  chat,
+  onThread,
+  onAll,
+}: {
+  chat: Chat
+  onThread?: (thread: Chat) => void
+  /** Opens the Threads list. */
+  onAll: () => void
+}) {
+  const say = useSay()
+  const asks = threadAsks(useLedThreads(chat).threads, itself)
+  if (!asks.length) return null
+  return (
+    <SheetGroup title={say('Needs you')}>
+      {asks.slice(0, SUMMARY_THREADS).map(({ thread, reason }) => (
+        <SheetOption
+          key={thread.id}
+          icon={MessageCircle}
+          title={thread.title}
+          help={reasonText(reason, say)}
+          onPress={onThread ? () => onThread(thread) : undefined}
+        />
+      ))}
+      {asks.length > SUMMARY_THREADS ? (
+        <ViewAll key="all" icon={MessagesSquare} total={String(asks.length)} onPress={onAll} />
+      ) : null}
+    </SheetGroup>
   )
 }
 
@@ -127,13 +175,13 @@ export function ThreadSummaryGroups({
   chat,
   project,
   branch,
+  asks,
   threads,
   results,
   place,
   onReview,
   onPullRequests,
   onInstructions,
-  onContext,
   onSources,
   agent,
   host,
@@ -142,6 +190,8 @@ export function ThreadSummaryGroups({
   chat: Chat
   project?: string
   branch?: string
+  /** A project's threads that ask the person (`ProjectAsksGroup`). */
+  asks?: ReactNode
   threads: ReactNode
   /** What it made and was given (`WorkContentsGroups`). */
   results: ReactNode
@@ -151,7 +201,6 @@ export function ThreadSummaryGroups({
   /** Opens the thread's list of pull requests. */
   onPullRequests?: (() => void) | undefined
   onInstructions?: (() => void) | undefined
-  onContext?: (() => void) | undefined
   /** Opens the list of everything the thread drew on. */
   onSources: () => void
   /** What it runs on and what that cost. */
@@ -175,8 +224,9 @@ export function ThreadSummaryGroups({
     results,
     instructions:
       chat.instructions && onInstructions ? (
-        <InstructionsGroup chat={chat} kind={chat.instructions} onPress={onInstructions} onContext={onContext} />
+        <InstructionsGroup kind={chat.instructions} onPress={onInstructions} />
       ) : null,
+    'needs-you': asks,
     threads,
     sources: <SourcesGroup chat={chat} onAll={onSources} />,
     folder: inProject ? place : null,
@@ -190,18 +240,8 @@ export function ThreadSummaryGroups({
     .map((name) => <Fragment key={name}>{groups[name]}</Fragment>)
 }
 
-/** A chat's standing instructions and its context, or the instructions this thread started with. */
-function InstructionsGroup({
-  chat,
-  kind,
-  onPress,
-  onContext,
-}: {
-  chat: Chat
-  kind: NonNullable<Chat['instructions']>
-  onPress: () => void
-  onContext: (() => void) | undefined
-}) {
+/** A chat's standing instructions, or the instructions this thread started with. */
+function InstructionsGroup({ kind, onPress }: { kind: NonNullable<Chat['instructions']>; onPress: () => void }) {
   const say = useSay()
   return (
     <SheetGroup>
@@ -211,14 +251,6 @@ function InstructionsGroup({
         title={kind === 'none' ? say('Add instructions') : say('Project instructions')}
         onPress={onPress}
       />
-      {chat.contextItems !== undefined && onContext ? (
-        <SheetOption
-          key="context"
-          icon={Layers}
-          title={chat.contextItems ? `${say('Project context')} · ${chat.contextItems}` : say('Add context')}
-          onPress={onContext}
-        />
-      ) : null}
     </SheetGroup>
   )
 }

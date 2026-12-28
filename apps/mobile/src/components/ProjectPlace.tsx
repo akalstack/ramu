@@ -4,13 +4,14 @@ import { useFocusEffect, useRouter } from 'expo-router'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { SUMMARY_SHOWN } from '@ramu/shared/chat/threadSummary'
 import { ownFolderNotice, type OwnFolder } from '@ramu/shared/workspace/projectPlace'
-import { Copy, Folder, FolderGit2, SquareTerminal } from '../icons'
+import { Copy, Folder, Layers, SquareTerminal } from '../icons'
 import { useSay } from '../i18n'
 import { copyText } from '../runtime/feedback'
 import { useLatestStore, useStoreValue } from '../runtime/store'
 import type { Chat } from '../runtime/types'
-import { useProjectRepositories } from '../runtime/useProjectRepositories'
+import { useProjectContext } from '../runtime/useProjectContext'
 import { font, space } from '../theme'
+import { ContextEntryRow, contextEntryCtx } from './ContextEntryRow'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { ViewAll } from './ViewAll'
 import { T } from './ui'
@@ -74,13 +75,14 @@ export function ProjectFolderNote({ chat }: { chat: Chat }) {
 }
 
 /**
- * Where a project works, in its details: its own folder, which opens in Files, and the repositories its threads have
- * used, each opening that repository. Its conversation names neither.
+ * Where a project works, in its details: its own folder, which opens in Files, and its Context, each entry
+ * opening in Files. Its conversation names neither.
  */
 export function ProjectPlaceGroups({
   chat,
   open,
   viewOnly,
+  onContext,
   leave,
   leaveToList,
 }: {
@@ -88,6 +90,8 @@ export function ProjectPlaceGroups({
   /** The sheet is on screen, so its folder is read. */
   open: boolean
   viewOnly?: boolean
+  /** Opens the Context to change it. */
+  onContext?: (() => void) | undefined
   /** Closes the sheet, then goes on. */
   leave: (go: () => void) => void
   /** The same for a page that lists more of what the sheet shows, whose Back comes here again. */
@@ -96,7 +100,7 @@ export function ProjectPlaceGroups({
   const say = useSay()
   const router = useRouter()
   const { folder } = useOwnFolder(chat, open)
-  const used = useProjectRepositories(chat)
+  const { entries, add, adding } = useProjectContext(chat, viewOnly)
   const browse = (ctx: string) =>
     leave(() => router.push({ pathname: '/explorer', params: { computer: chat.computerId, ctx } }))
   const path = folder?.path
@@ -123,25 +127,34 @@ export function ProjectPlaceGroups({
           />
         )}
       </SheetGroup>
-      {used.length ? (
-        <SheetGroup title={say('Repositories')}>
-          {used.slice(0, SUMMARY_SHOWN).map((project) => (
-            <SheetOption
-              key={project.id}
-              icon={FolderGit2}
-              title={project.name}
-              onPress={viewOnly ? undefined : () => browse(`project:${project.id}`)}
+      {entries.length || onContext ? (
+        <SheetGroup title={say('Context')}>
+          {entries.slice(0, SUMMARY_SHOWN).map((entry) => (
+            <ContextEntryRow
+              key={contextEntryCtx(entry)}
+              entry={entry}
+              add={add}
+              adding={adding}
+              onPress={viewOnly ? undefined : () => browse(contextEntryCtx(entry))}
             />
           ))}
-          {used.length > SUMMARY_SHOWN ? (
+          {entries.length > SUMMARY_SHOWN ? (
             <ViewAll
               key="all"
-              total={String(used.length)}
+              total={String(entries.length)}
               onPress={() =>
                 leaveToList(() =>
                   router.push({ pathname: '/chat/[id]/work', params: { id: chat.id, kind: 'repositories' } }),
                 )
               }
+            />
+          ) : null}
+          {onContext ? (
+            <SheetOption
+              key="edit"
+              icon={Layers}
+              title={chat.contextItems ? say('Edit context') : say('Add context')}
+              onPress={onContext}
             />
           ) : null}
         </SheetGroup>

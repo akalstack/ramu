@@ -60,6 +60,44 @@ export function repositoryGroups<P extends { id: string; name: string }>(
   }
 }
 
+/** One line of a project's Context. `used` marks a repository nobody added, which its threads worked in. */
+export type ContextEntry<P> = ContextPlace<P> & { used?: true }
+
+/**
+ * A project's Context as its details list it: what is in it, in the order it was added, then the repositories its
+ * threads used that are not, the latest first. One the person took out stays out, and none is there twice. A host
+ * without `context` tells only what the threads used.
+ */
+export function contextEntries<P extends { id: string; name: string }>(
+  chatId: string,
+  tasks: readonly PlaceTask[],
+  repositories: readonly P[],
+  context: TaskContext | undefined,
+): ContextEntry<P>[] {
+  const known = new Map(repositories.filter(({ id }) => id !== NO_PROJECT).map((entry) => [entry.id, entry]))
+  const held = context?.items ?? []
+  const inContext = new Set(held.flatMap((item) => (item.kind === 'repository' ? [item.id] : [])))
+  const removed = new Set(context?.removed)
+  return [
+    ...held.flatMap((item): ContextEntry<P>[] => {
+      if (item.kind === 'folder')
+        return [{ kind: 'folder', path: item.path, name: folderName(item.path), id: item.ctx }]
+      const repository = known.get(item.id)
+      return repository ? [{ kind: 'repository', repository }] : []
+    }),
+    ...repositoriesOfThreads(chatId, tasks).flatMap((id): ContextEntry<P>[] => {
+      const repository = known.get(id)
+      return repository && !inContext.has(id) && !removed.has(id)
+        ? [{ kind: 'repository', repository, used: true }]
+        : []
+    }),
+  ]
+}
+
+/** What a line of the Context is called. */
+export const contextEntryName = (entry: ContextEntry<{ name: string }>) =>
+  entry.kind === 'folder' ? entry.name : entry.repository.name
+
 /** The repositories alone, under their headings, for a list that picks one; no heading when there is nothing to tell apart. */
 export function repositorySections<P>(groups: RepositoryGroups<P>): { title: string | null; repositories: P[] }[] {
   const context = groups.context.flatMap((place) => (place.kind === 'repository' ? [place.repository] : []))

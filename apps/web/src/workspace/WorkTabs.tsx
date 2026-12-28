@@ -30,7 +30,7 @@ import { RoutineRow } from '../routines/RoutinesPage'
 import { listedRoutines, RoutineToolbar } from '../routines/RoutineTools'
 import { useHost } from './HostProvider'
 import { Pinnable } from './pinned'
-import { besidePulls, PullRequestBeside, readsThrough, type PullRequestPlace } from './PullRequestBeside'
+import { besidePulls, placeOfPull, PullRequestBeside, readsThrough, type PullRequestPlace } from './PullRequestBeside'
 import { isOpenPull, PullRequestSwitcher } from './PullRequestSwitcher'
 import { NoMatches, TabList, TabTools } from './TabList'
 import { useWorkList, type WorkContents } from './useWorkContents'
@@ -76,15 +76,6 @@ export function PullRequestsTab({ taskId, items }: { taskId: string; items: Work
   const narrowed = narrowing(view)
   const open = besidePulls.use(host, taskId)
   const show = (place: PullRequestPlace | null) => besidePulls.set(host, taskId, place)
-  const place = ({ host, pullRequest, threadId }: (typeof list.rows)[number]): PullRequestPlace => ({
-    host,
-    threadId,
-    ...(pullRequest.repoId ? { repoId: pullRequest.repoId } : null),
-    url: pullRequest.url,
-    number: pullRequest.number,
-    title: pullRequest.title,
-    done: pullRequest.state !== 'open',
-  })
   const [steps, setSteps] = useState<ListSteps | null>(null)
   const now =
     open &&
@@ -113,7 +104,7 @@ export function PullRequestsTab({ taskId, items }: { taskId: string; items: Work
             narrowed={narrowed > 0}
             open={open.url}
             steps={now}
-            onShow={(row) => show(place(row))}
+            onShow={(row) => show(placeOfPull(row))}
             onAll={close}
           />
         )
@@ -191,7 +182,7 @@ export function PullRequestsTab({ taskId, items }: { taskId: string; items: Work
                     onClick={() => {
                       // Opened from the list, previous and next are the list's as it stands.
                       setSteps(null)
-                      show(place(row))
+                      show(placeOfPull(row))
                     }}
                   />
                 )}

@@ -16,10 +16,22 @@ const state = vi.hoisted(() => ({
   led: [] as { host: string; task: Record<string, unknown> }[],
   openView: vi.fn(),
   showPullRequest: vi.fn(),
+  select: vi.fn(),
+  contents: {} as object,
 }))
+const NO_CONTENTS = {
+  pullRequests: { total: 0, rows: [] },
+  artifacts: { total: 0, rows: [] },
+  routines: { routines: [], runs: [] },
+}
 vi.mock('../src/ipc', () => ({ bridge: {}, invoke: vi.fn(), invokeOn: vi.fn(), ramu: { on: () => () => {} } }))
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'h', invoke: vi.fn() }) }))
-vi.mock('../src/workspace/HostSelection', () => ({ useHostSelection: () => ({ select: vi.fn() }) }))
+vi.mock('../src/workspace/HostSelection', () => ({ useHostSelection: () => ({ select: state.select }) }))
+vi.mock('../src/workspace/useWorkContents', () => ({
+  useWorkHosts: () => [],
+  useWorkContents: () => state.contents,
+  useWorkList: (items: object) => items,
+}))
 vi.mock('../src/work/useChatWork', () => ({ useChatWork: () => ({ of: () => state.led }) }))
 // How a row reads is hostTaskRow.test.ts's; here which rows there are and where they lead.
 vi.mock('../src/sidebar/projects/TaskRow', () => ({
@@ -62,7 +74,7 @@ vi.mock('../src/workspace/useSourceCalls', () => ({ useSourceGroups: () => state
 // These rows have their own test (projectPlace.test.ts); here only whether they show counts.
 vi.mock('../src/workspace/ProjectPlace', () => ({
   ProjectFolderRow: () => createElement('p', null, 'folder'),
-  ProjectRepositoryRows: () => createElement('p', null, 'repositories'),
+  ProjectContextRows: () => createElement('p', null, 'context'),
   HostRow: () => createElement('p', null, 'host'),
 }))
 vi.mock('../src/pages/pageIndex', () => ({
@@ -141,6 +153,7 @@ beforeEach(() => {
     sources: [],
     pages: [],
     viewOnly: false,
+    contents: NO_CONTENTS,
   })
   state.openTask.mockReset()
   state.openView.mockReset()
@@ -273,7 +286,7 @@ it('leaves a chat’s threads to its panel, and says where a project works only 
   Object.assign(state.task, { projectId: NO_PROJECT, channel: 'app' })
   await show()
   expect(rows()).not.toContain('threads')
-  expect(rows().slice(-5)).toEqual(['folder', 'repositories', 'agent', 'host', 'sources'])
+  expect(rows().slice(-5)).toEqual(['folder', 'context', 'agent', 'host', 'sources'])
 })
 
 it('lists the started threads that are at work or ask something, and opens the list of them all', async () => {
@@ -294,7 +307,7 @@ const led = (id: string, more: Record<string, unknown> = {}) => ({
 })
 const project = () => Object.assign(state.task, { projectId: NO_PROJECT, channel: 'app' })
 
-it('lists a project’s pressing threads, five at most, and opens them beside it', async () => {
+it('lists a project’s pressing threads, three at most, and opens them beside it', async () => {
   project()
   state.led = [
     ...['a', 'b', 'c', 'd', 'e', 'f'].map((id, index) => led(id, { createdAt: index })),
@@ -303,12 +316,64 @@ it('lists a project’s pressing threads, five at most, and opens them beside it
   ]
   await show()
   // Several repositories, so each row says which.
-  expect(text('threads')).toBe('asks in weba in apib in apic in apid in apiView all8')
+  expect(text('threads')).toBe('a in apib in apic in apiView all8')
   fireEvent.click(screen.getByRole('button', { name: 'a in api' }))
   expect(state.openBeside).toHaveBeenCalledWith('t', { host: 'h', taskId: 'a' })
   fireEvent.click(screen.getByRole('button', { name: /^View all/ }))
   expect(state.openView).toHaveBeenCalledWith('t', { kind: 'threads', id: 'threads' })
 })
+
+it('names a project’s threads that ask first, with what they ask, and opens one at its question', async () => {
+  const request = { requestId: 'r1', sessionId: 's2', kind: 'question', title: 'Which port?' }
+  project()
+  state.led = [
+    led('works'),
+    led('approves', { status: 'needs-input', inputSummary: { count: 2, approvals: 2, requests: [] } }),
+    led('asks', { status: 'needs-input', inputSummary: { count: 1, approvals: 0, requests: [request] } }),
+    led('failed', { status: 'failed' }),
+  ]
+  await show()
+  expect(rows()[0]).toBe('needs-you')
+  expect(text('needs-you')).toBe('asksWhich port?approves2 approvals needed')
+  // Named above, so the threads below leave them out and still count them.
+  expect(text('threads')).toBe('failedworksView all4')
+  expect(screen.getByRole('heading', { name: 'Threads1 working · 3 need you' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: /^asks/ }))
+  expect(state.select).toHaveBeenCalledWith('h', { kind: 'task', taskId: 'asks', sessionId: 's2', requestId: 'r1' })
+  cleanup()
+  state.led = [led('works')]
+  await show()
+  expect(rows()).not.toContain('needs-you')
+})
+
+it.each([1, 3, 4])(
+  'lists a project’s results, three of %i at most, and opens the rest in their tabs',
+  async (count) => {
+    project()
+    const ids = Array.from({ length: count }, (_, index) => `${index + 1}`)
+    const pull = (id: string) => ({ number: Number(id), title: 'Tidy', url: `u${id}`, state: 'open', draft: false })
+    state.contents = {
+      pullRequests: { total: count, rows: ids.map((id) => ({ host: 'h', threadId: 't2', pullRequest: pull(id) })) },
+      artifacts: { total: count, rows: ids.map((id) => ({ id, icon: '📦', title: `Page ${id}` })) },
+      routines: { routines: ids.map((id) => ({ id, name: `Routine ${id}` })), runs: [] },
+    }
+    await show()
+    for (const [row, kind] of [
+      ['pulls', 'pulls'],
+      ['results', 'outputs'],
+      ['routines', 'routines'],
+    ] as const) {
+      const buttons = [...document.querySelectorAll<HTMLElement>(`[data-summary-row="${row}"] button`)]
+      expect(buttons).toHaveLength(count > 3 ? 4 : count)
+      if (count < 4) continue
+      expect(buttons.at(-1)!.textContent).toBe('View all4')
+      fireEvent.click(buttons.at(-1)!)
+      expect(state.openView).toHaveBeenLastCalledWith('t', { kind })
+    }
+    fireEvent.click(screen.getByRole('button', { name: /Page 1/ }))
+    expect(state.openView).toHaveBeenLastCalledWith('t', { kind: 'artifact', artifactId: '1', title: 'Page 1' })
+  },
+)
 
 it('shows only the way to a project’s threads while all of them rest', async () => {
   project()
@@ -336,12 +401,12 @@ it('keeps to the totals while the Threads tab lists them', async () => {
 
 it('leaves a thread that ended in its place for a moment, and while the list is pointed at', () => {
   const all = { exists: () => true, ended: new Set<string>(), pointed: false }
-  expect(steadyRows([], ['a', 'b', 'c', 'd', 'e', 'f'], all)).toEqual(['a', 'b', 'c', 'd', 'e'])
+  expect(steadyRows([], ['a', 'b', 'c', 'd', 'e', 'f'], all)).toEqual(['a', 'b', 'c'])
   expect(steadyRows(['a', 'b', 'c'], ['a', 'c'], all)).toEqual(['a', 'b', 'c'])
   expect(steadyRows(['a', 'b', 'c'], ['a', 'c'], { ...all, ended: new Set(['b']) })).toEqual(['a', 'c'])
   // Nothing moves under the pointer: a new row only joins at the end.
   const pointed = { ...all, ended: new Set(['b']), pointed: true }
-  expect(steadyRows(['a', 'b', 'c'], ['new', 'a', 'c'], pointed)).toEqual(['a', 'b', 'c', 'new'])
+  expect(steadyRows(['a', 'b'], ['new', 'a', 'd'], pointed)).toEqual(['a', 'b', 'new'])
   // One that was archived or deleted has nothing left to show.
   expect(steadyRows(['a', 'b'], ['a'], { ...pointed, exists: (key) => key !== 'b' })).toEqual(['a'])
 })

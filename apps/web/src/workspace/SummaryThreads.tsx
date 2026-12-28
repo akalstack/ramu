@@ -7,11 +7,16 @@ import {
   threadBoardTotals,
   type PlacedThread,
 } from '@ramu/shared/chat/threadBoard'
+import type { NeedsYouChat } from '@ramu/shared/needsYou'
+import { reasonDestination, reasonText, threadAsks, type ThreadAsk } from '@ramu/shared/needsYouReasons'
 import type { Task } from '@ramu/shared/types'
+import { Row as ListRow } from '@/components/list-row'
+import { StatusGlyph } from '@/components/status-glyph'
 import { MessagesSquare } from '@/icons'
 import { formatCount, t, useLanguage } from '../i18n'
 import { useHandler } from '../lib/steadyProps'
 import { useHost } from './HostProvider'
+import { useHostSelection } from './HostSelection'
 import { openThreads } from './panelOpen'
 import { ViewAllRow } from './summaryParts'
 import { useSummaryActions } from './summaryPane'
@@ -24,6 +29,15 @@ import { useWorkspace, useWorkspacesOf } from './workspace'
 const LINGER_MS = 5000
 /** A pointer that only crosses out of the list, or a menu opening from a row, does not let the rows move. */
 const RELEASE_MS = 300
+
+/** A thread as Needs you reads it. */
+const needsYouOf = ({ host, task }: PlacedThread<Task>): NeedsYouChat => ({
+  ...task,
+  taskId: task.id,
+  computerId: host,
+  sessionId: null,
+})
+const NO_ASKS: ThreadAsk<PlacedThread<Task>>[] = []
 
 const keyOf = ({ host, task }: PlacedThread<Task>) => `${host}:${task.id}`
 
@@ -87,8 +101,51 @@ function useLed(taskId: string) {
     const placed = new Map(threads.map((thread) => [thread.task, thread]))
     const sections = threadBoard(threads.map((thread) => thread.task))
     const all = sections.flatMap((section) => section.threads.map((led) => placed.get(led)!))
-    return { host, project, sections, all, pressing: summaryThreads(sections).map((led) => placed.get(led)!) }
+    const asks = project ? threadAsks(all, needsYouOf) : NO_ASKS
+    const asking = new Set(asks.map(({ thread }) => thread))
+    // A project names those that ask in a part of its own, with what they ask.
+    const pressing = summaryThreads(sections).flatMap((led) => {
+      const thread = placed.get(led)!
+      return asking.has(thread) ? [] : [thread]
+    })
+    return { host, project, sections, all, asks, pressing }
   }, [host, project, threads])
+}
+
+/** The threads that ask the person a question, an approval or a sign-in, with what they ask; one opens at that. */
+export function ProjectAskRows({ taskId }: { taskId: string }) {
+  useLanguage()
+  const ws = useWorkspace()
+  const { select } = useHostSelection()
+  const { asks } = useLed(taskId)
+  const { closePopover } = useSummaryActions(taskId)
+  return (
+    <>
+      {asks.slice(0, SUMMARY_THREADS).map(({ thread, reason }) => (
+        <ListRow
+          key={keyOf(thread)}
+          lines={2}
+          lead={<StatusGlyph status="needs-you" size={14} label={null} />}
+          title={thread.task.title}
+          reason={reasonText(reason, t)}
+          onClick={() => {
+            closePopover()
+            select(thread.host, reasonDestination(thread.task.id, reason))
+          }}
+        />
+      ))}
+      {asks.length > SUMMARY_THREADS && (
+        <ViewAllRow
+          icon={<MessagesSquare aria-hidden="true" />}
+          total={formatCount(asks.length)}
+          onClick={() => {
+            closePopover()
+            openThreads(ws, taskId, true)
+          }}
+        />
+      )}
+    </>
+  )
 }
 
 const TOTAL_TONE = { working: 'text-(--run)', 'needs-you': 'text-need', review: '' }

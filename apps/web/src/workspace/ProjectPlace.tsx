@@ -3,15 +3,13 @@ import { useQuery } from '@tanstack/react-query'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { SUMMARY_SHOWN } from '@ramu/shared/chat/threadSummary'
 import type { Task } from '@ramu/shared/types'
-import {
-  ownFolderNotice,
-  projectNamesHost,
-  projectRepositories,
-  type OwnFolder,
-} from '@ramu/shared/workspace/projectPlace'
+import { ownFolderNotice, projectNamesHost, type OwnFolder } from '@ramu/shared/workspace/projectPlace'
 import { OWN_FOLDER_REPO } from '@ramu/shared/workspace/terminalPlaces'
+import { contextEntryName } from '@ramu/shared/workspace/repositoryGroups'
+import { Button } from '@/components/desktop-button'
 import { ProjectIcon } from '@/components/project-icon'
-import { Copy, Ellipsis, Folder, FolderOpen, Monitor, Network, SquareTerminal } from '@/icons'
+import { Copy, Ellipsis, Folder, FolderOpen, Layers, Monitor, Network, Plus, SquareTerminal } from '@/icons'
+import { openChatContext } from '../chat/openInstructions'
 import { notifyError } from '../chat/Notifications'
 import { revealLabel } from '../lib/systemNames'
 import { StartNotice } from '../composer/StartNotice'
@@ -24,7 +22,8 @@ import { errorText } from '../lib/errors'
 import type { MenuEntry } from '../Menu'
 import { useComputers } from './computers'
 import { useHost } from './HostProvider'
-import { openFiles, openRepositories } from './panelOpen'
+import { openContextList, openFiles } from './panelOpen'
+import { useProjectContext } from './projectContext'
 import { setSavedPanelTarget } from './panelTarget'
 import { useSummaryActions } from './summaryPane'
 import { Row, SplitRow, ViewAllRow } from './summaryParts'
@@ -142,39 +141,85 @@ export function ProjectFolderRow({ task }: { task: Task }) {
   )
 }
 
-/** The repositories the project's threads have used, the one worked in last first; each opens that repository. */
-export function ProjectRepositoryRows({ task }: { task: Task }) {
+/** The project's Context: what it was given and what its threads used, a few at most, and the way to change it. */
+export function ProjectContextRows({ task }: { task: Task }) {
   useLanguage()
   const { closePopover } = useSummaryActions(task.id)
   const ws = useWorkspace()
-  const used = projectRepositories(task.id, ws.tasks, ws.projects)
-  if (!used.length) return null
+  const { id: hostId } = useHost()
+  const viewOnly = useViewOnly()
+  const { entries, open, add, adding } = useProjectContext(task)
   return (
     <>
-      {used.slice(0, SUMMARY_SHOWN).map((project) => (
-        <Row
-          key={project.id}
-          icon={<ProjectIcon project={project} size={16} />}
-          title={project.root ?? project.name}
-          onClick={() => {
-            closePopover()
-            ws.openProject(project.id)
-          }}
-        >
-          <span className="min-w-0 truncate">{project.name}</span>
-        </Row>
-      ))}
-      {used.length > SUMMARY_SHOWN && (
+      {entries.slice(0, SUMMARY_SHOWN).map((entry) => {
+        const go = open(entry)
+        const name = contextEntryName(entry)
+        return (
+          <div key={entry.kind === 'folder' ? entry.id : entry.repository.id} className="flex min-w-0 items-center">
+            <Row
+              icon={
+                entry.kind === 'folder' ? (
+                  <Folder aria-hidden="true" />
+                ) : (
+                  <ProjectIcon project={entry.repository} size={16} />
+                )
+              }
+              title={(entry.kind === 'folder' ? entry.path : entry.repository.root) ?? name}
+              className="w-auto flex-1"
+              value={entry.used && t('Used by threads')}
+              onClick={
+                go &&
+                (() => {
+                  closePopover()
+                  go()
+                })
+              }
+            >
+              <span className="min-w-0 truncate">{name}</span>
+            </Row>
+            {entry.used && add && (
+              <AddToContext
+                name={name}
+                disabled={adding !== null}
+                onClick={() => add(entry.kind === 'repository' ? entry.repository : entry)}
+              />
+            )}
+          </div>
+        )
+      })}
+      {entries.length > SUMMARY_SHOWN && (
         <ViewAllRow
           icon={<Ellipsis aria-hidden="true" />}
-          total={formatCount(used.length)}
+          total={formatCount(entries.length)}
           onClick={() => {
             closePopover()
-            openRepositories(ws, task.id)
+            openContextList(ws, task.id)
           }}
         />
       )}
+      {!viewOnly && task.contextItems !== undefined && (
+        <Row quiet icon={<Layers aria-hidden="true" />} onClick={() => openChatContext({ hostId, taskId: task.id })}>
+          {task.contextItems ? t('Edit context') : t('Add context')}
+        </Row>
+      )}
     </>
+  )
+}
+
+/** Puts a repository the threads used into the project's Context. */
+export const AddToContext = (props: { name: string; disabled: boolean; onClick: () => void }) => {
+  const { name, ...button } = props
+  return (
+    <Button
+      variant="ghost"
+      size="icon-xs"
+      className="mr-1 flex-none"
+      aria-label={t('Add {0} to Context', { 0: name })}
+      title={t('Add to Context')}
+      {...button}
+    >
+      <Plus />
+    </Button>
   )
 }
 

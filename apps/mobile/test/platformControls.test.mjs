@@ -9850,7 +9850,7 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
     .map((node) => node.props.title)
   assert.deepEqual(names, ['#241 Tidy', 'Page 2', 'Page 1', 'Nightly'])
 
-  // A project lists its pressing threads, five at most, how they all stand, and the way to every one.
+  // A project lists its pressing threads, three at most, how they all stand, and the way to every one.
   const many = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => ({ ...helper, id: `a:${id}`, taskId: id, title: id }))
   const rests = { ...helper, id: 'a:z', taskId: 'z', title: 'z', status: 'idle' }
   const board = {
@@ -9861,7 +9861,7 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
     ],
   }
   const group = (await draw(chat, older, { led: board })).find((tree) => tree.props.title === 'Threads')
-  assert.deepEqual(rowTitles(group), ['a', 'b', 'c', 'd', 'e', 'View all 7'])
+  assert.deepEqual(rowTitles(group), ['a', 'b', 'c', 'View all 7'])
   assert.equal(group.props.right.props.parts[0].text, '{0} working')
   went.length = 0
   nodes(group)
@@ -9927,30 +9927,58 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
   assert.equal(nodes(groupOf(one, 'Pull requests')).find((node) => node.props?.foot).props.foot.props.thread, undefined)
 })
 
-test('a project’s repositories and a thread’s sources past the first few open on a page with a search', () => {
-  const names = (count) => Array.from({ length: count }, (_, index) => `repo-${index + 1}`)
+test('a project’s Context and a thread’s sources past the first few open on a page with a search', () => {
+  const entry = (name, more) => ({ kind: 'repository', repository: { id: name, name }, ...more })
+  const names = (count) => Array.from({ length: count }, (_, index) => entry(`repo-${index + 1}`))
   const went = []
-  const chat = { id: 'a:plan', taskId: 'plan', computerId: 'a', title: 'Plan', channel: 'app', projectId: 'no-project' }
+  const chat = {
+    id: 'a:plan',
+    taskId: 'plan',
+    computerId: 'a',
+    title: 'Plan',
+    channel: 'app',
+    projectId: 'no-project',
+    contextItems: 1,
+  }
+  const rowModule = (hooks) =>
+    load('components/ContextEntryRow.tsx', 'ios', {
+      react: hooks.react,
+      './SheetOptions': { SheetOption: 'SheetOption' },
+      '@ramu/shared/workspace/repositoryGroups': sharedModule('workspace/repositoryGroups'),
+    })
   for (const count of [2, 3, 4]) {
     const hooks = hookHarness()
     const { ProjectPlaceGroups } = load('components/ProjectPlace.tsx', 'ios', {
       react: hooks.react,
       'expo-router': { useRouter: () => ({ push: (to) => went.push(to) }), useFocusEffect() {} },
       '../runtime/store': { useLatestStore: () => () => ({}), useStoreValue: () => false, useStore: () => ({}) },
-      '../runtime/useProjectRepositories': {
-        useProjectRepositories: () => names(count).map((name) => ({ id: name, name })),
+      '../runtime/useProjectContext': {
+        useProjectContext: () => ({ entries: names(count), add: undefined, adding: false }),
       },
+      './ContextEntryRow': { ...rowModule(hooks), ContextEntryRow: 'ContextEntryRow' },
       './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
       '@ramu/shared/chat/threadSummary': sharedModule('chat/threadSummary'),
     })
     const tree = hooks.render(() =>
-      ProjectPlaceGroups({ chat, open: false, leave: (go) => go(), leaveToList: (go) => (went.push('list'), go()) }),
+      ProjectPlaceGroups({
+        chat,
+        open: false,
+        onContext: () => went.push('edit'),
+        leave: (go) => go(),
+        leaveToList: (go) => (went.push('list'), go()),
+      }),
     )
-    const list = nodes(tree).find((node) => node.props?.title === 'Repositories')
-    assert.equal(nodes(list).filter((node) => node.type === 'SheetOption').length, Math.min(count, 3))
+    const list = nodes(tree).find((node) => node.props?.title === 'Context')
+    assert.equal(nodes(list).filter((node) => node.type === 'ContextEntryRow').length, Math.min(count, 3))
     const all = nodes(list).find((node) => node.type === 'ViewAll')
     assert.equal(all?.props.total, count > 3 ? '4' : undefined)
     all?.props.onPress()
+    if (count === 2) {
+      nodes(list)
+        .find((node) => node.props?.title === 'Edit context')
+        .props.onPress()
+      assert.equal(went.pop(), 'edit')
+    }
     hooks.dispose()
   }
   assert.deepEqual(JSON.parse(JSON.stringify(went)), [
@@ -9958,11 +9986,21 @@ test('a project’s repositories and a thread’s sources past the first few ope
     { pathname: '/chat/[id]/work', params: { id: 'a:plan', kind: 'repositories' } },
   ])
 
+  // One only the threads used says so and can be added; a viewer or an older host gets no button.
+  const added = []
+  const { ContextEntryRow } = rowModule(hookHarness())
+  const used = (add) => ContextEntryRow({ entry: entry('api', { used: true }), add, adding: false }).props
+  assert.equal(used().help, 'Used by threads')
+  assert.equal(used().trailing, undefined)
+  used((id) => added.push(id)).trailing.props.onPress()
+  assert.deepEqual(added, ['api'])
+  assert.equal(ContextEntryRow({ entry: entry('api'), add() {}, adding: false }).props.trailing, undefined)
+
   went.length = 0
   for (const [kind, title, drawn, query] of [
     [
       'repositories',
-      'Repositories',
+      'Context',
       ['repo-1', 'repo-2', 'repo-3', 'repo-4', 'repo-5', 'repo-6', 'repo-7', 'repo-8'],
       'repo-4',
     ],
@@ -9984,9 +10022,11 @@ test('a project’s repositories and a thread’s sources past the first few ope
       },
       '@ramu/shared/listView': sharedModule('listView'),
       '../../../runtime/keptState': { useKeptState: (_key, initial) => [view ?? initial, (next) => (view = next)] },
-      '../../../runtime/useProjectRepositories': {
-        useProjectRepositories: () => drawn.map((name) => ({ id: name, name })),
+      '../../../runtime/useProjectContext': {
+        useProjectContext: () => ({ entries: drawn.map((name) => entry(name)), adding: false }),
       },
+      '../../../components/ContextEntryRow': rowModule(hooks),
+      '@ramu/shared/workspace/repositoryGroups': sharedModule('workspace/repositoryGroups'),
       '../../../runtime/useThreadSources': {
         useThreadSources: () => drawn.map((name) => ({ kind: 'connector', name })),
       },
@@ -10005,7 +10045,10 @@ test('a project’s repositories and a thread’s sources past the first few ope
       })
     const shown = () => {
       const { data, renderItem } = render().props
-      return Array.from(data, (item) => nodes(renderItem({ item })).find((node) => node.type === 'SheetOption').props)
+      return Array.from(data, (item) => {
+        const row = nodes(renderItem({ item })).find((node) => node.type === 'SheetOption' || node.props?.entry)
+        return row.type === 'SheetOption' ? row.props : row.type(row.props).props
+      })
     }
     assert.deepEqual(
       shown().map((row) => row.title),
