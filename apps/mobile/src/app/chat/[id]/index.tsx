@@ -1454,9 +1454,7 @@ function ChatView({
   const headerGlyph = headerWaits ? (
     <>
       <StatusGlyph
-        status={headerWaits.tone === 'need' ? 'needs-you' : headerWaits.tone === 'bad' ? 'failed' : 'idle'}
-        waiting={headerWaits.tone === 'quiet'}
-        held={headerWaits.tone === 'quiet'}
+        status={headerWaits.tone === 'need' ? 'needs-you' : headerWaits.tone === 'bad' ? 'failed' : 'running'}
         size={11}
         label={null}
       />

@@ -8860,7 +8860,8 @@ for (const os of ['ios', 'android']) {
     assert.equal(waitWords('Waiting on Plugins index'), undefined)
     assert.match(find(tree, 'Row').props.accessibilityLabel, /Waiting on Plugins index/)
     assert.ok(!says('Started two threads.') && !says('Waiting on another thread'))
-    assert.deepEqual([glyph().status, glyph().waiting, glyph().held], ['idle', true, true])
+    // The working mark, as on the desktop: three dots only ever mean a menu.
+    assert.deepEqual([glyph().status, glyph().held], ['running', false])
     tree = ChatRow({
       chat: {
         ...waiting,
