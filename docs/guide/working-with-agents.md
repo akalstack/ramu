@@ -4,7 +4,9 @@ How a thread's agent works, how to bring in other models, and how work spreads a
 
 ## Changing the model
 
-Pick another model while a turn runs and Ramu waits five seconds (**Apply now** or **Cancel**). Idle threads switch at once. When the new model can't resume the old session, Ramu hands it the conversation so far (a **Context handoff**). A change the provider can't take leaves the current model running.
+Pick another model while a turn runs and Ramu waits five seconds (**Apply now** or **Cancel**). Idle threads switch at once. When the new model can't resume the old session, Ramu hands it the conversation so far. A change the provider can't take leaves the current model running.
+
+What happens to the thread itself shows as a divider: a thin line across the conversation with a few words in its middle, such as **Opus 5.6 · Medium → High** or **Compacted · 373K → 16K**. It marks a change of model, effort, login or access, a move to a fallback model and back, a compaction, a move to another folder, and a host that slept or restarted. Several with nothing between them share one line, a setting changed twice shows its first and last value, and one changed back, or changed before your first message, shows nothing. Point at the newest change and use the arrow beside it to go back, such as **Change back to Medium**; on the phone, tap the line. The line says it all in a few words, such as **Switched to Sonnet 5.6 · weekly limit reached** or **Moved to feat/summary-threads**. An arrow after its words means there is more to read: the summary a compaction kept, an error's own text, or the changes that did not fit, which the line counts (**+2**). A long name is cut in its middle, and shows whole when you point at it, or tap it on the phone. In a finished turn, a compaction folds with the steps around it, and a model change stays in view.
 
 To change the model, effort and login of a project and the threads under it, open the project's menu (on the desktop, right-click the project in the sidebar or click its title; on the phone, long-press the project or open **Project details**) and choose **Change model for this project and its threads…**. In **Select** mode, **Change model…** does the same for the projects and threads you picked. Only threads that are not done are covered: done and archived ones are left out of the list and stay on the model they finished with, while a thread under a done one is still listed. When you picked done threads in **Select** mode, a line says how many were left out.
 
@@ -48,7 +50,7 @@ A `ramu://new?prompt=…` link opens New thread with the prompt in the message b
 
 ## Compacting a long Claude thread
 
-Claude keeps a thread's conversation in its prompt cache for an hour on a subscription and five minutes on an API key; a thread that has started threads always gets the hour. Once the cache expires, the next message re-reads the whole conversation at full cost. So when a Claude thread over 200K tokens sits idle, Ramu sends `/compact` to it on its own about two minutes before its cache would expire, while the summary is still cheap to make. The transcript shows it as a note from Ramu followed by the compaction, and it does not count as your message.
+Claude keeps a thread's conversation in its prompt cache for an hour on a subscription and five minutes on an API key; a thread that has started threads always gets the hour. Once the cache expires, the next message re-reads the whole conversation at full cost. So when a Claude thread over 200K tokens sits idle, Ramu sends `/compact` to it on its own about two minutes before its cache would expire, while the summary is still cheap to make. The transcript shows only its divider, **Compacted automatically** with the sizes, and it does not count as your message.
 
 Ramu leaves the thread as it is when:
 
@@ -598,6 +600,10 @@ Rest the pointer on a row of the sidebar to see its card; from there it follows 
 - **A project's card** has its name with **Pin**, and how its threads stand (**2 working · 1 to review · 44 threads**), which opens the list of them. Under it are the repositories and folders of its context, each opening its files, then **Project details**.
 
 A thread's pull request shows on one line. For a thread with several, one line counts them all by how they stand (**2 failed · 4 checks running · 36 merged**), over at most three that matter now: broken ones first, then those that wait on people, those with checks running and those ready to merge. **3 more open** opens the thread's list of pull requests. The summary card and the phone's thread details show the same, and **+N** beside a row's pull request counts its other open ones.
+
+## Text cut short
+
+On the desktop, hover text that ends in “…” and opens nothing when clicked to read all of it; you can move into it to select and copy, or reach it with Tab and close it with Escape. On the phone, tap such a line to open it in place, and again to cut it.
 
 ## Asides and advice
 

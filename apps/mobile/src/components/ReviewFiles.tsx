@@ -6,6 +6,7 @@ import { nextUnviewed } from '@ramu/shared/review/nextUnviewed'
 import { ChevronLeft, ChevronRight, Circle, CircleCheck, ListTree, MessageSquare, MessageSquarePlus, X } from '../icons'
 import { TOUCH_TARGET, font, radius, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
+import { CutText } from './CutText'
 import { Button, IconButton, T, TextField, tap } from './ui'
 import { ReadableColumn } from './ReadableColumn'
 import { showToast } from '../runtime/toast'
@@ -299,14 +300,14 @@ export function ReviewComposer({
   return (
     <View style={{ gap: space.s }}>
       {title ? (
-        <T size={font.caption} weight="600" numberOfLines={1}>
+        <CutText size={font.caption} weight="600">
           {title}
-        </T>
+        </CutText>
       ) : null}
       {quote ? (
-        <T size={font.caption} mono tone="text2" numberOfLines={3}>
+        <CutText size={font.caption} mono tone="text2" lines={3}>
           {quote}
-        </T>
+        </CutText>
       ) : null}
       <TextField
         autoFocus
