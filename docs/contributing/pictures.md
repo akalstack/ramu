@@ -17,7 +17,7 @@ Everything a visitor can press on the home page is drawn in HTML, not a picture,
 
 - `apps/site/src/components/home/` has a file for each demo, and `app/` the parts they share: a thread's card, its state, the frame around each demo.
 - A demo is a row of steps. `at('2-4')` shows a part during those steps, `states('0:run 3:ask')` changes its state, and `when('answer', 1)` follows the visitor's choice. `apps/site/src/scripts/demos.ts` moves from step to step.
-- A demo stays in place while scrolling moves it through its steps, down and back up, and nothing goes on by itself. After a press, what follows from it plays up to the next step whose time ends in `?`, and scrolling takes over again once the demo has left the screen.
+- Only the opening demo (`follows`) stays in place while scrolling moves it through its steps, down and back up. Every other demo and small piece plays once when it comes into view, never holds the page, and then rests. After a press, what follows from it plays up to the next step whose time ends in `?`; a demo that has left the screen waits on its complete step, ready to be pressed.
 - Only `transform` and `opacity` may change.
 - `still` names the step that shows without scripts and with Reduce Motion, so it has to make sense by itself.
 

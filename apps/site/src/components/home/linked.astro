@@ -12,7 +12,7 @@ const SAYS = 'The thread is working.|The thread asks a question. Answer it on th
 const DEVICES = ['phone', 'computer'] as const
 ---
 
-<Demo label="One thread on a phone and a computer" times="1700 4400? 1300 2300 5200?" still={1} says={SAYS} class="linked">
+<Demo label="One thread on a phone and a computer" times="1000 3200? 1000 1600 5200?" still={1} says={SAYS} class="linked">
   <div class="pair">
     {DEVICES.map((device, index) => (
       <div class:list={['app', device === 'phone' ? 'phone' : 'win']} role="group" aria-label={device === 'phone' ? 'On your phone' : 'On your computer'}>

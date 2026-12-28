@@ -2,18 +2,18 @@ import { covers, stateAt } from './steps'
 
 /**
  * What the server draws of a demo; scripts/demos.ts takes over from there. `still` is the complete step a page without
- * scripts or with Reduce Motion shows, `start` the one a visit begins on.
+ * scripts or with Reduce Motion shows; every other visit begins on the first.
  */
-export const demo = (still: number, start = still) => ({
+export const demo = (still: number) => ({
   at: (spec: string) => ({
     'data-at': spec,
     'data-on': covers(spec, still) || undefined,
-    'data-first': covers(spec, start) ? 'on' : 'off',
+    'data-first': covers(spec, 0) ? 'on' : 'off',
   }),
   states: (spec: string) => ({
     'data-states': spec,
     'data-state': stateAt(spec, still),
-    'data-first': stateAt(spec, start),
+    'data-first': stateAt(spec, 0),
   }),
 })
 export type Demo = ReturnType<typeof demo>

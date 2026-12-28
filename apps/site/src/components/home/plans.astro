@@ -23,7 +23,7 @@ const NOTES = [
 const SAYS = 'The thread runs on Claude.|Claude’s plan runs out.|The thread moved to Codex and works on.|Codex’s plan runs out.|The thread moved to Antigravity and works on.|Claude has room again. The thread went back.'
 ---
 
-<Demo label="Use up a plan and see the thread move on" times="3400? 1500 3400? 1500 3400? 4600?" still={2} says={SAYS}>
+<Demo label="Use up a plan and see the thread move on" times="1400? 1000 2300? 1000 2300? 4600?" still={2} says={SAYS}>
   <div class="plans">
     <div class="rider" {...d.states('0:0 2:1 4:2 5:0')}>
       <span><Glyph data-state="run" /> Fix the unreliable checkout test</span>
@@ -44,7 +44,7 @@ const SAYS = 'The thread runs on Claude.|Claude’s plan runs out.|The thread mo
   <div class="act">
     <p>{NOTES.map(([at, note]) => <span {...d.at(at!)}>{note}</span>)}</p>
     <div>
-      <button type="button" data-go="1" {...d.at('0')}>Use up Claude’s plan</button>
+      <button type="button" data-go="1" {...d.at('0,5')}>Use up Claude’s plan</button>
       <button type="button" data-go="3" {...d.at('2')}>Use up Codex’s plan</button>
       <button type="button" data-go="5" {...d.at('4')}>Skip to the reset</button>
     </div>
