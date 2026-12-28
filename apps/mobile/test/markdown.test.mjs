@@ -93,3 +93,9 @@ test('tables with short dividers parse, and a code fence inside a list ends the 
   )
   assert.equal(blocks[2].items[0].marker, '2.')
 })
+
+test('<br> breaks a line in a cell and in text, and stays as written in code', () => {
+  assert.deepEqual(parseBlocks('| A |\n|---|\n| one<br>two `<br>` |')[0].rows, [['one\ntwo `<br>`']])
+  assert.equal(parseBlocks('one <br/> two')[0].text, 'one\ntwo')
+  assert.equal(parseBlocks('```\na<br>b\n```')[0].source, 'a<br>b')
+})

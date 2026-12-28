@@ -38,4 +38,13 @@ describe('chatMarkdownComponents', () => {
   it('draws rules as separators', () => {
     expect(render('a\n\n---\n\nb')).toContain('data-slot="separator"')
   })
+
+  it('asks for room for a sentence in a cell, and lets only a word too long for a column break', () => {
+    const html = render(
+      `| # | What | Commit |\n| --- | --- | --- |\n| 1 | A longer explanation of what changed | \`${'a1b2c3d4'.repeat(5)}\` |`,
+    )
+    expect([...html.matchAll(/<t[hd] [^>]*?(?:data-holds="([\w-]+)")?[^>]*>/g)]).toHaveLength(6)
+    expect(html.match(/data-holds="sentence"/g)).toHaveLength(1)
+    expect(html.match(/data-holds="long-word"/g)).toHaveLength(1)
+  })
 })

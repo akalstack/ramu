@@ -1,4 +1,5 @@
 // Block-level Markdown for the phone's native renderer (components/Markdown.tsx). Pure, so it is unit-tested in Node.
+import { breakLines } from '@ramu/shared/chat/lineBreaks'
 
 export type Block =
   | { kind: 'code'; source: string; lang?: string }
@@ -23,7 +24,7 @@ const cells = (line: string) =>
     .replace(/^\|/, '')
     .replace(/\|$/, '')
     .split(/(?<!\\)\|/)
-    .map((cell) => cell.trim().replace(/\\\|/g, '|'))
+    .map((cell) => breakLines(cell.trim().replace(/\\\|/g, '|')))
 const starts = (line: string) =>
   FENCE.test(line) ||
   /^#{1,6}\s/.test(line) ||
@@ -62,7 +63,7 @@ export function parseBlocks(text: string): Block[] {
     }
     const heading = line.match(/^(#{1,6})\s+(.*?)\s*#*\s*$/)
     if (heading) {
-      blocks.push({ kind: 'heading', level: heading[1]!.length, text: heading[2]! })
+      blocks.push({ kind: 'heading', level: heading[1]!.length, text: breakLines(heading[2]!) })
       i++
       continue
     }
@@ -114,6 +115,7 @@ export function parseBlocks(text: string): Block[] {
         } else if (!current.trim() && i + 1 < lines.length && LIST.test(lines[i + 1]!)) i++
         else break
       }
+      for (const item of items) item.text = breakLines(item.text)
       blocks.push({ kind: 'list', items })
       continue
     }
@@ -125,7 +127,7 @@ export function parseBlocks(text: string): Block[] {
       !(isRow(lines[i]!) && i + 1 < lines.length && isDivider(lines[i + 1]!))
     )
       body.push(lines[i++]!)
-    blocks.push({ kind: 'paragraph', text: body.join('\n') })
+    blocks.push({ kind: 'paragraph', text: breakLines(body.join('\n')) })
   }
   return blocks
 }
