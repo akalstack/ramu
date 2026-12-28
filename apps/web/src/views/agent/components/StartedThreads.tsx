@@ -9,15 +9,16 @@ import {
   GitMerge,
   GitPullRequest,
   MessageCircle,
+  MessageSquare,
   MessageSquareOff,
+  MessagesSquare,
   MoreHorizontal,
   Square,
   Undo2,
   X,
 } from '@/icons'
-import { messageSender, senderLabel, senderLine } from '@ramu/shared/chat/messageSender'
+import { messageSender, senderLabel, senderName } from '@ramu/shared/chat/messageSender'
 import type { ChatBlock } from '@ramu/shared/chat/chatFolding'
-import { EVENT_MARKS } from '@ramu/shared/chat/eventMarks'
 import { threadKey, type RowNews } from '@ramu/shared/chat/reportPlaces'
 import { threadRowPullRequests, threadRowView } from '@ramu/shared/chat/threadRowView'
 import type { ThreadQuestionEvent } from '@ramu/shared/chat/threadQuestions'
@@ -305,7 +306,7 @@ export function ThreadRow({
   question?: ThreadQuestionEvent
   /** The thread whose transcript shows the row, so a report there can stop coming. */
   here?: string
-  /** Its card is further up, so this is one small line about what came since, unless it needs the person. */
+  /** Its card is further up, so this one says only what came since, unless it needs the person. */
   later?: boolean
   /** The line above its group already says what it runs on. */
   runsAbove?: boolean
@@ -322,7 +323,7 @@ export function ThreadRow({
   const named = (thread ?? report ?? question)!
   const task = localTask(ws, named as { taskId?: string; host?: string })
   const live: ReportLive | null = task ? { lifecycle: threadLifecycle(task, task.goalState, task.lifecycle) } : null
-  // A small line says what came then; how the thread stands now is on its card.
+  // A later card says what came then; how the thread stands now is on the first one.
   const view = threadRowView(
     later && report && !question?.open ? { report } : { thread, report, task, goal: task?.goalState, question },
     t,
@@ -379,10 +380,9 @@ export function ThreadRow({
         role={report ? 'note' : 'group'}
         glyph={mark ? undefined : view.glyph}
         icon={mark && <EventIcon mark={mark} />}
-        lead={line && begun ? t(EVENT_MARKS.started.label) : undefined}
         asks={asks}
-        card={!line}
-        onPress={line ? undefined : open}
+        card
+        onPress={open}
         meta={[
           t('Thread'),
           place.project && <ThreadPlaceLine key="project" place={{ project: place.project }} project={project} />,
@@ -393,16 +393,6 @@ export function ThreadRow({
         runs={line ? null : runs}
         state={{ text: view.state, tone: view.tone }}
         title={name}
-        note={
-          !line ? undefined : place.project ? (
-            <span className="flex min-w-0 items-center gap-2">
-              <ThreadPlaceLine place={{ project: place.project }} project={project} />
-              {note && <span className="min-w-0 truncate">{note}</span>}
-            </span>
-          ) : (
-            note
-          )
-        }
         ongoing={view.ongoing}
         line={view.line}
         aside={
@@ -426,7 +416,6 @@ export function ThreadRow({
                 )}
               </Button>
             ))}
-            {line && at !== undefined && <CardTime at={at} />}
           </>
         }
         actions={
@@ -437,7 +426,7 @@ export function ThreadRow({
                 {mergeable.length > 1 ? t('Merge #{0}', { 0: pr.number }) : t('Merge')}
               </Button>
             ))}
-            {view.ask && (form || open) ? (
+            {view.ask && (form || open) && (
               <Button
                 variant="default"
                 size="xs"
@@ -448,13 +437,6 @@ export function ThreadRow({
               >
                 {t(REPORT_ASK_LABELS[view.ask])}
               </Button>
-            ) : (
-              line &&
-              open && (
-                <Button variant="ghost" size="xs" title={t('Open thread')} onClick={open} data-row-open="">
-                  {t('Open')}
-                </Button>
-              )
             )}
             {undoable && <UndoNote event={undoable} title={name} onUndone={() => setUndone(true)} />}
           </>
@@ -753,9 +735,14 @@ export function ThreadMessageCard({
   later,
   here,
   status,
+  steered,
+  follows,
 }: {
   from: Exclude<MessageOrigin, { kind: 'ramu' }>
   at?: number
+  steered?: boolean
+  /** The message right above is from the same sender, whose header names both. */
+  follows?: boolean
   /** Where the message stands while it waits, with its actions. */
   status?: ReactNode
   reports?: readonly ThreadReportOrigin[]
@@ -773,7 +760,7 @@ export function ThreadMessageCard({
         {status && <div className="pr-1 pl-8">{status}</div>}
       </>
     )
-  return <MessageFrom from={from} at={at} status={status} />
+  return <MessageFrom from={from} at={at} status={status} steered={steered} follows={follows} />
 }
 
 /** The sending thread's title, as a link to it where it is a thread on this host. */
@@ -858,7 +845,7 @@ function ThreadReports({
       icon={<GitFork />}
       note={request ? words : undefined}
       runs={shared}
-      cards={!later?.size}
+      cards
       data-thread-reports=""
       {...(request ? { 'data-request-report': '' } : {})}
     >
@@ -890,32 +877,42 @@ function SenderLink({ label, sender, personId }: { label: string; sender: string
 }
 
 /**
- * A message from another thread (or an earlier host's main chat) or someone in a linked chat app, as an incoming
- * message: who sent it (a link to that thread, or to the person in People) and when, then what it said, folded with
- * Show more when long. The person's own messages keep the message bubble.
+ * A message from another thread or project or someone in a linked chat app, as an incoming message: who sent it (a
+ * link to that thread, or to the person in People) and when, then what it said.
  */
 function MessageFrom({
   from,
   at,
   status,
+  steered,
+  follows,
 }: {
   from: Exclude<MessageOrigin, { kind: 'ramu' | 'thread-report' }>
   at?: number
   status?: ReactNode
+  steered?: boolean
+  follows?: boolean
 }) {
   const ws = useWorkspace()
   const thread = from.kind === 'thread-message' ? from : null
   const sender = messageSender(from) as Extract<ReturnType<typeof messageSender>, { kind: 'thread' | 'channel' }>
   const label = senderLabel(sender, t)
-  const { lead, name } = senderLine(sender, t)
+  const name = senderName(sender, t)
   const task = thread?.taskId && !thread.host ? ws.task(thread.taskId) : undefined
   const { place, project } = useThreadPlace({ task, host: thread?.host })
   const provider = leadProvider(task)
   return (
     <IncomingMessage
       label={label}
-      icon={from.kind === 'channel-message' ? <MessageCircle /> : <EventIcon mark="received" />}
-      lead={lead}
+      icon={
+        from.kind === 'channel-message' ? (
+          <MessageCircle />
+        ) : from.ramuChat || (task && isConversation(task)) ? (
+          <MessageSquare />
+        ) : (
+          <MessagesSquare />
+        )
+      }
       name={name}
       sender={
         thread && !thread.ramuChat ? (
@@ -930,6 +927,8 @@ function MessageFrom({
       at={at}
       text={from.detail ?? ''}
       status={status}
+      steered={steered}
+      follows={follows}
       data-message-from=""
       data-incoming-kind={from.kind === 'channel-message' ? 'channel' : 'thread'}
     />

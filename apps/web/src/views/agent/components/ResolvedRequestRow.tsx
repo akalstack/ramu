@@ -16,6 +16,7 @@ export function ResolvedRequestRow({
   note,
   actions,
   line,
+  card = false,
   data,
   children,
 }: {
@@ -28,6 +29,8 @@ export function ResolvedRequestRow({
   note?: string
   actions?: ReactNode
   line?: { text: ReactNode; tone: ReportTone }
+  /** It asked the person for something of theirs (an answer, a form, a secret), so it keeps a card's surface. */
+  card?: boolean
   /** `data-*` attributes other parts of the view find the row by. */
   data?: Record<`data-${string}`, string>
   children: ReactNode
@@ -42,6 +45,7 @@ export function ResolvedRequestRow({
       note={note}
       actions={actions}
       line={line}
+      card={card}
       memoryKey={openKey}
       {...data}
     >

@@ -23,6 +23,7 @@ import { Screen, useScrolledUnderBar, PageScrollView as ScrollView } from '../..
 import { GroupLabel, InsetGroup, RowAction, T } from '../../components/ui'
 import { GroupRow } from '../../components/ListRow'
 import { Marked } from '../../components/Marked'
+import { MemoryRow } from '../../components/MemoryRow'
 import { PhoneTag, SettingsHeader, sectionIcon, useSettingsAttention } from '../../components/SettingsChrome'
 
 /**
@@ -190,6 +191,7 @@ export default function SettingsMenu() {
                 detail={say('Reported problems and caught crashes, kept on the host')}
                 onPress={() => router.push('/problems')}
               />
+              <MemoryRow />
             </InsetGroup>
             <T
               size={font.control}
