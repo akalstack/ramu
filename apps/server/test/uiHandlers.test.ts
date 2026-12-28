@@ -35,3 +35,28 @@ it("saves a conversation's Aside tab with the layout", () => {
   const ui = { views: [{ kind: 'aside', id: 'a', sessionId: 'session', taskId: 'thread' }], activeViewId: 'a' }
   expect(methods['ui.setTask']!.args.safeParse(['chat', ui]).success).toBe(true)
 })
+
+it('saves every kind of tab with its pins, and leaves out only a tab it does not know', () => {
+  const views = [
+    { kind: 'artifact', id: 'a', artifactId: 'page', title: 'Plan' },
+    { kind: 'routine', id: 'r', routineId: 'nightly', title: 'Nightly' },
+    {
+      kind: 'pull-request',
+      id: 'p',
+      repoId: 'outside:acme/api',
+      url: 'https://github.com/acme/api/pull/1',
+      number: 1,
+      title: 'Change',
+      taskId: 'thread',
+    },
+    { kind: 'conflict', id: 'c', repoId: 'repo', path: 'a.txt' },
+    { kind: 'diff', id: 'd', repoId: 'repo', path: 'a.txt', staged: 'all', taskId: 'thread' },
+    { kind: 'screen', id: 's', screen: 'device' },
+    { kind: 'pulls', id: 'pulls' },
+    { kind: 'outputs', id: 'outputs' },
+    { kind: 'routines', id: 'routines' },
+  ]
+  const ui = { views: [...views, { kind: 'future', id: 'f' }], pinnedViewIds: ['p', 'a'], activeViewId: 'a' }
+  const read = methods['ui.setTask']!.args.safeParse(['chat', ui])
+  expect(read.data?.[1]).toEqual({ ...ui, views })
+})

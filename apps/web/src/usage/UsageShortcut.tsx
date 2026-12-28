@@ -27,7 +27,7 @@ export const usageWarningText = ({ reached, near }: Pick<UsageWarning, 'reached'
 export function UsageShortcut({ open, onClick }: { open: boolean; onClick: () => void }) {
   useLanguage()
   const hostId = useHost().id
-  const hover = useHoverIntent(false)
+  const hover = useHoverIntent(false, { onFocusToo: true })
   const { provider: peak } = useModelLimits()
   const now = Date.now()
   const standing = (login: { provider: AgentProvider; readings: readonly UsageReading[] }) =>

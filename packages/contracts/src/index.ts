@@ -119,6 +119,16 @@ export interface PairResponse {
 }
 export const PROTOCOL_HEADER = 'x-ramu-protocol'
 export const MAX_REQUEST_BYTES = 16_000_000
+/**
+ * A call or an answer larger than one message goes in parts of this many characters, so events and other answers pass
+ * between them, up to the two limits below. `parts=1` on the socket's address says the client reads parts, `parts` in
+ * `ready` that the host does.
+ */
+export const SOCKET_PART_CHARS = 1_000_000
+/** Fits the largest file a host reads whole, a 100 MB model, as base64. */
+export const MAX_ANSWER_CHARS = 150_000_000
+/** Fits the largest text file the editor saves, with its quotes and line ends escaped. */
+export const MAX_CALL_CHARS = 64_000_000
 
 export interface InvokeRequest {
   method: string
@@ -183,6 +193,7 @@ export type SocketClientFrame =
   /** Output of terminal `id` the client has processed, in the characters of its `term:data` chunks. */
   | { t: 'ack'; id: string; bytes: number }
   | { t: 'ping' }
+  | SocketPart
 
 /**
  * On an `agent:event` sent to a client that asked for `deltas`: the event's `text` is left empty and this says what
@@ -222,7 +233,8 @@ export type SocketServerFrame =
    * `protocol` is the host's `PROTOCOL_VERSION`, absent from hosts before 2. `resume` names this connection's place on
    * the event stream; `resumed` says a returning client was sent what it missed.
    */
-  | { t: 'ready'; epoch: string; protocol?: number; resume?: string; resumed?: boolean }
+  | { t: 'ready'; epoch: string; protocol?: number; resume?: string; resumed?: boolean; parts?: boolean }
+  | SocketPart
   | { t: 'result'; id: number; value: unknown }
   /** `code` is the system error code (ENOENT, EACCES) behind `error`, when there is one, so clients can word it plainly. */
   | { t: 'error'; id: number; error: string; status?: number; code?: string }
@@ -231,6 +243,60 @@ export type SocketServerFrame =
   | { t: 'pong' }
   /** Events were held back while this client was behind (it asked with `catchup=1`): fetch current state again. */
   | { t: 'resync' }
+
+/** A piece of the encoded frame of call `id`, in order; the frame is complete with the `last` one. */
+export interface SocketPart {
+  t: 'part'
+  id: number
+  text: string
+  last?: boolean
+}
+
+/** Puts frames sent in parts together again, by call. More than `limit` characters waiting at once are refused. */
+export class SocketParts {
+  private readonly waiting = new Map<number, string[]>()
+  private readonly refused = new Set<number>()
+  private held = 0
+  private readonly limit: number
+
+  constructor(limit: number) {
+    this.limit = limit
+  }
+
+  /** The whole frame once its last part arrived, `null` while more are to come, `'too-large'` once past the limit. */
+  add(part: SocketPart): string | null | 'too-large' {
+    if (this.refused.has(part.id)) {
+      if (part.last) this.refused.delete(part.id)
+      return null
+    }
+    const pieces = this.waiting.get(part.id) ?? []
+    if (this.held + part.text.length > this.limit) {
+      this.drop(part.id)
+      if (!part.last) this.refused.add(part.id)
+      return 'too-large'
+    }
+    pieces.push(part.text)
+    this.held += part.text.length
+    this.waiting.set(part.id, pieces)
+    if (!part.last) return null
+    this.drop(part.id)
+    return pieces.join('')
+  }
+
+  /** Forgets a call nobody waits for any more. */
+  drop(id: number) {
+    for (const piece of this.waiting.get(id) ?? []) this.held -= piece.length
+    this.waiting.delete(id)
+  }
+}
+
+/** The part of the encoded frame of call `id` that starts at `from`, ready to send, and where the next one starts. */
+export function socketPart(id: number, text: string, from: number): { frame: string; next: number | null } {
+  const end = from + SOCKET_PART_CHARS
+  const last = end >= text.length
+  const part: SocketPart = { t: 'part', id, text: text.slice(from, end), ...(last ? { last } : {}) }
+  return { frame: JSON.stringify(part), next: last ? null : end }
+}
 
 const UNDEFINED_MARKER = '$ramuUndefined'
 
@@ -480,6 +546,14 @@ export function decodeSocketFrame(
   }
   if (!frame || typeof frame !== 'object' || typeof frame.t !== 'string') return null
   const int = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+  if (
+    frame.t === 'part' &&
+    int(frame.id) &&
+    typeof frame.text === 'string' &&
+    frame.text.length <= SOCKET_PART_CHARS &&
+    (frame.last === undefined || typeof frame.last === 'boolean')
+  )
+    return frame
   if (from === 'client') {
     if (frame.t === 'ping') return { t: 'ping' }
     if (

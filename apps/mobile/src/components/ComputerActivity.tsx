@@ -37,7 +37,7 @@ import {
   testDeviceShortcuts,
   TEST_DEVICE_NAVIGATION,
 } from '@ramu/shared/computerControl'
-import { screenView, screenViewerProblem, type ScreenNextStep } from '@ramu/shared/screenViewerProblem'
+import { screenStatus, screenView, screenViewerProblem, type ScreenNextStep } from '@ramu/shared/screenViewerProblem'
 import { screenStepAction } from '../runtime/screenViewer'
 import { ScreenProblem } from './ScreenProblem'
 import type { Chat } from '../runtime/types'
@@ -56,14 +56,16 @@ import {
   type ViewerMenuItem,
 } from './ViewerChrome'
 import { useTapMarks } from './TapMarks'
-import { AgentPointerLayer, useAgentPointer } from './AgentPointer'
+import { AgentOutline, AgentPointerLayer, useAgentActs } from './AgentPointer'
 import { useComputerVideo, webrtc } from './useComputerVideo'
 import {
   screenThing,
+  screenTitle,
   isTestDevice,
   readThreadScreens,
   testDeviceScreen,
   LOCAL_INPUT_LIMIT,
+  screenApp,
   screenHolder,
   screenTakenByUse,
   screenWords,
@@ -104,7 +106,7 @@ function ComputerViewer({
 }) {
   const store = useStore()
   const { c: theme } = useTheme()
-  const t = (text: string) => translate(store.language, text)
+  const t = (text: string, values?: Record<string, string>) => translate(store.language, text, values)
   const io = useRef(store)
   io.current = store
   const viewOnly = store.computers?.find((host) => host.id === chat.computerId)?.access === 'viewer'
@@ -148,7 +150,7 @@ function ComputerViewer({
   // The main display and an app's window both stream from the host; an app falls back to snapshots when it is locked.
   const video = useComputerVideo(chat.computerId, taskId, streamsVideo(session.runtime.id), active)
   const live = video.status === 'live'
-  const agentPointer = useAgentPointer(chat.computerId, taskId, active)
+  const { pointer: agentPointer, doing } = useAgentActs(chat.computerId, taskId, active)
   // Once a computer is let go, the thread's plain id can answer with its test device. Never show or control that here.
   const ended = useRef(onStopped)
   ended.current = onStopped
@@ -173,15 +175,6 @@ function ComputerViewer({
   const allowed = store.mayUse(chat.computerId, 'computer')
   const holder = screenHolder(current)
   const turn = turnOpen(chat.status)
-  const bar = controlBar({
-    holder,
-    thing: screenThing(current.runtime.id),
-    turn,
-    mayUse: !viewOnly && allowed,
-    note: viewOnly ? 'View only' : asked ? 'Waiting for the device in control to allow it.' : null,
-  })
-  // A tap on a screen that isn't the person's to use makes the control bar stand out, instead of doing nothing.
-  const [nudged, nudge] = useControlNudge(bar.status ? t(bar.status) : null)
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => setActive(state === 'active'))
     return () => subscription.remove()
@@ -287,6 +280,19 @@ function ComputerViewer({
     waitedMs: now - attempt.at,
     device,
   })
+  const bar = controlBar({
+    holder,
+    thing: screenThing(current.runtime.id),
+    name: screenApp(current),
+    turn,
+    mayUse: !viewOnly && allowed,
+    picture: live || !!frame,
+    ...screenStatus(screenState.state),
+    doing,
+    note: viewOnly ? 'View only' : asked ? 'Waiting for the device in control to allow it.' : null,
+  })
+  // A tap on a screen that isn't the person's to use makes the control bar stand out, instead of doing nothing.
+  const [nudged, nudge] = useControlNudge(bar.status ? t(bar.status, bar.values) : null)
   const retry = () => {
     setScreenFailure(null)
     setAttempt((previous) => ({ count: previous.count + 1, at: Date.now() }))
@@ -511,9 +517,9 @@ function ComputerViewer({
     current.sent = { dx: current.moved.dx, dy: current.moved.dy, at: Date.now() }
     if (at && (dx || dy)) void send({ kind: 'scroll', x: at.x, y: at.y, dx, dy })
   }
-  // The notice explains a problem; the line under the name only says where the picture stands.
-  const status = t(screenState.label)
-  const hostName = store.computers.find((computer) => computer.id === chat.computerId)?.name
+  const title = screenTitle(current)
+  // A computer says which of the person's hosts it is; a test device its system version.
+  const detail = device ? title.detail : store.computers.find((computer) => computer.id === chat.computerId)?.name
   const takeControl = () =>
     void act(async () => {
       setAsked(false)
@@ -589,11 +595,13 @@ function ComputerViewer({
       >
         <ControlPill icon={X} label={t(words.close)} size={TOOLBAR_PILL} onPress={onClose} />
         <View style={{ flex: 1, minWidth: 0, paddingHorizontal: space.xs }}>
-          <T accessibilityRole="header" weight="600" numberOfLines={1}>
-            {current.target.name}
-          </T>
-          <T tone="text2" size={font.caption} numberOfLines={1}>
-            {`${hostName ? `${hostName} · ` : ''}${status}`}
+          <T accessibilityRole="header" numberOfLines={1}>
+            {title.name}
+            {detail ? (
+              <T tone="text2" size={font.caption}>
+                {`  ${detail}`}
+              </T>
+            ) : null}
           </T>
         </View>
         {human ? (
@@ -720,6 +728,7 @@ function ComputerViewer({
                 style={{ width: '100%', height: '100%', opacity: screenState.problem ? 0.5 : 1 }}
               />
             ) : null}
+            {holder === 'agent' && online ? <AgentOutline /> : null}
             <AgentPointerLayer pointer={agentPointer} size={rect} />
           </View>
         ) : (
@@ -728,9 +737,6 @@ function ComputerViewer({
             style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.m, padding: space.xl }}
           >
             <ScreenIcon size={32} color={theme.text2} strokeWidth={1.5} />
-            <T tone="text2" style={{ textAlign: 'center' }}>
-              {status}
-            </T>
           </View>
         )}
         {taps.marks}

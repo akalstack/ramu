@@ -1764,6 +1764,8 @@ export interface RamuMethods extends ArtifactMethods {
   'tasks.pin'(taskId: string, pinned: boolean): Task
   /** Saves the person's own list order: each thread with its place. */
   'tasks.reorder'(places: [taskId: string, place: number][]): void
+  /** What a small model suggests for grouping this host's projects; it changes nothing. */
+  'projects.suggestGroups'(): import('./chat/tidyUp').TidySuggestion
   /** Puts projects in a group the person made, changes that group, or takes them out of it. */
   'tasks.group'(groups: [taskId: string, group: import('./types').ProjectGroup | null][]): void
   /**
@@ -3167,8 +3169,12 @@ export type PushEvents = {
   'term:changed': { taskId: string }
   /** A thread's recording started or ended. */
   'recording:changed': { taskId: string }
-  /** Where the agent acts on the screen named `id`, or null once its pointer goes away. */
-  'agent:pointer': { id: string; pointer: import('./agentPointer').AgentPointer | null }
+  /** Where the agent acts on the screen named `id`, or null once its pointer goes away, and what it does there. */
+  'agent:pointer': {
+    id: string
+    pointer: import('./agentPointer').AgentPointer | null
+    doing?: import('./control/doing').AgentDoing | null
+  }
   'notices:changed': import('./chat/notices').NeedsYouNotice[]
   'fs:changed': { cwd: string; path: string }
   /** Git state the host caches for a watched checkout changed: read the named parts again (they are served cached). */

@@ -1,4 +1,5 @@
-export type MessageActionKind = 'copy' | 'quote' | 'aside' | 'quote-new' | 'start-thread' | 'fork' | 'edit' | 'undo'
+export type MessageActionKind =
+  'copy' | 'select-text' | 'quote' | 'aside' | 'quote-new' | 'start-thread' | 'fork' | 'edit' | 'undo'
 
 export interface MessageActionEntry {
   kind: MessageActionKind
@@ -14,6 +15,8 @@ export interface MessageActionContext {
   inChat?: boolean
   canFork?: boolean
   canStartThread?: boolean
+  /** The app opens the message as plain text to select from; the desktop selects in the message itself. */
+  canSelectText?: boolean
 }
 
 export interface MessageActionTarget {
@@ -35,6 +38,7 @@ export function messageActionEntries(
   if (!target.text.trim()) return []
   const entries: MessageActionEntry[] = [{ kind: 'copy', label: 'Copy' }]
   if (!context) return entries
+  if (context.canSelectText) entries.push({ kind: 'select-text', label: 'Select text', afterDismiss: true })
 
   const canMutateHost = !context.readOnly && !context.offline && !!context.hasSession
   if (!context.readOnly) {

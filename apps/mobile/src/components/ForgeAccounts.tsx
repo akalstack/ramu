@@ -18,6 +18,7 @@ import { ChevronRight, ExternalLink } from '../icons'
 import { ago, useSay } from '../i18n'
 import { openLink } from '../runtime/feedback'
 import { missingScopes } from '@ramu/shared/forgeScopes'
+import { CutText } from './CutText'
 import { ScopeList, missingScopesLine } from './ForgeScopes'
 import {
   TOKEN_FORMS,
@@ -657,9 +658,7 @@ function LivePullRequests({
               <View key={repo.slug}>
                 <Divider inset={space.l} />
                 <View style={{ paddingHorizontal: space.l, paddingVertical: space.s, gap: 2 }}>
-                  <T size={font.control} numberOfLines={1}>
-                    {repo.name}
-                  </T>
+                  <CutText size={font.control}>{repo.name}</CutText>
                   <T size={font.caption} tone={repo.state === 'problem' ? 'need' : 'text2'}>
                     {liveRepoText(say, repo, ago)}
                   </T>

@@ -46,6 +46,7 @@ import { SecretEntry, SecretGuard } from './SecretPanel'
 import { stepPromptHistory, type PromptRecall } from '@ramu/shared/chat/promptHistory'
 import { pastedThreadLink, typedPullRequest } from '@ramu/shared/chat/linkChips'
 import { formatKeys, SEND_AND_NEXT_KEYS, useShortcutOverrides } from '../shortcutOverrides'
+import { sendAttachment } from './sendAttachment'
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024
 
@@ -425,7 +426,7 @@ export function Composer({
   /** Sends one file's bytes to the host; a picture is kept here too, so it shows at once wherever it appears. */
   const uploadFile = async (file: File, read: Promise<string>) => {
     const encoded = (await read).split(',')[1]!
-    const attachment = await invoke('attachments.add', file.name, encoded)
+    const attachment = await sendAttachment(invoke, file, encoded)
     // The host keeps these very bytes, so its preview would be this same address: shown at once wherever the file
     // appears, without asking for it back.
     if (attachment.mimeType.startsWith('image/'))

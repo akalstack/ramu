@@ -11,14 +11,16 @@ import {
 import { browserUserAgent } from '@ramu/shared/browserIdentity'
 import type { GuestFactory, GuestHandlers, GuestPage, PageSnapshot } from './browserRuntime'
 import { BrowserDebugger } from './browserDebugger'
+import { DEFAULT_STARTUP_COLORS } from '@ramu/shared/startupColors'
 import { AgentPointerWindow } from './agentPointerWindow'
-import type { AgentPointer, PointerAim } from '@ramu/shared/agentPointer'
+import type { AgentPointer } from '@ramu/shared/agentPointer'
 import type {
   BrowserDiagnostics,
   BrowserFieldFocus,
   BrowserScreenshot,
   BrowserTabAdjust,
 } from '@ramu/shared/browserBridge'
+import { FramedPage, type GuestActResult } from '@ramu/server/framedPage'
 import { browserGuestScript } from './browserGuestScript'
 import { browserPickComponentScript, browserPickScript, pickedComponent, type PickPoll } from '@ramu/shared/browserPick'
 import { browserFaviconFrom } from '@ramu/shared/browserLinks'
@@ -48,7 +50,10 @@ export class ElectronGuestFactory implements GuestFactory {
   private static readonly closing = new Map<string, Set<Promise<void>>>()
   private static readonly guarded = new WeakSet<Session>()
   private static readonly downloadHandlers = new WeakMap<WebContents, GuestHandlers>()
-  constructor(private readonly window: () => BrowserWindow | null) {}
+  constructor(
+    private readonly window: () => BrowserWindow | null,
+    private readonly accent: () => string = () => DEFAULT_STARTUP_COLORS.dark.accent,
+  ) {}
 
   private guard(partition: string) {
     const guest = session.fromPartition(partition)
@@ -195,10 +200,14 @@ export class ElectronGuestFactory implements GuestFactory {
       operation: 'inspect' | 'read' | 'act' | 'invalidate' | 'focus',
       action?: Parameters<GuestPage['act']>[0],
     ) => contents.executeJavaScriptInIsolatedWorld(999, [{ code: browserGuestScript(operation, action) }]) as Promise<T>
+    const framed = new FramedPage(
+      () => debuggerForPage().session(),
+      (frameId) => debuggerForPage().frameSession(frameId),
+    )
     let attached = false
     let shown = false
     let pointer: AgentPointer | null = null
-    const pointerWindow = new AgentPointerWindow(window)
+    const pointerWindow = new AgentPointerWindow(window, this.accent)
     // A layout the agent or a phone chose is not the pane's own size, so a place on it has no known place in the pane.
     const placePointer = () =>
       pointerWindow.show(shown && !debuggerForPage().layoutSize ? pointer : null, view.getBounds())
@@ -257,7 +266,11 @@ export class ElectronGuestFactory implements GuestFactory {
       back: () => history('back'),
       forward: () => history('forward'),
       reload: () => history('reload'),
-      inspect: () => isolated<PageSnapshot>('inspect'),
+      inspect: () => {
+        framed.forget()
+        return isolated<PageSnapshot>('inspect')
+      },
+      outline: (keep) => framed.outline(keep),
       inspectReadOnly: () => isolated<PageSnapshot>('read'),
       focusedField: () => isolated<BrowserFieldFocus>('focus'),
       input: async (input) => {
@@ -281,15 +294,9 @@ export class ElectronGuestFactory implements GuestFactory {
         handlers.onChanged?.()
       },
       act: async (action, aimed) => {
-        const result = await isolated<{
-          ok: boolean
-          reason?: string
-          points?: { x: number; y: number }[]
-          wheel?: { x: number; y: number; deltaX: number; deltaY: number }
-          insertText?: string
-          scroll?: PageSnapshot['scroll']
-          aim?: PointerAim
-        }>('act', action)
+        const result = await (framed.active
+          ? framed.act(action, (point) => debuggerForPage().mouse([point], { kind: 'hover' }))
+          : isolated<GuestActResult>('act', action))
         if (!result.ok) return result
         if (result.aim) aimed?.(result.aim)
         if (result.insertText !== undefined) await debuggerForPage().insertText(result.insertText)

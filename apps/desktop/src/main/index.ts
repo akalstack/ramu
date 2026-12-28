@@ -321,8 +321,11 @@ if (app.isPackaged && !serviceOnly) app.setAsDefaultProtocolClient('ramu')
 function savedWindowColor(state: Record<string, string>) {
   const choice = state.appearance
   nativeTheme.themeSource = choice === 'system' || choice === 'light' ? choice : 'dark'
-  return parseStartupColors(state[STARTUP_COLORS_KEY])[nativeTheme.shouldUseDarkColors ? 'dark' : 'light'].window
+  return savedColors(state).window
 }
+
+const savedColors = (state: Record<string, string>) =>
+  parseStartupColors(state[STARTUP_COLORS_KEY])[nativeTheme.shouldUseDarkColors ? 'dark' : 'light']
 
 async function startServiceOnly() {
   const userData = app.getPath('userData')
@@ -1338,7 +1341,10 @@ async function main() {
   }
   // The integrated browser's tabs live in this shell; every call names the host and thread it is for.
   const browserProfiles = new BrowserProfiles(join(userData, 'browser-profiles.json'))
-  const browserGuests = new ElectronGuestFactory(() => (win.isDestroyed() ? null : win))
+  const browserGuests = new ElectronGuestFactory(
+    () => (win.isDestroyed() ? null : win),
+    () => savedColors(deviceState.snapshot()).accent,
+  )
   const browser = new BrowserRuntime(
     browserGuests,
     () => browserProfiles.ids(),

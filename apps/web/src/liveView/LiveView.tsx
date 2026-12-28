@@ -13,7 +13,7 @@ import { useViewOnly } from '../composer/useViewOnly'
 import { t, useLanguage } from '../i18n'
 import { ramu } from '../ipc'
 import { useAppear } from '../lib/appear'
-import { AgentPointerLayer, useAgentPointer } from '../chat/AgentPointer'
+import { AgentPointerLayer, useAgentActs } from '../chat/AgentPointer'
 import { errorText } from '../lib/errors'
 import { useComputers } from '../workspace/computers'
 import { useHostOverviews } from '../workspace/hostOverview'
@@ -135,7 +135,7 @@ function Body({
   // The screen on show, named exactly, so its picture is never the thread's other one.
   const session = surface?.kind === 'computer' ? computer : surface?.kind === 'device' ? device : null
   const image = useFrame(taskId, surface, session?.screen ?? taskId)
-  const screenPointer = useAgentPointer(session?.screen ?? null)
+  const { pointer: screenPointer } = useAgentActs(session?.screen ?? null)
   const pointer =
     surface?.kind === 'browser' ? (tabs.find((tab) => tab.id === surface.tabId)?.pointer ?? null) : screenPointer
   const online = host.status === 'connected'

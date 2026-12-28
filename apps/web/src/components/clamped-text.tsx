@@ -43,6 +43,7 @@ export function ClampedText({
     <div className="flex min-w-0 flex-col items-start">
       <p
         ref={box}
+        data-opens-whole=""
         className={cn(
           'm-0 w-full whitespace-pre-wrap [overflow-wrap:anywhere] select-text',
           !open && 'overflow-hidden [display:-webkit-box] [-webkit-box-orient:vertical]',
