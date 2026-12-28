@@ -86,7 +86,7 @@ import { showError } from './toast'
 import { fetch as nativeFetch } from 'expo/fetch'
 import { shareFields, shareHostRows, shareRows } from './shareRows'
 import { sameFields } from './storeFields'
-import { openWork, workSpans } from '@ramu/shared/chat/earlierWork'
+import { openWork, readWork, workHolds, workKey, type EarlierWork } from '@ramu/shared/chat/earlierWork'
 import { createSource, type Source } from './storeSource'
 import * as Network from 'expo-network'
 import { thisDeviceName, thisDeviceOs } from './deviceOs'
@@ -469,8 +469,8 @@ export interface Store extends State {
   eventsOf(computerId: string, sessionId: string): AgentEvent[]
   /** How many threads this phone holds whole in memory, and their rows, for Diagnostics. */
   threadsHeld(): { threads: number; rows: number }
-  /** Reads the earlier work a long thread leaves on its host, for a search that must see all of it. */
-  loadEarlierWork(computerId: string, sessionId: string): Promise<void>
+  /** Puts back the earlier work that holds `quote`, for a jump to a step's words; the rest stays on its host. */
+  openQuotedWork(computerId: string, sessionId: string, quote: string): Promise<void>
   setDraft(key: string, text: string): void
   /** Adds an attachment that finished uploading after its composer closed to that draft's saved attachments. */
   addDraftAttachment(key: string, attachment: Attachment): void
@@ -3106,24 +3106,39 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       [...(eventRows.current.get(scoped(computerId, sessionId))?.entries() ?? [])]
         .sort((a, b) => a[0] - b[0])
         .map((entry) => entry[1]),
-    loadEarlierWork: async (computerId, sessionId) => {
+    openQuotedWork: async (computerId, sessionId, quote) => {
       const key = scoped(computerId, sessionId)
-      for (const span of workSpans(transcriptRows(eventRows.current.get(key) ?? new Map()).map((row) => row.event))) {
-        const read = await invoke(computerId, 'agent.work', sessionId, span.from, span.to)
-        // Read again: the thread may have been replaced by a refresh meanwhile.
-        const rows = eventRows.current.get(key)
-        if (!rows) return
-        openWork(
-          rows,
-          span,
-          read,
-          (event) => event,
-          (row) => row.event,
-        )
-        written.current.delete(key)
-        // At once: what asked for it looks through the rows as soon as this answers.
-        rebuild(computerId, sessionId, undefined, true)
-      }
+      const markers = transcriptRows(eventRows.current.get(key) ?? new Map()).flatMap(({ event }) =>
+        event.kind === 'earlier-work' ? [event as EarlierWork] : [],
+      )
+      await readWork(
+        markers,
+        (from, to) => invoke(computerId, 'agent.work', sessionId, from, to),
+        (part) => {
+          // Read again: the thread may have been replaced by a refresh meanwhile.
+          const rows = eventRows.current.get(key)
+          if (!rows) return false
+          let opened = false
+          for (const marker of markers) {
+            const work = part.get(workKey(marker))
+            if (!work || !workHolds(work, quote)) continue
+            opened = true
+            openWork(
+              rows,
+              marker,
+              work,
+              (event) => event,
+              (row) => row.event,
+            )
+          }
+          if (opened) {
+            written.current.delete(key)
+            // At once: what asked for it looks through the rows as soon as this answers.
+            rebuild(computerId, sessionId, undefined, true)
+          }
+          return true
+        },
+      )
     },
     send: async (id, text, mode, attachments, context, configure) => {
       const chat = ref.current.chats.find((c) => c.id === id)

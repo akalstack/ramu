@@ -25,6 +25,7 @@ import {
   type ThreadActivity,
   type ThreadResources,
 } from '@ramu/shared/resources'
+import { repeat } from '@ramu/shared/repeat'
 import { pausedReason, roomAction, roomActionLabel, waitDuration } from '@ramu/shared/chat/threadStatus'
 import type { ThreadLeftover, ThreadServer } from '@ramu/shared/servers'
 import { stopIdleThreads } from '@ramu/shared/chat/threadActions'
@@ -82,8 +83,7 @@ function useSnapshot(hostId: string, refreshKey = 0, onRefreshed?: () => void) {
           ])
         : Promise.resolve()
     void read().finally(() => onRefreshed?.())
-    const timer = setInterval(() => void read(), POLL_MS)
-    return () => clearInterval(timer)
+    return repeat(read, POLL_MS)
   }, [hostId, readable, round, refreshKey, store.invoke]) // eslint-disable-line react-hooks/exhaustive-deps -- `invoke` is the only part of the store read here
   return {
     computer,
@@ -538,10 +538,10 @@ function Leftovers({ hostId, canAct }: { hostId: string; canAct: boolean }) {
         () => live && setLeftovers([]),
       )
     void read()
-    const timer = setInterval(() => void read(), POLL_MS)
+    const stop = repeat(read, POLL_MS)
     return () => {
       live = false
-      clearInterval(timer)
+      stop()
     }
   }, [hostId, round, store.invoke]) // eslint-disable-line react-hooks/exhaustive-deps -- `invoke` is the only part of the store read here
   return leftovers.map((entry) => {

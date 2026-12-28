@@ -350,8 +350,8 @@ export function TranscriptRowGroup({
   /** Its rows are cards of their own. */
   cards?: boolean
   actions?: ReactNode
-  /** The name its open state is kept under in the conversation, and the data its rows show, for Find. */
-  folds?: { memoryKey: string; holds: unknown }
+  /** The name its open state is kept under in the conversation, the data its rows show and their events (see `FoldPanel`). */
+  folds?: { memoryKey: string; holds: unknown; events?: unknown }
   children: ReactNode
 } & Record<`data-${string}`, string | undefined>) {
   const [open, setOpen] = useRememberedOpen(folds?.memoryKey)
@@ -407,7 +407,7 @@ export function TranscriptRowGroup({
         {actions && <span className="flex flex-none items-center gap-1">{actions}</span>}
       </div>
       {folds ? (
-        <FoldPanel className={TOOL_DISCLOSURE_PANEL_CLASS} holds={folds.holds}>
+        <FoldPanel className={TOOL_DISCLOSURE_PANEL_CLASS} holds={folds.holds} events={folds.events}>
           {rows}
         </FoldPanel>
       ) : (

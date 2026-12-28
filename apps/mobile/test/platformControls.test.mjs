@@ -5,6 +5,7 @@ import * as toolActivity from '../../../packages/shared/src/chat/toolActivity.ts
 import * as toolPictures from '../../../packages/shared/src/chat/toolPictures.ts'
 import * as toolLog from '../../../packages/shared/src/chat/toolLog.ts'
 import * as openFolds from '../../../packages/shared/src/chat/openFolds.ts'
+import * as sharedReadText from '../../../packages/shared/src/chat/readText.ts'
 import * as questions from '../../../packages/shared/src/chat/questions.ts'
 import * as resolvedApprovals from '../../../packages/shared/src/chat/resolvedApprovals.ts'
 import * as resolvedRequests from '../../../packages/shared/src/chat/resolvedRequests.ts'
@@ -453,6 +454,8 @@ function load(file, os, given = {}, globals = {}) {
             more() {},
           }),
         }
+      // Repeated reads have tests of their own; a screen here is read only when a test asks.
+      if (id === '@ramu/shared/repeat') return { repeat: () => () => {} }
       // What a project's lists hold, and how they are searched, are rules both apps share, used as they are.
       if (/^@ramu\/shared\/chat\/(workList|workPages|workViews|workContents|bulkModelChange)$/.test(id))
         return sharedModule(id.slice(13))
@@ -562,7 +565,7 @@ function load(file, os, given = {}, globals = {}) {
       if (id === '@ramu/shared/chat/pendingChanges')
         return load('../../../packages/shared/src/chat/pendingChanges.ts', os, {}, globals)
       if (id === '@ramu/shared/chat/earlierWork')
-        return load('../../../packages/shared/src/chat/earlierWork.ts', os, {}, globals)
+        return load('../../../packages/shared/src/chat/earlierWork.ts', os, { './readText': sharedReadText }, globals)
       if (id === '@ramu/shared/doneThreads') return load('../../../packages/shared/src/doneThreads.ts', os, {}, globals)
       if (id === '@ramu/shared/workspace/scratchpad')
         return load('../../../packages/shared/src/workspace/scratchpad.ts', os, {}, globals)
@@ -2555,6 +2558,8 @@ test('what a row or a tab opened stays open when it is drawn anew, apart for eac
 test('the find bar sits at the top of the transcript it searches, not a header height below it', async () => {
   const { ChatFindBar } = load('components/ChatFindBar.tsx', 'ios', {
     react: {
+      createContext: () => ({}),
+      useContext: () => null,
       useState: (value) => [value, () => {}],
       useEffect: () => {},
       useMemo: (make) => make(),
@@ -11214,7 +11219,7 @@ for (const os of ['ios', 'android']) {
     provider = renderProvider()
     const lockedSheet = provider.props.children[1]
     const lockedTree = sheetHooks.render(() => lockedSheet.type(lockedSheet.props))
-    assert.deepEqual(optionTitles(lockedTree), ['Copy', 'Quote in new thread'])
+    assert.deepEqual(optionTitles(lockedTree), ['Copy', 'Select text', 'Quote in new thread'])
     for (const label of ['Change message', 'Undo file changes from here', 'Ask aside about this message'])
       pressOption(openTree, label)
     assert.deepEqual(calls, [])
@@ -14068,7 +14073,7 @@ test('a thread starting work for a sent message shows the message in the same up
   h.dispose()
 })
 
-test('a search first reads the work a long thread left on its host, and keeps what is live', async () => {
+test('a jump to a step’s words puts back only the earlier work that holds them, and keeps what is live', async () => {
   const h = reconnectingStore()
   const store = h.render()
   const close = store.watch('a', ['agent:event'], { 'agent:event': ['session'] })
@@ -14077,6 +14082,7 @@ test('a search first reads the work a long thread left on its host, and keeps wh
   const client = h.clients.at(-1)
   const tell = (seq, event) => client.receive('agent:event', { sessionId: 'session', seq, revision: 20 + seq, event })
   tell(10.5, { kind: 'earlier-work', from: 11, to: 13, steps: 1 })
+  tell(13.5, { kind: 'earlier-work', from: 13.6, to: 13.8, steps: 1 })
   tell(14, { kind: 'text', text: 'Live reply' })
   const asked = []
   const invoke = client.invoke.bind(client)
@@ -14085,20 +14091,19 @@ test('a search first reads the work a long thread left on its host, and keeps wh
     asked.push(args)
     return Promise.resolve([
       { seq: 11, event: { kind: 'thinking', text: 'Earlier thought' } },
+      { seq: 13.7, event: { kind: 'thinking', text: 'Another' } },
       { seq: 14, event: { kind: 'text', text: 'Older copy' } },
     ])
   }
-  await h.render().loadEarlierWork('a', 'session')
-  assert.deepEqual(asked, [['session', 11, 13]])
+  await h.render().openQuotedWork('a', 'session', 'earlier thought')
+  assert.deepEqual(asked, [['session', 11, 13.8]])
   const events = h.render().eventsOf('a', 'session')
   assert.ok(events.some((event) => event.text === 'Earlier thought'))
   assert.ok(events.some((event) => event.text === 'Live reply'))
-  assert.ok(!events.some((event) => event.kind === 'earlier-work' || event.text === 'Older copy'))
+  assert.ok(!events.some((event) => event.text === 'Older copy' || event.text === 'Another'))
+  assert.equal(events.filter((event) => event.kind === 'earlier-work').length, 1)
   await new Promise((resolve) => setTimeout(resolve, 120))
   assert.ok(h.state.current.chats[0].items.some((item) => item.text === 'Earlier thought'))
-  // Nothing is left out any more, so nothing is asked for again.
-  await h.render().loadEarlierWork('a', 'session')
-  assert.equal(asked.length, 1)
   close()
   h.state.current.computers = []
   for (const each of h.clients) each.close()
@@ -18716,7 +18721,7 @@ test('a file attached to a message opens its text in a sheet, and a file that is
   let tree = render()
   assert.equal(find(tree, 'Sheet').props.open, true)
   assert.equal(find(tree, 'Sheet').props.title, 'build.log')
-  assert.ok(nodes(tree).some((node) => node.type === 'T' && node.props.children === 'line one\nline two'))
+  assert.ok(nodes(tree).some((node) => node.type !== 'T' && node.props?.children === 'line one\nline two'))
   assert.deepEqual(JSON.parse(JSON.stringify(asked)), [['a', 'attachments.text', 'att-1']])
   // A PDF or an archive has no text to show.
   answer = null
