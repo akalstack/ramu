@@ -290,6 +290,7 @@ export interface DirectPullRequest {
   /** GraphQL's `mergeable`: MERGEABLE, CONFLICTING or UNKNOWN. */
   mergeable?: string
   reviewDecision?: string | null
+  autoMergeRequest?: object | null
   statusCheckRollup?: {
     __typename: string
     name?: string
@@ -317,6 +318,7 @@ interface RestPull {
   /** Only a single pull request's read has these; GitHub works them out lazily (null until it has). */
   mergeable?: boolean | null
   mergeable_state?: string
+  auto_merge?: object | null
 }
 interface RestReview {
   state: string
@@ -365,6 +367,7 @@ export function toDirectPullRequest(
     baseRefName: pull.base.ref,
     headRefName: pull.head.ref,
     headRefOid: pull.head.sha,
+    ...(pull.auto_merge === undefined ? {} : { autoMergeRequest: pull.auto_merge }),
     ...(pull.updated_at ? { updatedAt: pull.updated_at } : {}),
     ...(pull.user ? { author: { login: pull.user.login } } : {}),
     ...(pull.mergeable_state === 'dirty' || pull.mergeable === false

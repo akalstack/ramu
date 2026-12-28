@@ -1,4 +1,6 @@
-import type { HostPressure, ProcessRoot, ProcessRow } from '@ramu/shared/resources'
+import type { ProcessRoot, ProcessRow } from '@ramu/shared/resources'
+import { redactSecrets } from '@ramu/shared/secrets'
+import type { PausedCommands } from '@ramu/shared/types'
 
 /**
  * Whose work a command is, lowest first: nobody asked for it just now (a routine, a goal's continuation), an agent
@@ -15,8 +17,7 @@ export interface PausableWork {
   priority: WorkPriority
   /** Every process of the command, its own first. */
   pids: number[]
-  /** Percent of one core its processes use, and the memory they hold. */
-  cpu: number
+  /** The memory its processes hold. */
   rssBytes: number
 }
 
@@ -24,17 +25,19 @@ export interface PausedWork {
   pid: number
   taskId: string
   pids: number[]
-  why: 'memory' | 'processor'
   since: number
 }
 
-/** Pressure has to last this long before anything is paused: holding starts and stopping idle agents come first. */
+/** How much of a command the thread's row carries. */
+const NAME_LENGTH = 300
+
+/** Memory has to stay short this long before anything is paused: holding starts and stopping idle agents come first. */
 export const PAUSE_AFTER_MS = 2 * 60_000
 /** One command is paused at a time, this far apart, so each pause is given time to show whether it was enough. */
 export const PAUSE_SPACING_MS = 60_000
-/** The host has to stay calm this long before anything resumes, so a pause that helped does not undo itself. */
+/** Memory has to be free again this long before anything resumes, so a pause that helped does not undo itself. */
 export const RESUME_AFTER_MS = 2 * 60_000
-/** Paused commands resume one at a time, this far apart: resuming them together is what brought the pressure. */
+/** Paused commands resume one at a time, this far apart: resuming them together is what used the memory up. */
 export const RESUME_SPACING_MS = 60_000
 /**
  * A command resumes after this long whatever the host's state, and is not paused again: a paused build holds its place
@@ -46,8 +49,9 @@ const RANK: Record<WorkPriority, number> = { unattended: 0, delegated: 1, person
 
 export interface PauseInput {
   now: number
-  pressure: HostPressure | null
-  /** Since when the host has been under pressure without a break, or calm without a break. */
+  /** Whether memory is short enough to put the whole computer at risk. */
+  short: boolean
+  /** Since when it has been short without a break, or free without a break. */
   since: number
   work: readonly PausableWork[]
   paused: readonly PausedWork[]
@@ -58,32 +62,25 @@ export interface PauseInput {
 }
 
 /**
- * What to do at this check: pause one more command, resume one, or nothing. Under pressure the least important work
- * goes first, and among equals the one that weighs most on what is short (memory held, or processor used). Calm again,
- * the most important resumes first, and the one paused longest among equals.
+ * What to do at this check: pause one more command, resume one, or nothing. While memory is short the least important
+ * work goes first, and among equals the one that holds the most. Once it is free, the most important resumes first, and
+ * the one paused longest among equals.
  */
-export function decidePause(input: PauseInput): {
-  pause?: PausableWork
-  why?: 'memory' | 'processor'
-  resume: number[]
-} {
-  const { now, pressure, paused } = input
+export function decidePause(input: PauseInput): { pause?: PausableWork; resume: number[] } {
+  const { now, paused } = input
   // A pause that reached its limit ends first, whatever the host's state.
   const overdue = paused.filter((entry) => now - entry.since >= LONGEST_PAUSE_MS).map((entry) => entry.pid)
   // A command that ended while paused has nothing left to resume.
   const alive = new Set(input.work.map((work) => work.pid))
   const gone = paused.filter((entry) => !alive.has(entry.pid)).map((entry) => entry.pid)
   const resume = [...new Set([...overdue, ...gone])]
-  const held = pressure?.memory || pressure?.cpu
-  if (held) {
+  if (input.short) {
     if (now - input.since < PAUSE_AFTER_MS || now - input.lastPausedAt < PAUSE_SPACING_MS) return { resume }
-    const why = pressure.memory ? 'memory' : 'processor'
     const stopped = new Set(paused.map((entry) => entry.pid))
-    const weight = (work: PausableWork) => (why === 'memory' ? work.rssBytes : work.cpu)
     const [next] = input.work
       .filter((work) => work.priority !== 'person' && !stopped.has(work.pid) && !input.exempt.has(work.pid))
-      .sort((a, b) => RANK[a.priority] - RANK[b.priority] || weight(b) - weight(a))
-    return next ? { pause: next, why, resume } : { resume }
+      .sort((a, b) => RANK[a.priority] - RANK[b.priority] || b.rssBytes - a.rssBytes)
+    return next ? { pause: next, resume } : { resume }
   }
   if (resume.length || now - input.since < RESUME_AFTER_MS || now - input.lastResumedAt < RESUME_SPACING_MS)
     return { resume }
@@ -125,7 +122,6 @@ export function commandTrees(
       pid: top.pid,
       taskId,
       pids: all.map((row) => row.pid),
-      cpu: all.reduce((sum, row) => sum + row.cpu, 0),
       rssBytes: all.reduce((sum, row) => sum + row.rssBytes, 0),
     })
   }
@@ -144,34 +140,33 @@ export function commandTrees(
 }
 
 export interface PauserSources {
-  pressure(): HostPressure | null
+  /** Whether memory is short enough to put the whole computer at risk; see `Resources.memoryCritical`. */
+  short(): boolean
   /** The commands at work now in threads that hold a place in the line for heavy commands or app launches. */
   work(): Promise<PausableWork[]>
   /** Stops or continues one process; false when it is gone. */
   signal(pid: number, signal: 'SIGSTOP' | 'SIGCONT'): boolean
+  /** The commands a thread has at work that may be paused, as its agent wrote them. */
+  commands?(taskId: string): string[]
   /** Told when a thread's commands are paused or resumed, so its row and Resources follow. */
   changed(): void
-  /** A pause that has lasted a minute is worth telling the person about, once. */
-  notify?(paused: readonly PausedWork[]): void
 }
 
-/** A pause shorter than this is not worth a notification. */
-export const NOTIFY_AFTER_MS = 60_000
-
 /**
- * The last step when a host stays under pressure although new starts wait, heavy commands wait and idle agents were
- * stopped: the builds, test runs and launched apps of the least important threads are suspended, one at a time, and
- * continue where they were once the host is calm. Nothing is ended, and an agent's own process is never touched, so a
- * turn in progress keeps streaming; only the command it waits on stands still. The decisions are `decidePause`'s.
+ * The last step when a host stays short of memory although new starts wait, heavy commands wait and idle agents were
+ * stopped, since running out can freeze the whole computer: the builds, test runs and launched apps of the least
+ * important threads are suspended, one at a time, and continue where they were once memory is free. A busy processor
+ * never suspends anything: the system shares it, so work only gets slower, while a suspended build keeps its memory.
+ * Nothing is ended, and an agent's own process is never touched, so a turn in progress keeps streaming; only the
+ * command it waits on stands still. The decisions are `decidePause`'s.
  */
 export class PressurePauser {
   private paused: PausedWork[] = []
   private readonly exempt = new Set<number>()
-  private held: boolean | null = null
+  private short: boolean | null = null
   private since = 0
   private lastPausedAt = -Infinity
   private lastResumedAt = -Infinity
-  private notified = false
 
   constructor(
     private readonly sources: PauserSources,
@@ -181,18 +176,17 @@ export class PressurePauser {
   /** Called after each resource check. */
   async check(): Promise<void> {
     const now = this.now()
-    const pressure = this.sources.pressure()
-    const held = !!(pressure?.memory || pressure?.cpu)
-    if (held !== this.held) {
-      this.held = held
+    const short = this.sources.short()
+    if (short !== this.short) {
+      this.short = short
       this.since = now
     }
     // The process table is read only while there is something to decide.
-    if (!held && !this.paused.length) return
+    if (!short && !this.paused.length) return
     const work = await this.sources.work()
     const decision = decidePause({
       now,
-      pressure,
+      short,
       since: this.since,
       work,
       paused: this.paused,
@@ -208,7 +202,7 @@ export class PressurePauser {
       this.resume(pid)
     }
     if (decision.resume.length) this.lastResumedAt = now
-    if (decision.pause && decision.why) {
+    if (decision.pause) {
       // Parents first, so a build cannot start another process while its children are being stopped.
       const stopped = decision.pause.pids.filter((pid) => this.sources.signal(pid, 'SIGSTOP'))
       if (stopped.length) {
@@ -216,16 +210,10 @@ export class PressurePauser {
           pid: decision.pause.pid,
           taskId: decision.pause.taskId,
           pids: stopped,
-          why: decision.why,
           since: now,
         })
         this.lastPausedAt = now
       }
-    }
-    if (!this.paused.length) this.notified = false
-    else if (!this.notified && this.paused.some((entry) => now - entry.since >= NOTIFY_AFTER_MS)) {
-      this.notified = true
-      this.sources.notify?.(this.paused)
     }
     if (this.paused.length !== before || decision.pause) this.sources.changed()
     // Processes that exited are forgotten, so the list of those left alone stays small.
@@ -252,12 +240,20 @@ export class PressurePauser {
     return mine.length > 0
   }
 
-  /** The thread's paused commands, for its row: how many, why, and since when; null when none is. */
-  holdOf(taskId: string): { commands: number; why: 'memory' | 'processor'; since: number } | null {
+  /** The thread's paused commands, for its row: which, and since when; null when none is. */
+  holdOf(taskId: string): PausedCommands | null {
     const mine = this.paused.filter((entry) => entry.taskId === taskId)
-    return mine.length
-      ? { commands: mine.length, why: mine[0]!.why, since: Math.min(...mine.map((entry) => entry.since)) }
-      : null
+    if (!mine.length) return null
+    // Which of several is paused cannot be told from its processes, so they are named only when all of them are.
+    const names = this.sources.commands?.(taskId) ?? []
+    return {
+      commands: mine.length,
+      why: 'memory',
+      since: Math.min(...mine.map((entry) => entry.since)),
+      ...(names.length === mine.length
+        ? { names: names.map((name) => redactSecrets(name).trim().slice(0, NAME_LENGTH)) }
+        : {}),
+    }
   }
 
   /** Every paused command, for Resources. */

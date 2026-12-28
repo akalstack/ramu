@@ -38,7 +38,10 @@ test('a chat’s details sheet reads as a chat and opens its Threads list; a thr
 test('a thread with held messages says why, and Resume there sends them', () => {
   const read = (file) => readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8')
   assert.match(read('components/ThreadInfo.tsx'), /action === 'resume-queue'[\s\S]{0,200}'agent\.resumeQueue'/)
-  assert.match(read('components/Composer.tsx'), /say\('Queue paused · you stopped this thread'\)/)
+  assert.match(
+    read('components/Composer.tsx'),
+    /queueHeader\(\{ running: !!running, paused: !!queuePaused, stopped \}\)/,
+  )
   assert.match(read('app/chat/[id]/index.tsx'), /queueStopped=\{chat\.queueStopped\}/)
   assert.match(read('components/ThreadActivity.tsx'), /stopped=\{chat\.queueStopped\}/)
   assert.match(read('runtime/transcript.ts'), /'Messages resumed by “\{0\}”\.'/)

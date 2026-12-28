@@ -31,6 +31,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ComponentRef,
   type ReactNode,
 } from 'react'
@@ -958,7 +959,6 @@ function ChatView({
   // A message this phone sent that the host has not echoed yet already starts the next turn.
   const nextSent = unshown.length > 0
   const rowsRunning = rowsShowRun(chat?.items ?? [], chat?.status === 'running', nextSent)
-  // Hidden, the rows are only the conversation, so Find searches what is shown.
   const inChat = !!chat && isConversation(chat)
   const toolCalls = useStoreValue((store) =>
     inChat ? chatToolCallDisplayOf(store.drafts[CHAT_TOOL_CALLS_KEY]) : toolCallDisplayOf(store.drafts[TOOL_CALLS_KEY]),
@@ -970,6 +970,15 @@ function ChatView({
   )
   // The turns at work since the reader scrolled up, drawn as they were until they are back, so nothing folds under them.
   const heldTurns = useRef<{ chat: string; turns: HeldTurn[] }>({ chat: id, turns: [] })
+  // With tool calls hidden the turn at work keeps its steps in its line; opened, that line holds its newest notes too.
+  const openRows = openRowsOf(id)
+  const workTurn = newestTurn(chat?.items ?? [])
+  const workLine = toolCalls === 'hidden' && workTurn !== undefined ? `summary-${workTurn}` : undefined
+  const workOpen = useSyncExternalStore(
+    openRows.subscribe,
+    () => workLine !== undefined && openRows.get(`summary:${workLine}`) === true,
+  )
+  const openedLine = workOpen ? workLine : undefined
   const rows = useMemo(() => {
     if (!away || heldTurns.current.chat !== id) heldTurns.current = { chat: id, turns: [] }
     const next = shareRows(
@@ -989,6 +998,7 @@ function ChatView({
         toolCalls,
         foldSay,
         heldTurns.current.turns,
+        openedLine,
       ),
     )
     previousRows.current = next
@@ -1008,6 +1018,7 @@ function ChatView({
     learningJobs,
     foldSay,
     toolCalls,
+    openedLine,
     away,
     rowsRunning,
     id,
@@ -2569,6 +2580,14 @@ function ChatView({
                                       since: clockRow?.running?.since,
                                     }}
                                     callShown={toolCalls === 'hidden'}
+                                    steps={
+                                      workLine !== undefined && clockRow?.id === workLine && clockRow.items.length
+                                        ? {
+                                            open: workOpen,
+                                            toggle: () => openRows.set(`summary:${workLine}`, !workOpen),
+                                          }
+                                        : undefined
+                                    }
                                     chat={chat}
                                     // Only a message going out now: one in doubt or waiting for a host says so on its own row.
                                     sending={going.length > 0}

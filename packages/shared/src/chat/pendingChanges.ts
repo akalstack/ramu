@@ -1,4 +1,4 @@
-import type { AgentProvider, AgentSettings, ThreadInputSummary } from '../types'
+import type { AgentProvider, AgentSettings, ProjectGroup, ThreadInputSummary } from '../types'
 
 /**
  * Changes a person made to rows (a thread marked done, pinned, archived, an approval answered) that show at once,
@@ -131,6 +131,8 @@ export interface ThreadPatch {
   pinnedAt?: number | null
   /** Where a drag put it in the person's own order. */
   position?: number
+  /** The group the person put a project in, or took it out of. */
+  group?: ProjectGroup | null
   status?: 'archived' | 'idle'
   title?: string
   /** The thread is being deleted: it leaves the lists. */

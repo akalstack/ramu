@@ -655,6 +655,7 @@ function load(file, os, given = {}, globals = {}) {
       if (id.endsWith('/FileMedia')) return { FileMedia: 'FileMedia' }
       if (id === '@ramu/shared/routineDestination') return sharedModule('routineDestination')
       if (id === '@ramu/shared/routineKind') return sharedModule('routineKind')
+      if (id === '@ramu/shared/routinePlace') return sharedModule('routinePlace')
       if (id === '@ramu/shared/chat/chatTargets') return sharedModule('chat/chatTargets')
       if (id === '@ramu/shared/pullRequests') return sharedModule('pullRequests')
       if (id === '@ramu/shared/pullRequestThreadWrites') return sharedModule('pullRequestThreadWrites')
@@ -692,6 +693,7 @@ function load(file, os, given = {}, globals = {}) {
           ChatsHead: 'ChatsHead',
           ChatAppHead: 'ChatAppHead',
           chatAppFoldedKey: (group) => `pref-device:chat-app-folded:${group.key}`,
+          ownGroupFoldedKey: (group) => `pref-device:project-group-folded:${group.id}`,
           StartChatRow: 'StartChatRow',
           useInAppChat: () => () => undefined,
           useChannelKinds: () => () => undefined,
@@ -9970,6 +9972,8 @@ async function readCard(file, name, answer) {
     react: hooks.react,
     '../runtime/store': { useStore: () => store },
     '@ramu/shared/pullRequestWriteText': await shared('pullRequestWriteText'),
+    '@ramu/shared/mergeWait': await shared('mergeWait'),
+    './MergeHold': { MergeHoldLine: 'MergeHoldLine', MergeHoldActions: 'MergeHoldActions' },
     '@ramu/shared/settingsMenu': await shared('settingsMenu'),
     '@ramu/shared/settingsChanges': await shared('settingsChanges'),
   })
@@ -19095,6 +19099,7 @@ test('Work → Threads says it syncs once, on the Chats heading while it leads a
       ChatsHead: 'ChatsHead',
       ChatAppHead: 'ChatAppHead',
       chatAppFoldedKey: (group) => `pref-device:chat-app-folded:${group.key}`,
+      ownGroupFoldedKey: (group) => `pref-device:project-group-folded:${group.id}`,
       StartChatRow: 'StartChatRow',
       useInAppChat: () => () => inAppChat,
       useChannelKinds: () => () => undefined,
@@ -19235,7 +19240,7 @@ test('a long list to pick from has a search on the phone, which keeps headings a
     '../i18n': { useSay: () => (text) => text },
     './SheetOptions': { SheetGroup, SheetOption },
     './ListSearch': { ListSearch: 'ListSearch' },
-    './ui': { Sheet: 'Sheet', T: 'T' },
+    './ui': { Button: 'Button', Sheet: 'Sheet', T: 'T' },
   })
   const h = require('react').createElement
   const groups = (count) => [
@@ -19264,6 +19269,20 @@ test('a long list to pick from has a search on the phone, which keeps headings a
   // Closing lets go of the search, so the next opening shows the whole list with the none choice first.
   sheet(7, { open: false })
   assert.equal(titles(sheet(7))[0], 'No repository')
+
+  // Thousands of branches draw by their first hundred, the chosen one with them, while the search reads all of them.
+  const long = (props) => sheet(2500, props)
+  assert.equal(titles(long()).length, 100)
+  find(long(), 'Button').props.onPress()
+  assert.equal(titles(long()).length, 200)
+  const chosen = groups(300)
+  chosen.push(h(SheetOption, { key: 'chosen', title: 'main', selected: true }))
+  assert.equal(titles(sheet(0, { children: chosen })).at(-1), 'main')
+  long().props.search.onChangeText('repo-2499')
+  assert.deepEqual(titles(long()), ['Repo-2499'])
+  assert.equal(find(long(), 'Button'), undefined)
+  long({ open: false })
+  assert.equal(titles(long()).length, 100)
   hooks.dispose()
 
   const group = (count) => hooks.render(() => PickGroup({ title: 'Login', children: groups(count)[1].props.children }))
@@ -19942,6 +19961,8 @@ test('phone pull request card says what came of a re-run, and offers Try again o
       '@ramu/shared/pullRequests': { FORGE_NAMES: { github: 'GitHub' } },
       '@ramu/shared/pullRequestWriteText': writeText,
       '@ramu/shared/checksRerun': realSharedModule('checksRerun'),
+      '@ramu/shared/mergeWait': realSharedModule('mergeWait'),
+      './MergeHold': { MergeHoldLine: 'MergeHoldLine', MergeHoldActions: 'MergeHoldActions' },
       '../runtime/feedback': { openLink: async (url) => opened.push(url) },
       '../runtime/store': {
         useStore: () => store,
@@ -20005,6 +20026,13 @@ test('phone pull request card says what came of a re-run, and offers Try again o
     rerun: rerunOf({ state: 'failed', note: { text: '502' } }),
   })
   assert.deepEqual([labels(refused), refused.error], [['Dismiss', 'Try again'], true])
+
+  // A merge on hold keeps waiting: why and its steps come from the hold, with Cancel and no Try again.
+  const merge = { id: 'm', url: '', state: 'waiting', method: 'squash', note: { text: 'CI failed' } }
+  const onHold = await show({ merge: { ...merge, hold: { reason: 'checks', checks: [] } } })
+  assert.match(onHold.text, /On hold/)
+  assert.deepEqual([labels(onHold), onHold.error, onHold.tone], [['Cancel merge'], false, 'warn'])
+  assert.deepEqual([(await show({ merge: { ...merge, state: 'merged' } })).tone], ['good'])
 
   // A host from before this sends no re-run, only the state and the error.
   const older = await show({ state: 'failed', error: 'No run failed' })

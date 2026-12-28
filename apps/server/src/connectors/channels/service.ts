@@ -31,6 +31,7 @@ import { HostCredentialStore } from '../../credentials/store'
 import { SavedCredential } from '../../workspace/forge/savedCredential'
 import type { ChannelActionRequest, ChannelHost, Conversation, ConversationThread, FinishedTurn } from './chatBridge'
 import type { ConversationPlace } from '../../workspace/channelThreads'
+import type { RoutineAnswer } from '../../background/routines'
 import { DISCORD_PERMISSIONS } from './discord'
 import {
   ChannelPeopleStore,
@@ -754,6 +755,52 @@ export class ChannelService {
     }
     if (!transport) throw away()
     await transport.send(target.chatId, text)
+  }
+
+  /** The app of a linked channel; null once it was unlinked. */
+  kindOf(channelId: string): ChannelKind | null {
+    return this.saved().find((channel) => channel.id === channelId)?.kind ?? null
+  }
+
+  /**
+   * Posts what a routine has to say in the conversation that asked for it, as that conversation's own answers go out:
+   * the message as written, the last thing the run's thread said, or one line that the run failed. Throws
+   * `ChannelNotReady` while nothing was sent and a later try can work.
+   */
+  async answerIn(place: ConversationPlace, taskId: string, answer: RoutineAnswer, now = Date.now()): Promise<void> {
+    const channel = this.saved().find((entry) => entry.id === place.channelId)
+    if (!channel) throw new Error('The chat app this routine answers in is no longer linked.')
+    if (!this.live.get(channel.id)?.transport)
+      throw new ChannelNotReady(`${APP_NAMES[channel.kind]} is not connected right now.`)
+    const turn = 'sessionId' in answer ? this.host.turns(answer.sessionId, answer.after).at(-1) : undefined
+    if ('sessionId' in answer && !turn) return
+    const outcome: Outcome =
+      'text' in answer
+        ? { reply: answer.text, failed: false }
+        : 'failed' in answer
+          ? {
+              reply: answer.error
+                ? this.say('“{0}” did not work: {1}', {
+                    0: answer.failed,
+                    1: clipText(answer.error.replace(/\s+/g, ' ').trim(), 300),
+                  })
+                : this.say('“{0}” did not work this time.', { 0: answer.failed }),
+              failed: true,
+            }
+          : { ...turn!, failed: false }
+    const entry: Pending = {
+      id: '',
+      channelId: channel.id,
+      conversationId: place.conversationId,
+      messageId: '',
+      sessionId: 'sessionId' in answer ? answer.sessionId : '',
+      after: turn?.seq ?? 0,
+      place,
+      ...(place.thread ? { chatThread: place.thread } : {}),
+      at: now,
+    }
+    const target = { channelId: channel.id, conversationId: place.conversationId, taskId }
+    await this.deliver(channel, entry, outcome, false, target, now)
   }
 
   /** Starts reading every linked channel. */

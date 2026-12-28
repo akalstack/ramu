@@ -91,19 +91,19 @@ describe('threadStatus', () => {
     // A host that says why reads as the reason and the place in line.
     expect(threadStatus(task({ hold: { kind: 'room', host: 'mac', why: 'memory', position: 2 } }), true)).toMatchObject(
       {
-        short: 'Waiting: low on memory',
-        full: 'Waiting: low on memory · {2} in line',
+        short: 'Waiting for memory',
+        full: 'Waiting for memory · {2} in line',
         values: { 2: { ordinal: 2 } },
       },
     )
     expect(
       threadStatus(task({ hold: { kind: 'room', host: 'mac', next: true, why: 'processor', position: 1 } }), false),
-    ).toMatchObject({ full: 'Next turn waits: processor busy · {2} in line', values: { 2: { ordinal: 1 } } })
+    ).toMatchObject({ full: 'Next turn waits for the processor · {2} in line', values: { 2: { ordinal: 1 } } })
     // The place reads as English writes it, and as the translation does.
     const placed = holdStatus({ kind: 'room', host: 'mac', why: 'disk', disk: 'Drive', position: 2 })
-    expect(translate('en', placed.short, placed.values)).toBe('Waiting: Drive is almost full')
-    expect(translate('en', placed.full, placed.values)).toBe('Waiting: Drive is almost full · 2nd in line')
-    expect(translate('id', placed.full, placed.values)).toBe('Menunggu: Drive hampir penuh · antrean ke-2')
+    expect(translate('en', placed.short, placed.values)).toBe('Waiting for space on Drive')
+    expect(translate('en', placed.full, placed.values)).toBe('Waiting for space on Drive · 2nd in line')
+    expect(translate('id', placed.full, placed.values)).toBe('Menunggu ruang di Drive · antrean ke-2')
     expect(translate('en', rowStateWord(placed), placed.values)).toBe('Waiting · 2nd')
     // A host that still counts agents says only that it waits, and where.
     const older = holdStatus({ kind: 'room', host: 'mac', why: 'agents', position: 1 })
@@ -305,23 +305,26 @@ describe('commands paused under pressure', () => {
     host: 'mac',
     paused: { commands: 2, why: 'memory', since: 1 },
   }
-  it('reads Paused · host busy with Resume now although the turn is still running', () => {
+  it('reads Paused to free memory with Resume now although the turn is still running', () => {
     const status = threadStatus(task({ status: 'running', hold }), false)
     expect(status).toMatchObject({
       kind: 'waiting',
-      short: 'Paused · host busy',
-      full: 'Paused {0} heavy commands · low on memory',
+      short: 'Paused to free memory',
+      full: 'Paused to free memory: {0} commands',
       values: { 0: 2 },
     })
     expect(status?.next).toContain('Resume now')
     expect(roomAction({ status: 'running', hold })).toBe('resume')
     expect(roomActionLabel('resume')).toBe('Resume now')
   })
-  it('names one command and a busy processor', () => {
+  it('names the one command it paused, and only says so of an older host’s pause for the processor', () => {
+    const named = { ...hold, paused: { commands: 1, why: 'memory' as const, since: 1, names: ['cd app && pnpm test'] } }
+    const status = threadStatus(task({ status: 'running', hold: named }), false)!
+    expect(translate('en', status.full, status.values)).toBe('Paused to free memory: pnpm test')
+    const unnamed = { ...hold, paused: { commands: 1, why: 'memory' as const, since: 1 } }
+    expect(threadStatus(task({ status: 'running', hold: unnamed }), false)?.full).toBe('Paused to free memory')
     const one = { ...hold, paused: { commands: 1, why: 'processor' as const, since: 1 } }
-    expect(threadStatus(task({ status: 'running', hold: one }), false)?.full).toBe(
-      'Paused a heavy command · processor busy',
-    )
+    expect(threadStatus(task({ status: 'running', hold: one }), false)?.full).toBe('Paused while the processor is busy')
   })
 })
 
@@ -339,9 +342,9 @@ describe('heavy commands waiting for room', () => {
 
   it('says what they wait for, with their place in line, while the agent works', () => {
     const status = threadStatus(task({ status: 'running', hold }), false)!
-    expect(status).toMatchObject({ kind: 'waiting', short: 'Waiting: processor busy' })
+    expect(status).toMatchObject({ kind: 'waiting', short: 'Waiting for the processor' })
     expect(translate('en', status.full, status.values)).toBe(
-      '2 heavy commands wait: processor busy · the first is 3rd in line',
+      'Waiting for the processor: 2 commands · the first is 3rd in line',
     )
     const first = holdStatus({
       ...hold,
@@ -349,8 +352,8 @@ describe('heavy commands waiting for room', () => {
       disk: 'Drive',
       commands: [{ id: 'q', command: 'pnpm install', ahead: 0 }],
     })
-    expect(translate('en', first.full, first.values)).toBe('pnpm install waits: Drive is almost full · 1st in line')
-    expect(translate('id', first.short, first.values)).toBe('Menunggu: Drive hampir penuh')
+    expect(translate('en', first.full, first.values)).toBe('Waiting for space on Drive: pnpm install · 1st in line')
+    expect(translate('id', first.short, first.values)).toBe('Menunggu ruang di Drive')
   })
 
   it('still asks for the person’s answer first', () => {
@@ -375,16 +378,16 @@ describe('heavy commands waiting for room', () => {
     const now = 12 * 60_000 + 1000
     const start: NonNullable<Task['hold']> = { kind: 'room', host: 'mac', why: 'memory', position: 1, since: 1000 }
     expect(holdWaitText(start, say('en'), now)).toEqual({
-      line: 'Waiting: low on memory · 1st in line · 12m',
-      compact: 'Waiting: low on memory · 12m',
+      line: 'Waiting for memory · 1st in line · 12m',
+      compact: 'Waiting for memory · 12m',
     })
-    expect(holdWaitText(start, say('id'), now).line).toBe('Menunggu: memori menipis · antrean ke-1 · 12m')
+    expect(holdWaitText(start, say('id'), now).line).toBe('Menunggu memori · antrean ke-1 · 12m')
     // A script is named by what it does, else by its heavy part, never by its opening `set -e`.
     const script: NonNullable<Task['hold']> = {
       ...hold,
       commands: [{ id: 'q', command: 'set -e\ncd app\npnpm test', ahead: 0, description: 'Run the app tests' }],
     }
-    expect(holdWaitText(script, say('en'), now).line).toBe('Run the app tests waits: processor busy · 1st in line')
+    expect(holdWaitText(script, say('en'), now).line).toBe('Waiting for the processor: Run the app tests · 1st in line')
     expect(waitDuration(undefined, now)).toBeNull()
     expect(waitDuration(now - 500, now)).toBeNull()
   })

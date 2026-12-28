@@ -128,9 +128,16 @@ const project = (id: string, own: Partial<Task> = {}) =>
 const whatsApp = (id: string, own: Partial<Task> = {}) =>
   thread(id, { projectId: 'no-project', channel: { id: 'wa', name: 'WhatsApp' } as Task['channel'], ...own })
 
+/** What takes a line of the list: a row, or a group's heading. */
+const PLACES = '[data-task-row], [data-group-heading]'
 const rows = () => [...document.querySelectorAll<HTMLElement>('[data-task-row]')]
 const order = () => rows().map((row) => row.dataset.taskId)
-const row = (id: string) => rows().find((entry) => entry.dataset.taskId === id)!
+const row = (id: string) =>
+  rows().find((entry) => entry.dataset.taskId === id) ??
+  [...document.querySelectorAll<HTMLElement>('[data-group-heading]')].find((entry) => entry.textContent!.includes(id))!
+/** The list as it reads: headings with their count, and rows. */
+const lines = () =>
+  [...document.querySelectorAll<HTMLElement>(PLACES)].map((entry) => entry.dataset.taskId ?? entry.textContent)
 const sort = () => state.kept.get('ramu.thread-sort') ?? 'auto'
 
 const draw = () => {
@@ -144,7 +151,7 @@ const draw = () => {
 }
 
 /** A real drag: press on the row's title, move by its rows' height, let go, with the click that ends it. */
-async function drag(from: string, to: string, press: Element = row(from).querySelector('.task-title')!) {
+async function drag(from: string, to: string, press: Element = row(from).querySelector('.task-title') ?? row(from)) {
   const at = (id: string) => row(id).getBoundingClientRect().top + ROW / 2
   const [start, end] = [at(from), at(to)]
   const send = async (type: string, target: EventTarget, y: number) => {
@@ -174,10 +181,13 @@ beforeEach(() => {
     unobserve() {}
     disconnect() {}
   }
+  // jsdom animates nothing; a row that glides to its new place is there at once.
+  HTMLElement.prototype.animate ??= () => ({ addEventListener() {}, cancel() {} }) as unknown as Animation
   // Rows stand one under another, as laid out; jsdom has no layout of its own.
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-    const inside = this.matches('[data-task-row]') ? this : this.querySelector<HTMLElement>('[data-task-row]')
-    return new DOMRect(0, Math.max(0, rows().indexOf(inside!)) * ROW, 300, ROW)
+    const inside = this.matches(PLACES) ? this : this.querySelector<HTMLElement>(PLACES)
+    const places = [...document.querySelectorAll<HTMLElement>(PLACES)]
+    return new DOMRect(0, Math.max(0, places.indexOf(inside!)) * ROW, 300, ROW)
   })
 })
 afterEach(() => {
@@ -262,4 +272,78 @@ it('leaves a row’s own buttons to click, and a filtered list alone', async () 
   expect(await drag('two', 'one')).toBe(false)
   expect(order()).toEqual(['one', 'two'])
   expect(state.saved).toEqual([])
+})
+
+const work = { id: 'g1', name: 'Work', place: 0, at: 1 }
+const home = { id: 'g2', name: 'Home', place: 1, at: 1 }
+
+it('drags projects into, between and out of groups that span hosts', async () => {
+  state.hosts = {
+    a: [
+      project('free', { group: null, lastActiveAt: 9 }),
+      project('one', { group: work, lastActiveAt: 8 }),
+      project('three', { group: home, lastActiveAt: 6 }),
+    ],
+    b: [project('two', { group: work, lastActiveAt: 7 })],
+  }
+  draw()
+  expect(lines()).toEqual(['free', 'Work· 2', 'one', 'two', 'Home· 1', 'three'])
+  await drag('free', 'Work')
+  expect(lines()).toEqual(['Work· 3', 'free', 'one', 'two', 'Home· 1', 'three'])
+  await drag('two', 'three')
+  expect(lines()).toEqual(['Work· 2', 'free', 'one', 'Home· 2', 'two', 'three'])
+  expect(state.saved).toEqual(['a tasks.group', 'b tasks.group'])
+  // Ramu still sorts: moving a project to another group asks for no order of one's own.
+  expect(sort()).toBe('auto')
+  await drag('one', 'free')
+  expect(lines()).toEqual(['Work· 2', 'one', 'free', 'Home· 2', 'two', 'three'])
+})
+
+it('drops a project where it is let go in one’s own order, in another group too', async () => {
+  state.kept.set('ramu.thread-sort', 'manual')
+  state.hosts = {
+    a: [
+      project('free', { group: null, position: 0 }),
+      project('stays', { group: null, position: 1 }),
+      project('one', { group: work, position: 2 }),
+      project('two', { group: work, position: 3 }),
+    ],
+  }
+  draw()
+  await drag('free', 'two')
+  expect(lines()).toEqual(['stays', 'Work· 3', 'one', 'two', 'free'])
+  await drag('one', 'stays')
+  expect(lines()).toEqual(['one', 'stays', 'Work· 2', 'two', 'free'])
+})
+
+it('moves a group by its heading, on every host that has some of it', async () => {
+  state.hosts = {
+    a: [project('one', { group: work }), project('two', { group: home })],
+    b: [project('three', { group: home })],
+  }
+  draw()
+  await drag('Home', 'Work')
+  expect(lines()).toEqual(['Home· 2', 'two', 'three', 'Work· 1', 'one'])
+  expect(state.saved.sort()).toEqual(['a tasks.group', 'b tasks.group'])
+})
+
+it('leaves a pinned project on top, and one on a host without groups where it was', async () => {
+  state.hosts = {
+    a: [project('pinned', { group: null, pinnedAt: 4 }), project('one', { group: work })],
+    old: [project('older')],
+  }
+  draw()
+  await drag('pinned', 'Work')
+  await drag('older', 'Work')
+  expect(lines()).toEqual(['pinned', 'older', 'Work· 1', 'one'])
+  expect(state.saved).toEqual([])
+})
+
+it('looks inside folded groups while the list is filtered', () => {
+  state.kept.set('ramu.project-group-folded:g1', '1')
+  state.hosts = { a: [project('needle', { group: work }), project('other', { group: work })] }
+  draw()
+  expect(lines()).toEqual(['Work· 2'])
+  fireEvent.change(document.querySelector('input')!, { target: { value: 'needle' } })
+  expect(lines()).toEqual(['Work· 1', 'needle'])
 })

@@ -39,7 +39,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   db = openDb(':memory:')
   ws = new Workspace(db, '/tmp/ramu-pr-writes-test')
-  const binding = { cwd: '/repo', repoId: 'repo', repoName: 'r' }
+  const binding = { taskId: 'task', cwd: '/repo', repoId: 'repo', repoName: 'r' }
   vi.spyOn(ws, 'listBindings').mockReturnValue([binding] as ReturnType<Workspace['listBindings']>)
   vi.spyOn(ws, 'getBinding').mockReturnValue(binding as ReturnType<Workspace['getBinding']>)
   session = {
@@ -438,7 +438,7 @@ it('shows a merge Ramu holds as not merged yet, and stops it on dismiss', async 
   writes.merges = {
     act: async () => wait,
     current: () => kept,
-    cancel: () => {
+    stop: async () => {
       kept = null
       writes.held({ ...wait, state: 'cancelled' })
     },
@@ -449,7 +449,7 @@ it('shows a merge Ramu holds as not merged yet, and stops it on dismiss', async 
   })
   expect(result.held).toMatch(/^Not merged yet/)
   const card = writes.get(result.cardId)!
-  const dismissed = writes.dismiss(card.id, [card.items[0]!.id])
+  const dismissed = await writes.dismiss(card.id, [card.items[0]!.id])
   expect(kept).toBeNull()
   expect(dismissed.items[0]!.state).toBe('dismissed')
 })
@@ -502,7 +502,7 @@ describe('re-running failed checks from a card', () => {
     expect(await writes.request('session', URL, rerun)).toMatchObject({ duplicate: true })
     const item = writes.get(result.cardId)!.items[0]!
     expect(item).toMatchObject({ state: 'posted', rerun: { state: 'waiting' } })
-    expect(writes.dismiss(result.cardId, [item.id]).items[0]).toMatchObject({ state: 'dismissed' })
+    expect((await writes.dismiss(result.cardId, [item.id])).items[0]).toMatchObject({ state: 'dismissed' })
     expect(writes.reruns!.current(URL)).toBeNull()
   })
 

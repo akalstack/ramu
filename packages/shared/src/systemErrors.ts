@@ -46,7 +46,7 @@ const OFFLINE_WORDS =
   /did not answer in time|socket is not connected|connection (was )?(lost|closed|dropped)|not reachable|timed out|network request failed|Connection lost before the host answered/i
 
 /** The message of a failure, without Electron's "Error invoking remote method" wrapper or an "Error: " prefix. */
-function systemErrorMessage(error: unknown): string {
+export function systemErrorMessage(error: unknown): string {
   const raw =
     error instanceof Error
       ? error.message
