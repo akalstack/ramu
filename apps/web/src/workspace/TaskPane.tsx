@@ -124,13 +124,13 @@ import {
   panelTabs,
   workspaceToolOf,
   type ContentView,
-  type PanelPlace,
 } from './workspaceModel'
 import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
 import { terminalPlaceName, type TerminalPlace } from '@ramu/shared/workspace/terminalPlaces'
 import { PanelPlusMenu } from './PanelPlusMenu'
 import { useTerminalPlaces } from './terminalPlaces'
-import { PLACE_META, usePlaces } from './panelPlaces'
+import { OPEN_PLACE_LABELS, type FilledPlace, type OpenPlace } from '@ramu/shared/chat/openPlaces'
+import { usePlaces } from './panelPlaces'
 import { heldPulls } from '@ramu/shared/chat/workList'
 import { useWorkContents } from './useWorkContents'
 import { OutputsTab, PullRequestsTab, RoutinesTab } from './WorkTabs'
@@ -224,7 +224,7 @@ export const TaskPane = memo(function TaskPane({
   const hasRoutines = contents.routines.routines.length > 0
   const filled = useMemo(
     () =>
-      new Set<ContentView | 'agents'>([
+      new Set<FilledPlace>([
         ...(hasPulls ? (['pulls'] as const) : []),
         ...(hasOutputs ? (['outputs'] as const) : []),
         ...(hasRoutines ? (['routines'] as const) : []),
@@ -595,7 +595,7 @@ export const TaskPane = memo(function TaskPane({
     chat: isChat,
     has: filled,
   })
-  const openPlace = (place: PanelPlace, alreadyOpen = false) => {
+  const openPlace = (place: OpenPlace, alreadyOpen = false) => {
     const own = ws.task(taskId)
     const [only, ...others] = place === 'pulls' && !isChat && own ? heldPulls([own]) : []
     if (only && !others.length) openThreadPullRequest(ws, taskId, only.pullRequest)
@@ -1641,7 +1641,7 @@ function ViewLabel({
   if (v.kind === 'browser') return <>{t('Browser')}</>
   if (v.kind === 'threads' || v.kind === 'started') return <>{t('Threads')}</>
   if (v.kind === 'explorer') return <>{t('Files')}</>
-  if (v.kind === 'pulls' || v.kind === 'outputs' || v.kind === 'routines') return <>{t(PLACE_META[v.kind].label)}</>
+  if (v.kind === 'pulls' || v.kind === 'outputs' || v.kind === 'routines') return <>{t(OPEN_PLACE_LABELS[v.kind])}</>
   if (v.kind === 'scm') return <>{t('Changes')}</>
   if (v.kind === 'sources') return <>{t('Sources')}</>
   if (v.kind === 'repositories') return <>{t('Context')}</>
@@ -1650,7 +1650,7 @@ function ViewLabel({
     const title = all.filter((other) => other.kind === 'aside').length > 1 ? ws.task(v.taskId ?? '')?.title : undefined
     return (
       <>
-        {t('Aside')}
+        {t('Side questions')}
         {title && (
           <span className="tab-repo text-muted-foreground text-caption" title={title}>
             {title}

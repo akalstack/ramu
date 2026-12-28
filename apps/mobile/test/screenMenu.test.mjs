@@ -7,51 +7,54 @@ const { screenMenu } = appModule('runtime/screenMenu')
 const thread = {
   viewOnly: false,
   project: false,
-  filesButton: false,
-  threadsButton: false,
+  header: new Set(['changes']),
   started: true,
   onHost: true,
+  has: new Set(),
   fork: false,
   ownCheckout: true,
   otherHosts: true,
 }
+const project = { project: true, header: new Set(['files', 'threads']), ownCheckout: false }
+const SCREENS = ['browser', 'computer', 'device', 'aside']
 const rows = (facts) =>
-  Object.fromEntries(screenMenu({ ...thread, ...facts }).map(({ group, actions }) => [group, [...actions]]))
+  Object.fromEntries(screenMenu({ ...thread, ...facts }).map(({ group, sections }) => [group, sections]))
 
-test('a thread has its daily rows first, then Continue and the agent’s tools', () => {
+test('a thread has its daily rows first, then Open in the desktop’s sections, then Continue', () => {
   assert.deepEqual(
     screenMenu(thread).map(({ group }) => group),
-    ['here', 'continue', 'tools'],
+    ['here', 'open', 'continue'],
   )
   assert.deepEqual(rows({}), {
-    here: ['find', 'files', 'terminal', 'usage', 'tool-calls'],
-    continue: ['continue', 'continue-worktree', 'continue-host'],
-    tools: ['browser', 'computer', 'device', 'mcp', 'aside'],
+    here: [['find', 'files', 'terminal', 'usage', 'tool-calls']],
+    open: [['sources'], SCREENS],
+    continue: [['continue', 'continue-worktree', 'continue-host']],
   })
+  assert.deepEqual(rows({ has: new Set(['routines', 'pulls', 'agents', 'outputs']) }).open, [
+    ['pulls', 'outputs', 'agents', 'routines', 'sources'],
+    SCREENS,
+  ])
 })
 
-test('a project repeats neither the folder button nor the Threads button of its header', () => {
-  const project = { project: true, filesButton: true, ownCheckout: false }
-  assert.deepEqual(rows({ ...project, threadsButton: true }).here, ['find', 'terminal', 'usage', 'tool-calls'])
-  assert.deepEqual(rows(project).here, ['find', 'threads', 'terminal', 'usage', 'tool-calls'])
+test('a place with a button in the header is not in the menu, and one without it is', () => {
+  assert.deepEqual(rows(project).here, [['find', 'terminal', 'usage', 'tool-calls']])
+  assert.deepEqual(rows(project).open, [['changes', 'sources'], SCREENS])
+  assert.deepEqual(rows({ ...project, header: new Set(['files']) }).open[0], ['threads', 'changes', 'sources'])
 })
 
 test('a fork merges back from Continue, once its agent has begun', () => {
-  assert.equal(rows({ fork: true }).continue.at(-1), 'merge-back')
-  assert.deepEqual(rows({ fork: true, started: false }).continue, ['continue-host'])
+  assert.equal(rows({ fork: true }).continue[0].at(-1), 'merge-back')
+  assert.deepEqual(rows({ fork: true, started: false }).continue, [['continue-host']])
 })
 
 test('a view-only device is offered only what its host lets it read', () => {
-  assert.deepEqual(rows({ viewOnly: true, fork: true }), {
-    here: ['find', 'usage', 'tool-calls'],
-    tools: ['mcp', 'aside'],
+  assert.deepEqual(rows({ viewOnly: true, fork: true, has: new Set(['pulls']) }), {
+    here: [['find', 'usage', 'tool-calls']],
+    open: [['pulls', 'sources'], ['aside']],
   })
 })
 
-test('a thread that has not begun has no empty submenu', () => {
-  const groups = screenMenu({ ...thread, viewOnly: true, started: false })
-  assert.deepEqual(
-    groups.map(({ group }) => group),
-    ['here'],
-  )
+test('a thread that has not begun has no empty submenu or section', () => {
+  assert.deepEqual(Object.keys(rows({ viewOnly: true, started: false })), ['here'])
+  assert.deepEqual(rows({ started: false }).open, [['browser']])
 })

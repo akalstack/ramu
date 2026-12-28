@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react'
+import { useState, type ReactElement } from 'react'
 import { View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { matchesWords, searchWords } from '@ramu/shared/listView'
@@ -41,7 +41,8 @@ import { ChecksChip, StateBadge } from '../../../components/PullRequestParts'
 import { RoutineRow } from '../../../components/RoutineRow'
 import { RoutineTools } from '../../../components/RoutineTools'
 import { Header, PageLegendList, PageScrollView, Screen } from '../../../components/Screen'
-import { SheetOption } from '../../../components/SheetOptions'
+import { McpStatusSheet } from '../../../components/McpStatusSheet'
+import { SheetGroup, SheetOption } from '../../../components/SheetOptions'
 import { SOURCE_KINDS } from '../../../components/sourceKinds'
 import { Row, T } from '../../../components/ui'
 
@@ -154,7 +155,36 @@ function SourceList({ id, chat }: { id: string; chat: Chat | undefined }) {
       search={say('Search sources')}
       icon={Plug}
       none={say('No sources yet')}
+      lead={chat?.sessionId ? <Connections chat={chat} sessionId={chat.sessionId} /> : undefined}
     />
+  )
+}
+
+/** The thread's MCP servers as they stand now, with sign in and Reconnect, above what it used so far. */
+function Connections({ chat, sessionId }: { chat: Chat; sessionId: string }) {
+  const say = useSay()
+  const [open, setOpen] = useState(false)
+  const viewOnly = useStoreValue(
+    (store) => store.computers.find(({ id }) => id === chat.computerId)?.access === 'viewer',
+  )
+  return (
+    <>
+      <SheetGroup>
+        <SheetOption
+          icon={Plug}
+          title={say('MCP servers')}
+          help={say('Status, sign in and reconnect')}
+          onPress={() => setOpen(true)}
+        />
+      </SheetGroup>
+      <McpStatusSheet
+        open={open}
+        onClose={() => setOpen(false)}
+        computerId={chat.computerId}
+        sessionId={sessionId}
+        readOnly={viewOnly}
+      />
+    </>
   )
 }
 
@@ -170,6 +200,7 @@ function NameList<T>({
   search,
   icon,
   none,
+  lead,
 }: {
   viewKey: string
   /** Null while it is being read. */
@@ -180,12 +211,15 @@ function NameList<T>({
   search: string
   icon: LucideIcon
   none: string
+  /** Stands above the list, whatever is in it. */
+  lead?: ReactElement
 }) {
   const say = useSay()
   const [view, setView] = useKeptState(viewKey, NAME_VIEW)
   const words = searchWords(view.query)
   return (
     <WorkRows
+      lead={lead}
       rows={(entries ?? []).filter((entry) => matchesWords(nameOf(entry), words))}
       keyOf={keyOf}
       draw={draw}
@@ -357,7 +391,9 @@ function WorkRows<T, V extends Record<string, string>>({
   icon,
   none,
   noMatch,
+  lead,
 }: {
+  lead?: ReactElement
   rows: T[]
   keyOf: (row: T) => string
   draw: (row: T) => ReactElement
@@ -392,18 +428,21 @@ function WorkRows<T, V extends Record<string, string>>({
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={{ paddingBottom: space.xl * 2 }}
       ListHeaderComponent={
-        showsListTools(list.total, view) ? (
-          <Tools>
-            <ListTools
-              label={search}
-              query={view.query!}
-              filters={filters}
-              onChange={(key, value) => onChange({ ...view, [key]: value })}
-              narrowed={narrowed}
-              onClear={() => onChange(empty)}
-            />
-          </Tools>
-        ) : undefined
+        <>
+          {lead}
+          {showsListTools(list.total, view) ? (
+            <Tools>
+              <ListTools
+                label={search}
+                query={view.query!}
+                filters={filters}
+                onChange={(key, value) => onChange({ ...view, [key]: value })}
+                narrowed={narrowed}
+                onClear={() => onChange(empty)}
+              />
+            </Tools>
+          ) : null}
+        </>
       }
       ListEmptyComponent={
         list.error ? undefined : list.waiting ? (

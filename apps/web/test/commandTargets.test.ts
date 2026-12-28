@@ -83,8 +83,8 @@ it('names what ⌘N starts where the person is', () => {
 
 it('names the panel places by the keys their commands really have', () => {
   const at = commands({ activeTaskId: 't' })
-  for (const { label, command, keys } of Object.values(PLACE_META))
-    if (command) expect(at(command).keys, label).toBe(keys)
+  for (const [place, { command, keys }] of Object.entries(PLACE_META))
+    if (command) expect(at(command).keys, place).toBe(keys)
 })
 
 it('offers a new thread in this repository in a thread, and not in a project, which is in none', () => {

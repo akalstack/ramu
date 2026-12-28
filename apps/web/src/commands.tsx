@@ -315,7 +315,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
     },
     {
       id: 'chat.aside',
-      title: t('Toggle aside'),
+      title: t('Toggle side questions'),
       category: t('Thread'),
       keys: 'mod+shift+a',
       run: () => window.dispatchEvent(new CustomEvent('ramu:chat-panel', { detail: { panel: 'aside' } })),

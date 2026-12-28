@@ -42,27 +42,33 @@ import { Pressable as NativePressable } from 'react-native-gesture-handler'
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router'
 import { useThreadViewing } from '../../../runtime/threadViewing'
 import {
+  AppWindow,
   Archive,
   ArrowDown,
+  ArrowUpRight,
+  Bot,
+  CalendarClock,
   CircleArrowUp,
   Eye,
   EyeOff,
+  FileDiff,
+  Files,
   Folder,
+  Gauge,
   GitBranch,
+  GitCompareArrows,
   GitFork,
   GitMerge,
-  GitCompareArrows,
-  MessageCircleDashed,
-  Gauge,
+  GitPullRequest,
   Globe,
-  Monitor,
-  SquareTerminal,
-  Plug,
+  MessageCircleDashed,
   MessageSquarePlus,
   MessagesSquare,
-  Smartphone,
+  Monitor,
+  Plug,
   Search,
-  ArrowUpRight,
+  Smartphone,
+  SquareTerminal,
 } from '../../../icons'
 import { control, font, radius, slopFor, space, useTheme } from '../../../theme'
 import { ThreadSplit } from '../../../components/SplitPane'
@@ -110,7 +116,8 @@ import { ThreadChips } from '../../../components/ThreadChips'
 import type { LimitFollow } from '../../../components/LimitTray'
 import { ProjectFolderNote } from '../../../components/ProjectPlace'
 import { ThreadStateStrip } from '../../../components/ThreadStateStrip'
-import { isOpenRequest } from '../../../runtime/threadActivity'
+import { everyAgent, isOpenRequest } from '../../../runtime/threadActivity'
+import { isTestDevice } from '@ramu/shared/computerStatus'
 import { SyncLine, WorkingLine } from '../../../components/WorkingLine'
 import { holdsReadingRow, openedShift } from '../../../runtime/chatViewport'
 import { LoadingDots } from '../../../components/LoadingDots'
@@ -171,6 +178,10 @@ import { OnceOpen } from '../../../components/OnceOpen'
 import { useOpening } from '../../../runtime/useOpening'
 import { chatBoard, projectOf, threadsButton } from '../../../runtime/chatBoards'
 import { screenMenu, type ScreenMenuAction, type ScreenMenuGroup } from '../../../runtime/screenMenu'
+import { OPEN_PLACE_LABELS, type FilledPlace, type OpenPlace } from '@ramu/shared/chat/openPlaces'
+import { useFilledPlaces } from '../../../components/FilledPlaces'
+import { useComputerUse } from '../../../runtime/computerUse'
+import type { WorkKind } from './work'
 import { isOver, ownPeak } from '@ramu/shared/providers/routing'
 import { loginUsageLine } from '@ramu/shared/providers/loginUsage'
 import { screensAbove, showInPlace } from '../../../runtime/navigation'
@@ -1081,6 +1092,8 @@ function ChatView({
   const toolCalls = useStoreValue((store) =>
     inChat ? chatToolCallDisplayOf(store.drafts[CHAT_TOOL_CALLS_KEY]) : toolCallDisplayOf(store.drafts[TOOL_CALLS_KEY]),
   )
+  const filled = useFilledPlaces(chat, contentScreenFocused)
+  const { screens } = useComputerUse(chat?.computerId ?? '', chat?.taskId ?? '')
   const hasThreadsButton = useStoreValue((store) => inChat && !!threadsButton(chatBoard(store.chats, chat.id)))
   // From what this phone last read, so the menu never waits for it.
   const usageLine = useStoreValue((store) => {
@@ -1985,6 +1998,15 @@ function ChatView({
       await pushBranch(store.invoke, chat, live.repoId)
       return tr('Pushed {0}', { 0: live.branch })
     })
+  const changeMessage = (change: (draft: string) => string) => {
+    const key = `${chat.computerId}:chat:${chat.taskId || chat.id}`
+    const next = change(latest().drafts[key] ?? '')
+    store.setDraft(key, next)
+    setRestore((r) => ({ text: next, n: (r?.n ?? 0) + 1 }))
+  }
+  /** Puts words in the message box after what is written there; only the person sends them. */
+  const addToMessage = (text: string) =>
+    changeMessage((draft) => (draft.trim() ? `${draft.trimEnd()}\n\n${text}` : text))
   const openTerminal = () => router.push({ pathname: '/chat/[id]/terminal', params: { id: chat.id } })
   // What belongs to this screen sits above the actions a thread has in every list, in the header's menu and in the sheet
   // other platforms open: `screenMenu` says which rows show and in what order.
@@ -2001,6 +2023,12 @@ function ChatView({
     shown.computers.filter((pc) => pc.id !== chat.computerId && pc.status === 'online'),
     lastRequest?.kind === 'user' ? lastRequest.text : '',
   )
+  const inUse = new Set<'browser' | 'computer' | 'device'>([
+    ...(browserTabs.tabs.some((tab) => tab.controller === 'agent' && !tab.paused) ? (['browser'] as const) : []),
+    ...screens
+      .filter((session) => session.controller.kind === 'agent' && !session.paused)
+      .map((session) => (isTestDevice(session.runtime.id) ? ('device' as const) : ('computer' as const))),
+  ])
   type ScreenRow = {
     icon: typeof Folder
     symbol: NonNullable<import('../../../components/Screen').HeaderMenuAction['icon']>
@@ -2009,6 +2037,30 @@ function ChatView({
     detail?: string
     onPress: () => void
   }
+  /** A list of what the work made or used, on a page of its own. */
+  const workRow = (
+    place: OpenPlace,
+    icon: ScreenRow['icon'],
+    symbol: ScreenRow['symbol'],
+    kind: WorkKind,
+  ): ScreenRow => ({
+    icon,
+    symbol,
+    label: say_(OPEN_PLACE_LABELS[place]),
+    onPress: () => router.push({ pathname: '/chat/[id]/work', params: { id: chat.id, kind } }),
+  })
+  /** A screen the agent works on, which says so while it does. */
+  const toolRow = (
+    tool: 'browser' | 'computer' | 'device',
+    icon: ScreenRow['icon'],
+    symbol: ScreenRow['symbol'],
+  ): ScreenRow => ({
+    icon,
+    symbol,
+    label: say_(OPEN_PLACE_LABELS[tool]),
+    ...(inUse.has(tool) ? { detail: tr('The agent is using it') } : {}),
+    onPress: () => setTool(tool),
+  })
   const screenRows: Record<ScreenMenuAction, ScreenRow> = {
     find: {
       icon: Search,
@@ -2018,17 +2070,22 @@ function ChatView({
     },
     threads: {
       icon: MessagesSquare,
-      label: tr('Threads'),
+      label: say_(OPEN_PLACE_LABELS.threads),
       symbol: 'bubble.left.and.bubble.right',
       onPress: openThreads,
     },
     files: {
-      icon: Folder,
-      label: say_('Browse files'),
+      icon: Files,
+      label: say_(OPEN_PLACE_LABELS.files),
       symbol: 'folder',
       onPress: () => router.push({ pathname: '/explorer', params: { computer: chat.computerId, ctx: chat.taskId } }),
     },
-    terminal: { icon: SquareTerminal, label: say_('Terminal'), symbol: 'terminal', onPress: openTerminal },
+    terminal: {
+      icon: SquareTerminal,
+      label: say_(OPEN_PLACE_LABELS.terminal),
+      symbol: 'terminal',
+      onPress: openTerminal,
+    },
     usage: {
       icon: Gauge,
       label: say_('Plan usage'),
@@ -2092,33 +2149,50 @@ function ChatView({
       symbol: 'arrow.triangle.merge',
       onPress: confirmMergeBack,
     },
-    browser: { icon: Globe, label: say_('Browser'), symbol: 'globe', onPress: () => setTool('browser') },
-    computer: { icon: Monitor, label: say_('Computer'), symbol: 'desktopcomputer', onPress: () => setTool('computer') },
-    device: { icon: Smartphone, label: say_('Test device'), symbol: 'iphone', onPress: () => setTool('device') },
-    mcp: { icon: Plug, label: tr('MCP servers'), symbol: 'powerplug', onPress: () => setMcpOpen(true) },
+    pulls: workRow('pulls', GitPullRequest, 'arrow.triangle.pull', 'pulls'),
+    changes: {
+      icon: FileDiff,
+      label: say_(OPEN_PLACE_LABELS.changes),
+      symbol: 'plus.forwardslash.minus',
+      onPress: openChanges,
+    },
+    outputs: workRow('outputs', AppWindow, 'macwindow', 'artifacts'),
+    agents: workRow('agents', Bot, 'person.2', 'agents'),
+    routines: workRow('routines', CalendarClock, 'calendar.badge.clock', 'routines'),
+    sources: workRow('sources', Plug, 'powerplug', 'sources'),
+    browser: toolRow('browser', Globe, 'globe'),
+    computer: toolRow('computer', Monitor, 'desktopcomputer'),
+    device: toolRow('device', Smartphone, 'iphone'),
     aside: {
       icon: MessageCircleDashed,
-      label: say_('Side questions'),
+      label: say_(OPEN_PLACE_LABELS.aside),
       symbol: 'questionmark.bubble',
       onPress: () => router.push({ pathname: '/chat/[id]/aside', params: { id: chat.id } }),
     },
   }
   const submenus: Partial<Record<ScreenMenuGroup, import('../../../components/Screen').HeaderMenuAction['submenu']>> = {
     continue: { title: tr('Continue'), icon: 'arrow.triangle.branch' },
-    tools: { title: tr('Tools'), icon: 'wrench.and.screwdriver' },
+    open: { title: tr('Open'), icon: 'square.grid.2x2' },
   }
   const filesButton = chat.projectId === STANDALONE
   const chatExtras = screenMenu({
     viewOnly,
     project: inChat,
-    filesButton,
-    threadsButton: hasThreadsButton,
+    header: new Set<OpenPlace>([
+      filesButton ? 'files' : 'changes',
+      ...(hasThreadsButton ? (['threads'] as const) : []),
+    ]),
+    has: everyAgent(chat).length ? new Set<FilledPlace>([...filled.has, 'agents']) : filled.has,
     started: !!chat.sessionId,
     onHost: !!chat.taskId,
     fork: !!forkSourceId,
     ownCheckout: !!live && !live.isolated,
     otherHosts: otherHosts.length > 0,
-  }).flatMap(({ group, actions }) => actions.map((action) => ({ group, ...screenRows[action] })))
+  }).flatMap(({ group, sections }) =>
+    sections.flatMap((actions, part) =>
+      actions.map((action) => ({ group: `${group}-${part}`, part, submenu: submenus[group], ...screenRows[action] })),
+    ),
+  )
 
   // A chat nobody has written in yet looks like New chat: the greeting, with nothing to browse.
   const emptyChat = isConversation(chat) && body.state === 'empty' && !pending.length
@@ -2167,9 +2241,10 @@ function ChatView({
                         ...(extra.detail ? { detail: extra.detail } : {}),
                         onPress: extra.onPress,
                         icon: extra.symbol,
-                        // Continue and Tools share one section, each a row that opens its own submenu.
-                        section: submenus[extra.group] ? 'submenus' : extra.group,
-                        submenu: submenus[extra.group],
+                        // Open and Continue share one section, each a row that opens its own submenu.
+                        section: extra.submenu ? 'submenus' : extra.group,
+                        submenu: extra.submenu,
+                        part: extra.group,
                       })),
                       ...threadMenu.flatMap((group, index) =>
                         group.map((item) => ({
@@ -2186,6 +2261,7 @@ function ChatView({
               ) : null
             }
           />
+          {filled.reader}
           <OnceOpen open={goalOpen}>
             {() => <ThreadGoal chat={chat} open={goalOpen} onClose={() => setGoalOpen(false)} />}
           </OnceOpen>
@@ -2236,12 +2312,7 @@ function ChatView({
                 } catch {}
               },
               // Quote: "> line" blocks appended to the draft, as the desktop's Quote does.
-              quote: (text) => {
-                const key = `${chat.computerId}:chat:${chat.taskId || chat.id}`
-                const next = withQuote(latest().drafts[key] ?? '', text)
-                store.setDraft(key, next)
-                setRestore((r) => ({ text: next, n: (r?.n ?? 0) + 1 }))
-              },
+              quote: (text) => changeMessage((draft) => withQuote(draft, text)),
               // Puts back every file the agent changed after this message, after showing which ones.
               undo: async (seq) => {
                 if (viewerNow() || !chat.sessionId) return
@@ -3038,7 +3109,10 @@ function ChatView({
               {() => (
                 <ChatActionsSheet
                   chat={chat}
-                  extras={chatExtras.map((extra) => ({ ...extra, heading: submenus[extra.group]?.title }))}
+                  extras={chatExtras.map((extra) => ({
+                    ...extra,
+                    heading: extra.part ? undefined : extra.submenu?.title,
+                  }))}
                   onGone={() => goBackOrHome(router)}
                   open={actions === 'menu' || actions === 'rename'}
                   rename={actions === 'rename'}
@@ -3084,6 +3158,7 @@ function ChatView({
                 open={tool === 'device'}
                 onClose={() => setTool(null)}
                 device
+                {...(chat.status === 'archived' ? {} : { onAsk: addToMessage })}
               />
             )}
           </OnceOpen>

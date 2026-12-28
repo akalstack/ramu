@@ -947,7 +947,7 @@ function ByWork({ summary, currency }: { summary: CostSummary; currency: Currenc
           {t('Agents and Ramu')}
         </SettingsGroupTitle>
         <span className="text-caption text-muted-foreground">
-          {t('Ramu’s own model calls: titles, commit messages, asides, reviews, memory upkeep and checks')}
+          {t('Ramu’s own model calls: titles, commit messages, side questions, reviews, memory upkeep and checks')}
         </span>
       </div>
       <table className="w-full border-collapse text-control">

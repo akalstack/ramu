@@ -1298,9 +1298,9 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Setelah thread, cari catatan penting dan skill yang bisa dipakai ulang. Memakai token model saat idle.',
   'Ask me first': 'Tanya dulu',
   'Models for Ramu’s own work': 'Model untuk pekerjaan Ramu sendiri',
-  'Aside model': 'Model sampingan',
+  'Side question model': 'Model pertanyaan sampingan',
   'Continue in a new thread': 'Lanjutkan di thread baru',
-  'Continue in a new thread. The aside stays here, and nothing is sent until you send it.':
+  'Continue in a new thread. Your side questions stay here, and nothing is sent until you send it.':
     'Lanjutkan di thread baru. Pertanyaan sampingan tetap di sini, dan tidak ada yang dikirim sampai kamu mengirimnya.',
   'Same as thread': 'Sama dengan thread',
   'No limit': 'Tanpa batas',
@@ -2454,20 +2454,19 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Comment on selection': 'Komentari pilihan',
   'Comment on the selected lines': 'Komentari baris yang dipilih',
   'What should change, or what would you like to ask?': 'Mau ubah apa, atau ada yang mau ditanyakan?',
-  Asides: 'Pertanyaan sampingan',
-  Aside: 'Pertanyaan sampingan',
   'Ask without interrupting': 'Tanya tanpa mengganggu',
-  'Asides ·': 'Pertanyaan sampingan ·',
-  'Ask aside': 'Tanya sampingan',
+  'Side question': 'Pertanyaan sampingan',
   'What is in the attached files?': 'Apa isi file yang dilampirkan?',
-  'Delete aside': 'Hapus pertanyaan sampingan',
-  'Thinking aside': 'Lagi mikir jawaban sampingan',
-  'Aside · new': 'Pertanyaan sampingan · baru',
-  'Aside, new answer': 'Aside, ada jawaban baru',
-  'Aside · {0}': 'Aside · {0}',
-  'Aside, has questions': 'Aside, ada pertanyaan',
+  'Delete side questions': 'Hapus pertanyaan sampingan',
+  'Thinking about your question': 'Memikirkan pertanyaanmu',
+  'Side questions · new': 'Pertanyaan sampingan · baru',
+  'Ask the agent to open one': 'Minta agent membukanya',
+  'Open a test device and show me the app on it.': 'Buka perangkat uji dan tunjukkan aplikasinya di sana.',
+  'The agent is using it': 'Sedang dipakai agent',
+  'Status, sign in and reconnect': 'Status, masuk, dan sambungkan lagi',
+  'Side questions, new answer': 'Pertanyaan sampingan, ada jawaban baru',
   'Side questions about this thread': 'Pertanyaan sampingan soal thread ini',
-  'Ask without interrupting the thread. Replies stay in this aside.':
+  'Ask without interrupting the thread. Replies stay here.':
     'Tanya tanpa mengganggu thread. Jawabannya tetap di sini.',
   'Adds this question and answer to your message in the thread. Nothing is sent.':
     'Menambahkan pertanyaan dan jawaban ini ke pesanmu di thread. Belum ada yang dikirim.',
@@ -3923,7 +3922,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Thread settings': 'Pengaturan thread',
   'Show routines': 'Tampilkan rutinitas',
   'Show home': 'Tampilkan beranda',
-  'Toggle aside': 'Tampilkan/sembunyikan Aside',
+  'Toggle side questions': 'Tampilkan/sembunyikan pertanyaan sampingan',
   'Show agents': 'Tampilkan agent',
   'Open {0} settings': 'Buka pengaturan {0}',
   'Reduce motion': 'Kurangi gerakan',
@@ -8270,8 +8269,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Quote in your message': 'Kutip di pesanmu',
   'Quote in new thread': 'Kutip di thread baru',
   'Undo file changes from here': 'Batalkan perubahan file dari sini',
-  'Ask aside about this': 'Tanya terpisah soal ini',
-  'Ask aside about this message': 'Tanya terpisah soal pesan ini',
+  'Ask a side question about this message': 'Ajukan pertanyaan sampingan soal pesan ini',
   'Message actions': 'Tindakan pesan',
   'Could not switch back': 'Tidak bisa beralih kembali',
   Worktrees: 'Worktree',
@@ -9465,8 +9463,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Yang dipakai agen dan kerja Ramu sendiri, berapa biayanya dengan harga API, dan berapa yang benar-benar ditagih kunci API.',
   'Agents and Ramu': 'Agen dan Ramu',
   'Ramu’s own work': 'Kerja Ramu sendiri',
-  'Ramu’s own model calls: titles, commit messages, asides, reviews, memory upkeep and checks':
-    'Panggilan model Ramu sendiri: judul, pesan commit, aside, tinjauan, perawatan memori, dan pemeriksaan',
+  'Ramu’s own model calls: titles, commit messages, side questions, reviews, memory upkeep and checks':
+    'Panggilan model Ramu sendiri: judul, pesan commit, pertanyaan sampingan, tinjauan, perawatan memori, dan pemeriksaan',
   'Thread titles': 'Judul thread',
   'Commit messages': 'Pesan commit',
   'Pull request drafts': 'Draf pull request',
@@ -11737,7 +11735,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Continue in a new project': 'Lanjutkan di proyek baru',
   'Start a new project with a summary of this one, so you can carry on with a fresh conversation.':
     'Mulai proyek baru dengan ringkasan proyek ini, supaya kamu bisa lanjut dengan percakapan yang segar.',
-  'Continue in a new project. The aside stays here, and nothing is sent until you send it.':
+  'Continue in a new project. Your side questions stay here, and nothing is sent until you send it.':
     'Lanjutkan di proyek baru. Pertanyaan sampingan tetap di sini, dan tidak ada yang dikirim sampai kamu mengirimnya.',
   'Agents, {0} in this conversation': 'Agen, {0} di percakapan ini',
   'Side questions about this conversation': 'Pertanyaan sampingan soal percakapan ini',
@@ -11749,8 +11747,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Ajukan pertanyaan sampingan tanpa mengganggu percakapan ({0})',
   'Ask a side question without interrupting the conversation': 'Ajukan pertanyaan sampingan tanpa mengganggu percakapan',
   'Same as /aside: ask without interrupting the conversation': 'Sama dengan /aside: bertanya tanpa mengganggu percakapan',
-  'Ask without interrupting the conversation. Replies stay in this aside.':
-    'Bertanya tanpa mengganggu percakapan. Balasan tetap di sisipan ini.',
+  'Ask without interrupting the conversation. Replies stay here.':
+    'Tanya tanpa mengganggu percakapan. Jawabannya tetap di sini.',
   'Adds this question and answer to your message in the conversation. Nothing is sent.':
     'Menambahkan pertanyaan dan jawaban ini ke pesanmu di percakapan. Tidak ada yang dikirim.',
   'From the conversation': 'Dari percakapan',
