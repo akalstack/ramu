@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type PointerEvent } from 'react'
 
-/** How long the pointer (or keyboard focus) rests before the first card or tooltip shows. */
+/** How long the pointer rests before the first card or tooltip shows. */
 export const HOVER_OPEN_DELAY_MS = 600
 
 /** The rest on another row that moves an open card there; long enough that crossing a row on the way to it does not. */
@@ -21,6 +21,8 @@ export function createHoverGroup() {
   let warmUntil = 0
   return {
     warm: () => current !== null || Date.now() < warmUntil,
+    /** How long the pointer rests before a card shows: none right after one closed, a moment while one is still open. */
+    delay: () => (current ? HOVER_SWITCH_DELAY_MS : Date.now() < warmUntil ? 0 : HOVER_OPEN_DELAY_MS),
     /** Takes the one open place, closing whichever card held it. */
     claim(replaced: () => void) {
       const previous = current
@@ -53,6 +55,8 @@ export function createHoverIntent(
   group: ReturnType<typeof createHoverGroup>,
   onChange: (state: HoverState) => void,
   watch?: (interrupt: () => void) => () => void,
+  /** Asked when the wait ends: whether anything else, such as an open menu, has the person's attention. */
+  clear: () => boolean = () => true,
 ) {
   let timer: ReturnType<typeof setTimeout> | undefined
   let unwatch: (() => void) | undefined
@@ -95,17 +99,15 @@ export function createHoverIntent(
     rest() {
       if (spent || open) return
       cancel()
-      timer = setTimeout(
-        () => {
-          timer = undefined
-          const instant = group.warm()
-          open = true
-          group.claim(replaced)
-          onChange({ open: true, instant })
-          sync()
-        },
-        group.warm() ? HOVER_SWITCH_DELAY_MS : HOVER_OPEN_DELAY_MS,
-      )
+      timer = setTimeout(() => {
+        timer = undefined
+        if (!clear()) return sync()
+        const instant = group.warm()
+        open = true
+        group.claim(replaced)
+        onChange({ open: true, instant })
+        sync()
+      }, group.delay())
       sync()
     },
     /** The pointer or focus left the row. An open card stays until `close`, so the pointer can move into it. */
@@ -114,7 +116,8 @@ export function createHoverIntent(
       spent = true
       interrupt()
     },
-    close: () => close(false),
+    // It goes as fast as the pointer left: a fading card would lie beside the next row's.
+    close: () => close(true),
     interrupt,
   }
 }
@@ -122,30 +125,63 @@ export function createHoverIntent(
 /** The thread rows' cards, wherever they are listed. */
 const rows = createHoverGroup()
 
+const CARD = '[data-slot="hover-card-content"]'
+const nothingOpen = () => !document.querySelector('[role="menu"], [role="listbox"]:not([hidden] *)')
+const types = (event: globalThis.KeyboardEvent) =>
+  !event.metaKey &&
+  !event.ctrlKey &&
+  !event.altKey &&
+  (event.key.length === 1 || event.key === 'Backspace') &&
+  !(event.target instanceof Element && event.target.closest(CARD))
+
 /**
  * The hover card of one row: `triggerProps` go on the row, `open` and `onOpenChange` on the card's root. The card
  * library still closes it (its safe path into the card, Escape, blur); opening is decided here.
  */
-export function useHoverIntent(blocked: boolean) {
+export function useHoverIntent(
+  blocked: boolean,
+  {
+    onNear,
+    onFocusToo = false,
+  }: {
+    /** The pointer came to the row: what its card shows can be read while it rests there. */
+    onNear?: () => void
+    /** Keyboard focus opens the card as well, for one whose words are nowhere else. */
+    onFocusToo?: boolean
+  } = {},
+) {
   const [state, setState] = useState<HoverState>({ open: false, instant: false })
   const row = useRef<Element | null>(null)
+  const near = useRef(false)
   const controller = useRef<ReturnType<typeof createHoverIntent> | null>(null)
   const intent = () =>
-    (controller.current ??= createHoverIntent(rows, setState, (interrupt) => {
-      // Only a scroll that moves this row: a transcript following its agent scrolls all the time.
-      const scrolled = (event: Event) => {
-        if (row.current && event.target instanceof Node && event.target.contains(row.current)) interrupt()
-      }
-      document.addEventListener('scroll', scrolled, true)
-      window.addEventListener('blur', interrupt)
-      return () => {
-        document.removeEventListener('scroll', scrolled, true)
-        window.removeEventListener('blur', interrupt)
-      }
-    }))
+    (controller.current ??= createHoverIntent(
+      rows,
+      setState,
+      (interrupt) => {
+        // Only a scroll that moves this row: a transcript following its agent scrolls all the time.
+        const scrolled = (event: Event) => {
+          if (row.current && event.target instanceof Node && event.target.contains(row.current)) interrupt()
+        }
+        const typed = (event: globalThis.KeyboardEvent) => {
+          if (types(event)) interrupt()
+        }
+        document.addEventListener('scroll', scrolled, true)
+        document.addEventListener('keydown', typed, true)
+        window.addEventListener('blur', interrupt)
+        return () => {
+          document.removeEventListener('scroll', scrolled, true)
+          document.removeEventListener('keydown', typed, true)
+          window.removeEventListener('blur', interrupt)
+        }
+      },
+      nothingOpen,
+    ))
   const rest = (element: Element) => {
     if (blocked) return
     row.current = element
+    if (!near.current) onNear?.()
+    near.current = true
     intent().rest()
   }
   useEffect(() => {
@@ -155,6 +191,8 @@ export function useHoverIntent(blocked: boolean) {
   return {
     open: state.open && !blocked,
     instant: state.instant,
+    /** Puts the card away once something in it was pressed. */
+    put: () => intent().interrupt(),
     onOpenChange(next: boolean, details: { reason: string; cancel: () => void }) {
       if (next) details.cancel()
       else if (details.reason === 'escape-key') intent().dismiss()
@@ -168,10 +206,14 @@ export function useHoverIntent(blocked: boolean) {
         if (event.pointerType === 'touch' || event.buttons) return
         rest(event.currentTarget)
       },
-      onPointerLeave: () => intent().leave(),
+      onPointerLeave() {
+        near.current = false
+        intent().leave()
+      },
       onPointerDown: () => intent().dismiss(),
       onFocus(event: FocusEvent<Element>) {
-        if (event.target === event.currentTarget && event.target.matches(':focus-visible')) rest(event.currentTarget)
+        if (onFocusToo && event.target === event.currentTarget && event.target.matches(':focus-visible'))
+          rest(event.currentTarget)
       },
       onBlur(event: FocusEvent<Element>) {
         // Opening a thread moves focus to its composer: a row still under the pointer has not been left.

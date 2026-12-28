@@ -68,7 +68,8 @@ function ChangeCard({ card, onChange }: { card: Card; onChange: () => void }) {
       {card.rows.map((row) => (
         <li key={row.path} className="flex min-w-0 flex-col">
           <span className="text-control text-foreground">
-            {t(row.title)} <span className="text-caption text-muted-foreground">· {pageLabel(row.section)}</span>
+            {t(row.title)}{' '}
+            <span className="text-caption text-muted-foreground">· {row.repository ?? pageLabel(row.section)}</span>
           </span>
           <span className="text-caption text-muted-foreground [overflow-wrap:anywhere]">
             {readableSettingValue(row.before, t)} →{' '}

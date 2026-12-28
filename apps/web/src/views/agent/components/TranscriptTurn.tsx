@@ -1,7 +1,9 @@
 import { t as translate, useLanguage, currentLanguage, formatLocale } from '../../../i18n'
 import { foldEventRuns, foldUpdates, quietLine, type EventFamily, type EventRun } from '@ramu/shared/chat/eventRuns'
 import { threadNoteOf } from '@ramu/shared/chat/threadNotes'
-import { foldSteps, type ChatBlock as Block } from '@ramu/shared/chat/chatFolding'
+import { changedLogin, chosenByPerson } from '@ramu/shared/chat/settingsChanges'
+import { dividerEvent } from '@ramu/shared/chat/threadDivider'
+import { foldSteps, workCompactions, type ChatBlock as Block } from '@ramu/shared/chat/chatFolding'
 import { hiddenTurnSteps } from '@ramu/shared/chat/hiddenTurnFold'
 import { answered, isNote, stepCount, type StepKinds } from '@ramu/shared/chat/turnNotes'
 import { formatChatDate } from '@ramu/shared/chat/chatDates'
@@ -16,14 +18,16 @@ import { isLiveText } from '../lib/liveText'
 import type { Turn, TranscriptContext } from '../types'
 import { AgentGroup } from './AgentGroup'
 import { AgentTaskRow } from './AgentTaskRow'
+import { DividerLine } from './DividerLine'
 import { EventRow } from './EventRow'
 import { EarlierSteps } from './EarlierSteps'
 import { ThreadsStartedCard } from './StartedThreads'
 import { UpdatesRow } from './UpdatesRow'
+import { EarlierLoginMove } from './LimitMoves'
+import { ThreadEvents } from './ThreadDividerRow'
 import { ThreadNotes } from './ThreadNotes'
 import { ToolGroup } from './ToolGroup'
 import { toolKind } from '@ramu/shared/chat/agentTools'
-import { Marker, MarkerContent } from '@/components/ui/marker'
 import { TurnRunning, TurnSummary } from './TurnSummary'
 import { turnThinking } from '../lib/turnThinking'
 import { useElapsed } from '../hooks/useElapsed'
@@ -185,7 +189,7 @@ function TranscriptBlock({
             questionStates={ctx.questionStates}
             askedQuestions={ctx.askedQuestions}
             interactive={ctx.interactive}
-            latest={latest || (b.event.kind === 'settings' && newestSettings(index, ctx.blocks))}
+            latest={latest}
             news={ctx.reports.rows.get(b)}
             reports={ctx.reports.left.get(b)}
             later={ctx.reports.later.get(b)}
@@ -212,18 +216,19 @@ function TranscriptBlock({
 /** The day separator above a turn, and above a message just sent that will start one. */
 export function TurnDate({ at, now }: { at: number; now: number }) {
   useLanguage()
+  const shown = formatChatDate(at, now, currentLanguage())
   return (
-    <Marker className="mt-5 mb-6 justify-center text-control [.turn:first-child_&]:mt-1">
-      <MarkerContent>
+    <div className="mt-5 mb-6 [.turn:first-child_&]:mt-1">
+      <DividerLine label={shown}>
         <time
-          className="text-muted-foreground"
           dateTime={new Date(at).toISOString()}
           title={new Date(at).toLocaleString(formatLocale())}
+          aria-hidden="true"
         >
-          {formatChatDate(at, now, currentLanguage())}
+          {shown}
         </time>
-      </MarkerContent>
-    </Marker>
+      </DividerLine>
+    </div>
   )
 }
 
@@ -292,7 +297,10 @@ export const TranscriptTurn = memo(function TranscriptTurn({
   // With the work hidden the turn keeps one line for all of it, from its first step on: the notes and the steps in the
   // order they came, drawn once it is opened.
   const lineKey = workHidden ? hiddenTurnKey(turn.items[0], ctx.eventSequences) : undefined
-  const work = workHidden ? turn.items.filter((b) => !conversationBlocks([b], display).length) : []
+  const compactions = workHidden ? workCompactions(turn.items) : new Set<Block>()
+  const work = workHidden
+    ? turn.items.filter((b) => compactions.has(b) || !conversationBlocks([b], display).length)
+    : []
   const lineInside = work.flatMap((block) => blockOpenKeys(block, ctx.eventSequences))
   const [lineOpen] = useFold(lineKey === undefined ? [] : [lineKey], lineInside)
   const hiddenWork = new Set(work)
@@ -334,6 +342,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
     const event = eventOf(block)
     if (!event) return null
     if (threadNoteOf(event)) return 'threads'
+    if (dividerEvent(event)) return 'divider'
     // Threads started for one request keep their own heading and combined report.
     if (event.kind === 'threads-started') return event.request ? null : 'started'
     return ctx.goalNotes.has(event) ? 'goal' : null
@@ -341,10 +350,18 @@ export const TranscriptTurn = memo(function TranscriptTurn({
   /** Shown by a started thread's row above, or a goal's tick that no row tells. */
   const drawsNothing = (block: Block) =>
     ctx.reports.asked.has(block) || (eventOf(block)?.kind === 'goal' && !ctx.goalNotes.has(eventOf(block)!))
+  /** Under the newest change of login the person made: the button that moves the threads started before it. */
+  const movesEarlier = (items: readonly Block[]) => {
+    const block = items.findLast((item) => newestSettings(blockIndex(item, blocks), blocks))
+    const event = block && eventOf(block)
+    if (event?.kind !== 'settings' || !ctx.live || ctx.readOnly || !ctx.taskId) return null
+    if (!chosenByPerson(event.reason) || !changedLogin(event.settings, event.previous)) return null
+    return <EarlierLoginMove taskId={ctx.taskId} settings={event.settings} at={event.at} />
+  }
   const renderRun = ({ family, items }: EventRun<Block>) => {
     const [first] = items
     const events = items.map((block) => eventOf(block)!)
-    if (family !== 'threads' && items.length === 1) return renderBlock(first)
+    if (family !== 'threads' && family !== 'divider' && items.length === 1) return renderBlock(first)
     return (
       <TranscriptBlock
         key={blockIndex(first, blocks)}
@@ -354,7 +371,16 @@ export const TranscriptTurn = memo(function TranscriptTurn({
         finished={finished}
         assistantActions={false}
       >
-        {family === 'threads' ? (
+        {family === 'divider' ? (
+          <ThreadEvents
+            events={events.flatMap((event) => dividerEvent(event) ?? [])}
+            sessionId={ctx.sessionId}
+            memoryKey={eventRunKey(first, ctx.eventSequences)}
+            onReviewAccess={ctx.onReviewAccess}
+            newest={ctx.live && !ctx.readOnly && items.some((item) => newestSettings(blockIndex(item, blocks), blocks))}
+            moveEarlier={movesEarlier(items)}
+          />
+        ) : family === 'threads' ? (
           <ThreadNotes
             notes={events.flatMap((event) => threadNoteOf(event) ?? [])}
             memoryKey={eventRunKey(first, ctx.eventSequences)}
@@ -658,9 +684,14 @@ export const TranscriptTurn = memo(function TranscriptTurn({
                     ...renderLive(part),
                   ]
                 : [
-                    ...renderList(part.kept),
-                    ...part.answer.map((b) => renderBlock(b, b === ctx.latestAssistant)),
-                    ...renderList(part.after),
+                    // With no answer between them, what stayed and what came after read as one list.
+                    ...(part.answer.length
+                      ? [
+                          ...renderList(part.kept),
+                          ...part.answer.map((b) => renderBlock(b, b === ctx.latestAssistant)),
+                          ...renderList(part.after),
+                        ]
+                      : renderList([...part.kept, ...part.after])),
                     ...renderLive(part),
                   ]}
             </Fragment>

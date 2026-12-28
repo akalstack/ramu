@@ -146,7 +146,7 @@ export function ComboboxRows({
 }) {
   return groups.map((group) => {
     const rows = group.options.map((option) => (
-      <Row key={option.value} option={option} chosen={option.value === value} pick={pick} />
+      <ComboboxRow key={option.value} option={option} chosen={option.value === value} pick={pick} />
     ))
     return group.name === null ? (
       <div key="" className="pt-1">
@@ -160,7 +160,16 @@ export function ComboboxRows({
   })
 }
 
-function Row({ option, chosen, pick }: { option: ComboboxOption; chosen: boolean; pick: (value: string) => void }) {
+/** One row of a searchable list. */
+export function ComboboxRow({
+  option,
+  chosen,
+  pick,
+}: {
+  option: ComboboxOption
+  chosen: boolean
+  pick: (value: string) => void
+}) {
   return (
     <CommandItem
       value={itemValue(option.value)}
@@ -182,6 +191,7 @@ function Row({ option, chosen, pick }: { option: ComboboxOption; chosen: boolean
         {option.detail && <span className="truncate text-caption text-muted-foreground">{option.detail}</span>}
       </span>
       {option.tag && <Pill>{option.tag}</Pill>}
+      {option.end && <span className="flex flex-none items-center">{option.end}</span>}
     </CommandItem>
   )
 }

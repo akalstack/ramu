@@ -3,6 +3,7 @@ import { Pressable, View } from 'react-native'
 import { ChevronDown, X } from '../icons'
 import { font, radius, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
+import { CutText } from './CutText'
 import { Button, IconButton, T, tap } from './ui'
 
 export interface StateNoticeAction {
@@ -15,7 +16,7 @@ export interface StateNoticeAction {
 /**
  * One state of a thread on one row: its mark, its words and the usual next step. The words are one run of text that is
  * cut short before the action is, so a long name never pushes it out. Tapping the words opens the rest in a sheet, so
- * the conversation keeps its room.
+ * the conversation keeps its room; a line with nothing more to open shows its own cut words in place.
  */
 export function StateNotice({
   mark,
@@ -37,15 +38,12 @@ export function StateNotice({
 }) {
   const { c } = useTheme()
   const say = useSay()
-  const words = (
+  const text = (
     <>
-      {mark}
-      <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
-        <T size={font.caption} weight="600">
-          {title}
-        </T>
-        {detail ? ` · ${detail}` : ''}
+      <T size={font.caption} weight="600">
+        {title}
       </T>
+      {detail ? ` · ${detail}` : ''}
     </>
   )
   const row = { flex: 1, minWidth: 0, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: space.s } as const
@@ -70,12 +68,18 @@ export function StateNotice({
           }}
           style={row}
         >
-          {words}
+          {mark}
+          <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
+            {text}
+          </T>
           <ChevronDown size={12} color={c.text2} />
         </Pressable>
       ) : (
         <View accessible accessibilityLabel={detail ? `${title}, ${detail}` : title} style={row}>
-          {words}
+          {mark}
+          <CutText size={font.caption} tone="text2">
+            {text}
+          </CutText>
         </View>
       )}
       {action ? (

@@ -159,6 +159,8 @@ export class AgentService {
   /** The user's always-on rules for a session's project and provider, labelled as the user's own. */
   rulesInstructions: ((session: AgentSessionInfo) => string | undefined) | undefined
   /** The project's finished work setting as an instruction, supplied by the host. */
+  /** Whether a project other than this session writes in the checkout at `cwd`, which is not its own folder. */
+  writesElsewhere?: (id: string, cwd: string) => boolean
   finishedWorkInstructions: ((session: AgentSessionInfo) => string | undefined) | undefined
   /** MCP connector connections a login cannot use yet for a chat's project, checked when a chat moves onto it. */
   mcpDestination:
@@ -379,6 +381,7 @@ export class AgentService {
       feedbackStale: async (message) => (await this.feedbackStale?.(message)) ?? false,
       ownsCheckout: (id, cwd) => this.ownsCheckout?.(id, cwd) ?? false,
       checkoutBusy: (id, cwd) =>
+        (this.writesElsewhere?.(id, cwd) ?? false) ||
         this.all().some(
           (session) => session.id !== id && WRITING_STATES.includes(session.state) && session.covers.includes(cwd),
         ),
@@ -802,6 +805,14 @@ export class AgentService {
       .at(-1)
     if (!session) throw new Error('That thread has no agent.')
     this.record(session.id, { kind: 'continued', ...event })
+  }
+
+  recordProjectContext(id: string, event: Extract<AgentEvent, { kind: 'project-context' }>): void {
+    this.record(id, event)
+  }
+
+  projectStarted(id: string, event: Omit<Extract<AgentEvent, { kind: 'project-started' }>, 'kind'>): void {
+    this.record(id, { kind: 'project-started', ...event })
   }
 
   recordFileRestore(id: string, userSeq: number, fileCount: number): void {
@@ -1966,7 +1977,7 @@ export class AgentService {
    * continue it in another folder, and its agent is told that the folder changed; otherwise the next message hands it
    * the conversation. Goals and queued messages stay as they were and go on in the new folder.
    */
-  async changeFolder(id: string, place: () => AgentScope): Promise<boolean> {
+  async changeFolder(id: string, place: () => AgentScope & { branch?: string }): Promise<boolean> {
     const { taskId, parentId } = this.get(id)
     if (parentId) throw new Error('Helper threads work in their parent thread’s folder.')
     const { store, registry } = this.parts
@@ -1994,6 +2005,7 @@ export class AgentService {
         settings: s.settings,
         reason: `Moved to ${scope.cwd}`,
         movedTo: scope.cwd,
+        ...(scope.branch ? { movedBranch: scope.branch } : {}),
         handoff: true,
         previous: s.settings,
         handoffInfo: kept.id
