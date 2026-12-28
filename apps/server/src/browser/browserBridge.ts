@@ -1,6 +1,6 @@
 import type { BrowserProfileCatalog } from '@ramu/shared/types/browser'
 import type { BrowserBridgeRequest, BrowserViewerOperation } from '@ramu/shared/browserBridge'
-import { BrowserRuntime } from './browserRuntime'
+import { BrowserRuntime, LOCAL_DEVICE } from './browserRuntime'
 
 /** What an agent does without using the page: asking about it, showing it, or waiting for the person. */
 const LEAVES_PAGE = new Set<string>([
@@ -12,6 +12,9 @@ const LEAVES_PAGE = new Set<string>([
   'diagnostics',
   'dialog',
 ])
+
+/** What an agent may still do with a page it asked the person to act in: nothing that reads or changes the page. */
+const WHILE_ASKED = new Set<string>(['present', 'downloads', 'download-cancel', 'upload-cancel', 'pick-cancel'])
 
 /** Private messages from the local server, not renderer IPC. No caller can supply a different execution host. */
 export async function executeBrowserBridge(
@@ -30,11 +33,16 @@ export async function executeBrowserBridge(
   const tabId = 'tabId' in command ? command.tabId : null
   if (tabId && !runtime.list(owner).some((tab) => tab.id === tabId))
     throw new Error('That tab belongs to another thread or is closed.')
+  if (command.kind === 'asked') {
+    runtime.holdForPerson(hostId, command.asks, command.done)
+    return null
+  }
   // Recording only watches, so it never takes up a tab the person handed back.
   if (command.kind === 'record-frame') {
     if (!Number.isSafeInteger(command.after) || command.after < 0) throw new Error('Invalid browser frame cursor.')
     return runtime.recordFrameForAgent(command.tabId, runId, owner, command.after)
   }
+  if (tabId && !WHILE_ASKED.has(command.kind)) runtime.refuseWhileAsked(tabId)
   if (tabId && !LEAVES_PAGE.has(command.kind)) runtime.adoptReleased(tabId, runId, owner)
   // A tab set aside to save memory loads again before the agent uses it.
   if (tabId && command.kind !== 'close') await runtime.wake(tabId)
@@ -138,7 +146,9 @@ async function executeViewer(
 ): Promise<unknown> {
   if (!device || device.length > 200) throw new Error('Invalid browser device')
   if (operation.op === 'disconnect') {
-    runtime.controllerDisconnected(device)
+    // The person at this computer uses the page itself, not a view of it over the service, so a view of theirs that
+    // went quiet says nothing about them. An older service still reports it.
+    if (device !== LOCAL_DEVICE) runtime.controllerDisconnected(device)
     return null
   }
   if (operation.op === 'list') return runtime.list(owner, device)

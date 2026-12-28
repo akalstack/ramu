@@ -521,8 +521,11 @@ describe('page observations and native input', () => {
     await pending
     expect(runtime.list()[0]!.inputReady).toBe(true)
     expect(page.setHumanInput).toHaveBeenLastCalledWith(true, true)
-    runtime.controllerDisconnected('local')
-    expect(page.setHumanInput).toHaveBeenLastCalledWith(false, false)
+    // One a device went away from takes this computer's next key.
+    runtime.takeControl(tab.id, 'phone')
+    expect(page.setHumanInput).toHaveBeenLastCalledWith(true, false)
+    runtime.controllerDisconnected('phone')
+    expect(page.setHumanInput).toHaveBeenLastCalledWith(true, true)
   })
 
   it('lets this computer use a tab nobody drives, and makes it the person’s at their first press', async () => {

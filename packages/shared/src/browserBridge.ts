@@ -152,6 +152,16 @@ export interface BrowserRecordFrame {
   generation: number
 }
 
+/** A page an agent asked the person to act in (`request_action`), theirs until they answer. */
+export interface BrowserAsk {
+  /** The request, so one told again is not taken for a new one. */
+  id: string
+  threadId: string
+  runId: string
+  /** Absent when it means the pages of that run. */
+  tabId?: string
+}
+
 /** Private local-desktop broker messages. The execution server supplies thread/run identity. */
 export type BrowserBridgeCommand =
   | { kind: 'viewer'; device: string; operation: BrowserViewerOperation }
@@ -185,6 +195,8 @@ export type BrowserBridgeCommand =
   | { kind: 'close'; tabId: string }
   /** The run waits for the person, so the pages it was using are free for them at once. */
   | { kind: 'rest' }
+  /** Every page the person was asked to act in; `done` is one they just finished, which goes back to its run. */
+  | { kind: 'asked'; asks: BrowserAsk[]; done?: BrowserAsk }
   | { kind: 'end' }
 
 export interface BrowserBridgeRequest {

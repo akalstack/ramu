@@ -159,8 +159,11 @@ export class ElectronGuestFactory implements GuestFactory {
         return
       }
       // A press takes a tab nobody drives, and keeps one the person holds from going back to an agent mid-use.
-      if (input?.type === 'keyDown' || input?.type === 'mouseDown') handlers.onHumanInput?.()
+      if (input?.type === 'keyDown' || input?.type === 'mouseDown') handlers.onHumanInput?.('press')
+      else if (input?.type === 'mouseWheel') handlers.onHumanInput?.('look')
     }
+    // Moving into the page, also to finish a word in an input method's own window, is using it.
+    contents.on('focus', () => localInput && handlers.onHumanInput?.('look'))
     // What the agent or a paired device sends arrives here too, and was already checked against who has control.
     contents.on('before-input-event', (event, input) => {
       if (driver?.sentHere(input.type)) return

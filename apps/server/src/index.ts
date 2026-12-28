@@ -273,6 +273,7 @@ import { AgentService } from './agent'
 import { ThreadTitles } from './agent/threadTitles'
 import { DesktopBrowserBroker } from './browser/desktopBroker'
 import { INTEGRATED_BROWSER_GUIDE, registerBrowserTools } from './browser/tools'
+import { AskedPages } from './browser/askedPages'
 import { HostBrowser } from './browser/hostBrowser'
 import { MacosComputerBackend } from './computer/macos'
 import { OcuBackend } from './computer/ocu'
@@ -736,6 +737,11 @@ const browserBroker = new DesktopBrowserBroker(
   hostBrowser,
   () => hostBrowser.announce(),
 )
+const askedPages = new AskedPages(
+  browserBroker,
+  (sessionId, requestId) => agents.questionStatus(sessionId, requestId),
+  (sessionId) => agents.get(sessionId).taskId,
+)
 hostBrowser.useNativeWhen(() => browserBroker.isReady())
 const nativeRequests = new Map<
   string,
@@ -1176,6 +1182,13 @@ const agents = new AgentService(
         screens.rest(taskId, sessionId)
       } catch (error) {
         console.warn('[control] A page stays with its agent for a moment more:', error)
+      }
+    // A page the person was asked to act in is theirs until they answer, not only until they pause.
+    if (event.kind === 'question' || event.kind === 'question-state' || event.kind === 'request-resolved')
+      try {
+        askedPages.observe(sessionId, event)
+      } catch (error) {
+        console.warn('[control] Could not keep a page for the person who was asked to act in it:', error)
       }
     if (event.kind === 'state' && ['idle', 'failed', 'stopped'].includes(event.state)) {
       browserAccessEpochs.set(sessionId, (browserAccessEpochs.get(sessionId) ?? 0) + 1)

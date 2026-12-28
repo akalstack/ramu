@@ -22,6 +22,8 @@ It says **this screen** for the computer and **this device** for a test device.
 - A click or a key on a page the agent has does nothing to it. The line in the toolbar stands out for a moment instead.
 - **Take over** works at once: the action that is running finishes first, and the ones still waiting are dropped.
 - The agent takes the page back by itself once you have left it alone for 15 seconds, and looks at it again before acting. **Let agent continue** skips the wait. A click or scroll in the next three seconds is taken for a late one and does nothing.
+- A page the agent asked you to act in, such as a sign-in, is yours until you answer **Done** or **I can't**, however long you take. The agent neither takes it nor reads it meanwhile, and **Done** gives it back in that one step.
+- At the computer that runs the browser, a page you use stays yours while its background service is slow or restarts. A phone or another computer has about 15 seconds of silence before its page waits for it.
 - When a page asks something or offers a download while the agent has it, take over in the toolbar first to answer it yourself.
 - Someone at the computer itself always wins: using its mouse or keyboard pauses the agent. A screen you use from the app on that same computer stays yours until you choose **Let agent continue** or close its tab.
 

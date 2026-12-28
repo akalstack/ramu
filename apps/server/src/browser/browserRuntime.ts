@@ -33,6 +33,7 @@ import type {
   BrowserTabAdjust,
   BrowserPageSnapshot,
   BrowserHumanInput,
+  BrowserAsk,
 } from '@ramu/shared/browserBridge'
 import { BROWSER_INPUT_BUSY, BROWSER_INPUT_REFUSED } from '@ramu/shared/browserLiveViewer'
 import type { BrowserTabInfo, BrowserViewport } from '@ramu/shared/types/browser'
@@ -122,9 +123,10 @@ export interface GuestHandlers {
   onCrash(): void
   /**
    * The person at this computer pressed a key or a mouse button in the page. Their input reaches a tab nobody drives,
-   * and the first press makes it theirs, so using the page needs no Take over step.
+   * and the first press makes it theirs, so using the page needs no Take over step. `look` is scrolling or moving into
+   * the page: it keeps a page they have, and takes none.
    */
-  onHumanInput?(): void
+  onHumanInput?(kind?: 'press' | 'look'): void
   /** The person at this computer clicked or typed on the page while it is not theirs to use, so the pane can say why. */
   onBlockedInput?(): void
   /** The main document navigated or replaced its DOM; invalidates element references and refreshes the pane. */
@@ -224,6 +226,8 @@ interface Tab {
   lease: LeaseState
   /** What time alone changes about the lease next, and the state it is counted for. */
   lapse?: { timer: ReturnType<typeof setTimeout>; of: string }
+  /** The request to act in this page that waits for the person: it is theirs until they answer or hand it back. */
+  asked?: string
   /** The person's device went away and did not come back: the page is free, and still theirs to return to. */
   leftByPerson?: boolean
   crashed: boolean
@@ -304,6 +308,8 @@ export class BrowserRuntime {
   }
   private readonly lockedProfiles = new Set<string>()
   private lowMemory = false
+  /** The requests to act in a page already applied, so one told again does not take back a page handed to the agent. */
+  private asks = new Map<string, BrowserAsk>()
   constructor(
     private readonly factory: GuestFactory,
     private readonly knownProfiles: () => readonly string[],
@@ -475,11 +481,11 @@ export class BrowserRuntime {
   /** A guest page for the tab `id`, wired to the tab by id so a page restored after being set aside behaves the same. */
   private createPage(id: string, partition: string): GuestPage {
     return this.factory.create(partition, {
-      onHumanInput: () => {
+      onHumanInput: (kind = 'press') => {
         const tab = this.tabs.get(id)
         if (!tab) return
         const controller = tab.lease.controller
-        if (takenByUse(tab.lease)) this.takeControl(id, LOCAL_DEVICE)
+        if (kind === 'press' && this.isFreeHere(tab)) this.takeControl(id, LOCAL_DEVICE)
         else if (controller.kind === 'human' && controller.deviceId === LOCAL_DEVICE) tab.humanAt = this.now()
       },
       onBlockedInput: () => {
@@ -559,6 +565,8 @@ export class BrowserRuntime {
     if (duplicate) return
     try {
       const opened = await this.open(from.owner, url, from.profileId, from.lease.controller)
+      // Signing in often goes on in a window of its own.
+      if (from.asked) this.tab(opened.tab.id).asked = from.asked
       // A popup follows the person's takeover, rather than silently handing its new page back to the agent.
       if (from.lease.controller.kind === 'human') this.takeControl(opened.tab.id, from.lease.controller.deviceId)
       else {
@@ -630,6 +638,7 @@ export class BrowserRuntime {
         tab.respondingDialog ||
         tab.humanPending ||
         tab.leftByPerson ||
+        tab.asked ||
         busyThreads.has(`${tab.owner.hostId}\n${tab.owner.threadId}`) ||
         now - tab.lastActive < IN_USE_MS
       )
@@ -696,6 +705,19 @@ export class BrowserRuntime {
     )
   }
 
+  /** The person at this computer can use the tab at once: nobody drives it, or the device that had it went away. */
+  private isFreeHere(tab: Tab): boolean {
+    return (
+      this.isFree(tab) ||
+      (tab.lease.controller.kind === 'human' &&
+        tab.lease.paused &&
+        !tab.lease.draining &&
+        !tab.crashed &&
+        !tab.replacing &&
+        !tab.respondingDialog)
+    )
+  }
+
   /**
    * Keeps the timer for what time alone changes: an agent that stopped using the page, a device that stayed away, a
    * hand-back that is no longer recent. An agent's is counted again from each use; the others only once.
@@ -756,13 +778,55 @@ export class BrowserRuntime {
     if (changed) this.changed()
   }
 
+  /**
+   * The pages agents asked the person to act in, all of them each time. Such a page is the person's until they answer
+   * or hand it back, however long they stop to read, and no agent reads it meanwhile: what they type there is theirs.
+   * `done` goes straight back to the run that asked.
+   */
+  holdForPerson(hostId: string, asks: readonly BrowserAsk[], done?: BrowserAsk): void {
+    const pagesOf = (ask: BrowserAsk) => {
+      const thread = [...this.tabs.values()].filter(
+        (tab) => tab.owner.hostId === hostId && tab.owner.threadId === ask.threadId,
+      )
+      if (ask.tabId) return thread.filter((tab) => tab.id === ask.tabId)
+      const own = thread.filter((tab) => tab.owner.runId === ask.runId)
+      return own.length ? own : thread
+    }
+    const known = this.asks
+    this.asks = new Map(asks.map((ask) => [ask.id, ask]))
+    for (const ask of asks) {
+      if (known.has(ask.id)) continue
+      for (const tab of pagesOf(ask)) {
+        tab.asked = ask.id
+        tab.lease = { ...agentQuiet(tab.lease), released: false }
+        this.syncInput(tab)
+      }
+    }
+    for (const tab of this.tabs.values()) {
+      if (!tab.asked || this.asks.has(tab.asked)) continue
+      const { controller } = tab.lease
+      if (done?.id === tab.asked && controller.kind === 'human') this.handBack(tab.id, controller.deviceId, done.runId)
+      tab.asked = undefined
+    }
+    this.changed()
+  }
+
+  /** Refuses an agent, any run of the thread, a page the person was asked to act in and has not answered about. */
+  refuseWhileAsked(id: string): void {
+    if (this.tabs.get(id)?.asked)
+      throw new BrowserError(
+        'human-controlled',
+        'You asked the person to act in this tab, so it is theirs until they answer. It comes back by itself once they choose Done: do something else meanwhile.',
+      )
+  }
+
   private syncInput(tab: Tab) {
     this.followLease(tab)
     const ready = !tab.crashed && !tab.replacing && !tab.respondingDialog && humanInputReady(tab.lease)
     const controller = tab.lease.controller
     if (controller.kind !== 'agent' || tab.lease.quiet || tab.crashed) tab.pointer.clear()
     // A tab nobody drives takes this computer's own mouse and keyboard, and the first press makes it the person's.
-    const free = this.isFree(tab)
+    const free = this.isFreeHere(tab)
     tab.page.setHumanInput(
       ready || free,
       free || (ready && controller.kind === 'human' && controller.deviceId === LOCAL_DEVICE),
@@ -967,6 +1031,7 @@ export class BrowserRuntime {
     const result = giveToAgent(tab.lease, deviceId, runId)
     if (!result.ok) throw new BrowserError(result.refused, 'This tab is controlled by another device.')
     this.downloads?.revoke(id)
+    tab.asked = undefined
     tab.lease = result.state
     tab.owner = { ...tab.owner, runId }
     tab.leftByPerson = false
@@ -985,6 +1050,7 @@ export class BrowserRuntime {
     const result = handBack(tab.lease, deviceId, runId ?? null)
     if (!result.ok) throw new BrowserError(result.refused, 'This tab is controlled by another device.')
     this.downloads?.revoke(id)
+    tab.asked = undefined
     tab.lease = result.state
     if (runId) tab.owner = { ...tab.owner, runId }
     this.invalidate(tab)
@@ -1090,7 +1156,10 @@ export class BrowserRuntime {
    */
   pauseForDisconnect() {
     let changed = false
+    // The service says again which pages wait for an answer once it is back; an answer given meanwhile was missed.
+    this.asks.clear()
     for (const tab of this.tabs.values()) {
+      tab.asked = undefined
       const next =
         tab.lease.controller.kind === 'agent'
           ? revokeAgent(tab.lease, tab.lease.controller.runId)
@@ -1416,7 +1485,7 @@ export class BrowserRuntime {
     const { generation } = tab.lease
     const controls = () => {
       const { controller, paused, generation: now } = tab.lease
-      return controller.kind === 'agent' && controller.runId === runId && !paused && now === generation
+      return !tab.asked && controller.kind === 'agent' && controller.runId === runId && !paused && now === generation
     }
     if (!controls()) throw new BrowserError('human-controlled', 'This run does not control that tab.')
     const frame = await this.nextFrameForViewer(id, owner, after)
@@ -1887,7 +1956,7 @@ export class BrowserRuntime {
     for (const tab of [...this.tabs.values()]) {
       if (tab.owner.hostId !== owner.hostId || tab.owner.threadId !== owner.threadId) continue
       if (tab.pickRequest?.runId === owner.runId) this.endPickRequest(tab, { status: 'cancelled' })
-      if (tab.owner.runId === owner.runId && tab.profileId === TEMPORARY_PROFILE_ID) {
+      if (tab.owner.runId === owner.runId && tab.profileId === TEMPORARY_PROFILE_ID && !tab.asked) {
         this.destroy(tab)
         changed = true
       } else {
@@ -1928,6 +1997,7 @@ export class BrowserRuntime {
       (tab) =>
         tab.lease.controller.kind !== 'human' &&
         !tab.leftByPerson &&
+        !tab.asked &&
         !tab.lease.draining &&
         now - tab.lastActive >= idleMs,
     )
