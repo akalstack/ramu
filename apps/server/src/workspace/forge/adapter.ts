@@ -102,6 +102,39 @@ export async function oneOrNone<T>(read: Promise<T>, repository: () => Promise<u
   }
 }
 
+/** A pull request the service follows by itself, and the checkout whose account reads it. */
+export interface PullRequestTarget {
+  cwd: string
+  url: string
+}
+
+/** How a pull request stands, as text that differs once anything its status is made of changed. */
+export interface PullRequestMark {
+  mark: string
+  /** Whether the checks are part of it. Where they are not, they are still read. */
+  checks: boolean
+}
+export type PullRequestMarks = Map<PullRequestTarget, PullRequestMark>
+
+/** Targets that one request may ask about together. */
+export function targetGroups<A, Id>(
+  found: { target: PullRequestTarget; access: A; id: Id }[],
+  /** Names the account and the place asked, so neither is ever mixed. */
+  groupOf: (access: A) => string,
+  size: number,
+): { access: A; targets: Map<Id, PullRequestTarget[]> }[] {
+  const groups = new Map<string, { access: A; targets: Map<Id, PullRequestTarget[]> }[]>()
+  for (const { target, access, id } of found) {
+    const key = groupOf(access)
+    const parts = groups.get(key) ?? []
+    groups.set(key, parts)
+    let part = parts.find((one) => one.targets.has(id)) ?? parts.find((one) => one.targets.size < size)
+    if (!part) parts.push((part = { access, targets: new Map() }))
+    part.targets.set(id, [...(part.targets.get(id) ?? []), target])
+  }
+  return [...groups.values()].flat()
+}
+
 export interface ForgeAdapter {
   readonly id: ForgeProviderId
   /** The account this checkout's pull requests, issues and publishing use, and why. */
@@ -109,6 +142,11 @@ export interface ForgeAdapter {
   /** API reads, writes and Git transport, reported separately; nothing is pushed. */
   checkAccess(cwd: string): Promise<ForgeAccessReport>
   pullRequestStatus(cwd: string, url?: string): Promise<ForgeStatus>
+  /**
+   * Which of these changed, in as few requests as the service allows. One left out, for whatever reason, is read by
+   * itself; one that failed never takes the others with it. Absent where the service has no grouped read.
+   */
+  pullRequestMarks?(targets: PullRequestTarget[]): Promise<PullRequestMarks>
   pullRequestDraft(cwd: string, issue: IssueLink | null): Promise<PullRequestDraft>
   /** Opens one and answers as soon as the service does; the caller reads its status when it wants it. */
   createPullRequest(cwd: string, input: PullRequestCreateInput): Promise<OpenedPullRequest>

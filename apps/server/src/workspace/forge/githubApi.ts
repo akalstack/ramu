@@ -397,7 +397,7 @@ export function toDirectPullRequest(
   }
 }
 
-const pullNumber = (url: string) => /\/pull\/(\d+)/.exec(url)?.[1]
+export const pullNumber = (url: string) => /\/pull\/(\d+)/.exec(url)?.[1]
 
 /**
  * The pull request behind a URL, or the branch's open (else most recent) one. Null when the branch has none.
@@ -547,7 +547,10 @@ export async function graphql<T>(
   query: string,
   variables: Record<string, unknown>,
   fetchImpl?: ApiFetch,
-  options: { interactive?: boolean } = {},
+  options: {
+    interactive?: boolean
+    /** Takes what was found when only parts of the query failed. */ partial?: boolean
+  } = {},
 ): Promise<T> {
   const response = await send(access, graphqlUrl(access.origin), {
     method: 'POST',
@@ -573,6 +576,7 @@ export async function graphql<T>(
       holdForRateLimit(limitKey, until, 'graphql')
       throw new GithubApiError(rateLimitMessage(until), 429, false, until)
     }
+    if (options.partial && (result as { data?: unknown }).data) return result
     throw new GithubApiError(detail, 200)
   }
   return result

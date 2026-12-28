@@ -417,3 +417,48 @@ describe('a merge the service holds', () => {
     expect(armed()).toHaveLength(2)
   })
 })
+
+it('goes by what was read before while nothing changed, and reads again before it merges', async () => {
+  let mark = 'a'
+  let read = pr
+  const status = () => ({ availability: 'ready' as const, pullRequest: read })
+  waits.reader = {
+    look: async () => {},
+    status: async () => {
+      if (mark !== 'a') read = pr
+      return status()
+    },
+  }
+  pr = read = { ...pr, checks: [check('success')] }
+  options = { ...options, blockers: ['Waiting for a review.'] }
+  await waits.act(place, url, ask)
+  vi.mocked(forge.pullRequestStatus).mockClear()
+  await later()
+  await later()
+  expect(forge.pullRequestStatus).not.toHaveBeenCalled()
+  // The branch's rules are read once, not on every round.
+  expect(forge.mergeOptions).toHaveBeenCalledTimes(1)
+  // Everything passes, but new commits from someone else arrived after the shared read.
+  options = { ...options, blockers: [] }
+  mark = 'b'
+  read = { ...pr }
+  pr = { ...pr, author: 'someone', checks: [check('pending')] }
+  waits.reader.status = async () => ({ availability: 'ready', pullRequest: read })
+  await later()
+  expect(forge.pullRequestStatus).toHaveBeenCalledTimes(1)
+  expect(merges()).toEqual([])
+  pr = { ...pr, checks: [check('success')] }
+  await later()
+  expect(merges()).toHaveLength(1)
+})
+
+it('lets go of a merge that stopped once it has said why for long enough', async () => {
+  await waits.act(place, url, ask)
+  pr = { ...pr, state: 'closed' }
+  await later()
+  expect(waits.current(url)).toMatchObject({ state: 'failed' })
+  await later(8 * 24 * 60 * 60_000)
+  expect(waits.current(url)).not.toBeNull()
+  await later(7 * 24 * 60 * 60_000)
+  expect(waits.current(url)).toBeNull()
+})
