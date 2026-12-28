@@ -65,7 +65,7 @@ function sheet(held) {
             font: {},
           }
         if (id === '../i18n') return { useSay: () => fill }
-        if (id === './ui') return { Button: 'Button', T: 'T', tap() {} }
+        if (id === './ui') return { Button: 'Button', Chip: 'Chip', T: 'T', tap() {} }
         return new Proxy({}, { get: (_, key) => key })
       },
     },
@@ -95,7 +95,11 @@ function sheet(held) {
     draw()
       .filter((node) => node.type === 'T')
       .map((node) => [node.props.children].flat().join(''))
-  return { boxes, remove, texts, asked, alerts }
+  const chips = () =>
+    draw()
+      .filter((node) => node.type === 'Chip')
+      .map((node) => node.props)
+  return { boxes, chips, remove, texts, asked, alerts }
 }
 
 const figures = { items, measuredAt: 1, measuring: false, checksOnFree: true }
@@ -141,4 +145,56 @@ test('it shows only Measuring… until a host that never measured, or an older o
   ]) {
     assert.deepEqual(sheet(held).texts(), ['Measuring…'])
   }
+})
+
+const space = { freeBytes: 1, totalBytes: 2 }
+const disk = (id) => ({ id, name: id, space, low: false, critical: false, uses: [], ramuBytes: 4 * GB, totals: {} })
+
+test('with two disks each row says its disk, and choosing one removes only from it', () => {
+  const view = sheet({
+    ...figures,
+    disks: [disk('Drive'), disk('Mac')],
+    items: [
+      { ...items[0], disk: 'Drive' },
+      item('worktree:d', { category: 'worktree', label: 'Menu page', work: 'saved', disk: 'Mac' }),
+    ],
+  })
+  assert.match(box(view, 'Booking page').label, /Drive/)
+  assert.equal(view.remove().title, 'Remove 1.0 GB from Drive, 1.0 GB from Mac · 2 checked')
+  assert.deepEqual(
+    view.chips().map((chip) => chip.label),
+    ['All disks', 'Drive', 'Mac'],
+  )
+  view.chips()[2].onPress()
+  assert.equal(box(view, 'Booking page'), undefined)
+  assert.equal(view.remove().title, 'Remove 1.0 GB from Mac · 1 checked')
+  assert.ok(view.texts().includes('Everything else Ramu keeps'))
+  view.remove().onPress()
+  assert.deepEqual([...view.asked[0].ids], ['worktree:d'])
+})
+
+test('a worktree of no thread shows its branch and state, starts unchecked, and one in use cannot be checked', () => {
+  const left = (name, extra) =>
+    item(`worktree:/w/${name}`, {
+      category: 'worktree',
+      label: name,
+      path: `/w/${name}`,
+      taskId: undefined,
+      thread: 'none',
+      work: 'saved',
+      branch: `fix/${name}`,
+      ...extra,
+    })
+  const view = sheet({
+    ...figures,
+    items: [
+      left('merged', { merged: true }),
+      left('used', { removable: false, blocked: { text: 'A running program uses it' } }),
+    ],
+  })
+  assert.match(box(view, 'merged').label, /Merged · fix\/merged/)
+  assert.equal(box(view, 'merged').checked, false)
+  assert.equal(box(view, 'used').disabled, true)
+  assert.match(box(view, 'used').label, /A running program uses it/)
+  assert.equal(view.chips().length, 0)
 })

@@ -309,6 +309,7 @@ async function start(base, at, closing, now) {
     base,
     pageUrl,
     openDesktop,
+    pages,
     openPhone,
     pairOffer,
     /** Starts the tunnel to the host and the phone's page, whose certificate is the `cert` file in `base`. */

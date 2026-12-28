@@ -19,7 +19,7 @@ export function RoutineBeside({ id, onClose }: { id: string; onClose: () => void
   const host = useHost()
   const { select } = useHostSelection()
   const viewOnly = useViewOnly()
-  const { routines, runs, failover, reload, loading } = useRoutines()
+  const { routines, runs, failover, reload, loading, error } = useRoutines()
   const [editing, setEditing] = useState(false)
   const [templates, setTemplates] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -61,6 +61,15 @@ export function RoutineBeside({ id, onClose }: { id: string; onClose: () => void
       {!routine ? (
         loading ? (
           <LoadingLine label={t('Loading…')} />
+        ) : error ? (
+          <>
+            <QuietNote icon={CalendarClock}>
+              {t('This routine could not be read.')} {error}
+            </QuietNote>
+            <Button variant="secondary" size="sm" className="self-center" onClick={() => void reload().catch(() => {})}>
+              {t('Try again')}
+            </Button>
+          </>
         ) : (
           <QuietNote icon={CalendarClock} action={<UnpinGone />}>
             {t('This routine no longer exists.')}

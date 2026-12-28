@@ -89,12 +89,12 @@ export const AGENT_HEADER_CLASS =
   'agent-header [&_.path]:flex-1 [&:not(:has(>_:not(.grow)))]:hidden [&_.grow]:hidden [&_.state]:mr-auto [&_.small]:gap-1.5 [&_.small]:text-muted-foreground [&_>_*]:flex-none [&_>_*]:whitespace-nowrap flex items-center flex-none text-control min-w-0 justify-end h-auto min-h-[36px] p-[4px_10px_0] gap-1.5 flex-nowrap overflow-hidden pb-1'
 
 /**
- * A scroller whose message box lies over its foot (`COMPOSER_OVER_CLASS`): the scroller and its bar run to the bottom of
- * the pane, and its content fades out over the 16px above the box, so nothing shows behind or under it. What is brought
+ * A scroller whose message box lies over its foot (`COMPOSER_OVER_CLASS`): the scroller runs to the bottom of the
+ * pane, its bar ends above the box, and its content fades out over the 16px above the box, so nothing shows behind or under it. What is brought
  * into view lands above the fade. The scroller ends its content with `--composer-inset` of room and that fade.
  */
 export const UNDER_COMPOSER_CLASS =
-  'scroll-fade-y [--scroll-fade-mask:linear-gradient(to_bottom,transparent_0,#000_var(--scroll-fade-t,_0px),#000_calc(100%_-_var(--composer-inset,_0px)_-_16px),transparent_calc(100%_-_var(--composer-inset,_0px)))] scroll-pb-[calc(var(--composer-inset,_0px)_+_16px)]'
+  'scroll-fade-y [--scroll-fade-mask:linear-gradient(to_bottom,transparent_0,#000_var(--scroll-fade-t,_0px),#000_calc(100%_-_var(--composer-inset,_0px)_-_16px),transparent_calc(100%_-_var(--composer-inset,_0px)))] scroll-pb-[calc(var(--composer-inset,_0px)_+_16px)] [--scrollbar-foot:var(--composer-inset,_0px)]'
 
 /**
  * A message box laid over the foot of its conversation; its height goes to the scroller through `composerInset`. The

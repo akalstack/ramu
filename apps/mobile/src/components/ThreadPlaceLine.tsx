@@ -1,12 +1,12 @@
 import { Fragment, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { threadPlace, type ThreadPlace } from '@ramu/shared/chat/threadRow'
-import { NO_PROJECT, type AgentProvider, type ReasoningEffort, type ReportDelivery } from '@ramu/shared/types'
+import { NO_PROJECT, type ReportDelivery } from '@ramu/shared/types'
 import { useSay } from '../i18n'
 import { useStoreValue } from '../runtime/store'
-import { providerNames, type Chat } from '../runtime/types'
+import type { Chat } from '../runtime/types'
 import { font, space } from '../theme'
-import { ProviderIcon } from './Logos'
+import { ModelMark } from './ModelMark'
 import { ProjectIcon, ProjectTile } from './ProjectIcon'
 import { T } from './ui'
 
@@ -24,10 +24,6 @@ interface PlaceProject {
 export function useThreadPlace(input: {
   live: Pick<Chat, 'projectId' | 'computerId'> | undefined
   computerId: string
-  name: string
-  provider?: AgentProvider
-  model?: string
-  effort?: ReasoningEffort | string | null
   login?: string
   projectName?: string
   host?: string
@@ -35,7 +31,6 @@ export function useThreadPlace(input: {
   delivery?: ReportDelivery | null
   here: Pick<Chat, 'projectId'>
 }) {
-  const say = useSay()
   const found = useStoreValue((store) =>
     input.live && input.live.projectId !== NO_PROJECT
       ? store.projects.find((p) => p.computerId === input.computerId && p.id === input.live!.projectId)
@@ -45,21 +40,14 @@ export function useThreadPlace(input: {
   const project: PlaceProject | undefined = named
     ? { ...(found ? { id: found.id } : {}), name: named, computerId: input.computerId }
     : undefined
-  const place = threadPlace(
-    {
-      name: input.name,
-      ...(project ? { project } : {}),
-      here: input.here,
-      provider: input.provider,
-      model: input.model,
-      effort: input.effort as ReasoningEffort | null | undefined,
-      login: input.login,
-      host: input.host,
-      branch: input.branch,
-      delivery: input.delivery,
-    },
-    say,
-  )
+  const place = threadPlace({
+    ...(project ? { project } : {}),
+    here: input.here,
+    login: input.login,
+    host: input.host,
+    branch: input.branch,
+    delivery: input.delivery,
+  })
   return { place, project }
 }
 
@@ -79,23 +67,7 @@ export function ThreadPlaceLine({ place, project }: { place: ThreadPlace; projec
         </T>
       </View>
     ) : null,
-    place.provider && place.model ? (
-      <View
-        key="model"
-        accessible
-        accessibilityLabel={providerNames[place.provider]}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}
-      >
-        <ProviderIcon provider={place.provider} size={12} />
-        <T size={font.caption} tone="text2" numberOfLines={1}>
-          {place.model}
-        </T>
-      </View>
-    ) : place.model ? (
-      <T key="model" size={font.caption} tone="text2" numberOfLines={1}>
-        {place.model}
-      </T>
-    ) : null,
+    place.runs ? <ModelMark key="model" runs={place.runs} /> : null,
     place.login ? <PlaceWords key="login">{say('Login: {0}', { 0: place.login })}</PlaceWords> : null,
     place.host ? <PlaceWords key="host">{say('on {0}', { '0': place.host })}</PlaceWords> : null,
     place.branch ? (

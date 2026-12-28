@@ -2,6 +2,7 @@ import { CutText } from './CutText'
 import { ActionError } from './Screen'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, View } from 'react-native'
+import { repeat } from '@ramu/shared/repeat'
 import type { RamuMethods, ToolUpdate } from '@ramu/shared/api'
 import {
   queuePlace,
@@ -372,8 +373,7 @@ export function TestDeviceSettings({ hostId }: { hostId: string }) {
     if (!online) return
     void load()
     // Threads take and give back devices while the page is open.
-    const timer = setInterval(() => void load(), 10_000)
-    return () => clearInterval(timer)
+    return repeat(load, 10_000)
   }, [load, online])
   const act = async (work: () => Promise<unknown>) => {
     if (busy || readOnly) return false

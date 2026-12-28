@@ -81,6 +81,22 @@ export function useIssueProjectHost(takes: (host: string) => boolean | undefined
   return place && takes(place.host) !== false ? place.host : null
 }
 
+/** Opens New project on one of `hosts` the person picked, with what is unsent there still in its box; `takes` says which can. */
+export function useStartProjectOn(hosts: readonly string[]): {
+  takes(host: string): boolean
+  start(host: string): void
+} {
+  const { select } = useHostSelection()
+  const inAppOn = useInAppChatHosts(hosts)
+  return {
+    takes: (host) => inAppOn(host) === true,
+    start: (host) => {
+      openedChatOn(host)
+      select(host, { kind: 'new', projectId: NEW_CHAT })
+    },
+  }
+}
+
 /** Opens New chat where a new chat starts (`newChatHost`); undefined while no host keeps chats in the app. */
 export function useStartChat(): (() => void) | undefined {
   const computers = useComputers()

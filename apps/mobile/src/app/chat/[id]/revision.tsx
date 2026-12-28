@@ -6,6 +6,7 @@ import type { GitCommitFile } from '@ramu/shared/types'
 import { copyText } from '../../../runtime/feedback'
 import { font, space, useTheme } from '../../../theme'
 import { ago, useSay } from '../../../i18n'
+import { ThreadNotHere } from '../../../components/ThreadNotHere'
 import { useChat, useStore } from '../../../runtime/store'
 import {
   filesMethod,
@@ -66,6 +67,7 @@ export default function Revision() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [chat?.computerId, chat?.taskId, params.repoId, revision?.oid, revis...] by design; the values it reads beyond these are current as of that run
   }, [chat?.computerId, chat?.taskId, params.repoId, revision?.oid, revision?.stash])
+  if (!chat && revision && params.repoId) return <ThreadNotHere id={params.id} />
   if (!chat || !revision || !params.repoId)
     return (
       <Screen bg="canvas">

@@ -8,7 +8,10 @@ import {
   MAX_WHOLE_TURN,
   MAX_WORK_ROWS,
   openWork,
+  readWork,
   WHOLE_ROWS,
+  workHolds,
+  workKey,
   workSpans,
   type EarlierWork,
   type Row,
@@ -245,5 +248,35 @@ describe('the summary a marker carries', () => {
     ]
     expect(summarizeTools(compactTools(tools), words)).toBe(summarizeTools(tools, words))
     expect(summarizeTools(compactTools(tools.slice(2)), words)).toBe(summarizeTools(tools.slice(2), words))
+  })
+})
+
+describe('reading it for a search', () => {
+  const marker = (from: number, to: number) => ({ kind: 'earlier-work', from, to, steps: 1 }) as EarlierWork
+  const rows = rowsOf(call('a'), say('Both running'), call('b'), done('b'), done('a', { summary: 'printed walnut' }))
+
+  it('gives each marker its own rows, with a result that came later, and stops when told', async () => {
+    const asked: number[][] = []
+    const read = (from: number, to: number) => (asked.push([from, to]), Promise.resolve(rows))
+    const got = new Map<string, readonly Row[]>()
+    await readWork([marker(1, 1), marker(3, 4)], read, (part) => {
+      for (const [key, work] of part) got.set(key, work)
+      return true
+    })
+    expect(asked).toEqual([[1, 4]])
+    expect([...got].map(([key, work]) => [key, work.map(({ seq }) => seq)])).toEqual([
+      [workKey(marker(1, 1)), [1, 5]],
+      [workKey(marker(3, 4)), [3, 4]],
+    ])
+    asked.length = 0
+    await readWork([marker(1, 2), marker(9_000, 9_001)], read, () => false)
+    expect(asked).toHaveLength(1)
+  })
+
+  it('knows the work that holds quoted words', () => {
+    expect(workHolds(rows, '\n Printed WALNUT \nand more')).toBe(true)
+    expect(workHolds(rows, 'pecan')).toBe(false)
+    expect(workHolds(rows, '  ')).toBe(false)
+    expect(workHolds(rowsOf({ kind: 'thinking', text: 'Try **bold** ones' } as AgentEvent), 'try bold ones')).toBe(true)
   })
 })

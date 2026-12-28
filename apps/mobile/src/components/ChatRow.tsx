@@ -331,14 +331,10 @@ export const ChatRow = memo(function ChatRow({
   const GlyphIcon = rowState === 'needs-you' ? CircleHelp : pullState ? GitPullRequest : Check
   const statusMark = chat.pending ? (
     <Clock size={13} color={c.text2} />
-  ) : hasChecksChip && pullState ? null : rowState === 'running' ||
-    rowState === 'failed' ||
-    rowState === 'held' ||
-    rowState === 'waiting-threads' ? (
+  ) : hasChecksChip && pullState ? null : rowState === 'running' || rowState === 'failed' || rowState === 'held' ? (
     <StatusGlyph
-      status={rowState === 'held' || rowState === 'waiting-threads' ? 'idle' : rowState}
-      waiting={rowState === 'waiting-threads'}
-      held={rowState === 'held' || rowState === 'waiting-threads'}
+      status={rowState === 'held' ? 'idle' : rowState}
+      held={rowState === 'held'}
       goal={status?.kind === 'goal'}
       label={fullText ?? say('Agent working')}
     />

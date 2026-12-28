@@ -80,11 +80,13 @@ function reviewReadiness(pr: PullRequestSummary, t: Translate): ReadinessRow {
 export function pullRequestReadiness(pr: PullRequestSummary, openThreads: number, t: Translate): PullRequestReadiness {
   const mine = pr.group === 'mine'
   const rows: ReadinessRow[] = [
-    pr.checks === 'failure'
-      ? { key: 'checks', tone: 'bad', text: t('Checks failed') }
-      : pr.checks === 'pending'
-        ? { key: 'checks', tone: 'muted', text: t('Checks running') }
-        : { key: 'checks', tone: 'ok', text: pr.checks ? t('Checks passed') : t('No checks') },
+    pr.checksCancelled
+      ? { key: 'checks', tone: 'muted', text: t('Checks cancelled') }
+      : pr.checks === 'failure'
+        ? { key: 'checks', tone: 'bad', text: t('Checks failed') }
+        : pr.checks === 'pending'
+          ? { key: 'checks', tone: 'muted', text: t('Checks running') }
+          : { key: 'checks', tone: 'ok', text: pr.checks ? t('Checks passed') : t('No checks') },
     reviewReadiness(pr, t),
   ]
   if (pr.mergeable === 'conflicts')

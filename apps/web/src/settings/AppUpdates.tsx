@@ -13,6 +13,7 @@ import {
   serviceReportsOlderVersion,
   type AppUpdateStatus,
 } from '@ramu/shared/updates'
+import { repeat } from '@ramu/shared/repeat'
 import { appUpdateView, downloadPercent, updateErrorText } from '@ramu/shared/updateView'
 import { timeAgo } from '../Menu'
 import type { AppPreferences, BackgroundStatus } from '@ramu/shared/types'
@@ -44,12 +45,10 @@ export function AppUpdates({
     void invoke('updates.status').then(setState, (reason) => setError(errorText(reason)))
     void invoke('background.status').then(setService, () => {})
     const off = on('updates:changed', setState)
-    const timer = setInterval(() => {
-      void invoke('updates.status').then(setState, () => {})
-    }, 2000)
+    const stop = repeat(() => invoke('updates.status').then(setState), 2000)
     return () => {
       off()
-      clearInterval(timer)
+      stop()
     }
   }, [invoke, on, elsewhere])
   const act = async (

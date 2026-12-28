@@ -9,11 +9,11 @@ On the desktop, one sidebar runs down the left edge:
 
 Opening a place leaves the sidebar as it is, with your threads one click away. **Customize** lists its sections in a column beside the sidebar; drag its edge to resize it (double-click makes it follow the window again). In a narrow window the sections are tabs above the content. Each place remembers what you picked and its scroll position. **⌘N** starts what the place holds: a routine in **Routines**, a thread everywhere else. **⌘B** hides the sidebar, leaving New, Search and the bell in the window's title bar; narrow windows start hidden. Back and Forward (the arrows in the title bar, ⌘[ and ⌘], or the mouse's side buttons) move through what you opened, across places and hosts.
 
-A thread opens beside the sidebar, wherever you open it from: **Needs you**, a notification, a link, search or the command palette. **Next thread** (⌥⌘↓) and **Previous thread** (⌥⌘↑) move through the thread list. ⌘1 to ⌘8 (Alt+1 to Alt+8 on Windows and Linux) open the thread at that place in the thread list, and ⌘9 the last one. While other threads wait on you, a button above the message box says what comes next, such as **Next: question in Fix login** (**2 need you · Next** in a narrow window). It opens that thread at what it needs, across hosts, in the order **Needs you** lists them; ⌥⌘N does the same.
+A thread opens beside the sidebar, wherever you open it from: **Needs you**, a notification, a link, search or the command palette. **Next thread** (⌥⌘↓) and **Previous thread** (⌥⌘↑) move through the thread list. ⌘1 to ⌘8 (Alt+1 to Alt+8 on Windows and Linux) open the thread at that place in the thread list, and ⌘9 the last one. While other threads wait on you, a button above the message box says what comes next, such as **Next: question in Fix login** (**2 need you · Next** in a narrow window). It opens that thread at what it needs, across hosts, in the order **Needs you** lists them; ⌥⌘N does the same. With a thread open beside its project, the button shows once, over the project's message box, and leaves out the conversations you already see.
 
 In the message box, **Enter** sends and **Shift+Enter** starts a new line. ⌘⇧Enter sends your reply and then opens the next waiting thread. While the agent is working, ⌘Enter steers or queues ([Messages while an agent works](background-work.md#messages-while-an-agent-works)). On a tablet or phone with a hardware keyboard, ⌘Enter (Ctrl+Enter on Android) does both: it sends and moves on, or steers or queues while the agent works.
 
-**Needs you** counts what waits on you, and **Pull requests** counts those waiting on you that **Needs you** doesn't already hold ([below](#needs-you)).
+**Needs you** counts what waits on you, and **Pull requests** counts the pull requests that need you ([below](#needs-you)).
 
 The phone has five tabs: **Work** (your projects and threads), **Needs you**, **Pull requests**, **Issues** and **More** (**Routines**, **Artifacts**, **Usage and limits**, **Resources**, **Customize** and **Settings**).
 
@@ -88,7 +88,7 @@ Work started from an issue stays linked: a thread's pull request closes a GitHub
 
 ## Needs you
 
-**Needs you** is one list of what waits on your decision or answer across every connected host. Its list, the sidebar badge and the phone's tab always show the same number. **Pull requests** has its own badge for pull requests whose next step is yours that no **Needs you** row holds, so nothing counts twice.
+**Needs you** is one list of what waits on your decision or answer across every connected host. Its list, the sidebar badge and the phone's tab always show the same number. **Pull requests** has its own badge for every pull request whose next step is yours; its tooltip says how many of them **Needs you** lists too, such as **6 need you, 2 of them in Needs you**.
 
 Items are grouped most urgent first:
 

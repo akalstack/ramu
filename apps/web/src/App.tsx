@@ -52,6 +52,7 @@ import { PairDialog } from './settings/access/ConnectDevice'
 import { Palette } from './palette/Palette'
 import type { PaletteMode } from './palette/sources'
 import { invoke, invokerFor, ramu } from './ipc'
+import { PaneShown } from './workspace/paneShown'
 import { useHeldShells, useUnseenTerminalOutput } from './workspace/terminalActivity'
 import type { MenuEntry } from './Menu'
 import { ProtectedSyncDialog } from './git/ProtectedSyncDialog'
@@ -75,9 +76,8 @@ import { AppSettingsProvider, useAppSettings } from './settings/AppSettings'
 import { ModelSetsProvider } from './models/ModelSets'
 import type { SettingsSection } from './settings/SettingsPage'
 import { PageNotices } from './pages/PageNotices'
-import { nextWaiting } from '@ramu/shared/needsYouOrder'
 import { NeedsYouPage } from './needs-you/NeedsYouPage'
-import { waitingDestination, waitingOrderFromItems, WaitingThreadsProvider } from './needs-you/NextWaiting'
+import { waitingOrderFromItems, WaitingThreadsProvider } from './needs-you/NextWaiting'
 import { PullRequestsPage, showPullRequest, useOpenPullRequestRows } from './git/PullRequestsPage'
 import { openShownThreadPullRequest } from './git/openThreadPullRequest'
 import { RoutinesPage } from './routines/RoutinesPage'
@@ -102,7 +102,7 @@ import { AUTO_PROJECT, NO_PROJECT, type Task } from '@ramu/shared/types'
 import { CustomizePage, IssuesPage, PagesPage, SettingsPanel, UsageDialog } from './deferredViews'
 import { UsageMeter } from './settings/Usage'
 import { filteredHost } from './sidebar/threadFilters'
-import { badgeText, needsYouThreadKeys, pullRequestsWaitingElsewhere } from '@ramu/shared/countBadges'
+import { badgeText, needsYouThreadKeys, pullRequestsWaiting, pullRequestsWaitingText } from '@ramu/shared/countBadges'
 import { WorktreeManagerHost } from './workspace/WorktreeManagerHost'
 import { OpenProjectActions } from './workspace/ProjectActions'
 import { ThreadSummary } from './workspace/ThreadSummary'
@@ -526,27 +526,7 @@ function Shell() {
     window.addEventListener(NEW_CHAT_EVENT, start)
     return () => window.removeEventListener(NEW_CHAT_EVENT, start)
   }, [])
-  const lastWaiting = useRef<{ key: string; index: number } | null>(null)
-  const activeThreadKey =
-    threadShown && !ws.composing && ui.activeTaskId && !isWorkspaceCtx(ui.activeTaskId)
-      ? `${shownHost}:${ui.activeTaskId}`
-      : null
-  const activeWaitingIndex = activeThreadKey
-    ? waitingOrder.findIndex((entry) => `${entry.host}:${entry.taskId}` === activeThreadKey)
-    : -1
-  if (activeThreadKey && activeWaitingIndex >= 0) {
-    lastWaiting.current = { key: activeThreadKey, index: activeWaitingIndex }
-  }
   const nextNeedsYouRef = useRef<() => void>(() => {})
-  nextNeedsYouRef.current = () => {
-    const current =
-      threadShown && !ws.composing && ui.activeTaskId && !isWorkspaceCtx(ui.activeTaskId)
-        ? { host: shownHost, taskId: ui.activeTaskId }
-        : null
-    const lastIndex = activeThreadKey && lastWaiting.current?.key === activeThreadKey ? lastWaiting.current.index : null
-    const { next } = nextWaiting(waitingOrder, current, lastIndex)
-    if (next) select(next.host, waitingDestination(next))
-  }
   const builtCommands = useMemo(
     () => [
       ...buildCommands(
@@ -852,11 +832,12 @@ function Shell() {
   const activeWorkspace = ui.activeTaskId ? ws.workspaceOf(ui.activeTaskId) : null
   const terminalUnseen = useUnseenTerminalOutput(activity, activeWorkspace)
   const heldShells = useHeldShells(activity, activeWorkspace)
-  // What the Brief holds, so the badge and the list always agree. Pull requests count those waiting on the person that
-  // no thread on Needs you already holds, so the two badges never count one thing twice.
+  // What the Brief holds, so the badge and the list always agree. Pull requests count what the page's Needs you group
+  // holds; the row's tooltip says how many of them Needs you lists too.
+  const pullsWaiting = pullRequestsWaiting(openPullRequests, needsYouThreadKeys(needsYouModel))
   const badges = railBadges({
     needsYou: needsYouCount,
-    pullRequestsWaiting: pullRequestsWaitingElsewhere(openPullRequests, needsYouThreadKeys(needsYouModel)),
+    pullRequestsWaiting: pullsWaiting.count,
   })
   // The threads the sidebar lists: every project's on this host.
   const attentionChats = ws.tasks.filter(
@@ -946,6 +927,7 @@ function Shell() {
         section === 'threads' && threadShown && (chatStarting ? 'chat' : (landing || !!startProject) && 'thread')
       }
       counts={{ needsYou: badges['needs-you'], pullRequests: badges.pulls }}
+      pullRequestsText={pullRequestsWaitingText(pullsWaiting, t)}
       onPlace={(place) => {
         closeResources()
         showSection(place)
@@ -994,7 +976,7 @@ function Shell() {
   const taskHeader = <TaskHeader starting={chatStarting ? 'chat' : !!startProject || landing} tools={toolButtons} />
 
   return (
-    <WaitingThreadsProvider items={needsYouItems} order={waitingOrder}>
+    <WaitingThreadsProvider items={needsYouItems} order={waitingOrder} goRef={nextNeedsYouRef}>
       <div
         onPointerDownCapture={(event) => {
           if ((event.target as HTMLElement).closest('[role="separator"]')) cancelPanelMotion()
@@ -1129,11 +1111,13 @@ function Shell() {
                           live={shown}
                           onLeave={leaveBeside}
                         >
-                          <TaskPane
-                            taskId={pane.taskId}
-                            visible={shown}
-                            side={pane.beside ? besideActions : undefined}
-                          />
+                          <PaneShown value={shown}>
+                            <TaskPane
+                              taskId={pane.taskId}
+                              visible={shown}
+                              side={pane.beside ? besideActions : undefined}
+                            />
+                          </PaneShown>
                         </PaneStore>
                       </PaneHome>
                     )
