@@ -167,6 +167,24 @@ const TEST_DEVICE_WORDS: typeof COMPUTER_WORDS = {
   inputHint: 'Click to use your mouse and keyboard on this test device. Click outside to stop.',
 }
 
+/**
+ * A shared screen's name and the quiet words after it, each said once: a test device's system version, which its host
+ * gives after the model, or the computer an app or display belongs to.
+ */
+export function screenTitle({ target, runtime }: Pick<ComputerSessionSummary, 'target' | 'runtime'>): {
+  name: string
+  detail?: string
+} {
+  if (!isTestDevice(runtime.id))
+    return { name: target.name, ...(runtime.name && runtime.name !== target.name ? { detail: runtime.name } : {}) }
+  const [name, ...rest] = target.name.split(' · ')
+  return { name: name!, ...(rest.length ? { detail: rest.join(' · ') } : {}) }
+}
+
+/** The app whose window is shared, for "Agent is using Notes"; null for a whole screen. */
+export const screenApp = ({ target }: Pick<ComputerSessionSummary, 'target'>): string | null =>
+  target.kind === 'app' ? target.name : null
+
 /** Who has the screen, for its status and its Take over. */
 export const screenHolder = (
   session: Pick<ComputerSessionSummary, 'controller' | 'controlledHere'> & { paused?: boolean },
