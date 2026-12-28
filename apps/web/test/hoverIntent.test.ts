@@ -89,6 +89,33 @@ describe('row hover card timing', () => {
     expect(first.last()).toEqual({ open: true, instant: false })
   })
 
+  it('opens on the next row at once after a close, and not while something else has the person’s attention', () => {
+    const { first, second } = rows()
+    first.rest()
+    wait(HOVER_OPEN_DELAY_MS)
+    first.close()
+    expect(first.last()).toEqual({ open: false, instant: true })
+    second.rest()
+    wait(0)
+    expect(second.last()).toEqual({ open: true, instant: true })
+
+    let menu = true
+    const seen: HoverState[] = []
+    const row = createHoverIntent(
+      createHoverGroup(),
+      (state) => seen.push(state),
+      undefined,
+      () => !menu,
+    )
+    row.rest()
+    wait(HOVER_OPEN_DELAY_MS)
+    expect(seen).toEqual([])
+    menu = false
+    row.rest()
+    wait(HOVER_OPEN_DELAY_MS)
+    expect(seen).toEqual([{ open: true, instant: false }])
+  })
+
   it('stays away after a press until the pointer leaves the row', () => {
     const { first } = rows()
     first.rest()

@@ -6,18 +6,23 @@ import { HOVER_OPEN_DELAY_MS, useHoverIntent } from '../src/lib/hoverIntent'
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
 
-function setup() {
+/** Focus on the row itself, by the keyboard. */
+const sameTarget = (row: HTMLElement) => ({ target: row, currentTarget: row })
+
+function setup(options: Parameters<typeof useHoverIntent>[1] = {}) {
   const row = document.createElement('div')
   let hovered = true
   vi.spyOn(row, 'matches').mockImplementation(() => hovered)
   document.body.append(row)
-  const view = renderHook(({ blocked }) => useHoverIntent(blocked), { initialProps: { blocked: false } })
+  const view = renderHook(({ blocked }) => useHoverIntent(blocked, options), { initialProps: { blocked: false } })
   const props = () => view.result.current.triggerProps
   return {
     view,
     row,
     move: (buttons = 0) =>
       act(() => props().onPointerMove({ currentTarget: row, pointerType: 'mouse', buttons } as never)),
+    leave: () => act(() => props().onPointerLeave()),
+    focus: () => act(() => props().onFocus(sameTarget(row) as never)),
     press: () => act(() => props().onPointerDown()),
     blur: (stillOver: boolean) =>
       act(() => {
@@ -64,4 +69,53 @@ it('closes while blocked, and on a scroll that moves its row but no other', () =
   wait()
   act(() => void document.body.dispatchEvent(new Event('scroll')))
   expect(view.result.current.open).toBe(false)
+})
+
+it('opens on keyboard focus only for a card that asks for it', () => {
+  const row = setup()
+  row.focus()
+  row.wait()
+  expect(row.view.result.current.open).toBe(false)
+  const usage = setup({ onFocusToo: true })
+  usage.focus()
+  usage.wait()
+  expect(usage.view.result.current.open).toBe(true)
+  usage.view.unmount()
+})
+
+it('stays away while the person types, and says once per visit that the pointer came near', () => {
+  const onNear = vi.fn()
+  const { view, move, leave, wait } = setup({ onNear })
+  const type = (init: KeyboardEventInit) =>
+    act(() => void document.body.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, ...init })))
+  move()
+  move()
+  expect(onNear).toHaveBeenCalledOnce()
+  type({ key: 'a' })
+  wait()
+  expect(view.result.current.open).toBe(false)
+  move()
+  // A shortcut is not typing.
+  type({ key: 'c', metaKey: true })
+  wait()
+  expect(view.result.current.open).toBe(true)
+  leave()
+  move()
+  expect(onNear).toHaveBeenCalledTimes(2)
+  view.unmount()
+})
+
+it('never opens while a menu is open anywhere', () => {
+  const { view, move, wait } = setup()
+  const menu = document.createElement('div')
+  menu.setAttribute('role', 'menu')
+  document.body.append(menu)
+  move()
+  wait()
+  expect(view.result.current.open).toBe(false)
+  menu.remove()
+  move()
+  wait()
+  expect(view.result.current.open).toBe(true)
+  view.unmount()
 })
