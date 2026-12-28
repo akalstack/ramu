@@ -3188,6 +3188,7 @@ function ChatView({
               viewOnly={viewOnly}
               onReview={openChanges}
               onThreads={openThreads}
+              onCheckpoint={checkpoint ? () => setCheckpointOpen(true) : undefined}
               onList={() => {
                 infoAgain.current = true
               }}

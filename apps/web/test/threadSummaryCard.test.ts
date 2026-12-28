@@ -76,7 +76,11 @@ vi.mock('../src/workspace/ProjectPlace', () => ({
   ProjectFolderRow: () => createElement('p', null, 'folder'),
   ProjectContextRows: () => createElement('p', null, 'context'),
   HostRow: () => createElement('p', null, 'host'),
+  useOwnFolder: () => ({ folder: undefined }),
 }))
+// What the title's button does is ThreadProgress's own; here that the card offers the same step.
+const step = vi.hoisted(() => ({ next: null as string | null, act: vi.fn() }))
+vi.mock('../src/workspace/ThreadProgress', () => ({ useNextStep: () => ({ ...step, busy: false }) }))
 vi.mock('../src/pages/pageIndex', () => ({
   usePageIndex: () => ({ pages: new Map(state.pages.map((page) => [page.id, page])), loaded: true }),
 }))
@@ -190,7 +194,7 @@ function everything() {
 
 it('shows a new thread as little more than its agent', async () => {
   await show()
-  expect(rows()).toEqual(['agent', 'host'])
+  expect(rows()).toEqual(['state', 'agent', 'host'])
   expect(screen.queryByText('No changes')).toBeNull()
   expect(screen.queryByText('Add a source')).toBeNull()
 })
@@ -199,7 +203,7 @@ it('shows everything in order: now, what came of it, then what it runs on', asyn
   everything()
   await show(goal(), true)
   expect(rows()).toEqual([
-    ...['goal', 'progress'],
+    ...['state', 'goal', 'progress'],
     ...['changes', 'commit', 'pull-request', 'results', 'threads'],
     ...['agent', 'host', 'sources'],
   ])
@@ -207,10 +211,35 @@ it('shows everything in order: now, what came of it, then what it runs on', asyn
   const headings = () =>
     shownGroups().map((group) => within(group).getByRole('heading', { level: 3 }).firstChild!.textContent)
   expect(headings()).toEqual([
-    ...['Goal', 'Plan', 'Changes', 'Artifacts', 'Threads'],
+    ...['State', 'Goal', 'Plan', 'Changes', 'Artifacts', 'Threads'],
     ...['Models used', 'About', 'Sources'],
   ])
   expect(text('progress')).toBe('1 of 2Run the tests')
+})
+
+it('says how the thread stands and takes its next step from there', async () => {
+  Object.assign(state.task, { status: 'needs-input', inputSummary: { requests: 1 } })
+  step.next = 'answer'
+  await show()
+  expect(text('state')).toContain('Waiting on you')
+  fireEvent.click(screen.getByRole('button', { name: 'Answer' }))
+  expect(step.act).toHaveBeenCalled()
+  step.next = null
+})
+
+it('keeps where it works and its id behind ⋯, and only the copies for a device that only reads', async () => {
+  const open = async () => {
+    await show()
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
+    const menu = await screen.findByRole('menu')
+    return within(menu)
+      .getAllByRole('menuitem')
+      .map((item) => item.textContent?.trim())
+  }
+  expect(await open()).toEqual(['Open terminal here', 'Copy thread ID'])
+  cleanup()
+  state.viewOnly = true
+  expect(await open()).toEqual(['Copy thread ID'])
 })
 
 it('keeps the end of a long branch and shortens large counts, with both whole on hover', async () => {
@@ -333,7 +362,7 @@ it('names a project’s threads that ask first, with what they ask, and opens on
     led('failed', { status: 'failed' }),
   ]
   await show()
-  expect(rows()[0]).toBe('needs-you')
+  expect(rows().slice(0, 2)).toEqual(['state', 'needs-you'])
   expect(text('needs-you')).toBe('asksWhich port?approves2 approvals needed')
   // Named above, so the threads below leave them out and still count them.
   expect(text('threads')).toBe('failedworksView all4')
@@ -441,7 +470,7 @@ it('sets every row in the size of the controls, a step under the conversation', 
 
 it('keeps a paused goal in its place with its state', async () => {
   await show(goal({ status: 'paused', pausedBy: 'user' }))
-  expect(rows()).toEqual(['goal', 'agent', 'host'])
+  expect(rows()).toEqual(['state', 'goal', 'agent', 'host'])
   expect(text('goal')).toBe('Labels printPaused')
 })
 
@@ -450,7 +479,7 @@ it('leaves out Commit & Push for a viewer and keeps the rest', async () => {
   state.viewOnly = true
   await show(goal())
   expect(rows()).toEqual([
-    ...['goal', 'changes', 'pull-request', 'results', 'threads'],
+    ...['state', 'goal', 'changes', 'pull-request', 'results', 'threads'],
     ...['agent', 'host', 'sources'],
   ])
 })

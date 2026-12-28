@@ -3999,9 +3999,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'This thread is no longer available.': 'Thread ini sudah tidak tersedia.',
   Created: 'Dibuat',
   'Thread details': 'Detail thread',
-  'Thread ID': 'ID thread',
   'Project details': 'Detail proyek',
-  'Project ID': 'ID proyek',
   'Continue on another host…': 'Lanjutkan di host lain…',
   'Branch, in its own worktree': 'Branch, di worktree sendiri',
   'Repository {0} on {1}': 'Repositori {0} di {1}',
@@ -12978,4 +12976,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Search context': 'Cari konteks',
   'Add {0} to Context': 'Tambahkan {0} ke Konteks',
   'No repositories or folders yet': 'Belum ada repositori atau folder',
+  'Copy project ID': 'Salin ID proyek',
+  'Copy thread ID': 'Salin ID thread',
 }

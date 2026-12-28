@@ -17,6 +17,10 @@ export const isOpenRequest = (item: TranscriptItem) =>
   (item.kind === 'elicitation' && item.outcome === undefined) ||
   (item.kind === 'secret' && item.outcome === undefined)
 
+/** Every sub-agent the thread's own conversation shows, at work or finished. */
+export const everyAgent = (chat: Chat) =>
+  (chat.items ?? []).flatMap((item) => (item.kind === 'agents' ? item.agents : []))
+
 export function mobileThreadActivity(chat: Chat, connected: boolean) {
   const lastUser = chat.items.findLastIndex((item) => item.kind === 'user')
   const groups = chat.items.flatMap((item, index) => (item.kind === 'agents' ? [{ item, index }] : []))

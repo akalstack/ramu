@@ -1160,6 +1160,8 @@ type SheetProps = {
   search?: SheetSearchProps
   /** One level down inside the sheet: a back arrow leads the header, and Close stays at its far side. */
   onBack?: () => void
+  /** A button at the far end of the title, such as ⋯. */
+  action?: ReactNode
   /**
    * The sheet's primary action (and the error above it). Pinned under the scrolling body with the sheet's own spacing, so
    * the button never touches the group above it and no sheet leaves dead space beneath it.
@@ -1176,6 +1178,7 @@ function SheetBody({
   drag,
   search,
   onBack,
+  action,
   footer,
 }: Omit<SheetProps, 'open' | 'onClose'> & { handle: boolean; drag?: object }) {
   const { c } = useTheme()
@@ -1200,7 +1203,14 @@ function SheetBody({
           </View>
         ) : null}
         {title || onBack ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: onBack ? space.s : 0 }}>
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              paddingLeft: onBack ? space.s : 0,
+              paddingRight: action ? space.m : 0,
+            }}
+          >
             {onBack ? <IconButton icon={ChevronLeft} label={say('Back')} onPress={onBack} /> : null}
             <T
               size={font.heading}
@@ -1216,6 +1226,7 @@ function SheetBody({
             >
               {title}
             </T>
+            {action}
           </View>
         ) : null}
       </View>
@@ -1314,6 +1325,7 @@ function ScreenSheetBody({
   onClose,
   search,
   onBack,
+  action,
   footer,
 }: Omit<SheetProps, 'open'>) {
   const say = useSay()
@@ -1352,6 +1364,7 @@ function ScreenSheetBody({
             >
               {title}
             </T>
+            {action}
             <IconButton icon={X} label={say('Close')} onPress={onClose} />
           </View>
           {/* Under the title, so the keyboard never covers it while typing. */}
@@ -1401,7 +1414,7 @@ function SheetPanel({ children }: { children: ReactNode }) {
   )
 }
 
-function FloatingSheet({ open, onClose, title, children, scroll, search, onBack, footer }: SheetProps) {
+function FloatingSheet({ open, onClose, title, children, scroll, search, onBack, action, footer }: SheetProps) {
   const say = useSay()
   const [mounted, setMounted] = useState(open)
   const progress = useRef(new Animated.Value(0)).current
@@ -1427,6 +1440,7 @@ function FloatingSheet({ open, onClose, title, children, scroll, search, onBack,
       scroll={scroll}
       search={search}
       onBack={onBack}
+      action={action}
       footer={footer}
       handle
       drag={pan.panHandlers}

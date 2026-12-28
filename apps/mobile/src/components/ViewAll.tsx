@@ -12,10 +12,13 @@ import { T } from './ui'
 export function ViewAll({
   total,
   icon = Ellipsis,
+  title,
   onPress,
 }: {
   total: string
   icon?: LucideIcon
+  /** What the list is of, when the row stands alone rather than ending a short list. */
+  title?: string
   onPress: () => void
 }) {
   const say = useSay()
@@ -23,7 +26,7 @@ export function ViewAll({
   return (
     <SheetOption
       icon={icon}
-      title={say('View all')}
+      title={title ?? say('View all')}
       trailing={
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
           <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
