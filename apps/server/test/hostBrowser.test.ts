@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HostBrowser, MAX_VIEWER_FRAME_CHARS } from '../src/browser/hostBrowser'
+import { VIEWER_GRACE_MS } from '../src/browser/viewerPresence'
 
 let dir: string
 let browser: HostBrowser
@@ -15,6 +16,9 @@ beforeEach(() => {
   runtime = {
     list: vi.fn(() => [{ id: 'tab1' }]),
     controllerDisconnected: vi.fn(),
+    controllerReturned: vi.fn(),
+    claimForHuman: vi.fn(() => null),
+    agentRests: vi.fn(),
     captureForViewer: vi.fn(async () => ({ mimeType: 'image/jpeg', data: 'AAAA', width: 10, height: 10 })),
     takeControl: vi.fn(() => ({ id: 'tab1', controller: 'human' })),
     closeForViewer: vi.fn(),
@@ -115,7 +119,7 @@ describe('host browser device grants', () => {
     vi.advanceTimersByTime(60 * 60_000 + 1)
     expect(browser.grantsList()).toEqual([])
     expect(() => browser.list('phone', 't1')).toThrow(/not granted/)
-    expect(runtime.controllerDisconnected).toHaveBeenCalledWith('phone')
+    expect(runtime.controllerDisconnected).toHaveBeenCalledWith('phone', true)
   })
 
   it('caps the number of grants but still renews an existing one', () => {
@@ -128,9 +132,9 @@ describe('host browser device grants', () => {
     browser.grant('phone', 't1')
     browser.list('phone', 't1')
     browser.revoke('phone', 't1')
-    expect(runtime.controllerDisconnected).toHaveBeenCalledWith('phone')
+    expect(runtime.controllerDisconnected).toHaveBeenCalledWith('phone', true)
     runtime.controllerDisconnected.mockClear()
-    vi.advanceTimersByTime(10_000)
+    vi.advanceTimersByTime(VIEWER_GRACE_MS * 2)
     expect(runtime.controllerDisconnected).not.toHaveBeenCalled()
   })
 })
@@ -139,7 +143,7 @@ describe('host browser heartbeat', () => {
   it('pauses a device that stops asking, without handing control back', () => {
     browser.grant('phone', 't1')
     browser.list('phone', 't1')
-    vi.advanceTimersByTime(4900)
+    vi.advanceTimersByTime(VIEWER_GRACE_MS - 100)
     expect(runtime.controllerDisconnected).not.toHaveBeenCalled()
     vi.advanceTimersByTime(200)
     expect(runtime.controllerDisconnected).toHaveBeenCalledWith('phone')
@@ -149,7 +153,7 @@ describe('host browser heartbeat', () => {
     browser.grant('phone', 't1')
     for (let i = 0; i < 5; i++) {
       browser.list('phone', 't1')
-      vi.advanceTimersByTime(3000)
+      vi.advanceTimersByTime(VIEWER_GRACE_MS - 1000)
     }
     expect(runtime.controllerDisconnected).not.toHaveBeenCalled()
   })
