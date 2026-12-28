@@ -767,6 +767,13 @@ type AgentEventBody =
   | { kind: 'file-restore'; userSeq: number; fileCount: number }
   /** Another thread (`taskId`) edited `path` in this checkout during the same turn; each keeps only what it wrote. */
   | { kind: 'checkout-clash'; path: string; taskId: string }
+  /**
+   * A project's Context gained these repositories, since a thread of it started there or it changed them itself; or,
+   * with `suggested`, its threads worked in them before and the person may add them.
+   */
+  | { kind: 'project-context'; repositories: { id: string; name: string }[]; suggested?: true }
+  /** The agent started another of the person's projects, which stands on its own; `moved` threads report there now. */
+  | { kind: 'project-started'; taskId: string; title: string; moved?: number }
   /** Recorded by hosts up to 1.1.0-beta.10, which made commands wait for another thread's; no longer shown. */
   | { kind: 'command-wait'; taskId: string | null }
   /** This thread continues on another host. The original stays and links to it. */
@@ -966,6 +973,8 @@ type AgentEventBody =
       previous?: AgentSettings
       /** The thread now works in this folder, which the person chose; its settings stayed as they were. */
       movedTo?: string
+      /** The branch that folder is on, when it is a worktree of its own. */
+      movedBranch?: string
       /** Moved here by usage-limit fallback, not by the person: the thread returns to where it was before once that has room. */
       limitMove?: boolean
       /** Why the conversation is handed over and, once the next launch has built it, what was carried. Present only with `handoff`. */

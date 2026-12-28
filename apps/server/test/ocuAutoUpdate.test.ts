@@ -2,9 +2,9 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { OCU_VERSION, activeOcu, ocuExecutable, setActiveOcu, supportedOcu } from '../src/computer/ocu'
+import { OCU_VERSION, activeOcu, ocuExecutable, setActiveOcu, supportedOcu, type OcuTool } from '../src/computer/ocu'
 import { parseReleases, pickRelease as pick, type ToolReleases } from '../src/background/toolUpdates'
-import { OcuUpdates, toolProblem, verifyRelease, type OcuTool } from '../src/computer/ocuUpdates'
+import { OcuUpdates, toolProblem, verifyRelease } from '../src/computer/ocuUpdates'
 
 const NEXT = '1.1.8'
 const pickRelease = (found: ToolReleases) => pick(found, supportedOcu, OCU_VERSION)
@@ -284,9 +284,10 @@ const TOOLS: OcuTool[] = [
   ['list_apps'],
   ['list_windows', 'app'],
   ['get_app_state', 'app', 'window_id', 'max_tree_nodes', 'include_ax'],
-  ['click', 'app', 'x', 'y', 'mouse_button', 'click_count', 'click_method'],
+  ['click', 'app', 'element_index', 'x', 'y', 'mouse_button', 'click_count', 'click_method'],
   ['type_text', 'app', 'text', 'key_method'],
   ['press_key', 'app', 'key', 'key_method'],
+  ['set_value', 'app', 'element_index', 'value'],
   ['scroll', 'app', 'element_index', 'direction', 'pages'],
   ['drag', 'app', 'from_x', 'from_y', 'to_x', 'to_y'],
 ].map(([name, ...args]) => ({

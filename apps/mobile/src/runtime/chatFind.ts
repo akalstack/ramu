@@ -33,6 +33,11 @@ function rowParts(row: Row): Part[] {
     case 'summary':
       return inside(`summary:${item.id}`, item.items)
     case 'events':
+      // What happened to the thread is one line, with nothing to open for its words.
+      if (item.family === 'divider')
+        return item.items.flatMap((each) =>
+          each.kind === 'note' ? [{ item: item.id, text: each.title, folds: [] }] : [],
+        )
       return inside(`events:${item.id}`, item.items)
     case 'updates':
       return inside(item.id, item.items)

@@ -12,6 +12,7 @@ registerHooks({
 const { transcript } = await import('../src/runtime/transcript.ts')
 const { foldTurns } = await import('../src/runtime/turns.ts')
 const { conversationRows } = await import('../src/runtime/toolCallRows.ts')
+const { findInRows } = await import('../src/runtime/chatFind.ts')
 
 const tool = (id, at, isError = false) => [
   { kind: 'tool-use', toolUseId: id, name: 'Bash', title: `run ${id}`, summary: id, toolKind: 'execute', at },
@@ -36,7 +37,7 @@ test('a finished turn folds its earlier notes under the summary line; only the a
   const rows = conversationRows(foldTurns(transcript(finished), false, false), 'hidden')
   assert.deepEqual(kinds(rows), ['user', 'summary', 'text:done!'])
   assert.equal(rows[1].label, 'Worked for 1m 5s')
-  assert.deepEqual(kinds(rows[1].items), ['text:looking'])
+  assert.deepEqual(kinds(rows[1].items), ['thinking', 'text:looking', 'tool'])
 })
 
 test('a note that asks the person something stays visible outside the fold', () => {
@@ -45,7 +46,7 @@ test('a note that asks the person something stays visible outside the fold', () 
   )
   const rows = conversationRows(foldTurns(transcript(events), false, false), 'hidden')
   assert.deepEqual(kinds(rows), ['user', 'summary', 'text:Which branch should I use?', 'text:done!'])
-  assert.deepEqual(rows[1].items, [])
+  assert.deepEqual(kinds(rows[1].items), ['thinking', 'tool'])
 })
 
 test('a turn with no calls has nothing to fold', () => {
@@ -99,4 +100,13 @@ test('a steered turn keeps one summary line: "Continued for" is its work too', (
     rows.map((row) => (row.kind === 'user' ? `user:${row.text}` : row.kind === 'summary' ? row.label : row.kind)),
     ['user:go', 'Worked for 40s', 'user:also add tests', 'text', 'user:thanks', 'Worked for 3s', 'text'],
   )
+})
+
+test('Find reaches a hidden step and names the line that opens to it', () => {
+  const items = transcript(finished)
+  const rows = conversationRows(foldTurns(items, false, false), 'hidden', items)
+  const [match, ...more] = findInRows(rows, 'run a')
+  assert.deepEqual(more, [])
+  assert.equal(match.index, 1)
+  assert.deepEqual(match.folds, [`summary:${rows[1].id}`])
 })

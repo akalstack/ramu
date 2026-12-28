@@ -1,5 +1,7 @@
 import { BROWSER_ZOOM_LEVELS } from '@ramu/shared/browserBridge'
 import { browserViewerProblem, type BrowserViewerProblem } from '@ramu/shared/browserViewerProblem'
+import { controlBar, controlHolder, type ControlBar, type ControlHolder } from '@ramu/shared/control/status'
+import type { AgentDoing } from '@ramu/shared/control/doing'
 import type { BrowserTabInfo } from '@ramu/shared/types/browser'
 
 /**
@@ -12,44 +14,46 @@ export function profileLabel(profileId: string): string {
   return 'Named profile · shared with other tabs'
 }
 
-export type ControlState =
-  'offline' | 'backgrounded' | 'disconnected' | 'agent' | 'elsewhere' | 'viewing' | 'yours' | 'settling'
+export type ControlState = 'offline' | 'backgrounded' | 'settling' | ControlHolder
 
 /** One plain state for the controls, so they never imply control the phone does not hold. */
 export function controlState(
-  tab: Pick<BrowserTabInfo, 'controller' | 'paused' | 'generation' | 'controlledHere'> & { inputReady?: boolean },
+  tab: Pick<BrowserTabInfo, 'controller' | 'paused' | 'pausedHere' | 'generation' | 'controlledHere'> & {
+    inputReady?: boolean
+  },
   context: { online: boolean; active: boolean; ownedGeneration: number | null },
 ): ControlState {
   if (!context.online) return 'offline'
   if (!context.active) return 'backgrounded'
-  if (tab.paused) return 'disconnected'
-  if (tab.controller === 'agent') return 'agent'
-  if (tab.controller !== 'human') return 'viewing'
-  // A person's other device took the tab (or this phone never held it): taking it back is one tap.
-  if (!(tab.controlledHere ?? tab.generation === context.ownedGeneration)) return 'elsewhere'
-  return tab.inputReady ? 'yours' : 'settling'
+  // A host that does not say whose device has the tab is answered by the control this phone took itself.
+  const holder = controlHolder({
+    ...tab,
+    controlledHere: tab.controlledHere ?? tab.generation === context.ownedGeneration,
+  })
+  return holder === 'you' && !tab.inputReady ? 'settling' : holder
 }
 
-export const CONTROL_TEXT: Record<ControlState, string> = {
-  offline: 'Offline · showing the last frame',
-  backgrounded: 'Paused while Ramu is in the background',
-  disconnected: 'Control disconnected. Use the page to continue.',
-  agent: 'The agent is using this page',
-  elsewhere: 'Another of your devices has control',
-  viewing: 'Free to use',
-  yours: 'You are in control',
-  settling: 'Waiting for the current browser action to finish',
-}
-
-const BLOCKED_TEXT: Partial<Record<ControlState, string>> = {
-  agent: 'The agent is using this page. Take over to use it yourself.',
-  elsewhere: 'Another of your devices is using this page. Take over to use it here.',
-}
-
-/** What a tap on a page the person can't use right now says; other states take the tap or already explain why not. */
-export function blockedText(state: ControlState, released?: boolean): string | undefined {
-  if (state === 'viewing' && released) return 'You handed this page back. Take over to use it yourself.'
-  return BLOCKED_TEXT[state]
+/** The phone's control bar for a tab; what the phone itself waits for is said instead, with nothing to press. */
+export function viewerControlBar(
+  state: ControlState | null,
+  facts: { turn: boolean; mayUse: boolean; connecting?: string | null; doing?: AgentDoing },
+): ControlBar {
+  const note =
+    state === 'offline'
+      ? 'Offline · showing the last frame'
+      : state === 'backgrounded'
+        ? 'Paused while Ramu is in the background'
+        : null
+  const holder =
+    state === null || state === 'offline' || state === 'backgrounded' ? 'free' : state === 'settling' ? 'you' : state
+  return controlBar({
+    holder,
+    thing: 'page',
+    settling: state === 'settling',
+    note,
+    ...facts,
+    ...(note ? { connecting: null } : {}),
+  })
 }
 
 /** Turns the host's refusal into the next step for the person. */
@@ -139,13 +143,6 @@ export function tabTitle(
   }
 }
 
-/** The strip's single action for each control state, so the person always sees the next step. */
-export function controlAction(state: ControlState): 'take' | 'release' | null {
-  if (state === 'yours' || state === 'settling') return 'release'
-  if (state === 'offline' || state === 'backgrounded') return null
-  return 'take'
-}
-
 export type BrowserMenuKey =
   | 'forward'
   | 'keys'
@@ -206,12 +203,6 @@ export function zoomStep(current: number, direction: 1 | -1): number {
   if (direction > 0) return levels.find((level) => level > current + 0.001) ?? levels.at(-1)!
   return [...levels].reverse().find((level) => level < current - 0.001) ?? levels[0]!
 }
-
-/**
- * States the toolbar's control toggle says enough about. The others get a short line under the toolbar, since they
- * explain why the page does not take taps.
- */
-export const quietControlState = (state: ControlState) => state === 'yours' || state === 'viewing'
 
 /** What the address field shows while not being edited: the site's domain, as a phone browser shows it. */
 export function addressLabel(url: string | undefined): string {

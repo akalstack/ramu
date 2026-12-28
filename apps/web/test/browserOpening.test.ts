@@ -40,7 +40,10 @@ vi.mock('react', async () => ({
 vi.mock('../src/ipc', () => ({ ramu: { invoke: state.invoke, on: () => () => {} } }))
 vi.mock('../src/i18n', () => ({ useLanguage() {}, t: (text: string) => text }))
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'host' }) }))
-vi.mock('../src/workspace/workspace', () => ({ useWorkspace: () => ({ closeView: state.closeView }) }))
+vi.mock('../src/workspace/workspace', () => ({
+  useWorkspace: () => ({ closeView: state.closeView }),
+  useWorkspaceTask: () => ({ status: 'running' }),
+}))
 vi.mock('../src/settings/AppSettings', () => ({ useAppSettings: () => ({ preferences: {} }) }))
 vi.mock('../src/views/searchEngine', () => ({ useSearchEngine: () => ({ template: 'https://search.test/?q=%s' }) }))
 vi.mock('../src/components/desktop-button', () => ({ Button: 'button' }))
@@ -49,6 +52,7 @@ vi.mock('../src/views/BrowserTabChip', () => ({ BrowserTabChip: 'tab' }))
 import { Children, isValidElement, type ReactElement } from 'react'
 import { BrowserDownloads } from '../src/views/BrowserDownloads'
 import { LocalBrowserView as BrowserView } from '../src/views/BrowserView'
+import { ControlBar } from '../src/views/ControlBar'
 import { requestBrowserNavigation, takeBrowserNavigation } from '../src/views/browserNavigation'
 
 const render = (url?: string, visible = true) => {
@@ -183,4 +187,55 @@ it('leaves closing to the tab strip once there are two pages', async () => {
   const tree = await showing([page('first'), page('second')])
   expect(descendants(tree).some((node) => node.props.role === 'tablist')).toBe(true)
   expect(toolbarOf(tree).some((node) => node.props['aria-label'] === 'Close tab')).toBe(false)
+})
+
+it('has one Take over, in the toolbar, with a page dialog, an error and a refused click at once', async () => {
+  let tab = { ...page('held', 'agent'), inputReady: false }
+  const answers: Record<string, unknown> = {
+    'browser.dialog': { id: 'd', type: 'confirm', message: 'Leave this page?' },
+  }
+  state.invoke.mockImplementation(async (method: string) => {
+    if (method === 'browser.list') return [tab]
+    if (method === 'browser.back') throw new Error('Browser operation failed.')
+    return answers[method] ?? null
+  })
+  mount()
+  await settle()
+  render()
+  flush()
+  await settle()
+  render()
+  flush()
+  await settle()
+  // The page is a native view: its refused click arrives with the tab.
+  tab = { ...tab, blockedAt: 5 } as typeof tab
+  const back = toolbarOf(render()).find((node) => node.props['aria-label'] === 'Back')!
+  ;(back.props.onClick as () => void)()
+  await settle()
+  const tree = descendants(render())
+  const bars = tree.filter((node) => node.type === ControlBar)
+  expect(bars).toHaveLength(1)
+  expect(bars[0]!.props.bar).toMatchObject({ status: 'Agent is using this page', action: 'take' })
+  expect(tree.some((node) => node.type === 'button' && node.props.children === 'Take over')).toBe(false)
+  expect(tree.some((node) => node.props.children === 'To answer it yourself, take over in the toolbar first.')).toBe(
+    true,
+  )
+  // The error keeps a strip and a step of its own.
+  expect(tree.some((node) => node.props.children === 'The page did not load. Try again.')).toBe(true)
+  expect(tree.some((node) => node.type === 'button' && node.props.children === 'Retry')).toBe(true)
+  expect(tree.find((node) => node.type === BrowserDownloads)!.props.human).toBeFalsy()
+})
+
+it('a refusal because someone else has the page makes the bar stand out instead of adding a message', async () => {
+  await showing([page('held', 'agent')])
+  state.invoke.mockImplementation(async (method: string) => {
+    if (method === 'browser.back') throw new Error('Take over before changing this page.')
+    return method === 'browser.list' ? [page('held', 'agent')] : null
+  })
+  const back = toolbarOf(render()).find((node) => node.props['aria-label'] === 'Back')!
+  ;(back.props.onClick as () => void)()
+  await settle()
+  const tree = descendants(render())
+  expect(tree.find((node) => node.type === ControlBar)!.props.nudged).toBe(true)
+  expect(tree.some((node) => node.props.role === 'alert')).toBe(false)
 })

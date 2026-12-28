@@ -40,7 +40,7 @@ export const registerWorkHandlers: RegisterHandlers = (ctx) => {
       ]),
       run: (scope: WorkScope, filter: WorkPullFilter, cursor: string | null, limit: number): WorkPullPage => {
         const index = ctx.pullRequestIndex
-        const { listed, total, values } = listWorkPulls(
+        const { listed, total, values, counts } = listWorkPulls(
           threadsOf(scope).flatMap((task) =>
             (index?.linkedOf(task.id) ?? []).map((link) => ({
               ...link,
@@ -67,6 +67,7 @@ export const registerWorkHandlers: RegisterHandlers = (ctx) => {
           next: place && { ...place, cursor: writeCursor([place.at, place.id]) },
           total,
           values,
+          counts,
         }
       },
     },

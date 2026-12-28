@@ -12,7 +12,7 @@ import {
   type WorkList,
 } from '@ramu/shared/chat/workList'
 import { startedAway } from '@ramu/shared/donePages'
-import type { Routine, RoutineRun, Task } from '@ramu/shared/types'
+import type { Computer, Routine, RoutineRun, Task } from '@ramu/shared/types'
 import { ownHostId } from '../hosts'
 import { invokerFor } from '../ipc'
 import { ramuHosts } from '../navigation/hostGroups'
@@ -44,18 +44,27 @@ export function useWorkHosts(taskId: string, threads: readonly PlacedThread<Task
   const { id: host } = useHost()
   const own = useWorkspace().task(taskId)
   const computers = useComputers()?.computers
-  return useMemo(() => {
-    const roots = own ? startedAway([{ tasks: [own], work: { [own.id]: threads.map((thread) => thread.task) } }]) : []
-    const seen = new Set(threads.map((thread) => thread.host))
-    const others = ramuHosts(computers ?? [], ownHostId()).filter(
-      ({ id, status }) => id !== host && (seen.has(id) || status !== 'offline'),
-    )
-    return [host, ...(roots.length ? others.map(({ id }) => id) : [])].map((id) => ({
-      id,
-      online: (computers?.find((computer) => computer.id === id)?.status ?? 'connected') === 'connected',
-      scope: id === host ? { chat: taskId } : { roots },
-    }))
-  }, [host, own, taskId, threads, computers])
+  return useMemo(() => workHosts(host, taskId, own, threads, computers), [host, taskId, own, threads, computers])
+}
+
+/** The same for a chat a list holds, whose host need not be the one on screen. */
+export function workHosts(
+  host: string,
+  taskId: string,
+  own: Task | undefined,
+  threads: readonly PlacedThread<Task>[],
+  computers: readonly Computer[] | undefined,
+) {
+  const roots = own ? startedAway([{ tasks: [own], work: { [own.id]: threads.map((thread) => thread.task) } }]) : []
+  const seen = new Set(threads.map((thread) => thread.host))
+  const others = ramuHosts(computers ?? [], ownHostId()).filter(
+    ({ id, status }) => id !== host && (seen.has(id) || status !== 'offline'),
+  )
+  return [host, ...(roots.length ? others.map(({ id }) => id) : [])].map((id) => ({
+    id,
+    online: (computers?.find((computer) => computer.id === id)?.status ?? 'connected') === 'connected',
+    scope: id === host ? { chat: taskId } : { roots },
+  }))
 }
 
 /**

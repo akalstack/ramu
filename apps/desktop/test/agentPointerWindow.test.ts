@@ -3,7 +3,7 @@ import type { BrowserWindow } from 'electron'
 import { agentPointer, POINTER_PRESS_MS } from '@ramu/shared/agentPointer'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-const made = vi.hoisted(() => ({ windows: [] as any[], images: 0 }))
+const made = vi.hoisted(() => ({ windows: [] as any[], images: 0, pixels: null as Buffer | null }))
 vi.mock('electron', () => ({
   BaseWindow: class {
     bounds: unknown
@@ -28,19 +28,32 @@ vi.mock('electron', () => ({
       made.images++
     }
   },
-  nativeImage: { createFromBitmap: (_pixels: Buffer, options: unknown) => options },
+  nativeImage: {
+    createFromBitmap: (pixels: Buffer, options: unknown) => {
+      made.pixels = pixels
+      return options
+    },
+  },
 }))
 const { AgentPointerWindow, pointerRectangle } = await import('../src/main/agentPointerWindow')
 
 const view = { x: 300, y: 80, width: 800, height: 600 }
 function shell(focused = true) {
-  const state = { focused, content: { x: 50, y: 40, width: 1200, height: 800 } }
+  const state = { focused, color: '#9d90ff', content: { x: 50, y: 40, width: 1200, height: 800 } }
   const window = Object.assign(new EventEmitter(), {
     isDestroyed: () => false,
     isFocused: () => state.focused,
     getContentBounds: () => state.content,
   })
-  return { state, window, overlay: new AgentPointerWindow(() => window as unknown as BrowserWindow, 'darwin') }
+  return {
+    state,
+    window,
+    overlay: new AgentPointerWindow(
+      () => window as unknown as BrowserWindow,
+      () => state.color,
+      'darwin',
+    ),
+  }
 }
 beforeEach(() => {
   made.windows.length = 0
@@ -90,4 +103,15 @@ it('never opens while another app is in front, since that would raise Ramu over 
   overlay.show(agentPointer({ x: 0.1, y: 0.5 }), view)
   expect(made.windows).toHaveLength(1)
   expect(made.windows[0].shows).toBe(1)
+})
+
+it('is drawn in the accent of the theme in use at that moment', () => {
+  const { state, overlay } = shell()
+  // The middle of the dot, as the blue, green, red and alpha the picture is made of.
+  const middle = () => [...made.pixels!.subarray((28 * 56 + 28) * 4, (28 * 56 + 28) * 4 + 4)]
+  overlay.show(agentPointer({ x: 0.5, y: 0.5 }), view)
+  expect(middle()).toEqual([0xff, 0x90, 0x9d, 255])
+  state.color = '#0a4'
+  overlay.show(agentPointer({ x: 0.6, y: 0.5 }), view)
+  expect(middle()).toEqual([0x44, 0xaa, 0x00, 255])
 })

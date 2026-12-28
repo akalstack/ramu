@@ -234,6 +234,10 @@ export class ReviewService {
       // A session that is gone has nothing left to tell apart.
     }
   }
+  /** This session's turn also writes in a checkout it did not start in. */
+  alsoWrites(sessionId: string, root: string): void {
+    this.ledger.widen(this.agents.rootOf(sessionId), root)
+  }
   /** Files written by this thread stay its own; the rest of what changed in a shared checkout is set apart by writer. */
   private byWriter(review: ReviewData, changed: ChangeFile[]): Pick<ChangeReview, 'files' | 'elsewhere'> {
     const where = (file: ChangeFile) =>

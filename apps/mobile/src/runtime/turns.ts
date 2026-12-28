@@ -4,6 +4,7 @@ import type { AgentSessionState, AgentTask } from '@ramu/shared/types'
 import { formatDuration } from '@ramu/shared/chat/agentActivity'
 import { holdsTurn, turnWorkEnd } from '@ramu/shared/chat/helperPresentation'
 import { approvalOutcome } from '@ramu/shared/chat/resolvedApprovals'
+import { compactionsAtWork } from '@ramu/shared/chat/threadDivider'
 import { turnShown } from '@ramu/shared/chat/turnResult'
 import { continuedParts, routineWake, wakeOnlyOrigin } from '@ramu/shared/chat/turnContinuations'
 import {
@@ -68,6 +69,7 @@ const settled = (item: TranscriptItem) =>
     (!item.approval || approvalOutcome(item.approval.outcome).state === 'allowed')) ||
   item.kind === 'thinking' ||
   item.kind === 'earlier-work' ||
+  (item.kind === 'note' && !!item.within) ||
   commandFinished(item) ||
   // Ramu saying the commands the agent waited on all passed is a step of the work, as on the desktop.
   (item.kind === 'user' && !item.steered && routineWake(item.from)) ||
@@ -77,6 +79,24 @@ const settled = (item: TranscriptItem) =>
   (item.kind === 'permission' && item.decision === 'allow') ||
   (item.kind === 'elicitation' && item.outcome !== undefined) ||
   (item.kind === 'secret' && !!item.outcome?.startsWith('saved'))
+
+/** Marked copies stay the same object while their item does, so the list does not draw them again. */
+const compactedWithin = new WeakMap<TranscriptItem, TranscriptItem>()
+/** The turn with the compactions the agent went on after marked as part of its work, so they fold with it. */
+function withWorkCompactions(turn: TranscriptItem[]): TranscriptItem[] {
+  const steps = compactionsAtWork(turn, {
+    compaction: (item) =>
+      item.kind === 'note' && item.divider?.kind === 'compaction' && item.divider.state === 'completed',
+    work: (item) => ['text', 'thinking', 'tool', 'agents', 'earlier-work'].includes(item.kind),
+  })
+  if (!steps.size) return turn
+  return turn.map((item) => {
+    if (!steps.has(item)) return item
+    const marked = compactedWithin.get(item) ?? ({ ...item, within: true } as TranscriptItem)
+    compactedWithin.set(item, marked)
+    return marked
+  })
+}
 
 /** What the note rules read the thread's items as, before and after calls are grouped. */
 export const STEPS: StepKinds<TranscriptItem> = {
@@ -112,8 +132,9 @@ export interface HeldTurn {
 
 /** Where the running turn's open steps begin in its rows, for `HeldTurn`. */
 export function openStep(rows: readonly TranscriptItem[]): Pick<HeldTurn, 'open'> {
-  const line = rows.findLast((row) => row.kind === 'summary' && !!row.earlier)
-  return line?.kind === 'summary' && line.earlier ? { open: line.earlier.open } : {}
+  const line = rows.findLast((row) => row.kind === 'summary' && !!(row.earlier ?? row.live?.open))
+  const open = line?.kind === 'summary' ? (line.earlier?.open ?? line.live?.open) : undefined
+  return open === undefined ? {} : { open }
 }
 
 const NOTHING_HELD: readonly HeldTurn[] = []
@@ -121,6 +142,10 @@ const NOTHING_HELD: readonly HeldTurn[] = []
 /** The agent's calls, here, starting sub-agents (whose card stands for the call) or left on the host until opened. */
 const madeCalls = (item: TranscriptItem) =>
   item.kind === 'tool' || item.kind === 'agents' || (item.kind === 'earlier-work' && item.steps > 0)
+
+/** A step the finished turn's line does not fold: a call that failed or was declined, or a sub-agent that did. */
+const loose = (item: TranscriptItem) =>
+  item.kind === 'tool' || item.kind === 'agents' || (item.kind === 'note' && !!item.command)
 
 /** An update sent with the message before it: another thread's or Ramu's row, or a helper's report. */
 const joinedTo = (item: TranscriptItem) => (item.kind === 'user' || item.kind === 'report') && !!item.joined
@@ -194,6 +219,8 @@ export function foldTurns(
   held: readonly HeldTurn[] = NOTHING_HELD,
   /** A goal is active: the running turn's time is the goal's. */
   goal = false,
+  /** Tool calls are hidden: a turn whose every step would show beside its line has the line all the same, to hold them. */
+  hidden = false,
 ): TranscriptItem[] {
   const { turns, resumes } = splitTurns(items)
   const helpersOf = (turn: TranscriptItem[]) => turn.flatMap((item) => (item.kind === 'agents' ? item.agents : []))
@@ -203,7 +230,8 @@ export function foldTurns(
   // Sub-agents and awaited commands still running keep the thread working after the main agent's result.
   const helpersWorking =
     awaited.some(holdsTurn) || items.some((item) => item.kind === 'agents' && item.agents.some(holdsTurn))
-  const fold = (turn: TranscriptItem[], index: number): TranscriptItem[] => {
+  const fold = (whole: TranscriptItem[], index: number): TranscriptItem[] => {
+    const turn = withWorkCompactions(whole)
     const user = turn[0]?.kind === 'user' ? turn[0] : undefined
     // Notes stay where they happened, as on the desktop: a goal set between tools sits between them, not trailing every
     // new step. Only the notes after the turn's last step (a stop, a settings change) close it.
@@ -428,7 +456,30 @@ export function foldTurns(
         ...after,
       ]
     })
-    return [...(user ? [user] : []), ...shown, ...wakeSteps, ...notes]
+    const bare: TranscriptItem[] =
+      hidden && first && [...body, ...notes].some(loose)
+        ? [
+            {
+              kind: 'summary',
+              id: `summary-${user?.id ?? index}`,
+              label: total,
+              ...(going && counting
+                ? { running: counting }
+                : resumed && startedAt !== undefined
+                  ? {
+                      running: {
+                        since: startedAt,
+                        text: workingHeadline(say, { ...resumedOpts, elapsed: '{0}', goal }),
+                      },
+                    }
+                  : {}),
+              ...(going ? { live: wakeSteps[0] ? { from: wakeSteps[0].id } : {} } : {}),
+              bare: true,
+              items: [],
+            },
+          ]
+        : []
+    return [...(user ? [user] : []), ...bare, ...shown, ...wakeSteps, ...notes]
   }
   const segments = turns.map((turn, index) => {
     if (index === turns.length - 1 || held.some((entry) => entry.turn === turn[0]!.id)) return fold(turn, index)
@@ -440,6 +491,7 @@ export function foldTurns(
       awaited,
       nextStart: startOf(turns[index + 1]),
       nextMessage: messaged(turns[index + 1]),
+      hidden,
     }
     const known = foldedTurns.get(turn[0]!)
     if (known && sameFold(known, key, turn, resumes)) return known.rows
@@ -477,6 +529,7 @@ interface FoldKey {
   awaited: readonly AgentTask[]
   nextStart: number | undefined
   nextMessage: boolean
+  hidden: boolean
 }
 const foldedTurns = new WeakMap<
   TranscriptItem,
@@ -496,6 +549,7 @@ function sameFold(
     known.awaited === key.awaited &&
     known.nextStart === key.nextStart &&
     known.nextMessage === key.nextMessage &&
+    known.hidden === key.hidden &&
     known.items.length === turn.length &&
     turn.every((item, at) => item === known.items[at] && resumes.has(item) === known.resumed[at])
   )

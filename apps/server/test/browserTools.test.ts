@@ -272,7 +272,7 @@ it('rejects invalid element references and oversized text before dispatch', asyn
   const tabId = '8b360495-a21b-4bf6-9970-bc05cc2c1183'
   for (const arguments_ of [
     { tabId, snapshot: 0, ref: 1, text: 'hello' },
-    { tabId, snapshot: 1, ref: 201, text: 'hello' },
+    { tabId, snapshot: 1, ref: 20001, text: 'hello' },
     { tabId, snapshot: 1, ref: 1, text: 'x'.repeat(20001) },
   ])
     expect((await client.callTool({ name: 'browser_type', arguments: arguments_ })).isError).toBe(true)

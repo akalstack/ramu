@@ -1166,7 +1166,7 @@ describe('app scrolling', () => {
   })
 })
 
-describe('accessibility text for the agent', () => {
+describe('the outline for the agent', () => {
   const target = { id: 'app:Calculator', kind: 'app' as const, name: 'Calculator' }
   const png = (width: number, height: number) => {
     const bytes = Buffer.alloc(24)
@@ -1194,20 +1194,17 @@ describe('accessibility text for the agent', () => {
     )
   }
 
-  it('carries the app tree on a capture, bounded, and omits it when the app returns none', async () => {
-    const { MAX_COMPUTER_TREE_TEXT } = await import('@ramu/shared/computerBridge')
-    expect((await (await backendWith(tree)).capture(target)).text).toBe(tree)
-    expect((await (await backendWith('x'.repeat(MAX_COMPUTER_TREE_TEXT + 500))).capture(target)).text).toHaveLength(
-      MAX_COMPUTER_TREE_TEXT,
-    )
-    expect(await (await backendWith('   ')).capture(target)).not.toHaveProperty('text')
+  const seven = { ref: 2, role: 'button', name: '7' }
+  it('comes with a capture, and is left out when the app returns none', async () => {
+    expect((await (await backendWith(tree)).capture(target)).outline?.[1]).toMatchObject(seven)
+    expect(await (await backendWith('   ')).capture(target)).not.toHaveProperty('outline')
   })
 
   it('reaches the agent through observe', async () => {
     const service = new ComputerService(await backendWith(tree))
     const session = service.grant('t', { target, observe: true, input: true })
     session.open('run')
-    expect((await session.observe('run')).capture.text).toBe(tree)
+    expect((await session.observe('run')).capture.outline?.[1]).toMatchObject(seven)
     service.revoke('t')
   })
 })

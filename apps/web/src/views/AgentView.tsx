@@ -56,7 +56,7 @@ import { useChatDrop } from '../composer/useChatDrop'
 import { takeParkedDraft } from '../composer/parkedDraft'
 import { ChatFind } from '../chat/ChatFind'
 import { FindingText } from '../chat/unfold'
-import { EventSequences, useSteadySequences } from './agent/lib/openRows'
+import { EventSequences, hiddenTurnKey, useSteadySequences } from './agent/lib/openRows'
 import { effectiveStatus, parseTaskMessage, parseTaskStop } from '@ramu/shared/chat/agentTasks'
 import type { AgentTask } from '@ramu/shared/types'
 import { ProviderRouteChip } from '../models/ProviderRoute'
@@ -171,6 +171,7 @@ import { useTranscriptArrival } from './agent/hooks/useTranscriptArrival'
 import { ChatSyncStatus } from '../chat/ChatMotion'
 import type { StatusLineState } from '@ramu/shared/chat/turnHeadline'
 import { TurnStatus } from './agent/components/TurnStatus'
+import { conversationBlocks } from './agent/lib/conversationBlocks'
 import { createTurnClock } from './agent/lib/turnClock'
 import { useToolCallDisplay } from '../chat/toolCallDisplay'
 import { holdStatus, latestMovableCall } from '@ramu/shared/chat/threadStatus'
@@ -1487,6 +1488,10 @@ export const AgentView = memo(function AgentView({
     }
     // With tool calls hidden no row carries "Run in background", so this line does.
     const move = transcript.onBackground
+    const stepsKey =
+      toolCalls === 'hidden' && lastTurn?.items.some((block) => !conversationBlocks([block], toolCalls).length)
+        ? hiddenTurnKey(lastTurn.items[0], eventSequences)
+        : undefined
     const movableId =
       toolCalls === 'hidden' && move
         ? latestMovableCall(events, (id) => toolIsRunning(results.get(id), true), thread?.hold)
@@ -1499,6 +1504,7 @@ export const AgentView = memo(function AgentView({
         state={state}
         clock={turnClock}
         since={liveTurnStart}
+        stepsKey={stepsKey}
         icon={call ? <WorkRowIcon icon={call.icon} className={TOOL_ICON_CLASS} /> : undefined}
         // The starting thread's view drew this line already; it stays rather than fading in again.
         enter={!openingShown}
@@ -1561,6 +1567,8 @@ export const AgentView = memo(function AgentView({
     !heldSettings &&
     session &&
     !busyAgent &&
+    // Before the first message the conversation simply starts on it.
+    events.some((event) => event.kind === 'user') &&
     !sameAgentSettings(pendingSettings, session.settings)
       ? [
           {

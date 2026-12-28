@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ChatBlock } from '@ramu/shared/chat/chatFolding'
+import { dividerEvent } from '@ramu/shared/chat/threadDivider'
 import { threadNoteOf } from '@ramu/shared/chat/threadNotes'
 import type { AgentEvent } from '@ramu/shared/types'
 import type { ToolUse } from '../types'
@@ -105,7 +106,7 @@ export function blockOpenKeys(block: ChatBlock, sequences: SequenceLookup | null
   if (block.kind === 'tools')
     return [{ names: runNames(block.tools), inside: block.tools.map((tool) => `tool:${tool.toolUseId}`) }]
   const { event } = block
-  if (threadNoteOf(event)) return [eventRunKey(block, sequences)]
+  if (threadNoteOf(event) || dividerEvent(event)) return [eventRunKey(block, sequences)]
   switch (event.kind) {
     case 'thinking':
       return [thinkingKey(event, sequences)].filter((key) => key !== undefined)
@@ -137,3 +138,10 @@ export const summaryKey = (block: ChatBlock, sequences: SequenceLookup) =>
 
 /** The fold of a running turn's older steps, the first of which is `block`. */
 export const earlierKey = (block: ChatBlock, sequences: SequenceLookup) => `earlier:${summaryKey(block, sequences)}`
+
+/**
+ * The one line of a turn while tool calls are hidden, from its first step to long after its end; `first` is the first
+ * thing in the turn. Undefined while the turn has nothing to name it by.
+ */
+export const hiddenTurnKey = (first: ChatBlock | undefined, sequences: SequenceLookup) =>
+  first && `turn-${summaryKey(first, sequences)}`
