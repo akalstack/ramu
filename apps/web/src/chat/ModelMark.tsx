@@ -16,12 +16,13 @@ export function ModelMark({ runs }: { runs: RunsOn }) {
 
 /**
  * The mark at the end of a row's line, whole or not at all: it gives way before anything else on the line, and where it
- * doesn't fit it wraps under the one line this shows. A screen reader still reads it there.
+ * doesn't fit it wraps under the one line this shows. A screen reader still reads it there. It shrinks so much more
+ * than the words beside it because even a fraction of a pixel off those would cut their end.
  */
 export function ModelPart({ runs, dot = false }: { runs: RunsOn; dot?: boolean }) {
   return (
     <span
-      className="relative flex h-[1lh] min-w-0 shrink-[999] flex-wrap content-start overflow-hidden text-caption text-muted-foreground"
+      className="relative flex h-[1lh] min-w-0 shrink-[999999] flex-wrap content-start overflow-hidden text-caption text-muted-foreground"
       data-row-model=""
     >
       <span className="h-full w-px" aria-hidden="true" />
