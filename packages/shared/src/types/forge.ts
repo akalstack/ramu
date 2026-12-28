@@ -266,6 +266,8 @@ export interface PullRequestSummary {
   fork: boolean
   reviewDecision: PullRequestReviewDecision
   checks: PullRequestChecksState
+  /** With `checks: 'failure'`: nothing failed, the service only cancelled some. Absent where it cannot tell. */
+  checksCancelled?: true
   mergeable: PullRequestMergeability
   /** It merges by itself: waiting in the service's merge queue, or set to merge once its checks and reviews pass. */
   merging?: 'queued' | 'auto'
@@ -327,8 +329,11 @@ export interface RepositoryPullRequests extends PullRequestList {
   error?: string
   /** When Ramu will ask this repository's service again after a rate limit (epoch ms). */
   retryAt?: number
-  /** Ramu's own state per pull request URL: replies drafted, or an agent working on its feedback. */
-  local: Record<string, { draftsReady?: boolean; agentWorking?: boolean }>
+  /**
+   * Ramu's own state per pull request URL: replies drafted, an agent working on its feedback, or a thread at work on
+   * its conflicts or failed checks (`handled`, absent from older hosts).
+   */
+  local: Record<string, { draftsReady?: boolean; agentWorking?: boolean; handled?: boolean }>
   /**
    * A repository in no project, listed for the pull requests that involve the person there (theirs, or a review asked of
    * them). Ramu has no checkout of it, so its pull requests are read and acted on through the service alone, as the
@@ -439,6 +444,8 @@ export interface TaskPullRequest {
   stage: PullRequestStage
   /** Its checks rolled into one; absent without checks and from older hosts. */
   checks?: 'success' | 'failure' | 'pending'
+  /** With `checks: 'failure'`: nothing failed, the service only cancelled some. Absent from older hosts. */
+  checksCancelled?: true
   /** Whether this thread opened the pull request (`author`) or is reviewing someone else's (`reviewer`). */
   role?: PullRequestRole
   /** Where the person's review stands, set for open pull requests in review flow. */

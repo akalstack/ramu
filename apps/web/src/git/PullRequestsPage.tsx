@@ -25,6 +25,7 @@ import {
   Eye,
   FolderGit2,
   GitPullRequest,
+  Inbox,
   Layers,
   MessageSquare,
   MessagesSquare,
@@ -72,7 +73,7 @@ import {
   type PullRequestListPrefs,
   type PullRequestSort,
 } from '@ramu/shared/pullRequests'
-import { groupPullRequestRows, inPullRequestFilter, pullRequestNeedsYou } from '@ramu/shared/pullRequestCategories'
+import { groupPullRequestRows, inPullRequestFilter } from '@ramu/shared/pullRequestCategories'
 import { cn } from 'cn'
 import { t, useLanguage } from '../i18n'
 import { timeAgo, useContextMenu, type MenuEntry } from '../Menu'
@@ -107,7 +108,8 @@ const ALL = ''
 const SERVICE = 'service:'
 const SORT_KEY = 'ramu.pull-requests-sort'
 const PREFS_KEY = 'ramu.pull-requests-prefs'
-const GROUP_ICONS: Record<PullRequestGroup, LucideIcon> = {
+const GROUP_ICONS: Record<PullRequestGroup | 'needs-you', LucideIcon> = {
+  'needs-you': Inbox,
   mine: User,
   review: Eye,
   other: Users,
@@ -215,7 +217,7 @@ const typing = (target: EventTarget | null) =>
 /**
  * Every pull request across the listed hosts' projects in one list, as GitHub's own page shows them across
  * repositories, with what only Ramu knows: the thread working on each one, replies an agent drafted, and the next step
- * that is yours. Open ones are grouped by whose they are, so one stays in place while its row's status changes. A pull request whose repository several hosts have shows once. Choosing one shows it in full
+ * that is yours. Open ones that need you come first, the rest by whose they are. A pull request whose repository several hosts have shows once. Choosing one shows it in full
  * beside the list, read from and acted on at the host it is on.
  */
 export function PullRequestsPage() {
@@ -402,7 +404,6 @@ export function PullRequestsPage() {
     t('Showing the first {0} pull requests of {1}', { '0': String(count), '1': repoName }),
   )
   const openCount = openMerged.length
-  const needsYouCount = openMerged.filter(pullRequestNeedsYou).length
   const customized = isCustomizedPullRequestListPrefs(prefs)
   const filterCount = [!!search.trim(), repoKey !== ALL, !!onlyIdentity, state === 'open' && prefs.hideDrafts].filter(
     Boolean,
@@ -725,7 +726,7 @@ export function PullRequestsPage() {
             tabs={PULL_REQUEST_FILTERS.map((value) => ({
               value,
               label: t(PULL_REQUEST_FILTER_LABEL[value]),
-              ...(value === 'open' ? { badge: needsYouCount || undefined, count: openCount } : {}),
+              ...(value === 'open' ? { count: openCount } : {}),
             }))}
           />
         }

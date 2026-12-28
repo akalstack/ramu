@@ -1138,6 +1138,7 @@ const agents = new AgentService(
         try {
           sessionWork.wake()
           threadWork.wake()
+          handledChanged(agents.get(sessionId).taskId)
         } catch {}
       })
     // A helper's answer goes back to the thread that asked as soon as its turn ends. Events during boot come before
@@ -2268,6 +2269,21 @@ const conflictWork = new PullRequestWork(workspace, agents)
 const fixWork = new PullRequestWork(workspace, agents, Date.now, 'pull-request-fix-work')
 pullRequestIndex.resolvingConflicts = (url, pr) => conflictWork.of(url, pr)
 pullRequestIndex.heldMerge = (url) => mergeWaits.current(url)
+pullRequestIndex.handled = (pr) =>
+  conflictWork.handles(pr.url, pr) ||
+  fixWork.handles(pr.url, pr) ||
+  (pr.mergeable !== 'conflicts' && checksReruns.expected(pr.url))
+// The Pull requests page asks nobody to fix what a thread is at, so it is read again when one starts, stops or asks.
+const handledBefore = new Map<string, string>()
+const handledChanged = (taskId: string) => {
+  const now = [...conflictWork.handledBy(taskId), ...fixWork.handledBy(taskId)].join('\n')
+  if (now === (handledBefore.get(taskId) ?? '')) return
+  if (now) handledBefore.set(taskId, now)
+  else handledBefore.delete(taskId)
+  send('forge:changed', { cwd: '' })
+}
+conflictWork.changed = handledChanged
+fixWork.changed = handledChanged
 mergeWaits.worker = (url, hold, head, since) => {
   const at = { ...(head ? { headCommit: head } : {}) }
   if (hold.reason === 'conflicts') return conflictWork.of(url, at)

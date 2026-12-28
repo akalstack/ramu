@@ -359,6 +359,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'A thread': 'Sebuah thread',
   '{0} idle threads use {1} GB': '{0} thread idle memakai {1} GB',
   '{0} need you': '{0} perlu tindakanmu',
+  '{0} need you, {1} of them in Needs you': '{0} perlu tindakanmu, {1} di antaranya ada di Perlu tindakanmu',
   '{0} finished': '{0} selesai',
   '{0} finished since your last visit.': '{0} selesai sejak kunjungan terakhirmu.',
   'Questions, approvals and failures show up here.': 'Pertanyaan, persetujuan, dan kegagalan muncul di sini.',
@@ -10541,6 +10542,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Running checks': 'Menjalankan cek',
   '{0} failed, handed back to the thread': '{0} gagal, dikembalikan ke thread',
   'Checks failed': 'Check gagal',
+  'Checks cancelled': 'Check dibatalkan',
   'Review request': 'Tinjau permintaan',
   'Stops them and marks them done': 'Menghentikannya dan menandainya selesai',
   'Threads and pull requests come from every connected host':

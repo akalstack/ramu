@@ -5,6 +5,7 @@ import {
   inPullRequestFilter,
   pullRequestNeedsYou,
 } from '../src/pullRequestCategories'
+import { pullRequestStatusOf } from '../src/pullRequestState'
 import {
   PULL_REQUEST_FILTERS,
   pullRequestStage,
@@ -67,6 +68,25 @@ describe('whether a pull request needs the person', () => {
     expect(needsYou({ state: 'merged' })).toBe(false)
   })
 
+  it('leaves conflicts and failed checks to the thread that is at them, until it stops', () => {
+    const own = (overrides: Partial<PullRequestSummary>, handled: boolean) =>
+      pullRequestNeedsYou({ ...rowOf(overrides), handled })
+    for (const trouble of [{ checks: 'failure' as const }, { mergeable: 'conflicts' as const }]) {
+      expect(own(trouble, true)).toBe(false)
+      expect(own(trouble, false)).toBe(true)
+    }
+    // What a thread is not at stays the person's.
+    expect(own({ reviewDecision: 'approved' }, true)).toBe(true)
+    expect(own({ reviewDecision: 'changes-requested' }, true)).toBe(true)
+  })
+
+  it('does not take a cancelled check for a failed one', () => {
+    const cancelled = { checks: 'failure' as const, checksCancelled: true as const }
+    expect(needsYou(cancelled)).toBe(false)
+    expect(needsYou({ ...cancelled, mergeable: 'conflicts' })).toBe(true)
+    expect(pullRequestStatusOf(rowOf(cancelled)).badge.label).toBe('Checks cancelled')
+  })
+
   it('does not call someone else’s trouble yours', () => {
     expect(needsYou({ group: 'other', mergeable: 'conflicts' })).toBe(false)
     expect(needsYou({ group: 'other', checks: 'failure' })).toBe(false)
@@ -94,9 +114,22 @@ describe('grouping rows into sections', () => {
   const sections = (rows: ReturnType<typeof row>[]) =>
     groupPullRequestRows(rows, 'needs', 'open').map((group) => [group.label, numbers(group)])
 
-  it('draws Yours, To review and Others in that order whatever the row order, leaving empty ones out', () => {
-    const rows = [row(1, { group: 'other' }), row(2, { group: 'review', author: 'bo' }), row(3)]
+  // A review the person has given: it no longer waits on them.
+  const reviewed: Partial<PullRequestSummary> = {
+    group: 'review',
+    author: 'bo',
+    viewerReview: { verdict: 'approve', current: true, reviewedAt: 2_000, latestCommitAt: 1_000 },
+  }
+
+  it('draws Needs you, Yours, To review and Others in that order whatever the row order, leaving empty ones out', () => {
+    const rows = [
+      row(1, { group: 'other' }),
+      row(2, reviewed),
+      row(3, { checks: 'pending' }),
+      row(4, { group: 'review', author: 'bo' }),
+    ]
     const expected = [
+      ['Needs you', [4]],
       ['Yours', [3]],
       ['To review', [2]],
       ['Others', [1]],
@@ -106,22 +139,31 @@ describe('grouping rows into sections', () => {
     expect(sections(rows.slice(0, 1))).toEqual([['Others', [1]]])
   })
 
-  it('keeps a pull request in its section whatever happens to its checks and reviews', () => {
+  it('has every pull request in exactly one section, so the counts add up to the tab’s', () => {
     const states: Partial<PullRequestSummary>[] = [
       {},
       { checks: 'failure' },
       { checks: 'pending' },
       { draft: true },
+      { draft: true, checks: 'failure' },
       { mergeable: 'conflicts' },
       { reviewDecision: 'approved' },
       { reviewDecision: 'changes-requested' },
     ]
-    for (const group of PULL_REQUEST_SECTIONS)
-      for (const state of states)
-        expect(groupPullRequestRows([row(1, { group, ...state })], 'needs', 'open').map((g) => g.kind)).toEqual([group])
+    const rows = PULL_REQUEST_SECTIONS.flatMap((group, at) =>
+      states.map((state, index) => row(at * 100 + index, { group, ...state })),
+    )
+    const groups = groupPullRequestRows(rows, 'needs', 'open')
+    expect(groups.flatMap(numbers).sort((a, b) => a - b)).toEqual(rows.map((r) => r.pr.number).sort((a, b) => a - b))
+    expect(numbers(groups[0]!).sort((a, b) => a - b)).toEqual(
+      rows
+        .filter(pullRequestNeedsYou)
+        .map((r) => r.pr.number)
+        .sort((a, b) => a - b),
+    )
   })
 
-  it('puts what needs you first and drafts last in a section, in the chosen sort within those', () => {
+  it('puts drafts last in a section, in the chosen sort within those', () => {
     const rows = [
       row(1, { draft: true, updatedAt: 60 }),
       row(2, { checks: 'pending', updatedAt: 50 }),
@@ -130,15 +172,27 @@ describe('grouping rows into sections', () => {
       row(5, { reviewDecision: 'approved', updatedAt: 20 }),
       row(6, { draft: true, checks: 'failure', updatedAt: 10 }),
     ]
-    expect(sections(sortPullRequestRows(rows, 'updated'))).toEqual([['Yours', [3, 5, 6, 2, 4, 1]]])
-    expect(sections(sortPullRequestRows(rows, 'oldest'))).toEqual([['Yours', [6, 5, 3, 4, 2, 1]]])
+    expect(sections(sortPullRequestRows(rows, 'updated'))).toEqual([
+      ['Needs you', [3, 5, 6]],
+      ['Yours', [2, 4, 1]],
+    ])
+    expect(sections(sortPullRequestRows(rows, 'oldest'))).toEqual([
+      ['Needs you', [5, 3, 6]],
+      ['Yours', [4, 2, 1]],
+    ])
   })
 
-  it('leaves out a heading that would repeat the tab, keeping the order', () => {
-    const rows = [row(1, { draft: true }), row(2, { checks: 'failure' })]
-    for (const filter of ['mine', 'review'] as const)
-      expect(groupPullRequestRows(rows, 'needs', filter).map((g) => [g.kind, numbers(g)])).toEqual([['all', [2, 1]]])
-    expect(groupPullRequestRows(rows, 'repo', 'mine').map((g) => g.label)).toEqual(['api'])
+  it('has Needs you first on Yours and To review too, and no heading when nothing needs the person', () => {
+    const waiting = [row(1, { checks: 'pending' }), row(2, { checks: 'failure' })]
+    const shown = (rows: ReturnType<typeof row>[], filter: 'mine' | 'review') =>
+      groupPullRequestRows(rows, 'needs', filter).map((g) => [g.kind, numbers(g)])
+    expect(shown(waiting, 'mine')).toEqual([
+      ['needs-you', [2]],
+      ['mine', [1]],
+    ])
+    expect(shown([row(3, { group: 'review', author: 'bo' })], 'review')).toEqual([['needs-you', [3]]])
+    expect(shown([row(1, { draft: true }), row(2, { checks: 'pending' })], 'mine')).toEqual([['all', [2, 1]]])
+    expect(groupPullRequestRows(waiting, 'repo', 'mine').map((g) => g.label)).toEqual(['api'])
   })
 
   it('keeps merged and closed lists flat in the chosen sort, but still groups them by repository', () => {
