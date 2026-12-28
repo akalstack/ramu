@@ -5,6 +5,8 @@ import { parentFolder } from '@ramu/shared/workspace/explorer'
 import { HOST_FILES_REPO } from '@ramu/shared/workspace/fileLinks'
 import { createImageLoader, folderImages, imagesAround, keepPlace } from '@ramu/shared/workspace/folderImages'
 import { scratchpadThreadOf } from '@ramu/shared/workspace/scratchpad'
+import { mediaTypeOfName } from '@ramu/shared/mediaFile'
+import { readFileBytes } from '../documents/fileBytes'
 import { useViewOnly } from '../composer/useViewOnly'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { queryInvokerFor } from '../git/hostQuery'
@@ -75,6 +77,27 @@ export function useFolderImages(taskId: string, binding: RepositoryBinding, path
 
 type Media = { mimeType: string; size: number; url: string }
 
+/** A picture is held as text, with the ones a step away, and drawn far larger than its file; past this it is slow to move. */
+const MAX_PICTURE_BYTES = 50 * 1024 * 1024
+
+/** Read in parts: a large picture in one answer is more than the connection to another host takes. */
+async function readPicture(host: string, taskId: string, repoId: string, path: string, signal: AbortSignal) {
+  const call = queryInvokerFor(host)
+  const bytes = await readFileBytes((offset) => call('files.chunk', taskId, repoId, path, offset), {
+    signal,
+    limit: MAX_PICTURE_BYTES,
+    whole: () => call('files.media', taskId, repoId, path),
+  })
+  const mimeType = mediaTypeOfName(path) ?? ''
+  const url = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result as string)
+    reader.onerror = () => reject(reader.error ?? new Error('This image could not be displayed.'))
+    reader.readAsDataURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: mimeType }))
+  })
+  return { mimeType, size: bytes.length, url }
+}
+
 /**
  * The file a media tab shows, with the pictures a step away already read, and never more than those: each is held as
  * text several times a screen's size.
@@ -94,7 +117,7 @@ export function useMedia(taskId: string, binding: RepositoryBinding, path: strin
         listeners.add(listener)
         return () => void listeners.delete(listener)
       },
-      loader: createImageLoader<Media>((file) => queryInvokerFor(host)('files.media', taskId, repoId, file), notify),
+      loader: createImageLoader<Media>((file, signal) => readPicture(host, taskId, repoId, file, signal), notify),
     }
   }
   const [held, setHeld] = useState(create)

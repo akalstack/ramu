@@ -18,6 +18,8 @@ import { copyText } from '../../ipc'
 import { Dialog, Dropdown, Menu, timeAgo, useContextMenu, type MenuEntry } from '../../Menu'
 import { notifyError } from '../../chat/Notifications'
 import { errorText } from '../../lib/errors'
+import { revealLabel } from '../../lib/systemNames'
+import { fileActionEntries, fileActions } from '../../views/fileActions'
 import { useHostWriteAccess } from '../../composer/useHostWriteAccess'
 import { useHost } from '../../workspace/HostProvider'
 import { usePaneLive } from '../../lib/paneLive'
@@ -31,6 +33,7 @@ import { FileRowLabel } from '../FileRow'
 import { COLUMN_SCROLL, ICON_BUTTON_CLASS, TREE_CHILDREN_CLASS } from './constants'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { SectionFrame } from '@/components/stacked-sections'
+import { GrowingRows } from '@/components/growing-rows'
 
 /** How often the scratchpad is read again while its agent may be writing there; nothing watches it for changes. */
 const REFRESH_MS = 6000
@@ -101,8 +104,7 @@ export function ScratchpadSection({
     ws.openView(taskId, { kind: 'file', repoId: scratchpadRepoId(taskId), path: file.path, preview })
     listPicked()
   }
-  const reveal = (file: ScratchpadFile | null) =>
-    void host.invoke('files.reveal', taskId, SCRATCHPAD_REPO, file?.path ?? '').catch(fail)
+  const revealFolder = () => void host.invoke('files.reveal', taskId, SCRATCHPAD_REPO, '').catch(fail)
   const askMove = (file: ScratchpadFile) =>
     folders[0] && setPending({ kind: 'move', file, repoId: folders[0].repoId, target: file.path })
   const run = async () => {
@@ -144,21 +146,7 @@ export function ScratchpadSection({
       ),
       onSelect: () => void copyText(absolute(file)).catch(fail),
     },
-    // Finder shows only this computer's disk.
-    ...(host.isLocal
-      ? [
-          {
-            key: 'reveal',
-            label: (
-              <>
-                <FolderOpen size={14} />
-                {t('Reveal in Finder')}
-              </>
-            ),
-            onSelect: () => reveal(file),
-          },
-        ]
-      : []),
+    ...fileActionEntries(fileActions(host, taskId, SCRATCHPAD_REPO, file.path)),
     { key: 'separator', separator: true },
     {
       key: 'move',
@@ -202,10 +190,10 @@ export function ScratchpadSection({
             label: (
               <>
                 <FolderOpen size={14} />
-                {t('Reveal in Finder')}
+                {revealLabel()}
               </>
             ),
-            onSelect: () => reveal(null),
+            onSelect: revealFolder,
           },
         ]
       : []),
@@ -280,35 +268,36 @@ export function ScratchpadSection({
                 {t('Empty. The agent puts helper scripts, logs, downloads and drafts here instead of the repository.')}
               </p>
             ) : (
-              listing.files.map((file) => (
-                <Button
-                  key={file.path}
-                  variant="tree"
-                  data-path={`${SCRATCHPAD_REPO}:${file.path}`}
-                  className="tree-row [&:hover:not(:disabled)]:bg-hover [&:hover:not(:disabled)]:[border:none] flex items-center h-7 min-h-7 rounded-(--radius-s) gap-1.5 whitespace-nowrap w-full bg-transparent [border:none] p-[3px_8px_3px_20px] text-left justify-start text-foreground"
-                  title={`${file.path}\n${formatSize(file.bytes)} · ${new Date(file.modifiedAt).toLocaleString()}`}
-                  onClick={() => openFile(file, true)}
-                  onDoubleClick={() => openFile(file, false)}
-                  onContextMenu={(event) => {
-                    setTarget(file)
-                    context.onContextMenu(event)
-                  }}
-                  onKeyDown={(event) => {
-                    setTarget(file)
-                    context.onKeyDown(event)
-                  }}
-                >
-                  <FileRowLabel
-                    path={file.path}
-                    name={visibleName(file.path.slice(file.path.lastIndexOf('/') + 1))}
-                    dir={file.path.includes('/') ? file.path.slice(0, file.path.lastIndexOf('/')) : undefined}
-                    gutter={false}
-                  />
-                  <span className="ml-auto flex-none pl-2 text-micro tabular-nums text-muted-foreground">
-                    {formatSize(file.bytes)} · {timeAgo(file.modifiedAt)}
-                  </span>
-                </Button>
-              ))
+              <GrowingRows items={listing.files} itemKey={(file) => file.path}>
+                {(file) => (
+                  <Button
+                    variant="tree"
+                    data-path={`${SCRATCHPAD_REPO}:${file.path}`}
+                    className="tree-row [&:hover:not(:disabled)]:bg-hover [&:hover:not(:disabled)]:[border:none] flex items-center h-7 min-h-7 rounded-(--radius-s) gap-1.5 whitespace-nowrap w-full bg-transparent [border:none] p-[3px_8px_3px_20px] text-left justify-start text-foreground"
+                    title={`${file.path}\n${formatSize(file.bytes)} · ${new Date(file.modifiedAt).toLocaleString()}`}
+                    onClick={() => openFile(file, true)}
+                    onDoubleClick={() => openFile(file, false)}
+                    onContextMenu={(event) => {
+                      setTarget(file)
+                      context.onContextMenu(event)
+                    }}
+                    onKeyDown={(event) => {
+                      setTarget(file)
+                      context.onKeyDown(event)
+                    }}
+                  >
+                    <FileRowLabel
+                      path={file.path}
+                      name={visibleName(file.path.slice(file.path.lastIndexOf('/') + 1))}
+                      dir={file.path.includes('/') ? file.path.slice(0, file.path.lastIndexOf('/')) : undefined}
+                      gutter={false}
+                    />
+                    <span className="ml-auto flex-none pl-2 text-micro tabular-nums text-muted-foreground">
+                      {formatSize(file.bytes)} · {timeAgo(file.modifiedAt)}
+                    </span>
+                  </Button>
+                )}
+              </GrowingRows>
             )}
             {listing.count > listing.files.length && (
               <p className="muted text-muted-foreground text-caption py-1 pl-5">

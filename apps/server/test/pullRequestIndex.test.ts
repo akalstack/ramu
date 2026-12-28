@@ -323,9 +323,9 @@ describe('pull requests on thread rows', () => {
       [index.forTask(tasks[0]!)!, ...index.forTask(tasks[0]!)!.others!].find((row) => row.url === url)?.merging
     expect(merging()).toBeUndefined()
     // Held by Ramu itself, on a service with no merge queue of its own.
-    index.heldMerge = (asked) => (asked === url ? 'waiting' : null)
+    index.heldMerge = (asked) => (asked === url ? { state: 'waiting' } : null)
     expect(merging()).toBe('auto')
-    index.heldMerge = () => 'failed'
+    index.heldMerge = () => ({ state: 'failed' })
     expect(merging()).toBe('refused')
     link({ merging: 'queued' })
     expect(merging()).toBe('queued')

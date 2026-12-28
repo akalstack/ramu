@@ -5,6 +5,7 @@ import {
   ArrowDown,
   ArrowUp,
   Ellipsis,
+  FolderGit2,
   FolderSearch,
   FolderTree,
   GitBranch,
@@ -32,7 +33,10 @@ import { showThreads } from '../sidebar/threadFilters'
 import { errorText } from './TaskPane'
 import { ManageActionsDialog } from '../WindowActions'
 import { notifyError } from '../chat/Notifications'
+import { revealLabel } from '../lib/systemNames'
 import { useWorkspace } from './workspace'
+import { WorktreeManager } from './WorktreeManager'
+import { openWorktreeManager } from './WorktreeManagerHost'
 import { ProjectRoutingDialog } from '../sidebar/projects/ProjectRoutingDialog'
 import { useHost } from './HostProvider'
 import { useHostSelection } from './HostSelection'
@@ -57,7 +61,7 @@ export function OpenProjectActions() {
  */
 export function ProjectActions({ project }: { project: Project }) {
   useLanguage()
-  const menu = useProjectMenu(project)
+  const menu = useProjectMenu(project, { manageWorktrees: openWorktreeManager })
   return (
     <>
       <Menu label={t('Repository actions')} align="end" icon={<Ellipsis size={14} />} items={menu.items} />
@@ -67,14 +71,20 @@ export function ProjectActions({ project }: { project: Project }) {
 }
 
 /** What a view-only device can do with a project: look at it. */
-const VIEW_ONLY_ENTRIES = ['new', 'files', 'threads']
+const VIEW_ONLY_ENTRIES = ['new', 'files', 'threads', 'worktrees']
 
 /**
  * A project's menu entries and the dialogs they open, on the host of the nearest store: the one menu behind the title
  * bar's ⋯ and each row of Settings → Projects. `leave` runs an entry that shows the project or one of its threads, so
- * Settings can close first.
+ * Settings can close first. `manageWorktrees` lists its worktrees elsewhere than among the menu's own dialogs.
  */
-export function useProjectMenu(project: Project, { leave = (go) => go() }: { leave?: (go: () => void) => void } = {}) {
+export function useProjectMenu(
+  project: Project,
+  {
+    leave = (go) => go(),
+    manageWorktrees,
+  }: { leave?: (go: () => void) => void; manageWorktrees?: (project: Project) => void } = {},
+) {
   const ws = useWorkspace()
   const host = useHost()
   const { activeHost, select } = useHostSelection()
@@ -101,6 +111,7 @@ export function useProjectMenu(project: Project, { leave = (go) => go() }: { lea
   const [removing, setRemoving] = useState(false)
   const [disconnecting, setDisconnecting] = useState<{ repo: Repository; uses: RepositoryUse[] } | null>(null)
   const [commands, setCommands] = useState(false)
+  const [managing, setManaging] = useState(false)
 
   const act = async (fn: () => Promise<unknown>, title: string): Promise<boolean> => {
     if (!canWrite()) return false
@@ -295,10 +306,10 @@ export function useProjectMenu(project: Project, { leave = (go) => go() }: { lea
             key: 'reveal',
             label: (
               <>
-                <FolderSearch size={14} /> {t(' Reveal in Finder')}
+                <FolderSearch size={14} /> {revealLabel()}
               </>
             ),
-            onSelect: () => void act(() => host.invoke('projects.reveal', project.id), t(' Reveal in Finder')),
+            onSelect: () => void act(() => host.invoke('projects.reveal', project.id), revealLabel()),
           },
         ]
       : []),
@@ -323,6 +334,19 @@ export function useProjectMenu(project: Project, { leave = (go) => go() }: { lea
               onSelect: () => void disconnect(repo),
             })),
           } as MenuEntry,
+        ]
+      : []),
+    ...(repos.length
+      ? [
+          {
+            key: 'worktrees',
+            label: (
+              <>
+                <FolderGit2 size={14} /> {t('Manage worktrees…')}
+              </>
+            ),
+            onSelect: () => afterMenuCloses(() => (manageWorktrees ? manageWorktrees(project) : setManaging(true))),
+          },
         ]
       : []),
     {
@@ -405,6 +429,7 @@ export function useProjectMenu(project: Project, { leave = (go) => go() }: { lea
       {changingIcon && (
         <ProjectIconDialog project={project} readOnly={viewOnly} onClose={() => setChangingIcon(false)} />
       )}
+      {managing && <WorktreeManager project={project} go={go} onClose={() => setManaging(false)} />}
       {commands && <ManageActionsDialog projectId={project.id} onClose={() => setCommands(false)} />}
       {disconnecting && (
         <DisconnectRepositoryDialog

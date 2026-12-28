@@ -10,6 +10,7 @@ import { useComputers } from './computers'
 import { useHost } from './HostProvider'
 import { useOpenThreadMenu } from './threadMenu'
 import { ThreadProgress } from './ThreadProgress'
+import { ThreadSummary } from './ThreadSummary'
 import { useThreadHeading } from './threadScreen'
 import { useWorkspace } from './workspace'
 
@@ -47,7 +48,7 @@ export function ThreadTitleMenu({ task, menu }: { task: Task; menu: () => MenuEn
       label={task.title}
       align="start"
       items={menu}
-      className="header-menu ghost no-drag h-(--action-size) min-w-0 max-w-full flex-initial justify-start gap-1 rounded-(--radius-s) border-transparent bg-transparent px-2 text-body font-medium text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover [-webkit-app-region:no-drag]"
+      className="header-menu ghost no-drag h-(--action-size) min-w-0 max-w-full flex-initial justify-start gap-1 rounded-(--radius-s) border-transparent bg-transparent px-2 text-body font-medium text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover [-webkit-app-region:no-drag]"
       icon={
         <>
           <span className="min-w-0 truncate">{task.title}</span>
@@ -104,6 +105,7 @@ export function BesideHeader({ taskId, actions }: { taskId: string; actions: Bes
             {place && <span className="min-w-0 max-w-32 flex-none truncate text-caption text-(--text-3)">{place}</span>}
           </div>
           <ThreadProgress task={task} readOnly={viewOnly} />
+          <ThreadSummary taskId={taskId} />
           <Button
             variant="ghost"
             size="icon-sm"

@@ -157,6 +157,7 @@ function Navigator() {
             })}
           />
           <Stack.Screen name="chat/[id]/threads" />
+          <Stack.Screen name="chat/[id]/work" />
           <Stack.Screen name="chat/[id]/changes" />
           <Stack.Screen name="chat/[id]/file" />
           <Stack.Screen name="chat/[id]/aside" />
@@ -177,6 +178,7 @@ function Navigator() {
           <Stack.Screen name="report" options={{ presentation: 'modal' }} />
           <Stack.Screen name="instructions" options={{ presentation: 'modal' }} />
           <Stack.Screen name="chat-context" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="project-group" options={{ presentation: 'modal' }} />
           <Stack.Screen name="customize" />
           <Stack.Screen name="routines/[id]" />
           <Stack.Screen name="pull-request" />

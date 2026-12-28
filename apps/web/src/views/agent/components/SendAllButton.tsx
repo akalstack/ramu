@@ -44,13 +44,13 @@ export function SendAllButton({
   )
 }
 
-/** The button with its other choice in a menu, whose place is kept when there is none so the button never moves. */
+/** The button with its other choice, where there is one, in a menu at the rows' right edge. */
 export function SendAllControl(props: Parameters<typeof SendAllButton>[0]) {
   const { more } = props.choice
   return (
     <div className="flex items-center justify-end">
       <SendAllButton {...props} />
-      {more ? (
+      {more && (
         <Menu
           variant="ghost"
           align="end"
@@ -66,8 +66,6 @@ export function SendAllControl(props: Parameters<typeof SendAllButton>[0]) {
             },
           ]}
         />
-      ) : (
-        <span className="size-(--action-size) flex-none" aria-hidden="true" />
       )}
     </div>
   )

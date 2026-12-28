@@ -10,6 +10,7 @@ import {
   threadStateWords,
   type ThreadState,
 } from '@ramu/shared/chat/threadStates'
+import { offersConflictWork } from '@ramu/shared/pullRequestConflicts'
 import { REASON_STEP_LABELS, reasonStep, type NeedsYouReason } from '@ramu/shared/needsYouReasons'
 import { creationFor } from '@ramu/shared/pullRequestCreation'
 import { routineReminder } from '@ramu/shared/reminders'
@@ -199,6 +200,12 @@ export function ThreadStateStrip({
       router.push({ pathname: '/chat/[id]/pull-request', params: { id: chat.id, repoId: pr.repoId, url: pr.url } }),
     )
 
+  /** Merges the base branch in, or hands its conflicts to an agent. */
+  const resolveConflicts = (pr: TaskPullRequest) =>
+    store.invoke(chat.computerId, 'forge.updateBranch', chat.taskId, pr.repoId, pr.url)
+  const openThread = (taskId: string) =>
+    router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(chat.computerId, taskId) } })
+
   const reasonRow = (reason: NeedsYouReason, title: string): Row => {
     const step = reasonStep(reason)
     const label = step ? say(REASON_STEP_LABELS[step]) : ''
@@ -241,6 +248,13 @@ export function ThreadStateStrip({
           ),
         }
       case 'pull-request':
+        if (step === 'resolve-conflicts')
+          return {
+            mark,
+            title,
+            open: () => openPullRequest(reason.pullRequest),
+            action: act(label, () => run(() => resolveConflicts(reason.pullRequest)), true),
+          }
         return {
           mark,
           title,
@@ -377,11 +391,19 @@ export function ThreadStateStrip({
       case 'creation':
         return { ...creationRow(state.creation, words), ...dismiss }
       case 'pull-request': {
-        const pr = state.pullRequest
+        const { pullRequest: pr, resolver } = state
         return {
           mark: <PullRequestStateMark {...threadPullRequestMark(pr)} />,
           ...words,
-          action: { label: say('Open PR'), onPress: () => openPullRequest(pr) },
+          open: () => openPullRequest(pr),
+          action: resolver
+            ? { label: say('Open'), onPress: () => go(() => openThread(resolver.taskId)) }
+            : ((offersConflictWork(pr)
+                ? act(say('Resolve conflicts'), () => run(() => resolveConflicts(pr)))
+                : null) ?? {
+                label: say('Open PR'),
+                onPress: () => openPullRequest(pr),
+              }),
           ...dismiss,
         }
       }

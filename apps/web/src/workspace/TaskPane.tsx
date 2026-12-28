@@ -1,6 +1,7 @@
 import { shownFilePath } from '@ramu/shared/workspace/fileLinks'
 import { pickThen, useChosen } from '../lib/selection'
 import { ThreadProvider } from '../views/agent/lib/threadAgents'
+import { fileActionEntries, fileActions } from '../views/fileActions'
 import { ComposerStack } from '../composer/ComposerStack'
 import { UnstartedThreadStrip } from '../needs-you/ThreadStateStrip'
 import { ChatGreeting, START_COMPOSER_CLASS } from '../chat/ChatStart'
@@ -21,7 +22,7 @@ import { useTabScroll } from '../lib/useTabScroll'
 import { WorkspaceSplit } from './WorkspaceSplit'
 import { SummaryPane } from './ThreadSummary'
 import { setChatHeaderSlot } from './chatHeaderSlot'
-import { setChatCovered, useSummaryCard } from './summaryPane'
+import { useCoverChat, useSummaryActions, useSummaryOpen } from './summaryPane'
 import { QuietNote } from '@/components/quiet-note'
 import { Button } from '@/components/desktop-button'
 import { StatusGlyph } from '@/components/status-glyph'
@@ -98,7 +99,7 @@ import { TAB_DRAG_TYPE } from '../lib/dragState'
 import { settleThreadAsked, SHOW_FILE_COLUMN, useChatHidden, useThreadAsked, useTreeHidden } from './layoutPrefs'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { useListPlace } from '../lib/listDetail'
-import { besideColumn, besideRoom, listRange, panelContent } from './paneSizes'
+import { besideColumn, besideRoom, listRange, panelContent, SUMMARY_CARD_ROOM } from './paneSizes'
 import { useRoom } from './useRoom'
 import { isPreviewable, isWorkspaceCtx, tabOrder, useHostRuntime, useWorkspace } from './workspace'
 import { ColumnRail, FileColumn } from './WorkspaceTools'
@@ -120,6 +121,7 @@ import { terminalPlaceName, type TerminalPlace } from '@ramu/shared/workspace/te
 import { PanelPlusMenu } from './PanelPlusMenu'
 import { useTerminalPlaces } from './terminalPlaces'
 import { PLACE_META, usePlaces } from './panelPlaces'
+import { heldPulls } from '@ramu/shared/chat/workList'
 import { useWorkContents } from './useWorkContents'
 import { OutputsTab, PullRequestsTab, RoutinesTab } from './WorkTabs'
 import { StartList } from './StartList'
@@ -161,7 +163,7 @@ export const TaskPane = memo(function TaskPane({
   visible: boolean
   /**
    * Set while the thread is open beside its chat, where its own header takes the title bar's place, its panel covers its
-   * conversation, and the window's title bar and summary stay the chat's.
+   * conversation, and the window's title bar stays the chat's.
    */
   side?: BesideActions
 }) {
@@ -173,7 +175,8 @@ export const TaskPane = memo(function TaskPane({
   const project = ws.projectOf(taskId)
   const composing = isWorkspaceCtx(taskId) && ws.composing === project?.id
   const workspaceId = ws.workspaceOf(taskId)
-  const summaryWanted = useSummaryCard()
+  const { card: summaryWanted } = useSummaryOpen(taskId)
+  const { closePopover } = useSummaryActions(taskId)
   useEffect(() => {
     void ws.refreshBindings(workspaceId)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [workspaceId, ws.refreshBindings] by design; the values it reads beyond these are current as of that run
@@ -205,9 +208,9 @@ export const TaskPane = memo(function TaskPane({
   const focusedSession = agentViews.find((v) => v.id === state.activeAgentViewId) ?? agentViews.at(-1)
   const contents = useWorkContents(taskId, started, focusedSession?.sessionId, visible && panelShown)
   const hasAgents = !!useAgentsTabMeta(focusedSession?.sessionId ?? '').status
-  const hasPulls = contents.pullRequests.length > 0
-  const hasOutputs = contents.artifacts.length > 0
-  const hasRoutines = contents.routines.length > 0
+  const hasPulls = contents.pullRequests.total > 0
+  const hasOutputs = contents.artifacts.total > 0
+  const hasRoutines = contents.routines.routines.length > 0
   const filled = useMemo(
     () =>
       new Set<ContentView | 'agents'>([
@@ -484,12 +487,18 @@ export const TaskPane = memo(function TaskPane({
     ),
   ]
   // The summary lies over the chat's top right corner and takes no room from it, so nothing moves as it opens, or as the
-  // workspace panel opens beside it. Only where the panel covers the conversation does it wait (summaryPane.ts).
+  // workspace panel opens beside it. Only where the panel covers the conversation, or the conversation is a narrow one
+  // beside its project, does it wait (summaryPane.ts).
   const inWindow = visible && !side
-  const summaryOpen = summaryWanted && !side
-  useLayoutEffect(() => {
-    if (inWindow) setChatCovered(chatAway)
-  }, [inWindow, chatAway])
+  const [cardFits, measureChat] = useRoom(SUMMARY_CARD_ROOM)
+  const noCard = !!side && !cardFits
+  const summaryOpen = summaryWanted && !noCard
+  useCoverChat(taskId, chatAway || noCard, visible)
+  // Beside a project the summary's button is on the conversation, so a popover goes away with it.
+  const buttonAway = !!side && chatAway
+  useEffect(() => {
+    if (buttonAway) closePopover()
+  }, [buttonAway, closePopover])
   const conversation = ws.task(taskId)
   const backLabel = conversation && isConversation(conversation) ? t('Show project') : t('Show thread')
   const summary = useAppear<HTMLDivElement>(summaryOpen, visible && !chatAway)
@@ -513,6 +522,8 @@ export const TaskPane = memo(function TaskPane({
   const cover = useHandler(() => {
     const active = document.activeElement
     const inPanel = active === document.body || editorHost.contains(active)
+    // Esc in the project beside it is the project's.
+    if (side && active !== document.body && !body.current?.contains(active)) return false
     if (narrowPanel && column && inPanel && list.escape()) return true
     if (coversChat && !projectAlone) {
       ws.toggleRightPanel(taskId)
@@ -566,8 +577,9 @@ export const TaskPane = memo(function TaskPane({
     has: filled,
   })
   const openPlace = (place: PanelPlace, alreadyOpen = false) => {
-    const [only, ...others] = contents.pullRequests
-    if (place === 'pulls' && !isChat && only && !others.length) openThreadPullRequest(ws, taskId, only.pullRequest)
+    const own = ws.task(taskId)
+    const [only, ...others] = place === 'pulls' && !isChat && own ? heldPulls([own]) : []
+    if (only && !others.length) openThreadPullRequest(ws, taskId, only.pullRequest)
     else if (place === 'threads' || isContentView(place)) ws.openView(taskId, { kind: place })
     else if (place === 'agents') {
       if (focusedChat) openAgentsTab(ws, taskId, focusedChat.sessionId, '*')
@@ -647,6 +659,7 @@ export const TaskPane = memo(function TaskPane({
         </div>
         {createPortal(
           <div
+            ref={side ? measureChat : undefined}
             data-beside-chat={side ? '' : undefined}
             className="main-chat relative isolate h-full w-full [&_>_.start-page]:flex-1 [&_>_.start-page]:min-h-0 flex-1 min-w-0 flex-col bg-surface"
             style={{ display: 'flex' }}
@@ -742,7 +755,7 @@ export const TaskPane = memo(function TaskPane({
                             <Menu
                               label={t('Earlier conversations')}
                               icon={<History size={14} />}
-                              className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
+                              className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
                               align="end"
                               items={[...sessions]
                                 .sort((a, b) => b.createdAt - a.createdAt)
@@ -897,7 +910,7 @@ export const TaskPane = memo(function TaskPane({
                     <Button
                       variant="ghost"
                       size={chatAway ? 'sm' : 'icon-sm'}
-                      className="ghost relative bg-transparent border-transparent text-muted-foreground hover:bg-transparent hover:text-foreground aria-pressed:bg-transparent aria-expanded:bg-transparent gap-1.5 px-2 min-h-(--action-size) flex-none justify-center"
+                      className="ghost relative bg-transparent border-transparent text-muted-foreground hover:bg-transparent hover:text-foreground aria-pressed:bg-transparent gap-1.5 px-2 min-h-(--action-size) flex-none justify-center"
                       aria-label={chatAway ? backLabel : t('Maximize workspace')}
                       aria-pressed={chatAway}
                       title={`${chatAway ? backLabel : t('Maximize workspace')} (${formatKeys('mod+alt+c')})`}
@@ -987,10 +1000,10 @@ export const TaskPane = memo(function TaskPane({
                                         <PullRequestsTab taskId={taskId} items={contents.pullRequests} />
                                       )}
                                       {v.kind === 'outputs' && (
-                                        <OutputsTab taskId={taskId} artifacts={contents.artifacts} />
+                                        <OutputsTab taskId={taskId} items={contents.artifacts} />
                                       )}
                                       {v.kind === 'routines' && (
-                                        <RoutinesTab taskId={taskId} routines={contents.routines} />
+                                        <RoutinesTab taskId={taskId} items={contents.routines} />
                                       )}
                                       {v.kind === 'sources' && <SourcesTab taskId={taskId} />}
                                       {v.kind === 'aside' && <AsideTab view={v} />}
@@ -1213,7 +1226,8 @@ function FileTab({
 }) {
   useLanguage()
   const ws = useWorkspace()
-  const { id: hostId } = useHost()
+  const host = useHost()
+  const hostId = host.id
   const workspaceId = ws.workspaceOf(taskId)
   const files = tabs.filter((tab) => tab.kind !== 'agent' && tab.kind !== 'threads' && tab.id !== tab.kind)
   const contextLabel = fileTabContextLabel(ws, view, workspaceId)
@@ -1271,6 +1285,9 @@ function FileTab({
       onSelect: () => ws.reopenClosedView(taskId),
     },
     { key: 'reveal-separator', separator: true },
+    ...(view.kind === 'file'
+      ? fileActionEntries(fileActions(host, view.taskId ?? taskId, view.repoId, view.path))
+      : []),
     ...(view.kind === 'file' || view.kind === 'diff'
       ? [
           {

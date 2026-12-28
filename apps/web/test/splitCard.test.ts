@@ -286,8 +286,8 @@ it('says why a part waits with its place in line, the sidebar’s words, and off
     }),
   )
   live.tasks = {}
-  expect(html).toContain('title="Header · Waiting: low on memory · 2nd in line"')
-  expect(html).toContain('>Waiting: low on memory<')
+  expect(html).toContain('title="Header · Waiting for memory · 2nd in line"')
+  expect(html).toContain('>Waiting for memory<')
   expect(html).toContain('Start now')
   expect(html).toContain('>Failed<')
   expect(html).toContain('>Starting<')

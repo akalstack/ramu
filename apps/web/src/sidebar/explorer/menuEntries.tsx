@@ -5,7 +5,6 @@ import {
   Download,
   FileText,
   FilePlus,
-  FolderOpen,
   FolderPlus,
   Pencil,
   Scissors,
@@ -16,6 +15,7 @@ import type { DirEntry, RepositoryBinding } from '@ramu/shared/types'
 import { t } from '../../i18n'
 import { invoke } from '../../ipc'
 import type { MenuEntry } from '../../Menu'
+import { fileActionEntries, fileActions } from '../../views/fileActions'
 import { formatKeys } from '../../commands'
 import type { useWorkspace } from '../../workspace/workspace'
 import { baseName, parentOf } from './paths'
@@ -45,7 +45,6 @@ type Ctx = {
   /** Files the system clipboard held when the menu opened. */
   systemFiles: string[]
   copy: (text: string) => Promise<void>
-  fail: (reason: unknown) => void
 }
 
 /** The keys the tree answers to (`onTreeKey` in RepoTree), shown beside the items they run. */
@@ -80,7 +79,6 @@ export function explorerMenuEntries({
   download,
   systemFiles,
   copy,
-  fail,
 }: Ctx): MenuEntry[] {
   // The same choice paste makes: this window's copy, unless files were copied in another app after it.
   const clip = explorerClipboard.clip
@@ -97,7 +95,7 @@ export function explorerMenuEntries({
             label: (
               <>
                 <Download size={14} />
-                {t('Download to this computer')}
+                {t('Download')}
               </>
             ),
             disabled: busy,
@@ -295,20 +293,11 @@ export function explorerMenuEntries({
         ...(target.path ? downloadEntry([target]) : []),
         // Finder shows only this computer's disk; another host's entry is already shown here, in its files.
         ...(isLocal
-          ? [
-              {
-                key: 'reveal',
-                label: (
-                  <>
-                    <FolderOpen size={14} />
-                    {t('Reveal in Finder')}
-                  </>
-                ),
-                onSelect: () => {
-                  void invoke('files.reveal', taskId, binding.repoId, target.path).catch(fail)
-                },
-              },
-            ]
+          ? fileActionEntries(
+              fileActions({ id: hostId, isLocal, invoke }, taskId, binding.repoId, target.path).filter(
+                (action) => action.key === 'reveal' || target.kind === 'file',
+              ),
+            )
           : []),
         {
           key: 'copy-path',
