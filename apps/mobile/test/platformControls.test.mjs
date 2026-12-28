@@ -5,6 +5,7 @@ import * as toolActivity from '../../../packages/shared/src/chat/toolActivity.ts
 import * as toolPictures from '../../../packages/shared/src/chat/toolPictures.ts'
 import * as toolLog from '../../../packages/shared/src/chat/toolLog.ts'
 import * as openFolds from '../../../packages/shared/src/chat/openFolds.ts'
+import * as sharedReadText from '../../../packages/shared/src/chat/readText.ts'
 import * as questions from '../../../packages/shared/src/chat/questions.ts'
 import * as resolvedApprovals from '../../../packages/shared/src/chat/resolvedApprovals.ts'
 import * as resolvedRequests from '../../../packages/shared/src/chat/resolvedRequests.ts'
@@ -562,7 +563,7 @@ function load(file, os, given = {}, globals = {}) {
       if (id === '@ramu/shared/chat/pendingChanges')
         return load('../../../packages/shared/src/chat/pendingChanges.ts', os, {}, globals)
       if (id === '@ramu/shared/chat/earlierWork')
-        return load('../../../packages/shared/src/chat/earlierWork.ts', os, {}, globals)
+        return load('../../../packages/shared/src/chat/earlierWork.ts', os, { './readText': sharedReadText }, globals)
       if (id === '@ramu/shared/doneThreads') return load('../../../packages/shared/src/doneThreads.ts', os, {}, globals)
       if (id === '@ramu/shared/workspace/scratchpad')
         return load('../../../packages/shared/src/workspace/scratchpad.ts', os, {}, globals)
@@ -2555,6 +2556,8 @@ test('what a row or a tab opened stays open when it is drawn anew, apart for eac
 test('the find bar sits at the top of the transcript it searches, not a header height below it', async () => {
   const { ChatFindBar } = load('components/ChatFindBar.tsx', 'ios', {
     react: {
+      createContext: () => ({}),
+      useContext: () => null,
       useState: (value) => [value, () => {}],
       useEffect: () => {},
       useMemo: (make) => make(),
