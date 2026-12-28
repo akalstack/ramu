@@ -200,7 +200,7 @@ it('orders a thread’s menu by use, without what the row under the message box 
     'Find in conversation mod+f',
     'Hide tool calls',
     'Agents mod+alt+a',
-    'Aside mod+shift+a',
+    'Side questions mod+shift+a',
     '—',
     'Pull requests…',
     'Schedule a message…',

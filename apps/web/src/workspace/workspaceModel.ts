@@ -1,3 +1,4 @@
+import type { OpenPlace } from '@ramu/shared/chat/openPlaces'
 // Pure workspace rules shared by every host's store: contexts, view identity and order, and how a chat's own views
 // combine with its workspace's shared ones. No React and no bridge, so the store's logic can be tested.
 import { isWorkspaceContext } from '@ramu/shared/resources'
@@ -499,58 +500,9 @@ export function launcherUrl(text: string): string | null {
   return domain.test(value) ? `https://${value}` : null
 }
 
-/** What the workspace panel can open, in the order its start list and `+` menu show it. */
-export const PANEL_PLACES = [
-  'threads',
-  'pulls',
-  'changes',
-  'files',
-  'outputs',
-  'agents',
-  'routines',
-  'terminal',
-  'browser',
-  'aside',
-  'computer',
-  'device',
-  'sources',
-] as const
-export type PanelPlace = (typeof PANEL_PLACES)[number]
-
-/** The places that can open in this conversation; one that cannot is left out. */
-export function panelPlaces(can: {
-  /** A chat that has started threads. */
-  threads: boolean
-  /** This device may read files and run commands here. */
-  files: boolean
-  git: boolean
-  browser: boolean
-  /** The conversation has begun, which these belong to. */
-  session: boolean
-  /** What it has any of. */
-  has: ReadonlySet<ContentView | 'agents'>
-}): PanelPlace[] {
-  const open: Record<PanelPlace, boolean> = {
-    threads: can.threads,
-    pulls: can.has.has('pulls'),
-    changes: can.files && can.git,
-    files: can.files,
-    outputs: can.has.has('outputs'),
-    agents: can.has.has('agents'),
-    routines: can.has.has('routines'),
-    terminal: can.files,
-    browser: can.browser,
-    aside: can.session,
-    computer: can.session,
-    device: can.session,
-    sources: can.session,
-  }
-  return PANEL_PLACES.filter((place) => open[place])
-}
-
 /** Which places already have an open tab in the workspace panel. */
-export function openPlaceViews(views: readonly ViewDescriptor[], sessionId?: string): ReadonlySet<PanelPlace> {
-  const open = new Set<PanelPlace>()
+export function openPlaceViews(views: readonly ViewDescriptor[], sessionId?: string): ReadonlySet<OpenPlace> {
+  const open = new Set<OpenPlace>()
   for (const view of views) {
     if (view.kind === 'threads' || isContentView(view.kind)) open.add(view.kind)
     else if (view.kind === 'agents' && !view.dedicated && (!sessionId || view.sessionId === sessionId))
@@ -568,7 +520,7 @@ export function openPlaceViews(views: readonly ViewDescriptor[], sessionId?: str
 
 export type PanelMenuResult =
   | { key: string; kind: 'url'; url: string }
-  | { key: string; kind: 'place'; place: PanelPlace }
+  | { key: string; kind: 'place'; place: OpenPlace }
   | { key: string; kind: 'file'; repoId: string; path: string }
 
 /** Rows shown by the workspace panel's `+` menu for `query`: places when empty, URL + matching places + files when searching. */
@@ -579,9 +531,9 @@ export function panelMenuResults({
   labelOf,
 }: {
   query: string
-  places: readonly PanelPlace[]
+  places: readonly OpenPlace[]
   files: readonly { repoId: string; path: string }[]
-  labelOf: (place: PanelPlace) => string
+  labelOf: (place: OpenPlace) => string
 }): PanelMenuResult[] {
   const trimmed = query.trim()
   if (!trimmed) return places.map((place) => ({ key: `place:${place}`, kind: 'place', place }))

@@ -144,7 +144,7 @@ export function AgentHeader({
           agentLine,
           costLine?.line,
           agentsRunning ? translate('Agents, {0} running', { 0: agentsRunning }) : '',
-          asideMark === 'unread' ? translate('Aside, new answer') : '',
+          asideMark === 'unread' ? translate('Side questions, new answer') : '',
         ]
           .filter(Boolean)
           .join(' · ')

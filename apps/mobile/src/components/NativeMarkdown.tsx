@@ -286,7 +286,7 @@ export function NativeMarkdown({
             { text: say('Quote'), onPress: ({ text }) => menu.quote(text) },
             { text: say(menu.inChat ? 'New project' : 'New thread'), onPress: ({ text }) => menu.quoteNew(text) },
             ...(menu.aside
-              ? [{ text: say('Ask aside'), onPress: ({ text }: { text: string }) => menu.aside!(text) }]
+              ? [{ text: say('Side question'), onPress: ({ text }: { text: string }) => menu.aside!(text) }]
               : []),
             { text: say('More'), onPress: () => menu.more() },
           ]

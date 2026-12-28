@@ -95,7 +95,7 @@ const find = (tree: ReactNode, label: string) => nodes(tree).find((props) => pro
 /** An agent's message box: the thread's composer, which sends through `onSubmit`. */
 const box = (tree: ReactNode) => nodes(tree).find((props) => props.submitLabel === 'Send to agent')!
 /** The aside's message box: the thread's composer, which sends through `onSubmit`. */
-const asideBox = (tree: ReactNode) => nodes(tree).find((props) => props.submitLabel === 'Ask aside')!
+const asideBox = (tree: ReactNode) => nodes(tree).find((props) => props.submitLabel === 'Ask a side question')!
 beforeEach(() => {
   state.index = 0
   state.values = []
@@ -165,8 +165,8 @@ it('keeps aside drafts and existing answers readable without sending or deleting
     nodes(viewer).some((props) => (props.event as { text?: string } | undefined)?.text === 'An existing answer'),
   ).toBe(true)
   expect(asideBox(viewer).disabled).toBe(true)
-  expect(find(viewer, 'Delete aside').disabled).toBe(true)
-  ;(find(viewer, 'Delete aside').onClick as () => void)()
+  expect(find(viewer, 'Delete side questions').disabled).toBe(true)
+  ;(find(viewer, 'Delete side questions').onClick as () => void)()
   await (asideBox(viewer).onSubmit as (context: unknown[], files: unknown[]) => Promise<void>)([], [])
   expect(state.invoke).not.toHaveBeenCalled()
   expect(asideBox(RenderAside(false)).value).toBe('My follow-up')

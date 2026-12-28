@@ -860,11 +860,14 @@ export function ComputerActivity({
   open,
   onClose,
   device = false,
+  onAsk,
 }: {
   chat: Chat
   open: boolean
   onClose(): void
   device?: boolean
+  /** Puts a request for a test device in the message box, for the person to send. */
+  onAsk?: (text: string) => void
 }) {
   // Always mounted under an open thread, so it draws from what it shows only; a tap reads the store as it is then.
   const store = useStoreFields((s) => ({
@@ -994,7 +997,18 @@ export function ComputerActivity({
                 {device ? t('Reconnect to see this test device.') : t('Reconnect to use this computer.')}
               </T>
             ) : device ? (
-              <T tone="text2">{t('This thread has no test device now. Its agent opens one when it needs it.')}</T>
+              <>
+                <T tone="text2">{t('This thread has no test device now. Its agent opens one when it needs it.')}</T>
+                {onAsk ? (
+                  <Button
+                    title={t('Ask the agent to open one')}
+                    onPress={() => {
+                      onClose()
+                      onAsk(t('Open a test device and show me the app on it.'))
+                    }}
+                  />
+                ) : null}
+              </>
             ) : (
               <>
                 <Button

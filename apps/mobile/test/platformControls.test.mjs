@@ -9427,6 +9427,26 @@ test('the project picker uses the centered native title and menu actions preserv
   assert.equal(find(tree, 'ToolbarMenuAction').props.icon, 'chart.bar')
 })
 
+test('a submenu of the native menu is one row, with its parts set apart inside it', () => {
+  const screen = load('components/Screen.tsx', 'ios')
+  const submenu = { title: 'Open', icon: 'square.grid.2x2' }
+  const action = (label, part) => ({ label, part, submenu, section: 'submenus', onPress() {} })
+  const menu = (actions) =>
+    screen.Header({
+      title: 'Thread',
+      right: require('react/jsx-runtime').jsx(screen.HeaderMenu, { label: 'Actions', onPress() {}, actions }),
+    })
+  const inside = (tree) => {
+    const open = nodes(tree).find((node) => node.type === 'ToolbarMenu' && node.props.title === 'Open')
+    return nodes(open)
+      .filter((node) => node.type === 'ToolbarMenu' && node.props.inline)
+      .map((part) => nodes(part).filter((node) => node.type === 'ToolbarMenuAction').length)
+  }
+  assert.deepEqual(inside(menu([action('Sources', 'a'), action('Browser', 'b'), action('Computer', 'b')])), [1, 2])
+  // A single part needs no divider.
+  assert.deepEqual(inside(menu([action('Browser', 'b'), action('Computer', 'b')])), [])
+})
+
 for (const accepted of [true, false]) {
   test(`composer empties at once on send and puts the words back only if the send is held (accepted: ${accepted})`, async () => {
     const hooks = hookHarness()
@@ -9505,7 +9525,7 @@ for (const accepted of [true, false]) {
   })
 }
 
-test('a thread shows an Aside pill only while it has one, and says when an answer there is unread', () => {
+test('a thread shows a Side questions pill only while it has one, and says when an answer there is unread', () => {
   const pill = (asides, seen) => {
     let opened = 0
     const { useAsideChip } = load('components/AsideNotice.tsx', 'ios', {
@@ -9521,9 +9541,9 @@ test('a thread shows an Aside pill only while it has one, and says when an answe
   }
   const answered = [{ id: 'x', messages: [{ role: 'assistant', text: 'Yes', at: 100 }] }]
   assert.equal(pill([], 0), undefined)
-  assert.deepEqual([pill(answered, 50).label, pill(answered, 50).emphasis], ['Aside · new', true])
-  assert.equal(pill(answered, 50).accessibilityLabel, 'Aside, new answer')
-  assert.deepEqual([pill(answered, 150).label, pill(answered, 150).emphasis], ['Aside', false])
+  assert.deepEqual([pill(answered, 50).label, pill(answered, 50).emphasis], ['Side questions · new', true])
+  assert.equal(pill(answered, 50).accessibilityLabel, 'Side questions, new answer')
+  assert.deepEqual([pill(answered, 150).label, pill(answered, 150).emphasis], ['Side questions', false])
 })
 
 test('a steer is not counted as queued: it waits in the transcript, as on the desktop', () => {
@@ -10148,6 +10168,7 @@ test('a project’s Context and a thread’s sources past the first few open on 
     id: 'a:plan',
     taskId: 'plan',
     computerId: 'a',
+    sessionId: 's',
     title: 'Plan',
     channel: 'app',
     projectId: 'no-project',
@@ -10243,7 +10264,8 @@ test('a project’s Context and a thread’s sources past the first few open on 
       '../../../runtime/useThreadSources': {
         useThreadSources: () => drawn.map((name) => ({ kind: 'connector', name })),
       },
-      '../../../components/SheetOptions': { SheetOption: 'SheetOption' },
+      '../../../components/SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
+      '../../../components/McpStatusSheet': { McpStatusSheet: 'McpStatusSheet' },
       '../../../components/ListTools': { ListTools: 'ListTools' },
       '../../../components/NeedsYouParts': { Nothing: 'Nothing' },
     })
@@ -10267,6 +10289,18 @@ test('a project’s Context and a thread’s sources past the first few open on 
       shown().map((row) => row.title),
       drawn,
     )
+    // The MCP servers' status, sign in and Reconnect are above the sources, and nowhere on a repository list.
+    const connections = nodes(render().props.ListHeaderComponent).find((node) => node.props?.sessionId)
+    assert.equal(connections?.props.sessionId, kind === 'sources' ? 's' : undefined)
+    if (connections) {
+      const draw = () => hooks.render(() => connections.type(connections.props))
+      const sheet = () => nodes(draw()).find((node) => node.type === 'McpStatusSheet').props
+      assert.equal(sheet().open, false)
+      nodes(draw())
+        .find((node) => node.props?.title === 'MCP servers')
+        .props.onPress()
+      assert.equal(sheet().open, true)
+    }
     if (kind === 'repositories') {
       shown()[1].onPress()
       assert.deepEqual(JSON.parse(JSON.stringify(went)), [
@@ -12120,7 +12154,7 @@ for (const os of ['ios', 'android']) {
     const lockedSheet = provider.props.children[1]
     const lockedTree = sheetHooks.render(() => lockedSheet.type(lockedSheet.props))
     assert.deepEqual(optionTitles(lockedTree), ['Copy', 'Select text', 'Quote in new thread'])
-    for (const label of ['Change message', 'Undo file changes from here', 'Ask aside about this message'])
+    for (const label of ['Change message', 'Undo file changes from here', 'Ask a side question about this message'])
       pressOption(openTree, label)
     assert.deepEqual(calls, [])
     pressOption(lockedTree, 'Copy')
@@ -13285,17 +13319,21 @@ for (const os of ['ios', 'android']) {
       [{ task: screen('local') }, true, undefined],
     ]) {
       const hooks = hookHarness()
+      const asked = []
+      const calls = []
       const store = {
         language: 'en',
         computers: [{ id: 'a', name: 'Host', access: 'owner' }],
         isOnline: () => true,
         mayUse: () => true,
-        invoke: async (_host, method, key) =>
-          method === 'computer.session'
+        invoke: async (_host, method, key) => {
+          calls.push(method)
+          return method === 'computer.session'
             ? (answers[key] ?? null)
             : method === 'computer.apps'
               ? []
-              : { runtime: { available: true } },
+              : { runtime: { available: true } }
+        },
       }
       const { ComputerActivity } = load(
         'components/ComputerActivity.tsx',
@@ -13309,13 +13347,26 @@ for (const os of ['ios', 'android']) {
       )
       const render = () =>
         hooks.render(() =>
-          ComputerActivity({ chat: { computerId: 'a', taskId: 'task' }, open: true, onClose() {}, device }),
+          ComputerActivity({
+            chat: { computerId: 'a', taskId: 'task' },
+            open: true,
+            onClose: () => asked.push('closed'),
+            onAsk: (text) => asked.push(text),
+            device,
+          }),
         )
       render()
       await settle()
       const tree = render()
       const viewer = nodes(tree).find((node) => node.type?.name === 'ComputerViewer')
       assert.equal(viewer?.props.session.runtime.id, expected)
+      // With no test device the agent can be asked for one, in words the person sends: the tap starts nothing.
+      const ask = nodes(tree).find((node) => node.props?.title === 'Ask the agent to open one')
+      assert.equal(!!ask, device && !viewer)
+      calls.length = 0
+      ask?.props.onPress()
+      assert.deepEqual(asked, ask ? ['closed', 'Open a test device and show me the app on it.'] : [])
+      assert.deepEqual(calls, [])
       // Only the computer is shared from here; a missing test device never offers the computer instead.
       if (!viewer)
         assert.equal(

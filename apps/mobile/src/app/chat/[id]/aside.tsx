@@ -341,7 +341,7 @@ export default function AsideScreen() {
           ListFooterComponent={
             waiting || viewOnly ? (
               <View style={{ gap: space.m, paddingTop: messages.length ? space.m : 0 }}>
-                {waiting ? <Shimmer size={font.control}>{say('Thinking aside')}</Shimmer> : null}
+                {waiting ? <Shimmer size={font.control}>{say('Thinking about your question')}</Shimmer> : null}
                 {viewOnly ? <T tone="text2">{VIEW_ONLY_WRITE_NOTICE[store.language]}</T> : null}
               </View>
             ) : null

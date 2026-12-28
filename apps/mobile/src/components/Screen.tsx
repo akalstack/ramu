@@ -456,6 +456,8 @@ export type HeaderMenuAction = {
   section?: string
   /** Consecutive actions sharing a submenu open from one row of their section, so a long list stays short. */
   submenu?: { title: string; icon?: ComponentProps<typeof Stack.Toolbar.Menu>['icon'] }
+  /** Consecutive actions of a submenu sharing a part are set apart from the next inside it. */
+  part?: string
 }
 /** A native menu anchored to the toolbar button; other platforms retain their existing action surface. */
 export function HeaderMenu({ label, onPress }: { label: string; actions: HeaderMenuAction[]; onPress(): void }) {
@@ -613,6 +615,15 @@ export function Header({
             {action.label}
           </Stack.Toolbar.MenuAction>
         )
+        const parts = (actions: HeaderMenuAction[]) => {
+          const found: HeaderMenuAction[][] = []
+          for (const action of actions) {
+            const last = found.at(-1)
+            if (last && last[0]!.part === action.part) last.push(action)
+            else found.push([action])
+          }
+          return found
+        }
         // A submenu's actions in one row that opens them; the rest as they are.
         const items = (actions: HeaderMenuAction[]) => {
           const runs: HeaderMenuAction[][] = []
@@ -624,7 +635,15 @@ export function Header({
           return runs.flatMap((run) =>
             run[0]!.submenu ? (
               <Stack.Toolbar.Menu key={run[0]!.submenu.title} title={run[0]!.submenu.title} icon={run[0]!.submenu.icon}>
-                {run.map(item)}
+                {parts(run).map((part, index, all) =>
+                  all.length > 1 ? (
+                    <Stack.Toolbar.Menu key={`${part[0]!.part}:${index}`} inline>
+                      {part.map(item)}
+                    </Stack.Toolbar.Menu>
+                  ) : (
+                    part.map(item)
+                  ),
+                )}
               </Stack.Toolbar.Menu>
             ) : (
               run.map(item)

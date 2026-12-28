@@ -9,7 +9,7 @@ import { reportFeature } from '../../../telemetry'
 import { clearView } from '../../../lib/clearView'
 import { selectionPlace } from '../lib/selectionPlace'
 
-/** Selected chat text gets a split button: Quote into the message box, or Ask aside without touching the chat. */
+/** Selected chat text gets a split button: Quote into the message box, or a side question without touching the chat. */
 export function SelectionActions({
   scroller,
   onQuote,
@@ -199,7 +199,7 @@ export function SelectionActions({
         onClick={aside}
       >
         <MessageCircleDashed size={13} />
-        {translate('Ask aside')}
+        {translate('Side question')}
       </Button>
     </div>,
     document.body,

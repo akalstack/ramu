@@ -33,12 +33,12 @@ test('a chat has one Threads button in its header, and the list in its menu and 
   assert.match(screen, /if \(!isConversation\(chat\)\) return onThreads\(false\)/)
   // A thread that is gone by the time of the tap opens the list.
   assert.match(screen, /const openLed =[\s\S]{0,300}if \(held\) router\.push\([\s\S]{0,120}else openThreads\(\)/)
-  assert.match(screen, /label: tr\('Threads'\)[\s\S]{0,160}onPress: openThreads/)
+  assert.match(screen, /label: say_\(OPEN_PLACE_LABELS\.threads\)[\s\S]{0,160}onPress: openThreads/)
   assert.match(screen, /onThreads=\{openThreads\}/)
 })
 
 test('an open thread reaches its files, its changes and its pull requests by itself', () => {
-  assert.match(screen, /label: say_\('Browse files'\)/)
+  assert.match(screen, /label: say_\(OPEN_PLACE_LABELS\.files\)/)
   assert.match(screen, /title: tr\('Review changes'\)[\s\S]{0,120}run: openChanges/)
   const actions = readFileSync(new URL('../src/components/ChatActions.tsx', import.meta.url), 'utf8')
   assert.match(actions, /pathname: '\/chat\/\[id\]\/pull-requests'/)

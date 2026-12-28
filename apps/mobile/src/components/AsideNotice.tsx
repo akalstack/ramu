@@ -20,8 +20,8 @@ export function useAsideChip(chat: Chat, onOpen: () => void): RowChip | null {
     key: 'aside',
     place: 'aside',
     icon: MessageCircleDashed,
-    label: unread ? say('Aside · new') : say('Aside'),
-    accessibilityLabel: unread ? say('Aside, new answer') : say('Aside, has questions'),
+    label: unread ? say('Side questions · new') : say('Side questions'),
+    accessibilityLabel: unread ? say('Side questions, new answer') : say('Side questions'),
     emphasis: unread,
     onPress: onOpen,
   }

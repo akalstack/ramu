@@ -112,7 +112,7 @@ export function AsidePanel({
     // The passage just picked is shown at the end.
     scrollToEnd.current?.()
     if (!open.keepFocus) requestAnimationFrame(() => focusComposer(composer.current))
-    // Each Ask aside is a new target, even on the same passage.
+    // Each side question is a new target, even on the same passage.
   }, [open])
   useEffect(() => {
     if (tab) return
@@ -271,15 +271,16 @@ export function AsidePanel({
         </div>
       ),
   }))
-  if (waiting) rows.push({ key: 'aside-thinking', render: () => <ChatStatus label={translate('Thinking aside')} /> })
+  if (waiting)
+    rows.push({ key: 'aside-thinking', render: () => <ChatStatus label={translate('Thinking about your question')} /> })
   if (!messages.length && !passage)
     rows.push({
       key: 'aside-hint',
       render: () => (
         <p className="muted text-muted-foreground small text-caption">
           {chat
-            ? translate('Ask without interrupting the conversation. Replies stay in this aside.')
-            : translate('Ask without interrupting the thread. Replies stay in this aside.')}
+            ? translate('Ask without interrupting the conversation. Replies stay here.')
+            : translate('Ask without interrupting the thread. Replies stay here.')}
         </p>
       ),
     })
@@ -315,11 +316,11 @@ export function AsidePanel({
           ? 'aside-panel flex flex-1 min-h-0 min-w-0 flex-col overflow-hidden'
           : 'agent-panel absolute inset-[0_0_0_auto] z-6 w-[min(440px,_100%)] flex flex-col bg-surface [box-shadow:var(--shadow-float)] [animation:fade_0.12s_var(--ease)] [box-sizing:border-box] min-w-0 max-w-full overflow-hidden [border-left:var(--pane-border-width)_solid_var(--pane-border-color)] aside-panel'
       }
-      aria-label={translate('Aside')}
+      aria-label={translate('Side questions')}
     >
       <header className={PANEL_HEADER_CLASS}>
         <MessageCircleDashed size={14} />
-        <span className={PANEL_TITLE_CLASS}>{translate('Aside')}</span>
+        <span className={PANEL_TITLE_CLASS}>{translate('Side questions')}</span>
         <span className="grow flex-1 min-w-0 text-left" />
         {carried && (
           <Button
@@ -330,8 +331,12 @@ export function AsidePanel({
             aria-label={chat ? translate('Continue in a new project') : translate('Continue in a new thread')}
             title={
               chat
-                ? translate('Continue in a new project. The aside stays here, and nothing is sent until you send it.')
-                : translate('Continue in a new thread. The aside stays here, and nothing is sent until you send it.')
+                ? translate(
+                    'Continue in a new project. Your side questions stay here, and nothing is sent until you send it.',
+                  )
+                : translate(
+                    'Continue in a new thread. Your side questions stay here, and nothing is sent until you send it.',
+                  )
             }
             onClick={() => onPromote(carried)}
           >
@@ -344,8 +349,8 @@ export function AsidePanel({
             size="icon-xs"
             className={ICON_BUTTON_CLASS}
             disabled={readOnly}
-            aria-label={translate('Delete aside')}
-            title={translate('Delete aside')}
+            aria-label={translate('Delete side questions')}
+            title={translate('Delete side questions')}
             onClick={clear}
           >
             <Trash2 size={13} />
@@ -393,7 +398,7 @@ export function AsidePanel({
               onChange={setDraft}
               onSubmit={(_context, files) => ask(draft, files)}
               placeholder={messages.length ? translate('Follow up…') : translate('Ask about this…')}
-              submitLabel={translate('Ask aside')}
+              submitLabel={translate('Ask a side question')}
               disabled={readOnly || waiting}
               attachments={files}
               onAttachmentsChange={readOnly ? undefined : setFiles}

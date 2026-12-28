@@ -14,7 +14,7 @@ test('assistant reply in a thread offers desktop-matching actions', () => {
   assert.deepEqual(labels(entries), [
     'Copy',
     'Quote in your message',
-    'Ask aside about this message',
+    'Ask a side question about this message',
     'Quote in new thread',
     'Fork from here',
   ])
@@ -32,7 +32,7 @@ test('assistant reply in a chat uses chat wording and Start a thread from this',
   assert.deepEqual(labels(entries), [
     'Copy',
     'Quote in your message',
-    'Ask aside about this message',
+    'Ask a side question about this message',
     'Quote in new project',
     'Start a thread from this',
   ])
@@ -43,7 +43,7 @@ test('user message offers edit and undo when online with a sequence number', () 
   assert.deepEqual(labels(entries), [
     'Copy',
     'Quote in your message',
-    'Ask aside about this message',
+    'Ask a side question about this message',
     'Quote in new thread',
     'Change message',
     'Undo file changes from here',
@@ -92,7 +92,7 @@ test('old or streaming transcript without seq hides sequence-dependent actions',
   assert.deepEqual(labels(assistantEntries), [
     'Copy',
     'Quote in your message',
-    'Ask aside about this message',
+    'Ask a side question about this message',
     'Quote in new thread',
   ])
 
@@ -100,7 +100,7 @@ test('old or streaming transcript without seq hides sequence-dependent actions',
   assert.deepEqual(labels(userEntries), [
     'Copy',
     'Quote in your message',
-    'Ask aside about this message',
+    'Ask a side question about this message',
     'Quote in new thread',
   ])
 })

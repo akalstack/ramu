@@ -44,7 +44,7 @@ export function messageActionEntries(
   if (!context.readOnly) {
     entries.push({ kind: 'quote', label: 'Quote in your message' })
     if (canMutateHost) {
-      entries.push({ kind: 'aside', label: 'Ask aside about this message', afterDismiss: true })
+      entries.push({ kind: 'aside', label: 'Ask a side question about this message', afterDismiss: true })
     }
   }
 

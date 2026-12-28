@@ -1016,7 +1016,7 @@ export const AgentView = memo(function AgentView({
   useEffect(() => {
     updateAgentsHost(view.sessionId, agentsHostData)
   }, [view.sessionId, agentsHostData])
-  // Quote, Ask aside and Quote in new chat from a reply's ⋯ menu (MessageMore).
+  // Quote, a side question and Quote in new chat from a reply's ⋯ menu (MessageMore).
   const messageAction = useRef<(detail: MessageActionDetail) => void>(() => {})
   messageAction.current = ({ action, text, from, seq }) => {
     if (action === 'quote') quoteIntoDraft(text)

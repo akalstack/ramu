@@ -1,10 +1,11 @@
+import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
+import { openSection, type OpenPlace } from '@ramu/shared/chat/openPlaces'
 import type { TerminalPlace } from '@ramu/shared/workspace/terminalPlaces'
 import { t } from '../i18n'
 import { TerminalPlaceMenu } from './terminalPlaces'
 import type { PlaceEntry } from './panelPlaces'
-import type { PanelPlace } from './workspaceModel'
 
 /** What the panel shows while nothing is open in it: the places it can open, as in its + menu. */
 export function StartList({
@@ -14,7 +15,7 @@ export function StartList({
   onOpenTerminal,
 }: {
   places: readonly PlaceEntry[]
-  onOpen: (place: PanelPlace) => void
+  onOpen: (place: OpenPlace) => void
   /** Where a terminal can open, the default first; with more than one, the Terminal row offers them. */
   terminalPlaces: readonly TerminalPlace[]
   onOpenTerminal: (place: TerminalPlace) => void
@@ -35,8 +36,15 @@ export function StartList({
           rows[(next + rows.length) % rows.length]?.focus()
         }}
       >
-        {places.map(({ place, label, icon, keys }) => (
-          <div key={place} className="row-fill flex items-center gap-0.5 rounded-(--radius-control)">
+        {places.map(({ place, label, icon, keys }, at) => (
+          <div
+            key={place}
+            className={cn(
+              'row-fill flex items-center gap-0.5 rounded-(--radius-control)',
+              // What the work made, then what it works with.
+              at > 0 && openSection(places[at - 1]!.place) !== openSection(place) && 'mt-3',
+            )}
+          >
             <Button
               variant="ghost"
               data-place={place}

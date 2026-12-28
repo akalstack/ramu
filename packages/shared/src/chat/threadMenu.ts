@@ -273,7 +273,7 @@ function conversationItem(
     case 'agents':
       return { action, label: 'Agents', icon: 'agents', keys: 'mod+alt+a' }
     case 'aside':
-      return { action, label: 'Aside', icon: 'aside', keys: 'mod+shift+a' }
+      return { action, label: 'Side questions', icon: 'aside', keys: 'mod+shift+a' }
   }
 }
 

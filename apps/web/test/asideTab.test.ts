@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { TaskUiState, ViewDescriptor } from '@ramu/shared/types'
 import { asideShowing, asideTab, openAside, toggleAside, WHOLE_CHAT } from '../src/chat/asideTabs'
-import { PANEL_PLACES, viewKey, withoutUnknownViews } from '../src/workspace/workspaceModel'
+import { viewKey, withoutUnknownViews } from '../src/workspace/workspaceModel'
 
 const aside = (sessionId: string, id = `aside-${sessionId}`): ViewDescriptor => ({ kind: 'aside', id, sessionId })
 
@@ -16,15 +16,11 @@ function fakeWorkspace(views: ViewDescriptor[], activeViewId: string | null) {
   }
 }
 
-describe('the Aside tab', () => {
+describe('the Side questions tab', () => {
   it('is one tab per conversation', () => {
     expect(viewKey(aside('s1'))).toBe('aside:s1')
     expect(viewKey({ kind: 'aside', sessionId: 's1', taskId: 'other' })).toBe(viewKey(aside('s1', 'x')))
     expect(viewKey(aside('s2'))).not.toBe(viewKey(aside('s1')))
-  })
-
-  it('is offered in the + menu', () => {
-    expect(PANEL_PLACES).toContain('aside')
   })
 
   it('is left out of a layout by a build that does not know the kind, and kept by this one', () => {

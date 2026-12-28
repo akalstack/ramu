@@ -1079,7 +1079,7 @@ export const AGENT_SETTINGS: SettingsCatalogEntry[] = [
   },
   {
     section: 'models',
-    title: 'Aside model',
+    title: 'Side question model',
     path: 'asideModel',
     help: 'Part of "Background model". Answers side questions about a thread. Same as thread uses the model chosen in that thread.',
     words: 'aside side question btw model thread follow fixed',
