@@ -216,6 +216,7 @@ export function IconButton({
   icon: I,
   onPress,
   onLongPress,
+  onPressIn,
   label,
   hint,
   size = 36,
@@ -229,6 +230,7 @@ export function IconButton({
   icon: Icon
   onPress?: () => void
   onLongPress?: () => void
+  onPressIn?: () => void
   /**
    * Recognised by the system's own tap gesture, as Send is, so the first tap counts even while a streaming thread keeps
    * JavaScript busy or the box has just moved with the keyboard.
@@ -255,6 +257,7 @@ export function IconButton({
       accessibilityState={{ disabled: !!disabled, ...(selected === undefined ? {} : { selected }) }}
       hitSlop={slopFor(size)}
       onPress={onPress}
+      onPressIn={onPressIn}
       onLongPress={onLongPress}
       style={({ pressed }) => [
         {

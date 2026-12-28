@@ -617,6 +617,7 @@ function load(file, os, given = {}, globals = {}) {
         )
       if (id.endsWith('/viewerAccess')) return viewerAccess
       if (id.endsWith('/navigation')) return navigation
+      if (id.endsWith('/screenNames')) return appModule('runtime/screenNames')
       if (id.endsWith('/composerDrafts')) return explorerDrafts
       if (id.endsWith('/runtime/newChat')) return appModule('runtime/newChat')
       if (id === '../components/ChatsSection') return { useInAppChat: () => () => undefined }
@@ -10531,16 +10532,66 @@ test('a test device’s pill is named as the desktop’s chip, never as a comput
   hooks.dispose()
 })
 
-test('tab stacks have blank initial titles and no generated back labels', () => {
+test('every stack starts with a blank bar and names the screen under each one for the menu on Back', () => {
+  const stackMocks = {
+    '../theme': { useTheme: () => ({ c: { page: 'page', stage: 'stage' } }) },
+    '../i18n': { useSay: () => (text) => text, useT: () => ({ needsYouTab: 'Needs you' }) },
+    '../runtime/store': {
+      useStore: () => ({ chats: [{ id: 'pc:1', title: 'Fix login' }], computers: [], projects: [] }),
+    },
+  }
+  const { AppStack } = load('components/AppStack.tsx', 'ios', stackMocks)
   for (const layout of ['(tabs)/work', '(tabs)/needs-you', '(tabs)/pulls', '(tabs)/issues', '(tabs)/more']) {
     const { default: Layout } = load('app/' + layout + '/_layout.tsx', 'ios', {
       '../../../components/Screen': load('components/Screen.tsx', 'ios'),
+      '../../../components/AppStack': { AppStack },
     })
-    const options = Layout().props.screenOptions
-    assert.equal(options.title, '')
-    assert.equal(options.headerBackButtonDisplayMode, 'minimal')
-    assert.equal(options.headerStyle.backgroundColor, 'page')
+    assert.equal(Layout().type, AppStack)
   }
+  const tab = (name) => ({ key: 't', name: '(tabs)', state: { index: 0, routes: [{ key: name, name }] } })
+  const optionsOf = (routes, at) =>
+    AppStack({ children: null }).props.screenOptions({
+      navigation: { getState: () => ({ index: routes.length - 1, routes }) },
+      // As the navigator gives it: with no word of the tab showing inside.
+      route: { key: routes[at].key, name: routes[at].name },
+    })
+  const thread = { key: 'c', name: 'chat/[id]/index', params: { id: 'pc:1' } }
+  const changes = { key: 'd', name: 'chat/[id]/changes', params: { id: 'pc:1' } }
+  const first = optionsOf([tab('needs-you'), thread, changes], 1)
+  // The bar itself starts empty and the name is only in the menu, so nothing on screen changes as a title loads.
+  assert.equal(first.title, '')
+  assert.equal(first.headerBackButtonDisplayMode, 'minimal')
+  assert.equal(first.headerStyle.backgroundColor, 'page')
+  assert.equal(first.headerBackTitle, 'Needs you')
+  assert.equal(optionsOf([tab('pulls'), thread], 1).headerBackTitle, 'Pull requests')
+  assert.equal(optionsOf([tab('work'), thread, changes], 2).headerBackTitle, 'Fix login')
+  assert.equal(optionsOf([tab('pulls'), thread], 0).title, 'Pull requests')
+})
+
+test('a header names its screen for the back menus when its title is drawn, a notice, or beside a list', () => {
+  const { screenTitles } = appModule('runtime/screenNames')
+  const nameOf = (props, os = 'ios', given = {}) => {
+    screenTitles.clear()
+    const { Header } = load('components/Screen.tsx', os, given)
+    return { tree: Header(props), name: [...screenTitles.values()][0] }
+  }
+  for (const os of ['ios', 'android']) {
+    assert.equal(nameOf({ title: 'Fix login' }, os).name, 'Fix login')
+    assert.equal(nameOf({ title: { type: 'View', props: {} }, name: 'Fix login' }, os).name, 'Fix login')
+    assert.equal(nameOf({ title: '#12', name: '#12 Fix login' }, os).name, '#12 Fix login')
+    // Its kind of screen stands in for a notice.
+    assert.equal(nameOf({ title: 'This thread was deleted', name: '' }, os).name, undefined)
+  }
+  const { tree } = nameOf({ title: '#12', name: '#12 Fix login', subtitle: 'akalstack/ramu' })
+  assert.ok(nodes(tree).some((node) => node.props?.children === '#12'))
+  assert.ok(!nodes(tree).some((node) => node.props?.children === '#12 Fix login'))
+  // Beside a list the native bar is hidden, but UIKit still lists the screen by its title.
+  const pane = nameOf({ title: 'Fix login' }, 'ios', {
+    './paneContext': { useInDetailPane: () => true },
+  }).tree
+  const { options } = find(pane, 'StackScreen').props
+  assert.equal(options.headerShown, false)
+  assert.equal(options.title, 'Fix login')
 })
 
 test('each tab list starts under the same transparent large-title header it draws, not an opaque bar', () => {

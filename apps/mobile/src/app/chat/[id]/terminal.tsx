@@ -32,6 +32,7 @@ export default function ChatTerminal() {
                 ? say('Thread not found')
                 : ''
           }
+          name=""
         />
       </Screen>
     )
