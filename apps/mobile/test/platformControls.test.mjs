@@ -13165,7 +13165,9 @@ for (const os of ['ios', 'android']) {
       { setTimeout: () => 1, clearTimeout() {}, setInterval: () => 1, clearInterval() {} },
     )
     const renderParent = () =>
-      parent.render(() => ComputerActivity({ chat: { computerId: 'a', taskId: 'task' }, device: true, open: true, onClose() {} }))
+      parent.render(() =>
+        ComputerActivity({ chat: { computerId: 'a', taskId: 'task' }, device: true, open: true, onClose() {} }),
+      )
     renderParent()
     await settle()
     const viewer = nodes(renderParent()).find((node) => node.type?.name === 'ComputerViewer')
