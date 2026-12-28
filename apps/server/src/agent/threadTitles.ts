@@ -7,6 +7,9 @@ import { cleanTitle } from './text'
 const PLACEHOLDER =
   /^(?:(?:new|child) (?:thread|chat|session|conversation)(?: - .*)?|untitled(?: thread| chat| session)?|chat title|conversation)$/i
 
+/** Whether a title only says that the thread has none yet. */
+export const isPlaceholderTitle = (title: string) => PLACEHOLDER.test(title.trim())
+
 type Kind = 'automatic' | 'refinement' | 'manual'
 interface TitleJob {
   taskId: string

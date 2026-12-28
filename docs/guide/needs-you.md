@@ -165,6 +165,7 @@ Each host decides where every notice goes, with no model call:
 
 - **One event, one notice,** even across restarts and [linked hosts](remote-hosts.md).
 - **One place.** While you use Ramu, the app shows a banner and nothing else goes out. Work asked for in a [channel](channels.md) is answered there. Otherwise the notice goes to **Reach me on**: your phone or a linked channel's direct messages, never both.
+- **What it says.** On the phone, the name of the thread or project with **Finished**, **Needs your input** or **Stopped with an error**, as in the app, and never the question or an answer. The name shows on the lock screen and passes through Expo's push service and Apple's or Google's; anything in it that looks like a password or key is left out. Hide it with your phone's own notification settings, or switch the event off below.
 - **Merged.** Notices within two minutes of the first arrive together, such as "3 threads finished".
 - **Cleared everywhere.** A channel notice is edited to **Dealt with** once you act on it anywhere.
 - **You choose what notifies you.** Each kind of event has its own choice for this computer and its own switch for the phone and chat apps (below). Whatever you turn off still shows in **Needs you** or on the thread's row. A device asking to pair, or a new one that was added, always notifies you.

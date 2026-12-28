@@ -12,6 +12,10 @@ import {
   type NoticeOrigin,
   type PushDestination,
 } from '@ramu/shared/chat/noticeRouting'
+import { cleanLabel, clipText } from '@ramu/shared/text'
+import { redactSecrets } from '@ramu/shared/secrets'
+import { redactKnownSecrets } from '../agent/secretGuard'
+import { isPlaceholderTitle } from '../agent/threadTitles'
 import type { RoutedNotice } from '../background/noticeRouter'
 /**
  * What a phone build before 1.1.0-rc.7 could switch on or off, which a registration may still carry. `scheduled` is a
@@ -30,6 +34,14 @@ const CATEGORY: Record<NoticeKind, PushCategory> = {
   artifacts: 'artifacts',
   review: 'input',
 }
+/** A thread's own pushes, in the words of the app's banner for the same event. */
+const THREAD_TEXT: Partial<Record<NoticeKind, string>> = {
+  done: 'Finished',
+  input: 'Needs your input',
+  failed: 'Stopped with an error',
+}
+/** The phone cuts a title to its line; this only keeps a very long one from filling the push. */
+const MAX_TITLE = 120
 interface Registration {
   deviceId: string
   token: string
@@ -84,6 +96,8 @@ export class MobilePush {
   originOf: (sessionId: string, kind: 'done' | 'input' | 'failed') => NoticeOrigin | undefined = () => undefined
   /** Whether a thread reports its outcome to a chat that tells the person, so its own finish or failure is not pushed. */
   reported: (taskId: string) => boolean = () => false
+  /** The name of a thread or project, null when it is gone. It leaves this host with the push. */
+  titleOf: (taskId: string) => string | null = () => null
   constructor(
     private path: string,
     private devices: () => { id: string }[],
@@ -386,6 +400,15 @@ export class MobilePush {
   private wants(registration: Registration, category: PushCategory) {
     return registration.categories ? registration.categories.includes(category) : true
   }
+  /**
+   * A thread's or project's name for its push, or Ramu's while it has none. It passes through the push services and shows
+   * on the lock screen, as the notification settings say, so anything that looks like a secret is taken out first.
+   */
+  private pushTitle(taskId: string) {
+    const title = cleanLabel(redactSecrets(redactKnownSecrets(this.titleOf(taskId) ?? '')))
+    if (!title || isPlaceholderTitle(title)) return 'Ramu'
+    return title.length > MAX_TITLE ? `${clipText(title, MAX_TITLE - 1).trimEnd()}…` : title
+  }
   /** One push to every phone for these notices: as it is for one, merged into counts for several. */
   async push(notices: RoutedNotice[]) {
     if (!this.registrations.length || !notices.length) return
@@ -398,8 +421,8 @@ export class MobilePush {
       if (!only) return null
       if (wanted.length === 1)
         return {
-          title: only.title ?? 'Ramu',
-          body: only.body,
+          title: only.title ?? (only.taskId ? this.pushTitle(only.taskId) : 'Ramu'),
+          body: (only.taskId && THREAD_TEXT[only.kind]) || only.body,
           data: { ...only.data, ...(only.key ? { key: only.key, sentAt } : {}) },
         }
       return {
