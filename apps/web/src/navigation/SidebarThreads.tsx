@@ -2,7 +2,7 @@ import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } 
 import { cn } from 'cn'
 import { NO_PROJECT, type Computer, type Project, type Task } from '@ramu/shared/types'
 import { isDoneThread } from '@ramu/shared/doneThreads'
-import { chatsLayout, chatsSection, groupRows, isUnwrittenChat } from '@ramu/shared/chat/conversations'
+import { chatsLayout, chatsParts, chatsSection, groupRows, isUnwrittenChat } from '@ramu/shared/chat/conversations'
 import { showsThread } from '@ramu/shared/sections'
 import { workGroup } from '@ramu/shared/workGroups'
 import { isArchivedThread } from '@ramu/shared/archivedThreads'
@@ -22,6 +22,7 @@ import { CLEARS_FILTERS } from '../lib/clearFilters'
 import { useHandler } from '../lib/steadyProps'
 import { threadProjectIcon, threadProjectName } from '../sidebar/projects/threadLists'
 import { useComputers } from '../workspace/computers'
+import { moveToGroup, reorderGroups, setGroupedProjects } from './projectGroups'
 import { SidebarChats, useInAppChatHosts } from './SidebarChats'
 import { useHost } from '../workspace/HostProvider'
 import { useHostSelection } from '../workspace/HostSelection'
@@ -46,7 +47,7 @@ import { Arrived, useRevealOnArrival } from './folds'
 import { MoreDoneLine, ThreadFoldLine } from './ThreadFoldLine'
 import { startedAway, threadMatches, type DoneFilter } from '@ramu/shared/donePages'
 import { useDoneList } from '../work/doneList'
-import { SortableItem, SortableList } from './SortableList'
+import { draggedGroup, SortableItem, SortableList, SortableRows } from './SortableList'
 import { notifyError } from '../chat/Notifications'
 import { errorText, isOlderServiceError } from '../lib/errors'
 import { invokerFor } from '../ipc'
@@ -89,7 +90,10 @@ export function SidebarThreads({ onNewThread, onNewChat }: { onNewThread: () => 
   const { show, project, host: only, identity } = useThreadFilters()
   // A host that is no longer paired cannot narrow the list.
   const onlyHost = hosts.some((host) => host.id === only) ? only : null
-  const sources = useHostThreads(onlyHost ? hosts.filter((host) => host.id === onlyHost) : hosts)
+  const everyHost = useHostThreads(hosts)
+  const sources = onlyHost ? everyHost.filter((source) => source.host === onlyHost) : everyHost
+  // Groups span hosts, so a change to one reaches its projects on hosts the list leaves out too.
+  useEffect(() => setGroupedProjects(everyHost))
   // The field filters Chats too while a shown host keeps them, so it names both only then.
   const shownHosts = sources.map((source) => source.host)
   const inAppOn = useInAppChatHosts(shownHosts)
@@ -431,6 +435,36 @@ function ThreadList({
         save(autoOrder(chatsOnly, rest).map((task) => (byId.has(task.id) ? next.next().value! : task)))
         onOwnOrder()
       }
+  /** A project dropped in another group, or out of its own, or a group dropped on another's place. */
+  const onDrop = quiet
+    ? undefined
+    : (from: string, to: string) => {
+        const { own, groups } = chatsParts(chats.groups, sort)
+        const groupOf = (id: string) =>
+          draggedGroup(id) ?? groups.find((part) => part.rows.some((row) => row.task.id === id))?.group.id ?? null
+        const moved = draggedGroup(from)
+        const target = groupOf(to)
+        if (moved !== null) {
+          if (target !== null) reorderGroups(moved, target)
+          return
+        }
+        if (target === groupOf(from)) {
+          // On its own heading it already is where it was dropped.
+          if (draggedGroup(to) !== null) return
+          const rows = groups.find((part) => part.group.id === target)?.rows ?? own
+          return onReorder?.(chatsInOrder(rows, sort), from, to)
+        }
+        // A pinned project stays on top of the list whatever its group, so a drag only moves it there.
+        if (sourceOf.get(from)?.tasks.find((task) => task.id === from)?.pinnedAt) return
+        moveToGroup(from, target)
+        // In one's own order it also lands where it was dropped; otherwise Ramu places it.
+        if (sort !== 'manual' || !sourceOf.has(to)) return
+        const byId = new Map(autoOrder(chatsOnly, rest).map((task) => [task.id, task]))
+        const listed = [own, ...groups.map((part) => part.rows)].flatMap((rows) =>
+          chatsInOrder(rows, sort).map((task) => task.id),
+        )
+        save(movedTo(listed, from, to).map((id) => byId.get(id)!))
+      }
   const unplaced = sort === 'manual' && !quiet && listed.length > 0 && listed.every((task) => task.position == null)
   useEffect(() => {
     if (!unplaced || seeded.current) return
@@ -467,7 +501,10 @@ function ThreadList({
         quiet={quiet}
         sort={sort}
         selected={onScreen}
-        rows={(rows, part) => <ChatRows part={part} rows={rows} work={work} filtering={!!query.trim()} {...props} />}
+        onDrop={onDrop}
+        rows={(rows, part, shared) => (
+          <ChatRows part={part} rows={rows} shared={shared} work={work} filtering={!!query.trim()} {...props} />
+        )}
       />
       <SidebarThreadsSection
         tasks={rest}
@@ -676,12 +713,15 @@ const chatsOf = (rows: readonly { task: Task; depth: number }[]) =>
 function ChatRows({
   part,
   rows,
+  shared,
   work,
   filtering,
   ...props
 }: ListProps & {
-  /** Which list of chats: 'own' for those in the app, else the chat app group's key. */
+  /** Which list of chats: 'own' for those in the app, `group:<id>` for a group of them, else the chat app group's key. */
   part: string
+  /** Its rows can be dragged to another list, so the section holds the drag area around them. */
+  shared: boolean
   /** Each chat with the threads it started, which say whether its work is under way. */
   rows: { task: Task; depth: number }[]
   /** Every chat's threads, by the chat's id. */
@@ -695,26 +735,23 @@ function ChatRows({
   useRevealOnArrival(selected, !!shown.fold?.more?.current, () => setMore(true))
   const chats = chatsOf(shown.rows)
   const row = (chat: Task) => <ChatLine key={chat.id} chat={chat} threads={work[chat.id]} {...props} />
+  const ids = chats.map((chat) => chat.id)
+  const items = chats.map((chat) => (
+    <SortableItem key={chat.id} id={chat.id} title={chat.title} disabled={!onReorder} byKeyboard={sort === 'manual'}>
+      {row(chat)}
+    </SortableItem>
+  ))
   const fold = <ThreadFoldLine fold={shown.fold} place="chats" onMore={() => setMore(!more)} />
   return (
     <>
-      {/* A drag places every chat of the group, those held back included. */}
-      <SortableList
-        ids={chats.map((chat) => chat.id)}
-        onMove={(from, to) => onReorder?.(chatsInOrder(rows, sort), from, to)}
-      >
-        {chats.map((chat) => (
-          <SortableItem
-            key={chat.id}
-            id={chat.id}
-            title={chat.title}
-            disabled={!onReorder}
-            byKeyboard={sort === 'manual'}
-          >
-            {row(chat)}
-          </SortableItem>
-        ))}
-      </SortableList>
+      {shared ? (
+        <SortableRows ids={ids}>{items}</SortableRows>
+      ) : (
+        // A drag places every chat of the group, those held back included.
+        <SortableList ids={ids} onMove={(from, to) => onReorder?.(chatsInOrder(rows, sort), from, to)}>
+          {items}
+        </SortableList>
+      )}
       {fold}
     </>
   )

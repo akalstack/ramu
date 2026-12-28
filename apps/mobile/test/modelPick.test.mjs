@@ -22,7 +22,7 @@ const sonnet = {
   defaultEffort: 'medium',
 }
 
-test('another model is chosen without an effort, starts at its own default and keeps the login and access', () => {
+test('a model without the chosen effort starts at its own default, and the login and access stay', () => {
   const picked = pickModel(value, sonnet, false)
   assert.deepEqual(picked, {
     provider: 'claude-code',
@@ -32,6 +32,10 @@ test('another model is chosen without an effort, starts at its own default and k
   })
   // A model with no default of its own leaves the effort to its provider.
   assert.equal(pickModel(value, { ...sonnet, defaultEffort: '' }, false).effort, '')
+})
+
+test('the chosen effort stays when the new model has it', () => {
+  assert.equal(pickModel({ ...value, effort: 'low' }, sonnet, false).effort, 'low')
 })
 
 test('Fast mode stays on only for a model that offers it', () => {

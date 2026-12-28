@@ -2,6 +2,8 @@ import { expect, it } from 'vitest'
 import {
   glimpsedFile,
   oneLine,
+  queueHeader,
+  queuedRowText,
   queuedText,
   sendAllChoice,
   sendAllIds,
@@ -106,4 +108,22 @@ it('puts a waiting message on one line and shows a picture before other files', 
   expect(glimpsedFile([text, picture])).toBe(picture)
   expect(glimpsedFile([text])).toBe(text)
   expect(glimpsedFile([])).toBeUndefined()
+})
+
+it('says for all waiting messages when they go, or that they are paused', () => {
+  expect(queueHeader({ running: true, paused: false })).toMatchObject({ label: 'Send when done' })
+  expect(queueHeader({ running: false, paused: false })).toEqual({ label: 'Send when done' })
+  expect(queueHeader({ running: false, paused: true }).label).toBe('Paused')
+  expect(queueHeader({ running: false, paused: true, stopped: true }).hint).toMatch(/^You stopped this thread/)
+})
+
+it('names who sent a waiting message apart from its words, unless they already do', () => {
+  const row = (detail: string) =>
+    queuedRowText(
+      { id: 'a', text: 'Framed', mode: 'queue', from: { kind: 'thread-message', title: 'Docs site', detail } },
+      (text) => text,
+    )
+  expect(row('The build is ready')).toEqual({ sender: 'Docs site', text: 'The build is ready' })
+  expect(row('The docs site is ready')).toEqual({ text: 'The docs site is ready' })
+  expect(queuedRowText({ id: 'a', text: 'Mine', mode: 'queue' }, (text) => text)).toEqual({ text: 'Mine' })
 })

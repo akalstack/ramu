@@ -151,6 +151,8 @@ export interface ForgeAdapter {
   mergeOptions(cwd: string, url: string): Promise<MergeOptions>
   /** Merge (now or once checks pass), close, reopen, mark ready or draft, or update the branch of `url`. */
   pullRequestAction(cwd: string, url: string, action: PullRequestAction): Promise<void>
+  /** Calls off a merge the service would make by itself; absent where it holds none. */
+  cancelAutoMerge?(cwd: string, url: string): Promise<void>
   /** What merged pull request `url` put on its base branch; throws when it is not merged. */
   mergedPullRequest(cwd: string, url: string): Promise<MergedPullRequest>
   /**

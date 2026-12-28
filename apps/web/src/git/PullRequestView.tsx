@@ -89,6 +89,7 @@ import { pullRequestNextStep, pullRequestStatusOf, type PullRequestNextStep } fr
 import { StateBadge } from './PullRequestIcon'
 import { CommentAvatar } from './CommentAvatar'
 import { MergeBlock, useMergeForm } from './PullRequestMerge'
+import { offeredByMergeWait } from '@ramu/shared/mergeWait'
 import { MergeWaitNotice, useChecksRerun, useMergeWait } from './PullRequestMergeWait'
 import { ReviewDraftsCard } from './ReviewDraftsCard'
 import { openPullRequestThread } from './pullRequestThreads'
@@ -433,8 +434,8 @@ export function PullRequestView({
   }
   // Without a checkout there is no thread to fix, resolve or review in; the clone button is the next step.
   const suggested = readinessStep(pullRequestNextStep(row), !!outside)
-  // Ramu already holds the merge; its notice offers Cancel.
-  const step = suggested === 'merge' && held.wait?.state === 'waiting' ? 'none' : suggested
+  // The merge already waits: its notice offers Cancel, and the step for what holds it.
+  const step = held.wait?.state === 'waiting' && offeredByMergeWait(suggested, held.wait) ? 'none' : suggested
   // Review threads left to answer go to an agent wherever the pull request is checked out, on this host or another.
   const canHandOver = open && !outside && openThreads.length > 0 && !(pr.fork && !mine)
   const canAddress = canHandOver && turn.canAddress
@@ -779,7 +780,21 @@ export function PullRequestView({
               resolving={busy === 'update-branch' && conflicts ? 'merging' : resolving}
               onOpenThread={ws.openTask}
               onStep={takeStep}
-              notice={held.wait && <MergeWaitNotice wait={held.wait} onCancel={held.cancel} onRetry={held.retry} />}
+              notice={
+                held.wait && (
+                  <MergeWaitNotice
+                    wait={held.wait}
+                    taskId={taskId}
+                    repoId={view.repoId}
+                    onChanged={() => {
+                      held.refresh()
+                      void refresh()
+                    }}
+                    onCancel={held.cancel}
+                    onRetry={held.retry}
+                  />
+                )
+              }
               merge={mergeOffer !== 'none' ? (button) => <MergeBlock form={mergeForm} button={button} /> : undefined}
               onRerunChecks={
                 supportsPullRequest(service, 'rerun-checks')

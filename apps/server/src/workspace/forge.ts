@@ -212,6 +212,9 @@ export const pullRequestPage = async (cwd: string, cursor: ListCursor, elsewhere
 export const mergeOptions = async (cwd: string, url: string) => (await adapterFor(cwd)).mergeOptions(cwd, url)
 export const pullRequestAction = async (cwd: string, url: string, action: PullRequestAction) =>
   changing(cwd, (await adapterFor(cwd)).pullRequestAction(cwd, url, action))
+/** Calls off a merge the service holds; nothing to do where it holds none. */
+export const cancelAutoMerge = async (cwd: string, url: string) =>
+  changing(cwd, (await adapterFor(cwd)).cancelAutoMerge?.(cwd, url) ?? Promise.resolve())
 export const pullRequestBody = async (cwd: string, url: string) => (await adapterFor(cwd)).pullRequestBody(cwd, url)
 export const pullRequestTimeline = async (cwd: string, url: string) =>
   (await adapterFor(cwd)).pullRequestTimeline(cwd, url)

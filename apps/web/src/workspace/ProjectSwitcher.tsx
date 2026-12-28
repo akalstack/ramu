@@ -164,7 +164,7 @@ export function CheckoutSwitcher({ taskId, isolated, path }: { taskId: string; i
         onOpen={() => setQuery('')}
         // A project gathers a worktree for every thread that asked for one, so the list is searched like branches are.
         header={
-          <div className="sticky top-[-4px] z-2 m-[-4px_-4px_4px] p-2 [border-radius:var(--radius-row)_var(--radius-row)_0_0] [background:color-mix(in_srgb,_var(--raised)_50%,_transparent)] [-webkit-backdrop-filter:blur(20px)] [backdrop-filter:blur(20px)] [&_.search-input_>_input]:h-[30px] [&_.search-input_>_input]:min-h-[30px]">
+          <div className="sticky top-[-4px] z-2 m-[-4px_-4px_4px] p-2 [border-radius:var(--radius-row)_var(--radius-row)_0_0] [background:var(--float-bg)] [&_.search-input_>_input]:h-[30px] [&_.search-input_>_input]:min-h-[30px]">
             <SearchInput
               autoFocus
               aria-label={t('Search worktrees')}

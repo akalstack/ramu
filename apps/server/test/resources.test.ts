@@ -432,3 +432,38 @@ it("stops long-idle agents under the system's memory pressure, though memory sti
   // Memory is not low, so nothing is announced or held back for it.
   expect(service.host().low).toBeNull()
 })
+
+it('calls memory critical only when little is left and the system agrees, twice in a row, never for a busy processor', async () => {
+  const gb = 1024 ** 3
+  let available = 1 * gb
+  let level: 'normal' | 'warn' | 'critical' | null = 'normal'
+  const service = new ResourceService(
+    sources(),
+    async () => ({ totalBytes: 16 * gb, availableBytes: available }),
+    async () => [],
+    () => 9,
+    () => 4,
+  )
+  service.memoryLevel = async () => level
+  const twice = async () => {
+    await service.check()
+    await service.check()
+    return service.memoryCritical()
+  }
+  // Little is available, but the Mac itself is not short: its caches give way.
+  expect(await twice()).toBe(false)
+  level = 'warn'
+  await service.check()
+  expect(service.memoryCritical()).toBe(false)
+  expect(await twice()).toBe(true)
+  // The Mac warns while plenty is available.
+  available = 6 * gb
+  expect(await twice()).toBe(false)
+  level = 'critical'
+  expect(await twice()).toBe(true)
+  // Where the system says nothing, what is available decides.
+  level = null
+  expect(await twice()).toBe(false)
+  available = 1 * gb
+  expect(await twice()).toBe(true)
+})

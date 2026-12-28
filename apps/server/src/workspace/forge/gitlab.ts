@@ -541,6 +541,9 @@ interface RawMergeRequest {
   sha?: string
   detailed_merge_status?: string
   has_conflicts?: boolean
+  /** `auto_merge` is the current name; servers before GitLab 17 send only `merge_when_pipeline_succeeds`. */
+  auto_merge?: boolean
+  merge_when_pipeline_succeeds?: boolean
 }
 
 interface RawJob {
@@ -639,6 +642,9 @@ export function parseMergeRequest(raw: RawMergeRequest, approved: boolean, check
     ...(raw.sha ? { headCommit: raw.sha } : {}),
     ...(raw.author?.username ? { author: raw.author.username } : {}),
     mergeable: gitlabMergeability(raw),
+    ...((raw.auto_merge ?? raw.merge_when_pipeline_succeeds) === undefined
+      ? {}
+      : { autoMerge: !!(raw.auto_merge || raw.merge_when_pipeline_succeeds) }),
     reviewDecision: reviewDecision(raw.detailed_merge_status, approved),
     checks,
   }
@@ -1244,9 +1250,6 @@ interface RawListMergeRequest extends RawMergeRequest {
   author?: RawUser | null
   reviewers?: RawUser[]
   assignees?: RawUser[]
-  /** `auto_merge` is the current name; servers before GitLab 17 send only `merge_when_pipeline_succeeds`. */
-  auto_merge?: boolean
-  merge_when_pipeline_succeeds?: boolean
   updated_at?: string
   source_project_id?: number
   target_project_id?: number
@@ -1838,6 +1841,13 @@ export async function pullRequestAction(cwd: string, url: string, action: PullRe
       await projectApi(a, `${path}/rebase`, { method: 'PUT' })
       return
   }
+}
+
+/** Stops the merge asked for once the pipeline succeeds. */
+export async function cancelAutoMerge(cwd: string, url: string): Promise<void> {
+  const a = await access(cwd)
+  const mr = await readMergeRequest(a, url)
+  await projectApi(a, `/merge_requests/${mr.iid}/cancel_merge_when_pipeline_succeeds`, { method: 'POST' })
 }
 
 export async function pullRequestBody(cwd: string, url: string): Promise<string> {
@@ -2567,6 +2577,7 @@ registerForgeAdapter({
   pullRequestPage,
   mergeOptions,
   pullRequestAction,
+  cancelAutoMerge,
   pullRequestBody,
   pullRequestTimeline,
   pullRequestFiles,

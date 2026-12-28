@@ -179,6 +179,7 @@ import { PullRequestStackCard } from '../../../components/PullRequestStack'
 import { PullRefresh } from '../../../components/PullRefresh'
 import { afterDismissals } from '../../../runtime/presentation'
 import { useHostChanges } from '../../../runtime/useHostChanges'
+import { offeredByMergeWait } from '@ramu/shared/mergeWait'
 import { MergeWaitNotice, useChecksRerun, useMergeWait } from '../../../components/MergeWaitNotice'
 import { showError } from '../../../runtime/toast'
 import { PickSheet } from '../../../components/PickSheet'
@@ -809,7 +810,8 @@ export default function PullRequestScreen() {
   const shownFiles = files ? files.files.filter((file) => matchesPullRequestFile(file, search)) : []
   const suggested = row ? readinessStep(pullRequestNextStep(row), !!outside) : 'none'
   // Ramu already holds the merge; its notice offers Cancel.
-  const step = suggested === 'merge' && held.wait?.state === 'waiting' ? 'none' : suggested
+  // The merge already waits: its notice offers Cancel, and the step for what holds it.
+  const step = held.wait?.state === 'waiting' && offeredByMergeWait(suggested, held.wait) ? 'none' : suggested
   // While Ramu holds the merge there is nothing more to ask for; cancelling brings the button back.
   const mergeOffer =
     pr && held.wait?.state !== 'waiting'
@@ -1421,6 +1423,11 @@ export default function PullRequestScreen() {
                   {open && held.wait ? (
                     <MergeWaitNotice
                       wait={held.wait}
+                      place={{ computerId, taskId, repoId }}
+                      onChanged={() => {
+                        held.refresh()
+                        void read(true)
+                      }}
                       disabled={!canWrite}
                       onCancel={held.cancel}
                       onRetry={held.retry}

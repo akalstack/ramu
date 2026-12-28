@@ -10,9 +10,7 @@
   padding: 0;
   border: 1px solid var(--edge);
   border-radius: var(--radius-s);
-  background: color-mix(in srgb, var(--raised) 80%, transparent);
-  -webkit-backdrop-filter: blur(24px) saturate(1.6);
-  backdrop-filter: blur(24px) saturate(1.6);
+  background: var(--float-bg);
   box-shadow: var(--shadow-float);
   color: var(--text);
   font-family: var(--sans);

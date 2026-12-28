@@ -13,6 +13,7 @@ registerForgeAdapter({
   pullRequestPage: pulls.pullRequestPage,
   mergeOptions: pulls.mergeOptions,
   pullRequestAction: pulls.pullRequestAction,
+  cancelAutoMerge: pulls.cancelAutoMerge,
   mergedPullRequest: pulls.mergedPullRequest,
   pullRequestBody: view.pullRequestBody,
   pullRequestFiles: pulls.pullRequestFiles,
