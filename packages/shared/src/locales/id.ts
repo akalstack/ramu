@@ -12921,6 +12921,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Change folder': 'Ganti folder',
   'Open terminal here': 'Buka terminal di sini',
   'New thread on': 'Thread baru di',
+  'New project on': 'Proyek baru di',
   'Worktrees of {0}': 'Worktree {0}',
   'Choose another folder…': 'Pilih folder lain…',
   'Current folder': 'Folder saat ini',

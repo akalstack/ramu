@@ -435,7 +435,7 @@ The fork nests under its thread in the list and its header says **From ‹title�
 On the desktop, a row under an open thread's message box names the folder, the host and the branch it works on. Each opens a menu:
 
 - **Folder:** **Reveal in Finder** and **Copy path**, **Open terminal here**, **Change folder…**, and **Context…** for a project.
-- **Host:** **New thread**, and with other hosts connected **New thread on** one of them and **Continue on another host…**.
+- **Host:** in a thread, **New thread** in the same repository; in a project, **New project**. With other hosts connected, also **New thread on** one of them, in the same repository when that host has it, or **New project on** one that can start projects, and **Continue on another host…**.
 - **Branch:** **Switch branch…**, with search and a new branch from the name you type, and **Copy branch name**.
 
 **Change folder…** moves the thread to another repository, to a worktree of its repository, or to any folder you choose. The conversation goes on there, and it says where it moved. Nothing in the folder it leaves is moved or deleted: its files, uncommitted changes and worktree stay as they are. While the agent works, the change waits for the turn to end, and messages waiting to be sent go out from the new folder. A project keeps its own folder.
