@@ -19,7 +19,7 @@ function load(path, modules = {}) {
 const { sendAllChoice } = load('../../../packages/shared/src/chat/queueActions.ts')
 
 for (const os of ['ios', 'android'])
-  test(`${os}: a press does what the label said when the finger came down, and the button keeps its place`, () => {
+  test(`${os}: a press does what the label said when the finger came down, and only a second choice has a menu`, () => {
     const ref = { current: null }
     const { SendAll } = load('../src/components/SendAll.tsx', {
       react: { useRef: () => ref },
@@ -42,11 +42,11 @@ for (const os of ['ios', 'android'])
     menu.props.onPressAction()
     // The turn ends between the finger coming down and lifting.
     steer.props.onPressIn()
-    const [send, gap] = draw(false)
+    const [send, none] = draw(false)
     assert.equal(send.props.title, 'Send all')
     send.props.onPress()
     // A screen reader's press has no finger; it does what the label says.
     send.props.onPress()
     assert.deepEqual(sent, ['send', 'steer', 'send'])
-    assert.equal(gap.props.style.width, menu.props.children.props.style.width)
+    assert.equal(none, null)
   })

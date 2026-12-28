@@ -20,7 +20,7 @@ import {
   unsupportedPullRequestText,
   VERDICT_CAPABILITY,
 } from '@ramu/shared/pullRequestSupport'
-import { mergeNoteText } from '@ramu/shared/mergeWait'
+import { mergeHoldNote, mergeNoteText, onHold } from '@ramu/shared/mergeWait'
 import { parseForgeRemote } from '@ramu/shared/forgeRemote'
 import { pullRequestRole, roleRefusal } from '@ramu/shared/pullRequestRoles'
 import { PROJECT_PREFIX, type Workspace } from '../workspace/workspace'
@@ -288,8 +288,23 @@ export function describeWrite(write: PullRequestWrite): string {
 }
 
 /** So an agent never reports a merge Ramu still holds as made. */
-const heldNote = (wait: MergeWait) =>
-  `Not merged yet. Ramu merges it once the checks pass and the person can cancel. ${mergeNoteText(wait.note)}`
+const heldNote = (wait: MergeWait) => {
+  const who = wait.by === 'service' ? 'The hosting service' : 'Ramu'
+  const hold = onHold(wait)
+  if (!hold)
+    return `Not merged yet. ${who} merges it once the checks pass and the person can cancel. ${mergeNoteText(wait.note)}`
+  const more = [
+    hold.worker ? `The thread “${hold.worker.title}” is working on it.` : '',
+    hold.reason === 'moved' ? 'The person has to agree to the new commits.' : '',
+  ]
+  return [
+    `Not merged yet: the merge is on hold. ${mergeNoteText(mergeHoldNote(hold))}.`,
+    ...more,
+    `${who} merges it by itself once that is put right and every required check passes, so never ask for the merge again.`,
+  ]
+    .filter(Boolean)
+    .join(' ')
+}
 
 /** What asking to re-run came to, so an agent never reports a re-run that waits or was not needed as started. */
 const rerunNote = (rerun: ChecksRerun) =>
@@ -381,6 +396,17 @@ export class PullRequestWrites {
 
   get(cardId: string): PullRequestWriteCard | null {
     return this.list().find((card) => card.id === cardId) ?? null
+  }
+
+  /** A card as it reads now: who works on what holds its merge changes without the merge being looked at. */
+  shown(cardId: string): PullRequestWriteCard | null {
+    const card = this.get(cardId)
+    if (!card) return null
+    const items = card.items.map((item) => {
+      const now = item.merge?.state === 'waiting' ? this.merges?.current(item.merge.url) : null
+      return now && now.id === item.merge?.id ? { ...item, merge: now } : item
+    })
+    return { ...card, items }
   }
 
   private save(card: PullRequestWriteCard): PullRequestWriteCard {
@@ -836,11 +862,11 @@ export class PullRequestWrites {
   }
 
   /** Drops waiting writes without posting them; the agent sees they were dismissed. */
-  dismiss(cardId: string, itemIds?: string[]): PullRequestWriteCard {
+  async dismiss(cardId: string, itemIds?: string[]): Promise<PullRequestWriteCard> {
     // Dismissing a merge stops Ramu holding it, and clears why it stopped on the pull request's page.
     for (const { id, merge, rerun, state } of this.get(cardId)?.items ?? []) {
       const chosen = itemIds ? itemIds.includes(id) : state === 'failed'
-      if (chosen && merge && this.merges?.current(merge.url)?.id === merge.id) this.merges.cancel(merge.url)
+      if (chosen && merge && this.merges?.current(merge.url)?.id === merge.id) await this.merges.stop(merge.url)
       if (chosen && rerun && this.reruns?.current(rerun.url)?.id === rerun.id) this.reruns.cancel(rerun.url)
     }
     const card = this.get(cardId)

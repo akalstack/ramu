@@ -10,7 +10,7 @@ import {
   answered,
   earlierStepsLabel,
   isNote,
-  runningNotes,
+  openNotesFrom,
   stepCount,
   type StepKinds,
 } from '@ramu/shared/chat/turnNotes'
@@ -90,7 +90,7 @@ export const STEPS: StepKinds<TranscriptItem> = {
   },
 }
 
-/** A note keeps its quiet row while its item does, so the list does not draw it again for news elsewhere. */
+/** The note a turn was cut off on keeps its quiet row while its item does, so the list does not draw it again for news elsewhere. */
 const quieted = new WeakMap<TranscriptItem, TranscriptItem>()
 const quietNote = (item: TranscriptItem): TranscriptItem => {
   if (item.kind !== 'text' || !isNote(item, STEPS)) return item
@@ -112,8 +112,9 @@ export interface HeldTurn {
 
 /** Where the running turn's open steps begin in its rows, for `HeldTurn`. */
 export function openStep(rows: readonly TranscriptItem[]): Pick<HeldTurn, 'open'> {
-  const line = rows.findLast((row) => row.kind === 'summary' && !!row.earlier)
-  return line?.kind === 'summary' && line.earlier ? { open: line.earlier.open } : {}
+  const line = rows.findLast((row) => row.kind === 'summary' && !!(row.earlier ?? row.live?.open))
+  const open = line?.kind === 'summary' ? (line.earlier?.open ?? line.live?.open) : undefined
+  return open === undefined ? {} : { open }
 }
 
 const NOTHING_HELD: readonly HeldTurn[] = []
@@ -121,6 +122,10 @@ const NOTHING_HELD: readonly HeldTurn[] = []
 /** The agent's calls, here, starting sub-agents (whose card stands for the call) or left on the host until opened. */
 const madeCalls = (item: TranscriptItem) =>
   item.kind === 'tool' || item.kind === 'agents' || (item.kind === 'earlier-work' && item.steps > 0)
+
+/** A step the finished turn's line does not fold: a call that failed or was declined, or a sub-agent that did. */
+const loose = (item: TranscriptItem) =>
+  item.kind === 'tool' || item.kind === 'agents' || (item.kind === 'note' && !!item.command)
 
 /** An update sent with the message before it: another thread's or Ramu's row, or a helper's report. */
 const joinedTo = (item: TranscriptItem) => (item.kind === 'user' || item.kind === 'report') && !!item.joined
@@ -194,6 +199,8 @@ export function foldTurns(
   held: readonly HeldTurn[] = NOTHING_HELD,
   /** A goal is active: the running turn's time is the goal's. */
   goal = false,
+  /** Tool calls are hidden: a turn whose every step would show beside its line has the line all the same, to hold them. */
+  hidden = false,
 ): TranscriptItem[] {
   const { turns, resumes } = splitTurns(items)
   const helpersOf = (turn: TranscriptItem[]) => turn.flatMap((item) => (item.kind === 'agents' ? item.agents : []))
@@ -275,12 +282,11 @@ export function foldTurns(
     const liveRows = (steps: { id: string | number; head: TranscriptItem | null; items: TranscriptItem[] }[]) => {
       const all = steps.flatMap((part) => part.items)
       const at = kept ? (kept.open === undefined ? 0 : all.findIndex((item) => item.id === kept.open)) : -1
-      const notes = runningNotes(all, STEPS, at < 0 ? undefined : at)
-      const open = all[notes.from]
+      const from = openNotesFrom(all, STEPS, at < 0 ? undefined : at)
+      const open = all[from]
       const older = new Set(
-        all.slice(0, notes.from).filter((item) => settled(item) && (item.kind !== 'text' || isNote(item, STEPS))),
+        all.slice(0, from).filter((item) => settled(item) && (item.kind !== 'text' || isNote(item, STEPS))),
       )
-      const quiet = (item: TranscriptItem) => (notes.quiet.has(item) ? quietNote(item) : item)
       return steps.flatMap(({ id, head, items }): TranscriptItem[] => {
         const folded = items.filter((item) => older.has(item))
         return [
@@ -292,11 +298,11 @@ export function foldTurns(
                   id: `earlier-${id}`,
                   label: earlierStepsLabel(stepCount(folded, STEPS), say),
                   earlier: { open: open.id },
-                  items: folded.map(quiet),
+                  items: folded,
                 },
               ]
             : []),
-          ...items.filter((item) => !older.has(item)).map(quiet),
+          ...items.filter((item) => !older.has(item)),
         ]
       })
     }
@@ -420,7 +426,7 @@ export function foldTurns(
                 label,
                 ...(running ? { running } : {}),
                 ...(lead && going ? { live: wakeSteps[0] ? { from: wakeSteps[0].id } : {} } : {}),
-                items: folded.map(quietNote),
+                items: folded,
               },
             ]
           : []),
@@ -429,7 +435,30 @@ export function foldTurns(
         ...after,
       ]
     })
-    return [...(user ? [user] : []), ...shown, ...wakeSteps, ...notes]
+    const bare: TranscriptItem[] =
+      hidden && first && [...body, ...notes].some(loose)
+        ? [
+            {
+              kind: 'summary',
+              id: `summary-${user?.id ?? index}`,
+              label: total,
+              ...(going && counting
+                ? { running: counting }
+                : resumed && startedAt !== undefined
+                  ? {
+                      running: {
+                        since: startedAt,
+                        text: workingHeadline(say, { ...resumedOpts, elapsed: '{0}', goal }),
+                      },
+                    }
+                  : {}),
+              ...(going ? { live: wakeSteps[0] ? { from: wakeSteps[0].id } : {} } : {}),
+              bare: true,
+              items: [],
+            },
+          ]
+        : []
+    return [...(user ? [user] : []), ...bare, ...shown, ...wakeSteps, ...notes]
   }
   const segments = turns.map((turn, index) => {
     if (index === turns.length - 1 || held.some((entry) => entry.turn === turn[0]!.id)) return fold(turn, index)
@@ -441,6 +470,7 @@ export function foldTurns(
       awaited,
       nextStart: startOf(turns[index + 1]),
       nextMessage: messaged(turns[index + 1]),
+      hidden,
     }
     const known = foldedTurns.get(turn[0]!)
     if (known && sameFold(known, key, turn, resumes)) return known.rows
@@ -478,6 +508,7 @@ interface FoldKey {
   awaited: readonly AgentTask[]
   nextStart: number | undefined
   nextMessage: boolean
+  hidden: boolean
 }
 const foldedTurns = new WeakMap<
   TranscriptItem,
@@ -497,6 +528,7 @@ function sameFold(
     known.awaited === key.awaited &&
     known.nextStart === key.nextStart &&
     known.nextMessage === key.nextMessage &&
+    known.hidden === key.hidden &&
     known.items.length === turn.length &&
     turn.every((item, at) => item === known.items[at] && resumes.has(item) === known.resumed[at])
   )

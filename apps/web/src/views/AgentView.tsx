@@ -56,7 +56,7 @@ import { useChatDrop } from '../composer/useChatDrop'
 import { takeParkedDraft } from '../composer/parkedDraft'
 import { ChatFind } from '../chat/ChatFind'
 import { FindingText } from '../chat/unfold'
-import { EventSequences, useSteadySequences } from './agent/lib/openRows'
+import { EventSequences, hiddenTurnKey, useSteadySequences } from './agent/lib/openRows'
 import { effectiveStatus, parseTaskMessage, parseTaskStop } from '@ramu/shared/chat/agentTasks'
 import type { AgentTask } from '@ramu/shared/types'
 import { ProviderRouteChip } from '../models/ProviderRoute'
@@ -140,7 +140,7 @@ import {
 } from '@ramu/shared/chat/terminalContext'
 import type { AgentViewDesc, AsideTarget, MessageEdit, TranscriptContext } from './agent/types'
 import { useFolderNotice } from '../workspace/ProjectPlace'
-import { setSummaryPane } from '../workspace/summaryPane'
+import { useSummaryActions } from '../workspace/summaryPane'
 import { AgentHeader } from './agent/components/AgentHeader'
 import { ContinueChatDialog } from './agent/components/ContinueChatDialog'
 import { NEW_CHAT } from '../workspace/workspaceModel'
@@ -162,6 +162,7 @@ import { inConversation } from '@ramu/shared/chat/steerRows'
 import { usePendingSteers } from './agent/hooks/usePendingSteers'
 import { PendingSteer } from './agent/components/PendingSteer'
 import { composerInset } from './agent/lib/composerInset'
+import { findInset } from './agent/lib/findInset'
 import { WorkRowIcon } from './agent/components/ToolIcon'
 import { COMPOSER_DOCK_CLASS, TOOL_ICON_CLASS, WORKING_CLASS } from './agent/styles'
 import type { StartingThread } from '../workspace/startingThreads'
@@ -170,6 +171,7 @@ import { useTranscriptArrival } from './agent/hooks/useTranscriptArrival'
 import { ChatSyncStatus } from '../chat/ChatMotion'
 import type { StatusLineState } from '@ramu/shared/chat/turnHeadline'
 import { TurnStatus } from './agent/components/TurnStatus'
+import { conversationBlocks } from './agent/lib/conversationBlocks'
 import { createTurnClock } from './agent/lib/turnClock'
 import { useToolCallDisplay } from '../chat/toolCallDisplay'
 import { holdStatus, latestMovableCall } from '@ramu/shared/chat/threadStatus'
@@ -425,19 +427,23 @@ export const AgentView = memo(function AgentView({
   // The summary's goal row: an open goal, or one that just completed, for a moment.
   const shownGoal = useShownGoal(goal, !!threadDoneAt)
   const [goalOpen, setGoalOpen] = useState(false)
+  const { setOpen: openSummary } = useSummaryActions(session?.taskId)
   // The goal's row lives in the summary card, so opening the goal opens the card that holds it.
   const toggleGoal = useCallback(
     () =>
       setGoalOpen((current) => {
-        if (!current) setSummaryPane(true)
+        if (!current) openSummary(true)
         return !current
       }),
-    [],
+    [openSummary],
   )
   useEffect(() => {
     if (!visible) return
-    window.addEventListener('ramu:toggle-inspector', toggleGoal)
-    return () => window.removeEventListener('ramu:toggle-inspector', toggleGoal)
+    const onToggle = () => {
+      if (conversationInUse(root.current)) toggleGoal()
+    }
+    window.addEventListener('ramu:toggle-inspector', onToggle)
+    return () => window.removeEventListener('ramu:toggle-inspector', onToggle)
   }, [visible, toggleGoal])
   const reviewChanges = useReviewChanges(view.sessionId, session?.taskId)
   useReviewShortcut(reviewChanges, visible)
@@ -1363,7 +1369,7 @@ export const AgentView = memo(function AgentView({
   )
   const onStopTask = useHandler(runStopTask)
   const onOpenGoal = useHandler(() => {
-    setSummaryPane(true)
+    openSummary(true)
     setGoalOpen(true)
   })
   const onOpenQuestion = useHandler(openQuestion)
@@ -1482,6 +1488,10 @@ export const AgentView = memo(function AgentView({
     }
     // With tool calls hidden no row carries "Run in background", so this line does.
     const move = transcript.onBackground
+    const stepsKey =
+      toolCalls === 'hidden' && lastTurn?.items.some((block) => !conversationBlocks([block], toolCalls).length)
+        ? hiddenTurnKey(lastTurn.items[0], eventSequences)
+        : undefined
     const movableId =
       toolCalls === 'hidden' && move
         ? latestMovableCall(events, (id) => toolIsRunning(results.get(id), true), thread?.hold)
@@ -1494,6 +1504,7 @@ export const AgentView = memo(function AgentView({
         state={state}
         clock={turnClock}
         since={liveTurnStart}
+        stepsKey={stepsKey}
         icon={call ? <WorkRowIcon icon={call.icon} className={TOOL_ICON_CLASS} /> : undefined}
         // The starting thread's view drew this line already; it stays rather than fading in again.
         enter={!openingShown}
@@ -1713,6 +1724,7 @@ export const AgentView = memo(function AgentView({
                 )}
                 {finding && (
                   <ChatFind
+                    ref={visible ? findInset : undefined}
                     // The title bar floats over the conversation.
                     className="top-[calc(var(--pane-bar-h,0px)+8px)]"
                     root={scroller}
@@ -1985,6 +1997,7 @@ export const AgentView = memo(function AgentView({
                               hostOffline={hostOffline}
                               busyAgent={busyAgent}
                               paused={queuePaused}
+                              stopped={queueStopped}
                               steers={queueSteers}
                               supportsSteering={supportsSteering}
                               configuring={configuring}

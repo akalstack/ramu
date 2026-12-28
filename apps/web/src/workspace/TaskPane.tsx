@@ -1,6 +1,7 @@
 import { shownFilePath } from '@ramu/shared/workspace/fileLinks'
 import { pickThen, useChosen } from '../lib/selection'
 import { ThreadProvider } from '../views/agent/lib/threadAgents'
+import { fileActionEntries, fileActions } from '../views/fileActions'
 import { ComposerStack } from '../composer/ComposerStack'
 import { UnstartedThreadStrip } from '../needs-you/ThreadStateStrip'
 import { ChatGreeting, START_COMPOSER_CLASS } from '../chat/ChatStart'
@@ -21,7 +22,7 @@ import { useTabScroll } from '../lib/useTabScroll'
 import { WorkspaceSplit } from './WorkspaceSplit'
 import { SummaryPane } from './ThreadSummary'
 import { setChatHeaderSlot } from './chatHeaderSlot'
-import { setChatCovered, useSummaryCard } from './summaryPane'
+import { useCoverChat, useSummaryActions, useSummaryOpen } from './summaryPane'
 import { QuietNote } from '@/components/quiet-note'
 import { Button } from '@/components/desktop-button'
 import { StatusGlyph } from '@/components/status-glyph'
@@ -98,7 +99,7 @@ import { TAB_DRAG_TYPE } from '../lib/dragState'
 import { settleThreadAsked, SHOW_FILE_COLUMN, useChatHidden, useThreadAsked, useTreeHidden } from './layoutPrefs'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { useListPlace } from '../lib/listDetail'
-import { besideColumn, besideRoom, listRange, panelContent } from './paneSizes'
+import { besideColumn, besideRoom, listRange, panelContent, SUMMARY_CARD_ROOM } from './paneSizes'
 import { useRoom } from './useRoom'
 import { isPreviewable, isWorkspaceCtx, tabOrder, useHostRuntime, useWorkspace } from './workspace'
 import { ColumnRail, FileColumn } from './WorkspaceTools'
@@ -162,7 +163,7 @@ export const TaskPane = memo(function TaskPane({
   visible: boolean
   /**
    * Set while the thread is open beside its chat, where its own header takes the title bar's place, its panel covers its
-   * conversation, and the window's title bar and summary stay the chat's.
+   * conversation, and the window's title bar stays the chat's.
    */
   side?: BesideActions
 }) {
@@ -174,7 +175,8 @@ export const TaskPane = memo(function TaskPane({
   const project = ws.projectOf(taskId)
   const composing = isWorkspaceCtx(taskId) && ws.composing === project?.id
   const workspaceId = ws.workspaceOf(taskId)
-  const summaryWanted = useSummaryCard()
+  const { card: summaryWanted } = useSummaryOpen(taskId)
+  const { closePopover } = useSummaryActions(taskId)
   useEffect(() => {
     void ws.refreshBindings(workspaceId)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [workspaceId, ws.refreshBindings] by design; the values it reads beyond these are current as of that run
@@ -485,12 +487,18 @@ export const TaskPane = memo(function TaskPane({
     ),
   ]
   // The summary lies over the chat's top right corner and takes no room from it, so nothing moves as it opens, or as the
-  // workspace panel opens beside it. Only where the panel covers the conversation does it wait (summaryPane.ts).
+  // workspace panel opens beside it. Only where the panel covers the conversation, or the conversation is a narrow one
+  // beside its project, does it wait (summaryPane.ts).
   const inWindow = visible && !side
-  const summaryOpen = summaryWanted && !side
-  useLayoutEffect(() => {
-    if (inWindow) setChatCovered(chatAway)
-  }, [inWindow, chatAway])
+  const [cardFits, measureChat] = useRoom(SUMMARY_CARD_ROOM)
+  const noCard = !!side && !cardFits
+  const summaryOpen = summaryWanted && !noCard
+  useCoverChat(taskId, chatAway || noCard, visible)
+  // Beside a project the summary's button is on the conversation, so a popover goes away with it.
+  const buttonAway = !!side && chatAway
+  useEffect(() => {
+    if (buttonAway) closePopover()
+  }, [buttonAway, closePopover])
   const conversation = ws.task(taskId)
   const backLabel = conversation && isConversation(conversation) ? t('Show project') : t('Show thread')
   const summary = useAppear<HTMLDivElement>(summaryOpen, visible && !chatAway)
@@ -514,6 +522,8 @@ export const TaskPane = memo(function TaskPane({
   const cover = useHandler(() => {
     const active = document.activeElement
     const inPanel = active === document.body || editorHost.contains(active)
+    // Esc in the project beside it is the project's.
+    if (side && active !== document.body && !body.current?.contains(active)) return false
     if (narrowPanel && column && inPanel && list.escape()) return true
     if (coversChat && !projectAlone) {
       ws.toggleRightPanel(taskId)
@@ -649,6 +659,7 @@ export const TaskPane = memo(function TaskPane({
         </div>
         {createPortal(
           <div
+            ref={side ? measureChat : undefined}
             data-beside-chat={side ? '' : undefined}
             className="main-chat relative isolate h-full w-full [&_>_.start-page]:flex-1 [&_>_.start-page]:min-h-0 flex-1 min-w-0 flex-col bg-surface"
             style={{ display: 'flex' }}
@@ -1215,7 +1226,8 @@ function FileTab({
 }) {
   useLanguage()
   const ws = useWorkspace()
-  const { id: hostId } = useHost()
+  const host = useHost()
+  const hostId = host.id
   const workspaceId = ws.workspaceOf(taskId)
   const files = tabs.filter((tab) => tab.kind !== 'agent' && tab.kind !== 'threads' && tab.id !== tab.kind)
   const contextLabel = fileTabContextLabel(ws, view, workspaceId)
@@ -1273,6 +1285,9 @@ function FileTab({
       onSelect: () => ws.reopenClosedView(taskId),
     },
     { key: 'reveal-separator', separator: true },
+    ...(view.kind === 'file'
+      ? fileActionEntries(fileActions(host, view.taskId ?? taskId, view.repoId, view.path))
+      : []),
     ...(view.kind === 'file' || view.kind === 'diff'
       ? [
           {

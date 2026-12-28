@@ -46,7 +46,7 @@ import { claimOf, ownerName, writeOwner, type Claim } from './ownership'
 import { adminDir, removeWorktree } from './worktreeRemoval'
 import { WorktreeRoots } from './worktreeRoots'
 import * as gitCli from './git'
-import { NO_PROJECT, type ThreadFolder } from '@ramu/shared/types'
+import { NO_PROJECT, type ProjectGroup, type ThreadFolder } from '@ramu/shared/types'
 import type { ChatContextItem } from '@ramu/shared/chat/chatContext'
 import { folderCtx, folderCtxChat, isFolderCtx } from '@ramu/shared/workspace/folderContext'
 import { folderName, isSystemFolder } from '@ramu/shared/workspace/hostFolders'
@@ -96,6 +96,8 @@ const takesReports = (state: string, taskId: string) => `(${state} NOT IN ('stop
  * from before manual sorting still opens the profile, and the order is there again on the way back.
  */
 const PLACE_KEY = 'thread-place:'
+/** The group the person put a project in, kept as its place is and for the same reason. */
+const GROUP_KEY = 'project-group:'
 
 const CHANNEL = `(SELECT value FROM app_state WHERE key = 'channel-thread:' || t.id) AS channel`
 
@@ -124,6 +126,7 @@ const REPORTS_AND_AWAY = `COALESCE(
 
 const TASK_COLUMNS = `t.id, t.project_id AS projectId, t.title, t.title_generation_state AS titleGenerationState, t.title_source AS titleSource, t.mode, t.workspace_id AS workspaceId, t.status, t.created_at AS createdAt, t.pinned_at AS pinnedAt, t.done_at AS doneAt,
   (SELECT CAST(p.value AS INTEGER) FROM app_state p WHERE p.key = '${PLACE_KEY}' || t.id) AS position,
+  (SELECT p.value FROM app_state p WHERE p.key = '${GROUP_KEY}' || t.id) AS "group",
   t.archived_at AS archivedAt, t.archived_by AS archivedBy,
   COALESCE((SELECT MAX((SELECT COALESCE(json_extract(e.event, '$.at'), s.created_at)
       FROM agent_events e INDEXED BY agent_events_activity WHERE e.session_id = s.id
@@ -189,6 +192,7 @@ function taskOf(
     contextItems?: unknown
     context?: unknown
     branchFromTitle?: unknown
+    group?: unknown
   },
 ): Task {
   const {
@@ -202,6 +206,7 @@ function taskOf(
     instructions,
     contextItems,
     context,
+    group,
     ...rest
   } = row
   const elsewhere = typeof startedElsewhere === 'string' ? (JSON.parse(startedElsewhere) as string[]) : []
@@ -209,6 +214,7 @@ function taskOf(
   const task: Task = {
     ...rest,
     branchFromTitle: !!row.branchFromTitle,
+    group: typeof group === 'string' ? (JSON.parse(group) as ProjectGroup) : null,
     // SQLite has no booleans, and an app refuses the whole thread list over a 1 in place of true.
     branchNamingFallback: !!row.branchNamingFallback,
     ...(typeof instructions === 'string' ? { instructions: instructions as Task['instructions'] } : {}),
@@ -1063,6 +1069,24 @@ export class Workspace {
     }
   }
 
+  /** Saves which group each project is in; one deleted meanwhile is left out. */
+  groupTasks(groups: readonly (readonly [string, ProjectGroup | null])[]): void {
+    const save = this.db.prepare(
+      'INSERT OR REPLACE INTO app_state (key, value) SELECT ?, ? WHERE EXISTS (SELECT 1 FROM tasks WHERE id = ?)',
+    )
+    const drop = this.db.prepare('DELETE FROM app_state WHERE key = ?')
+    this.db.exec('BEGIN')
+    try {
+      for (const [id, group] of groups)
+        if (group) save.run(GROUP_KEY + id, JSON.stringify(group), id)
+        else drop.run(GROUP_KEY + id)
+      this.db.exec('COMMIT')
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
+  }
+
   setDone(id: string, done: boolean): Task {
     this.getTask(id)
     if (done) this.keepConversation(id)
@@ -1210,27 +1234,30 @@ export class Workspace {
         .run(id)
       this.db.prepare('DELETE FROM agent_sessions WHERE task_id = ?').run(id)
       this.db.prepare('DELETE FROM tasks WHERE id = ?').run(id)
-      this.db.prepare('DELETE FROM app_state WHERE key IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
-        `branch-fallback:${id}`,
-        `thread-subject:${id}`,
-        scopeKey(id),
-        `pull-request-review:${id}`,
-        threadFolderKey(id),
-        PLACE_KEY + id,
-        folderNamingKey(id),
-        channelThreadKey(id),
-        conversationThreadKey(id),
-        chatInstructionsKey(id),
-        chatContextKey(id),
-        contextRemovedKey(id),
-        contextSuggestedKey(id),
-        threadInstructionsKey(id),
-        toldInstructionsKey(id),
-        pauseKey(id),
-        pauseExemptKey(id),
-        // Messages held for another thread's delivery.
-        `message-after:${id}`,
-      )
+      this.db
+        .prepare('DELETE FROM app_state WHERE key IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(
+          `branch-fallback:${id}`,
+          `thread-subject:${id}`,
+          scopeKey(id),
+          `pull-request-review:${id}`,
+          threadFolderKey(id),
+          PLACE_KEY + id,
+          GROUP_KEY + id,
+          folderNamingKey(id),
+          channelThreadKey(id),
+          conversationThreadKey(id),
+          chatInstructionsKey(id),
+          chatContextKey(id),
+          contextRemovedKey(id),
+          contextSuggestedKey(id),
+          threadInstructionsKey(id),
+          toldInstructionsKey(id),
+          pauseKey(id),
+          pauseExemptKey(id),
+          // Messages held for another thread's delivery.
+          `message-after:${id}`,
+        )
       forgetReadOnly(this.db, id)
       // Threads it started keep their group; they only lose the link back to a thread that no longer exists.
       this.db.prepare('DELETE FROM thread_links WHERE target_task_id = ?').run(id)

@@ -932,21 +932,28 @@ describe('checks turning green', () => {
     expect(enqueue.mock.calls[0]![3]).toMatchObject({ title: 'Merge did not happen on {0}' })
   })
 
-  it('hands the thread the conflicts that ended its queued merge, once, wherever the branch is', async () => {
+  it('tells the thread what holds its merge, and never to queue it again', async () => {
+    await watch()
+    service.mergeGaveUp('/repo', pr.url, '7', 'it is behind its base branch.', 'behind')
+    expect(enqueue.mock.calls[0]![1]).toContain('on hold: it is behind its base branch.')
+    expect(enqueue.mock.calls[0]![1]).toContain('Do not ask for the merge again')
+    expect(enqueue.mock.calls[0]![3]).toMatchObject({ title: 'Merge on hold: {0}' })
+  })
+
+  it('hands the thread the conflicts that hold its queued merge, once, wherever the branch is', async () => {
     await watch()
     service.index = { known: () => [{ repoId: 'repo', pr }] } as never
     vi.mocked(folderOf).mockResolvedValueOnce('/worktrees/fix')
-    service.mergeGaveUp('/repo', pr.url, '7', 'it has conflicts.', true)
+    service.mergeGaveUp('/repo', pr.url, '7', 'it has conflicts.', 'conflicts')
     await vi.waitFor(() => expect(enqueue).toHaveBeenCalledTimes(1))
     expect(enqueue.mock.calls[0]![1]).toContain('now has merge conflicts with main')
-    expect(enqueue.mock.calls[0]![1]).toContain('ask for the merge again')
+    expect(enqueue.mock.calls[0]![1]).toContain('Do not ask for the merge again')
     expect(enqueue.mock.calls[0]![2]).toEqual({ cwd: '/worktrees/fix', branch: 'fix' })
     expect(enqueue.mock.calls[0]![4]).toBe(false)
-    // The same conflicts again only say that the merge is off, with whatever the thread hears next.
-    service.mergeGaveUp('/repo', pr.url, '7', 'it has conflicts.', true)
-    await vi.waitFor(() => expect(enqueue).toHaveBeenCalledTimes(2))
-    expect(enqueue.mock.calls[1]![1]).toContain('did not happen')
-    expect(enqueue.mock.calls[1]![4]).toBe(true)
+    // The same conflicts again are nothing new to it.
+    service.mergeGaveUp('/repo', pr.url, '7', 'it has conflicts.', 'conflicts')
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(enqueue).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -970,7 +977,7 @@ describe('fixing checks until green', () => {
     expect(state()?.state).toBe('fixing')
   })
 
-  it('tells the agent the merge is still queued, only while no check really failed', async () => {
+  it('tells the agent the merge is still queued, whether a check failed or never ran', async () => {
     service.holdsMerge = () => true
     vi.mocked(noVerdictChecks).mockImplementationOnce(async (_cwd, checks) =>
       checks.map((check) => ({ check, why: 'cancelled' })),
@@ -979,7 +986,7 @@ describe('fixing checks until green', () => {
     await service.tick(0)
     expect(sent()[0]).toContain('do not ask for the merge again')
     await pushed('b', ['Build'], 60_000)
-    expect(sent()[1]).not.toContain('do not ask for the merge again')
+    expect(sent()[1]).toContain('Do not ask for the merge again')
   })
 
   it('stops after two fixes of the same check, says so once, and starts over when green', async () => {

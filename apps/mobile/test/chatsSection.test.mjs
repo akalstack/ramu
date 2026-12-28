@@ -41,7 +41,9 @@ const shape = (rows) =>
         ? row.chat.taskId
         : row.kind === 'chats-fold'
           ? `  [${row.fold.more.open ? 'less' : `${row.fold.more.count} more`}]`
-          : row.kind,
+          : row.kind === 'own-group'
+            ? `own:${row.group.name}:${row.count}${row.folded ? `:folded:${row.attention}` : ''}`
+            : row.kind,
   )
 
 test('Chats lead with the chats in the app, then chat apps, and keep busy conversations out of the threads below', () => {
@@ -305,4 +307,34 @@ test('older idle chats wait behind one Show more row while busy ones always show
   assert.equal(open.includes('c10'), true)
   assert.equal(open.includes('  [less]'), true)
   assert.equal(shape(rowsFor(threads, { quiet: true }).rows).includes('c10'), true)
+})
+
+test('the person’s groups list after the projects in none, over every host, and fold with what waits inside', () => {
+  const work = { id: 'g', name: 'Work', place: 0, at: 1 }
+  const chats = [
+    inApp('one', 'a', { group: work, lastActiveAt: 3, need: 'running' }),
+    inApp('two', 'b', { group: work, lastActiveAt: 2 }),
+    inApp('free', 'a', { group: null, lastActiveAt: 1 }),
+    telegram('tg', 'a'),
+  ]
+  const on = { hosts: ['a', 'b'] }
+  assert.deepEqual(shape(rowsFor(chats, on).rows), [
+    'chats-head',
+    'free',
+    'own:Work:2',
+    'one',
+    'two',
+    'group:Telegram:1',
+    'tg',
+  ])
+  const folded = { ...on, groupFolded: (id) => id === 'g' }
+  assert.deepEqual(shape(rowsFor(chats, folded).rows), [
+    'chats-head',
+    'free',
+    'own:Work:2:folded:running',
+    'group:Telegram:1',
+    'tg',
+  ])
+  // A filter looks inside a folded group.
+  assert.deepEqual(shape(rowsFor([chats[0]], { ...folded, quiet: true }).rows), ['chats-head', 'own:Work:1', 'one'])
 })

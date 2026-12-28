@@ -782,6 +782,16 @@ async function enableAutoMerge(cwd: string, id: string, method: MergeMethod | nu
   )
 }
 
+/** Turns off the merge GitHub makes by itself once it can. */
+export async function cancelAutoMerge(cwd: string, url: string): Promise<void> {
+  const { pr } = await readOne(cwd, url)
+  await githubGraphql(
+    cwd,
+    'mutation($id: ID!) { disablePullRequestAutoMerge(input: { pullRequestId: $id }) { clientMutationId } }',
+    { id: pr.id },
+  )
+}
+
 const MERGE_METHOD: Record<MergeMethod, string> = { merge: 'MERGE', squash: 'SQUASH', rebase: 'REBASE' }
 
 /** Merge, close, reopen, mark ready or update the branch. A merge whose reply is lost is checked before it fails. */

@@ -9,6 +9,7 @@ const state = vi.hoisted(() => ({
   menus: {} as Record<string, MenuEntry[]>,
   computers: [] as Partial<Computer>[],
   bindings: [] as unknown[],
+  statuses: [] as unknown[],
   isLocal: true,
   events: [] as string[],
 }))
@@ -27,7 +28,10 @@ vi.mock('../src/ipc', () => ({ copyText: async (text: string) => void state.even
 vi.mock('../src/chat/Notifications', () => ({ notifyError() {} }))
 vi.mock('../src/chat/openInstructions', () => ({ openChatContext: () => state.events.push('context') }))
 vi.mock('../src/git/SwitchBranch', () => ({ SwitchBranch: () => null }))
-vi.mock('../src/git/useGitChangeCount', () => ({ useGitChanges: () => ({ branch: 'main' }) }))
+vi.mock('../src/git/useGitChangeCount', () => ({ useGitChanges: () => ({ branch: 'main', statuses: state.statuses }) }))
+vi.mock('../src/workspace/WorktreeManagerHost', () => ({
+  openWorktreeManager: (project: { id: string }) => state.events.push(`worktrees ${project.id}`),
+}))
 vi.mock('../src/workspace/ChangeFolderDialog', () => ({ ChangeFolderDialog: () => null }))
 vi.mock('../src/workspace/computers', () => ({ useComputers: () => ({ computers: state.computers }) }))
 vi.mock('../src/workspace/HostProvider', () => ({
@@ -96,6 +100,7 @@ beforeEach(() => {
   state.events = []
   state.isLocal = true
   state.bindings = [binding]
+  state.statuses = []
   state.computers = [
     { id: 'here', name: 'Mac mini', status: 'connected', local: true },
     { id: 'server', name: 'Server', status: 'connected' },
@@ -105,22 +110,24 @@ beforeEach(() => {
 
 it('names a thread’s folder, host and branch, each with what can be done with it', () => {
   expect(draw(thread)).toEqual({
-    'Folder: /code/garden': ['reveal', 'copy-path', 'terminal', 'change'],
+    'Folder: /code/garden': ['reveal', 'copy-path', 'terminal', 'change', 'worktrees'],
     'Host: Mac mini': ['new', 'new-on', 'continue'],
-    'Branch: main': ['switch-r', 'copy-branch'],
+    'Branch: main': ['switch-r', 'copy-branch-r'],
   })
   choose('Folder: /code/garden', 'reveal')
   choose('Folder: /code/garden', 'copy-path')
   choose('Folder: /code/garden', 'terminal')
   choose('Host: Mac mini', 'new')
   choose('Host: Mac mini', 'continue')
-  choose('Branch: main', 'copy-branch')
+  choose('Folder: /code/garden', 'worktrees')
+  choose('Branch: main', 'copy-branch-r')
   expect(state.events).toEqual([
     'files.reveal t r ',
     'copy /code/garden',
     'terminal t r',
     'new garden',
     'continue-host',
+    'worktrees garden',
     'copy main',
   ])
   const on = state.menus['Host: Mac mini']!.find((item) => item.key === 'new-on') as { submenu: MenuEntry[] }
@@ -131,7 +138,7 @@ it('shows nothing a folder on another host or a single host cannot do', () => {
   state.isLocal = false
   state.computers = [{ id: 'here', name: 'Server', status: 'connected' }]
   const shown = draw(thread)
-  expect(shown['Folder: /code/garden']).toEqual(['copy-path', 'terminal', 'change'])
+  expect(shown['Folder: /code/garden']).toEqual(['copy-path', 'terminal', 'change', 'worktrees'])
   expect(shown['Host: Server']).toEqual(['new'])
 })
 
@@ -139,4 +146,26 @@ it('leaves out the branch where there is no Git, and gives a project its context
   state.bindings = [{ ...binding, notGit: true, folderOnly: true }]
   expect(Object.keys(draw(thread))).toEqual(['Folder: /code/garden', 'Host: Mac mini'])
   expect(draw(chat)).toEqual({ Folder: ['terminal', 'context'], 'Host: Mac mini': ['new', 'new-on', 'continue'] })
+})
+
+it('names each repository’s branch where a thread works in several', () => {
+  const api = { ...binding, repoId: 'a', repoName: 'api', cwd: '/code/api', checkedOut: 'dev' }
+  state.bindings = [binding, api, { ...api, repoId: 'w', repoName: 'web' }]
+  state.statuses = [
+    { repoId: 'r', status: { branch: 'main' } },
+    { repoId: 'w', status: { branch: null } },
+  ]
+  const label = 'Branch: garden: main, api: dev, web: Detached HEAD'
+  expect(draw(thread)[label]).toEqual([
+    'repo-r',
+    'switch-r',
+    'copy-branch-r',
+    'repo-a',
+    'switch-a',
+    'copy-branch-a',
+    'repo-w',
+    'switch-w',
+  ])
+  choose(label, 'copy-branch-a')
+  expect(state.events).toEqual(['copy dev'])
 })

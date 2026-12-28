@@ -64,6 +64,7 @@ function deps(overrides = {}) {
         calls.push([method, ...args])
         if (method === 'attachments.stream') return { path: '/attachments/stream/token' }
         if (method === 'attachments.download') return { path: '/attachments/stream/save' }
+        if (method === 'files.stream') return { path: '/files/stream/token' }
         if (method === 'files.media') return { url: 'data:video/mp4;base64,AAAA' }
         return { data: '', size: 0 }
       },
@@ -104,14 +105,33 @@ test('a PDF or other attachment is always copied; files in folders use the file 
   await openMedia(d, { from: 'attachment', id: 'att', name: 'a.pdf', mimeType: 'application/pdf' })
   assert.equal(calls[0][0], 'attachments.chunk')
   const files = deps()
-  const result = await openMedia(files.deps, { from: 'file', taskId: 't', repoId: 'r', path: 'a/b.mp4', name: 'b.mp4' })
-  assert.equal(result.uri, 'file:///kept/a/b.mp4?changes')
-  assert.deepEqual(files.calls.at(-1), ['files.chunk', 't', 'r', 'a/b.mp4', 0])
+  const result = await openMedia(files.deps, { from: 'file', taskId: 't', repoId: 'r', path: 'a/b.pdf', name: 'b.pdf' })
+  assert.equal(result.uri, 'file:///kept/a/b.pdf?changes')
+  assert.deepEqual(files.calls, [['files.chunk', 't', 'r', 'a/b.pdf', 0]])
+})
+
+test('a video in a folder streams too, and is copied to share it or on a sealed connection', async () => {
+  const file = { from: 'file', taskId: 't', repoId: 'r', path: 'a/b.mp4', name: 'b.mp4' }
+  const open = deps()
+  assert.deepEqual(await openMedia(open.deps, file), {
+    uri: 'https://host.example/files/stream/token',
+    streamed: true,
+  })
+  assert.deepEqual(open.calls, [['files.stream', 't', 'r', 'a/b.mp4']])
+  for (const [overrides, options] of [
+    [{ sealed: true }, {}],
+    [{}, { copy: true }],
+  ]) {
+    const copied = deps(overrides)
+    assert.equal((await openMedia(copied.deps, file, options)).streamed, false)
+    assert.deepEqual(copied.calls, [['files.chunk', 't', 'r', 'a/b.mp4', 0]])
+  }
 })
 
 test('a host that has not been updated still opens what it could: files as data, attachments by address', async () => {
   const old = async (method) => {
-    if (method === 'attachments.chunk' || method === 'files.chunk') throw new Error('Unknown method ' + method)
+    if (['attachments.chunk', 'files.chunk', 'files.stream'].includes(method))
+      throw new Error('Unknown method ' + method)
     return method === 'files.media'
       ? { url: 'data:video/mp4;base64,AAAA' }
       : method === 'attachments.download'

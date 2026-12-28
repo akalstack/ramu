@@ -24,7 +24,7 @@ import { NO_PROJECT_GUIDE, projectFactsText } from './workspace/projectCreate'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
 import { SimlockUpdates } from './testDevice/simlockUpdate'
 import { TEST_DEVICE_GUIDE, TestDevices, testDeviceList } from './testDevice/testDevices'
-import { MERGE_WAIT, mergeNoteText } from '@ramu/shared/mergeWait'
+import { mergeNoteText } from '@ramu/shared/mergeWait'
 import { ramuMessage } from '@ramu/shared/chat/visibleMessage'
 import { commitBranchInfo, currentBranch, git } from './workspace/git'
 import { TEST_DEVICE_ORIENTATIONS } from '@ramu/shared/testDevices'
@@ -38,6 +38,7 @@ import {
 import { diskOf } from './background/disks'
 import { RoomWatch } from './background/roomWatch'
 import { commandTrees, PressurePauser } from './background/pressurePause'
+import { resumeLeftSuspended } from './background/leftSuspended'
 import { eventWrites } from './agent/eventWrites'
 import { AdmissionQueue, threadsAtWork } from './background/admission'
 import { CLOSE_RESTED_MS, stopRestingAgents, type IdleStop } from './agent/idleAgents'
@@ -56,7 +57,7 @@ import {
 } from './background/serviceRestart'
 import { ServerService } from './background/servers'
 import { memorySize, type HostWaits, type ProcessRoot, type RunningWork } from '@ramu/shared/resources'
-import { isConversationThread, isInAppChat, threadChatApp } from './workspace/channelThreads'
+import { conversationPlace, isConversationThread, isInAppChat, threadChatApp } from './workspace/channelThreads'
 import { ChatContextService } from './workspace/chatContext'
 import { ProjectWork } from './workspace/projectWork'
 import { ChatInstructionsService } from './workspace/chatInstructions'
@@ -106,6 +107,7 @@ import { InteractiveStore } from './interactive/store'
 import { HeldFiles } from './agent/heldFiles'
 import { AttachmentStore } from './attachments'
 import { serveAttachmentStream } from './attachmentStream'
+import { serveFileStream } from './workspace/fileStreams'
 import { ARTIFACT_TOOL_GUIDE, registerInteractiveTools } from './interactive/tools'
 import { BROWSER_SUMMARY, COMPUTER_SUMMARY, registerToolGuides, TEST_DEVICE_SUMMARY } from './agent/toolGuides'
 import { RESOURCES_TOOL_GUIDE, THREADS_GUIDE } from './agent/threadGuide'
@@ -297,7 +299,7 @@ import { RoutineService, routineMatches, routineSchema } from './background/rout
 import { signalKey } from './providers/modelSignals'
 import { tokenCost } from '@ramu/shared/usageCost'
 import { RoutineFailover } from './background/routineFailover'
-import { keptTarget, sendsHere, tellsHere, type ToolRoutine } from './background/routineToolTarget'
+import { createdRoutine, routineToolInput, updatedRoutine, type ToolPlace } from './background/routineToolTarget'
 import { ThreadCheckpoints } from './background/threadCheckpoints'
 import { ForgeTriggers } from './background/forgeTriggers'
 import { CheckTriggers, projectCheckRepositories } from './background/checkTriggers'
@@ -306,7 +308,7 @@ import { ISSUE_PAGE_MAX } from '@ramu/shared/issues'
 import { clipText } from '@ramu/shared/text'
 import { githubCheckouts } from './background/webhookSetup'
 import { WEBHOOK_PATH, WebhookReceiver, readWebhookBody } from './background/webhookReceiver'
-import { ConflictWork } from './background/conflictWork'
+import { PullRequestWork } from './background/pullRequestWork'
 import { PullRequestWatchService } from './background/pullRequestWatches'
 import { checkoutTurnEnded, checkoutTurnStarted } from './background/checkoutWork'
 import { WorkSplits } from './background/workSplits'
@@ -1479,7 +1481,7 @@ const stopIdleAgents = async (taskIds: string[]): Promise<IdleStop> => {
   for (const taskId of taskIds) await servers.stopDaemons(taskId).catch(() => null)
   return result
 }
-/** The threads whose heavy commands stand still under pressure, for Resources. */
+/** The threads whose commands stand still while memory is short, for Resources. */
 const pausedThreads = () =>
   [...new Set((pauser?.all() ?? []).map((entry) => entry.taskId))].flatMap((taskId) => {
     const hold = pauser!.holdOf(taskId)
@@ -1490,7 +1492,7 @@ const pausedThreads = () =>
     } catch {
       // A thread deleted while its command stood still keeps its line until the command is gone.
     }
-    return [{ taskId, title, commands: hold.commands, why: hold.why }]
+    return [{ taskId, title, commands: hold.commands, why: hold.why, ...(hold.names ? { names: hold.names } : {}) }]
   })
 /** How long ago a thread last moved, in milliseconds; 0 for one that is gone. */
 const threadIdleFor = (taskId: string): number => {
@@ -1817,14 +1819,14 @@ eventWrites(db).offScreen = {
 // When several threads' streams have more queued than one slice, a thread on some device's screen goes first.
 streamTurns.onScreen = (sessionId) => mobilePush.onScreen(sessionId)
 /**
- * Under pressure that holding starts and stopping idle agents did not end, the heavy commands of the least important
- * threads stand still until the host is calm. Windows has no way to suspend a process tree from here.
+ * While memory stays short although starts wait and idle agents were stopped, the heavy commands of the least important
+ * threads stand still until some is free. Windows has no way to suspend a process tree from here.
  */
 const pauser: PressurePauser | null =
   process.platform === 'win32'
     ? null
     : new PressurePauser({
-        pressure: () => resources.pausePressure(),
+        short: () => resources.memoryCritical(),
         work: async () => {
           const holding = commandQueue.runningTasks()
           if (!holding.size) return []
@@ -1850,8 +1852,13 @@ const pauser: PressurePauser | null =
             return false
           }
         },
+        commands: (taskId) => commandQueue.commandsOf(taskId),
         changed: () => send('workspace:changed', {}),
       })
+if (pauser)
+  void resumeLeftSuspended((owner) => !!sessionTask(owner)).catch((error: unknown) =>
+    console.error('Resuming commands an earlier run left suspended:', error),
+  )
 measuring.commands = new CommandWatch({
   queue: commandQueue,
   recognition,
@@ -2235,9 +2242,16 @@ const mergeWaits = new MergeWaits(workspace, threadRowsChanged, (taskId, cwd, ac
   guardForge({ identities, workspace, agents }, taskId, cwd, action),
 )
 pullRequestWrites.merges = mergeWaits
-const conflictWork = new ConflictWork(workspace, agents)
+const conflictWork = new PullRequestWork(workspace, agents)
+const fixWork = new PullRequestWork(workspace, agents, Date.now, 'pull-request-fix-work')
 pullRequestIndex.resolvingConflicts = (url, pr) => conflictWork.of(url, pr)
-pullRequestIndex.heldMerge = (url) => mergeWaits.current(url)?.state ?? null
+pullRequestIndex.heldMerge = (url) => mergeWaits.current(url)
+mergeWaits.worker = (url, hold, head, since) => {
+  const at = { ...(head ? { headCommit: head } : {}) }
+  if (hold.reason === 'conflicts') return conflictWork.of(url, at)
+  return fixWork.of(url, at) ?? (hold.reason === 'checks' ? pullRequestWatches.aboutToFix(url, since) : null)
+}
+mergeWaits.checksFailed = (url) => pullRequestWatches.lookAt(url)
 mergeWaits.updated = (wait) => pullRequestWrites.held(wait)
 const checksReruns = new ChecksReruns(
   workspace,
@@ -2246,6 +2260,7 @@ const checksReruns = new ChecksReruns(
 )
 pullRequestWrites.reruns = checksReruns
 checksReruns.updated = (rerun) => pullRequestWrites.rerunChanged(rerun)
+checksReruns.asked = (url) => void mergeWaits.recheck(url).catch(console.error)
 checksReruns.restarted = (place) => {
   pullRequestIndex.invalidate(place.repoId)
   void pullRequestIndex.tick()
@@ -2254,14 +2269,11 @@ pullRequestWrites.followFailedReruns()
 mergeWaits.rerunning = (url) => checksReruns.expected(url)
 agents.awaitsMerge = (taskId) => mergeWaits.holdsFor(taskId) || checksReruns.holdsFor(taskId)
 pullRequestWatches.holdsMerge = (url) => mergeWaits.current(url)?.state === 'waiting'
-mergeWaits.gaveUp = (place, url, note) =>
-  pullRequestWatches.mergeGaveUp(
-    place.cwd,
-    url,
-    /(\d+)\/?$/.exec(url)?.[1] ?? '',
-    mergeNoteText(note).replace(/^./, (c) => c.toLowerCase()),
-    note.text === MERGE_WAIT.conflicts,
-  )
+mergeWaits.gaveUp = (place, url, note, hold) => {
+  const reason = mergeNoteText(note).replace(/^./, (c) => c.toLowerCase())
+  const number = /(\d+)\/?$/.exec(url)?.[1] ?? ''
+  pullRequestWatches.mergeGaveUp(place.cwd, url, number, reason.replace(/\.?$/, '.'), hold)
+}
 agents.awaitsWatchedChecks = (id) => pullRequestWatches.awaitsChecks(id)
 agents.deliversWatchedChecks = (id) => pullRequestWatches.deliversChecks(id)
 agents.feedbackStale = (message) => pullRequestWatches.isStale(message)
@@ -2305,6 +2317,7 @@ pullRequestWatches.liveRoot = (root) => livePullRequests.isLive(root)
 pullRequestWatches.drafts = pullRequestDrafts
 pullRequestWatches.index = pullRequestIndex
 pullRequestWatches.conflictWork = conflictWork
+pullRequestWatches.fixWork = fixWork
 pullRequestWrites.linked = (taskId) =>
   pullRequestIndex
     .linksOf(workspace.getTask(taskId))
@@ -3284,7 +3297,14 @@ const channels = new ChannelService(
   (name, bytes) => attachmentStore.save(name, bytes),
 )
 // Work asked in a channel conversation gets its answer there, which is its notice.
-mobilePush.originOf = (sessionId) => channels.originOf(sessionId)
+mobilePush.originOf = (sessionId, kind) => {
+  const origin = channels.originOf(sessionId)
+  // A routine's run posts its result to the conversation that asked, which is the notice that it ended. A question in it
+  // still reaches the person the usual way, as nothing is said there until the end.
+  const asked = !origin && kind !== 'input' ? routines.answersTo(sessionId) : null
+  const place = asked ? conversationPlace(db, asked) : null
+  return origin ?? (place ? { channel: place.channelId, conversation: place.conversationId } : undefined)
+}
 // Every linked host that sees the same event agrees which of them tells the person.
 const noticeClaims = new NoticeClaims(
   {
@@ -3542,6 +3562,7 @@ const dispatcher = createDispatcher(
     connectorTriggers,
     pullRequestWatches,
     conflictWork,
+    fixWork,
     livePullRequests,
     pullRequestIndex,
     lifecycleFacts,
@@ -3580,6 +3601,25 @@ const dispatcher = createDispatcher(
 )
 // After the dispatcher exists: a message that arrives at once goes through it.
 routines.post = (target, text) => channels.post(target, text)
+routines.chatAppOf = (taskId) => {
+  const place = conversationPlace(db, taskId)
+  return place && channels.kindOf(place.channelId)
+}
+routines.answer = async (taskId, answer) => {
+  const place = conversationPlace(db, taskId)
+  if (!place) throw new Error('The chat app conversation this routine answers in is gone.')
+  await channels.answerIn(place, taskId, answer)
+}
+routines.answerLost = ({ runId, name, sessionId, error }) =>
+  notices.raise({
+    id: `routine-answer:${runId}`,
+    taskId: sessionId ? agents.get(sessionId).taskId : '',
+    sessionId: sessionId ?? '',
+    kind: 'reminder',
+    title: name,
+    body: `Its result did not reach the chat app. ${error}`,
+    at: Date.now(),
+  })
 channels.start()
 const startedAt = Date.now()
 let stopping = false
@@ -4073,7 +4113,9 @@ const handle = () => async (req: import('node:http').IncomingMessage, res: Serve
   try {
     // A player on a paired device streams a video attachment by its single-file address, which is its own permission.
     // From outside, whoever carries it could read the address and the file, so apps ask for files over their sealed connection.
-    if (!clientAddress(req, publicTunnel()).tunneled && serveAttachmentStream(req, res, attachmentStore)) return
+    if (!clientAddress(req, publicTunnel()).tunneled) {
+      if (serveAttachmentStream(req, res, attachmentStore) || serveFileStream(req, res)) return
+    }
     if (sendToBrowserPage(req, res, { page: config.browserPage, address: publicCandidates()[0]?.url })) return
     // A service's redirect after sign-in arrives from a browser with no device token; the transaction's state is the proof.
     if (req.method === 'GET' && (req.url ?? '').split('?')[0] === HOSTED_CALLBACK_PATH) {
@@ -4416,12 +4458,7 @@ const mcpHttp = createServer(async (req, res) => {
   if (launched.memory) registerMemoryTools(server, memory, source, () => reachOf(source))
   const result = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] })
   const scope = workspace.getTask(source.taskId)
-  const input = routineSchema.omit({ sourceTaskId: true, targetTaskId: true }).extend({
-    projectId: routineSchema.shape.projectId.optional(),
-    workspaceId: routineSchema.shape.workspaceId,
-    inThisThread: z.boolean().optional(),
-  })
-  const createInput = input.extend({
+  const createInput = routineToolInput.extend({
     startPaused: z
       .boolean()
       .optional()
@@ -4429,31 +4466,19 @@ const mcpHttp = createServer(async (req, res) => {
         'true when Ramu noticed the need and the person did not ask: the routine waits, paused, for them to turn it on.',
       ),
   })
-  const resolve = ({ inThisThread: _, ...value }: ToolRoutine, here: boolean): RoutineInput =>
-    here
-      ? {
-          ...value,
-          // Each run is a message in this thread, from its own agent with its own settings.
-          projectId: scope.projectId,
-          workspaceId: scope.workspaceId,
-          settings: agents.get(source.id).settings,
-          sourceTaskId: scope.id,
-          targetTaskId: scope.id,
-        }
-      : {
-          ...value,
-          projectId: value.projectId ?? scope.projectId,
-          workspaceId:
-            value.workspaceId === undefined && (!value.projectId || value.projectId === scope.projectId)
-              ? scope.workspaceId
-              : value.workspaceId,
-          sourceTaskId: scope.id,
-        }
+  const place = (): ToolPlace => ({
+    taskId: scope.id,
+    projectId: scope.projectId,
+    workspaceId: scope.workspaceId,
+    settings: agents.get(source.id).settings,
+    conversation: isConversationThread(db, scope.id),
+    chatApp: !!conversationPlace(db, scope.id),
+  })
   const descriptions = {
     routine_create:
-      "Create a routine when the person asks for something standing: a reminder, a repeating job or one that starts on an event. 'Tell me when X' or 'remind me if not by Y' is one wait: routine_create with once and by, with the narrowest trigger. Call routine_list first for the current time and timezone, with context false unless you need project or workspace ids, or a chat to post in. A routine has a message for the person (sent as written at each time, with no model call), a prompt (work for a thread), or both. To post the message into a chat app's group or direct chat instead of reminding the person, add deliver {channel:'whatsapp'|'telegram'|'slack'|'discord', chatId, kind:'group'|'direct', name} copied from routine_list's chatTargets, with a message and no prompt. Telegram, Discord direct messages and WhatsApp contacts cannot all be listed: for one that is missing, ask the person for its id (WhatsApp: the number with country code as '<digits>@s.whatsapp.net'). For any timing the person says, use the rule {kind:'timing', every:{unit:'minute'|'hour'|'day'|'week'|'month'|'year', count}, start (ISO with offset), times ['HH:mm'], weekdays [{day 1-7 (Monday is 1), times?}], monthDays (-1 last), nthWeekdays [{nth 1-5 or -1, day}], lastWorkingDay, months, workingDays (skips weekends), exceptWeekdays, exceptDates ['yyyy-MM-dd'], limit (times in all), end, untilDone (repeats until Done, 24 hours at most), headsUp [minutes before]}. Repeating more often than hourly needs the person to confirm first. Ask once when the time is missing. Defaults to the current thread's repository: each run with a prompt starts a new thread there. Set inThisThread to send the prompt into this thread instead. In a project (this conversation has no repository), a routine with a prompt sends into this conversation, where its replies reach the person, unless you name a projectId or set inThisThread false for a new thread each run. To start a run for each new issue or pull request on its GitHub repositories, use the rule {kind:'forge', event:'issue-opened' or 'pull-request-opened'}, optionally with labels, skipOwn and skipDrafts. To start a run for each CI run that fails (GitHub Actions, GitLab, Bitbucket Pipelines or Azure Pipelines) on their default branches and the person's open pull requests, use {kind:'checks'}; targets [{repo:'owner/repo', branch}] (branch null for the default branch) keeps it to those branches, and myPullRequests false leaves pull requests out. A run the CI host never ran (no runner) does not count as a failure. To start one when an issue is assigned to the person in any connected tracker (Jira, Linear, GitHub or GitLab), use {kind:'connector', event:'issue-assigned'}, with tracker:'jira', 'linear', 'github' or 'gitlab' to keep it to one; when their review is requested on GitHub or GitLab, {kind:'connector', event:'review-requested'}; for new mail from a sender or with a subject, {kind:'connector', event:'mail-received', match}. The result says the timing back in words with the next times: confirm to the person in one line with them.",
+      "Create a routine when the person asks for something standing: a reminder, a repeating job or one that starts on an event. 'Tell me when X' or 'remind me if not by Y' is one wait: routine_create with once and by, with the narrowest trigger. Call routine_list first for the current time and timezone, with context false unless you need project or workspace ids, or a chat to post in. A routine has a message for the person (sent as written at each time, with no model call), a prompt (work for a thread), or both. To post the message into a chat app's group or direct chat instead of reminding the person, add deliver {channel:'whatsapp'|'telegram'|'slack'|'discord', chatId, kind:'group'|'direct', name} copied from routine_list's chatTargets, with a message and no prompt. Telegram, Discord direct messages and WhatsApp contacts cannot all be listed: for one that is missing, ask the person for its id (WhatsApp: the number with country code as '<digits>@s.whatsapp.net'). For any timing the person says, use the rule {kind:'timing', every:{unit:'minute'|'hour'|'day'|'week'|'month'|'year', count}, start (ISO with offset), times ['HH:mm'], weekdays [{day 1-7 (Monday is 1), times?}], monthDays (-1 last), nthWeekdays [{nth 1-5 or -1, day}], lastWorkingDay, months, workingDays (skips weekends), exceptWeekdays, exceptDates ['yyyy-MM-dd'], limit (times in all), end, untilDone (repeats until Done, 24 hours at most), headsUp [minutes before]}. Repeating more often than hourly needs the person to confirm first. Ask once when the time is missing. Defaults to the current thread's repository: each run with a prompt starts a new thread there. Set inThisThread to send the prompt into this thread instead. In a project (this conversation has no repository), a routine with a prompt sends into this conversation, where its replies reach the person, unless you name a projectId or set inThisThread false for a new thread each run. In a chat app conversation everything asked for there comes back there: such a routine runs in the conversation, work in a repository or with inThisThread false (long work) runs in its own thread and its final answer is posted here, and a message is posted here instead of as a reminder; leave deliver out for this chat, and set replyHere false only when the person wants it kept in Ramu. To start a run for each new issue or pull request on its GitHub repositories, use the rule {kind:'forge', event:'issue-opened' or 'pull-request-opened'}, optionally with labels, skipOwn and skipDrafts. To start a run for each CI run that fails (GitHub Actions, GitLab, Bitbucket Pipelines or Azure Pipelines) on their default branches and the person's open pull requests, use {kind:'checks'}; targets [{repo:'owner/repo', branch}] (branch null for the default branch) keeps it to those branches, and myPullRequests false leaves pull requests out. A run the CI host never ran (no runner) does not count as a failure. To start one when an issue is assigned to the person in any connected tracker (Jira, Linear, GitHub or GitLab), use {kind:'connector', event:'issue-assigned'}, with tracker:'jira', 'linear', 'github' or 'gitlab' to keep it to one; when their review is requested on GitHub or GitLab, {kind:'connector', event:'review-requested'}; for new mail from a sender or with a subject, {kind:'connector', event:'mail-received', match}. The result says the timing back in words with the next times, and in arrives where it reaches the person: confirm both in one line, such as 'every Sat and Sun 18:00, here on WhatsApp', from the result and never from what you meant to save.",
     routine_update:
-      'Change a routine by its ID. Pass input for a full replacement ("all from now"; where it runs stays unless you set inThisThread or another projectId), skipNext to skip only its next time, moveNextTo (ISO) to move only its next time (routines with only a message), paused to pause or resume, done when the person marked a reminder done, or snoozeUntil (ISO) to send its message again later. When several routines match what the person said, list them numbered and let the person pick.',
+      'Change a routine by its ID. Pass input for a full replacement ("all from now"; where it runs and answers stays unless you set inThisThread, replyHere, deliver or another projectId; arrives in the result says where), skipNext to skip only its next time, moveNextTo (ISO) to move only its next time (routines with only a message), paused to pause or resume, done when the person marked a reminder done, or snoozeUntil (ISO) to send its message again later. When several routines match what the person said, list them numbered and let the person pick.',
   }
   const stepsHelp =
     ' steps (optional, at most 10) run in order after the prompt in the same thread, each once the one before has finished: {kind:"ask",prompt} sends another message, {kind:"check",command} runs a shell command in the thread\'s folder (a failure goes back to the agent to fix, twice at most, then the run fails), {kind:"approve",question} waits until the person approves; declining ends the run.'
@@ -4524,13 +4549,12 @@ const mcpHttp = createServer(async (req, res) => {
     { description: descriptions.routine_create + stepsHelp, inputSchema: createInput.shape },
     async ({ startPaused, ...value }) => {
       await approveChecks(value.steps)
-      let saved = routines.save(
-        await approvePost(resolve(value, sendsHere(value, isConversationThread(db, source.taskId)))),
-      )
+      // Where its results go was settled as it was made, so its page has nothing to ask.
+      let saved = routines.settleChatOffer(routines.save(await approvePost(createdRoutine(value, place()))).id)
       // Something Ramu noticed and the person did not ask for waits for them to turn it on.
       if (startPaused) saved = routines.pause(saved.id, true)
       agents.routineSaved(source.id, saved)
-      return result(routines.said(saved))
+      return result(routines.said(saved, Date.now(), source.taskId))
     },
   )
   server.registerTool(
@@ -4539,7 +4563,7 @@ const mcpHttp = createServer(async (req, res) => {
       description: descriptions.routine_update + stepsHelp,
       inputSchema: {
         id: z.string().max(100),
-        input: input.optional(),
+        input: routineToolInput.optional(),
         skipNext: z.boolean().optional(),
         moveNextTo: z.string().max(40).optional(),
         paused: z.boolean().optional(),
@@ -4556,19 +4580,16 @@ const mcpHttp = createServer(async (req, res) => {
       if (replacement) {
         await approveChecks(replacement.steps, routines.get(id).steps)
         const old = routines.get(id)
-        const target = keptTarget(replacement, old)
-        const value = target
-          ? { ...resolve(replacement, false), ...target }
-          : resolve(replacement, tellsHere(replacement))
-        const next = await approvePost(value, old)
-        agents.routineSaved(source.id, routines.save(next, id))
+        const value = updatedRoutine(replacement, old, place(), (taskId) => !!conversationPlace(db, taskId))
+        const next = routines.save(await approvePost(value, old), id)
+        agents.routineSaved(source.id, replacement.replyHere === undefined ? next : routines.settleChatOffer(next.id))
       }
       if (moveNextTo) routines.moveNext(id, at(moveNextTo))
       else if (skipNext) routines.skipNext(id)
       if (paused !== undefined) routines.pause(id, paused)
       if (done) routines.markDone(id)
       if (snoozeUntil) routines.snooze(id, at(snoozeUntil))
-      return result(routines.said(routines.get(id)))
+      return result(routines.said(routines.get(id), Date.now(), source.taskId))
     },
   )
   server.registerTool(
@@ -4621,7 +4642,7 @@ const mcpHttp = createServer(async (req, res) => {
       const listed = routines
         .list()
         .filter((routine) => routineMatches(routine, { query, projectIds, enabled }))
-        .map((routine) => routines.said(routine))
+        .map((routine) => routines.said(routine, Date.now(), source.taskId))
       const time = { now: new Date().toISOString(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }
       return result(
         context !== false
@@ -4899,7 +4920,6 @@ const socketOptions = {
 const responsiveness = watchResponsiveness(runningCalls, (message) => console.error(message))
 resources.responsiveness = () => responsiveness.summary()
 resources.memoryLevel = () => readMemoryPressure()
-resources.servicePaused = () => responsiveness.sustained()
 const localSockets = serveSockets(runtime, localSocketHost, socketOptions)
 /** Any way a device can reach this host right now, beyond this computer. */
 function reachable() {

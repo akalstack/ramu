@@ -8,6 +8,7 @@ import type {
   AgentSessionInfo,
   AppPreferences,
   ForgeCheck,
+  MergeHoldReason,
   MergeQueueRemoval,
   PullRequestAutomation,
   PullRequestFeedbackKind,
@@ -36,7 +37,8 @@ import {
 } from '../workspace/forge'
 import { reviewerFollowUpPrompt, reviewThreadsPrompt } from '../workspace/forge/reviewPrompt'
 import { folderOf } from '../workspace/forge/mergeBase'
-import { conflictsAbout, type ConflictWork } from './conflictWork'
+import { checksAbout, conflictsAbout, type PullRequestWork } from './pullRequestWork'
+import type { ConflictWorker } from '@ramu/shared/pullRequestConflicts'
 import type { PullRequestDrafts } from './pullRequestDrafts'
 import type { PullRequestIndex } from './pullRequestIndex'
 import { fingerprint } from './inputGate'
@@ -48,6 +50,11 @@ import { RepeatedFailures } from './repeatedFailures'
 const KEY = 'pull-request-watches'
 const MERGED = 'Pull request {0} was merged'
 const INTERVAL = 60_000
+/** How long after checks failed a thread is still counted on to hear of it. */
+const ABOUT_TO_FIX_MS = 3 * 60_000
+/** What an agent is told of a merge on hold, so it puts it right and never queues a second one. */
+const HELD_ON =
+  'It goes ahead by itself once that is put right and every required check passes. Do not ask for the merge again.'
 const RATE_LIMIT_PAUSE = 10 * 60_000
 /**
  * A reviewer often leaves several comments over a few minutes. A round waits until none arrived for this long, so the
@@ -281,7 +288,9 @@ export class PullRequestWatchService {
   /** Set at startup: where replies are drafted and which pull request each thread works on. */
   drafts: PullRequestDrafts | null = null
   index: PullRequestIndex | null = null
-  conflictWork: ConflictWork | null = null
+  conflictWork: PullRequestWork | null = null
+  /** Set by the server: which thread works on a pull request's failing checks. */
+  fixWork: PullRequestWork | null = null
 
   register(server: McpServer, sessionId: string): void {
     if (this.agents.get(sessionId).parentId) return
@@ -657,7 +666,7 @@ export class PullRequestWatchService {
         // Passing checks ask for nothing.
         !failed,
         // A later push's checks replace an earlier one's that has not been read yet.
-        `checks:${branch}`,
+        checksAbout(branch),
       )
       this.workspace.setAppState(
         PUSHES,
@@ -709,6 +718,7 @@ export class PullRequestWatchService {
     const delivered = await this.deliver(watch, kind, checksSignature(pr), prompt, true, undefined, note)
     if (!delivered) throw new Error('The watch or branch changed while collecting feedback. Refresh and try again.')
     if (fix) this.update(watch.id, { fix })
+    if (kind === 'checks') this.beganFixing(watch, pr)
     return watch.sessionId
   }
 
@@ -772,7 +782,7 @@ export class PullRequestWatchService {
         kind === 'green'
           ? `green:${watch.url}`
           : kind === 'checks'
-            ? `checks:${watch.branch}`
+            ? checksAbout(watch.branch)
             : kind === 'conflicts'
               ? conflictsAbout(watch.branch)
               : undefined,
@@ -1199,16 +1209,41 @@ export class PullRequestWatchService {
     // A reviewer's checkout holds someone else's pull request: nothing of theirs is pushed.
     const fix = (watch.role ?? 'author') === 'author' ? fixNote(pr, run.attempts, this.holdPush(watch.url)) : undefined
     const note = [fix, await this.stillQueued(watch, pr)].filter(Boolean).join(' ') || undefined
-    if (await this.deliver(watch, 'checks', signature, prompt, false, undefined, note))
+    if (await this.deliver(watch, 'checks', signature, prompt, false, undefined, note)) {
       this.update(watch.id, { fix: run })
+      if ((watch.role ?? 'author') === 'author') this.beganFixing(watch, pr)
+    }
   }
 
-  /** Told with checks that only never got a verdict: the held merge survives them, so it is not asked for again. */
+  private beganFixing(watch: Watch, pr: PullRequestInfo): void {
+    this.fixWork?.began(this.agents.get(watch.sessionId).taskId, pr, checksAbout(watch.branch))
+  }
+
+  /**
+   * The thread Ramu is about to tell of checks that failed at `since`: between the two nobody is asked to fix them.
+   * Null with fixing switched off or given up, and once the thread should have heard.
+   */
+  aboutToFix(url: string, since: number): ConflictWorker | null {
+    if (Date.now() - since > ABOUT_TO_FIX_MS || !this.enabled(url, 'fixChecks')) return null
+    const watch = this.list().find((entry) => entry.url === url && (entry.role ?? 'author') === 'author')
+    if (!watch || watch.fix?.gaveUp || !this.valid(watch) || this.suspended(watch)) return null
+    const task = this.workspace.findTask(this.agents.get(watch.sessionId).taskId)
+    return task ? { taskId: task.id, title: task.title } : null
+  }
+
+  /** Reads one pull request's watches now, also when its service says nothing of it by itself. */
+  lookAt(url: string): void {
+    const roots = this.list().filter((watch) => watch.url === url)
+    if (roots.length) void this.pollNow(roots.map((watch) => watch.cwd)).catch(console.error)
+  }
+
+  /** Told with failing checks: the merge Ramu holds survives them, so it is not asked for again. */
   private async stillQueued(watch: Watch, pr: PullRequestInfo): Promise<string | undefined> {
     if (!this.holdsMerge(watch.url)) return
     const unjudged = await noVerdictChecks(watch.cwd, pr.checks).catch(() => [])
     const without = new Set(unjudged.map(({ check }) => check))
-    if (pr.checks.some((check) => check.state === 'failure' && !without.has(check))) return
+    if (pr.checks.some((check) => check.state === 'failure' && !without.has(check)))
+      return `The queued merge is on hold, not cancelled. ${HELD_ON}`
     return 'These checks were cancelled or never ran, so the queued merge is still held by Ramu and goes ahead once every check passes. Re-run them with pull_request_rerun_checks and do not ask for the merge again.'
   }
 
@@ -1392,52 +1427,43 @@ export class PullRequestWatchService {
   }
 
   /**
-   * A merge Ramu held for a pull request ended for a reason the checks watch does not tell (behind the base, review
-   * required, no permission): the thread that asked hears why, once.
+   * A queued merge ended, or is on `hold`, for a reason the checks watch does not tell (behind the base, closed): the
+   * thread that follows the pull request hears why, once.
    */
-  mergeGaveUp(cwd: string, url: string, number: string, reason: string, conflicts = false): void {
+  mergeGaveUp(cwd: string, url: string, number: string, reason: string, hold?: MergeHoldReason): void {
     const watch = this.list().find((entry) => entry.url === url && entry.cwd === cwd)
     if (!watch || this.stopping || !this.valid(watch)) return
-    if (conflicts)
+    if (hold === 'conflicts')
       return void this.mergeConflicted(watch).catch((error: unknown) =>
         console.error('Could not tell a thread its queued merge conflicts:', error),
       )
+    const about = `merge-gave-up:${url}`
     this.agents.enqueueBackground(
       watch.sessionId,
-      [`Pull request feedback for ${url}.`, `Merge of PR #${number} did not happen: ${reason}`].join('\n\n'),
+      [
+        `Pull request feedback for ${url}.`,
+        hold
+          ? `The merge of PR #${number} is on hold: ${reason} ${HELD_ON}`
+          : `Merge of PR #${number} did not happen: ${reason}`,
+      ].join('\n\n'),
       { cwd: watch.cwd, branch: watch.branch },
-      ramuMessage('Merge did not happen on {0}', { '0': url }),
-      true,
-      `merge-gave-up:${url}`,
+      ramuMessage(hold ? 'Merge on hold: {0}' : 'Merge did not happen on {0}', { '0': url }),
+      !hold,
+      about,
     )
+    const pr = hold && this.index?.known().find((entry) => entry.pr.url === url)?.pr
+    if (pr) this.fixWork?.began(this.agents.get(watch.sessionId).taskId, pr, about)
   }
 
   /**
-   * Conflicts ended a merge the thread asked to go ahead by itself, so it is given them to resolve, also while the
-   * branch is out in another folder. Already told of the same ones, it only hears that the merge is off.
+   * Conflicts hold a queued merge, so the thread is given them to resolve, also while the branch is out in another
+   * folder. Once per conflict, and not while a thread is at them already.
    */
   private async mergeConflicted(watch: Watch): Promise<void> {
     const pr = this.index?.known().find((entry) => entry.pr.url === watch.url)?.pr
-    const again = 'The queued merge was dropped. Once the resolved branch is pushed, ask for the merge again.'
-    const signature = pr ? fingerprint({ head: pr.headCommit ?? '', base: pr.baseBranch }) : ''
-    const told =
-      !pr ||
-      watch.delivered.conflicts === signature ||
-      !!this.conflictWork?.of(watch.url, pr) ||
-      (watch.role ?? 'author') === 'reviewer'
-    const number = pr?.number ?? /(\d+)\/?$/.exec(watch.url)?.[1] ?? ''
-    if (told)
-      return this.agents.enqueueBackground(
-        watch.sessionId,
-        [
-          `Pull request feedback for ${watch.url}.`,
-          `Merge of PR #${number} did not happen: it has conflicts with its base branch. ${again}`,
-        ].join('\n\n'),
-        { cwd: watch.cwd, branch: watch.branch },
-        ramuMessage('Merge did not happen on {0}', { '0': watch.url }),
-        true,
-        `merge-gave-up:${watch.url}`,
-      )
+    if (!pr || (watch.role ?? 'author') === 'reviewer' || this.conflictWork?.of(watch.url, pr)) return
+    const signature = fingerprint({ head: pr.headCommit ?? '', base: pr.baseBranch })
+    if (watch.delivered.conflicts === signature) return
     const folder = await folderOf(watch.cwd, pr.headBranch).catch(() => null)
     // Nowhere yet: the thread makes a folder for it, so its own may be on any branch meanwhile.
     const checkout = folder
@@ -1449,7 +1475,11 @@ export class PullRequestWatchService {
       : `The branch is not checked out here. Make a worktree for it instead of switching a folder someone works in.`
     this.agents.enqueueBackground(
       watch.sessionId,
-      [`Pull request feedback for ${watch.url}.`, conflictsPrompt(pr), `${where} ${again}`].join('\n\n'),
+      [
+        `Pull request feedback for ${watch.url}.`,
+        conflictsPrompt(pr),
+        `${where} The queued merge is on hold. ${HELD_ON}`,
+      ].join('\n\n'),
       checkout,
       ramuMessage('Merge conflict on {0}', { '0': watch.url }),
       false,

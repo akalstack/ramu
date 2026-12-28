@@ -1,7 +1,7 @@
 import type { StatusKind } from '../tokens'
 import { ordinal, type Ordinal } from '../i18n'
-import type { QueuedCommand, Task, ThreadHold, TitleSource } from '../types/workspace'
-import { waitReason, type WaitReason } from '../resources'
+import type { PausedCommands, QueuedCommand, Task, ThreadHold, TitleSource } from '../types/workspace'
+import { PAUSED_REASONS, waitReason, type WaitReason } from '../resources'
 import type { UsageReading } from '../types/usage'
 import { providerName } from '../providers/providers'
 import { commandLine } from './commandLine'
@@ -43,6 +43,20 @@ export interface ThreadStatus {
 const commandName = ({ command, description }: { command: string; description?: string }): string =>
   commandLine(description || heavyPart(command) || command, 60)
 
+/** Commands the host suspended, by name where it says which they are, as a copy key with its values. */
+export function pausedReason({ commands, why, names }: Omit<PausedCommands, 'since'>): {
+  text: string
+  values: Record<string, string | number>
+} {
+  // Only a host still on 1.1 pauses for the processor.
+  if (why === 'processor') return { text: PAUSED_REASONS.processor, values: {} }
+  const [name] = names ?? []
+  if (commands > 1) return { text: 'Paused to free memory: {0} commands', values: { 0: commands } }
+  return name
+    ? { text: 'Paused to free memory: {4}', values: { 4: commandName({ command: name }) } }
+    : { text: PAUSED_REASONS.memory, values: {} }
+}
+
 type Waits = 'command' | 'commands' | 'next' | 'start'
 
 /**
@@ -52,31 +66,31 @@ type Waits = 'command' | 'commands' | 'next' | 'start'
 const WAITS_IN_FULL: Record<Waits, Record<WaitReason | 'named-disk', string>> = {
   start: {
     agents: 'Waiting for room · {2} in line',
-    memory: 'Waiting: low on memory · {2} in line',
-    processor: 'Waiting: processor busy · {2} in line',
-    disk: 'Waiting: the disk is almost full · {2} in line',
-    'named-disk': 'Waiting: {3} is almost full · {2} in line',
+    memory: 'Waiting for memory · {2} in line',
+    processor: 'Waiting for the processor · {2} in line',
+    disk: 'Waiting for disk space · {2} in line',
+    'named-disk': 'Waiting for space on {3} · {2} in line',
   },
   next: {
     agents: 'Next turn waits for room · {2} in line',
-    memory: 'Next turn waits: low on memory · {2} in line',
-    processor: 'Next turn waits: processor busy · {2} in line',
-    disk: 'Next turn waits: the disk is almost full · {2} in line',
-    'named-disk': 'Next turn waits: {3} is almost full · {2} in line',
+    memory: 'Next turn waits for memory · {2} in line',
+    processor: 'Next turn waits for the processor · {2} in line',
+    disk: 'Next turn waits for disk space · {2} in line',
+    'named-disk': 'Next turn waits for space on {3} · {2} in line',
   },
   command: {
-    agents: '{4} waits for room · {2} in line',
-    memory: '{4} waits: low on memory · {2} in line',
-    processor: '{4} waits: processor busy · {2} in line',
-    disk: '{4} waits: the disk is almost full · {2} in line',
-    'named-disk': '{4} waits: {3} is almost full · {2} in line',
+    agents: 'Waiting for room: {4} · {2} in line',
+    memory: 'Waiting for memory: {4} · {2} in line',
+    processor: 'Waiting for the processor: {4} · {2} in line',
+    disk: 'Waiting for disk space: {4} · {2} in line',
+    'named-disk': 'Waiting for space on {3}: {4} · {2} in line',
   },
   commands: {
-    agents: '{5} heavy commands wait for room · the first is {2} in line',
-    memory: '{5} heavy commands wait: low on memory · the first is {2} in line',
-    processor: '{5} heavy commands wait: processor busy · the first is {2} in line',
-    disk: '{5} heavy commands wait: the disk is almost full · the first is {2} in line',
-    'named-disk': '{5} heavy commands wait: {3} is almost full · the first is {2} in line',
+    agents: 'Waiting for room: {5} commands · the first is {2} in line',
+    memory: 'Waiting for memory: {5} commands · the first is {2} in line',
+    processor: 'Waiting for the processor: {5} commands · the first is {2} in line',
+    disk: 'Waiting for disk space: {5} commands · the first is {2} in line',
+    'named-disk': 'Waiting for space on {3}: {5} commands · the first is {2} in line',
   },
 }
 
@@ -84,7 +98,7 @@ const waitsInFull = (what: Waits, { why, disk }: { why?: WaitReason; disk?: stri
   WAITS_IN_FULL[what][why === 'disk' && disk ? 'named-disk' : (why ?? 'agents')]
 
 /**
- * A heavy command waiting for room, as its row and the thread's state both say it, in the words a thread waiting for
+ * A command waiting for room, as its row and the thread's state both say it, in the words a thread waiting for
  * room uses. `ahead` counts the commands before it.
  */
 export function queuedCommandStatus(
@@ -121,21 +135,16 @@ export function holdStatus(hold: ThreadHold): ThreadStatus {
         }
       : status
   }
-  if (hold.kind === 'room' && hold.paused)
+  if (hold.kind === 'room' && hold.paused) {
+    const { text, values } = pausedReason(hold.paused)
     return {
       kind: 'waiting',
-      short: 'Paused · host busy',
-      full:
-        hold.paused.why === 'memory'
-          ? hold.paused.commands > 1
-            ? 'Paused {0} heavy commands · low on memory'
-            : 'Paused a heavy command · low on memory'
-          : hold.paused.commands > 1
-            ? 'Paused {0} heavy commands · processor busy'
-            : 'Paused a heavy command · processor busy',
-      values: { 0: hold.paused.commands },
+      short: PAUSED_REASONS[hold.paused.why],
+      full: text,
+      values,
       next: 'It resumes by itself when the host has room, or choose Resume now.',
     }
+  }
   if (hold.kind === 'room' && hold.why && hold.position) {
     const reason = waitReason({ ...hold, why: hold.why })
     return {
