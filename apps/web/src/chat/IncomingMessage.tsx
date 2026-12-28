@@ -1,70 +1,117 @@
 import type { ReactNode } from 'react'
-import { messagePreview } from '@ramu/shared/chat/eventMarks'
-import { questionPreview } from '@ramu/shared/chat/questions'
+import { withoutSenderOpening } from '@ramu/shared/chat/eventMarks'
+import { cn } from 'cn'
+import { Bubble, BubbleContent } from '@/components/ui/bubble'
+import { Message, MessageContent } from '@/components/ui/message'
+import { t, useLanguage } from '../i18n'
+import { useRememberedOpen } from '../views/agent/lib/openRows'
+import { INCOMING_BUBBLE_CLASS, SENT_MESSAGE_CLASS } from '../views/agent/styles'
 import { CardTime } from './CardTime'
+import { Folded, ShowMore } from './FoldedText'
 import { MarkdownText } from './MarkdownText'
-import { TranscriptRow } from './TranscriptRow'
 
-/** A first line longer than this may be cut on the row, so the row opens to all of it. */
-const ONE_LINE = 80
+/** The lines a message shows before Show more. */
+const LINES = 4
 
 /**
- * The one look for user input the person did not type (another thread, a chat app, a routine): a row with its mark and
- * name and the first line of what it says, which opens to the whole message. The person's own messages keep the
- * right-aligned bubble, so who said what reads at a glance.
+ * The one look for what the agent was told by someone other than the person (another thread or project, a routine, a
+ * chat app, Ramu): the person's bubble in place, width and corners, but outlined and not filled, under a header that
+ * always names who sent it. `follows` leaves that header to the message right above, from the same sender.
  */
 export function IncomingMessage({
   label,
   icon,
-  lead,
   name,
   sender = name,
   meta,
+  steered = false,
+  follows = false,
   at,
   text,
+  read,
   status,
   ...data
 }: {
-  /** The sender line as plain words, for assistive tech. */
+  /** The sender in plain words, for assistive tech. */
   label: string
   icon: ReactNode
-  /** What it is, before who sent it. */
-  lead: string
   /** Who sent it. */
   name: string
-  /** The name as drawn, where it is a link to the thread or person. */
+  /** The name as drawn, where it opens the sender. */
   sender?: ReactNode
   meta?: ReactNode
+  /** It changed a turn that was already running. */
+  steered?: boolean
+  follows?: boolean
   at?: number
-  /** The words the agent received. */
   text: string
-  /** Where the message stands while it waits, with its actions. */
+  /** What the agent read, where `text` only says to the person what it was about. */
+  read?: string
+  /** Where the message stands while it waits, or its actions. */
   status?: ReactNode
 } & Record<`data-${string}`, string | undefined>) {
-  const words = text.trim()
-  const first = questionPreview(messagePreview(words, name).split('\n')[0] ?? '')
+  useLanguage()
+  const key = at === undefined ? undefined : `message:${label}:${at}`
+  const [rest, setRest] = useRememberedOpen(read ? key : undefined)
+  const words = withoutSenderOpening(text, name)
   return (
-    <TranscriptRow
-      label={label}
+    <Message
+      align="end"
       role="note"
-      icon={icon}
-      lead={lead}
-      linked={sender !== name}
-      title={<span data-incoming-sender="">{sender}</span>}
-      note={meta}
-      ongoing
-      aside={at !== undefined && <CardTime at={at} />}
-      line={first ? { text: first, tone: 'muted', preview: true } : undefined}
-      status={status}
-      memoryKey={at === undefined ? undefined : `message:${label}:${at}`}
+      aria-label={label}
+      className={cn(SENT_MESSAGE_CLASS, follows && '-mt-3')}
       data-incoming=""
+      {...(follows ? { 'data-incoming-follows': '' } : {})}
       {...data}
     >
-      {(words.includes('\n') || words.length > ONE_LINE) && (
-        <MarkdownText density="compact" className="msg assistant text-foreground">
-          {words}
-        </MarkdownText>
-      )}
-    </TranscriptRow>
+      <MessageContent className="w-auto max-w-[80%] items-end gap-2">
+        <Bubble variant="outline" align="end" className="max-w-full">
+          <BubbleContent className={INCOMING_BUBBLE_CLASS}>
+            {!follows && (
+              <div
+                className="mb-1 flex min-w-0 items-center gap-1.5 text-caption leading-5 text-muted-foreground"
+                data-incoming-header=""
+              >
+                <span className="flex-none [&>svg]:size-3.5!" aria-hidden="true">
+                  {icon}
+                </span>
+                <span className="min-w-0 truncate font-medium text-foreground" data-incoming-sender="">
+                  {sender}
+                </span>
+                {meta && <span className="min-w-0 shrink-[4] truncate">{meta}</span>}
+                {steered && (
+                  <span className="flex-none" data-incoming-steered="">
+                    · {t('Steered')}
+                  </span>
+                )}
+                {at !== undefined && (
+                  <span className="ml-auto flex-none pl-3">
+                    <CardTime at={at} />
+                  </span>
+                )}
+              </div>
+            )}
+            <Folded text={words} lines={LINES} memoryKey={read ? undefined : key}>
+              <MarkdownText className="msg assistant text-foreground">{words}</MarkdownText>
+            </Folded>
+            {read && (
+              <>
+                {rest && (
+                  <MarkdownText density="compact" className="msg assistant mt-1 text-muted-foreground">
+                    {read}
+                  </MarkdownText>
+                )}
+                <ShowMore open={rest} onToggle={() => setRest(!rest)} />
+              </>
+            )}
+          </BubbleContent>
+        </Bubble>
+        {status && (
+          <div className="flex max-w-full min-w-0 justify-end" data-row-status="">
+            {status}
+          </div>
+        )}
+      </MessageContent>
+    </Message>
   )
 }
