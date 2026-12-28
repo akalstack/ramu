@@ -3,14 +3,17 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import { terminalHoldMessage, terminalSelectionMessage } from '../src/runtime/terminalSelection.ts'
-import { terminalBlockAt } from '../../../packages/shared/src/workspace/terminalBlocks.ts'
+import { terminalBlockAt, terminalRowsText } from '../../../packages/shared/src/workspace/terminalBlocks.ts'
 import { terminalLinkAt } from '../../../packages/shared/src/workspace/terminalLinks.ts'
 import { terminalHtml } from '../src/assets/terminal.ts'
 
 const CELL = { width: 10, height: 20 }
 
 /** A stub of the parts of xterm the selection driver uses: 20 columns, rows on screen from `viewportY`. */
-function surface(lines, { viewportY = 0, rows = lines.length, blockRanges = [], cursorY = -1, type = 'normal' } = {}) {
+function surface(
+  lines,
+  { viewportY = 0, rows = lines.length, blockRanges = [], cursorY = -1, type = 'normal', wrapped = [] } = {},
+) {
   const cols = 20
   const text = lines.map((line) => line.padEnd(cols))
   const listeners = { message: [], pointerdown: [] }
@@ -18,6 +21,13 @@ function surface(lines, { viewportY = 0, rows = lines.length, blockRanges = [], 
   const hooks = { selectionChange: [] }
   let range = null
   const marks = []
+  const frames = []
+  let now = 0
+  /** Draws one frame, `ms` after the last. */
+  const frame = (ms = 100) => {
+    now += ms
+    for (const run of frames.splice(0)) run(now)
+  }
   const active = {
     type,
     viewportY,
@@ -29,7 +39,13 @@ function surface(lines, { viewportY = 0, rows = lines.length, blockRanges = [], 
     getLine: (row) =>
       text[row] === undefined
         ? undefined
-        : { isWrapped: false, translateToString: (trim) => (trim ? text[row].trimEnd() : text[row]) },
+        : {
+            isWrapped: wrapped.includes(row),
+            translateToString: (trim, from = 0, to = cols) => {
+              const part = text[row].slice(from, to)
+              return trim ? part.trimEnd() : part
+            },
+          },
   }
   const term = {
     cols,
@@ -58,16 +74,8 @@ function surface(lines, { viewportY = 0, rows = lines.length, blockRanges = [], 
       hooks.selectionChange.forEach((hook) => hook())
     },
     hasSelection: () => !!range,
-    getSelection() {
-      if (!range) return ''
-      let out = ''
-      for (let i = 0; i < range.length; i++) {
-        const at = range.row * cols + range.col + i
-        const row = Math.floor(at / cols)
-        out += (text[row] ?? '')[at % cols] ?? ''
-        if (at % cols === cols - 1 && i < range.length - 1) out += '\n'
-      }
-      return out
+    scrollLines(count) {
+      active.viewportY = Math.max(0, Math.min(text.length - rows, active.viewportY + count))
     },
     onRender: (hook) => (hooks.render = hook),
     onScroll() {},
@@ -78,7 +86,7 @@ function surface(lines, { viewportY = 0, rows = lines.length, blockRanges = [], 
   const target = {
     addEventListener: (type, listener) => (listeners[type] ??= []).push(listener),
   }
-  const context = { window: target, document: target, JSON, requestAnimationFrame: (run) => (run(), 0) }
+  const context = { window: target, document: target, JSON, requestAnimationFrame: (run) => frames.push(run) }
   vm.runInNewContext(readFileSync(new URL('../scripts/terminal-select.js', import.meta.url), 'utf8'), context)
   const driver = context.installTerminalSelect(
     term,
@@ -86,18 +94,25 @@ function surface(lines, { viewportY = 0, rows = lines.length, blockRanges = [], 
     blocks,
     terminalBlockAt,
     terminalLinkAt,
+    terminalRowsText,
   )
   return {
     driver,
     text,
     /** Something was printed: the page draws again. */
-    draw: () => hooks.render(),
+    draw() {
+      hooks.render()
+      frame()
+    },
+    frame,
+    range: () => range,
     /** The oldest rows leave a full buffer, and everything kept moves up with it, as in xterm. */
     trim(count) {
       text.splice(0, count)
       for (const mark of marks) if ((mark.line -= count) < 0) mark.isDisposed = true
       if (range) range.row -= count
       hooks.render()
+      frame()
     },
     press: (type) => listeners[type].forEach((listener) => listener({})),
     posted,
@@ -119,6 +134,7 @@ test('a long press selects the whole path or word under the finger, and the phon
     start: { x: 60, y: 0 },
     end: { x: 160, y: 0 },
     lineHeight: 20,
+    dragging: false,
     visible: true,
     link: { kind: 'path', text: '/tmp/a.txt' },
     block: false,
@@ -199,18 +215,85 @@ test('new output leaves the menu open; typing, a key or a paste closes it', () =
 
 test('dragging a handle stretches the selection across rows, and past the other end the two swap', () => {
   const view = surface(['one two', 'three four'])
+  const drag = (x, y) => {
+    view.send({ kind: 'selection-grab', handle: 'end' })
+    view.send({ kind: 'selection-move', handle: 'end', x, y })
+    assert.equal(view.last().dragging, true)
+    view.send({ kind: 'selection-drop' })
+    assert.equal(view.last().dragging, false)
+    return view.last().text
+  }
   view.driver.holdAt(...view.at(4, 0))
   assert.equal(view.last().text, 'two')
   // The end handle to just after "three".
-  view.send({ kind: 'selection-grab', handle: 'end' })
-  view.send({ kind: 'selection-move', handle: 'end', x: 50, y: 30 })
-  assert.equal(view.last().text, 'two' + ' '.repeat(13) + '\nthree')
+  assert.equal(drag(50, 30), 'two\nthree')
   // The end handle dragged before the start: it becomes the start, and the old start the end.
+  view.send({ kind: 'selection-grab', handle: 'end' })
   view.send({ kind: 'selection-move', handle: 'end', x: 0, y: 10 })
-  assert.equal(view.last().text, 'one t')
+  assert.deepEqual(view.range(), { col: 0, row: 0, length: 5 })
   // The finger keeps its handle after the swap: dragging on measures from the same fixed end.
   view.send({ kind: 'selection-move', handle: 'end', x: 20, y: 10 })
+  view.send({ kind: 'selection-drop' })
   assert.equal(view.last().text, 'ne t')
+})
+
+test('dragging on from the held word selects by character over several lines, down and up, and hides the menu', () => {
+  const view = surface(['first line', 'one two three', 'last line'])
+  view.driver.holdAt(...view.at(5, 1))
+  assert.equal(view.last().text, 'two')
+  assert.equal(view.last().dragging, false)
+  // A finger that only trembles leaves the menu up.
+  const [x, y] = view.at(5, 1)
+  view.driver.dragTo(x + 3, y - 3)
+  assert.equal(view.last().dragging, false)
+  view.driver.dragTo(...view.at(2, 2))
+  assert.equal(view.last().dragging, true)
+  view.driver.drop()
+  assert.equal(view.last().text, 'two three\nlas')
+  assert.equal(view.last().dragging, false)
+  view.driver.holdAt(...view.at(5, 1))
+  view.driver.dragTo(...view.at(6, 0))
+  view.driver.drop()
+  assert.equal(view.last().text, 'line\none two')
+  // Nothing was sent to the shell.
+  assert.ok(view.posted.every((message) => message.kind === 'selection'))
+})
+
+test('a drag that stays at the bottom or top scrolls and keeps selecting, until the finger lifts', () => {
+  const lines = Array.from({ length: 12 }, (_, row) => `row${row}`)
+  const view = surface(lines, { viewportY: 4, rows: 4 })
+  view.driver.holdAt(...view.at(0, 1))
+  view.driver.dragTo(...view.at(3, 3))
+  view.frame()
+  view.frame()
+  view.driver.drop()
+  view.frame()
+  view.frame()
+  assert.equal(view.last().text, ['row5', 'row6', 'row7', 'row8', 'row9'].join('\n'))
+  const up = surface(lines, { viewportY: 4, rows: 4 })
+  up.driver.holdAt(...up.at(0, 2))
+  up.driver.dragTo(...up.at(0, 0))
+  up.frame()
+  up.driver.drop()
+  assert.equal(up.last().text, ['row3', 'row4', 'row5', 'row6'].join('\n'))
+  // Along the first row there is nothing to scroll to.
+  const along = surface(lines, { viewportY: 4, rows: 4 })
+  along.driver.holdAt(...along.at(0, 0))
+  along.driver.dragTo(...along.at(10, 0))
+  along.frame()
+  along.driver.drop()
+  assert.equal(along.last().start.y, 0)
+  assert.equal(along.last().text, 'row4')
+})
+
+test('a line the terminal wrapped is copied as one, with its own spaces and none at the end', () => {
+  const view = surface(['echo one two three  ', 'four five', 'next'], { wrapped: [1] })
+  view.send({ kind: 'selection-all' })
+  assert.equal(view.last().text, 'echo one two three  four five\nnext')
+  // A word that runs over the edge is one word.
+  const word = surface(['a ' + 'x'.repeat(18), 'yy z'], { wrapped: [1] })
+  word.driver.holdAt(...word.at(0, 1))
+  assert.equal(word.last().text, 'x'.repeat(18) + 'yy')
 })
 
 test('a tap anywhere, or Copy asking for it, lets the selection go', () => {
@@ -234,7 +317,7 @@ test('Select command takes the command the selection is in, with its output', ()
   assert.equal(view.last().block, true)
   view.send({ kind: 'selection-block' })
   const selected = view.last()
-  assert.match(selected.text, /^\$ make\s+\nbuilding\s+\nbuilt/)
+  assert.equal(selected.text, '$ make\nbuilding\nbuilt')
   assert.equal(selected.block, false)
 })
 
@@ -252,6 +335,7 @@ test("only a well-formed report reaches the phone's handles", () => {
     start: { x: 1, y: 2 },
     end: null,
     lineHeight: 18,
+    dragging: false,
     block: false,
     visible: true,
     link: null,
@@ -269,18 +353,20 @@ test("only a well-formed report reaches the phone's handles", () => {
   assert.equal(terminalHoldMessage(report), undefined)
   assert.equal(terminalSelectionMessage({ kind: 'selection', active: false }), null)
   assert.equal(terminalSelectionMessage({ ...report, text: '   ' }), null)
+  // A handle dragged over nothing keeps its place under the finger.
+  assert.equal(terminalSelectionMessage({ ...report, text: '', dragging: true }).dragging, true)
   assert.equal(terminalSelectionMessage({ ...report, lineHeight: 0 }), undefined)
   assert.equal(terminalSelectionMessage({ ...report, text: 3 }), undefined)
   assert.equal(terminalSelectionMessage({ kind: 'input', data: 'x' }), undefined)
   assert.equal(terminalSelectionMessage(null), undefined)
 })
 
-test('the generated terminal bundle selects on a released hold', () => {
+test('the generated terminal bundle selects while the finger is held', () => {
   const script = terminalHtml.slice(terminalHtml.indexOf('<script>') + 8, terminalHtml.lastIndexOf('</script>'))
   assert.doesNotThrow(() => new Function(script))
   assert.match(
     script,
-    /installTerminalSelect\(term,post,blocks,blocksModule\.terminalBlockAt,linksModule\.terminalLinkAt\)/,
+    /installTerminalSelect\(term,post,blocks,blocksModule\.terminalBlockAt,linksModule\.terminalLinkAt,blocksModule\.terminalRowsText\)/,
   )
-  assert.match(script, /selecting\.holdAt\)/)
+  assert.match(script, /textHoldMs\(navigator\.userAgent\),.*,selecting\)/)
 })

@@ -57,6 +57,12 @@ describe('terminalRowsText', () => {
     ])
     expect(terminalRowsText(term.buffer.normal, { start: 0, end: 3 })).toBe('$ echo aaa\naaaa bbbb')
   })
+
+  it('takes a part of the first and last row', () => {
+    const { term } = fakeTerminal([{ text: '$ echo aaa' }, { text: 'aaaa ' }, { text: 'bbbb', wrapped: true }])
+    expect(terminalRowsText(term.buffer.normal, { start: 0, end: 2 }, 2, 2)).toBe('echo aaa\naaaa bb')
+    expect(terminalRowsText(term.buffer.normal, { start: 0, end: 0 }, 2, 7)).toBe('echo')
+  })
 })
 
 describe('terminalBlockRanges', () => {

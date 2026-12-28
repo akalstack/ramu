@@ -37,6 +37,7 @@ export function TerminalSelection({
   addScreen,
   onGrab,
   onMove,
+  onDrop,
   onAction,
 }: {
   state: TerminalSelectionState | null
@@ -50,13 +51,15 @@ export function TerminalSelection({
   /** A handle is picked up, so the other end stays where it is while it moves. */
   onGrab(handle: 'start' | 'end'): void
   onMove(handle: 'start' | 'end', x: number, y: number): void
+  /** The handle is let go, which brings the menu back. */
+  onDrop(): void
   /** `pasted` is what the system's Paste control read; without it the clipboard is still to be read. */
   onAction(action: TerminalMenuAction, pasted?: string): void
 }) {
   const say = useSay()
   const { c } = useTheme()
-  const latest = useRef({ state, onGrab, onMove })
-  latest.current = { state, onGrab, onMove }
+  const latest = useRef({ state, onGrab, onMove, onDrop })
+  latest.current = { state, onGrab, onMove, onDrop }
   // Each handle remembers where its line's middle was when the finger landed, and follows the finger from there.
   const handle = (which: 'start' | 'end'): PanResponderInstance => {
     let origin = { x: 0, y: 0 }
@@ -72,6 +75,8 @@ export function TerminalSelection({
       },
       onPanResponderMove: (_event, gesture) =>
         latest.current.onMove(which, origin.x + gesture.dx, origin.y + gesture.dy),
+      onPanResponderRelease: () => latest.current.onDrop(),
+      onPanResponderTerminate: () => latest.current.onDrop(),
     })
   }
   const handles = useRef({ start: handle('start'), end: handle('end') }).current
@@ -121,15 +126,17 @@ export function TerminalSelection({
     <>
       {state ? knob('start') : null}
       {state ? knob('end') : null}
-      <HoldMenu
-        // A bar over other text, or at another place, starts closed.
-        key={state ? `${state.link?.text ?? ''}:${state.text.length}` : `${menu!.x}:${menu!.y}`}
-        held={held}
-        area={{ width, height }}
-        paste={paste}
-        addScreen={addScreen}
-        onAction={onAction}
-      />
+      {state?.dragging ? null : (
+        <HoldMenu
+          // A bar over other text, or at another place, starts closed.
+          key={state ? `${state.link?.text ?? ''}:${state.text.length}` : `${menu!.x}:${menu!.y}`}
+          held={held}
+          area={{ width, height }}
+          paste={paste}
+          addScreen={addScreen}
+          onAction={onAction}
+        />
+      )}
     </>
   )
 }

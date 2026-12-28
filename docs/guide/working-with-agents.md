@@ -519,13 +519,15 @@ Select text with the mouse and press ⌘C on a Mac. On Windows and Linux, Ctrl+C
 
 Right-click a command's output and choose **Copy command and output** to copy that command with everything it printed, without selecting it. Ramu finds where each command starts from the prompt marks your shell prints with shell integration (OSC 133, as set up for iTerm2, VS Code, WezTerm or Ghostty). Without them, each command you press Enter on in that window starts a new block, and the prompt waiting for your next command is left out. Output from before the terminal was shown again, such as after Ramu restarts, has no blocks unless the shell marked its prompts.
 
-On the phone, hold a finger on the terminal until you feel a tick. Drag from there to move the cursor: the arrow pad shows while you do. Lift instead, and a menu opens at your finger:
+On the phone, text in a terminal is selected as in a chat: hold a finger on it. Keep holding and drag to select more, up or down; at the top or bottom of the terminal it scrolls along. The menu that opens depends on where you hold:
 
-- **On a word**, the word is selected: **Copy**, **Paste** and **Select command**, which takes the command the word is in with its output. Drag the handles at either end to select more.
+- **On a word**, the word is selected: **Copy**, **Paste** and **Select command**, which takes the command the word is in with its output. Drag the handles at either end to change the selection.
 - **On a web address or a file path**, all of it is selected, with **Open link** and **Copy link**, or **Open file** and **Copy path**, first.
 - **On an empty place or the prompt**, there is **Paste**, **Select all** and **Copy last command**.
 
-**⋯** has the rest: **Select all**, **Copy screen** and, in a thread's own terminal, **Add screen to message**. What doesn't fit a narrow screen is there too. Tap elsewhere, type or scroll to close the menu. New output leaves it open, and a selection stays on its text until that text is gone. **Paste** is gray when the shell has ended or the host can't be reached. A program that uses the mouse, such as vim or htop, gets the same menu. With VoiceOver or TalkBack, the actions are on **Terminal actions** at the top of the terminal.
+**⋯** has the rest: **Select all**, **Copy screen** and, in a thread's own terminal, **Add screen to message**. What doesn't fit a narrow screen is there too. Tap elsewhere, type or scroll to close the menu. New output leaves it open, and a selection stays on its text until that text is gone. **Paste** is gray when the shell has ended or the host can't be reached. A program that uses the mouse, such as vim or htop, gets the same menu. With VoiceOver or TalkBack, the actions are on **Terminal actions** at the top of the terminal. A long line the terminal wrapped is copied as one line.
+
+To move the cursor on the phone, tap an arrow key in the key bar, or hold it to repeat. Drag from the held key to steer: the arrow pad shows the direction, and dragging farther goes faster.
 
 The **Copy** button in the terminal's bar copies one of the last five commands with its output, the rows on screen, or the text you select from recent output with the phone's own selection handles. **Paste into terminal** on the key rail pastes the clipboard, and asks first when the text has more than one line.
 

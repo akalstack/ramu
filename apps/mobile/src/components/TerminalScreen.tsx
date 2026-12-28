@@ -34,6 +34,7 @@ import { isConversation } from '@ramu/shared/chat/conversations'
 import { CONTEXT_GROUP, OTHER_REPOSITORIES_GROUP, type RepositoryGroups } from '@ramu/shared/workspace/repositoryGroups'
 import { STANDALONE, type Chat } from '../runtime/types'
 import { TerminalDock } from './TerminalDock'
+import { TerminalGestureOverlay, type GesturePad } from './TerminalGestureOverlay'
 import { TerminalTabs } from './TerminalTabs'
 import { TerminalCopySheet } from './TerminalCopySheet'
 import type { TerminalCopyChoices } from '../runtime/terminalCopy'
@@ -109,6 +110,7 @@ export function TerminalScreen({
   const currentContext = useRef(initialCtx)
   currentContext.current = ctx
   const [keyboardVisible, setKeyboardVisible] = useState(false)
+  const pad = useRef<GesturePad>(null)
   const [keyAction, setKeyAction] = useState<{ sequence: number; key: string }>()
   const [keyboardAction, setKeyboardAction] = useState({ sequence: 0, visible: false })
   // The room under the dock: the keyboard's, or the key panel's at the keyboard's last height. Switching between the
@@ -512,6 +514,7 @@ export function TerminalScreen({
         setKeyboardAction((old) => ({ sequence: old.sequence + 1, visible: false }))
       }}
       onKeyboard={toggleKeyboard}
+      onSteer={(state) => pad.current?.show(state)}
       onKey={(label) => {
         void press(label)
         setKeyboardAction((old) => ({ sequence: old.sequence + 1, visible: true }))
@@ -600,6 +603,7 @@ export function TerminalScreen({
               }}
             />
           )}
+          <TerminalGestureOverlay ref={pad} />
         </View>
         <TerminalTabs
           tabs={tabs}

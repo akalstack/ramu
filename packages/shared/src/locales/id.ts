@@ -8514,8 +8514,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Workspace · {0} repos': 'Workspace · {0} repo',
   'Current checkout': 'Checkout saat ini',
   'Thread without a repository': 'Thread tanpa repositori',
-  'Hold, then drag to move the cursor, or lift for a menu. Drag farther to repeat faster. Pinch to change the text size.':
-    'Tahan, lalu geser untuk memindahkan kursor, atau angkat jari untuk membuka menu. Geser lebih jauh agar berulang lebih cepat. Cubit untuk mengubah ukuran teks.',
+  'Hold to select text or open a menu, and drag to select more. Pinch to change the text size.':
+    'Tahan untuk memilih teks atau membuka menu, lalu geser untuk memilih lebih banyak. Cubit untuk mengubah ukuran teks.',
   'Copy last command': 'Salin perintah terakhir',
   'Copy screen': 'Salin layar',
   'Terminal actions': 'Tindakan terminal',

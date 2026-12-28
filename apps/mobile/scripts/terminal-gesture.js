@@ -1,9 +1,11 @@
 // Runs inside the bundled terminal surface; no host credentials or network calls.
-// A hold draws nothing by itself: dragging from it moves the cursor, and lifting without a drag asks for the menu of what
-// is under the finger (`holdAt`). In a terminal that takes no input a hold still gets the menu, but no cursor.
+// A finger held still selects what is under it at once, as in any text, and dragging on from there stretches the
+// selection until the finger lifts (terminal-select.js). A swipe scrolls and two fingers change the text size. All of it
+// works in a terminal that takes no input too.
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- injected into the terminal bundle as source text by gen-terminal.mjs
-function installTerminalGesture(term, post, TerminalGesture, arrowSequence, pinchFontSize, refit, holdAt) {
-  const gesture = new TerminalGesture()
+function installTerminalGesture(term, post, holdMs, pinchFontSize, refit, selecting) {
+  /** How far a finger may drift before it is a swipe rather than a hold. */
+  const DRIFT = 8
   const pointers = new Set()
   // Two fingers pinch the text size; the phone stores the size it ends at.
   const positions = new Map()
@@ -16,8 +18,6 @@ function installTerminalGesture(term, post, TerminalGesture, arrowSequence, pinc
     pointer = null,
     frame = 0,
     held = false,
-    steered = false,
-    lastUi = 0,
     suppressClickUntil = 0,
     byMouse = false
   const previousSelection = document.body.style.userSelect
@@ -25,38 +25,28 @@ function installTerminalGesture(term, post, TerminalGesture, arrowSequence, pinc
     if (frame) cancelAnimationFrame(frame)
     frame = 0
     if (held) {
-      if (steered && enabled) post({ kind: 'gesture', active: false })
+      selecting.drop()
       suppressClickUntil = performance.now() + 200
     }
     held = false
-    steered = false
     pointer = null
-    gesture.cancel()
     document.body.style.userSelect = previousSelection
   }
-  function tick(now) {
+  function wait(now) {
+    frame = 0
     if (!pointer) return
-    const state = gesture.tick(now)
-    if (state.active) {
-      if (!held) {
-        held = true
-        post({ kind: 'hold' })
-        document.body.style.userSelect = 'none'
-        term.clearSelection()
-        try {
-          pointer.target.setPointerCapture(pointer.id)
-        } catch {}
-      }
-      const began = !steered && !!state.direction
-      if (began) steered = true
-      if (enabled && steered && (began || now - lastUi >= 32 || state.steps)) {
-        post({ kind: 'gesture', ...state })
-        lastUi = now
-      }
-      if (enabled && state.steps && state.direction)
-        post({ kind: 'input', data: arrowSequence(state.direction, term.modes.applicationCursorKeysMode) })
+    if (now - pointer.since < holdMs) {
+      frame = requestAnimationFrame(wait)
+      return
     }
-    frame = requestAnimationFrame(tick)
+    held = true
+    post({ kind: 'hold' })
+    document.body.style.userSelect = 'none'
+    try {
+      pointer.target.setPointerCapture(pointer.id)
+    } catch {}
+    term.clearSelection()
+    selecting.holdAt(pointer.x, pointer.y)
   }
   document.addEventListener(
     'pointerdown',
@@ -69,9 +59,14 @@ function installTerminalGesture(term, post, TerminalGesture, arrowSequence, pinc
         cancel()
         return
       }
-      pointer = { id: event.pointerId, target: event.target }
-      gesture.begin(event.clientX, event.clientY, performance.now())
-      frame = requestAnimationFrame(tick)
+      pointer = {
+        id: event.pointerId,
+        target: event.target,
+        x: event.clientX,
+        y: event.clientY,
+        since: performance.now(),
+      }
+      frame = requestAnimationFrame(wait)
     },
     true,
   )
@@ -89,11 +84,13 @@ function installTerminalGesture(term, post, TerminalGesture, arrowSequence, pinc
         return
       }
       if (!pointer || pointer.id !== event.pointerId) return
-      gesture.move(event.clientX, event.clientY, performance.now())
-      if (held) {
-        event.preventDefault()
-        event.stopImmediatePropagation()
+      if (!held) {
+        if (Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) > DRIFT) cancel()
+        return
       }
+      selecting.dragTo(event.clientX, event.clientY)
+      event.preventDefault()
+      event.stopImmediatePropagation()
     },
     { capture: true, passive: false },
   )
@@ -117,14 +114,12 @@ function installTerminalGesture(term, post, TerminalGesture, arrowSequence, pinc
       pinch = null
     }
     if (pointer && pointer.id === event.pointerId) {
-      const lifted = held && !steered && event.type === 'pointerup'
       if (held) {
         event.preventDefault()
         event.stopImmediatePropagation()
       }
       cancel()
       byMouse = event.pointerType === 'mouse'
-      if (lifted) holdAt(event.clientX, event.clientY)
     }
   }
   document.addEventListener('pointerup', end, { capture: true, passive: false })

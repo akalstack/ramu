@@ -1,7 +1,6 @@
 import { terminalOutputUpdate, type TerminalOutputState } from '@ramu/shared/workspace/terminalOutput'
 import { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
-import { TerminalGestureOverlay, readGesture, type GestureDisplay } from './TerminalGestureOverlay'
 import { SandboxFrame } from './SandboxFrame'
 import { terminalHtml } from '../assets/terminal'
 import { useSay } from '../i18n'
@@ -58,14 +57,11 @@ export default function TerminalView({
   const [ready, setReady] = useState(false)
   const previous = useRef<TerminalOutputState>({ output: '' })
   const consumedKey = useRef<number | undefined>(undefined)
-  const [gesture, setGesture] = useState<GestureDisplay | null>(null)
-  const [size, setSize] = useState({ width: 0, height: 0 })
   useEffect(() => {
     const receive = (event: MessageEvent) => {
       if (event.source !== frame.current?.contentWindow || typeof event.data !== 'string') return
       try {
         const value = JSON.parse(event.data)
-        if (value.kind === 'gesture' && callbacks.current.enabled) setGesture(readGesture(value))
         if (value.kind === 'ready') setReady(true)
         if (callbacks.current.enabled && value.kind === 'input' && typeof value.data === 'string')
           callbacks.current.onInput(value.data)
@@ -88,7 +84,6 @@ export default function TerminalView({
   }, [output, cursor, session, ready])
   useEffect(() => {
     if (ready) frame.current?.contentWindow?.postMessage(JSON.stringify({ kind: 'gesture-control', enabled }), '*')
-    if (!enabled) setGesture(null)
   }, [ready, enabled])
   useEffect(() => {
     if (!ready || !keyAction || consumedKey.current === keyAction.sequence) return
@@ -113,14 +108,13 @@ export default function TerminalView({
       )
   }, [ready, keyboardAction])
   return (
-    <View style={{ flex: 1 }} onLayout={(event) => setSize(event.nativeEvent.layout)}>
+    <View style={{ flex: 1 }}>
       <SandboxFrame
         frame={frame}
         html={terminalHtml}
         title={say('Host terminal')}
         style={{ flex: 1, background: '#0e0e10' }}
       />
-      <TerminalGestureOverlay state={gesture} {...size} />
     </View>
   )
 }
