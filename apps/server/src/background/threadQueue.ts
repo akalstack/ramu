@@ -1,12 +1,12 @@
 import { z } from 'zod'
-import { oneLine, queuedText } from '@ramu/shared/chat/queueActions'
+import { oneLine } from '@ramu/shared/chat/queueActions'
 import { clipText } from '@ramu/shared/text'
 import type { AgentSessionInfo, MessageOrigin, PausedMessages, QueuedMessage } from '@ramu/shared/types'
 import type { AgentService } from '../agent'
 import { WRITING_STATES } from '../agent/constants'
 import type { QueuedOutcome } from '../agent/messageDispatcher'
 
-export const QUEUE_DESCRIPTION = `See and act on messages already waiting in another thread, one thread_message may reach. list shows each: id, from (you, the person, Ramu or a thread), its text shortened, mode and why it waits. steer puts them into the running turn once the running tool calls end; send does not wait for those, and where the agent there cannot take a message mid-turn it stops the running turn first, so use it only when waiting would waste or harm the work. Without ids, steer and send act on all of your own messages, in order, each still a message of its own. edit replaces the text of one of yours (any approval passed on with it included) and remove takes yours back, while they wait. everyone true lets list, steer and send also act on messages that are not yours: only when the person asked for that in this conversation, in the turn that answers them. Messages of the person or of others are never edited or removed. Nothing here resumes a thread the person stopped or paused, or passes a usage limit, room or a branch wait: those messages stay, and the reply says why. The reply says what happened to each: steered, steering (goes in when the tool call ends, or starts the next turn), sent, waiting, or taken (already read or removed). Do not send a message again because it still waits.`
+export const QUEUE_DESCRIPTION = `See and act on your messages already waiting in another thread, one thread_message may reach. When the person changes their mind, edit or take back the waiting message instead of sending a correction. list shows each of yours: id, its text shortened, mode and why it waits; of the messages the person, Ramu or other threads sent, only how many (others). steer puts them into the running turn once the running tool calls end; send does not wait for those, and where the agent there cannot take a message mid-turn it stops the running turn first, so use it only when waiting would waste or harm the work. Without ids, steer and send act on all of your own messages, in order, each still a message of its own. edit replaces the text of one of yours (any approval passed on with it included) and remove takes yours back, while they wait. everyone true lets steer and send also act on messages that are not yours: only when the person asked for that in this conversation, in the turn that answers them. Messages of the person or of others are never shown, edited or removed, and one of yours the person edited is theirs. Nothing here resumes a thread the person stopped or paused, or passes a usage limit, room or a branch wait: those messages stay, and the reply says why. The reply says what happened to each: steered, steering (goes in when the tool call ends, or starts the next turn), sent, waiting, or taken (already read or removed). Do not send a message again because it still waits.`
 
 const ids = z.array(z.string().min(1).max(200)).min(1).max(200)
 
@@ -25,6 +25,7 @@ export type QueueRequest = z.infer<typeof queueRequest>
 const row = z.object({
   id: z.string().max(200),
   from: z.string().max(300).optional(),
+  sentAt: z.string().max(40).optional(),
   text: z.string().max(1000).optional(),
   mode: z.enum(['queue', 'steer']).optional(),
   result: z.enum(['steered', 'steering', 'sent', 'waiting', 'taken', 'edited', 'removed']).optional(),
@@ -35,6 +36,8 @@ export const queueAnswer = z.object({
   title: z.string().max(500).optional(),
   state: z.string().max(40).optional(),
   messages: z.array(row).max(1000),
+  /** How many wait there that are not the caller's. */
+  others: z.number().int().nonnegative().optional(),
   turnStopped: z.boolean().optional(),
   note: z.string().max(1000).optional(),
 })
@@ -46,6 +49,7 @@ export interface AsideMessage {
   id: string
   text: string
   from?: MessageOrigin
+  sentAt?: number
   mode: 'queue' | 'steer'
   why: string
   /** Changes it where it is kept, or takes it out with null. */
@@ -97,6 +101,31 @@ export function rewritten(message: { text: string; from?: MessageOrigin }, text:
   }
 }
 
+type Waiting = QueuedMessage | AsideMessage
+
+/** What waits for a thread's agent, in the order it goes. */
+export const waitingIn = (agents: AgentService, { session, aside }: QueueTarget): Waiting[] => [
+  ...(session ? agents.queued(session.id).filter((message) => !message.sending) : []),
+  ...aside,
+]
+
+/** Whether an agent sent it and it is still that agent's: what the person has rewritten is theirs. */
+export const sentBy = (message: Waiting, mine: QueueCaller['mine']) =>
+  mine(message.from) && !('personEdited' in message && message.personEdited)
+
+export const waitsBecause = (agents: AgentService, { session, room }: QueueTarget, message: Waiting) =>
+  'why' in message ? message.why : whyWaiting(agents, session!, message, room)
+
+/** One of the caller's own messages, with its words. Never for a message someone else sent. */
+export const ownRow = (message: Waiting, chars = 200) => {
+  const text = message.from?.kind === 'thread-message' ? (message.from.detail ?? message.text) : message.text
+  return {
+    id: message.id,
+    ...(message.sentAt ? { sentAt: new Date(message.sentAt).toISOString() } : {}),
+    text: chars > 200 ? clipText(text, chars) : clipText(oneLine(text), chars),
+  }
+}
+
 /** Lists, steers, sends, edits or takes back messages waiting in a thread, within what `caller` may touch. */
 export async function actOnQueue(
   agents: AgentService,
@@ -106,21 +135,16 @@ export async function actOnQueue(
 ): Promise<QueueAnswer> {
   const { action, everyone } = request
   const { session, aside } = target
-  const queued = session ? agents.queued(session.id).filter((message) => !message.sending) : []
-  const known = new Map<string, QueuedMessage | AsideMessage>([...queued, ...aside].map((entry) => [entry.id, entry]))
-  const shown = (message: QueuedMessage | AsideMessage): Row => ({
+  const known = new Map<string, Waiting>(waitingIn(agents, target).map((entry) => [entry.id, entry]))
+  const own = (message: Waiting) => sentBy(message, caller.mine)
+  // Words are only ever given back to whoever wrote them.
+  const shown = (message: Waiting): Row => ({
     id: message.id,
-    from: sender(message.from, caller),
-    text: clipText(
-      oneLine(
-        message.from?.kind === 'thread-message' ? (message.from.detail ?? message.text) : queuedText(message, fill),
-      ),
-      200,
-    ),
+    from: own(message) ? 'you' : sender(message.from),
+    ...(own(message) ? ownRow(message) : {}),
     mode: message.mode ?? 'queue',
   })
-  const why = (message: QueuedMessage | AsideMessage) =>
-    'why' in message ? message.why : whyWaiting(agents, session!, message, target.room)
+  const why = (message: Waiting) => waitsBecause(agents, target, message)
   const answer = (messages: Row[], rest: Partial<QueueAnswer> = {}): QueueAnswer => ({
     title: target.title,
     state: session
@@ -133,12 +157,18 @@ export async function actOnQueue(
   })
 
   if (action === 'list') {
-    const listed = [...known.values()].map((message) => ({ ...shown(message), why: why(message) }))
-    return answer(listed, listed.length ? {} : { note: 'No messages wait there.' })
+    const listed = [...known.values()].filter(own).map((message) => ({ ...shown(message), why: why(message) }))
+    const others = known.size - listed.length
+    return answer(listed, {
+      ...(others ? { others } : {}),
+      ...(listed.length
+        ? {}
+        : { note: others ? 'None of the messages waiting there is yours.' : 'No messages wait there.' }),
+    })
   }
 
   const named = request.ids ? [...new Set(request.ids)] : undefined
-  const others = (named ?? []).filter((id) => known.has(id) && !caller.mine(known.get(id)!.from))
+  const others = (named ?? []).filter((id) => known.has(id) && !own(known.get(id)!))
   const gone = (id: string): Row => ({
     id,
     result: 'taken',
@@ -149,10 +179,11 @@ export async function actOnQueue(
     if (!named) throw new Error(`Name the ids to ${action}; action list shows them.`)
     if (others.length)
       throw new Error(
-        `Nothing was changed: ${others.join(', ')} is not yours. Only the thread that sent a message edits it or takes it back.`,
+        `Nothing was changed: ${others.join(', ')} is not yours. Only the thread that sent a message edits it or takes it back, and one the person edited is theirs.`,
       )
     if (action === 'edit' && (named.length > 1 || !request.text?.trim()))
       throw new Error('edit takes one id and its new text.')
+    const by = { ...(caller.taskId ? { taskId: caller.taskId } : {}), title: caller.title }
     return answer(
       named.map((id): Row => {
         const message = known.get(id)
@@ -162,8 +193,8 @@ export async function actOnQueue(
         const text = action === 'edit' ? request.text! : null
         try {
           if ('change' in message) message.change(text)
-          else if (text === null) agents.removeQueued(session!.id, id)
-          else agents.rewriteQueued(session!.id, id, rewritten(message, text))
+          else if (text === null) agents.removeQueued(session!.id, id, by)
+          else agents.rewriteQueued(session!.id, id, rewritten(message, text), by)
         } catch (error) {
           return { ...shown(message), result: 'waiting', why: `Not changed: ${(error as Error).message}` }
         }
@@ -179,7 +210,7 @@ export async function actOnQueue(
     throw new Error(
       `Nothing was sent: ${others.join(', ')} is not yours. Pass everyone true only when the person asked you in this conversation to send messages that are not yours.`,
     )
-  const chosen = named ?? [...known.values()].filter((entry) => everyone || caller.mine(entry.from)).map(({ id }) => id)
+  const chosen = named ?? [...known.values()].filter((entry) => everyone || own(entry)).map(({ id }) => id)
   if (!chosen.some((id) => known.has(id)))
     return answer(chosen.map(gone), {
       note: chosen.length ? 'Nothing was left to send.' : `No messages${everyone ? '' : ' of yours'} wait there.`,
@@ -189,7 +220,7 @@ export async function actOnQueue(
     ? await agents.sendForAgent(session.id, chosen, action === 'send' ? 'now' : 'steer', {
         ...(caller.taskId ? { taskId: caller.taskId } : {}),
         title: caller.title,
-        named: chosen.some((id) => known.has(id) && !caller.mine(known.get(id)!.from)),
+        named: chosen.some((id) => known.has(id) && !own(known.get(id)!)),
       })
     : null
   const asideIds = new Set(aside.map(({ id }) => id))
@@ -212,12 +243,8 @@ export async function actOnQueue(
   return answer(rows, sent?.stopped ? { turnStopped: true, note: 'The running turn was stopped to send them.' } : {})
 }
 
-const fill = (text: string, values: Record<string, string> = {}) =>
-  text.replace(/\{(\w+)\}/g, (place, name: string) => values[name] ?? place)
-
-function sender(from: MessageOrigin | undefined, caller: QueueCaller): string {
+function sender(from: MessageOrigin | undefined): string {
   if (!from) return 'the person'
-  if (caller.mine(from)) return 'you'
   if (from.kind === 'ramu') return 'Ramu'
   if (from.kind === 'channel-message') return from.owner ? 'the person' : clipText(from.sender, 200)
   return clipText(`thread "${from.title}"`, 200)

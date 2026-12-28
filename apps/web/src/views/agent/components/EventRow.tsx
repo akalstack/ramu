@@ -22,9 +22,9 @@ import { AgentContentView } from '../../../chat/AgentContentView'
 import { stripMemoryMarks } from '@ramu/shared/chat/memoryUse'
 import { failedResult } from '@ramu/shared/chat/turnResult'
 import { SUBAGENT_HOLD_LINES } from '@ramu/shared/subagents'
-import { QUEUE_SENT_LINES } from '@ramu/shared/chat/queueSent'
+import { QUEUE_CHANGED_LINES, QUEUE_SENT_LINES } from '@ramu/shared/chat/queueSent'
 import { CLAUDE_CREDENTIAL_HELD, CLAUDE_CREDENTIAL_HELD_DETAIL } from '@ramu/shared/providers/claudeCredentials'
-import { Bot, CircleAlert, KeyRound, Minimize2, Play, RotateCcw } from '@/icons'
+import { Bot, CircleAlert, KeyRound, Minimize2, Pencil, Play, RotateCcw } from '@/icons'
 import type { Attachment, AgentEvent, AgentQuestion, ThreadReportOrigin } from '@ramu/shared/types'
 import { RoutineChatCard } from '../../../routines/RoutinesPage'
 import { ElicitationCard } from '../../../chat/ElicitationCard'
@@ -183,6 +183,10 @@ export function EventRow({
     case 'queue-sent': {
       const words = translate(e.stopped ? QUEUE_SENT_LINES.stopped : QUEUE_SENT_LINES.sent, { '0': e.by.title })
       return <TranscriptRow label={words} role="status" icon={<Play />} title={words} />
+    }
+    case 'queue-changed': {
+      const words = translate(QUEUE_CHANGED_LINES[e.change], { '0': e.by.title })
+      return <TranscriptRow label={words} role="status" icon={<Pencil />} title={words} />
     }
     case 'claude-token-held': {
       const words = translate(CLAUDE_CREDENTIAL_HELD, { 0: e.names.join(', ') })
