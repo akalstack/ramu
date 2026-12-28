@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Pressable, ScrollView, View, type GestureResponderEvent } from 'react-native'
 import {
   ArrowDown,
@@ -102,7 +102,7 @@ export function TerminalDock({
   if (steer.current === null) steer.current = { gesture: new TerminalGesture(), x: 0, y: 0, touch: false, shown: 0 }
   const [held, setHeld] = useState(false)
   const latest = useRef({ onKey, onSteer })
-  useLayoutEffect(() => {
+  useEffect(() => {
     latest.current = { onKey, onSteer }
   })
   const release = () => {
@@ -163,7 +163,7 @@ export function TerminalDock({
   const off = !connected || !!exited
   // Leaving the terminal, or losing its shell, ends a hold that is still down.
   const ending = useRef(finish)
-  useLayoutEffect(() => {
+  useEffect(() => {
     ending.current = finish
   })
   useEffect(() => {
