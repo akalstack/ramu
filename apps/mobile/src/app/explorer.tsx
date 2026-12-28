@@ -1,4 +1,5 @@
 import { LoadingLine } from '../components/LoadingLine'
+import { ProjectIcon } from '../components/ProjectIcon'
 import { Spinner } from '../components/Spinner'
 import { copyText } from '../runtime/feedback'
 import { BottomSearch } from '../components/BottomSearch'
@@ -798,7 +799,7 @@ export default function Explorer() {
               {item.kind === 'workspace' ? (
                 <Folder size={18} color={c.text2} />
               ) : (
-                <FolderGit2 size={18} color={c.text2} />
+                <ProjectIcon project={item} size={18} />
               )}
               <View style={{ flex: 1, minWidth: 0 }}>
                 <T numberOfLines={1}>{item.name}</T>

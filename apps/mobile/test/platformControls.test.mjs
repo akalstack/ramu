@@ -8520,9 +8520,13 @@ for (const os of ['ios', 'android']) {
   })
 }
 
-test('a terminal opened from a project offers its own folder first, then the repositories its threads work in', () => {
-  const { terminalTargets, terminalTargetGroups, repositoriesUsed } = load('components/TerminalScreen.tsx', 'ios', {
+test('a terminal opened from a project offers its own folder first, then its Context, then the other repositories', () => {
+  const { terminalTargets, terminalTargetGroups } = load('components/TerminalScreen.tsx', 'ios', {
     '../runtime/types': { STANDALONE: 'no-project' },
+    '@ramu/shared/workspace/repositoryGroups': {
+      CONTEXT_GROUP: 'Context',
+      OTHER_REPOSITORIES_GROUP: 'Other repositories',
+    },
   })
   const chat = (id, extra) => ({ id: `a:${id}`, taskId: id, computerId: 'a', title: id, status: 'idle', ...extra })
   const project = (id, name) => ({ id: `a:${id}`, computerId: 'a', name, repos: [] })
@@ -8536,19 +8540,26 @@ test('a terminal opened from a project offers its own folder first, then the rep
       chat('photos', { projectId: standalone }),
     ],
   }
-  const used = repositoriesUsed(store, 'a', 'trip')
-  const groups = terminalTargetGroups(terminalTargets(store, 'a'), 'trip', used)
+  const groups = terminalTargetGroups(terminalTargets(store, 'a'), 'trip', {
+    context: [
+      { kind: 'repository', repository: { id: 'web' } },
+      { kind: 'folder', id: 'folder:trip:x', path: '/home/me/notes', name: 'notes' },
+    ],
+    others: [{ id: 'app' }],
+    latest: 'web',
+  })
   assert.deepEqual(
     JSON.parse(JSON.stringify(groups.map((group) => [group.title, group.targets.map((target) => target.title)]))),
     [
       ['This project', ['trip']],
-      ['Repositories', ['Web', 'App']],
+      ['Context', ['Web', 'notes']],
+      ['Other repositories', ['App']],
       ['Threads', ['photos']],
     ],
   )
   assert.equal(groups[0].targets[0].subtitle, 'Project folder')
   // Elsewhere, such as from a repository, the project is one of the places rather than the default.
-  assert.equal(terminalTargetGroups(terminalTargets(store, 'a'), 'project:web', [])[0].title, 'Repositories')
+  assert.equal(terminalTargetGroups(terminalTargets(store, 'a'), 'project:web', null)[0].title, 'Repositories')
 })
 
 for (const os of ['ios', 'android']) {
@@ -10422,27 +10433,55 @@ test('a proposed setting shows what Apply would change, and folds to one row wit
   )
 })
 
-test('a message from another thread is one row that opens only when its line cannot hold it', () => {
-  const { IncomingMessage } = load('components/IncomingMessage.tsx', 'ios', {
-    '@ramu/shared/chat/eventMarks': realSharedModule('chat/eventMarks'),
-    './TranscriptRow': {
-      ...load('components/TranscriptRow.tsx', 'ios'),
-      TranscriptRow: 'TranscriptRow',
-      RowAction: 'RowAction',
-    },
-  })
-  const row = (text) => IncomingMessage({ label: 'Message from Plan', lead: 'Message from', name: 'Plan', text, at: 1 })
-  const short = row('Rebased on main.')
-  assert.equal(short.props.line.text, 'Rebased on main.')
-  assert.equal(short.props.children, null)
-  // What it is comes before who sent it, and its line does not say who again.
-  assert.deepEqual([short.props.lead, short.props.title], ['Message from', 'Plan'])
-  assert.equal(row('From "Plan" (thread 1a2b3c4d): start now').props.line.text, 'start now')
-  const long = row('The build is red.\n\nPlease look before the release.')
-  assert.equal(long.props.line.text, 'The build is red.')
-  // The opened row says all of it, so its first line gives way.
-  assert.equal(long.props.line.preview, true)
-  assert.match(long.props.children.props.text, /before the release/)
+test('a message from another thread is an outlined bubble under its sender, folded past four lines', () => {
+  const draw = (props, rememberedOpen = false) => {
+    const { IncomingMessage } = load('components/IncomingMessage.tsx', 'ios', {
+      '@ramu/shared/chat/eventMarks': realSharedModule('chat/eventMarks'),
+      '@ramu/shared/chat/messagePreview': realSharedModule('chat/messagePreview'),
+      './openRows': { useRememberedOpen: () => [rememberedOpen, () => {}] },
+      './Markdown': { Markdown: 'Markdown' },
+      '../runtime/prose': { phoneProse: () => ({ lineHeight: 24 }) },
+      './TranscriptRow': { RowTime: 'RowTime' },
+      './ui': { T: 'T', tap: () => {} },
+      './NativeMarkdown': { TextMarkContext: {} },
+      react: {
+        ...hookHarness().react,
+        useContext: () => null,
+        useMemo: (make) => make(),
+        useState: (value) => [value, () => {}],
+      },
+    })
+    return IncomingMessage({ label: 'Message from Plan', name: 'Plan', text: 'Rebased on main.', at: 1, ...props })
+  }
+  const texts = (tree) => nodes(tree).map((node) => node.props?.children)
+  const words = (tree) => nodes(tree).find((node) => node.type === 'Markdown').props.text
+  let opened = 0
+  const short = draw({ onOpen: () => opened++, openHint: 'Open thread' })
+  const bubble = short.props.children[0]
+  assert.equal(short.props.style.alignSelf, 'flex-end')
+  assert.equal(bubble.props.style.backgroundColor, undefined)
+  assert.ok(bubble.props.style.borderWidth > 0)
+  // The header names the sender, opens it, and a screen reader hears that it is a message.
+  const sender = nodes(short).find((node) => node.props?.accessibilityLabel === 'Message from Plan')
+  sender.props.onPress()
+  assert.equal(opened, 1)
+  assert.ok(nodes(short).some((node) => node.type === 'RowTime'))
+  assert.ok(!texts(short).includes('Message from'))
+  assert.ok(!texts(short).includes('Show more'))
+  assert.equal(words(draw({ text: 'From "Plan" (thread 1a2b3c4d): start now' })), 'start now')
+  // Ramu's own notice says what happened and keeps what the agent read behind Show more.
+  const notice = draw({ text: 'Checks failed on main', read: 'Log…' })
+  assert.ok(texts(notice).includes('Show more'))
+  assert.ok(!nodes(notice).some((node) => node.props?.text === 'Log…'))
+  const all = draw({ text: 'Checks failed on main', read: 'Log…' }, true)
+  assert.ok(texts(all).includes('Show less'))
+  assert.ok(nodes(all).some((node) => node.props?.text === 'Log…'))
+  // How it came shows only when it changed a running turn.
+  assert.ok(texts(draw({ steered: true })).includes('· Steered'))
+  // Under another from the same sender only the words are left, and the sender is still said aloud.
+  const next = draw({ follows: true })
+  assert.ok(!nodes(next).some((node) => node.type === 'RowTime'))
+  assert.ok(nodes(next).some((node) => node.props?.accessibilityLabel === 'Message from Plan: Rebased on main.'))
 })
 
 test('an activity sheet closes by itself once its last item is gone, such as a cleared goal', () => {
@@ -14183,6 +14222,7 @@ function deliveryStoreHarness(client, missing = [], outbox = [], echo = false) {
           }
         : {}),
       './scrollBusy': load('runtime/scrollBusy.ts', 'ios'),
+      './heldThreads': load('runtime/heldThreads.ts', 'ios'),
       './shareRows': load('runtime/shareRows.ts', 'ios'),
       './transcript': mobileTranscript,
       './transcriptBuild': appModule('runtime/transcriptBuild'),
@@ -14281,6 +14321,52 @@ function reconnectingStore(outbox = [], echo = false) {
   }
   return { ...h, clients, fails, settled }
 }
+
+test('hours of opening threads and reconnecting leave the phone holding no more than the first round did', async () => {
+  const h = reconnectingStore()
+  let store = h.render()
+  store.retry('a')
+  await h.settled()
+  const [chat] = h.state.current.chats
+  const chats = Array.from({ length: 40 }, (_, index) => ({
+    ...chat,
+    id: `a:t${index}`,
+    taskId: `t${index}`,
+    sessionId: `s${index}`,
+    executionState: 'idle',
+    items: [],
+  }))
+  const round = async () => {
+    h.state.current = { ...h.state.current, chats }
+    store = h.render()
+    for (const { sessionId } of chats) {
+      const leave = store.watch('a', ['agent:event'], { 'agent:event': [sessionId] })
+      const off = store.subscribe('a', () => {})
+      await store.caughtUp('a', sessionId)
+      off()
+      leave()
+    }
+    await h.settled()
+    return store.threadsHeld()
+  }
+  const first = await round()
+  assert.equal(first.threads, 12)
+  for (let n = 0; n < 4; n++) {
+    // The phone was put away and taken out again.
+    store.retry('a')
+    await h.settled()
+    assert.deepEqual(await round(), first)
+  }
+  // Each thread left is no longer followed, and only the last connection is open.
+  for (const client of h.clients) assert.deepEqual(client.asked, [])
+  // One still on screen stays, however many are opened after it.
+  const stay = store.watch('a', ['agent:event'], { 'agent:event': ['s0'] })
+  await store.caughtUp('a', 's0')
+  await round()
+  assert.equal(store.transcriptRead('a', 's0'), true)
+  stay()
+  h.dispose()
+})
 
 test('messages an earlier phone build left waiting go out by themselves once the host is reached, each once and in order', async () => {
   // As build 99 saved them: plain waiting follow-ups, with no request id of their own yet.

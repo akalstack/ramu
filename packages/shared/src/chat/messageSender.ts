@@ -1,5 +1,4 @@
 import type { MessageOrigin } from '../types/agent'
-import { EVENT_MARKS } from './eventMarks'
 
 /**
  * Who sent a message a thread received as user input, as the transcript names them. Only the person's own words are
@@ -60,11 +59,14 @@ export function messageSender(from: MessageOrigin | undefined): MessageSender {
 
 type Say = (text: string, values?: Record<string, string>) => string
 
-/** The sender line's words, translated with `say`: "From Plan", "Report from Fix login", "Ramu", "Routine · Daily". */
+/**
+ * The sender in plain words, for a screen reader and for copied text: "Message from Plan", "Report from Fix login",
+ * "Ramu", "Routine · Daily".
+ */
 export function senderLabel(sender: Exclude<MessageSender, { kind: 'person' }>, say: Say): string {
   switch (sender.kind) {
     case 'thread':
-      return sender.ramuChat ? say('From a project in Ramu') : say('From {0}', { '0': sender.title })
+      return sender.ramuChat ? say('Message from a project in Ramu') : say('Message from {0}', { '0': sender.title })
     case 'report':
       return say('Report from {0}', { '0': sender.title })
     case 'ramu':
@@ -76,16 +78,42 @@ export function senderLabel(sender: Exclude<MessageSender, { kind: 'person' }>, 
   }
 }
 
-/**
- * The same line as a row draws it: the quiet label first, then who, so a long title never hides that it is a message.
- * A report's row names its thread's state instead, and Ramu's own says what happened.
- */
-export function senderLine(
-  sender: Extract<MessageSender, { kind: 'thread' | 'channel' | 'routine' }>,
+/** The sender as the message's own header names them, beside their mark. */
+export function senderName(
+  sender: Extract<MessageSender, { kind: 'thread' | 'channel' | 'routine' | 'ramu' }>,
   say: Say,
-): { lead: string; name: string } {
-  if (sender.kind === 'routine') return { lead: say('Routine'), name: sender.name }
-  const lead = say(EVENT_MARKS.received.label)
-  if (sender.kind === 'channel') return { lead, name: senderLabel(sender, say) }
-  return { lead, name: sender.ramuChat ? say('A project in Ramu') : sender.title }
+): string {
+  if (sender.kind === 'routine') return sender.name
+  if (sender.kind === 'thread') return sender.ramuChat ? say('A project in Ramu') : sender.title
+  return senderLabel(sender, say)
+}
+
+/** What the clipboard gets: the sender first, so a pasted message never reads as the person's own. */
+export const copiedMessage = (from: MessageOrigin, text: string, say: Say): string => {
+  const sender = messageSender(from)
+  return sender.kind === 'person' ? text : `${senderLabel(sender, say)}:\n\n${text}`
+}
+
+/** One name for whoever sent a message the person did not write; null for the person's own and for reports. */
+function senderKey(from: MessageOrigin | undefined): string | null {
+  const sender = messageSender(from)
+  switch (sender.kind) {
+    case 'person':
+    case 'report':
+      return null
+    case 'thread':
+      return `thread:${sender.host ?? ''}:${sender.taskId ?? sender.title}`
+    case 'routine':
+      return `routine:${sender.routineId ?? sender.name}`
+    case 'channel':
+      return `channel:${sender.channel}:${sender.conversation ?? ''}:${sender.personId ?? sender.sender}`
+    case 'ramu':
+      return 'ramu'
+  }
+}
+
+/** Whether a message comes from the sender of the one right above it, so the header that names them is not repeated. */
+export function sameSender(above: MessageOrigin | undefined, from: MessageOrigin | undefined): boolean {
+  const key = senderKey(from)
+  return key !== null && key === senderKey(above)
 }

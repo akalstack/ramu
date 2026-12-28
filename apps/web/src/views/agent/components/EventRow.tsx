@@ -54,6 +54,7 @@ export function EventRow({
   news,
   reports,
   later,
+  follows,
   assistantActions = false,
   outcomes,
   resolutions,
@@ -89,6 +90,8 @@ export function EventRow({
   reports?: readonly ThreadReportOrigin[]
   /** The threads named here whose card is further up. */
   later?: ReadonlySet<string>
+  /** The message right above is from the same sender. */
+  follows?: boolean
   assistantActions?: boolean
   outcomes: Map<string, string>
   resolutions?: ReadonlyMap<string, RequestResolution>
@@ -215,6 +218,7 @@ export function EventRow({
           reports={reports}
           news={news}
           later={later}
+          follows={follows}
           taskId={taskId}
           latest={latest}
           askedQuestions={askedQuestions}

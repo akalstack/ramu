@@ -3,8 +3,6 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import type { PullRequestWriteCard, PullRequestWriteItem } from '@ramu/shared/types'
 import { IncomingMessage } from '../src/chat/IncomingMessage'
-import { OpenMemory } from '@ramu/shared/chat/openFolds'
-import { OpenRows } from '../src/views/agent/lib/openRows'
 import { PullRequestWritesCard } from '../src/git/PullRequestWritesCard'
 import { rowText } from './rowText'
 
@@ -63,7 +61,7 @@ it('shows the exact words a waiting pull request comment posts, where and as who
 
 it('folds a posted comment to one line that names its pull request', () => {
   const html = writes(item('a', { state: 'posted', undoable: true }))
-  expect(rowText(html)).toBe('Posted · Comment · #42 Show the estimate')
+  expect(rowText(html)).toBe('Comment · Posted · #42 Show the estimate')
   expect(html).not.toContain('Words of a')
   expect(html).toContain('Undo')
 })
@@ -84,24 +82,23 @@ it('sits on one card only while something waits on the person, however many writ
   expect(cards(writes(item('a', { state: 'posted' }), item('b', { state: 'dismissed' })))).toBe(0)
 })
 
-it('opens a long message to all of it, without repeating its first line above', () => {
-  const draw = (open: boolean) =>
+it('names a sender once for messages back to back, and says how one came only when it changed a running turn', () => {
+  const draw = (props: object) =>
     renderToStaticMarkup(
-      createElement(
-        OpenRows.Provider,
-        { value: new OpenMemory([['message:Budi:1', open]]) },
-        createElement(IncomingMessage, {
-          label: 'Budi',
-          icon: null,
-          lead: 'Message from',
-          name: 'Budi',
-          text: 'The build is red.\n\nSince 10:42.',
-          at: 1,
-        }),
-      ),
+      createElement(IncomingMessage, {
+        label: 'Message from Plan',
+        icon: null,
+        name: 'Plan',
+        text: 'Hi',
+        at: 1,
+        ...props,
+      }),
     )
-  expect(draw(false)).toContain('The build is red.')
-  expect(draw(false)).not.toContain('Since 10:42.')
-  expect(draw(true)).toContain('Since 10:42.')
-  expect(draw(true).match(/The build is red\./g)).toHaveLength(1)
+  expect(draw({})).toContain('data-incoming-sender')
+  expect(draw({})).not.toContain('Steered')
+  expect(draw({ steered: true })).toContain('Steered')
+  const next = draw({ follows: true })
+  expect(next).not.toContain('data-incoming-sender')
+  // A screen reader still hears who sent it.
+  expect(next).toContain('aria-label="Message from Plan"')
 })
