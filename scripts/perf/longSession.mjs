@@ -7,7 +7,7 @@ import { percentile, reading, round, usageBetween } from './lib.mjs'
 
 const PAGES = ['pulls', 'needs-you', 'issues', 'artifacts']
 
-/** Counts the window's repeating timers and its observers; run before the page's own code. */
+/** Counts the window's repeating timers, its observers and its cached reads; run before the page's own code. */
 export function countTimers() {
   const live = new Set()
   const { setInterval: set, clearInterval: clear } = window
@@ -22,6 +22,13 @@ export function countTimers() {
   }
   window.perfTimers = live
   window.perfObservers = new Set()
+  // The caches of reads are the maps that hold queries.
+  window.perfCaches = new Set()
+  const { set: put } = Map.prototype
+  Map.prototype.set = function (key, held) {
+    if (held?.queryHash && held.queryKey) window.perfCaches.add(this)
+    return put.call(this, key, held)
+  }
   for (const name of ['MutationObserver', 'ResizeObserver', 'IntersectionObserver']) {
     const Real = window[name]
     window[name] = class extends Real {
@@ -135,22 +142,6 @@ export async function longSession({
   const cdp = await page.context().newCDPSession(page)
   await cdp.send('Performance.enable')
 
-  /** How many of the page's objects made like `prototype` pass `test`, which runs in the page on all of them. */
-  const countObjects = async (prototype, count) => {
-    const { result } = await cdp.send('Runtime.evaluate', { expression: prototype, objectGroup: 'perf' })
-    const { objects } = await cdp.send('Runtime.queryObjects', {
-      prototypeObjectId: result.objectId,
-      objectGroup: 'perf',
-    })
-    const counted = await cdp.send('Runtime.callFunctionOn', {
-      objectId: objects.objectId,
-      functionDeclaration: count,
-      returnByValue: true,
-    })
-    await cdp.send('Runtime.releaseObjectGroup', { objectGroup: 'perf' })
-    return counted.result.value
-  }
-
   /** What the window holds once nothing unused is left in it. */
   const held = async () => {
     // Queries, observers and animations let go of what they hold a moment after a view leaves.
@@ -158,32 +149,27 @@ export async function longSession({
     for (let n = 0; n < 3; n += 1) await cdp.send('HeapProfiler.collectGarbage')
     const { nodes, jsEventListeners } = await cdp.send('Memory.getDOMCounters')
     const { metrics } = await cdp.send('Performance.getMetrics')
-    const inPage = await page.evaluate(() => ({
+    const { onPage, ...inPage } = await page.evaluate(() => ({
+      onPage: (() => {
+        const walker = document.createTreeWalker(document)
+        let count = 1
+        while (walker.nextNode()) count += 1
+        return count
+      })(),
       attached: document.querySelectorAll('*').length,
+      queries: Math.max(0, ...[...(window.perfCaches ?? [])].map((cache) => cache.size)),
       panes: document.querySelectorAll('section.task-pane').length,
       timers: window.perfTimers?.size ?? null,
       observers: window.perfObservers?.size ?? null,
     }))
-    // Elements taken off the page that something still holds, and the reads the query cache keeps.
-    const detached = await countObjects(
-      'Element.prototype',
-      'function () { return this.filter((each) => each instanceof Element && !each.isConnected).length }',
-    )
-    const queries = await countObjects(
-      'Map.prototype',
-      `function () {
-        const caches = this.filter((map) => map instanceof Map && map.size && map.values().next().value?.queryHash)
-        return Math.max(0, ...caches.map((map) => map.size))
-      }`,
-    )
     const memory = reading(electronPid, servicePid).groups
     return {
       heapMb: round(metrics.find((metric) => metric.name === 'JSHeapUsedSize').value / 1024 ** 2),
       nodes,
       listeners: jsEventListeners,
       ...inPage,
-      detached,
-      queries,
+      // Nodes taken off the page that something still holds.
+      detached: nodes - onPage,
       // The window and each browser tab have a process of their own.
       renderers: memory.renderer.count,
       rendererRssMb: Math.round(memory.renderer.rssMb),
@@ -250,6 +236,8 @@ export async function longSession({
   /** One round of what a person does in a thread, each thing opened and closed again. */
   const useThread = async (id) => {
     await open([id])
+    // From the message box: a terminal left with the focus searches itself.
+    await page.locator('section.task-pane[data-panel-visible] [data-composer-input]').click()
     await press('ControlOrMeta+f')()
     await page.locator('.chat-find-bar input').first().waitFor({ timeout: 5000 })
     await page.keyboard.type('store')
