@@ -1,4 +1,5 @@
 import { repliedText, reviewTurn } from '@ramu/shared/pullRequestAnswers'
+import { MERGE_HOLD_REASONS } from '@ramu/shared/mergeWait'
 import type {
   ForgeService,
   MergeRules,
@@ -334,9 +335,10 @@ export function pullRequestStageDetail(
  * something, otherwise its stage. Both apps pass their own `t`.
  */
 export function pullRequestRowDetail(
-  pr: Pick<TaskPullRequest, 'number' | 'stage' | 'prepared' | 'waiting' | 'reviewStage' | 'replied'>,
+  pr: Pick<TaskPullRequest, 'number' | 'stage' | 'prepared' | 'waiting' | 'reviewStage' | 'replied' | 'onHold'>,
   t: (key: string, values?: Record<string, string | number>) => string,
 ): string {
+  if (pr.onHold) return `#${pr.number} · ${t('Merge on hold')} · ${t(MERGE_HOLD_REASONS[pr.onHold.reason])}`
   const what =
     pr.stage === 'replies-ready' && pr.prepared
       ? pr.prepared.kind === 'review'
@@ -350,6 +352,14 @@ export function pullRequestRowDetail(
 export function stageNeedsYou(stage: PullRequestStage): boolean {
   return stage === 'replies-ready' || stage === 'ready' || stage === 'conflicts'
 }
+
+/**
+ * Whether a thread's pull request waits for the person. A merge on hold does while no thread is at it; one a thread
+ * works on asks nothing, whatever its stage says.
+ */
+export const pullRequestAsksPerson = (
+  pr: Pick<TaskPullRequest, 'stage' | 'waiting' | 'role' | 'reviewStage' | 'replied' | 'onHold'>,
+): boolean => (pr.onHold ? !pr.onHold.worker : stageNeedsYou(pr.stage) || pullRequestNeedsReviewer(pr))
 
 /** Ready for review with nobody asked to review it: the wait cannot end until the person asks someone. */
 export function pullRequestNeedsReviewer(
