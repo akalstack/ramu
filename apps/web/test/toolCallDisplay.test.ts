@@ -1,5 +1,5 @@
 import { createTurnClock } from '../src/views/agent/lib/turnClock'
-import { createElement, type PropsWithChildren } from 'react'
+import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import type { AgentEvent } from '@ramu/shared/types'
@@ -36,8 +36,13 @@ vi.mock('../src/views/agent/components/ToolGroup', () => ({
     createElement('div', {}, `Tools: ${tools.map((tool) => tool.summary).join(', ')}`),
 }))
 vi.mock('../src/views/agent/components/TurnSummary', () => ({
-  TurnSummary: ({ label, children }: PropsWithChildren<{ label: string }>) =>
-    createElement('details', {}, createElement('summary', {}, label), children),
+  TurnSummary: ({ label, children }: { label: string; children: ReactNode | (() => ReactNode) }) =>
+    createElement(
+      'details',
+      {},
+      createElement('summary', {}, label),
+      typeof children === 'function' ? children() : children,
+    ),
   TurnRunning: ({ label }: { label: string }) => createElement('div', {}, `Running: ${label}`),
 }))
 vi.mock('../src/views/agent/components/EventRow', () => ({
@@ -147,38 +152,43 @@ it('folds a finished turn under its summary while tool calls show', () => {
   expect(html).toContain('Tools: git status, pnpm test')
 })
 
-it('reads a finished turn as the conversation: earlier notes fold under the summary, the answer and what needed the person stay', () => {
+it('reads a finished turn as the conversation: its notes and steps fold in order under its line, the answer and what needed the person stay', () => {
   const html = render()
-  expect(html).toContain('<details>')
-  expect(html).not.toContain('Tools:')
-  expect(html).not.toContain('Thought')
-  expect(html).toContain('Worked for 30s')
-  expect(html).toContain('I will check the files.')
-  expect(html).toContain('question')
-  expect(html).toContain('The files are fixed.')
-  expect(html.indexOf('Worked for 30s')).toBeLessThan(html.indexOf('I will check the files.'))
-  expect(html.indexOf('I will check the files.')).toBeLessThan(html.indexOf('</details>'))
-  expect(html.indexOf('</details>')).toBeLessThan(html.indexOf('question'))
-  expect(html.indexOf('</details>')).toBeLessThan(html.indexOf('The files are fixed.'))
+  const order = [
+    '<details>',
+    'Worked for 30s',
+    'thinking',
+    'I will check the files.',
+    'Tools: git status, pnpm test',
+    '</details>',
+    'question',
+    'The files are fixed.',
+  ].map((part) => html.indexOf(part))
+  expect(order).not.toContain(-1)
+  expect(order).toEqual([...order].sort((a, b) => a - b))
 })
 
-it('hides a failed call with the rest of the work, in a finished and a running turn', () => {
+/** The turn without what its line holds. */
+const outside = (html: string) => html.replace(/<details>.*<\/details>/, '')
+
+it('keeps a failed call in the line with the rest of the work, in a finished and a running turn', () => {
   const results = new Map([
     ['a', result('a')],
     ['b', result('b', true)],
   ])
-  expect(render({ results })).not.toContain('Tools:')
-  expect(render({ results, ended: false, working: true })).not.toContain('Tools:')
+  for (const html of [render({ results }), render({ results, ended: false, working: true })]) {
+    expect(html).toContain('pnpm test')
+    expect(outside(html)).not.toContain('Tools:')
+  }
 })
 
-it('heads a running turn with its working line, its notes under it and its calls left out', () => {
+it('heads a running turn with its working line, which holds its calls, and its notes under it', () => {
   const shown = render({ toolCalls: 'shown', ended: false, working: true })
   expect(shown).toContain('Running:')
   const hidden = render({ ended: false, working: true })
-  expect(hidden).toContain('Running:')
-  expect(hidden).not.toContain('Tools:')
-  expect(hidden).toContain('I will check the files.')
-  expect(hidden).not.toContain('<details>')
+  expect(hidden).toMatch(/<summary>Working for [^<]+<\/summary>.*Tools:.*<\/details>/)
+  expect(outside(hidden)).not.toContain('Tools:')
+  expect(outside(hidden)).toContain('I will check the files.')
 })
 
 it('draws a waiting steer as the last thing in the running turn, below its tools', () => {

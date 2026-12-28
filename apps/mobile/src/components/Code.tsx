@@ -108,14 +108,20 @@ export function useTokenColor() {
 /** One line of highlighted tokens, as nested Text so it sits inside any Text (and keeps the line's own font). */
 export const CodeTokens = memo(function CodeTokens({ tokens }: { tokens: Token[] }): ReactNode {
   const color = useTokenColor()
+  const { c } = useTheme()
   return tokens.map((token, index) => {
     const tint = color(token.scope)
     const italic = token.scope?.includes('comment') || token.scope?.includes('emphasis')
     const bold = token.scope?.includes('strong')
-    return tint || italic || bold ? (
+    return tint || italic || bold || token.mark ? (
       <Text
         key={index}
-        style={{ color: tint, fontStyle: italic ? 'italic' : undefined, fontWeight: bold ? '600' : undefined }}
+        style={{
+          color: tint,
+          fontStyle: italic ? 'italic' : undefined,
+          fontWeight: bold ? '600' : undefined,
+          backgroundColor: token.mark ? (token.mark === 'current' ? c.mark : c.accentSoft) : undefined,
+        }}
       >
         {token.text}
       </Text>

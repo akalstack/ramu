@@ -35,7 +35,7 @@ interface Place {
   loading: boolean
 }
 
-/** Branches follow the live checkout, shared with the status bar and Source Control. */
+/** Branches follow the live checkout, shared with the message box row and Source Control. */
 function useThreadPlaces(task: Task, enabled: boolean) {
   const host = useHost()
   const call = queryInvokerFor(host.id)

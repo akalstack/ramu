@@ -6,6 +6,7 @@ import {
   ArrowUpRight,
   Copy,
   Folder,
+  FolderGit2,
   FolderOpen,
   FolderInput,
   GitBranch,
@@ -17,6 +18,7 @@ import {
 } from '@/icons'
 import { openChatContext } from '../chat/openInstructions'
 import { notifyError } from '../chat/Notifications'
+import { revealLabel } from '../lib/systemNames'
 import { SwitchBranch } from '../git/SwitchBranch'
 import { useGitChanges } from '../git/useGitChangeCount'
 import { t, useLanguage } from '../i18n'
@@ -30,6 +32,7 @@ import { useHostSelection } from '../workspace/HostSelection'
 import { useTerminalPlaces } from '../workspace/terminalPlaces'
 import { askThread } from '../workspace/threadScreen'
 import { useWorkspace } from '../workspace/workspace'
+import { openWorktreeManager } from '../workspace/WorktreeManagerHost'
 
 const CHIP =
   'ghost h-6 min-w-0 max-w-full flex-initial justify-start gap-1.5 rounded-(--radius-s) border-transparent bg-transparent px-1.5 text-caption font-normal text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover popup-open:text-foreground'
@@ -77,7 +80,7 @@ function FolderMenu({ task }: { task: Task }) {
     const look = [
       ...(isLocal && only
         ? [
-            row('reveal', <FolderOpen size={14} />, t('Reveal in Finder'), () => {
+            row('reveal', <FolderOpen size={14} />, revealLabel(), () => {
               void invoke('files.reveal', task.id, only.repoId, '').catch(fail)
             }),
           ]
@@ -95,6 +98,13 @@ function FolderMenu({ task }: { task: Task }) {
               afterMenuCloses(() => setChanging(true)),
             ),
           ]),
+      ...(!conversation && project && bindings.some((binding) => !binding.folderOnly && !binding.notGit)
+        ? [
+            row('worktrees', <FolderGit2 size={14} />, t('Manage worktrees…'), () =>
+              afterMenuCloses(() => openWorktreeManager(project)),
+            ),
+          ]
+        : []),
       ...(task.contextItems !== undefined
         ? [
             row('context', <Layers size={14} />, t('Context…'), () =>
@@ -183,35 +193,41 @@ function BranchMenu({ task }: { task: Task }) {
     (binding) => binding.setupState === 'ready' && !binding.folderOnly && !binding.notGit,
   )
   const changes = useGitChanges(task.id, repositories)
-  const branch = changes.branch ?? task.branch
   if (!repositories.length) return null
   const several = repositories.length > 1
-  const items = (): MenuEntry[] => [
-    ...repositories.map((binding) =>
-      row(
-        `switch-${binding.repoId}`,
-        <GitBranch size={14} />,
-        several ? t('Switch branch in {0}…', { 0: binding.repoName }) : t('Switch branch…'),
-        () => afterMenuCloses(() => setSwitching(binding)),
+  const places = repositories.map((binding) => {
+    const read = changes.statuses.find((entry) => entry.repoId === binding.repoId)
+    // The host names what is checked out with the repositories, so it shows before Git's status is read.
+    const known = several ? (read ? read.status.branch : (binding.taskBranch ?? binding.checkedOut)) : changes.branch
+    return { binding, branch: known ?? (several ? null : task.branch) }
+  })
+  const named = (branch: string | null | undefined) => branch ?? t('Detached HEAD')
+  const shown = places
+    .map(({ binding, branch }) => (several ? `${binding.repoName}: ${named(branch)}` : named(branch)))
+    .join(', ')
+  const items = (): MenuEntry[] =>
+    places.flatMap(({ binding, branch }): MenuEntry[] => [
+      ...(several ? [{ key: `repo-${binding.repoId}`, heading: `${binding.repoName} · ${named(branch)}` }] : []),
+      row(`switch-${binding.repoId}`, <GitBranch size={14} />, t('Switch branch…'), () =>
+        afterMenuCloses(() => setSwitching(binding)),
       ),
-    ),
-    ...(branch
-      ? [
-          row('copy-branch', <Copy size={14} />, t('Copy branch name'), () => {
-            void copyText(branch).catch((error) => notifyError(errorText(error), t('Branch')))
-          }),
-        ]
-      : []),
-  ]
+      ...(branch
+        ? [
+            row(`copy-branch-${binding.repoId}`, <Copy size={14} />, t('Copy branch name'), () => {
+              void copyText(branch).catch((error) => notifyError(errorText(error), t('Branch')))
+            }),
+          ]
+        : []),
+    ])
   return (
     <>
       <Menu
-        label={`${t('Branch')}: ${branch ?? t('Detached HEAD')}`}
+        label={`${t('Branch')}: ${shown}`}
         className={CHIP}
         icon={
           <>
             <GitBranch size={13} className="flex-none" aria-hidden="true" />
-            <span className="min-w-0 truncate">{branch ?? t('Detached HEAD')}</span>
+            <span className="min-w-0 truncate">{shown}</span>
           </>
         }
         items={items}

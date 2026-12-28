@@ -47,3 +47,10 @@ test('where it runs, a missing next run and an event rule read plainly', () => {
     next: 'No upcoming run',
   })
 })
+
+test('a routine that answers in a chat app says so', () => {
+  const app = { kind: 'chat', title: 'WhatsApp', state: 'open', app: 'whatsapp' }
+  const place = (more) => routineCardLines({ ...routine, ...more }, 'en', say).facts.at(-1)
+  assert.equal(place({ prompt: 'Check it', destination: app }), 'Runs in WhatsApp')
+  assert.equal(place({ prompt: 'Check it', answers: app }), 'Own thread, result sent to WhatsApp')
+})

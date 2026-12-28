@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
 import { ChevronDown } from '@/icons'
@@ -13,7 +13,18 @@ export const clampOverflows = (box: { scrollHeight: number; clientHeight: number
  * and selectable, and Show more / Show less under it only when lines are hidden. It opens in place and only when asked,
  * so nothing around it moves on its own.
  */
-export function ClampedText({ text, lines = 6, className }: { text: string; lines?: number; className?: string }) {
+export function ClampedText({
+  text,
+  lines = 6,
+  className,
+  children,
+}: {
+  text: string
+  lines?: number
+  className?: string
+  /** The same text drawn another way, such as in code colours. */
+  children?: ReactNode
+}) {
   useLanguage()
   const box = useRef<HTMLParagraphElement>(null)
   const [open, setOpen] = useState(false)
@@ -39,7 +50,7 @@ export function ClampedText({ text, lines = 6, className }: { text: string; line
         )}
         style={open ? undefined : { WebkitLineClamp: lines }}
       >
-        {text}
+        {children || text}
       </p>
       {(overflows || open) && (
         <Button

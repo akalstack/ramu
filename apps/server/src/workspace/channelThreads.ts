@@ -75,6 +75,14 @@ export function conversationApp(db: Db, taskId: string): string | null {
   return row ? (JSON.parse(row.value) as TaskChannel).name : null
 }
 
+/** Where the linked chat app's conversation of this thread is; null for a chat in the app or any other thread. */
+export function conversationPlace(db: Db, taskId: string): ConversationPlace | null {
+  const row = db.prepare('SELECT value FROM app_state WHERE key = ?').get(conversationThreadKey(taskId)) as
+    { value: string } | undefined
+  const place = row ? (JSON.parse(row.value) as ConversationPlace) : null
+  return place?.channelId === IN_APP_CHAT_ID ? null : place
+}
+
 /** Keeps the owner's direct-message thread, also one made before threads were kept. */
 export function keepThread(db: Db, taskId: string): void {
   if (!db.prepare('SELECT 1 FROM app_state WHERE key = ?').get(keptThreadKey(taskId)))

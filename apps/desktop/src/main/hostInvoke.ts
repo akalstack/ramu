@@ -78,6 +78,7 @@ const DOMAINS = new Set([
 /** Methods inside an allowed domain that still open a native dialog or menu on this machine. */
 const NATIVE = new Set([
   'repos.pick',
+  'files.open',
   'files.reveal',
   'term.menu',
   'attachments.pick',

@@ -3,9 +3,11 @@ import {
   destinationChoices,
   destinationFlag,
   destinationLost,
+  ownThreadText,
   routineDestination,
   withDestination,
 } from '../src/routineDestination'
+import { askedConversation, placeText, rowPlaceText } from '../src/routinePlace'
 import { DEFAULT_AGENT_SETTINGS, NO_PROJECT, type RoutineInput, type Task } from '../src/types'
 
 const task = (id: string, extra: Partial<Task> = {}): Task =>
@@ -70,5 +72,25 @@ describe('withDestination', () => {
     expect(next).toMatchObject({ targetTaskId: 'c', projectId: NO_PROJECT, workspaceId: null })
     expect(next).not.toHaveProperty('readOnly')
     expect(next).not.toHaveProperty('deliver')
+  })
+})
+
+describe('where a routine answers in a chat app', () => {
+  const say = (text: string, values: Record<string, string> = {}) =>
+    text.replace(/\{(\d)\}/g, (_, key: string) => values[key] ?? '')
+  const app = { kind: 'chat' as const, title: 'WhatsApp', state: 'open' as const, app: 'whatsapp' as const }
+  const own = { prompt: 'Walks', projectId: NO_PROJECT, answers: app }
+  it('names the app where it runs or where its result goes', () => {
+    expect(placeText({ prompt: 'Walks', destination: app }, say)).toBe('Runs in WhatsApp')
+    expect(placeText(own, say)).toBe('Own thread, result sent to WhatsApp')
+    expect(ownThreadText(own, null, say)).toBe('Own thread, result sent to WhatsApp')
+    expect(ownThreadText({ ...own, projectId: 'p' }, 'site', say)).toBe('Own thread in site, result sent to WhatsApp')
+    expect(rowPlaceText({ answers: app }, say)).toBe('Sent to WhatsApp')
+    expect(placeText({ prompt: '', answers: app }, say)).toBe('Sent to WhatsApp')
+  })
+  it('claims no app once it was unlinked', () => {
+    const { app: _app, ...gone } = app
+    expect(placeText({ prompt: 'Walks', answers: gone }, say)).toBeNull()
+    expect(askedConversation({ answerTaskId: 't', answers: gone })).toBeNull()
   })
 })

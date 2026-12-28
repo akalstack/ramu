@@ -20,7 +20,7 @@ import { monaco } from '../editor/monaco'
 import { applyEditorConfig, normalizeForSave } from '../editor/editorConfig'
 import { errorText } from '../workspace/TaskPane'
 import { useHostRuntime, useWorkspace } from '../workspace/workspace'
-import { useHost } from '../workspace/HostProvider'
+import { useHost, useHostConnection } from '../workspace/HostProvider'
 import { useOpenFileLink } from '../workspace/useOpenFileLink'
 import { shownFilePath, type MarkdownLinkTarget } from '@ramu/shared/workspace/fileLinks'
 import { fileSource } from '@ramu/shared/workspace/explorer'
@@ -31,6 +31,8 @@ import { editorThemeName } from '../editor/editorTheme'
 import { PaneBanner } from '../components/pane-banner'
 import { systemErrorKind } from '@ramu/shared/systemErrors'
 import { FileProblem } from './FileProblem'
+import { HostDownloadBar } from './HostDownloadBar'
+import { FileBarActions, fileActions } from './fileActions'
 import { onHostChanges } from '../workspace/hostChanges'
 
 /** Word wrap is one choice for every editor, kept across sessions. */
@@ -73,7 +75,8 @@ function TextFileView({
   const readOnly = !!view.readOnly
   const viewOnly = hostViewOnly || readOnly
   const ws = useWorkspace()
-  const { invoke, status: hostStatus } = useHost()
+  const fileHost = useHost()
+  const { invoke, status: hostStatus } = fileHost
   const { on: onHostEvent } = useHostRuntime()
   const { preferences } = useAppSettings()
   const openFileLink = useOpenFileLink(taskId)
@@ -446,6 +449,7 @@ function TextFileView({
             {viewer.label}
           </Button>
         )}
+        <FileBarActions actions={fileActions(fileHost, taskId, binding.repoId, view.path)} />
         <Button
           variant="ghost"
           size="icon-xs"
@@ -624,18 +628,35 @@ export function FileView(props: { taskId: string; view: FileViewDesc; binding: R
   // Jumping to a line (a finding, a search hit) means the person wants the code.
   useEffect(() => setSource(!!selection), [path, selection])
   const text = isSvg(path) || isTable(path)
+  const host = useHost()
+  const { name: hostName } = useHostConnection()
   return (
     <WorkspaceAccessBoundary>
-      {(isMedia(path) || isTable(path)) && !(text && source) ? (
-        <MediaFileView {...props} onViewSource={text ? () => setSource(true) : undefined} />
-      ) : (
-        <TextFileView
-          {...props}
-          viewer={
-            text ? { label: isSvg(path) ? t('View image') : t('View table'), open: () => setSource(false) } : undefined
-          }
-        />
-      )}
+      <div className="flex h-full min-h-0 min-w-0 flex-col">
+        {!host.isLocal && (
+          <HostDownloadBar
+            hostId={host.id}
+            hostName={hostName}
+            taskId={props.taskId}
+            repoId={props.binding.repoId}
+            path={path}
+          />
+        )}
+        <div className="min-h-0 flex-1">
+          {(isMedia(path) || isTable(path)) && !(text && source) ? (
+            <MediaFileView {...props} onViewSource={text ? () => setSource(true) : undefined} />
+          ) : (
+            <TextFileView
+              {...props}
+              viewer={
+                text
+                  ? { label: isSvg(path) ? t('View image') : t('View table'), open: () => setSource(false) }
+                  : undefined
+              }
+            />
+          )}
+        </div>
+      </div>
     </WorkspaceAccessBoundary>
   )
 }

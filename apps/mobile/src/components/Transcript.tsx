@@ -2360,7 +2360,7 @@ function ToolRow({
   const copyLog = async (tab: LogTab) => {
     const text =
       tab === 'input'
-        ? (item.ask?.command ?? item.ask?.text ?? item.input)
+        ? (item.ask?.command ?? item.ask?.source ?? item.ask?.text ?? item.input)
         : await readToolLog(output.parts, references.toolText ?? noToolText)
     if (text) await copyText(text)
     else setLog(tab)
@@ -2499,6 +2499,9 @@ function ToolRow({
               ? toolLogParts({
                   // The path has its own line above, and an edit's words are its diff.
                   ask: diffs.length ? undefined : askedBeside(item.ask, filePath),
+                  tool: item.source.name,
+                  file: filePath,
+                  read: item.file?.verb === 'Read',
                   output,
                   summary: knownToolFailure(item.detail, say) ?? item.detail,
                   failed,
@@ -2542,6 +2545,9 @@ function ToolRow({
           title={title}
           input={item.input}
           output={output}
+          ask={item.ask}
+          tool={item.source.name}
+          file={item.file?.verb === 'Read' ? filePath : undefined}
           read={references.toolText ?? noToolText}
         />
       ) : null}

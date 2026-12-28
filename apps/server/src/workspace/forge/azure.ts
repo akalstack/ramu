@@ -230,6 +230,7 @@ interface RawPullRequest {
   lastMergeSourceCommit?: { commitId?: string }
   reviewers?: { vote: number; isRequired?: boolean }[]
   repository?: { project?: { id?: string } }
+  autoCompleteSetBy?: { id?: string } | null
   mergeStatus?: 'notSet' | 'queued' | 'conflicts' | 'succeeded' | 'rejectedByPolicy' | 'failure'
 }
 
@@ -305,6 +306,9 @@ export function reviewDecision(reviewers: RawPullRequest['reviewers']): PullRequ
   return all.length ? 'review-required' : null
 }
 
+/** The id Azure DevOps takes, and gives, for a pull request nobody set to complete by itself. */
+const NOBODY = '00000000-0000-0000-0000-000000000000'
+
 export function parsePullRequest(raw: RawPullRequest, checks: ForgeCheck[], repo: AzureRepository): PullRequestInfo {
   return {
     number: raw.pullRequestId,
@@ -317,6 +321,7 @@ export function parsePullRequest(raw: RawPullRequest, checks: ForgeCheck[], repo
     ...(raw.lastMergeSourceCommit?.commitId ? { headCommit: raw.lastMergeSourceCommit.commitId } : {}),
     ...(raw.mergeStatus ? { mergeable: azureMergeability(raw.mergeStatus) } : {}),
     ...(nameOf(raw.createdBy) ? { author: nameOf(raw.createdBy) } : {}),
+    autoMerge: !!raw.autoCompleteSetBy?.id && raw.autoCompleteSetBy.id !== NOBODY,
     reviewDecision: reviewDecision(raw.reviewers),
     checks,
   }
@@ -1355,6 +1360,16 @@ async function viewerId(a: Access): Promise<string> {
   return id
 }
 
+/** Turns off completing by itself. */
+export async function cancelAutoMerge(cwd: string, url: string): Promise<void> {
+  const a = await access(cwd)
+  const pr = await readPullRequest(a, url)
+  await repoApi(a, `/pullrequests/${pr.pullRequestId}`, {
+    method: 'PATCH',
+    body: { autoCompleteSetBy: { id: NOBODY } },
+  })
+}
+
 /**
  * Complete (now, or automatically once policies pass), abandon, reactivate, publish or turn back into a draft. A
  * completion whose reply is lost is checked before it fails.
@@ -2126,6 +2141,7 @@ registerForgeAdapter({
   pullRequestPage,
   mergeOptions,
   pullRequestAction,
+  cancelAutoMerge,
   pullRequestBody,
   pullRequestTimeline,
   pullRequestFiles,
