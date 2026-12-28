@@ -76,9 +76,8 @@ import { AppSettingsProvider, useAppSettings } from './settings/AppSettings'
 import { ModelSetsProvider } from './models/ModelSets'
 import type { SettingsSection } from './settings/SettingsPage'
 import { PageNotices } from './pages/PageNotices'
-import { nextWaiting } from '@ramu/shared/needsYouOrder'
 import { NeedsYouPage } from './needs-you/NeedsYouPage'
-import { waitingDestination, waitingOrderFromItems, WaitingThreadsProvider } from './needs-you/NextWaiting'
+import { waitingOrderFromItems, WaitingThreadsProvider } from './needs-you/NextWaiting'
 import { PullRequestsPage, showPullRequest, useOpenPullRequestRows } from './git/PullRequestsPage'
 import { openShownThreadPullRequest } from './git/openThreadPullRequest'
 import { RoutinesPage } from './routines/RoutinesPage'
@@ -527,27 +526,7 @@ function Shell() {
     window.addEventListener(NEW_CHAT_EVENT, start)
     return () => window.removeEventListener(NEW_CHAT_EVENT, start)
   }, [])
-  const lastWaiting = useRef<{ key: string; index: number } | null>(null)
-  const activeThreadKey =
-    threadShown && !ws.composing && ui.activeTaskId && !isWorkspaceCtx(ui.activeTaskId)
-      ? `${shownHost}:${ui.activeTaskId}`
-      : null
-  const activeWaitingIndex = activeThreadKey
-    ? waitingOrder.findIndex((entry) => `${entry.host}:${entry.taskId}` === activeThreadKey)
-    : -1
-  if (activeThreadKey && activeWaitingIndex >= 0) {
-    lastWaiting.current = { key: activeThreadKey, index: activeWaitingIndex }
-  }
   const nextNeedsYouRef = useRef<() => void>(() => {})
-  nextNeedsYouRef.current = () => {
-    const current =
-      threadShown && !ws.composing && ui.activeTaskId && !isWorkspaceCtx(ui.activeTaskId)
-        ? { host: shownHost, taskId: ui.activeTaskId }
-        : null
-    const lastIndex = activeThreadKey && lastWaiting.current?.key === activeThreadKey ? lastWaiting.current.index : null
-    const { next } = nextWaiting(waitingOrder, current, lastIndex)
-    if (next) select(next.host, waitingDestination(next))
-  }
   const builtCommands = useMemo(
     () => [
       ...buildCommands(
@@ -995,7 +974,7 @@ function Shell() {
   const taskHeader = <TaskHeader starting={chatStarting ? 'chat' : !!startProject || landing} tools={toolButtons} />
 
   return (
-    <WaitingThreadsProvider items={needsYouItems} order={waitingOrder}>
+    <WaitingThreadsProvider items={needsYouItems} order={waitingOrder} goRef={nextNeedsYouRef}>
       <div
         onPointerDownCapture={(event) => {
           if ((event.target as HTMLElement).closest('[role="separator"]')) cancelPanelMotion()
