@@ -2,11 +2,8 @@
 // Used by the Electron main process, the server CLI and, later, remote clients.
 import { request as httpRequest } from 'node:http'
 import { request as httpsRequest } from 'node:https'
-import { remoteRequests, WorkLimiter } from './limits'
 import type { RamuMethods } from '@ramu/shared/api'
-
-// Local startup hydrates many panels at once. Stay below the service's per-connection request budget.
-const localRequests = new WorkLimiter(24, 24)
+import { isReadMethod } from '@ramu/shared/readMethods'
 import { runtimeNetwork, type NetworkMonitor } from './network'
 import { forgetHostSocket, hostSocket, listenToHost, type HostListener } from './hostSocket'
 export { refreshRuntimeNetwork } from './network'
@@ -19,7 +16,7 @@ import { sealedRequest, typedCodeKey } from './sealed'
 import { nodeSealed } from './nodeSocket'
 export { DeviceProver, deviceKey, deviceProver, setDeviceProver, type DeviceKey, type Prover } from './deviceProver'
 import { PROOF_HEADER, deviceProver } from './deviceProver'
-export { closeHostSockets, forgetHostSocket, hostSocket, listenToHost } from './hostSocket'
+export { closeHostSockets, forgetHostSocket, hostSocket, listenToHost, onCrowdedReads } from './hostSocket'
 export type { HostListener } from './hostSocket'
 import { randomUUID } from 'node:crypto'
 export { foreignSocket, isNamedPipe, runtimeSocket } from './localSocket'
@@ -45,6 +42,8 @@ export function toEndpoint(target: string | RuntimeEndpoint): RuntimeEndpoint {
 
 export interface InvokeOptions {
   signal?: AbortSignal
+  /** Gives up a read only while it still waits to be sent; one on its way finishes. */
+  unsent?: AbortSignal
   timeoutMs?: number
   /** Marks one logical mutation across retries; the host runs it once. */
   operationKey?: string
@@ -61,37 +60,33 @@ export async function runtimeInvoke<M extends string>(
   policy: InvokeOptions = {},
 ): Promise<RuntimeResult<M>> {
   const endpoint = toEndpoint(target)
-  const release =
-    endpoint.kind === 'http'
-      ? await remoteRequests.acquire(new URL(endpoint.url).origin, policy.signal)
-      : await localRequests.acquire(endpoint.path, policy.signal)
-  try {
-    // A host is called over its one socket, waiting briefly for it to connect. There is no second transport: a refused
-    // token or a host without a socket is reported as such. A call lost after it was sent has an unknown outcome; one
-    // never sent is retried once on the reconnected socket. The service on this machine fails at once when nothing
-    // listens, with the connection error code (ENOENT, ECONNREFUSED) the app uses to decide whether to start it.
-    const options = {
-      ...(policy.operationKey ? { operationKey: policy.operationKey } : {}),
-      ...(policy.timeoutMs ? { timeoutMs: policy.timeoutMs } : {}),
-      ...(policy.signal ? { signal: policy.signal } : {}),
+  // A host is called over its one socket, waiting briefly for it to connect. There is no second transport: a refused
+  // token or a host without a socket is reported as such. A call lost after it was sent has an unknown outcome; one
+  // never sent is retried once on the reconnected socket. The service on this machine fails at once when nothing
+  // listens, with the connection error code (ENOENT, ECONNREFUSED) the app uses to decide whether to start it.
+  const options = {
+    ...(policy.operationKey ? { operationKey: policy.operationKey } : {}),
+    ...(policy.timeoutMs ? { timeoutMs: policy.timeoutMs } : {}),
+    ...(policy.signal ? { signal: policy.signal } : {}),
+    ...(policy.unsent ? { unsent: policy.unsent } : {}),
+  }
+  const local = endpoint.kind === 'socket'
+  const socket = hostSocket(endpoint)
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await socket.whenReady(Math.min(policy.timeoutMs ?? 10_000, 10_000), policy.signal ?? policy.unsent, {
+        failFast: local,
+        read: isReadMethod(method),
+      })
+    } catch (error) {
+      if (local && (error as { code?: string }).code) forgetHostSocket(endpoint)
+      throw error
     }
-    const local = endpoint.kind === 'socket'
-    const socket = hostSocket(endpoint)
-    for (let attempt = 0; ; attempt++) {
-      try {
-        await socket.whenReady(Math.min(policy.timeoutMs ?? 10_000, 10_000), policy.signal, { failFast: local })
-      } catch (error) {
-        if (local && (error as { code?: string }).code) forgetHostSocket(endpoint)
-        throw error
-      }
-      try {
-        return (await socket.invoke(method, args, options)) as RuntimeResult<M>
-      } catch (error) {
-        if (!(error as { notSent?: boolean }).notSent || attempt >= 1) throw error
-      }
+    try {
+      return (await socket.invoke(method, args, options)) as RuntimeResult<M>
+    } catch (error) {
+      if (!(error as { notSent?: boolean }).notSent || attempt >= 1) throw error
     }
-  } finally {
-    release()
   }
 }
 

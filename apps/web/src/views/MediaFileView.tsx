@@ -170,20 +170,39 @@ function ModelFileView({
   const { invoke } = useHost()
   const { on } = useHostRuntime()
   const [revision, setRevision] = useState(0)
+  const [problem, setProblem] = useState<{ error: unknown } | null>(null)
+  const reload = () => {
+    setProblem(null)
+    setRevision((value) => value + 1)
+  }
   useEffect(
     () =>
       on('fs:changed', ({ cwd, path }) => {
-        if (cwd === binding.cwd && path === view.path) setRevision((value) => value + 1)
+        if (cwd !== binding.cwd || path !== view.path) return
+        setProblem(null)
+        setRevision((value) => value + 1)
       }),
     [on, binding.cwd, view.path],
   )
   const name = view.path.split('/').at(-1) ?? view.path
+  if (problem)
+    return (
+      <FileProblem
+        error={problem.error}
+        taskId={taskId}
+        viewId={view.id}
+        binding={binding}
+        path={view.path}
+        onRetry={reload}
+      />
+    )
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col overflow-auto p-3">
       <ModelViewer
         source={`${binding.cwd}/${view.path}#${revision}`}
         title={name}
         load={(labels) => invoke('files.modelViewer', taskId, binding.repoId, view.path, labels)}
+        onProblem={(error) => setProblem({ error })}
       />
     </div>
   )

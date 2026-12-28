@@ -136,3 +136,8 @@ test('every message action label has an Indonesian translation', () => {
     assert.ok(keys.has(label), `Missing Indonesian translation for: ${label}`)
   }
 })
+
+test('the phone offers Select text after Copy, also when nothing else can be done', () => {
+  const entries = messageActionEntries({ text: 'Hi', from: 'user' }, { readOnly: true, canSelectText: true })
+  assert.deepEqual(labels(entries), ['Copy', 'Select text', 'Quote in new thread'])
+})

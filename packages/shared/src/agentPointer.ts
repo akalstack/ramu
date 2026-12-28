@@ -25,8 +25,7 @@ export const AGENT_POINTER_MS = 5000
 /** How long a click stays marked, and how long the pointer takes to reach a new place. */
 export const POINTER_PRESS_MS = 450
 export const POINTER_MOVE_MS = 180
-/** The pointer on every view: a violet dot, the colour of running work, with a light edge, so it reads on any picture. */
-export const POINTER_COLOR = '#7c5cff'
+/** The pointer on every view: a dot in the theme's accent, as the agent's status, with a light edge for any picture. */
 export const POINTER_DOT = 14
 export const POINTER_EDGE = 2
 export const POINTER_RING = 28

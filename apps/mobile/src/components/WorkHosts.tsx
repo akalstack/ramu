@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Pressable, View } from 'react-native'
+import { repeat } from '@ramu/shared/repeat'
 import { memorySize } from '@ramu/shared/resources'
 import { freedSummary, storageBreakdown, type StorageSnapshot } from '@ramu/shared/storage'
 import { freeable, type FreeRequest } from '@ramu/shared/freeSpace'
@@ -93,15 +94,14 @@ export function HostStorage({
   useEffect(() => {
     let live = true
     const read = () =>
-      void store
-        .invoke(hostId, 'storage.snapshot')
-        .then((snapshot) => live && setData(snapshot))
-        .catch(() => {})
-    read()
-    const timer = setInterval(read, POLL_MS)
+      store.invoke(hostId, 'storage.snapshot').then((snapshot) => {
+        if (live) setData(snapshot)
+      })
+    void read().catch(() => {})
+    const stop = repeat(read, POLL_MS)
     return () => {
       live = false
-      clearInterval(timer)
+      stop()
     }
   }, [hostId, round, refreshKey, store.invoke]) // eslint-disable-line react-hooks/exhaustive-deps -- `invoke` is the only part of the store read here
   const disk = data?.disk

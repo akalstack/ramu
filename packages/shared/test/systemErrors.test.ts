@@ -78,6 +78,20 @@ describe('file tab problems', () => {
     }
   })
 
+  it('takes an answer past the connection’s limit for a file that is too large, which trying again cannot cure', () => {
+    const view = fileProblemView('The answer was too large to send (18 MB).', { hostName: 'Mac' })
+    expect(view).toMatchObject({ kind: 'tooLarge', actions: [], detail: null })
+  })
+
+  it('offers Retry for an unknown failure only when trying again can go better', () => {
+    const actions = (error: string) => fileProblemView(error, { hostName: 'Mac' }).actions
+    expect(actions('This file is still being written. Try again in a moment.')).toContain('retry')
+    expect(actions('EMFILE: too many open files')).toContain('retry')
+    const refused = fileProblemView('Unsupported file format.', { hostName: 'Mac' })
+    expect(refused.actions).toEqual(['close'])
+    expect(refused.body).not.toContain('Try again')
+  })
+
   it('names the host it cannot reach, sends folders to the tree and keeps unknown words for Details', () => {
     expect(fileProblemView({ message: 'x', notSent: true }, { hostName: 'Studio' })).toMatchObject({
       kind: 'offline',

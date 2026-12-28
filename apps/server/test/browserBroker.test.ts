@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { DesktopBrowserBroker } from '../src/browser/desktopBroker'
+import { DesktopBrowserViewer } from '../src/browser/desktopViewer'
 import type { BrowserBridgeRequest } from '@ramu/shared/browserBridge'
 
 afterEach(() => vi.useRealTimers())
@@ -99,7 +100,7 @@ it('reports its owner so a new desktop can replace one that is gone', () => {
 
 it('sends a paired device’s view to the desktop as a viewer, never as an agent run, and caps it apart from agents', async () => {
   const { broker, messages, token } = setup()
-  const operation = { kind: 'viewer' as const, device: 'phone', operation: { op: 'list' as const } }
+  const operation = { kind: 'viewer' as const, device: 'phone', operation: { op: 'read' as const, tabId: 'tab' } }
   const views = [1, 2, 3].map(() => broker.view('thread', operation))
   expect(messages).toHaveLength(3)
   expect(messages[0]).toMatchObject({ threadId: 'thread', runId: 'viewer', command: operation })
@@ -108,6 +109,22 @@ it('sends a paired device’s view to the desktop as a viewer, never as an agent
   expect(messages).toHaveLength(4)
   for (const message of messages) broker.reply('desktop', token, message.requestId, [])
   await Promise.all([...views, agent])
+  broker.detach('desktop')
+})
+
+it('lists the tabs while the browser is busy, asking once for everyone who asks at the same time', async () => {
+  const { broker, messages, token } = setup()
+  const viewer = new DesktopBrowserViewer(broker)
+  const reads = ['a', 'b', 'c'].map((tab) => viewer.read('phone', 'thread', tab))
+  const lists = [viewer.list('phone', 'thread'), viewer.list('phone', 'thread'), viewer.list('phone', 'other')]
+  await vi.waitFor(() => expect(messages).toHaveLength(5))
+  for (const message of messages) broker.reply('desktop', token, message.requestId, [])
+  await expect(Promise.all(lists)).resolves.toEqual([[], [], []])
+  await Promise.all(reads)
+  const again = viewer.list('phone', 'thread')
+  await vi.waitFor(() => expect(messages).toHaveLength(6))
+  broker.reply('desktop', token, messages[5]!.requestId, [])
+  await again
   broker.detach('desktop')
 })
 

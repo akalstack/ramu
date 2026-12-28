@@ -15,12 +15,15 @@ export function EarlierSteps({
   steps,
   memoryKey,
   inside,
+  events,
   children,
 }: {
   steps: number
   memoryKey: string
   /** The disclosures of its steps: one the person opened keeps them in view when it folds. */
   inside: readonly Inside[]
+  /** The steps themselves, so Find opens the line for a match in one. */
+  events: unknown
   children: ReactNode
 }) {
   useLanguage()
@@ -31,7 +34,7 @@ export function EarlierSteps({
         <span className={TOOL_GROUP_LABEL_CLASS}>{earlierStepsLabel(steps, t)}</span>
         <ChevronRight size={TOOL_GROUP_CARET_SIZE} className={CARET_CLASS} aria-hidden="true" />
       </CollapsibleTrigger>
-      <FoldPanel className={TOOL_DISCLOSURE_PANEL_CLASS}>
+      <FoldPanel className={TOOL_DISCLOSURE_PANEL_CLASS} events={events}>
         <div className="turn-steps flex flex-col gap-2 pt-1">{children}</div>
       </FoldPanel>
     </Collapsible>

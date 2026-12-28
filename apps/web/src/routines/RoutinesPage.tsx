@@ -1,3 +1,4 @@
+import { repeat } from '@ramu/shared/repeat'
 import { ROUTINE_VIEW, routineNarrowing, showsRoutineTools, viewRoutines } from '@ramu/shared/routineList'
 import { useKeptState } from '../lib/folds'
 import { listedRoutines, RoutineToolbar } from './RoutineTools'
@@ -1193,8 +1194,7 @@ function OtherHostRoutines({
   useEffect(() => {
     if (offline) return
     void reload().catch(() => {})
-    const timer = setInterval(() => void reload().catch(() => {}), 30_000)
-    return () => clearInterval(timer)
+    return repeat(reload, 30_000)
   }, [reload, offline])
   // An offline host counts what was last read; the section says it is empty only when every host has nothing.
   const known = loaded || offline

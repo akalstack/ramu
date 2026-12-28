@@ -174,7 +174,7 @@ it('does not drop a client for a pause of the service itself', async () => {
   expect(ws.readyState).toBe(ws.OPEN)
 })
 
-it('refuses one answer too large for a client instead of losing the connection to it', async () => {
+it('refuses one answer too large for a client that reads no parts instead of losing the connection to it', async () => {
   const logged: string[] = []
   const huge = 'x'.repeat(17_000_000)
   const { connect } = await start(
@@ -192,6 +192,40 @@ it('refuses one answer too large for a client instead of losing the connection t
   expect(logged.some((line) => line.startsWith('huge answered 17 MB'))).toBe(true)
   expect(ws.readyState).toBe(ws.OPEN)
 })
+
+it('sends a large answer in parts, with events and other answers passing between them', async () => {
+  const huge = '“a”\n\\'.repeat(6_000_000)
+  const { connect, sinks } = await start(
+    { invoke: async (_device, request) => ({ ok: true, value: request.method === 'huge' ? huge : 'small' }) },
+    { heartbeatMs: 10_000 },
+  )
+  const { ws, frames, until } = connect(`${SOCKET_PATH}?parts=1`)
+  await until(() => frames.some((frame) => frame.t === 'ready'))
+  ws.once('message', () => {
+    for (const sink of sinks) writeEvent(sink, eventMessages('git:changed', { repoId: 'r' }).message)
+    ws.send(encodeSocketFrame({ t: 'invoke', id: 2, method: 'small', args: [] }))
+  })
+  ws.send(encodeSocketFrame({ t: 'invoke', id: 1, method: 'huge', args: [] }))
+  await until(() => frames.some((frame) => frame.t === 'part' && frame.last === true))
+  const parts = frames.flatMap((frame) => (frame.t === 'part' ? [frame.text] : []))
+  expect(decodeSocketFrame(parts.join(''), 'server')).toEqual({ t: 'result', id: 1, value: huge })
+  const last = frames.findIndex((frame) => frame.t === 'part' && frame.last === true)
+  expect(frames.findIndex((frame) => frame.t === 'result' && frame.id === 2)).toBeLessThan(last)
+  expect(frames.findIndex((frame) => frame.t === 'event')).toBeLessThan(last)
+}, 20_000)
+
+it('takes a large call in parts, and refuses one past the limit without losing the connection', async () => {
+  const { port, invoked, sockets } = await start({}, { heartbeatMs: 10_000 })
+  cleanup.push(closeHostSockets)
+  const endpoint = { kind: 'http' as const, url: `http://127.0.0.1:${port}`, token: 'good' }
+  const text = 'é"'.repeat(9_000_000)
+  await runtimeInvoke(endpoint, 'save', [text])
+  expect(invoked[0]!.args[0] === text).toBe(true)
+  await expect(runtimeInvoke(endpoint, 'save', ['x'.repeat(65_000_000)])).rejects.toThrow('too large to send')
+  await runtimeInvoke(endpoint, 'small', [])
+  expect(invoked.map(({ method }) => method)).toEqual(['save', 'small'])
+  expect(sockets.connections()).toBe(1)
+}, 20_000)
 
 it('refuses an unauthenticated upgrade before any socket exists', async () => {
   const { connect, sockets } = await start()
@@ -213,7 +247,7 @@ it('announces the server run, answers calls by id and keeps optional arguments i
   const { connect, invoked } = await start()
   const { ws, frames, until } = connect()
   await until(() => frames.length === 1)
-  expect(frames[0]).toEqual({ t: 'ready', epoch: 'epoch-1', protocol: PROTOCOL_VERSION })
+  expect(frames[0]).toEqual({ t: 'ready', epoch: 'epoch-1', protocol: PROTOCOL_VERSION, parts: true })
   ws.send(
     encodeSocketFrame({ t: 'invoke', id: 7, method: 'echo', args: [undefined, 'x'], operationKey: 'operation-key-1' }),
   )

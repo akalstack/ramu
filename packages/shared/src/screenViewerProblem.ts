@@ -148,3 +148,10 @@ export function screenView(input: {
     return view('slow', { text: 'The screen is taking longer than usual to appear.', next: 'retry' })
   return view('connecting')
 }
+
+/** A screen's state as its viewer's one status: what is wrong or waited for, and nothing while the picture is fine. */
+export function screenStatus(state: ScreenViewState): { error?: string; connecting?: string } {
+  if (state === 'problem' || state === 'stalled') return { error: SCREEN_STATE_LABEL[state] }
+  if (state === 'live' || state === 'video') return {}
+  return { connecting: SCREEN_STATE_LABEL[state] }
+}
