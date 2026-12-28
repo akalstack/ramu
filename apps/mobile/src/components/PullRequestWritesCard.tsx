@@ -5,7 +5,7 @@ import { GitPullRequest } from '../icons'
 import type { PullRequestWriteCard, PullRequestWriteItem } from '@ramu/shared/types'
 import { FORGE_NAMES } from '@ramu/shared/pullRequests'
 import { checksRerunLabel } from '@ramu/shared/checksRerun'
-import { mergeWaitLabel, mergeWaitLead, onHold } from '@ramu/shared/mergeWait'
+import { MERGE_WITHOUT_REVIEW, mergeWaitLabel, mergeWaitLead, onHold } from '@ramu/shared/mergeWait'
 import {
   editableWrite,
   pullRequestWriteBody,
@@ -17,6 +17,7 @@ import { font, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { Markdown } from './Markdown'
+import { confirmMergeWithoutReview, useMergeWithoutReview } from './MergeWithoutReview'
 import { MergeHoldActions, MergeHoldLine } from './MergeHold'
 import { T, TextField } from './ui'
 import { RowAction, RowActions, RowText, TranscriptRow, TranscriptRowGroup } from './TranscriptRow'
@@ -203,6 +204,8 @@ function WriteRow({
   const merge = item.merge
   const merging = merge?.state === 'waiting'
   const hold = onHold(merge)
+  const missing = merging ? merge.missingReview : undefined
+  const mergeNow = useMergeWithoutReview(computerId, merge?.taskId, repoId, merge?.url ?? '')
   const mergeLabel = merge && (merging || merge.state === 'merged') ? mergeWaitLabel(merge) : null
   const rerun = item.rerun
   const rerunLabel = rerun && item.state !== 'dismissed' ? checksRerunLabel(rerun) : null
@@ -284,7 +287,7 @@ function WriteRow({
             {hold ? <MergeHoldLine hold={hold} /> : null}
             {merging && !hold ? (
               <RowText>
-                {mergeNote} {say(mergeWaitLead(merge))}.
+                {mergeNote} {say(mergeWaitLead(merge))}.{missing?.refused ? ` ${say(missing.refused)}` : ''}
               </RowText>
             ) : null}
             {problem ? <ActionError size={font.caption}>{problem}</ActionError> : null}
@@ -294,6 +297,20 @@ function WriteRow({
                   label={rerunWaits ? say('Cancel re-run') : say('Cancel merge')}
                   busy={busy}
                   onPress={onDismiss}
+                />
+              ) : null}
+              {merge && missing && !missing.refused ? (
+                <RowAction
+                  label={say(MERGE_WITHOUT_REVIEW)}
+                  busy={busy}
+                  onPress={() =>
+                    confirmMergeWithoutReview(say, missing, () => {
+                      onError(null)
+                      mergeNow(missing, merge.method, merge.deleteBranch)
+                        .catch((error: unknown) => onError(error instanceof Error ? error.message : String(error)))
+                        .finally(onChanged)
+                    })
+                  }
                 />
               ) : null}
               {hold && merge ? (

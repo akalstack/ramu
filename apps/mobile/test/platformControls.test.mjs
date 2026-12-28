@@ -10872,6 +10872,7 @@ async function readCard(file, name, answer) {
     '../runtime/store': { useStore: () => store },
     '@ramu/shared/pullRequestWriteText': await shared('pullRequestWriteText'),
     '@ramu/shared/mergeWait': await shared('mergeWait'),
+    './MergeWithoutReview': { useMergeWithoutReview: () => async () => {}, confirmMergeWithoutReview() {} },
     './MergeHold': { MergeHoldLine: 'MergeHoldLine', MergeHoldActions: 'MergeHoldActions' },
     '@ramu/shared/settingsMenu': await shared('settingsMenu'),
     '@ramu/shared/settingsChanges': await shared('settingsChanges'),
@@ -21226,6 +21227,7 @@ test('phone pull request card says what came of a re-run, and offers Try again o
       '@ramu/shared/pullRequestWriteText': writeText,
       '@ramu/shared/checksRerun': realSharedModule('checksRerun'),
       '@ramu/shared/mergeWait': realSharedModule('mergeWait'),
+      './MergeWithoutReview': { useMergeWithoutReview: () => async () => {}, confirmMergeWithoutReview() {} },
       './MergeHold': { MergeHoldLine: 'MergeHoldLine', MergeHoldActions: 'MergeHoldActions' },
       '../runtime/feedback': { openLink: async (url) => opened.push(url) },
       '../runtime/store': {

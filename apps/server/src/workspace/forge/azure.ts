@@ -39,6 +39,7 @@ import type {
   PullRequestCandidates,
   PullRequestPerson,
 } from '@ramu/shared/types'
+import { REVIEW_REFUSED } from '@ramu/shared/mergeWait'
 import { ISSUE_CHOICES } from '@ramu/shared/types'
 import { unsupportedPullRequestText } from '@ramu/shared/pullRequestSupport'
 import { redactSecrets } from '@ramu/shared/forgeRemote'
@@ -233,7 +234,7 @@ interface RawPullRequest {
   targetRefName: string
   lastMergeSourceCommit?: { commitId?: string }
   reviewers?: { vote: number; isRequired?: boolean }[]
-  repository?: { project?: { id?: string } }
+  repository?: { id?: string; project?: { id?: string } }
   autoCompleteSetBy?: { id?: string } | null
   mergeStatus?: 'notSet' | 'queued' | 'conflicts' | 'succeeded' | 'rejectedByPolicy' | 'failure'
 }
@@ -1371,6 +1372,13 @@ const readPullRequest = (a: Access, url: string) => repoApi<RawListPullRequest>(
 /** The "Limit merge types" branch policy; its type id is the same in every organization. */
 const MERGE_TYPE_POLICY = 'fa4e907d-c16b-4a4c-9dfa-4916e5d171ab'
 
+/** The branch policies a review settles: a number of reviewers, and reviewers required for some files. */
+const REVIEW_POLICIES = ['fa4e907d-c16b-4a4c-9dfa-4906e5d171dd', 'fd2167ab-b0be-447a-8ec8-39368250530e']
+
+/** The Git permission "Bypass policies when completing pull requests", in the Git repositories namespace. */
+const GIT_NAMESPACE = '2e9eb7ed-3c0a-47d4-87c1-0ffdd275fd87'
+const BYPASS_POLICIES = 32768
+
 const STRATEGY: Record<MergeMethod, string> = { merge: 'noFastForward', squash: 'squash', rebase: 'rebase' }
 
 /** What completing the pull request needs, from its merge status, its branch policies and its checks. */
@@ -1378,6 +1386,8 @@ export function azureMergeOptions(
   pr: RawListPullRequest,
   checks: ForgeCheck[],
   evaluations: RawEvaluation[],
+  /** Whether this account may complete past the policies; null when Azure DevOps did not say. */
+  mayBypass: boolean | null = null,
 ): MergeOptions {
   const typeOf = (evaluation: RawEvaluation) => evaluation.configuration.type.id.toLowerCase()
   const limit = evaluations.find(
@@ -1411,14 +1421,61 @@ export function azureMergeOptions(
   )
   if (building) blockers.push('Required builds are still running.')
   if (!methods.length) blockers.push('This repository allows no merge type Ramu can use.')
-  return { methods, blockers, canDeleteBranch: pr.forkSource == null }
+  const head = pr.lastMergeSourceCommit?.commitId
+  // Bypassing skips every policy at once, so it is offered only when none but the review is left.
+  const reviewOnly =
+    blockers.length === 1 &&
+    pending.length > 0 &&
+    pending.every((evaluation) => REVIEW_POLICIES.includes(typeOf(evaluation))) &&
+    reviewDecision(pr.reviewers) !== 'changes-requested' &&
+    !checks.some((check) => check.state === 'pending') &&
+    pr.mergeStatus === 'succeeded'
+  if (!reviewOnly || !head) return { methods, blockers, canDeleteBranch: pr.forkSource == null }
+  const waitingOn = (pr.reviewers ?? []).filter((reviewer) => reviewer.vote <= 0)
+  const required = waitingOn.filter((reviewer) => reviewer.isRequired)
+  const refused = mayBypass ? null : mayBypass === false ? REVIEW_REFUSED.permission : REVIEW_REFUSED.unknown
+  return {
+    methods,
+    blockers,
+    canDeleteBranch: pr.forkSource == null,
+    missingReview: {
+      from: (required.length ? required : waitingOn).map(nameOf).filter((name): name is string => !!name),
+      required: true,
+      ...(refused ? { refused } : {}),
+      base: branchOf(pr.targetRefName),
+      head,
+    },
+  }
+}
+
+/** The security token of the target branch: Azure DevOps writes each part of a branch's name as UTF-16 in hex. */
+export const branchToken = (project: string, repository: string, ref: string) =>
+  `repoV2/${project}/${repository}/refs/heads/${branchOf(ref)
+    .split('/')
+    .map((part) => Buffer.from(part, 'utf16le').toString('hex'))
+    .join('/')}`
+
+/** Whether the account may complete pull requests into this one's target past its policies; null when unreadable. */
+async function mayBypassPolicies(a: Access, pr: RawPullRequest): Promise<boolean | null> {
+  const project = pr.repository?.project?.id
+  const repository = pr.repository?.id
+  if (!project || !repository) return null
+  const token = branchToken(project, repository, pr.targetRefName)
+  return azureApi<{ value?: boolean[] }>(
+    a.credential,
+    `/${q(a.repo.organization)}/_apis/permissions/${GIT_NAMESPACE}/${BYPASS_POLICIES}?tokens=${q(token)}`,
+  ).then(
+    ({ value }) => value?.[0] ?? null,
+    () => null,
+  )
 }
 
 export async function mergeOptions(cwd: string, url: string): Promise<MergeOptions> {
   const a = await access(cwd)
   const pr = await readPullRequest(a, url)
   const { checks, evaluations } = await checksOf(a, pr)
-  return azureMergeOptions(pr, checks, evaluations)
+  const options = azureMergeOptions(pr, checks, evaluations)
+  return options.missingReview ? azureMergeOptions(pr, checks, evaluations, await mayBypassPolicies(a, pr)) : options
 }
 
 const unsupported = (capability: Parameters<typeof unsupportedPullRequestText>[1]) =>
@@ -1456,10 +1513,13 @@ export async function pullRequestAction(cwd: string, url: string, action: PullRe
           method: 'PATCH',
           body: {
             status: 'completed',
-            lastMergeSourceCommit: pr.lastMergeSourceCommit,
+            lastMergeSourceCommit: action.head ? { commitId: action.head } : pr.lastMergeSourceCommit,
             completionOptions: {
               mergeStrategy: STRATEGY[action.method],
               deleteSourceBranch: action.deleteBranch && pr.forkSource == null,
+              ...(action.withoutReview
+                ? { bypassPolicy: true, bypassReason: 'Merged without the missing review.' }
+                : {}),
             },
           },
         })

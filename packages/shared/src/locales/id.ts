@@ -12193,6 +12193,32 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Waiting for the checks to finish.': 'Menunggu pemeriksaan selesai.',
   'Waiting for the checks to start.': 'Menunggu pemeriksaan dimulai.',
   'Waiting for what the branch’s rules require, such as a review.': 'Menunggu syarat aturan branch, misalnya review.',
+  'Waiting for a review from {0}.': 'Menunggu review dari {0}.',
+  'The branch’s rules require a review.': 'Aturan branch mewajibkan review.',
+  'The branch’s rules require a review. Waiting for {0}.': 'Aturan branch mewajibkan review. Menunggu {0}.',
+  'A reviewer requested changes.': 'Seorang reviewer meminta perubahan.',
+  'The branch also has rules Ramu cannot check, so only the service can merge past the review.':
+    'Branch ini juga punya aturan yang tidak bisa diperiksa Ramu, jadi hanya layanan yang bisa me-merge tanpa review.',
+  'Merged.': 'Sudah di-merge.',
+  'More than a review holds it now. Nothing was merged.':
+    'Sekarang bukan hanya review yang menahannya. Tidak ada yang di-merge.',
+  'This account may not merge past the branch’s rules.': 'Akun ini tidak boleh me-merge dengan melewati aturan branch.',
+  'The service did not say whether this account may merge past the branch’s rules.':
+    'Layanan tidak memberi tahu apakah akun ini boleh me-merge dengan melewati aturan branch.',
+  'GitLab has no way to merge past a required approval.':
+    'GitLab tidak punya cara untuk me-merge tanpa persetujuan yang diwajibkan.',
+  'Bitbucket does not let an account merge past a required approval.':
+    'Bitbucket tidak mengizinkan akun me-merge tanpa persetujuan yang diwajibkan.',
+  'This branch merges through a queue, which asks for the review too.':
+    'Branch ini di-merge lewat antrean, yang juga meminta review.',
+  'Merge without review': 'Merge tanpa review',
+  'It still needs a review. Merge into {0} anyway?': 'Ini masih butuh review. Tetap merge ke {0}?',
+  '{0} hasn’t reviewed this. Merge into {1} anyway?': '{0} belum mereview ini. Tetap merge ke {1}?',
+  '{0} haven’t reviewed this. Merge into {1} anyway?': '{0} belum mereview ini. Tetap merge ke {1}?',
+  'The hosting service merges once it is reviewed': 'Layanan hosting me-merge setelah direview',
+  'Ramu merges once it is reviewed': 'Ramu me-merge setelah direview',
+  'The hosting service merges once that is settled': 'Layanan hosting me-merge setelah itu beres',
+  'Ramu merges once that is settled': 'Ramu me-merge setelah itu beres',
   'Waiting until the checks can be read.': 'Menunggu sampai pemeriksaan bisa dibaca.',
   'Waiting until the service says it can merge.': 'Menunggu sampai layanan menyatakan bisa di-merge.',
   'Merged once the checks passed.': 'Di-merge setelah pemeriksaan lolos.',

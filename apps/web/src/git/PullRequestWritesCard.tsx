@@ -19,6 +19,7 @@ import { errorText } from '../workspace/TaskPane'
 import { useHost } from '../workspace/HostProvider'
 import { useHostRuntime } from '../workspace/workspace'
 import { queryInvokerFor } from './hostQuery'
+import { MergeWithoutReview, useMergeWithoutReview } from './MergeWithoutReview'
 import { MergeHoldActions, MergeHoldLine } from './MergeHold'
 import { PullRequestMarkdown } from './PullRequestMarkdown'
 import { TranscriptRow, TranscriptRowGroup } from '../chat/TranscriptRow'
@@ -224,6 +225,8 @@ function WriteRow({
   const merge = item.merge
   const merging = merge?.state === 'waiting'
   const hold = onHold(merge)
+  const missing = merging ? merge.missingReview : undefined
+  const mergeNow = useMergeWithoutReview(merge?.taskId, repoId, merge?.url ?? '')
   const mergeLabel = merge && (merging || merge.state === 'merged') ? mergeWaitLabel(merge) : null
   const rerun = item.rerun
   const rerunLabel = rerun && item.state !== 'dismissed' ? checksRerunLabel(rerun) : null
@@ -234,7 +237,7 @@ function WriteRow({
   const editor = editing && open && body !== null
   const mergeNote = merge && t(merge.note.text, merge.note.values)
   const heldNote = merging
-    ? `${mergeNote} ${t(mergeWaitLead(merge))}.`
+    ? [mergeNote, `${t(mergeWaitLead(merge))}.`, missing?.refused && t(missing.refused)].filter(Boolean).join(' ')
     : rerunWaits
       ? `${rerunNote} ${t('Keep this computer on until then.')}`
       : ''
@@ -317,6 +320,19 @@ function WriteRow({
             <Button variant="ghost" size="xs" disabled={busy} onClick={onDismiss}>
               {rerunWaits ? t('Cancel re-run') : t('Cancel merge')}
             </Button>
+          )}
+          {merge && missing && (
+            <MergeWithoutReview
+              missing={missing}
+              size="xs"
+              disabled={busy}
+              onMerge={() => {
+                onError(null)
+                mergeNow(missing, merge.method, merge.deleteBranch)
+                  .catch((error: unknown) => onError(t(errorText(error))))
+                  .finally(onChanged)
+              }}
+            />
           )}
           {item.state === 'posted' && item.undoable && (
             <Button variant="ghost" size="xs" disabled={busy} onClick={onUndo}>

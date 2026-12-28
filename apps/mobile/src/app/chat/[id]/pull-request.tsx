@@ -180,8 +180,9 @@ import { PullRequestStackCard } from '../../../components/PullRequestStack'
 import { PullRefresh } from '../../../components/PullRefresh'
 import { afterDismissals } from '../../../runtime/presentation'
 import { useHostChanges } from '../../../runtime/useHostChanges'
-import { offeredByMergeWait } from '@ramu/shared/mergeWait'
+import { MERGE_WITHOUT_REVIEW, missingReviewNote, offeredByMergeWait } from '@ramu/shared/mergeWait'
 import { MergeWaitNotice, useChecksRerun, useMergeWait } from '../../../components/MergeWaitNotice'
+import { confirmMergeWithoutReview, useMergeWithoutReview } from '../../../components/MergeWithoutReview'
 import { showError } from '../../../runtime/toast'
 import { PickSheet } from '../../../components/PickSheet'
 
@@ -2098,7 +2099,8 @@ function MergeSheet({
   const [method, setMethod] = useState<MergeMethod | null>(null)
   const [deleteBranch, setDeleteBranch] = useState(true)
   const [markDone, setMarkDone] = useState(true)
-  const [whenChecksPass, setWhenChecksPass] = useState(whenReady)
+  // Undefined follows what it waits for; a tap makes it the person's choice.
+  const [checksPass, setWhenChecksPass] = useState<boolean | undefined>(undefined)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const dismissed = useRef(false)
@@ -2110,23 +2112,32 @@ function MergeSheet({
   }, [computerId, taskId, repoId, url])
   const methods = options?.methods ?? []
   const chosen = method && methods.includes(method) ? method : (methods[0] ?? null)
-  const blockers = options?.blockers ?? []
+  const missing = options?.missingReview
+  // With a review missing nothing else blocks it, and the review is said on its own line.
+  const blockers = missing ? [] : (options?.blockers ?? [])
+  const whenChecksPass = checksPass ?? (whenReady || (!!missing && holds))
+  const mergeNow = useMergeWithoutReview(computerId, taskId, repoId, url)
   // A merge queue picks the method, merges in its turn and takes a pull request whose checks have not finished.
   const queue = !!options?.queue
   const later = whenChecksPass || queue
 
-  const merge = async () => {
+  const readOptions = () => store.invoke(computerId, 'forge.mergeOptions', taskId, repoId, url).then(setOptions)
+
+  const merge = async (withoutReview = false) => {
     if (!chosen && !queue) return
     setBusy(true)
     setError(null)
     try {
-      await store.invoke(computerId, 'forge.pullRequestAction', taskId, repoId, url, {
-        kind: whenChecksPass && !queue ? 'auto-merge' : 'merge',
-        method: chosen ?? 'merge',
-        deleteBranch: deleteBranch && !!options?.canDeleteBranch,
-      })
+      const branchGoes = deleteBranch && !!options?.canDeleteBranch
+      if (withoutReview && missing && chosen) await mergeNow(missing, chosen, branchGoes)
+      else
+        await store.invoke(computerId, 'forge.pullRequestAction', taskId, repoId, url, {
+          kind: whenChecksPass && !queue ? 'auto-merge' : 'merge',
+          method: chosen ?? 'merge',
+          deleteBranch: branchGoes,
+        })
       // An automatic merge happens later, so its thread stays open until it does.
-      if (markDone && threadTaskId && !later) {
+      if (markDone && threadTaskId && (!later || withoutReview)) {
         const finish = await confirmDone(store.invoke, say, [{ computerId, taskId: threadTaskId }])
         if (finish) await store.invoke(computerId, 'tasks.done', ...finish(threadTaskId)).catch(() => {})
       }
@@ -2136,6 +2147,7 @@ function MergeSheet({
       if (dismissed.current) showError(say(message(e)), { again: true })
       setError(say(message(e)))
       setBusy(false)
+      if (withoutReview) void readOptions().catch(() => {})
     }
   }
 
@@ -2162,7 +2174,7 @@ function MergeSheet({
                     ? say('Merge when checks pass')
                     : say('Merge')
             }
-            disabled={busy || (!chosen && !queue) || (!!blockers.length && !later)}
+            disabled={busy || (!chosen && !queue) || ((!!blockers.length || !!missing) && !later)}
             onPress={() => void merge()}
           />
         </>
@@ -2191,12 +2203,29 @@ function MergeSheet({
           ))}
         </View>
       ) : null}
+      {missing ? (
+        <View style={{ marginHorizontal: space.l, gap: space.s, alignItems: 'flex-start' }}>
+          <T size={font.control} tone="text2">
+            {say(missingReviewNote(missing).text, missingReviewNote(missing).values)}
+            {missing.refused ? ` ${say(missing.refused)}` : ''}
+          </T>
+          {missing.refused ? null : (
+            <Button
+              size="sm"
+              kind="secondary"
+              title={say(MERGE_WITHOUT_REVIEW)}
+              disabled={busy || !chosen}
+              onPress={() => confirmMergeWithoutReview(say, missing, () => void merge(true))}
+            />
+          )}
+        </View>
+      ) : null}
       {options?.problems?.map((problem) => (
         <ForgeProblemNote
           key={`${problem.what}:${problem.kind}`}
           problem={problem}
           recent={false}
-          onRetry={() => store.invoke(computerId, 'forge.mergeOptions', taskId, repoId, url).then(setOptions)}
+          onRetry={readOptions}
         />
       ))}
       {queue ? (

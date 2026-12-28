@@ -156,12 +156,17 @@ export function registerPullRequestTools(
       ? { note: 'The same write was asked for a moment ago or is already on the pull request; nothing new was sent.' }
       : {}),
   })
-  const write = (name: string, description: string, input: z.ZodRawShape, build: (args: never) => PullRequestWrite) =>
+  const write = (
+    name: string,
+    description: string,
+    input: z.ZodRawShape,
+    build: (args: never) => PullRequestWrite | Promise<PullRequestWrite>,
+  ) =>
     server.registerTool(
       name,
       { description: `${description} ${WRITE_NOTE}`, inputSchema: { pullRequest: reference, ...input } },
       (args: { pullRequest?: string }) =>
-        result(async () => outcomeOf(await writes.request(sessionId, args.pullRequest, build(args as never)))),
+        result(async () => outcomeOf(await writes.request(sessionId, args.pullRequest, await build(args as never)))),
     )
   const drafts = watches.drafts
 
@@ -912,16 +917,41 @@ export function registerPullRequestTools(
   )
   write(
     'pull_request_merge',
-    'Needs method. Merges with an allowed method (see pull_request_view), optionally deleting the branch, or with whenChecksPass merges once the checks pass: the service does it where it can, else Ramu waits and merges, so never wait or poll for checks yourself. A check the service cancelled or never ran keeps the merge queued: re-run it with pull_request_rerun_checks and do not ask for the merge again. Waits for the person outside Full access.',
+    'Needs method. Merges with an allowed method (see pull_request_view), optionally deleting the branch, or with whenChecksPass merges once the checks pass: the service does it where it can, else Ramu waits and merges, so never wait or poll for checks yourself. A check the service cancelled or never ran keeps the merge queued: re-run it with pull_request_rerun_checks and do not ask for the merge again. A missing review is never skipped: set withoutReview only when the person asked for this pull request to merge without a review; it merges now, and only when nothing else is missing. Waits for the person outside Full access.',
     {
       // Optional in the schema so a call without it reaches the handler, which names the missing field in a line an
       // agent can act on, instead of the protocol's validation dump.
       method: z.enum(['merge', 'squash', 'rebase']).optional(),
       deleteBranch: z.boolean().optional(),
       whenChecksPass: z.boolean().optional(),
+      withoutReview: z.boolean().optional(),
     },
-    (args: { method?: 'merge' | 'squash' | 'rebase'; deleteBranch?: boolean; whenChecksPass?: boolean }) => {
+    async (args: {
+      pullRequest?: string
+      method?: 'merge' | 'squash' | 'rebase'
+      deleteBranch?: boolean
+      whenChecksPass?: boolean
+      withoutReview?: boolean
+    }) => {
       if (!args.method) throw new Error(MISSING_MERGE_METHOD)
+      if (args.withoutReview) {
+        if (args.whenChecksPass)
+          throw new Error('withoutReview merges now, once the checks have passed. Leave out whenChecksPass.')
+        // The person agrees to the commit there is now, also when they press Post later.
+        const place = await writes.place(sessionId, args.pullRequest)
+        const head = (await forge.pullRequestStatus(place.cwd, place.url, true)).pullRequest?.headCommit
+        if (!head) throw new Error('The pull request’s newest commit could not be read. Try again in a moment.')
+        return {
+          kind: 'action',
+          action: {
+            kind: 'merge',
+            method: args.method,
+            deleteBranch: args.deleteBranch ?? false,
+            head,
+            withoutReview: true,
+          },
+        }
+      }
       return {
         kind: 'action',
         action: {

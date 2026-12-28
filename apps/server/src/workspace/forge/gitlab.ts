@@ -24,6 +24,7 @@ import type {
   IssueChoices,
   MergeMethod,
   MergeOptions,
+  MissingReview,
   MergedPullRequest,
   MergeQueueRemoval,
   MergeRules,
@@ -46,6 +47,7 @@ import type {
   PullRequestCandidates,
   PullRequestPerson,
 } from '@ramu/shared/types'
+import { REVIEW_REFUSED } from '@ramu/shared/mergeWait'
 import { ISSUE_CHOICES } from '@ramu/shared/types'
 import { unsupportedPullRequestText, unsupportedVerdictText } from '@ramu/shared/pullRequestSupport'
 import { glabHosts, parseGitlabRemote, type GitlabProject } from '@ramu/shared/forgeHosts'
@@ -625,6 +627,11 @@ interface RawApprovals {
  */
 export const approvedBySomeone = (approvals: RawApprovals | null) =>
   approvals?.approved === true && (approvals.approved_by?.length ?? 0) > 0
+
+const approverNames = (approvals: RawApprovals | null) =>
+  (approvals?.approved_by ?? [])
+    .map((entry) => (entry as { user?: { username?: string } } | null)?.user?.username)
+    .filter((name): name is string => !!name)
 
 function reviewDecision(status: string | undefined, approved: boolean): PullRequestReviewDecision {
   if (status === 'requested_changes') return 'changes-requested'
@@ -1464,9 +1471,7 @@ function gitlabViewerReviewFromParts(
   reviewers: RawReviewerState[] | null,
 ): PullRequestViewerReview | undefined {
   const me = viewer?.toLowerCase()
-  const approvedBy = (approvals?.approved_by ?? [])
-    .map((entry) => (entry as { user?: { username?: string } } | null)?.user?.username)
-    .filter((name): name is string => !!name)
+  const approvedBy = approverNames(approvals)
   const changesRequestedBy = (reviewers ?? [])
     .filter((entry) => entry.state === 'requested_changes')
     .map((entry) => entry.user?.username)
@@ -1503,9 +1508,7 @@ export async function mergeRequestDetails(
     .map((entry) => entry.user?.username)
     .filter((name): name is string => !!name)
   const pipeline = one.head_pipeline?.status
-  const approvedBy = (approvals?.approved_by ?? [])
-    .map((entry) => (entry as { user?: { username?: string } } | null)?.user?.username)
-    .filter((name): name is string => !!name)
+  const approvedBy = approverNames(approvals)
   const viewerReview =
     discussions && viewer && row?.group !== 'mine'
       ? gitlabViewerReviewFromParts(discussions, viewer, approvals, reviewers)
@@ -1803,7 +1806,11 @@ const BLOCKED_BY: Record<string, string> = {
  * GitLab merges with the project's own method (merge commit, semi-linear or fast-forward); squashing is the one choice
  * per merge request. So the methods are the project's method plus squash, unless the project forbids or forces it.
  */
-export function gitlabMergeOptions(project: RawProjectSettings, mr: RawOneMergeRequest): MergeOptions {
+export function gitlabMergeOptions(
+  project: RawProjectSettings,
+  mr: RawOneMergeRequest,
+  approvals: RawApprovals | null = null,
+): MergeOptions {
   const squash = project.squash_option ?? 'default_off'
   const own: MergeMethod = project.merge_method === 'ff' ? 'rebase' : 'merge'
   const methods: MergeMethod[] = squash === 'always' ? ['squash'] : squash === 'never' ? [own] : ['squash', own]
@@ -1817,13 +1824,46 @@ export function gitlabMergeOptions(project: RawProjectSettings, mr: RawOneMergeR
   if (merge === 'blocked') blockers.push(BLOCKED_BY[status] ?? 'GitLab reports it cannot merge yet.')
   if (mr.head_pipeline?.status === 'failed' && status !== 'ci_must_pass') blockers.push('Some checks are failing.')
   if (mr.user?.can_merge === false) blockers.push('This account cannot merge into this project.')
-  return { methods, blockers, canDeleteBranch: !isFork(mr) && !mr.force_remove_source_branch }
+  const missing = missingReview(mr, approvals)
+  return {
+    methods,
+    blockers,
+    canDeleteBranch: !isFork(mr) && !mr.force_remove_source_branch,
+    ...(missing ? { missingReview: missing } : {}),
+  }
+}
+
+/** GitLab names one thing in the way at a time, so a missing approval counts only once its pipeline is done too. */
+function missingReview(mr: RawOneMergeRequest, approvals: RawApprovals | null): MissingReview | undefined {
+  const pipeline = mr.head_pipeline?.status
+  if (
+    mr.state !== 'opened' ||
+    (mr.draft ?? mr.work_in_progress) ||
+    mr.has_conflicts ||
+    mr.detailed_merge_status !== 'not_approved' ||
+    mr.user?.can_merge === false ||
+    !mr.sha ||
+    (pipeline && !['success', 'skipped', 'manual'].includes(pipeline))
+  )
+    return undefined
+  const approved = new Set(approverNames(approvals).map((name) => name.toLowerCase()))
+  return {
+    from: (mr.reviewers ?? []).map((user) => user.username).filter((name) => !approved.has(name.toLowerCase())),
+    required: true,
+    refused: REVIEW_REFUSED.gitlab,
+    base: mr.target_branch,
+    head: mr.sha,
+  }
 }
 
 export async function mergeOptions(cwd: string, url: string): Promise<MergeOptions> {
   const a = await access(cwd)
   const [project, mr] = await Promise.all([projectApi<RawProjectSettings>(a), readMergeRequest(a, url)])
-  return gitlabMergeOptions(project, mr)
+  const approvals =
+    mr.detailed_merge_status === 'not_approved'
+      ? await projectApi<RawApprovals>(a, `/merge_requests/${mr.iid}/approvals`).catch(() => null)
+      : null
+  return gitlabMergeOptions(project, mr, approvals)
 }
 
 const DRAFT_PREFIX = /^\s*(?:\[draft\]|\(draft\)|draft:|\[wip\]|wip:)\s*/i

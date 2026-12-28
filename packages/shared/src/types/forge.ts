@@ -514,6 +514,21 @@ export interface MergeOptions {
   queue?: boolean
   /** Reads the service refused or failed, so the methods or blockers may be incomplete. */
   problems?: ForgeProblem[]
+  /** Set when a missing review is all that holds the merge. Absent from older hosts. */
+  missingReview?: MissingReview
+}
+
+/** A review nobody gave yet, where everything else a merge needs is in place. */
+export interface MissingReview {
+  /** Who was asked and has not approved, as the service names them; empty when it names nobody. */
+  from: string[]
+  /** The service says the branch's rules require it. Absent when a reviewer only has not answered. */
+  required?: true
+  /** Why this account cannot merge without it, as a sentence; absent when it can. */
+  refused?: string
+  base: string
+  /** The commit this was read for: merging without the review merges only this one. */
+  head: string
 }
 
 /** A catalog sentence and the values it names. */
@@ -562,6 +577,8 @@ export interface MergeWait {
   note: MergeWaitNote
   /** False when it stopped for something trying again cannot change. */
   retry?: boolean
+  /** Set while a missing review is all it waits for. Absent from older hosts. */
+  missingReview?: MissingReview
 }
 
 /** Failed checks someone asked to run again: restarted, waiting for their run to end, or why not. */
@@ -578,8 +595,11 @@ export interface ChecksRerun {
 }
 
 export type PullRequestAction =
-  /** `head`: merge only if this is still the newest commit, where the service can check it. */
-  | { kind: 'merge'; method: MergeMethod; deleteBranch: boolean; head?: string }
+  /**
+   * `head`: merge only if this is still the newest commit, where the service can check it. `withoutReview`: the person
+   * chose to merge `head` although a review is missing; nothing else is skipped.
+   */
+  | { kind: 'merge'; method: MergeMethod; deleteBranch: boolean; head?: string; withoutReview?: true }
   | { kind: 'close' }
   | { kind: 'reopen' }
   | { kind: 'ready' }

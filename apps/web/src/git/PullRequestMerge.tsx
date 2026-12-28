@@ -4,10 +4,12 @@ import { GitMerge } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { Checkbox } from '@/components/desktop-checkbox'
 import { ChipMenu } from '@/components/chip-menu'
-import type { ForgeService, MergeMethod } from '@ramu/shared/types'
+import type { ForgeService, MergeMethod, MissingReview } from '@ramu/shared/types'
 import type { PullRequestMergeOffer } from '@ramu/shared/pullRequests'
 import { supportsPullRequest } from '@ramu/shared/pullRequestSupport'
+import { missingReviewNote } from '@ramu/shared/mergeWait'
 import { ForgeProblemNote } from './ForgeProblemNote'
+import { MergeWithoutReview, useMergeWithoutReview } from './MergeWithoutReview'
 import { t, useLanguage } from '../i18n'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { finishThreads } from '../chat/FinishThreadDialog'
@@ -81,31 +83,36 @@ export function useMergeForm({
   const [error, setError] = useState<string | null>(null)
   const methods = options.data?.methods ?? []
   const chosen = method && methods.includes(method) ? method : (methods[0] ?? null)
-  const blockers = options.data?.blockers ?? []
+  const missing = options.data?.missingReview
+  // With a review missing nothing else blocks it, and the review is said on its own line.
+  const blockers = missing ? [] : (options.data?.blockers ?? [])
+  const mergeNow = useMergeWithoutReview(taskId, repoId, url)
   // A merge queue picks the method, merges in its turn and takes a pull request whose checks have not finished.
   const queue = !!options.data?.queue
   const autoMerge = (holds || (!!service && supportsPullRequest(service, 'auto-merge'))) && !queue
-  const whenChecksPass = autoMerge && (checksPass ?? offer === 'when-ready')
+  const whenChecksPass = autoMerge && (checksPass ?? (offer === 'when-ready' || !!missing))
   const later = whenChecksPass || queue
-  const ready = (!!chosen || queue) && (!blockers.length || later) && options.isSuccess && !busy
+  const ready = (!!chosen || queue) && ((!blockers.length && !missing) || later) && options.isSuccess && !busy
 
-  const merge = async () => {
-    if (!ready) return
+  const send = async (withoutReview: boolean) => {
     setBusy(true)
     setError(null)
     try {
-      await host.invoke('forge.pullRequestAction', taskId, repoId, url, {
-        kind: whenChecksPass && !queue ? 'auto-merge' : 'merge',
-        method: chosen ?? 'merge',
-        deleteBranch: deleteBranch && !!options.data?.canDeleteBranch,
-      })
+      const branchGoes = deleteBranch && !!options.data?.canDeleteBranch
+      if (withoutReview && missing && chosen) await mergeNow(missing, chosen, branchGoes)
+      else
+        await host.invoke('forge.pullRequestAction', taskId, repoId, url, {
+          kind: whenChecksPass && !queue ? 'auto-merge' : 'merge',
+          method: chosen ?? 'merge',
+          deleteBranch: branchGoes,
+        })
       try {
         if (chosen) localStorage.setItem(LAST_METHOD + repoId, chosen)
       } catch {
         // Remembering the method is a convenience.
       }
       // An automatic merge happens later, so its thread stays open until it does.
-      if (markDone && threadTaskId && !later)
+      if (markDone && threadTaskId && (!later || withoutReview))
         // The merge itself went through; only the thread stayed open, which the person is told.
         await finishThreads(host.invoke, [threadTaskId]).catch((reason) =>
           notifyError(errorText(reason), t('Mark done')),
@@ -114,9 +121,13 @@ export function useMergeForm({
     } catch (e) {
       setError(t(errorText(e)))
       onFailed?.(t(errorText(e)))
+      if (withoutReview) void options.refetch()
     } finally {
       setBusy(false)
     }
+  }
+  const merge = async () => {
+    if (ready) await send(false)
   }
 
   return {
@@ -125,6 +136,8 @@ export function useMergeForm({
     chosen,
     setMethod,
     blockers,
+    missing,
+    mergeWithoutReview: () => void send(true),
     queue,
     autoMerge,
     deleteBranch,
@@ -149,6 +162,24 @@ export function mergeLabel(form: MergeForm) {
   if (form.queue) return t('Add to merge queue')
   if (form.busy) return t('Merging…')
   return form.whenChecksPass ? t('Merge when ready') : t('Merge')
+}
+
+/** What the missing review holds, and merging without it where that is possible, or why it is not. */
+function MissingReviewLine({ form, missing }: { form: MergeForm; missing: MissingReview }) {
+  const { text, values } = missingReviewNote(missing)
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <p className="m-0 text-caption text-muted-foreground [overflow-wrap:anywhere]">
+        {[t(text, values), missing.refused && t(missing.refused)].filter(Boolean).join(' ')}
+      </p>
+      <MergeWithoutReview
+        missing={missing}
+        size="xs"
+        disabled={form.busy || !form.chosen}
+        onMerge={form.mergeWithoutReview}
+      />
+    </div>
+  )
 }
 
 /**
@@ -179,6 +210,7 @@ export function MergeBlock({
           ))}
         </ul>
       )}
+      {form.missing && <MissingReviewLine form={form} missing={form.missing} />}
       {form.options.data?.problems?.map((problem) => (
         <ForgeProblemNote
           key={`${problem.what}:${problem.kind}`}
