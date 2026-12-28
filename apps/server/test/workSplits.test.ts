@@ -20,6 +20,7 @@ import { RemoteThreads, type RemoteRequest } from '../src/background/remoteThrea
 import { ThreadService, hostThreadRequest } from '../src/background/threads'
 import { WorkSplits } from '../src/background/workSplits'
 import { AdmissionQueue } from '../src/background/admission'
+import type { ProjectWork } from '../src/workspace/projectWork'
 import type { AgentHostService } from '../src/remote/agentHosts'
 import type { DeviceInfo } from '../src/remote/devices'
 import { crowdedRoom } from './testRoom'
@@ -44,6 +45,8 @@ let shown: { id: string; splitId: string }[]
 let startedCards: { id: string; taskIds: string[] }[]
 let interrupted: string[]
 let analyzed: number
+/** What the laptop says of the repositories a project may change itself. */
+let projectPlace: ProjectWork['placeFor']
 let starts: number
 /** The goals given to started threads, by session, on either host. */
 let goals: { id: string; goal: string }[]
@@ -249,6 +252,7 @@ beforeEach(async () => {
   mkdirSync(join(root, 'b'))
   mobileB = await project(join(root, 'b'), 'mobile', { 'app/Order.swift': 'struct Order {}\n' }, wsB)
   serviceB = new ThreadService(dbB, wsB, agents, invokeOn(wsB), () => {})
+  projectPlace = () => undefined
   splitsB = new WorkSplits({
     workspace: wsB,
     agents,
@@ -258,6 +262,7 @@ beforeEach(async () => {
       comments.push({ host: 'b', taskId, url, body })
     },
     owns: (deviceId, taskId) => serviceB.ownedByHost(deviceId, taskId),
+    projectPlace: () => undefined,
   })
   const phoneHost = {
     id: 'phone',
@@ -290,6 +295,7 @@ beforeEach(async () => {
       comments.push({ host: 'a', taskId, url, body })
     },
     owns: (deviceId, taskId) => service.ownedByHost(deviceId, taskId),
+    projectPlace: (...args) => projectPlace(...args),
   })
   service.useSplits(splits)
   // Three Git projects per test: on a busy machine (the full suite in parallel) this takes longer than the 10s default.
@@ -492,6 +498,48 @@ describe('requests across projects', () => {
     const over = await splits.act(id, { kind: 'dismiss', partId: 'suggestion-3' })
     expect(over.state).toBe('stopped')
     expect(over.parts.map((part) => part.id)).toEqual(['suggestion-1'])
+  })
+
+  it('lets a project do a suggestion in a repository it may change, naming its folder, and never in a busy one', async () => {
+    const chat = (await ramuChat()).id
+    // Its Context holds api; web counts only when the person names it, and mobile is another identity's.
+    projectPlace = (_, projectId, named) =>
+      projectId === api.id || (projectId === web.id && named) ? { name: 'api', root: '/code/api' } : null
+    events.set('chat', [
+      { kind: 'user', text: 'Look at the web, please' },
+      { kind: 'user', text: 'A report about mobile', from: { taskId: 't', title: 'Other' } } as unknown as AgentEvent,
+    ])
+    await tools('chat')('thread_start', {
+      suggest: true,
+      threads: [
+        { title: 'Fix a typo', why: 'It is wrong.', prompt: 'Fix it.', project: 'api' },
+        { title: 'Name the page', why: 'It has none.', prompt: 'Name it.', project: 'web' },
+        { title: 'Tidy mobile', why: 'It is old.', prompt: 'Tidy it.', project: 'mobile' },
+        { title: 'Plan the launch', why: 'It is next week.', prompt: 'Write a plan.' },
+        { title: 'Fix every test', why: 'They fail.', prompt: 'Fix them.', project: 'api', goal: 'All tests pass' },
+      ],
+    })
+    const id = shown.at(-1)!.splitId
+    expect(splits.read(id).parts.map((part) => part.here)).toEqual([true, true, false, true, false])
+
+    // A thread starts in api's own folder after the card was drawn: the press changes nothing and keeps the card.
+    const other = await ws.createTask({ projectId: api.id, title: 'Rename orders', mode: 'current' })
+    session('busy', other.id)
+    expect(splits.read(id).parts[0]).toMatchObject({ here: false, busyHere: 'Rename orders' })
+    await expect(splits.act(id, { kind: 'do-here', partId: 'suggestion-1' })).rejects.toThrow(
+      '"Rename orders" is working in that repository',
+    )
+    await expect(splits.act(id, { kind: 'do-here', partId: 'suggestion-3' })).rejects.toThrow('cannot do that itself')
+    expect(submitted.filter((sent) => sent.id === 'chat')).toEqual([])
+    expect(splits.read(id).parts).toHaveLength(5)
+
+    session('busy', other.id, {}, 'idle')
+    await splits.act(id, { kind: 'do-here', partId: 'suggestion-1' })
+    expect(submitted.at(-1)).toMatchObject({
+      id: 'chat',
+      text: 'Fix a typo\n\nFix it.\n\nRepository: api, in /code/api',
+    })
+    expect(ws.getTask(chat).projectId).toBe(NO_PROJECT)
   })
 
   it('starts every suggestion left with Start all, and asks for a title and a reason', async () => {

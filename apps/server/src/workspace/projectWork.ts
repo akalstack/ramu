@@ -45,6 +45,27 @@ export class ProjectWork {
     )
   }
 
+  /**
+   * The repository and folder a project's conversation may change itself: one in its Context, or one the person `named`
+   * there, that its identity and login reach. Null when only a thread may, undefined when this is no project.
+   */
+  placeFor(sessionId: string, projectId: string, named: boolean): { name: string; root: string } | null | undefined {
+    const session = this.host.session(sessionId)
+    if (!this.isProject(session)) return undefined
+    const given = contextEntries(this.host.db, session.taskId).some(
+      (entry) => entry.kind === 'repository' && entry.id === projectId,
+    )
+    if (projectId === NO_PROJECT || (!given && !named)) return null
+    try {
+      const { name } = this.host.reach(session).named(projectId)
+      const root = this.host.workspace.listProjects().find(({ id }) => id === projectId)?.root
+      return root ? { name, root } : null
+    } catch {
+      // Another identity's repository, or a login that may not work for it.
+      return null
+    }
+  }
+
   observe(sessionId: string, event: AgentEvent): void {
     try {
       this.note(sessionId, event)

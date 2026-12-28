@@ -2,6 +2,7 @@ import { readBackgroundActivity } from './backgroundActivityState'
 import { useEffect, useState, type ReactNode } from 'react'
 import { CircleCheck, ListTodo, LoaderCircle, WifiOff, X } from '@/icons'
 import { useStatusPanel } from './notificationCenter'
+import { repeat } from '@ramu/shared/repeat'
 import type { BackgroundActivity as Activity } from '@ramu/shared/chat/activity'
 import { Button } from '@/components/desktop-button'
 import { STATUS_BUTTON_CLASS } from '@/components/button-classes'
@@ -76,12 +77,10 @@ export function BackgroundActivity({ pinned }: { pinned?: ReactNode }) {
     ]
     void refresh()
     // Changes arrive as events; this only catches one that was missed, so it is rare and skipped while hidden.
-    const timer = setInterval(() => {
-      if (online && !document.hidden) void refresh()
-    }, 30_000)
+    const stopReading = repeat(() => online && refresh(), 30_000)
     return () => {
       disposed = true
-      clearInterval(timer)
+      stopReading()
       offs.forEach((off) => off())
     }
   }, [invoke, on])

@@ -27,10 +27,13 @@ export function ModelViewer({
   source,
   title,
   load,
+  onProblem,
 }: {
   source: string
   title: string
   load: (labels: ModelViewerLabels) => Promise<string>
+  /** Told why the file could not be read, for a page that shows it in its own way instead of one line. */
+  onProblem?: (error: unknown) => void
 }) {
   useLanguage()
   const frame = useRef<HTMLIFrameElement>(null)
@@ -49,7 +52,9 @@ export function ModelViewer({
         if (active) setHtml(value)
       },
       (reason: unknown) => {
-        if (active) setError(errorText(reason))
+        if (!active) return
+        if (onProblem) onProblem(reason)
+        else setError(errorText(reason))
       },
     )
     return () => {

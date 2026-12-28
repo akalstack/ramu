@@ -3,16 +3,14 @@ import { cn } from 'cn'
 import { CountBadge } from '@/components/count-badge'
 import { TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { SEGMENT_ITEM_CLASS, SEGMENT_TRACK_CLASS, SegmentedControl, SegmentedItem } from './choice-group'
-import { t, useLanguage } from '../i18n'
+import { useLanguage } from '../i18n'
 
-/** One tab of a page: its name, an optional icon, a plain count, and an amber badge for what waits on the person. */
+/** One tab of a page: its name, an optional icon and a plain count. */
 export interface PageTab<V extends string = string> {
   value: V
   label: ReactNode
   icon?: ReactNode
   count?: number
-  /** What waits on the person, in amber; when set it stands alone, without the plain count. */
-  badge?: number
 }
 
 /** Every page's tab, in a list of filters or over panels alike: the mockup's segment, the chosen one raised. */
@@ -26,14 +24,7 @@ function TabInner({ tab }: { tab: PageTab }) {
     <>
       {tab.icon}
       {tab.label}
-      {!!tab.badge && (
-        <>
-          <CountBadge count={tab.badge} need cap aria-hidden="true" />
-          <span className="sr-only">{t('{0} need you', { 0: tab.badge })}</span>
-        </>
-      )}
-      {/* Two numbers side by side read as one sum; what waits on the person is the one worth showing. */}
-      {!!tab.count && !tab.badge && <CountBadge count={tab.count} cap />}
+      {!!tab.count && <CountBadge count={tab.count} cap />}
     </>
   )
 }

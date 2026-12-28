@@ -1,5 +1,5 @@
 import type { ThreadReportOrigin } from '../types'
-import { asksPerson, type ThreadLifecycle } from './threadLifecycle'
+import { asksPerson, threadUiState, type ThreadLifecycle } from './threadLifecycle'
 
 /**
  * The parts of one request's combined report, in the order the person reads them: what needs them (a question, an
@@ -50,6 +50,14 @@ export function requestSections<R extends ThreadReportOrigin>(
   })
 }
 
+/** How many are done and how many need the person, in the same words on a running request and on its report. */
+function countLine(done: number, total: number, needsYou: number): { text: string; values: Record<string, number> } {
+  return {
+    text: needsYou === 1 ? '{0} of {1} done · 1 needs you' : '{0} of {1} done · {2} need you',
+    values: { '0': done, '1': total, '2': needsYou },
+  }
+}
+
 /** The combined report's headline, as a phrase to translate with its values. */
 export function requestHeadline(reports: readonly ThreadReportOrigin[]): {
   text: string
@@ -58,10 +66,7 @@ export function requestHeadline(reports: readonly ThreadReportOrigin[]): {
   const waiting = reports.filter((report) => requestSection(report) === 'needs-you').length
   const count = reports.length
   return waiting
-    ? {
-        text: waiting === 1 ? '{0} threads settled · 1 needs you' : '{0} threads settled · {1} need you',
-        values: { '0': count, '1': waiting },
-      }
+    ? countLine(count - waiting, count, waiting)
     : { text: 'All {0} threads finished', values: { '0': count } }
 }
 
@@ -89,28 +94,35 @@ export function requestDigest(request: string, entries: readonly RequestEntry[])
   ].join('\n\n')
 }
 
+/** The one group a thread of a running request counts in. */
+export type RequestCount = 'done' | 'needs-you' | 'working'
+
 /**
- * A running request's line on its start card, from its threads' live states: how many have settled of how many, and
- * how many of those need the person, as a phrase to translate. Null before any has settled, when the rows say enough.
+ * A failed thread needs the person, as in the combined report; one they stopped has nothing left to do. Whatever is
+ * queued, held or waits on something else still has work ahead of it.
+ */
+export function requestCount(lifecycle: ThreadLifecycle): RequestCount {
+  const state = threadUiState(lifecycle)
+  if (state === 'needs-you' || state === 'failed') return 'needs-you'
+  return state === 'done' ? 'done' : 'working'
+}
+
+/**
+ * A running request's line on its start card, from its threads' live states: how many are done of how many, and how
+ * many need the person, as a phrase to translate. Null while all of them work, when the rows say enough.
  */
 export function requestProgress(lifecycles: readonly ThreadLifecycle[]): {
   text: string
   values: Record<string, number>
 } | null {
-  const working = (lifecycle: ThreadLifecycle) =>
-    lifecycle.state === 'queued' ||
-    (lifecycle.state === 'running' && !lifecycle.outcome) ||
-    (lifecycle.state === 'waiting' && lifecycle.waiting?.on !== 'person')
-  const settled = lifecycles.filter((lifecycle) => !working(lifecycle)).length
-  if (!settled) return null
-  const needsYou = lifecycles.filter(
-    (lifecycle) => asksPerson(lifecycle.waiting) || lifecycle.outcome === 'failed',
-  ).length
-  const values = { '0': settled, '1': lifecycles.length, '2': needsYou }
-  const asks = needsYou === 1 ? '1 needs you' : '{2} need you'
-  if (settled === lifecycles.length) return { text: needsYou ? `All {1} settled · ${asks}` : 'All {1} settled', values }
+  const total = lifecycles.length
+  const count = (group: RequestCount) => lifecycles.filter((lifecycle) => requestCount(lifecycle) === group).length
+  const done = count('done')
+  const needsYou = count('needs-you')
+  if (needsYou) return countLine(done, total, needsYou)
+  if (!done) return null
   return {
-    text: needsYou ? `{0} of {1} settled · ${asks}` : '{0} of {1} settled · one report when all are',
-    values,
+    text: done === total ? 'All {1} done' : '{0} of {1} done · one report when all are',
+    values: { '0': done, '1': total },
   }
 }

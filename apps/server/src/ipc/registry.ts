@@ -4,6 +4,7 @@ import { registerAgentHandlers } from './handlers/agent'
 import { registerAsideHandlers } from './handlers/aside'
 import { registerNextMessageHandlers } from './handlers/nextMessage'
 import { registerThemeHandlers } from './handlers/theme'
+import { registerTidyUpHandlers } from './handlers/tidyUp'
 import { registerBackgroundHandlers } from './handlers/background'
 import { registerBrowserActivityHandlers } from './handlers/browserActivity'
 import { registerComputerHandlers } from './handlers/computer'
@@ -99,6 +100,7 @@ export const registerHandlers = (ctx: HandlerContext): MethodTable => {
     registerAsideHandlers(ctx),
     registerNextMessageHandlers(ctx),
     registerThemeHandlers(ctx),
+    registerTidyUpHandlers(ctx),
     registerGitHandlers(ctx),
     registerForgeHandlers(ctx),
     registerIssueHandlers(ctx),

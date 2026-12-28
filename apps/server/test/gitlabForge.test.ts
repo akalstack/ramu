@@ -1420,3 +1420,39 @@ it('lists whose turn a merge request is; a comment on its own is answered by wha
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+it('reads one by its link, and tells none with that number from a repository it cannot see', async () => {
+  let found = true
+  let visible = true
+  const fake = fakeGitlab((_method, path) => {
+    if (path === '/user') return new Response(JSON.stringify({ id: 3, username: 'ana' }))
+    if (path === '/merge_requests/4')
+      return new Response(
+        JSON.stringify({
+          iid: 4,
+          title: 'Search',
+          web_url: mrUrl,
+          state: 'merged',
+          target_branch: 'main',
+          source_branch: 'search',
+          source_project_id: 1,
+          target_project_id: 1,
+          author: { id: 3, username: 'ana' },
+          updated_at: '2026-01-02T00:04:00Z',
+        }),
+        { status: found ? 200 : 404 },
+      )
+    if (path === '') return new Response('{}', { status: visible ? 200 : 404 })
+    return new Response('[]')
+  })
+  try {
+    const read = () => forgeAdapter('gitlab').onePullRequest(fake.dir, mrUrl)
+    expect(await read()).toMatchObject({ availability: 'ready', pullRequests: [{ number: 4 }] })
+    found = false
+    expect(await read()).toMatchObject({ availability: 'ready', pullRequests: [] })
+    visible = false
+    await expect(read()).rejects.toThrow()
+  } finally {
+    fake.done()
+  }
+})

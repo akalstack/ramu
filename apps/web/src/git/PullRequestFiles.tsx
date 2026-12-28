@@ -96,11 +96,11 @@ export function usePullRequestFiles(taskId: string, repoId: string, url: string,
       const head = read?.head
       // The files name the newest head; a list read before them would offer commits this diff already has.
       if (head)
-        for (const closed of [false, true])
-          queryClient.setQueryData<PullRequestList>(
-            ipcQueryKeyOn(host.id, 'forge.pullRequests', taskId, repoId, closed),
-            (list) => list && withPullRequestHead(list, url, head),
-          )
+        for (const queryKey of [
+          ipcQueryKeyOn(host.id, 'forge.pullRequests', taskId, repoId, false),
+          ipcQueryKeyOn(host.id, 'forge.pullRequestByUrl', taskId, repoId, url),
+        ])
+          queryClient.setQueryData<PullRequestList>(queryKey, (list) => list && withPullRequestHead(list, url, head))
       return read
     },
     staleTime: Infinity,
