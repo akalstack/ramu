@@ -1,8 +1,10 @@
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import { Pressable, useWindowDimensions, View } from 'react-native'
+import { runsOnText, type RunsOn } from '@ramu/shared/chat/threadCard'
 import type { ReportTone } from '@ramu/shared/chat/threadReport'
 import type { StatusKind } from '@ramu/shared/tokens'
 import { ago, useSay } from '../i18n'
+import { ModelPart } from './ModelMark'
 import { CutText } from './CutText'
 import { font, radius, space, TEXT_SCALE, TOUCH_TARGET, transcriptRow as ROW, useTheme } from '../theme'
 import { Collapse, Disclosure } from './Motion'
@@ -98,6 +100,7 @@ export function TranscriptRow({
   asks = false,
   card = false,
   meta,
+  runs,
   beside,
   line,
   actions,
@@ -133,6 +136,8 @@ export function TranscriptRow({
   card?: boolean
   /** A card's second line, beginning with what it is; the time and the note join it. Empty parts are left out. */
   meta?: readonly (string | false | null | undefined)[]
+  /** What it runs on, at the end of that line: the first thing left out without room. */
+  runs?: RunsOn | null
   /** Counts that belong to a card's title and stay whole beside it, such as changed lines. */
   beside?: ReactNode
   /** One line under the row. A `preview` says the start of what the row opens to, so it gives way to it. */
@@ -179,6 +184,7 @@ export function TranscriptRow({
     </T>
   ) : null
   const words = boxed ? [...(meta ?? []), at !== undefined && ago(at), note].filter(Boolean).join(' · ') : note
+  const spoken = [label, words && !label.includes(words) && words, runs && runsOnText(runs)].filter(Boolean).join(', ')
   const before = boxed ? null : lead ? (
     <T size={font.caption} weight="400" tone="text3">
       {lead}
@@ -188,7 +194,7 @@ export function TranscriptRow({
   )
   const hasWords = typeof title === 'string'
   const first = useFirstLine()
-  const second = !!words || !!aside || (!boxed && !!(lead && stateWord))
+  const second = !!words || !!runs || !!aside || (!boxed && !!(lead && stateWord))
   const under = !!preview || !!below || !!status || (foldable && open) || (boxed && !!actions)
   // Told by what the row has rather than what shows now, so opening it never moves its first line.
   const strong = asks || ongoing
@@ -206,7 +212,7 @@ export function TranscriptRow({
           <View style={{ flexDirection: 'row', alignItems: 'flex-start', zIndex: 1 }}>
             <Pressable
               accessibilityRole={press ? 'button' : undefined}
-              accessibilityLabel={words && !label.includes(words) ? `${label}, ${words}` : label}
+              accessibilityLabel={spoken}
               accessibilityHint={hint}
               accessibilityState={foldable && !opens ? { expanded: open } : undefined}
               accessibilityActions={hold ? [{ name: 'hold', label: hold.label }] : undefined}
@@ -287,6 +293,7 @@ export function TranscriptRow({
                       {words}
                     </T>
                   ) : null}
+                  {runs ? <ModelPart runs={runs} dot={!!words} /> : null}
                   {boxed ? aside : null}
                 </View>
               ) : null}
@@ -382,6 +389,7 @@ export function TranscriptRowGroup({
   title,
   icon,
   note,
+  runs,
   flags = [],
   asks = false,
   cards = false,
@@ -392,6 +400,8 @@ export function TranscriptRowGroup({
   title: string
   icon?: ReactNode
   note?: string
+  /** What every row runs on, said here instead of on each. */
+  runs?: RunsOn | null
   /** What a closed group must still say, at the end of its line. */
   flags?: readonly { text: string; tone: ReportTone }[]
   /** Something in it waits on the person, so the group sits on one card. */
@@ -462,7 +472,8 @@ export function TranscriptRowGroup({
         <Collapse open={open}>{rows}</Collapse>
       </View>
     )
-  const pad = note ? ROW.pad : TOUCH_PAD
+  const under = !!note || !!runs
+  const pad = under ? ROW.pad : TOUCH_PAD
   return (
     <View accessibilityLabel={title} style={card}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
@@ -472,16 +483,21 @@ export function TranscriptRowGroup({
             <T
               size={font.cardTitle}
               tone="text2"
-              numberOfLines={note ? 1 : 2}
+              numberOfLines={under ? 1 : 2}
               style={{ flexShrink: 1, lineHeight: first.words }}
             >
               {title}
             </T>
           </View>
-          {note ? (
-            <T size={font.caption} tone="text3" numberOfLines={1} style={{ paddingLeft: ROW.indent }}>
-              {note}
-            </T>
+          {under ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingLeft: ROW.indent }}>
+              {note ? (
+                <T size={font.caption} tone="text3" numberOfLines={1} style={{ flexShrink: 1, minWidth: 0 }}>
+                  {note}
+                </T>
+              ) : null}
+              {runs ? <ModelPart runs={runs} dot={!!note} /> : null}
+            </View>
           ) : null}
         </View>
         {actions ? (

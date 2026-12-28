@@ -615,6 +615,8 @@ function load(file, os, given = {}, globals = {}) {
       if (id.endsWith('/browserPresented')) return load('runtime/browserPresented.ts', os, overrides, globals)
       if (id.endsWith('/remoteKeyboard')) return remoteKeyboard
       if (id.endsWith('/computerGestures')) return computerGestures
+      // A phone: no page stands beside a list.
+      if (id.endsWith('/components/paneContext')) return { useInDetailPane: () => false }
       if (id.endsWith('/AgentPointer'))
         return {
           useAgentActs: () => ({ pointer: null, doing: null }),
@@ -4568,6 +4570,44 @@ test('/secret is offered where the phone can send, and choosing it opens the she
     false,
   )
   hooks.dispose()
+})
+
+test('/new in a project starts another project on its host, and in a thread another thread', () => {
+  const started = (chat) => {
+    const hooks = hookHarness()
+    const opened = []
+    const { useComposerSuggest } = load('components/ComposerSuggest.tsx', 'ios', {
+      react: hooks.react,
+      'expo-router': { useRouter: () => ({ push: (to) => opened.push(to), navigate() {} }) },
+      '../runtime/store': {
+        useStore: () => ({
+          appPreferences: {},
+          chats: [chat],
+          drafts: {},
+          catalogs: {},
+          computers: [],
+          language: 'en',
+          isOnline: () => true,
+          mayUse: () => true,
+          invoke: async () => [],
+        }),
+      },
+    })
+    const { choices } = hooks.render(() =>
+      useComposerSuggest({ computerId: 'a', chatId: 'a:1', scope: 'a:1', text: '/new', caret: 4 }),
+    )
+    const choice = choices.find((entry) => entry.id === 'new')
+    choice.run()
+    hooks.dispose()
+    // Copied, since the screen's objects come from the loader's own realm.
+    return JSON.parse(JSON.stringify([choice.description, opened]))
+  }
+  const thread = { id: 'a:1', computerId: 'a', taskId: '1', projectId: 'a:p', title: 'Fix login' }
+  assert.deepEqual(started(thread), ['Start a new thread', ['/new']])
+  assert.deepEqual(
+    started({ ...thread, projectId: 'no-project', channel: { id: 'ramu', name: 'Chat', inApp: true } }),
+    ['Start a new project', [{ pathname: '/new-chat', params: { host: 'a' } }]],
+  )
 })
 
 test('@ and a few letters offer the host’s models, then its skills as helpers, then files', async () => {
@@ -8820,7 +8860,8 @@ for (const os of ['ios', 'android']) {
     assert.equal(waitWords('Waiting on Plugins index'), undefined)
     assert.match(find(tree, 'Row').props.accessibilityLabel, /Waiting on Plugins index/)
     assert.ok(!says('Started two threads.') && !says('Waiting on another thread'))
-    assert.deepEqual([glyph().status, glyph().waiting, glyph().held], ['idle', true, true])
+    // The working mark, as on the desktop: three dots only ever mean a menu.
+    assert.deepEqual([glyph().status, glyph().held], ['running', false])
     tree = ChatRow({
       chat: {
         ...waiting,
@@ -9712,6 +9753,7 @@ test('several agents in the transcript start as one closed line, and a finished 
     react: { ...card.react, createContext: require('react').createContext, useContext: () => null },
     './TranscriptRow': { TranscriptRow: 'TranscriptRow', useFirstLine: () => ({ words: 20, beside: 20 }) },
     './ui': { Card: 'Card', Divider: 'Divider', T: 'T', tap() {}, iconRowDivider: () => ({}) },
+    '@ramu/shared/chat/threadCard': { helperRunsOn: () => null, sharedRunsOn: () => null },
     '../runtime/store': { useStore: () => store },
   })
   const agents = [
@@ -15251,6 +15293,30 @@ test('page searches use the native bottom search slot and preserve query, clear 
   hooks.dispose()
 })
 
+for (const os of ['ios', 'android'])
+  test(`${os} beside a list, search is a field of the page and never brings the system bar over its header`, () => {
+    const hooks = hookHarness()
+    const { BottomSearch } = load('components/BottomSearch.tsx', os, {
+      react: hooks.react,
+      './paneContext': { useInDetailPane: () => true },
+    })
+    const changes = []
+    const tree = hooks.render(() =>
+      BottomSearch({
+        placement: 'header',
+        value: '',
+        placeholder: 'Search comments',
+        onChangeText: (value) => changes.push(value),
+      }),
+    )
+    assert.equal(find(tree, 'NativeSearch'), undefined)
+    assert.equal(find(tree, 'NativeSearchSlot'), undefined)
+    const field = nodes(tree).find((node) => node.props.placeholder === 'Search comments')
+    field.props.onChangeText('api')
+    assert.deepEqual(changes, ['api'])
+    hooks.dispose()
+  })
+
 test('native dialog search sits under the title, above the results, and does not configure the page behind it', () => {
   const native = {
     Host: 'SwiftHost',
@@ -18043,13 +18109,13 @@ test('every pull request row opens in full on the phone, a repository in no proj
   // The sign-in notice is one per host and service, handed to the notices above the list.
   const notices = find(header(render()), 'PullRequestListNotices')
   assert.deepEqual([...notices.props.repos.map((entry) => entry.repoName)], ['ai-brain-web'])
-  // All open lists the review asked of you under its own heading with its count, matching desktop.
+  // All open lists the review asked of you first, under Needs you with its count, matching desktop.
   assert.deepEqual(
     { ...listOf(render()).props.data[0] },
     {
       kind: 'section',
-      key: 'review',
-      label: 'To review',
+      key: 'needs-you',
+      label: 'Needs you',
       count: 1,
     },
   )
@@ -18064,8 +18130,8 @@ test('every pull request row opens in full on the phone, a repository in no proj
   const reset = nodes(render()).find((node) => node.type === 'Button' && node.props.title === 'Reset')
   assert.ok(reset, 'Customize sheet offers Reset when customized')
   reset.props.onPress()
-  assert.equal(listOf(render()).props.data[0].key, 'review')
-  // The filter offers the desktop's four tabs; one that holds a single section repeats no heading over it.
+  assert.equal(listOf(render()).props.data[0].key, 'needs-you')
+  // The filter offers the desktop's four tabs, each with what needs you first.
   const filterOptions = () => {
     const sheet = nodes(render()).find((node) => node.type === 'Sheet' && node.props.title === 'Filter')
     return nodes(sheet).filter((node) => node.type === 'SheetOption')
@@ -18079,7 +18145,7 @@ test('every pull request row opens in full on the phone, a repository in no proj
       .find((node) => node.props.title === title)
       .props.onPress()
   choose('To review')
-  assert.deepEqual([...listOf(render()).props.data.map((item) => item.kind)], ['row'])
+  assert.deepEqual([...listOf(render()).props.data.map((item) => item.key ?? item.kind)], ['needs-you', 'row'])
   choose('All open')
   // Full-screen PageLegendList uses automatic insets and omits flexGrow so short lists never overscroll on iOS.
   assert.equal(listOf(render()).props.contentContainerStyle.flexGrow, undefined)
@@ -18163,6 +18229,15 @@ async function pullRequestScreen(given = {}) {
       '@ramu/shared/pullRequests': pullRequests,
       '@ramu/shared/pullRequestRoles': roles,
       '@ramu/shared/pullRequestState': sharedModule('pullRequestState'),
+      '@ramu/shared/pullRequestOpening': await import('../../../packages/shared/src/pullRequestOpening.ts'),
+      '@ramu/shared/throughDrops': await import('../../../packages/shared/src/throughDrops.ts'),
+      '@ramu/shared/systemErrors': await import('../../../packages/shared/src/systemErrors.ts'),
+      '@ramu/shared/pullRequestAccess': await import('../../../packages/shared/src/pullRequestAccess.ts'),
+      '../../../runtime/readPullRequest': await import('../src/runtime/readPullRequest.ts'),
+      '../../../components/PullRequestOpening': {
+        PullRequestOpeningCard: 'PullRequestOpeningCard',
+        linkedTitle: () => undefined,
+      },
       '@ramu/shared/pullRequestAnswers': sharedModule('pullRequestAnswers'),
       '@ramu/shared/pullRequestReadiness': readiness,
       '@ramu/shared/pullRequestSupport': support,
@@ -18203,6 +18278,7 @@ async function pullRequestScreen(given = {}) {
           resolveChat: () => 'chat',
           invoke: async (_host, method, ...args) => {
             calls.push([method, ...args])
+            if (host.answers?.[method]) return host.answers[method]()
             if (method === 'forge.pullRequests')
               return { ...keptList, pullRequests: [{ ...prSummary, headCommit: host.headCommit }] }
             if (method === 'forge.reviewThreads') return host.threads ?? null
@@ -18290,6 +18366,38 @@ test('Resolve conflicts on the phone runs once, then names the thread it went to
   shown.onPress()
   assert.equal(after.calls.filter(([method]) => method === 'forge.updateBranch').length, 0)
   after.hooks.dispose()
+})
+
+test('the phone loads a pull request its old kept list lacks, and says not found only once the service has none', async () => {
+  const { hooks, host, prSummary, keptList, render } = await pullRequestScreen()
+  const row = { ...prSummary, state: 'merged' }
+  keptList.pullRequests = []
+  let answer
+  const settle = () => new Promise((resolve) => setTimeout(resolve))
+  host.answers = {
+    'forge.pullRequests': async () => ({ ...keptList, availability: 'ready' }),
+    'forge.pullRequestByUrl': () => new Promise((resolve) => (answer = resolve)),
+  }
+  const opening = () => find(render(), 'PullRequestOpeningCard')?.props.opening.kind
+  assert.equal(opening(), 'loading')
+  await settle()
+  assert.equal(opening(), 'loading')
+  answer({ ...keptList, availability: 'ready', pullRequests: [row] })
+  await settle()
+  assert.equal(opening(), undefined)
+  assert.equal(find(render(), 'PullRequestHeadline').props.row.pr.state, 'merged')
+  hooks.dispose()
+
+  const none = await pullRequestScreen()
+  none.keptList.pullRequests = []
+  none.host.answers = {
+    'forge.pullRequests': async () => ({ ...none.keptList, availability: 'ready' }),
+    'forge.pullRequestByUrl': async () => ({ ...none.keptList, availability: 'ready' }),
+  }
+  none.render()
+  await settle()
+  assert.equal(find(none.render(), 'PullRequestOpeningCard').props.opening.kind, 'missing')
+  none.hooks.dispose()
 })
 
 test('phone pull request screen exposes a one-tap Finish review shortcut from Overview and submits via forge.submitReview', async () => {

@@ -121,9 +121,10 @@ it('makes a thread on this host one row that opens it and says how it is doing',
   // One card: the title, how it stands now, then what it is and where it runs.
   expect(html.match(/data-card/g)).toHaveLength(1)
   expect(html).toMatch(/data-row-title.*data-row-state[^>]*>Working<.*data-row-meta[^>]*>.*Thread.*ramu/)
-  expect(html).toMatch(/data-thread-place[^>]*>.*ramu.*Sonnet/)
-  expect(html).toContain('title="Claude"')
-  expect(html).toContain('Sonnet · Medium')
+  // Closed, its line ends with what it runs on; opened, that is not said again.
+  expect(html).toMatch(/data-row-meta[^>]*>.*ramu.*data-row-model/)
+  expect(html).toContain('title="Claude · Sonnet · Medium"')
+  expect(html.match(/data-runs-on/g)).toHaveLength(1)
   expect(html).toMatch(/data-row-state[^>]*>Working</)
   // Started by an agent on its own: Stop and Undo sit on the card.
   expect(html).toContain('>Stop<')
@@ -266,4 +267,23 @@ it('holds the report of a thread that came back on its own row, which changes in
   expect(draw().match(/data-thread-row=/g)).toHaveLength(1)
   // Its result is one plain line; the rest waits behind the arrow.
   expect(draw().match(/>Built it\.</g)).toHaveLength(1)
+})
+
+it('names a model every thread of a group runs on once above them, and on each card where they differ', () => {
+  const group = (second: string) =>
+    renderToStaticMarkup(
+      createElement(ThreadsStartedCard, {
+        threads: ['sonnet', second].map((model, index) => ({
+          taskId: `gone-${index}`,
+          title: `Part ${index}`,
+          projectName: 'ramu',
+          provider: 'claude-code' as const,
+          model,
+        })),
+      }),
+    )
+  const same = group('sonnet')
+  expect(same.match(/data-runs-on/g)).toHaveLength(1)
+  expect(same.indexOf('data-runs-on')).toBeLessThan(same.indexOf('data-row-title'))
+  expect(group('opus').match(/data-row-meta[^>]*>.*?data-runs-on/g)).toHaveLength(2)
 })

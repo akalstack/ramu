@@ -94,6 +94,7 @@ type PullRequestCause =
   | 'new-replies'
   | 'checks-running'
   | 'checks-failed'
+  | 'checks-cancelled'
   | 'conflicts'
   | 'behind'
   | 'ready'
@@ -134,6 +135,7 @@ export const PULL_REQUEST_BADGE: Record<
   'new-replies': { status: 'needs-review', label: '{0} new replies', icon: 'reply' },
   'agent-working': { status: 'waiting', label: 'Agent working', icon: 'agent' },
   'checks-running': { status: 'waiting', label: 'Checks running', icon: 'running' },
+  'checks-cancelled': { status: 'waiting', label: 'Checks cancelled', icon: 'blocked' },
   'review-waiting': { status: 'waiting', label: 'Waiting on review', icon: 'eye' },
   replied: { status: 'waiting', label: 'Replied · waiting on {0}', icon: 'reply' },
   'waiting-on-author': { status: 'waiting', label: 'Waiting on author', icon: 'eye' },
@@ -165,6 +167,7 @@ const LINKED_PRIORITY: readonly PullRequestBadgeKey[] = [
   'conversations',
   'agent-working',
   'checks-running',
+  'checks-cancelled',
   'review-waiting',
   'waiting-on-author',
   'ready',
@@ -205,7 +208,7 @@ export interface PullRequestStatus {
 }
 
 /** What the status is read from: a list row, or a detail page's pull request with its stage. */
-export type PullRequestStatusRow = Pick<PullRequestRow, 'pr' | 'stage' | 'stacked'>
+export type PullRequestStatusRow = Pick<PullRequestRow, 'pr' | 'stage' | 'stacked' | 'handled'>
 
 /** The review asked of the person that they still owe, by what brought it back to them; null when they owe none. */
 function owedReview(pr: PullRequestSummary): PullRequestBadge | null {
@@ -244,7 +247,7 @@ function statusBadge({ pr, stage, stacked }: PullRequestStatusRow): PullRequestB
   // A draft someone else is still writing is not up for anyone else, whatever its checks say.
   if (pr.draft && !mine) return badge('draft')
   if (pr.mergeable === 'conflicts') return badge('conflicts')
-  if (pr.checks === 'failure') return badge('checks-failed')
+  if (pr.checks === 'failure' && !pr.checksCancelled) return badge('checks-failed')
   const turn = reviewTurn(pr)
   if (pr.reviewDecision === 'changes-requested') {
     if (turn.waitingOn) return mine ? repliedBadge(turn.waitingOn) : badge('review-waiting')
@@ -257,6 +260,7 @@ function statusBadge({ pr, stage, stacked }: PullRequestStatusRow): PullRequestB
   if (mine && turn.waitingOn && (pr.reviewDecision !== 'approved' || holdsForReviewers(pr)))
     return repliedBadge(turn.waitingOn)
   if (pr.checks === 'pending') return badge('checks-running')
+  if (pr.checksCancelled) return badge('checks-cancelled')
   // The person answered without approving and nothing is new since: the author moves next.
   if (!mine && !turn.waitingOn && pr.viewerReview?.current && !isApproval(pr.viewerReview.verdict)) {
     return badge('waiting-on-author')
@@ -358,7 +362,7 @@ export function pullRequestStageBadge(stage: PullRequestStage): PullRequestBadge
  * reviewing someone else's reads the person's review stage.
  */
 export function taskPullRequestState(
-  pr: Pick<TaskPullRequest, 'stage' | 'reviewStage' | 'role' | 'waiting' | 'replied'>,
+  pr: Pick<TaskPullRequest, 'stage' | 'reviewStage' | 'role' | 'waiting' | 'replied' | 'checksCancelled'>,
 ): PullRequestBadge {
   if (pr.reviewStage && pr.stage !== 'merged' && pr.stage !== 'closed') {
     return {
@@ -375,6 +379,7 @@ export function taskPullRequestState(
   if (pr.stage === 'review-required' && pr.waiting?.approvals === 0 && pr.waiting.conversations > 0) {
     return pr.role === 'reviewer' ? badge('waiting-on-author') : badge('conversations', pr.waiting.conversations)
   }
+  if (pr.checksCancelled && pr.stage === 'checks-failing') return badge('checks-cancelled')
   return pullRequestStageBadge(pr.stage)
 }
 
@@ -560,9 +565,9 @@ export const pullRequestNeedsWords = ({ tone }: Pick<PullRequestBadge, 'tone'>) 
 
 /** The small checks chip shown beside an open pull request on thread rows and summaries. */
 export interface PullRequestChecksChip {
-  state: 'pending' | 'success' | 'failure'
+  state: 'pending' | 'success' | 'failure' | 'cancelled'
   /** English catalog key, the same words as the Pull requests list. */
-  label: 'Checks running' | 'Checks passed' | 'Checks failed'
+  label: 'Checks running' | 'Checks passed' | 'Checks failed' | 'Checks cancelled'
   /** Reuses the PR status tones: muted (neutral), ok (quiet/green), bad (red). */
   tone: PullRequestTone
 }
@@ -573,13 +578,19 @@ export interface PullRequestChecksChip {
  * is absent (no checks, or an older host).
  */
 export function pullRequestChecksChip(
-  pr: Pick<TaskPullRequest, 'state' | 'checks'> | null | undefined,
+  pr: Pick<TaskPullRequest, 'state' | 'checks' | 'checksCancelled'> | null | undefined,
 ): PullRequestChecksChip | null {
   if (!pr || pr.state !== 'open') return null
   if (pr.checks === 'pending')
     return {
       state: 'pending',
       label: PULL_REQUEST_BADGE['checks-running'].label as 'Checks running',
+      tone: PULL_REQUEST_STATUS_TONE.waiting,
+    }
+  if (pr.checks === 'failure' && pr.checksCancelled)
+    return {
+      state: 'cancelled',
+      label: PULL_REQUEST_BADGE['checks-cancelled'].label as 'Checks cancelled',
       tone: PULL_REQUEST_STATUS_TONE.waiting,
     }
   if (pr.checks === 'failure')
