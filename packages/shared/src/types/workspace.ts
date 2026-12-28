@@ -108,6 +108,7 @@ export interface WorktreeWorkspace {
 export interface TaskGoalSummary {
   status: Exclude<ChatGoal['status'], 'completed'>
   pausedBy?: ChatGoal['pausedBy']
+  waiting?: ChatGoal['waiting']
   objective: string
   /** The main session that owns the goal, so a list can open it exactly. */
   sessionId?: string

@@ -61,7 +61,8 @@ export function useThreadRowState(chat: Chat, { unread, done }: { unread: boolea
     fullText,
     working,
     emphasis,
-    tone: EMPHASIS_TONE[emphasis],
+    // A blocked goal asks nothing, so it is not emphasised, but its word is amber as in the thread.
+    tone: status?.kind === 'blocked' ? 'need' : EMPHASIS_TONE[emphasis],
     /** Waiting its turn: the running colour, softened. */
     soft: emphasis === 'held' ? { opacity: HELD_OPACITY } : null,
     // What the row's state icon says, as on the desktop; unread is the title's weight, never this icon.

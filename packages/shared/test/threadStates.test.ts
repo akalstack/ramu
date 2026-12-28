@@ -194,3 +194,14 @@ it('says a pause first, and that Resume is on the chat', () => {
   expect(threadStatus({ ...chat, status: 'running' }, false)?.short).toBe('Working')
   expect(threadStatus(chat, false)?.short).toBe('Paused')
 })
+
+it('shows a waiting goal quietly by what it waits for, after the pull request that says the same', () => {
+  const waiting = goal({ status: 'active', updatedAt: 1, reason: 'The deploy runs', waiting: { on: 'command' } })
+  const [state] = threadStates({ task: task(), goal: waiting })
+  expect(state).toMatchObject({ kind: 'goal', tier: 'progress' })
+  expect(threadStateWords(state!, say)).toEqual({ title: 'Goal · Waiting for a command', detail: 'The deploy runs' })
+  expect(threadStates({ task: task(), goal: waiting, busy: true })).toEqual([])
+  const onChecks = goal({ status: 'active', waiting: { on: 'checks' } })
+  const own = threadStates({ task: task({ pullRequest: pr({ checks: 'pending' }) }), goal: onChecks })
+  expect(own.map((each) => each.kind)).toEqual(['pull-request'])
+})

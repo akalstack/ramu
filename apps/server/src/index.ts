@@ -2315,6 +2315,8 @@ mergeWaits.gaveUp = (place, url, note, hold) => {
   pullRequestWatches.mergeGaveUp(place.cwd, url, number, reason.replace(/\.?$/, '.'), hold)
 }
 agents.awaitsWatchedChecks = (id) => pullRequestWatches.awaitsChecks(id)
+agents.checksToWaitFor = (id) => pullRequestWatches.checksToWaitFor(id)
+agents.readWatchedChecks = (id) => pullRequestWatches.readChecks(id)
 agents.deliversWatchedChecks = (id) => pullRequestWatches.deliversChecks(id)
 agents.feedbackStale = (message) => pullRequestWatches.isStale(message)
 agents.ownsCheckout = (id, cwd) =>
@@ -3097,6 +3099,7 @@ routines.reopen = (taskId) => {
 agents.continueNativeTask = (sessionId, work, settings) => threads.continueNative(sessionId, work, settings)
 agents.waitsOnOthers = (taskId) => threads.waitsOnOthers(taskId)
 agents.awaitsReports = (taskId) => threads.awaitsReports(taskId)
+agents.awaitedThread = (taskId) => threads.awaitedThread(taskId)
 threads.admission = admission
 agents.folderDue = (sessionId) => threads.folderDue(sessionId)
 threads.folderChanged = (taskId) => {
@@ -3299,7 +3302,12 @@ agents.turnNote = (session) => {
         hold: holdOf(task.id),
         goalState:
           goal && goal.status !== 'completed' && !goal.closed
-            ? { status: goal.status, objective: goal.objective, ...(goal.pausedBy ? { pausedBy: goal.pausedBy } : {}) }
+            ? {
+                status: goal.status,
+                objective: goal.objective,
+                ...(goal.pausedBy ? { pausedBy: goal.pausedBy } : {}),
+                ...(goal.waiting ? { waiting: goal.waiting } : {}),
+              }
             : null,
         pullRequest: pullRequestIndex.forTask(task),
       }

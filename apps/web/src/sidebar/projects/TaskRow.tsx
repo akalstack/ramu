@@ -847,7 +847,7 @@ function wideState(
   if (waits || status?.kind === 'waiting') return {}
   const kind = status ? statusKind(status) : null
   const tone =
-    kind === 'needs-you'
+    kind === 'needs-you' || status?.kind === 'blocked'
       ? 'need'
       : kind === 'failed'
         ? 'bad'

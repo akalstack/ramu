@@ -8765,6 +8765,16 @@ With continue (the default), a thread with no repository moves into this reposit
       ?.some((thread) => !thread.reported)
   }
 
+  /** One thread whose report this one waits for, to name it. */
+  awaitedThread(taskId: string): { threadId: string; title?: string } | null {
+    const found = this.waitedOn(taskId)
+      .get(taskId)
+      ?.find((thread) => !thread.reported)
+    if (!found) return null
+    const title = this.workspace.findTask(found.threadId)?.title
+    return { threadId: found.threadId, ...(title ? { title } : {}) }
+  }
+
   /**
    * Whether the thread's latest turn was started, and steered, only by Ramu's notices or by messages from threads other
    * than `sourceTaskId`, and committed nothing: no one the report goes to asked for it. A turn Ramu resumed after a

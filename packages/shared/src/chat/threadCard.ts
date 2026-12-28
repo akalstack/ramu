@@ -16,6 +16,7 @@ import type {
 import type { TranslationValues } from '../i18n'
 import type { EventMark } from './eventMarks'
 import { helperModelLabel } from './helperPresentation'
+import { goalWaitWords } from './goalHold'
 import { DONE_REASON_LINES } from '../threadCleanup'
 import { shownDone } from './threadDone'
 import { lifecycleChip, asksPerson, threadLifecycle, type LifecycleGoal, type LifecycleTask } from './threadLifecycle'
@@ -219,7 +220,7 @@ const PHASES: Record<StartedPhase, { glyph: StatusKind; tone: ReportTone; status
   finished: { glyph: 'done', tone: 'good', status: 'Finished' },
   failed: { glyph: 'failed', tone: 'bad', status: 'Failed' },
   stopped: { glyph: 'idle', tone: 'muted', status: 'Stopped' },
-  blocked: { glyph: 'idle', tone: 'muted', status: 'Blocked' },
+  blocked: { glyph: 'idle', tone: 'warn', status: 'Blocked' },
   archived: { glyph: 'idle', tone: 'muted', status: 'Archived' },
 }
 
@@ -279,6 +280,10 @@ export function startedView(
     if (wait.why === 'goal-blocked')
       return view('blocked', goal?.reason ? say('Blocked: {0}', { 0: goal.reason }) : say(PERSON_REASONS[wait.why]))
     return view(asksPerson(wait) ? 'needs-you' : 'stopped', say(PERSON_REASONS[wait.why]))
+  }
+  if (wait && 'goal' in wait && wait.goal) {
+    const { label, values } = goalWaitWords(wait.goal)
+    return view('waiting', say(label, values))
   }
   if (wait?.on === 'room') return view('waiting', holdReason(wait.hold, say), holdWaitText(wait.hold, say, now).line)
   if (wait?.on === 'thread')

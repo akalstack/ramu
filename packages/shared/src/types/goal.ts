@@ -29,11 +29,29 @@ export interface GoalEvidence {
 export type GoalFiles = Omit<GoalEvidence, 'checks'>
 /** Who holds a paused goal: the user (it never resumes by itself) or a provider's usage limit (it resumes at the reset). */
 export type GoalPausedBy = 'user' | 'provider-limit'
+/** What an active goal waits for: something that ends by itself, on which Ramu carries the goal on. */
+export interface GoalWait {
+  /** `other` is a sub-agent, or a message about to go out. */
+  on: 'checks' | 'command' | 'thread' | 'time' | 'other'
+  /** How many commands, when more than one. */
+  count?: number
+  /** The pull request whose checks run, by its number. */
+  pullRequest?: number
+  threadId?: string
+  title?: string
+  /** When it looks again. */
+  until?: number
+}
 export interface ChatGoal {
   id: string
   objective: string
   /** `paused` covers both holds; `pausedBy` tells them apart. */
   status: 'active' | 'completed' | 'blocked' | 'paused' | 'turn-limit'
+  /**
+   * Set while an `active` goal waits: it takes no turns and needs nothing from the person. The status stays `active`, so
+   * an app or host that knows no waits reads a goal that goes on by itself, which is true.
+   */
+  waiting?: GoalWait
   /** Only meaningful while `status` is `paused`. Absent means the user paused it. */
   pausedBy?: GoalPausedBy
   /** When the person's hold began, so only what they ask after it lets another thread resume the goal. */
@@ -77,6 +95,8 @@ export interface NativeGoalState {
   seconds?: number
   /** The provider's last reason, such as its evaluator's verdict. */
   reason?: string
+  /** When it gave that reason, to tell which of its and the agent's is newer. Absent from older hosts. */
+  reasonAt?: number
   /** The provider's loop said the goal is met; Ramu's own checks decide. */
   done?: boolean
   /** Ramu's checks failed once after the provider said done and the goal went back to the provider; a second failure blocks it. */

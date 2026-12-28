@@ -59,7 +59,14 @@ export function threadBoardGroup(
   const wait = life.waiting
   const pullRequest = pullRequestGroup(task.pullRequest)
   if (wait?.on === 'checks' && !wait.commands && pullRequest === 'merging') return 'merging'
-  if (need === 'running' || wait?.on === 'room' || wait?.on === 'thread' || wait?.on === 'limit') return 'working'
+  if (
+    need === 'running' ||
+    wait?.on === 'room' ||
+    wait?.on === 'thread' ||
+    wait?.on === 'checks' ||
+    wait?.on === 'limit'
+  )
+    return 'working'
   // Paused or blocked work, whose pull request may still be half done.
   if (wait?.on === 'person' || wait?.on === 'paused') return 'idle'
   if (pullRequest) return pullRequest

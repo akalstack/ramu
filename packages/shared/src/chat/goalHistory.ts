@@ -105,8 +105,6 @@ export interface GoalLoop {
   tokens?: string
   /** `4m 05s`, from the provider's own count. */
   time?: string
-  /** The provider's last reason, such as its evaluator's verdict. */
-  reason?: string
 }
 
 export function goalLoop(goal: ChatGoal): GoalLoop {
@@ -115,7 +113,6 @@ export function goalLoop(goal: ChatGoal): GoalLoop {
     provider: native?.armed ? native.provider : null,
     ...(native?.tokens ? { tokens: contextTokensShort(native.tokens) } : {}),
     ...(native?.seconds ? { time: loopTime(native.seconds) } : {}),
-    ...(native?.reason ? { reason: native.reason } : {}),
   }
 }
 

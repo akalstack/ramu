@@ -157,6 +157,8 @@ const PUSHES = 'branch-pushes'
 const PUSH_TTL = 3 * 60 * 60_000
 /** A push with no checks at all after this long has no CI or deploy to wait for. */
 const NO_CHECKS_TTL = 20 * 60_000
+/** How long an agent's own word about its goal waits for a fresh read of its checks. */
+const READ_CHECKS_MS = 8000
 /** At most this many checks are listed when a push's checks pass. */
 const PASSED_LIMIT = 12
 /** A push made from a thread, followed until the checks on its commit (CI and platform deploys) finish. */
@@ -323,6 +325,9 @@ export class PullRequestWatchService {
   private readonly failures = new RepeatedFailures('Pull request watch')
   /** Watches whose pull request still had checks running when last read; a thread following one waits for them. */
   private readonly checksRunning = new Set<string>()
+  /** Watches whose pull request listed no checks for its newest commit, and since when; see `checksToWaitFor`. */
+  private readonly unreported = new Map<string, { head: string; since: number }>()
+  private readonly startedAt = Date.now()
   /** Supplied by the host: whether a repository root's pull request changes arrive as live updates. */
   liveRoot: (root: string) => boolean = () => false
   /** Supplied by the host: whether a merge when checks pass is held for this pull request, which merges it itself. */
@@ -513,6 +518,53 @@ export class PullRequestWatchService {
     )
   }
 
+  /**
+   * The pull request whose check results are still to reach a session: they run, or its service has not listed them yet.
+   * A service that lists none for long has none to wait for, so nothing waits on them forever.
+   */
+  checksToWaitFor(sessionId: string, now = Date.now()): { number?: number } | null {
+    const watch = this.list().find((entry) => {
+      if (entry.sessionId !== sessionId || (entry.role ?? 'author') !== 'author') return false
+      if (this.checksRunning.has(entry.id)) return true
+      if (!entry.unfinished) return false
+      const none = this.unreported.get(entry.id)
+      if (none) return now - none.since < NO_CHECKS_TTL
+      // Not read since this service started; one read and finished is no longer waited for.
+      return !this.readOnce.has(entry.id) && now - Math.max(entry.since ?? 0, this.startedAt) < NO_CHECKS_TTL
+    })
+    if (!watch) return null
+    const number = Number(/(\d+)\/?$/.exec(watch.url)?.[1])
+    return number ? { number } : {}
+  }
+
+  /** Watches read since this service started. */
+  private readonly readOnce = new Set<string>()
+
+  /** Keeps whether a pull request's checks run, or are not listed yet, for whoever waits on them. */
+  private noteChecks(watch: Watch, pr: PullRequestInfo): void {
+    this.readOnce.add(watch.id)
+    if (pr.checks.some((check) => check.state === 'pending')) this.checksRunning.add(watch.id)
+    else this.checksRunning.delete(watch.id)
+    const head = pr.headCommit ?? ''
+    if (pr.checks.length) this.unreported.delete(watch.id)
+    else if (this.unreported.get(watch.id)?.head !== head) this.unreported.set(watch.id, { head, since: Date.now() })
+    this.armGreen(watch, pr)
+  }
+
+  /** Reads a session's pull requests now, so what it is told of their checks is not a poll old. Never throws. */
+  async readChecks(sessionId: string): Promise<void> {
+    const own = this.list().filter((watch) => watch.sessionId === sessionId && (watch.role ?? 'author') === 'author')
+    const read = Promise.all(
+      own.map(async (watch) => {
+        const { pullRequest: pr, availability } = await pullRequestStatus(watch.cwd, watch.url)
+        if (availability === 'ready' && pr?.state === 'open' && this.find(watch.id)) this.noteChecks(watch, pr)
+      }),
+    ).catch(() => {})
+    let timer: NodeJS.Timeout | undefined
+    await Promise.race([read, new Promise((resolve) => (timer = setTimeout(resolve, READ_CHECKS_MS)))])
+    clearTimeout(timer)
+  }
+
   /** Which watch, if any, follows a pull request in a checkout; for the reviewer's side after a review goes out. */
   following(cwd: string, url: string): string | null {
     return this.list().find((watch) => watch.cwd === cwd && watch.url === url)?.sessionId ?? null
@@ -522,7 +574,11 @@ export class PullRequestWatchService {
     const all = this.list(),
       remaining = all.filter((watch) => !predicate(watch))
     if (all.length === remaining.length) return
-    for (const watch of all) if (!remaining.includes(watch)) this.checksRunning.delete(watch.id)
+    for (const { id } of all.filter((watch) => !remaining.includes(watch))) {
+      this.checksRunning.delete(id)
+      this.unreported.delete(id)
+      this.readOnce.delete(id)
+    }
     this.save(remaining)
     this.changed()
   }
@@ -1125,9 +1181,7 @@ export class PullRequestWatchService {
           this.remove((entry) => entry.id === watch.id)
           continue
         }
-        if (pr.checks.some((check) => check.state === 'pending')) this.checksRunning.add(watch.id)
-        else this.checksRunning.delete(watch.id)
-        this.armGreen(watch, pr)
+        this.noteChecks(watch, pr)
         // Switching branches suspends delivery. A stopped thread or pending request stays under user control.
         if (this.suspended(watch) || (await currentBranch(watch.cwd)) !== watch.branch) continue
         this.agents.wakeBackground(watch.sessionId)
