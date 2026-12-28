@@ -133,28 +133,20 @@ try {
           ...['-i', picture, ...withSound(song, '256k'), '-c:v', 'copy', '-movflags', '+faststart'],
           join(out, `ramu-${name}-${song}.mp4`),
         ]).ended
-      // The site's own files: a size that stays sharp on its page.
-      const small = [...withSound(MUSIC, '128k'), '-vf', `scale=${name === 'wide' ? 1920 : 1080}:-2:flags=lanczos`]
-      const file = join(out, name === 'wide' ? 'film' : `film-${name}`)
-      const h264 = [
-        '-c:v',
-        'libx264',
-        '-preset',
-        'slow',
-        '-crf',
-        '24',
-        '-level',
-        '4.2',
-        '-refs',
-        '4',
-        ...color,
-        '-movflags',
-        '+faststart',
-      ]
-      const av1 = ['-c:v', 'libsvtav1', '-preset', '6', '-crf', '40', ...color, '-movflags', '+faststart']
+      // The site's own files: a size that stays sharp on its page. The tall one is for phones, where fewer and smaller
+      // frames and an even bitrate leave the video chip room; film.ts there names the same sizes and codecs.
+      const phone = name === 'tall'
+      const size = phone ? 'fps=30,scale=720:-2:flags=lanczos' : 'scale=1920:-2:flags=lanczos'
+      const small = ['-i', picture, ...withSound(MUSIC, '128k'), '-vf', size]
+      const end = [...color, '-movflags', '+faststart']
+      const h264 = phone
+        ? ['-preset', 'slower', '-crf', '22', '-maxrate', '2000k', '-bufsize', '2000k', '-level', '3.1', '-g', '60']
+        : ['-preset', 'slow', '-crf', '24', '-level', '4.2', '-refs', '4']
+      const av1 = phone ? ['-preset', '5', '-crf', '34'] : ['-preset', '6', '-crf', '40']
+      const file = join(out, phone ? 'film-tall' : 'film')
       await Promise.all([
-        ffmpeg(['-i', picture, ...small, ...h264, `${file}.mp4`]).ended,
-        ffmpeg(['-i', picture, ...small, ...av1, `${file}.av1.mp4`]).ended,
+        ffmpeg([...small, '-c:v', 'libx264', ...h264, ...end, `${file}.mp4`]).ended,
+        ffmpeg([...small, '-c:v', 'libsvtav1', ...av1, ...end, `${file}.av1.mp4`]).ended,
       ])
       // The question and its answer, which a README plays by itself.
       if (name === 'wide') {
