@@ -28,12 +28,10 @@ it('runs until a fingerprint is recorded, then skips only that fingerprint', () 
   expect(gate.shouldRun('other', 'one')).toBe(true)
 })
 
-it('can be forced or cleared', () => {
+it('can be forced', () => {
   const gate = new InputGate(store())
   gate.record('job', 'one')
   expect(gate.shouldRun('job', 'one', true)).toBe(true)
-  gate.clear('job')
-  expect(gate.shouldRun('job', 'one')).toBe(true)
 })
 
 it('persists across service instances through the shared store', () => {

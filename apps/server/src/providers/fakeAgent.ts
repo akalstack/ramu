@@ -187,29 +187,6 @@ async function fakeTools(text: string, connection?: McpConnection): Promise<void
 }
 
 export function fakeAnalysis(prompt: string): string {
-  if (prompt.startsWith('ramu-learning:') && prompt.includes('[learn-fixture]'))
-    return JSON.stringify({
-      memories: [
-        {
-          kind: 'feedback',
-          title: 'Retry fixture guidance',
-          content: 'Use bounded retries for this fixture; verify with its retry test.',
-          tags: ['retry'],
-          importance: 3,
-          reason: 'Observed simulated test result',
-        },
-      ],
-      skills: [
-        {
-          name: 'fixture-retry-check',
-          description: 'Verify bounded retries in the fixture',
-          content: 'Inspect the retry limit. Run its tests. Report failures accurately.',
-          reason: 'Verified reusable fixture procedure',
-        },
-      ],
-      archive: [],
-    })
-  if (prompt.startsWith('ramu-learning:')) return '{"memories":[],"skills":[],"archive":[]}'
   if (prompt.startsWith('aside:'))
     return `Side answer: ${prompt.match(/<question>\n([\s\S]*?)\n<\/question>/)?.[1] ?? ''}`.trim()
   if (prompt.startsWith('theme-draft:')) {

@@ -1,7 +1,7 @@
 import { Spinner } from './Spinner'
 import { useSay } from '../i18n'
 import { useEffect, useMemo, useState } from 'react'
-import { Alert, Pressable, ScrollView, useWindowDimensions, View } from 'react-native'
+import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { Command, FileText, GitPullRequest, MessagesSquare, Sparkles } from '../icons'
 import type { AgentProvider, ProviderCatalog, PullRequestSummary, SkillInfo } from '@ramu/shared/types'
@@ -399,18 +399,6 @@ export function useComposerSuggest({
               run: goSettings('memory'),
             },
           ]),
-      {
-        id: 'learn',
-        label: slashCommand('learn'),
-        description: say('Review recent threads for lessons and skills now'),
-        kind: 'Command',
-        run: () => {
-          store.invoke(computerId, 'learning.run').then(
-            () => Alert.alert(say('Learning started'), say('Ramu is reviewing recent threads on the host.')),
-            (e) => Alert.alert(say('Could not start learning'), e instanceof Error ? e.message : String(e)),
-          )
-        },
-      },
     ]
     const names = data?.names ?? {}
     const threads = store.chats

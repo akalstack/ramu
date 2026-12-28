@@ -754,13 +754,13 @@ export class SessionStore {
     return this.rowsOfKinds(id, kinds).map((row) => row.event)
   }
 
-  /** `eventsOfKinds` with each event's place in the transcript, for a reader that names a turn by it. */
-  rowsOfKinds(id: string, kinds: readonly AgentEvent['kind'][]): { seq: number; event: AgentEvent }[] {
+  /** `eventsOfKinds` with each event's place in the transcript, for a reader that names a turn by it; `since` leaves out earlier ones. */
+  rowsOfKinds(id: string, kinds: readonly AgentEvent['kind'][], since = 0): { seq: number; event: AgentEvent }[] {
     const query = this.db.prepare(
-      "SELECT seq, event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = ?",
+      "SELECT seq, event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = ? AND seq >= ?",
     )
     return kinds
-      .flatMap((kind) => query.all(id, kind) as { seq: number; event: string }[])
+      .flatMap((kind) => query.all(id, kind, since) as { seq: number; event: string }[])
       .sort((a, b) => a.seq - b.seq)
       .map((row) => ({ seq: row.seq, event: JSON.parse(row.event) as AgentEvent }))
   }

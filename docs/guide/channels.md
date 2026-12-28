@@ -78,7 +78,7 @@ Skills and MCP servers kept to chat apps (**Where it works**) can include **Proj
 
 - Tool calls, their output and the agent's thinking go after 7 days.
 - Older messages and cards go when the window ends. The start of the project then says **Older messages were cleared after 30 days**.
-- Always kept: the current turn, anything waiting on you, the cards of threads still running or reporting back, the newest 50 messages, and anything the agent hasn't compacted yet or learning hasn't read yet.
+- Always kept: the current turn, anything waiting on you, the cards of threads still running or reporting back, the newest 50 messages, everything while the agent works or waits for you, and anything it hasn't compacted yet.
 
 What the agent already knows is untouched, and the cost of every turn stays in **Usage**. Threads clear their tool details the same way ([Cleanup without asking](working-with-agents.md#cleanup-without-asking)).
 

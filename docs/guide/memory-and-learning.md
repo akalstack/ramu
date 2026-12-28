@@ -8,7 +8,9 @@ Agents read and save notes that apply to one repository or to all repositories. 
 
 Agents keep one fact per note, short enough to read at a glance (under about 600 characters), and save only what a later thread needs and can't read from the code, git history or `AGENTS.md`: not how a bug was fixed, one-off task details or state that changes, such as the current branch or a version. How you want agents to work (how to reply, when to commit, push or release) is saved for all repositories, unless it is about one repository. A note on a topic that already has one updates it instead of adding another.
 
-Every new thread starts with your own preferences and corrections, and any note marked essential, quoted in full, so they apply whatever the task is. If there are too many to quote, the rest are listed first by title. Other notes appear as titles the agent opens when needed: all of them while they fit (roughly 150), otherwise the most important and recently used. Each message you send also lists up to five notes whose titles or tags match it, so the agent finds them without searching. When a message reads like a standing preference or correction ("from now on…", "never…", "next time…"), the agent is also reminded to save it then, rather than leaving it to the review at the end of the task.
+A note rests on what you said or what a tool showed, never on a guess about you. A request for one time stays one: "skip the tests this time" doesn't become "never run tests". A preference is saved when you mark it as general ("always", "from now on", "remember"), state a standing like or dislike, or correct how agents should work. Before finishing a task, agents save what is still missing by the same rules.
+
+Every new thread starts with your own preferences and corrections, and any note marked essential, quoted in full, so they apply whatever the task is. If there are too many to quote, the rest are listed first by title. Other notes appear as titles the agent opens when needed: all of them while they fit (roughly 150), otherwise the most important and recently used. Each message you send also lists up to five notes whose titles or tags match it, so the agent finds them without searching. When a message reads like a standing preference or correction ("from now on…", "never…", "next time…"), the agent is also reminded to save it then instead of leaving it for the end of the task.
 
 ### What a turn used and saved
 
@@ -21,7 +23,7 @@ Open the row to see each item on a line of its own:
 - **Not relevant** on a used note ranks it lower for requests like this one. The note stays as it is for other work.
 - **Learned** items have **Details** and **Undo** (see [Learning](#learning)).
 
-**Memory cleanup** runs daily when enough has changed. It merges duplicates, archives outdated notes, renames agent-written notes whose titles don't say when they apply, splits agent-written notes longer than about 800 characters or holding several unrelated facts into one note per fact, and moves a preference about how agents should work from one repository to all repositories. It never changes a note you wrote or marked essential; **What Ramu learned** names your long ones so you can split them yourself. **Tidy up now** (**Settings → Memory and learning**) runs it and any waiting learning reviews at once. When it last ran, or why it failed, is beside its switch.
+**Memory cleanup** runs daily when enough has changed. It merges duplicates, archives outdated notes, renames agent-written notes whose titles don't say when they apply, splits agent-written notes longer than about 800 characters or holding several unrelated facts into one note per fact, and moves a preference about how agents should work from one repository to all repositories. It never changes a note you wrote or marked essential; **What Ramu learned** names your long ones so you can split them yourself. **Tidy up now** (**Settings → Memory and learning**) runs it at once. When it last ran, or why it failed, is beside its switch.
 
 ### On your other hosts
 
@@ -51,27 +53,25 @@ To bring over skills, use **Customize → Skills → Add → From Hermes or Open
 
 ## Learning
 
-**Automatic learning** offers **Off**, **Ask me first** and **Save automatically** (default). Once a thread's task is finished (it has been quiet for 15 minutes, or you mark it done), Ramu reviews the whole task and saves memories and reusable skills.
+**Skill learning** (**Settings → Memory and learning**) decides whether agents save skills on their own: **Off**, **Ask me first** or **Save automatically** (default). It covers skills only; notes follow **Shared memory**.
 
-- **Memories** come from what you said in the thread, not from the agent's own opinions. A preference you state about how agents should work is saved for all repositories; anything else stays with the repository. The review updates or splits an existing note rather than adding a near-duplicate, and never changes a note you wrote.
-- **Skills** are only for a procedure of several steps that worked in the thread and will recur, such as a release or a test setup. A one-off fix or a single fact is saved as a memory, and a change to a task an existing skill covers updates that skill.
+Before an agent finishes a task, it saves what it learned about doing that kind of task, in the same turn and without another model run. Often there is nothing to save. When there is, it works in this order:
 
-The [memory row](#what-a-turn-used-and-saved) of the turn it learned from says what it saved, such as **Learned 2 notes, 1 updated skill**. Open the row for **Details** and **Undo**. The row stays under that turn as the conversation goes on. Undo takes back everything that review saved and leaves alone anything changed since, saying how many items it kept.
+1. It corrects a skill it followed, where a step was wrong, outdated or missing.
+2. Otherwise it improves another learned skill that covers the same kind of task, after reading it.
+3. Only when no skill covers it does it save a new one.
 
-- **Save automatically** saves notes, new skills and changes to existing skills at once, with **Undo** in the memory row. A review proposes at most one new skill.
-- **Ask me first** saves nothing by itself. A card under the turn, such as **Ramu can save 1 new skill**, waits for **Apply** or **Dismiss**. Once applied, it joins the memory row.
+A skill is a procedure of several steps that worked in the thread and will recur, such as a release or a test setup. It is written for the kind of task, without pull request numbers, dates or ticket IDs. Your correction about how to do that kind of task goes into its skill, and a general preference goes into a note.
 
-A review knows which of Ramu's skills the thread followed and fixes a step that turned out wrong there.
+- **Save automatically** saves at once. The turn's [memory row](#what-a-turn-used-and-saved) says **Learned** with the skill's name, or **Fixed while in use** for a correction. Open the row for **Details** and **Undo**. Undo leaves alone a skill changed since.
+- **Ask me first** saves nothing by itself. A card under the turn, such as **Ramu can save 1 new skill**, waits for **Apply** or **Dismiss**. It is also listed under **Decide** in [Needs you](needs-you.md#needs-you), on the desktop and the phone.
+- **Off** saves nothing, and agents aren't told to.
 
-### Skills improve while in use
+Agents never change a skill you wrote, an installed skill or a pinned one. A thread saves at most one new skill a day and makes at most three corrections; all threads together save at most ten times a day. One change per skill waits for you at a time.
 
-An agent that follows a skill Ramu learned and finds one of its steps wrong, outdated or missing fixes it once the step works, without waiting for the end of the task. The fix is saved as **Automatic learning** is set: at once, marked **Fixed while in use** in the turn's memory row with **Undo**, or on a card that waits for **Apply** in **Ask me first**. It never changes a skill you wrote, an installed skill or a pinned one, and it isn't used while learning is **Off**. A thread makes at most three such fixes and all threads at most ten a day; one fix per skill waits for you at a time.
+Each turn that follows a skill counts as a use, so a skill you rely on isn't archived for being unchanged.
 
-Each thread that follows a skill counts as a use, so a skill you rely on isn't archived for being unchanged.
-
-Reviews waiting for you are also listed under **Decide** in [Needs you](needs-you.md#needs-you), on the desktop and the phone. Reviews wait until no agent is working, share a daily limit (five by default) and skip tasks with nothing new. A review that fails is tried once more on its own.
-
-Every proposal is checked for credentials before it can be saved. Model-written learning can be wrong, so your own notes and current instructions always outrank it.
+Every skill is checked for credentials before it can be saved. What agents learn can be wrong, so your own notes and current instructions always outrank it.
 
 ## Skills
 
@@ -82,7 +82,7 @@ Every proposal is checked for credentials before it can be saved. Model-written 
 - **Ramu's skills** are the ones Ramu learns or you write. **Customize → Skills** lists them under **Learned by Ramu**, with their history. Each shows the repositories and providers it applies to. They load through each provider's own skill system for that thread, without touching your provider folders. Pin a skill to keep it from being archived.
 - **Installed skills** come from skills.sh, a repository, URL or folder (**Customize → Skills**, or ask the agent). You approve the files first. Its scripts come with it, since its instructions call them, and Ramu never runs them itself. Each card names its source, and **Update** brings in changes from there.
 - **Supporting files.** A skill is a folder in the [Agent Skills](https://agentskills.io/specification) layout: beside SKILL.md it can hold `scripts/`, `references/` and `assets/`, which its instructions name by relative path. Skills Ramu learns and skills an agent writes when you ask can carry up to 12 such files (16 KB each, 64 KB together). Ramu never runs them. You read every file of a written skill on its approval card. A learned skill that adds or changes a script waits for you even with **Save automatically**: **Read script, then apply** shows it first. Copies keep a script's executable bit, on every provider and host.
-- **Your skills** are ones you write by hand, or ask the agent to write ("save this as a skill"): it shows the text and adds the skill once you approve. Learning never changes them. Ask the agent to change a skill and it shows the new text on a card and saves it once you approve; an installed or learned skill is saved as your own copy. **Edit a copy** makes an editable copy of an installed skill. The copy says what it came from, and changes to that source reach it only after you review them.
+- **Your skills** are ones you write by hand, or ask the agent to write ("save this as a skill"): it shows the text and adds the skill once you approve. Agents never change them on their own. Ask the agent to change a skill and it shows the new text on a card and saves it once you approve; an installed or learned skill is saved as your own copy. **Edit a copy** makes an editable copy of an installed skill. The copy says what it came from, and changes to that source reach it only after you review them.
 - **On your other hosts:** **Available on** in a skill's details sends an installed skill, or one you wrote, to your other hosts for review there ([On your other hosts](connectors.md#on-your-other-hosts)). Learned skills stay with the host that learned them.
 - **Skills as helpers:** start a line of a message with `@` and a skill's name, such as `@reviewer check this`, and the agent runs that skill as a [helper](working-with-agents.md#helpers-on-a-named-model). **As a helper** in a skill's details picks its **Model** and **Effort** and turns on **Only reads**; **Inherit** follows the thread that asks. The skill's row names them, such as **Opus 5.5 · High**. Ask the agent to set them too ("make a reviewer skill that runs on Opus and only reads"). An installed or folder skill reads `model`, `effort` and `read-only` from its SKILL.md frontmatter (`inherit` is the same as leaving one out); an update keeps what you set. Ramu doesn't add these to the SKILL.md it gives providers.
 - **Skills in your provider folders and repositories** are listed at the end of **Customize → Skills** (on the phone, **More → Customize → Skills**), with which providers load each one and the files it comes from, and a switch that shares it with all of them. Two places holding different content under one name are flagged.

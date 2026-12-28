@@ -278,19 +278,6 @@ export function useComposerSuggestions(
             },
           ]
         : []),
-      ...(preferences.intelligence.learning !== 'off'
-        ? [
-            {
-              id: 'learn',
-              label: slashCommand('learn'),
-              description: t('Review recent threads for lessons and skills now'),
-              kind: 'Command' as const,
-              action: () => {
-                void invoke('learning.run').catch((e) => notifyError(errorText(e), 'Learning'))
-              },
-            },
-          ]
-        : []),
       // A chat's composer only: the question goes to an aside, never to the agent.
       ...(chat
         ? [

@@ -344,6 +344,13 @@ DELETE FROM app_state WHERE key IN ('ship-runs', 'ship-activity', 'ship-delivery
   (db) =>
     db.exec(`DROP TABLE IF EXISTS session_checkpoints;
       DELETE FROM app_state WHERE key IN ('learning-checkpoint-times', 'learning-limit-refresh')`),
+  // Finished tasks are no longer reviewed: reviews not made, failed or waiting end without a card. What reviews saved stays,
+  // with its Undo, and so do agents' own skill fixes that wait for the person (`inUse`).
+  (db) =>
+    db.exec(`UPDATE learning_jobs SET data = json_set(data, '$.status', 'dismissed', '$.error', NULL)
+        WHERE json_valid(data) AND json_extract(data, '$.status') IN ('queued', 'running', 'failed', 'pending')
+        AND json_extract(data, '$.inUse') IS NULL;
+      DELETE FROM app_state WHERE key = 'learning-review-times' OR key LIKE 'input-gate:learning:%'`),
 ]
 
 /** Overwrites the values rather than only unlinking them, so they do not stay readable in the file's free space. */

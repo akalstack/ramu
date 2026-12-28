@@ -27,7 +27,7 @@ export const NEEDS_YOU_PLACE_TITLES: Record<NeedsYouPlace, string> = {
   approvals: 'Approvals',
   goals: 'Goals',
   held: 'Held by cleanup',
-  learning: 'Learning reviews',
+  learning: 'Learned skills',
   stranded: 'Stuck on an offline host',
   failed: 'Failed',
   reviews: 'Reviews waiting',
@@ -51,7 +51,7 @@ export const TRIAGE_TITLES: Record<TriageGroup, string> = {
 
 /**
  * Where each place goes. Questions, approvals and sign-ins, threads cleanup held (keep, push or discard),
- * learning reviews waiting for Apply, goals at their turn limit, host resource actions and due reminders ask for a decision.
+ * learned skills waiting for Apply, goals at their turn limit, host resource actions and due reminders ask for a decision.
  * Failures and threads stuck on an offline host are broken. Pull requests waiting on the person
  * are ready for review.
  */
