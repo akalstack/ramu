@@ -1420,7 +1420,6 @@ function MessageCard({
   const { place, project } = useThreadPlace({
     live,
     computerId: chat.computerId,
-    name,
     host: thread?.host,
     here: chat,
   })

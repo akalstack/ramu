@@ -22,7 +22,9 @@ import { NEW_TAB, onWantedTab, seenPresented, takeWantedTab, usePresentedTab } f
 import { onBrowserNavigation, takeBrowserNavigation } from './browserNavigation'
 import { ControlBar, useControlNudge } from './ControlBar'
 import { CONTROL_FIRST, controlBar, controlHolder, turnOpen } from '@ramu/shared/control/status'
-import { BrowserTabChip, type BrowserTabActions } from './BrowserTabChip'
+import { BlankTabChip, BrowserTabChip, type BrowserTabActions } from './BrowserTabChip'
+import { BrowserStart } from './BrowserStart'
+import { focusAddress } from './browserStartFocus'
 import { BrowserDownloads } from './BrowserDownloads'
 import { hasClosedTab, rememberClosedTabs, takeClosedTab } from '@ramu/shared/closedBrowserTabs'
 import { HostBrowserView } from './HostBrowserView'
@@ -109,9 +111,10 @@ export function LocalBrowserView({
     latestScope.current = scope
     viewEpoch.current += 1
   }
-  // New tabs follow the profile chosen in Settings → Browser; it is not picked per tab here.
+  // New tabs follow the profile chosen in Settings → Browser, unless the start page picked another for this one.
   const { preferences } = useAppSettings()
-  const profile = view.profileId ?? preferences.agentBrowser?.defaultProfileId ?? 'default'
+  const [picked, setPicked] = useState<string | null>(null)
+  const profile = picked ?? view.profileId ?? preferences.agentBrowser?.defaultProfileId ?? 'default'
   const [listed, setListed] = useState(false)
   const [websiteDialog, setWebsiteDialog] = useState<BrowserDialog | null>(null)
   const dialogRef = useRef(websiteDialog)
@@ -130,6 +133,7 @@ export function LocalBrowserView({
   }, [])
   const editingAddress = useRef(false)
   const startingNew = useRef(false)
+  const addressField = useRef<HTMLInputElement>(null)
   const [threadTabs, setThreadTabs] = useState<BrowserTabInfo[]>([])
   const [listError, setListError] = useState<BrowserViewerProblem | null>(null)
   // Retry starts reading the thread's tabs over.
@@ -194,7 +198,7 @@ export function LocalBrowserView({
   )
 
   const open = useCallback(
-    async (raw: string) => {
+    async (raw: string, as = profile) => {
       const url = addressFrom(raw, search.template)
       if (!url) return setError(t('Enter a web address or something to search for.'))
       if (tabId) {
@@ -205,9 +209,10 @@ export function LocalBrowserView({
         }
         return
       }
-      const opened = await run(() => ramu.invoke('browser.open', host, taskId, url, profile))
+      const opened = await run(() => ramu.invoke('browser.open', host, taskId, url, as))
       if (opened) {
         startingNew.current = false
+        setPicked(null)
         setTab(opened.tab)
         setAddress(opened.tab.url)
         if (opened.profileFellBack)
@@ -217,21 +222,17 @@ export function LocalBrowserView({
     [host, taskId, tabId, run, profile, search.template, setTab, setError],
   )
 
-  // A new tab opens the search engine's own page, ready to search from, rather than an empty pane.
-  const newTab = useCallback(async () => {
-    let home: string
-    try {
-      home = new URL(search.template).origin
-    } catch {
-      home = 'https://duckduckgo.com'
-    }
-    startingNew.current = false
-    const opened = await run(() => ramu.invoke('browser.open', host, taskId, home, profile))
-    if (!opened) return
-    setTab(opened.tab)
+  // A new tab is the start page: nothing runs for it until it has an address, which opens in this same tab.
+  const newTab = useCallback(() => {
+    navigationGeneration.current++
+    startingNew.current = true
+    setPicked(null)
+    setTab(null)
+    setWebsiteDialog(null)
     setAddress('')
-    editingAddress.current = false
-  }, [host, taskId, profile, run, search.template, setTab])
+    setError(null)
+    focusAddress(() => addressField.current)
+  }, [setTab, setError])
   const newTabRef = useRef(newTab)
   newTabRef.current = newTab
 
@@ -253,6 +254,7 @@ export function LocalBrowserView({
           const generation = ++navigationGeneration.current
           const opened = await run(() => ramu.invoke('browser.open', host, taskId, requestedURL, profile))
           if (active && generation === navigationGeneration.current && opened) {
+            startingNew.current = false
             setTab(opened.tab)
             setAddress(opened.tab.url)
           }
@@ -260,13 +262,17 @@ export function LocalBrowserView({
         }
         const want = takeWantedTab(view.id)
         if (want === NEW_TAB) {
-          void newTabRef.current()
+          newTabRef.current()
           return
         }
+        const asked = want ? tabs.find((candidate) => candidate.id === want) : undefined
+        if (asked) startingNew.current = false
         const current =
-          (want ? tabs.find((candidate) => candidate.id === want) : undefined) ??
-          tabs.find((candidate) => candidate.id === (chosen.current ?? tabId ?? view.tabId)) ??
-          (!tabId && !view.tabId && !view.url && !startingNew.current ? tabs[0] : undefined)
+          asked ??
+          (startingNew.current
+            ? undefined
+            : (tabs.find((candidate) => candidate.id === (chosen.current ?? tabId ?? view.tabId)) ??
+              (!tabId && !view.tabId && !view.url ? tabs[0] : undefined)))
         setTab(current ?? null)
         if (!current) setWebsiteDialog(null)
         else {
@@ -308,6 +314,7 @@ export function LocalBrowserView({
     setDialogBusy(false)
     setListError(null)
     startingNew.current = false
+    setPicked(null)
     setAddress(view.url ?? '')
     setError(null)
     setBusy(false)
@@ -431,7 +438,7 @@ export function LocalBrowserView({
       void run(() => ramu.invoke('browser.reload', host, taskId, entry.id))
     },
     openExternal: (entry) => void run(() => ramu.invoke('app.openExternal', entry.url)),
-    newTab: () => void newTab(),
+    newTab,
     reopenClosed: hasClosedTab(host, taskId)
       ? () => {
           const page = takeClosedTab(host, taskId)
@@ -450,7 +457,7 @@ export function LocalBrowserView({
         label: t(BROWSER_NEXT_STEP_LABEL[failedStep]),
         run: () => {
           setError(null)
-          if (failedStep === 'reopen') return void (tabActions.reopenClosed ?? (() => void newTab()))()
+          if (failedStep === 'reopen') return void (tabActions.reopenClosed ?? newTab)()
           setAttempt((value) => value + 1)
         },
       }
@@ -546,6 +553,8 @@ export function LocalBrowserView({
     }
   }
 
+  // The start page beside the thread's other tabs is a tab of its own, which closing leaves for the last of them.
+  const blank = listed && !tab && !busy && threadTabs.length > 0
   const newTabButton = (
     <Button
       type="button"
@@ -555,7 +564,7 @@ export function LocalBrowserView({
       aria-label={t('New browser tab')}
       title={t('New browser tab')}
       disabled={busy}
-      onClick={() => void newTab()}
+      onClick={newTab}
     >
       <Plus size={14} />
     </Button>
@@ -563,7 +572,7 @@ export function LocalBrowserView({
   return (
     <div ref={pane} className="browser-view flex min-h-0 min-w-0 flex-1 flex-col">
       {/* One page needs no strip under the pane's own Browser tab: New tab then sits in the toolbar. */}
-      {threadTabs.length > 1 && (
+      {(threadTabs.length > 1 || blank) && (
         <div
           role="tablist"
           aria-label={t('Browser tabs')}
@@ -580,7 +589,7 @@ export function LocalBrowserView({
               actions={tabActions}
             />
           ))}
-          {newTabButton}
+          {blank ? <BlankTabChip onClose={() => select(threadTabs.at(-1)!)} /> : newTabButton}
         </div>
       )}
       {websiteDialog && (
@@ -658,6 +667,7 @@ export function LocalBrowserView({
           <RotateCw size={14} />
         </Button>
         <Input
+          ref={addressField}
           size="sm"
           aria-label={t('Web address')}
           placeholder={t('Search or enter a web address')}
@@ -707,7 +717,7 @@ export function LocalBrowserView({
             <ArrowUpRight size={14} />
           </Button>
         )}
-        {threadTabs.length <= 1 && newTabButton}
+        {threadTabs.length <= 1 && tab && newTabButton}
         {/* With no strip there is no tab to close from, so the single page closes from the toolbar. */}
         {tab && threadTabs.length <= 1 && (
           <Button
@@ -786,9 +796,14 @@ export function LocalBrowserView({
                 <span>{busy ? t('Opening page…') : t('Loading…')}</span>
               </div>
             ) : (
-              <p className="m-0 p-6 text-center text-muted-foreground">
-                {t('Choose a tab or enter an address to open a page.')}
-              </p>
+              <BrowserStart
+                taskId={taskId}
+                engine="desktop"
+                profileId={profile}
+                onProfile={setPicked}
+                onOpen={(url, as) => void open(url, as)}
+                onShown={() => focusAddress(() => addressField.current)}
+              />
             ))}
         </div>
       </div>

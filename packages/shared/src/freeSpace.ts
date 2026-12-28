@@ -2,9 +2,11 @@ import {
   hasUnsavedWork,
   isSafeToFree,
   isLeftoverItem,
+  isLooseWorktree,
   isScratchpadItem,
   preselected,
   selectedBytes,
+  sizeText,
   checkedItems,
   type FreeChoice,
   type StorageItem,
@@ -18,11 +20,15 @@ export interface Copy {
   values?: Record<string, string>
 }
 
-/** `safe` comes back by itself or is needed by no one, `unsaved` holds work only here, `gone` cannot be undone. */
-export type FreeGroupKey = 'safe' | 'unsaved' | 'gone'
+/**
+ * `safe` comes back by itself or is needed by no one, `loose` is a worktree of no thread, `unsaved` holds work only here,
+ * `gone` cannot be undone.
+ */
+export type FreeGroupKey = 'safe' | 'loose' | 'unsaved' | 'gone'
 
 export const FREE_GROUP: Record<FreeGroupKey, { title: string; line: string }> = {
   safe: { title: 'Safe to remove', line: 'Made again when needed, or no longer used.' },
+  loose: { title: 'Worktrees without a thread', line: 'Made with Git directly, or left by a deleted thread.' },
   unsaved: { title: 'Holds work that is not pushed', line: 'The folder goes; its changes stay in Git.' },
   gone: { title: 'Can’t be undone', line: 'Gone for good.' },
 }
@@ -34,6 +40,8 @@ export interface FreeRow {
   title: string
   copy?: boolean
   project?: string
+  /** A worktree's branch, where no thread says what it is for. */
+  branch?: string
   /** Biggest first. Unfolds to them when there are several. */
   items: StorageItem[]
   /** What the row adds to the group's total, nothing in it counted twice. */
@@ -69,6 +77,84 @@ export const freeable = (items: readonly StorageItem[]): StorageItem[] =>
       item.removable && !item.busy && (item.bytes >= WORTH_FREEING || hasUnsavedWork(item) || isLeftoverItem(item)),
   )
 
+/** What Free up space lists: what it can remove, and the worktrees of no thread that stay, with why. */
+export const listed = (items: readonly StorageItem[]): StorageItem[] => {
+  const removable = new Set(freeable(items))
+  return items.filter((item) => removable.has(item) || (isLooseWorktree(item) && !item.removable))
+}
+
+/**
+ * What a disk holds beside the groups, so the figures of the page add up to what Ramu holds: working threads' folders,
+ * other open threads' folders, and the rest, such as attachments and the app's own caches.
+ */
+export function staying(items: readonly StorageItem[], ramuBytes: number): { text: string; bytes: number }[] {
+  const using = inUse(items).bytes
+  const open = items.filter((item) => item.thread === 'active' && !item.busy)
+  const removable = new Set(freeable(open).map((item) => item.id))
+  // An open thread's caches can go, so they are listed above and not here again.
+  const openBytes =
+    selectedBytes(
+      open,
+      open.map((item) => item.id),
+    ) - selectedBytes(open, [...removable])
+  const groups = freeGroups(items).reduce((sum, group) => sum + group.bytes, 0)
+  return [
+    { text: 'In use by working threads', bytes: using },
+    { text: 'Folders of open threads', bytes: openBytes },
+    { text: 'Everything else Ramu keeps', bytes: ramuBytes - groups - using - openBytes },
+  ].filter((row) => row.bytes >= WORTH_FREEING)
+}
+
+type Say = (text: string, values?: Record<string, string | number>) => string
+
+/** A disk where it is listed; only a system without a name for its own disk has none. */
+export const diskLabel = (disk: { name?: string }, say: Say): string => disk.name || say('System disk')
+
+/** The disks something in the list is on, to filter by; one is nothing to filter. */
+export const listedDisks = <D extends { id: string }>(items: readonly StorageItem[], disks: readonly D[]): D[] => {
+  const on = new Set(listed(items).map((item) => item.disk))
+  return disks.filter((disk) => on.has(disk.id))
+}
+
+/** Where a row's folders are, said only on a host with several disks. */
+export const rowDisks = (row: Pick<FreeRow, 'items'>, disks: readonly { id: string; name?: string }[], say: Say) =>
+  disks.length > 1
+    ? disks
+        .filter((disk) => row.items.some((item) => item.disk === disk.id))
+        .map((disk) => diskLabel(disk, say))
+        .join(', ')
+    : ''
+
+/** What the chosen items free, as "up to" where some share their files with others. */
+export function chosenSize(items: readonly StorageItem[], chosen: readonly string[], say: Say): string {
+  const shares = items.some((item) => item.shares && chosen.includes(item.id))
+  return sizeText(selectedBytes(items, chosen), shares, say)
+}
+
+/** The checked items' size on each disk, for a button that says what is freed where. `say` translates. */
+export function removeText(
+  items: readonly StorageItem[],
+  chosen: readonly string[],
+  disks: readonly { id: string; name?: string }[],
+  say: Say,
+): string {
+  const picked = items.filter((item) => chosen.includes(item.id))
+  const size = (on: readonly StorageItem[]) =>
+    chosenSize(
+      on,
+      on.map((item) => item.id),
+      say,
+    )
+  const parts =
+    disks.length > 1
+      ? disks.flatMap((disk) => {
+          const on = picked.filter((item) => item.disk === disk.id)
+          return on.length ? [say('{0} from {1}', { 0: size(on), 1: disk.name || say('the system disk') })] : []
+        })
+      : []
+  return say('Remove {0}', { 0: parts.length ? parts.join(', ') : size(picked) })
+}
+
 /** What working threads hold, which stays until they are done. */
 export function inUse(items: readonly StorageItem[]): { threads: number; bytes: number } {
   const busy = items.filter((item) => item.busy)
@@ -83,6 +169,7 @@ export function inUse(items: readonly StorageItem[]): { threads: number; bytes: 
 
 /** Why checking a whole group leaves an item out, which then is only removed when checked by itself; null for the rest. */
 export function leftOut(item: StorageItem): Copy | null {
+  if (item.blocked) return item.blocked
   if (hasUnsavedWork(item))
     return {
       text: item.work === 'unpushed' ? 'Not pushed' : item.work === 'uncommitted' ? 'Not committed' : 'Unreadable',
@@ -102,7 +189,13 @@ export function leftOut(item: StorageItem): Copy | null {
 }
 
 const groupOf = (item: StorageItem): FreeGroupKey =>
-  hasUnsavedWork(item) ? 'unsaved' : isScratchpadItem(item) || item.category === 'trash' ? 'gone' : 'safe'
+  isLooseWorktree(item)
+    ? 'loose'
+    : hasUnsavedWork(item)
+      ? 'unsaved'
+      : isScratchpadItem(item) || item.category === 'trash'
+        ? 'gone'
+        : 'safe'
 
 /** What to call an item inside its row: a thread's folder without the thread's name, which the row already says. */
 export function itemName(item: StorageItem, row: Pick<FreeRow, 'title'>): { title: string; copy?: boolean } {
@@ -130,14 +223,19 @@ function rowOf(item: StorageItem, trees: readonly StorageItem[]): Omit<FreeRow, 
     key: item.taskId ? `thread:${item.taskId}` : `folder:${tree?.path ?? title}`,
     title,
     ...(item.projectName ? { project: item.projectName } : {}),
+    ...(isLooseWorktree(item) && item.branch ? { branch: item.branch } : {}),
   }
 }
 
-/** The removable items in their groups, one row a thread, empty groups left out. */
+/** What is safe about a worktree of no thread: its commits are on the default branch, or at least on a remote. */
+export const looseState = (item: StorageItem): Copy | null =>
+  isLooseWorktree(item) && item.work === 'saved' ? { text: item.merged ? 'Merged' : 'Pushed' } : null
+
+/** The items in their groups, one row a thread, empty groups left out. */
 export function freeGroups(items: readonly StorageItem[]): FreeGroup[] {
-  const found = freeable(items)
+  const found = listed(items)
   const trees = items.filter((item) => item.category === 'worktree')
-  return (['safe', 'unsaved', 'gone'] as const).flatMap((key) => {
+  return (['safe', 'loose', 'unsaved', 'gone'] as const).flatMap((key) => {
     const rows = new Map<string, FreeRow>()
     for (const item of found) {
       if (groupOf(item) !== key) continue
@@ -276,7 +374,7 @@ export function freeRequest(items: readonly StorageItem[], chosen: readonly stri
   return {
     ids: [...chosen],
     confirmed: asking
-      .filter((item) => hasUnsavedWork(item) || isScratchpadItem(item) || isLeftoverItem(item))
+      .filter((item) => hasUnsavedWork(item) || isLooseWorktree(item) || isScratchpadItem(item) || isLeftoverItem(item))
       .map((item) => item.id),
     ...(checksOnFree
       ? { safe: items.filter((item) => chosen.includes(item.id) && isSafeToFree(item)).map((item) => item.id) }

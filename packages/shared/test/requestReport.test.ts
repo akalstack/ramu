@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import {
+  requestCount,
   requestDigest,
   requestHeadline,
   requestProgress,
   requestSection,
   requestSections,
+  type RequestCount,
 } from '../src/chat/requestReport'
-import type { ThreadLifecycle } from '../src/chat/threadLifecycle'
-import type { ThreadReportOrigin } from '../src/types'
+import { threadLifecycle, type ThreadLifecycle } from '../src/chat/threadLifecycle'
+import { translate } from '../src/i18n'
+import type { ThreadHold, ThreadReportOrigin } from '../src/types'
 
 const report = (taskId: string, rest: Partial<ThreadReportOrigin> = {}): ThreadReportOrigin => ({
   kind: 'thread-report',
@@ -58,8 +61,8 @@ describe('a request’s combined report', () => {
       values: { '0': 2 },
     })
     expect(requestHeadline([report('a'), report('b', { outcome: 'failed' })])).toEqual({
-      text: '{0} threads settled · 1 needs you',
-      values: { '0': 2, '1': 1 },
+      text: '{0} of {1} done · 1 needs you',
+      values: { '0': 1, '1': 2, '2': 1 },
     })
   })
 
@@ -74,29 +77,62 @@ describe('a request’s combined report', () => {
 })
 
 describe('a running request’s line', () => {
-  const running: ThreadLifecycle = { state: 'running' }
-  const finished: ThreadLifecycle = { state: 'running', outcome: 'finished' }
-  const asks: ThreadLifecycle = { state: 'waiting', waiting: { on: 'person', why: 'input' } }
+  const idle = { status: 'idle', executionState: 'idle' } as const
+  const states = {
+    working: threadLifecycle({ status: 'running', executionState: 'running' }),
+    queued: threadLifecycle({ ...idle, hold: { kind: 'room', position: 2 } as ThreadHold }),
+    'on checks': { state: 'waiting', waiting: { on: 'checks', commands: 1 } },
+    paused: threadLifecycle({ ...idle, paused: true }),
+    'goal blocked': threadLifecycle(idle, { status: 'blocked' }),
+    'needs you': threadLifecycle({
+      status: 'needs-input',
+      inputSummary: { count: 1, approvals: 0, connectors: 0, requests: [] },
+    }),
+    failed: threadLifecycle({ status: 'failed', executionState: 'failed' }),
+    stopped: threadLifecycle({ status: 'idle', executionState: 'stopped' }),
+    finished: threadLifecycle(idle),
+    'marked done': threadLifecycle({ ...idle, doneAt: 1 }),
+    delivered: threadLifecycle(idle, null, { delivered: { via: 'pushed' } }),
+    archived: threadLifecycle({ status: 'archived' }),
+  } satisfies Record<string, ThreadLifecycle>
 
-  it('says nothing until one settles, then counts in place', () => {
-    expect(requestProgress([running, running])).toBeNull()
-    expect(requestProgress([finished, running])).toEqual({
-      text: '{0} of {1} settled · one report when all are',
-      values: { '0': 1, '1': 2, '2': 0 },
-    })
-    expect(requestProgress([asks, running])).toEqual({
-      text: '{0} of {1} settled · 1 needs you',
-      values: { '0': 1, '1': 2, '2': 1 },
-    })
-    expect(requestProgress([asks, finished])).toEqual({
-      text: 'All {1} settled · 1 needs you',
-      values: { '0': 2, '1': 2, '2': 1 },
-    })
-    expect(requestProgress([asks, asks])?.text).toBe('All {1} settled · {2} need you')
-    // Waiting on checks or room is still work under way.
-    expect(requestProgress([{ state: 'waiting', waiting: { on: 'checks', commands: 1 } }, finished])).toEqual({
-      text: '{0} of {1} settled · one report when all are',
-      values: { '0': 1, '1': 2, '2': 0 },
-    })
+  it.each<[keyof typeof states, RequestCount]>([
+    ['working', 'working'],
+    ['queued', 'working'],
+    ['on checks', 'working'],
+    ['paused', 'working'],
+    ['goal blocked', 'working'],
+    ['needs you', 'needs-you'],
+    ['failed', 'needs-you'],
+    ['stopped', 'done'],
+    ['finished', 'done'],
+    ['marked done', 'done'],
+    ['delivered', 'done'],
+    ['archived', 'done'],
+  ])('counts a thread that is %s once, as %s', (state, group) => {
+    expect(requestCount(states[state])).toBe(group)
+    const line = requestProgress([states[state], states.working, states.working])
+    expect(line?.values['0'] ?? 0).toBe(group === 'done' ? 1 : 0)
+    expect(line?.values['2'] ?? 0).toBe(group === 'needs-you' ? 1 : 0)
+  })
+
+  const said = (...names: (keyof typeof states)[]) => {
+    const line = requestProgress(names.map((name) => states[name]))
+    return line && [translate('en', line.text, line.values), translate('id', line.text, line.values)]
+  }
+
+  it('never counts a thread that waits for the person as done', () => {
+    expect(said('finished', 'needs you', 'working')).toEqual([
+      '1 of 3 done · 1 needs you',
+      '1 dari 3 selesai · 1 perlu tindakanmu',
+    ])
+    expect(said('needs you', 'failed', 'finished')?.[0]).toBe('1 of 3 done · 2 need you')
+    expect(said('needs you', 'working')?.[0]).toBe('0 of 2 done · 1 needs you')
+  })
+
+  it('says nothing while all work, then counts in place until all are done', () => {
+    expect(said('working', 'queued')).toBeNull()
+    expect(said('finished', 'working')?.[0]).toBe('1 of 2 done · one report when all are')
+    expect(said('finished', 'archived')).toEqual(['All 2 done', 'Semua 2 selesai'])
   })
 })

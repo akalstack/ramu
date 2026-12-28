@@ -829,6 +829,10 @@ export interface WorkSplitPart {
   namedLogin?: { provider: AgentProvider; accountId: string }
   /** For a suggestion: why the agent thinks it is worth doing, in one line. */
   why?: string
+  /** For a suggestion in a project: whether the project may do it itself. Absent elsewhere and from older hosts. */
+  here?: boolean
+  /** Who works in its repository's folder now, by title, which is why the project may not. */
+  busyHere?: string
 }
 
 /** Two parallel parts in one project whose branches Git could not merge. */
@@ -866,11 +870,11 @@ export interface WorkSplit {
 }
 
 /**
- * Whether the conversation that got a suggestion can do it itself: a thread its own project's work, a chat only work
- * that needs no project's files.
+ * Whether the conversation that got a suggestion can do it itself: a project as its host says, a thread its own
+ * repository's work or work that needs no repository's files.
  */
-export const canDoHere = (part: Pick<WorkSplitPart, 'project' | 'host'>, projectId: string | undefined) =>
-  !part.host && (part.project.id === NO_PROJECT || (!!projectId && part.project.id === projectId))
+export const canDoHere = (part: Pick<WorkSplitPart, 'project' | 'host' | 'here'>, projectId: string | undefined) =>
+  !part.host && (part.here ?? (part.project.id === NO_PROJECT || (!!projectId && part.project.id === projectId)))
 
 /** A split card's actions, each applied on the host that holds the split. */
 export type WorkSplitAction =

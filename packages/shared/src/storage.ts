@@ -32,7 +32,7 @@ export const STORAGE_CATEGORY_LABEL: Record<StorageCategory, string> = {
 
 /**
  * Where a worktree's thread stands: archived, done, or its commits already on the default branch (landed); `active`
- * otherwise. `none` is a folder in Ramu's worktrees no thread uses any more.
+ * otherwise. `none` is a folder in Ramu's worktrees that belongs to no thread.
  */
 export type StorageThreadState = 'archived' | 'done' | 'landed' | 'active' | 'none'
 
@@ -80,6 +80,19 @@ export interface StorageItem {
   /** Whether Ramu can remove it from Free up space. */
   removable: boolean
   undo: StorageUndo
+  /** The disk it is on, by {@link StorageDiskUse.id}; absent from hosts that report one disk. */
+  disk?: string
+  /**
+   * Its files may share their blocks with others: a package manager clones or links what it installs. Removing it can
+   * free less than `bytes`.
+   */
+  shares?: boolean
+  /** A worktree's branch, or the start of the commit it is at. */
+  branch?: string
+  /** A worktree whose commits are already on the default branch. */
+  merged?: boolean
+  /** Why it stays, where that is not its work: something uses it, or it is not Ramu's. Copy to translate. */
+  blocked?: { text: string; values?: Record<string, string> }
 }
 
 export interface StorageDisk {
@@ -87,13 +100,47 @@ export interface StorageDisk {
   totalBytes: number
 }
 
+/** What Ramu uses a disk for. */
+export type StorageUse = 'data' | 'worktrees' | 'scratchpads' | 'repositories'
+
+/** Copy to translate where it is shown. */
+export const STORAGE_USE_LABEL: Record<StorageUse, string> = {
+  data: 'Ramu’s data',
+  worktrees: 'Worktrees',
+  scratchpads: 'Scratchpads',
+  repositories: 'Repositories',
+}
+
+/** One disk Ramu keeps something on, or that holds an added repository. */
+export interface StorageDiskUse {
+  /** Tells one disk from another; volumes that share their free space are one disk. */
+  id: string
+  /** As the person knows it; absent where the system has no name for its own disk. */
+  name?: string
+  /** Null while the disk is not connected or does not answer. */
+  space: StorageDisk | null
+  low: boolean
+  critical: boolean
+  uses: StorageUse[]
+  /** What Ramu holds there, as in {@link StorageSnapshot}. */
+  ramuBytes: number
+  totals: Partial<Record<StorageCategory, number>>
+  scratchpadBytes?: number
+}
+
 export interface StorageSnapshot {
+  /** Every disk Ramu uses, fullest first; absent from older hosts, see {@link storageDisks}. */
+  disks?: StorageDiskUse[]
+  /**
+   * The disk worktrees go to by default. It and `low`, `critical`, `ramuBytes`, `totals` and `scratchpadBytes` are what
+   * apps from before `disks` show, all of this one disk.
+   */
   disk: StorageDisk | null
   /** Low enough to raise a row in Needs you. */
   low: boolean
   /** So low that work nobody asked for just now waits. */
   critical: boolean
-  /** Every byte Ramu holds that was measured. */
+  /** Every byte Ramu holds there that was measured. */
   ramuBytes: number
   totals: Partial<Record<StorageCategory, number>>
   /** What threads' scratchpads hold, already part of `totals.caches`; absent from hosts without scratchpads. */
@@ -113,12 +160,14 @@ export interface StorageSnapshot {
 
 /** What the host reports with its memory reading while its disk is low, for Needs you. */
 export interface LowDisk {
-  /** The disk's name, when it is not the one the system is on. */
+  /** The disk's name, when the host uses more than one. */
   name?: string
   freeBytes: number
   totalBytes: number
   /** What Free up space would remove without asking about anyone's work. */
   safeBytes: number
+  /** Removing those may free less, since some share their files. */
+  safeUpTo?: boolean
   critical: boolean
 }
 
@@ -140,12 +189,37 @@ export function isLowDisk(disk: StorageDisk | null): boolean {
 export const diskFullLine = ({ totalBytes }: StorageDisk): number =>
   Math.min(10 * GB, Math.max(totalBytes * 0.02, Math.min(3 * GB, totalBytes * 0.1)))
 
+/** The disks of a snapshot; an older host reports one, with everything on it. */
+export function storageDisks(snapshot: StorageSnapshot): StorageDiskUse[] {
+  if (snapshot.disks) return snapshot.disks
+  const { disk: space, low, critical, ramuBytes, totals, scratchpadBytes } = snapshot
+  if (!space) return []
+  return [
+    { id: '', space, low, critical, uses: [], ramuBytes, totals, ...(scratchpadBytes ? { scratchpadBytes } : {}) },
+  ]
+}
+
+/** Fullest first by the share that is free; one that is not connected comes last. */
+export const fullestFirst = (a: Pick<StorageDiskUse, 'space'>, b: Pick<StorageDiskUse, 'space'>): number => {
+  const share = ({ space }: Pick<StorageDiskUse, 'space'>) =>
+    space && space.totalBytes > 0 ? space.freeBytes / space.totalBytes : Infinity
+  const [left, right] = [share(a), share(b)]
+  return left === right ? 0 : left - right
+}
+
 export const isCriticalDisk = (disk: StorageDisk | null): boolean =>
   !!disk && disk.totalBytes > 0 && disk.freeBytes < diskFullLine(disk)
 
 /** Changes that are not committed, or commits on no remote and not on the default branch. */
 export const hasUnsavedWork = (item: Pick<StorageItem, 'category' | 'work'>) =>
   item.category === 'worktree' && item.work !== 'saved'
+
+/**
+ * A worktree in Ramu's folder that belongs to no thread: made with Git directly, or left by a deleted thread. Never
+ * checked for the person.
+ */
+export const isLooseWorktree = (item: Pick<StorageItem, 'category' | 'thread'>): boolean =>
+  item.category === 'worktree' && item.thread === 'none'
 
 /**
  * Safe to remove without asking about anyone's work: a worktree whose thread is archived, done or landed and whose work
@@ -228,14 +302,15 @@ export interface ReclaimThread {
  * caches and worktree of a thread that is archived, done or landed, once nobody wrote in it for that long; the
  * scratchpads of archived and deleted threads, and of done ones after the worktree wait; old app
  * files; and old screenshots and recordings. With the disk low, a finished thread's caches go after an hour at most, and
- * the caches of open threads idle for a day and of folders no thread uses go too, unless caches are never cleared. A
+ * the caches of open threads idle for a day and of folders no thread uses go too, unless caches are never cleared; `low`
+ * tells which items are on such a disk, since freeing another one would not help. A
  * busy, shared, pinned or kept thread's folders stay; `threads` is read now, the items may be minutes old, and freeing
  * checks each again.
  */
 export function reclaimable(
   items: readonly StorageItem[],
   threads: ReadonlyMap<string, ReclaimThread>,
-  low: boolean,
+  lowOn: (item: StorageItem) => boolean,
   now: number,
   limits: ReclaimLimits,
 ): string[] {
@@ -266,6 +341,7 @@ export function reclaimable(
     }
     const cache = item.category === 'build-cache'
     if (cache ? !limits.cacheHours : item.category !== 'worktree' || !limits.worktreeDays) return false
+    const low = lowOn(item)
     if (item.thread === 'none') return low && cache
     const thread = item.taskId ? threads.get(item.taskId) : undefined
     if (!thread || thread.held) return false
@@ -360,22 +436,33 @@ export const storageItemLine = (item: StorageItem) =>
           ? ` — may be the only copy: ${item.only.name || 'too many files to check'}`
           : item.usedBy
             ? ` — used by the thread ${item.usedBy}`
-            : ''
+            : isLooseWorktree(item)
+              ? ` — belongs to no thread, branch ${item.branch ?? 'unknown'}, ${item.merged ? 'merged' : 'pushed'}`
+              : ''
   }`
 
 /** The result of a Free up space run. */
 export interface StorageFreeResult {
   freedBytes: number
+  /** Some of it shares files with others, so the disk may have less more room than `freedBytes`. */
+  upTo?: boolean
   removed: { id: string; label: string; bytes: number; undo: StorageUndo; keptAt?: string }[]
   skipped: { id: string; label: string; reason: string }[]
 }
+
+/** A size, or "up to" it where removing may free less. `say` translates. */
+export const sizeText = (
+  bytes: number,
+  upTo: boolean | undefined,
+  say: (text: string, values?: Record<string, string | number>) => string,
+): string => (upTo ? say('up to {0}', { 0: memorySize(bytes) }) : memorySize(bytes))
 
 /** What a Free up space run did: what the host freed, and what it left and why. `say` translates. */
 export function freedSummary(
   result: StorageFreeResult,
   say: (text: string, values?: Record<string, string | number>) => string,
 ): string {
-  const freed = say('Freed {0}', { 0: memorySize(result.freedBytes) })
+  const freed = say('Freed {0}', { 0: sizeText(result.freedBytes, result.upTo, say) })
   if (!result.skipped.length) return freed
   const left = result.skipped
     .slice(0, 2)
@@ -396,7 +483,11 @@ export function lowDiskDetail(low: LowDisk): { text: string; values: Record<stri
       },
     },
   ]
-  if (low.safeBytes > 0) lines.push({ text: '{0} can be freed safely', values: { 0: memorySize(low.safeBytes) } })
+  if (low.safeBytes > 0)
+    lines.push({
+      text: low.safeUpTo ? 'Up to {0} can be freed safely' : '{0} can be freed safely',
+      values: { 0: memorySize(low.safeBytes) },
+    })
   return lines
 }
 

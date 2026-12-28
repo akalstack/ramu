@@ -6,11 +6,15 @@ import {
   isLeftoverItem,
   isScratchpadItem,
   isSafeToFree,
+  isLooseWorktree,
   STORAGE_UNDO_TEXT,
+  STORAGE_USE_LABEL,
+  storageDisks,
   storageFreeDecision,
   storageItemLine,
   type StorageCaller,
   type StorageItem,
+  type StorageSnapshot,
 } from '@ramu/shared/storage'
 import type { StorageService } from './storage'
 
@@ -24,6 +28,24 @@ export interface StorageToolHost {
 /** Items a status lists at most, biggest first; the rest are counted in the totals. */
 const LISTED = 40
 
+/** Each disk Ramu uses, for storage_status and a problem report. */
+export const describeDisks = (snapshot: StorageSnapshot) =>
+  storageDisks(snapshot).map((disk) => ({
+    id: disk.id,
+    disk: disk.name ?? 'system disk',
+    ...(disk.space
+      ? { free: memorySize(disk.space.freeBytes), total: memorySize(disk.space.totalBytes) }
+      : { connected: false }),
+    low: disk.low,
+    critical: disk.critical,
+    usedFor: disk.uses.map((use) => STORAGE_USE_LABEL[use]),
+    ramu: memorySize(disk.ramuBytes),
+    byKind: Object.fromEntries(Object.entries(disk.totals).map(([kind, bytes]) => [kind, memorySize(bytes ?? 0)])),
+  }))
+
+const reason = ({ blocked }: StorageItem) =>
+  blocked?.text.replace(/\{(\w+)\}/g, (whole, key: string) => blocked.values?.[key] ?? whole)
+
 const describe = (item: StorageItem, caller: StorageCaller) => ({
   id: item.id,
   kind: item.category,
@@ -31,6 +53,11 @@ const describe = (item: StorageItem, caller: StorageCaller) => ({
   path: item.path,
   size: memorySize(item.bytes),
   bytes: item.bytes,
+  ...(item.disk ? { disk: item.disk } : {}),
+  ...(item.shares ? { freesUpTo: true } : {}),
+  ...(item.branch ? { branch: item.branch } : {}),
+  ...(item.merged ? { merged: true } : {}),
+  ...(item.blocked ? { staysBecause: reason(item) } : {}),
   ...(item.taskId ? { threadId: item.taskId } : {}),
   ...(item.projectName ? { project: item.projectName } : {}),
   ...(item.thread ? { thread: item.thread } : {}),
@@ -59,7 +86,7 @@ export function registerStorageTools(server: McpServer, storage: StorageService,
     'storage_status',
     {
       description:
-        "What Ramu holds on this host's disk: free and total space, whether it is low, and Ramu's use by kind (worktrees per thread, build caches and node_modules in them, recordings, screenshots, attachments, logs, its trash, old app updates, other caches), biggest first. Each item says whether its thread is archived, done or landed, whether it holds work not committed or pushed, whether it is safe to free and whether you may free it (allow, ask: the person's approval card, refuse). Figures come from a background measurement that may be minutes old; pass measure: true to wait for a fresh one, which can take a minute on large worktrees.",
+        "What Ramu holds on this host's disks: for each disk it uses its free and total space, whether it is low, and Ramu's use by kind (worktrees per thread, build caches and node_modules in them, recordings, screenshots, attachments, logs, its trash, old app updates, other caches), biggest first. Each item says whether its thread is archived, done or landed, whether it holds work not committed or pushed, whether it is safe to free and whether you may free it (allow, ask: the person's approval card, refuse). Freeing something on one disk does not help another. thread: none is a worktree in Ramu's folder no thread was made for, with its branch and why it stays; freesUpTo means its files are shared with others, so less may be freed. Figures come from a background measurement that may be minutes old; pass measure: true to wait for a fresh one, which can take a minute on large worktrees.",
       inputSchema: { measure: z.boolean().optional().describe('Measure again now and wait for it.') },
     },
     ({ measure }) =>
@@ -69,15 +96,7 @@ export function registerStorageTools(server: McpServer, storage: StorageService,
         const caller = host.caller()
         const items = snapshot.items
         return {
-          disk: snapshot.disk
-            ? { free: memorySize(snapshot.disk.freeBytes), total: memorySize(snapshot.disk.totalBytes) }
-            : null,
-          low: snapshot.low,
-          critical: snapshot.critical,
-          ramu: memorySize(snapshot.ramuBytes),
-          byKind: Object.fromEntries(
-            Object.entries(snapshot.totals).map(([kind, bytes]) => [kind, memorySize(bytes ?? 0)]),
-          ),
+          disks: describeDisks(snapshot),
           measuredAt: snapshot.measuredAt ? new Date(snapshot.measuredAt).toISOString() : null,
           measuring: snapshot.measuring,
           items: items.slice(0, LISTED).map((item) => describe(item, caller)),
@@ -130,13 +149,14 @@ export function registerStorageTools(server: McpServer, storage: StorageService,
             throw new Error('The person chose not to remove these. Do not retry.')
           allowed.push(...asks.map((item) => item.id))
           // The person just agreed to each scratchpad and leftover folder named too, also one that finished lately.
-          confirmed = [...unsaved, ...asks.filter((item) => isScratchpadItem(item) || isLeftoverItem(item))].map(
-            (item) => item.id,
-          )
+          confirmed = [
+            ...unsaved,
+            ...asks.filter((item) => isScratchpadItem(item) || isLeftoverItem(item) || isLooseWorktree(item)),
+          ].map((item) => item.id)
         }
         const freed = allowed.length ? await storage.free(allowed, confirmed) : null
         return {
-          freed: memorySize(freed?.freedBytes ?? 0),
+          freed: `${freed?.upTo ? 'up to ' : ''}${memorySize(freed?.freedBytes ?? 0)}`,
           removed: (freed?.removed ?? []).map((entry) => ({
             id: entry.id,
             label: entry.label,

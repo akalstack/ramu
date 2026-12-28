@@ -10,8 +10,11 @@ import {
 import { choosesSpeed } from '../providers/routing'
 import { isDoneThread } from '../doneThreads'
 import { nestUnderParents, parentThreadId } from '../workThreads'
+import { isUnknownMethodError } from '../unknownMethod'
 import { chatsSection } from './conversations'
 import { followChoice, type LimitChoice, type LimitMove } from './startLimit'
+
+export { isUnknownMethodError }
 
 /** Only the model and login fields a bulk model change alters; access, autoFallback and autoResume stay each item's own. */
 export interface BulkModelChoice {
@@ -85,12 +88,6 @@ export interface BulkModelPreview {
   status: 'apply' | 'defer' | 'skip'
   reason?: BulkModelSkipReason
   message?: string
-}
-
-/** Whether an error indicates the remote host predates a method (`Unknown method …`). */
-export function isUnknownMethodError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error)
-  return /\bUnknown method\b/.test(message)
 }
 
 /** Extract the model/login slice of an `AgentSettings` object. */
