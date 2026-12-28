@@ -5,6 +5,7 @@ import type { BrowserDialog } from '@ramu/shared/browserBridge'
 import type { BrowserTabInfo } from '@ramu/shared/types/browser'
 import type { ViewDescriptor } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
+import { cn } from 'cn'
 import { Input } from '@/components/desktop-input'
 import { t, useLanguage } from '../i18n'
 import { ramu, bridge } from '../ipc'
@@ -175,6 +176,7 @@ export function LocalBrowserView({
     turn,
     mayUse: true,
     settling: !!tab && !tab.inputReady && !tab.crashed,
+    doing: tab?.doing,
   })
 
   const run = useCallback(
@@ -774,26 +776,36 @@ export function LocalBrowserView({
         </div>
       )}
 
-      <div ref={area} className="min-h-0 flex-1" aria-label={t('Page')}>
-        {tab && covered && (
-          <p className="m-0 p-6 text-center text-muted-foreground">{t('The page returns when this dialog closes.')}</p>
+      {/* The page is a view of the system above this one, so its outline is drawn in a gap that is always there. */}
+      <div
+        className={cn(
+          'flex min-h-0 flex-1 flex-col border',
+          tab?.controller === 'agent' && !tab.crashed ? 'border-brand' : 'border-transparent',
         )}
-        {!tab &&
-          (!listed || busy ? (
-            <div className="flex items-center justify-center gap-2 p-6 text-muted-foreground">
-              <LoaderCircle size={15} className="spin [animation:spin_0.9s_linear_infinite]" aria-hidden />
-              <span>{busy ? t('Opening page…') : t('Loading…')}</span>
-            </div>
-          ) : (
-            <BrowserStart
-              taskId={taskId}
-              engine="desktop"
-              profileId={profile}
-              onProfile={setPicked}
-              onOpen={(url, as) => void open(url, as)}
-              onShown={() => focusAddress(() => addressField.current)}
-            />
-          ))}
+      >
+        <div ref={area} className="min-h-0 flex-1" aria-label={t('Page')}>
+          {tab && covered && (
+            <p className="m-0 p-6 text-center text-muted-foreground">
+              {t('The page returns when this dialog closes.')}
+            </p>
+          )}
+          {!tab &&
+            (!listed || busy ? (
+              <div className="flex items-center justify-center gap-2 p-6 text-muted-foreground">
+                <LoaderCircle size={15} className="spin [animation:spin_0.9s_linear_infinite]" aria-hidden />
+                <span>{busy ? t('Opening page…') : t('Loading…')}</span>
+              </div>
+            ) : (
+              <BrowserStart
+                taskId={taskId}
+                engine="desktop"
+                profileId={profile}
+                onProfile={setPicked}
+                onOpen={(url, as) => void open(url, as)}
+                onShown={() => focusAddress(() => addressField.current)}
+              />
+            ))}
+        </div>
       </div>
       {confirmClose && (
         <Dialog

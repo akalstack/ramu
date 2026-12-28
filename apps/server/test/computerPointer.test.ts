@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentPointer } from '@ramu/shared/agentPointer'
+import { DOING_MIN_MS, type AgentDoing } from '@ramu/shared/control/doing'
 import { AGENT_POINTER_MS } from '@ramu/shared/agentPointer'
 import {
   ComputerNotRun,
@@ -7,6 +8,7 @@ import {
   type ComputerCapture,
   type ComputerTarget,
 } from '@ramu/shared/computerBridge'
+import type { OutlineNode } from '@ramu/shared/screenOutline'
 import { ComputerService } from '../src/computer/service'
 
 const app: ComputerTarget = { id: 'app:Notes', kind: 'app', name: 'Notes' }
@@ -15,20 +17,31 @@ const display: ComputerTarget = { id: 'display:main', kind: 'display', name: 'Ma
 beforeEach(() => void vi.useFakeTimers())
 afterEach(() => void vi.useRealTimers())
 
-function setup(target: ComputerTarget, options: { device?: boolean; width?: number; height?: number } = {}) {
+function setup(
+  target: ComputerTarget,
+  options: { device?: boolean; width?: number; height?: number; outline?: OutlineNode[] } = {},
+) {
   const picture = { width: options.width ?? 400, height: options.height ?? 300 }
   const perform = vi.fn<ComputerBackend['perform']>(async () => {})
   const backend: ComputerBackend = {
     status: () => ({ available: true, computer: { id: 'local', name: 'Mac' } }),
-    capture: async (): Promise<ComputerCapture> => ({ mimeType: 'image/png', data: 'AA==', scale: 1, ...picture }),
+    capture: async (): Promise<ComputerCapture> => ({
+      mimeType: 'image/png',
+      data: 'AA==',
+      scale: 1,
+      ...picture,
+      ...(options.outline ? { outline: options.outline } : {}),
+    }),
     perform,
     releaseInput: () => {},
   }
   const service = new ComputerService(backend)
   const sent: (AgentPointer | null)[] = []
-  service.pointerChanged = (threadId, pointer) => {
+  const said: (AgentDoing | null)[] = []
+  service.pointerChanged = (threadId, pointer, doing) => {
     expect(threadId).toBe('thread')
-    sent.push(pointer)
+    if (pointer !== (sent.at(-1) ?? null)) sent.push(pointer)
+    if (doing !== (said.at(-1) ?? null)) said.push(doing)
   }
   const session = service.grant(
     'thread',
@@ -38,7 +51,7 @@ function setup(target: ComputerTarget, options: { device?: boolean; width?: numb
   session.open('run')
   const act = async (action: Parameters<typeof session.act>[2]) =>
     session.act('run', (await session.observe('run')).id, action)
-  return { service, session, perform, picture, sent, act, last: () => sent.at(-1) }
+  return { service, session, perform, picture, sent, said, act, last: () => sent.at(-1) }
 }
 
 it.each([
@@ -124,4 +137,25 @@ it('does not show the person’s own clicks as the agent’s', async () => {
   session.takeControl('phone')
   await session.humanInput('phone', session.state.generation, { kind: 'click', x: 10, y: 10 })
   expect(sent).toEqual([])
+})
+
+it('says what the agent does as it is sent, by the control’s name and never by what is typed', async () => {
+  const outline: OutlineNode[] = [
+    { depth: 0, role: 'button', name: 'Sign in', ref: 1 },
+    { depth: 0, role: 'text field', name: 'my secret', ref: 2 },
+  ]
+  const { act, said, session } = setup(app, { outline })
+  await act({ kind: 'click', ref: '1' })
+  expect(said).toEqual([{ kind: 'press', name: 'Sign in' }])
+  await act({ kind: 'click', ref: '2' })
+  await vi.advanceTimersByTimeAsync(DOING_MIN_MS)
+  expect(said.at(-1)).toEqual({ kind: 'press' })
+  await act({ kind: 'type', text: 'my secret', ref: '2' })
+  await vi.advanceTimersByTimeAsync(DOING_MIN_MS)
+  await act({ kind: 'key', key: 'x' })
+  await vi.advanceTimersByTimeAsync(DOING_MIN_MS)
+  expect(said.slice(-2)).toEqual([{ kind: 'type' }, { kind: 'key' }])
+  expect(JSON.stringify(said)).not.toContain('secret')
+  session.takeControl('phone')
+  expect(said.at(-1)).toBeNull()
 })

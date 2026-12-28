@@ -4,22 +4,25 @@ Agents can work in a browser, on your computer's screen and apps, and on iOS Sim
 
 Nothing opens over the conversation by itself. While an agent uses a browser, computer or test device, a chip above the message box says so (with a green dot while it acts). Open it from the chip when you want to see it.
 
-On the desktop each opens as a workspace tab beside the thread: **Browser**, **Computer** or **Test device**. The tab has the live screen, one line in its toolbar that says who is using it with the one step that changes that, **Keys** while you use it, and **Stop** under ⋯. While the agent works on the real computer, **Stop the agent** stays beside it. Closing the tab leaves it free for the agent.
+On the desktop each opens as a workspace tab beside the thread: **Browser**, **Computer** or **Test device**. The tab has the live screen under its name, one status that says who is using it with the one step that changes that beside it, **Keys** while you use it, and **Stop** under ⋯. While the agent works on the real computer, **Stop the agent** stays beside it. Closing the tab leaves it free for the agent.
 
 **Whoever uses it has it**, on the desktop and the phone:
 
-| The toolbar says | What it means | The step |
+| The status says | What it means | The step |
 | --- | --- | --- |
+| **Connecting…** | There is no picture yet. | None |
 | **Agent is using this page** | The agent acts now, or did in the last 10 seconds or so. | **Take over** |
 | **In use on another device** | Your phone or another computer has it. | **Take over** brings it here |
 | **You're using this page** | You have it while an agent's turn is open, and the agent waits. | **Let agent continue** |
 | **Reconnecting…** | This device lost its connection. The page is kept for it for about 10 seconds. | None |
 | Nothing | It is free: click, type or tap as usual. | None |
 
-It says **this screen** for the computer and **this device** for a test device.
+It says **this screen** for the computer, **this device** for a test device, and an app's name when only that app is shared: **Agent is using Notes**. In a browser it stands in the toolbar beside **Take over**; in a narrow pane only its dot is left, with the words in its tooltip.
+
+While the agent acts, the status says what it does for a moment, such as **Agent is tapping Sign in** or **Agent is typing**. It names a button or link, never a field, and never says what is typed. The picture then also has a thin outline in the accent color, which goes when the page or screen is free.
 
 - A page is free most of the time, even in the middle of a long turn. It is free at once when the turn ends, fails or is stopped, and when the agent waits for you or shows you the page. Opening it, or moving the pointer over it, takes nothing.
-- A click or a key on a page the agent has does nothing to it. The line in the toolbar stands out for a moment instead.
+- A click or a key on a page the agent has does nothing to it. The status stands out for a moment instead.
 - **Take over** works at once: the action that is running finishes first, and the ones still waiting are dropped.
 - The agent takes the page back by itself once you have left it alone for 15 seconds, and looks at it again before acting. **Let agent continue** skips the wait. A click or scroll in the next three seconds is taken for a late one and does nothing.
 - A page the agent asked you to act in, such as a sign-in, is yours until you answer **Done** or **I can't**, however long you take. The agent neither takes it nor reads it meanwhile, and **Done** gives it back in that one step.
@@ -27,7 +30,7 @@ It says **this screen** for the computer and **this device** for a test device.
 - When a page asks something or offers a download while the agent has it, take over in the toolbar first to answer it yourself.
 - Someone at the computer itself always wins: using its mouse or keyboard pauses the agent. A screen you use from the app on that same computer stays yours until you choose **Let agent continue** or close its tab.
 
-A violet dot shows where the agent clicks, drags, scrolls or types, with a brief ring when it presses. It goes away after five seconds without an action and as soon as you take over. When a whole display is shared, the display's own pointer is already in the picture, so only the ring is added. The agent's screenshots and recordings leave the dot out.
+A dot in the accent color shows where the agent clicks, drags, scrolls or types, with a brief ring when it presses. It goes away after five seconds without an action and as soon as you take over. When a whole display is shared, the display's own pointer is already in the picture, so only the ring is added. The agent's screenshots and recordings leave the dot out.
 
 ## Browser
 
@@ -46,7 +49,7 @@ There is no switch to let agents use the browser: the thread's access mode decid
 - An agent can ask you to pick an element. The tab's pane then shows what it asks for, with **Pick element** and **Not now**, and the element goes straight to the agent, which gets the tab back.
 - **With Ramu closed**, agents and your phone use the host's Chromium in the background. An agent whose tabs were in the app when it closed is told that they are gone, opens a new one, and stays in the background browser until that turn ends. That browser has its own sign-ins. The first time, Ramu downloads it, which can take a few minutes.
 - Right-click a tab for **Reopen closed tab**.
-- An agent reads a page as text and numbered controls, cut to a fixed size on a large page, and can click a point on a screenshot for what has no control, such as a map or a canvas.
+- An agent reads a page as an outline: its headings, lists, tables, dialogs and controls with their state, also inside frames from other sites, such as a payment form. On a long page it can search, or read one part at a time. After a click or typing it is told what changed. It takes a picture only when the look matters, and can click a point on one for what has no control, such as a map or a canvas. It never reads passwords, one-time codes, cookies or what a form is filled with.
 - **Downloads** need your approval and never open automatically. **Uploads** take files from the workspace.
 
 On the phone, the Browser pill opens a full-screen viewer. **Open on this phone** loads the page in a private browser on the phone. A dev server listening only on the host's `localhost` works too: the host opens a port for that phone alone and closes it when you leave the page or after 30 minutes ([Security](../security-model.md#remote-access)).
@@ -64,7 +67,9 @@ Computer use works on macOS hosts only.
 There is no switch to let agents use the computer: the thread's access mode decides. In Full access the agent opens the main display or an app at once; other modes, and helper threads, ask with an approval card first. Paired devices need the host's **Computer use** permission to watch or control it (**Settings → Hosts and phones**).
 
 - The agent opens the computer with `computer_open`, optionally naming one app, and looks again later with `computer_observe`, which never takes control from you.
-- Each click, keystroke, scroll or drag returns the resulting screen.
+- An agent reads an app as an outline: its windows, lists, tables and controls with their state, and uses a control by name instead of guessing where it is. It gets a picture with its first look, whenever the app says little about its controls (a game or a drawing canvas), and when the look matters. The main display has only pictures. What a password field holds is never read.
+- Each click, keystroke or scroll returns what it changed. In an app, dragging still goes by points on a picture.
+- In an app an agent can also use a control's other actions, such as **Expand**, select words or put the cursor beside them, and search a very large window for what the outline had no room for. Older versions of Open Computer Use cannot select words; the agent is told and works another way.
 - When a shared app has several windows, the agent can choose one and keep working in it while you use another. Drags work only in the app’s front window.
 - On the desktop, **Computer** (⌘⌥M) opens the computer's tab or asks which screen or app to share. Click outside the screen to give the keyboard back to Ramu.
 - On the phone, tap, hold, drag and pinch work like a remote desktop.
@@ -89,6 +94,8 @@ There is no switch to let agents use the computer: the thread's access mode deci
 ## Test devices
 
 **Settings → Test devices** (off by default) lets agents check an app on an iOS Simulator or Android emulator on a macOS host, or an Android emulator on a Linux one. Each thread gets a fresh device of its own and keeps it across turns, until the thread stops, is archived or deleted, you press **Stop**, or nobody uses it for 30 minutes. The device is then deleted. Your own simulators and emulators are never used.
+
+An agent reads the screen as an outline, the same on iOS and Android: lists, headings, words and controls with their state. It taps, types, scrolls and drags by naming a control, waits for words to appear or go away, and is told what each action changed. It gets a picture with its first look, on screens that say little about their controls (a game), and when the look matters. What a password field holds is never read.
 
 **Setup:** **Set up test devices** installs [Simlock](https://github.com/callstackincubator/simlock) and [agent-device](https://www.npmjs.com/package/agent-device) in `~/.ramu/tools`, with nothing system-wide. You install Xcode and the Android SDK yourself. The page lists each platform as **Ready** or names what is missing with its fix; steps that need an administrator come as **Copy command** (Ramu never runs `sudo`).
 

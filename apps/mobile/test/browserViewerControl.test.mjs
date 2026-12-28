@@ -135,7 +135,9 @@ function harness(tab, { dialog = null, status = 'running' } = {}) {
       },
     },
     '@ramu/shared/closedBrowserTabs': closedBrowserTabs,
-    '@ramu/shared/i18n': { translate: (_language, text) => text },
+    '@ramu/shared/i18n': {
+      translate: (_language, text, values = {}) => text.replace(/\{(\w+)\}/g, (_, key) => values[key]),
+    },
     '../runtime/store': { useStore: () => store },
     '../runtime/browserViewerState': viewerState,
     '../theme': { font: numbers, space: numbers, radius: numbers, useTheme: () => ({ c: numbers }) },
@@ -178,6 +180,15 @@ function harness(tab, { dialog = null, status = 'running' } = {}) {
       )
     },
     bar: () => nodes(tree).find((node) => node.type === bar.ControlBar)?.props,
+    /** What the bar draws, and what a screen reader hears of it. */
+    status: () => {
+      const props = nodes(tree).find((node) => node.type === bar.ControlBar)?.props
+      const drawn = props ? nodes(bar.ControlBar(props)) : []
+      return {
+        heard: drawn.find((node) => node.props.accessibilityLiveRegion)?.props.accessibilityLabel,
+        seen: drawn.filter((node) => node.props.numberOfLines).flatMap((node) => node.children),
+      }
+    },
     said,
     /** A short touch on the page area. */
     tapPage: async (x = 100, y = 100) => {
@@ -353,4 +364,19 @@ test('a new tab is the start page, runs nothing, and opens its first address in 
   assert.deepEqual(viewer.state.opened, ['http://localhost:3000', 'work'])
   assert.equal(viewer.count('hostBrowser.navigate'), 0)
   assert.equal(viewer.node('BrowserStart'), undefined)
+})
+
+test('the bar shows what the agent does, tells a screen reader who has the page, and the picture is outlined', async () => {
+  const viewer = harness({ controller: 'agent', generation: 1, doing: { kind: 'press', name: 'Sign in' } })
+  await viewer.draw()
+  viewer.layoutPage()
+  await viewer.draw()
+  assert.deepEqual(viewer.status(), { heard: 'Agent is using this page', seen: ['Agent is clicking Sign in'] })
+  assert.ok(viewer.mounted('AgentOutline'))
+  const free = harness({ controller: 'none', free: true, generation: 1 })
+  await free.draw()
+  free.layoutPage()
+  await free.draw()
+  assert.deepEqual(free.status(), { heard: undefined, seen: [] })
+  assert.ok(!free.mounted('AgentOutline'))
 })

@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import {
-  POINTER_COLOR,
   POINTER_DOT,
   POINTER_EDGE,
   POINTER_MOVE_MS,
@@ -9,24 +8,31 @@ import {
   type AgentPointer,
   type PicturePoint,
 } from '@ramu/shared/agentPointer'
+import type { AgentDoing } from '@ramu/shared/control/doing'
 import { MOTION_EASING_CSS } from '@ramu/shared/tokens'
 import { motionOff } from '../lib/spring'
 import { useHost, useHostConnection } from '../workspace/HostProvider'
 import { onHostEvent } from '../workspace/workspace'
 
-/** Where the agent acts on a screen, as its host says it; null when it does not, or the screen is out of reach. */
-export function useAgentPointer(screen: string | null): AgentPointer | null {
+interface AgentActs {
+  pointer: AgentPointer | null
+  doing: AgentDoing | null
+}
+const NOT_ACTING: AgentActs = { pointer: null, doing: null }
+
+/** Where the agent acts on a screen and what it does, as its host says it; neither when the screen is out of reach. */
+export function useAgentActs(screen: string | null): AgentActs {
   const { id: host } = useHost()
   const { offline } = useHostConnection()
-  const [pointer, setPointer] = useState<AgentPointer | null>(null)
+  const [acts, setActs] = useState(NOT_ACTING)
   useEffect(() => {
-    setPointer(null)
+    setActs(NOT_ACTING)
     if (!screen || offline) return
     return onHostEvent(host, 'agent:pointer', (next) => {
-      if (next.id === screen) setPointer(next.pointer)
+      if (next.id === screen) setActs({ pointer: next.pointer, doing: next.doing ?? null })
     })
   }, [screen, host, offline])
-  return pointer
+  return acts
 }
 
 /** The largest box of the picture's shape inside its container, as `object-contain` draws the picture. */
@@ -101,13 +107,13 @@ export function AgentPointerLayer({
         <div ref={layer} className="absolute inset-0" style={{ transform: pointTransform(pointer) }}>
           <span
             ref={ring}
-            style={{ ...centred(POINTER_RING), border: `${POINTER_EDGE}px solid ${POINTER_COLOR}`, opacity: 0 }}
+            style={{ ...centred(POINTER_RING), border: `${POINTER_EDGE}px solid var(--accent)`, opacity: 0 }}
           />
           {!pointer.inPicture && (
             <span
               style={{
                 ...centred(POINTER_DOT),
-                background: POINTER_COLOR,
+                background: 'var(--accent)',
                 border: `${POINTER_EDGE}px solid white`,
                 boxSizing: 'border-box',
               }}
@@ -115,6 +121,27 @@ export function AgentPointerLayer({
           )}
         </div>
       </div>
+    </div>
+  )
+}
+
+/** The thin accent line around the picture while the agent acts in it. It takes no clicks and covers nothing. */
+export function AgentOutline({
+  picture,
+  style,
+}: {
+  picture: { width: number; height: number } | null
+  style?: CSSProperties
+}) {
+  if (!picture?.width || !picture.height) return null
+  return (
+    <div
+      aria-hidden
+      data-agent-outline
+      className="pointer-events-none absolute inset-0 grid place-items-center"
+      style={{ containerType: 'size', ...style }}
+    >
+      <div className="outline-1 -outline-offset-1 outline-brand" style={pictureBox(picture)} />
     </div>
   )
 }
