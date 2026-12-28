@@ -18,10 +18,22 @@ import { Workspace } from '../src/workspace/workspace'
 import { LearningService } from '../src/memory/learning'
 import type { AgentService } from '../src/agent'
 import type { MemoryService } from '../src/memory/memory'
+import type { RepositoryReach } from '../src/workspace/agentRepositories'
 import { ExternalSkills, SKILLS_CLI_VERSION } from '../src/memory/externalSkills'
 import { readSkillFolder, safeSkillPath } from '../src/memory/skillFiles'
 let db: Db, root: string, source: string, ws: Workspace, learning: LearningService, service: ExternalSkills
 let staging = ''
+const noRepository: RepositoryReach = {
+  own: null,
+  usual: [],
+  apart: () => null,
+  named: () => {
+    throw new Error('No repository')
+  },
+  one: () => {
+    throw new Error('No repository')
+  },
+}
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'ramu-installed-test-'))
   source = join(root, 'source')
@@ -37,6 +49,7 @@ beforeEach(() => {
   ws = new Workspace(db, join(root, 'worktrees'))
   learning = new LearningService(db, ws, {} as AgentService, {} as MemoryService, join(root, 'managed'), () => {})
   service = new ExternalSkills(learning, ws)
+  service.reach = () => noRepository
   vi.spyOn(service as unknown as { run(args: string[], cwd: string): Promise<string> }, 'run').mockImplementation(
     async (args, cwd) => {
       staging = cwd
@@ -258,14 +271,14 @@ it('lets an agent write a skill only after the person has read and approved its 
 
   answers = ['Add']
   const made = await call({ ...input, scope: 'user' })
-  expect(made).toMatchObject({ name: 'review-checklist', projectId: null, status: 'active' })
+  expect(made).toMatchObject({ name: 'review-checklist', repositoryId: null, status: 'active' })
   expect(learning.skills().find((s) => s.id === made.id)).toMatchObject({ pinned: true, changedBy: 'user' })
   expect(learning.skills().find((s) => s.id === made.id)!.installation).toBeUndefined()
 
   // A taken name, a project skill outside a project and a credential are refused before the person is asked.
   const before = asked.length
   expect((await call({ ...input, scope: 'user' })).error).toContain('already exists')
-  expect((await call({ ...input, name: 'other', scope: 'project' })).error).toContain('Open a repository thread')
+  expect((await call({ ...input, name: 'other', scope: 'repository' })).error).toContain('No repository')
   expect(
     (await call({ ...input, name: 'other', scope: 'user', content: 'Use ghp_abcdefghijklmnopqrstuvwxyz0123456789' }))
       .error,
@@ -328,7 +341,32 @@ it("lets an agent change a skill after approval, saving an installed one as the 
   expect((await call('skill_update', { id: own.id, content: 'New.', fromSource: true })).error).toContain(
     'one change per call',
   )
-  expect((await call('skill_update', { id: own.id, fix: true, content: 'New.' })).error).toContain('A fix needs')
+  expect((await call('skill_update', { id: own.id, fix: true, content: 'New.' })).error).toContain(
+    'whole content and the reason',
+  )
+
+  // What the agent learned itself is saved without a question, and only through fix.
+  db.exec(`INSERT INTO tasks(id,project_id,title,mode,status,created_at) VALUES ('task','no-project','Release','current','idle',1);
+    INSERT INTO agent_sessions(id,task_id,provider,cwd,state,created_at) VALUES ('session','task','codex','/tmp','idle',1)`)
+  Object.assign((learning as unknown as { agents: object }).agents, {
+    get: () => ({ taskId: 'task', title: 'Release' }),
+  })
+  const learned = {
+    fix: true,
+    name: 'release-app',
+    description: 'Use when cutting a release of the app',
+    content: '1. Build the app.\n2. Upload the bundle.',
+    reason: 'The release went out this way.',
+  }
+  expect((await call('skill_update', { ...learned, fix: undefined })).error).toContain('name is only for')
+  expect((await call('skill_update', { ...learned, name: undefined })).error).toContain('give a name')
+  expect((await call('skill_update', { ...learned, description: 'Releases the app' })).error).toContain('Use when')
+  expect((await call('skill_update', { content: 'New.' })).error).toContain('by id')
+  expect(await call('skill_update', learned)).toMatchObject({ status: 'applied', name: 'release-app', revision: 1 })
+  expect((await call('skill_find', { query: 'release-app', catalog: false })).skills[0]).toMatchObject({
+    kind: 'learned',
+  })
+  expect(asked).toEqual([])
 
   answers = ['Cancel']
   expect(await call('skill_update', { id: own.id, content: 'New.' })).toEqual({ cancelled: true })
@@ -353,8 +391,8 @@ it("lets an agent change a skill after approval, saving an installed one as the 
   expect(learning.skills().find((s) => s.id === copy.id)!.content).toBe('Mine.')
   expect(learning.skills().find((s) => s.id === installed.id)!.content).not.toBe('Mine.')
 
-  expect(await call('skill_update', { id: installed.id, scope: 'project' })).toEqual({
-    error: 'Open a repository first.',
+  expect(await call('skill_update', { id: installed.id, scope: 'repository' })).toEqual({
+    error: 'No repository',
   })
   expect(await call('skill_update', { id: copy.id, scope: 'user' })).toEqual({ error: 'Unknown installed skill.' })
 

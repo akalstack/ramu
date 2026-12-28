@@ -58,13 +58,6 @@ export function followSessionsToFolder(
         JSON.stringify((JSON.parse(row.covers) as string[]).map(swap)),
         row.id,
       )
-      const checkpoint = db.prepare('SELECT data FROM session_checkpoints WHERE session_id = ?').get(row.id) as
-        { data: string } | undefined
-      if (checkpoint)
-        db.prepare('UPDATE session_checkpoints SET data = ? WHERE session_id = ?').run(
-          JSON.stringify(swapPathsIn(JSON.parse(checkpoint.data), from, to)),
-          row.id,
-        )
     }
     db.exec('COMMIT')
   } catch (error) {
@@ -74,47 +67,71 @@ export function followSessionsToFolder(
   carrySavedSessions(db, sessions, from, to, carry)
 }
 
+type SavedSessions = {
+  id: string
+  provider: AgentProvider
+  provider_session_id: string | null
+  settings: string
+}
+
+/** A saved provider session that cannot go on in its thread's new folder. */
+export interface LostSession {
+  id: string
+  provider: AgentProvider
+  accountId: string
+  providerSessionId: string
+}
+
 /** Takes the provider sessions saved for `sessions` along to the folder `to`, and drops those that cannot follow. */
 export function carrySavedSessions(
   db: Db,
-  sessions: readonly { id: string; provider: AgentProvider; provider_session_id: string | null; settings: string }[],
+  sessions: readonly SavedSessions[],
   from: string,
   to: string,
   carry: CarrySession = carryByAdapter,
 ): void {
-  for (const row of sessions) {
-    const saved = db
-      .prepare(
-        'SELECT provider, account_id AS accountId, provider_session_id AS providerSessionId FROM session_provider_sessions WHERE session_id = ?',
-      )
-      .all(row.id) as { provider: AgentProvider; accountId: string; providerSessionId: string }[]
-    const accountId = (JSON.parse(row.settings) as Partial<AgentSettings>).accountId ?? 'default'
-    if (row.provider_session_id && !saved.some((entry) => entry.providerSessionId === row.provider_session_id))
-      saved.push({ provider: row.provider, accountId, providerSessionId: row.provider_session_id })
-    for (const entry of saved) {
-      let carried = false
-      try {
-        carried = carry(
-          entry.provider,
-          entry.providerSessionId,
-          from,
-          to,
-          accountEnvironment(entry.provider, entry.accountId),
-        )
-      } catch (error) {
-        console.error(`Carrying ${entry.provider} session ${entry.providerSessionId} to ${to}:`, error)
-      }
-      if (carried) continue
-      db.prepare('DELETE FROM session_provider_sessions WHERE session_id = ? AND provider = ? AND account_id = ?').run(
-        row.id,
-        entry.provider,
-        entry.accountId,
-      )
-      db.prepare('UPDATE agent_sessions SET provider_session_id = NULL WHERE id = ? AND provider_session_id = ?').run(
-        row.id,
-        entry.providerSessionId,
-      )
+  for (const row of sessions) dropSavedSessions(db, copySavedSessions(db, row, from, to, carry))
+}
+
+/** Copies the provider sessions saved for one session to the folder `to`, changing no record; returns those it could not. */
+export function copySavedSessions(
+  db: Db,
+  row: SavedSessions,
+  from: string,
+  to: string,
+  carry: CarrySession = carryByAdapter,
+): LostSession[] {
+  const saved = db
+    .prepare(
+      'SELECT provider, account_id AS accountId, provider_session_id AS providerSessionId FROM session_provider_sessions WHERE session_id = ?',
+    )
+    .all(row.id) as { provider: AgentProvider; accountId: string; providerSessionId: string }[]
+  const accountId = (JSON.parse(row.settings) as Partial<AgentSettings>).accountId ?? 'default'
+  if (row.provider_session_id && !saved.some((entry) => entry.providerSessionId === row.provider_session_id))
+    saved.push({ provider: row.provider, accountId, providerSessionId: row.provider_session_id })
+  return saved.flatMap((entry) => {
+    try {
+      if (carry(entry.provider, entry.providerSessionId, from, to, accountEnvironment(entry.provider, entry.accountId)))
+        return []
+    } catch (error) {
+      console.error(`Carrying ${entry.provider} session ${entry.providerSessionId} to ${to}:`, error)
     }
+    return [{ id: row.id, ...entry }]
+  })
+}
+
+/** Forgets provider sessions that could not follow, so the next message hands that provider the conversation. */
+export function dropSavedSessions(db: Db, lost: readonly LostSession[]): void {
+  for (const entry of lost) {
+    db.prepare('DELETE FROM session_provider_sessions WHERE session_id = ? AND provider = ? AND account_id = ?').run(
+      entry.id,
+      entry.provider,
+      entry.accountId,
+    )
+    db.prepare('UPDATE agent_sessions SET provider_session_id = NULL WHERE id = ? AND provider_session_id = ?').run(
+      entry.id,
+      entry.providerSessionId,
+    )
   }
 }
 

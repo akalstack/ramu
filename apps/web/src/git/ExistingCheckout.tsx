@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Bot, ChevronDown, FolderGit2, FolderOpen } from '@/icons'
+import { Bot, ChevronDown, FolderOpen, RepositoryGlyph } from '@/icons'
 import { OUTSIDE_REVIEW_NOTE } from '@ramu/shared/pullRequestReadiness'
 import { cloneFolderName, cloneProgressText, folderName, freeFolderName } from '@ramu/shared/workspace/hostFolders'
 import { Button } from '@/components/desktop-button'
@@ -149,7 +149,7 @@ export function ExistingCheckout({
           title={first.project ? t('{0} · in {1}', { '0': first.path, '1': first.project }) : first.path}
           onClick={() => void run(async () => first.path)}
         >
-          <FolderGit2 size={13} />
+          <RepositoryGlyph size={13} />
           {t('Use existing clone in {0}', { '0': folderName(first.path) })}
         </Button>
       )}
@@ -167,6 +167,7 @@ export function ExistingCheckout({
           ...others.map((checkout) => ({
             key: checkout.path,
             label: checkout.path,
+            pick: true,
             onSelect: () => void run(async () => checkout.path),
           })),
           {

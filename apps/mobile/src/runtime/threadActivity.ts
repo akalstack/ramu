@@ -1,6 +1,6 @@
 import { helperActive } from '@ramu/shared/chat/helperPresentation'
 import { threadActivity } from '@ramu/shared/chat/threadActivity'
-import { isLimitHold } from '@ramu/shared/chat/goalHold'
+import { goalRowStatus, isLimitHold } from '@ramu/shared/chat/goalHold'
 import { isDeviceTool } from '@ramu/shared/chat/deviceTools'
 import type { Chat, TranscriptItem } from './types'
 /**
@@ -16,6 +16,10 @@ export const isOpenRequest = (item: TranscriptItem) =>
   (item.kind === 'question' && item.answers === undefined) ||
   (item.kind === 'elicitation' && item.outcome === undefined) ||
   (item.kind === 'secret' && item.outcome === undefined)
+
+/** Every sub-agent the thread's own conversation shows, at work or finished. */
+export const everyAgent = (chat: Chat) =>
+  (chat.items ?? []).flatMap((item) => (item.kind === 'agents' ? item.agents : []))
 
 export function mobileThreadActivity(chat: Chat, connected: boolean) {
   const lastUser = chat.items.findLastIndex((item) => item.kind === 'user')
@@ -36,7 +40,9 @@ export function mobileThreadActivity(chat: Chat, connected: boolean) {
       : isLimitHold(chat.goal)
         ? 'provider'
         : chat.goal.status === 'active'
-          ? 'active'
+          ? goalRowStatus(chat.goal).tone === 'idle'
+            ? 'waiting'
+            : 'active'
           : chat.goal.status === 'paused'
             ? 'paused'
             : chat.goal.status === 'turn-limit'

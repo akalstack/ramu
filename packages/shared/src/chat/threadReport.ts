@@ -312,13 +312,23 @@ export interface ReportPullRequest {
 
 const REPORT_CHECKS = { success: 'Checks passed', failure: 'Checks failed', pending: 'Checks running' } as const
 
-/** The thread's own open pull requests, one per repository it changed; one it only reviews is not its work. */
+/** The thread's own open and merged pull requests; one it only reviews is not its work. */
 export function reportPullRequests(thread: { pullRequest?: TaskPullRequest | null } | undefined): ReportPullRequest[] {
   const first = thread?.pullRequest
   if (!first) return []
   return [first, ...(first.others ?? [])]
-    .filter((pr) => pr.state === 'open' && pr.role !== 'reviewer')
+    .filter((pr) => pr.state !== 'closed' && pr.role !== 'reviewer')
     .map((pr) => {
+      if (pr.state === 'merged')
+        return {
+          repoId: pr.repoId,
+          number: pr.number,
+          url: pr.url,
+          status: [PULL_REQUEST_STAGE_LABEL.merged],
+          tone: 'good',
+          merge: false,
+          whenReady: false,
+        }
       const checks = pr.checks ? REPORT_CHECKS[pr.checks] : null
       const stage = pr.replied ? repliedText([]).label : PULL_REQUEST_STAGE_LABEL[pr.stage]
       return {

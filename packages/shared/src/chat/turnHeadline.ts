@@ -1,4 +1,4 @@
-import type { AgentSessionState, AgentToolKind } from '../types'
+import type { AgentSessionState, AgentToolKind, PauseCause } from '../types'
 
 /** A sub-agent or awaited background command holding the turn after the main reply. */
 export interface WorkingWait {
@@ -82,6 +82,16 @@ export function workingHeadline(
   return say(thinking ? 'Thinking' : goal ? 'Working on goal' : 'Working')
 }
 
+/**
+ * The line of a turn that stands still, with how long it has worked so far when that is known: "Waiting for you · worked
+ * 14m 37s". What else it can wait for is said above the message box.
+ */
+export function pausedHeadline(say: Say, why: PauseCause, worked?: string): string {
+  if (why === 'person')
+    return worked === undefined ? say('Waiting for you') : say('Waiting for you · worked {0}', { 0: worked })
+  return worked === undefined ? say('Paused') : say('Paused · worked {0}', { 0: worked })
+}
+
 /** What holds for the line at the end of the chat while the thread is at work. */
 export interface StatusLineState {
   /** The host is unreachable, so this is only what it last said. */
@@ -97,14 +107,16 @@ export interface StatusLineState {
   waitingOn?: readonly WorkingWait[]
   thinking?: boolean
   goal?: boolean
-  /** The line at the top of the turn that counts its time is on screen. */
+  /** The turn stands still, so its time does too. */
+  paused?: PauseCause
+  /** The line at the top of the turn, which says that it works and counts its time, is on screen. */
   clockShown?: boolean
 }
 
 /**
  * The line at the end of the chat, the same on the desktop and the phone. The turn's time is said once on screen: by the
  * line at its top while that is in view, else by this one, so the end of a long turn still says how long it has run.
- * Null when there is nothing to add: the host is away and the top already says what it last knew.
+ * Null when there is nothing to add: the top already says that the turn works, or what an absent host last knew.
  */
 export function statusLine(say: Say, state: StatusLineState, elapsed?: string): string | null {
   const { goal, thinking, waitingOn, clockShown } = state
@@ -112,11 +124,14 @@ export function statusLine(say: Say, state: StatusLineState, elapsed?: string): 
   if (state.held !== undefined) return state.held
   const time = clockShown ? undefined : elapsed
   const timed = (words: string) => (time === undefined ? words : `${words} · ${time}`)
+  if (state.paused) return clockShown ? null : pausedHeadline(say, state.paused, elapsed)
   if (state.compacting) return timed(say('Compacting context…'))
   if (state.sending) return say('Sending…')
   if (state.starting) return say('Starting…')
   if (state.call !== undefined) return timed(state.call)
   if (waitingOn?.length) return timed(waitingLabel(waitingOn, say))
+  // Under "Working for 3s" a second "Working" would say the same thing twice.
+  if (clockShown && !thinking) return null
   return workingHeadline(say, { elapsed: time, goal, thinking })
 }
 

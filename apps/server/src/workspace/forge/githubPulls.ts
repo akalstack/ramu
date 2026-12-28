@@ -42,6 +42,11 @@ import { matchesWords } from '@ramu/shared/search/matchWords'
  * Slim list fragment modeled on T3 Code's PullRequestRow: omits nested reviewThread comments and timelineItems,
  * reducing GitHub GraphQL list cost from ~165 points per repo to 2-3 points across an entire batch of repos.
  */
+/** One node of `contexts` is the least GitHub lets a query ask for; only the counts are read. */
+const ROLLUP = `statusCheckRollup { state contexts(first: 1) {
+    checkRunCountsByState { state count } statusContextCountsByState { state count }
+  } }`
+
 const PR_LIST_FRAGMENT = `fragment pr on PullRequest {
   id number title url state isDraft baseRefName headRefName headRefOid updatedAt isCrossRepository
   reviewDecision mergeable mergeStateStatus additions deletions autoMergeRequest { enabledAt }
@@ -53,7 +58,7 @@ const PR_LIST_FRAGMENT = `fragment pr on PullRequest {
   recentReviews: reviews(last: 5) { nodes { state submittedAt author { login } } }
   viewerLatestReview { state submittedAt commit { oid } }
   reviewThreads(first: 20) { nodes { isResolved } }
-  commits(last: 1) { nodes { commit { committedDate pushedDate statusCheckRollup { state } } } }
+  commits(last: 1) { nodes { commit { committedDate pushedDate ${ROLLUP} } } }
 }`
 
 const PR_FRAGMENT = `fragment pr on PullRequest {
@@ -81,7 +86,7 @@ const PR_FRAGMENT = `fragment pr on PullRequest {
       }
     }
   }
-  commits(last: 1) { nodes { commit { committedDate pushedDate statusCheckRollup { state } } } }
+  commits(last: 1) { nodes { commit { committedDate pushedDate ${ROLLUP} } } }
 }`
 
 interface RawListThreadComment {
@@ -142,7 +147,7 @@ export interface RawListPullRequest {
       commit: {
         committedDate?: string | null
         pushedDate?: string | null
-        statusCheckRollup: { state: string } | null
+        statusCheckRollup: RawRollup | null
       }
     }[]
   }
@@ -209,6 +214,27 @@ const VERDICT: Record<string, ReviewVerdict> = {
   COMMENTED: 'comment',
   APPROVED: 'approve',
   CHANGES_REQUESTED: 'request-changes',
+}
+
+interface RawRollup {
+  state: string
+  contexts?: Partial<Record<'checkRunCountsByState' | 'statusContextCountsByState', { state: string; count: number }[]>>
+}
+
+const FAILED_CHECKS = new Set(['FAILURE', 'ERROR', 'TIMED_OUT', 'ACTION_REQUIRED', 'STARTUP_FAILURE'])
+const RUNNING_CHECKS = new Set(['PENDING', 'EXPECTED', 'QUEUED', 'IN_PROGRESS', 'WAITING', 'REQUESTED'])
+
+/** GitHub's rollup calls a cancelled check a failure; its counts by state tell the two apart. */
+function rollupChecks(rollup: RawRollup | null | undefined): Pick<PullRequestSummary, 'checks' | 'checksCancelled'> {
+  const checks = rollupState(rollup?.state)
+  const counts = [
+    ...(rollup?.contexts?.checkRunCountsByState ?? []),
+    ...(rollup?.contexts?.statusContextCountsByState ?? []),
+  ].filter(({ count }) => count > 0)
+  const some = (states: ReadonlySet<string>) => counts.some(({ state }) => states.has(state))
+  if (checks !== 'failure' || some(FAILED_CHECKS) || !counts.some(({ state }) => state === 'CANCELLED'))
+    return { checks }
+  return some(RUNNING_CHECKS) ? { checks: 'pending' } : { checks, checksCancelled: true }
 }
 
 function rollupState(state: string | undefined | null): PullRequestChecksState {
@@ -338,7 +364,7 @@ export function parseListPullRequest(
     ...(raw.autoMergeRequest ? { merging: 'auto' as const } : {}),
     fork: raw.isCrossRepository,
     reviewDecision: DECISION[raw.reviewDecision ?? ''] ?? null,
-    checks: rollupState(raw.commits?.nodes[0]?.commit.statusCheckRollup?.state),
+    ...rollupChecks(raw.commits?.nodes[0]?.commit.statusCheckRollup),
     mergeable: mergeability(raw),
     openThreads: raw.reviewThreads ? raw.reviewThreads.nodes.filter((thread) => !thread.isResolved).length : null,
     requestedReviewers: (raw.reviewRequests?.nodes ?? [])
@@ -719,6 +745,42 @@ async function readOne(cwd: string, url: string) {
   return { owner, repo, number, repository: raw.repository, pr }
 }
 
+interface RawOneListed {
+  viewer: { login: string }
+  repository: { pullRequest: RawListPullRequest | null } | null
+}
+
+const ONE_LISTED_QUERY = `query($owner: String!, $repo: String!, $number: Int!) {
+  viewer { login }
+  repository(owner: $owner, name: $repo) { pullRequest(number: $number) { ...pr } }
+}
+${PR_FRAGMENT}`
+
+/** The list of only the pull request `url` names; see `ForgeAdapter.onePullRequest`. */
+export async function onePullRequest(cwd: string, url: string): Promise<PullRequestList> {
+  const availability = await githubAvailability(cwd)
+  if (availability !== 'ready') return { availability, viewer: null, pullRequests: [] }
+  const { owner, repo, number } = await pullRequestTarget(cwd, url)
+  let raw: RawOneListed
+  try {
+    raw = await githubGraphql<RawOneListed>(cwd, ONE_LISTED_QUERY, { owner, repo, number })
+  } catch (error) {
+    if (error instanceof ForgeError && error.availability)
+      return { availability: error.availability, viewer: null, pullRequests: [] }
+    // GitHub names what it could not find: a number nothing has, or a repository this account cannot see.
+    if (error instanceof Error && /Could not resolve to a PullRequest/i.test(error.message))
+      return { availability, viewer: null, pullRequests: [] }
+    throw error
+  }
+  if (!raw.repository) throw new ForgeError('Could not resolve to a Repository this account can see.', null, 404)
+  const viewer = raw.viewer.login
+  const pr = raw.repository.pullRequest
+  if (!pr) return { availability, viewer, pullRequests: [] }
+  const asked = (pr.reviewRequests?.nodes ?? []).some(({ requestedReviewer }) => requestedReviewer?.login === viewer)
+  const row = parseListPullRequest(pr, viewer, new Set(asked ? [pr.number] : []))
+  return { availability, viewer, pullRequests: await withWaiting(cwd, `${owner}/${repo}`, [row]) }
+}
+
 /** What a merge needs and allows, explained in sentences the merge dialog shows as they are. */
 export function mergeOptionsOf(raw: Omit<RawOne['repository'], 'pullRequest'>, pr: RawListPullRequest): MergeOptions {
   const methods: MergeMethod[] = [
@@ -779,6 +841,16 @@ async function enableAutoMerge(cwd: string, id: string, method: MergeMethod | nu
       enablePullRequestAutoMerge(input: { pullRequestId: $id, mergeMethod: $method }) { clientMutationId }
     }`,
     { id, method: method ? MERGE_METHOD[method] : null },
+  )
+}
+
+/** Turns off the merge GitHub makes by itself once it can. */
+export async function cancelAutoMerge(cwd: string, url: string): Promise<void> {
+  const { pr } = await readOne(cwd, url)
+  await githubGraphql(
+    cwd,
+    'mutation($id: ID!) { disablePullRequestAutoMerge(input: { pullRequestId: $id }) { clientMutationId } }',
+    { id: pr.id },
   )
 }
 

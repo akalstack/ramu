@@ -1,4 +1,4 @@
-import { createContext, useContext, useRef, type ReactNode } from 'react'
+import { createContext, useContext, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
 import { isHostRow } from '@ramu/shared/needsYou'
 import { nextReasonText, reasonDestination, rowReasons, type NeedsYouReason } from '@ramu/shared/needsYouReasons'
 import {
@@ -17,6 +17,9 @@ import { formatKeys, NEXT_NEEDS_YOU_KEYS, useShortcutOverrides } from '../shortc
 import { t, useLanguage } from '../i18n'
 import { useHost } from '../workspace/HostProvider'
 import { useHostSelection } from '../workspace/HostSelection'
+import { nextPillRoom } from '../views/agent/lib/composerInset'
+import { useNextGivesWay } from './asksOnScreen'
+import { leadOnScreen, useConversationsOnScreen, type OnScreen } from './onScreen'
 import type { useNeedsYouItems } from './useNeedsYouItems'
 
 type Items = ReturnType<typeof useNeedsYouItems>
@@ -93,23 +96,77 @@ const sameOrder = (a: readonly WaitingThread[], b: readonly WaitingThread[]) =>
       JSON.stringify(entry.reasons) === JSON.stringify(b[index]?.reasons),
   )
 
+/** The window's one step to the next thread that waits, and the conversation it is shown over. */
+interface NextStep {
+  lead: OnScreen | null
+  others: number
+  next: WaitingThread | null
+  go: (() => void) | null
+}
+const NextCtx = createContext<NextStep>({ lead: null, others: 0, next: null, go: null })
+
+/**
+ * The next thread that waits on the person, across hosts, in Needs you's order, and how many do. Every conversation on
+ * screen is left out: the person already sees those. It goes on from the lead one, so all of them name the same thread.
+ */
+function useNextStep(order: readonly WaitingThread[], goRef: RefObject<() => void> | undefined): NextStep {
+  const { select } = useHostSelection()
+  const onScreen = useConversationsOnScreen()
+  const lead = leadOnScreen(onScreen)
+  const leadKey = lead ? `${lead.host}:${lead.taskId}` : null
+  const rest = order.filter(
+    ({ host, taskId }) =>
+      `${host}:${taskId}` === leadKey || !onScreen.some((seen) => seen.host === host && seen.taskId === taskId),
+  )
+  // Where the lead one was last listed, so once it is answered Next is the one that moved up into its place.
+  const last = useRef<{ key: string; index: number } | null>(null)
+  const at = rest.findIndex(({ host, taskId }) => `${host}:${taskId}` === leadKey)
+  if (leadKey && at >= 0) last.current = { key: leadKey, index: at }
+  const { others, next } = nextWaiting(rest, lead, last.current?.key === leadKey ? last.current.index : null)
+  const opened = useRef(select)
+  useLayoutEffect(() => {
+    opened.current = select
+  })
+  const step = useMemo(
+    () => ({
+      lead,
+      others,
+      next,
+      go: next ? () => opened.current(next.host, waitingDestination(next)) : null,
+    }),
+    [lead, others, next],
+  )
+  useLayoutEffect(() => {
+    if (goRef) goRef.current = () => step.go?.()
+  }, [goRef, step])
+  return step
+}
+
 /**
  * The threads waiting on the person, from the shell's one read of Needs you, for every thread's Next waiting. The value
- * changes only when the order does, so a thread does not redraw each time the shell does.
+ * changes only when the order does, so a thread does not redraw each time the shell does. `goRef` is the shortcut's way
+ * to the same next thread as the window's Next shows.
  */
 export function WaitingThreadsProvider({
   items,
   order: precomputed,
+  goRef,
   children,
 }: {
   items: Items
+  goRef?: RefObject<() => void>
   order?: readonly WaitingThread[]
   children: ReactNode
 }) {
   const order = precomputed ?? waitingOrderFromItems(items)
   const shared = useRef(order)
   if (!sameOrder(shared.current, order)) shared.current = order
-  return <OrderCtx.Provider value={shared.current}>{children}</OrderCtx.Provider>
+  const step = useNextStep(shared.current, goRef)
+  return (
+    <OrderCtx.Provider value={shared.current}>
+      <NextCtx.Provider value={step}>{children}</NextCtx.Provider>
+    </OrderCtx.Provider>
+  )
 }
 
 const NO_REASONS: readonly NeedsYouReason[] = []
@@ -119,66 +176,40 @@ export const useThreadReasons = (host: string, taskId: string | null): readonly 
   useContext(OrderCtx).find((entry) => entry.host === host && entry.taskId === taskId)?.reasons ?? NO_REASONS
 
 /** Where Next lands in a waiting thread: at its most urgent reason, as **Open thread** on its Needs you row does. */
-export const waitingDestination = (thread: WaitingThread) => reasonDestination(thread.taskId, thread.reasons?.[0])
+const waitingDestination = (thread: WaitingThread) => reasonDestination(thread.taskId, thread.reasons?.[0])
 
-/**
- * The step from the thread on screen to the next thread that waits on the person, across hosts, in Needs you's order:
- * whether this one still waits, how many others do (and how many of those are chats), the next waiting thread, and
- * `go` to open it (null when nothing else waits).
- */
-export function useNextWaiting(taskId: string | null | undefined): {
-  waits: boolean
-  others: number
-  chats: number
-  nextIsChat: boolean
-  next: WaitingThread | null
-  go: (() => void) | null
-} {
-  const order = useContext(OrderCtx)
-  const { id: host } = useHost()
-  const { select } = useHostSelection()
-  const current = taskId ? { host, taskId } : null
-  // Where the thread on screen was last listed, so once it is answered Next is the one that moved up into its place.
-  const last = useRef<{ taskId: string; index: number } | null>(null)
-  const at = current ? order.findIndex((entry) => entry.host === host && entry.taskId === taskId) : -1
-  if (taskId && at >= 0) last.current = { taskId, index: at }
-  const lastIndex = taskId && last.current?.taskId === taskId ? last.current.index : null
-  const { waits, others, chats, next } = nextWaiting(order, current, lastIndex)
-  return {
-    waits,
-    others,
-    chats,
-    nextIsChat: !!next?.chat,
-    next,
-    go: next ? () => select(next.host, waitingDestination(next)) : null,
-  }
-}
+/** Opens the next thread that waits on the person, the same one from every conversation; null when none does. */
+export const useGoToNextWaiting = () => useContext(NextCtx).go
 
 /**
  * Composer handler: send, then open the next thread that waits on the person. None while nothing else waits.
  */
-export function sendThenNext<Context>(
+export function sendThenNext<Message extends unknown[]>(
   go: (() => void) | null,
-  send: (context: Context) => unknown,
-): ((context: Context) => Promise<void>) | undefined {
+  send: (...message: Message) => unknown,
+): ((...message: Message) => Promise<void>) | undefined {
   if (!go) return undefined
-  return async (context) => {
-    await send(context)
+  return async (...message) => {
+    await send(...message)
     go()
   }
 }
 
 /**
- * Floating pill just above the composer (right side) when at least one other thread needs you: what comes next and where,
- * or only how many wait while the conversation is narrow. Floats in the same
- * zero-height slot as ScrollToLatestButton so showing or hiding it never shifts layout or collides with trays, banners
- * or the scroll-to-latest button.
+ * Floating pill just above the composer (right side) when a thread that is not on screen needs you: what comes next and
+ * where, or only how many wait while the conversation is narrow. It is about the whole window, so of the conversations
+ * on screen only the lead one draws it, and it gives way while a started thread's card already shows what it leads to or
+ * something being answered is in view. Floats in the same
+ * zero-height slot as ScrollToLatestButton so it never collides with trays, banners or the scroll-to-latest button, and
+ * keeps room for itself after the last row (`nextPillRoom`).
  */
 export function NextWaitingPill({ taskId }: { taskId: string }) {
   useLanguage()
-  const { others, next, go } = useNextWaiting(taskId)
+  const { id: host } = useHost()
+  const { lead, others, next, go } = useContext(NextCtx)
   const [overrides] = useShortcutOverrides()
-  if (!go || !next || others <= 0) return null
+  const givesWay = useNextGivesWay(next)
+  if (givesWay || !go || !next || others <= 0 || lead?.taskId !== taskId || lead.host !== host) return null
   const short = nextWaitingCompactPhrase(others)
   const count = t(short.text, short.values)
   const reason = next.reasons?.[0]
@@ -191,6 +222,7 @@ export function NextWaitingPill({ taskId }: { taskId: string }) {
     .join(' ')
   return (
     <Button
+      ref={nextPillRoom}
       variant="secondary"
       size="xs"
       round

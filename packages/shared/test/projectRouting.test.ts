@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   interpretAiRouting,
-  partPrompt,
   routeByName,
   routingCatalog,
   routingLabels,
@@ -54,7 +53,7 @@ describe('AI stage', () => {
       via: 'ai',
     })
   })
-  it('starts in several projects only when the work spans them and the request names each', () => {
+  it('takes several projects together only when the work spans them and the request names each', () => {
     const prompt = 'Add a due date in Billing and show it on the Storefront'
     expect(interpretAiRouting({ projectIds: ['p4', 'p3'], reason: 'both', spans: true }, catalog, prompt)).toEqual({
       kind: 'several',
@@ -64,12 +63,17 @@ describe('AI stage', () => {
       ],
     })
     expect(
-      interpretAiRouting({ projectIds: ['p4', 'p3'], reason: 'both', spans: true }, catalog, 'Add a due date').kind,
-    ).toBe('ambiguous')
+      interpretAiRouting({ projectIds: ['p4', 'p3'], reason: 'both', spans: true }, catalog, 'Add a due date'),
+    ).toMatchObject({ kind: 'ambiguous', together: ['p4', 'p3'] })
   })
   it('asks when the reason is not grounded or several fit', () => {
     expect(interpretAiRouting({ projectIds: ['p3'], reason: 'seems right' }, catalog).kind).toBe('ambiguous')
-    expect(interpretAiRouting({ projectIds: ['p3', 'p4'], reason: 'both' }, catalog).kind).toBe('ambiguous')
+    const one = interpretAiRouting({ projectIds: ['p3', 'p4'], reason: 'both' }, catalog)
+    expect(one.kind).toBe('ambiguous')
+    expect(one).not.toHaveProperty('together')
+    expect(interpretAiRouting({ projectIds: ['p3', 'p4'], reason: 'either', spans: 'unsure' }, catalog)).toMatchObject({
+      together: ['p3', 'p4'],
+    })
   })
   it('starts new work outside a project only when the classifier says it is new', () => {
     expect(interpretAiRouting({ projectIds: [], reason: 'A new page', new: true }, catalog)).toEqual({
@@ -94,14 +98,5 @@ describe('AI stage', () => {
     const many = Array.from({ length: ROUTING_CATALOG_LIMIT + 1 }, (_, i) => ({ id: `${i}`, name: `P${i}` }))
     expect(routingCatalog(many)).toBeNull()
     expect(routingCatalog([{ id: 'x', name: 'X', description: 'a'.repeat(1000) }])![0]!.description).toHaveLength(280)
-  })
-})
-
-describe('partPrompt', () => {
-  it('tells the agent its part and the other threads, hidden from what the person sees', () => {
-    const text = partPrompt('Add a due date', 'Billing', ['Storefront'])
-    expect(text.startsWith('Add a due date\n\n<ramu-context>\n')).toBe(true)
-    expect(text).toContain('This thread works in Billing')
-    expect(text).toContain('Storefront has its own thread')
   })
 })

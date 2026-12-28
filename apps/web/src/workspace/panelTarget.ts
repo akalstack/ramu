@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { isConversation } from '@ramu/shared/chat/conversations'
-import { AUTO_PROJECT, NO_PROJECT, type Project, type ViewDescriptor } from '@ramu/shared/types'
+import { AUTO_PROJECT, type Project, type ViewDescriptor } from '@ramu/shared/types'
+import { folderCtxChat, isFolderCtx } from '@ramu/shared/workspace/folderContext'
+import { folderName } from '@ramu/shared/workspace/hostFolders'
+import {
+  CONTEXT_GROUP,
+  OTHER_REPOSITORIES_GROUP,
+  repositoryGroups,
+  type RepositoryGroups,
+} from '@ramu/shared/workspace/repositoryGroups'
 import { useViewOnly } from '../composer/useViewOnly'
 import { hostStorageFor } from '../hostStorage'
 import { useHost } from './HostProvider'
@@ -15,7 +23,9 @@ export type ChatPanelTarget =
       contextId: string
       projectId: string
       label: string
+      group?: string
     }
+  | { kind: 'folder'; value: string; contextId: string; path: string; label: string; group: string }
 
 const STORAGE_PREFIX = 'ramu.panel.target.'
 const listeners = new Set<() => void>()
@@ -37,11 +47,10 @@ export function getSavedPanelTarget(hostId: string, chatId: string): string | nu
   }
 }
 
+/** `null` is the chat's own folder, chosen: it is kept too, since a project may open on a repository by itself. */
 export function setSavedPanelTarget(hostId: string, chatId: string, value: string | null): void {
   try {
-    const store = hostStorageFor(hostId)
-    if (!value || value === chatId) store.removeItem(STORAGE_PREFIX + chatId)
-    else store.setItem(STORAGE_PREFIX + chatId, value)
+    hostStorageFor(hostId).setItem(STORAGE_PREFIX + chatId, value ?? chatId)
   } catch {
     // Ignore storage quota or sandbox errors; the selection still updates in memory if needed.
   }
@@ -49,36 +58,61 @@ export function setSavedPanelTarget(hostId: string, chatId: string, value: strin
 }
 
 /**
- * What a chat's Files, Changes and terminals can show: the chat's own folder (the default), or any project on this host.
- * The checkout of a thread it started is that thread's, open beside the chat.
+ * What a chat's Files, Changes and terminals can show: the chat's own folder, its Context, then every other repository on
+ * this host. The checkout of a thread it started is that thread's, open beside the chat.
  */
-export function chatPickerOptions(chatId: string, projects: readonly Project[]): ChatPanelTarget[] {
+export function chatPickerOptions(chatId: string, groups: RepositoryGroups<Project>): ChatPanelTarget[] {
+  const repository = (project: Project, group?: string): ChatPanelTarget => ({
+    kind: 'project',
+    value: projectCtx(project.id),
+    contextId: projectCtx(project.id),
+    projectId: project.id,
+    label: project.name,
+    ...(group ? { group } : {}),
+  })
   return [
     { kind: 'chat', value: chatId, contextId: chatId, label: 'Project folder' },
-    ...projects
-      .filter((project) => project.id !== NO_PROJECT && project.id !== AUTO_PROJECT)
-      .sort((a, b) => a.name.localeCompare(b.name))
-      .map((project) => ({
-        kind: 'project' as const,
-        value: projectCtx(project.id),
-        contextId: projectCtx(project.id),
-        projectId: project.id,
-        label: project.name,
-      })),
+    ...groups.context.map((place): ChatPanelTarget =>
+      place.kind === 'repository'
+        ? repository(place.repository, CONTEXT_GROUP)
+        : {
+            kind: 'folder',
+            value: place.id,
+            contextId: place.id,
+            path: place.path,
+            label: place.name,
+            group: CONTEXT_GROUP,
+          },
+    ),
+    ...groups.others.map((project) =>
+      repository(project, groups.context.length ? OTHER_REPOSITORIES_GROUP : undefined),
+    ),
   ]
 }
 
-/** Resolves a saved target against the current options, falling back to the project's own folder. */
+/** What the person chose if it is still there, else `opening`, else the project's own folder. */
 export function resolveChatTarget(
   options: readonly ChatPanelTarget[],
   savedValue: string | null | undefined,
+  opening?: string | null,
 ): ChatPanelTarget {
-  return options.find((option) => option.value === savedValue) ?? options[0]!
+  const at = (value: string | null | undefined) => options.find((option) => option.value === value)
+  return at(savedValue) ?? at(opening) ?? options[0]!
 }
+
+/** What each chat's panel opened on, kept so a thread started in another repository never moves an open panel. */
+const opened = new Map<string, string | null>()
+function openingTarget(hostId: string, chatId: string, latest: string | null): string | null {
+  const key = `${hostId}:${chatId}`
+  if (!opened.has(key)) opened.set(key, latest && projectCtx(latest))
+  return opened.get(key)!
+}
+
+const pickable = (projects: readonly Project[]) => projects.filter(({ id }) => id !== AUTO_PROJECT)
 
 /** Label for a terminal tab opened from a chat while viewing a project. */
 export const terminalTargetTitle = (target: ChatPanelTarget): string | undefined =>
-  target.kind === 'project' ? target.label : undefined
+  target.kind === 'chat' ? undefined : target.label
 
 /**
  * The project (or project + thread) label for a file/diff tab opened from another checkout than the pane's own;
@@ -102,6 +136,11 @@ export function fileTabContextLabel(
     if (!workspace) return null
     const project = ws.projects.find((entry) => entry.id === workspace.projectId)
     return project ? `${project.name} · ${workspace.name}` : workspace.name
+  }
+  if (isFolderCtx(ownerId)) {
+    const items = ws.tasks.find((entry) => entry.id === folderCtxChat(ownerId))?.context?.items ?? []
+    const folder = items.find((item) => item.kind === 'folder' && item.ctx === ownerId)
+    return folder?.kind === 'folder' ? folderName(folder.path) : null
   }
   const thread = ws.tasks.find((entry) => entry.id === ownerId)
   if (!thread) return null
@@ -143,15 +182,21 @@ export function useChatPanelTarget(taskId: string | null): ChatPanelTargetState 
   )
   // A viewer is refused the files by the host.
   const showPicker = isChat && !viewOnly
-  const options = useMemo(
-    () => (taskId && showPicker ? chatPickerOptions(taskId, ws.projects) : []),
-    [taskId, showPicker, ws.projects],
+  const { projects, tasks } = ws
+  const context = task?.context
+  const groups = useMemo(
+    () => (taskId && showPicker ? repositoryGroups(taskId, tasks, pickable(projects), context) : null),
+    [taskId, showPicker, projects, tasks, context],
   )
+  const options = useMemo(() => (taskId && groups ? chatPickerOptions(taskId, groups) : []), [taskId, groups])
   const fallback: ChatPanelTarget = useMemo(
     () => ({ kind: 'chat', value: taskId ?? '', contextId: taskId ?? '', label: 'Project folder' }),
     [taskId],
   )
-  const target = showPicker && options.length ? resolveChatTarget(options, saved) : fallback
+  const target =
+    showPicker && taskId && groups
+      ? resolveChatTarget(options, saved, openingTarget(host.id, taskId, groups.latest))
+      : fallback
   const setTarget = useCallback(
     (value: string) => {
       if (!taskId) return

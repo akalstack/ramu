@@ -2,11 +2,11 @@ import { useMemo } from 'react'
 import type { AgentEvent } from '@ramu/shared/types'
 import { planProgress } from '@ramu/shared/chat/planSteps'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { ListChecks, Paperclip } from '@/icons'
+import { AppWindow, ListChecks } from '@/icons'
 import { formatCount, t, useLanguage } from '../../../i18n'
 import { usePageIndex } from '../../../pages/pageIndex'
 import { useWorkspace } from '../../../workspace/workspace'
-import { closeSummaryPopover } from '../../../workspace/summaryPane'
+import { useSummaryActions } from '../../../workspace/summaryPane'
 import { Row, RowArrow, SUMMARY_POPOVER } from '../../../workspace/summaryParts'
 import { PlanSteps } from './PlanCard'
 
@@ -45,6 +45,7 @@ export function ThreadProgressRow({ entries }: { entries: Extract<AgentEvent, { 
 export function ThreadResults({ sessionId, taskId }: { sessionId: string; taskId: string }) {
   useLanguage()
   const ws = useWorkspace()
+  const { closePopover } = useSummaryActions(taskId)
   const { pages } = usePageIndex()
   const made = useMemo(
     () => [...pages.values()].filter((page) => page.sessionId === sessionId).sort((a, b) => b.changedAt - a.changedAt),
@@ -58,7 +59,7 @@ export function ThreadResults({ sessionId, taskId }: { sessionId: string; taskId
     <Row
       icon={
         several ? (
-          <Paperclip aria-hidden="true" />
+          <AppWindow aria-hidden="true" />
         ) : (
           <span className="grid size-4 flex-none place-items-center text-[length:14px] leading-none" aria-hidden="true">
             {only.icon}
@@ -68,7 +69,7 @@ export function ThreadResults({ sessionId, taskId }: { sessionId: string; taskId
       value={several ? formatCount(made.length) : undefined}
       title={several ? undefined : only.title}
       onClick={() => {
-        closeSummaryPopover()
+        closePopover()
         ws.openView(
           taskId,
           several ? { kind: 'outputs' } : { kind: 'artifact', artifactId: only.id, title: only.title },

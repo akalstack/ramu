@@ -1,4 +1,14 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -98,6 +108,38 @@ describe('threads with no project', () => {
     expect(existsSync(folder)).toBe(false)
     expect(ws.terminalFolder(task.id)).toBe(folder)
     expect(made).toEqual([task.id, task.id])
+  })
+
+  it('says whether a thread’s own folder is there, was given back empty, is gone, or is on a drive not connected', async () => {
+    const task = await thread('Trip notes')
+    expect(ws.ownFolder(task.id)).toEqual({ path: null, state: 'unmade' })
+    const folder = ws.agentScope(task.id).cwd
+    const saved = ws.ownFolder(task.id).path!
+    expect(real(saved)).toBe(folder)
+    expect(ws.ownFolder(task.id).state).toBe('ready')
+    // Ramu took the empty folder away itself, so nobody misses it.
+    ws.removeEmptyThreadFolder(task.id)
+    expect(ws.ownFolder(task.id)).toEqual({ path: saved, state: 'unmade' })
+    ws.agentScope(task.id)
+    rmSync(folder, { recursive: true })
+    expect(ws.ownFolder(task.id)).toEqual({ path: saved, state: 'missing' })
+    // Looking made nothing, and the next message makes it again.
+    expect(existsSync(folder)).toBe(false)
+    expect(ws.agentScope(task.id).cwd).toBe(folder)
+
+    // The whole Ramu folder is reached through a link to a drive that went away.
+    const link = join(tmp, 'linked')
+    const drive = join(tmp, 'drive')
+    mkdirSync(drive)
+    symlinkSync(drive, link)
+    process.env.RAMU_FOLDER = link
+    const away = await thread('On the drive')
+    ws.agentScope(away.id)
+    renameSync(drive, `${drive}-unplugged`)
+    expect(ws.ownFolder(away.id)).toEqual({ path: join(link, 'On the drive'), state: 'away' })
+    expect(() => ws.agentScope(away.id)).toThrow('The drive with this folder is not connected')
+    renameSync(`${drive}-unplugged`, drive)
+    expect(ws.ownFolder(away.id).state).toBe('ready')
   })
 
   it('removes an empty folder when the thread is finished, keeps one with files, and makes it again in place', async () => {

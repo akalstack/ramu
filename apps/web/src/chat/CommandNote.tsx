@@ -40,7 +40,7 @@ export function CommandNote({
     >
       {/* As a command's tool row opens: what ran, then what it printed, in one card. */}
       <div className={`${TOOL_CARD_CLASS} w-full`}>
-        <div className="flex flex-col gap-1.5 p-2.5">
+        <div className="flex flex-col divide-y divide-border">
           <CommandBox command={command} />
           {commandId && <CommandOutput commandId={commandId} inTool />}
         </div>

@@ -8,6 +8,8 @@ import {
   threadStateWords,
   type ThreadState,
 } from '@ramu/shared/chat/threadStates'
+import { offersConflictWork } from '@ramu/shared/pullRequestConflicts'
+import { pausedByLine } from '@ramu/shared/chat/chatPause'
 import { creationWords } from '@ramu/shared/pullRequestCreation'
 import type { AgentSettings, PullRequestCreation, Task } from '@ramu/shared/types'
 import { CheckCircle2, CirclePause, CircleCheck, Clock, Clock3, GitPullRequest, Target } from '@/icons'
@@ -16,7 +18,9 @@ import { StatusGlyph } from '@/components/status-glyph'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ComposerTray } from '../composer/ComposerTray'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
+import { goalContinues, goalRowStatus } from '@ramu/shared/chat/goalHold'
 import { GoalDetails } from '../chat/GoalBar'
+import { GOAL_TONE } from '../chat/GoalStateText'
 import { RoomLine } from '../chat/HostNotes'
 import { notifyError } from '../chat/Notifications'
 import { openCreatePullRequest } from '../git/CreatePullRequestHost'
@@ -36,6 +40,7 @@ import { WaitingThreadsRow } from '../views/agent/components/WaitingThreads'
 import { useHost } from '../workspace/HostProvider'
 import { useWorkspace } from '../workspace/workspace'
 import { NeedsYouLine } from './NeedsYouLine'
+import { resolveConflicts } from './reasonSteps'
 import { markStatesSeen, useStateSeen } from './seenStates'
 import { StateLine, StateLineEnd, StateText } from './StateLine'
 
@@ -253,12 +258,21 @@ function StateRow({
     case 'creation':
       return <CreationLine creation={state.creation} onDismiss={dismiss} />
     case 'pull-request': {
-      const pr = state.pullRequest
+      const { pullRequest: pr, resolver } = state
       return (
         <StateLine
           icon={<PullRequestStateMark {...threadPullRequestMark(pr)} />}
           {...line}
-          actions={action(t('Open PR'), () => openThreadPullRequest(ws, task.id, pr))}
+          actions={
+            <>
+              {!readOnly &&
+                offersConflictWork(pr) &&
+                action(t('Resolve conflicts'), () => run(() => resolveConflicts(hostId, task.id, pr)))}
+              {resolver
+                ? action(t('Open'), () => ws.openTask(resolver.taskId))
+                : action(t('Open PR'), () => openThreadPullRequest(ws, task.id, pr))}
+            </>
+          }
           data-pull-request-state={pr.state}
         />
       )
@@ -278,12 +292,13 @@ function StateRow({
     case 'goal':
       return (
         <StateLine
-          icon={<Target size={14} className="text-need" />}
+          icon={<Target size={14} className={GOAL_TONE[goalRowStatus(state.goal).tone]} />}
           {...line}
           details={<GoalDetails goal={state.goal} whole />}
           actions={
             !readOnly &&
             sessionId &&
+            !goalContinues(state.goal) &&
             action(t('Resume goal'), () => run(() => invoke('agent.goal.control', sessionId, 'resume')))
           }
         />
@@ -340,13 +355,15 @@ function PausedChatLine({
   tooltip: string
   actions: ReactNode
 }) {
+  const language = useLanguage()
   const { id: hostId, invoke } = useHost()
-  const running = useQuery({
+  const pause = useQuery({
     queryKey: ['chat-pause', hostId, taskId],
     queryFn: () => invoke('chats.pauseState', taskId),
     staleTime: 0,
-  }).data?.running
-  const named = running?.map((thread) => `${thread.title} (${thread.host})`).join(', ')
+  }).data
+  const named = pause?.running.map((thread) => `${thread.title} (${thread.host})`).join(', ')
+  const by = pause && pausedByLine(pause, language)
   const still = named ? t('Still running: {0}', { 0: named }) : ''
   return (
     <StateLine
@@ -356,6 +373,7 @@ function PausedChatLine({
       tooltip={still || tooltip}
       details={
         <>
+          {by && <StateText>{by}</StateText>}
           {still && <StateText>{still}</StateText>}
           <StateText>{detail}</StateText>
           <StateText>{t('Development servers and other commands left running keep running.')}</StateText>

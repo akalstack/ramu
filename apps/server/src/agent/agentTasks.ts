@@ -129,9 +129,9 @@ export class AgentTasks {
    * tool, and the thread would otherwise read as finished while its checks still run. Commands from earlier turns, such
    * as a dev server, are left alone. Returns the ids it marked.
    */
-  holdAnnouncedWaits(id: string): string[] {
+  holdAnnouncedWaits(id: string, announced = this.announcedWait(id)): string[] {
     const turnStart = this.turnStart(id)
-    if (!this.announcedWait(id)) return []
+    if (!announced) return []
     const started = this.db
       .prepare(
         "SELECT json_extract(event, '$.agentId') AS agentId FROM agent_events WHERE session_id = ? AND seq > ? AND json_extract(event, '$.kind') = 'agent' AND json_extract(event, '$.taskType') = 'local_bash'",

@@ -1,3 +1,4 @@
+import { isConversation } from '@ramu/shared/chat/conversations'
 import { flushSync } from 'react-dom'
 import { Spinner } from '@/components/ui/spinner'
 import { ComposerInput, type ComposerInputHandle } from './ComposerInput'
@@ -22,6 +23,9 @@ import {
   arrivingSource,
   attachmentOwner,
   deliverAttachments,
+  isTaken,
+  settleArriving,
+  takeArriving,
   finishUpload,
   removeArriving as dropArriving,
   startUpload,
@@ -46,18 +50,15 @@ import { SecretEntry, SecretGuard } from './SecretPanel'
 import { stepPromptHistory, type PromptRecall } from '@ramu/shared/chat/promptHistory'
 import { pastedThreadLink, typedPullRequest } from '@ramu/shared/chat/linkChips'
 import { formatKeys, SEND_AND_NEXT_KEYS, useShortcutOverrides } from '../shortcutOverrides'
+import { sendAttachment } from './sendAttachment'
+import { readDataUrl } from './readDataUrl'
+import { arrivedFiles, resumeUpload, sendWithRetry, subscribeUploads, uploadOf, uploadReason } from './uploads'
+import { hostReachable } from '../workspace/computers'
+import { isUploading } from '@ramu/shared/outbox'
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024
 
 /** A file's bytes as a `data:` address: what the host is sent, and a picture's preview while it goes. */
-const readDataUrl = (file: File) =>
-  new Promise<string>((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result))
-    reader.onerror = () => reject(new Error(t('Could not read {0}', { 0: file.name })))
-    reader.readAsDataURL(file)
-  })
-
 const CHIPS_SHOWN = 4
 // Keep long documents out of the prompt box while leaving ordinary pastes inline.
 const PASTE_ATTACHMENT_CHARACTERS = 4000
@@ -101,11 +102,12 @@ export function Composer({
   value: string
   scopeId?: string
   onChange: (v: string) => void
-  onSubmit: (context: FileContext[]) => void | Promise<void>
-  onAlternateSubmit?: (context: FileContext[]) => void | Promise<void>
+  /** Sends the message with `files`: the attached ones, and stand-ins for those still on their way to the host. */
+  onSubmit: (context: FileContext[], files: Attachment[]) => void | Promise<void>
+  onAlternateSubmit?: (context: FileContext[], files: Attachment[]) => void | Promise<void>
   alternateLabel?: string
   alternateDisabled?: boolean
-  onSendAndNext?: (context: FileContext[]) => void | Promise<void>
+  onSendAndNext?: (context: FileContext[], files: Attachment[]) => void | Promise<void>
   sendAndNextLabel?: string
   placeholder: string
   /** Predicted next messages for an empty box: the first shows as the placeholder and Tab uses it. */
@@ -177,7 +179,11 @@ export function Composer({
   const [submitting, setSubmitting] = useState(false)
   const submissionPending = useRef(false)
   const submissionOrigin = useRef<{ host: string; scope: string | null } | null>(null)
+  // Attachments upload to the host the composer sends to; the native picker runs on this window's own host.
+  const { id: checkpointHost, isLocal, invoke } = useHost()
   const [placing, setUploading] = useState(false)
+  const currentFiles = useRef(attachments)
+  currentFiles.current = attachments
   // Uploads belong to the draft, not to this box: they keep going when the person leaves, and show again on return.
   const [ownId] = useState(() => crypto.randomUUID())
   const owner = attachmentOwner(attachmentsDraft, ownId)
@@ -187,8 +193,29 @@ export function Composer({
     currentFiles.current = [...currentFiles.current, ...added]
     onAttachmentsChange?.(currentFiles.current)
   })
-  const uploading = placing || pendingFiles.running > 0
+  const uploading = placing || pendingFiles.running > 0 || attachments.some(isUploading)
   const arrivingFiles = pendingFiles.files
+  // A message opened again to be changed can hold files still on their way: each takes its place here once it arrives,
+  // and one the app closed on goes on from the copy this device kept.
+  const waitingFiles = attachments.filter(isUploading)
+  const waitingKey = waitingFiles.map((file) => file.id).join()
+  useEffect(() => {
+    if (!waitingKey) return
+    for (const file of currentFiles.current)
+      if (isUploading(file) && !uploadOf(file.id))
+        void resumeUpload(checkpointHost, file, invoke, (within) => hostReachable(checkpointHost, within))
+    const look = () => {
+      const now = arrivedFiles(currentFiles.current)
+      if (
+        now.some((file, index) => file.id !== currentFiles.current[index]?.id) ||
+        now.length !== currentFiles.current.length
+      )
+        onAttachmentsChange?.((currentFiles.current = now))
+    }
+    look()
+    return subscribeUploads(look)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- follows the files on their way, whoever holds them
+  }, [waitingKey, checkpointHost])
   // A file just added, or one that just failed, is the last in the row: bring it into view when the row scrolls.
   const filesRef = useRef<HTMLDivElement>(null)
   const fileCount = attachments.length + arrivingFiles.length
@@ -206,14 +233,10 @@ export function Composer({
     return () => window.clearTimeout(timer)
   }, [attachmentError])
   const [dragging, setDragging] = useState(false)
-  const currentFiles = useRef(attachments)
-  currentFiles.current = attachments
   const uploadState = useRef(uploading)
   uploadState.current = uploading
   const pinnedCount = useRef(suggestions.pinned.length)
   pinnedCount.current = suggestions.pinned.length
-  // Attachments upload to the host the composer sends to; the native picker runs on this window's own host.
-  const { id: checkpointHost, isLocal, invoke } = useHost()
   const skillsOf = useCallback(() => invoke('skills.list', scope!), [invoke, scope])
   const scopeKey = JSON.stringify([checkpointHost, suggestions.scope])
   // Dictation: a take belongs to this host's draft and the revision it started from. An edit, restored draft or
@@ -384,7 +407,11 @@ export function Composer({
           }
           files = files.filter((_, index) => !folders.has(paths[index]!))
         }
-        if (files && files.length + currentFiles.current.length > 10)
+        if (
+          files &&
+          !arriving.some(({ entry }) => isTaken(entry.key)) &&
+          files.length + currentFiles.current.length > 10
+        )
           throw new Error(t('Attach up to 10 files per message.'))
         for (const file of files ?? [])
           if (!file.size || file.size > MAX_FILE_BYTES)
@@ -393,23 +420,39 @@ export function Composer({
         if (files) {
           // Each file goes on its own, so one that fails leaves the others attached.
           const results = await Promise.allSettled(
-            files.map((file) =>
-              uploadFile(file, arriving.find((item) => item.file === file)?.read ?? readDataUrl(file)),
-            ),
+            files.map((file) => {
+              const item = arriving.find((entry) => entry.file === file)
+              return uploadFile(file, item?.read ?? readDataUrl(file), uploadOwner, item?.entry.key)
+            }),
           )
           selected = []
           results.forEach((result, index) => {
-            if (result.status === 'fulfilled') return void selected.push(result.value)
             const entry = arriving.find((item) => item.file === files![index])?.entry
-            if (entry)
-              failed.set(entry.key, result.reason instanceof Error ? result.reason.message : errorText(result.reason))
+            // One a sent message took along is that message's.
+            if (entry && isTaken(entry.key)) return
+            if (result.status === 'fulfilled') return void selected.push(result.value)
+            if (entry) failed.set(entry.key, uploadReason(result.reason))
           })
-        } else selected = await ownInvoke('attachments.pick')
+          // A folder left its path in the text instead: a message that took it goes on without it.
+          for (const { entry, file } of arriving)
+            if (!files.includes(file)) settleArriving(entry.key, { attachment: null })
+        } else {
+          // Files chosen in the system's own picker have no stand-in, so Send waits for this one step.
+          pendingUploads.current++
+          setUploading(true)
+          try {
+            selected = await ownInvoke('attachments.pick')
+          } finally {
+            if (--pendingUploads.current === 0) setUploading(false)
+          }
+        }
         deliverAttachments(uploadOwner, selected, uploadDraft)
         return failed.size === 0
       } catch (error) {
         failed.clear()
-        setAttachmentError(error instanceof Error ? error.message : errorText(error))
+        const reason = error instanceof Error ? error.message : errorText(error)
+        for (const { entry } of arriving) settleArriving(entry.key, { error: reason })
+        if (!arriving.some(({ entry }) => isTaken(entry.key))) setAttachmentError(reason)
         return false
       } finally {
         finishUpload(
@@ -423,9 +466,23 @@ export function Composer({
     return operation
   }
   /** Sends one file's bytes to the host; a picture is kept here too, so it shows at once wherever it appears. */
-  const uploadFile = async (file: File, read: Promise<string>) => {
-    const encoded = (await read).split(',')[1]!
-    const attachment = await invoke('attachments.add', file.name, encoded)
+  const uploadFile = async (file: File, read: Promise<string>, uploadOwner: string, key?: string) => {
+    try {
+      const attachment = await uploadBytes(file, (await read).split(',')[1]!, (progress) => {
+        if (key) updateArriving(uploadOwner, key, { progress })
+      })
+      if (key) settleArriving(key, { attachment })
+      return attachment
+    } catch (error) {
+      if (key) settleArriving(key, { error: uploadReason(error) })
+      throw error
+    }
+  }
+  const uploadBytes = async (file: File, encoded: string, onProgress: (progress: number) => void) => {
+    const attachment = await sendWithRetry(
+      () => sendAttachment(invoke, file, encoded, onProgress),
+      (within) => hostReachable(checkpointHost, within),
+    )
     // The host keeps these very bytes, so its preview would be this same address: shown at once wherever the file
     // appears, without asking for it back.
     if (attachment.mimeType.startsWith('image/'))
@@ -445,9 +502,10 @@ export function Composer({
     const operation = uploadQueue.current.then(async () => {
       try {
         if (currentFiles.current.length >= 10) throw new Error(t('Attach up to 10 files per message.'))
-        deliverAttachments(uploadOwner, [await uploadFile(file, readDataUrl(file))], uploadDraft)
+        const attachment = await uploadFile(file, readDataUrl(file), uploadOwner, key)
+        if (!isTaken(key)) deliverAttachments(uploadOwner, [attachment], uploadDraft)
       } catch (error) {
-        failed.set(key, error instanceof Error ? error.message : errorText(error))
+        if (!isTaken(key)) failed.set(key, uploadReason(error))
       } finally {
         finishUpload(uploadOwner, [key], failed)
       }
@@ -487,7 +545,7 @@ export function Composer({
     setGuard(null)
   }, [scopeKey])
   const send = async (
-    handler: (context: FileContext[]) => void | Promise<void>,
+    handler: (context: FileContext[], files: Attachment[]) => void | Promise<void>,
     mode: 'submit' | 'alternate' | 'send-next' = 'submit',
   ) => {
     // Lock immediately: repeated Enter presses can arrive before React renders the disabled button.
@@ -498,6 +556,8 @@ export function Composer({
       setGuard({ value, matches, mode })
       return
     }
+    const going = arrivingFiles.filter((file) => !file.error).length
+    if (attachments.length + going > 10) return setAttachmentError(t('Attach up to 10 files per message.'))
     sendAsIs.current = null
     setGuard(null)
     submissionPending.current = true
@@ -507,8 +567,13 @@ export function Composer({
     setSubmissionFailure(null)
     const origin = currentScope.current
     const submittedPinned = suggestions.pinned
+    // The message takes the files still on their way with it, and goes to the agent once they are there.
+    const taken = onAttachmentsChange ? takeArriving(owner, checkpointHost) : []
+    const files = [...currentFiles.current, ...taken]
+    // Until it is sent the draft holds them too, so a send that fails, or an app that closes, leaves them in the box.
+    if (taken.length) onAttachmentsChange?.((currentFiles.current = files))
     try {
-      await handler(suggestions.hydrate())
+      await handler(suggestions.hydrate(), files)
       if (
         currentScope.current.host === origin.host &&
         currentScope.current.scope === origin.scope &&
@@ -612,10 +677,18 @@ export function Composer({
     }
   }, [hasAlternate, hasSendAndNext])
   const hasPinned = suggestions.pinned.length > 0
-  const hasContent = allowEmpty || hasPinned || value.trim().length > 0 || attachments.length > 0
-  const canAlternate = !viewOnly && !submitting && !alternateDisabled && !uploading && !dictating && hasContent
+  /** Files that would go with the message now without being on the host yet. */
+  const goingFiles = arrivingFiles.filter((file) => !file.error).length + attachments.filter(isUploading).length
+  const hasContent = allowEmpty || hasPinned || value.trim().length > 0 || attachments.length > 0 || goingFiles > 0
+  const canAlternate = !viewOnly && !submitting && !alternateDisabled && !placing && !dictating && hasContent
   const showStop =
-    !submitting && !allowEmpty && !hasPinned && !!stop?.active && !value.trim() && attachments.length === 0
+    !submitting &&
+    !allowEmpty &&
+    !hasPinned &&
+    !!stop?.active &&
+    !value.trim() &&
+    attachments.length === 0 &&
+    !goingFiles
   const showSendAndNext = heldKeys.mod && heldKeys.shift && hasSendAndNext
   const showAlternate = !showSendAndNext && heldKeys.mod && hasAlternate
   const showResume =
@@ -625,7 +698,8 @@ export function Composer({
     !showStop &&
     !!resume?.active &&
     !value.trim() &&
-    attachments.length === 0
+    attachments.length === 0 &&
+    !goingFiles
   const rootRef = useRef<HTMLDivElement>(null)
   const [showAllChips, setShowAllChips] = useState(false)
   // Explorer entries become context; desktop files become attachments and folders become path references.
@@ -695,7 +769,7 @@ export function Composer({
     window.addEventListener('ramu:chat-drop', onChatDrop)
     return () => window.removeEventListener('ramu:chat-drop', onChatDrop)
   }, [])
-  const canSendPrediction = !submitting && !disabled && !viewOnly && !uploading && !dictating && !guardBusy
+  const canSendPrediction = !submitting && !disabled && !viewOnly && !placing && !dictating && !guardBusy
   const canSend = canSendPrediction && hasContent
   const canSendAndNext = canSend
   const triggerSendAndNext = () => {
@@ -909,6 +983,7 @@ export function Composer({
                   : t(placeholder)
             }
             pastedAs={(text) => pastedThreadLink(text, ws.tasks)}
+            isProject={(id) => ws.tasks.some((task) => task.id === id && isConversation(task))}
             onPaste={(event) => {
               if (!onAttachmentsChange) return
               const files = [...event.clipboardData.files]
@@ -1127,7 +1202,9 @@ export function Composer({
                   ? t('Stop')
                   : showResume
                     ? t(resume?.label ?? 'Resume')
-                    : t(submitLabel)
+                    : goingFiles
+                      ? t('{0}, goes once its files are uploaded', { 0: t(submitLabel) })
+                      : t(submitLabel)
             }
             title={
               submitting

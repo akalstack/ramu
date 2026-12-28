@@ -43,18 +43,54 @@ export function queuedShows(message: QueuedMessage): boolean {
   return !automaticCompactionOrigin(message.from) && userMessageShown(message)
 }
 
-/**
- * What a queued message says in its row: one the person did not write is named as its card will be, without the
- * wording meant for the agent.
- */
-export function queuedText(message: QueuedMessage, say: (text: string, values?: Record<string, string>) => string) {
+type Say = (text: string, values?: Record<string, string>) => string
+
+/** A waiting message's words, and who sent it when that is not the person writing here. */
+function queuedParts(message: QueuedMessage, say: Say): { sender?: string; text: string } {
   const report = parseTaskReport(message.text)
-  if (report) return `${report.name}: ${report.body}`
-  if (message.from?.kind === 'ramu') return say(message.from.title, message.from.values)
-  if (message.from?.kind === 'channel-message') return `${message.from.sender}: ${message.from.detail}`
-  if (message.from?.kind === 'thread-report' || message.from?.kind === 'thread-message')
-    return [message.from.title, message.from.detail].filter(Boolean).join(': ')
-  return visibleMessage(message.text).trim()
+  if (report) return { sender: report.name, text: report.body }
+  const { from } = message
+  if (from?.kind === 'ramu') return { text: say(from.title, from.values) }
+  if (from?.kind === 'channel-message') return { sender: from.sender, text: from.detail }
+  if (from?.kind === 'thread-report' || from?.kind === 'thread-message')
+    return from.detail ? { sender: from.title, text: from.detail } : { text: from.title }
+  return { text: visibleMessage(message.text).trim() }
+}
+
+/**
+ * What a queued message says where only text fits: one the person did not write is named as its card will be, without
+ * the wording meant for the agent.
+ */
+export function queuedText(message: QueuedMessage, say: Say) {
+  const { sender, text } = queuedParts(message, say)
+  return sender ? `${sender}: ${text}` : text
+}
+
+/** The same for its row, which names the sender apart from the words and only when the words do not already. */
+export function queuedRowText(message: QueuedMessage, say: Say): { sender?: string; text: string } {
+  const { sender, text } = queuedParts(message, say)
+  return sender && !text.toLowerCase().includes(sender.toLowerCase()) ? { sender, text } : { text }
+}
+
+/**
+ * What the header above the waiting messages says for all of them, so a row says only what differs: when they go, or
+ * that they are paused.
+ */
+export function queueHeader({ running, paused, stopped }: { running: boolean; paused: boolean; stopped?: boolean }): {
+  label: string
+  hint?: string
+} {
+  if (paused)
+    return {
+      label: 'Paused',
+      hint: stopped
+        ? 'You stopped this thread. These messages wait until you resume them.'
+        : 'These messages wait until you resume them.',
+    }
+  return {
+    label: 'Send when done',
+    ...(running ? { hint: 'These go out by themselves, in order, when the current turn ends.' } : {}),
+  }
 }
 
 /** Whether Send now can deliver a waiting message: the host would only refuse the rest. */
@@ -71,11 +107,51 @@ export function sendAllIds(queue: readonly QueuedMessage[]): string[] {
   return ids.length > 1 ? ids : []
 }
 
+/** What a press sends: `steer` waits for the running tools, `send` waits for nothing. */
+export type SendAllKind = 'steer' | 'send'
+
+/** The button above the waiting messages: what it does, its label and hint, and the choice in the menu beside it. */
+export interface SendAllChoice {
+  kind: SendAllKind
+  label: string
+  hint: string
+  more?: SendAllChoice
+}
+
+/** For messages already steered, or beside Steer all. */
+export const SEND_ALL_NOW: SendAllChoice = {
+  kind: 'send',
+  label: 'Send all now',
+  hint: 'Send every waiting message now, in order',
+}
+
+/**
+ * Which button sends everything that waits. Steer all needs a running agent that takes messages mid-turn. `steers` is
+ * the host's word on that; an older host says nothing and knows only Send all now.
+ */
+export function sendAllChoice({
+  running,
+  paused,
+  steers,
+}: {
+  running: boolean
+  paused: boolean
+  steers: boolean | undefined
+}): SendAllChoice {
+  const stops = running && steers === false
+  const hint = stops ? 'Stop the turn, then send every waiting message in order' : SEND_ALL_NOW.hint
+  if (!running || paused) return { kind: 'send', label: 'Send all', hint }
+  if (!steers) return { ...SEND_ALL_NOW, hint }
+  return {
+    kind: 'steer',
+    label: 'Steer all',
+    hint: 'Send every waiting message after active tools finish, in order',
+    more: SEND_ALL_NOW,
+  }
+}
+
 /** What a row of feedback that cannot go out yet says: the short label, and what to do about it. */
-export function queuedWaitText(
-  { reason, branch, on = '' }: QueuedWait,
-  say: (text: string, values?: Record<string, string>) => string,
-): { label: string; detail: string } {
+export function queuedWaitText({ reason, branch, on = '' }: QueuedWait, say: Say): { label: string; detail: string } {
   const values = { 0: branch, 1: on }
   switch (reason) {
     case 'turn':

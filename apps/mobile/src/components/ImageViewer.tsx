@@ -266,7 +266,7 @@ export function ImageViewer({
         showToast(say('Saved to Photos'), undefined, { success: true })
       } else failed(say('Allow Ramu to add photos in Settings to save images.'))
     } catch (error) {
-      failed(error)
+      failed(say(error instanceof Error ? error.message : String(error)))
     } finally {
       setBusy(false)
     }

@@ -13,10 +13,12 @@ import {
 import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import { IssueIndex, trackerIssueOf, type IssuePullRequests, type IssueSources } from '../src/background/issueIndex'
+import type { ConnectorIssueRow } from '../src/connectors/service'
 import type { ForgeTrackerIssue } from '../src/workspace/forge/trackerIssues'
 import { issueDetails } from '../src/workspace/forge'
-import type { IssueDetail } from '@ramu/shared/issues'
-import { startCursor, type ListCursor } from '@ramu/shared/listPages'
+import type { IssueDetail, IssuePage, IssuePageFilter } from '@ramu/shared/issues'
+import type { PageEnd } from '@ramu/shared/cursorPager'
+import { advanceCursor, startCursor, type ListCursor } from '@ramu/shared/listPages'
 
 vi.mock('../src/workspace/forge', async (actual) => ({
   ...(await actual<typeof import('../src/workspace/forge')>()),
@@ -122,7 +124,8 @@ beforeEach(() => {
     gitlabSearch: vi.fn(async () => ({ viewer: 'ada', issues: [] })),
     forgeDetail: vi.fn(async () => null),
     connectorDetail: vi.fn(async () => detail({ body: 'Builds are slow.' })),
-    connectorIssues: vi.fn(async () => [
+    connectorSearch: vi.fn(async () => []),
+    connectorIssues: listed([
       {
         id: 'lin-1',
         key: 'ENG-4',
@@ -141,6 +144,7 @@ beforeEach(() => {
         title: 'Old work',
         url: 'https://linear.test/acme/issue/ENG-5',
         status: 'Done',
+        state: 'closed',
         updatedAt: 200,
         project: 'Unknown',
         body: '',
@@ -161,6 +165,12 @@ const pulls = (): IssuePullRequests => ({
   known: () => known,
   linksOf: (entry) => threadPulls[entry.id] ?? [],
 })
+/** A connector that has only these issues, each given in its own state's list. */
+const listed = (rows: ConnectorIssueRow[]) =>
+  vi.fn(async (_id: string, { state }: ListCursor) => ({
+    issues: rows.filter((row) => (row.state ?? 'open') === state),
+    cursor: null as ListCursor | null,
+  }))
 const index = () => new IssueIndex(ws, sources, pulls())
 
 describe('Work → Issues', () => {
@@ -226,10 +236,10 @@ describe('Work → Issues', () => {
   })
 
   it('sends what has answered while a slow tracker is still read, then the rest, asking each tracker once', async () => {
-    let answerLinear = () => {}
+    const answers: (() => void)[] = []
     const linear = sources.connectorIssues.getMockImplementation() as (...args: unknown[]) => Promise<unknown>
     sources.connectorIssues.mockImplementation(async (...args: unknown[]) => {
-      await new Promise<void>((resolve) => (answerLinear = resolve))
+      await new Promise<void>((resolve) => answers.push(resolve))
       return linear(...args)
     })
     const issues = index()
@@ -237,12 +247,13 @@ describe('Work → Issues', () => {
     while (part.list.issues.length < 2) part = await issues.listPart({ state: 'all' }, false, part.next)
     expect(part.list.issues.map((issue) => issue.key)).toEqual(['acme/api#12', 'other/lib#7'])
     expect(part.list.reading?.map((tracker) => tracker.name)).toEqual(['Linear'])
-    answerLinear()
+    answers.forEach((answer) => answer())
     while (part.next) part = await issues.listPart({ state: 'all' }, false, part.next)
     expect(part.list.issues.map((issue) => issue.key)).toContain('ENG-4')
     expect(part.list.reading).toBeUndefined()
-    for (const source of [sources.repository, sources.involved, sources.connectorIssues])
-      expect(source).toHaveBeenCalledTimes(1)
+    for (const source of [sources.repository, sources.involved]) expect(source).toHaveBeenCalledTimes(1)
+    // Its open issues and its finished ones are a list each.
+    expect(sources.connectorIssues).toHaveBeenCalledTimes(2)
   })
 
   it('searches an account it knows beside the repositories instead of after them', async () => {
@@ -416,7 +427,10 @@ describe('Work → Issues past the first page', () => {
   const paged = (cursor?: ListCursor) => {
     const offset = Number(cursor?.token ?? 0)
     const issues = many.slice(offset, offset + 50)
-    const next = offset + 50 < many.length ? { ...startCursor('open'), token: String(offset + 50) } : null
+    const next =
+      offset + 50 < many.length
+        ? { ...startCursor('open'), before: issues.at(-1)!.updatedAt, token: String(offset + 50) }
+        : null
     return { viewer: 'ada', name: 'acme/api', issues, cursor: next }
   }
 
@@ -449,23 +463,104 @@ describe('Work → Issues past the first page', () => {
     expect(refreshed.total).toBe(130)
   })
 
-  it('names a built-in tracker whose read was full, as showing only its first issues', async () => {
-    sources.connectors = vi.fn(() => [{ id: 'built-in:linear', label: 'Linear', tracker: 'linear' as const }])
-    sources.connectorIssues = vi.fn(async (_id: string, limit: number) =>
-      Array.from({ length: limit }, (_, index) => ({
-        id: `lin-${index}`,
-        key: `ENG-${index}`,
-        title: 'Work',
-        url: `https://linear.test/acme/issue/ENG-${index}`,
-        status: 'Todo',
-        updatedAt: index,
-        project: '',
-        body: '',
-        closed: null,
-        assignedToMe: false,
-      })),
+  it('pages every tracker by its own cursor to the end, newest first, with nothing missed or repeated', async () => {
+    // Three lists of different ages, one with many changed at the same moment, and more than one list could ask for.
+    const at = (index: number, every: number) => 1_000_000 - (index < 60 ? 0 : index) * every
+    const repository = Array.from({ length: 700 }, (_, index) =>
+      githubIssue({ number: index, url: `https://github.com/acme/api/issues/${index}`, updatedAt: at(index, 3) }),
     )
-    expect((await index().list({})).capped).toEqual(['Linear'])
+    const elsewhere = Array.from({ length: 130 }, (_, index) =>
+      githubIssue({
+        number: index,
+        repository: 'other/lib',
+        url: `https://github.com/other/lib/issues/${index}`,
+        updatedAt: at(index, 20),
+      }),
+    )
+    const linear = Array.from({ length: 400 }, (_, index) => ({
+      id: `lin-${index}`,
+      key: `ENG-${index}`,
+      title: 'Work',
+      url: `https://linear.test/issue/ENG-${index}`,
+      status: 'Todo',
+      state: 'open' as const,
+      updatedAt: at(index, 5),
+      project: 'Web',
+      body: '',
+      closed: null,
+      assignedToMe: false,
+    }))
+    const page = <Row extends { url: string; updatedAt: number }>(all: Row[], cursor = startCursor('open')) => {
+      const offset = Number(cursor.token ?? 0)
+      const from = all.filter((row) => row.updatedAt <= cursor.before)
+      const read = advanceCursor(
+        cursor,
+        {
+          rows: from.slice(offset, offset + 50).map((row) => ({ ...row, number: 0, key: row.url })),
+          next: offset + 50 < from.length ? String(offset + 50) : null,
+        },
+        'updated',
+        Infinity,
+      )
+      const kept = new Set(read.rows.map((row) => row.url))
+      return { issues: from.filter((row) => kept.has(row.url)), cursor: read.cursor }
+    }
+    sources.repository = vi.fn(async (_root: string, _service: string, cursor?: ListCursor) => ({
+      viewer: 'ada',
+      name: 'acme/api',
+      ...page(repository, cursor),
+    }))
+    sources.involved = vi.fn(async (_root: string, _service: string, cursor?: ListCursor) => ({
+      viewer: 'ada',
+      ...page(elsewhere, cursor),
+    }))
+    sources.connectors = vi.fn(() => [{ id: 'built-in:linear', label: 'Linear', tracker: 'linear' as const }])
+    sources.connectorIssues = vi.fn(async (_id: string, cursor: ListCursor) => page(linear, cursor))
+    const everything = [...repository, ...elsewhere, ...linear]
+      .sort((a, b) => b.updatedAt - a.updatedAt || (a.url < b.url ? -1 : 1))
+      .map((issue) => issue.url)
+
+    const walk = async (issues: IssueIndex, filter: IssuePageFilter, restart = false) => {
+      const first = await issues.list({ state: 'open', limit: 200 })
+      const end = first.next!
+      const urls = first.issues
+        .filter((issue) => issue.updatedAt > end.at || (issue.updatedAt === end.at && issue.id <= end.id))
+        .map((issue) => issue.url)
+      for (let next: PageEnd | null = end; next;) {
+        const read: IssuePage = await (restart ? index() : issues).page(filter, next.cursor, 50)
+        urls.push(...read.issues.map((issue) => issue.url))
+        next = read.next
+      }
+      return urls
+    }
+    expect(await walk(index(), { state: 'open' })).toEqual(everything)
+    // A host that restarted holds nothing of the read a cursor came from, and carries on all the same.
+    expect(await walk(index(), { state: 'open' }, true)).toEqual(everything)
+
+    // With a filter only the lists that can hold its issues are read on.
+    const issues = index()
+    const first = await issues.list({ state: 'open', limit: 200 })
+    sources.repository.mockClear()
+    const only = await issues.page({ state: 'open', projects: ['web'] }, first.next!.cursor, 50)
+    expect(only.issues.every((issue) => issue.tracker === 'linear')).toBe(true)
+    expect(only.issues).toHaveLength(50)
+    expect(sources.repository).not.toHaveBeenCalled()
+    // One only a page reached opens without the list being read again.
+    await expect(issues.find(only.issues.at(-1)!.id)).resolves.toMatchObject({ tracker: 'linear' })
+  })
+
+  it('says why a page could not be read, and carries on from the same place when asked again', async () => {
+    const issues = index()
+    const first = await issues.list({ limit: 50 })
+    sources.repository.mockRejectedValueOnce(new Error('rate limited'))
+    await expect(issues.page({ state: 'open' }, first.next!.cursor, 50)).rejects.toThrow('rate limited')
+    const [again, twice] = await Promise.all([
+      issues.page({ state: 'open' }, first.next!.cursor, 50),
+      issues.page({ state: 'open' }, first.next!.cursor, 50),
+    ])
+    // The first page stopped at 951, which others may have changed at the same moment as.
+    expect(again.issues[0]!.number).toBe(951)
+    expect(twice).toEqual(again)
   })
 })
 
@@ -489,11 +584,10 @@ describe('Work → Issues from the built-in Jira and Linear connectors', () => {
   beforeEach(() => {
     sources.service = vi.fn(async () => null)
     sources.connectors = vi.fn(() => [{ id: 'built-in:linear', label: 'Linear', tracker: 'linear' as const }])
-    sources.connectorIssues = vi.fn(async (_id: string, _limit: number, closed: boolean) =>
-      closed
-        ? [linearRow(), linearRow({ key: 'ENG-2', url: 'https://linear.app/acme/issue/ENG-2', state: 'closed' })]
-        : [linearRow()],
-    )
+    sources.connectorIssues = listed([
+      linearRow(),
+      linearRow({ key: 'ENG-2', url: 'https://linear.app/acme/issue/ENG-2', state: 'closed' }),
+    ])
   })
 
   it('lists a built-in tracker under its own name, mapping a team key to a project alias', async () => {
@@ -507,15 +601,15 @@ describe('Work → Issues from the built-in Jira and Linear connectors', () => {
   it('reads finished issues only when the filter asks for them, then keeps them for a minute', async () => {
     const issues = index()
     await issues.list({})
-    expect(sources.connectorIssues).toHaveBeenLastCalledWith('built-in:linear', 200, false)
+    expect(sources.connectorIssues.mock.calls).toEqual([['built-in:linear', startCursor('open')]])
     const closed = await issues.list({ state: 'closed' })
-    expect(sources.connectorIssues).toHaveBeenLastCalledWith('built-in:linear', 200, true)
+    expect(sources.connectorIssues).toHaveBeenLastCalledWith('built-in:linear', startCursor('closed'))
     expect(closed.issues.map((issue) => issue.key)).toEqual(['ENG-2'])
     // The tracker's own word for finished wins over the status text.
     expect(closed.issues[0]!.status).toBe('In Progress')
     await issues.list({})
     await issues.list({ state: 'all' })
-    expect(sources.connectorIssues).toHaveBeenCalledTimes(2)
+    expect(sources.connectorIssues).toHaveBeenCalledTimes(3)
   })
 
   it('remembers which tracker issue a thread was started from, for linking its pull request', async () => {
@@ -591,10 +685,11 @@ describe('searching issues', () => {
     const issues = index()
     await issues.search('build', 'closed')
     expect(sources.gitlabSearch).toHaveBeenCalledWith(root, 'build', 'closed', true)
-    expect(sources.connectorIssues).toHaveBeenLastCalledWith('built-in:linear', 100, true, {
-      query: 'build',
-      state: 'closed',
-    })
+    expect(sources.connectorSearch).toHaveBeenLastCalledWith(
+      'built-in:linear',
+      { query: 'build', state: 'closed' },
+      100,
+    )
     expect(sources.githubSearch).not.toHaveBeenCalled()
   })
 })

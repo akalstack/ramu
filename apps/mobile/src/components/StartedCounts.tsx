@@ -1,37 +1,49 @@
-import type { ThreadBoardCount } from '@ramu/shared/chat/threadBoard'
-import { threadSummary } from '@ramu/shared/chat/threadSummary'
+import { isConversation } from '@ramu/shared/chat/conversations'
+import { THREAD_BOARD_LABELS, threadBoard, type ThreadBoardCount } from '@ramu/shared/chat/threadBoard'
+import { threadsOf } from '@ramu/shared/chat/threadSummary'
+import { badgeText } from '@ramu/shared/countBadges'
 import { useMemo } from 'react'
 import { Pressable } from 'react-native'
 import { useSay } from '../i18n'
-import { chatBoard, threadsButton } from '../runtime/chatBoards'
+import {
+  boardDone,
+  chatBoard,
+  projectOf,
+  threadsButton,
+  type ChatBoard,
+  type ThreadsButtonState,
+} from '../runtime/chatBoards'
+import { rowGoal } from '../runtime/rowGoal'
 import type { SummaryPart } from '../runtime/startedSummary'
 import { useStoreValue } from '../runtime/store'
 import type { Chat } from '../runtime/types'
+import { useDoneList } from '../runtime/useDoneList'
+import { useWorkHosts } from '../runtime/useWorkContents'
 import { font, radius, ROW_FONT_LIMIT, space, useTheme } from '../theme'
 import { BAR_TEXT_CAP } from './Screen'
-import { CountBadge, T } from './ui'
+import { T } from './ui'
 
 /**
- * The threads `chat` leads on its host, as the desktop's summary lists them, read from the live list the phone keeps:
- * those still open, the ones that need the person first, and those done, apart.
+ * The threads a project or thread leads, in the groups of the Threads list, from the live list the phone keeps: a
+ * project's on every host, a thread's on its own.
  */
-export function useLedThreads(chat: Chat) {
-  const chats = useStoreValue((store) => store.chats)
-  const { computerId, taskId } = chat
+export function useLedThreads(chat: Chat | undefined): Pick<ChatBoard, 'threads' | 'sections'> {
+  const own = !!chat && !isConversation(chat)
+  const board = useStoreValue((store) => (own ? null : chatBoard(store.chats, chat?.id ?? '')))
+  const chats = useStoreValue((store) => (own ? store.chats : null))
+  const computerId = chat?.computerId
+  const taskId = chat?.taskId ?? ''
   return useMemo(() => {
-    const { threads } = threadSummary(
+    if (board) return board
+    const threads = threadsOf(
       taskId,
       // The shared rule reads the host's own ids, which the links between threads use.
-      chats
+      (chats ?? [])
         .filter((other) => other.computerId === computerId)
         .map((other) => ({ ...other, id: other.taskId, chat: other })),
-      (other) => other.goal ?? other.goalState,
-    )
-    return {
-      open: threads.flatMap(({ task, group }) => (group === 'done' ? [] : [{ chat: task.chat, group }])),
-      done: threads.filter(({ group }) => group === 'done').map(({ task }) => task.chat),
-    }
-  }, [chats, computerId, taskId])
+    ).map((led) => led.chat)
+    return { threads, sections: threadBoard(threads, rowGoal) }
+  }, [board, chats, computerId, taskId])
 }
 
 /**
@@ -57,25 +69,76 @@ export function SummaryLine({ parts, size = font.caption }: { parts: readonly Su
   )
 }
 
+type ThreadsButtonProps = { chat: Chat; onPress: (only: Chat | null) => void }
+
 /**
  * The way from an open chat to its threads, in the line under its title: how many are not done, or, while some need the
- * person, the amber count of those alone. Absent for a chat without threads. It keeps its own width and never takes the
- * title's.
+ * person, the amber count of those alone. When that is one thread, it goes straight there and says so. Absent for a chat
+ * without threads.
  */
-export function ThreadsButton({ chat, onPress }: { chat: Chat; onPress: () => void }) {
+export function ThreadsButton({ chat, onPress }: ThreadsButtonProps) {
+  const board = useStoreValue((store) => chatBoard(store.chats, chat.id))
+  const doneHeld = useStoreValue(({ doneBases }) =>
+    [chat, ...board.threads].every(({ computerId }) => {
+      const base = doneBases[computerId]
+      return !base || base.floor === 'end'
+    }),
+  )
+  const button = threadsButton(board)
+  if (!button) return null
+  // Its hosts may have more done threads than this phone holds; they are asked only when that decides where it goes.
+  if (button.only?.group === 'done' && !doneHeld)
+    return <CountedDoneButton chat={chat} onPress={onPress} board={board} />
+  return <ThreadsPill board={board} button={button} onPress={onPress} />
+}
+
+/**
+ * The same button inside a thread of a project: the project's threads, to go to another one. Absent for a thread
+ * outside a project and for a project's only thread, which has nowhere else to go but Back.
+ */
+export function SwitchThreadsButton({ id, onPress }: { id: string; onPress: () => void }) {
+  const project = useStoreValue((store) => projectOf(store.chats, id))
+  const board = useStoreValue((store) => chatBoard(store.chats, project ?? ''))
+  const button = board.threads.length > 1 ? threadsButton(board) : null
+  return button ? <ThreadsPill board={board} button={{ ...button, only: null }} onPress={onPress} /> : null
+}
+
+/** The button while the only thread this phone holds is done: the chat's hosts say whether there are more. */
+function CountedDoneButton({ chat, onPress, board }: ThreadsButtonProps & { board: ChatBoard }) {
+  const places = useWorkHosts(chat, board.threads)
+  const { part } = useDoneList({
+    key: chat.id,
+    hosts: useMemo(() => places.map(({ id }) => id), [places]),
+    threads: boardDone(board),
+    choice: false,
+    filterOf: (on) => ({ list: 'chat', ...places.find(({ id }) => id === on)?.scope }),
+  })
+  // Until each has answered there may be others, so it opens the list.
+  return <ThreadsPill board={board} button={threadsButton(board, part.total === 1 && !part.line)!} onPress={onPress} />
+}
+
+/** It keeps its own width and never takes the title's. */
+function ThreadsPill({
+  board,
+  button: { open, needsYou, only },
+  onPress,
+}: {
+  board: ChatBoard
+  button: ThreadsButtonState
+  onPress: ThreadsButtonProps['onPress']
+}) {
   const say = useSay()
   const { c } = useTheme()
-  const board = useStoreValue((store) => chatBoard(store.chats, chat.id))
-  const counts = threadsButton(board)
-  if (!counts) return null
   const status = board.status.map((part) => say(part.text, part.values))
+  const count = needsYou || open
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={[say('Threads'), ...(status.length ? status : [say('{0} open', { 0: counts.open })])].join(
-        ', ',
-      )}
-      onPress={onPress}
+      accessibilityLabel={(only
+        ? [say('Thread'), only.thread.title, say(THREAD_BOARD_LABELS[only.group])]
+        : [say('Threads'), ...(status.length ? status : [say('{0} open', { 0: open })])]
+      ).join(', ')}
+      onPress={() => onPress(only?.thread ?? null)}
       // The line is short, so the finger's room reaches past it.
       hitSlop={{ top: 8, bottom: 14, left: 10, right: 10 }}
       style={({ pressed }) => ({
@@ -84,25 +147,24 @@ export function ThreadsButton({ chat, onPress }: { chat: Chat; onPress: () => vo
         alignItems: 'center',
         gap: 4,
         minHeight: 20,
-        paddingLeft: space.s,
-        paddingRight: counts.needsYou ? 1 : space.s,
+        paddingHorizontal: space.s,
         borderRadius: radius.full,
         backgroundColor: pressed ? c.pressed : c.fill,
       })}
     >
       <T size={font.caption} weight="500" numberOfLines={1} maxFontSizeMultiplier={BAR_TEXT_CAP}>
-        {say('Threads')}
+        {say(only ? 'Thread' : 'Threads')}
       </T>
-      {counts.needsYou ? (
-        <CountBadge count={counts.needsYou} />
-      ) : counts.open ? (
+      {count ? (
+        // Plain in both states: a filled badge fills the short pill and outweighs its word.
         <T
           size={font.caption}
-          tone="text2"
+          tone={needsYou ? 'need' : 'text2'}
+          weight={needsYou ? '600' : undefined}
           maxFontSizeMultiplier={BAR_TEXT_CAP}
-          style={{ fontVariant: ['tabular-nums'] }}
+          style={{ flexShrink: 0, fontVariant: ['tabular-nums'] }}
         >
-          {String(counts.open)}
+          {badgeText(count)}
         </T>
       ) : null}
     </Pressable>

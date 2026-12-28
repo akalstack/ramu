@@ -38,9 +38,4 @@ export class InputGate {
   record(key: string, print: string): void {
     this.store.setAppState(`input-gate:${key}`, print)
   }
-
-  /** Forget a job's last run so the next one is not skipped. */
-  clear(key: string): void {
-    this.store.setAppState(`input-gate:${key}`, null)
-  }
 }

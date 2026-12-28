@@ -14,7 +14,6 @@ import { useLatestStore, useStore } from './store'
 const SETTLE_MS = 300
 /** A folder is listed in pages; more than these is more than anyone swipes through. */
 const PAGES = 10
-let copies = 0
 
 /**
  * The pictures of the folder `path` is in, in the order the Explorer (or the scratchpad and host folder screens) lists
@@ -87,10 +86,9 @@ export function useFolderPictures({
       const host = current.computers.find((entry) => entry.id === computerId)
       if (!host) throw new Error('This host is not available.')
       const name = file.slice(file.lastIndexOf('/') + 1)
-      // Its own name for each copy: two of them are fetched at once, and a changed file must not reuse an old one.
-      const stamp = `${Date.now().toString(36)}-${++copies}`
       const opened = await openMedia(
         {
+          computerId,
           invoke: (method, ...args) =>
             (current.invoke as (id: string, method: string, ...args: unknown[]) => Promise<unknown>)(
               computerId,
@@ -99,9 +97,9 @@ export function useFolderPictures({
             ),
           address: host.address,
           sealed: !!host.sealKey,
-          keep: (read) => keepMedia({ name, key: stamp, read, signal }),
-          keepDataUrl: (url) => keepDataUrl(`${stamp}-${name}`, url),
-          keepDownload: (url) => keepDownload(`${stamp}-${name}`, url),
+          keep: (read, copyOf) => keepMedia({ name, copyOf, read, signal }),
+          keepDataUrl: (url, copyOf) => keepDataUrl(name, copyOf, url),
+          keepDownload: (url, copyOf) => keepDownload(name, copyOf, url),
         },
         { from: 'file', taskId, repoId, path: file, name },
         { copy: true },

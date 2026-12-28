@@ -1,13 +1,17 @@
-import type { MouseEvent, ReactNode } from 'react'
+import { useRef, type MouseEvent, type ReactNode } from 'react'
+import { runsOnText, type RunsOn } from '@ramu/shared/chat/threadCard'
 import type { ReportTone } from '@ramu/shared/chat/threadReport'
 import type { StatusKind } from '@ramu/shared/tokens'
 import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
+import { ASKS_SURFACE } from '@/components/request-card'
 import { StatusGlyph } from '@/components/status-glyph'
 import { Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { ChevronRight } from '@/icons'
+import { useAskOnScreen } from '../needs-you/asksOnScreen'
 import { useRememberedOpen } from '../views/agent/lib/openRows'
 import { FoldPanel } from './FoldPanel'
+import { ModelPart } from './ModelMark'
 import { t } from '../i18n'
 import { TOOL_DISCLOSURE_PANEL_CLASS } from '../views/agent/styles'
 
@@ -24,20 +28,27 @@ export const TONE: Record<ReportTone, string> = {
 const LINE = 'flex min-h-7 min-w-0 items-center gap-2'
 
 /** The one fill under the pointer. It covers a row whole, its line and status with it, never the title alone. */
-const HOVER = 'rounded-(--radius-row) hover:bg-hover'
+const HOVER = 'row-over rounded-(--radius-row) hover:bg-hover'
 
 /** The part of a row's first line that opens it: the title and all that is said beside it. */
 const TRIGGER =
-  'group/row h-7 min-h-7 min-w-0 flex-1 justify-start gap-2 rounded-(--radius-row) px-2 py-0 text-control font-normal hover:bg-transparent aria-expanded:bg-transparent'
+  'group/row h-7 min-h-7 min-w-0 flex-1 justify-start gap-2 rounded-(--radius-row) px-2 py-0 text-control font-normal hover:bg-transparent'
 
 /** Where the words under a row's title start and end: under the title, and in line with the time at the right. */
 const UNDER = 'pr-2 pl-8'
 
-/** What waits on the person: a card with a clear border and a plain fill, so it stands out among the quiet ones. */
-const ASKS = 'my-1.5 rounded-(--radius-m) border border-(--line-2) bg-fill p-1'
+/** What waits on the person, on the surface every card that asks has. */
+const ASKS = `my-1.5 ${ASKS_SURFACE}`
 
-/** Something to open: a light border and nothing else. */
-const CARD = 'my-1 rounded-(--radius-m) border border-(--line) p-1'
+/** Something to open or keep: a light border and nothing else. Every card that asks for nothing takes this surface. */
+export const CARD_SURFACE = 'my-1 rounded-(--radius-m) border border-(--line)'
+
+/** What is in a card. It reaches the border on every side, with the card's own corners inside it. */
+const CARD_BLOCK = 'rounded-[calc(var(--radius-m)-1px)] p-1'
+
+/** A card that a press anywhere opens: the fill under the pointer and the keyboard's ring both take the card's shape. */
+const CARD_OPENS =
+  'row-over hover:bg-hover has-[[data-row-trigger]:focus-visible]:ring-2 has-[[data-row-trigger]:focus-visible]:ring-ring has-[[data-row-trigger]:focus-visible]:ring-inset [&_[data-row-trigger]:focus-visible]:border-transparent [&_[data-row-trigger]:focus-visible]:ring-0 [&_[data-row-trigger]:focus-visible]:outline-none'
 
 /** Says a row opens, turning as it does. */
 function Caret() {
@@ -56,7 +67,8 @@ function Caret() {
  * - `card`: a quiet card with a light border, which a press anywhere opens (`onPress`). A thread, a routine, a file.
  * - neither: a small grey line. Something that happened.
  *
- * A card says its title first and its state at the right, then a second line that begins with what it is (`meta`). A
+ * A card says its title first and its state at the right, then a second line that begins with what it is (`meta`). One
+ * that `asks` has its state first on that line, and what it asks (`below`) takes the card's whole width. A
  * line says what happened (`lead`) or its state before the title. `line` is what must be read without opening it: a
  * question, or why something failed. `children` is the rest, folded until opened. What is still going reads at full
  * strength, what has settled reads quieter.
@@ -77,8 +89,10 @@ export function TranscriptRow({
   note,
   ongoing = false,
   asks = false,
+  asksFor,
   card = false,
   meta,
+  runs,
   beside,
   line,
   aside,
@@ -111,10 +125,14 @@ export function TranscriptRow({
   ongoing?: boolean
   /** It waits on the person, so it sits on a card until they decide. Inside a group that asks, the group is the card. */
   asks?: boolean
+  /** The other thread it asks for (`askKey`), so Next does not point to it while it is on screen. */
+  asksFor?: string
   /** It is something to open, on a quiet card. */
   card?: boolean
   /** A card's second line, beginning with what it is: "Thread", "ramu", "52m". Empty parts are left out. */
   meta?: readonly ReactNode[]
+  /** What it runs on, at the end of that line (a line's own, without a card): the first thing left out without room. */
+  runs?: RunsOn | null
   /** Counts that belong to a card's title and stay whole beside it, such as changed lines. */
   beside?: ReactNode
   /** One quiet line under the title. A `preview` says the start of what the row opens to, so it gives way to it. */
@@ -192,14 +210,7 @@ export function TranscriptRow({
         !(boxed && opens) &&
         (linked ? (
           <CollapsibleTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                className="group/row -ml-1 flex-none aria-expanded:bg-transparent"
-                aria-label={label}
-              />
-            }
+            render={<Button variant="ghost" size="icon-xs" className="group/row -ml-1 flex-none" aria-label={label} />}
             data-row-trigger=""
           >
             <Caret />
@@ -215,6 +226,7 @@ export function TranscriptRow({
           {note}
         </span>
       )}
+      {!boxed && runs && <ModelPart runs={runs} dot={!!note} />}
     </>
   )
   const details = foldable && boxed && opens && (
@@ -223,7 +235,7 @@ export function TranscriptRow({
         <Button
           variant="ghost"
           size="icon-xs"
-          className="group/row flex-none aria-expanded:bg-transparent"
+          className="group/row flex-none"
           aria-label={t('Details of {0}', { 0: titleText ?? label })}
           title={t('Details')}
         />
@@ -233,11 +245,13 @@ export function TranscriptRow({
       <Caret />
     </CollapsibleTrigger>
   )
-  const parts = boxed ? [...(meta ?? []), note].filter(Boolean) : []
+  const parts = boxed ? [asks && stateWord, ...(meta ?? []), note].filter(Boolean) : []
+  const block = useRef<HTMLDivElement>(null)
+  useAskOnScreen(block, asks, { thread: asksFor, form: !!below })
   return (
     <Collapsible
       render={<section role={role} aria-label={label} />}
-      className={cn('min-w-0 text-control', asks ? ASKS : card && CARD)}
+      className={cn('min-w-0 text-control', asks ? ASKS : card && CARD_SURFACE)}
       open={unfolded}
       onOpenChange={toggle}
       data-transcript-card=""
@@ -246,7 +260,8 @@ export function TranscriptRow({
       {...data}
     >
       <div
-        className={cn((boxed ? opens : !unfolded && !below) && HOVER)}
+        ref={block}
+        className={cn(boxed ? [CARD_BLOCK, opens && CARD_OPENS] : !unfolded && !below && HOVER)}
         onClick={opens || (foldable && !open) ? pressUnder : undefined}
         data-row-block=""
       >
@@ -266,7 +281,7 @@ export function TranscriptRow({
           ) : (
             <div className={cn(LINE, 'flex-1 px-2')}>{words}</div>
           )}
-          {boxed && stateWord}
+          {boxed && !asks && stateWord}
           {!boxed && aside && (
             <span className="flex flex-none items-center gap-2 text-caption text-muted-foreground">{aside}</span>
           )}
@@ -274,14 +289,16 @@ export function TranscriptRow({
           {menu}
           {details}
         </div>
-        {boxed && (parts.length > 0 || aside) && (
+        {boxed && (parts.length > 0 || runs || aside) && (
           <div
             className={cn('flex min-w-0 items-center gap-2 pb-1.5 text-caption text-muted-foreground', UNDER)}
+            title={runs ? runsOnText(runs) : undefined}
             data-row-meta=""
           >
             <span className="flex min-w-0 items-center">
               {parts.map((part, index) => (
-                <span key={index} className={cn('flex items-center', index ? 'min-w-0' : 'flex-none')}>
+                // A part squeezed to nothing takes its separator with it.
+                <span key={index} className={cn('flex items-center', index ? 'min-w-0 overflow-hidden' : 'flex-none')}>
                   {index > 0 && (
                     <span className="flex-none" aria-hidden="true">
                       &nbsp;·&nbsp;
@@ -290,20 +307,21 @@ export function TranscriptRow({
                   <span className="min-w-0 truncate">{part}</span>
                 </span>
               ))}
+              {runs && <ModelPart runs={runs} dot={parts.length > 0} />}
             </span>
-            {aside && <span className="flex flex-none items-center gap-2">{aside}</span>}
+            {aside && <span className="flex min-w-0 flex-none items-center gap-2 max-w-3/4">{aside}</span>}
           </div>
         )}
         {line && !(line.preview && unfolded) && (
           <p
-            className={cn('m-0 truncate pb-1.5 text-caption', UNDER, TONE[line.tone])}
+            className={cn('m-0 pb-1.5 text-caption', asks ? 'line-clamp-2' : 'truncate', UNDER, TONE[line.tone])}
             title={typeof line.text === 'string' ? line.text : undefined}
             data-row-line=""
           >
             {line.text}
           </p>
         )}
-        {below && <div className={cn('min-w-0 pt-0.5 pb-2', UNDER)}>{below}</div>}
+        {below && <div className={cn('min-w-0', asks ? 'px-2 pt-1 pb-2' : ['pt-0.5 pb-2', UNDER])}>{below}</div>}
         {foldable && (
           <FoldPanel className={TOOL_DISCLOSURE_PANEL_CLASS} holds={holds}>
             <div className={cn('flex min-w-0 flex-col items-start gap-1.5 pt-0.5 pb-2.5 [&>*]:max-w-full', UNDER)}>
@@ -321,6 +339,31 @@ export function TranscriptRow({
   )
 }
 
+/** Words or a button on a card that open what the row holds, as its arrow does. */
+export function RowDetailsButton({
+  children,
+  variant = 'link',
+  ...data
+}: {
+  children: ReactNode
+  variant?: 'link' | 'secondary'
+} & Record<`data-${string}`, string | undefined>) {
+  return (
+    <CollapsibleTrigger
+      render={
+        <Button
+          variant={variant}
+          size={variant === 'link' ? 'sm' : 'xs'}
+          className={variant === 'link' ? 'h-auto min-w-0 shrink p-0 text-caption font-normal' : undefined}
+        />
+      }
+      {...data}
+    >
+      <span className="min-w-0 truncate">{children}</span>
+    </CollapsibleTrigger>
+  )
+}
+
 /**
  * Rows that came together, as sub-agents started together are: one quiet line that says what they are, then the rows
  * under it along one rule, or `cards` under it on the line's own edge. With `folds` the line opens and closes them,
@@ -331,6 +374,7 @@ export function TranscriptRowGroup({
   icon,
   title = label,
   note,
+  runs,
   aside,
   asks = false,
   cards = false,
@@ -343,6 +387,8 @@ export function TranscriptRowGroup({
   icon?: ReactNode
   title?: ReactNode
   note?: ReactNode
+  /** What every row runs on, said here instead of on each. */
+  runs?: RunsOn | null
   /** What a closed group must still say, at the right. */
   aside?: ReactNode
   /** Something in it waits on the person, so the group sits on one card. */
@@ -350,8 +396,8 @@ export function TranscriptRowGroup({
   /** Its rows are cards of their own. */
   cards?: boolean
   actions?: ReactNode
-  /** The name its open state is kept under in the conversation, and the data its rows show, for Find. */
-  folds?: { memoryKey: string; holds: unknown }
+  /** The name its open state is kept under in the conversation, the data its rows show and their events (see `FoldPanel`). */
+  folds?: { memoryKey: string; holds: unknown; events?: unknown }
   children: ReactNode
 } & Record<`data-${string}`, string | undefined>) {
   const [open, setOpen] = useRememberedOpen(folds?.memoryKey)
@@ -369,11 +415,9 @@ export function TranscriptRowGroup({
         {title}
       </span>
       {folds && <Caret />}
-      {note ? (
-        <span className="min-w-0 flex-1 truncate text-caption text-(--text-3)">{note}</span>
-      ) : (
-        <span className="flex-1" />
-      )}
+      {note && <span className={cn('min-w-0 truncate text-caption text-(--text-3)', !runs && 'flex-1')}>{note}</span>}
+      {runs && <ModelPart runs={runs} dot={!!note} />}
+      {(runs || !note) && <span className="flex-1" />}
       {aside && <span className="flex flex-none items-center gap-2 text-caption">{aside}</span>}
     </>
   )
@@ -385,7 +429,7 @@ export function TranscriptRowGroup({
   return (
     <Collapsible
       render={<section role="group" aria-label={label} />}
-      className={cn('min-w-0 text-control', asks && ASKS)}
+      className={cn('min-w-0 text-control', asks && [ASKS, 'p-1'])}
       open={!folds || open}
       onOpenChange={setOpen}
       data-transcript-card=""
@@ -407,7 +451,7 @@ export function TranscriptRowGroup({
         {actions && <span className="flex flex-none items-center gap-1">{actions}</span>}
       </div>
       {folds ? (
-        <FoldPanel className={TOOL_DISCLOSURE_PANEL_CLASS} holds={folds.holds}>
+        <FoldPanel className={TOOL_DISCLOSURE_PANEL_CLASS} holds={folds.holds} events={folds.events}>
           {rows}
         </FoldPanel>
       ) : (

@@ -78,10 +78,10 @@ export const rowTitleBright = (emphasis: RowEmphasis): boolean => emphasis !== '
 
 const SHORT_WORDS: Record<string, string> = {
   'Waiting for room': 'Waiting',
-  'Waiting: low on memory': 'Waiting · {2}',
-  'Waiting: processor busy': 'Waiting · {2}',
-  'Waiting: the disk is almost full': 'Waiting · {2}',
-  'Waiting: {3} is almost full': 'Waiting · {2}',
+  'Waiting for memory': 'Waiting · {2}',
+  'Waiting for the processor': 'Waiting · {2}',
+  'Waiting for disk space': 'Waiting · {2}',
+  'Waiting for space on {3}': 'Waiting · {2}',
 }
 
 /**
@@ -133,8 +133,7 @@ export function threadRowPlace(row: {
  * The state a row's icon draws, the same on the desktop and the phone; null draws nothing. The icon only ever says
  * state: unread is the title's weight.
  */
-export type RowState =
-  'running' | 'held' | 'waiting-threads' | 'needs-you' | 'failed' | 'checks-running' | 'checks-failed' | 'done'
+export type RowState = 'running' | 'held' | 'needs-you' | 'failed' | 'checks-running' | 'checks-failed' | 'done'
 
 /** Whether the state's icon is itself a pull request mark, so the row draws no second one for the pull request. */
 export const stateIsPullRequest = (state: RowState | null): boolean =>
@@ -148,12 +147,13 @@ export function threadRowState({
 }: {
   status: { kind: string; short?: string } | null | undefined
   waits?: { tone: 'quiet' | 'need' | 'bad' } | null
-  pullRequest?: { state: string; stage: string; checks?: string } | null
+  pullRequest?: { state: string; stage: string; checks?: string; checksCancelled?: boolean } | null
   /** The thread is marked done, which its list goes by too: nothing else gives or takes the check mark. */
   done: boolean
 }): RowState | null {
   if (done) return 'done'
-  if (waits) return waits.tone === 'need' ? 'needs-you' : waits.tone === 'bad' ? 'failed' : 'waiting-threads'
+  // Waiting on threads at work is work under way: the working mark, whose label says what it waits on.
+  if (waits) return waits.tone === 'need' ? 'needs-you' : waits.tone === 'bad' ? 'failed' : 'running'
   if (status) {
     if (ASKS.has(status.kind)) return 'needs-you'
     if (status.kind === 'failed') return 'failed'
@@ -165,6 +165,7 @@ export function threadRowState({
   }
   if (pullRequest?.state === 'open') {
     // Older hosts send no `checks`, only the stage.
+    if (pullRequest.checksCancelled) return null
     if (pullRequest.checks === 'failure' || pullRequest.stage === 'checks-failing') return 'checks-failed'
     if (pullRequest.checks === 'pending' || pullRequest.stage === 'checks-pending') return 'checks-running'
   }

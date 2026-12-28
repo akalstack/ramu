@@ -1,15 +1,17 @@
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight } from '@/icons'
-import { earlierWorkRow, type EarlierWork as Marker } from '@ramu/shared/chat/earlierWork'
+import { earlierWorkRow, workKey, type EarlierWork as Marker, type Row } from '@ramu/shared/chat/earlierWork'
 import type { AgentEvent } from '@ramu/shared/types'
 import { Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { LoadingLine } from '@/components/loading-line'
+import { InFoundRow } from '../../../chat/unfold'
 import { FoldPanel } from '../../../chat/FoldPanel'
 import { ActivityText } from '../../../chat/ActivityText'
 import { MarkdownText } from '../../../chat/MarkdownText'
 import { Button } from '@/components/desktop-button'
 import { useHost } from '../../../workspace/HostProvider'
 import { t, useLanguage } from '../../../i18n'
+import { FindWork } from '../hooks/useEarlierWork'
 import { matchedApprovalsOf, toBlocks } from '../lib/blocks'
 import { toolResultsOf } from '../lib/derive'
 import { runNames, useFold } from '../lib/openRows'
@@ -57,17 +59,19 @@ export function EarlierWork({
   const [open, setOpen] = useFold([`work:${from}`, ...steps], [])
   const [work, setWork] = useState<Work>(null)
   const reading = useRef(false)
+  const take = (rows: readonly Row[]) => {
+    const events = rows.map((row) => row.event)
+    const tools = toBlocks(events).flatMap((block) => (block.kind === 'tools' ? block.tools : []))
+    const thought = rows.find((row) => row.event.kind === 'thinking')
+    setWork(events)
+    setSteps(tools.length ? runNames(tools) : thought ? [`thinking:${thought.seq}`] : [])
+  }
   const read = async () => {
     if (reading.current) return
     reading.current = true
     setWork('loading')
     try {
-      const rows = await invoke('agent.work', sessionId, from, to)
-      const events = rows.map((row) => row.event)
-      const tools = toBlocks(events).flatMap((block) => (block.kind === 'tools' ? block.tools : []))
-      const thought = rows.find((row) => row.event.kind === 'thinking')
-      setWork(events)
-      setSteps(tools.length ? runNames(tools) : thought ? [`thinking:${thought.seq}`] : [])
+      take(await invoke('agent.work', sessionId, from, to))
     } catch {
       setWork('failed')
     } finally {
@@ -78,6 +82,13 @@ export function EarlierWork({
   useEffect(() => {
     if (open && work === null) void read()
   })
+  // Find has read these steps already: the row its match is in holds them, closed, for the match to be shown.
+  const holdsMatch = useContext(InFoundRow)
+  const readByFind = useContext(FindWork).get(workKey(event))
+  useLayoutEffect(() => {
+    if (holdsMatch && readByFind && !Array.isArray(work)) take(readByFind)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once a match is in it; what was read does not change
+  }, [holdsMatch, readByFind])
   const row = earlierWorkRow(event, t, cwd)
   const loaded = Array.isArray(work) ? work : null
   const body = loaded ? (

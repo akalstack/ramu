@@ -56,17 +56,26 @@ describe('chatThreadList', () => {
     expect(list.done).toEqual([])
   })
 
-  it('opens done threads newest first, ten at a time', () => {
-    const threads = Array.from({ length: 12 }, (_, index) => done(`d${index}`, index + 1))
+  it('opens done threads by when they were marked done, whatever happened in them since', () => {
+    const threads = [done('d1', 1), task('d2', { doneAt: 2, lastActiveAt: 9000 }), done('d3', 3), done('d0', 3)]
     const open = chatThreadList(threads, { ...rest, doneOpen: true })
-    expect(ids(open.done)).toEqual(['d11', 'd10', 'd9', 'd8', 'd7', 'd6', 'd5', 'd4', 'd3', 'd2'])
-    expect(open.doneHidden).toBe(2)
-    const all = chatThreadList(threads, { ...rest, doneOpen: true, doneShown: 20 })
-    expect(all.done).toHaveLength(12)
-    expect(all.doneHidden).toBe(0)
-    expect(all.fold?.done).toEqual({ count: 12, open: true })
-    // One left over would cost its own line, so it shows with the step before it.
-    expect(chatThreadList(threads.slice(1), { ...rest, doneOpen: true }).done).toHaveLength(11)
+    expect(ids(open.done)).toEqual(['d0', 'd3', 'd2', 'd1'])
+    expect(open.doneLine).toBeNull()
+  })
+
+  it('takes the done threads as they are paged, with the line after them', () => {
+    const line = { state: 'ready' as const, count: 40 }
+    const part = { rows: [done('a', 9), done('b', 8)], total: 42, exact: true, line }
+    const threads = [task('live'), ...part.rows]
+    expect(chatThreadList(threads, { ...rest, done: part })).toMatchObject({
+      done: [],
+      doneLine: null,
+      fold: { done: { count: 42, open: false } },
+    })
+    const open = chatThreadList(threads, { ...rest, done: { ...part, exact: false }, doneOpen: true })
+    expect(ids(open.done)).toEqual(['a', 'b'])
+    expect(open.doneLine).toEqual(line)
+    expect(open.fold?.done).toEqual({ count: 42, open: true, atLeast: true })
   })
 
   it('caps live threads at five and says how many more there are and that they work', () => {
@@ -131,7 +140,7 @@ describe('chatThreadList', () => {
     }
   })
 
-  it('keeps an opened group open as rows come and go, and shows the thread on screen past its first step', () => {
+  it('keeps an opened group open as rows come and go, and shows the thread on screen', () => {
     const open = { ...rest, doneOpen: true, moreLive: true }
     const many = Array.from({ length: 30 }, (_, index) => done(`d${index}`, index + 1))
     expect(chatThreadList(many.slice(0, 2), open).fold?.done).toEqual({ count: 2, open: true })
@@ -212,32 +221,32 @@ describe('pickedThreadList', () => {
 
   it('counts the open threads not at rest and every done one, those still on their hosts too', () => {
     const open = ids(20, 'o')
-    const lists = { open, atRest: open.slice(0, 10), done: ids(12, 'd'), older: 20 }
+    const line = { state: 'ready' as const, count: 22 }
+    const lists = {
+      open,
+      atRest: open.slice(0, 10),
+      done: { rows: ids(10, 'd'), total: 32, exact: true, line },
+    }
     expect(pickedThreadList(lists, closed)).toEqual({
       live: open.slice(0, 10),
       fold: { more: { count: 10, working: 0, open: false }, done: { count: 32, open: false } },
       done: [],
-      doneHidden: 0,
+      doneLine: null,
     })
     const opened = pickedThreadList(lists, { moreLive: true, doneOpen: true })
     expect(opened.live).toEqual(open)
     expect(opened.fold).toEqual({ more: { count: 0, working: 0, open: true }, done: { count: 32, open: true } })
     expect(opened.done).toHaveLength(10)
-    expect(opened.doneHidden).toBe(22)
-    const stepped = pickedThreadList(lists, { doneOpen: true, doneShown: 20 })
-    expect(stepped.done).toHaveLength(12)
-    expect(stepped.doneHidden).toBe(20)
+    expect(opened.doneLine).toEqual(line)
   })
 
   it('never holds back a single row, and has no line with nothing held', () => {
     const open = ids(11, 'o')
-    const list = pickedThreadList({ open, atRest: open.slice(0, 10), done: ['d'], older: 0 }, closed)
-    expect(list).toEqual({ live: open, fold: null, done: ['d'], doneHidden: 0 })
-    const eleven = pickedThreadList({ open: [], atRest: [], done: ids(11, 'd'), older: 0 }, { doneOpen: true })
-    expect(eleven.done).toHaveLength(11)
-    expect(eleven.doneHidden).toBe(0)
+    const one = { rows: ['d'], total: 1, exact: true, line: null }
+    const list = pickedThreadList({ open, atRest: open.slice(0, 10), done: one }, closed)
+    expect(list).toEqual({ live: open, fold: null, done: ['d'], doneLine: null })
     // One the person closed stays closed with a single row left in it.
-    expect(pickedThreadList({ open, atRest: open, done: ['d'], older: 0 }, { doneOpen: false })).toMatchObject({
+    expect(pickedThreadList({ open, atRest: open, done: one }, { doneOpen: false })).toMatchObject({
       fold: { more: null, done: { count: 1, open: false } },
       done: [],
     })
@@ -260,7 +269,13 @@ describe('foldText', () => {
       values: { 0: '1,234' },
     })
     expect(foldText.done({ count: 32, open: true }, String).text).toBe('Hide done')
-    expect(foldText.moreDone(22, String)).toEqual({ text: '{0} more done', values: { 0: '22' } })
+    expect(foldText.done({ count: 32, open: false, atLeast: true }, String).text).toBe('{0}+ done')
+    const more = (state: 'ready' | 'loading' | 'failed', count: number | null) =>
+      foldText.moreDone({ state, count }, String)
+    expect(more('ready', 22)).toEqual({ text: '{0} more done', values: { 0: '22' } })
+    expect(more('ready', null)).toEqual({ text: 'More done' })
+    expect(more('loading', 22)).toEqual({ text: 'Loading…' })
+    expect(more('failed', 22)).toEqual({ text: 'Couldn’t load more. Try again' })
   })
 })
 

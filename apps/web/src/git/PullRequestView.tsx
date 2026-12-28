@@ -13,7 +13,8 @@ import {
   writePlace,
 } from '@ramu/shared/shownWrites'
 import { shownWrites, useShownWrites } from './shownWrites'
-import { overviewRow } from './overviewRow'
+import { usePullRequestRead } from './usePullRequestRead'
+import { PullRequestOpeningPage } from './PullRequestOpening'
 import { revertOutcomeText } from '@ramu/shared/pullRequestRevert'
 import { keptPullRequestRead } from './keptPullRequests'
 import { PullRequestTimeline } from './PullRequestTimeline'
@@ -31,19 +32,18 @@ import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { PullRequestMarkdown } from './PullRequestMarkdown'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  BookOpen,
   Check,
   CircleCheck,
   CircleX,
+  FileDiff,
   FolderDown,
-  GitPullRequest,
   Info,
   LayoutList,
-  FileDiff,
-  BookOpen,
   MessageSquare,
-  MessagesSquare,
   MoreHorizontal,
   RefreshCw,
+  ThreadGlyph,
   TriangleAlert,
 } from '@/icons'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
@@ -63,6 +63,7 @@ import {
   stackedPullRequests,
   type ReviewThreadFilter,
 } from '@ramu/shared/pullRequests'
+import { readErrorKey } from '@ramu/shared/pullRequestAccess'
 import { forgeRepoOf } from '@ramu/shared/forgeLinks'
 import { readinessStep, reviewersToAskAgain } from '@ramu/shared/pullRequestReadiness'
 import { ExistingCheckout } from './ExistingCheckout'
@@ -71,7 +72,6 @@ import { forgeBrand } from '@ramu/shared/brands'
 import { BrandIcon } from '@/components/brand-icon'
 import { cn } from 'cn'
 import { afterMenuCloses, Dialog, Menu, timeAgo } from '../Menu'
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { SearchField } from '@/components/search-field'
 import { supportsPullRequest } from '@ramu/shared/pullRequestSupport'
 import type { PullRequestWrite } from '@ramu/shared/types'
@@ -89,6 +89,7 @@ import { pullRequestNextStep, pullRequestStatusOf, type PullRequestNextStep } fr
 import { StateBadge } from './PullRequestIcon'
 import { CommentAvatar } from './CommentAvatar'
 import { MergeBlock, useMergeForm } from './PullRequestMerge'
+import { offeredByMergeWait } from '@ramu/shared/mergeWait'
 import { MergeWaitNotice, useChecksRerun, useMergeWait } from './PullRequestMergeWait'
 import { ReviewDraftsCard } from './ReviewDraftsCard'
 import { openPullRequestThread } from './pullRequestThreads'
@@ -99,6 +100,7 @@ import { PullRequestNotice, RawError, readFailureText } from './PullRequestNotic
 import { PullRequestPeople } from './PullRequestPickers'
 import { moreActions } from './pullRequestMoreActions'
 import type { PullRequestPickerKind } from '@ramu/shared/pullRequestPickers'
+import { changeKept, useKeptState } from '../lib/folds'
 import { scrollMotion } from '../workspace/panelMotion'
 
 type View = Extract<ViewDescriptor, { kind: 'pull-request' }>
@@ -146,11 +148,13 @@ export function PullRequestView({
   const [error, setError] = useState<string | null>(null)
   const [closing, setClosing] = useState(false)
   const [people, setPeople] = useState<PullRequestPickerKind | null>(askReviewers ? 'reviewers' : null)
-  const [tab, setTab] = useState<'overview' | 'files' | 'guide'>('overview')
+  const keptAs = `${host.id}:${view.url}`
+  const [tab, setTab] = useKeptState<'overview' | 'files' | 'guide'>(`pull-request-tab:${keptAs}`, 'overview')
   // A guide stop opens Files changed at its file and line; `key` makes the same stop open again.
   const [fileFocus, setFileFocus] = useState<{ path: string; line?: number; key: number } | null>(null)
-  // Line comments gathered for one review, kept here so they outlive a switch to Overview and back.
-  const [pending, setPending] = useState<PendingComment[]>([])
+  // Line comments gathered for one review stay with the pull request while another one is looked at.
+  const pendingKey = `pull-request-pending:${keptAs}`
+  const [pending, setPending] = useKeptState<PendingComment[]>(pendingKey, [])
   const [threadFilter, setThreadFilter] = useState<ReviewThreadFilter>('open')
   const [threadOrder, setThreadOrder] = useState<'newest' | 'oldest'>('newest')
   const [threadSearch, setThreadSearch] = useState('')
@@ -170,47 +174,26 @@ export function PullRequestView({
   const elsewhere = outsidePlace(view.repoId)
   const addProject = useAddProject(host.id)
 
-  // Set before a refetch that must skip the host's cache, such as after an action changed the pull request.
-  const forceNext = useRef(false)
-  const list = useQuery({
-    queryKey: ipcQueryKeyOn(host.id, 'forge.pullRequests', taskId, view.repoId, false),
-    queryFn: () => {
-      const force = forceNext.current
-      forceNext.current = false
-      return call('forge.pullRequests', taskId, view.repoId, false, force)
-    },
-    ...keptPullRequestRead(host.id, 'forge.pullRequests', taskId, view.repoId, false),
-    refetchInterval: () => (document.hasFocus() ? 60_000 : false),
-  })
-  const inOpen = list.data?.pullRequests.find((pr) => pr.url === view.url)
-  // The page it was opened from already lists it, so its header is here while its repository's own list is read.
-  const listed = inOpen ? undefined : overviewRow(host.id, view.url)
-  const closedList = useQuery({
-    queryKey: ipcQueryKeyOn(host.id, 'forge.pullRequests', taskId, view.repoId, true),
-    queryFn: () => call('forge.pullRequests', taskId, view.repoId, true, false),
-    ...keptPullRequestRead(host.id, 'forge.pullRequests', taskId, view.repoId, true),
-    enabled: !inOpen && (list.isSuccess || (!!listed && listed.pr.state !== 'open')),
-  })
-  const listsRead = !list.isPending && !closedList.isPending
-  const found = inOpen ?? closedList.data?.pullRequests.find((entry) => entry.url === view.url)
+  const read = usePullRequestRead(host.id, taskId, view.repoId, view.url)
+  const { opening, service, viewer, threads: linked } = read
   const overlaid = writePlace(host.id, view.url)
   const shown = useShownWrites()
-  const asRead = found ?? (listsRead ? undefined : listed?.pr)
-  const pr = asRead && pullRequestWithWrites(asRead, shown, overlaid)
+  const pr = opening.kind === 'shown' ? pullRequestWithWrites(opening.pr, shown, overlaid) : undefined
+  const conflicts = pr?.mergeable === 'conflicts'
+  const resolving = conflicts ? read.resolving : undefined
   // The diff under review stays as read; a newer head the list reports is offered, never swapped in.
   const commits = useNewCommits(taskId, view.repoId, view.url, pr?.headCommit)
-  // Comments not sent yet stay on the code they were written on when a newer diff replaces it.
+  // Comments not sent yet stay on the code they were written on when a newer diff replaces it, also one loaded while
+  // another pull request was looked at.
   const diff = fileCount.data
-  const shownDiff = useRef(diff)
+  const [pendingOn, setPendingOn] = useKeptState<typeof diff>(`${pendingKey}:diff`, undefined)
+  const gathers = pending.length > 0
   useLayoutEffect(() => {
-    const before = shownDiff.current
-    shownDiff.current = diff
-    if (before && diff && before !== diff)
-      setPending((current) => (current.length ? carryComments(before.files, diff.files, current) : current))
-  }, [diff])
-  const linked = (list.data?.threads ?? closedList.data?.threads ?? listed?.repository.threads ?? {})[view.url] ?? []
-  // A list without a service is GitHub's.
-  const service = list.data?.service ?? closedList.data?.service ?? listed?.repository.service ?? 'github'
+    if (!gathers) return setPendingOn(undefined)
+    if (!diff || pendingOn === diff) return
+    if (pendingOn) setPending((current) => carryComments(pendingOn.files, diff.files, current))
+    setPendingOn(diff)
+  }, [diff, gathers, pendingOn, setPending, setPendingOn])
   const drafts = useQuery({
     queryKey: ipcQueryKeyOn(host.id, 'forge.drafts', view.url),
     queryFn: () => call('forge.drafts', view.url),
@@ -228,7 +211,6 @@ export function PullRequestView({
     queryFn: () => call('forge.reviewThreads', taskId, view.repoId, view.url),
     ...keptPullRequestRead(host.id, 'forge.reviewThreads', taskId, view.repoId, view.url),
   })
-  const viewer = list.data?.viewer ?? closedList.data?.viewer ?? listed?.repository.viewer ?? null
   const reviewThreads = threads.data && threadsWithWrites(threads.data, shown, overlaid, viewer)
   const { refetch: refetchDrafts } = drafts
   const { on } = useHostRuntime()
@@ -243,18 +225,9 @@ export function PullRequestView({
 
   /** Reads the pull request again; `force` skips the host's cache, which a write through the host already cleared. */
   const refresh = async (force = true) => {
-    forceNext.current = force
-    const [read] = await Promise.all([
-      list.refetch().then(async (fresh) => {
-        // The closed list says how it ended once the open one no longer has it.
-        if (!fresh.data?.pullRequests.some((entry) => entry.url === view.url)) await closedList.refetch()
-        return fresh
-      }),
-      threads.refetch(),
-      drafts.refetch(),
-    ])
+    const [row] = await Promise.all([read.reread(force), threads.refetch(), drafts.refetch()])
     window.dispatchEvent(new Event('ramu:git-updated'))
-    return read
+    return row
   }
 
   const latestRefresh = useRef(refresh)
@@ -288,14 +261,12 @@ export function PullRequestView({
       // Starting or briefing a thread changes nothing on the service: the host's list, which links the thread, is read
       // again behind it instead of the service's. A write already shows; the host cleared its cache, so the read behind
       // it needs no force.
-      if (changes === 'threads') void list.refetch()
+      if (changes === 'threads') void read.rereadList()
       // It stays shown until the service's list has it, which can take some seconds longer than the write itself.
       else if (undo && typeof changes === 'object')
         void untilListed(async (again) => {
-          forceNext.current = again
-          const { data } = again ? await list.refetch() : await refresh(false)
-          const row = data?.pullRequests.find((entry) => entry.url === view.url)
-          return !!data && readHasWrite(row, changes)
+          const row = again ? await read.reread(true) : await refresh(false)
+          return row !== null && readHasWrite(row, changes)
         }).finally(undo)
       else await refresh()
       return true
@@ -310,13 +281,16 @@ export function PullRequestView({
 
   const [notice, setNotice] = useState<{ text: string; warn: boolean } | null>(null)
   const [threadsDetails, setThreadsDetails] = useState(false)
-  /** The service updates the branch when it can; otherwise the thread's checkout merges the base in and pushes. */
+  /** The service updates the branch when it can; otherwise the host merges the base in, or gives it to an agent. */
   const updateBranch = () =>
     run(
       'update-branch',
       async () => {
         setNotice(null)
-        const result = await invoke('forge.updateBranch', taskId, view.repoId, view.url)
+        const result = await invoke('forge.updateBranch', taskId, view.repoId, view.url, initialSettings)
+        // Its button now names that thread; a new one is not in the lists yet.
+        if (result.where === 'thread') return void ws.refresh().catch(() => {})
+        // An older host leaves the merge stopped in the thread's checkout for the person.
         if (result.conflicts && result.taskId) {
           ws.openTask(result.taskId)
           setNotice({
@@ -330,7 +304,7 @@ export function PullRequestView({
           })
         } else if (result.pushed) setNotice({ text: t('The base branch was merged in and pushed.'), warn: false })
       },
-      { kind: 'action', action: { kind: 'update-branch' } },
+      conflicts ? 'pull-request' : { kind: 'action', action: { kind: 'update-branch' } },
     )
 
   const act = (action: PullRequestAction) =>
@@ -447,33 +421,9 @@ export function PullRequestView({
     onMerged: () => void refresh(),
   })
 
-  if (!pr && (list.isPending || (closedList.isPending && list.isSuccess)))
-    return (
-      <div className="flex-1 p-6">
-        <LoadingLine />
-      </div>
-    )
-  if (!pr) {
-    const failure = list.error ? errorText(list.error) : null
-    return (
-      <Empty className="flex-1">
-        <EmptyHeader>
-          <EmptyMedia variant="icon">{failure ? <TriangleAlert /> : <GitPullRequest />}</EmptyMedia>
-          <EmptyTitle>{failure ? t('This pull request could not be read') : t('Pull request not found')}</EmptyTitle>
-          <EmptyDescription>
-            {failure ? readFailureText(failure, service) : t('This pull request was not found with this account.')}
-          </EmptyDescription>
-        </EmptyHeader>
-        <EmptyContent className="max-w-md">
-          <Button variant="secondary" onClick={() => void refresh()}>
-            <RefreshCw size={13} />
-            {t('Try again')}
-          </Button>
-          {failure && <RawError>{failure}</RawError>}
-        </EmptyContent>
-      </Empty>
-    )
-  }
+  if (opening.kind !== 'shown')
+    return <PullRequestOpeningPage view={view} opening={opening} service={service} onRetry={() => refresh()} />
+  if (!pr) return null
 
   const batch = drafts.data ?? null
   const open = pr.state === 'open'
@@ -485,12 +435,12 @@ export function PullRequestView({
   const row = {
     pr: current,
     stage: pullRequestStage(current, { draftsReady: draftsReady(batch), agentWorking }),
-    stacked: stackedPullRequests(list.data?.pullRequests ?? []).has(pr.url),
+    stacked: stackedPullRequests(read.listed).has(pr.url),
   }
   // Without a checkout there is no thread to fix, resolve or review in; the clone button is the next step.
   const suggested = readinessStep(pullRequestNextStep(row), !!outside)
-  // Ramu already holds the merge; its notice offers Cancel.
-  const step = suggested === 'merge' && held.wait?.state === 'waiting' ? 'none' : suggested
+  // The merge already waits: its notice offers Cancel, and the step for what holds it.
+  const step = held.wait?.state === 'waiting' && offeredByMergeWait(suggested, held.wait) ? 'none' : suggested
   // Review threads left to answer go to an agent wherever the pull request is checked out, on this host or another.
   const canHandOver = open && !outside && openThreads.length > 0 && !(pr.fork && !mine)
   const canAddress = canHandOver && turn.canAddress
@@ -532,7 +482,7 @@ export function PullRequestView({
               {place}
               {thread ? (
                 <Button variant="secondary" onClick={() => ws.openTask(thread.taskId)}>
-                  <MessagesSquare size={14} />
+                  <ThreadGlyph size={14} />
                   {t('Open thread')}
                 </Button>
               ) : (
@@ -550,7 +500,7 @@ export function PullRequestView({
                     }
                     onClick={() => void openThread('work')}
                   >
-                    <MessagesSquare size={14} />
+                    <ThreadGlyph size={14} />
                     {busy === 'work' ? t('Starting…') : t('Open in thread')}
                   </Button>
                 )
@@ -576,6 +526,7 @@ export function PullRequestView({
                     onUpdate:
                       step === 'update-branch' ||
                       step === 'resolve-conflicts' ||
+                      !!resolving ||
                       (pr.mergeable === 'conflicts' && !!outside)
                         ? undefined
                         : () => void updateBranch(),
@@ -659,12 +610,7 @@ export function PullRequestView({
           taskId={taskId}
           repoId={view.repoId}
           url={view.url}
-          rows={[
-            ...(list.data?.pullRequests ?? []),
-            ...(closedList.data?.pullRequests ?? []).filter(
-              (entry) => !list.data?.pullRequests.some((known) => known.url === entry.url),
-            ),
-          ]}
+          rows={read.listed.some((entry) => entry.url === pr.url) ? read.listed : [...read.listed, pr]}
           service={service}
           canWrite={!outside}
           settings={initialSettings}
@@ -710,6 +656,19 @@ export function PullRequestView({
               {t('Clone {0} to this host', { '0': outside })}
             </Button>
           </div>
+        )}
+        {opening.kind === 'shown' && opening.failure !== null && (
+          <PullRequestNotice
+            icon={<TriangleAlert size={14} />}
+            title={t('This may be out of date')}
+            detail={t(readErrorKey(opening.failure), { '0': FORGE_NAMES[service] })}
+            wrap
+            actions={
+              <Button variant="ghost" size="sm" onClick={() => void refresh()}>
+                {t('Try again')}
+              </Button>
+            }
+          />
         )}
         {(error || notice || (outside && open) || (pr.fork && !mine && open && !outside)) && (
           <div className="flex flex-col gap-1">
@@ -810,6 +769,7 @@ export function PullRequestView({
                   pending={pending}
                   onRemove={(id) => setPending((current) => current.filter((comment) => comment.id !== id))}
                   onSubmitted={() => {
+                    changeKept<PendingComment[]>(pendingKey, [], () => [])
                     setPending([])
                     void refresh()
                   }}
@@ -823,8 +783,24 @@ export function PullRequestView({
               openThreads={openThreads.length}
               step={step}
               busy={!!busy}
+              resolving={busy === 'update-branch' && conflicts ? 'merging' : resolving}
+              onOpenThread={ws.openTask}
               onStep={takeStep}
-              notice={held.wait && <MergeWaitNotice wait={held.wait} onCancel={held.cancel} onRetry={held.retry} />}
+              notice={
+                held.wait && (
+                  <MergeWaitNotice
+                    wait={held.wait}
+                    taskId={taskId}
+                    repoId={view.repoId}
+                    onChanged={() => {
+                      held.refresh()
+                      void refresh()
+                    }}
+                    onCancel={held.cancel}
+                    onRetry={held.retry}
+                  />
+                )
+              }
               merge={mergeOffer !== 'none' ? (button) => <MergeBlock form={mergeForm} button={button} /> : undefined}
               onRerunChecks={
                 supportsPullRequest(service, 'rerun-checks')
@@ -1047,7 +1023,7 @@ function BranchName({ name }: { name: string }) {
       size="xs"
       aria-label={t('Copy branch {0}', { '0': name })}
       title={copied ? t('Copied') : `${name} · ${t('Copy branch {0}', { '0': name })}`}
-      className="inline-flex h-5 min-h-5 min-w-0 max-w-[260px] items-center gap-1 bg-(--code-bg) px-1.5 py-0 font-mono text-[length:11.5px] leading-5 font-normal text-muted-foreground shadow-[inset_0_0_0_1px_var(--line)] hover:bg-fill-hover hover:text-foreground"
+      className="inline-flex h-5 min-h-5 min-w-0 max-w-[260px] shrink items-center gap-1 bg-(--code-bg) px-1.5 py-0 font-mono text-[length:11.5px] leading-5 font-normal text-muted-foreground shadow-[inset_0_0_0_1px_var(--line)] hover:bg-fill-hover hover:text-foreground"
       onClick={() => {
         void copyText(name).then(() => {
           setCopied(true)

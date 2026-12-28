@@ -18,7 +18,7 @@
  * so the row never moves.
  */
 import { FONT_WEIGHTS, ROW_HEIGHT, type StatusKind, ROW_LINE_GAP } from '@ramu/shared/tokens'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Pressable, View, type PressableProps } from 'react-native'
 import { ChevronRight, type LucideIcon } from '../icons'
 import { ROW_FONT_LIMIT, font, radius, space, useRowHeight, useTheme } from '../theme'
@@ -36,6 +36,7 @@ export function ListRow({
   wordTone,
   reason,
   detailRow,
+  mark,
   meta,
   end,
   selected,
@@ -53,6 +54,8 @@ export function ListRow({
   reason?: ReactNode
   /** Custom second-line row when inline icons sit beside text without nesting views inside `<Text>`. */
   detailRow?: ReactNode
+  /** How a thread's row stands, before its meta: its lead says only which thread it is. */
+  mark?: ReactNode
   meta?: ReactNode
   /** A quiet word or compact trailing element that ends the second line under the meta and is never cut. */
   end?: ReactNode
@@ -123,6 +126,7 @@ export function ListRow({
           >
             {title}
           </T>
+          {mark}
           {typeof meta === 'string' ? (
             <T
               maxFontSizeMultiplier={ROW_FONT_LIMIT}
@@ -188,6 +192,7 @@ const TILE = 32
  */
 export function GroupRow({
   icon: Icon,
+  leading,
   tone,
   title,
   tag,
@@ -198,7 +203,9 @@ export function GroupRow({
   onPress,
   ...rest
 }: Omit<PressableProps, 'children' | 'style'> & {
-  icon: LucideIcon
+  icon?: LucideIcon
+  /** Drawn in the icon tile's place, at its size, with no fill of its own: a thread's repository icon. */
+  leading?: ReactNode
   /** `need` tints the tile amber, for what waits on the person. */
   tone?: 'need'
   title: ReactNode
@@ -210,14 +217,25 @@ export function GroupRow({
   action?: ReactNode
 }) {
   const { c } = useTheme()
+  const [pressed, setPressed] = useState(false)
   const height = useRowHeight(ROW_HEIGHT.phone)
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: height }}>
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        minHeight: height,
+        // The fill covers the row's own button too; a press on that button fills only the button.
+        backgroundColor: pressed && onPress ? c.pressed : 'transparent',
+      }}
+    >
       <Pressable
         accessibilityRole={onPress ? 'button' : undefined}
         {...rest}
         onPress={onPress}
-        style={({ pressed }) => ({
+        onPressIn={() => setPressed(true)}
+        onPressOut={() => setPressed(false)}
+        style={{
           flex: 1,
           minHeight: height,
           flexDirection: 'row',
@@ -225,20 +243,19 @@ export function GroupRow({
           gap: space.m,
           paddingLeft: 14,
           paddingRight: action ? space.s : 14,
-          backgroundColor: pressed && onPress ? c.pressed : 'transparent',
-        })}
+        }}
       >
         <View
           style={{
             width: TILE,
             height: TILE,
             borderRadius: radius.s,
-            backgroundColor: c.hover,
+            backgroundColor: Icon ? c.hover : 'transparent',
             alignItems: 'center',
             justifyContent: 'center',
           }}
         >
-          <Icon size={18} color={tone === 'need' ? c.need : c.text2} strokeWidth={1.7} />
+          {Icon ? <Icon size={18} color={tone === 'need' ? c.need : c.text2} strokeWidth={1.7} /> : leading}
         </View>
         <View style={{ flex: 1, minWidth: 0, gap: ROW_LINE_GAP }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>

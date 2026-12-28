@@ -2,9 +2,9 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { OCU_VERSION, activeOcu, ocuExecutable, setActiveOcu, supportedOcu } from '../src/computer/ocu'
+import { OCU_VERSION, activeOcu, ocuExecutable, setActiveOcu, supportedOcu, type OcuTool } from '../src/computer/ocu'
 import { parseReleases, pickRelease as pick, type ToolReleases } from '../src/background/toolUpdates'
-import { OcuUpdates, toolProblem, verifyRelease, type OcuTool } from '../src/computer/ocuUpdates'
+import { OcuUpdates, toolProblem, verifyRelease } from '../src/computer/ocuUpdates'
 
 const NEXT = '1.1.8'
 const pickRelease = (found: ToolReleases) => pick(found, supportedOcu, OCU_VERSION)
@@ -31,6 +31,21 @@ function managed(version: string, integrity = `sha512-${version}`) {
   writeFileSync(join(modules, '.bin/ocu'), `#!/bin/sh\necho ${version}\n`)
   chmodSync(join(modules, '.bin/ocu'), 0o755)
 }
+
+it('finds the installed copy once the person’s Node is on PATH, however early it was first looked for', () => {
+  managed(OCU_VERSION)
+  const bin = join(root, 'person', 'bin')
+  mkdirSync(bin, { recursive: true })
+  writeFileSync(join(bin, 'ramu-test-node'), `#!/bin/sh\necho ${OCU_VERSION}\n`)
+  chmodSync(join(bin, 'ramu-test-node'), 0o755)
+  // As npm installs it: a script for whatever Node is on PATH.
+  writeFileSync(join(root, `ocu-${OCU_VERSION}`, 'node_modules/.bin/ocu'), '#!/usr/bin/env ramu-test-node\n')
+  vi.stubEnv('PATH', '/usr/bin:/bin')
+  expect(ocuExecutable()).toBeNull()
+  vi.stubEnv('PATH', `${bin}:/usr/bin:/bin`)
+  expect(ocuExecutable()).toContain(`ocu-${OCU_VERSION}`)
+})
+
 const has = (version: string) => existsSync(join(root, `ocu-${version}`))
 const releases = (latest: string, ...others: string[]): ToolReleases => ({
   latest,
@@ -269,9 +284,10 @@ const TOOLS: OcuTool[] = [
   ['list_apps'],
   ['list_windows', 'app'],
   ['get_app_state', 'app', 'window_id', 'max_tree_nodes', 'include_ax'],
-  ['click', 'app', 'x', 'y', 'mouse_button', 'click_count', 'click_method'],
+  ['click', 'app', 'element_index', 'x', 'y', 'mouse_button', 'click_count', 'click_method'],
   ['type_text', 'app', 'text', 'key_method'],
   ['press_key', 'app', 'key', 'key_method'],
+  ['set_value', 'app', 'element_index', 'value'],
   ['scroll', 'app', 'element_index', 'direction', 'pages'],
   ['drag', 'app', 'from_x', 'from_y', 'to_x', 'to_y'],
 ].map(([name, ...args]) => ({

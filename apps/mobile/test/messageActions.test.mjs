@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { hasMoreMessageActions, messageActionEntries } from '../src/runtime/messageActions.ts'
+import { hasMoreMessageActions, messageActionEntries } from '../../../packages/shared/src/chat/messageActions.ts'
 
 const labels = (entries) => entries.map((entry) => entry.label)
 
@@ -14,7 +14,7 @@ test('assistant reply in a thread offers desktop-matching actions', () => {
   assert.deepEqual(labels(entries), [
     'Copy',
     'Quote in your message',
-    'Ask aside about this message',
+    'Ask a side question about this message',
     'Quote in new thread',
     'Fork from here',
   ])
@@ -32,7 +32,7 @@ test('assistant reply in a chat uses chat wording and Start a thread from this',
   assert.deepEqual(labels(entries), [
     'Copy',
     'Quote in your message',
-    'Ask aside about this message',
+    'Ask a side question about this message',
     'Quote in new project',
     'Start a thread from this',
   ])
@@ -43,7 +43,7 @@ test('user message offers edit and undo when online with a sequence number', () 
   assert.deepEqual(labels(entries), [
     'Copy',
     'Quote in your message',
-    'Ask aside about this message',
+    'Ask a side question about this message',
     'Quote in new thread',
     'Change message',
     'Undo file changes from here',
@@ -92,7 +92,7 @@ test('old or streaming transcript without seq hides sequence-dependent actions',
   assert.deepEqual(labels(assistantEntries), [
     'Copy',
     'Quote in your message',
-    'Ask aside about this message',
+    'Ask a side question about this message',
     'Quote in new thread',
   ])
 
@@ -100,7 +100,7 @@ test('old or streaming transcript without seq hides sequence-dependent actions',
   assert.deepEqual(labels(userEntries), [
     'Copy',
     'Quote in your message',
-    'Ask aside about this message',
+    'Ask a side question about this message',
     'Quote in new thread',
   ])
 })
@@ -135,4 +135,9 @@ test('every message action label has an Indonesian translation', () => {
   for (const label of allLabels) {
     assert.ok(keys.has(label), `Missing Indonesian translation for: ${label}`)
   }
+})
+
+test('the phone offers Select text after Copy, also when nothing else can be done', () => {
+  const entries = messageActionEntries({ text: 'Hi', from: 'user' }, { readOnly: true, canSelectText: true })
+  assert.deepEqual(labels(entries), ['Copy', 'Select text', 'Quote in new thread'])
 })

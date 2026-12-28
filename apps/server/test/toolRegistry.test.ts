@@ -196,3 +196,54 @@ it('tells a client that asked for progress that a long call is still waiting, an
     await server.close()
   }
 })
+
+it('answers a tool by its old name and inputs without listing them, through every gate the new name has', async () => {
+  for (const deferred of [false, true]) {
+    const server = new McpServer({ name: 'ramu', version: 'test' })
+    const gates: unknown[] = []
+    const registry = new ToolRegistry(server, deferred, undefined, {
+      before: async (name, args) => void gates.push([name, args]),
+    })
+    const asked: unknown[] = []
+    const answer = (args: unknown) => {
+      asked.push(args)
+      return { content: [{ type: 'text' as const, text: 'done' }] }
+    }
+    registry.server.registerTool(
+      'repository_add',
+      { description: 'Add a repository', inputSchema: { path: z.string() } },
+      answer,
+    )
+    registry.server.registerTool('thread_list', { inputSchema: { repository: z.string().optional() } }, answer)
+    registry.expose()
+    const client = new Client({ name: 'test', version: '1' })
+    const [left, right] = InMemoryTransport.createLinkedPair()
+    await Promise.all([server.connect(left), client.connect(right)])
+    const call = (name: string, args: Record<string, unknown>) =>
+      client.callTool(
+        deferred ? { name: 'tool_invoke', arguments: { name, arguments: args } } : { name, arguments: args },
+      )
+    try {
+      expect((await client.listTools()).tools.map((tool) => tool.name)).toEqual(
+        deferred ? ['tool_search', 'tool_invoke'] : ['repository_add', 'thread_list'],
+      )
+      expect(registry.search('project_add').map((tool) => tool.name)[0]).toBe('repository_add')
+      expect((await call('project_add', { path: '/work/shop' })).isError).not.toBe(true)
+      expect((await call('thread_list', { project: 'shop' })).isError).not.toBe(true)
+      expect(asked).toEqual([{ path: '/work/shop' }, { repository: 'shop' }])
+      expect(gates).toEqual([
+        ['repository_add', { path: '/work/shop' }],
+        ['thread_list', { repository: 'shop' }],
+      ])
+      const both = await call('thread_list', { project: 'shop', repository: 'api' })
+      expect(both).toMatchObject({
+        isError: true,
+        content: [{ text: expect.stringContaining('different repositories') }],
+      })
+      expect(asked).toHaveLength(2)
+    } finally {
+      await client.close()
+      await server.close()
+    }
+  }
+})

@@ -20,7 +20,16 @@ import { WorktreePlace, worktreeTitle } from './WorktreePlace'
  * remove it. A worktree is made for each thread that asks for one, so a project gathers many, and the ones whose
  * threads are gone had no way out before.
  */
-export function WorktreeManager({ project, onClose }: { project: Project; onClose: () => void }) {
+export function WorktreeManager({
+  project,
+  go = (show) => show(),
+  onClose,
+}: {
+  project: Project
+  /** Runs what shows one of its threads, so a page over them can close first. */
+  go?: (show: () => void) => void
+  onClose: () => void
+}) {
   useLanguage()
   const ws = useWorkspace()
   const host = useHost()
@@ -71,16 +80,13 @@ export function WorktreeManager({ project, onClose }: { project: Project; onClos
           const threads = threadsOf(worktree.id)
           const only = threads.length === 1 ? threads[0]! : null
           return (
-            <li
-              key={worktree.id}
-              className="flex min-h-11 items-center gap-2 rounded-(--radius-s) px-2 py-1 hover:bg-hover"
-            >
+            <li key={worktree.id} className="row-fill flex min-h-11 items-center gap-2 rounded-(--radius-s) px-2 py-1">
               <Button
                 variant="ghost"
-                className="h-auto min-w-0 flex-1 flex-col items-start gap-0 bg-transparent p-0 text-left font-normal hover:bg-transparent"
+                className="row-main h-auto min-w-0 flex-1 flex-col items-start gap-0 p-0 text-left font-normal"
                 title={t('Open {0}', { 0: worktreeTitle(worktree) })}
                 onClick={() => {
-                  ws.openTask(threads[0]?.id ?? worktreeCtx(worktree.id))
+                  go(() => ws.openTask(threads[0]?.id ?? worktreeCtx(worktree.id)))
                   onClose()
                 }}
               >

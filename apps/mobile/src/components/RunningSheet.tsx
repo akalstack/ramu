@@ -201,7 +201,7 @@ export function RunningSheet({
   }, [scope, hostId, taskId, showing, selected, detailKey, online, latest])
 
   // Once the last of what it listed has ended (stopped here or by the agent), the sheet closes rather than staying open
-  // on nothing; opened on nothing, it says so.
+  // on nothing.
   const ready = list.status === 'ready'
   const listed = useRef(false)
   useEffect(() => {
@@ -411,7 +411,6 @@ export function RunningSheet({
             </View>
           )}
           {servers.error ? <T tone="bad">{servers.error}</T> : null}
-          {ready && !running.count && <T tone="text2">{t('Nothing is running in this thread.')}</T>}
           {running.servers.length ? (
             <View style={{ gap: space.xs }}>
               {heading('Servers')}
@@ -437,6 +436,7 @@ export function RunningSheet({
           tab={tab}
           onTab={setTab}
           input={shown ? `${shown.command}\n\n${t('Folder')}: ${shown.cwd}` : undefined}
+          ask={shown ? { command: shown.command, fields: [] } : undefined}
           output={output}
           complete={!!shown}
           follow={!!shown && liveCommand(shown)}

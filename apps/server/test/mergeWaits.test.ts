@@ -12,6 +12,7 @@ vi.mock('../src/workspace/forge', () => ({
   mergeOptions: vi.fn(),
   serviceOf: vi.fn(),
   noVerdictChecks: vi.fn(),
+  cancelAutoMerge: vi.fn(),
 }))
 
 const url = 'https://github.com/acme/site/pull/7'
@@ -99,7 +100,7 @@ describe('merge when checks pass without the service’s auto merge', () => {
     expect(waits.current(url)).toBeNull()
   })
 
-  it('tells the thread once when the wait gives up for a reason other than failing checks', async () => {
+  it('tells the thread once when something other than failing checks holds the merge', async () => {
     const gaveUp = vi.fn<MergeWaits['gaveUp']>()
     waits.gaveUp = gaveUp
     await waits.act(place, url, ask)
@@ -107,7 +108,7 @@ describe('merge when checks pass without the service’s auto merge', () => {
     await later()
     await later()
     expect(gaveUp).toHaveBeenCalledTimes(1)
-    expect(gaveUp).toHaveBeenCalledWith(expect.objectContaining(place), url, { text: MERGE_WAIT.behind })
+    expect(gaveUp).toHaveBeenCalledWith(expect.objectContaining(place), url, { text: MERGE_WAIT.holdBehind }, 'behind')
   })
 
   it('leaves failing checks to the watch, which wakes the thread itself', async () => {
@@ -119,12 +120,89 @@ describe('merge when checks pass without the service’s auto merge', () => {
     expect(gaveUp).not.toHaveBeenCalled()
   })
 
-  it('stops without merging when a check fails, naming it', async () => {
+  it('goes on hold when a check fails, naming it, then merges by itself once', async () => {
+    const failing = vi.fn()
+    waits.checksFailed = failing
+    await waits.act(place, url, ask)
+    pr = { ...pr, checks: [named('Tests (3 of 3)'), named('Lint')] }
+    await later()
+    await later()
+    expect(failing).toHaveBeenCalledTimes(1)
+    expect(merges()).toEqual([])
+    expect(waits.current(url)).toMatchObject({
+      state: 'waiting',
+      note: { text: MERGE_WAIT.holdFailedMore, values: { '0': 'Tests (3 of 3)', '1': '1' } },
+      hold: { reason: 'checks', checks: [{ name: 'Tests (3 of 3)' }, { name: 'Lint' }] },
+    })
+    pr = { ...pr, checks: [check('pending')] }
+    await later()
+    expect(waits.current(url)?.hold).toBeUndefined()
+    pr = { ...pr, checks: [check('success')] }
+    await later()
+    await later()
+    expect(merges()).toHaveLength(1)
+    expect(waits.current(url)).toBeNull()
+  })
+
+  it('takes a merge asked for while a check fails, and merges the commit that fixed it', async () => {
+    pr = { ...pr, checks: [check('failure')] }
+    expect(await waits.act(place, url, ask)).toMatchObject({ state: 'waiting', hold: { reason: 'checks' } })
+    pr = { ...pr, headCommit: 'bbb', checks: [check('pending')] }
+    await later()
+    expect(waits.current(url)?.hold).toBeUndefined()
+    pr = { ...pr, checks: [check('success')] }
+    await later()
+    expect(merges()).toEqual([expect.objectContaining({ head: 'bbb' })])
+  })
+
+  it('stays on hold across a restart, with the thread at work on it', async () => {
     await waits.act(place, url, ask)
     pr = { ...pr, checks: [check('failure')] }
     await later()
-    expect(merges()).toEqual([])
-    expect(waits.current(url)).toMatchObject({ state: 'failed', retry: true, note: { values: { '0': 'CI' } } })
+    start()
+    expect(waits.current(url)?.hold).toMatchObject({ reason: 'checks' })
+    waits.worker = () => ({ taskId: 'w', title: 'Fix login' })
+    expect(waits.current(url)?.hold).toMatchObject({ worker: { taskId: 'w' } })
+    pr = { ...pr, checks: [check('success')] }
+    await later()
+    expect(merges()).toHaveLength(1)
+  })
+
+  it('still reads a merge an earlier version stopped at a failed check', () => {
+    const { hold: _hold, ...old } = {
+      hold: 0,
+      id: 'old',
+      url,
+      ...place,
+      state: 'failed',
+      note: { text: MERGE_WAIT.failing },
+    }
+    kept = [{ ...old, method: 'squash', deleteBranch: true, retry: true, mine: true }]
+    start()
+    expect(waits.current(url)).toMatchObject({ state: 'failed', note: { text: MERGE_WAIT.failing }, retry: true })
+    expect(waits.current(url)?.hold).toBeUndefined()
+  })
+
+  it.each([
+    ['conflicts', { mergeable: 'conflicts' }],
+    ['behind', { mergeable: 'behind' }],
+    ['draft', { draft: true }],
+  ] as const)('holds the merge while the pull request is at %s, then makes it', async (reason, change) => {
+    await waits.act(place, url, ask)
+    pr = { ...pr, checks: [check('success')], ...change }
+    await later()
+    expect(waits.current(url)).toMatchObject({ state: 'waiting', hold: { reason } })
+    pr = { ...pr, draft: false, mergeable: 'clean' }
+    await waits.recheck(url)
+    expect(merges()).toHaveLength(1)
+  })
+
+  it('counts its thread as waiting on checks only while nothing is in the way', async () => {
+    await waits.act(place, url, ask)
+    expect(waits.holdsFor('t')).toBe(true)
+    pr = { ...pr, checks: [check('failure')] }
+    await later()
+    expect(waits.holdsFor('t')).toBe(false)
   })
 
   it('keeps waiting through a re-run of the failed checks, then merges', async () => {
@@ -160,31 +238,34 @@ describe('merge when checks pass without the service’s auto merge', () => {
     pr = { ...pr, headCommit: 'bbb', checks: [check('success')] }
     await later()
     expect(merges()).toEqual([])
-    expect(waits.current(url)).toMatchObject({ state: 'failed', note: { text: MERGE_WAIT.moved } })
+    expect(waits.current(url)).toMatchObject({ state: 'waiting', hold: { reason: 'moved', others: true } })
+    await later()
+    expect(merges()).toEqual([])
+    // The person says yes to what they see now: the same wait goes on, and nothing newer is merged.
+    const { id } = waits.current(url)!
+    await waits.act(place, url, ask)
+    expect(merges()).toEqual([expect.objectContaining({ head: 'bbb' })])
+    expect(id).toBeTruthy()
+  })
+
+  it('keeps one wait through the new yes someone else’s new commits need', async () => {
+    pr = { ...pr, author: 'them' }
+    const { id } = (await waits.act(place, url, ask))!
+    pr = { ...pr, headCommit: 'bbb' }
+    await later()
+    expect(await waits.act(place, url, ask)).toMatchObject({ id, state: 'waiting' })
+    expect(waits.current(url)?.hold).toBeUndefined()
   })
 
   it('stops when cancelled', async () => {
     const changed = vi.fn()
     waits.updated = changed
     await waits.act(place, url, ask)
-    waits.cancel(url)
+    await waits.stop(url)
     expect(changed).toHaveBeenLastCalledWith(expect.objectContaining({ state: 'cancelled' }))
     pr = { ...pr, checks: [check('success')] }
     await later()
     expect(merges()).toEqual([])
-  })
-
-  it('leaves the merge to a service that takes it', async () => {
-    vi.mocked(forge.pullRequestAction).mockResolvedValue()
-    expect(await waits.act(place, url, ask)).toBeNull()
-    expect(waits.current(url)).toBeNull()
-  })
-
-  it('does not hand GitLab a pipeline that already failed, which it would merge at once', async () => {
-    vi.mocked(forge.serviceOf).mockResolvedValue('gitlab')
-    pr = { ...pr, checks: [check('failure')] }
-    await expect(waits.act(place, url, ask)).rejects.toThrow('Checks failed: CI.')
-    expect(actions()).toEqual([])
   })
 
   it('refuses in plain words, saying when another try cannot help', async () => {
@@ -224,19 +305,23 @@ describe('a check that never gave a verdict', () => {
     expect(merges()).toHaveLength(1)
   })
 
-  it('is dropped when the re-run really fails', async () => {
+  it('is on hold for the failure when the re-run really fails', async () => {
     await hold()
     unjudged('cancelled')
     await results(named(macos))
-    expect(waits.current(url)).toMatchObject({ state: 'failed', note: { values: { '0': macos } } })
+    expect(waits.current(url)).toMatchObject({
+      state: 'waiting',
+      hold: { reason: 'checks' },
+      note: { values: { '0': macos } },
+    })
     expect(merges()).toEqual([])
   })
 
-  it('is dropped beside a failed check, naming only that one', async () => {
+  it('is on hold beside a failed check, naming only that one', async () => {
     unjudged('cancelled', macos)
     await waits.act(place, url, ask)
     await results(named(macos), named('Lint'))
-    expect(waits.current(url)).toMatchObject({ state: 'failed', note: { values: { '0': 'Lint' } } })
+    expect(waits.current(url)).toMatchObject({ hold: { reason: 'checks', checks: [{ name: 'Lint' }] } })
   })
 
   it('does not merge while its re-run is missing from the list', async () => {
@@ -255,12 +340,13 @@ describe('a check that never gave a verdict', () => {
     expect(waits.current(url)?.state).toBe('waiting')
   })
 
-  it('is still dropped by new commits on someone else’s pull request', async () => {
+  it('still needs a new yes for new commits on someone else’s pull request', async () => {
     pr = { ...pr, author: 'them' }
     await hold()
     pr = { ...pr, headCommit: 'bbb' }
     await later()
-    expect(waits.current(url)).toMatchObject({ state: 'failed', note: { text: MERGE_WAIT.moved } })
+    expect(waits.current(url)).toMatchObject({ hold: { reason: 'moved' } })
+    expect(merges()).toEqual([])
   })
 
   it('stays queued across a restart of the host', async () => {
@@ -273,9 +359,106 @@ describe('a check that never gave a verdict', () => {
 
   it('can be cancelled by the person', async () => {
     await hold()
-    waits.cancel(url)
+    await waits.stop(url)
     await results(named(macos, 'success'))
     expect(waits.current(url)).toBeNull()
     expect(merges()).toEqual([])
   })
+})
+
+describe('a merge the service holds', () => {
+  const armed = () => actions().filter((action) => action.kind === 'auto-merge')
+  beforeEach(() => {
+    vi.mocked(forge.pullRequestAction).mockResolvedValue()
+    pr = { ...pr, autoMerge: true }
+  })
+
+  it('shows the same states and leaves the merge to it', async () => {
+    expect(await waits.act(place, url, ask)).toMatchObject({ state: 'waiting', by: 'service' })
+    pr = { ...pr, checks: [check('failure')] }
+    await later(3 * 60_000)
+    expect(waits.current(url)).toMatchObject({ state: 'waiting', by: 'service', hold: { reason: 'checks' } })
+    pr = { ...pr, checks: [check('success')] }
+    await later(3 * 60_000)
+    expect(waits.current(url)).toMatchObject({ state: 'waiting', note: { text: MERGE_WAIT.service } })
+    const updated = vi.fn()
+    waits.updated = updated
+    pr = { ...pr, state: 'merged' }
+    await later(3 * 60_000)
+    expect(merges()).toEqual([])
+    expect(updated).toHaveBeenCalledWith(expect.objectContaining({ state: 'merged' }))
+  })
+
+  it('is called off there when cancelled, and over when turned off there', async () => {
+    await waits.act(place, url, ask)
+    await waits.stop(url)
+    expect(forge.cancelAutoMerge).toHaveBeenCalledTimes(1)
+    await waits.act(place, url, ask)
+    pr = { ...pr, autoMerge: false }
+    await later(3 * 60_000)
+    expect(waits.current(url)).toBeNull()
+    expect(armed()).toHaveLength(2)
+  })
+
+  it('gives GitLab a merge only once no pipeline fails, and again after GitLab let go of it', async () => {
+    vi.mocked(forge.serviceOf).mockResolvedValue('gitlab')
+    pr = { ...pr, autoMerge: false, checks: [check('failure')] }
+    expect(await waits.act(place, url, ask)).toMatchObject({ state: 'waiting', hold: { reason: 'checks' } })
+    await later()
+    expect(armed()).toEqual([])
+    pr = { ...pr, headCommit: 'bbb', checks: [check('pending')] }
+    await later()
+    expect(armed()).toHaveLength(1)
+    pr = { ...pr, checks: [check('failure')] }
+    await later(3 * 60_000)
+    expect(waits.current(url)?.hold).toMatchObject({ reason: 'checks' })
+    pr = { ...pr, checks: [check('success')] }
+    await later()
+    expect(armed()).toHaveLength(2)
+  })
+})
+
+it('goes by what was read before while nothing changed, and reads again before it merges', async () => {
+  let mark = 'a'
+  let read = pr
+  const status = () => ({ availability: 'ready' as const, pullRequest: read })
+  waits.reader = {
+    look: async () => {},
+    status: async () => {
+      if (mark !== 'a') read = pr
+      return status()
+    },
+  }
+  pr = read = { ...pr, checks: [check('success')] }
+  options = { ...options, blockers: ['Waiting for a review.'] }
+  await waits.act(place, url, ask)
+  vi.mocked(forge.pullRequestStatus).mockClear()
+  await later()
+  await later()
+  expect(forge.pullRequestStatus).not.toHaveBeenCalled()
+  // The branch's rules are read once, not on every round.
+  expect(forge.mergeOptions).toHaveBeenCalledTimes(1)
+  // Everything passes, but new commits from someone else arrived after the shared read.
+  options = { ...options, blockers: [] }
+  mark = 'b'
+  read = { ...pr }
+  pr = { ...pr, author: 'someone', checks: [check('pending')] }
+  waits.reader.status = async () => ({ availability: 'ready', pullRequest: read })
+  await later()
+  expect(forge.pullRequestStatus).toHaveBeenCalledTimes(1)
+  expect(merges()).toEqual([])
+  pr = { ...pr, checks: [check('success')] }
+  await later()
+  expect(merges()).toHaveLength(1)
+})
+
+it('lets go of a merge that stopped once it has said why for long enough', async () => {
+  await waits.act(place, url, ask)
+  pr = { ...pr, state: 'closed' }
+  await later()
+  expect(waits.current(url)).toMatchObject({ state: 'failed' })
+  await later(8 * 24 * 60 * 60_000)
+  expect(waits.current(url)).not.toBeNull()
+  await later(7 * 24 * 60 * 60_000)
+  expect(waits.current(url)).toBeNull()
 })

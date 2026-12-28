@@ -22,7 +22,7 @@ vi.mock('../src/models/ModelSets', () => ({
   modelDisplayName: (id: string) => id,
 }))
 vi.mock('@/components/app-toaster', () => ({ notify: { add: vi.fn() } }))
-vi.mock('../src/views/agent/components/OpenThreadQuestion', () => ({ OpenThreadQuestion: () => null }))
+vi.mock('../src/views/agent/components/RowAsk', () => ({ RowQuestion: () => null, RowActionButtons: () => null }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
 vi.mock('../src/chat/MarkdownText', () => ({
   MarkdownText: ({ children }: { children: string }) => createElement('p', null, children),
@@ -216,7 +216,12 @@ it('shows what it asks under the title with Answer, and its pictures only once o
       status: 'needs-input',
       executionState: 'running',
       lifecycle: undefined,
-      inputSummary: { count: 1, approvals: 0, connectors: 0, requests: [] },
+      inputSummary: {
+        count: 1,
+        approvals: 0,
+        connectors: 0,
+        requests: [{ sessionId: 's', requestId: 'q', kind: 'question', title: 'Which endpoint?' }],
+      },
     }),
   ]
   const html = render(asks)
@@ -245,7 +250,7 @@ it('heads the threads of one request with it, those that need the person first',
     also: [{ ...finished, taskId: 'docs', title: 'Update the docs', outcome: 'failed' }],
   })
   expect(html).toContain('Add dark mode')
-  expect(html).toContain('2 threads settled · 1 needs you')
+  expect(html).toContain('1 of 2 done · 1 needs you')
   expect(html.indexOf('Update the docs')).toBeLessThan(html.indexOf('Group the sidebar'))
 })
 
@@ -266,7 +271,10 @@ it('shows a message from Ramu’s chat as an incoming message, not a bubble the 
     detail: 'Fix the card.',
   })
   expect(short).toContain('data-message-from')
-  expect(short).toContain('From a project in Ramu')
+  expect(short).toContain('aria-label="Message from a project in Ramu"')
+  // The bubble has an outline and no fill, and is not marked as the person's.
+  expect(short).toContain('bg-transparent!')
+  expect(short).not.toContain('msg user')
   expect(short).toContain('Fix the card.')
   expect(short).not.toContain('aria-expanded')
 
@@ -277,12 +285,14 @@ it('shows a message from Ramu’s chat as an incoming message, not a bubble the 
     ramuChat: true,
     detail: 'x'.repeat(900),
   })
-  expect(long).toContain('aria-expanded="false"')
+  // Four lines stay in view and the rest stays on the page, so Find still reaches it.
+  expect(long).toContain('max-h-[4lh]')
 })
 
 it('names the sending thread as a link to it', () => {
   const html = render({ kind: 'thread-message', taskId: 'sidebar', title: 'Group the sidebar', detail: 'Rebased.' })
-  expect(html).toContain('From')
+  expect(html).toContain('aria-label="Message from Group the sidebar"')
+  expect(html).not.toContain('>Message from')
   expect(html).toContain('title="Open thread"')
   expect(html).toContain('Group the sidebar')
 })
@@ -307,7 +317,7 @@ it('draws every sender the person is not as the same incoming message, with its 
   const notice = ramu({ kind: 'ramu', title: 'Checks failed on {0}', values: { '0': 'main' }, detail: 'Log…' })
   expect(notice).toContain('data-incoming-kind="ramu"')
   expect(notice).toContain('aria-label="Ramu: Checks failed on main"')
-  // One quiet line: what the agent read is written for the agent, so the row stays closed.
+  // What the agent read is written for the agent, so it stays behind Show more.
   expect(notice).not.toContain('Log…')
   expect(notice).toContain('aria-expanded="false"')
   ui.open = true
@@ -337,7 +347,7 @@ it("offers Don't report back only on a report from a thread that still reports h
   expect(draw('chat')).toContain(menu)
 })
 
-it('names an open pull request beside the title with its checks, and offers Merge only when it can merge now', () => {
+it('says in one phrase how its pull request stands, and offers Merge only when it can merge now', () => {
   const pullRequest = (stage: string, checks: string) =>
     ({
       repoId: 'r',
@@ -351,7 +361,8 @@ it('names an open pull request beside the title with its checks, and offers Merg
     }) as never
   ui.tasks = [sidebar({ pullRequest: pullRequest('checks-pending', 'pending') })]
   const running = render({ ...finished, delivery: 'pull-request' })
-  expect(running).toMatch(/data-row-pull-request.*#251.*Checks running/)
+  expect(running).toContain('Pull request #251 is open')
+  expect(running).not.toContain('Checks running')
   expect(running).not.toContain('data-row-merge')
   ui.tasks = [sidebar({ pullRequest: pullRequest('ready', 'success') })]
   expect(render({ ...finished, delivery: 'pull-request' })).toContain('data-row-merge')

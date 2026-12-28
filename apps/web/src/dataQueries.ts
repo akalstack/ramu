@@ -36,57 +36,7 @@ export const ipcQueryKeyOn = (host: string, method: string, ...args: unknown[]) 
 export const ipcQueryKey = (method: string, ...args: unknown[]) => ipcQueryKeyOn(ownHostId(), method, ...args)
 // Reads always refresh when requested; cached data remains available immediately
 // to loader UIs. Commands, shell writes and dialogs never enter the query cache.
-const extraDataQueries = new Set<string>([
-  'app.systemLanguages',
-  'background.keepAwake',
-  'routines.runs',
-  'routines.runsPage',
-  'routines.preview',
-  'routines.projectGithubRepos',
-  'routines.checkRepos',
-  'tasks.plan',
-  'tasks.agentDefaults',
-  'tasks.bindings',
-  'projects.actions',
-  'projects.actionSettings',
-  'providers.loginCommand',
-  'providers.updates',
-  'files.resolveLink',
-  'git.diff',
-  'git.commitBranchInfo',
-  'git.commitFiles',
-  'git.stashFiles',
-  'git.stashFileDiff',
-  'git.commitFileDiff',
-  'git.commitDetails',
-  'git.compareUpstream',
-  'git.compareFileDiff',
-  'git.workingFiles',
-  'forge.pullRequest',
-  'forge.watchStatus',
-  'skills.availability',
-  'forge.issues',
-  'forge.issueChoices',
-  'forge.issueLink',
-  'agent.goal',
-  'agent.scope',
-  'agent.checkpoint',
-  'agent.searchMessages',
-  'agent.searchMessagesPage',
-  'artifacts.page',
-  'agent.continuationPrompt',
-  'agent.context',
-  'agent.providerHold',
-  'agent.nextRoute',
-  'attachments.text',
-  'advisor.claude',
-  'reviews.compareCurrent',
-])
-export const isDataQuery = (method: string) =>
-  extraDataQueries.has(method) ||
-  /\.(get|list|read|events|search|status|history|branches|stashes|remotes|inspect|all|catalog|editorconfig|image|media)$/.test(
-    method,
-  )
+export { isDataQuery } from '@ramu/shared/readMethods'
 export function cachedData<M extends keyof RamuMethods>(method: M, ...args: Parameters<RamuMethods[M]>) {
   return queryClient.getQueryData<Awaited<ReturnType<RamuMethods[M]>>>(ipcQueryKey(method, ...args))
 }

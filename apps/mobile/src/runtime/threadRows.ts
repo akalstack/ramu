@@ -15,7 +15,8 @@ import type { Chat, TranscriptItem } from './types'
  */
 export function threadRows(
   /** The thread's parts the rows are made of, each optional while the screen has no thread. */
-  chat: Pick<Chat, 'items'> & Partial<Pick<Chat, 'status' | 'executionState' | 'awaited' | 'sessionId' | 'goal'>>,
+  chat: Pick<Chat, 'items'> &
+    Partial<Pick<Chat, 'status' | 'executionState' | 'awaited' | 'sessionId' | 'goal' | 'pauses'>>,
   /** A message from this phone that the host has not echoed yet. */
   nextSent: boolean,
   reviews: readonly ChangeReview[],
@@ -24,6 +25,10 @@ export function threadRows(
   say: (text: string, values?: TranslationValues) => string,
   /** The turns at work since the reader scrolled up, drawn as they were until they are back at the end. */
   held?: readonly HeldTurn[],
+  /** The line of the turn at work, while the person has it open (see `conversationRows`). */
+  opened?: string,
+  /** Every item of the thread, when `chat.items` holds only its latest turns: what a report's row says is told once. */
+  all: readonly TranscriptItem[] = chat.items,
 ): TranscriptItem[] {
   const running = rowsShowRun(chat.items, chat.status === 'running', nextSent)
   const turns = foldTurns(
@@ -36,6 +41,8 @@ export function threadRows(
     chat.executionState ?? (chat.status === 'failed' ? 'failed' : undefined),
     held,
     chat.goal?.status === 'active',
+    toolCalls === 'hidden',
+    chat.pauses,
   )
   return withEventRuns(
     conversationRows(
@@ -48,8 +55,9 @@ export function threadRows(
         chat.items,
       ),
       toolCalls,
-      say,
+      chat.items,
+      opened,
     ),
-    chat.items,
+    all,
   )
 }

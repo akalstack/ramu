@@ -1,3 +1,4 @@
+import { isUploading } from '@ramu/shared/outbox'
 import { approvalInThread, approvalView } from '@ramu/shared/approvalCard'
 import { messageIds, newMessageId } from '@ramu/shared/chat/messageIds'
 import { emptyToolInput, stripToolErrorTag } from '@ramu/shared/chat/toolFailure'
@@ -26,6 +27,7 @@ import {
 import { latestSurfaces, parseInlineUiActionMessage } from '@ramu/shared/chat/inlineUi'
 import { DONE_REASON_LINES } from '@ramu/shared/threadCleanup'
 import { SUBAGENT_HOLD_LINES } from '@ramu/shared/subagents'
+import { QUEUE_CHANGED_LINES, QUEUE_SENT_LINES } from '@ramu/shared/chat/queueSent'
 import { CLAUDE_CREDENTIAL_HELD, CLAUDE_CREDENTIAL_HELD_DETAIL } from '@ramu/shared/providers/claudeCredentials'
 import { goalChanges, goalNoteCopy } from '@ramu/shared/chat/goalHistory'
 import {
@@ -38,7 +40,7 @@ import {
 } from '@ramu/shared/chat/turnResult'
 import { automaticCompactionOrigin, compactionSizes } from '@ramu/shared/chat/compaction'
 import { providerWaitState, type ProviderWaitState } from '@ramu/shared/chat/providerWait'
-import { CHOICE_REASONS, chosenByPerson, foldSettingsChanges, settingsReason } from '@ramu/shared/chat/settingsChanges'
+import { chosenByPerson, foldSettingsChanges } from '@ramu/shared/chat/settingsChanges'
 import { foldRepeats } from '@ramu/shared/chat/repeats'
 import { foldThreadQuestions } from '@ramu/shared/chat/threadQuestions'
 import type { TranslationValues } from '@ramu/shared/i18n'
@@ -310,6 +312,22 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         icon: 'recovery',
         ...noteTitle('Messages resumed by “{0}”.', { 0: e.by.title }),
       })
+    else if (e.kind === 'queue-sent')
+      items.push({
+        kind: 'note',
+        id,
+        quiet: true,
+        icon: 'recovery',
+        ...noteTitle(e.stopped ? QUEUE_SENT_LINES.stopped : QUEUE_SENT_LINES.sent, { 0: e.by.title }),
+      })
+    else if (e.kind === 'queue-changed')
+      items.push({
+        kind: 'note',
+        id,
+        quiet: true,
+        icon: 'recovery',
+        ...noteTitle(QUEUE_CHANGED_LINES[e.change], { 0: e.by.title }),
+      })
     else if (e.kind === 'claude-token-held')
       items.push({
         kind: 'note',
@@ -319,16 +337,21 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         detail: CLAUDE_CREDENTIAL_HELD_DETAIL,
         detailIsCopy: true,
       })
+    else if (e.kind === 'file-restore')
+      items.push({
+        kind: 'note',
+        id,
+        divider: e,
+        icon: 'recovery',
+        ...(e.fileCount === 1 ? noteTitle('Restored 1 file') : noteTitle('Restored {0} files', { 0: e.fileCount })),
+      })
     else if (e.kind === 'host-slept')
       items.push({
         kind: 'note',
         id,
-        quiet: true,
+        divider: e,
         icon: 'recovery',
-        ...noteTitle('The host slept {0}–{1} · work went on when it woke', {
-          0: clockTime(e.from),
-          1: clockTime(e.to),
-        }),
+        ...noteTitle('Host slept {0}–{1}', { 0: clockTime(e.from), 1: clockTime(e.to) }),
       })
     else if (e.kind === 'user')
       items.push({
@@ -396,9 +419,13 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
       items.push({ kind: 'review-draft', id, url: e.url, number: e.number, repoId: e.repoId, drafts: e.drafts })
     else if (e.kind === 'recording') items.push({ kind: 'recording', id, recording: e.recording })
     else if (e.kind === 'settings-change') items.push({ kind: 'settings-change', id, cardId: e.cardId })
+    else if (e.kind === 'repository-rename') items.push({ kind: 'repository-rename', id, event: e })
     else if (e.kind === 'tool-suggestion') items.push({ kind: 'tool-suggestion', id, cardId: e.cardId })
     else if (e.kind === 'continued') items.push({ kind: 'continued', id, event: e })
     else if (e.kind === 'checkout-clash') items.push({ kind: 'checkout-clash', id, path: e.path, taskId: e.taskId })
+    else if (e.kind === 'project-started') items.push({ ...e, id })
+    else if (e.kind === 'project-chosen') items.push({ ...e, id })
+    else if (e.kind === 'project-context') items.push({ ...e, id })
     else if (e.kind === 'turn-diff' && e.diff.trim()) items.push({ kind: 'turn-diff', id, diff: e.diff })
     // A block can open empty as a reply starts, or hold only a memory citation; an empty row would blink in and out at the end of the chat.
     else if (e.kind === 'text') {
@@ -481,7 +508,17 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         },
         verb: file?.verb ?? plain.verb,
         subject: file ? `${file.name}${file.others ? ` +${file.others}` : ''}` : plain.subject,
-        ...(ramu ? { ramu: { done: ramu.done, running: ramu.running, subject: ramu.subject, facts: ramu.facts } } : {}),
+        ...(ramu
+          ? {
+              ramu: {
+                done: ramu.done,
+                running: ramu.running,
+                subject: ramu.subject,
+                facts: ramu.facts,
+                ...(ramu.terminal ? { terminal: ramu.terminal } : {}),
+              },
+            }
+          : {}),
         ...(file ? { file, diffs: fileToolDiffs(tool, result) } : {}),
         status: result
           ? result.isError
@@ -594,25 +631,23 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         })
     } else if (e.kind === 'settings' && e.handoffInfo?.cause === 'continued')
       // The thread's session started over instead of compacting again: one line, as a compaction reads.
-      items.push({ kind: 'note', id, icon: 'compaction', ...noteTitle('Continued in a fresh session') })
+      items.push({ kind: 'note', id, divider: e, icon: 'compaction', ...noteTitle('Continued in a fresh session') })
     else if (e.kind === 'settings' && e.movedTo)
       items.push({
         kind: 'note',
         id,
+        divider: e,
         icon: 'folder',
-        ...noteTitle('Moved to {0}', { 0: folderName(e.movedTo) }),
-        detail: e.movedTo,
+        ...noteTitle('Moved to {0}', { 0: e.movedBranch ?? folderName(e.movedTo) }),
       })
     else if (e.kind === 'settings')
       items.push({
         kind: 'note',
         id,
         title: '',
-        // A plain change says itself; only a reason or a handoff adds a second line.
-        detail: settingsReason(e.reason) || (e.handoff ? 'Context handoff' : ''),
-        ...(settingsReason(e.reason) && !CHOICE_REASONS.includes(e.reason) ? {} : { detailIsCopy: true as const }),
         settings: e.settings,
         previous: e.previous,
+        divider: e,
         ...(chosenByPerson(e.reason) ? { chosen: e.at ? { at: e.at } : {} } : {}),
       })
     // These notes read as the desktop's rows do.
@@ -640,7 +675,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
       items.push({
         kind: 'note',
         id,
-        ...(e.setupOmissions ? {} : { quiet: true }),
+        ...(e.setupOmissions ? {} : { divider: e }),
         icon: 'recovery',
         ...noteTitle('Resumed after restart'),
       })
@@ -649,14 +684,14 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
       items.push({
         kind: 'note',
         id,
-        ...(e.state === 'completed' ? { quiet: true as const } : {}),
+        ...(e.state === 'failed' ? {} : { divider: e }),
         icon: 'compaction',
         ...(e.state === 'failed'
           ? noteTitle('Compaction failed')
           : e.state === 'cancelled'
             ? noteTitle('Compaction cancelled')
             : e.state === 'unknown'
-              ? noteTitle('Compaction · {0}', { 0: e.providerStatus ?? 'Unknown status' })
+              ? noteTitle('Compaction ended')
               : e.automatic
                 ? sizes
                   ? noteTitle('Compacted automatically · {0} → {1}', { 0: sizes.before, 1: sizes.after })
@@ -760,7 +795,15 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
   const settled = foldSettingsChanges(
     items,
     (item) => (item.kind === 'note' && item.settings ? { settings: item.settings, previous: item.previous } : null),
-    (first, last) => (first.kind === 'note' && last.kind === 'note' ? { ...last, previous: first.previous } : last),
+    (first, last) => {
+      if (first.kind !== 'note' || last.kind !== 'note') return last
+      const { previous } = first
+      return {
+        ...last,
+        previous,
+        ...(last.divider?.kind === 'settings' ? { divider: { ...last.divider, previous } } : {}),
+      }
+    },
   )
   // As on the desktop, the same error or notice back to back reads once with its count. The desktop draws nothing for
   // the agent going idle or failing between them, so that boundary does not split a run here either.
@@ -862,7 +905,11 @@ export function resendsItself(item: OutboxItem, now = Date.now()): boolean {
 
 /** A message that holds back the ones behind it in its thread until the person, or a retry, settles it. */
 const holdsThread = (item: OutboxItem) =>
-  !!item.held || item.state === 'uncertain' || item.state === 'refused' || item.state === 'review'
+  !!item.held ||
+  !!item.attachments?.some(isUploading) ||
+  item.state === 'uncertain' ||
+  item.state === 'refused' ||
+  item.state === 'review'
 
 /**
  * The message in front of `item` in its thread that keeps it from going out, if any: one in doubt, turned down,
@@ -932,7 +979,7 @@ export function editOutboxItem(
   id: string,
   chat: Chat,
   text: string,
-  files?: { attachments: string[]; files: NonNullable<OutboxItem['files']> },
+  files?: Pick<OutboxItem, 'attachments' | 'sources' | 'uploads'> & { files: NonNullable<OutboxItem['files']> },
 ): OutboxItem[] | null {
   const item = outbox.find((entry) => entry.id === id)
   if (!item || !editable(item)) return null
@@ -940,7 +987,7 @@ export function editOutboxItem(
   const edited: OutboxItem = {
     ...rest,
     text,
-    ...(files ? { attachments: files.attachments, files: files.files.length ? files.files : undefined } : {}),
+    ...(files ? { ...files, files: files.files.length ? files.files : undefined } : {}),
     // A message in doubt or refused is sent again; one waiting for review keeps waiting for it.
     state: item.state === 'review' ? 'review' : 'waiting',
     // Its first words may have reached the host under the old id, which would take the new words for a repeat.

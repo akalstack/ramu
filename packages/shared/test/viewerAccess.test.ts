@@ -40,6 +40,7 @@ it.each([
   'threads.stopReporting',
   'threads.follow',
   'projects.rename',
+  'projects.folderRename',
   'files.get',
   'git.status',
   'remote.status',

@@ -2,9 +2,13 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { elapsedText } from '@ramu/shared/chat/agentActivity'
 import { CHAT_MOTION, SENT_MOTION } from '@ramu/shared/chat/presentation'
 import { reducedMotion } from '../workspace/panelMotion'
+import { usePaneShown } from '../workspace/paneShown'
 import { WorkingText } from '../views/agent/components/WorkingText'
 import { WORKING_CLASS } from '../views/agent/styles'
+import { Button } from '@/components/desktop-button'
 import { Spinner } from '@/components/ui/spinner'
+import { ChevronRight } from '@/icons'
+import { t } from '../i18n'
 
 /**
  * Fades an element in each time `identity` changes, and when it first shows if `animate`. Text that changes under the
@@ -96,6 +100,7 @@ export function ChatStatus({
   timed,
   icon,
   action,
+  steps,
 }: {
   label: string
   /** The mark of the call the label names, so the line reads as that call's row at work. */
@@ -108,7 +113,15 @@ export function ChatStatus({
   timed?: (elapsed: string) => string
   /** A quiet button beside the line, for what the running step can do. */
   action?: ReactNode
+  /** What pressing the line opens and closes: the steps of the turn it stands for, while they are out of sight. */
+  steps?: { open: boolean; toggle: () => void }
 }) {
+  const line = (
+    <span className="flex min-w-0 items-center gap-2">
+      {icon}
+      <WorkingText>{since && timed ? <WorkingClock since={since} timed={timed} /> : label}</WorkingText>
+    </span>
+  )
   return (
     <div
       className={`${WORKING_CLASS} gap-1.5`}
@@ -118,10 +131,24 @@ export function ChatStatus({
       data-compacting={compacting || undefined}
     >
       <ChatFade identity="status" animate={enter} className="min-w-0 max-w-full">
-        <span className="flex min-w-0 items-center gap-2">
-          {icon}
-          <WorkingText>{since && timed ? <WorkingClock since={since} timed={timed} /> : label}</WorkingText>
-        </span>
+        {steps ? (
+          <Button
+            variant="ghost"
+            aria-expanded={steps.open}
+            title={steps.open ? t('Hide the steps') : t('Show the steps so far')}
+            className="h-auto min-h-0 max-w-full min-w-0 justify-start gap-1.5 rounded-none border-0 bg-transparent p-0 text-[length:inherit] leading-[inherit] font-normal hover:bg-transparent aria-expanded:bg-transparent active:translate-y-0 dark:hover:bg-transparent"
+            onClick={steps.toggle}
+          >
+            {line}
+            <ChevronRight
+              size={14}
+              className={`flex-none text-muted-foreground transition-transform motion-reduce:transition-none ${steps.open ? 'rotate-90' : ''}`}
+              aria-hidden="true"
+            />
+          </Button>
+        ) : (
+          line
+        )}
       </ChatFade>
       {action}
     </div>
@@ -131,11 +158,13 @@ export function ChatStatus({
 /** How long the turn has run, counting on once a second. */
 function WorkingClock({ since, timed }: { since: number; timed: (elapsed: string) => string }) {
   const [now, setNow] = useState(Date.now)
+  const shown = usePaneShown()
   useEffect(() => {
+    if (!shown) return
     setNow(Date.now())
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
-  }, [since])
+  }, [since, shown])
   return timed(elapsedText(now - since))
 }
 

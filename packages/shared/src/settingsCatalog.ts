@@ -132,7 +132,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   {
     section: 'threads',
     title: 'Show tool calls in projects',
-    help: 'Off by default: projects show only the conversation. Turn on to see the agent’s steps in them too. Saved on this device only.',
+    help: 'Off by default. Each reply keeps one line you can open to see the steps. Saved on this device only.',
     words: 'hide tools steps work thinking transcript conversation only replies messages compact quiet focus',
   },
   {
@@ -337,10 +337,10 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'memory',
-    title: 'Automatic learning',
+    title: 'Skill learning',
     path: 'intelligence.learning',
-    help: 'When a thread’s task is finished, save lasting notes and reusable skills. Uses model tokens when idle.',
-    words: 'self improve skills consolidate review maintenance ask first',
+    help: 'Agents save steps that worked as reusable skills, and fix a skill when a step is wrong.',
+    words: 'automatic learning self improve skills consolidate review maintenance ask first',
     options: [
       { value: 'off', label: 'Off' },
       { value: 'review', label: 'Ask me first' },
@@ -424,17 +424,9 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'memory',
-    title: 'Reviews per day',
-    path: 'intelligence.dailyReviews',
-    help: 'Caps background reviews to limit token use.',
-    words: 'maximum daily limit tokens learning',
-    options: counts([1, 3, 5, 10, 20]),
-  },
-  {
-    section: 'memory',
     title: 'Shared memory',
     path: 'memory.enabled',
-    help: 'Agents on every provider read and save the same notes, including during threads. Learning also saves lasting lessons after threads.',
+    help: 'Agents on every provider read and save the same notes, including during threads.',
     words: 'memory remember recall learn preferences claude codex opencode providers',
     newThreads: true,
   },
@@ -444,6 +436,11 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     path: 'memory.dream',
     help: 'Once a day, merge duplicates and archive unused notes. Notes you wrote are never changed. Uses model tokens. Anything archived can be restored.',
     words: 'memory consolidate merge duplicates stale contradictions cleanup self improve tokens',
+  },
+  {
+    section: 'memory',
+    title: 'Saved memories',
+    words: 'notes list search edit archive restore delete import export copy history browse',
   },
 
   {
@@ -462,7 +459,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'notifications',
     title: 'Reach me on',
     path: 'notifications.reachMeOn',
-    help: 'Where a notice goes when you are not using Ramu on the desktop or phone: the phone, or your direct messages on a linked channel. Work you ask for in a channel is answered there.',
+    help: 'Where a notice goes when you are not using Ramu on the desktop or phone: the phone, or your direct messages on a linked channel. Work you ask for in a channel is answered there. A notice names its thread or project, also on the phone’s lock screen; it passes through Expo and Apple or Google, or the channel’s service.',
     words: 'notify notification push phone away channel',
   },
   ...NOTICE_EVENTS.map((event): SettingsCatalogEntry => ({
@@ -534,7 +531,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   {
     section: 'system',
     title: 'Background service',
-    words: 'daemon login startup running in background agents heavy commands at once',
+    words: 'daemon login startup running in background',
   },
   { section: 'about', title: 'About Ramu', words: 'version release notes what is new website about' },
   { section: 'about', title: 'Report a problem', words: 'bug issue feedback github support help' },
@@ -952,7 +949,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'models',
     title: 'Model picker style',
     path: '$models.defaultBarMode',
-    help: 'Pick from your presets, or pick a model and then its effort.',
+    help: 'Whether choosing a model starts from your presets or from every model. The effort is always under the list.',
     words: 'default bar mode model selection effort steps presets slider',
     options: [
       { value: 'model', label: 'Presets' },
@@ -1082,7 +1079,7 @@ export const AGENT_SETTINGS: SettingsCatalogEntry[] = [
   },
   {
     section: 'models',
-    title: 'Aside model',
+    title: 'Side question model',
     path: 'asideModel',
     help: 'Part of "Background model". Answers side questions about a thread. Same as thread uses the model chosen in that thread.',
     words: 'aside side question btw model thread follow fixed',
@@ -1167,18 +1164,6 @@ const RETIRED_SETTINGS: readonly { path?: string; title: string; section: Settin
     title: 'Include open tabs as context',
     section: 'threads',
     note: 'Open tabs are never attached to a message, so there is no setting. Add a file with @, Attach or drag and drop.',
-  },
-  {
-    path: 'agentsAtOnce',
-    title: 'Agents running at once',
-    section: 'system',
-    note: 'There is no fixed number of agents any more. Work nobody started by hand waits only while the host is low on memory, its processor is saturated or a disk it writes to is nearly full, and starts by itself after.',
-  },
-  {
-    path: 'heavyCommandsAtOnce',
-    title: 'Heavy commands at once',
-    section: 'system',
-    note: 'There is no fixed number of heavy commands any more. They wait only while the host is low on memory, its processor is saturated or a disk they write to is nearly full, and run by themselves after.',
   },
   {
     title: 'Let agents use this computer',

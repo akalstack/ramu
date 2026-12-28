@@ -1,3 +1,5 @@
+import { refreshScrollbars } from '../../../lib/floatingScrollbars'
+
 /**
  * Keeps the height of a message box that lies over the foot of its conversation (`COMPOSER_OVER_CLASS`) in
  * `--composer-inset` on the column that holds both. Everything that has to clear the box reads that one length: the
@@ -18,6 +20,7 @@ export function composerInset(dock: HTMLElement | null) {
     if (height === inset) return
     inset = height
     column.style.setProperty('--composer-inset', `${height}px`)
+    refreshScrollbars()
   }
   measure()
   const observer = new ResizeObserver(measure)
@@ -26,4 +29,18 @@ export function composerInset(dock: HTMLElement | null) {
     observer.disconnect()
     column.style.removeProperty('--composer-inset')
   }
+}
+
+/** What the Next pill reaches above the message box beyond the 16px already kept there: 8px under it, its 30px and a gap. */
+const NEXT_PILL_ROOM = '28px'
+
+/**
+ * Keeps room for the Next pill after the last row while it floats above the box, so at the end it covers no text. Used
+ * as the pill's ref: a reader at the end stays there as it comes and goes, and one further up sees nothing move.
+ */
+export function nextPillRoom(pill: HTMLElement | null) {
+  const column = pill?.closest('.composer-dock')?.parentElement
+  if (!column) return
+  column.style.setProperty('--next-pill-room', NEXT_PILL_ROOM)
+  return () => void column.style.removeProperty('--next-pill-room')
 }

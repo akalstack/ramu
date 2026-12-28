@@ -5,7 +5,6 @@
  * Each comes from its own file: Metro keeps whatever a module exports, so the library's index would put every icon it
  * has in the app.
  */
-import BaseActivity from 'lucide-react-native/icons/activity'
 import BaseAppWindow from 'lucide-react-native/icons/app-window'
 import BaseArchive from 'lucide-react-native/icons/archive'
 import BaseArchiveRestore from 'lucide-react-native/icons/archive-arrow-up'
@@ -22,7 +21,6 @@ import BaseBellOff from 'lucide-react-native/icons/bell-off'
 import BaseBellRing from 'lucide-react-native/icons/bell-ring'
 import BaseBookOpen from 'lucide-react-native/icons/book-open'
 import BaseBookmark from 'lucide-react-native/icons/bookmark'
-import BaseBookmarkCheck from 'lucide-react-native/icons/bookmark-check'
 import BaseBot from 'lucide-react-native/icons/bot'
 import BaseBox from 'lucide-react-native/icons/box'
 import BaseBraces from 'lucide-react-native/icons/braces'
@@ -34,6 +32,7 @@ import BaseCamera from 'lucide-react-native/icons/camera'
 import BaseCameraOff from 'lucide-react-native/icons/camera-off'
 import BaseCar from 'lucide-react-native/icons/car'
 import BaseChartColumn from 'lucide-react-native/icons/chart-column'
+import BaseCaseSensitive from 'lucide-react-native/icons/case-sensitive'
 import BaseCheck from 'lucide-react-native/icons/check'
 import BaseCheckCheck from 'lucide-react-native/icons/check-check'
 import BaseChevronDown from 'lucide-react-native/icons/chevron-down'
@@ -127,6 +126,7 @@ import BaseKeyRound from 'lucide-react-native/icons/key-round'
 import BaseKeyboard from 'lucide-react-native/icons/keyboard'
 import BaseKeyboardOff from 'lucide-react-native/icons/keyboard-off'
 import BaseLaptop from 'lucide-react-native/icons/laptop'
+import BaseLayoutList from 'lucide-react-native/icons/layout-list'
 import BaseLayers from 'lucide-react-native/icons/layers'
 import BaseLightbulb from 'lucide-react-native/icons/lightbulb'
 import BaseLink2 from 'lucide-react-native/icons/link-2'
@@ -247,11 +247,21 @@ import BaseWrapText from 'lucide-react-native/icons/text-wrap'
 import BaseWrench from 'lucide-react-native/icons/wrench'
 import BaseX from 'lucide-react-native/icons/x'
 import BaseZap from 'lucide-react-native/icons/zap'
+import { NEW_THREAD_GLYPH, PROJECT_GLYPH } from '@ramu/shared/workGlyphs'
+import { drawnIcon } from './theme/drawnIcon'
 import { themed } from './theme/ThemedIcon'
 
 export type { LucideIcon, LucideProps } from 'lucide-react-native'
 
-export const Activity = themed('Activity', BaseActivity)
+/**
+ * The marks of the things work is made of, one each on both apps. Use these wherever the thing itself is meant; the
+ * plain MessagesSquare is for other conversations, such as those in chat apps.
+ */
+export const ProjectGlyph = themed('SquareKanban', drawnIcon(PROJECT_GLYPH.columns, PROJECT_GLYPH.frame))
+export const ThreadGlyph = themed('MessagesSquare', BaseMessagesSquare)
+export const NewThreadGlyph = themed('MessagesSquarePlus', drawnIcon(NEW_THREAD_GLYPH))
+export const RepositoryGlyph = themed('FolderGit2', BaseFolderGit2)
+
 export const AppWindow = themed('AppWindow', BaseAppWindow)
 export const Archive = themed('Archive', BaseArchive)
 export const ArchiveRestore = themed('ArchiveRestore', BaseArchiveRestore)
@@ -269,7 +279,6 @@ export const BellOff = themed('BellOff', BaseBellOff)
 export const BellRing = themed('BellRing', BaseBellRing)
 export const BookOpen = themed('BookOpen', BaseBookOpen)
 export const Bookmark = themed('Bookmark', BaseBookmark)
-export const BookmarkCheck = themed('BookmarkCheck', BaseBookmarkCheck)
 export const Bot = themed('Bot', BaseBot)
 export const Box = themed('Box', BaseBox)
 export const Braces = themed('Braces', BaseBraces)
@@ -281,6 +290,7 @@ export const Camera = themed('Camera', BaseCamera)
 export const CameraOff = themed('CameraOff', BaseCameraOff)
 export const Car = themed('Car', BaseCar)
 export const ChartColumn = themed('ChartColumn', BaseChartColumn)
+export const CaseSensitive = themed('CaseSensitive', BaseCaseSensitive)
 export const Check = themed('Check', BaseCheck)
 export const CheckCheck = themed('CheckCheck', BaseCheckCheck)
 export const ChevronDown = themed('ChevronDown', BaseChevronDown)
@@ -341,7 +351,6 @@ export const FileWarning = themed('FileWarning', BaseFileWarning)
 export const Files = themed('Files', BaseFiles)
 export const Flag = themed('Flag', BaseFlag)
 export const Folder = themed('Folder', BaseFolder)
-export const FolderGit2 = themed('FolderGit2', BaseFolderGit2)
 export const FolderInput = themed('FolderInput', BaseFolderInput)
 export const FolderOpen = themed('FolderOpen', BaseFolderOpen)
 export const FolderPlus = themed('FolderPlus', BaseFolderPlus)
@@ -373,6 +382,7 @@ export const KeyRound = themed('KeyRound', BaseKeyRound)
 export const Keyboard = themed('Keyboard', BaseKeyboard)
 export const KeyboardOff = themed('KeyboardOff', BaseKeyboardOff)
 export const Laptop = themed('Laptop', BaseLaptop)
+export const LayoutList = themed('LayoutList', BaseLayoutList)
 export const Layers = themed('Layers', BaseLayers)
 export const Lightbulb = themed('Lightbulb', BaseLightbulb)
 export const Link2 = themed('Link2', BaseLink2)

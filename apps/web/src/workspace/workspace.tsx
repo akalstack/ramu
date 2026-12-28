@@ -38,7 +38,8 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react'
-import { DONE_PAGE, doneCursor, isDoneThread, threadListOptions } from '@ramu/shared/doneThreads'
+import { isDoneThread, threadListOptions, type DoneCursor } from '@ramu/shared/doneThreads'
+import { doneBase, readDonePage, type DoneBase, type DoneFilter, type DonePage } from '@ramu/shared/donePages'
 import { NO_PROJECT, type TaskStatus } from '@ramu/shared/types'
 import type {
   Project,
@@ -63,6 +64,7 @@ import { registerWorkspaceCheckpoint } from './workspaceCheckpoint'
 import { hostStorageFor } from '../hostStorage'
 import { ownHostId } from '../hosts'
 import { HostProvider, useHost } from './HostProvider'
+import { BesideChat } from './summaryPane'
 import { useComputers } from './computers'
 import { createEventPump, createHostEventRouter, type HostEventRouter } from './hostEvents'
 import {
@@ -106,13 +108,18 @@ import {
   keepNewerTasks,
   workspaceToolOf,
   withToolView,
+  pinsAfterClose,
+  withMovedView,
   withoutUnknownViews,
+  withPin,
+  withPinnedView,
   START_VIEW,
   THREADS_VIEW,
   type WorkspaceTool,
 } from './workspaceModel'
 import { markOpenedBeside, setBesideThread, useShownBeside, type ThreadPlace } from './besideThreads'
 import { bringOnScreen } from './hostOnScreen'
+import { sendingThreads } from './startingThreads'
 import { chatWork } from '../work/chatWork'
 import { hotState } from '../lib/hotState'
 import { stableContext } from '../lib/stableContext'
@@ -122,6 +129,7 @@ import { arriveAt } from '../navigation/folds'
 import type { HostDestination } from '@ramu/shared/hostOverview'
 import { onHostChanges } from './hostChanges'
 import { createPublishedStores } from './publishedStores'
+import { rereadBindings } from './rereadBindings'
 
 /** Reads one store runs at once per host; well under the calls one host connection allows in flight. */
 const HOST_READ_CONCURRENCY = 8
@@ -138,10 +146,10 @@ export interface WorkspaceApi {
   workspaces: WorktreeWorkspace[]
   composingWorkspace: string | null
   tasks: Task[]
-  /** Finished threads on the host older than every one held, read a page at a time with `loadOlderDone`. */
-  doneRemaining: number
-  /** Reads the next page of older finished threads into `tasks`. */
-  loadOlderDone(): Promise<void>
+  /** How far down this window holds the host's finished threads; undefined until its list was read. */
+  heldDone: DoneBase | undefined
+  /** Reads a page of the host's finished threads into `tasks`; `limit` 0 only counts them. */
+  readDone(cursor: DoneCursor, limit: number, filter: DoneFilter): Promise<DonePage>
   ui: WorkspaceUiState
   taskUi: Record<string, TaskUiState>
   bindings: Record<string, RepositoryBinding[]>
@@ -201,6 +209,10 @@ export interface WorkspaceApi {
   showFileInView(viewId: string, path: string): void
   /** Reorders an editor tab: places it before (or after) `targetId`. */
   moveView(taskId: string, viewId: string, targetId: string, after: boolean): void
+  /** Pins `view` as a tab, opened behind the one shown where it has none. */
+  pinView(taskId: string, view: ViewInput): void
+  setViewPinned(taskId: string, viewId: string, pinned: boolean): void
+  /** Closes tabs, pinned ones too: what offers to close several leaves those out (`isPinned`). */
   closeView(taskId: string, viewId: string): void
   closeViews(taskId: string, viewIds: string[]): void
   activateView(taskId: string, viewId: string): void
@@ -476,6 +488,8 @@ export function PaneStore({
   const shell = useSyncExternalStore(shells.subscribe, () => shells.get(host))
   const api = shell?.api
   const away = host !== screenHost
+  const chatId = beside ? onScreen.ui.activeTaskId : null
+  const chat = useMemo(() => (chatId ? { host: screenHost, taskId: chatId } : null), [chatId, screenHost])
   const scoped = useMemo<WorkspaceApi | undefined>(() => {
     if (!api || !beside) return api
     const base = api
@@ -513,7 +527,9 @@ export function PaneStore({
       <RuntimeCtx.Provider value={shell.runtime}>
         <ActionsCtx.Provider value={shell.actions}>
           <ShellStore store={scoped}>
-            <HeldWorkspaceStore live={live}>{children}</HeldWorkspaceStore>
+            <HeldWorkspaceStore live={live}>
+              <BesideChat.Provider value={chat}>{children}</BesideChat.Provider>
+            </HeldWorkspaceStore>
           </ShellStore>
         </ActionsCtx.Provider>
       </RuntimeCtx.Provider>
@@ -625,6 +641,8 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
   const [ui, setUi] = useState<WorkspaceUiState>({ openTaskIds: [], activeTaskId: null, sidebar: 'projects' })
   const [taskUi, setTaskUi] = useState<Record<string, TaskUiState>>({})
   const [bindings, setBindings] = useState<Record<string, RepositoryBinding[]>>({})
+  const heldBindings = useRef(bindings)
+  heldBindings.current = bindings
   const [dirty, setDirtyMap] = useState<Record<string, boolean>>({})
   const [composing, setComposing] = useState<string | null>(null)
   // Saved to the host only while this store is on screen (see uiPersistence).
@@ -663,6 +681,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
   )
   // Open threads, the newest finished ones and every finished one this window holds (an open tab, a page read), so a
   // finished thread never drops out from under a tab or a list that showed it.
+  const [heldDone, setHeldDone] = useState<DoneBase>()
   const listThreads = useCallback(
     async (extra: string[] = []) => {
       const read = pending.readStarted()
@@ -675,36 +694,23 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
         ]),
       )
       threadReads.current.set(chats, read)
+      setHeldDone((before) => doneBase(chats, before))
       return chats
     },
     [invoke, pending],
   )
-  const [doneRemaining, setDoneRemaining] = useState(0)
-  const oldestDone = doneCursor(tasks)
-  const heldDone = tasks.filter(isDoneThread).length
-  useEffect(() => {
-    if (!oldestDone) return setDoneRemaining(0)
-    let stale = false
-    void Promise.resolve(invoke('tasks.olderDone', oldestDone, 0)).then(
-      ({ remaining }) => !stale && setDoneRemaining(remaining),
-      () => undefined,
-    )
-    return () => {
-      stale = true
-    }
-    // Asked again only when the oldest finished thread held, or how many are held, changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [invoke, oldestDone?.doneAt, oldestDone?.id, heldDone])
-  const loadOlderDone = useCallback(async () => {
-    const cursor = doneCursor(heldTasks.current)
-    if (!cursor) return
-    const page = await invoke('tasks.olderDone', cursor, DONE_PAGE)
-    setTasks((current) => {
-      const held = new Set(current.map((task) => task.id))
-      return [...current, ...page.tasks.filter((task) => !held.has(task.id))]
-    })
-    setDoneRemaining(page.remaining)
-  }, [invoke])
+  const readDone = useCallback(
+    async (cursor: DoneCursor, limit: number, filter: DoneFilter): Promise<DonePage> => {
+      const page = await readDonePage((method, ...args) => invoke(method, ...args), cursor, limit, filter)
+      if (page.tasks.length)
+        setTasks((current) => {
+          const held = new Set(current.map((task) => task.id))
+          return [...current, ...page.tasks.filter((task) => !held.has(task.id))]
+        })
+      return { tasks: page.tasks.map(({ id, doneAt }) => ({ id, doneAt: doneAt! })), remaining: page.remaining }
+    },
+    [invoke],
+  )
   useEffect(
     () =>
       registerWorkspaceCheckpoint(async () => {
@@ -763,14 +769,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
       }
     })
     // Current-checkout contexts follow their project's repositories, so re-read open bindings.
-    setBindings((current) => {
-      for (const ctx of Object.keys(current))
-        void invoke('tasks.bindings', ctx).then(
-          (bs) => setBindings((m) => ({ ...m, [ctx]: bs })),
-          () => undefined,
-        )
-      return current
-    })
+    void rereadBindings(Object.keys(heldBindings.current), (ctx) => invoke('tasks.bindings', ctx), setBindings)
     return { projects: ps, tasks: chats, workspaces: isolated }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [invoke] by design; the values it reads beyond these are current as of that run
   }, [invoke, hostId, listThreads, threadsShown])
@@ -1196,6 +1195,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
           return {
             ...state,
             views,
+            pinnedViewIds: pinsAfterClose(state, ids),
             activeViewId,
             activeAgentViewId: ids.has(state.activeAgentViewId ?? '')
               ? (views.filter((view) => view.kind === 'agent').at(-1)?.id ?? null)
@@ -1215,8 +1215,8 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
       projects,
       repos,
       tasks: shownTasks,
-      doneRemaining,
-      loadOlderDone,
+      heldDone,
+      readDone,
       workspaces,
       composingWorkspace,
       ui,
@@ -1234,6 +1234,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
         })
       },
       newTask(projectId) {
+        sendingThreads.open(hostId)
         const active = ui.activeTaskId
         const activeChat = shownTasks.find((t) => t.id === active)
         const isolated = active && isWorktreeCtx(active) ? active.slice('worktree:'.length) : activeChat?.workspaceId
@@ -1554,16 +1555,13 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
         }
       },
       moveView(taskId, viewId, targetId, after) {
-        if (viewId === targetId) return
-        updateTaskUi(workspaceOf(taskId), (state) => {
-          const moving = state.views.find((view) => view.id === viewId)
-          if (!moving || moving.kind === 'agent') return state
-          const rest = state.views.filter((view) => view.id !== viewId)
-          const at = rest.findIndex((view) => view.id === targetId)
-          if (at < 0) return state
-          rest.splice(at + (after ? 1 : 0), 0, moving)
-          return { ...state, views: rest }
-        })
+        updateTaskUi(workspaceOf(taskId), (state) => withMovedView(state, viewId, targetId, after))
+      },
+      pinView(taskId, view) {
+        updateTaskUi(workspaceOf(taskId), (state) => withPinnedView(state, view, crypto.randomUUID()))
+      },
+      setViewPinned(taskId, viewId, pinned) {
+        updateTaskUi(workspaceOf(taskId), (state) => withPin(state, viewId, pinned))
       },
       closeView: (taskId, viewId) => closeViews(taskId, [viewId]),
       closeViews,
@@ -1693,8 +1691,8 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
     projects,
     repos,
     shownTasks,
-    doneRemaining,
-    loadOlderDone,
+    heldDone,
+    readDone,
     workspaces,
     composingWorkspace,
     ui,

@@ -10,6 +10,7 @@ const OPERATIONS: (keyof ForgeAdapter)[] = [
   'createPullRequest',
   'checksFeedback',
   'listPullRequests',
+  'onePullRequest',
   'mergeOptions',
   'pullRequestAction',
   'pullRequestBody',

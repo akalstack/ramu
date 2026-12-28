@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppWindow, CircleAlert, FileText, MoreHorizontal, Pin, Upload } from '@/icons'
 import type { ArtifactInfo, ArtifactKind } from '@ramu/shared/artifacts'
 import { declaredCapabilities } from '@ramu/shared/artifacts'
-import { appendPage, mergedPages } from '@ramu/shared/paging'
+import { appendPage, mergedPages, PAGE_LIMIT_MAX } from '@ramu/shared/paging'
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Row, RowSection } from '@/components/list-row'
 import { PageHeader } from '@/components/page-header'
@@ -61,11 +61,15 @@ function useArtifactPages(filter: ArtifactFilter) {
   const latest = useRef(key)
   latest.current = key
   const busy = useRef(false)
+  const shown = useRef(0)
+  shown.current = state?.key === key ? state.pages.length : 0
   const read = useCallback(
     async (cursor: string | null) => {
       const asked = key
       const parsed = JSON.parse(asked) as ArtifactFilter
-      const page = await invoke('artifacts.page', parsed, cursor, ARTIFACT_PAGE).catch(async (error: unknown) => {
+      // A list read again after a change keeps as many rows as it showed.
+      const size = cursor ? ARTIFACT_PAGE : Math.min(PAGE_LIMIT_MAX, Math.max(ARTIFACT_PAGE, shown.current))
+      const page = await invoke('artifacts.page', parsed, cursor, size).catch(async (error: unknown) => {
         if (cursor) throw error
         const all = await invoke('artifacts.list')
         const needle = parsed.query?.toLowerCase() ?? ''
@@ -221,7 +225,8 @@ export function PagesPage() {
   const shown = mergedPages(
     hosts.map((entry) => ({
       items: (lists[entry.id]?.pages ?? []).map((page) => ({ page, host: entry.id })),
-      next: lists[entry.id]?.next ?? null,
+      // One that is away cannot hold back the others.
+      next: entry.status === 'connected' ? (lists[entry.id]?.next ?? null) : null,
     })),
     (a, b) => byListOrder(a.page, b.page),
   ).filter(({ page }) => (kind === 'all' || page.pinned) && page.title.toLowerCase().includes(needle))

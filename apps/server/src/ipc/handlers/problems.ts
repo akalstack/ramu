@@ -2,6 +2,7 @@ import { z } from 'zod'
 import {
   PROBLEM_CATEGORIES,
   PROBLEM_NOTE_MAX,
+  PROBLEM_OPENINGS_MAX,
   PROBLEM_OUTBOX_MAX,
   PROBLEM_SCREENSHOT_MAX,
   PROBLEM_STACK_MAX,
@@ -35,6 +36,17 @@ const outboxEntry = z.object({
   visible: z.boolean(),
 })
 
+const ms = z.number().int().nonnegative().max(600_000)
+const opening = z.object({
+  screen: short,
+  at: z.number().int().nonnegative(),
+  slide: ms.optional(),
+  settled: ms.optional(),
+  shown: ms.optional(),
+  held: ms,
+  items: z.number().int().nonnegative().optional(),
+})
+
 const report = z.object({
   note: z.string().trim().min(1).max(PROBLEM_NOTE_MAX),
   category: z.enum(PROBLEM_CATEGORIES),
@@ -51,6 +63,7 @@ const report = z.object({
     .optional(),
   client,
   outbox: z.array(outboxEntry).max(PROBLEM_OUTBOX_MAX).optional(),
+  openings: z.array(opening).max(PROBLEM_OPENINGS_MAX).optional(),
 })
 
 const crash = z.object({

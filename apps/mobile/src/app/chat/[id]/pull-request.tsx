@@ -12,6 +12,12 @@ import {
   writePlace,
 } from '@ramu/shared/shownWrites'
 import { shownWrites, useShownWrites } from '../../../runtime/shownWrites'
+import { pullRequestOpening, readOnePullRequest, type OneRead } from '@ramu/shared/pullRequestOpening'
+import { throughDrops } from '@ramu/shared/throughDrops'
+import { readErrorKey } from '@ramu/shared/pullRequestAccess'
+import { systemErrorKind } from '@ramu/shared/systemErrors'
+import { readPullRequest, UNREAD } from '../../../runtime/readPullRequest'
+import { linkedTitle, PullRequestOpeningCard } from '../../../components/PullRequestOpening'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { copyText, openLink as openOutside, shareContent } from '../../../runtime/feedback'
 import { openLinkMenu, PULL_REQUEST_LINKS_DRAFT } from '../../../runtime/linkMenu'
@@ -36,23 +42,23 @@ import {
   Copy,
   ExternalLink,
   Eye,
-  FolderGit2,
-  FolderOpen,
   Flag,
+  FolderOpen,
   GitFork,
   GitMerge,
   MessageSquare,
-  MessagesSquare,
   Monitor,
   Pencil,
   PencilLine,
   RefreshCcw,
+  RepositoryGlyph,
   RotateCcw,
-  Undo2,
   Share as ShareIcon,
   SquareArrowOutUpRight,
   Tag,
+  ThreadGlyph,
   Trash2,
+  Undo2,
   UserPlus,
   Users,
   Wrench,
@@ -138,6 +144,7 @@ import {
 } from '../../../components/ui'
 import { SheetSlot } from '../../../components/SheetSlot'
 import { BottomSearch } from '../../../components/BottomSearch'
+import { useInDetailPane } from '../../../components/paneContext'
 import {
   ACTION_BAR_SPACE,
   PullRequestActionBar,
@@ -173,8 +180,10 @@ import { PullRequestStackCard } from '../../../components/PullRequestStack'
 import { PullRefresh } from '../../../components/PullRefresh'
 import { afterDismissals } from '../../../runtime/presentation'
 import { useHostChanges } from '../../../runtime/useHostChanges'
+import { offeredByMergeWait } from '@ramu/shared/mergeWait'
 import { MergeWaitNotice, useChecksRerun, useMergeWait } from '../../../components/MergeWaitNotice'
 import { showError } from '../../../runtime/toast'
+import { PickSheet } from '../../../components/PickSheet'
 
 const METHOD_LABEL: Record<MergeMethod, string> = {
   squash: 'Squash and merge',
@@ -223,6 +232,7 @@ export default function PullRequestScreen() {
   const say = useSay()
   const insets = useSafeAreaInsets()
   const router = useRouter()
+  const inPane = useInDetailPane()
   const latestStore = useLatestStore()
   const { c } = useTheme()
   // Opened from a thread (`id`), or from the Pull requests page with the host and project it was listed under.
@@ -274,7 +284,7 @@ export default function PullRequestScreen() {
     const read = pullRequestCopy.read
     const open = read(computerId, 'forge.pullRequests', taskId, repoId, false, false)
     const inOpen = open?.pullRequests.find((entry) => entry.url === url)
-    const own = inOpen ? open : read(computerId, 'forge.pullRequests', taskId, repoId, true, false)
+    const own = inOpen ? open : read(computerId, 'forge.pullRequestByUrl', taskId, repoId, url)
     const lists = [
       own,
       // The list it was opened from already has it, so its header is here while its repository's own list is read.
@@ -284,6 +294,7 @@ export default function PullRequestScreen() {
     ]
     const list = lists.find((entry) => entry?.pullRequests.some((pull) => pull.url === url)) ?? null
     return {
+      listed: !!inOpen,
       list,
       pr: list?.pullRequests.find((entry) => entry.url === url) ?? null,
       batch: read(computerId, 'forge.drafts', url) ?? null,
@@ -301,6 +312,8 @@ export default function PullRequestScreen() {
   const overlaid = writePlace(computerId, url)
   const shownWritesNow = useShownWrites()
   const pr = readPr && pullRequestWithWrites(readPr, shownWritesNow, overlaid)
+  const conflicts = pr?.mergeable === 'conflicts'
+  const resolving = conflicts ? list?.resolving?.[url] : undefined
   const viewer = list?.viewer ?? null
   const threads = readThreads && threadsWithWrites(readThreads, shownWritesNow, overlaid, viewer)
   const [threadsError, setThreadsError] = useState<string | null>(null)
@@ -313,8 +326,10 @@ export default function PullRequestScreen() {
     if (tab !== 'files') setFocusFile(null)
   }, [tab])
   const [timeline, setTimeline] = useState<PullRequestTimelineEvent[] | null>(kept?.timeline ?? null)
-  // Kept data shows at once; only a pull request this phone never read waits on the spinner.
-  const [loaded, setLoaded] = useState(!!kept?.pr)
+  // Kept data shows at once; a pull request this phone never read is loading until the host has answered about it.
+  const [one, setOne] = useState<OneRead>(UNREAD)
+  const opening = pullRequestOpening(pr ?? undefined, one)
+  const inList = useRef(!!kept?.listed)
   const [refreshing, setRefreshing] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -370,9 +385,9 @@ export default function PullRequestScreen() {
 
   // Only the newest read shows; one it replaced may answer later with what was true before.
   const turn = useRef(0)
-  /** Reads every part of the pull request at once, each shown when it arrives; gives back its repository's open list. */
+  /** Reads every part of the pull request at once, each shown when it arrives; gives back its row (see `readPullRequest`). */
   const read = useCallback(
-    async (force: boolean): Promise<PullRequestList | null> => {
+    async (force: boolean): Promise<PullRequestSummary | undefined | null> => {
       if (!computerId || !taskId) return null
       const mine = ++turn.current
       const now = () => mine === turn.current
@@ -407,33 +422,47 @@ export default function PullRequestScreen() {
         }),
       ]
       void reads.offer().catch(() => {})
-      const listed = async (closed: boolean) => {
-        const ask = (skipCache: boolean) =>
-          store.invoke(computerId, 'forge.pullRequests', taskId, repoId, closed, skipCache)
-        // When the service cannot answer a forced read, the host's kept list still shows.
-        const next = force ? await ask(true).catch(() => ask(false)) : await ask(false)
-        keep(computerId, 'forge.pullRequests', next, taskId, repoId, closed, false)
-        return next
-      }
-      const has = (list: PullRequestList) => list.pullRequests.find((entry) => entry.url === url)
-      try {
-        const open = await listed(false)
-        // Merged and closed ones are only in the longer list.
-        const next = has(open) ? open : await listed(true)
-        if (now()) {
-          setList(next)
-          setPr(has(next) ?? null)
-          setError(null)
-          setLoaded(true)
-        }
-        await Promise.all(parts)
-        return open
-      } catch (e) {
-        if (now()) setError(message(e))
-        return null
-      } finally {
-        if (now()) setLoaded(true)
-      }
+      // The phone slept or the network changed: the page stays as it is while the host is asked again.
+      const online = () => latestStore().isOnline(computerId)
+      const steady = <T,>(ask: () => Promise<T>) =>
+        throughDrops(ask, { live: now, dropped: (e) => !online() || systemErrorKind(e) === 'offline' })
+      const whole = (closed: boolean, skipCache: boolean) =>
+        store.invoke(computerId, 'forge.pullRequests', taskId, repoId, closed, skipCache)
+      setOne((current) => ({ ...current, reading: true }))
+      const row = await readPullRequest(
+        url,
+        inList.current,
+        () =>
+          steady(async () => {
+            // When the service cannot answer a forced read, the host's kept list still shows.
+            const next = force ? await whole(false, true).catch(() => whole(false, false)) : await whole(false, false)
+            keep(computerId, 'forge.pullRequests', next, taskId, repoId, false, false)
+            return next
+          }),
+        () =>
+          steady(async () => {
+            const next = await readOnePullRequest(
+              url,
+              () => store.invoke(computerId, 'forge.pullRequestByUrl', taskId, repoId, url),
+              () => whole(true, true),
+            )
+            keep(computerId, 'forge.pullRequestByUrl', next, taskId, repoId, url)
+            return next
+          }),
+        (answer) => {
+          if (!now()) return
+          // Read alone, it is in no list: the next read asks for it by its link at once.
+          inList.current = !!answer.pr && !answer.one.data
+          if (answer.list) setList(answer.list)
+          if (answer.pr) {
+            setPr(answer.pr)
+            setError(null)
+          } else if (pullRequestOpening(undefined, answer.one).kind === 'missing') setPr(null)
+          setOne(answer.one)
+        },
+      )
+      await Promise.all(parts)
+      return row
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the store's invoke is stable for a host
     [computerId, taskId, repoId, url],
@@ -467,6 +496,12 @@ export default function PullRequestScreen() {
   }, [read, computerId])
 
   useHostChanges(computerId, ['forge:changed'], () => void read(false))
+  // The host is back after a read that could not reach it.
+  const unread = !!one.error
+  useEffect(() => {
+    if (online && unread) void read(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only coming back online reads again, not each failure
+  }, [online, read])
   const held = useMergeWait(computerId, taskId, repoId, url)
   const { rerun, cancel: cancelRerun } = useChecksRerun(computerId, taskId, repoId, url)
 
@@ -578,9 +613,8 @@ export default function PullRequestScreen() {
       // It stays shown until the service's list has it, which can take some seconds longer than the write itself.
       else if (typeof changes === 'object')
         void untilListed(async (again) => {
-          const next = await read(again)
-          const row = next?.pullRequests.find((entry) => entry.url === url)
-          return !!next && readHasWrite(row, changes)
+          const row = await read(again)
+          return row !== null && readHasWrite(row, changes)
         }).finally(() => hide?.())
       setRevision((value) => value + 1)
       return true
@@ -639,13 +673,24 @@ export default function PullRequestScreen() {
     return true
   }
 
-  /** The service updates the branch when it can; otherwise the thread's checkout merges the base in and pushes. */
+  /** The service updates the branch when it can; otherwise the host merges the base in, or gives it to an agent. */
   const updateBranch = () =>
     run(
       'update-branch',
       async () => {
         setNotice(null)
-        const result = await store.invoke(computerId, 'forge.updateBranch', taskId, repoId, url)
+        const result = await store.invoke(
+          computerId,
+          'forge.updateBranch',
+          taskId,
+          repoId,
+          url,
+          store.defaults[computerId] ?? DEFAULT_AGENT_SETTINGS,
+        )
+        // Its button now names that thread; a new one is not in the lists yet.
+        if (result.where === 'thread' && result.taskId)
+          return void (await store.refresh(computerId, new Set([result.taskId])).catch(() => {}))
+        // An older host leaves the merge stopped in the thread's checkout for the person.
         if (result.conflicts && result.taskId) {
           setNotice(
             say(
@@ -661,7 +706,7 @@ export default function PullRequestScreen() {
           })
         } else if (result.pushed) setNotice(say('The base branch was merged in and pushed.'))
       },
-      { kind: 'action', action: { kind: 'update-branch' } },
+      conflicts ? 'pull-request' : { kind: 'action', action: { kind: 'update-branch' } },
     )
 
   const openTask = (hostTaskId: string) =>
@@ -746,6 +791,7 @@ export default function PullRequestScreen() {
   const linked = list?.threads?.[url] ?? []
   // A list without a service is GitHub's.
   const service = list?.service ?? 'github'
+  const number = pr?.number ?? (Number(/\/(\d+)\/?$/.exec(url)?.[1]) || null)
   const thread = linked.at(-1)
   const open = pr?.state === 'open'
   const mine = pr?.group === 'mine'
@@ -766,7 +812,8 @@ export default function PullRequestScreen() {
   const shownFiles = files ? files.files.filter((file) => matchesPullRequestFile(file, search)) : []
   const suggested = row ? readinessStep(pullRequestNextStep(row), !!outside) : 'none'
   // Ramu already holds the merge; its notice offers Cancel.
-  const step = suggested === 'merge' && held.wait?.state === 'waiting' ? 'none' : suggested
+  // The merge already waits: its notice offers Cancel, and the step for what holds it.
+  const step = held.wait?.state === 'waiting' && offeredByMergeWait(suggested, held.wait) ? 'none' : suggested
   // While Ramu holds the merge there is nothing more to ask for; cancelling brings the button back.
   const mergeOffer =
     pr && held.wait?.state !== 'waiting'
@@ -1037,17 +1084,36 @@ export default function PullRequestScreen() {
     ? null
     : canFinishReview && (tab === 'files' || pending.length > 0)
       ? finishPrimary
-      : open && canWrite && stepAction
-        ? { key: step, icon: STEP_ICON[step], title: say(stepAction), onPress: takeStep }
-        : open && canWrite && outside
-          ? { key: 'clone', icon: FolderGit2, title: say('Clone'), onPress: cloneAsProject }
-          : open && canWrite && mergeOffer !== 'none'
-            ? { key: 'merge', icon: GitMerge, title: mergeTitle, onPress: () => setMerging(true) }
-            : canFinishReview
-              ? finishPrimary
-              : pr.state === 'closed' && canWrite
-                ? { key: 'reopen', icon: RotateCcw, title: say('Reopen'), onPress: () => void act({ kind: 'reopen' }) }
-                : null
+      : open && resolving
+        ? {
+            key: 'resolve-conflicts',
+            icon: ThreadGlyph,
+            title: say('Resolving in {0}', { 0: resolving.title }),
+            onPress: () => openTask(resolving.taskId),
+          }
+        : open && canWrite && conflicts && busy === 'update-branch'
+          ? {
+              key: 'resolve-conflicts',
+              icon: RotateCcw,
+              title: say('Merging {0} in…', { 0: pr.baseBranch }),
+              onPress: () => {},
+            }
+          : open && canWrite && stepAction
+            ? { key: step, icon: STEP_ICON[step], title: say(stepAction), onPress: takeStep }
+            : open && canWrite && outside
+              ? { key: 'clone', icon: RepositoryGlyph, title: say('Clone'), onPress: cloneAsProject }
+              : open && canWrite && mergeOffer !== 'none'
+                ? { key: 'merge', icon: GitMerge, title: mergeTitle, onPress: () => setMerging(true) }
+                : canFinishReview
+                  ? finishPrimary
+                  : pr.state === 'closed' && canWrite
+                    ? {
+                        key: 'reopen',
+                        icon: RotateCcw,
+                        title: say('Reopen'),
+                        onPress: () => void act({ kind: 'reopen' }),
+                      }
+                    : null
   // Everything the bar's button is not, so nothing the desktop offers is out of reach; links work offline too.
   const stateEntries: (MenuEntry | null)[] =
     pr && open && canWrite
@@ -1095,6 +1161,7 @@ export default function PullRequestScreen() {
             : null,
           primary?.key !== 'update-branch' &&
           primary?.key !== 'resolve-conflicts' &&
+          !resolving &&
           (pr.mergeable === 'behind' || (pr.mergeable === 'conflicts' && !outside))
             ? {
                 key: 'update',
@@ -1196,11 +1263,20 @@ export default function PullRequestScreen() {
     .map((section) => menu.filter((entry) => entry.section === section))
     .filter((entries) => entries.length)
 
+  const searchBar = (
+    <BottomSearch
+      placement="header"
+      value={search}
+      onChangeText={setSearch}
+      placeholder={tab === 'files' ? say('Search files and changes') : say('Search comments, people or files')}
+    />
+  )
   return (
     <Screen bg="canvas">
       {/* Compact, as the services' phones lead: the number, then the repository and whether the host is in reach. */}
       <Header
-        title={pr ? pullRequestRef(service, pr.number) : say('Pull request')}
+        title={number ? pullRequestRef(service, number) : say('Pull request')}
+        name={pr ? `${pullRequestRef(service, pr.number)} ${pr.title}` : undefined}
         search
         subtitle={[outside ?? forgeRepoOf(url)?.repo, online ? null : say('Offline')].filter(Boolean).join(' · ')}
         right={
@@ -1219,6 +1295,8 @@ export default function PullRequestScreen() {
           ) : null
         }
       />
+      {/* Beside the list it is a field of the page, so it stands under the page's own header. */}
+      {inPane ? searchBar : null}
       <ReferenceContext.Provider value={references}>
         <ScrollView
           contentInsetAdjustmentBehavior="automatic"
@@ -1231,12 +1309,14 @@ export default function PullRequestScreen() {
           }}
           refreshControl={<PullRefresh refreshing={refreshing} onRefresh={() => void pullToRefresh()} />}
         >
-          {!loaded ? <LoadingLine style={{ marginVertical: space.xl }} /> : null}
-          {loaded && !pr ? (
-            <View style={{ gap: space.m }}>
-              <T tone={error ? 'bad' : 'text2'}>{error ?? say('This pull request was not found with this account.')}</T>
-              <Button kind="secondary" title={say('Try again')} onPress={() => void pullToRefresh()} />
-            </View>
+          {opening.kind !== 'shown' ? (
+            <PullRequestOpeningCard
+              opening={opening}
+              title={linkedTitle(chat?.pullRequest, url)}
+              service={service}
+              online={online}
+              onRetry={pullToRefresh}
+            />
           ) : null}
           {pr && row ? (
             <>
@@ -1295,9 +1375,13 @@ export default function PullRequestScreen() {
               ) : null}
               {!online ? (
                 <PullRequestNote>{say('Showing what this device last read of this pull request.')}</PullRequestNote>
+              ) : opening.kind === 'shown' && opening.failure !== null ? (
+                <PullRequestNote icon={CircleAlert}>
+                  {`${say('This may be out of date')}. ${say(readErrorKey(opening.failure), { 0: FORGE_NAMES[service] })}`}
+                </PullRequestNote>
               ) : null}
               {outside && open ? (
-                <PullRequestNote icon={FolderGit2}>
+                <PullRequestNote icon={RepositoryGlyph}>
                   {say(
                     '{0} is not on this host. Review, comment and merge here; clone it, or use a clone you already have, to work on it in a thread or have an agent review it.',
                     { 0: outside },
@@ -1352,6 +1436,11 @@ export default function PullRequestScreen() {
                   {open && held.wait ? (
                     <MergeWaitNotice
                       wait={held.wait}
+                      place={{ computerId, taskId, repoId }}
+                      onChanged={() => {
+                        held.refresh()
+                        void read(true)
+                      }}
                       disabled={!canWrite}
                       onCancel={held.cancel}
                       onRetry={held.retry}
@@ -1416,7 +1505,7 @@ export default function PullRequestScreen() {
                         : open && canWrite && !outside
                           ? {
                               key: 'work',
-                              icon: MessagesSquare,
+                              icon: ThreadGlyph,
                               title: busy === 'work' ? say('Starting…') : say('Open in thread'),
                               disabled: !!busy || (pr.fork && !mine),
                               onPress: () => void openThread('work'),
@@ -1462,7 +1551,7 @@ export default function PullRequestScreen() {
                         ? [
                             ...checkouts.map((checkout) => ({
                               key: `checkout:${checkout.path}`,
-                              icon: FolderGit2,
+                              icon: RepositoryGlyph,
                               title: say('Use existing clone in {0}', { 0: folderName(checkout.path) }),
                               help: checkout.project
                                 ? say('{0} · in {1}', { 0: checkout.path, 1: checkout.project })
@@ -1482,7 +1571,7 @@ export default function PullRequestScreen() {
                       outside && canWrite && primary?.key !== 'clone'
                         ? {
                             key: 'clone',
-                            icon: FolderGit2,
+                            icon: RepositoryGlyph,
                             title: say('Clone {0} to this host', { 0: outside }),
                             onPress: cloneAsProject,
                           }
@@ -1505,11 +1594,9 @@ export default function PullRequestScreen() {
                       </Card>
                     ) : null
                   })()}
-                  {open && pr.mergeable === 'conflicts' && canWrite && !outside ? (
+                  {open && conflicts && canWrite && !outside && !resolving ? (
                     <T size={font.caption} tone="text2">
-                      {say(
-                        'Merges the base branch in the thread working on it, so you can resolve the conflicts there',
-                      )}
+                      {say('Merges the base branch in and pushes. An agent takes the conflicts Ramu cannot settle')}
                     </T>
                   ) : null}
                   {/* Who reviews it, who owns it and how it is filed, each changed from a searchable sheet. */}
@@ -1870,7 +1957,7 @@ export default function PullRequestScreen() {
           busy={!!busy}
           primary={primary}
           shortcut={
-            thread ? { icon: MessagesSquare, label: say('Open thread'), onPress: () => openTask(thread.taskId) } : null
+            thread ? { icon: ThreadGlyph, label: say('Open thread'), onPress: () => openTask(thread.taskId) } : null
           }
           trailingShortcut={
             canFinishReview && primary?.key !== 'finish-review'
@@ -1908,7 +1995,7 @@ export default function PullRequestScreen() {
       </SheetSlot>
       <SheetSlot>
         {choosingHost ? (
-          <Sheet open onClose={() => setChoosingHost(false)} title={say('Host for this pull request')}>
+          <PickSheet open onClose={() => setChoosingHost(false)} title={say('Host for this pull request')}>
             <SheetGroup footer={say('Its thread and checkout are on this host')}>
               {hostChoices.map((choice) => {
                 const pc = store.computers.find((entry) => entry.id === choice.host)
@@ -1932,7 +2019,7 @@ export default function PullRequestScreen() {
                 )
               })}
             </SheetGroup>
-          </Sheet>
+          </PickSheet>
         ) : null}
       </SheetSlot>
       <SheetSlot>
@@ -1975,12 +2062,7 @@ export default function PullRequestScreen() {
           ))}
         </Sheet>
       ) : null}
-      <BottomSearch
-        placement="header"
-        value={search}
-        onChangeText={setSearch}
-        placeholder={tab === 'files' ? say('Search files and changes') : say('Search comments, people or files')}
-      />
+      {inPane ? null : searchBar}
     </Screen>
   )
 }

@@ -8,7 +8,7 @@ import { COMMAND_GROUP_CLASS } from '@/components/button-classes'
 import { MiddleCut } from '@/components/middle-cut'
 import { ProjectIcon } from '@/components/project-icon'
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
-import { Check, FolderGit2, FolderPlus } from '@/icons'
+import { Check, FolderPlus, RepositoryGlyph } from '@/icons'
 import { TOAST_MS } from '../chat/notificationCenter'
 import { notifyError } from '../chat/Notifications'
 import { t, useLanguage } from '../i18n'
@@ -132,7 +132,7 @@ export function ChangeFolderDialog({ task, onClose }: { task: Task; onClose: () 
                     { projectId: entry.projectId, workspaceId: entry.id },
                     {
                       name: entry.name,
-                      icon: <FolderGit2 size={14} className="flex-none text-muted-foreground" aria-hidden />,
+                      icon: <RepositoryGlyph size={14} className="flex-none text-muted-foreground" aria-hidden />,
                       place: <WorktreePlace worktree={entry} />,
                       title: worktreeTitle(entry),
                     },

@@ -13,13 +13,14 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Alert, Platform, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
-import { Check, Folder, MessagesSquare, Zap } from '../icons'
+import { Check, Folder, RepositoryGlyph, ThreadGlyph, Zap } from '../icons'
 import type { RoutineInput } from '@ramu/shared/types'
 import { font, radius, space, useTheme } from '../theme'
 import { scoped, useStore } from '../runtime/store'
 import { STANDALONE } from '../runtime/types'
 import { useBackgroundWork } from '../runtime/backgroundWork'
 import { destinationLost, destinationNote, routineDestination, withDestination } from '@ramu/shared/routineDestination'
+import { askedConversation } from '@ramu/shared/routinePlace'
 import { RoutineDestinationField } from '../components/RoutineDestinationField'
 import {
   applyStart,
@@ -58,7 +59,7 @@ import { ReadableColumn } from '../components/ReadableColumn'
 import { ModelChip, type ModelChoice } from '../components/Composer'
 import { LoginRow } from '../components/LoginPicker'
 import { Field, Stepper, StepsField, TimeField, WeekdayPicker } from '../components/RoutineFields'
-import { Button, Row, Segmented, Sheet, T, TextField, Toggle } from '../components/ui'
+import { Button, Row, Segmented, T, TextField, Toggle } from '../components/ui'
 import { Disclosure } from '../components/Motion'
 import {
   ConnectorRuleFields,
@@ -72,6 +73,7 @@ import { WebhookSetup } from '../components/RoutineTriggerSetup'
 import { CheckRuleFields } from '../components/CheckRuleFields'
 import { DeliveryField } from '../components/DeliveryField'
 import { TemplateField, useRoutineStarts } from '../components/RoutineTemplateField'
+import { PickSheet } from '../components/PickSheet'
 
 const UNITS = [
   { key: 'minutes', label: 'min', factor: 1 },
@@ -138,6 +140,8 @@ export default function RoutineEdit() {
     input,
     store.chats.find((chat) => chat.computerId === computerId && chat.taskId === input.targetTaskId),
   )
+  // The chat app conversation that asked for it, which its results can go to while it runs in threads of its own.
+  const asked = existing ? askedConversation(existing) : null
   // What a thread of its own had, so switching there and back loses nothing.
   const ownThread = useRef<Partial<RoutineInput>>({})
   const rule = input.rule
@@ -235,8 +239,8 @@ export default function RoutineEdit() {
     if (next === existingThread) return
     setExistingThread(next)
     if (next) {
-      const { projectId, workspaceId, readOnly, thread, deliver } = input
-      ownThread.current = { projectId, workspaceId, readOnly, thread, deliver }
+      const { projectId, workspaceId, readOnly, thread, deliver, answerTaskId } = input
+      ownThread.current = { projectId, workspaceId, readOnly, thread, deliver, answerTaskId }
     } else patch({ ...ownThread.current, targetTaskId: null })
   }
   // What is missing is said beside its field once the person asks to save, not while they are still writing.
@@ -418,7 +422,7 @@ export default function RoutineEdit() {
             {KIND_CHOICES.map((choice) => (
               <SheetOption
                 key={choice.value}
-                icon={choice.value === 'message' ? MessagesSquare : Zap}
+                icon={choice.value === 'message' ? ThreadGlyph : Zap}
                 title={say(choice.label)}
                 help={say(choice.hint)}
                 selected={kind === choice.value}
@@ -491,6 +495,13 @@ export default function RoutineEdit() {
                 </Revealed>
               ) : null}
             </Field>
+            {asked && !existingThread ? (
+              <ToggleLine
+                label={say('Send the result to {0}', { 0: asked.title })}
+                value={!!input.answerTaskId}
+                onChange={(on) => patch({ answerTaskId: on ? asked.taskId : null })}
+              />
+            ) : null}
             {existingThread ? null : (
               <Field label={say('Repository')}>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
@@ -556,8 +567,15 @@ export default function RoutineEdit() {
               online={online && !viewOnly}
               value={input.deliver}
               onChange={(deliver) =>
-                setInput(({ deliver: _old, ...rest }) => ({ ...rest, ...(deliver ? { deliver } : {}) }))
+                setInput(({ deliver: _old, ...rest }) => ({
+                  ...rest,
+                  ...(deliver ? { deliver } : {}),
+                  answerTaskId: null,
+                }))
               }
+              asked={asked}
+              toAsked={!input.deliver && !!input.answerTaskId}
+              onAsked={() => setInput(({ deliver: _old, ...rest }) => ({ ...rest, answerTaskId: asked!.taskId }))}
             />
           </>
         )}
@@ -906,7 +924,7 @@ export default function RoutineEdit() {
         </View>
       )}
       {busy ? <Spinner style={{ position: 'absolute', alignSelf: 'center', top: 120 }} /> : null}
-      <Sheet open={projectSheet} onClose={() => setProjectSheet(false)} title={say('Repository')}>
+      <PickSheet open={projectSheet} onClose={() => setProjectSheet(false)} title={say('Repository')}>
         <SheetGroup>
           {[
             { id: NO_PROJECT, name: t.noProject },
@@ -915,7 +933,7 @@ export default function RoutineEdit() {
           ].map((p) => (
             <SheetOption
               key={p.id}
-              icon={p.id === NO_PROJECT ? MessagesSquare : Folder}
+              icon={p.id === NO_PROJECT ? ThreadGlyph : RepositoryGlyph}
               title={p.name}
               selected={p.id === input.projectId}
               onPress={() => {
@@ -925,7 +943,7 @@ export default function RoutineEdit() {
             />
           ))}
         </SheetGroup>
-      </Sheet>
+      </PickSheet>
     </Screen>
   )
 }

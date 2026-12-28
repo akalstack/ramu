@@ -304,7 +304,13 @@ describe('helpers start no agents', () => {
     expect(Object.keys(tools(child.id).registered)).toEqual([])
     const own: string[] = []
     service.register({ registerTool: (name: string) => own.push(name) } as never, child.id)
-    for (const name of ['thread_start', 'advisor', 'branches_combine', 'project_create', 'review_before_pull_request'])
+    for (const name of [
+      'thread_start',
+      'advisor',
+      'branches_combine',
+      'repository_create',
+      'review_before_pull_request',
+    ])
       expect(own).not.toContain(name)
     expect(own).toContain('thread_list')
     await expect(threads.delegate(child.id, { task: 'Split this further' })).rejects.toThrow(/You are a helper/)

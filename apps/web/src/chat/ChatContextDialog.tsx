@@ -5,14 +5,15 @@ import {
   contextRows,
   toggleContext,
   CHAT_CONTEXT_MAX,
-  CONTEXT_SEARCH_FROM,
   type ChatContextItem,
 } from '@ramu/shared/chat/chatContext'
+import { listHasSearch } from '@ramu/shared/search/listSearch'
 import { START_CHIP_CLASS } from '@/components/button-classes'
 import { Button } from '@/components/desktop-button'
 import { Checkbox } from '@/components/desktop-checkbox'
+import { ProjectIcon } from '@/components/project-icon'
 import { SearchField } from '@/components/search-field'
-import { FolderClosed, FolderGit2, FolderPlus, Layers } from '@/icons'
+import { FolderClosed, FolderPlus, Layers } from '@/icons'
 import { LOCAL_HOST } from '../hosts'
 import { t, useLanguage } from '../i18n'
 import { invoke, invokeOn } from '../ipc'
@@ -170,13 +171,12 @@ function ChatContextDialog({
       onCancel={onClose}
     >
       <p className="m-0">{t('Ramu looks here first. Optional, and you can change it any time.')}</p>
-      {folders.length + repositories.length >= CONTEXT_SEARCH_FROM && (
+      {listHasSearch(folders.length + repositories.length) && (
         <SearchField value={query} onChange={setQuery} label={t('Search repositories and folders…')} />
       )}
       <div className="flex max-h-[min(50vh,420px)] flex-col gap-0.5 overflow-y-auto overscroll-contain">
         {rows.map(({ item, name, path }) => {
           const on = ticked.has(contextKey(item))
-          const Icon = item.kind === 'folder' ? FolderClosed : FolderGit2
           return (
             <label
               key={contextKey(item)}
@@ -189,9 +189,16 @@ function ChatContextDialog({
                 disabled={!items || busy || (full && !on)}
                 onCheckedChange={() => setChosen((current) => toggleContext(current, item))}
               />
-              <Icon size={14} className="flex-none text-muted-foreground" />
-              <span className="flex-none max-w-[60%] truncate font-medium">{name}</span>
-              <span className="min-w-0 truncate text-caption text-muted-foreground">{path}</span>
+              {item.kind === 'repository' ? (
+                <ProjectIcon project={{ id: item.id, name }} size={14} className="flex-none" />
+              ) : (
+                <FolderClosed size={14} className="flex-none text-muted-foreground" />
+              )}
+              <span className="flex-none max-w-[60%] truncate font-medium text-foreground">{name}</span>
+              {/* Cut at its start: the last folder is what tells two of them apart. */}
+              <span className="min-w-0 truncate text-caption text-muted-foreground [direction:rtl]">
+                <bdi>{path}</bdi>
+              </span>
             </label>
           )
         })}

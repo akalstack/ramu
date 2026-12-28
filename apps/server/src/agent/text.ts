@@ -47,6 +47,12 @@ export function stripRouterLine(text: string): string {
   return trimmed.slice(end + 1).trim()
 }
 
+const PLACEHOLDER =
+  /^(?:(?:new|child) (?:thread|chat|session|conversation|project)(?: - .*)?|untitled(?: (?:thread|chat|session|project))?|(?:thread|proyek|obrolan|percakapan) baru|(?:thread |proyek )?tanpa judul|(?:chat|project) (?:title|name)|conversation)$/i
+
+/** Whether a title only says that the thread or project has none yet, in either of Ramu's languages. */
+export const isPlaceholderTitle = (title: string) => PLACEHOLDER.test(title.trim())
+
 /** One plain line from a model's title reply, or null when there is nothing usable. */
 export function cleanTitle(raw: string): string | null {
   const line =
@@ -97,7 +103,8 @@ export function parseTitleDraft(raw: string): TitleDraft | null {
   )
     return null
   const title = cleanTitle(value)
-  if (!title || /^(?:new (?:thread|chat)|untitled(?: thread| chat)?|chat title)$/i.test(title)) return null
+  // A placeholder that says the subject is still unknown stands until the reply names it.
+  if (!title || (!needsRefinement && isPlaceholderTitle(title))) return null
   return { title, needsRefinement }
 }
 

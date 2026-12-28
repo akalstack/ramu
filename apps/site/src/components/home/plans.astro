@@ -1,0 +1,223 @@
+---
+/* Three plans, best first, and one thread that rides on them. Use one up and the thread drops to the next. */
+import Logo from '@/components/logo.astro'
+import { demo } from '@/lib/demo'
+import { PROVIDERS } from '@/lib/site'
+import Demo from './app/demo.astro'
+import Glyph from './app/glyph.astro'
+
+const d = demo(2)
+const provider = (id: string) => PROVIDERS.find((each) => each.id === id)!
+/** Each plan's state: how full its bar is, by step. */
+const PLANS = [
+  { logo: provider('claude'), name: 'Claude', room: '0:62 1:0 5:100' },
+  { logo: provider('codex'), name: 'Codex', room: '0:84 3:0' },
+  { logo: provider('antigravity'), name: 'Antigravity', room: '0:91' },
+]
+const NOTES = [
+  ['0-1', 'The thread runs on your first choice.'],
+  ['2-3', 'Switched to GPT-5.5. Claude’s 5-hour limit is reached.'],
+  ['4', 'Switched again. Codex is at its limit too.'],
+  ['5', 'Claude has room again, so the thread is back before your next message.'],
+]
+const SAYS = 'The thread runs on Claude.|Claude’s plan runs out.|The thread moved to Codex and works on.|Codex’s plan runs out.|The thread moved to Antigravity and works on.|Claude has room again. The thread went back.'
+---
+
+<Demo label="Use up a plan and see the thread move on" times="1400? 1000 2300? 1000 2300? 4600?" still={2} says={SAYS}>
+  <div class="plans">
+    <div class="rider" {...d.states('0:0 2:1 4:2 5:0')}>
+      <span><Glyph data-state="run" /> Fix the unreliable checkout test</span>
+    </div>
+    {PLANS.map((plan) => {
+      const values = [...new Set(plan.room.split(' ').map((part) => part.split(':')[1]!))]
+      return (
+        <div class="plan">
+          <b><Logo provider={plan.logo} size={26} />{plan.name}</b>
+          <div class="bar"><i {...d.states(plan.room)}></i></div>
+          <span class="room" {...d.states(plan.room)}>
+            {values.map((value) => <span data-room={value}>{value === '0' ? 'Limit reached' : `${value}% left`}</span>)}
+          </span>
+        </div>
+      )
+    })}
+  </div>
+  <div class="act">
+    <p>{NOTES.map(([at, note]) => <span {...d.at(at!)}>{note}</span>)}</p>
+    <div>
+      <button type="button" data-go="1" {...d.at('0,5')}>Use up Claude’s plan</button>
+      <button type="button" data-go="3" {...d.at('2')}>Use up Codex’s plan</button>
+      <button type="button" data-go="5" {...d.at('4')}>Skip to the reset</button>
+    </div>
+  </div>
+</Demo>
+
+<style>
+  .plans {
+    --row: 84px;
+    --name: 190px;
+    position: relative;
+  }
+  .plan {
+    display: grid;
+    grid-template-columns: var(--name) minmax(0, 1fr) 130px;
+    gap: 0;
+    align-items: center;
+    height: var(--row);
+  }
+  .plan b {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    color: var(--text);
+    font-size: 20px;
+    letter-spacing: -0.02em;
+  }
+  .bar {
+    position: relative;
+    height: 64px;
+    overflow: hidden;
+    border-radius: 32px;
+    background: var(--rail);
+  }
+  .bar i {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: light-dark(#cfc6fb, #372d78);
+    transition: transform 1.3s cubic-bezier(0.45, 0, 0.4, 1);
+  }
+  .bar [data-state='0'] {
+    transform: translateX(-101%);
+  }
+  .bar [data-state='62'] {
+    transform: translateX(-38%);
+  }
+  .bar [data-state='84'] {
+    transform: translateX(-16%);
+  }
+  .bar [data-state='91'] {
+    transform: translateX(-9%);
+  }
+  .room {
+    display: grid;
+    justify-items: end;
+    font-variant-numeric: tabular-nums;
+  }
+  .room > * {
+    grid-area: 1 / 1;
+    visibility: hidden;
+  }
+  .room[data-state='0'] [data-room='0'],
+  .room[data-state='62'] [data-room='62'],
+  .room[data-state='84'] [data-room='84'],
+  .room[data-state='91'] [data-room='91'],
+  .room[data-state='100'] [data-room='100'] {
+    visibility: visible;
+  }
+  .room[data-state='0'] {
+    color: var(--need);
+  }
+  .rider {
+    position: absolute;
+    top: 10px;
+    left: calc(var(--name) + 8px);
+    z-index: 1;
+    transition: transform 0.75s var(--spring);
+  }
+  .rider[data-state='1'] {
+    transform: translateY(var(--row));
+  }
+  .rider[data-state='2'] {
+    transform: translateY(calc(2 * var(--row)));
+  }
+  .rider span {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    height: 48px;
+    margin-top: 8px;
+    padding: 0 22px 0 18px;
+    border-radius: 24px;
+    background: var(--stem);
+    color: #fff;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+  .rider :global(.glyph) {
+    color: #fff;
+  }
+  .act {
+    display: flex;
+    gap: 18px 32px;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 26px;
+    padding-left: var(--name, 190px);
+    font-size: 17px;
+  }
+  .act p,
+  .act div {
+    display: grid;
+  }
+  .act div {
+    justify-items: end;
+  }
+  .act p > *,
+  .act button {
+    grid-area: 1 / 1;
+  }
+  .act button {
+    min-height: 48px;
+    padding: 0 22px;
+    border: 0;
+    border-radius: 24px;
+    background: var(--action);
+    color: var(--action-text);
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .act button:hover {
+    background: var(--action-hover);
+  }
+  @media (max-width: 760px) {
+    .plans {
+      --row: 104px;
+      --name: 0px;
+    }
+    .plan {
+      grid-template-columns: 1fr auto;
+      grid-template-rows: 36px 56px;
+      align-content: start;
+    }
+    .plan b {
+      gap: 10px;
+      font-size: 17px;
+    }
+    .bar {
+      grid-area: 2 / 1 / auto / span 2;
+      height: 56px;
+    }
+    .rider {
+      top: 36px;
+      left: 5px;
+    }
+    .rider span {
+      height: 46px;
+      margin-top: 5px;
+      padding: 0 18px 0 14px;
+      font-size: 15px;
+    }
+    .act {
+      display: grid;
+      padding-left: 0;
+    }
+    .act p {
+      min-height: 3.2em;
+    }
+    .act div {
+      justify-items: start;
+    }
+  }
+</style>

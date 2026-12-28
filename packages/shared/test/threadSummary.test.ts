@@ -1,5 +1,12 @@
 import { expect, it } from 'vitest'
-import { showsSummaryBranch, SUMMARY_GROUPS, threadSummary, threadsOf } from '../src/chat/threadSummary'
+import {
+  detailsGroups,
+  detailsName,
+  namesLine,
+  showsSummaryBranch,
+  startedNeedsYou,
+  threadsOf,
+} from '../src/chat/threadSummary'
 
 const task = (id: string, extra: object = {}) => ({ id, status: 'idle' as const, ...extra })
 
@@ -18,29 +25,34 @@ it('counts the threads a chat started or follows, and theirs, leaving out archiv
   ).toEqual(['followed', 'grandchild', 'started'])
 })
 
-it('says nothing when a thread leads none', () => {
-  expect(threadSummary('chat', [task('other')] as never)).toEqual({ needsYou: false, parts: [], threads: [] })
-})
-
-it('orders the summary by what the thread does now, what came of it, then where it belongs', () => {
-  expect(SUMMARY_GROUPS.flatMap((group) => group.rows)).toEqual([
-    ...['agent', 'goal', 'progress', 'agents'],
-    ...['changes', 'pull-request', 'commit', 'results'],
-    ...['instructions', 'threads', 'origin', 'checkpoint', 'sources'],
+it('orders the details by what it does now, what came of it, then where it works and what it runs on', () => {
+  const rows = (project: boolean) => detailsGroups(project).flatMap((group): readonly string[] => group.rows)
+  expect(rows(true)).toEqual([
+    ...['state', 'needs-you', 'goal', 'progress', 'threads', 'agents'],
+    ...['changes', 'pulls', 'results', 'routines'],
+    ...['folder', 'context', 'instructions'],
+    ...['agent', 'host', 'origin', 'sources'],
   ])
+  expect(rows(false)).toEqual([
+    ...['state', 'goal', 'progress'],
+    ...['changes', 'commit', 'pull-request', 'results', 'threads', 'agents'],
+    ...['place', 'instructions'],
+    ...['agent', 'host', 'origin', 'sources'],
+  ])
+  expect([detailsName(true), detailsName(false)]).toEqual(['Project details', 'Thread details'])
 })
 
-it('lists the threads that need the person first, then those at work, and done ones last', () => {
+it('says many names in one line, with how many more there are', () => {
+  expect(namesLine([])).toBe('')
+  expect(namesLine(['GitHub', 'Figma'])).toBe('GitHub, Figma')
+  expect(namesLine(['GitHub', 'Figma', 'Linear', 'Slack', 'Skills'])).toBe('GitHub, Figma +3')
+})
+
+it('says when a thread it leads needs the person', () => {
   const led = (id: string, extra: object) => task(id, { startedFrom: { taskId: 'chat' }, createdAt: 1, ...extra })
-  const { threads, parts } = threadSummary('chat', [
-    led('done', { doneAt: 5 }),
-    led('ended', { executionState: 'idle' }),
-    led('working', { status: 'running' }),
-    led('asks', { status: 'needs-input' }),
-  ] as never)
-  expect(threads.map((entry) => (entry.task as { id: string }).id)).toEqual(['asks', 'working', 'ended', 'done'])
-  // Finished is not done: only a thread marked done counts there.
-  expect(parts.map((part) => part.text)).toEqual(['{0} working', '1 needs you', '{0} finished', '{0} done'])
+  const working = led('working', { status: 'running' })
+  expect(startedNeedsYou('chat', [task('other', { status: 'needs-input' }), working] as never)).toBe(false)
+  expect(startedNeedsYou('chat', [working, led('asks', { status: 'needs-input' })] as never)).toBe(true)
 })
 
 it('names a branch only when it has work on it or says something the title does not', () => {

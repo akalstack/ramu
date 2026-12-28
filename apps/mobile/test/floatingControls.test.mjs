@@ -31,7 +31,8 @@ test('catching up is a floating pill in that row, not a text strip over the list
 })
 
 test('the header never shows a status mark without its word', () => {
-  const glyph = screen.slice(screen.indexOf('const headerGlyph'), screen.indexOf('const identity'))
+  const line = readFileSync(new URL('../src/components/ThreadSubtitle.tsx', import.meta.url), 'utf8')
+  const glyph = line.slice(line.indexOf('const headerGlyph'), line.indexOf('  return chat.projectId'))
   assert.match(glyph, /<StatusGlyph/)
   // Each mark is followed by its words: the threads it waits on, or its own state.
   assert.match(glyph, /tr\(headerWaits\.text/)

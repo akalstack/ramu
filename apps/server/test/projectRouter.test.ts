@@ -63,7 +63,7 @@ it('asks when the model lists several projects the request does not name', async
   expect(await routeProject(prompt, DEFAULT_AGENT_SETTINGS, projects, several)).toMatchObject({ kind: 'ambiguous' })
 })
 
-it('starts in each named project when the work spans them, and asks when only one of them needs it', async () => {
+it('takes each named project together when the work spans them, and asks when only one of them needs it', async () => {
   const prompt = 'Billing and Storefront: add the due date'
   const spans = reply({ projectIds: ['b', 'a'], reason: 'Both change', spans: true })
   expect(await routeProject(prompt, DEFAULT_AGENT_SETTINGS, projects, spans)).toEqual({
@@ -75,13 +75,19 @@ it('starts in each named project when the work spans them, and asks when only on
   })
   const one = reply({ projectIds: ['a', 'b'], reason: 'Storefront or Billing', spans: false })
   expect(await routeProject(prompt, DEFAULT_AGENT_SETTINGS, projects, one)).toMatchObject({ kind: 'ambiguous' })
-  // Without the model, the projects the request names are the choices.
+  const unsure = reply({ projectIds: ['a', 'b'], reason: 'Maybe both', spans: 'unsure' })
+  expect(await routeProject(prompt, DEFAULT_AGENT_SETTINGS, projects, unsure)).toMatchObject({
+    kind: 'ambiguous',
+    together: ['a', 'b'],
+  })
+  // Without the model, the projects the request names are the choices, alone or together.
   expect(await routeProject(prompt, DEFAULT_AGENT_SETTINGS, projects, vi.fn())).toEqual({
     kind: 'ambiguous',
     candidates: [
       { projectId: 'a', reason: 'Mentions “Storefront”' },
       { projectId: 'b', reason: 'Mentions “Billing”' },
     ],
+    together: ['a', 'b'],
   })
 })
 

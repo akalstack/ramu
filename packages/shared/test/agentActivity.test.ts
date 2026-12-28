@@ -370,8 +370,9 @@ describe('latestCall', () => {
     const named = (name: string) => ({ label: 'Using {name}', values: { name } })
     // Ramu's own tools: each has its words, and one newer than the list is named.
     expect(call([tool('mcp__ramu__thread_message')])).toEqual({ label: 'Messaging a thread' })
+    expect(call([tool('mcp__ramu__thread_queue')])).toEqual({ label: 'Checking waiting messages' })
     expect(call([tool('ramu_settings_change')])).toEqual({ label: 'Changing settings' })
-    expect(call([tool('project_list', { summary: 'ramu' })])).toEqual({ label: 'Listing repositories' })
+    expect(call([tool('repository_list', { summary: 'ramu' })])).toEqual({ label: 'Listing repositories' })
     expect(call([tool('tool_invoke', { summary: 'ramu', input: '{"name":"gmail_search"}' })])).toEqual(
       named('gmail search'),
     )

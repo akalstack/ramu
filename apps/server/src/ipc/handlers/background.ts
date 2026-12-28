@@ -12,7 +12,6 @@ export const registerBackgroundHandlers: RegisterHandlers = ({
   updates,
   awake,
   memory,
-  learning,
   notices,
   resources,
   storage,
@@ -91,7 +90,6 @@ export const registerBackgroundHandlers: RegisterHandlers = ({
           cancellable: true,
         })
       if (memory?.snapshot().dreaming) items.push({ id: 'memory', label: 'Maintaining memories', cancellable: true })
-      if (learning?.snapshot().running) items.push({ id: 'learning', label: 'Learning skills', cancellable: true })
       return items
     },
   },
@@ -101,13 +99,16 @@ export const registerBackgroundHandlers: RegisterHandlers = ({
       // Cancel only work whose owner supports it; never kill a service or an arbitrary Git/package operation.
       if (activityId === 'app-update') await updates.cancel()
       else if (activityId === 'memory') memory?.cancel()
-      else if (activityId === 'learning') learning?.cancel()
       else activity.cancel(activityId)
     },
   },
   'updates.status': {
     args: z.tuple([]),
-    run: () => ({ ...updates.status(), remoteUpdate: hostUpdates.remoteUpdate() }),
+    run: () => ({
+      ...updates.status(),
+      remoteUpdate: hostUpdates.remoteUpdate(),
+      lastInstall: hostUpdates.lastInstall(),
+    }),
   },
   'updates.check': { args: z.tuple([]), run: () => updates.check() },
   'updates.v1Copy': { args: z.tuple([]), run: () => hasV1Copy(host.userData) },

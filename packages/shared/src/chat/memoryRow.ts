@@ -1,5 +1,5 @@
 import type { TranslationValues } from '../i18n'
-import { learningCounts, learningLine, type LearningCounts } from '@ramu/shared/learningReviews'
+import { fixesSkill, learningCounts, learningLine, type LearningCounts } from '@ramu/shared/learningReviews'
 import type { LearningJob, Memory } from '../types'
 import { usedLine, type SavedMemoryNote, type TurnMemory } from '@ramu/shared/chat/memoryUse'
 
@@ -103,7 +103,7 @@ export function memoryRow(
   const what = only
     ? only.kind !== 'learned'
       ? say('Saved to memory: {0}', { 0: only.title })
-      : only.job.inUse
+      : fixesSkill(only.job)
         ? say('Skill fixed while in use: {0}', { 0: only.title })
         : say('Learned: {0}', { 0: only.title })
     : [

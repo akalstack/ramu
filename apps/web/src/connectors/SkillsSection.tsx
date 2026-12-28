@@ -1,7 +1,8 @@
 import { LoadingLine } from '@/components/loading-line'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Input, Textarea } from '@/components/desktop-input'
-import { BookOpen, ChevronDown, RefreshCw, Sparkle } from '@/icons'
+import { BookOpen, ChevronDown, Sparkle } from '@/icons'
+import { LoadingIcon } from '@/components/loading-icon'
 import type { AgentModel, DirectorySkill, ManagedSkill, Project, SkillInstallPreview } from '@ramu/shared/types'
 import { installsText, skillPlugin } from '@ramu/shared/pluginOrigin'
 import type { ToolAudit } from '@ramu/shared/toolAudit'
@@ -232,7 +233,7 @@ export function SkillsSection({
           disabled={busy !== null}
           onClick={() => void install(entry.id, entry.source, entry.skill)}
         >
-          {busy === entry.id && <RefreshCw size={13} className="animate-spin" aria-hidden />}
+          {busy === entry.id && <LoadingIcon />}
           {t('Install')}
         </Button>
       }
@@ -795,7 +796,7 @@ function SkillReview({
                 disabled={busy || cleaning}
                 onClick={() => void clean()}
               >
-                {cleaning && <RefreshCw size={13} className="animate-spin" aria-hidden />}
+                {cleaning && <LoadingIcon />}
                 {cleaning ? t('Removing…') : t('Remove with AI')}
               </Button>
             </div>

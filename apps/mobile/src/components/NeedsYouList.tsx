@@ -18,6 +18,7 @@ import { TopFade } from './Glass'
 import { BriefRowSheet, useBriefRow } from './NeedsYouBrief'
 import { LearningReviewActions } from './LearningReviews'
 import { ReminderActions } from './Reminders'
+import { RowMark, ThreadMark } from './ThreadMark'
 import { ContinueActions, useLost } from './ContinueFromCheckpoint'
 import { HeldActions } from './HeldThreads'
 import { Nothing, Section } from './NeedsYouParts'
@@ -165,8 +166,8 @@ export function NeedsYouList({ pane }: { pane?: boolean }) {
 }
 
 /**
- * One Needs you row: its mark (the primary accent for what waits on you, red for what failed), the title and its age,
- * then one muted line of what it asks with where it is (project · host) at the end.
+ * One Needs you row: a thread's repository icon, or a mark for what else asks, then the title, how it stands (the
+ * primary accent for what waits on you, red for what failed) and its age, then one muted line of what it asks with where it is (project · host) at the end.
  */
 function TriageRow({
   item,
@@ -208,11 +209,19 @@ function ThreadTriageRow({
   where: string
   onPress: () => void
 }) {
-  const { title, detail, look, Mark, toneColor } = useBriefRow(row)
+  const { title, detail, look, chat, Mark, toneColor } = useBriefRow(row)
   return (
     <ListRow
-      lead={<Mark size={18} color={toneColor} />}
-      {...(look.tone === 'bad' ? { badge: 'failed' as const } : {})}
+      // A host's own row has no repository, so its mark leads.
+      {...(isHostRow(row)
+        ? {
+            lead: <Mark size={18} color={toneColor} />,
+            ...(look.tone === 'bad' ? { badge: 'failed' as const } : {}),
+          }
+        : {
+            lead: <RowMark chat={chat ?? { projectId: STANDALONE }} computerId={row.chat.computerId} size={18} />,
+            mark: <Mark size={14} color={toneColor} />,
+          })}
       title={title}
       reason={detail}
       {...(where ? { end: where } : {})}
@@ -235,9 +244,15 @@ function OtherTriageRow({
   const { c } = useTheme()
   const look = otherLook(item, say)
   const Mark = look.mark
+  const color = look.tone === 'bad' ? c.bad : look.tone === 'need' ? c.accent : c.text2
   return (
     <ListRow
-      lead={<Mark size={18} color={look.tone === 'bad' ? c.bad : look.tone === 'need' ? c.accent : c.text2} />}
+      {...(item.kind === 'held'
+        ? {
+            lead: <ThreadMark computerId={item.host} projectId={item.held.projectId} size={18} />,
+            mark: <Mark size={14} color={color} />,
+          }
+        : { lead: <Mark size={18} color={color} /> })}
       {...(look.tone === 'bad' ? { badge: 'failed' as const } : {})}
       title={look.title}
       reason={look.detail}
@@ -388,8 +403,12 @@ function OfflineRow({ row }: { row: BriefRow }) {
   const { c, title, detail, chat, go, Mark } = useBriefRow(row)
   return (
     <ListRow
-      lead={<Mark size={18} color={c.text3} />}
-      badge="idle"
+      {...(chat
+        ? {
+            lead: <RowMark chat={chat} computerId={chat.computerId} size={18} />,
+            mark: <Mark size={14} color={c.text3} />,
+          }
+        : { lead: <Mark size={18} color={c.text3} />, badge: 'idle' as const })}
       title={title}
       reason={detail}
       {...(chat

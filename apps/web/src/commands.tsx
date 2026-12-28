@@ -4,6 +4,8 @@ import { NEW_TAB, openBrowser } from './views/browserPane'
 import { syncRepositories } from './git/syncRepositories'
 import { SETTINGS_SECTIONS } from './settings/SettingsPage'
 import { t, useLanguage } from './i18n'
+import { isPinned } from './workspace/workspaceModel'
+import { hasSwitcher, SWITCH_KEYS, switchItem } from './lib/switchKeys'
 // Commands and keyboard shortcuts. The command palette lives in palette/.
 import { useEffect, useRef } from 'react'
 import { focusKeepsKey } from './shortcutFocus'
@@ -12,6 +14,7 @@ import { errorText } from './workspace/TaskPane'
 import { clearFiltersOnScreen } from './lib/clearFilters'
 import { isCancelled } from './lib/errors'
 import type { RamuBridge } from '@ramu/shared/api'
+import { isConversation } from '@ramu/shared/chat/conversations'
 import { newActionOf, SECTIONS, sectionOf, showsThread, type Section } from '@ramu/shared/sections'
 import { invoke } from './ipc'
 import { withGitBusy } from './git/gitBusy'
@@ -26,6 +29,10 @@ import { openFiles, openSourceControl } from './workspace/panelOpen'
 import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
 import { sidebarThreads } from './sidebar/projects/threadLists'
 import { listedThreadIds } from './sidebar/projects/ThreadList'
+import { isInAppChat } from '@ramu/shared/chat/conversations'
+import { TIDY_UP_MIN } from '@ramu/shared/chat/tidyUp'
+import { openTidyUp } from './navigation/openTidyUp'
+import { projectCount } from './navigation/projectGroups'
 import { threadAtPlace } from './navigation/threadPlace'
 import { DIFF_STEP_KEYS, VIEWED_KEYS, canMarkViewed, canStepDiff, markDiffViewed, stepDiff } from './git/diffSteps'
 import { formatKeys, NEXT_NEEDS_YOU_KEYS, REVIEW_KEYS, SEND_AND_NEXT_KEYS, SYMBOL_CODES } from './shortcutOverrides'
@@ -229,12 +236,23 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       when: () => !!shell.newChat,
     },
     {
+      id: 'projects.tidyUp',
+      title: t('Tidy up projects'),
+      category: t('Projects'),
+      run: openTidyUp,
+      when: () => Math.max(projectCount(), ws.tasks.filter(isInAppChat).length) >= TIDY_UP_MIN,
+    },
+    {
       id: 'chat.new',
       title: t('New thread in this repository'),
       category: t('Thread'),
       keys: 'ctrl+mod+i',
       run: () => taskId && ws.newTask(ws.projectOf(taskId)?.id),
-      when: () => !!taskId,
+      // A project is in no repository; New project above is its own.
+      when: () => {
+        const task = taskId ? ws.task(taskId) : undefined
+        return !!taskId && !(task && isConversation(task))
+      },
     },
     // ⌘F finds in the visible chat, unless the editor or a terminal has focus and wants its own find.
     {
@@ -272,6 +290,20 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       run: () => cycleTask(-1),
       when: () => !document.activeElement?.closest('.monaco-editor'),
     },
+    ...(
+      [
+        ['previous', t('Previous item in the open list')],
+        ['next', t('Next item in the open list')],
+        ['choose', t('Switch to another item in the open list')],
+      ] as const
+    ).map(([step, title]) => ({
+      id: `item.${step}`,
+      title,
+      category: t('Go'),
+      keys: SWITCH_KEYS[step],
+      run: () => switchItem(step),
+      when: hasSwitcher,
+    })),
     {
       id: 'agent.interrupt',
       title: t('Interrupt agent'),
@@ -283,7 +315,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
     },
     {
       id: 'chat.aside',
-      title: t('Toggle aside'),
+      title: t('Toggle side questions'),
       category: t('Thread'),
       keys: 'mod+shift+a',
       run: () => window.dispatchEvent(new CustomEvent('ramu:chat-panel', { detail: { panel: 'aside' } })),
@@ -461,7 +493,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
         taskId &&
         ws.closeViews(
           taskId,
-          tabs.filter((tab) => tab.kind !== 'agent').map((tab) => tab.id),
+          tabs.filter((tab) => tab.kind !== 'agent' && !isPinned(ws.taskUi[taskId], tab.id)).map((tab) => tab.id),
         ),
       when: isOnScreen,
     },
@@ -521,6 +553,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       run: () => {
         if (!taskId || !active) return
         const group = active.kind === 'terminal' && groups.find((group) => group.terminalIds.includes(active.id))
+        if (isPinned(ws.taskUi[taskId], group ? group.terminalIds[0]! : active.id)) return
         if (group) ws.closeViews(taskId, group.terminalIds)
         else ws.closeView(taskId, active.id)
       },
@@ -650,6 +683,12 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       title: t('Show skills'),
       category: t('View'),
       run: () => openToolSettings('skills'),
+    },
+    {
+      id: 'view.memory',
+      title: t('Show saved memories'),
+      category: t('View'),
+      run: () => openToolSettings('memory'),
     },
     {
       id: 'view.explorer',

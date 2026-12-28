@@ -1,3 +1,4 @@
+import { isWorkspaceContext } from '@ramu/shared/resources'
 import { assertAdminister } from '../administer'
 import { MAX_WORK_ROWS } from '@ramu/shared/chat/earlierWork'
 import { changesOf, tailOf } from '../../agent/transcriptQueries'
@@ -158,8 +159,7 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
     from?: z.infer<typeof startedBy>,
     messageId?: string,
   ) => {
-    if (taskId.startsWith('project:') || taskId.startsWith('worktree:'))
-      throw new Error('Start a thread to run the agent.')
+    if (isWorkspaceContext(taskId)) throw new Error('Start a thread to run the agent.')
     assertOpen(workspace, taskId)
     if (settings) await agents.validateSettings(settings)
     prompt = await withContext(workspace, taskId, prompt, context)
@@ -261,6 +261,10 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
         })
         return changesOf(read, revision)
       },
+    },
+    'agent.newest': {
+      args: z.tuple([id]),
+      run: (sessionId: string) => agents.newestRows(sessionId),
     },
     'agent.work': {
       args: z
@@ -710,6 +714,14 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
         assertOpen(workspace, agents.get(s).taskId)
         workspace.setDone(agents.get(s).taskId, false)
         return lockSession(ctx, s, () => agents.sendAllQueuedNow(s, messageIds))
+      },
+    },
+    'agent.steerAllQueued': {
+      args: z.tuple([id, z.array(id).max(1000)]),
+      run: (s: string, messageIds: string[]) => {
+        assertOpen(workspace, agents.get(s).taskId)
+        workspace.setDone(agents.get(s).taskId, false)
+        return lockSession(ctx, s, () => agents.steerAllQueued(s, messageIds))
       },
     },
     'agent.continuationPrompt': { args: z.tuple([id]), run: (s: string) => agents.continuationPrompt(s) },

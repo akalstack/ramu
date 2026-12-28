@@ -19,7 +19,7 @@ describe('mcpCallSkipsCard', () => {
       'test_device_observe',
       'test_device_tap',
       'background_wait',
-      'project_list',
+      'repository_list',
       'thread_status',
     ])
       expect(mcpCallSkipsCard('edits', 'ramu', tool), tool).toBe(true)
@@ -30,6 +30,7 @@ describe('mcpCallSkipsCard', () => {
       'test_device_open',
       'test_device_install',
       'thread_message',
+      'thread_queue',
       'files_trash',
       'pull_request_rerun_checks',
     ])
@@ -52,6 +53,21 @@ describe('mcpCallSkipsCard', () => {
 })
 
 describe('selfGatedRamuTool', () => {
+  it('judges a tool called by its old name as the tool it became', () => {
+    for (const [old, now] of [
+      ['project_list', 'repository_list'],
+      ['project_add', 'repository_add'],
+      ['project_create', 'repository_create'],
+      ['chat_instructions', 'project_instructions'],
+      ['conversation_start', 'project_start'],
+    ] as const)
+      for (const input of [{}, { force: true }]) {
+        expect(selfGatedRamuTool(old, input), old).toBe(selfGatedRamuTool(now, input))
+        const wrapped = (name: string) => selfGatedRamuTool('tool_invoke', { name, arguments: input })
+        expect(wrapped(old), old).toBe(wrapped(now))
+      }
+  })
+
   it('judges a deferred call by the tool it invokes', () => {
     expect(selfGatedRamuTool('tool_invoke', { name: 'set_goal', arguments: {} })).toBe(true)
     expect(selfGatedRamuTool('tool_invoke', { name: 'pull_request_merge', arguments: {} })).toBe(false)

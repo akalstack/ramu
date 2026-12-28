@@ -5,17 +5,16 @@ import {
   ChevronDown,
   FileText,
   FlaskConical,
-  Folder,
-  FolderGit2,
   FolderOpen,
   FolderPlus,
   GitBranch,
   GitFork,
   GitPullRequest,
   Globe,
-  MessageSquarePlus,
   Monitor,
+  NewThreadGlyph,
   Plug,
+  RepositoryGlyph,
   Rocket,
   Server,
   ShieldCheck,
@@ -522,7 +521,7 @@ export function PermissionRequestCard({
 }
 
 const APPROVAL_ICONS: Record<ApprovalIcon, typeof ShieldQuestion> = {
-  thread: MessageSquarePlus,
+  thread: NewThreadGlyph,
   command: SquareTerminal,
   file: FileText,
   tool: Plug,
@@ -537,7 +536,7 @@ const APPROVAL_ICONS: Record<ApprovalIcon, typeof ShieldQuestion> = {
 }
 
 const FACT_ICONS: Record<ApprovalFact['kind'], typeof ShieldQuestion> = {
-  project: Folder,
+  project: RepositoryGlyph,
   checkout: GitFork,
   branch: GitBranch,
   model: Sparkles,
@@ -546,7 +545,7 @@ const FACT_ICONS: Record<ApprovalFact['kind'], typeof ShieldQuestion> = {
   check: FlaskConical,
   host: Server,
   server: Plug,
-  repo: FolderGit2,
+  repo: RepositoryGlyph,
 }
 
 /** The host's answer when the request was already answered, withdrawn or ended with its turn. */

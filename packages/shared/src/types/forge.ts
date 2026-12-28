@@ -31,6 +31,8 @@ export interface PullRequestInfo {
   author?: string | null
   /** Whether it merges cleanly, where the status read says; absent where the service reports it elsewhere. */
   mergeable?: PullRequestMergeability
+  /** The service merges it by itself once it can, where the status read says. */
+  autoMerge?: boolean
   reviewDecision: PullRequestReviewDecision
   /** The latest run of each check; re-runs replace earlier results. */
   checks: ForgeCheck[]
@@ -264,6 +266,8 @@ export interface PullRequestSummary {
   fork: boolean
   reviewDecision: PullRequestReviewDecision
   checks: PullRequestChecksState
+  /** With `checks: 'failure'`: nothing failed, the service only cancelled some. Absent where it cannot tell. */
+  checksCancelled?: true
   mergeable: PullRequestMergeability
   /** It merges by itself: waiting in the service's merge queue, or set to merge once its checks and reviews pass. */
   merging?: 'queued' | 'auto'
@@ -304,6 +308,8 @@ export interface PullRequestList {
   pullRequests: PullRequestSummary[]
   /** Threads already working on each pull request, by URL, so a row can open them instead of starting another. */
   threads?: Record<string, { taskId: string; title: string }[]>
+  /** The thread resolving a pull request's conflicts now, by URL. Absent from older hosts. */
+  resolving?: Record<string, import('../pullRequestConflicts').ConflictWorker>
   /** Where the open and the closed list continue past the rows given; a list with no cursor was read to its end. */
   more?: import('../listPages').ListMore
   /**
@@ -323,8 +329,11 @@ export interface RepositoryPullRequests extends PullRequestList {
   error?: string
   /** When Ramu will ask this repository's service again after a rate limit (epoch ms). */
   retryAt?: number
-  /** Ramu's own state per pull request URL: replies drafted, or an agent working on its feedback. */
-  local: Record<string, { draftsReady?: boolean; agentWorking?: boolean }>
+  /**
+   * Ramu's own state per pull request URL: replies drafted, an agent working on its feedback, or a thread at work on
+   * its conflicts or failed checks (`handled`, absent from older hosts).
+   */
+  local: Record<string, { draftsReady?: boolean; agentWorking?: boolean; handled?: boolean }>
   /**
    * A repository in no project, listed for the pull requests that involve the person there (theirs, or a review asked of
    * them). Ramu has no checkout of it, so its pull requests are read and acted on through the service alone, as the
@@ -424,6 +433,23 @@ export type PullRequestStage =
 export type PullRequestReviewStage =
   'reviewing' | 'review-sent' | 'approved' | 'changes-requested' | 'updated-since-review'
 
+/** What a thread's pull requests are counted by where they are shown small. */
+export type PullRequestGlanceGroup =
+  | 'replies-ready'
+  | 'conflicts'
+  | 'checks-failed'
+  | 'needs-changes'
+  | 'needs-review'
+  | 'review-waiting'
+  | 'agent-working'
+  | 'checks-running'
+  | 'ready'
+  | 'open'
+  | 'draft'
+  | 'merged'
+  | 'closed'
+export type PullRequestCounts = Partial<Record<PullRequestGlanceGroup, number>>
+
 /** What a thread row shows of the pull request for its branch. */
 export interface TaskPullRequest {
   repoId: string
@@ -435,6 +461,8 @@ export interface TaskPullRequest {
   stage: PullRequestStage
   /** Its checks rolled into one; absent without checks and from older hosts. */
   checks?: 'success' | 'failure' | 'pending'
+  /** With `checks: 'failure'`: nothing failed, the service only cancelled some. Absent from older hosts. */
+  checksCancelled?: true
   /** Whether this thread opened the pull request (`author`) or is reviewing someone else's (`reviewer`). */
   role?: PullRequestRole
   /** Where the person's review stands, set for open pull requests in review flow. */
@@ -450,17 +478,23 @@ export interface TaskPullRequest {
    * `refused` once Ramu gave up on a merge it held. Absent otherwise and from older hosts.
    */
   merging?: 'queued' | 'auto' | 'refused'
+  /** Why the merge that waits is on hold, and who is at it. Absent otherwise and from older hosts. */
+  onHold?: Pick<MergeHold, 'reason' | 'worker' | 'others'>
+  /** The thread resolving its conflicts now; it may be this one. Absent otherwise and from older hosts. */
+  resolving?: import('../pullRequestConflicts').ConflictWorker
   /**
    * How many other pull requests this thread links, when more than one. Absent on a thread with one and on older
    * hosts, so an app reads absent as none.
    */
   otherCount?: number
+  /** How all of this thread's pull requests stand, counted, when it links more than one. Absent from older hosts. */
+  counts?: PullRequestCounts
   /** The other linked pull requests, most urgent first, at most `TASK_PULL_REQUEST_OTHERS_SHOWN`; `otherCount` has the rest. */
   others?: TaskPullRequestOther[]
 }
 
 /** One of a thread's other linked pull requests, as the hover card and the details list it. */
-export type TaskPullRequestOther = Omit<TaskPullRequest, 'otherCount' | 'others'>
+export type TaskPullRequestOther = Omit<TaskPullRequest, 'otherCount' | 'others' | 'counts'>
 
 export type MergeMethod = 'merge' | 'squash' | 'rebase'
 
@@ -488,10 +522,39 @@ export interface MergeWaitNote {
   values?: Record<string, string>
 }
 
-/** A merge Ramu itself holds until the checks pass, because the hosting service will not. */
+/** What keeps a merge on hold. It goes ahead by itself once that is over; nobody asks for it again. */
+export type MergeHoldReason =
+  | 'checks'
+  /** A check was cancelled or never ran, so nothing judged the commit. */
+  | 'no-result'
+  | 'conflicts'
+  | 'behind'
+  | 'draft'
+  | 'account'
+  | 'permission'
+  /** Someone else's pull request got commits the person has not seen: merging those needs a new yes. */
+  | 'moved'
+
+export interface MergeHold {
+  reason: MergeHoldReason
+  /** The checks it is about, each with the page of its log where the service gave one. */
+  checks?: { name: string; url: string | null }[]
+  /** The thread at work on it now; absent when it waits for the person. */
+  worker?: import('../pullRequestConflicts').ConflictWorker
+  /** Someone else's pull request, which Ramu offers no changes to. */
+  others?: boolean
+}
+
+/** A merge waiting until the checks pass, held by Ramu where the hosting service will not. */
 export interface MergeWait {
   id: string
   url: string
+  /** The thread or project it was asked from, whose account acts. Absent from older hosts. */
+  taskId?: string
+  /** Set while something has to change before it can merge; it still waits. Absent from older hosts. */
+  hold?: MergeHold
+  /** The hosting service merges it, so this computer may be off. Absent where Ramu does. */
+  by?: 'service'
   state: 'waiting' | 'merged' | 'failed' | 'cancelled'
   method: MergeMethod
   deleteBranch: boolean

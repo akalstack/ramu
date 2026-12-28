@@ -12,6 +12,7 @@ import {
 } from '@ramu/shared/archivedDeletion'
 import { Button } from '@/components/desktop-button'
 import { Row } from '@/components/list-row'
+import { RowMark } from '@/components/project-mark'
 import { LoadingLine } from '@/components/loading-line'
 import { notify } from '@/components/app-toaster'
 import { ARCHIVED_PAGE } from '@ramu/shared/archivedThreads'
@@ -28,10 +29,10 @@ import { TOAST_MS } from '../chat/notificationCenter'
 import { useComputers } from '../workspace/computers'
 import { useHostSelection } from '../workspace/HostSelection'
 import { useWorkspace } from '../workspace/workspace'
-import { useHost } from '../workspace/HostProvider'
+import { HostProvider, useHost } from '../workspace/HostProvider'
 import { openThread } from '../navigation/openThread'
 import { ramuHosts } from '../navigation/hostGroups'
-import { threadProjectName } from '../sidebar/projects/threadLists'
+import { threadProjectIcon, threadProjectName } from '../sidebar/projects/threadLists'
 import { useHostThreads } from './hostThreads'
 import {
   archivedByText,
@@ -70,6 +71,8 @@ export function ArchivedThreadsDialog({ onClose }: { onClose: () => void }) {
   const [archives, setArchives] = useState<Record<string, HostArchive>>({})
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set())
   const [loading, setLoading] = useState(0)
+  // Hosts whose next page could not be read, which the others' rows do not wait for.
+  const [unread, setUnread] = useState<readonly string[]>([])
   const [failed, setFailed] = useState<{ offline: boolean } | null>(null)
   const connected = hosts.filter((host) => host.status === 'connected').map((host) => host.id)
   const connectedKey = connected.join(',')
@@ -97,6 +100,7 @@ export function ArchivedThreadsDialog({ onClose }: { onClose: () => void }) {
         for (const page of pages) if (page.archive) next[page.host] = page.archive
         return next
       })
+      setUnread(pages.flatMap((page) => (page.archive ? [] : [page.host])))
       const error = pages.find((page) => page.error)?.error
       setFailed(error === undefined ? null : { offline: isOfflineError(error) })
     } finally {
@@ -159,7 +163,11 @@ export function ArchivedThreadsDialog({ onClose }: { onClose: () => void }) {
     })
   }
 
-  const rows = archivedRows(archives, hidden)
+  const rows = archivedRows(
+    archives,
+    hidden,
+    (host) => !unread.includes(host) && hosts.some((entry) => entry.id === host && entry.status === 'connected'),
+  )
   const load = useLoadState({
     hasData: rows.length > 0,
     loading: loading > 0,
@@ -303,12 +311,19 @@ export function ArchivedThreadsDialog({ onClose }: { onClose: () => void }) {
                 <div
                   key={archivedRowKey(row.host, row.task.id)}
                   role="listitem"
-                  className="group flex items-center gap-1"
+                  className="group row-fill flex items-center gap-1 rounded-(--radius-row) pr-1"
                 >
                   <Row
-                    className="flex-1"
+                    className="row-main flex-1"
                     lines={2}
-                    lead={<Archive size={14} />}
+                    lead={
+                      <HostProvider hostId={row.host}>
+                        <RowMark
+                          task={row.task}
+                          repository={threadProjectIcon(sourceOf(row.host)?.projects ?? [], row.task.projectId)}
+                        />
+                      </HostProvider>
+                    }
                     title={row.task.title}
                     reason={reason(row, row.task)}
                     meta={timeAgo(row.task.archivedAt ?? row.task.lastActiveAt)}

@@ -4,7 +4,7 @@ import type { ChatBlock } from '@ramu/shared/chat/chatFolding'
 import { learnedInTurn, memoryItemKind, memoryRow, type MemoryRowItem } from '@ramu/shared/chat/memoryRow'
 import { NO_MEMORY, turnMemory } from '@ramu/shared/chat/memoryUse'
 import { visibleMessage } from '@ramu/shared/chat/visibleMessage'
-import { learningLine, reviewsForTurn, suggestionText, undoneText } from '@ramu/shared/learningReviews'
+import { fixesSkill, learningLine, reviewsForTurn, suggestionText, undoneText } from '@ramu/shared/learningReviews'
 import type { AgentEvent, LearningJob, Memory } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { Brain, Sparkles } from '@/icons'
@@ -14,7 +14,7 @@ import { ipcQueryKeyOn, queryClient } from '../dataQueries'
 import { invokerFor, invokeUncachedOn } from '../ipc'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
-import { openMemoryNote } from '../settings/memoryFocus'
+import { openMemoryNote } from '../connectors/openToolSettings'
 import { useHost } from '../workspace/HostProvider'
 import { onHostEvent } from '../workspace/workspace'
 import { useLearningSnapshot } from './learningQueries'
@@ -164,7 +164,7 @@ function Suggestion({
   const line = learningLine(job)
   if (!line) return null
   const words = suggestionText(line, t)
-  const title = job.inUse ? t('Skill fixed while in use: {0}', { 0: words }) : words
+  const title = fixesSkill(job) ? t('Skill fixed while in use: {0}', { 0: words }) : words
   return (
     <TranscriptRow
       label={title}
@@ -244,14 +244,14 @@ function MemoryItem({
           <Button
             variant="link"
             size="xs"
-            className="min-w-0 justify-start p-0 text-control font-normal text-foreground"
+            className="min-w-0 shrink justify-start p-0 text-control font-normal text-foreground"
             title={item.title}
             onClick={() => openMemoryNote(host, item.id)}
           >
             <span className="min-w-0 truncate">{item.title}</span>
           </Button>
         )}
-        {item.kind === 'learned' && item.job.inUse && (
+        {item.kind === 'learned' && fixesSkill(item.job) && (
           <span className="flex-none text-caption text-(--text-3)">{t('Fixed while in use')}</span>
         )}
       </span>

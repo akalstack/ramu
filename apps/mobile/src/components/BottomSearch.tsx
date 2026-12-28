@@ -4,6 +4,7 @@ import { Stack } from 'expo-router'
 import type { SearchBarCommands } from 'react-native-screens'
 import { space, useTheme } from '../theme'
 import { ListSearch } from './ListSearch'
+import { useInDetailPane } from './paneContext'
 import type { SheetSearchProps } from './NativeSheet'
 
 /**
@@ -22,11 +23,13 @@ export function BottomSearch({
   placement = 'bottom',
 }: SheetSearchProps & { inputOnly?: boolean; placement?: 'bottom' | 'header' }) {
   const { c } = useTheme()
+  // Beside a list the page has no system bar, and a native search would bring an empty one up over the page's header.
+  const inPane = useInDetailPane()
   const search = useRef<SearchBarCommands>(null)
   useEffect(() => {
     search.current?.setText(value)
   }, [value])
-  if (!inputOnly && Platform.OS !== 'web')
+  if (!inputOnly && !inPane && Platform.OS !== 'web')
     return (
       <>
         <Stack.SearchBar
@@ -53,7 +56,7 @@ export function BottomSearch({
         ) : null}
       </>
     )
-  // Inside a sheet (or on the web) there is no navigation bar to hold the native bar, so this draws the app's search
+  // Inside a sheet or a pane (or on the web) there is no navigation bar to hold the native bar, so this draws the app's search
   // field in its place.
   return (
     <View style={{ paddingHorizontal: space.l, paddingVertical: space.s }}>

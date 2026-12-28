@@ -1,4 +1,5 @@
 import { TURN_OUTPUT_KINDS, currentStep, type AgentStep } from '@ramu/shared/chat/agentActivity'
+import type { NewestRows } from '@ramu/shared/chat/missedRows'
 import type { SourceCall, SourceCallDetail } from '@ramu/shared/chat/threadSources'
 import { CONTEXT_MARKER, splitHiddenContext } from '@ramu/shared/chat/visibleMessage'
 import { PREVIEW_EVENT_KINDS, newestPreview, type LastMessagePreview } from '@ramu/shared/chat/lastMessagePreview'
@@ -87,6 +88,17 @@ interface CheckTrail {
   calls: Map<number, ToolCall>
   edited: { seq: number; toolUseId: string } | null
 }
+/** An answer read from a session's rows, and the revision and rewinds it was read at. */
+interface KeptRead<T> {
+  revision: number
+  rewinds: number
+  value: T
+}
+/** The rows `currentStep` reads. */
+const STEP_ROWS = "json_extract(event, '$.kind') IN ('tool-use', 'tool-result', 'user', 'result')"
+/** The rows that can move where a turn under way began: a turn's edge, a goal or a helper's end. */
+const TURN_EDGE_ROWS = `json_extract(event, '$.kind') IN ('user', 'result', 'goal', 'earlier-work')
+  OR (json_extract(event, '$.kind') = 'agent' AND json_extract(event, '$.endedAt') IS NOT NULL)`
 const EDIT_KINDS: ReadonlySet<string> = new Set(['edit', 'delete', 'move'])
 /** Threads whose check trail is kept; the ones looked at longest ago are read whole again. */
 const MAX_TRAILS = 200
@@ -110,6 +122,9 @@ export interface RunningSubagent {
   callId: string
   startedAt: number
 }
+
+/** A turn's last reply is among its last rows; further back it has long been read. */
+const NEWEST_REPLY_WITHIN = 200
 
 /** Reads and writes a session's rows and event log. Holds no session state beyond the event revision counter. */
 export class SessionStore {
@@ -147,6 +162,15 @@ export class SessionStore {
       if (row.state === 'needs-input') needsInput++
       else if (!quiet?.(row.task_id)) running++
     return { running, needsInput }
+  }
+
+  /** Every thread's main session at work now. */
+  working(): { id: string; taskId: string }[] {
+    return this.db
+      .prepare(
+        "SELECT id, task_id AS taskId FROM agent_sessions WHERE parent_session_id IS NULL AND state IN ('starting', 'running')",
+      )
+      .all() as { id: string; taskId: string }[]
   }
 
   list(taskId: string): AgentSessionInfo[] {
@@ -527,6 +551,22 @@ export class SessionStore {
     return { read: withNewer(read, newer), revision }
   }
 
+  /** How far a transcript is: its newest row, and the newest reply near the end with how much of it is written. */
+  newestRows(id: string): NewestRows {
+    this.get(id)
+    const { seq } = this.db
+      .prepare('SELECT COALESCE(MAX(seq), 0) AS seq FROM agent_events WHERE session_id = ?')
+      .get(id) as { seq: number }
+    const row = this.db
+      .prepare(
+        `SELECT seq, json_extract(event, '$.text') AS text FROM agent_events
+         WHERE session_id = ? AND seq > ? AND json_extract(event, '$.kind') = 'text'
+           AND json_extract(event, '$.agentId') IS NULL ORDER BY seq DESC LIMIT 1`,
+      )
+      .get(id, seq - NEWEST_REPLY_WITHIN) as { seq: number; text: string } | undefined
+    return row ? { seq, reply: { seq: row.seq, length: row.text.length } } : { seq }
+  }
+
   /**
    * A long read off the host's thread when the read workers can take it, else here. Its answer is of the moment it was
    * read, so a caller that must see rows written meanwhile uses `readAside`.
@@ -575,15 +615,19 @@ export class SessionStore {
 
   /**
    * What a working session does now, as `currentStep` reads it, from only the main agent's newest tool calls and turn
-   * edges, so a thread list can show it without loading the transcript.
+   * edges, so a thread list can show it without loading the transcript. Kept until one of those is written: they can
+   * carry whole files, and every list asks for every working thread.
    */
   currentStep(id: string, state: AgentSessionState): AgentStep | null {
     if (state !== 'running') return currentStep(state, [])
-    const rows = this.newest(id, ['tool-use', 'tool-result', 'user', 'result'], 40, true)
-    return currentStep(
-      state,
-      rows.reverse().map((row) => JSON.parse(row.event) as AgentEvent),
-    )
+    return this.keptUntil(this.steps, id, STEP_ROWS, () => {
+      const rows = this.newest(id, ['tool-use', 'tool-result', 'user', 'result'], 40, true)
+      const value = currentStep(
+        state,
+        rows.reverse().map((row) => JSON.parse(row.event) as AgentEvent),
+      )
+      return { value, settled: true }
+    })
   }
 
   /**
@@ -719,13 +763,13 @@ export class SessionStore {
     return this.rowsOfKinds(id, kinds).map((row) => row.event)
   }
 
-  /** `eventsOfKinds` with each event's place in the transcript, for a reader that names a turn by it. */
-  rowsOfKinds(id: string, kinds: readonly AgentEvent['kind'][]): { seq: number; event: AgentEvent }[] {
+  /** `eventsOfKinds` with each event's place in the transcript, for a reader that names a turn by it; `since` leaves out earlier ones. */
+  rowsOfKinds(id: string, kinds: readonly AgentEvent['kind'][], since = 0): { seq: number; event: AgentEvent }[] {
     const query = this.db.prepare(
-      "SELECT seq, event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = ?",
+      "SELECT seq, event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = ? AND seq >= ?",
     )
     return kinds
-      .flatMap((kind) => query.all(id, kind) as { seq: number; event: string }[])
+      .flatMap((kind) => query.all(id, kind, since) as { seq: number; event: string }[])
       .sort((a, b) => a.seq - b.seq)
       .map((row) => ({ seq: row.seq, event: JSON.parse(row.event) as AgentEvent }))
   }
@@ -864,11 +908,66 @@ export class SessionStore {
     return (row as { seq: number | null }).seq ?? 0
   }
 
-  /** When the stretch of work now running began: `turnStartedAt` over the transcript, found by its turns' edges alone. */
+  private readonly steps = new Map<string, KeptRead<AgentStep | null>>()
+  private readonly turnStarts = new Map<string, KeptRead<number | null>>()
+
+  /** What `read` found in this session, kept until a row matching `rows` is written or rows go; unsettled, not at all. */
+  private keptUntil<T>(
+    kept: Map<string, KeptRead<T>>,
+    id: string,
+    rows: string,
+    read: () => { value: T; settled: boolean },
+  ): T {
+    const rewinds = this.rewindsOf(id)
+    const { revision } = this.db
+      .prepare('SELECT COALESCE(MAX(rev), 0) AS revision FROM agent_events WHERE session_id = ?')
+      .get(id) as { revision: number }
+    const last = kept.get(id)
+    if (last?.rewinds === rewinds && !this.wroteAfter(id, last.revision, rows)) {
+      last.revision = revision
+      return last.value
+    }
+    const { value, settled } = read()
+    if (settled) kept.set(id, { revision, rewinds, value })
+    else kept.delete(id)
+    return value
+  }
+
+  private wroteAfter(id: string, revision: number, rows: string): boolean {
+    return !!this.db
+      .prepare(
+        `SELECT 1 FROM agent_events INDEXED BY agent_events_rev WHERE session_id = ? AND rev > ? AND (${rows}) LIMIT 1`,
+      )
+      .get(id, revision)
+  }
+
+  /**
+   * When the stretch of work now running began: `turnStartedAt` over the transcript, found by its turns' edges alone.
+   * A goal's run walks back through every turn it has had, and each list asks for every working thread, so the answer
+   * is kept until a row that can change it is written: what a turn puts out once it is under way cannot.
+   */
   turnStartedAt(id: string): number | null {
-    const start = this.workStartedAt(id)
-    const goal = this.activeGoalStartedAt(id)
-    return start !== null && goal !== null && goal > start ? goal : start
+    return this.keptUntil(this.turnStarts, id, TURN_EDGE_ROWS, () => {
+      const start = this.workStartedAt(id)
+      const goal = this.activeGoalStartedAt(id)
+      const value = start !== null && goal !== null && goal > start ? goal : start
+      return { value, settled: this.turnUnderWay(id) }
+    })
+  }
+
+  /** Whether the newest turn has put something out, after which more of its output no longer moves where it began. */
+  private turnUnderWay(id: string): boolean {
+    const result = this.db
+      .prepare(
+        `SELECT MAX(seq) AS seq FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'result'
+         AND json_extract(event, '$.agentId') IS NULL`,
+      )
+      .get(id) as { seq: number | null }
+    const output = this.db.prepare(
+      `SELECT 1 FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = ? AND seq > ?
+       AND json_extract(event, '$.agentId') IS NULL AND json_extract(event, '$.at') IS NOT NULL LIMIT 1`,
+    )
+    return TURN_OUTPUT_KINDS.some((kind) => output.get(id, kind, result.seq ?? 0))
   }
 
   /** When the goal now active began, as `turnStartedAt` reads it, so its clock skips the work before it was set. */

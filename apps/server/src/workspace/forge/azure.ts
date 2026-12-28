@@ -48,6 +48,7 @@ import {
   FILES_PAGE,
   TIMELINE_LENGTH,
   boundedPatch,
+  oneOrNone,
   opening,
   registerForgeAdapter,
   type CiRun,
@@ -55,6 +56,9 @@ import {
   type ListOptions,
   type OpenedPullRequest,
   type PullRequestCreateInput,
+  type PullRequestMarks,
+  type PullRequestTarget,
+  targetGroups,
   restartEach,
   type RerunReport,
 } from './adapter'
@@ -230,6 +234,7 @@ interface RawPullRequest {
   lastMergeSourceCommit?: { commitId?: string }
   reviewers?: { vote: number; isRequired?: boolean }[]
   repository?: { project?: { id?: string } }
+  autoCompleteSetBy?: { id?: string } | null
   mergeStatus?: 'notSet' | 'queued' | 'conflicts' | 'succeeded' | 'rejectedByPolicy' | 'failure'
 }
 
@@ -305,6 +310,9 @@ export function reviewDecision(reviewers: RawPullRequest['reviewers']): PullRequ
   return all.length ? 'review-required' : null
 }
 
+/** The id Azure DevOps takes, and gives, for a pull request nobody set to complete by itself. */
+const NOBODY = '00000000-0000-0000-0000-000000000000'
+
 export function parsePullRequest(raw: RawPullRequest, checks: ForgeCheck[], repo: AzureRepository): PullRequestInfo {
   return {
     number: raw.pullRequestId,
@@ -317,6 +325,7 @@ export function parsePullRequest(raw: RawPullRequest, checks: ForgeCheck[], repo
     ...(raw.lastMergeSourceCommit?.commitId ? { headCommit: raw.lastMergeSourceCommit.commitId } : {}),
     ...(raw.mergeStatus ? { mergeable: azureMergeability(raw.mergeStatus) } : {}),
     ...(nameOf(raw.createdBy) ? { author: nameOf(raw.createdBy) } : {}),
+    autoMerge: !!raw.autoCompleteSetBy?.id && raw.autoCompleteSetBy.id !== NOBODY,
     reviewDecision: reviewDecision(raw.reviewers),
     checks,
   }
@@ -363,6 +372,50 @@ async function checksOf(
     )
     .map((evaluation) => evaluation.context!.buildId!)
   return { checks: parseChecks(statuses, evaluations, a.repo), builds, evaluations }
+}
+
+/** One list holds a repository's newest active pull requests; one that is not on it is read by itself. */
+const MARKS_LISTED = 200
+
+/** Azure DevOps' marks: one list request for each repository. Builds change without the pull request changing. */
+export async function pullRequestMarks(targets: PullRequestTarget[]): Promise<PullRequestMarks> {
+  const marks: PullRequestMarks = new Map()
+  const found: { target: PullRequestTarget; access: Access; id: number }[] = []
+  for (const target of targets) {
+    const a = await access(target.cwd).catch(() => null)
+    const id = Number(/\/pullrequest\/(\d+)/i.exec(target.url)?.[1])
+    if (a && id) found.push({ target, access: a, id })
+  }
+  const groups = targetGroups(
+    found,
+    (a) => [a.credential.token, a.repo.organization, a.repo.project, a.repo.repo].join('\0'),
+    MARKS_LISTED,
+  )
+  await Promise.all(
+    groups.map(async ({ access: a, targets: own }) => {
+      const page = await repoApi<{ value?: RawPullRequest[] }>(
+        a,
+        `/pullrequests?searchCriteria.status=active&$top=${MARKS_LISTED}`,
+      ).catch(() => null)
+      for (const raw of page?.value ?? []) {
+        const same = own.get(raw.pullRequestId)
+        if (!same) continue
+        const mark = JSON.stringify([
+          raw.title,
+          raw.status,
+          raw.isDraft,
+          raw.sourceRefName,
+          raw.targetRefName,
+          raw.lastMergeSourceCommit?.commitId,
+          raw.mergeStatus,
+          raw.autoCompleteSetBy?.id,
+          raw.reviewers?.map((reviewer) => [reviewer.vote, reviewer.isRequired]),
+        ])
+        for (const target of same) marks.set(target, { mark, checks: false })
+      }
+    }),
+  )
+  return marks
 }
 
 export async function pullRequestStatus(cwd: string, url?: string): Promise<ForgeStatus> {
@@ -1261,6 +1314,29 @@ function idOf(url: string): number {
   return Number(match[1])
 }
 
+/** The list of only the pull request `url` names; see `ForgeAdapter.onePullRequest`. */
+export async function onePullRequest(cwd: string, url: string): Promise<PullRequestList> {
+  try {
+    const a = await access(cwd)
+    const [viewer, raws] = await Promise.all([
+      viewerOf(a),
+      oneOrNone(repoApi<RawListPullRequest>(a, `/pullrequests/${idOf(url)}`), () => repoApi(a)),
+    ])
+    const viewerId = viewer?.id ?? null
+    const rows = raws.map((raw) => parseListPullRequest(raw, a.repo, viewerId))
+    return {
+      availability: 'ready',
+      service: 'azure',
+      viewer: viewer?.providerDisplayName ?? null,
+      pullRequests: await pullRequestRows(a, viewerId, rows),
+    }
+  } catch (error) {
+    if (error instanceof ForgeError && error.availability)
+      return { availability: error.availability, service: 'azure', viewer: null, pullRequests: [] }
+    throw error
+  }
+}
+
 /**
  * What a completed pull request put on its target: Azure DevOps's last merge commit, which is the merge commit, the
  * squashed commit or the last rebased one. Only a rebase completion lists the commits, whose titles tell that run.
@@ -1353,6 +1429,16 @@ async function viewerId(a: Access): Promise<string> {
   const id = (await viewerOf(a))?.id
   if (!id) throw new Error('Azure DevOps did not say whose token this is, so Ramu cannot act as it.')
   return id
+}
+
+/** Turns off completing by itself. */
+export async function cancelAutoMerge(cwd: string, url: string): Promise<void> {
+  const a = await access(cwd)
+  const pr = await readPullRequest(a, url)
+  await repoApi(a, `/pullrequests/${pr.pullRequestId}`, {
+    method: 'PATCH',
+    body: { autoCompleteSetBy: { id: NOBODY } },
+  })
 }
 
 /**
@@ -2116,6 +2202,7 @@ registerForgeAdapter({
   repositoryAccount,
   checkAccess,
   pullRequestStatus,
+  pullRequestMarks,
   pullRequestDraft,
   createPullRequest,
   findOpenPullRequest,
@@ -2123,9 +2210,11 @@ registerForgeAdapter({
   branchCiRuns,
   ciRunLogs,
   listPullRequests,
+  onePullRequest,
   pullRequestPage,
   mergeOptions,
   pullRequestAction,
+  cancelAutoMerge,
   pullRequestBody,
   pullRequestTimeline,
   pullRequestFiles,

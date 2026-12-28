@@ -52,6 +52,8 @@ export type ViewDescriptor =
     }
   /** A conflicted file, one conflict at a time, with a side to keep for each. */
   | { kind: 'conflict'; id: string; repoId: string; path: string; taskId?: string }
+  /** One routine, as on the Routines page: only pinned to a panel; a conversation's own open in its Routines tab. */
+  | { kind: 'routine'; id: string; routineId: string; title: string }
   /** A pull request of the repository: its state, checks, review threads, drafted replies and actions. */
   | {
       kind: 'pull-request'
@@ -86,8 +88,8 @@ export type ViewDescriptor =
    */
   | { kind: 'start'; id: string }
   /**
-   * What came of the thread, or of a chat and the threads it started: its pull requests, its artifacts and the files the
-   * person added, its routines. One of each per workspace, showing the thread whose conversation is open.
+   * What came of the thread, or of a chat and the threads it started: its pull requests, its artifacts, its
+   * routines. One of each per workspace, showing the thread whose conversation is open.
    */
   | { kind: 'pulls'; id: string }
   | { kind: 'outputs'; id: string }
@@ -110,6 +112,13 @@ export type ViewDescriptor =
    * thread whose chat is open. A build that does not know this kind leaves it out of its tab strip's content.
    */
   | { kind: 'sources'; id: string }
+  /** The repositories a project's threads have used, each opening on its own page. One per workspace. */
+  | { kind: 'repositories'; id: string }
+  /**
+   * The threads an ordinary thread started, listed as a project's Threads tab lists its own. A project always has that
+   * tab (`threads`); a thread's is opened from its summary, and closes like any other.
+   */
+  | { kind: 'started'; id: string }
   /**
    * The side chat of one conversation (its Aside), beside it. One per conversation, so opening it again shows the open
    * tab; `taskId` is the thread it belongs to, which names the tab when several are open. A build that does not know this
@@ -163,6 +172,8 @@ export type ViewDescriptor =
 export interface TaskUiState {
   terminalGroups?: TerminalGroup[]
   views: ViewDescriptor[]
+  /** The tabs the person pinned, in their order: they come before the others and stay until unpinned. */
+  pinnedViewIds?: string[]
   /** Active workspace tab (file, review, terminal…) or conversation. */
   activeViewId: string | null
   /** Last focused conversation, kept visible beside the workspace. */

@@ -665,9 +665,13 @@ describe('changing the folder of a thread', () => {
     const s = svc.start('t', scopeOf(cwd), 'ALPHA plan the work', codex)
     await until(() => idle(svc, s.id))
     const to = folder('other-')
-    expect(await svc.changeFolder(s.id, () => scopeOf(to))).toBe(true)
+    expect(await svc.changeFolder(s.id, () => ({ ...scopeOf(to), branch: 'feat/other' }))).toBe(true)
     expect(svc.get(s.id)).toMatchObject({ cwd: to, covers: [to], state: 'idle' })
-    expect(settingsEvents(svc, s.id).at(-1)).toMatchObject({ movedTo: to, handoffInfo: { cause: 'move' } })
+    expect(settingsEvents(svc, s.id).at(-1)).toMatchObject({
+      movedTo: to,
+      movedBranch: 'feat/other',
+      handoffInfo: { cause: 'move' },
+    })
     const sent = await say(svc, s.id, 'BRAVO go on here')
     expect(sent).toMatchObject({ cwd: to, resume: 'codex-1' })
     expect(sent.prompt).toContain('which is now your working directory')
@@ -736,19 +740,12 @@ describe('following a renamed chat folder', () => {
     const folder = realpathSync(mkdtempSync(join(tmp, 'New chat ')))
     const s = svc.start('t', scopeOf(folder), 'ALPHA plan the trip', codex)
     await until(() => idle(svc, s.id))
-    db.prepare('INSERT INTO session_checkpoints (session_id, data) VALUES (?, ?)').run(
-      s.id,
-      JSON.stringify({ seq: 1, summary: `Wrote ${folder}/plan.md and ${folder} 2/other.md` }),
-    )
     const before = stopped
     const moved = await svc.followFolder('t', folder, rename(folder, 'Plan the trip'))
     const to = moved!.realTo
     // The resting process closed so the next turn starts where the folder is now.
     expect(stopped).toBe(before + 1)
     expect(svc.get(s.id)).toMatchObject({ cwd: to, covers: [to], state: 'idle' })
-    expect(
-      JSON.parse((db.prepare('SELECT data FROM session_checkpoints').get() as { data: string }).data).summary,
-    ).toBe(`Wrote ${to}/plan.md and ${folder} 2/other.md`)
     const sent = await say(svc, s.id, 'BRAVO book the hotel')
     expect(sent).toMatchObject({ cwd: to, resume: 'codex-1' })
     expect(sent.prompt).not.toContain('<ramu-handoff>')
@@ -847,39 +844,6 @@ describe('a thread that has compacted many times', () => {
     const sent = await say(svc, s.id, 'CHARLIE next')
     expect(sent.prompt).not.toContain('compacted many times')
     expect(settingsEvents(svc, s.id).some((e) => e.handoffInfo?.cause === 'continued')).toBe(false)
-  })
-})
-
-describe('the checkpoint', () => {
-  it('is still carried after old rows before it were cleared', async () => {
-    const svc = make()
-    const s = svc.start('t', scopeOf(cwd), 'plan it', codex)
-    await until(() => idle(svc, s.id))
-    answer = 'long answer '.repeat(12_000)
-    await say(svc, s.id, 'do it')
-    answer = ''
-    const seq = svc.lastSeq(s.id)
-    svc.sessionCheckpoint = () => ({ seq, summary: 'CHECKPOINT-MARKER' })
-    db.prepare("DELETE FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'thinking'").run(s.id)
-    await svc.configure(s.id, cursor)
-    expect((await say(svc, s.id, 'go on')).prompt).toContain('CHECKPOINT-MARKER')
-  })
-
-  it('goes out once, with a compacted handoff, and not when the provider resumes its own session', async () => {
-    const svc = make()
-    svc.toolConnection = () => ({ url: 'http://127.0.0.1:1', token: 't' })
-    svc.sessionCheckpoint = () => ({ seq: 2, summary: 'CHECKPOINT-MARKER objective and progress' })
-    const attachment = `<ramu-context>\n${'x'.repeat(130_000)}\n</ramu-context>`
-    const s = svc.start('t', scopeOf(cwd), `plan it\n\n${attachment}`, codex)
-    await until(() => idle(svc, s.id))
-    await svc.stopAndWait(s.id)
-    const resumed = await say(svc, s.id, 'carry on')
-    expect(resumed.resume).not.toBeNull()
-    expect(resumed.prompt).not.toContain('CHECKPOINT-MARKER')
-    await svc.configure(s.id, cursor)
-    const sent = await say(svc, s.id, 'go on')
-    expect(sent.prompt.split('CHECKPOINT-MARKER')).toHaveLength(2)
-    expect(settingsEvents(svc, s.id).at(-1)).toMatchObject({ handoffInfo: { checkpointSeq: 2 } })
   })
 })
 

@@ -13,7 +13,7 @@ import type { AgentEvent } from '@ramu/shared/types'
 import { inlineCodeFileLink } from '@ramu/shared/workspace/fileLinks'
 import { MessageTime } from './MessageTime'
 import { CopyButton } from './CopyButton'
-import { ForkFromHereButton, MessageQuoteActions, StartThreadButton } from './MessageQuoteActions'
+import { MessageMore } from './MessageMore'
 import { Bubble, BubbleContent } from '@/components/ui/bubble'
 import { Message, MessageContent } from '@/components/ui/message'
 import { MessageActions } from './MessageActions'
@@ -100,11 +100,10 @@ export const AssistantText = memo(function AssistantText({
         </Bubble>
         {actions && !generating && (
           <MessageActions latest={latest} className="mt-2.5">
-            <MessageTime at={e.at} />
+            {/* The time comes last, so its changing width never moves the buttons. */}
             <CopyButton text={text} markdown />
-            <MessageQuoteActions text={text} chat={inChat} />
-            {forkSeq !== undefined &&
-              (inChat ? <StartThreadButton seq={forkSeq} text={text} /> : <ForkFromHereButton seq={forkSeq} />)}
+            <MessageMore text={text} chat={inChat} seq={forkSeq} />
+            <MessageTime at={e.at} />
           </MessageActions>
         )}
       </MessageContent>

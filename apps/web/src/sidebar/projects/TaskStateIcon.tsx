@@ -1,7 +1,9 @@
+import { threadTime } from '@ramu/shared/doneThreads'
 import { useEffect, useState, type ReactNode } from 'react'
-import type { Task } from '@ramu/shared/types'
+import type { Task, TurnPaused } from '@ramu/shared/types'
 import { t, useLanguage } from '../../i18n'
-import { workingHeadline } from '@ramu/shared/chat/turnHeadline'
+import { pausedHeadline, workingHeadline } from '@ramu/shared/chat/turnHeadline'
+import { workClock, workedFor } from '@ramu/shared/chat/turnPauses'
 import { resumeTime } from '../../models/limitCopy'
 import { StatusGlyph } from '@/components/status-glyph'
 import { Check, CircleHelp, GitPullRequest } from '@/icons'
@@ -65,16 +67,7 @@ function RowStateGlyph({ task, row }: { task: Task; row: ReturnType<typeof useRo
   if (state === 'running')
     return <StatusGlyph status="running" goal={status?.kind === 'goal'} label={statusLabel} className="task-state" />
   if (state === 'failed') return <StatusGlyph status="failed" label={statusLabel} className="task-state" />
-  if (state === 'held' || state === 'waiting-threads')
-    return (
-      <StatusGlyph
-        status="idle"
-        held
-        waiting={state === 'waiting-threads'}
-        label={statusLabel}
-        className="task-state"
-      />
-    )
+  if (state === 'held') return <StatusGlyph status="idle" held label={statusLabel} className="task-state" />
   const [Icon, tone, label] =
     state === 'needs-you'
       ? ([CircleHelp, 'text-need', statusLabel] as const)
@@ -98,7 +91,7 @@ function RowStateGlyph({ task, row }: { task: Task; row: ReturnType<typeof useRo
 
 /**
  * The end of a row's first line, the same in every list and on the phone: the thread's state mark beside its age, in
- * one colour. On hover the row's actions (`children`) take the age's place and the mark stays.
+ * one colour. The row places the two, handed to `children`, where its actions take their place on hover.
  */
 export function TaskEnd({
   task,
@@ -114,15 +107,12 @@ export function TaskEnd({
   done: boolean
   /** The row's own line says what the thread waits for, so the end shows its time rather than saying it twice. */
   timeOnly?: boolean
-  /** The row already shows its pull request checks chip on its own line, so the end skips a second PR mark. */
+  /** The row already shows how its pull request stands on its own line, so the end skips a second mark of it. */
   hidePullRequestState?: boolean
   /** A word that takes the age's place, on a one-line row with no other room to say it. */
   word?: ReactNode
-  /**
-   * The row's content after the mark. As a function it is handed the mark and the age together to place them, so a
-   * row of several lines can end its first line with them.
-   */
-  children?: ReactNode | ((end: ReactNode, parts: { mark: ReactNode; time: ReactNode }) => ReactNode)
+  /** Draws the row around its end, the mark and the age together; a one-line row that starts with its mark takes the two apart. */
+  children: (end: ReactNode, parts: { mark: ReactNode; time: ReactNode }) => ReactNode
 }) {
   const row = useRowState(task, unread, done)
   const { status, held, waits } = row
@@ -144,30 +134,23 @@ export function TaskEnd({
           </span>
         ) : (held || isWorking(status)) && task.turnStartedAt ? (
           <RunTime
-            since={task.turnStartedAt}
+            startedAt={task.turnStartedAt}
+            paused={task.turnPaused}
             goal={status?.kind === 'goal'}
             className={`task-time text-caption tabular-nums ${TEXT[tone]}`}
           />
         ) : (
-          <span className={`task-time text-caption tabular-nums ${TEXT[tone]}`}>{timeAgo(task.lastActiveAt)}</span>
+          <span className={`task-time text-caption tabular-nums ${TEXT[tone]}`}>{timeAgo(threadTime(task))}</span>
         ))}
     </span>
   )
   const markSpan = mark && <span className="task-mark inline-flex flex-none items-center">{mark}</span>
-  if (typeof children === 'function')
-    return children(
-      <>
-        {markSpan}
-        {time}
-      </>,
-      { mark: markSpan, time },
-    )
-  return (
+  return children(
     <>
       {markSpan}
-      {children}
       {time}
-    </>
+    </>,
+    { mark, time },
   )
 }
 
@@ -175,9 +158,23 @@ export function TaskEnd({
  * How long a turn has run, in whole minutes ("<1m", "4m", "1h 5m"), as the phone shows it: one update a minute keeps a
  * list of working threads from redrawing every second.
  */
-function RunTime({ since, goal, className }: { since: number; goal: boolean; className: string }) {
+export function RunTime({
+  startedAt,
+  paused,
+  goal,
+  className,
+}: {
+  startedAt: number
+  paused?: TurnPaused | null
+  goal: boolean
+  className?: string
+}) {
+  const clock = workClock(startedAt, paused)
+  const { since, why } = clock
+  const still = clock.worked !== undefined
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
+    if (still) return
     // Each minute as it passes since the start, so a new turn reads its own time at once.
     setNow(Date.now())
     let timer: ReturnType<typeof setInterval> | undefined
@@ -192,11 +189,14 @@ function RunTime({ since, goal, className }: { since: number; goal: boolean; cla
       clearTimeout(first)
       clearInterval(timer)
     }
-  }, [since])
-  const minutes = Math.max(0, Math.floor((now - since) / 60_000))
+  }, [since, still])
+  const minutes = Math.floor(workedFor(clock, now) / 60_000)
   const text = minutes < 1 ? '<1m' : minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`
   return (
-    <span className={className} title={workingHeadline(t, { elapsed: text, goal })}>
+    <span
+      className={className}
+      title={why ? pausedHeadline(t, why, text) : workingHeadline(t, { elapsed: text, goal })}
+    >
       {text}
     </span>
   )

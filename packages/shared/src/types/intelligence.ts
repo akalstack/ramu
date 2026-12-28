@@ -15,25 +15,23 @@ export interface IntelligencePreferences {
   toolSearch: boolean
   crossThreadRecall: boolean
   learning: 'off' | 'review' | 'auto'
-  /** Writes learning reviews, memory cleanup, branch names and suggestions; null is the default model. */
+  /** Writes branch names and suggestions; null is the default model. */
   maintenanceModel: WorkModelChoice
   /**
    * The model for Ramu's work outside any thread: memory cleanup, tool reviews and theme drafts. Null
    * follows Background model when it names a model, else the default model.
    */
   upkeepModel: WorkModelChoice
-  dailyReviews: number
   archiveSkillDays: number
 }
 export const DEFAULT_INTELLIGENCE_PREFERENCES: IntelligencePreferences = {
   toolSearch: true,
   crossThreadRecall: true,
-  // Every proposal is checked for credentials before it is saved, and the person's own notes outrank learned ones, so
-  // learning saves on its own rather than stacking reviews for the person to apply.
+  // Every skill is checked for credentials before it is saved, and the person's own skills are never changed, so agents
+  // save on their own rather than stacking changes for the person to apply.
   learning: 'auto',
   maintenanceModel: null,
   upkeepModel: null,
-  dailyReviews: 5,
   archiveSkillDays: 90,
 }
 /** Its `SkillHelper` fields stay out of the SKILL.md Ramu exports, since providers read their own `model` key. */
@@ -114,20 +112,19 @@ export interface LearningJob {
   /** The event it learned from; zero or less once that event is gone, so it has no place in the conversation. */
   seq: number
   /**
-   * `pending` waits for the person. In Save automatically a review is applied straight away, new skills included, and
-   * `changes` records what it saved so Undo can take it back.
+   * `pending` waits for the person. In Save automatically a skill is applied straight away and `changes` records what it
+   * saved so Undo can take it back. `queued`, `running` and `failed` come only from an older host, which reviewed
+   * finished tasks.
    */
   status: 'queued' | 'running' | 'pending' | 'applied' | 'dismissed' | 'failed' | 'undone'
   createdAt: number
   error: string | null
   proposal: string | null
-  /** Automatic retries already spent on a failed review. */
-  attempts?: number
   /** What applying saved, so Undo can take exactly that back. */
   changes?: LearningChanges
   /**
-   * Set when an agent fixed a learned skill while following it (skill_update with fix), rather than a review of a finished turn.
-   * `seq` is then the event it was made at, and the turn's own review still covers the whole turn.
+   * Set when an agent saved or fixed a learned skill while it worked (skill_update with fix); `seq` is the event it was
+   * made at. Absent on the reviews of finished turns Ramu once made.
    */
   inUse?: true
 }
@@ -142,13 +139,6 @@ export interface LearningSnapshot {
   jobs: LearningJob[]
   running: boolean
 }
-export interface SessionCheckpoint {
-  sessionId: string
-  seq: number
-  summary: string
-  updatedAt: number
-}
-
 export interface SkillCopyUpdate {
   id: string
   revision: number

@@ -69,7 +69,7 @@ const failedResult = (tool: ToolUse, result: ToolResult | undefined) =>
  * the verb and file name, a titled call its title, and any other call its verb and what it acted on. A failed file or
  * untitled call says what it could not do ("Couldn’t run pnpm test").
  */
-function toolRow(rawTool: ToolUse, r: ToolResult | undefined, cwd: string, active: boolean) {
+export function toolRow(rawTool: ToolUse, r: ToolResult | undefined, cwd: string, active: boolean) {
   const t = normalizeToolUse(rawTool)
   const toolRunning = toolIsRunning(r, active)
   const failed = failedResult(t, r)
@@ -470,7 +470,7 @@ const ToolCall = memo(function ToolCall({
           {translate('Goal')}
         </Button>
       )}
-      <FoldPanel className={cn(TOOL_DISCLOSURE_PANEL_CLASS, 'col-span-full min-w-0')} holds={[t, r]}>
+      <FoldPanel className={cn(TOOL_DISCLOSURE_PANEL_CLASS, 'col-span-full min-w-0')} holds={[t, r]} quiet>
         <ToolCallDetail
           tool={t}
           result={r}
@@ -570,15 +570,15 @@ function ToolCallDetail({
             </div>
           )}
           {(ask || showsOutput) && (
-            <div className="flex flex-col gap-1.5 p-2.5">
-              {ask && <ToolAsked ask={ask} />}
+            <div className="flex flex-col divide-y divide-border">
+              {ask && <ToolAsked ask={ask} tool={t.name} />}
               {!showsOutput ? null : details?.length ? (
-                <div className="tool-rich-content">
-                  <AgentContentView content={details} taskId={taskId} plainText={bash} />
+                <div className={cn('tool-rich-content', !bash && 'px-2.5 py-[7px]')}>
+                  <AgentContentView content={details} taskId={taskId} plainText={bash} failed={failedResult(t, r)} />
                 </div>
               ) : r?.summary ? (
-                <ToolPrinted text={r.summary} />
-              ) : (
+                <ToolPrinted text={r.summary} failed={failedResult(t, r)} />
+              ) : ask ? null : (
                 <ToolSays>{translate(!r && toolRunning ? 'Running…' : 'No output')}</ToolSays>
               )}
             </div>

@@ -1,5 +1,14 @@
 import { expect, it } from 'vitest'
-import { glimpsedFile, oneLine, queuedText, sendAllIds, withQueueActions } from '../src/chat/queueActions'
+import {
+  glimpsedFile,
+  oneLine,
+  queueHeader,
+  queuedRowText,
+  queuedText,
+  sendAllChoice,
+  sendAllIds,
+  withQueueActions,
+} from '../src/chat/queueActions'
 import { sideChat, withPendingQuestion } from '../src/chat/sideChat'
 import type { Aside, QueuedMessage } from '../src/types'
 
@@ -32,6 +41,21 @@ it('offers Send all for two or more messages that can go now, in order', () => {
   ]
   expect(sendAllIds([message('a'), ...busy])).toEqual([])
   expect(sendAllIds([message('a'), ...busy, message('b')])).toEqual(['a', 'b'])
+})
+
+it('names what sending everything does now: steer, send, or stop the turn first', () => {
+  const at = (running: boolean, paused: boolean, steers?: boolean) => {
+    const { kind, label, hint, more } = sendAllChoice({ running, paused, steers })
+    return [label, kind, more?.label, /^Stop the turn/.test(hint)]
+  }
+  expect(at(true, false, true)).toEqual(['Steer all', 'steer', 'Send all now', false])
+  expect(at(true, false, false)).toEqual(['Send all now', 'send', undefined, true])
+  // An older host does not say, and knows only the one call.
+  expect(at(true, false)).toEqual(['Send all now', 'send', undefined, false])
+  for (const steers of [true, false, undefined])
+    expect(at(false, false, steers)).toEqual(['Send all', 'send', undefined, false])
+  expect(at(true, true, true)).toEqual(['Send all', 'send', undefined, false])
+  expect(at(true, true, false)).toEqual(['Send all', 'send', undefined, true])
 })
 
 it('shows a side question as asked until the host has its copy, so it never shows twice', () => {
@@ -84,4 +108,22 @@ it('puts a waiting message on one line and shows a picture before other files', 
   expect(glimpsedFile([text, picture])).toBe(picture)
   expect(glimpsedFile([text])).toBe(text)
   expect(glimpsedFile([])).toBeUndefined()
+})
+
+it('says for all waiting messages when they go, or that they are paused', () => {
+  expect(queueHeader({ running: true, paused: false })).toMatchObject({ label: 'Send when done' })
+  expect(queueHeader({ running: false, paused: false })).toEqual({ label: 'Send when done' })
+  expect(queueHeader({ running: false, paused: true }).label).toBe('Paused')
+  expect(queueHeader({ running: false, paused: true, stopped: true }).hint).toMatch(/^You stopped this thread/)
+})
+
+it('names who sent a waiting message apart from its words, unless they already do', () => {
+  const row = (detail: string) =>
+    queuedRowText(
+      { id: 'a', text: 'Framed', mode: 'queue', from: { kind: 'thread-message', title: 'Docs site', detail } },
+      (text) => text,
+    )
+  expect(row('The build is ready')).toEqual({ sender: 'Docs site', text: 'The build is ready' })
+  expect(row('The docs site is ready')).toEqual({ text: 'The docs site is ready' })
+  expect(queuedRowText({ id: 'a', text: 'Mine', mode: 'queue' }, (text) => text)).toEqual({ text: 'Mine' })
 })

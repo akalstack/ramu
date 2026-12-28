@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HostBrowser, MAX_VIEWER_FRAME_CHARS } from '../src/browser/hostBrowser'
+import { VIEWER_GRACE_MS } from '../src/browser/viewerPresence'
 
 let dir: string
 let browser: HostBrowser
@@ -15,6 +16,9 @@ beforeEach(() => {
   runtime = {
     list: vi.fn(() => [{ id: 'tab1' }]),
     controllerDisconnected: vi.fn(),
+    controllerReturned: vi.fn(),
+    claimForHuman: vi.fn(() => null),
+    agentRests: vi.fn(),
     captureForViewer: vi.fn(async () => ({ mimeType: 'image/jpeg', data: 'AAAA', width: 10, height: 10 })),
     takeControl: vi.fn(() => ({ id: 'tab1', controller: 'human' })),
     closeForViewer: vi.fn(),
@@ -115,7 +119,7 @@ describe('host browser device grants', () => {
     vi.advanceTimersByTime(60 * 60_000 + 1)
     expect(browser.grantsList()).toEqual([])
     expect(() => browser.list('phone', 't1')).toThrow(/not granted/)
-    expect(runtime.controllerDisconnected).toHaveBeenCalledWith('phone')
+    expect(runtime.controllerDisconnected).toHaveBeenCalledWith('phone', true)
   })
 
   it('caps the number of grants but still renews an existing one', () => {
@@ -128,9 +132,9 @@ describe('host browser device grants', () => {
     browser.grant('phone', 't1')
     browser.list('phone', 't1')
     browser.revoke('phone', 't1')
-    expect(runtime.controllerDisconnected).toHaveBeenCalledWith('phone')
+    expect(runtime.controllerDisconnected).toHaveBeenCalledWith('phone', true)
     runtime.controllerDisconnected.mockClear()
-    vi.advanceTimersByTime(10_000)
+    vi.advanceTimersByTime(VIEWER_GRACE_MS * 2)
     expect(runtime.controllerDisconnected).not.toHaveBeenCalled()
   })
 })
@@ -139,7 +143,7 @@ describe('host browser heartbeat', () => {
   it('pauses a device that stops asking, without handing control back', () => {
     browser.grant('phone', 't1')
     browser.list('phone', 't1')
-    vi.advanceTimersByTime(4900)
+    vi.advanceTimersByTime(VIEWER_GRACE_MS - 100)
     expect(runtime.controllerDisconnected).not.toHaveBeenCalled()
     vi.advanceTimersByTime(200)
     expect(runtime.controllerDisconnected).toHaveBeenCalledWith('phone')
@@ -149,7 +153,7 @@ describe('host browser heartbeat', () => {
     browser.grant('phone', 't1')
     for (let i = 0; i < 5; i++) {
       browser.list('phone', 't1')
-      vi.advanceTimersByTime(3000)
+      vi.advanceTimersByTime(VIEWER_GRACE_MS - 1000)
     }
     expect(runtime.controllerDisconnected).not.toHaveBeenCalled()
   })
@@ -246,4 +250,46 @@ it('bounds outstanding live frame reads independently from screenshot captures',
   expect(await browser.frame('local', 't1', 'tab1')).toHaveProperty('data', 'AAAA')
   finish(null)
   expect(await read).toBeNull()
+})
+
+describe('the first use, while Chromium is still being installed', () => {
+  const installing = () => {
+    let installed = () => {}
+    vi.spyOn(browser, 'setup').mockReturnValue(new Promise<void>((resolve) => (installed = resolve)))
+    return () => installed()
+  }
+
+  it('lets an agent’s first page wait for the install instead of timing out', async () => {
+    const finish = installing()
+    Object.assign(runtime, { open: vi.fn(async () => ({ tab: { id: 'tab1' } })) })
+    const settled = vi.fn()
+    const opened = browser.request('thread', 'run', { kind: 'open', url: 'https://a.test' })
+    void opened.then(settled, settled)
+    await vi.advanceTimersByTimeAsync(4 * 60_000)
+    expect(settled).not.toHaveBeenCalled()
+    finish()
+    await expect(opened).resolves.toMatchObject({ tab: { id: 'tab1' } })
+  })
+
+  it('still bounds an operation once the browser runs', async () => {
+    installing()()
+    Object.assign(runtime, { open: vi.fn(() => new Promise(() => {})) })
+    const failed = expect(browser.request('thread', 'run', { kind: 'open', url: 'https://a.test' })).rejects.toThrow(
+      'may have run',
+    )
+    await vi.advanceTimersByTimeAsync(30_001)
+    await failed
+  })
+
+  it('tells a phone to try again before the phone gives up, and goes on installing', async () => {
+    installing()
+    const failed = expect(browser.prepareForViewer()).rejects.toThrow('Try again in a minute')
+    await vi.advanceTimersByTimeAsync(25_001)
+    await failed
+  })
+
+  it('lists no tabs without starting a browser', () => {
+    const idle = new HostBrowser(join(dir, 'not-started'), () => {})
+    expect(idle.list('local', 'thread')).toEqual([])
+  })
 })

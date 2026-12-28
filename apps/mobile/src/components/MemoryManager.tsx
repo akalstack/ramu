@@ -1,10 +1,12 @@
+import { usePaged } from './usePaged'
 import { LoadingLine } from './LoadingLine'
 import { useEffect, useRef, useState } from 'react'
 import { Alert, View } from 'react-native'
 import type { Memory, MemoryInput } from '@ramu/shared/types'
 import { Archive, ArchiveRestore, Brain, History, Pencil, Plus, Trash2 } from '../icons'
 import { ago, useSay } from '../i18n'
-import { font, radius, space, useTheme } from '../theme'
+import { TEXT_SCALE, font, radius, space, useTheme } from '../theme'
+import { SelectableText } from './SelectableText'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import { hostProjectId } from '../runtime/projectIcons'
@@ -27,6 +29,7 @@ import { SheetGroup, SheetOption } from './SheetOptions'
 import { Nothing } from './NeedsYouParts'
 import { Button, Card, Chip, Divider, Row, Segmented, Sheet, T, TextField, tap } from './ui'
 import { saysChanged } from '../runtime/hostSubscription'
+import { PickSheet } from './PickSheet'
 
 const GLOBAL = 'global'
 const errorText = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason))
@@ -37,6 +40,7 @@ const errorText = (reason: unknown) => (reason instanceof Error ? reason.message
  * with the host's reason, if the host refuses it. A host this phone may only view shows the notes without changes.
  */
 export function MemoryManager({ initialHost, initialNote }: { initialHost?: string; initialNote?: string }) {
+  const { c, textSize } = useTheme()
   const say = useSay()
   const store = useStore()
   const runtime = useRef(store)
@@ -79,6 +83,7 @@ export function MemoryManager({ initialHost, initialNote }: { initialHost?: stri
   }, [hostId, online, reload])
   const list = memories?.host === hostId ? memories.list : null
   const shown = shownMemories(list ?? [], query, archived)
+  const paged = usePaged(shown, 50, `${archived}:${query}`)
   const current = list?.find((memory) => memory.id === open) ?? null
   const projects = store.projects.filter((project) => project.computerId === hostId)
   const projectName = (id: string | null) =>
@@ -221,7 +226,7 @@ export function MemoryManager({ initialHost, initialNote }: { initialHost?: stri
         />
       ) : (
         <Card style={{ marginHorizontal: space.l }}>
-          {shown.slice(0, 200).map((memory, index) => (
+          {paged.shown.map((memory, index) => (
             <View key={memory.id}>
               {index ? <Divider inset={space.l} /> : null}
               <Row
@@ -245,13 +250,20 @@ export function MemoryManager({ initialHost, initialNote }: { initialHost?: stri
           ))}
         </Card>
       )}
+      {paged.more}
 
       <Sheet open={!!current} onClose={() => setOpen(null)} title={current?.title}>
         {current ? (
           <View style={{ paddingHorizontal: space.l, paddingBottom: space.l, gap: space.m }}>
-            <T selectable style={{ lineHeight: 22 }}>
+            <SelectableText
+              style={{
+                color: c.text,
+                fontSize: font.body * TEXT_SCALE[textSize],
+                lineHeight: Math.round(22 * TEXT_SCALE[textSize]),
+              }}
+            >
               {current.content}
-            </T>
+            </SelectableText>
             <T size={font.caption} tone="text2">
               {[
                 say(MEMORY_KIND_LABELS[current.kind]),
@@ -335,7 +347,7 @@ export function MemoryManager({ initialHost, initialNote }: { initialHost?: stri
         ) : null}
       </Sheet>
 
-      <Sheet open={pickingHost} onClose={() => setPickingHost(false)} title={say('Host')}>
+      <PickSheet open={pickingHost} onClose={() => setPickingHost(false)} title={say('Host')}>
         <SheetGroup>
           {hosts.map((pc) => (
             <SheetOption
@@ -350,7 +362,7 @@ export function MemoryManager({ initialHost, initialNote }: { initialHost?: stri
             />
           ))}
         </SheetGroup>
-      </Sheet>
+      </PickSheet>
     </View>
   )
 }

@@ -26,12 +26,12 @@ it('blocks existing search and recall handlers immediately when disabled without
   let enabled = true
   const controlled = new SessionSearch(db, () => enabled)
   event('past', 1, { kind: 'text', text: 'Remember authentication decisions' })
-  expect(controlled.search('s', 'authentication', 'project', 5, 0).matches).toHaveLength(1)
+  expect(controlled.search('s', 'authentication', 'repository', 5, 0).matches).toHaveLength(1)
   enabled = false
-  expect(() => controlled.search('s', 'authentication', 'project', 5, 0)).toThrow('turned off')
-  expect(() => controlled.recall('s', 'past', 'project', 1, 5)).toThrow('turned off')
+  expect(() => controlled.search('s', 'authentication', 'repository', 5, 0)).toThrow('turned off')
+  expect(() => controlled.recall('s', 'past', 'repository', 1, 5)).toThrow('turned off')
   enabled = true
-  expect(controlled.recall('s', 'past', 'project', 1, 5).events).toHaveLength(1)
+  expect(controlled.recall('s', 'past', 'repository', 1, 5).events).toHaveLength(1)
 })
 
 it('finds prior decisions across providers with project scope and source links', () => {
@@ -39,16 +39,16 @@ it('finds prior decisions across providers with project scope and source links',
   event('past', 2, { kind: 'text', text: 'Authentication now rotates refresh tokens.' })
   event('other', 1, { kind: 'text', text: 'Authentication in the other project.' })
   event('s', 1, { kind: 'text', text: 'Authentication in the current thread.' })
-  const result = search.search('s', 'authentication refresh', 'project', 5, 0)
+  const result = search.search('s', 'authentication refresh', 'repository', 5, 0)
   expect(result.matches).toHaveLength(2)
   expect(result.matches[0]).toMatchObject({ sessionId: 'past', title: 'Authentication fix', provider: 'claude-code' })
   expect(result.matches[0]!.link).toMatch(/^ramu-thread:old\/past\/[12]$/)
   expect(result.nextOffset).toBeNull()
-  expect(() => search.recall('s', 'other', 'project', 1, 5)).toThrow('scope')
+  expect(() => search.recall('s', 'other', 'repository', 1, 5)).toThrow('scope')
   expect(search.search('s', 'authentication', 'all', 10, 0).matches).toHaveLength(3)
   expect(search.recall('s', 'other', 'all', 1, 5).events).toHaveLength(1)
   // Once session_search with scope "all" returned a sessionId, recalling that sessionId succeeds even if scope is omitted.
-  expect(search.recall('s', 'other', 'project', 1, 5).events).toHaveLength(1)
+  expect(search.recall('s', 'other', 'repository', 1, 5).events).toHaveLength(1)
 })
 
 it('indexes text content but never reasoning, tools, subagent prose or hidden helper sessions', () => {
@@ -64,8 +64,8 @@ it('indexes text content but never reasoning, tools, subagent prose or hidden he
     ],
   })
   expect(search.search('s', 'confidential', 'all', 20, 0).matches).toEqual([])
-  expect(search.search('s', 'visible authentication', 'project', 5, 0).matches).toHaveLength(1)
-  const recalled = search.recall('s', 'past', 'project', 1, 2)
+  expect(search.search('s', 'visible authentication', 'repository', 5, 0).matches).toHaveLength(1)
+  const recalled = search.recall('s', 'past', 'repository', 1, 2)
   expect(recalled.events[0]!.event).toMatchObject({ kind: 'omitted' })
   expect(JSON.stringify(recalled)).not.toContain('confidential-reasoning')
   expect(recalled.nextSeq).toBe(3)
@@ -78,55 +78,64 @@ it('keeps the index current when streaming messages are updated, replaced, or de
     JSON.stringify({ kind: 'text', text: 'corrected approach' }),
     'past',
   )
-  expect(search.search('s', 'obsolete', 'project', 5, 0).matches).toEqual([])
-  expect(search.search('s', 'corrected', 'project', 5, 0).matches).toHaveLength(1)
+  expect(search.search('s', 'obsolete', 'repository', 5, 0).matches).toEqual([])
+  expect(search.search('s', 'corrected', 'repository', 5, 0).matches).toHaveLength(1)
   db.prepare('DELETE FROM agent_events WHERE session_id=?').run('past')
-  expect(search.search('s', 'corrected', 'project', 5, 0).matches).toEqual([])
+  expect(search.search('s', 'corrected', 'repository', 5, 0).matches).toEqual([])
 })
 
 it('handles punctuation and unicode as literal search terms and paginates deterministically', () => {
   for (let seq = 1; seq <= 3; seq++) event('past', seq, { kind: 'text', text: 'Perbaiki autentikasi café' })
-  const first = search.search('s', '"autentikasi" café', 'project', 2, 0)
+  const first = search.search('s', '"autentikasi" café', 'repository', 2, 0)
   expect(first.matches).toHaveLength(2)
   expect(first.nextOffset).toBe(2)
-  const second = search.search('s', '"autentikasi" café', 'project', 2, first.nextOffset!)
+  const second = search.search('s', '"autentikasi" café', 'repository', 2, first.nextOffset!)
   expect(second.matches).toHaveLength(1)
   expect(second.matches[0]!.seq).not.toBe(first.matches[0]!.seq)
-  expect(search.search('s', '"*():', 'project', 2, 0).matches).toEqual([])
-  expect(search.search('global', 'autentikasi', 'project', 5, 0).matches).toEqual([])
+  expect(search.search('s', '"*():', 'repository', 2, 0).matches).toEqual([])
+  expect(search.search('global', 'autentikasi', 'repository', 5, 0).matches).toEqual([])
 })
 
-it('gives each matched thread’s saved progress summary once, without a model call', () => {
-  event('past', 1, { kind: 'user', text: 'Fix authentication refresh tokens' })
+it('says once for each matched thread what it started with and its latest report', () => {
+  event('past', 1, { kind: 'user', text: 'Fix authentication refresh tokens\n\n<ramu-context>notes</ramu-context>' })
   event('past', 2, { kind: 'text', text: 'Authentication now rotates refresh tokens.' })
+  event('past', 3, {
+    kind: 'result',
+    isError: false,
+    text: 'Rotated them. The mobile client is still open.',
+    costUsd: null,
+  })
+  event('past', 4, { kind: 'user', text: `And the docs ${'x'.repeat(400)}` })
+  event('past', 5, { kind: 'result', isError: true, text: 'Overloaded', costUsd: null })
   event('other', 1, { kind: 'text', text: 'Authentication in the other project.' })
-  db.prepare('INSERT INTO session_checkpoints VALUES (?, ?)').run(
-    'past',
-    JSON.stringify({ sessionId: 'past', seq: 2, summary: '## Done\n- Rotating refresh tokens', updatedAt: 1 }),
-  )
   const { matches } = search.search('s', 'authentication', 'all', 5, 0)
   const past = matches.filter((match) => match.sessionId === 'past')
   expect(past).toHaveLength(2)
-  expect(past.filter((match) => 'threadSummary' in match)).toEqual([
-    expect.objectContaining({ threadSummary: '## Done\n- Rotating refresh tokens' }),
+  expect(past.filter((match) => 'firstRequest' in match)).toEqual([
+    expect.objectContaining({
+      firstRequest: 'Fix authentication refresh tokens',
+      latestReport: 'Rotated them. The mobile client is still open.',
+    }),
   ])
-  expect(matches.find((match) => match.sessionId === 'other')).not.toHaveProperty('threadSummary')
+  const other = matches.find((match) => match.sessionId === 'other')
+  expect(other).not.toHaveProperty('firstRequest')
+  expect(other).not.toHaveProperty('latestReport')
 })
 
 it('still finds a deleted thread by its title, result or pull request, within the search scope', () => {
   db.exec(`INSERT INTO deleted_threads (task_id, project_id, project_name, title, result, links, deleted_at) VALUES
     ('gone', 'p', 'Project', 'Checkout totals', 'Rounded the tax per line.', '["https://github.com/acme/shop/pull/7"]', 5),
     ('away', 'q', 'Other project', 'Checkout copy', NULL, '[]', 6)`)
-  const deleted = (query: string, scope: 'project' | 'all', offset = 0) => {
+  const deleted = (query: string, scope: 'repository' | 'all', offset = 0) => {
     const found = search.search('s', query, scope, 5, offset)
     return 'deletedThreads' in found ? found.deletedThreads : undefined
   }
-  expect(search.search('s', 'checkout tax', 'project', 5, 0).matches).toEqual([])
-  expect(deleted('checkout tax', 'project')).toEqual([
+  expect(search.search('s', 'checkout tax', 'repository', 5, 0).matches).toEqual([])
+  expect(deleted('checkout tax', 'repository')).toEqual([
     {
       taskId: 'gone',
-      projectId: 'p',
-      project: 'Project',
+      repositoryId: 'p',
+      repository: 'Project',
       title: 'Checkout totals',
       result: 'Rounded the tax per line.',
       links: ['https://github.com/acme/shop/pull/7'],
@@ -134,7 +143,7 @@ it('still finds a deleted thread by its title, result or pull request, within th
       deleted: true,
     },
   ])
-  expect(deleted('pull 7', 'project')).toHaveLength(1)
+  expect(deleted('pull 7', 'repository')).toHaveLength(1)
   expect(deleted('checkout', 'all')).toHaveLength(2)
-  expect(deleted('checkout', 'project', 5)).toBeUndefined()
+  expect(deleted('checkout', 'repository', 5)).toBeUndefined()
 })

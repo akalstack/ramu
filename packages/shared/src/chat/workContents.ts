@@ -1,17 +1,10 @@
 import type { ArtifactInfo } from '../artifacts'
-import type { Attachment, Routine, Task, TaskPullRequest } from '../types'
+import type { Routine, Task, TaskPullRequest } from '../types'
 
-/** A file the person added to a message. */
-export interface AddedFile extends Attachment {
-  /** The chat or thread the message was sent in. */
-  taskId: string
-  at: number
-}
-
-/** What the transcripts of some threads say about files (`agent.files`). */
+/** The conversations of some threads (`agent.files`). */
 export interface ThreadFiles {
-  /** Newest first, each file once. */
-  added: AddedFile[]
+  /** Always empty from this host: apps up to 1.1.0 list the person's files from it and fail without the field. */
+  added: unknown[]
   /** Their conversations and the thread each belongs to, which tells whose an artifact is. */
   sessions: Record<string, string>
 }

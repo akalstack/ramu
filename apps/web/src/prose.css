@@ -248,6 +248,22 @@
     font-weight: 600;
     text-align: left;
   }
+  /* A column is never narrower than its longest word, whatever the text around the table does, so a table that does not
+     fit scrolls inside its frame. Only a word too long for any column, such as a hash, breaks. */
+  .ramu-prose :is(td, th) {
+    min-width: 72px;
+    overflow-wrap: break-word;
+  }
+  .ramu-prose :is(td, th)[data-holds='sentence'] {
+    min-width: 160px;
+  }
+  .ramu-prose :is(td, th)[data-holds='long-word'] {
+    min-width: 260px;
+  }
+  .ramu-prose :is(td, th)[data-holds='long-word'],
+  .ramu-prose :is(td, th)[data-holds='long-word'] :is(code, a) {
+    overflow-wrap: anywhere;
+  }
   .ramu-prose :is(td, th) > p {
     margin: 0;
   }

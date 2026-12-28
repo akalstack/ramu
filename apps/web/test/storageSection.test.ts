@@ -1,7 +1,10 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { expect, it, vi } from 'vitest'
-import type { StorageItem } from '@ramu/shared/storage'
+import { afterEach, expect, it, vi } from 'vitest'
+import type { StorageDiskUse, StorageItem, StorageSnapshot } from '@ramu/shared/storage'
 
 vi.mock('../src/i18n', () => ({
   useLanguage() {},
@@ -11,7 +14,10 @@ vi.mock('../src/i18n', () => ({
 vi.mock('../src/ipc', () => ({ invokeOn: vi.fn() }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
 
+const { invokeOn } = await import('../src/ipc')
 const { FreeUpSpace } = await import('../src/chat/FreeUpSpace')
+const { StorageSection } = await import('../src/chat/StorageSection')
+afterEach(cleanup)
 
 const GB = 1024 ** 3
 const items: StorageItem[] = [
@@ -93,4 +99,110 @@ it('says once what working threads hold instead of listing it', () => {
   ])
   expect(html).not.toContain('Working on it')
   expect(html.replace(/<[^>]+>/g, ' ')).toMatch(/In use by working threads\s+3\.0 GB/)
+})
+
+const disk = (id: string, over: Partial<StorageDiskUse> = {}): StorageDiskUse => ({
+  id,
+  name: id,
+  space: { freeBytes: 100 * GB, totalBytes: 466 * GB },
+  low: false,
+  critical: false,
+  uses: ['worktrees'],
+  ramuBytes: 9 * GB,
+  totals: { worktree: 9 * GB },
+  ...over,
+})
+const snapshot = (disks: StorageDiskUse[] | undefined, over: Partial<StorageSnapshot> = {}): StorageSnapshot => ({
+  disk: { freeBytes: 14 * GB, totalBytes: 228 * GB },
+  low: false,
+  critical: false,
+  ramuBytes: 2 * GB,
+  totals: { logs: 2 * GB },
+  items: [],
+  measuredAt: 1,
+  measuring: false,
+  checksOnFree: true,
+  ...(disks ? { disks } : {}),
+  ...over,
+})
+const section = (data: StorageSnapshot) => {
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } })
+  client.setQueryData(['storage', 'h'], data)
+  return render(createElement(QueryClientProvider, { client }, createElement(StorageSection, { hostId: 'h' })))
+}
+
+it('shows a row for each disk with its own state and breakdown, and a drive that is not connected', () => {
+  section(
+    snapshot([
+      disk('Drive', { low: true, space: { freeBytes: 18 * GB, totalBytes: 466 * GB } }),
+      disk('Mac', { uses: ['data'], ramuBytes: 2 * GB, totals: { logs: 2 * GB } }),
+      disk('Backup', { space: null, uses: ['repositories'], ramuBytes: 0, totals: {} }),
+    ]),
+  )
+  expect(screen.getAllByRole('heading', { level: 3 }).map((each) => each.textContent)).toEqual([
+    'Drive',
+    'Mac',
+    'Backup',
+  ])
+  expect(screen.getByText('18 GB free of 466 GB')).toBeTruthy()
+  expect(screen.getAllByText('Low disk')).toHaveLength(1)
+  expect(screen.getByText('Not connected')).toBeTruthy()
+  expect(screen.getAllByRole('img')).toHaveLength(2)
+  fireEvent.click(screen.getByText('Ramu holds 2.0 GB'))
+  expect(screen.getAllByRole('definition').map((each) => each.textContent)).toEqual(['2.0 GB'])
+})
+
+it.each([
+  ['a host with one disk', snapshot([disk('Mac', { space: { freeBytes: 14 * GB, totalBytes: 228 * GB } })])],
+  ['an older host', snapshot(undefined)],
+])('keeps the figures in the heading for %s', (_name, data) => {
+  section(data)
+  expect(screen.queryAllByRole('heading', { level: 3 })).toEqual([])
+  expect(screen.getByRole('status').textContent).toBe('14 GB free of 228 GB')
+  expect(screen.queryByText('Worktrees')).toBeNull()
+})
+
+it('lists one disk at a time, and removes only what is listed', async () => {
+  const disks = [disk('Drive'), disk('Mac')]
+  const [saved, , trash] = items
+  const shown = [
+    { ...saved!, disk: 'Drive', bytes: 3 * GB },
+    { ...saved!, id: 'worktree:menu', path: '/w/menu', taskId: 'menu', label: 'Menu page', disk: 'Mac', bytes: GB },
+    { ...trash!, disk: 'Mac' },
+  ]
+  render(createElement(FreeUpSpace, { hostId: 'h', items: shown, disks, onClose() {}, onFreed() {} }))
+  expect(screen.getByText('Menu page').closest('li')!.textContent).toContain('Mac')
+  expect(screen.getByRole('button', { name: /^Remove/ }).textContent).toContain(
+    'Remove 3.0 GB from Drive, 1.0 GB from Mac',
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Disk: All disks' }))
+  await act(async () => fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Mac' })))
+  expect(screen.queryByText('Finished booking page')).toBeNull()
+  vi.mocked(invokeOn).mockResolvedValue({ freedBytes: GB, removed: [], skipped: [] } as never)
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: /^Remove/ })))
+  expect(vi.mocked(invokeOn).mock.calls.at(-1)?.slice(0, 3)).toEqual(['h', 'storage.free', ['worktree:menu']])
+})
+
+it('shows a worktree of no thread with its branch and state, and does not let one in use be checked', () => {
+  const left = (name: string, over: Partial<StorageItem>): StorageItem => ({
+    ...items[0]!,
+    id: `worktree:/w/${name}`,
+    path: `/w/${name}`,
+    label: `shop/${name}`,
+    taskId: undefined,
+    thread: 'none',
+    branch: `fix/${name}`,
+    ...over,
+  })
+  const html = draw([
+    left('merged', { merged: true }),
+    left('used', { removable: false, blocked: { text: 'Used by {0}', values: { 0: 'Menu page' } } }),
+  ])
+  const row = (name: string) => rows(html).find((entry) => entry.text.includes(name))!
+  expect(row('shop/merged')).toMatchObject({ checked: 'false' })
+  expect(row('shop/merged').text).toMatch(/fix\/merged[\s\S]*Merged/)
+  expect(row('shop/used').text).toContain('Used by Menu page')
+  const used = [...html.matchAll(/<li[\s\S]*?<\/li>/g)].find((match) => match[0].includes('shop/used'))![0]
+  expect(used).toMatch(/aria-disabled="true"/)
+  expect(html).toContain('Nothing checked')
 })

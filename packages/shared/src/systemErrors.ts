@@ -46,7 +46,7 @@ const OFFLINE_WORDS =
   /did not answer in time|socket is not connected|connection (was )?(lost|closed|dropped)|not reachable|timed out|network request failed|Connection lost before the host answered/i
 
 /** The message of a failure, without Electron's "Error invoking remote method" wrapper or an "Error: " prefix. */
-function systemErrorMessage(error: unknown): string {
+export function systemErrorMessage(error: unknown): string {
   const raw =
     error instanceof Error
       ? error.message
@@ -87,7 +87,9 @@ export function systemErrorKind(error: unknown): SystemErrorKind {
   if (code && CODE_KINDS[code]) return CODE_KINDS[code]
   const message = systemErrorMessage(error)
   if (/\bbinary file\b/i.test(message)) return 'binary'
-  if (/too large to open|larger than [\d.]+ ?[KMG]B|must be smaller than/i.test(message)) return 'tooLarge'
+  // The third is a host from before large answers went in parts, for a file its own limit lets through.
+  if (/too large to (?:open|send|read)\b|larger than [\d.]+ ?[KMG]B|must be smaller than/i.test(message))
+    return 'tooLarge'
   if (/no such file|does not exist|no longer exists/i.test(message)) return 'missing'
   if (OFFLINE_WORDS.test(message)) return 'offline'
   return 'unknown'
@@ -164,8 +166,8 @@ const FILE_PROBLEM_COPY: Readonly<Record<FileProblemKind, { title: string; body:
     body: 'The host doesn’t give Ramu permission to open it. Change its permissions there, then retry.',
   },
   folder: { title: 'This is a folder', body: 'Folders open in the file tree.' },
-  tooLarge: { title: 'This file is too large to open here', body: 'Open it on the host with an app made for it.' },
-  binary: { title: 'This file can’t be shown as text', body: 'It holds binary data, such as an image or an archive.' },
+  tooLarge: { title: 'This file can’t be shown here', body: 'It’s too large to open in Ramu.' },
+  binary: { title: 'This file can’t be shown here', body: 'Ramu has no viewer for this kind of file.' },
   offline: { title: 'Can’t reach {0}', body: 'Check that it’s online, then retry.' },
   unknown: { title: 'This file couldn’t be opened', body: 'Try again, or see the details.' },
 }
@@ -207,18 +209,25 @@ export function fileProblemView(
         ? ['reveal', 'close']
         : kind === 'offline'
           ? ['retry']
-          : kind === 'tooLarge' || kind === 'binary'
-            ? ['close']
-            : ['retry', 'close']
+          : // Nothing is wrong with the file: its page offers another app or a download instead.
+            kind === 'tooLarge' || kind === 'binary'
+            ? []
+            : canPass(error)
+              ? ['retry', 'close']
+              : ['close']
   return {
     kind,
     title: copy.title,
-    body: copy.body,
+    body: kind === 'unknown' && !actions.includes('retry') ? 'See the details for why.' : copy.body,
     values: kind === 'offline' ? { '0': context.hostName } : {},
     actions,
     detail: (kind === 'unknown' || kind === 'denied') && detail ? detail : null,
   }
 }
+
+/** Whether reading the file again can go better: a system error or a busy file passes, a host's plain refusal does not. */
+const canPass = (error: unknown) =>
+  systemErrorCode(error) !== null || /try again|retry|timed? ?out|still being written/i.test(systemErrorMessage(error))
 
 /** Why a file could not be read, and the raw words for Details when they say more than the headline. */
 function fileProblem(error: unknown): { kind: FileProblemKind; detail: string } {

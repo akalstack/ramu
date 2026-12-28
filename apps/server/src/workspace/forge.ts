@@ -34,11 +34,14 @@ import type {
 } from '@ramu/shared/types'
 import {
   forgeAdapter,
+  type ForgeAdapter,
   type CiRun,
   type InvolvedPullRequest,
   type ListOptions,
   type OpenedPullRequest,
   type PullRequestCreateInput,
+  type PullRequestMarks,
+  type PullRequestTarget,
 } from './forge/adapter'
 import { gitlabInvolvedPullRequests } from './forge/gitlab'
 import { bitbucketInvolvedPullRequests } from './forge/bitbucket'
@@ -65,6 +68,22 @@ export const pullRequestStatus = async (cwd: string, url?: string, fresh = false
     async () => (await adapterFor(cwd)).pullRequestStatus(cwd, url),
     fresh,
   )
+/** Which of these pull requests changed, asked of each service in as few requests as it allows. */
+export async function pullRequestMarks(targets: PullRequestTarget[]): Promise<PullRequestMarks> {
+  const byService = new Map<ForgeAdapter, PullRequestTarget[]>()
+  for (const target of targets) {
+    const adapter = await adapterFor(target.cwd).catch(() => null)
+    if (adapter?.pullRequestMarks) byService.set(adapter, [...(byService.get(adapter) ?? []), target])
+  }
+  const marks: PullRequestMarks = new Map()
+  await Promise.all(
+    [...byService].map(async ([adapter, own]) => {
+      const found = await adapter.pullRequestMarks!(own).catch(() => null)
+      for (const [target, mark] of found ?? []) marks.set(target, mark)
+    }),
+  )
+  return marks
+}
 /** Drops the kept status of a checkout's pull requests, after anything that may have changed them. */
 export const forgetPullRequestStatus = (cwd?: string) => statuses.forget(cwd)
 /** Runs a change to a checkout's pull request; the next status read asks the service again. */
@@ -205,12 +224,16 @@ export async function pullRequestConflicts(cwd: string, pr: PullRequestInfo): Pr
 }
 export const listPullRequests = async (cwd: string, options: ListOptions) =>
   (await adapterFor(cwd)).listPullRequests(cwd, options)
+export const onePullRequest = async (cwd: string, url: string) => (await adapterFor(cwd)).onePullRequest(cwd, url)
 /** The pull requests after a list's cursor; `elsewhere` (`owner/repo`) reads another GitHub repository. */
 export const pullRequestPage = async (cwd: string, cursor: ListCursor, elsewhere?: string) =>
   elsewhere ? githubPullRequestPage(cwd, cursor, elsewhere) : (await adapterFor(cwd)).pullRequestPage(cwd, cursor)
 export const mergeOptions = async (cwd: string, url: string) => (await adapterFor(cwd)).mergeOptions(cwd, url)
 export const pullRequestAction = async (cwd: string, url: string, action: PullRequestAction) =>
   changing(cwd, (await adapterFor(cwd)).pullRequestAction(cwd, url, action))
+/** Calls off a merge the service holds; nothing to do where it holds none. */
+export const cancelAutoMerge = async (cwd: string, url: string) =>
+  changing(cwd, (await adapterFor(cwd)).cancelAutoMerge?.(cwd, url) ?? Promise.resolve())
 export const pullRequestBody = async (cwd: string, url: string) => (await adapterFor(cwd)).pullRequestBody(cwd, url)
 export const pullRequestTimeline = async (cwd: string, url: string) =>
   (await adapterFor(cwd)).pullRequestTimeline(cwd, url)

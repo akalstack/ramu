@@ -148,7 +148,7 @@ it('says why a host cannot be updated from here, and how, instead of offering it
   state.hosts.server!.remoteUpdate = { blocked: 'npm', npmPackage: '@akalstack/ramu', installsItself: false }
   render(page())
   await screen.findByText(
-    'Server runs Ramu from npm. Run npm install --global @akalstack/ramu@1.1.0-rc.5 there and restart it.',
+    'Server runs Ramu from npm. Run npm install --global --allow-scripts=node-pty,esbuild @akalstack/ramu@1.1.0-rc.5 there and restart it.',
   )
   expect(screen.queryByRole('button', { name: 'Update Ramu' })).toBeNull()
   expect(screen.queryByRole('switch', { name: 'Auto-update Ramu' })).toBeNull()

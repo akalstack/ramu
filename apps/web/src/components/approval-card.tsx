@@ -2,8 +2,10 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { cn } from 'cn'
 import { CornerDownLeft } from '@/icons'
 import { Button } from './desktop-button'
+import { ASKS_SURFACE } from './request-card'
 import { StatusGlyph } from './status-glyph'
 import { t, useLanguage } from '../i18n'
+import { useAskOnScreen } from '../needs-you/asksOnScreen'
 
 /**
  * The one approval, the same in the thread and in Needs you: the question,
@@ -12,7 +14,7 @@ import { t, useLanguage } from '../i18n'
  * ```tsx
  * <ApprovalCard
  *   question="Run a database migration?"   // plain question, with the status glyph before it
- *   where="MacBook · outside Auto access"   // optional, right of the question: host and why it asks
+ *   where="MacBook · outside Auto access"   // optional, under the question: host and why it asks
  *   command="pnpm --filter server db:migrate" // optional, mono
  *   why="Changes the local dev database."    // optional, one sentence
  *   onAllow={() => reply('once')}
@@ -81,6 +83,7 @@ export function ApprovalCard({
   const root = useRef<HTMLElement>(null)
   const actions = useRef({ onAllow, onAlways, onDeny, allowDisabled, busy, keys })
   actions.current = { onAllow, onAlways, onDeny, allowDisabled, busy, keys }
+  useAskOnScreen(root, true, { form: true })
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
       const card = root.current
@@ -120,21 +123,17 @@ export function ApprovalCard({
       ref={root}
       tabIndex={-1}
       aria-label={typeof question === 'string' ? question : undefined}
-      className={cn(
-        'approval-card flex min-w-0 flex-col gap-2.5 rounded-(--radius-m) bg-raised p-[12px_14px] outline-none',
-        'shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--need)_45%,transparent)]',
-        className,
-      )}
+      className={cn('approval-card flex min-w-0 flex-col gap-2.5 p-3 outline-none', ASKS_SURFACE, className)}
       {...rest}
     >
-      <header className="flex min-w-0 items-center gap-2">
-        <StatusGlyph status="needs-you" label={null} />
-        <h3 className="m-0 min-w-0 flex-1 text-body font-semibold text-foreground [overflow-wrap:anywhere]">
-          {question}
-        </h3>
-        {where && (
-          <span className="min-w-0 max-w-[45%] shrink truncate text-caption text-muted-foreground">{where}</span>
-        )}
+      <header className="flex min-w-0 flex-col gap-0.5">
+        <span className="flex min-w-0 items-center gap-2">
+          <StatusGlyph status="needs-you" label={null} />
+          <h3 className="m-0 min-w-0 flex-1 text-body font-semibold text-foreground [overflow-wrap:anywhere]">
+            {question}
+          </h3>
+        </span>
+        {where && <span className="min-w-0 truncate text-caption text-muted-foreground">{where}</span>}
       </header>
       {command && (
         <pre className="m-0 max-h-[160px] overflow-auto rounded-(--radius-s) bg-(--code-bg) p-[8px_10px] font-mono text-[length:var(--font-caption)] leading-[1.5] whitespace-pre-wrap text-foreground shadow-[inset_0_0_0_1px_var(--line)] [overflow-wrap:anywhere] select-text">

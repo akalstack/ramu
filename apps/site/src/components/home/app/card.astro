@@ -1,0 +1,29 @@
+---
+/* A thread's card, as the app shows it under the message that started it. */
+import type { Demo } from '@/lib/demo'
+import Glyph from './glyph.astro'
+import Tile from './tile.astro'
+import Words from './words.astro'
+
+interface Props {
+  d: Demo
+  state: 'run' | 'ask' | 'done'
+  title: string
+  repository: string
+  pull: number
+  question: string
+}
+const { d, state, title, repository, pull, question } = Astro.props
+const states = d.states(`0:${state}`)
+---
+
+<div class="card" data-state={state}>
+  <Glyph {...states} />
+  <b>{title}</b>
+  {state === 'ask' ? <span class="card-answer">Answer</span> : <Words states={states} />}
+  <span class="card-meta">
+    {state === 'ask' && <><em>Needs you</em> ·</>} Thread · <Tile repository={repository} /> {repository}
+    {state === 'done' && <span>Pull request #{pull} is open</span>}
+  </span>
+  {state === 'ask' && <span class="card-question">{question}</span>}
+</div>

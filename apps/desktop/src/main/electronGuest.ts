@@ -11,15 +11,18 @@ import {
 import { browserUserAgent } from '@ramu/shared/browserIdentity'
 import type { GuestFactory, GuestHandlers, GuestPage, PageSnapshot } from './browserRuntime'
 import { BrowserDebugger } from './browserDebugger'
+import { DEFAULT_STARTUP_COLORS } from '@ramu/shared/startupColors'
 import { AgentPointerWindow } from './agentPointerWindow'
-import type { AgentPointer, PointerAim } from '@ramu/shared/agentPointer'
+import type { AgentPointer } from '@ramu/shared/agentPointer'
 import type {
   BrowserDiagnostics,
   BrowserFieldFocus,
   BrowserScreenshot,
   BrowserTabAdjust,
 } from '@ramu/shared/browserBridge'
+import { FramedPage, type GuestActResult } from '@ramu/server/framedPage'
 import { browserGuestScript } from './browserGuestScript'
+import type { GuestSpot } from '@ramu/shared/browserGuestScript'
 import { browserPickComponentScript, browserPickScript, pickedComponent, type PickPoll } from '@ramu/shared/browserPick'
 import { browserFaviconFrom } from '@ramu/shared/browserLinks'
 import { copyLinkItems } from './editMenu'
@@ -48,7 +51,10 @@ export class ElectronGuestFactory implements GuestFactory {
   private static readonly closing = new Map<string, Set<Promise<void>>>()
   private static readonly guarded = new WeakSet<Session>()
   private static readonly downloadHandlers = new WeakMap<WebContents, GuestHandlers>()
-  constructor(private readonly window: () => BrowserWindow | null) {}
+  constructor(
+    private readonly window: () => BrowserWindow | null,
+    private readonly accent: () => string = () => DEFAULT_STARTUP_COLORS.dark.accent,
+  ) {}
 
   private guard(partition: string) {
     const guest = session.fromPartition(partition)
@@ -97,7 +103,12 @@ export class ElectronGuestFactory implements GuestFactory {
     })
     const window = this.window
     let driver: BrowserDebugger | undefined
-    const debuggerForPage = () => (driver ??= new BrowserDebugger(contents, () => handlers.onChanged?.()))
+    const debuggerForPage = () =>
+      (driver ??= new BrowserDebugger(
+        contents,
+        () => handlers.onChanged?.(),
+        (operation, spot) => isolated(operation, spot),
+      ))
     const consoleEntries: BrowserDiagnostics['console'] = []
     let consoleTruncated = false
     contents.on('console-message', (details) => {
@@ -149,15 +160,21 @@ export class ElectronGuestFactory implements GuestFactory {
       host.webContents.sendInputEvent({ type: 'keyDown', keyCode: input.key, modifiers })
       host.webContents.sendInputEvent({ type: 'keyUp', keyCode: input.key, modifiers })
     }
+    /** A character typed into the page, not a modifier or a shortcut. */
+    const typedKey = (input: { type?: string; key?: string; control?: boolean; meta?: boolean; alt?: boolean }) =>
+      input.type === 'keyDown' && input.key?.length === 1 && !input.control && !input.meta && !input.alt
     const inputGuard = (event: { preventDefault(): void }, input?: { type?: string }) => {
       if (!localInput) {
         event.preventDefault()
-        if (input?.type === 'mouseDown') handlers.onBlockedInput?.()
+        if (input?.type === 'mouseDown' || (input && typedKey(input))) handlers.onBlockedInput?.()
         return
       }
       // A press takes a tab nobody drives, and keeps one the person holds from going back to an agent mid-use.
-      if (input?.type === 'keyDown' || input?.type === 'mouseDown') handlers.onHumanInput?.()
+      if (input?.type === 'keyDown' || input?.type === 'mouseDown') handlers.onHumanInput?.('press')
+      else if (input?.type === 'mouseWheel') handlers.onHumanInput?.('look')
     }
+    // Moving into the page, also to finish a word in an input method's own window, is using it.
+    contents.on('focus', () => localInput && handlers.onHumanInput?.('look'))
     // What the agent or a paired device sends arrives here too, and was already checked against who has control.
     contents.on('before-input-event', (event, input) => {
       if (driver?.sentHere(input.type)) return
@@ -186,13 +203,17 @@ export class ElectronGuestFactory implements GuestFactory {
     contents.on('render-process-gone', () => handlers.onCrash())
     // World 999 has its own JavaScript globals/prototypes. Website scripts never receive the observation map.
     const isolated = <T>(
-      operation: 'inspect' | 'read' | 'act' | 'invalidate' | 'focus',
-      action?: Parameters<GuestPage['act']>[0],
+      operation: 'inspect' | 'read' | 'act' | 'invalidate' | 'focus' | 'probe' | 'remember' | 'relocate',
+      action?: Parameters<GuestPage['act']>[0] | GuestSpot,
     ) => contents.executeJavaScriptInIsolatedWorld(999, [{ code: browserGuestScript(operation, action) }]) as Promise<T>
+    const framed = new FramedPage(
+      () => debuggerForPage().session(),
+      (frameId) => debuggerForPage().frameSession(frameId),
+    )
     let attached = false
     let shown = false
     let pointer: AgentPointer | null = null
-    const pointerWindow = new AgentPointerWindow(window)
+    const pointerWindow = new AgentPointerWindow(window, this.accent)
     // A layout the agent or a phone chose is not the pane's own size, so a place on it has no known place in the pane.
     const placePointer = () =>
       pointerWindow.show(shown && !debuggerForPage().layoutSize ? pointer : null, view.getBounds())
@@ -251,9 +272,17 @@ export class ElectronGuestFactory implements GuestFactory {
       back: () => history('back'),
       forward: () => history('forward'),
       reload: () => history('reload'),
-      inspect: () => isolated<PageSnapshot>('inspect'),
+      inspect: () => {
+        framed.forget()
+        return isolated<PageSnapshot>('inspect')
+      },
+      outline: (keep) => framed.outline(keep),
       inspectReadOnly: () => isolated<PageSnapshot>('read'),
       focusedField: () => isolated<BrowserFieldFocus>('focus'),
+      fieldAt: async (point) => {
+        const at = await debuggerForPage().pointFor(point)
+        return at ? isolated<BrowserFieldFocus>('probe', { kind: 'spot', layout: 0, ...at }) : { editable: false }
+      },
       input: async (input) => {
         if (!humanInput) throw new Error('This device no longer controls the browser.')
         await debuggerForPage().remoteInput(input)
@@ -275,15 +304,9 @@ export class ElectronGuestFactory implements GuestFactory {
         handlers.onChanged?.()
       },
       act: async (action, aimed) => {
-        const result = await isolated<{
-          ok: boolean
-          reason?: string
-          points?: { x: number; y: number }[]
-          wheel?: { x: number; y: number; deltaX: number; deltaY: number }
-          insertText?: string
-          scroll?: PageSnapshot['scroll']
-          aim?: PointerAim
-        }>('act', action)
+        const result = await (framed.active
+          ? framed.act(action, (point) => debuggerForPage().mouse([point], { kind: 'hover' }))
+          : isolated<GuestActResult>('act', action))
         if (!result.ok) return result
         if (result.aim) aimed?.(result.aim)
         if (result.insertText !== undefined) await debuggerForPage().insertText(result.insertText)

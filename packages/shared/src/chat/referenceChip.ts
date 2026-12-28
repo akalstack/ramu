@@ -21,6 +21,8 @@ export interface ReferenceChip {
    * id, and for a pull request its URL.
    */
   target?: string
+  /** A thread chip that names a project, which shows a project's mark. */
+  project?: boolean
   line?: number
   column?: number
 }

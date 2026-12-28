@@ -1,10 +1,9 @@
 import type { BrowserFieldFocus } from './browserBridge'
+import type { OutlineNode } from './screenOutline'
 // Contract between the execution server and the computer runtime owner's native broker. The server owns policy,
 // grants and leases; the broker owns OS capture/input. Coordinates are pixels in the most recent observation.
 
 export const MAX_COMPUTER_TEXT = 2000
-/** The most accessibility-tree text one observation carries to the agent. */
-export const MAX_COMPUTER_TREE_TEXT = 12_000
 /** A frame older than this while subscribed is shown as stale and no longer accepts remote input. */
 export const COMPUTER_FRAME_STALE_MS = 5000
 
@@ -34,9 +33,11 @@ export interface ComputerGrant {
 
 export type ComputerButton = 'left' | 'right' | 'middle'
 export type ComputerModifier = 'Alt' | 'Control' | 'Meta' | 'Shift'
+/** The size of the picture a person pointed at, so a screen that turned since is not measured by its old size. */
+type Picture = { picture?: { width: number; height: number } }
 export type ComputerAction =
-  /** `ref` names an element from the latest observation on a test device, tapped wherever it is now; x and y stand in elsewhere. */
-  | {
+  /** `ref` names an element from the latest observation, reached wherever it is now; x and y stand in for the rest. */
+  | ({
       kind: 'click'
       x?: number
       y?: number
@@ -44,13 +45,31 @@ export type ComputerAction =
       clickCount?: 1 | 2 | 3
       ref?: string
       longPressMs?: number
-    }
+    } & Picture)
   | { kind: 'type'; text: string; ref?: string; clear?: boolean }
   | { kind: 'key'; key: string; modifiers?: ComputerModifier[] }
-  | { kind: 'scroll'; x?: number; y?: number; dx: number; dy: number }
-  | { kind: 'drag'; fromX: number; fromY: number; toX: number; toY: number }
+  | ({ kind: 'scroll'; x?: number; y?: number; dx: number; dy: number; ref?: string } & Picture)
+  | ({
+      kind: 'drag'
+      fromX: number
+      fromY: number
+      toX: number
+      toY: number
+      /** Both ends were named by ref. */ named?: true
+    } & Picture)
+  /** One of the other things an element can do, by the name the outline gave it. */
+  | { kind: 'action'; ref: string; name: string }
+  /** Selects words in an element, or puts the cursor before or after them. `prefix` and `suffix` tell repeats apart. */
+  | { kind: 'select'; ref: string; text: string; prefix?: string; suffix?: string; cursor?: 'before' | 'after' }
   /** The person's pointer moving over the viewer, so the computer's pointer follows it. Clicks still carry a point. */
   | { kind: 'move'; x: number; y: number }
+
+/** The action with the size of the picture it was made on, for one that points at it. */
+export function onPicture(action: ComputerAction, shown: { width: number; height: number }): ComputerAction {
+  return action.kind === 'click' || action.kind === 'scroll' || action.kind === 'drag'
+    ? { ...action, picture: { width: shown.width, height: shown.height } }
+    : action
+}
 
 export interface ComputerCapture {
   mimeType: 'image/png' | 'image/jpeg' | 'image/webp'
@@ -59,8 +78,17 @@ export interface ComputerCapture {
   width: number
   height: number
   scale: number
-  /** The app's accessibility tree as text, when the backend has one. For an agent only; viewers never receive it. */
-  text?: string
+  /**
+   * What an app or a test device says is on the screen, each control with the ref that names it. For an agent only;
+   * viewers never receive it.
+   */
+  outline?: OutlineNode[]
+  /** The app has more elements than one read returns. */
+  outlineCut?: true
+  /** The outline names too few controls to work from without the picture. */
+  tellsLittle?: true
+  /** Words selected in the app. For an agent only. */
+  selected?: string
   /** The chosen window this shows; absent for the front window, also when the chosen one has closed. */
   window?: number
   /** The app's windows, when it has more than one to choose from. For an agent only. */
@@ -85,10 +113,18 @@ export type ComputerRuntimeStatus =
       detail?: string
     }
 
+export interface ComputerSearch {
+  nodes: OutlineNode[]
+  /** It stopped before the end, so there may be more. */
+  cut?: true
+}
+
 export interface ComputerPerformOptions {
   byPerson?: boolean
   /** Told where an action that named an element landed, in the picture's pixels, when the runtime reports it. */
   landed?: (at: { x: number; y: number }) => void
+  /** The outline an action's `ref` was read from, to find that element again among what the app shows now. */
+  seen?: OutlineNode[]
 }
 
 /** The native side. The server never imports a platform runtime directly; a fake implements this in tests. */
@@ -108,6 +144,11 @@ export interface ComputerBackend {
     action: ComputerAction,
     options?: ComputerPerformOptions,
   ): Promise<ComputerCapture | void>
+  /**
+   * Looks for words in all of an app, also in what its outline had no room for. The refs of what it finds go to
+   * `perform` like any other. Null when this runtime cannot.
+   */
+  search?(target: ComputerTarget, words: string): Promise<ComputerSearch | null>
   /** Release held keys and buttons after cancellation, an ownership change or connection loss. */
   releaseInput(target: ComputerTarget): void
   /**

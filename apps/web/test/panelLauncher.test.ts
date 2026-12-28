@@ -1,16 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { NO_PROJECT, type Task, type TaskUiState, type ViewDescriptor, type WorkspaceUiState } from '@ramu/shared/types'
+import { OPEN_PLACE_LABELS, OPEN_PLACES } from '@ramu/shared/chat/openPlaces'
 import { closingPanel } from '@ramu/shared/workspace/panelClose'
 import {
   chatTabs,
   needsCheckout,
   effectiveTaskUi,
   type ContentView,
-  panelPlaces,
   launcherUrl,
   openPlaceViews,
   columnFor,
-  PANEL_PLACES,
   panelMenuResults,
   panelTabs,
   withoutLauncher,
@@ -45,22 +44,6 @@ describe('the panel tab strip', () => {
 })
 
 describe('the + menu', () => {
-  const labels: Record<string, string> = {
-    threads: 'Threads',
-    pulls: 'Pull requests',
-    outputs: 'Attachments & artifacts',
-    agents: 'Agents',
-    routines: 'Routines',
-    changes: 'Changes',
-    files: 'Files',
-    terminal: 'Terminal',
-    browser: 'Browser',
-    aside: 'Aside',
-    computer: 'Computer',
-    device: 'Test device',
-    sources: 'Sources',
-  }
-
   it('opens only text that is clearly an address', () => {
     expect(launcherUrl('https://example.com/a')).toBe('https://example.com/a')
     expect(launcherUrl(' localhost:5173/x ')).toBe('http://localhost:5173/x')
@@ -75,17 +58,17 @@ describe('the + menu', () => {
       { repoId: 'r', path: 'src/app.tsx' },
       { repoId: 'r', path: 'docs/terminal.md' },
     ]
-    const empty = panelMenuResults({ query: '', places: PANEL_PLACES, files, labelOf: (p) => labels[p]! })
-    expect(empty.map((r) => r.key)).toEqual(PANEL_PLACES.map((p) => `place:${p}`))
+    const empty = panelMenuResults({ query: '', places: OPEN_PLACES, files, labelOf: (p) => OPEN_PLACE_LABELS[p] })
+    expect(empty.map((r) => r.key)).toEqual(OPEN_PLACES.map((p) => `place:${p}`))
 
-    const term = panelMenuResults({ query: 'term', places: PANEL_PLACES, files, labelOf: (p) => labels[p]! })
+    const term = panelMenuResults({ query: 'term', places: OPEN_PLACES, files, labelOf: (p) => OPEN_PLACE_LABELS[p] })
     expect(term.map((r) => r.key)).toEqual(['place:terminal', 'file:r:docs/terminal.md'])
 
     const url = panelMenuResults({
       query: 'localhost:3000',
-      places: PANEL_PLACES,
+      places: OPEN_PLACES,
       files,
-      labelOf: (p) => labels[p]!,
+      labelOf: (p) => OPEN_PLACE_LABELS[p],
     })
     expect(url[0]).toEqual({ key: 'url:http://localhost:3000', kind: 'url', url: 'http://localhost:3000' })
   })
@@ -149,30 +132,6 @@ describe('empty panel and legacy layouts', () => {
   it('stays on the start list when its layout is saved', () => {
     const saved = { views: [{ id: 'x', kind: 'hologram' }], activeViewId: 'start' } as unknown as TaskUiState
     expect(withoutUnknownViews(saved).activeViewId).toBe('start')
-  })
-
-  it('leaves out what cannot open here', () => {
-    const nothing = new Set<never>()
-    const has = new Set(['pulls', 'outputs', 'agents', 'routines'] as const)
-    const all = { threads: true, files: true, git: true, browser: true, session: true, has }
-    expect(panelPlaces(all)).toEqual(PANEL_PLACES)
-    // Before the first message there is a checkout, but no conversation.
-    expect(panelPlaces({ ...all, threads: false, session: false, has: nothing })).toEqual([
-      'changes',
-      'files',
-      'terminal',
-      'browser',
-    ])
-    expect(panelPlaces({ ...all, git: false })).not.toContain('changes')
-    // A device that may only look is refused the files and Git by the host.
-    expect(panelPlaces({ ...all, files: false, has: nothing })).toEqual([
-      'threads',
-      'browser',
-      'aside',
-      'computer',
-      'device',
-      'sources',
-    ])
   })
 
   it('closes the panel when the last non-agent tab closes', () => {

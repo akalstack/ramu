@@ -143,7 +143,8 @@ describe('Ramu goals', () => {
     expect(prompt).toContain('audit ALL requirements')
     // A quick unrelated request mid-goal needs no goal report; a pending answer says what to report.
     expect(prompt).toContain('only answered an unrelated side request leaves the goal as it was')
-    expect(prompt).toContain('or blocked with the missing input or obstacle')
+    expect(prompt).toContain('or blocked with what the person must give or do')
+    expect(prompt).toContain('never record a wait as blocked')
     expect(goalInstructions({ ...prefs.goals, mode: 'manual' }, null, 'codex')).toContain('explicitly requests')
   })
 
@@ -754,10 +755,16 @@ describe('Ramu goals', () => {
     ).toBeUndefined()
     // The claim is kept; the provider's own loop says whether the goal is met.
     expect(descriptions.get('update_goal')).toContain('provider’s own goal loop says when')
-    expect(descriptions.get('update_goal')).toContain('an answer or approval you wait for')
-    expect(
-      (await calls.get('update_goal')!({ status: 'completed', reason: 'Tests pass', evidence })).isError,
-    ).toBeUndefined()
+    expect(descriptions.get('update_goal')).toContain('an answer or approval')
+    const claimed = await calls.get('update_goal')!({ status: 'completed', reason: 'Tests pass', evidence })
+    expect(claimed.isError).toBeUndefined()
+    // It still reads active, so the answer says that the claim was taken and what decides.
+    expect(JSON.parse(claimed.content[0].text)).toMatchObject({
+      status: 'active',
+      note: expect.stringMatching(/completion is recorded.*own goal loop/),
+    })
+    const progress = await calls.get('update_goal')!({ status: 'active', reason: 'Tests pass' })
+    expect(JSON.parse(progress.content[0].text)).not.toHaveProperty('note')
     expect(service.getGoal(id)).toMatchObject({ status: 'active', reason: 'Tests pass' })
   })
 

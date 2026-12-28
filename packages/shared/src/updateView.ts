@@ -97,14 +97,31 @@ export function appUpdateView(state: AppUpdateStatus): AppUpdateView {
 export function updateErrorText(raw: string | null): string {
   const text = (raw ?? '').replace(/^(?:[A-Za-z]*Error:\s*)+/, '').trim()
   if (
-    /fetch failed|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|network|socket hang up|getaddrinfo/i.test(text)
+    /fetch failed|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|network|socket hang up|getaddrinfo|\bterminated$/i.test(
+      text,
+    )
   )
     return 'GitHub could not be reached. Check your connection, then try again.'
   if (/rate limit|\b403\b|\b429\b/i.test(text)) return 'GitHub is limiting update checks for now. Try again in an hour.'
   if (/checksum|size did not match|size exceeded/i.test(text))
     return 'The download did not match the release, so it was thrown away. Try again.'
+  if (/code signature/i.test(text))
+    return 'The new version is not signed as this Ramu is, so it was not installed. The host keeps the version it runs.'
+  if (/must be signed in at/i.test(text))
+    return 'Nobody is signed in at that computer’s screen, so Ramu could not open there to install the update. Sign in there, then try again.'
   if (/ENOSPC|no space/i.test(text)) return 'There is not enough free disk space for the update.'
   return text || 'Something went wrong. Try again.'
+}
+
+/** How a host's update ended once its first answer said that it goes on (`followHostUpdate`), as a catalog key. */
+export function followedUpdateText(
+  end: { installed: boolean; message: string | null },
+  host: string,
+  version: string,
+): { text: string; values: Record<string, string> } {
+  if (end.installed) return { text: '{0} runs Ramu {1} now.', values: { 0: host, 1: version } }
+  if (end.message) return { text: updateErrorText(end.message), values: {} }
+  return { text: '{0} has not come back since the update started. Check Ramu there.', values: { 0: host } }
 }
 
 /**
@@ -139,7 +156,7 @@ export function remoteUpdateBlockText(
       }
     case 'npm':
       return {
-        text: '{0} runs Ramu from npm. Run npm install --global {1} there and restart it.',
+        text: '{0} runs Ramu from npm. Run npm install --global --allow-scripts=node-pty,esbuild {1} there and restart it.',
         values: { 0: host, 1: `${update.npmPackage}@${version ?? 'latest'}` },
       }
     case 'closed':

@@ -27,7 +27,6 @@ vi.mock('react', async () => ({
     state.slots[index] = true
   },
 }))
-vi.mock('../src/settings/SettingsScope', () => ({ useSettingsInvoke: () => state.invoke }))
 vi.mock('../src/i18n', () => ({
   useLanguage: () => {},
   t: (text: string, values: Record<string, unknown> = {}) =>
@@ -38,7 +37,7 @@ vi.mock('@/components/desktop-button', () => ({ Button: 'Button' }))
 vi.mock('@/components/row-button', () => ({ RowButton: 'RowButton' }))
 vi.mock('@/components/desktop-checkbox', () => ({ Checkbox: 'Checkbox' }))
 vi.mock('@/components/desktop-input', () => ({ Input: 'Input' }))
-import { MemoryImport } from '../src/settings/MemoryImport'
+import { MemoryImport } from '../src/memory/MemoryImport'
 
 type Node = { type?: unknown; props: Record<string, any> }
 const nodes = (value: unknown): Node[] => {
@@ -49,7 +48,9 @@ const nodes = (value: unknown): Node[] => {
 }
 const render = () => {
   state.cursor = 0
-  const tree = nodes(MemoryImport({ projects: [{ id: 'p1', name: 'Shop' }], onClose() {} }))
+  const tree = nodes(
+    MemoryImport({ projects: [{ id: 'p1', name: 'Shop' }], invoke: state.invoke as never, onClose() {} }),
+  )
   for (const effect of state.effects.splice(0)) effect()
   return tree
 }

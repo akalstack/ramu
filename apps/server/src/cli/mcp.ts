@@ -7,6 +7,7 @@ import type { AgentSettings, Project, ProviderCatalog } from '@ramu/shared/types
 import { defineCommand } from 'citty'
 import { z } from 'zod'
 import { runtimeVersion } from '../build'
+import { acceptOldToolNames } from '../agent/toolRegistry'
 import { ACCESS_LEVELS, CHOICE_ARGS, EFFORTS, choiceFrom } from './print'
 import { localRunHost, projectDirectories, thisCaller } from './runHost'
 import { leaf } from './shared'
@@ -29,6 +30,7 @@ const rank = (access: AgentSettings['access']) => ACCESS_LEVELS.indexOf(access)
 
 export function ramuMcpServer(host: RunHost, options: McpOptions): McpServer {
   const server = new McpServer({ name: 'ramu', version: options.version ?? '0' })
+  acceptOldToolNames(server)
   const who = options.caller ? { caller: options.caller } : {}
 
   const tool = <T extends z.ZodRawShape>(
@@ -49,7 +51,7 @@ export function ramuMcpServer(host: RunHost, options: McpOptions): McpServer {
     })
   }
 
-  tool('list_projects', 'The repositories on this computer that a thread can work in.', {}, async () =>
+  tool('list_repositories', 'The repositories on this computer that a thread can work in.', {}, async () =>
     (await host.call<Project[]>('projects.list')).map((project) => ({
       name: project.name,
       folder: project.root,
@@ -77,7 +79,11 @@ export function ramuMcpServer(host: RunHost, options: McpOptions): McpServer {
     'Start a Ramu thread: a coding agent that works on its own in a repository. Returns at once with its threadId; read the answer with get_thread.',
     {
       prompt: z.string().min(1).max(100_000).describe('The whole task: the new agent sees only this.'),
-      project: z.string().max(200).optional().describe('A name from list_projects; default: this folder’s repository.'),
+      repository: z
+        .string()
+        .max(200)
+        .optional()
+        .describe('A name from list_repositories; default: this folder’s repository.'),
       title: z.string().max(200).optional(),
       provider: z.enum(AGENT_PROVIDERS).optional(),
       model: z.string().max(200).optional().describe('A model from list_models.'),
@@ -88,11 +94,11 @@ export function ramuMcpServer(host: RunHost, options: McpOptions): McpServer {
         .describe(`At most ${options.limit}, which is also the default. The person sets it.`),
       checkout: z.enum(['current', 'worktree']).optional(),
     },
-    async (input) => {
+    async ({ repository, ...input }) => {
       const access = input.access ?? options.limit
       if (rank(access) > rank(options.limit))
         throw new Error(`This server starts threads with access ${options.limit} at most. The person can raise it.`)
-      const project = input.project ?? options.project
+      const project = repository ?? options.project
       const started = await host.call<{ taskId: string; title: string; error?: string; note?: string }>(
         'terminalThreads.start',
         [
@@ -144,7 +150,7 @@ export function ramuMcpServer(host: RunHost, options: McpOptions): McpServer {
       return {
         threadId,
         title: info.title,
-        project: info.project,
+        repository: info.project,
         state: info.state,
         done: !WORKING.has(info.state),
         ...(info.latest ? { reply: info.latest } : {}),
@@ -164,7 +170,12 @@ const serve = leaf('mcp serve', {
       options: ACCESS_LEVELS,
       description: 'The most access its threads get: edits (default), auto or full',
     },
-    project: { type: 'string', valueHint: 'name', description: 'The default repository (default: the one here)' },
+    repository: {
+      type: 'string',
+      alias: 'project',
+      valueHint: 'name',
+      description: 'The default repository (default: the one here)',
+    },
     ...CHOICE_ARGS,
   },
   run: async ({ args }) => {
@@ -172,7 +183,7 @@ const serve = leaf('mcp serve', {
       limit: (args.access as AgentSettings['access'] | undefined) ?? 'edits',
       cwd: process.cwd(),
       choice: choiceFrom(args),
-      project: args.project as string | undefined,
+      project: args.repository as string | undefined,
       caller: thisCaller(),
       version: runtimeVersion(process.argv[1] ?? ''),
     })

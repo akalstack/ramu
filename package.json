@@ -46,22 +46,23 @@
     "knip": "knip",
     "test:desktop-smoke": "node --test --test-timeout=60000 scripts/smoke/desktop-smoke.mjs",
     "test:browser-page": "node --test --test-timeout=60000 scripts/smoke/browser-page.mjs",
-    "perf:check": "node --no-warnings scripts/perf/perf.mjs --attempts 2"
+    "perf:check": "node --no-warnings scripts/perf/perf.mjs --attempts 2",
+    "perf:growth": "node --no-warnings scripts/perf/perf.mjs --growth --attempts 2"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "electron": "catalog:",
     "eslint": "^10.17.0",
     "eslint-plugin-react-hooks": "^7.1.1",
-    "globals": "^17.15.0",
-    "knip": "^6.56.2",
+    "globals": "^17.15.1",
+    "knip": "^6.58.0",
     "oxlint": "1.99.0",
-    "playwright-core": "^1.66.0",
+    "playwright-core": "^1.66.1",
     "prettier": "^3.10.3",
     "react": "catalog:",
     "react-dom": "catalog:",
     "typescript": "catalog:",
-    "typescript-eslint": "^8.76.0",
+    "typescript-eslint": "^8.77.0",
     "typescript7": "npm:typescript@7.1.2"
   },
   "packageManager": "pnpm@12.21.0",

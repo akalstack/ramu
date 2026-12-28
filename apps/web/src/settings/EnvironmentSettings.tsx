@@ -1,7 +1,8 @@
 import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import { administerRefusal } from '@ramu/shared/devicePermissions'
 import { useEffect, useRef, useState, type ClipboardEvent } from 'react'
-import { Check, ClipboardCopy, Eye, EyeOff, Globe, Plus, RefreshCw, X } from '@/icons'
+import { Check, ClipboardCopy, Eye, EyeOff, Globe, Plus, X } from '@/icons'
+import { RefreshIcon } from '@/components/refresh-icon'
 import { Button } from '@/components/desktop-button'
 import { Input, Textarea } from '@/components/desktop-input'
 import { ChoiceChip, ChoiceChips } from '@/components/choice-group'
@@ -198,7 +199,7 @@ export function EnvironmentSettings({
             disabled={environment.readOnly || loading}
             onClick={() => void load(true)}
           >
-            <RefreshCw size={13} className={loading ? 'spin [animation:spin_0.9s_linear_infinite]' : ''} />
+            <RefreshIcon busy={loading} />
             {t('Try again')}
           </Button>
         </div>

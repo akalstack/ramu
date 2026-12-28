@@ -9,6 +9,7 @@ import { CancelledError } from '@tanstack/react-query'
 import type { RamuMethods } from '@ramu/shared/api'
 import { queryClient, ipcQueryKeyOn, isDataQuery, invalidateDataOn } from './dataQueries'
 import { ownHostId } from './hosts'
+import { awaitRead, readForQuery } from './leftReads'
 import { ownHostOnly } from './workspace/hostEvents'
 
 /** The preload bridge as is, with every host's events. Only host-aware code reads it (the host event router). */
@@ -24,12 +25,17 @@ export const ramu = ownHostOnly(bridge, ownHostId)
  * asked to cancel, so it joins the newer fetch instead of failing.
  */
 async function read<T>(queryKey: readonly unknown[], queryFn: () => Promise<T>): Promise<T> {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return await queryClient.fetchQuery({ queryKey, queryFn })
-    } catch (error) {
-      if (!(error instanceof CancelledError) || attempt >= 4) throw error
+  const done = awaitRead(queryKey)
+  try {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await queryClient.fetchQuery({ queryKey, queryFn })
+      } catch (error) {
+        if (!(error instanceof CancelledError) || attempt >= 4) throw error
+      }
     }
+  } finally {
+    done()
   }
 }
 type Invoke = typeof ramu.invoke
@@ -44,8 +50,32 @@ export function invokeUncachedOn<M extends keyof RamuMethods>(
   ...args: Parameters<RamuMethods[M]>
 ) {
   if (workspaceAccessDenied(host, method)) return Promise.reject(new Error(VIEW_ONLY_WRITE_NOTICE))
+  return callBridge(host, method, args)
+}
+
+/** The same for a query's own function: the read is given up when its screen is left before it was sent. */
+export function invokeForQueryOn<M extends keyof RamuMethods>(
+  host: string,
+  method: M,
+  ...args: Parameters<RamuMethods[M]>
+) {
+  if (workspaceAccessDenied(host, method)) return Promise.reject(new Error(VIEW_ONLY_WRITE_NOTICE))
+  return readForQuery(host, method, args, (readId) => callBridge(host, method, args, readId))
+}
+
+function callBridge<M extends keyof RamuMethods>(
+  host: string,
+  method: M,
+  args: Parameters<RamuMethods[M]>,
+  readId?: number,
+) {
   const request = method === 'background.status' ? beginHostAccessRead(host) : undefined
-  const pending = host === ownHostId() ? ramu.invoke(method, ...args) : ramu.invokeOn(host, method, ...args)
+  const pending =
+    readId !== undefined && ramu.readOn
+      ? ramu.readOn(readId, host, method, ...args)
+      : host === ownHostId()
+        ? ramu.invoke(method, ...args)
+        : ramu.invokeOn(host, method, ...args)
   return pending.then((value) => {
     if (method === 'background.status') rememberHostAccess(host, value as unknown as BackgroundStatus, request!)
     return value

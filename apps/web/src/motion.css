@@ -109,6 +109,10 @@
   /* A click on the page while it leaves goes through. */
   pointer-events: none;
 }
+/* The cards of the sidebar's rows come and go in place. */
+[data-slot='hover-card-content'].row-hover-card {
+  scale: none;
+}
 /* A row's card handed to the next row, or put away by a press or scroll (lib/hoverIntent.ts). */
 [data-slot='hover-card-content'][data-warm] {
   transition-duration: 0s;
@@ -155,18 +159,8 @@
     translate: 24px;
   }
 }
-/* Rows a fold in a card shows: they take their room at once and fade in there. */
-[data-unfolded] {
-  transition: opacity var(--enter-duration) var(--ease);
-}
-@starting-style {
-  [data-unfolded] {
-    opacity: 0;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
-  [data-appear],
-  [data-unfolded] {
+  [data-appear] {
     transition: none;
   }
 }
@@ -179,7 +173,6 @@
     .composer-tray-card,
     .composer-suggestions,
     [data-appear],
-    [data-unfolded],
     [data-slot='dropdown-menu-content'],
     [data-slot='dropdown-menu-sub-content'],
     [data-slot='select-content'],

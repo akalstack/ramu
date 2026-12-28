@@ -7,6 +7,7 @@ import { scratchpadRepoId } from '@ramu/shared/workspace/scratchpad'
 import { currentFolderPath } from './chatFolderNames'
 import { listFolderFiles, resolveInRoot } from './files'
 import { listFiles } from './git'
+import { currentRepositoryPath, FORMER_FOLDERS, type FormerFolder } from './repositoryFolder'
 import type { Workspace } from './workspace'
 
 type FileLinkMatch = { repoId: string; path: string; line?: number; column?: number; kind?: 'file' | 'folder' }
@@ -65,7 +66,10 @@ async function fileLinkMatches(
   // A path from the home folder, as agents and shells write it, is that folder on this host.
   const home = /^~[\\/]/.test(written.path) ? { ...written, path: join(homedir(), written.path.slice(2)) } : written
   // A path into the chat's folder written before the folder took the chat's title leads to where it is now.
-  const target = isAbsolute(home.path) ? { ...home, path: currentFolderPath(workspace, taskId, home.path) } : home
+  const former = workspace.getAppState<FormerFolder[]>(FORMER_FOLDERS, [])
+  const target = isAbsolute(home.path)
+    ? { ...home, path: currentRepositoryPath(former, currentFolderPath(workspace, taskId, home.path)) }
+    : home
   const bindings = workspace.explorerBindings(taskId),
     scope = workspace.readScope(taskId)
   const candidates = isAbsolute(target.path)
@@ -76,6 +80,10 @@ async function fileLinkMatches(
         ...bindings
           .filter((binding) => binding.repoName && target.path.startsWith(`${binding.repoName}/`))
           .map((binding) => resolve(binding.cwd, target.path.slice(binding.repoName.length + 1))),
+        // A mention from before the repository's folder was renamed starts with its old name.
+        ...former
+          .filter(({ from }) => target.path.startsWith(`${basename(from)}/`))
+          .map(({ from }) => currentRepositoryPath(former, resolve(dirname(from), target.path))),
       ]
   // A file the agent wrote to its scratchpad opens there, though the scratchpad is withheld from host files below. The
   // match names the thread, since the views it opens in may belong to a checkout other threads share.

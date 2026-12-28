@@ -48,7 +48,10 @@ export interface TriageItem {
   id: string
   group: TriageGroup | 'offline'
   host: string
+  /** What the row is about: a thread's repository, or the kind of thing a host reports. */
   lead: ReactNode
+  /** How a thread's row stands, at its end; its lead says only which thread it is. */
+  state?: ReactNode
   title: string
   /** One line of what it asks or what happened, shown muted under the row's title. */
   reason: string
@@ -105,13 +108,15 @@ export function useTriageItems() {
           <UserRound size={16} />
         ) : row.kind === 'overloaded' ? (
           <Cpu size={16} />
-        ) : row.kind === 'pull-request' ? (
-          <GitPullRequest size={16} />
-        ) : look.tone === 'bad' ? (
-          failedDot
         ) : (
-          needDot
+          brief.mark(host, row.chat.taskId)
         ),
+      ...(isHostRow(row)
+        ? {}
+        : {
+            state:
+              row.kind === 'pull-request' ? <GitPullRequest size={16} /> : look.tone === 'bad' ? failedDot : needDot,
+          }),
       title: content.title,
       reason: content.detail,
       ...(content.at ? { at: content.at } : {}),
@@ -145,7 +150,8 @@ export function useTriageItems() {
       id: `held:${host}:${held.taskId}`,
       group: 'decide',
       host,
-      lead: <GitBranch size={16} />,
+      lead: brief.mark(host, held.taskId, held.projectId),
+      state: <GitBranch size={16} />,
       title: held.title,
       reason: reasonText({ kind: 'held', held }, t),
       at: held.at,

@@ -8,6 +8,7 @@ import {
   type ArchivedCursor,
 } from '@ramu/shared/archivedThreads'
 import type { TranslationValues } from '@ramu/shared/i18n'
+import { mergedPages } from '@ramu/shared/paging'
 import type { Task } from '@ramu/shared/types'
 
 /**
@@ -55,16 +56,21 @@ export function nextArchivedCursor(pages: ArchivedHostPages | undefined): Archiv
 
 /**
  * Every host's archived threads as one list, newest archived first, without those `hidden` names (unarchived or deleted
- * here a moment ago, which their Undo may bring back).
+ * here a moment ago, which their Undo may bring back). Rows older than what a host with more has shown wait for its next
+ * page, unless it is not `reachable`.
  */
 export function archivedRows(
   pages: Readonly<Record<string, ArchivedHostPages>>,
   hidden: ReadonlySet<string> = new Set(),
+  reachable: (hostId: string) => boolean = () => true,
 ): ArchivedRow[] {
-  return Object.entries(pages)
-    .flatMap(([hostId, held]) => held.tasks.map((task) => ({ key: `${hostId}:${task.id}`, hostId, task })))
-    .filter((row) => !hidden.has(row.key) && isArchivedThread(row.task))
-    .sort((a, b) => archivedOrder(a.task, b.task))
+  return mergedPages(
+    Object.entries(pages).map(([hostId, held]) => ({
+      items: held.tasks.map((task) => ({ key: `${hostId}:${task.id}`, hostId, task })),
+      next: held.remaining > 0 && reachable(hostId) ? 'more' : null,
+    })),
+    (a, b) => archivedOrder(a.task, b.task),
+  ).filter((row) => !hidden.has(row.key) && isArchivedThread(row.task))
 }
 
 /** Whether any host has archived threads left to read. */

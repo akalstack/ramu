@@ -56,6 +56,7 @@ import {
   FILES_PAGE,
   TIMELINE_LENGTH,
   boundedPatch,
+  oneOrNone,
   opening,
   registerForgeAdapter,
   type CiRun,
@@ -63,6 +64,9 @@ import {
   type ListOptions,
   type OpenedPullRequest,
   type PullRequestCreateInput,
+  type PullRequestMarks,
+  type PullRequestTarget,
+  targetGroups,
   restartEach,
   type RerunReport,
 } from './adapter'
@@ -540,6 +544,9 @@ interface RawMergeRequest {
   sha?: string
   detailed_merge_status?: string
   has_conflicts?: boolean
+  /** `auto_merge` is the current name; servers before GitLab 17 send only `merge_when_pipeline_succeeds`. */
+  auto_merge?: boolean
+  merge_when_pipeline_succeeds?: boolean
 }
 
 interface RawJob {
@@ -638,6 +645,9 @@ export function parseMergeRequest(raw: RawMergeRequest, approved: boolean, check
     ...(raw.sha ? { headCommit: raw.sha } : {}),
     ...(raw.author?.username ? { author: raw.author.username } : {}),
     mergeable: gitlabMergeability(raw),
+    ...((raw.auto_merge ?? raw.merge_when_pipeline_succeeds) === undefined
+      ? {}
+      : { autoMerge: !!(raw.auto_merge || raw.merge_when_pipeline_succeeds) }),
     reviewDecision: reviewDecision(raw.detailed_merge_status, approved),
     checks,
   }
@@ -690,6 +700,50 @@ export async function pullRequestStatus(cwd: string, url?: string): Promise<Forg
       ...(problems.length ? { problems } : {}),
     },
   }
+}
+
+const MARKS_TOGETHER = 50
+/** A pipeline in one of these states moves no more, so its own time of change covers its jobs. */
+const PIPELINE_OVER = new Set(['SUCCESS', 'FAILED', 'CANCELED', 'SKIPPED'])
+
+/**
+ * GitLab's marks: one query for each project. The jobs of a pipeline still going are not part of it, so they are read.
+ * An older self-managed server that lacks a field answers with errors only, and its merge requests are read as before.
+ */
+export async function pullRequestMarks(targets: PullRequestTarget[]): Promise<PullRequestMarks> {
+  const marks: PullRequestMarks = new Map()
+  const found: { target: PullRequestTarget; access: Access; id: number }[] = []
+  for (const target of targets) {
+    const a = await access(target.cwd).catch(() => null)
+    const id = Number(/\/-\/merge_requests\/(\d+)/.exec(target.url)?.[1])
+    if (a && id) found.push({ target, access: a, id })
+  }
+  const groups = targetGroups(found, (a) => [a.project.origin, a.token, a.project.path].join('\0'), MARKS_TOGETHER)
+  await Promise.all(
+    groups.map(async ({ access: a, targets: own }) => {
+      const answer = await gitlabApi<{
+        data?: {
+          project?: {
+            mergeRequests?: { nodes?: { iid: string; headPipeline?: { status?: string } | null }[] | null } | null
+          } | null
+        } | null
+      }>({ ...a, origin: a.project.origin }, '', {
+        method: 'POST',
+        graphql: true,
+        body: {
+          query: `query($path: ID!, $iids: [String!]) { project(fullPath: $path) { mergeRequests(iids: $iids, first: 100) {
+            nodes { iid state draft title targetBranch updatedAt diffHeadSha detailedMergeStatus approved
+              mergeWhenPipelineSucceeds approvedBy { nodes { username } } headPipeline { id status updatedAt } } } } }`,
+          variables: { path: a.project.path, iids: [...own.keys()].map(String) },
+        },
+      }).catch(() => null)
+      for (const node of answer?.data?.project?.mergeRequests?.nodes ?? []) {
+        const checks = !!node.headPipeline?.status && PIPELINE_OVER.has(node.headPipeline.status)
+        for (const target of own.get(Number(node.iid)) ?? []) marks.set(target, { mark: JSON.stringify(node), checks })
+      }
+    }),
+  )
+  return marks
 }
 
 /** The open merge request from `branch` into `base`, or null. */
@@ -976,11 +1030,14 @@ export async function gitlabIssueDetail(cwd: string, project: string, number: nu
 }
 
 /**
- * Work → Issues for a GitLab checkout: the project's open issues, newest change first from `cursor` (from the start
- * without one), and on the first page the open issues assigned to the signed-in account on the same server, of which
- * only the first page is read.
+ * A page of Work → Issues for a GitLab checkout, newest change first from `cursor` (from the start without one): the
+ * project's open issues, or with `assigned` those of any project on its server assigned to the signed-in account.
  */
-export async function listTrackerIssues(cwd: string, cursor?: ListCursor): Promise<ForgeTrackerRead> {
+export async function listTrackerIssues(
+  cwd: string,
+  cursor?: ListCursor,
+  { assigned = false } = {},
+): Promise<ForgeTrackerRead> {
   const a = await access(cwd)
   const from = cursor ?? startCursor('open')
   const page = Number(from.token) || 1
@@ -992,31 +1049,24 @@ export async function listTrackerIssues(cwd: string, cursor?: ListCursor): Promi
     page: String(page),
     ...(from.before < Number.MAX_SAFE_INTEGER ? { updated_before: boundaryIso(from.before) } : {}),
   })
-  const [user, project, mine] = await Promise.all([
+  const [user, raws] = await Promise.all([
     viewerOf(a),
-    projectApi<RawTrackerIssue[]>(a, `/issues?${query}`),
-    cursor
-      ? null
-      : gitlabApi<RawTrackerIssue[]>(
-          { ...a, origin: a.project.origin },
-          `/issues?scope=assigned_to_me&state=opened&order_by=updated_at&per_page=${LIST_PAGE}`,
-        ).catch(() => [] as RawTrackerIssue[]),
+    assigned
+      ? gitlabApi<RawTrackerIssue[]>({ ...a, origin: a.project.origin }, `/issues?scope=assigned_to_me&${query}`)
+      : projectApi<RawTrackerIssue[]>(a, `/issues?${query}`),
   ])
-  const issues = project.map((raw) => trackerIssue(raw, a.project.path))
+  // By address: issues of several projects repeat numbers.
+  const issues = raws.map((raw) => trackerIssue(raw, a.project.path)).map((issue) => ({ ...issue, key: issue.url }))
   const next = advanceCursor(
     from,
-    { rows: issues, next: project.length >= LIST_PAGE ? String(page + 1) : null },
+    { rows: issues, next: raws.length >= LIST_PAGE ? String(page + 1) : null },
     'updated',
+    Infinity,
   )
-  const kept = new Set(next.rows.map((issue) => issue.number))
   return {
     viewer: user?.username ?? null,
-    issues: [
-      ...issues.filter((issue) => kept.has(issue.number)),
-      ...(mine ?? []).map((raw) => trackerIssue(raw, a.project.path)),
-    ],
+    issues: next.rows.map(({ key: _key, ...issue }) => issue),
     cursor: next.cursor,
-    ...((mine?.length ?? 0) >= LIST_PAGE ? { capped: true } : {}),
   }
 }
 
@@ -1247,9 +1297,6 @@ interface RawListMergeRequest extends RawMergeRequest {
   author?: RawUser | null
   reviewers?: RawUser[]
   assignees?: RawUser[]
-  /** `auto_merge` is the current name; servers before GitLab 17 send only `merge_when_pipeline_succeeds`. */
-  auto_merge?: boolean
-  merge_when_pipeline_succeeds?: boolean
   updated_at?: string
   source_project_id?: number
   target_project_id?: number
@@ -1651,6 +1698,21 @@ interface RawProjectSettings {
 
 const readMergeRequest = (a: Access, url: string) => projectApi<RawOneMergeRequest>(a, `/merge_requests/${iidOf(url)}`)
 
+/** The list of only the pull request `url` names; see `ForgeAdapter.onePullRequest`. */
+export async function onePullRequest(cwd: string, url: string): Promise<PullRequestList> {
+  try {
+    const a = await access(cwd)
+    const [user, raws] = await Promise.all([viewerOf(a), oneOrNone(readMergeRequest(a, url), () => projectApi(a))])
+    const viewer = user?.username ?? null
+    const rows = raws.map((raw) => parseListMergeRequest(raw, viewer))
+    return { availability: 'ready', service: 'gitlab', viewer, pullRequests: await mergeRequestRows(a, viewer, rows) }
+  } catch (error) {
+    if (error instanceof ForgeError && error.availability)
+      return { availability: error.availability, service: 'gitlab', viewer: null, pullRequests: [] }
+    throw error
+  }
+}
+
 interface RawMergedRequest extends RawOneMergeRequest {
   merge_commit_sha?: string | null
   squash_commit_sha?: string | null
@@ -1826,6 +1888,13 @@ export async function pullRequestAction(cwd: string, url: string, action: PullRe
       await projectApi(a, `${path}/rebase`, { method: 'PUT' })
       return
   }
+}
+
+/** Stops the merge asked for once the pipeline succeeds. */
+export async function cancelAutoMerge(cwd: string, url: string): Promise<void> {
+  const a = await access(cwd)
+  const mr = await readMergeRequest(a, url)
+  await projectApi(a, `/merge_requests/${mr.iid}/cancel_merge_when_pipeline_succeeds`, { method: 'POST' })
 }
 
 export async function pullRequestBody(cwd: string, url: string): Promise<string> {
@@ -2542,6 +2611,7 @@ registerForgeAdapter({
   repositoryAccount,
   checkAccess,
   pullRequestStatus,
+  pullRequestMarks,
   pullRequestDraft,
   createPullRequest,
   findOpenPullRequest,
@@ -2551,9 +2621,11 @@ registerForgeAdapter({
   branchCiRuns,
   ciRunLogs,
   listPullRequests,
+  onePullRequest,
   pullRequestPage,
   mergeOptions,
   pullRequestAction,
+  cancelAutoMerge,
   pullRequestBody,
   pullRequestTimeline,
   pullRequestFiles,

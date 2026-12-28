@@ -270,6 +270,7 @@ export const THEMEABLE_ICONS = [
   'SquareArrowOutUpRight',
   'SquareChevronRight',
   'SquareCode',
+  'SquareKanban',
   'SquarePen',
   'SquareTerminal',
   'Star',

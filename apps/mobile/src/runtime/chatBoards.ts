@@ -8,6 +8,7 @@ import {
   type ThreadBoardGroup,
   type ThreadBoardSection,
 } from '@ramu/shared/chat/threadBoard'
+import type { DoneLine, DonePart } from '@ramu/shared/chat/threadFold'
 import { rowGoal } from './rowGoal'
 import type { Chat } from './types'
 
@@ -63,37 +64,79 @@ function chatBoards(chats: readonly Chat[]): ReadonlyMap<string, ChatBoard> {
 /** One chat's threads, by the chat's id on this phone; an empty board for a chat without any, or for a thread. */
 export const chatBoard = (chats: readonly Chat[], id: string): ChatBoard => chatBoards(chats).get(id) ?? NONE
 
+/** By list, the project each thread belongs to. */
+const projects = new WeakMap<ReadonlyMap<string, ChatBoard>, ReadonlyMap<string, string>>()
+
+/** The project whose threads the thread `id` is one of, by its id on this phone; undefined outside any. */
+export function projectOf(chats: readonly Chat[], id: string): string | undefined {
+  const boards = chatBoards(chats)
+  let owners = projects.get(boards)
+  if (!owners) {
+    owners = new Map([...boards].flatMap(([project, { threads }]) => threads.map((thread) => [thread.id, project])))
+    projects.set(boards, owners)
+  }
+  return owners.get(id)
+}
+
 const countOf = ({ sections }: ChatBoard, group: ThreadBoardGroup) =>
   sections.find((section) => section.group === group)?.threads.length ?? 0
 
-/** What the Threads button of an open chat says: how many are not done, or how many need the person, never both. */
-export function threadsButton(board: ChatBoard): { open: number; needsYou: number } | null {
-  if (!board.threads.length) return null
-  return { open: board.threads.length - countOf(board, 'done'), needsYou: countOf(board, 'needs-you') }
+export interface ThreadsButtonState {
+  open: number
+  needsYou: number
+  /** The one thread the number stands for, which a tap opens; null when it stands for several, or none is certain. */
+  only: { thread: Chat; group: ThreadBoardGroup } | null
 }
 
-/** One row of the Threads list. `older` reads more done threads from the hosts that hold some back. */
+/**
+ * What the Threads button of an open chat says: how many are not done, or how many need the person, never both. With
+ * none open it stands for the done ones; `doneHeld` is false while a host may have more of those than this phone.
+ */
+export function threadsButton(board: ChatBoard, doneHeld = true): ThreadsButtonState | null {
+  if (!board.threads.length) return null
+  const needsYou = countOf(board, 'needs-you')
+  const open = board.threads.length - countOf(board, 'done')
+  const counted = board.sections.filter(({ group }) =>
+    needsYou ? group === 'needs-you' : open ? group !== 'done' : doneHeld,
+  )
+  const [first] = counted
+  const only = counted.length === 1 && first!.threads.length === 1
+  return { open, needsYou, only: only ? { thread: first!.threads[0]!, group: first!.group } : null }
+}
+
+/** One row of the Threads list. `older` adds the next done threads; `missing` names hosts whose older ones are not here. */
 export type BoardRow =
   | { kind: 'head'; key: string; group: ThreadBoardGroup; count: number; folded?: boolean }
   | { kind: 'thread'; key: string; chat: Chat }
-  | { kind: 'older'; key: string }
+  | { kind: 'older'; key: string; line: DoneLine }
+  | { kind: 'missing'; key: string; hosts: readonly string[] }
 
-/** The list as flat rows, so only those on screen are drawn. Done opens to all of its threads and closes to its heading. */
-export function boardRows({ sections }: ChatBoard, doneOpen: boolean, older: boolean): BoardRow[] {
-  return sections.flatMap(({ group, threads }): BoardRow[] => {
-    const done = group === 'done'
-    const head: BoardRow = {
-      kind: 'head',
-      key: `head:${group}`,
-      group,
-      count: threads.length,
-      ...(done ? { folded: !doneOpen } : null),
-    }
-    if (done && !doneOpen) return [head]
-    return [
-      head,
-      ...threads.map((chat): BoardRow => ({ kind: 'thread', key: chat.id, chat })),
-      ...(done && older ? [{ kind: 'older', key: 'older' } as const] : []),
-    ]
-  })
+/** The chat's done threads this phone holds. */
+export const boardDone = ({ sections }: Pick<ChatBoard, 'sections'>): readonly Chat[] =>
+  sections.find(({ group }) => group === 'done')?.threads ?? NONE.threads
+
+/**
+ * The list as flat rows, so only those on screen are drawn. Done opens to its threads a step at a time (`done`, from
+ * `useDoneList`) and closes to its heading.
+ */
+export function boardRows(
+  { sections }: Pick<ChatBoard, 'sections'>,
+  doneOpen: boolean,
+  done: DonePart<Chat>,
+  missing: readonly string[],
+): BoardRow[] {
+  const thread = (chat: Chat): BoardRow => ({ kind: 'thread', key: chat.id, chat })
+  return [
+    ...sections.flatMap(({ group, threads }): BoardRow[] =>
+      group === 'done'
+        ? []
+        : [{ kind: 'head', key: `head:${group}`, group, count: threads.length }, ...threads.map(thread)],
+    ),
+    ...(done.total
+      ? [{ kind: 'head', key: 'head:done', group: 'done', count: done.total, folded: !doneOpen } as const]
+      : []),
+    ...(doneOpen ? done.rows.map(thread) : []),
+    ...(doneOpen && done.line ? [{ kind: 'older', key: 'older', line: done.line } as const] : []),
+    ...(doneOpen && missing.length ? [{ kind: 'missing', key: 'missing', hosts: missing } as const] : []),
+  ]
 }

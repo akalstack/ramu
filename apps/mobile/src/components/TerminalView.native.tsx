@@ -1,17 +1,27 @@
 import { terminalOutputUpdate, type TerminalOutputState } from '@ramu/shared/workspace/terminalOutput'
 import { useEffect, useRef, useState } from 'react'
-import { AppState, View } from 'react-native'
+import { AccessibilityInfo, AppState, View } from 'react-native'
 import { copyText } from '../runtime/feedback'
+import { showToast } from '../runtime/toast'
+import { TOUCH_TARGET, useTheme } from '../theme'
 import { tap } from './ui'
-import { TerminalGestureOverlay, readGesture, type GestureDisplay } from './TerminalGestureOverlay'
 import { WebView } from 'react-native-webview'
 import { terminalHtml } from '../assets/terminal'
 import type { TerminalViewProps } from './TerminalView'
 import { terminalLinkMessage } from '../runtime/terminalLinkMessage'
-import { terminalCopyMessage } from '../runtime/terminalCopy'
-import { terminalSelectionMessage, type TerminalSelectionState } from '../runtime/terminalSelection'
+import { terminalBlockCommand, terminalCopyMessage, type TerminalCopyChoices } from '../runtime/terminalCopy'
+import { menuActions, menuLabel, type TerminalMenuAction } from '../runtime/terminalMenu'
+import {
+  terminalHoldMessage,
+  terminalSelectionMessage,
+  type TerminalHoldMenu,
+  type TerminalSelectionState,
+} from '../runtime/terminalSelection'
 import { TerminalSelection } from './TerminalSelection'
 import { useSay } from '../i18n'
+
+/** Chat marks selected text in the accent color; over the terminal's always dark page it needs this much of it. */
+const HIGHLIGHT_ALPHA = '66'
 
 export default function TerminalView({
   session,
@@ -28,8 +38,12 @@ export default function TerminalView({
   captureAction,
   onCapture,
   pasteAction,
+  paste = 'none',
+  onPaste,
+  onAddScreen,
 }: TerminalViewProps) {
   const say = useSay()
+  const { c } = useTheme()
   const [appActive, setAppActive] = useState(AppState.currentState === 'active')
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => setAppActive(state === 'active'))
@@ -40,10 +54,17 @@ export default function TerminalView({
   const previous = useRef<TerminalOutputState>({ output: '' })
   const consumedKey = useRef<number | undefined>(undefined)
   const consumedPaste = useRef<number | undefined>(undefined)
-  const [gesture, setGesture] = useState<GestureDisplay | null>(null)
-  const gestureActive = useRef(false)
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [selection, setSelection] = useState<TerminalSelectionState | null>(null)
+  const [holdMenu, setHoldMenu] = useState<TerminalHoldMenu | null>(null)
+  // What the menu asked the page to read, by the id it answers with; the screen's own asks count up from 1.
+  const reads = useRef({ last: 0, waiting: new Map<number, (choices: TerminalCopyChoices) => void>() })
+  const [screenReader, setScreenReader] = useState(false)
+  useEffect(() => {
+    void AccessibilityInfo.isScreenReaderEnabled().then(setScreenReader, () => {})
+    const subscription = AccessibilityInfo.addEventListener('screenReaderChanged', setScreenReader)
+    return () => subscription.remove()
+  }, [])
   const send = (value: object) => {
     const message = JSON.stringify(value)
     view.current?.injectJavaScript(
@@ -65,10 +86,10 @@ export default function TerminalView({
     view.current?.injectJavaScript(
       `window.dispatchEvent(new MessageEvent('message',{data:${JSON.stringify(message)}}));true;`,
     )
-    if (!enabled || !appActive) {
-      gestureActive.current = false
-      setGesture(null)
+    // A shell that ended can still be read and copied from, so only leaving the app closes the selection.
+    if (!appActive) {
       setSelection(null)
+      setHoldMenu(null)
       send({ kind: 'selection-clear' })
     }
   }, [ready, enabled, appActive])
@@ -88,6 +109,9 @@ export default function TerminalView({
       `window.dispatchEvent(new MessageEvent('message',{data:${JSON.stringify(message)}}));true;`,
     )
   }, [ready, fontSize])
+  useEffect(() => {
+    if (ready) send({ kind: 'highlight', color: c.accent + HIGHLIGHT_ALPHA })
+  }, [ready, c.accent])
   useEffect(() => {
     if (!ready || !captureAction) return
     const message = JSON.stringify({ kind: 'capture', id: captureAction.sequence })
@@ -112,12 +136,35 @@ export default function TerminalView({
       `window.dispatchEvent(new MessageEvent('message',{data:${JSON.stringify(message)}}));true;`,
     )
   }, [ready, keyboardAction])
+  const read = (then: (choices: TerminalCopyChoices) => void) => {
+    const id = --reads.current.last
+    reads.current.waiting.set(id, then)
+    send({ kind: 'capture', id })
+  }
+  const act = (action: TerminalMenuAction, pasted?: string) => {
+    if (action === 'select-all') return send({ kind: 'selection-all' })
+    if (action === 'select-command') return send({ kind: 'selection-block' })
+    const { text, link } = selection ?? { text: '', link: null }
+    send({ kind: 'selection-clear' })
+    if (action === 'copy') void copyText(text)
+    else if (action === 'copy-link' && link) void copyText(link.text)
+    else if (action === 'open-link' && link) onLink?.(link.kind, link.text)
+    else if (action === 'paste') onPaste?.(pasted)
+    else if (action === 'add-screen') onAddScreen?.()
+    else if (action === 'copy-screen') read(({ screen }) => copyRead(screen))
+    else if (action === 'copy-command') read(({ blocks }) => copyRead(blocks[0] ? terminalBlockCommand(blocks[0]) : ''))
+  }
+  const copyRead = (text: string) => (text.trim() ? void copyText(text) : showToast(say('Nothing to copy yet.')))
+  // What a hold on an empty place offers, for a screen reader, which cannot hold there.
+  const spoken = menuActions({ menu: { x: 0, y: 0, command: true } }, { paste, addScreen: !!onAddScreen })
+    .filter((action) => action !== 'paste' || paste === 'on')
+    .map((name) => ({ name, label: say(menuLabel(name, false)) }))
   return (
     <View style={{ flex: 1 }} onLayout={(event) => setSize(event.nativeEvent.layout)}>
       <WebView<object>
         accessibilityLabel={say('Host terminal')}
         accessibilityHint={say(
-          'Hold, then drag to move the cursor, or lift to select text. Drag farther to repeat faster. Pinch to change the text size.',
+          'Hold to select text or open a menu, and drag to select more. Pinch to change the text size.',
         )}
         ref={view}
         source={{ html: terminalHtml }}
@@ -133,19 +180,12 @@ export default function TerminalView({
         onMessage={(event) => {
           try {
             const value = JSON.parse(event.nativeEvent.data)
-            if (value.kind === 'gesture' && enabled && appActive) {
-              const state = readGesture(value)
-              // A tick when the control appears, and one per arrow it sends, as the iOS keyboard trackpad does.
-              if (state && (!gestureActive.current || (typeof value.steps === 'number' && value.steps > 0))) tap()
-              gestureActive.current = !!state
-              setGesture(state)
-            }
+            // The hold took: something is selected, or the menu is open.
+            if (value.kind === 'hold' && appActive) tap()
             const selected = terminalSelectionMessage(value)
-            if (selected !== undefined) {
-              // A tick when a long press picks a word, as selecting text in chat does.
-              if (selected && !selection) tap()
-              setSelection(enabled && appActive ? selected : null)
-            }
+            if (selected !== undefined) setSelection(appActive ? selected : null)
+            const menu = terminalHoldMessage(value)
+            if (menu !== undefined) setHoldMenu(appActive ? menu : null)
             if (value.kind === 'ready') setReady(true)
             if (value.kind === 'font' && Number.isInteger(value.size)) onFontSize?.(value.size)
             if (enabled && appActive && value.kind === 'input' && typeof value.data === 'string') onInput(value.data)
@@ -154,23 +194,38 @@ export default function TerminalView({
             const link = appActive ? terminalLinkMessage(value) : null
             if (link) onLink?.(link.kind, link.text)
             const capture = appActive ? terminalCopyMessage(value) : null
-            if (capture) onCapture?.(capture)
+            const waiting = capture && reads.current.waiting.get(capture.id)
+            if (waiting) {
+              reads.current.waiting.delete(capture.id)
+              waiting(capture)
+            } else if (capture) onCapture?.(capture)
           } catch {}
         }}
       />
-      <TerminalGestureOverlay state={gesture} {...size} />
       <TerminalSelection
-        state={gesture ? null : selection}
+        state={selection}
+        menu={holdMenu}
         {...size}
+        paste={paste}
+        addScreen={!!onAddScreen}
         onGrab={(handle) => send({ kind: 'selection-grab', handle })}
         onMove={(handle, x, y) => send({ kind: 'selection-move', handle, x, y })}
-        onCopy={(text) => {
-          send({ kind: 'selection-clear' })
-          void copyText(text)
-        }}
-        onSelectAll={() => send({ kind: 'selection-all' })}
-        onSelectBlock={() => send({ kind: 'selection-block' })}
+        onDrop={() => send({ kind: 'selection-drop' })}
+        onAction={act}
       />
+      {screenReader ? (
+        <View
+          accessible
+          pointerEvents="none"
+          accessibilityLabel={say('Terminal actions')}
+          accessibilityActions={spoken}
+          onAccessibilityAction={({ nativeEvent }) => {
+            const action = spoken.find(({ name }) => name === nativeEvent.actionName)
+            if (action) act(action.name)
+          }}
+          style={{ position: 'absolute', top: 0, left: 0, right: 0, height: TOUCH_TARGET }}
+        />
+      ) : null}
     </View>
   )
 }

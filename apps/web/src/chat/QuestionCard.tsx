@@ -1,6 +1,7 @@
 import { t, useLanguage } from '../i18n'
 import { Textarea } from '@/components/desktop-input'
-import { Kbd } from '@/components/ui/kbd'
+import { OptionList, OptionRow } from '@/components/option-list'
+import { cn } from 'cn'
 import { Fragment, useEffect, useId, useRef, useState } from 'react'
 import { questionOptionRows } from '@ramu/shared/questionOptions'
 import { InlineAction } from '@/components/inline-action'
@@ -27,7 +28,8 @@ const EMPTY: QuestionState = { answers: {}, drafts: {}, waiting: false }
 
 /**
  * Questions waiting for the user are the first row of the tray the message box rests on, with goals and queued messages:
- * one question at a time, numbered options, and the transcript keeps a row where the agent asked.
+ * one question at a time, numbered options, and the transcript keeps a row where the agent asked. `inCard` leaves out
+ * the tray's own line, for a card that already says who asks and has the width of its own.
  */
 export function QuestionDock({
   sessionId,
@@ -37,6 +39,7 @@ export function QuestionDock({
   open,
   onOpenChange,
   focus,
+  inCard = false,
 }: {
   sessionId: string
   /** The thread, so a question asking the person to act can open its browser, computer or device. */
@@ -46,6 +49,7 @@ export function QuestionDock({
   open: boolean
   onOpenChange: (open: boolean) => void
   focus: { requestId: string; at: number } | null
+  inCard?: boolean
 }) {
   useLanguage()
   const [currentId, setCurrentId] = useState<string | null>(null)
@@ -69,7 +73,7 @@ export function QuestionDock({
       <Button
         variant="ghost"
         size="icon-xs"
-        className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
+        className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
         aria-label={t('Previous question')}
         disabled={index === 0}
         onClick={() => setCurrentId(requests[index - 1]!.requestId)}
@@ -82,7 +86,7 @@ export function QuestionDock({
       <Button
         variant="ghost"
         size="icon-xs"
-        className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
+        className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
         aria-label={t('Next question')}
         disabled={index === requests.length - 1}
         onClick={() => setCurrentId(requests[index + 1]!.requestId)}
@@ -91,6 +95,24 @@ export function QuestionDock({
       </Button>
     </span>
   )
+  const form = (
+    <QuestionForm
+      key={request.requestId}
+      sessionId={sessionId}
+      taskId={taskId}
+      inCard={inCard}
+      request={request}
+      status={status}
+      focusAt={(open || inCard) && focus?.requestId === request.requestId ? focus.at : null}
+    />
+  )
+  if (inCard)
+    return (
+      <div className="flex min-w-0 flex-col gap-1.5" role="region" aria-label={t('Questions from the agent')}>
+        {pager && <span className="self-end">{pager}</span>}
+        {form}
+      </div>
+    )
   return (
     <ComposerTraySection
       className={`question-dock${blocking ? ' blocking' : ''}`}
@@ -108,14 +130,7 @@ export function QuestionDock({
       }
       actions={pager}
     >
-      <QuestionForm
-        key={request.requestId}
-        sessionId={sessionId}
-        taskId={taskId}
-        request={request}
-        status={status}
-        focusAt={open && focus?.requestId === request.requestId ? focus.at : null}
-      />
+      {form}
     </ComposerTraySection>
   )
 }
@@ -126,12 +141,14 @@ function QuestionForm({
   request,
   status,
   focusAt,
+  inCard,
 }: {
   sessionId: string
   taskId?: string
   request: QuestionRequest
   status: QuestionState
   focusAt: number | null
+  inCard: boolean
 }) {
   useLanguage()
   const { invoke } = useHost()
@@ -170,6 +187,12 @@ function QuestionForm({
   const selected = new Set(pickedOnly ? picked : [])
   const typed = pickedOnly ? '' : value
   const optionRows = questionOptionRows(q.options, { expanded: showMore, picked: selected })
+  // A heading starts a list of its own, so the choices under it stay together.
+  const optionGroups: { heading?: string; rows: typeof optionRows.rows }[] = []
+  for (const row of optionRows.rows) {
+    if (row.heading || !optionGroups.length) optionGroups.push({ heading: row.heading, rows: [] })
+    optionGroups.at(-1)!.rows.push(row)
+  }
   const unanswered = questions.filter((entry) => !questionAnswer(status.answers, questionKey(entry)))
   const filled = (entry: typeof q) => !!questionAnswer(drafts, questionKey(entry))?.trim()
   const last = page >= questions.length - 1
@@ -251,7 +274,7 @@ function QuestionForm({
   return (
     <div
       ref={root}
-      className="question-card question-dock-card"
+      className={cn('question-card question-dock-card', inCard && 'in-card')}
       data-question-request={request.requestId}
       tabIndex={-1}
       onKeyDown={onKeyDown}
@@ -299,42 +322,37 @@ function QuestionForm({
           )}
           {q.options.length > 0 && (
             <div className="question-options grid gap-2">
-              {optionRows.rows.map(({ option, index, heading }) => (
-                <Fragment key={option.label}>
+              {optionGroups.map(({ heading, rows }) => (
+                <Fragment key={rows[0]!.option.label}>
                   {heading && (
                     <span className="question-option-group text-caption font-medium text-muted-foreground pt-1">
                       {heading}
                     </span>
                   )}
-                  <label
-                    className={`option [.question-card_&]:items-center [.question-card_&_input]:w-4 [.question-card_&_input]:h-4 [.question-card_&_input]:flex-none [.question-card_&_input]:p-0 [.question-card_&_input]:m-0 [.elicitation-card_&]:flex [.elicitation-card_&]:items-center [.elicitation-card_&]:gap-2 [.elicitation-card_&]:m-[8px_0] p-[4px_0] ${selected.has(option.label) ? ' selected' : ''}`}
-                  >
-                    <input
-                      type={q.multiSelect ? 'checkbox' : 'radio'}
-                      name={`${request.requestId}:${key}`}
-                      checked={selected.has(option.label)}
-                      onChange={() => choose(option.label)}
-                    />
-                    {index < 9 && (
-                      <Kbd
-                        className="question-option-key flex-none min-w-5 h-5 inline-grid place-items-center [border:1px_solid_transparent] rounded-(--radius-xs) [font:500_11px_var(--mono)] text-muted-foreground bg-fill"
-                        aria-hidden="true"
+                  <OptionList>
+                    {rows.map(({ option, index }) => (
+                      <OptionRow
+                        key={option.label}
+                        multi={q.multiSelect}
+                        name={`${request.requestId}:${key}`}
+                        checked={selected.has(option.label)}
+                        onChange={() => choose(option.label)}
+                        hotkey={index < 9 ? index + 1 : undefined}
+                        description={
+                          option.description && (
+                            <QuestionMarkdown taskId={taskId} className="question-option-description">
+                              {option.description}
+                            </QuestionMarkdown>
+                          )
+                        }
                       >
-                        {index + 1}
-                      </Kbd>
-                    )}
-                    <div className="min-w-0 flex-1">
-                      {q.open ? actionAnswerLabel(option.label) : option.label}
-                      {q.recommended === option.label && (
-                        <Pill className="ml-1.5 align-middle">{t('Recommended')}</Pill>
-                      )}
-                      {option.description && (
-                        <QuestionMarkdown taskId={taskId} className="question-option-description">
-                          {option.description}
-                        </QuestionMarkdown>
-                      )}
-                    </div>
-                  </label>
+                        {q.open ? actionAnswerLabel(option.label) : option.label}
+                        {q.recommended === option.label && (
+                          <Pill className="ml-1.5 align-middle">{t('Recommended')}</Pill>
+                        )}
+                      </OptionRow>
+                    ))}
+                  </OptionList>
                 </Fragment>
               ))}
               {(optionRows.hidden > 0 || showMore) && (
@@ -369,7 +387,7 @@ function QuestionForm({
         {!answered && (
           <Button
             variant="ghost"
-            className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover"
+            className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover"
             disabled={busy}
             onClick={() => void dismiss()}
           >

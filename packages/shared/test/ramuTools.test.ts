@@ -383,6 +383,13 @@ describe('Ramu tool calls', () => {
     expect(update({ fromSource: true }, { name: 'retry' })).toBe('Updated skill from source')
     expect(update({ fix: true, reason: 'r' }, { status: 'waiting', revision: 2 })).toBe('Proposed a skill fix')
     expect(update({ fix: true, reason: 'r' }, { status: 'applied', revision: 3 })).toBe('Fixed skill')
+    const learned = (status: string) =>
+      describeRamuTool(
+        { name: 'skill_update', args: { fix: true, name: 'release-app', reason: 'r' } },
+        JSON.stringify({ status, name: 'release-app' }),
+      )
+    expect(learned('applied')).toMatchObject({ done: 'Learned skill', subject: '“release-app”' })
+    expect(learned('waiting').done).toBe('Proposed a new skill')
     expect(update({ content: 'x' }, { copiedFrom: 'a' })).toBe('Saved skill as your copy')
     expect(describeRamuTool({ name: 'skill_remove', args: { id: 's', disable: true } }).done).toBe('Disabled skill')
   })
@@ -504,6 +511,13 @@ describe('protected edits in review threads', () => {
     expect(
       describeRamuTool(ramuTool(use('mcp__ramu__background_terminal_launch', { command: 'pnpm dev' }))!).subject,
     ).toBe('pnpm dev')
+  })
+
+  it('names the background command a launch started, so its output can be opened from the row', () => {
+    const call = ramuTool(use('mcp__ramu__background_terminal_launch', { command: 'pnpm dev' }))!
+    const launched = { isError: false, summary: JSON.stringify({ id: 'term-1', command: 'pnpm dev' }) }
+    expect(describeRamuTool(call, launched).terminal).toBe('term-1')
+    expect(describeRamuTool(call).terminal).toBeUndefined()
   })
 })
 
@@ -642,6 +656,14 @@ describe('MCP proxy and tool_invoke unwrapping', () => {
     }
     expect(unwrapMcpCall(normal)).toBeNull()
     expect(normalizeToolUse(normal)).toBe(normal)
+  })
+
+  it('says an app was read, or looked at when its picture came with it', () => {
+    const call = ramuTool(use('mcp__ramu__computer_observe', {}))!
+    const row = (data: object) => describeRamuTool(call, JSON.stringify(data))
+    expect(row({ app: 'Notes' })).toMatchObject({ done: 'Read', subject: 'Notes' })
+    expect(row({ app: 'Notes', picture: true })).toMatchObject({ done: 'Looked at', subject: 'Notes' })
+    expect(row({ width: 10 })).toMatchObject({ done: 'Looked at the screen' })
   })
 
   it('reads the arguments of a call only when they can hold another call', () => {

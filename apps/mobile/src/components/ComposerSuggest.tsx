@@ -1,11 +1,13 @@
+import { threadNoun } from '@ramu/shared/chat/threadNoun'
 import { Spinner } from './Spinner'
 import { useSay } from '../i18n'
 import { useEffect, useMemo, useState } from 'react'
-import { Alert, Pressable, ScrollView, useWindowDimensions, View } from 'react-native'
+import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { Command, FileText, GitPullRequest, MessagesSquare, Sparkles } from '../icons'
+import { Command, FileText, GitPullRequest, ProjectGlyph, Sparkles, ThreadGlyph } from '../icons'
 import type { AgentProvider, ProviderCatalog, PullRequestSummary, SkillInfo } from '@ramu/shared/types'
 import { acceptComposerTrigger, composerTrigger } from '@ramu/shared/chat/composerTrigger'
+import { isConversation } from '@ramu/shared/chat/conversations'
 import { slashCommand, type CommandLabel } from '@ramu/shared/chat/composerCommands'
 import { pullRequestChipSource, pullRequestOptions, threadChipSource, threadOptions } from '@ramu/shared/chat/linkChips'
 import { PULL_REQUEST_STAGE_LABEL, pullRequestStage } from '@ramu/shared/pullRequests'
@@ -16,6 +18,7 @@ import type { TranslationValues } from '@ramu/shared/i18n'
 import { font, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { workHref } from '../runtime/places'
+import { noteOpenedChat } from '../runtime/newChat'
 import { STANDALONE } from '../runtime/types'
 import { ProviderIcon } from './Logos'
 import { T, tap } from './ui'
@@ -32,8 +35,10 @@ export type Choice = {
   // A command's label is built by `slashCommand`, so every command offered is one the draft shows as a chip.
 } & (
   | { kind: 'Command'; label: CommandLabel }
-  | { kind: 'Skill' | 'Learned skill' | 'File' | 'Model' | 'Thread' | 'Pull request'; label: string }
+  | { kind: 'Skill' | 'Learned skill' | 'File' | 'Model' | 'Thread' | 'Project' | 'Pull request'; label: string }
 )
+
+const linksTask = (choice: Choice) => choice.kind === 'Thread' || choice.kind === 'Project'
 
 /** Threads `@` lists after the files, kept in view however many files match. */
 const THREADS_SHOWN = 8
@@ -148,6 +153,7 @@ export function useComposerSuggest({
   const offersSecret = !!onSecret
   const listsPullRequests = mode === '#'
   const chat = chatId ? store.chats.find((entry) => entry.id === chatId) : undefined
+  const inProject = !!chat && isConversation(chat)
   // The project whose pull requests `#` lists: the thread's, or the one a new thread starts in.
   const projectId = chat
     ? chat.projectId === STANDALONE
@@ -238,13 +244,18 @@ export function useComposerSuggest({
     const goSettings = (section: string) => () => router.push(hostSettingsLink(store, computerId, section))
     // A tab is gone to, not pushed over the thread.
     const goTab = (to: Parameters<typeof router.navigate>[0]) => () => router.navigate(to)
+    // In a project, /new starts another project on its host.
+    const startProject = () => {
+      noteOpenedChat(store, { host: computerId, missed: null, standIn: false })
+      router.push({ pathname: '/new-chat', params: { host: computerId } })
+    }
     const commands: Choice[] = [
       {
         id: 'new',
         label: slashCommand('new'),
-        description: say('Start a new thread'),
+        description: inProject ? say('Start a new project') : say('Start a new thread'),
         kind: 'Command',
-        run: go('/new'),
+        run: inProject ? startProject : go('/new'),
       },
       ...(goals
         ? [
@@ -391,18 +402,6 @@ export function useComposerSuggest({
               run: goSettings('memory'),
             },
           ]),
-      {
-        id: 'learn',
-        label: slashCommand('learn'),
-        description: say('Review recent threads for lessons and skills now'),
-        kind: 'Command',
-        run: () => {
-          store.invoke(computerId, 'learning.run').then(
-            () => Alert.alert(say('Learning started'), say('Ramu is reviewing recent threads on the host.')),
-            (e) => Alert.alert(say('Could not start learning'), e instanceof Error ? e.message : String(e)),
-          )
-        },
-      },
     ]
     const names = data?.names ?? {}
     const threads = store.chats
@@ -413,6 +412,8 @@ export function useComposerSuggest({
         title: entry.title,
         lastActiveAt: entry.lastActiveAt,
         status: entry.status,
+        projectId: entry.projectId,
+        ...(entry.channel ? { channel: entry.channel } : {}),
       }))
     const options: Choice[] =
       mode === '#'
@@ -437,8 +438,9 @@ export function useComposerSuggest({
               ...threadOptions(threads, query, chat?.taskId).map((thread): Choice => ({
                 id: `thread:${thread.id}`,
                 label: thread.title,
-                description: say('Link this thread'),
-                kind: 'Thread',
+                ...(threadNoun(thread) === 'chat'
+                  ? { description: say('Link this project'), kind: 'Project' as const }
+                  : { description: say('Link this thread'), kind: 'Thread' as const }),
                 insertion: `${threadChipSource(thread.title, thread.id)} `,
               })),
             ]
@@ -455,18 +457,19 @@ export function useComposerSuggest({
     // Threads and pull requests matched their words already; the rest match the text typed as it is.
     const matched = options.filter(
       (choice) =>
-        choice.kind === 'Thread' ||
+        linksTask(choice) ||
         choice.kind === 'Pull request' ||
         `${choice.label} ${choice.description}`.toLowerCase().includes(query),
     )
-    const shownThreads = matched.filter((choice) => choice.kind === 'Thread').slice(0, THREADS_SHOWN)
-    return [...matched.filter((choice) => choice.kind !== 'Thread').slice(0, 30 - shownThreads.length), ...shownThreads]
+    const shownThreads = matched.filter(linksTask).slice(0, THREADS_SHOWN)
+    return [...matched.filter((choice) => !linksTask(choice)).slice(0, 30 - shownThreads.length), ...shownThreads]
     // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [mode, query, data, chatId, compact, computerId, the host's models, language, whether /goal and /secret are offered, the host's threads, the project's pull requests] by design; the values it reads beyond these are current as of that run
   }, [
     mode,
     query,
     data,
     chatId,
+    inProject,
     compact,
     computerId,
     hostCatalogs,
@@ -551,8 +554,10 @@ export function SuggestionList({
               <FileText size={15} color={c.text2} />
             ) : choice.kind === 'Skill' || choice.kind === 'Learned skill' ? (
               <Sparkles size={15} color={c.accent} />
+            ) : choice.kind === 'Project' ? (
+              <ProjectGlyph size={15} color={c.text2} />
             ) : choice.kind === 'Thread' ? (
-              <MessagesSquare size={15} color={c.text2} />
+              <ThreadGlyph size={15} color={c.text2} />
             ) : choice.kind === 'Pull request' ? (
               <GitPullRequest size={15} color={c.text2} />
             ) : (

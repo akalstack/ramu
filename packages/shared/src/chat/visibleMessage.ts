@@ -7,9 +7,16 @@ const LEADING = new RegExp(`^\\s*<(${LEADING_BLOCKS.join('|')})>[\\s\\S]*?</\\1>
 
 /** What the person wrote: Ramu's leading blocks and the context it appends (`<ramu-context>…`) are left out. */
 export function visibleMessage(text: string): string {
+  return sentMessage(text)
+    .split(/\n*<ramu-context>/)[0]!
+    .trimEnd()
+}
+
+/** The message as the person sent it, the context added to it included, without what Ramu puts in front. */
+export function sentMessage(text: string): string {
   let rest = text
   for (let match = LEADING.exec(rest); match; match = LEADING.exec(rest)) rest = rest.slice(match[0].length)
-  return rest.split(/\n*<ramu-context>/)[0]!.trimEnd()
+  return rest
 }
 
 /** Replaces what the person wrote, keeping Ramu's leading blocks and appended context exactly as they were. */

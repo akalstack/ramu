@@ -3,6 +3,8 @@ import type { TranscriptItem } from './types'
 
 type Summary = Extract<TranscriptItem, { kind: 'summary' }>
 
+const TURN_TOP = 'turn-top:'
+
 /**
  * The top of a turn the host has not reported yet, from the moment a message goes out: a row of the list shaped as the
  * counting row the turn's own headline takes once it arrives, which then takes this row's key (see `summaryAliases`).
@@ -19,12 +21,18 @@ export function turnTopRow(
 ): Summary {
   return {
     kind: 'summary',
-    id: `turn-top:${sentKey}`,
+    id: `${TURN_TOP}${sentKey}`,
     label: workingHeadline(say, { goal }),
     ...(since === undefined ? {} : { running: { since, text: workingHeadline(say, { elapsed: '{0}', goal }) } }),
     items: [],
   }
 }
+
+/** The line at the top of the turn at work: its counting row, or the row drawn before the host reported the turn. */
+export const turnClockRow = (rows: readonly { kind: string; id: string }[]): Summary | undefined =>
+  (rows as readonly TranscriptItem[]).find(
+    (row): row is Summary => row.kind === 'summary' && (!!row.running || row.id.startsWith(TURN_TOP)),
+  )
 
 /**
  * Keys for summary rows that took the place of rows on screen. A finished turn folds its steps into one summary row,

@@ -26,7 +26,11 @@ export function withMorePullRequests(
     const { [state]: _replaced, ...others } = repo.more ?? {}
     return {
       ...repo,
-      pullRequests: [...repo.pullRequests, ...page.pullRequests.filter((pr) => !listed.has(pr.url))],
+      // One that changed between two pages is in both; it keeps its first place.
+      pullRequests: [
+        ...repo.pullRequests,
+        ...page.pullRequests.filter((pr) => !listed.has(pr.url) && !!listed.add(pr.url)),
+      ],
       threads: { ...page.threads, ...repo.threads },
       local: { ...page.local, ...repo.local },
       more: page.cursor ? { ...others, [state]: page.cursor } : others,

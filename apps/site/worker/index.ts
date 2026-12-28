@@ -1,7 +1,9 @@
-// getramu.dev's Worker. Only `/download/*` reaches it (see wrangler.jsonc); every other path is served straight from the
-// static build. A download redirects to the newest stable release's file on GitHub, so the page never needs a redeploy for a
-// new release, and anything GitHub cannot answer falls back to the Releases page instead of an error.
+// getramu.dev's Worker. Only `/download/*` and the film reach it (see wrangler.jsonc); every other path is served straight
+// from the static build. The film is sent in the parts a browser asks for. A download redirects to the newest stable
+// release's file on GitHub, so the page never needs a redeploy for a new release, and anything GitHub cannot answer falls
+// back to the Releases page instead of an error.
 import { downloadUrl, fetchReleases, hasStableDownloads, type Release } from '../src/lib/downloads'
+import { partOf } from './range'
 
 const RELEASES_PAGE = 'https://github.com/akalstack/ramu/releases'
 /** GitHub allows few anonymous API calls, so the list is reused for this long, here and in Cloudflare's cache. */
@@ -27,7 +29,11 @@ export default {
   async fetch(request: Request, env: { ASSETS: { fetch(request: Request): Promise<Response> } }) {
     const { pathname } = new URL(request.url)
     const match = /^\/download\/([a-z0-9-]+)\/?$/.exec(pathname)
-    if (!match) return env.ASSETS.fetch(request)
+    if (!match) {
+      const file = await env.ASSETS.fetch(request)
+      if (request.method !== 'GET' || !pathname.endsWith('.mp4')) return file
+      return partOf(file, request.headers.get('Range'), request.headers.get('If-Range'))
+    }
     try {
       const url = downloadUrl(match[1]!, await releases())
       return redirect(url ?? RELEASES_PAGE, url ? CACHE_SECONDS : 60)

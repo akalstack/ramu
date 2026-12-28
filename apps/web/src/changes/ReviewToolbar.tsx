@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { MessagesSquare } from '@/icons'
+import { ThreadGlyph } from '@/icons'
 import type { ChangeReview } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { formatChatDate } from '@ramu/shared/chat/chatDates'
@@ -42,7 +42,7 @@ export function ReviewToolbar({
             title={t('Open thread')}
             onClick={onOpenChat}
           >
-            <MessagesSquare size={14} />
+            <ThreadGlyph size={14} />
           </Button>
         )
       }

@@ -1,9 +1,10 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
 import { translate, type Ordinal } from '@ramu/shared/i18n'
 import { elapsedText } from '@ramu/shared/chat/agentActivity'
 import { holdsTurn } from '@ramu/shared/chat/helperPresentation'
 import { statusLine } from '@ramu/shared/chat/turnHeadline'
+import { workClock } from '@ramu/shared/chat/turnPauses'
 import { useAppLanguage, useStoreValue } from '../runtime/store'
 import { useMoveCommand } from '../runtime/useMoveCommand'
 import { isMovableCall } from '@ramu/shared/chat/workRow'
@@ -15,7 +16,7 @@ import type { Chat } from '../runtime/types'
 import { font, radius, space, useTheme } from '../theme'
 import { T, tap } from './ui'
 import { TouchRow } from './TouchRow'
-import { Shimmer } from './Motion'
+import { Disclosure, Shimmer } from './Motion'
 import { WorkRowIcon } from './Transcript'
 import { mobileThreadActivity } from '../runtime/threadActivity'
 import { StatusGlyph } from './StatusGlyph'
@@ -38,6 +39,7 @@ export function WorkingLine({
   inline,
   clock,
   callShown,
+  steps,
   onPress,
 }: {
   chat: Chat
@@ -45,10 +47,12 @@ export function WorkingLine({
   /** The host has the message but has not yet said its turn started: it reads as working, so the line never blanks. */
   starting?: boolean
   inline?: boolean
-  /** Inline only: the row at the top of the running turn that counts its time, and which rows are on screen. */
-  clock?: { rows: RowVisibility; id: string | undefined }
+  /** Inline only: the row at the top of the running turn, since when it counts, and which rows are on screen. */
+  clock?: { rows: RowVisibility; id: string | undefined; since?: number }
   /** Inline only: tool calls are hidden, so the line says the latest one. */
   callShown?: boolean
+  /** Inline only: tool calls are hidden, so pressing the line opens the turn's steps so far. */
+  steps?: { open: boolean; toggle(): void }
   onPress?(): void
 }) {
   // The language and whether the host is reachable, not the whole store: a keystroke or another thread leaves it alone.
@@ -58,10 +62,15 @@ export function WorkingLine({
   const say = (text: string, values?: Record<string, string | number | Ordinal>) => translate(language, text, values)
   const online = useStoreValue((store) => store.isOnline(chat.computerId))
   const running = chat.status === 'running' && online
-  const since = chat.turnStartedAt ?? null
+  // The time the row at the top counts from, so the two never differ as one takes over from the other.
+  const own = chat.turnStartedAt ? workClock(chat.turnStartedAt, chat.turnPaused) : null
+  const since = clock?.since ?? own?.since ?? null
+  // While the turn waits its time stands still, so nothing ticks.
+  const worked = own?.worked
   const clockSeen = useSyncExternalStore(clock?.rows.subscribe ?? never, () => !!clock?.id && clock.rows.has(clock.id))
   // A row just added is reported on screen a moment later, so only one that stays away counts as out of view.
-  const clockAway = useDelayedStatus(chat.id, clock?.id && !clockSeen ? 'away' : null) !== null
+  // Keyed by that row: a turn just sent never starts as out of view because the one before it was.
+  const clockAway = useDelayedStatus(clock?.id ?? chat.id, clock?.id && !clockSeen ? 'away' : null) !== null
   const clockShown = !!clock?.id && !clockAway
   const call =
     callShown && running && !chat.compacting && (chat.activityLabel ?? 'Working') === 'Working' ? chat.call : null
@@ -93,7 +102,7 @@ export function WorkingLine({
   // same words again.
   const counts = !inline || (!clockShown && (running || waitingOn.length > 0))
   const [now, setNow] = useState(Date.now)
-  const ticking = online && counts && !!since
+  const ticking = online && counts && !!since && worked === undefined
   useEffect(() => {
     if (!ticking) return
     // Reconnecting shows the real time at once, not the one it stopped at.
@@ -101,6 +110,7 @@ export function WorkingLine({
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [ticking, since])
+  const time = since ? elapsedText(worked ?? now - since) : null
   if (inline) {
     const offline = !online && chat.status === 'running'
     const holdStatusNow = hold ? holdStatus(hold) : null
@@ -118,9 +128,10 @@ export function WorkingLine({
               waitingOn,
               thinking: running && !ended && !!chat.thinking,
               goal: chat.goal?.status === 'active',
+              paused: own?.why,
               clockShown,
             },
-            counts && since ? elapsedText(now - since) : undefined,
+            counts && time ? time : undefined,
           )
         : null
     // The desktop's ChatStatus: what the agent is doing, shimmering at the end of the turn. One height from sending to
@@ -128,15 +139,26 @@ export function WorkingLine({
     if (line === null) return <View style={{ height: WORKING_LINE_HEIGHT }} />
     return (
       <View style={{ height: WORKING_LINE_HEIGHT, flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-        {call ? <WorkRowIcon icon={call.icon} color={c.text2} /> : null}
-        <View
-          accessibilityRole="text"
+        <Pressable
+          disabled={!steps}
+          accessibilityRole={steps ? 'button' : 'text'}
+          accessibilityState={steps ? { expanded: steps.open } : undefined}
+          accessibilityHint={steps ? t(steps.open ? 'Hide the steps' : 'Show the steps so far') : undefined}
           // A count read out every second would drown everything else.
           accessibilityLiveRegion={counts && since ? 'none' : 'polite'}
-          style={{ flexShrink: 1 }}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 4 }}
+          onPress={() => {
+            tap()
+            steps?.toggle()
+          }}
+          style={{ flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: space.s }}
         >
-          <Shimmer size={font.control}>{line}</Shimmer>
-        </View>
+          {call ? <WorkRowIcon icon={call.icon} color={c.text2} /> : null}
+          <View style={{ flexShrink: 1 }}>
+            <Shimmer size={font.control}>{line}</Shimmer>
+          </View>
+          {steps ? <Disclosure open={steps.open} color={c.text2} /> : null}
+        </Pressable>
         {movableId && move ? (
           <QuietLink
             key={movableId}
@@ -162,9 +184,7 @@ export function WorkingLine({
       outer={{ flexShrink: 0, maxWidth: 320 }}
       accessibilityLiveRegion="polite"
       accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityLabel={[t(step.label), step.detail, since ? elapsedText(now - since) : null]
-        .filter(Boolean)
-        .join(', ')}
+      accessibilityLabel={[t(step.label), step.detail, time].filter(Boolean).join(', ')}
       disabled={!onPress}
       onPress={() => {
         tap()
@@ -193,9 +213,9 @@ export function WorkingLine({
           {step.detail}
         </T>
       ) : null}
-      {running && since ? (
+      {running && time ? (
         <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
-          {elapsedText(now - since)}
+          {time}
         </T>
       ) : null}
     </TouchRow>

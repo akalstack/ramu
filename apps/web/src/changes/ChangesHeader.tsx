@@ -17,12 +17,12 @@ export interface ScopeChoice {
 }
 
 const CHIP =
-  'ghost inline-flex h-7 min-w-0 items-center gap-1.5 rounded-(--radius-s) border-transparent bg-fill px-2.5 text-control text-foreground hover:bg-fill-hover aria-expanded:bg-fill-hover'
+  'ghost inline-flex h-7 min-w-0 items-center gap-1.5 rounded-(--radius-s) border-transparent bg-fill px-2.5 text-control text-foreground hover:bg-fill-hover popup-open:bg-fill-hover'
 /** A control that is only its text until pointed at: the row has one filled control, what is compared. */
 const QUIET_CHIP =
-  'ghost inline-flex h-7 min-w-0 shrink items-center gap-1.5 rounded-(--radius-s) border-transparent bg-transparent px-2 text-control text-foreground hover:bg-hover aria-expanded:bg-hover'
+  'ghost inline-flex h-7 min-w-0 shrink items-center gap-1.5 rounded-(--radius-s) border-transparent bg-transparent px-2 text-control text-foreground hover:bg-hover popup-open:bg-hover'
 const ICON =
-  'ghost size-7 flex-none justify-center rounded-(--radius-s) border-transparent bg-transparent p-0 text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover aria-pressed:bg-hover aria-pressed:text-foreground'
+  'ghost size-7 flex-none justify-center rounded-(--radius-s) border-transparent bg-transparent p-0 text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover aria-pressed:bg-hover aria-pressed:text-foreground'
 
 function Counts({ value }: { value?: { added: number; removed: number } | null }) {
   if (!value || (!value.added && !value.removed)) return null
@@ -158,7 +158,7 @@ export function ChangesHeader({
           <Combobox
             bare
             label={t('Compare with')}
-            className="ghost h-7 gap-1.5 rounded-(--radius-s) border-transparent bg-fill px-2.5 text-control text-foreground hover:bg-fill-hover aria-expanded:bg-fill-hover"
+            className="ghost h-7 gap-1.5 rounded-(--radius-s) border-transparent bg-fill px-2.5 text-control text-foreground hover:bg-fill-hover popup-open:bg-fill-hover"
             value={base ?? ''}
             placeholder={t('Choose a branch')}
             searchPlaceholder={t('Search branches…')}

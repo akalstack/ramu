@@ -2,7 +2,13 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { createPrivateKey, sign } from 'node:crypto'
 import { connect, constants } from 'node:http2'
 import type { MobileLiveActivityRegistration } from '@ramu/shared/api'
-import { LIVE_ACTIVITY_DONE_MS, LIVE_ACTIVITY_STALE_MS, liveActivityCountsContent } from '@ramu/shared/liveActivity'
+import type { WorkClock } from '@ramu/shared/chat/turnPauses'
+import {
+  LIVE_ACTIVITY_DONE_MS,
+  LIVE_ACTIVITY_STALE_MS,
+  liveActivityClock,
+  liveActivityCountsContent,
+} from '@ramu/shared/liveActivity'
 import {
   LINK_URL,
   LIVE_ACTIVITY_PATH,
@@ -10,6 +16,13 @@ import {
   type LiveActivityPush,
   type LiveActivityPushReply,
 } from '@ramu/shared/ramuLink'
+
+/** What a host's threads are doing, with the turn clocks of the ones at work. */
+interface WorkCounts {
+  running: number
+  needsInput: number
+  clocks?: WorkClock[]
+}
 
 export interface ApnsConfig {
   keyPath: string
@@ -158,7 +171,7 @@ export class MobileLiveActivities {
   constructor(
     private path: string,
     private devices: () => { id: string }[],
-    private counts: () => { running: number; needsInput: number },
+    private counts: () => WorkCounts,
     private sender: LiveActivitySender = createLiveActivitySender(),
     private configured: () => boolean | Promise<boolean> = () => !!liveActivityApnsConfig(),
   ) {
@@ -243,20 +256,11 @@ export class MobileLiveActivities {
     }, ms)
     this.timer.unref()
   }
-  private props(
-    startedAt: number,
-    locale: 'en' | 'id',
-    counts: { running: number; needsInput: number },
-    ended: boolean,
-  ) {
-    return JSON.stringify(liveActivityCountsContent(counts, { startedAt, updatedAt: Date.now(), locale }, ended))
+  private props(startedAt: number, locale: 'en' | 'id', counts: WorkCounts, ended: boolean) {
+    const time = liveActivityClock(ended ? [] : (counts.clocks ?? []), startedAt)
+    return JSON.stringify(liveActivityCountsContent(counts, { ...time, updatedAt: Date.now(), locale }, ended))
   }
-  private push(
-    r: Registration,
-    counts: { running: number; needsInput: number },
-    ended: boolean,
-    immediate = false,
-  ): LiveActivityPush {
+  private push(r: Registration, counts: WorkCounts, ended: boolean, immediate = false): LiveActivityPush {
     const now = Math.floor(Date.now() / 1000)
     return {
       token: r.token,
@@ -279,7 +283,11 @@ export class MobileLiveActivities {
       const devices = new Set(this.devices().map((d) => d.id)),
         counts = this.counts()
       const bounded = (value: number) => (Number.isFinite(value) ? Math.max(0, Math.min(9999, Math.floor(value))) : 0)
-      const normalized = { running: bounded(counts.running), needsInput: bounded(counts.needsInput) }
+      const normalized = {
+        running: bounded(counts.running),
+        needsInput: bounded(counts.needsInput),
+        clocks: counts.clocks,
+      }
       const working = normalized.running + normalized.needsInput > 0
       // A steer or the gap between two turns reads as nothing running for a moment: end the activities only once the
       // work stays over, and send nothing meanwhile, so the Lock Screen never says all work is done while it is not.
@@ -287,7 +295,11 @@ export class MobileLiveActivities {
       else if (!this.quietSince) this.quietSince = Date.now()
       const settling = !working && Date.now() - this.quietSince < SETTLE_MS
       if (settling) this.schedule(SETTLE_MS - (Date.now() - this.quietSince) + 100)
-      const signature = JSON.stringify(normalized)
+      const signature = JSON.stringify([
+        normalized.running,
+        normalized.needsInput,
+        liveActivityClock(normalized.clocks ?? [], 0),
+      ])
       for (const r of [...this.registrations]) {
         const revoked = !devices.has(r.deviceId),
           expired = Date.now() - r.startedAt >= 8 * 60 * 60_000

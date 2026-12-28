@@ -200,6 +200,10 @@ export class AppUpdateService {
   canInstall() {
     return this.installs
   }
+  /** Whether downloaded releases may install without being asked for. */
+  autoUpdates() {
+    return APP_AUTO_UPDATE && this.preferences().appAutoUpdate
+  }
   /** Which release file the app on this host installs from. */
   installKind() {
     return this.kind

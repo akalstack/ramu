@@ -20,6 +20,7 @@ import { RemoteThreads, type RemoteRequest } from '../src/background/remoteThrea
 import { ThreadService, hostThreadRequest } from '../src/background/threads'
 import { WorkSplits } from '../src/background/workSplits'
 import { AdmissionQueue } from '../src/background/admission'
+import type { ProjectWork } from '../src/workspace/projectWork'
 import type { AgentHostService } from '../src/remote/agentHosts'
 import type { DeviceInfo } from '../src/remote/devices'
 import { crowdedRoom } from './testRoom'
@@ -44,6 +45,8 @@ let shown: { id: string; splitId: string }[]
 let startedCards: { id: string; taskIds: string[] }[]
 let interrupted: string[]
 let analyzed: number
+/** What the laptop says of the repositories a project may change itself. */
+let projectPlace: ProjectWork['placeFor']
 let starts: number
 /** The goals given to started threads, by session, on either host. */
 let goals: { id: string; goal: string }[]
@@ -200,6 +203,7 @@ beforeEach(async () => {
     checkTrail: (id: string) =>
       (events.get(id) ?? []).filter((event) => event.kind === 'tool-use' || event.kind === 'tool-result'),
     pausedMessages: () => null,
+    queued: () => [],
     personMessageThisTurn: () => null,
     launchSettings: () => ({ advisor: false }),
     isRecoveryPending: () => false,
@@ -249,6 +253,7 @@ beforeEach(async () => {
   mkdirSync(join(root, 'b'))
   mobileB = await project(join(root, 'b'), 'mobile', { 'app/Order.swift': 'struct Order {}\n' }, wsB)
   serviceB = new ThreadService(dbB, wsB, agents, invokeOn(wsB), () => {})
+  projectPlace = () => undefined
   splitsB = new WorkSplits({
     workspace: wsB,
     agents,
@@ -258,6 +263,7 @@ beforeEach(async () => {
       comments.push({ host: 'b', taskId, url, body })
     },
     owns: (deviceId, taskId) => serviceB.ownedByHost(deviceId, taskId),
+    projectPlace: () => undefined,
   })
   const phoneHost = {
     id: 'phone',
@@ -290,6 +296,7 @@ beforeEach(async () => {
       comments.push({ host: 'a', taskId, url, body })
     },
     owns: (deviceId, taskId) => service.ownedByHost(deviceId, taskId),
+    projectPlace: (...args) => projectPlace(...args),
   })
   service.useSplits(splits)
   // Three Git projects per test: on a busy machine (the full suite in parallel) this takes longer than the 10s default.
@@ -308,20 +315,20 @@ const etaRequest = {
       id: 'api',
       title: 'Add deliveryEta to orders',
       prompt: 'Add a deliveryEta field to GET /orders/{id}.',
-      project: 'api',
+      repository: 'api',
     },
     {
       id: 'web',
       title: 'Show the ETA on the order page',
       prompt: 'Show deliveryEta on the order page.',
-      project: 'web',
+      repository: 'web',
       needs: ['api'],
     },
     {
       id: 'mobile',
       title: 'Show the ETA in the app',
       prompt: 'Show deliveryEta on the order screen.',
-      project: 'mobile',
+      repository: 'mobile',
       needs: ['api'],
     },
   ],
@@ -384,9 +391,9 @@ describe('requests across projects', () => {
     await ramuChat()
     const out = await tools('chat')('thread_start', etaRequest)
     expect(out.parts).toEqual([
-      { id: 'api', project: 'api', needs: [] },
-      { id: 'web', project: 'web', needs: ['api'] },
-      { id: 'mobile', project: 'mobile', needs: ['api'] },
+      { id: 'api', repository: 'api', needs: [] },
+      { id: 'web', repository: 'web', needs: ['api'] },
+      { id: 'mobile', repository: 'mobile', needs: ['api'] },
     ])
     expect(shown).toEqual([{ id: 'chat', splitId: out.splitId }])
     const card = splits.read(out.splitId)
@@ -416,7 +423,7 @@ describe('requests across projects', () => {
           id: 'docs',
           title: 'Document the ETA',
           prompt: 'Document deliveryEta in the API guide.',
-          project: 'api',
+          repository: 'api',
           needs: ['api'],
         },
       ],
@@ -460,16 +467,16 @@ describe('requests across projects', () => {
           title: 'Add request ids',
           why: 'Errors cannot be traced.',
           prompt: 'Add an id to each request.',
-          project: 'api',
+          repository: 'api',
         },
         { title: 'Plan the launch', why: 'It is next week.', prompt: 'Write a launch plan.' },
-        { title: 'Tidy the docs', why: 'They name old paths.', prompt: 'Fix the paths.', project: 'web' },
+        { title: 'Tidy the docs', why: 'They name old paths.', prompt: 'Fix the paths.', repository: 'web' },
       ],
     })
     expect(out.suggested).toEqual([
-      { title: 'Add request ids', project: 'api' },
-      { title: 'Plan the launch', project: null },
-      { title: 'Tidy the docs', project: 'web' },
+      { title: 'Add request ids', repository: 'api' },
+      { title: 'Plan the launch', repository: null },
+      { title: 'Tidy the docs', repository: 'web' },
     ])
     expect(starts).toBe(0)
     const id = shown.at(-1)!.splitId
@@ -494,6 +501,48 @@ describe('requests across projects', () => {
     expect(over.parts.map((part) => part.id)).toEqual(['suggestion-1'])
   })
 
+  it('lets a project do a suggestion in a repository it may change, naming its folder, and never in a busy one', async () => {
+    const chat = (await ramuChat()).id
+    // Its Context holds api; web counts only when the person names it, and mobile is another identity's.
+    projectPlace = (_, projectId, named) =>
+      projectId === api.id || (projectId === web.id && named) ? { name: 'api', root: '/code/api' } : null
+    events.set('chat', [
+      { kind: 'user', text: 'Look at the web, please' },
+      { kind: 'user', text: 'A report about mobile', from: { taskId: 't', title: 'Other' } } as unknown as AgentEvent,
+    ])
+    await tools('chat')('thread_start', {
+      suggest: true,
+      threads: [
+        { title: 'Fix a typo', why: 'It is wrong.', prompt: 'Fix it.', repository: 'api' },
+        { title: 'Name the page', why: 'It has none.', prompt: 'Name it.', repository: 'web' },
+        { title: 'Tidy mobile', why: 'It is old.', prompt: 'Tidy it.', repository: 'mobile' },
+        { title: 'Plan the launch', why: 'It is next week.', prompt: 'Write a plan.' },
+        { title: 'Fix every test', why: 'They fail.', prompt: 'Fix them.', repository: 'api', goal: 'All tests pass' },
+      ],
+    })
+    const id = shown.at(-1)!.splitId
+    expect(splits.read(id).parts.map((part) => part.here)).toEqual([true, true, false, true, false])
+
+    // A thread starts in api's own folder after the card was drawn: the press changes nothing and keeps the card.
+    const other = await ws.createTask({ projectId: api.id, title: 'Rename orders', mode: 'current' })
+    session('busy', other.id)
+    expect(splits.read(id).parts[0]).toMatchObject({ here: false, busyHere: 'Rename orders' })
+    await expect(splits.act(id, { kind: 'do-here', partId: 'suggestion-1' })).rejects.toThrow(
+      '"Rename orders" is working in that repository',
+    )
+    await expect(splits.act(id, { kind: 'do-here', partId: 'suggestion-3' })).rejects.toThrow('cannot do that itself')
+    expect(submitted.filter((sent) => sent.id === 'chat')).toEqual([])
+    expect(splits.read(id).parts).toHaveLength(5)
+
+    session('busy', other.id, {}, 'idle')
+    await splits.act(id, { kind: 'do-here', partId: 'suggestion-1' })
+    expect(submitted.at(-1)).toMatchObject({
+      id: 'chat',
+      text: 'Fix a typo\n\nFix it.\n\nRepository: api, in /code/api',
+    })
+    expect(ws.getTask(chat).projectId).toBe(NO_PROJECT)
+  })
+
   it('starts every suggestion left with Start all, and asks for a title and a reason', async () => {
     await ramuChat()
     const call = tools('chat')
@@ -506,7 +555,7 @@ describe('requests across projects', () => {
         title: `Check ${name}`,
         why: 'It is old.',
         prompt: 'Check it.',
-        project: name,
+        repository: name,
       })),
     })
     const id = shown.at(-1)!.splitId
@@ -542,13 +591,13 @@ describe('requests across projects', () => {
   it('starts a thread after another on that thread’s branch, waiting while it still works, then from its latest commit', async () => {
     await ramuChat()
     const first = await tools('chat')('thread_start', {
-      threads: [{ title: 'Header', prompt: 'Restyle the order page header.', project: 'web', checkout: 'worktree' }],
+      threads: [{ title: 'Header', prompt: 'Restyle the order page header.', repository: 'web', checkout: 'worktree' }],
     })
     const header = first.started[0].threadId as string
     commitAndPush(header, { 'src/header.tsx': 'export const Header = () => null\n' }, false)
 
     const out = await tools('chat')('thread_start', {
-      threads: [{ title: 'Footer', prompt: 'Add a footer below the header.', project: 'web', after: header }],
+      threads: [{ title: 'Footer', prompt: 'Add a footer below the header.', repository: 'web', after: header }],
     })
     const footer = out.started[0].threadId as string
     expect(out.started[0].note).toMatch(/waits for the thread it starts after/)
@@ -570,12 +619,12 @@ describe('requests across projects', () => {
     service.deliveries = { delivered: (taskId) => delivered.has(taskId) }
     await ramuChat()
     const first = await tools('chat')('thread_start', {
-      threads: [{ title: 'Header', prompt: 'Restyle the order page header.', project: 'web', checkout: 'worktree' }],
+      threads: [{ title: 'Header', prompt: 'Restyle the order page header.', repository: 'web', checkout: 'worktree' }],
     })
     const header = first.started[0].threadId as string
     commitAndPush(header, { 'src/header.tsx': 'export const Header = () => null\n' }, false)
     const out = await tools('chat')('thread_start', {
-      threads: [{ title: 'Footer', prompt: 'Add a footer below the header.', project: 'web', after: header }],
+      threads: [{ title: 'Footer', prompt: 'Add a footer below the header.', repository: 'web', after: header }],
     })
     const footer = out.started[0].threadId as string
     sessions.get('started-1')!.state = 'idle'
@@ -596,8 +645,8 @@ describe('requests across projects', () => {
     await ramuChat()
     const started = await tools('chat')('thread_start', {
       threads: [
-        { title: 'Header', prompt: 'Restyle the order page header.', project: 'web', checkout: 'worktree' },
-        { title: 'Footer', prompt: 'Add a footer.', project: 'web', checkout: 'worktree' },
+        { title: 'Header', prompt: 'Restyle the order page header.', repository: 'web', checkout: 'worktree' },
+        { title: 'Footer', prompt: 'Add a footer.', repository: 'web', checkout: 'worktree' },
       ],
     })
     const [header, footer] = started.started.map((entry: { threadId: string }) => entry.threadId) as [string, string]
@@ -630,29 +679,29 @@ describe('requests across projects', () => {
         {
           title: 'Header',
           prompt: 'Restyle the header.',
-          project: 'web',
+          repository: 'web',
           checkout: 'worktree',
           scope: ['src/header/**'],
         },
-        { title: 'Docs', prompt: 'Document the ETA.', project: 'api' },
+        { title: 'Docs', prompt: 'Document the ETA.', repository: 'api' },
       ],
     })
     const header = out.started[0].threadId as string
-    const board = await tools('chat')('thread_board', { project: 'web' })
+    const board = await tools('chat')('thread_board', { repository: 'web' })
     expect(Object.keys(board.columns)).toEqual(['queued', 'running', 'waiting', 'verified', 'delivered'])
     expect(Object.values(board.columns).flat()).toEqual([
-      expect.objectContaining({ threadId: header, title: 'Header', project: 'web', scope: ['src/header/**'] }),
+      expect.objectContaining({ threadId: header, title: 'Header', repository: 'web', scope: ['src/header/**'] }),
     ])
-    await expect(tools('chat')('thread_board', { project: 'nope' })).rejects.toThrow(/No repository named/)
+    await expect(tools('chat')('thread_board', { repository: 'nope' })).rejects.toThrow(/No repository named/)
   })
 
   it('lets threads of one project message each other, labelled with the sender, and keeps a started thread to those', async () => {
     await ramuChat()
     const started = await tools('chat')('thread_start', {
       threads: [
-        { title: 'Header', prompt: 'Restyle the header.', project: 'web' },
-        { title: 'Footer', prompt: 'Add a footer.', project: 'web' },
-        { title: 'Docs', prompt: 'Document the ETA.', project: 'api' },
+        { title: 'Header', prompt: 'Restyle the header.', repository: 'web' },
+        { title: 'Footer', prompt: 'Add a footer.', repository: 'web' },
+        { title: 'Docs', prompt: 'Document the ETA.', repository: 'api' },
       ],
     })
     const [, footer, docs] = started.started.map((entry: { threadId: string }) => entry.threadId) as string[]
@@ -668,11 +717,11 @@ describe('requests across projects', () => {
   it('takes a message for a thread still waiting to start, and gives it with the brief when it starts', async () => {
     await ramuChat()
     const first = await tools('chat')('thread_start', {
-      threads: [{ title: 'Header', prompt: 'Restyle the order page header.', project: 'web', checkout: 'worktree' }],
+      threads: [{ title: 'Header', prompt: 'Restyle the order page header.', repository: 'web', checkout: 'worktree' }],
     })
     const header = first.started[0].threadId as string
     const out = await tools('chat')('thread_start', {
-      threads: [{ title: 'Footer', prompt: 'Add a footer below the header.', project: 'web', after: header }],
+      threads: [{ title: 'Footer', prompt: 'Add a footer below the header.', repository: 'web', after: header }],
     })
     const footer = out.started[0].threadId as string
     const sent = await tools('chat')('thread_message', { threadId: footer, text: 'Use the new spacing tokens too.' })
@@ -710,13 +759,13 @@ describe('requests across projects', () => {
     await ramuChat()
     const { splitId } = await tools('chat')('thread_start', etaRequest)
     const first = await tools('chat')('thread_start', {
-      threads: [{ title: 'Header', prompt: 'Restyle the order page header.', project: 'web', checkout: 'worktree' }],
+      threads: [{ title: 'Header', prompt: 'Restyle the order page header.', repository: 'web', checkout: 'worktree' }],
     })
     const header = first.started[0].threadId as string
     commitAndPush(header, { 'src/header.tsx': 'export const Header = () => null\n' }, false)
     writeFileSync(join(checkoutOf(header), 'src/draft.css'), '.draft {}\n')
     const after = await tools('chat')('thread_start', {
-      threads: [{ title: 'Footer', prompt: 'Add a footer below the header.', project: 'web', after: header }],
+      threads: [{ title: 'Footer', prompt: 'Add a footer below the header.', repository: 'web', after: header }],
     })
     const footer = after.started[0].threadId as string
 
@@ -750,13 +799,13 @@ describe('requests across projects', () => {
   it('starts after a thread that already stopped at once, and refuses one in another project', async () => {
     await ramuChat()
     const first = await tools('chat')('thread_start', {
-      threads: [{ title: 'Header', prompt: 'Restyle the order page header.', project: 'web', checkout: 'worktree' }],
+      threads: [{ title: 'Header', prompt: 'Restyle the order page header.', repository: 'web', checkout: 'worktree' }],
     })
     const header = first.started[0].threadId as string
     commitAndPush(header, { 'src/header.tsx': 'export const Header = () => null\n' }, false)
     sessions.get('started-1')!.state = 'idle'
     const out = await tools('chat')('thread_start', {
-      threads: [{ title: 'Footer', prompt: 'Add a footer below the header.', project: 'web', after: header }],
+      threads: [{ title: 'Footer', prompt: 'Add a footer below the header.', repository: 'web', after: header }],
     })
     expect(out.started[0].note).toBeUndefined()
     expect(starts).toBe(2)
@@ -765,7 +814,7 @@ describe('requests across projects', () => {
     )
     await expect(
       tools('chat')('thread_start', {
-        threads: [{ prompt: 'Show the header ETA in the API docs.', project: 'api', after: header }],
+        threads: [{ prompt: 'Show the header ETA in the API docs.', repository: 'api', after: header }],
       }),
     ).rejects.toThrow(/same repository/)
   })
@@ -775,7 +824,7 @@ describe('requests across projects', () => {
     const start = async (title: string) =>
       (
         await tools('chat')('thread_start', {
-          threads: [{ title, prompt: `${title} on the order page.`, project: 'web', checkout: 'worktree' }],
+          threads: [{ title, prompt: `${title} on the order page.`, repository: 'web', checkout: 'worktree' }],
         })
       ).started[0].threadId as string
     const header = await start('Header')
@@ -931,7 +980,7 @@ describe('requests across projects', () => {
     )
     // Outside parts, a thread's own access, model or effort is refused, not ignored.
     await expect(
-      start('thread_start', { threads: [{ prompt: 'Fix the order page.', project: 'web', access: 'edits' }] }),
+      start('thread_start', { threads: [{ prompt: 'Fix the order page.', repository: 'web', access: 'edits' }] }),
     ).rejects.toThrow(/access on one thread is only for parts with ids/)
   })
 
@@ -980,8 +1029,8 @@ describe('requests across projects', () => {
       ],
     })
     expect(out.parts).toMatchObject([
-      { id: 'api', project: 'api' },
-      { id: 'document-the-eta-field', project: 'api', needs: ['api'] },
+      { id: 'api', repository: 'api' },
+      { id: 'document-the-eta-field', repository: 'api', needs: ['api'] },
     ])
     // A chat with no project still has to name one, and is told which part.
     await ramuChat()
@@ -989,7 +1038,7 @@ describe('requests across projects', () => {
       tools('chat')('thread_start', {
         request: 'Two parts',
         threads: [
-          { id: 'one', prompt: 'Do the first thing.', project: 'api' },
+          { id: 'one', prompt: 'Do the first thing.', repository: 'api' },
           { title: 'Second', prompt: 'Do the second thing.' },
         ],
       }),
@@ -1003,8 +1052,8 @@ describe('requests across projects', () => {
       call('thread_start', {
         request: 'x',
         threads: [
-          { id: 'a', prompt: 'A', project: 'api', needs: ['b'] },
-          { id: 'b', prompt: 'B', project: 'web', needs: ['a'] },
+          { id: 'a', prompt: 'A', repository: 'api', needs: ['b'] },
+          { id: 'b', prompt: 'B', repository: 'web', needs: ['a'] },
         ],
       }),
     ).rejects.toThrow(/circle/)
@@ -1012,8 +1061,8 @@ describe('requests across projects', () => {
       call('thread_start', {
         request: 'x',
         threads: [
-          { id: 'a', prompt: 'A', project: 'api', needs: ['c'] },
-          { id: 'b', prompt: 'B', project: 'web' },
+          { id: 'a', prompt: 'A', repository: 'api', needs: ['c'] },
+          { id: 'b', prompt: 'B', repository: 'web' },
         ],
       }),
     ).rejects.toThrow(/not one of the parts/)
@@ -1184,9 +1233,9 @@ describe('requests across projects', () => {
     const { splitId } = await tools('chat')('thread_start', {
       request: 'Restyle the order page header and footer',
       threads: [
-        { id: 'header', prompt: 'Restyle the header.', project: 'web' },
-        { id: 'footer', prompt: 'Restyle the footer.', project: 'web' },
-        { id: 'icons', prompt: 'Add order icons.', project: 'web' },
+        { id: 'header', prompt: 'Restyle the header.', repository: 'web' },
+        { id: 'footer', prompt: 'Restyle the footer.', repository: 'web' },
+        { id: 'icons', prompt: 'Add order icons.', repository: 'web' },
       ],
     })
     await splits.act(splitId, { kind: 'start' })
@@ -1236,7 +1285,7 @@ describe('requests across projects', () => {
       threads: [
         {
           prompt: 'Add a deliveryEta field to the GET /orders/{id} response.',
-          project: 'api',
+          repository: 'api',
           scope: ['src/orders/eta.ts'],
           askPerson: true,
         },
@@ -1280,7 +1329,7 @@ describe('requests across projects', () => {
       threads: [
         {
           prompt: 'Add a deliveryEta field to the GET /orders/{id} response.',
-          project: 'api',
+          repository: 'api',
           scope: ['src/orders/eta.ts'],
           askPerson: true,
         },
@@ -1301,7 +1350,7 @@ describe('requests across projects', () => {
       threads: [
         {
           prompt: 'Add a deliveryEta field to the GET /orders/{id} response.',
-          project: 'api',
+          repository: 'api',
           scope: ['src/orders/*.ts', 'openapi.yaml'],
         },
       ],
@@ -1334,7 +1383,7 @@ describe('requests across projects', () => {
       threads: [
         {
           prompt: 'Add a deliveryEta field to the GET /orders/{id} response.',
-          project: 'api',
+          repository: 'api',
           scope: ['src/orders/eta.ts'],
           notDuplicateOf: running.id,
         },
@@ -1351,8 +1400,8 @@ describe('requests across projects', () => {
     await runningOrders()
     const out = await tools('chat')('thread_start', {
       threads: [
-        { prompt: 'Show the ETA on the order page.', project: 'web', scope: ['src/orders/**'] },
-        { prompt: 'Upgrade the logging library.', project: 'api', scope: ['src/logging/**', 'package.json'] },
+        { prompt: 'Show the ETA on the order page.', repository: 'web', scope: ['src/orders/**'] },
+        { prompt: 'Upgrade the logging library.', repository: 'api', scope: ['src/logging/**', 'package.json'] },
       ],
     })
     expect(out.started.map((entry: { overlap?: unknown }) => entry.overlap)).toEqual([undefined, undefined])
@@ -1379,12 +1428,12 @@ describe('requests across projects', () => {
           title: 'Navigation: sidebar keeps the origin context on the phone',
           prompt:
             'When a thread opens from another thread on the phone, the sidebar keeps showing the origin context. Pull the latest origin/main first, check it visually in light and dark themes, run typecheck, lint and tests.',
-          project: 'web',
+          repository: 'web',
         },
         {
           title: 'Sidebar: Work list',
           prompt: 'One thread list in the sidebar.',
-          project: 'web',
+          repository: 'web',
           scope: ['src/work/**'],
         },
       ],
@@ -1400,7 +1449,7 @@ describe('requests across projects', () => {
       ...etaRequest,
       threads: [etaRequest.threads[0], etaRequest.threads[1], { ...etaRequest.threads[2], host: 'phone-host' }],
     })
-    expect(out.parts[2]).toEqual({ id: 'mobile', project: 'mobile', host: 'phone-host', needs: ['api'] })
+    expect(out.parts[2]).toEqual({ id: 'mobile', repository: 'mobile', host: 'phone-host', needs: ['api'] })
     const { splitId } = out
     expect(partOf(splitId, 'mobile')).toMatchObject({ host: 'phone-host', project: { id: mobileB.id, name: 'mobile' } })
     await splits.act(splitId, { kind: 'start' })
@@ -1455,8 +1504,8 @@ describe('requests across projects', () => {
     const { splitId } = await tools('chat')('thread_start', {
       request: 'Restyle the order screen and add its map',
       threads: [
-        { id: 'style', prompt: 'Restyle the order screen.', project: 'mobile', host: 'phone-host' },
-        { id: 'map', prompt: 'Add a map to the order screen.', project: 'mobile', host: 'phone-host' },
+        { id: 'style', prompt: 'Restyle the order screen.', repository: 'mobile', host: 'phone-host' },
+        { id: 'map', prompt: 'Add a map to the order screen.', repository: 'mobile', host: 'phone-host' },
       ],
     })
     await splits.act(splitId, { kind: 'start' })
@@ -1487,8 +1536,8 @@ describe('requests across projects', () => {
       tools('chat')('thread_start', {
         request: 'x',
         threads: [
-          { id: 'a', prompt: 'A', project: 'api' },
-          { id: 'b', prompt: 'B', project: 'desktop', host: 'phone-host', needs: ['a'] },
+          { id: 'a', prompt: 'A', repository: 'api' },
+          { id: 'b', prompt: 'B', repository: 'desktop', host: 'phone-host', needs: ['a'] },
         ],
       }),
     ).rejects.toThrow(/phone-host has no repository named "desktop"/)

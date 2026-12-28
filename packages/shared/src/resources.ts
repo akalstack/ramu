@@ -1,6 +1,7 @@
 // What Ramu's work uses on a host. Pure parsing and attribution, so the service stays a thin reader and tests need no `ps`.
 import { redactSecrets } from './secrets'
 import type { AgentProvider } from './types/agent'
+import { isFolderCtx } from './workspace/folderContext'
 import { processOwners, serverUrl, type ThreadServer } from './servers'
 
 export interface HostMemory {
@@ -133,8 +134,8 @@ export interface HostWaits {
     disk?: string
     since?: number
   }[]
-  /** Threads whose heavy commands the host holds suspended because it stayed under pressure; they resume by themselves. */
-  paused?: { taskId: string; title: string; commands: number; why: 'memory' | 'processor' }[]
+  /** Threads whose commands the host holds suspended because it stayed short of memory; they resume by themselves. */
+  paused?: { taskId: string; title: string; commands: number; why: 'memory' | 'processor'; names?: string[] }[]
   /** The providers of agents at work whose heavy commands cannot wait, by name; see `commandsHeld`. */
   unheld?: string[]
 }
@@ -143,10 +144,10 @@ export interface HostWaits {
 export const hostWaits = (snapshot: Pick<ResourceSnapshot, 'waits' | 'room'>): HostWaits | undefined =>
   snapshot.waits ?? snapshot.room
 
-/** Copy keys saying why a thread's heavy commands stand still, shared by desktop and phone. */
+/** Copy keys saying why a thread's commands stand still, shared by desktop and phone. A host still on 1.1 also pauses for the processor. */
 export const PAUSED_REASONS: Record<'memory' | 'processor', string> = {
-  memory: 'Paused · low on memory',
-  processor: 'Paused · processor busy',
+  memory: 'Paused to free memory',
+  processor: 'Paused while the processor is busy',
 }
 
 /** Why something waits, as a copy key with its values, shared by desktop and phone. */
@@ -156,9 +157,9 @@ export function waitReason({ why, disk }: { why: WaitReason; disk?: string }): {
 } {
   if (why === 'disk')
     return disk
-      ? { text: 'Waiting: {3} is almost full', values: { 3: disk } }
-      : { text: 'Waiting: the disk is almost full', values: {} }
-  const text = { agents: 'Waiting for room', memory: 'Waiting: low on memory', processor: 'Waiting: processor busy' }
+      ? { text: 'Waiting for space on {3}', values: { 3: disk } }
+      : { text: 'Waiting for disk space', values: {} }
+  const text = { agents: 'Waiting for room', memory: 'Waiting for memory', processor: 'Waiting for the processor' }
   return { text: text[why], values: {} }
 }
 
@@ -553,7 +554,8 @@ export type ThreadActivity = 'working' | 'idle' | 'left-running'
  * Whether resources belong to a project's or worktree's own panel (its terminals), not a thread. Those have no thread to
  * finish, so they are the person's open terminals, never something left behind.
  */
-export const isWorkspaceContext = (taskId: string) => taskId.startsWith('project:') || taskId.startsWith('worktree:')
+export const isWorkspaceContext = (taskId: string) =>
+  taskId.startsWith('project:') || taskId.startsWith('worktree:') || isFolderCtx(taskId)
 
 /** Terminals and commands still alive under finished or archived work get a label, so forgotten dev servers are found. */
 export function threadActivity(
@@ -894,6 +896,7 @@ export function resourceReport(input: ResourceReportInput) {
                     threadId: entry.taskId,
                     title: entry.title,
                     commands: entry.commands,
+                    ...(entry.names ? { names: entry.names } : {}),
                     why: entry.why,
                   })),
                 }

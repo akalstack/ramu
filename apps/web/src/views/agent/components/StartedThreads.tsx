@@ -1,25 +1,27 @@
-import { lazy, Suspense, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useContext, useState, type ReactNode } from 'react'
 import { collapseReports, earlierReportLines, reportsHeadline } from '@ramu/shared/chat/threadReports'
 import { requestHeadline, requestProgress, requestSections } from '@ramu/shared/chat/requestReport'
 import {
   CircleAlert,
   Eye,
-  GitFork,
   GitCommitHorizontal,
+  GitFork,
   GitMerge,
   GitPullRequest,
   MessageCircle,
   MessageSquareOff,
   MoreHorizontal,
+  ProjectGlyph,
   Square,
+  ThreadGlyph,
   Undo2,
   X,
 } from '@/icons'
-import { messageSender, senderLabel, senderLine } from '@ramu/shared/chat/messageSender'
+import { messageSender, senderLabel, senderName } from '@ramu/shared/chat/messageSender'
 import type { ChatBlock } from '@ramu/shared/chat/chatFolding'
-import { EVENT_MARKS } from '@ramu/shared/chat/eventMarks'
+import { askKey } from '@ramu/shared/asksOnScreen'
 import { threadKey, type RowNews } from '@ramu/shared/chat/reportPlaces'
-import { threadRowPullRequests, threadRowView } from '@ramu/shared/chat/threadRowView'
+import { rowActionRequest, threadRowView, threadRowWork, type ThreadRowWork } from '@ramu/shared/chat/threadRowView'
 import type { ThreadQuestionEvent } from '@ramu/shared/chat/threadQuestions'
 import { EventIcon } from '../../../chat/EventIcon'
 import { IncomingMessage } from '../../../chat/IncomingMessage'
@@ -35,19 +37,25 @@ import {
 } from '@ramu/shared/chat/threadReport'
 import { pullRequestRepo, threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import { startLimitWords, startMoveWords } from './LimitMoves'
-import { cardAgent, leadProvider, threadNote } from '@ramu/shared/chat/threadCard'
+import {
+  cardAgent,
+  leadProvider,
+  sharedRunsOn,
+  switchedFrom,
+  threadNote,
+  threadRunsOn,
+  type RunsOn,
+} from '@ramu/shared/chat/threadCard'
 import { startedHeading, threadPlace } from '@ramu/shared/chat/threadRow'
 import { threadNoteOf } from '@ramu/shared/chat/threadNotes'
 import { cn } from 'cn'
 import { providerName } from '@ramu/shared/providers/providers'
 import { ThreadPlaceLine } from '../../../chat/ThreadPlaceLine'
-import { TONE, TranscriptRow, TranscriptRowGroup } from '../../../chat/TranscriptRow'
-import { OpenThreadQuestion } from './OpenThreadQuestion'
+import { RowDetailsButton, TONE, TranscriptRow, TranscriptRowGroup } from '../../../chat/TranscriptRow'
+import { RowActionButtons, RowQuestion } from './RowAsk'
 import { UndoNote } from './UndoNote'
 import type {
-  AgentProvider,
   MessageOrigin,
-  ReasoningEffort,
   ReportDelivery,
   ReportRequest,
   StartedThread,
@@ -60,6 +68,7 @@ import { MarkdownText } from '../../../chat/MarkdownText'
 import { ChatMarkdownImage } from '../../../chat/ChatImage'
 import { t, useLanguage } from '../../../i18n'
 import { useWorkspace } from '../../../workspace/workspace'
+import { BesideChat } from '../../../workspace/summaryPane'
 import { Row } from '../../../workspace/summaryParts'
 import { useHost } from '../../../workspace/HostProvider'
 import { useHostSelection } from '../../../workspace/HostSelection'
@@ -91,7 +100,10 @@ const ReportMergeDialog = lazy(() =>
   import('../../../git/ReportMergeDialog').then((module) => ({ default: module.ReportMergeDialog })),
 )
 
-/** Where a thread an agent started came from, in the summary; it opens that thread. */
+/**
+ * Where a thread an agent started came from, in the summary; it opens that thread. Left out while the thread stands
+ * beside the project that started it.
+ */
 export function ThreadOriginRow({ taskId }: { taskId: string | undefined }) {
   useLanguage()
   const ws = useWorkspace()
@@ -99,7 +111,8 @@ export function ThreadOriginRow({ taskId }: { taskId: string | undefined }) {
   const from = continuedFrom(origin)
   const computers = useComputers()?.computers
   const { select } = useHostSelection()
-  if (!origin) return null
+  const beside = useContext(BesideChat)
+  if (!origin || (beside && origin.taskId === beside.taskId)) return null
   const title = origin.title ?? t('another thread')
   // One the person continued here opens its original, on a host this device knows.
   const original = from && computers?.find((computer) => computer.id === from.hostId || computer.hostId === from.hostId)
@@ -195,6 +208,7 @@ export function ThreadsStartedCard({
   const ws = useWorkspace()
   const alone = threads.length === 1 && !request
   const isLater = (thread: StartedThread) => !!later?.has(threadKey(thread))
+  const shared = alone ? null : sharedRunsOn(threads.map((thread) => threadRunsOn(localTask(ws, thread), thread, t)))
   const rows = threads.map((thread, index) => {
     const at = threadKey(thread)
     return (
@@ -204,6 +218,7 @@ export function ThreadsStartedCard({
         news={news?.get(at)}
         here={here}
         later={isLater(thread)}
+        runsAbove={!!shared}
         foot={alone ? <StartedThreadsActions threads={threads} /> : undefined}
       />
     )
@@ -230,10 +245,11 @@ export function ThreadsStartedCard({
           <span data-request-progress="">
             {progress
               ? t(progress.text, progress.values)
-              : t('{0} threads · one report when all settle', { '0': threads.length })}
+              : t('{0} threads · one report when all are done', { '0': threads.length })}
           </span>
         ) : undefined
       }
+      runs={shared}
       actions={<StartedThreadsActions threads={threads} />}
       cards
       data-started-threads=""
@@ -278,9 +294,10 @@ export function ThreadRow({
   news,
   report = news?.report,
   at = news?.at,
-  question = news?.question && questionOf(news.question),
+  question: arrived,
   here,
   later = false,
+  runsAbove = false,
   foot,
 }: {
   thread?: StartedThread
@@ -290,22 +307,28 @@ export function ThreadRow({
   question?: ThreadQuestionEvent
   /** The thread whose transcript shows the row, so a report there can stop coming. */
   here?: string
-  /** Its card is further up, so this is one small line about what came since, unless it needs the person. */
+  /** Its card is further up, so this one says only what came since, unless it needs the person. */
   later?: boolean
+  /** The line above its group already says what it runs on. */
+  runsAbove?: boolean
   /** More actions, inside the opened row. */
   foot?: ReactNode
 }) {
   useLanguage()
   const ws = useWorkspace()
   const { viewOnly } = useHostWriteAccess()
+  const { id: hostId } = useHost()
   const labelAccount = useAccountLabel('mention')
-  const [answering, setAnswering] = useState(false)
+  /** The request whose form is open, so the thread's next question starts closed. */
+  const [answering, setAnswering] = useState<string | null>(null)
   const [merging, setMerging] = useState<string | null>(null)
   const [undone, setUndone] = useState(false)
+  // The newest question comes as news to the row the first one was drawn on.
+  const question = (news?.question && questionOf(news.question)) ?? arrived
   const named = (thread ?? report ?? question)!
   const task = localTask(ws, named as { taskId?: string; host?: string })
   const live: ReportLive | null = task ? { lifecycle: threadLifecycle(task, task.goalState, task.lifecycle) } : null
-  // A small line says what came then; how the thread stands now is on its card.
+  // A later card says what came then; how the thread stands now is on the first one.
   const view = threadRowView(
     later && report && !question?.open ? { report } : { thread, report, task, goal: task?.goalState, question },
     t,
@@ -322,10 +345,6 @@ export function ThreadRow({
   const noProject = thread?.projectName === 'No project'
   const { place, project } = useThreadPlace({
     task,
-    name,
-    provider: agent.provider,
-    model: agent.model,
-    effort: agent.effort,
     login: (login && labelAccount(login.provider, task?.accountId ?? login.accountId)) || undefined,
     projectName: noProject ? undefined : thread?.projectName,
     host: host || undefined,
@@ -339,8 +358,17 @@ export function ThreadRow({
     : task?.startMove && view.ongoing
       ? startMoveWords(task.startMove, labelAccount(task.startMove.to.provider, task.startMove.to.accountId))
       : view.note
-  const form = question?.open && view.ask === 'input' ? question : undefined
-  const mergeable = viewOnly ? [] : prs.filter((pr) => pr.merge)
+  const work = threadRowWork(task, view, t)
+  const acts = !viewOnly && task ? work?.act : undefined
+  const asked = view.ask === 'input' ? view.request : undefined
+  const action = rowActionRequest(asked)
+  // From the thread itself, else from the question it passed on, where this host has no live word on it.
+  const form =
+    asked?.kind === 'question'
+      ? { sessionId: asked.sessionId, requestId: asked.requestId }
+      : !asked && question?.open && view.ask === 'input'
+        ? { sessionId: question.sessionId, requestId: question.request.requestId }
+        : undefined
   const mergingPr = prs.find((pr) => pr.url === merging)
   const createRepo = task && report && !viewOnly && live ? pullRequestRepo(live.lifecycle) : null
   const reporting =
@@ -351,10 +379,29 @@ export function ThreadRow({
     (report ? reportsHere(task, here) : !!parentThreadId(task))
   const reason = words.reason ?? thread?.error
   const open = task ? () => ws.openTask(task.id) : undefined
+  // At what it asks, with its form open and marked, so it shows also when the thread is already open beside this one.
+  const openRequest =
+    task && open
+      ? () => {
+          open()
+          const request = view.request ?? form
+          if (request)
+            ws.openView(task.id, {
+              kind: 'agent',
+              sessionId: request.sessionId,
+              focusRequestId: request.requestId,
+            })
+        }
+      : undefined
   const begun = later && view.begun
   const mark = begun ? 'started' : view.mark
-  const asks = !viewOnly && !!view.ask && !!(form || open)
+  const asks = !viewOnly && !!view.ask && !!(form || openRequest)
   const line = later && !asks
+  const answersHere = !!form && !action && answering === form.requestId
+  // A place to go to has no form, so its whole question stands on the card.
+  const actionAsks = asks && action ? asked!.title : ''
+  const runs = runsAbove ? null : threadRunsOn(task, thread ?? {}, t)
+  const switched = switchedFrom(task, thread ?? {}, t)
   const noted = news?.note?.kind === 'event' ? threadNoteOf(news.note.event) : null
   const undoable = noted && !undone && threadNote(noted, task).undoable ? noted : null
   return (
@@ -364,79 +411,52 @@ export function ThreadRow({
         role={report ? 'note' : 'group'}
         glyph={mark ? undefined : view.glyph}
         icon={mark && <EventIcon mark={mark} />}
-        lead={line && begun ? t(EVENT_MARKS.started.label) : undefined}
         asks={asks}
-        card={!line}
-        onPress={line ? undefined : open}
+        asksFor={task && asks ? askKey({ host: hostId, taskId: task.id }) : undefined}
+        card
+        onPress={open}
         meta={[
           t('Thread'),
           place.project && <ThreadPlaceLine key="project" place={{ project: place.project }} project={project} />,
+          asks && prs.length > 0 && `#${prs[0]!.number}`,
           host && t('on {0}', { 0: host }),
           at !== undefined && <CardTime key="at" at={at} />,
           note,
         ]}
+        runs={line ? null : runs}
         state={{ text: view.state, tone: view.tone }}
         title={name}
-        note={
-          !line ? undefined : place.project ? (
-            <span className="flex min-w-0 items-center gap-2">
-              <ThreadPlaceLine place={{ project: place.project }} project={project} />
-              {note && <span className="min-w-0 truncate">{note}</span>}
-            </span>
-          ) : (
-            note
-          )
-        }
         ongoing={view.ongoing}
-        line={view.line}
-        aside={
-          <>
-            {threadRowPullRequests(delivery, prs, t).map((pr) => (
-              <Button
-                key={pr.url}
-                variant="link"
-                size="sm"
-                className="h-auto flex-none gap-1.5 p-0 text-caption font-normal"
-                title={pr.label}
-                aria-label={pr.label}
-                onClick={() => void openOnThisComputer('app.openExternal', pr.url)}
-                data-row-pull-request=""
-              >
-                {pr.text}
-                {pr.checks ? (
-                  <ChecksChip pr={{ state: 'open', checks: pr.checks }} />
-                ) : (
-                  <span className={TONE[pr.tone]}>{pr.status}</span>
-                )}
-              </Button>
-            ))}
-            {line && at !== undefined && <CardTime at={at} />}
-          </>
-        }
+        // The question itself is below, so a cut copy of it would only repeat it.
+        line={answersHere || actionAsks ? undefined : view.line}
+        aside={work && <RowWork work={work} />}
         actions={
           <>
-            {mergeable.map((pr) => (
-              <Button key={pr.url} variant="secondary" size="xs" onClick={() => setMerging(pr.url)} data-row-merge="">
+            {acts?.kind === 'merge' && (
+              <Button variant="secondary" size="xs" onClick={() => setMerging(acts.url)} data-row-merge="">
                 <GitMerge data-icon="inline-start" />
-                {mergeable.length > 1 ? t('Merge #{0}', { 0: pr.number }) : t('Merge')}
+                {t('Merge')}
               </Button>
-            ))}
-            {view.ask && (form || open) ? (
-              <Button
-                variant="default"
-                size="xs"
-                className="mr-1"
-                aria-expanded={form ? answering : undefined}
-                onClick={form ? () => setAnswering(!answering) : open}
-                data-row-ask={view.ask}
-              >
-                {t(REPORT_ASK_LABELS[view.ask])}
-              </Button>
+            )}
+            {acts?.kind === 'fix' && <FixButton taskId={task!.id} fix={acts} />}
+            {acts?.kind === 'review' && (
+              <RowDetailsButton variant="secondary">
+                {t('Review {0} pull requests', { 0: acts.count })}
+              </RowDetailsButton>
+            )}
+            {asks && action ? (
+              <RowActionButtons request={action} taskId={task!.id} onOpenThread={open} />
             ) : (
-              line &&
-              open && (
-                <Button variant="ghost" size="xs" title={t('Open thread')} onClick={open} data-row-open="">
-                  {t('Open')}
+              asks && (
+                <Button
+                  variant={answersHere ? 'ghost' : 'default'}
+                  size="xs"
+                  className="mr-1"
+                  aria-expanded={form ? answersHere : undefined}
+                  onClick={form ? () => setAnswering(answersHere ? null : form.requestId) : openRequest}
+                  data-row-ask={view.ask!}
+                >
+                  {answersHere ? t('Hide question') : t(REPORT_ASK_LABELS[view.ask!])}
                 </Button>
               )
             )}
@@ -444,7 +464,19 @@ export function ThreadRow({
           </>
         }
         menu={reporting && <ReportingMenu taskId={task.id} name={name} />}
-        below={form && answering ? <OpenThreadQuestion event={form} /> : undefined}
+        below={
+          answersHere ? (
+            <RowQuestion
+              key={form.requestId}
+              request={form}
+              taskId={task?.id ?? named.taskId ?? ''}
+              text={asked?.title ?? question?.request.questions.map((one) => one.question).join('\n\n') ?? ''}
+              onOpenThread={openRequest}
+            />
+          ) : actionAsks ? (
+            <p className="m-0 wrap-anywhere">{actionAsks}</p>
+          ) : undefined
+        }
         holds={report?.detail ?? ''}
         memoryKey={
           here ? `${here}:${thread ? 'start' : report ? `report:${at ?? ''}` : 'asks'}:${threadKey(named)}` : undefined
@@ -453,7 +485,7 @@ export function ThreadRow({
         data-phase={view.glyph}
       >
         <span title={routingWords(thread?.routing) || undefined} className="flex min-w-0 max-w-full gap-2 text-caption">
-          <ThreadPlaceLine place={place} project={project} />
+          <ThreadPlaceLine place={line && runs ? { ...place, runs } : place} project={project} />
           {noProject && (
             <span className="flex-none text-need" data-started-no-project="" title={t('Started without a repository')}>
               {t('No repository')}
@@ -463,10 +495,11 @@ export function ThreadRow({
             <span className="flex-none text-muted-foreground">{t("Doesn't report back")}</span>
           )}
         </span>
+        {switched && <Quiet>{switched}</Quiet>}
         {note && note.length > LONG_NOTE && <Quiet>{note}</Quiet>}
         {view.detail && <Quiet>{view.detail}</Quiet>}
         {thread?.note && <Quiet>{thread.note}</Quiet>}
-        <DeliveryLines delivery={delivery} prs={prs} />
+        <DeliveryLines delivery={delivery} prs={prs} onMerge={viewOnly || !task ? undefined : setMerging} />
         {reason && (
           <div
             className={cn(
@@ -549,41 +582,113 @@ const questionOf = (block: ChatBlock) =>
   block.kind === 'event' && block.event.kind === 'thread-question' ? block.event : undefined
 
 /**
- * Where a thread's work stands, in the opened row: one line with one phrase and its commit; an open pull request is
- * already beside the title, so it adds only its stage and commit.
+ * A settled thread's pull requests in one phrase: its one pull request opens from it, and several open the list in the
+ * row.
+ */
+function RowWork({ work }: { work: ThreadRowWork }) {
+  const { url } = work
+  if (!url) return <RowDetailsButton data-row-work="">{work.text}</RowDetailsButton>
+  return (
+    <Button
+      variant="link"
+      size="sm"
+      className={cn('h-auto min-w-0 shrink p-0 text-caption font-normal', TONE[work.tone])}
+      onClick={() => void openOnThisComputer('app.openExternal', url)}
+      data-row-work=""
+    >
+      <span className="min-w-0 truncate">{work.text}</span>
+    </Button>
+  )
+}
+
+/** Hands what stops the pull request to the thread that made it, or resolves its conflicts; its page where none can. */
+function FixButton({
+  taskId,
+  fix,
+}: {
+  taskId: string
+  fix: Extract<NonNullable<ThreadRowWork['act']>, { kind: 'fix' }>
+}) {
+  const host = useHost()
+  const [busy, setBusy] = useState(false)
+  const { pr, why } = fix
+  const run = async () => {
+    if (why === 'conflicts') return void (await host.invoke('forge.updateBranch', taskId, pr.repoId, pr.url))
+    const session = await host.invoke('forge.sendFeedback', taskId, pr.repoId, 'checks')
+    if (!session) await openOnThisComputer('app.openExternal', pr.url)
+  }
+  const label = why === 'conflicts' ? t('Resolve conflicts') : t('Fix checks')
+  return (
+    <Button
+      variant="secondary"
+      size="xs"
+      disabled={busy}
+      onClick={() => {
+        setBusy(true)
+        void run()
+          .catch((error: unknown) => notifyError(errorText(error), label))
+          .finally(() => setBusy(false))
+      }}
+      data-row-fix=""
+    >
+      {label}
+    </Button>
+  )
+}
+
+/**
+ * Where a thread's work stands, in the opened row: one phrase and its commit, then each of its pull requests with its
+ * number, checks, stage and Merge.
  */
 function DeliveryLines({
   delivery,
   prs,
+  onMerge,
 }: {
   delivery: ReturnType<typeof reportDelivery>
   prs: ReturnType<typeof reportPullRequests>
+  onMerge?: (url: string) => void
 }) {
   const commit = delivery?.commit ?? (delivery?.link?.kind === 'commit' ? delivery.link : undefined)
-  const words = delivery?.state === 'pull-request' && prs.length ? undefined : delivery?.text
-  const stages = prs.map((pr) => [`#${pr.number}`, ...pr.status.map((key) => t(key))].join(' · '))
-  if (!commit && !words && !stages.length) return null
+  const words = prs.length ? undefined : delivery?.text
   return (
-    <CardLine icon={<GitCommitHorizontal />} tone={words ? delivery!.tone : 'muted'} data-report-delivery="">
-      {(words || stages.length > 0) && (
-        <span className="min-w-0 truncate">{[words, ...stages].filter(Boolean).join(' · ')}</span>
+    <>
+      {(commit || words) && (
+        <CardLine icon={<GitCommitHorizontal />} tone={words ? delivery!.tone : 'muted'} data-report-delivery="">
+          {words && <span className="min-w-0 truncate">{words}</span>}
+          {commit && (
+            <span className="flex-none font-mono text-muted-foreground" title={commit.label}>
+              {commit.text}
+            </span>
+          )}
+        </CardLine>
       )}
-      {commit && (
-        <span className="flex-none font-mono text-muted-foreground" title={commit.label}>
-          {commit.text}
-        </span>
-      )}
-    </CardLine>
+      {prs.map((pr) => (
+        <CardLine key={pr.url} icon={<GitPullRequest />} tone="muted" data-row-pull-request="">
+          <Button
+            variant="link"
+            size="sm"
+            className="h-auto flex-none p-0 text-caption font-normal"
+            onClick={() => void openOnThisComputer('app.openExternal', pr.url)}
+          >
+            {`#${pr.number}`}
+          </Button>
+          {pr.checks && <ChecksChip pr={{ state: 'open', checks: pr.checks }} />}
+          <span className={cn('min-w-0 truncate', TONE[pr.tone])}>{t(pr.status.at(-1)!)}</span>
+          {pr.merge && onMerge && (
+            <Button variant="secondary" size="xs" onClick={() => onMerge(pr.url)}>
+              {t('Merge')}
+            </Button>
+          )}
+        </CardLine>
+      ))}
+    </>
   )
 }
 
 /** The place line's inputs for a thread: its project (with icon where it is a local one) and what it runs on. */
 export function useThreadPlace(input: {
   task: Task | undefined
-  name: string
-  provider?: AgentProvider
-  model?: string
-  effort?: ReasoningEffort | null
   login?: string
   projectName?: string
   host?: string
@@ -596,21 +701,14 @@ export function useThreadPlace(input: {
   const named = found?.name ?? input.projectName
   const project = named ? { ...(found ? { id: found.id } : {}), name: named } : undefined
   const there = ws.task(input.here ?? ws.ui.activeTaskId ?? '')
-  const place = threadPlace(
-    {
-      name: input.name,
-      ...(project ? { project } : {}),
-      here: there ? { projectId: there.projectId } : null,
-      provider: input.provider,
-      model: input.model,
-      effort: input.effort,
-      login: input.login,
-      host: input.host,
-      branch: input.branch,
-      delivery: input.delivery,
-    },
-    t,
-  )
+  const place = threadPlace({
+    ...(project ? { project } : {}),
+    here: there ? { projectId: there.projectId } : null,
+    login: input.login,
+    host: input.host,
+    branch: input.branch,
+    delivery: input.delivery,
+  })
   return { place, project }
 }
 
@@ -747,9 +845,14 @@ export function ThreadMessageCard({
   later,
   here,
   status,
+  steered,
+  follows,
 }: {
   from: Exclude<MessageOrigin, { kind: 'ramu' }>
   at?: number
+  steered?: boolean
+  /** The message right above is from the same sender, whose header names both. */
+  follows?: boolean
   /** Where the message stands while it waits, with its actions. */
   status?: ReactNode
   reports?: readonly ThreadReportOrigin[]
@@ -767,7 +870,7 @@ export function ThreadMessageCard({
         {status && <div className="pr-1 pl-8">{status}</div>}
       </>
     )
-  return <MessageFrom from={from} at={at} status={status} />
+  return <MessageFrom from={from} at={at} status={status} steered={steered} follows={follows} />
 }
 
 /** The sending thread's title, as a link to it where it is a thread on this host. */
@@ -819,16 +922,22 @@ function ThreadReports({
   at?: number
   here?: string
 }) {
+  const ws = useWorkspace()
   const { also, request, ...first } = from
   // Chats recorded before reports were joined by thread can hold one thread twice.
   const all = reports ?? collapseReports([first, ...(also ?? [])])
   if (!all.length) return null
+  const alone = all.length === 1 && !request
+  const shared: RunsOn | null = alone
+    ? null
+    : sharedRunsOn(all.map((report) => threadRunsOn(localTask(ws, report), {}, t)))
   const row = (report: ThreadReportOrigin) => {
     const key = threadKey(report)
     const since = news?.get(key)
     return (
       <ThreadRow
         key={key}
+        runsAbove={!!shared}
         news={since}
         report={since?.report ?? report}
         at={since?.at ?? at}
@@ -837,7 +946,7 @@ function ThreadReports({
       />
     )
   }
-  if (all.length === 1 && !request) return row(all[0]!)
+  if (alone) return row(all[0]!)
   const headline = request ? requestHeadline(all) : reportsHeadline(all)
   const words = t(headline.text, headline.values)
   return (
@@ -845,7 +954,8 @@ function ThreadReports({
       label={request?.text ?? words}
       icon={<GitFork />}
       note={request ? words : undefined}
-      cards={!later?.size}
+      runs={shared}
+      cards
       data-thread-reports=""
       {...(request ? { 'data-request-report': '' } : {})}
     >
@@ -877,32 +987,42 @@ function SenderLink({ label, sender, personId }: { label: string; sender: string
 }
 
 /**
- * A message from another thread (or an earlier host's main chat) or someone in a linked chat app, as an incoming
- * message: who sent it (a link to that thread, or to the person in People) and when, then what it said, folded with
- * Show more when long. The person's own messages keep the message bubble.
+ * A message from another thread or project or someone in a linked chat app, as an incoming message: who sent it (a
+ * link to that thread, or to the person in People) and when, then what it said.
  */
 function MessageFrom({
   from,
   at,
   status,
+  steered,
+  follows,
 }: {
   from: Exclude<MessageOrigin, { kind: 'ramu' | 'thread-report' }>
   at?: number
   status?: ReactNode
+  steered?: boolean
+  follows?: boolean
 }) {
   const ws = useWorkspace()
   const thread = from.kind === 'thread-message' ? from : null
   const sender = messageSender(from) as Extract<ReturnType<typeof messageSender>, { kind: 'thread' | 'channel' }>
   const label = senderLabel(sender, t)
-  const { lead, name } = senderLine(sender, t)
+  const name = senderName(sender, t)
   const task = thread?.taskId && !thread.host ? ws.task(thread.taskId) : undefined
-  const { place, project } = useThreadPlace({ task, name, host: thread?.host })
+  const { place, project } = useThreadPlace({ task, host: thread?.host })
   const provider = leadProvider(task)
   return (
     <IncomingMessage
       label={label}
-      icon={from.kind === 'channel-message' ? <MessageCircle /> : <EventIcon mark="received" />}
-      lead={lead}
+      icon={
+        from.kind === 'channel-message' ? (
+          <MessageCircle />
+        ) : from.ramuChat || (task && isConversation(task)) ? (
+          <ProjectGlyph />
+        ) : (
+          <ThreadGlyph />
+        )
+      }
       name={name}
       sender={
         thread && !thread.ramuChat ? (
@@ -917,6 +1037,8 @@ function MessageFrom({
       at={at}
       text={from.detail ?? ''}
       status={status}
+      steered={steered}
+      follows={follows}
       data-message-from=""
       data-incoming-kind={from.kind === 'channel-message' ? 'channel' : 'thread'}
     />

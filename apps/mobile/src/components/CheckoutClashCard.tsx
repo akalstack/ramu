@@ -1,6 +1,7 @@
 import { ActionError } from './Screen'
 import { useState } from 'react'
 import { useRouter } from 'expo-router'
+import { isInAppChat } from '@ramu/shared/chat/conversations'
 import { GitFork } from '../icons'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
@@ -23,7 +24,11 @@ export function CheckoutClashCard({ path, taskId, chat }: { path: string; taskId
     store.chats.find((other) => other.computerId === chat.computerId && other.taskId === taskId)?.title ??
     say('Another thread')
   const file = path.split(/[\\/]/).at(-1) ?? path
-  const canMove = !!chat.sessionId && store.computers.find((pc) => pc.id === chat.computerId)?.access !== 'viewer'
+  // A project has no checkout of its own to move.
+  const canMove =
+    !!chat.sessionId &&
+    !isInAppChat(chat) &&
+    store.computers.find((pc) => pc.id === chat.computerId)?.access !== 'viewer'
   const move = async () => {
     setError('')
     setMoving(true)

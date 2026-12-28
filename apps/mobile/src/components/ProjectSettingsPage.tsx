@@ -33,8 +33,9 @@ import { useStore } from '../runtime/store'
 import type { MobileProject } from '../runtime/types'
 import { VIEW_ONLY_WRITE_NOTICE } from '../runtime/viewerAccess'
 import { font, space } from '../theme'
+import { CutText } from './CutText'
 import { LoadingLine } from './LoadingLine'
-import { NameForm } from './NameForm'
+import { RenameRepositoryForm } from './RenameRepositoryForm'
 import { ProjectCommandSettings } from './ProjectCommandSettings'
 import { ProjectIcon } from './ProjectIcon'
 import { ProjectIconSheet } from './ProjectIconSheet'
@@ -45,6 +46,7 @@ import { confirmDisconnect, readRepositoryUses } from './confirmDisconnect'
 import { archivableChats, confirmRemoveProject } from './projectActionRuns'
 import { Sheet, T } from './ui'
 import { SheetSlot } from './SheetSlot'
+import { PickSheet } from './PickSheet'
 
 type Finished =
   { state: 'loading' } | { state: 'ready'; value: ProjectFinishedWork } | { state: 'old' } | { state: 'error' }
@@ -279,12 +281,10 @@ export function ProjectSettingsPage({ project, onGone }: { project: MobileProjec
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.m, paddingHorizontal: space.l }}>
         <ProjectIcon project={project} size={36} />
         <View style={{ flex: 1, minWidth: 0 }}>
-          <T weight="600" numberOfLines={1}>
-            {project.name}
-          </T>
-          <T size={font.caption} tone="text2" numberOfLines={1}>
+          <CutText weight="600">{project.name}</CutText>
+          <CutText size={font.caption} tone="text2">
             {project.root ?? say('No folder')}
-          </T>
+          </CutText>
         </View>
       </View>
       {block === 'viewer' ? (
@@ -315,17 +315,15 @@ export function ProjectSettingsPage({ project, onGone }: { project: MobileProjec
       <SheetSlot>
         {open === 'name' ? (
           <Sheet open title={say('Rename repository')} onClose={() => setOpen(null)}>
-            <NameForm
-              current={project.name}
-              label={say('Repository name')}
-              placeholder={say('Repository name')}
+            <RenameRepositoryForm
+              computerId={project.computerId}
+              projectId={raw}
+              name={project.name}
               disabled={block !== null}
-              onSave={async (next) => {
+              check={() => {
                 if (latest.current.block) throw new Error(say('Host is offline'))
-                await store.invoke(project.computerId, 'projects.rename', raw, next)
-                await store.refresh(project.computerId)
-                setOpen(null)
               }}
+              onDone={() => setOpen(null)}
               onCancel={() => setOpen(null)}
             />
           </Sheet>
@@ -364,7 +362,7 @@ export function ProjectSettingsPage({ project, onGone }: { project: MobileProjec
       </SheetSlot>
       <SheetSlot>
         {open === 'identity' && identity && identities ? (
-          <Sheet open title={say('Identity')} onClose={() => setOpen(null)}>
+          <PickSheet open title={say('Identity')} onClose={() => setOpen(null)}>
             <SheetGroup>
               {identities.settings.identities.map((entry) => (
                 <SheetOption
@@ -391,7 +389,7 @@ export function ProjectSettingsPage({ project, onGone }: { project: MobileProjec
                 />
               ) : null}
             </SheetGroup>
-          </Sheet>
+          </PickSheet>
         ) : null}
       </SheetSlot>
     </View>

@@ -10,6 +10,7 @@ import {
   reasonText,
   REASON_STEP_LABELS,
   rowReasons,
+  threadAsks,
   type NeedsYouReason,
 } from '../src/needsYouReasons'
 import { isHostDestination } from '../src/hostOverview'
@@ -82,7 +83,24 @@ const COUNTED: Record<string, { chat: Partial<NeedsYouChat>; kind: NeedsYouReaso
   'turn limit': { chat: { goalState: { status: 'turn-limit' } }, kind: 'turn-limit', step: 'Continue' },
   failure: { chat: { status: 'failed', failure: 'Out of credit' }, kind: 'failure', step: 'Retry' },
   'failure without words': { chat: { status: 'failed' }, kind: 'failure', step: 'Retry' },
-  'pull request': { chat: { status: 'ready-for-review', pullRequest: pr() }, kind: 'pull-request', step: 'Open' },
+  'pull request': {
+    chat: { status: 'ready-for-review', pullRequest: { ...pr(), stage: 'ready' } },
+    kind: 'pull-request',
+    step: 'Open',
+  },
+  'pull request with conflicts': {
+    chat: { status: 'ready-for-review', pullRequest: { ...pr(), stage: 'conflicts' } },
+    kind: 'pull-request',
+    step: 'Resolve conflicts',
+  },
+  'pull request whose conflicts a thread is on': {
+    chat: {
+      status: 'ready-for-review',
+      pullRequest: { ...pr(), stage: 'conflicts', resolving: { taskId: 'x', title: 'X' } },
+    },
+    kind: 'pull-request',
+    step: 'Open',
+  },
 }
 
 it.each(Object.entries(COUNTED))('says why a thread is counted, and what to do: %s', (_name, wanted) => {
@@ -182,4 +200,26 @@ it('opens each reason where it is dealt with', () => {
   // A helper's request opens in the helper's own conversation.
   const helper = asked('question', { sessionId: 'helper' })
   expect(at({ status: 'needs-input', inputSummary: summary(helper) })).toMatchObject({ sessionId: 'helper' })
+})
+
+it('names the threads that ask the person, a question first, and none that only failed or reached a limit', () => {
+  const waiting = (taskId: string, kind: ThreadInputRequest['kind']) =>
+    chat({ taskId, status: 'needs-input', inputSummary: summary(asked(kind)) })
+  const asks = threadAsks(
+    [
+      waiting('approve', 'approval'),
+      chat({ taskId: 'failed', status: 'failed' }),
+      chat({ taskId: 'limit', goalState: { status: 'turn-limit' } }),
+      waiting('ask', 'question'),
+      chat({ taskId: 'older', status: 'needs-input' }),
+      chat({ taskId: 'rests' }),
+    ],
+    (thread) => thread,
+  )
+  expect(asks.map(({ thread, reason }) => [thread.taskId, reasonText(reason, fill)])).toEqual([
+    ['ask', 'the question'],
+    // An older host does not list what was asked.
+    ['older', '1 question to answer'],
+    ['approve', 'the approval'],
+  ])
 })

@@ -10,16 +10,29 @@ import { CARET_CLASS, TOOL_DISCLOSURE_PANEL_CLASS } from '../styles'
 
 const NOTHING: readonly Inside[] = []
 
+const LABEL_CLASS = {
+  asks: 'flex-none text-need tabular-nums',
+  quiet: 'flex-none text-muted-foreground tabular-nums',
+}
+
 /** "Worked for 35s": the run's steps fold into one line once it is done; the answer stays visible. */
 export function TurnSummary({
   label,
+  asks = false,
+  hint,
   detail,
   memoryKey,
   inside = NOTHING,
   clockRef,
+  holds,
+  events,
   children,
 }: {
   label: string
+  /** The turn stands still until the person answers. */
+  asks?: boolean
+  /** What the turn's time leaves out, shown on hover. */
+  hint?: string
   /** What the steps did, in a few words ("Ran 6 commands, changed 3 files"), quieter beside the label. */
   detail?: string
   /** Names it for the conversation, so it stays open or shut as the reader left it when its row is drawn again. */
@@ -28,7 +41,12 @@ export function TurnSummary({
   inside?: readonly Inside[]
   /** Set while this line counts the running turn's time. */
   clockRef?: (element: Element | null) => void
-  children: React.ReactNode
+  /** What a link looks through to know whether to open it (see `FoldPanel`). */
+  holds?: () => unknown
+  /** The steps it folds, so Find opens it for a match in one. */
+  events?: unknown
+  /** Its steps; as a function they are made only once it opens. */
+  children: React.ReactNode | (() => React.ReactNode)
   sourceIndex?: number
 }) {
   useLanguage()
@@ -41,7 +59,9 @@ export function TurnSummary({
       className={open ? 'turn-summary flex flex-col open' : 'turn-summary flex flex-col'}
     >
       <CollapsibleTrigger render={<Marker render={<SummaryDisclosureButton />} />}>
-        <MarkerContent className="flex-none text-muted-foreground">{label}</MarkerContent>
+        <MarkerContent title={hint} className={LABEL_CLASS[asks ? 'asks' : 'quiet']}>
+          {label}
+        </MarkerContent>
         {detail ? (
           <MarkerContent className="min-w-0 truncate text-muted-foreground/70 before:mr-1.5 before:content-['·']">
             {detail}
@@ -55,11 +75,18 @@ export function TurnSummary({
           )}
         </MarkerIcon>
       </CollapsibleTrigger>
-      <FoldPanel className={`turn-summary-panel ${TOOL_DISCLOSURE_PANEL_CLASS}`}>
-        <div className="turn-summary-body flex flex-col gap-2 pt-3">{children}</div>
+      <FoldPanel holds={holds} events={events} className={`turn-summary-panel ${TOOL_DISCLOSURE_PANEL_CLASS}`}>
+        <div className="turn-summary-body flex flex-col gap-2 pt-3">
+          {typeof children === 'function' ? <Drawn draw={children} /> : children}
+        </div>
       </FoldPanel>
     </Collapsible>
   )
+}
+
+/** Runs `draw` when it is itself drawn, which inside a closed fold is not until it opens. */
+function Drawn({ draw }: { draw: () => React.ReactNode }) {
+  return draw()
 }
 
 /**
@@ -67,13 +94,29 @@ export function TurnSummary({
  * same line reads "Worked for 38s" and the steps under it fold, so nothing above the answer moves. It does not shimmer:
  * the working line at the end of the turn does, and two moving lines would compete.
  */
-export function TurnRunning({ label, clockRef }: { label: string; clockRef?: (element: Element | null) => void }) {
+export function TurnRunning({
+  label,
+  asks = false,
+  hint,
+  clockRef,
+}: {
+  label: string
+  asks?: boolean
+  hint?: string
+  clockRef?: (element: Element | null) => void
+}) {
   useLanguage()
   return (
     // A count read out every second would drown everything else.
-    <div ref={clockRef} className="turn-summary flex flex-col" role="status" aria-live={clockRef ? 'off' : undefined}>
+    <div
+      ref={clockRef}
+      title={hint}
+      className="turn-summary flex flex-col"
+      role="status"
+      aria-live={clockRef ? 'off' : undefined}
+    >
       <Marker render={<SummaryDisclosureButton tabIndex={-1} className="pointer-events-none" />}>
-        <MarkerContent className="flex-none text-muted-foreground tabular-nums">{label}</MarkerContent>
+        <MarkerContent className={LABEL_CLASS[asks ? 'asks' : 'quiet']}>{label}</MarkerContent>
       </Marker>
     </div>
   )

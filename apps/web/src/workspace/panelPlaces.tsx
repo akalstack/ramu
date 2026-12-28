@@ -1,5 +1,6 @@
 import { useMemo, type ReactNode } from 'react'
 import {
+  AppWindow,
   Bot,
   CalendarClock,
   FileDiff,
@@ -7,41 +8,40 @@ import {
   GitPullRequest,
   Globe,
   MessageCircleDashed,
-  MessagesSquare,
   Monitor,
-  Paperclip,
   Plug,
   Smartphone,
   SquareTerminal,
+  ThreadGlyph,
 } from '@/icons'
+import { OPEN_PLACE_LABELS, openPlaces, type FilledPlace, type OpenPlace } from '@ramu/shared/chat/openPlaces'
 import { useViewOnly } from '../composer/useViewOnly'
 import { ownHostId } from '../hosts'
 import { t, useLanguage } from '../i18n'
 import { formatKeys, useShortcutOverrides } from '../shortcutOverrides'
 import { useHost } from './HostProvider'
 import { useWorkspace } from './workspace'
-import { panelPlaces, type ContentView, type PanelPlace } from './workspaceModel'
 
-/** Each place's name, icon and the command whose shortcut opens it, with that command's default keys. */
-export const PLACE_META: Record<PanelPlace, { label: string; icon: ReactNode; command?: string; keys?: string }> = {
-  threads: { label: 'Threads', icon: <MessagesSquare size={14} /> },
-  pulls: { label: 'Pull requests', icon: <GitPullRequest size={14} /> },
-  changes: { label: 'Changes', icon: <FileDiff size={14} />, command: 'view.scm', keys: 'ctrl+shift+g' },
-  files: { label: 'Files', icon: <Files size={14} />, command: 'view.explorer', keys: 'mod+shift+e' },
-  outputs: { label: 'Attachments & artifacts', icon: <Paperclip size={14} /> },
-  agents: { label: 'Agents', icon: <Bot size={14} />, command: 'chat.agents', keys: 'mod+alt+a' },
-  routines: { label: 'Routines', icon: <CalendarClock size={14} /> },
-  terminal: { label: 'Terminal', icon: <SquareTerminal size={14} />, command: 'term.toggle', keys: 'ctrl+`' },
-  browser: { label: 'Browser', icon: <Globe size={14} />, command: 'browser.new', keys: 'mod+shift+l' },
-  aside: { label: 'Aside', icon: <MessageCircleDashed size={14} />, command: 'chat.aside', keys: 'mod+shift+a' },
-  computer: { label: 'Computer', icon: <Monitor size={14} />, command: 'view.computer', keys: 'mod+alt+m' },
-  device: { label: 'Test device', icon: <Smartphone size={14} /> },
-  sources: { label: 'Sources', icon: <Plug size={14} /> },
+/** Each place's icon and the command whose shortcut opens it, with that command's default keys. */
+export const PLACE_META: Record<OpenPlace, { icon: ReactNode; command?: string; keys?: string }> = {
+  threads: { icon: <ThreadGlyph size={14} /> },
+  pulls: { icon: <GitPullRequest size={14} /> },
+  changes: { icon: <FileDiff size={14} />, command: 'view.scm', keys: 'ctrl+shift+g' },
+  outputs: { icon: <AppWindow size={14} /> },
+  agents: { icon: <Bot size={14} />, command: 'chat.agents', keys: 'mod+alt+a' },
+  routines: { icon: <CalendarClock size={14} /> },
+  sources: { icon: <Plug size={14} /> },
+  files: { icon: <Files size={14} />, command: 'view.explorer', keys: 'mod+shift+e' },
+  terminal: { icon: <SquareTerminal size={14} />, command: 'term.toggle', keys: 'ctrl+`' },
+  browser: { icon: <Globe size={14} />, command: 'browser.new', keys: 'mod+shift+l' },
+  computer: { icon: <Monitor size={14} />, command: 'view.computer', keys: 'mod+alt+m' },
+  device: { icon: <Smartphone size={14} /> },
+  aside: { icon: <MessageCircleDashed size={14} />, command: 'chat.aside', keys: 'mod+shift+a' },
 }
 
 /** One thing the panel can open for the conversation on screen. */
 export interface PlaceEntry {
-  place: PanelPlace
+  place: OpenPlace
   label: string
   icon: ReactNode
   /** Its shortcut as this keyboard labels it, the person's own when they changed it. */
@@ -62,7 +62,7 @@ export function usePlaces({
   /** Whether this is a chat that has started threads. */
   threads: boolean
   chat: boolean
-  has: ReadonlySet<ContentView | 'agents'>
+  has: ReadonlySet<FilledPlace>
 }): PlaceEntry[] {
   useLanguage()
   const { id: host } = useHost()
@@ -75,12 +75,12 @@ export function usePlaces({
   const git = chat || !bindings?.length || bindings.some((binding) => !binding.folderOnly)
   const session = !!sessionId
   const places = useMemo(
-    () => panelPlaces({ threads, files: !viewOnly, git, browser, session, has }),
+    () => openPlaces({ threads, files: !viewOnly, git, browser, session, has }),
     [threads, viewOnly, git, browser, session, has],
   )
   return places.map((place) => {
-    const { label, icon, command, keys: usual } = PLACE_META[place]
+    const { icon, command, keys: usual } = PLACE_META[place]
     const keys = command && command in overrides ? overrides[command] : usual
-    return { place, label: t(label), icon, keys: keys ? formatKeys(keys) : undefined }
+    return { place, label: t(OPEN_PLACE_LABELS[place]), icon, keys: keys ? formatKeys(keys) : undefined }
   })
 }

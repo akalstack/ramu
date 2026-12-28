@@ -126,6 +126,9 @@ export class ChecksReruns extends PullRequestWaits<Kept> {
   /** Set by the server: a kept re-run started, so the lists are read again. */
   restarted: (place: PullRequestWaitPlace) => void = () => {}
 
+  /** Set by the server: failed checks run again now or soon, so a merge they hold is looked at again. */
+  asked: (url: string) => void = () => {}
+
   /** The re-run waiting for its run to end, or why it stopped; null when there is none. */
   current(url: string): ChecksRerun | null {
     const found = this.find(url)
@@ -159,6 +162,7 @@ export class ChecksReruns extends PullRequestWaits<Kept> {
     }
     const known = this.find(url)
     if (next.state === 'waiting' || known) this.record(next)
+    if (next.state !== 'failed') this.asked(url)
     return publicRerun(next)
   }
 
@@ -242,8 +246,10 @@ export class ChecksReruns extends PullRequestWaits<Kept> {
       if (kept.state === 'waiting') this.settle(kept, { ...outcome('failed', CHECKS_RERUN.checkout), retry: false })
       return
     }
+    // What is about to be restarted is read by itself; a row that only says it failed goes by the shared read.
+    const read = kept.state === 'waiting' ? forge.pullRequestStatus(cwd, kept.url, true) : this.followed(cwd, kept.url)
     // A read that fails says nothing about the pull request: look again later.
-    const pr = (await forge.pullRequestStatus(cwd, kept.url, true).catch(() => null))?.pullRequest ?? null
+    const pr = (await read.catch(() => null))?.pullRequest ?? null
     if (!this.still(kept)) return
     if (pr && pr.state !== 'open') return this.settle(kept, outcome('cancelled', CHECKS_RERUN.closed))
     if (pr?.headCommit && kept.head && pr.headCommit !== kept.head)

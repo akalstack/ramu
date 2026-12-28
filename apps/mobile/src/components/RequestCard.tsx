@@ -3,12 +3,26 @@ import { Pressable, ScrollView, View } from 'react-native'
 import { ChevronRight } from '../icons'
 import { font, radius, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
+import { CutText } from './CutText'
 import { Card, T, tap, type Icon } from './ui'
 import { GalleryItem } from './ImageGallery'
 import { useRememberedOpen } from './openRows'
 import { ProviderIcon } from './Logos'
 import { useRowResize } from './useRowResize'
 import type { AgentProvider } from '@ramu/shared/types'
+
+/** The surface of a card that asks, the same as a transcript row's that does, with one padding on every side. */
+export function AskCard({ children, gap }: { children: ReactNode; gap: number }) {
+  const { c } = useTheme()
+  return <Card style={{ padding: space.m, gap, borderWidth: 1, borderColor: c.line2 }}>{children}</Card>
+}
+
+/** The buttons under what is asked, the one that answers last; they wrap when large text leaves no room for one line. */
+export function AskActions({ children }: { children: ReactNode }) {
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s, justifyContent: 'flex-end' }}>{children}</View>
+  )
+}
 
 /**
  * As on the desktop, the layout every card that asks the person something uses: an icon and a plain question, the
@@ -34,25 +48,23 @@ export function RequestCard({
 }) {
   const { c } = useTheme()
   return (
-    <Card style={{ padding: space.m, gap: space.s + 2 }}>
+    <AskCard gap={space.s + 2}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: space.s }}>
         <I size={16} color={c.text2} strokeWidth={1.8} style={{ marginTop: 2 }} />
-        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <T size={font.control} tone="text2" accessibilityRole="header">
-            {question}
-          </T>
-          {subject ? (
-            <T size={font.body} weight="600" numberOfLines={3}>
-              {subject}
-            </T>
-          ) : null}
-        </View>
+        <T size={font.control} tone="text2" accessibilityRole="header" style={{ flex: 1, minWidth: 0 }}>
+          {question}
+        </T>
       </View>
+      {subject ? (
+        <CutText size={font.body} weight="600" lines={3}>
+          {subject}
+        </CutText>
+      ) : null}
       {facts ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs + 2 }}>{facts}</View> : null}
       {children}
       {details}
       <View style={{ gap: space.s }}>{actions}</View>
-    </Card>
+    </AskCard>
   )
 }
 

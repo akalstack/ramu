@@ -1,5 +1,10 @@
 import { expect, it } from 'vitest'
-import { liveActivityContent, liveActivityCountsContent, liveActivityOrder } from '../src/liveActivity'
+import {
+  liveActivityClock,
+  liveActivityContent,
+  liveActivityCountsContent,
+  liveActivityOrder,
+} from '../src/liveActivity'
 
 const base = { startedAt: 1, updatedAt: 2, locale: 'en' as const }
 
@@ -58,4 +63,11 @@ it('gives a host push counts only, with no titles', () => {
     ...base,
     tone: 'done',
   })
+})
+
+it("shows the longest thread's own clock, and stands still only while every thread at work waits", () => {
+  const paused = { since: 10, worked: 877_000, why: 'room' as const }
+  expect(liveActivityClock([{ since: 500 }, { since: 200 }, paused], 999)).toEqual({ startedAt: 200 })
+  expect(liveActivityClock([paused], 999)).toEqual({ startedAt: 999, still: '14m 37s' })
+  expect(liveActivityClock([], 999)).toEqual({ startedAt: 999 })
 })

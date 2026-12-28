@@ -16,6 +16,7 @@ import {
   listInvolvedPullRequests,
   listPullRequests,
   listRepositoryPullRequests,
+  onePullRequest,
   reviewThreads,
 } from '../src/workspace/forge'
 import { currentBranch } from '../src/workspace/git'
@@ -29,6 +30,7 @@ vi.mock('../src/workspace/forge', async (load) => {
     resolvedAccountChoice: vi.fn(async () => null),
     listGithubPullRequestsAcross: vi.fn(),
     listPullRequests: vi.fn(),
+    onePullRequest: vi.fn(),
     listInvolvedPullRequests: vi.fn(),
     listInvolvedElsewhere: vi.fn(),
     listRepositoryPullRequests: vi.fn(),
@@ -323,9 +325,9 @@ describe('pull requests on thread rows', () => {
       [index.forTask(tasks[0]!)!, ...index.forTask(tasks[0]!)!.others!].find((row) => row.url === url)?.merging
     expect(merging()).toBeUndefined()
     // Held by Ramu itself, on a service with no merge queue of its own.
-    index.heldMerge = (asked) => (asked === url ? 'waiting' : null)
+    index.heldMerge = (asked) => (asked === url ? { state: 'waiting' } : null)
     expect(merging()).toBe('auto')
-    index.heldMerge = () => 'failed'
+    index.heldMerge = () => ({ state: 'failed' })
     expect(merging()).toBe('refused')
     link({ merging: 'queued' })
     expect(merging()).toBe('queued')
@@ -596,6 +598,18 @@ describe('the Pull requests page', () => {
     expect(pages[0]!.threads?.['https://github.com/o/r/pull/1']).toEqual([{ taskId: 'worktree', title: 'worktree' }])
   })
 
+  it('says when a thread or a re-run is at what is broken, and asks only about what is', async () => {
+    await at(0)
+    index.handled = vi.fn(() => true)
+    const handled = async () => (await index.overview({ includeClosed: false, force: false }))[0]!.local
+    expect(await handled()).toEqual({
+      'https://github.com/o/r/pull/1': expect.objectContaining({ handled: true }),
+      'https://github.com/o/r/pull/3': expect.objectContaining({ handled: true }),
+    })
+    index.handled = () => false
+    expect(await handled()).toEqual({})
+  })
+
   it('reads the page once for everyone asking while it is read', async () => {
     vi.mocked(listPullRequests).mockClear()
     const together = await Promise.all([
@@ -837,5 +851,50 @@ describe('the page as it arrives', () => {
       { viewer: 'me', repository: 'friend/site', pr: pr({ number: 7, url: 'https://github.com/friend/site/pull/7' }) },
     ])
     expect(await index.outsideRoot('outside:friend/site')).toBe(roots[1])
+  })
+})
+
+it('makes the kept lists due and tells the apps when pull requests or accounts changed, and when a thread links one', async () => {
+  await at(0)
+  const told = vi.fn()
+  index.onAnnounced = told
+  const reads = () => vi.mocked(listPullRequests).mock.calls.length
+  const look = () => index.list('/repo', 'repo', { includeClosed: false, force: false })
+  await look()
+  const before = reads()
+  await look()
+  expect(reads()).toBe(before)
+  index.announce()
+  expect(told).toHaveBeenCalledTimes(1)
+  await look()
+  expect(reads()).toBe(before + 1)
+  const linked = { url: 'https://github.com/o/r/pull/50', number: 50 }
+  index.link('worktree', 'repo', linked)
+  expect(told).toHaveBeenCalledTimes(2)
+  // Seen again, it is no news.
+  index.link('worktree', 'repo', linked)
+  expect(told).toHaveBeenCalledTimes(2)
+})
+
+describe('reading a thread’s open pull requests again', () => {
+  const one = (found: Partial<PullRequestSummary>) => ({
+    availability: 'ready' as const,
+    viewer: 'me',
+    pullRequests: [pr(found)],
+  })
+
+  it('sees one that landed without Ramu, and leaves one it cannot read as it was', async () => {
+    await at(0)
+    expect(index.forTask(tasks[0]!)?.state).toBe('open')
+    vi.mocked(onePullRequest).mockRejectedValueOnce(new Error('offline'))
+    await index.rereadOpen('worktree')
+    expect(index.forTask(tasks[0]!)?.state).toBe('open')
+    vi.mocked(onePullRequest).mockResolvedValueOnce(one({ state: 'merged' }))
+    await index.rereadOpen('worktree')
+    expect(onePullRequest).toHaveBeenLastCalledWith('/repo', 'https://github.com/o/r/pull/1')
+    expect(index.forTask(tasks[0]!)?.state).toBe('merged')
+    // Nothing of it is open now, so nothing is asked.
+    await index.rereadOpen('worktree')
+    expect(onePullRequest).toHaveBeenCalledTimes(2)
   })
 })

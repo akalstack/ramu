@@ -1,3 +1,4 @@
+import { isConversation } from '@ramu/shared/chat/conversations'
 import { createContext, useContext, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { defaultUrlTransform, type Components } from 'react-markdown'
 import { chatMarkdownComponents } from './ChatMarkdown'
@@ -36,10 +37,11 @@ function ThreadChip({ taskId, label }: { taskId: string; label: ReactNode }) {
   const ws = useWorkspace()
   const openLink = useOpenThreadLink()
   // A thread this window does not hold reads as a thread, never as its id.
-  const title = typeof label === 'string' ? label : (ws.task(taskId)?.title ?? t('Thread'))
+  const task = ws.task(taskId)
+  const title = typeof label === 'string' ? label : (task?.title ?? t('Thread'))
   return (
     <ReferenceChipView
-      chip={{ kind: 'thread', label: title, title, target: taskId }}
+      chip={{ kind: 'thread', label: title, title, target: taskId, project: !!task && isConversation(task) }}
       label={label}
       href={threadLink(taskId)}
       onOpen={(event) => {

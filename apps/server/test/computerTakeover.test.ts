@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { ComputerAction, ComputerBackend, ComputerCapture, ComputerTarget } from '@ramu/shared/computerBridge'
 import { MacosComputerBackend, parseHidIdleMs } from '../src/computer/macos'
 import { ComputerService } from '../src/computer/service'
-import { ComputerRefusal } from '../src/computer/session'
+import { ComputerRefusal, HUMAN_IDLE_MS } from '../src/computer/session'
 
 const display: ComputerTarget = { id: 'display:main', kind: 'display', name: 'Main display' }
 const app: ComputerTarget = { id: 'app:Calculator', kind: 'app', name: 'Calculator' }
@@ -48,6 +48,22 @@ describe('local mouse and keyboard use', () => {
     busy = false
     session.giveToAgent('local', 'run')
     expect(session.interruption).toBeNull()
+  })
+
+  it('gives the screen back once the mouse and keyboard rest, when no app is open to hand it back from', async () => {
+    let busy = false
+    const { session, tick } = setup(display, () => busy)
+    session.localViewer = () => false
+    session.open('run')
+    const frame = await session.observe('run')
+    tick(60_000)
+    busy = true
+    await expect(session.act('run', frame.id, { kind: 'click', x: 1, y: 1 })).rejects.toThrow(/mouse or keyboard/)
+    expect(() => session.open('run')).toThrow(/comes back to you by itself/)
+    busy = false
+    tick(HUMAN_IDLE_MS)
+    session.open('run')
+    expect(session.state.controller).toEqual({ kind: 'agent', runId: 'run' })
   })
 
   it('lets local use outrank a remote human controller', async () => {

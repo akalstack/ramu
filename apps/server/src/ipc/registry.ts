@@ -4,12 +4,14 @@ import { registerAgentHandlers } from './handlers/agent'
 import { registerAsideHandlers } from './handlers/aside'
 import { registerNextMessageHandlers } from './handlers/nextMessage'
 import { registerThemeHandlers } from './handlers/theme'
+import { registerTidyUpHandlers } from './handlers/tidyUp'
 import { registerBackgroundHandlers } from './handlers/background'
 import { registerBrowserActivityHandlers } from './handlers/browserActivity'
 import { registerComputerHandlers } from './handlers/computer'
 import { registerHostBrowserHandlers } from './handlers/hostBrowser'
 import { registerFileHandlers } from './handlers/files'
 import { registerScratchpadHandlers } from './handlers/scratchpad'
+import { registerWorkHandlers } from './handlers/work'
 import { registerForgeHandlers } from './handlers/forge'
 import { registerIssueHandlers } from './handlers/issues'
 import { registerGitHandlers } from './handlers/git'
@@ -98,6 +100,7 @@ export const registerHandlers = (ctx: HandlerContext): MethodTable => {
     registerAsideHandlers(ctx),
     registerNextMessageHandlers(ctx),
     registerThemeHandlers(ctx),
+    registerTidyUpHandlers(ctx),
     registerGitHandlers(ctx),
     registerForgeHandlers(ctx),
     registerIssueHandlers(ctx),
@@ -106,6 +109,7 @@ export const registerHandlers = (ctx: HandlerContext): MethodTable => {
     registerChannelHandlers(ctx),
     registerFileHandlers(ctx),
     registerScratchpadHandlers(ctx),
+    registerWorkHandlers(ctx),
     registerSearchHandlers(ctx),
     registerReviewHandlers(ctx),
     registerTerminalHandlers(ctx),

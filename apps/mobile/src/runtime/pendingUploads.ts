@@ -9,6 +9,8 @@ import type { PickedFile } from './pickedFiles'
 interface Draft {
   busy: boolean
   files: PickedFile[]
+  /** Which upload this is: a message sent with these files leaves the draft free for the next one. */
+  batch?: object
 }
 
 const EMPTY: Draft = { busy: false, files: [] }
@@ -24,24 +26,59 @@ const subscribe = (listener: () => void) => {
 
 export const pendingUpload = (owner: string): Draft => drafts.get(owner) ?? EMPTY
 
-/** Claims the draft for one upload at a time; false while another is still on its way there. */
-export function beginUpload(owner: string): boolean {
-  if (pendingUpload(owner).busy) return false
-  drafts.set(owner, { busy: true, files: [] })
+/** Claims the draft for one upload at a time; null while another is still on its way there. */
+export function beginUpload(owner: string): object | null {
+  if (pendingUpload(owner).busy) return null
+  const batch = {}
+  drafts.set(owner, { busy: true, files: [], batch })
   notify()
-  return true
+  return batch
 }
 
-export function setArrivingFiles(owner: string, change: (files: PickedFile[]) => PickedFile[]): void {
+export function setArrivingFiles(owner: string, batch: object, change: (files: PickedFile[]) => PickedFile[]): void {
   const draft = drafts.get(owner)
-  if (!draft) return
+  if (draft?.batch !== batch) return
   drafts.set(owner, { ...draft, files: change(draft.files) })
   notify()
 }
 
-export function endUpload(owner: string): void {
+export function endUpload(owner: string, batch: object): void {
+  if (drafts.get(owner)?.batch !== batch) return
   drafts.delete(owner)
   notify()
+}
+
+/** Files a sent message took along, each with how its upload is told to that message. */
+const taken = new Map<PickedFile, { done: (attachment: Attachment) => void; fail: (reason: unknown) => void }>()
+
+/** Hands the files still on their way to the message being sent, and leaves the draft empty for the next one. */
+export function takeArriving(owner: string): { file: PickedFile; underway: Promise<Attachment> }[] {
+  const { files } = pendingUpload(owner)
+  if (!files.length) return []
+  drafts.delete(owner)
+  notify()
+  return files.map((file) => ({
+    file,
+    underway: new Promise<Attachment>((done, fail) => taken.set(file, { done, fail })),
+  }))
+}
+
+/** Files whose message was cancelled before their upload began. */
+const dropped = new WeakSet<PickedFile>()
+export const dropArriving = (file: PickedFile) => void dropped.add(file)
+export const isDropped = (file: PickedFile) => dropped.has(file)
+
+/** Tells the message that took a file along that it arrived; false when none did and it is the draft's. */
+export function settleArriving(file: PickedFile, attachment: Attachment): boolean {
+  const message = taken.get(file)
+  message?.done(attachment)
+  return taken.delete(file)
+}
+
+export function failArriving(file: PickedFile, reason: unknown): boolean {
+  const message = taken.get(file)
+  message?.fail(reason)
+  return taken.delete(file)
 }
 
 /**

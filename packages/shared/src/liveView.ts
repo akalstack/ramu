@@ -73,14 +73,14 @@ export function liveSurface(
   available: {
     computer: boolean
     device?: boolean
-    tabs: { id: string; host: boolean; controller?: 'human' | 'agent' | 'none' }[]
+    tabs: { id: string; host: boolean; controller?: 'human' | 'agent' | 'none'; agentTab?: true }[]
   },
 ): LiveSurface | null {
   const pinned = pin.pinned
   if (pinned?.kind === 'computer' && available.computer) return pinned
   if (pinned?.kind === 'device' && available.device) return pinned
   if (pinned?.kind === 'browser' && available.tabs.some((tab) => tab.id === pinned.tabId)) return pinned
-  const tab = available.tabs.find((entry) => entry.controller === 'agent') ?? available.tabs[0]
+  const tab = available.tabs.find((entry) => entry.controller === 'agent' || entry.agentTab) ?? available.tabs[0]
   const browser: LiveSurface | null = tab ? { kind: 'browser', tabId: tab.id, host: tab.host } : null
   if (pin.used === 'browser' && browser) return browser
   if (pin.used === 'device' && available.device) return { kind: 'device' }

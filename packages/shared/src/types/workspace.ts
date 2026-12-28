@@ -108,6 +108,7 @@ export interface WorktreeWorkspace {
 export interface TaskGoalSummary {
   status: Exclude<ChatGoal['status'], 'completed'>
   pausedBy?: ChatGoal['pausedBy']
+  waiting?: ChatGoal['waiting']
   objective: string
   /** The main session that owns the goal, so a list can open it exactly. */
   sessionId?: string
@@ -152,6 +153,15 @@ export interface ParkedThread {
     | { kind: 'stopped'; reason?: string; after?: { taskId: string; title: string } }
 }
 
+/** A thread's commands the host suspended while it was short of memory. A host still on 1.1 also does for the processor. */
+export interface PausedCommands {
+  commands: number
+  why: 'memory' | 'processor'
+  since: number
+  /** The commands themselves, without credentials, where the host can tell which they are. */
+  names?: string[]
+}
+
 /**
  * What a thread waits for on its host before it goes on by itself: its turn on the main display or one app, with its
  * place in line (the thread using it is number 1), or room on a host under pressure to start or take its next turn.
@@ -177,7 +187,7 @@ export type ThreadHold =
        * Its turn goes on, but the host stayed under pressure and suspended this many of its heavy commands; they resume
        * by themselves once the host is calm. Set only then, and never with a place in line.
        */
-      paused?: { commands: number; why: 'memory' | 'processor'; since: number }
+      paused?: PausedCommands
     }
   /**
    * Heavy commands of this thread (installs, test suites, builds) waiting for room on the host, first in line first.
@@ -212,6 +222,24 @@ export interface QueuedCommand {
 export interface ThreadFolder {
   projectId: string
   workspaceId?: string
+}
+
+/** What the person gave a project to work with, as its thread list row carries it. */
+export interface TaskContext {
+  /** In the order they were added. `ctx` is what file views and terminals open the folder by. */
+  items: ({ kind: 'repository'; id: string } | { kind: 'folder'; path: string; ctx: string })[]
+  /** Repositories the person took out, which work there does not bring back. */
+  removed: string[]
+}
+
+/** A group the person made for their projects. Each project in it carries it whole, so it spans hosts. */
+export interface ProjectGroup {
+  id: string
+  name: string
+  /** Its place among the groups. */
+  place: number
+  /** When its name or place was last changed: where two projects disagree, the newest counts. */
+  at: number
 }
 
 export interface Task {
@@ -299,6 +327,8 @@ export interface Task {
   snapshotAt?: number
   /** Where the person dragged it in their own order; null or absent until they have. Older hosts send none. */
   position?: number | null
+  /** The group the person put this project in; null in none. Older hosts, which keep no groups, send none. */
+  group?: ProjectGroup | null
   /** Messages wait in a paused queue, so nothing continues until the person says. */
   queueHeld?: boolean
   /**
@@ -313,6 +343,8 @@ export interface Task {
   executionState?: AgentSessionState
   /** When the turn the main agent is working on began, while it works; the list's timer reads from it. */
   turnStartedAt?: number | null
+  /** What that turn has waited out, which its clock leaves out; absent from hosts before it was recorded. */
+  turnPaused?: import('./agent').TurnPaused | null
   /** The routine whose run created this thread. Null for every other thread. */
   routineId?: string | null
   /**
@@ -325,6 +357,8 @@ export interface Task {
    * from a host that has no such context.
    */
   contextItems?: number
+  /** What that context holds, for lists that put it first. Absent where `contextItems` is, and from an older host. */
+  context?: TaskContext
   /**
    * A pause holds this thread. A chat in the app says false while it is not paused; absent from every other thread that
    * runs, and from a host that cannot pause.
@@ -485,6 +519,8 @@ export interface MediaChunk {
   data: string
   /** The whole file's size, so a reader knows when it has everything and can show progress. */
   size: number
+  /** When the file last changed (ms), so a copy made earlier can be told from a newer file. An older host leaves it out. */
+  modifiedAt?: number
 }
 
 /** Up to one chunk of a file, base64-encoded and gzipped when that made it meaningfully smaller. */

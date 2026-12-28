@@ -1,9 +1,8 @@
 // Gets a nearby device's pairing request in front of the person at the host, wherever they are: the open desktop app
 // shows it (in the window, or as a system notification), a closed desktop app is opened just to notify, and a headless
 // service prints it with the command that answers it.
-import { spawn } from 'node:child_process'
 import type { PairingRequestView } from './pairingRequests'
-import { userEnvironment } from '../userEnvironment'
+import { openDesktopApp } from '../openDesktop'
 
 export interface PairingNoticeOptions {
   /** Pushes the current requests to the desktop apps on this host's local socket. */
@@ -16,14 +15,7 @@ export interface PairingNoticeOptions {
   open?: (executable: string) => void
 }
 
-/** Opens this host's installed desktop app with `args`, apart from the service, which does not wait for it. */
-export function openDesktopApp(executable: string, args: string[]) {
-  const child = spawn(executable, args, { detached: true, stdio: 'ignore', env: userEnvironment() })
-  child.on('error', () => {})
-  child.unref()
-}
-
-const openDesktop = (executable: string) => openDesktopApp(executable, ['--pairing-request'])
+const openDesktop = (executable: string) => void openDesktopApp(executable, ['--pairing-request'])
 
 export function createPairingNotice(options: PairingNoticeOptions) {
   const announced = new Set<string>()

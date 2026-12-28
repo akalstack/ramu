@@ -19,16 +19,18 @@ import {
   Zap,
 } from '../icons'
 import type { PullRequestSummary, TaskPullRequest } from '@ramu/shared/types'
-import { outsideRepository, pullRequestGlyph } from '@ramu/shared/pullRequests'
+import { pullRequestGlyph } from '@ramu/shared/pullRequests'
 import {
   PULL_REQUEST_GLYPH_TONE,
-  linkedPullRequests,
   pullRequestChecksChip,
+  pullRequestGlance,
   type PullRequestBadge,
   type PullRequestStateIcon,
+  type PullRequestTotal,
 } from '@ramu/shared/pullRequestState'
 import { font, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
+import { SheetGroup, SheetOption } from './SheetOptions'
 import { StatusGlyph } from './StatusGlyph'
 import { Pill, T, paletteTone } from './ui'
 
@@ -145,7 +147,7 @@ export function StateBadge({
 }
 
 /**
- * A small checks chip beside an open pull request on thread rows: one stable element whose mark, words and tone
+ * A small checks chip beside an open pull request on lists of them: one stable element whose mark, words and tone
  * change in place as checks move between running, passed and failed. Hidden when merged, closed or absent.
  */
 export function ChecksChip({ pr }: { pr: Pick<TaskPullRequest, 'state' | 'checks'> | null | undefined }) {
@@ -187,50 +189,104 @@ export function ChecksLine({ checks, compact }: { checks: PullRequestSummary['ch
   )
 }
 
-/**
- * Every pull request a thread links, for its details sheet: number, title, repository and status, each
- * opening on its Git host, with the one the row shows marked.
- */
-export function LinkedPullRequests({ pr }: { pr: TaskPullRequest }) {
+/** How a thread's pull requests stand, on one line: "2 failed · 4 checks running · 36 merged", each with its mark. */
+export function PullRequestTotals({ totals }: { totals: readonly PullRequestTotal[] }) {
   const say = useSay()
-  const { items, hidden } = linkedPullRequests(pr)
+  const { c } = useTheme()
+  const words = totals.map(({ label, values }) => say(label, values))
   return (
     <View
-      style={{ paddingHorizontal: space.l, paddingTop: space.s, gap: space.s }}
-      accessibilityLabel={say('Linked pull requests')}
+      accessible
+      accessibilityLabel={words.join(', ')}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minWidth: 0, overflow: 'hidden' }}
     >
-      <T size={font.caption} tone="text2" weight="600">
-        {say('Linked pull requests')}
-      </T>
-      {items.map(({ pr: row, chosen, badge }) => {
-        const repo = outsideRepository(row.repoId)
+      {totals.map((total, index) => {
+        const Icon = STATE_ICON[total.icon]
+        return (
+          // What comes later matters less, so it gives way first when the line is short.
+          <View
+            key={total.key}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minWidth: 0, flexShrink: index ? 1 : 0 }}
+          >
+            {index ? (
+              <T size={font.caption} tone="text2">
+                ·
+              </T>
+            ) : null}
+            <Icon size={12} color={c[paletteTone(total.tone)]} />
+            <T size={font.caption} numberOfLines={1} style={{ flexShrink: 1, fontVariant: ['tabular-nums'] }}>
+              {words[index]}
+            </T>
+          </View>
+        )
+      })}
+    </View>
+  )
+}
+
+/** The quiet line under a pull request's title in a sheet: the thread it came from, when that says something, and its state. */
+export function PullRequestFoot({ state, thread }: { state: PullRequestBadge; thread?: string }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+      {thread ? (
+        <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1, minWidth: 0 }}>
+          {thread}
+        </T>
+      ) : null}
+      <StateBadge state={state} />
+    </View>
+  )
+}
+
+/**
+ * A thread's several pull requests in its details, as on the desktop: how they all stand on one line, the few that
+ * matter now with one line each, and the way to the rest.
+ */
+export function PullRequestGlanceGroup({ pr, onAll }: { pr: TaskPullRequest; onAll?: () => void }) {
+  const say = useSay()
+  const { c } = useTheme()
+  const { rows, totals, moreOpen } = pullRequestGlance(pr)
+  return (
+    <SheetGroup title={say('Pull requests')}>
+      <View key="totals" style={{ paddingHorizontal: space.m, paddingVertical: space.s }}>
+        <PullRequestTotals totals={totals} />
+      </View>
+      {rows.map(({ pr: row, badge }) => {
+        const Icon = STATE_ICON[badge.icon]
         return (
           <Pressable
             key={row.url}
             accessibilityRole="link"
-            accessibilityLabel={`#${row.number} ${row.title}`}
+            accessibilityLabel={`#${row.number} ${row.title}, ${say(badge.label, badge.values)}`}
             onPress={() => void Linking.openURL(row.url)}
-            style={{ gap: 3, minWidth: 0 }}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: space.s,
+              minHeight: 44,
+              paddingHorizontal: space.m,
+            }}
           >
-            <T size={font.control} numberOfLines={1}>
+            <Icon size={14} color={c[paletteTone(badge.tone)]} />
+            <T size={font.control} numberOfLines={1} style={{ flex: 1 }}>
               {`#${row.number} ${row.title}`}
             </T>
-            {repo || chosen ? (
-              <T size={font.caption} tone="text2" numberOfLines={1}>
-                {[repo, chosen ? say('Shown on the row') : null].filter(Boolean).join(' · ')}
-              </T>
-            ) : null}
-            <View style={{ flexDirection: 'row' }}>
-              <StateBadge state={badge} />
-            </View>
           </Pressable>
         )
       })}
-      {hidden > 0 ? (
-        <T size={font.caption} tone="text2">
-          {say('and {0} more', { 0: hidden })}
-        </T>
+      {onAll ? (
+        <SheetOption
+          key="all"
+          title={moreOpen ? say('{0} more open', { 0: moreOpen }) : say('View all')}
+          onPress={onAll}
+        />
+      ) : moreOpen ? (
+        <View key="more" style={{ paddingHorizontal: space.m, paddingVertical: space.s }}>
+          <T size={font.caption} tone="text2">
+            {say('{0} more open', { 0: moreOpen })}
+          </T>
+        </View>
       ) : null}
-    </View>
+    </SheetGroup>
   )
 }

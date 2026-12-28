@@ -1,8 +1,8 @@
 // Structured agent service: the façade over the collaborators in ./agent/. Each owns one slice of the state (sessions,
 // queue, goals, routing, sub-agents, ...); this class builds them, wires their hosts and exposes the public API.
 import { randomUUID } from 'node:crypto'
-import type { MessageOrigin } from '@ramu/shared/types'
-import { exemptFromPause, heldByPause } from './workspace/chatPause'
+import type { GoalWait, MessageOrigin } from '@ramu/shared/types'
+import { answersWhilePaused, exemptFromPause, heldByPause } from './workspace/chatPause'
 import { recordOwnWork, storedCostRows, type OwnWorkUse, type StoredCostRow } from './agent/costReport'
 import type { ReadJob } from './agent/readQueries'
 import { commandOutput } from './agent/commandOutput'
@@ -42,6 +42,7 @@ import type {
   ReportRequest,
   StartedThread,
   ThreadHelperSummary,
+  ThreadHold,
   QueuedMessage,
 } from '@ramu/shared/types'
 import type { UsageService } from './providers/usage'
@@ -54,6 +55,8 @@ import { SessionStore } from './agent/sessionStore'
 import { readHelperSummaries } from './agent/helperSummaries'
 import { SessionRegistry } from './agent/sessionRegistry'
 import { SessionRecorder } from './agent/sessionRecorder'
+import { TurnPauses } from './agent/turnPauses'
+import { workClock, type WorkClock } from '@ramu/shared/chat/turnPauses'
 import { MessageDispatcher } from './agent/messageDispatcher'
 import { GoalManager } from './agent/goalManager'
 import { nativeGoalDriver } from './agent/nativeFeatures'
@@ -159,6 +162,8 @@ export class AgentService {
   /** The user's always-on rules for a session's project and provider, labelled as the user's own. */
   rulesInstructions: ((session: AgentSessionInfo) => string | undefined) | undefined
   /** The project's finished work setting as an instruction, supplied by the host. */
+  /** Whether a project other than this session writes in the checkout at `cwd`, which is not its own folder. */
+  writesElsewhere?: (id: string, cwd: string) => boolean
   finishedWorkInstructions: ((session: AgentSessionInfo) => string | undefined) | undefined
   /** MCP connector connections a login cannot use yet for a chat's project, checked when a chat moves onto it. */
   mcpDestination:
@@ -171,7 +176,6 @@ export class AgentService {
   setupOmissions: ((session: AgentSessionInfo, settings: AgentSettings) => SetupOmission[]) | undefined
   /** Guidance on recalling past threads and on review chats. */
   learningInstructions: ((session: AgentSessionInfo) => string) | undefined
-  sessionCheckpoint: ((id: string) => { seq: number; summary: string } | null) | undefined
   /** Plan usage per provider. Without it (tests) nothing switches early. */
   usage: (Pick<UsageService, 'list' | 'update'> & Partial<Pick<UsageService, 'all'>>) | undefined
   /** The saved app preferences: fallback chains, threshold and sub-agent routing. */
@@ -224,6 +228,12 @@ export class AgentService {
   awaitsMerge?: (taskId: string) => boolean
   /** Set by the server: a pull request this session follows still has checks running. */
   awaitsWatchedChecks?: (sessionId: string) => boolean
+  /** Set by the server: the pull request whose check results are still to reach this session, listed yet or not. */
+  checksToWaitFor?: (sessionId: string) => { number?: number } | null
+  /** Set by the server: reads this session's pull requests now, so `checksToWaitFor` is not a poll old. */
+  readWatchedChecks?: (sessionId: string) => Promise<void>
+  /** Set by the host once threads exist: a thread whose report this one waits for. */
+  awaitedThread?: (taskId: string) => { threadId: string; title?: string } | null
   /** Set by the server: this session follows an open pull request whose checks Ramu delivers to it. */
   deliversWatchedChecks?: (sessionId: string) => boolean
   /** Set by the server: queued pull request feedback that no longer applies. */
@@ -301,7 +311,7 @@ export class AgentService {
       continueNative: (...a) => parts.native.continueNative(...a),
       continueNativeTask: () => this.continueNativeTask,
       controlGoal: (...a) => parts.goals.controlGoal(...a),
-      createSession: (...a) => parts.store.createSession(...a),
+      createSession: (...a) => this.createSession(...a),
       dispatchQueued: (...a) => parts.dispatcher.dispatchQueued(...a),
       dispatchSteering: (...a) => parts.dispatcher.dispatchSteering(...a),
       get draining() {
@@ -336,6 +346,7 @@ export class AgentService {
       hasRunningEditors: (...a) => parts.store.hasRunningEditors(...a),
       hasNativeWork: (...a) => parts.store.hasNativeWork(...a),
       helperSummary: (id) => this.sessionHelperSummary(id),
+      turnPauses: () => parts.pauses,
       helperHistory: () => this.helperHistory,
       isRecoveryPending: (...a) => parts.store.isRecoveryPending(...a),
       launch: (...a) => parts.process.launch(...a),
@@ -379,9 +390,18 @@ export class AgentService {
       feedbackStale: async (message) => (await this.feedbackStale?.(message)) ?? false,
       ownsCheckout: (id, cwd) => this.ownsCheckout?.(id, cwd) ?? false,
       checkoutBusy: (id, cwd) =>
+        (this.writesElsewhere?.(id, cwd) ?? false) ||
         this.all().some(
           (session) => session.id !== id && WRITING_STATES.includes(session.state) && session.covers.includes(cwd),
         ),
+      goalWait: (id) => this.goalWait(id),
+      lookAtWaits: async (id) => {
+        await this.readWatchedChecks?.(id)
+      },
+      holdCommands: (id) => {
+        parts.tasks.holdAnnouncedWaits(id, true)
+        this.commandWakes?.turnEnded(id, this.get(id).taskId, true)
+      },
       awaitsChecks: (id) => {
         // A provider loop never lets the turn end, so what the agent says it waits on is held while the turn runs.
         const taskId = this.get(id).taskId
@@ -407,6 +427,7 @@ export class AgentService {
       folderDue: (id: string) => this.folderDue?.(id) ?? null,
       pauseHeld: (id: string) => !!heldByPause(this.db, this.get(id).taskId),
       pauseExempt: (id: string) => exemptFromPause(this.db, this.get(id).taskId),
+      pauseAnswers: (id: string) => answersWhilePaused(this.db, this.get(id).taskId),
       markStop: (id: string, mark: StopMark | null) => this.markStop(id, mark),
       threadArchived: (...a) => parts.store.threadArchived(...a),
       queued: (...a) => parts.store.queued(...a),
@@ -443,11 +464,11 @@ export class AgentService {
         return parts.registry.runners
       },
       saveGoal: (...a) => parts.goals.saveGoal(...a),
+      turnStarting: (...a) => parts.goals.turnStarting(...a),
       scheduleGoal: (...a) => parts.goals.scheduleGoal(...a),
       turnEnded: (...a) => parts.goals.turnEnded(...a),
       scheduleProvider: (...a) => parts.providerWaits.scheduleProvider(...a),
       send: (...a) => this.send(...a),
-      sessionCheckpoint: () => this.sessionCheckpoint,
       context: (...a) => parts.contexts.context(...a),
       modelContextWindow: (...a) => parts.contexts.modelContextWindow(...a),
       rememberModelContext: (...a) => parts.contexts.rememberModelContext(...a),
@@ -549,6 +570,7 @@ export class AgentService {
     parts.starter = new SessionStarter(host, this.db)
     parts.recovery = new RestartRecovery(host, this.db)
     parts.contexts = new ContextUsageTracker(host, this.db)
+    parts.pauses = new TurnPauses(host, this.db)
     this.parts = parts
     this.idleCompaction = new IdleCompaction({
       eventsOfKinds: (...a) => parts.store.eventsOfKinds(...a),
@@ -687,6 +709,14 @@ export class AgentService {
     this.record(sessionId, { kind: 'settings-change', cardId })
   }
 
+  /** A repository renamed for the person, with Undo where the agent did it. */
+  repositoryRenamed(
+    sessionId: string,
+    renamed: Omit<Extract<AgentEvent, { kind: 'repository-rename' }>, 'kind'>,
+  ): void {
+    this.record(sessionId, { kind: 'repository-rename', ...renamed })
+  }
+
   /** A tool suggested from what the thread did, shown where it was noticed. */
   toolSuggestionShown(sessionId: string, cardId: string): void {
     this.record(sessionId, { kind: 'tool-suggestion', cardId })
@@ -803,6 +833,33 @@ export class AgentService {
     this.record(session.id, { kind: 'continued', ...event })
   }
 
+  recordProjectContext(id: string, event: Extract<AgentEvent, { kind: 'project-context' }>): void {
+    this.record(id, event)
+  }
+
+  /** Projects Choose for me just made, by task, whose conversation opens with these repositories. */
+  private readonly chosenFor = new Map<string, { id: string; name: string }[]>()
+
+  /** Opens a project's conversation with why it was started: now, or once its first message makes one. */
+  recordProjectChosen(taskId: string, repositories: { id: string; name: string }[]): void {
+    this.chosenFor.set(taskId, repositories)
+    const session = this.all().find((entry) => entry.taskId === taskId && !entry.parentId)
+    if (session) this.openWithChosen(session)
+  }
+
+  private openWithChosen(session: AgentSessionInfo): AgentSessionInfo {
+    const repositories = this.chosenFor.get(session.taskId)
+    if (repositories && !session.parentId) {
+      this.chosenFor.delete(session.taskId)
+      this.record(session.id, { kind: 'project-chosen', repositories })
+    }
+    return session
+  }
+
+  projectStarted(id: string, event: Omit<Extract<AgentEvent, { kind: 'project-started' }>, 'kind'>): void {
+    this.record(id, { kind: 'project-started', ...event })
+  }
+
   recordFileRestore(id: string, userSeq: number, fileCount: number): void {
     this.record(id, { kind: 'file-restore', userSeq, fileCount })
   }
@@ -853,6 +910,21 @@ export class AgentService {
   sessionHelperSummary(id: string): ThreadHelperSummary {
     const base = this.parts.store.helperSummary(id)
     return withHeld(base, this.commandWakes?.summary({ sessionId: id }) ?? null) ?? base
+  }
+
+  /**
+   * What a session could leave its goal waiting for: work Ramu follows that ends by itself, and on whose end the thread
+   * hears of it. A command counts only once the agent said it waits on it, so a development server holds no goal.
+   */
+  private goalWait(id: string): GoalWait | null {
+    const { taskId } = this.get(id)
+    const checks = this.checksToWaitFor?.(id)
+    if (checks) return { on: 'checks', ...(checks.number ? { pullRequest: checks.number } : {}) }
+    if (this.awaitsMerge?.(taskId)) return { on: 'checks' }
+    const { active, commands = 0 } = this.sessionHelperSummary(id)
+    if (commands) return { on: 'command', ...(commands > 1 ? { count: commands } : {}) }
+    if (this.awaitsReports?.(taskId)) return { on: 'thread', ...(this.awaitedThread?.(taskId) ?? {}) }
+    return active ? { on: 'other' } : null
   }
 
   /** The latest goal of a session for list views; cheap to call for every thread. */
@@ -1063,6 +1135,14 @@ export class AgentService {
       if (!quiet?.(taskId) && !this.parts.store.list(taskId).some((session) => counted.includes(session.state)))
         waiting++
     return { running: base.running + waiting, needsInput: base.needsInput }
+  }
+
+  /** The turn clocks of the threads at work, for the Live Activity's time; a `quiet` thread (a chat) has none there. */
+  workClocks(quiet?: (taskId: string) => boolean): WorkClock[] {
+    return this.parts.store.working().flatMap(({ id, taskId }) => {
+      const from = quiet?.(taskId) ? null : this.turnStartedAt(id)
+      return from === null ? [] : [workClock(from, this.turnPaused(id, from))]
+    })
   }
 
   list(...args: Parameters<SessionStore['list']>) {
@@ -1289,6 +1369,9 @@ export class AgentService {
     return this.parts.store.changes(...args)
   }
 
+  newestRows(sessionId: string) {
+    return this.parts.store.newestRows(sessionId)
+  }
   readAside(...args: Parameters<SessionStore['readAside']>) {
     return this.parts.store.readAside(...args)
   }
@@ -1349,6 +1432,21 @@ export class AgentService {
 
   turnStartedAt(...args: Parameters<SessionStore['turnStartedAt']>) {
     return this.parts.store.turnStartedAt(...args)
+  }
+
+  /** What the turn that began at `from` has waited out, which its clock leaves out. */
+  turnPaused(id: string, from: number) {
+    return this.parts.pauses.of(id, from)
+  }
+
+  /** What each thread waits for on its host, which also stops a turn's clock. */
+  set threadHold(hold: (taskId: string) => ThreadHold | null) {
+    this.parts.pauses.hold = hold
+  }
+
+  /** What threads wait for on their host changed. */
+  holdsChanged() {
+    this.parts.pauses.holdsChanged()
   }
 
   events(...args: Parameters<SessionStore['events']>) {
@@ -1452,6 +1550,22 @@ export class AgentService {
 
   sendAllQueuedNow(...args: Parameters<MessageDispatcher['sendAllQueuedNow']>) {
     return this.parts.dispatcher.sendAllQueuedNow(...args)
+  }
+
+  sendForAgent(...args: Parameters<MessageDispatcher['sendForAgent']>) {
+    return this.parts.dispatcher.sendForAgent(...args)
+  }
+
+  heldFromAgents(...args: Parameters<MessageDispatcher['heldFromAgents']>) {
+    return this.parts.dispatcher.heldFromAgents(...args)
+  }
+
+  rewriteQueued(...args: Parameters<MessageDispatcher['rewriteQueued']>) {
+    return this.parts.dispatcher.rewriteQueued(...args)
+  }
+
+  steerAllQueued(...args: Parameters<MessageDispatcher['steerAllQueued']>) {
+    return this.parts.dispatcher.steerAllQueued(...args)
   }
 
   resumeQueue(...args: Parameters<MessageDispatcher['resumeQueue']>) {
@@ -1826,14 +1940,11 @@ export class AgentService {
     try {
       this.parts.store.rowsRemoved(id)
       this.db.prepare('DELETE FROM agent_events WHERE session_id = ? AND seq >= ?').run(id, userSeq)
+      this.parts.pauses.forget(id)
       this.parts.goals.forgetGoal(id)
       this.db.prepare('UPDATE agent_sessions SET provider_session_id = NULL WHERE id = ?').run(id)
       // Native sessions of other providers still remember the removed turns, so none of them may be resumed.
       this.db.prepare('DELETE FROM session_provider_sessions WHERE session_id = ?').run(id)
-      // A progress summary that covers removed turns would bring them back.
-      this.db
-        .prepare("DELETE FROM session_checkpoints WHERE session_id = ? AND json_extract(data, '$.seq') >= ?")
-        .run(id, userSeq)
       this.db.exec('COMMIT')
     } catch (error) {
       this.db.exec('ROLLBACK')
@@ -1933,6 +2044,11 @@ export class AgentService {
     )
   }
 
+  /** Closes the resting processes of these threads, whose next message then starts one that knows their folders' new place. */
+  restThreads(taskIds: readonly string[]): Promise<void> {
+    return this.closeResting(taskIds.flatMap((taskId) => this.sessionIds(taskId)))
+  }
+
   /** Closes the processes of resting sessions, leaving their goals and queued messages as they were. */
   private async closeResting(ids: readonly string[]): Promise<void> {
     const { process, registry } = this.parts
@@ -1949,7 +2065,7 @@ export class AgentService {
    * continue it in another folder, and its agent is told that the folder changed; otherwise the next message hands it
    * the conversation. Goals and queued messages stay as they were and go on in the new folder.
    */
-  async changeFolder(id: string, place: () => AgentScope): Promise<boolean> {
+  async changeFolder(id: string, place: () => AgentScope & { branch?: string }): Promise<boolean> {
     const { taskId, parentId } = this.get(id)
     if (parentId) throw new Error('Helper threads work in their parent thread’s folder.')
     const { store, registry } = this.parts
@@ -1977,6 +2093,7 @@ export class AgentService {
         settings: s.settings,
         reason: `Moved to ${scope.cwd}`,
         movedTo: scope.cwd,
+        ...(scope.branch ? { movedBranch: scope.branch } : {}),
         handoff: true,
         previous: s.settings,
         handoffInfo: kept.id
@@ -2085,7 +2202,6 @@ export class AgentService {
       this.parts.store.rowsRemoved(id)
       this.parts.store.rowsRemoved(archiveId)
       this.db.prepare('UPDATE agent_events SET session_id = ? WHERE session_id = ?').run(archiveId, id)
-      this.db.prepare('UPDATE session_checkpoints SET session_id = ? WHERE session_id = ?').run(archiveId, id)
       this.db.prepare('UPDATE agent_sessions SET provider_session_id = NULL WHERE id = ?').run(id)
       this.db.prepare('DELETE FROM session_provider_sessions WHERE session_id = ?').run(id)
       this.db.exec('COMMIT')
@@ -2215,7 +2331,7 @@ export class AgentService {
   }
 
   private createSession(...args: Parameters<SessionStore['createSession']>) {
-    return this.parts.store.createSession(...args)
+    return this.openWithChosen(this.parts.store.createSession(...args))
   }
 
   private discoverCatalog(...args: Parameters<CatalogService['discoverCatalog']>) {

@@ -12,7 +12,7 @@ export interface LearningCounts {
 }
 
 /**
- * What a learning review means to the person, for the row under the turn it learned from and for Needs you → Learned:
+ * What was learned means to the person, for the row under the turn it comes from and for Needs you → Learned:
  * - `proposed`: nothing saved yet, waiting for Apply (Ask me first).
  * - `saved`: saved, with Undo.
  * - `undone`: taken back.
@@ -104,7 +104,10 @@ export function learningLine(job: LearningJob): LearningLine | null {
   return job.status === 'applied' && total(saved) ? { state: 'saved', saved, waiting: EMPTY } : null
 }
 
-/** Reviews that wait for the person, newest first: what Needs you → Learned lists and counts. */
+/** Whether an agent corrected a skill while it worked, rather than saving a new one. */
+export const fixesSkill = (job: LearningJob) => !!job.inUse && Object.keys(job.skillVersions ?? {}).length > 0
+
+/** What waits for the person, newest first: what Needs you → Learned lists and counts. */
 export function waitingReviews(jobs: LearningJob[]): LearningJob[] {
   return jobs
     .filter((job) => job.status === 'pending' && total(proposed(job.proposal)) > 0)
@@ -112,9 +115,9 @@ export function waitingReviews(jobs: LearningJob[]): LearningJob[] {
 }
 
 /**
- * What was learned from one turn (`sequences`, its events' numbers): fixes agents made to skills while using them during it,
- * oldest first, then the reviews of its work, each of which names the result it learned from. A turn the agent carried on
- * by itself can hold several. A review whose events are gone (the conversation was cleared) or not read yet is in none.
+ * What was learned from one turn (`sequences`, its events' numbers): the skills agents saved or fixed during it, oldest
+ * first, then the reviews Ramu once made of finished turns, each of which names the result it learned from. One whose
+ * events are gone (the conversation was cleared) or not read yet is in none.
  */
 export function reviewsForTurn(jobs: LearningJob[], sessionId: string, sequences: readonly number[]): LearningJob[] {
   const own = jobs.filter((job) => job.sessionId === sessionId && job.seq > 0)

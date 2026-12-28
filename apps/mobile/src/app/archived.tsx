@@ -29,8 +29,9 @@ import {
 import { Header, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from '../components/Screen'
 import { LoadingLine } from '../components/LoadingLine'
 import { GroupRow } from '../components/ListRow'
+import { RowMark } from '../components/ThreadMark'
 import { Button, IconButton, InsetGroup, T } from '../components/ui'
-import { Archive, ArchiveRestore, Trash2 } from '../icons'
+import { ArchiveRestore, Trash2 } from '../icons'
 import { PullRefresh } from '../components/PullRefresh'
 import { useHostChanges } from '../runtime/useHostChanges'
 
@@ -59,6 +60,8 @@ export default function ArchivedThreadsScreen() {
   const [loaded, setLoaded] = useState(false)
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
+  // Hosts whose next page could not be read, which the others' rows do not wait for.
+  const [unread, setUnread] = useState<readonly string[]>([])
   const [error, setError] = useState(false)
   // Rows unarchived or deleted here a moment ago, which their Undo may bring back.
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set())
@@ -156,6 +159,7 @@ export default function ArchivedThreadsScreen() {
       ),
     ).then((results) => {
       setLoadingMore(false)
+      setUnread(due.flatMap(({ hostId }, index) => (results[index]?.status === 'rejected' ? [hostId] : [])))
       const failed = results.find((result) => result.status === 'rejected')
       if (failed) showError(String((failed as PromiseRejectedResult).reason))
     })
@@ -167,7 +171,7 @@ export default function ArchivedThreadsScreen() {
     offline: !online.length,
     error,
   })
-  const rows = archivedRows(pages, hidden)
+  const rows = archivedRows(pages, hidden, (id) => !unread.includes(id) && online.some((host) => host.id === id))
   const hide = (key: string, gone: boolean) =>
     setHidden((current) => {
       const next = new Set(current)
@@ -326,7 +330,7 @@ export default function ArchivedThreadsScreen() {
               {rows.map((row) => (
                 <GroupRow
                   key={row.key}
-                  icon={Archive}
+                  leading={<RowMark chat={row.task} computerId={row.hostId} />}
                   title={row.task.title}
                   detail={[
                     projectName(row.hostId, row.task),

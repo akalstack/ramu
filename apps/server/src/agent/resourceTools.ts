@@ -1,3 +1,4 @@
+import { inAgentWords } from './agentWords'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import {
   agentSafeName,
@@ -230,7 +231,7 @@ export class ResourceTools {
     hosts.push(...answers)
     const thread = options.threadId && includeLocal ? options.threadId : null
     return {
-      hosts,
+      hosts: inAgentWords(hosts),
       next: thread
         ? 'resources_free with this threadId stops its agent, servers or one of its processes.'
         : 'detail true or a threadId lists processes and servers; resources_free stops idle agents, a thread’s servers or a listed process on this host.',

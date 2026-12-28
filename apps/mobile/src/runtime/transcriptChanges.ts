@@ -57,6 +57,7 @@ export function updateThreadMetadata(chat: import('./types').Chat, event: AgentE
       queuePaused: !!event.paused,
       queueHeld: !!event.paused && event.messages.length > 0,
       queueStopped: event.stoppedAt !== undefined,
+      queueSteers: event.steers,
     }
   if (event.kind === 'goal') return { ...chat, goal: event.goal }
   if (event.kind === 'settings')

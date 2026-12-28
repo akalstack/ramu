@@ -71,9 +71,10 @@ describe('learningLine', () => {
     })
     expect(learningLine(job({ status: 'undone', changes }))?.state).toBe('undone')
   })
-  it('shows nothing for a checkpoint-only review or one that is not finished', () => {
-    const checkpointOnly = JSON.stringify({ checkpoint: 'x', memories: [], skills: [], archive: [] })
-    expect(learningLine(job({ proposal: checkpointOnly }))).toBeNull()
+  it('shows nothing for a review with nothing to save or one that is not finished', () => {
+    // Reviews stored before session checkpoints were gone still hold one.
+    const nothing = JSON.stringify({ checkpoint: 'x', memories: [], skills: [], archive: [] })
+    expect(learningLine(job({ proposal: nothing }))).toBeNull()
     expect(learningLine(job({ status: 'applied' }))).toBeNull()
     expect(learningLine(job({ status: 'queued' }))).toBeNull()
     expect(learningLine(job({ status: 'failed' }))).toBeNull()

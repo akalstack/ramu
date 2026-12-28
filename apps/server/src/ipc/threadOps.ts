@@ -7,7 +7,7 @@ import { mergeInputSummaries } from '@ramu/shared/chat/inputSummary'
 import { threadLifecycle, waitsForNoThread } from '@ramu/shared/chat/threadLifecycle'
 import { threadProviders, type ProviderUse } from '@ramu/shared/chat/threadProviders'
 import type { TaskRemovalReview } from '@ramu/shared/chat/taskRemoval'
-import type { AgentSessionInfo, PausedMessages, ThreadHold } from '@ramu/shared/types'
+import type { AgentSessionInfo, PausedMessages, ThreadHold, TurnPaused } from '@ramu/shared/types'
 import type { ListedSession } from '../agent/sessionStore'
 import type { Workspace } from '../workspace/workspace'
 import { WRITING_STATES } from '../agent/constants'
@@ -17,7 +17,8 @@ import type { HandlerContext } from './types'
 type HostTask = ReturnType<Workspace['listTasks']>[number]
 const WORKING_STATES = new Set(['starting', 'running', 'needs-input'])
 /** When the main agent's current turn began, for the list's timer. */
-const withTurnStart = (at: number | null) => (at === null ? {} : { turnStartedAt: at })
+const withTurnStart = (at: number | null, paused: (from: number) => TurnPaused | null) =>
+  at === null ? {} : { turnStartedAt: at, turnPaused: paused(at) }
 let lastSnapshotAt = 0
 /** Never moves backwards, even if the clock does, so clients can order two reads of one task. */
 const nextSnapshotAt = () => (lastSnapshotAt = Math.max(lastSnapshotAt + 1, Date.now()))
@@ -188,13 +189,16 @@ export function threadOps({
       })
     })
   }
-  /** Threads as the lists show them, for the ones `pick` chooses from all of them. */
-  const threadSummaries = async (pick: (tasks: HostTask[]) => HostTask[]) => {
+  /** Threads as the lists show them, for the ones `pick` chooses from those `read` gives: all of them, unless named. */
+  const threadSummaries = async (
+    pick: (tasks: HostTask[]) => HostTask[],
+    read: () => HostTask[] = () => workspace.listTasks(),
+  ) => {
     // Branches are read first: everything after the snapshot is read without yielding, so it is one moment.
-    const listed = pick(workspace.listTasks())
+    const listed = pick(read())
     const branches = listed.length ? await workspace.threadBranches(listed) : new Map<string, string>()
     const snapshotAt = nextSnapshotAt()
-    const tasks = pick(workspace.listTasks())
+    const tasks = pick(read())
     const helpers = tasks.length ? agents.helperSummaries() : new Map<string, never>()
     const sessionsByTask = tasks.length ? agents.listByTask() : new Map<string, ListedSession[]>()
     const uses = tasks.length ? agents.providerUses() : new Map<string, ProviderUse[]>()
@@ -266,7 +270,9 @@ export function threadOps({
         waitingOn,
         // What it does now, for the board's live rows: read from the newest events of a working main agent only.
         step: main && WORKING_STATES.has(main.state) ? agents.currentStep(main.id, main.state) : null,
-        ...(main && WORKING_STATES.has(main.state) ? withTurnStart(agents.turnStartedAt(main.id)) : {}),
+        ...(main && WORKING_STATES.has(main.state)
+          ? withTurnStart(agents.turnStartedAt(main.id), (from) => agents.turnPaused(main.id, from))
+          : {}),
         pullRequest: pullRequestIndex?.forTask(task) ?? null,
         branch: branches.get(task.id) ?? null,
         ...(chat ? { lastMessagePreview: main ? agents.lastMessagePreview(main.id) : null } : {}),
@@ -290,6 +296,7 @@ export function threadOps({
         goalState: {
           status: goal.status,
           ...(goal.pausedBy ? { pausedBy: goal.pausedBy } : {}),
+          ...(goal.waiting ? { waiting: goal.waiting } : {}),
           objective: goal.objective.slice(0, 300),
           sessionId: main!.id,
           ...(goal.reason ? { reason: goal.reason.slice(0, 300) } : {}),

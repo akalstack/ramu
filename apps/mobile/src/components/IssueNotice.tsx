@@ -4,14 +4,15 @@ import { useRouter } from 'expo-router'
 import type { FoundCheckout } from '@ramu/shared/workspace/hostFolders'
 import type { IssueHome, IssueRepository, ProjectIssue } from '@ramu/shared/issueStart'
 import { useSay } from '../i18n'
-import { FolderGit2, FolderOpen } from '../icons'
+import { FolderOpen, RepositoryGlyph } from '../icons'
 import { pickFolder } from '../runtime/folderPick'
 import { afterDismissals } from '../runtime/presentation'
 import { useStore } from '../runtime/store'
 import type { MobileProject } from '../runtime/types'
 import { font, space } from '../theme'
 import { SheetGroup, SheetOption } from './SheetOptions'
-import { Chip, Sheet, T } from './ui'
+import { Chip, T } from './ui'
+import { PickSheet } from './PickSheet'
 
 /**
  * Where the issue's repository is, when the new project cannot just work in it, as on the desktop: on another host, on
@@ -118,12 +119,12 @@ function GetRepository({
         />
         {checkouts ? <Chip label={say('Use an existing clone')} onPress={() => setChoosing(true)} /> : null}
       </View>
-      <Sheet open={choosing} onClose={() => setChoosing(false)} title={say('Use an existing clone')}>
+      <PickSheet open={choosing} onClose={() => setChoosing(false)} title={say('Use an existing clone')}>
         <SheetGroup>
           {(checkouts ?? []).map((checkout) => (
             <SheetOption
               key={checkout.path}
-              icon={FolderGit2}
+              icon={RepositoryGlyph}
               title={checkout.path}
               {...(checkout.project ? { help: checkout.project } : {})}
               onPress={() => later(() => void connect(checkout.path))}
@@ -142,7 +143,7 @@ function GetRepository({
             }
           />
         </SheetGroup>
-      </Sheet>
+      </PickSheet>
     </>
   )
 }

@@ -27,6 +27,15 @@ describe('MarkdownText', () => {
     expect(card).toBe('<div class="ramu-prose text-muted-foreground" data-density="compact"><p>note</p></div>')
   })
 
+  it('draws <br> as a line break in a cell and in text, and no other HTML', () => {
+    const drawn = (children: string) => html(createElement(MarkdownText, { children }))
+    expect(drawn('| a |\n| --- |\n| one<br>two<br/>three<BR /> |')).toMatch(/one<br\/>two<br\/>three<br\/>/)
+    expect(drawn('one<br>two')).toContain('<p>one<br/>two</p>')
+    expect(drawn('one\n\n<br>\n\ntwo')).toContain('<p><br/></p>')
+    expect(drawn('`<br>` and <b>bold</b>')).toContain('<code>&lt;br&gt;</code> and &lt;b&gt;bold&lt;/b&gt;')
+    expect(drawn('<br onclick="x()">')).not.toContain('<br')
+  })
+
   it('draws links as the conversation around it says, unless a surface brings its own', () => {
     const conversation = {
       components: { a: () => createElement('button', null, 'opens') },

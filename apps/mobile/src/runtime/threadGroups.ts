@@ -2,7 +2,7 @@ import { shownDone } from '@ramu/shared/chat/threadDone'
 import { listOrder, type ThreadSort } from '@ramu/shared/chat/threadOrder'
 import type { ChatThreadTask } from '@ramu/shared/chat/chatThreads'
 import { chatsShown, type FoldChoice, type ThreadsFold } from '@ramu/shared/chat/threadFold'
-import type { Identity, IdentitySnapshot } from '@ramu/shared/identities'
+import type { IdentityChoice, IdentitySnapshot } from '@ramu/shared/identities'
 import {
   chatsAttention,
   chatsLayout,
@@ -12,7 +12,7 @@ import {
   isConversation,
   type ConversationGroup,
 } from '@ramu/shared/chat/conversations'
-import type { Task } from '@ramu/shared/types/workspace'
+import type { ProjectGroup, Task } from '@ramu/shared/types/workspace'
 import type { WorkGroupKey } from '@ramu/shared/workGroups'
 
 /**
@@ -50,7 +50,8 @@ export interface ArrangeSection<T> {
 }
 
 /**
- * The lists as the person arranges them by hand, every group open: the chats, each chat app's conversations, then
+ * The lists as the person arranges them by hand, every group open: the chats, those in each of the person's groups, each
+ * chat app's conversations, then
  * pinned and other open threads. Done threads and a chat's own threads keep their own order, so none are here.
  */
 export function arrangeSections<
@@ -69,36 +70,22 @@ export function arrangeSections<
     sort: 'manual',
   })
   const chats: ArrangeSection<T> = { key: 'chats', title: 'Projects', items: [] }
-  const apps: ArrangeSection<T>[] = []
+  const grouped: ArrangeSection<T>[] = []
   let own = chats
   for (const row of rows) {
-    if (row.kind === 'chats-group') {
-      own = { key: `app:${row.group.key}`, title: row.group.name, items: [] }
-      apps.push(own)
+    if (row.kind === 'chats-group' || row.kind === 'own-group') {
+      const key = row.kind === 'own-group' ? `group:${row.group.id}` : `app:${row.group.key}`
+      own = { key, title: row.group.name, items: [] }
+      grouped.push(own)
     } else if (row.kind === 'conversation') own.items.push(row.chat)
   }
   const { pinned, unpinned } = pinnedSplit(splitDone(rest).open, 'manual', () => true)
   return [
     chats,
-    ...apps,
+    ...grouped,
     { key: 'pinned', title: 'Pinned', items: pinned },
     { key: 'threads', title: 'Threads', items: unpinned },
   ].filter((section) => section.items.length > 0)
-}
-
-/**
- * The identities to narrow the list by, across the shown hosts: by id, since copying settings keeps an identity's id
- * on every host, so one choice covers them all. Null with fewer than two, where there is nothing to choose.
- */
-export function identityChoices(
-  snapshots: ReadonlyMap<string, IdentitySnapshot | null>,
-  hostIds: readonly string[],
-): Identity[] | null {
-  const byId = new Map<string, Identity>()
-  for (const hostId of hostIds)
-    for (const identity of snapshots.get(hostId)?.settings.identities ?? [])
-      if (!byId.has(identity.id)) byId.set(identity.id, identity)
-  return byId.size >= 2 ? [...byId.values()] : null
 }
 
 /**
@@ -118,8 +105,8 @@ export function identityOfProject(
 }
 
 /** Whether a thread shows when the list is narrowed to one identity; a thread whose identity is unknown always shows. */
-export function inIdentityView(identity: string | undefined, only: string | null): boolean {
-  return !only || !identity || identity === only
+export function inIdentityView(identity: string | undefined, only: IdentityChoice | null): boolean {
+  return !only || !identity || only.ids.includes(identity)
 }
 
 /** One row of the Chats section that leads the Threads tab. */
@@ -138,6 +125,14 @@ export type ChatsRow<T> =
       attention: 'needs-you' | 'running' | null
       namesHost: boolean
     }
+  /** The heading of a group the person made, which folds its projects away; folded, it carries `attention`. */
+  | {
+      kind: 'own-group'
+      group: ProjectGroup
+      count: number
+      folded: boolean
+      attention: 'needs-you' | 'running' | null
+    }
   /** A chat, whatever threads it has: those are in its own Threads list. `first` leads its list. */
   | { kind: 'conversation'; chat: T; first: boolean }
   /** The line that ends a list of chats and holds its older idle ones. */
@@ -147,7 +142,8 @@ export type ChatsRow<T> =
 
 /**
  * The Chats section that leads the Threads tab, as the desktop's sidebar draws it, and the threads left for the
- * sections below: the chats in the app as one list by recency with no heading, then each linked chat app's
+ * sections below: the chats in the app as one list by recency with no heading, then those the person put in groups
+ * (`groupFolded`, by the group's id), then each linked chat app's
  * conversations under a heading that folds (`appFolded`, by the group's key). Every conversation stays here whatever it
  * is doing, pinned or done, as one row; the threads it leads (`threadsOf`) are in its own Threads list, so they are in
  * neither. The "Chats" heading shows while a shown host keeps chats in the app; with chats off, linked chat apps'
@@ -170,6 +166,8 @@ export function chatsRows<
     folded: boolean
     /** Whether the person folded a chat app's group on this phone. */
     appFolded: (key: string) => boolean
+    /** Whether the person folded a group of theirs on this phone, by its id. */
+    groupFolded?: (id: string) => boolean
     /** Every thread a chat leads, on its host and linked ones, also those the list is narrowed away from. */
     threadsOf: (chat: T) => readonly T[]
     quiet: boolean
@@ -222,6 +220,22 @@ export function chatsRows<
   list(parts.own, 'own')
   // Where the chats in the app list, above the chat apps' groups.
   if (layout.startRow && layout.chatHost && !options.quiet) rows.push({ kind: 'chats-start', host: layout.chatHost })
+  const inside = (part: { rows: readonly { task: T }[] }) =>
+    chatsAttention(
+      part.rows.map((row) => row.task),
+      options.needOf,
+    )
+  for (const part of parts.groups) {
+    const closed = !!options.groupFolded?.(part.group.id) && !options.quiet
+    rows.push({
+      kind: 'own-group',
+      group: part.group,
+      count: part.count,
+      folded: closed,
+      attention: closed ? inside(part) : null,
+    })
+    if (!closed) list(part.rows, `group:${part.group.id}`)
+  }
   for (const part of parts.apps) {
     const closed = options.appFolded(part.group.key) && !options.quiet
     rows.push({
@@ -229,12 +243,7 @@ export function chatsRows<
       group: part.group,
       count: part.count,
       folded: closed,
-      attention: closed
-        ? chatsAttention(
-            part.rows.map((row) => row.task),
-            options.needOf,
-          )
-        : null,
+      attention: closed ? inside(part) : null,
       namesHost: part.namesHost,
     })
     if (!closed) list(part.rows, part.group.key)

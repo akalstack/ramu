@@ -5,6 +5,7 @@ import type { ConnectorListing, InstalledConnector } from './builtInConnectors'
 import type { RecommendedMcpServer } from './mcpCatalog'
 import {
   PERMISSION_KINDS,
+  categoryOf,
   shownKinds,
   type InstalledPlugin,
   type PermissionKind,
@@ -13,6 +14,8 @@ import {
   type PluginReview,
   type PluginTrust,
 } from './plugins'
+import { claudeCodeRows, type ClaudeCodeInstalledPlugin, type ClaudeCodePlugins } from './claudeCodePlugins'
+import { matchesWords, searchWords } from './listView'
 import type { DirectorySkill } from './types'
 
 export const BROWSE_KINDS = ['all', 'plugin', 'connector', 'mcp', 'skill'] as const
@@ -146,19 +149,14 @@ const TRUST_ORDER: Record<PluginTrust, number> = { official: 0, verified: 1, dev
 const trustOrder = (trust: PluginTrust | undefined) => (trust ? (TRUST_ORDER[trust] ?? 4) : 9)
 
 /** The rows a search, a kind and a category leave, plugins first and Ramu's own before others. */
-export function filterBrowse(
-  items: readonly BrowseItem[],
-  filter: { query: string; kind: BrowseKind; category: PluginCategory | 'all' },
-): BrowseItem[] {
-  const words = filter.query.toLowerCase().split(/\s+/).filter(Boolean)
+export function filterBrowse(items: readonly BrowseItem[], filter: BrowseFilter): BrowseItem[] {
+  const words = searchWords(filter.query)
   return items
     .filter(
       (item) =>
         (filter.kind === 'all' || item.kind === filter.kind) &&
         (filter.category === 'all' || item.category === filter.category) &&
-        words.every((word) =>
-          [item.name, item.title, item.description, ...item.keywords].join(' ').toLowerCase().includes(word),
-        ),
+        matchesWords([item.name, item.title, item.description, ...item.keywords].join(' '), words),
     )
     .sort(
       (a, b) =>
@@ -169,18 +167,112 @@ export function filterBrowse(
     )
 }
 
-/** Counts per kind for the tabs, under the current search and category. */
-export function browseCounts(
-  items: readonly BrowseItem[],
-  filter: { query: string; category: PluginCategory | 'all' },
-): Record<BrowseKind, number> {
-  const shown = filterBrowse(items, { ...filter, kind: 'all' })
+/** What Claude Code's marketplaces call some of Browse's categories; any other they use lists under Other. */
+const CLAUDE_CATEGORY: Record<string, PluginCategory> = {
+  deployment: 'deploy',
+  database: 'data',
+  testing: 'development',
+  migration: 'development',
+}
+
+type ClaudeCodeListedOffer = ReturnType<typeof claudeCodeRows>['offers'][number]
+
+export interface BrowseFilter {
+  query: string
+  kind: BrowseKind
+  category: PluginCategory | 'all'
+}
+
+/** Everything Browse lists under a search, a kind and a category, each thing once, and how many rows each kind has. */
+export interface BrowseSections {
+  /** Ramu's installed plugins. */
+  installed: InstalledPlugin[]
+  /** What Claude Code has, and what its marketplaces offer. */
+  claudeInstalled: ClaudeCodeInstalledPlugin[]
+  claudeOffers: ClaudeCodeListedOffer[]
+  /** The rest: what the installed list above does not show already. */
+  catalogue: BrowseItem[]
+  /** Rows per kind under this search and category; none for a kind whose sources are not all read. */
+  counts: Partial<Record<BrowseKind, number>>
+}
+
+/**
+ * The lists Browse draws and their counts, from one place so a count is always the number of rows. A source that is
+ * still being read, or could not be, is left out of `known`.
+ */
+export function browseSections(
+  input: {
+    items: readonly BrowseItem[]
+    installed: readonly InstalledPlugin[]
+    /** Claude Code's plugins, null while they are not known or where there are none. */
+    claude: ClaudeCodePlugins | null
+    /** The names Ramu's own catalogue lists, null until it is read. */
+    ramu: readonly string[] | null
+    known: Record<'plugins' | 'installed' | 'claude' | 'connectors' | 'skills', boolean>
+  },
+  filter: BrowseFilter,
+): BrowseSections {
+  const words = searchWords(filter.query)
+  const fits = (category: PluginCategory, text: readonly (string | null)[]) =>
+    (filter.category === 'all' || category === filter.category) && matchesWords(text.join(' '), words)
+  const listed = new Map(input.items.flatMap((item) => (item.kind === 'plugin' ? [[item.name, item] as const] : [])))
+  const claude = input.claude && claudeCodeRows(input.claude, input.ramu)
+  const inClaude = new Set(claude?.installed.map((plugin) => plugin.id))
+  // A Claude Code plugin added for other providers is managed from the Claude Code list, not listed twice. One that
+  // list does not show, because Claude Code lost it or signed out, is managed here.
+  const own = input.installed.filter(
+    (plugin) => !plugin.claudeCodeId || (input.known.claude && !inClaude.has(plugin.claudeCodeId)),
+  )
+  const ownNames = new Set(own.map((plugin) => plugin.name))
+  const installed = own.filter((plugin) => {
+    const entry = listed.get(plugin.name)
+    return fits(entry?.category ?? 'other', [
+      plugin.name,
+      displayName(plugin.name),
+      plugin.description,
+      ...(entry?.keywords ?? []),
+    ])
+  })
+  const categories = new Map(
+    input.claude?.marketplaces.flatMap((market) => market.plugins.map(({ id, category }) => [id, category] as const)),
+  )
+  const claudeFits = (plugin: { id: string; name: string; description: string | null; marketplace: string }) => {
+    const category = categories.get(plugin.id) ?? null
+    return fits(CLAUDE_CATEGORY[category ?? ''] ?? categoryOf(category), [
+      plugin.name,
+      displayName(plugin.name),
+      plugin.description,
+      category,
+      plugin.marketplace,
+    ])
+  }
+  const claudeInstalled = claude?.installed.filter(claudeFits) ?? []
+  const claudeOffers = claude?.offers.filter(claudeFits) ?? []
+  const catalogue = filterBrowse(
+    input.items.filter((item) => item.kind !== 'plugin' || !ownNames.has(item.name)),
+    { ...filter, kind: 'all' },
+  )
+  const of = (kind: BrowseItem['kind']) => catalogue.filter((item) => item.kind === kind).length
+  const { known } = input
+  const kinds: Partial<Record<Exclude<BrowseKind, 'all'>, number>> = {
+    ...(known.plugins && known.installed && known.claude
+      ? { plugin: installed.length + claudeInstalled.length + claudeOffers.length + of('plugin') }
+      : {}),
+    ...(known.connectors ? { connector: of('connector') } : {}),
+    mcp: of('mcp'),
+    ...(known.skills ? { skill: of('skill') } : {}),
+  }
+  const each = Object.values(kinds)
+  const plugins = filter.kind === 'all' || filter.kind === 'plugin'
   return {
-    all: shown.length,
-    plugin: shown.filter((item) => item.kind === 'plugin').length,
-    connector: shown.filter((item) => item.kind === 'connector').length,
-    mcp: shown.filter((item) => item.kind === 'mcp').length,
-    skill: shown.filter((item) => item.kind === 'skill').length,
+    installed: plugins ? installed : [],
+    claudeInstalled: plugins ? claudeInstalled : [],
+    claudeOffers: plugins ? claudeOffers : [],
+    catalogue: catalogue.filter((item) => filter.kind === 'all' || item.kind === filter.kind),
+    counts: {
+      ...kinds,
+      ...(each.length === BROWSE_KINDS.length - 1 ? { all: each.reduce((sum, count) => sum + count, 0) } : {}),
+    },
   }
 }
 

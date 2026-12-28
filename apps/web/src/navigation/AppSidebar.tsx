@@ -9,15 +9,16 @@ import {
   ArrowRight,
   Blocks,
   CalendarClock,
-  Ellipsis,
   CircleDot,
+  Ellipsis,
   FileText,
   Gauge,
   GitPullRequest,
   Inbox,
-  MessagesSquarePlus,
-  Search,
+  NewThreadGlyph,
   Plus,
+  ProjectGlyph,
+  Search,
 } from '@/icons'
 import { RamuLogo } from '../Brand'
 import { formatKeys, NEW_CHAT_KEYS } from '../commands'
@@ -60,6 +61,7 @@ export function AppSidebar({
   current,
   starting,
   counts,
+  pullRequestsText,
   onPlace,
   onNewThread,
   onNewChat,
@@ -72,6 +74,8 @@ export function AppSidebar({
   /** What is being started on screen, if anything: New chat or New thread. */
   starting: false | 'chat' | 'thread'
   counts: PlaceCounts
+  /** What the number on Pull requests counts, for its tooltip and screen readers. */
+  pullRequestsText: string
   onPlace: (place: Place) => void
   /** Opens New thread, as ⌘N does. */
   onNewThread: () => void
@@ -107,7 +111,7 @@ export function AppSidebar({
             place={place}
             current={current}
             onPlace={onPlace}
-            description={waiting ? t('{0} pull requests', { 0: waiting }) : undefined}
+            description={waiting ? pullRequestsText : undefined}
             meta={waiting > 0 && <CountBadge count={waiting} need cap />}
           />
         )
@@ -145,10 +149,12 @@ export function AppSidebar({
           <Row
             height="nav"
             className={cn(ROW_CLASS, 'sidebar-new-thread', onNewChat && 'pr-9')}
-            lead={onNewChat ? <Plus size={16} strokeWidth={1.6} /> : <MessagesSquarePlus size={15} strokeWidth={1.6} />}
+            lead={
+              onNewChat ? <ProjectGlyph size={15} strokeWidth={1.6} /> : <NewThreadGlyph size={15} strokeWidth={1.6} />
+            }
             title={onNewChat ? t('New project') : t('New thread')}
             selected={onNewChat ? starting === 'chat' : !!starting}
-            choice={{ group: 'sidebar', key: 'new', className: 'bg-(--row-selected) hover:bg-(--row-selected)' }}
+            choice={{ group: 'sidebar', key: 'new', className: 'bg-(--row-selected) hover:bg-(--row-selected-hover)' }}
             tooltip={
               onNewChat
                 ? `${t('New project')} (${formatKeys(NEW_CHAT_KEYS)})`
@@ -225,7 +231,7 @@ export function TitleNav({
             onNewThread={onNewThread}
             onNewChat={onNewChat}
             className={cn(TITLE_BUTTON_CLASS, 'sidebar-new-thread')}
-            icon={onNewChat ? <Plus size={16} strokeWidth={1.6} /> : <MessagesSquarePlus size={15} strokeWidth={1.6} />}
+            icon={onNewChat ? <Plus size={16} strokeWidth={1.6} /> : <NewThreadGlyph size={15} strokeWidth={1.6} />}
           />
           <TitleButton label={`${t('Search')} (${formatKeys('mod+k')})`} onClick={onSearch}>
             <Search size={15} strokeWidth={1.6} />
@@ -264,7 +270,7 @@ function NewThreadButton({ current, onClick }: { current: boolean; onClick: () =
       aria-current={chosen || undefined}
       onClick={onClick}
     >
-      <MessagesSquarePlus className="size-4" strokeWidth={1.6} />
+      <NewThreadGlyph className="size-4" strokeWidth={1.6} />
     </Button>
   )
 }
@@ -290,10 +296,14 @@ function PlaceRow({
       className={cn(ROW_CLASS, 'sidebar-place', current !== place && PLACE_TEXT)}
       lead={<Icon size={15} strokeWidth={1.6} />}
       title={t(label)}
-      tooltip={`${t(label)} (${placeKeys(place)})`}
+      tooltip={`${t(label)} (${placeKeys(place)})${description ? ` · ${description}` : ''}`}
       meta={meta || undefined}
       selected={current === place}
-      choice={{ group: 'sidebar', key: `place:${place}`, className: 'bg-(--row-selected) hover:bg-(--row-selected)' }}
+      choice={{
+        group: 'sidebar',
+        key: `place:${place}`,
+        className: 'bg-(--row-selected) hover:bg-(--row-selected-hover)',
+      }}
       aria-description={description}
       data-place={place}
       onClick={() => onPlace(place)}
@@ -360,7 +370,7 @@ function MorePlaces({
       className={cn(
         'sidebar-more flex h-(--row-nav) min-h-(--row-nav) w-full flex-none items-center justify-start gap-2 rounded-(--radius-row) border-transparent bg-transparent px-2 text-[length:var(--font-control)] font-normal text-(--text-2) hover:text-foreground',
         ROW_CLASS,
-        active && 'bg-(--row-selected) text-foreground hover:bg-(--row-selected)',
+        active && 'bg-(--row-selected) text-foreground hover:bg-(--row-selected-hover)',
       )}
     />
   )
@@ -393,7 +403,7 @@ function NewButton({
     <Menu
       label={t('New project or thread')}
       icon={icon}
-      className={cn(className, 'aria-expanded:bg-hover aria-expanded:text-foreground')}
+      className={cn(className, 'popup-open:bg-hover popup-open:text-foreground')}
       items={[
         { key: 'chat', label: t('New project'), keys: formatKeys(NEW_CHAT_KEYS), onSelect: onNewChat },
         { key: 'thread', label: t('New thread'), keys: formatKeys('mod+n'), onSelect: onNewThread },

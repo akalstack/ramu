@@ -196,8 +196,6 @@ describe('other reads', () => {
     { kind: 'costRows', since: 0 },
     { kind: 'costRows', since: 0, sessions: ['s'] },
     { kind: 'activity', since: 0 },
-    { kind: 'trace', sessionId: 's', start: 1, end: 4 },
-    { kind: 'trace', sessionId: 's', start: -1, end: 0 },
     { kind: 'conversation', sessionId: 's' },
   ]
 
@@ -205,11 +203,6 @@ describe('other reads', () => {
     const reads = pool()
     const answers = await Promise.all(jobs.map((job) => reads.run(job)))
     jobs.forEach((job, index) => expect(answers[index], JSON.stringify(job)).toEqual(runRead(db, job)))
-    expect(answers[3]).toEqual([
-      { seq: 2, kind: 'tool-use', text: 'npm test', tool: 'Bash' },
-      { seq: 3, kind: 'tool-result', text: 'passed', isError: false },
-      { seq: 4, kind: 'text', text: 'Fixed.' },
-    ])
   })
 
   it('answers a short read while another worker is busy with a long one', async () => {
@@ -502,38 +495,16 @@ describe('earlier work', () => {
 const withNewerIsLeft = (read: TranscriptRead) =>
   withNewer(read, [{ seq: 99, event: text('Newest') }]).events.length === read.events.length
 
-it('reads the files the person added to several threads, newest first and each once, off the host’s thread', async () => {
+it('reads whose conversations are whose, and no files, which apps up to 1.1.0 still expect as a list', async () => {
   db.exec(
     `INSERT INTO tasks (id, project_id, title, mode, status, created_at) VALUES ('u', 'p', 'U', 'current', 'idle', 0);`,
   )
   db.prepare(
     'INSERT INTO agent_sessions (id,task_id,provider,cwd,covers,state,created_at,settings) VALUES (?,?,?,?,?,?,?,?)',
   ).run('v', 'u', 'claude-code', dir, '[]', 'idle', 0, JSON.stringify(DEFAULT_AGENT_SETTINGS))
-  const file = (id: string) => ({ id, name: `${id}.png`, size: 1, mimeType: 'image/png', path: `/a/${id}` })
-  const insert = db.prepare(INSERT_EVENT_SQL)
-  const say = (session: string, at: number, files: string[], from?: object) =>
-    insert.run(
-      session,
-      session,
-      session,
-      JSON.stringify({ kind: 'user', text: 'x', at, attachments: files.map(file), ...(from ? { from } : {}) }),
-    )
-  say('s', 10, ['one'])
-  say('s', 30, ['one', 'three'])
-  say('v', 20, ['two'])
-  // Another thread's message brings its own files, which the person did not add.
-  say('v', 40, ['theirs'], { kind: 'thread', taskId: 't' })
-  insert.run('v', 'v', 'v', JSON.stringify({ kind: 'user', text: 'no file', at: 50 }))
+  const file = { id: 'one', name: 'one.png', size: 1, mimeType: 'image/png', path: '/a/one' }
+  db.prepare(INSERT_EVENT_SQL).run('s', 's', 's', JSON.stringify({ kind: 'user', text: 'x', attachments: [file] }))
   const job: ReadJob = { kind: 'files', taskIds: ['t', 'u', 'gone'] }
-  const read = await pool().run(job)
-  expect(read).toEqual(runRead(db, job))
-  expect(read).toMatchObject({
-    added: [
-      { id: 'one', taskId: 't', at: 30 },
-      { id: 'three', taskId: 't', at: 30 },
-      { id: 'two', taskId: 'u', at: 20 },
-    ],
-    sessions: { s: 't', v: 'u' },
-  })
+  expect(await pool().run(job)).toEqual({ added: [], sessions: { s: 't', v: 'u' } })
   expect(runRead(db, { kind: 'files', taskIds: [] })).toEqual({ added: [], sessions: {} })
 })

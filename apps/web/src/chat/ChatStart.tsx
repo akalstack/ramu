@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { chatHostBlock } from '@ramu/shared/chat/conversations'
-import { issueForHost, issueHome, withIssueLine, withIssueRepository, type ProjectIssue } from '@ramu/shared/issueStart'
+import {
+  issueForHost,
+  issueHome,
+  issueProjectTitle,
+  withIssueLine,
+  withIssueRepository,
+  type ProjectIssue,
+} from '@ramu/shared/issueStart'
 import { withHiddenContext } from '@ramu/shared/chat/visibleMessage'
 import { flushSync } from 'react-dom'
 import type { ChatContextItem } from '@ramu/shared/chat/chatContext'
@@ -11,12 +18,25 @@ import { CircleDot, X } from '@/icons'
 import { StartMark } from '@/components/start-mark'
 import { Composer } from '../composer/Composer'
 import { ComposerStack } from '../composer/ComposerStack'
-import { draftKey, draftStore, loadDraft, saveDraft, useDraftPersistence } from '../composer/drafts'
+import {
+  draftKey,
+  draftStore,
+  loadDraft,
+  loadJsonDraft,
+  saveDraft,
+  saveJsonDraft,
+  useDraftPersistence,
+} from '../composer/drafts'
+import { useJsonDraft } from '../composer/useJsonDraft'
+import { isAttachmentList, sameFiles } from '../composer/pendingAttachments'
+import { uploadsSettled } from '../composer/uploads'
+import { isUploading } from '@ramu/shared/outbox'
+import { dropMissing } from '../views/agent/lib/waitingSends'
 import { withRecalled } from '../composer/pendingThreads'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
 import { useModelSets } from '../models/ModelSets'
-import { newThreadFromIssue } from '../NewThread'
+import { newThreadFromIssue, titleFrom } from '../NewThread'
 import { useHostThreads } from '../work/hostThreads'
 import { useInAppChatHosts, useIssueProjectHosts } from '../navigation/SidebarChats'
 import { StartingThreadView } from '../views/agent/components/StartingThread'
@@ -28,7 +48,8 @@ import { StartBar } from '../workspace/StartBar'
 import { ComposerTray } from '../composer/ComposerTray'
 import { StartNotice } from '../composer/StartNotice'
 import { reducedMotion } from '../workspace/panelMotion'
-import type { StartingThread } from '../workspace/startingThreads'
+import { noteStartFailed } from '../composer/WaitingThreads'
+import { sendingThreads, useShownSend, useStartPage, type SendingThread } from '../workspace/startingThreads'
 import { beginChat } from './beginChat'
 import { IssueNotice } from './IssueNotice'
 import { projectIssues, useProjectIssue } from './issueProject'
@@ -40,9 +61,16 @@ import { ChatContextChip } from './ChatContextDialog'
 
 /** The new chat's text, kept on this device per host until it is sent. */
 const DRAFT_KEY = draftKey.newChat(NEW_CHAT)
+const FILES_KEY = `${DRAFT_KEY}:files`
 
 /** The repositories and folders picked for the next chat, per host: kept while the window is open, like its text. */
 const picked = new Map<string, ChatContextItem[]>()
+
+/** What New project holds beside the message, which comes back with it. */
+interface HeldProject {
+  works: ChatContextItem[]
+  issue: ProjectIssue | null
+}
 
 /** Sends still gliding: a failed send starts a second move before the first has ended. */
 let moving = 0
@@ -88,15 +116,25 @@ export const START_COMPOSER_CLASS =
  * A new chat with Ramu before its first message: a greeting with the message box under it, in the middle. Nothing
  * exists on the host until the message is sent, so leaving it leaves no empty chat behind; the text waits here for the
  * person to come back. Sending makes the chat, starts its agent and opens it, with the box moving to where the chat
- * keeps it.
+ * keeps it, unless the person has gone elsewhere by then; its row in the sidebar brings them back meanwhile.
  */
 export function ChatStart() {
+  return <StartPage key={useStartPage(useHost().id)} />
+}
+
+function StartPage() {
   useLanguage()
   const ws = useWorkspace()
   const host = useHost()
   const [prompt, setPrompt] = useState(() => loadDraft(DRAFT_KEY, draftStore(host.id)))
   const consumeDraft = useDraftPersistence(DRAFT_KEY, prompt, host.id)
-  const [attachments, setAttachments] = useState<Attachment[]>([])
+  const [attachments, setAttachments] = useJsonDraft<Attachment[]>(
+    FILES_KEY,
+    host.id,
+    [],
+    isAttachmentList,
+    (files) => files.length === 0,
+  )
   const { initialSettings } = useModelSets()
   const [settings, setSettings] = useState<AgentSettings>(initialSettings)
   const chosen = useRef(false)
@@ -104,7 +142,8 @@ export function ChatStart() {
     if (!chosen.current) setSettings(initialSettings)
   }, [initialSettings])
   const [works, setWorks] = useState(() => picked.get(host.id) ?? [])
-  const [pending, setPending] = useState<StartingThread | null>(null)
+  const shown = useShownSend(host.id, NEW_CHAT)
+  const pending = shown?.returned ? undefined : shown
   const [error, setError] = useState<string | null>(null)
   const { select } = useHostSelection()
   const computers = useComputers()?.computers ?? []
@@ -170,35 +209,91 @@ export function ChatStart() {
     select(target, { kind: 'new', projectId: NEW_CHAT })
   }
 
-  const send = async (context: FileContext[]) => {
-    if (pending) return
-    const opening: StartingThread = {
+  /** Puts a message that did not start back in the box, under what is there now. */
+  const takeBack = ({ text, attachments: files, settings: sentWith, held, returned }: SendingThread) => {
+    const { works: chosenWorks, issue: from } = held as HeldProject
+    setPrompt((current) => (current === text ? current : withRecalled(current, text)))
+    setAttachments((current) => [...files, ...current.filter((file) => !files.some((sent) => sent.id === file.id))])
+    chosen.current = true
+    setSettings(sentWith)
+    if (!picked.get(host.id)?.length) pick(chosenWorks)
+    if (from && !projectIssues.get(host.id)) projectIssues.set(host.id, from)
+    setError(returned?.reason ?? null)
+  }
+  useEffect(() => {
+    if (!shown?.returned || !sendingThreads.get(shown.id)) return
+    sendingThreads.delete(shown.id)
+    takeBack(shown)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a message is taken back once, as it returns
+  }, [shown])
+
+  const send = async (context: FileContext[], files: Attachment[]) => {
+    if (sendingThreads.shown(host.id, NEW_CHAT)) return
+    const upload = new AbortController()
+    const id = crypto.randomUUID()
+    let dropped = false
+    const consume = () => {
+      consumeDraft()
+      if (sameFiles(loadJsonDraft(FILES_KEY, host.id, isAttachmentList, []), files))
+        saveJsonDraft(FILES_KEY, host.id, [], () => true)
+    }
+    const opening: SendingThread = {
+      id,
+      hostId: host.id,
+      kind: 'project',
+      page: NEW_CHAT,
+      title: issue
+        ? issueProjectTitle(issue.row.issue)
+        : titleFrom(prompt) || t('Discuss {0}', { 0: files[0]?.name ?? context[0]?.path.split(/[\\/]/).pop() ?? '' }),
+      held: { works, issue } satisfies HeldProject,
+      leave: () => {
+        saveDraft(DRAFT_KEY, '', draftStore(host.id))
+        saveJsonDraft(FILES_KEY, host.id, [], () => true)
+      },
       text: prompt,
-      attachments,
+      attachments: files,
+      ...(files.some(isUploading)
+        ? {
+            back: {
+              edit: () => upload.abort(),
+              cancel: () => {
+                dropped = true
+                upload.abort()
+                dropMissing(files, [])
+              },
+            },
+          }
+        : {}),
       sentAt: Date.now(),
       status: t('Starting the agent…'),
       settings,
       messageId: crypto.randomUUID(),
     }
     setError(null)
-    moveComposer(() => setPending(opening))
+    moveComposer(() => sendingThreads.add(opening))
+    // They go with the message: the next project starts without them, also while this one is still on its way.
+    picked.delete(host.id)
+    projectIssues.set(host.id, null)
     try {
-      await beginChat(ws, host.invoke, opening, {
+      const ready = { ...opening, attachments: await uploadsSettled(files, upload.signal), back: undefined }
+      sendingThreads.update(id, { attachments: ready.attachments, back: undefined })
+      const taskId = await beginChat(ws, host.invoke, ready, {
         context,
         works,
         issue,
-        onSent: () => {
-          consumeDraft()
-          projectIssues.set(host.id, null)
-          picked.delete(host.id)
-        },
+        onCreated: (taskId) => sendingThreads.update(id, { taskId }),
+        opens: () => sendingThreads.onScreen(id),
+        onSent: consume,
       })
+      sendingThreads.finish(id, taskId)
       chatSentOn(host.id)
     } catch (cause) {
-      moveComposer(() => {
-        setPending(null)
-        setError(errorText(cause))
-      })
+      // Taken back by the person, which needs no reason.
+      const reason = upload.signal.aborted ? undefined : errorText(cause)
+      if (dropped) consume()
+      const stayed = sendingThreads.onScreen(id)
+      moveComposer(() => (dropped ? sendingThreads.discard(id) : sendingThreads.giveBack(id, reason)))
+      if (!stayed && reason) noteStartFailed(select, id, reason)
     }
   }
 
@@ -273,6 +368,7 @@ export function ChatStart() {
                 onChange={setPrompt}
                 attachments={attachments}
                 onAttachmentsChange={setAttachments}
+                attachmentsDraft={{ key: FILES_KEY, host: host.id }}
                 controls={
                   <AgentControls
                     settings={settings}

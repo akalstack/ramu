@@ -3,7 +3,10 @@ import {
   LOG_ROW_CHARACTERS,
   lineCount,
   logRows,
-  needsMoreThan,
+  failureText,
+  readsAsProse,
+  showAllLabel,
+  toolPreview,
   diffLines,
   toolAsk,
   toolInputText,
@@ -83,12 +86,9 @@ it('keeps every character of a long line, split into rows without breaking an em
   expect(logRows('\n')).toEqual([{ line: 1, text: '' }])
 })
 
-it('counts lines as people do and leaves short text whole', () => {
+it('counts lines as people do', () => {
   expect(lineCount('')).toBe(0)
   expect(lineCount('a\nb\n')).toBe(2)
-  expect(needsMoreThan('a\nb\nc', 3)).toBe(false)
-  expect(needsMoreThan('a\nb\nc\nd', 3)).toBe(true)
-  expect(needsMoreThan('a'.repeat(400), 3)).toBe(true)
 })
 
 it('reads what a call was given as its command with options, or as named fields', () => {
@@ -105,7 +105,7 @@ it('reads what a call was given as its command with options, or as named fields'
     ],
   })
   expect(toolAsk('*** Begin Patch', false)).toEqual({ fields: [], text: '*** Begin Patch' })
-  expect(toolAsk('[1,2]', false)).toEqual({ fields: [], text: '[1,2]' })
+  expect(toolAsk('[1,2]', false)).toEqual({ fields: [], text: '[\n  1,\n  2\n]', source: '[1,2]' })
   expect(toolAsk(undefined, true)).toBeUndefined()
 })
 
@@ -131,4 +131,49 @@ it('marks the added and removed lines of a printed diff and nothing beside it', 
   ])
   expect(diffLines('- one\n+ two').size).toBe(0)
   expect(diffLines(`@@ -1 +1 @@\n-a\n+b\n${'x'.repeat(70_000)}`).size).toBe(0)
+})
+
+const PROSE =
+  'The command finished, but the server it started is still running in the background and will stop by itself.'
+
+it('previews the start of a text and says when there is more, and how many lines the whole has', () => {
+  const say = (text: string, values: Record<string, string> = {}) =>
+    text.replace(/\{(\w+)\}/g, (_all, key: string) => values[key]!)
+  const seventy = Array.from({ length: 70 }, (_, at) => `line ${at + 1}`).join('\n')
+  const long = toolPreview(seventy, 6)
+  expect(long).toMatchObject({ cut: true, lines: 70, prose: false })
+  expect(lineCount(long.text)).toBe(6)
+  expect(showAllLabel(long, say)).toBe('Show all 70 lines')
+  // Exactly as long as the preview: nothing is hidden, so nothing is offered.
+  expect(toolPreview('a\nb\nc\n', 3)).toEqual({ text: 'a\nb\nc', cut: false, lines: 3, prose: false })
+  expect(toolPreview('', 6)).toMatchObject({ text: '', cut: false })
+  // One line too long to draw is cut too, with no count to give, and never inside a character.
+  const wide = toolPreview(`${'a'.repeat(299)}😀${'b'.repeat(500)}`, 6)
+  expect(wide.text).toBe(`${'a'.repeat(299)}…`)
+  expect(showAllLabel(wide, say)).toBe('Show all')
+  // Only the start of a long output is here: the count is the whole's, or unknown.
+  expect(toolPreview('a\nb', 6, 900)).toMatchObject({ cut: true, lines: 900 })
+  expect(showAllLabel(toolPreview('a\nb', 6, null), say)).toBe('Show all')
+})
+
+it('wraps sentences and keeps the lines of code, lists of files and logs', () => {
+  expect(readsAsProse(PROSE)).toBe(true)
+  for (const text of [
+    'short',
+    "import { FlatList, Pressable, ScrollView, Text } from 'react-native'",
+    '    const shown = Children.toArray(children).filter((child) => child !== null)',
+    '/Volumes/Drive/Projects/ramu/apps/mobile/src/components/ToolLog.tsx',
+    '-rw-r--r--  1 someone  staff  12043 Dec 27 12:57 apps/mobile/src/components/ToolLog.tsx',
+  ])
+    expect(readsAsProse(text), text).toBe(false)
+  expect(toolPreview(PROSE, 6)).toMatchObject({ text: PROSE, cut: false, prose: true })
+  expect(toolPreview(PROSE.repeat(20), 3).cut).toBe(true)
+  expect(toolPreview(PROSE, 3, undefined, false).prose).toBe(false)
+})
+
+it('starts a failure with its exit code, then the end of what it printed', () => {
+  const steps = Array.from({ length: 20 }, (_, at) => `step ${at}`)
+  expect(failureText(['Exit code 1', ...steps, '', 'boom'].join('\n'), 3)).toBe('Exit code 1\nstep 19\nboom')
+  expect(failureText([...steps, 'boom'].join('\n'), 2)).toBe('step 19\nboom')
+  expect(failureText('Exit code 1\n\nboom\n')).toBe('Exit code 1\nboom')
 })

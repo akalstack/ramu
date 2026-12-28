@@ -11,7 +11,7 @@ import {
   type IssueHost,
 } from '@ramu/shared/issueStart'
 import type { Computer, Project, Task } from '@ramu/shared/types'
-import { ChevronDown, FolderDown, FolderPlus, MessagesSquare, MoreHorizontal, Plus } from '@/icons'
+import { ChevronDown, FolderDown, FolderPlus, MoreHorizontal, ProjectGlyph, ThreadGlyph } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { Textarea } from '@/components/desktop-input'
 import { errorText } from '../lib/errors'
@@ -174,7 +174,11 @@ export function IssueRowStart({ row, places }: { row: IssueRow; places: IssuePla
       aria-busy={busy}
       onClick={() => void press()}
     >
-      {existing || !projects ? <MessagesSquare size={13} aria-hidden /> : <Plus size={13} aria-hidden />}
+      {(existing ? existing.project : projects) ? (
+        <ProjectGlyph size={13} aria-hidden />
+      ) : (
+        <ThreadGlyph size={13} aria-hidden />
+      )}
     </Button>
   )
 }
@@ -226,6 +230,7 @@ export function IssueStart({
   const start = (entry: Project) => ({
     key: entry.id,
     label: entry.name,
+    pick: true,
     onSelect: () => starting.startThread(target, entry.id),
   })
   const items: MenuEntry[] = [
@@ -266,7 +271,7 @@ export function IssueStart({
     <>
       {existing ? (
         <Button variant="secondary" title={existing.title} onClick={() => starting.open(existing)}>
-          <MessagesSquare aria-hidden />
+          {existing.project ? <ProjectGlyph aria-hidden /> : <ThreadGlyph aria-hidden />}
           {openLabel(existing)}
         </Button>
       ) : projects ? (
@@ -276,7 +281,7 @@ export function IssueStart({
           title={online ? t('Opens a new project with this issue in it. Nothing is sent yet.') : t('Offline')}
           onClick={starting.startProject}
         >
-          <Plus aria-hidden />
+          <ProjectGlyph aria-hidden />
           {t('Start project')}
         </Button>
       ) : thread || !online ? (
@@ -286,7 +291,7 @@ export function IssueStart({
           title={online && thread ? t('Starts it in {0}', { '0': thread.project.name }) : t('Offline')}
           onClick={() => thread && starting.startThread(thread.host, thread.project.id)}
         >
-          <MessagesSquare aria-hidden />
+          <ThreadGlyph aria-hidden />
           {t('Start thread')}
         </Button>
       ) : (
@@ -298,7 +303,6 @@ export function IssueStart({
         icon={<MoreHorizontal size={16} aria-hidden="true" />}
         align="end"
         items={items}
-        menuClassName="max-h-[60vh] overflow-auto"
       />
     </>
   )
@@ -333,7 +337,6 @@ function FindRepository({ row, starting, choices }: { row: IssueRow; starting: I
         disabled={starting.busy}
         className="ghost h-7 gap-1 px-2 text-[length:var(--font-control)]"
         items={choices}
-        menuClassName="max-h-[60vh] overflow-auto"
       />
     )
   return (

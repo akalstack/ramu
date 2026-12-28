@@ -1,31 +1,61 @@
 import type { Task } from '../types/workspace'
 import { parentThreadId } from '../workThreads'
-import { startedCounts, startedGroup, startedSplit, type StartedGroup } from './startedThreads'
+import { startedGroup } from './startedThreads'
 import type { LifecycleGoal, LifecycleTask } from './threadLifecycle'
 import { derivedBranch } from './threadRowFact'
 
 /**
- * What a thread's summary shows and in what order, the same for every device: what it is doing now, what came of it
- * and what to do with that, then where it belongs. Each group is
- * drawn under its name; a row with nothing to say is left out, and so is a group without rows.
+ * What the details of a project and of a thread show and in what order, the same for every device: what it is doing,
+ * what came of it, then where it works and what it runs on. Each group is drawn under its name; a row with nothing to
+ * say is left out, and so is a group without rows.
  * What is live and may need a tap or a Stop (commands, servers) has its chip by the message box and is not repeated.
  */
-export const SUMMARY_GROUPS = [
-  { name: 'Models used', rows: ['agent'] },
+export const PROJECT_DETAILS = [
+  { name: 'State', rows: ['state'] },
+  { name: 'Needs you', rows: ['needs-you'] },
   { name: 'Goal', rows: ['goal'] },
   { name: 'Plan', rows: ['progress'] },
+  { name: 'Threads', rows: ['threads'] },
   { name: 'Agents', rows: ['agents'] },
-  { name: 'Changes', rows: ['changes', 'pull-request', 'commit'] },
+  { name: 'Changes', rows: ['changes'] },
+  { name: 'Pull requests', rows: ['pulls'] },
   { name: 'Artifacts', rows: ['results'] },
-  { name: 'Instructions', rows: ['instructions'] },
-  { name: 'Threads', rows: ['threads', 'origin'] },
-  { name: 'Checkpoint', rows: ['checkpoint'] },
+  { name: 'Routines', rows: ['routines'] },
+  { name: 'Context', rows: ['folder', 'context', 'instructions'] },
+  { name: 'Models used', rows: ['agent'] },
+  { name: 'About', rows: ['host', 'origin'] },
   { name: 'Sources', rows: ['sources'] },
 ] as const
 
-export type SummaryRowName = (typeof SUMMARY_GROUPS)[number]['rows'][number]
+export const THREAD_DETAILS = [
+  { name: 'State', rows: ['state'] },
+  { name: 'Goal', rows: ['goal'] },
+  { name: 'Plan', rows: ['progress'] },
+  { name: 'Changes', rows: ['changes', 'commit', 'pull-request'] },
+  { name: 'Artifacts', rows: ['results'] },
+  { name: 'Threads', rows: ['threads'] },
+  { name: 'Agents', rows: ['agents'] },
+  { name: 'Repository', rows: ['place'] },
+  { name: 'Instructions', rows: ['instructions'] },
+  { name: 'Models used', rows: ['agent'] },
+  { name: 'About', rows: ['host', 'origin'] },
+  { name: 'Sources', rows: ['sources'] },
+] as const
 
-/** How many results or started threads show before the rest wait behind View all. */
+type SummaryGroup = (typeof PROJECT_DETAILS)[number] | (typeof THREAD_DETAILS)[number]
+export type SummaryRowName = SummaryGroup['rows'][number]
+
+/** The groups of one conversation's details, in order. */
+export const detailsGroups = (project: boolean): readonly SummaryGroup[] => (project ? PROJECT_DETAILS : THREAD_DETAILS)
+
+/** What the view is called, everywhere it is named. */
+export const detailsName = (project: boolean) => (project ? 'Project details' : 'Thread details')
+
+/** Many names as one line, such as “GitHub, Figma +3”: the first two, and how many more there are. */
+export const namesLine = (names: readonly string[], shown = 2): string =>
+  names.length > shown ? `${names.slice(0, shown).join(', ')} +${names.length - shown}` : names.join(', ')
+
+/** How many results show before the rest wait behind View all. */
 export const SUMMARY_SHOWN = 3
 
 /**
@@ -74,49 +104,9 @@ export function threadsOf<T extends Pick<Task, 'id' | 'status' | 'startedFrom' |
   return found
 }
 
-/** One phrase of the summary: an English catalog key with its numbers. */
-export interface SummaryPart {
-  text: string
-  values: Record<string, number>
-}
-
-/** What a thread's or chat's summary says about the threads it leads, for the desktop popover and the phone alike. */
-export interface ThreadSummary<T = unknown> {
-  /** Whether any of them asks the person, which marks the summary's button. */
-  needsYou: boolean
-  /** Counts in the order that matters, then open pull requests, then finished and done: English catalog keys with their numbers. */
-  parts: SummaryPart[]
-  /** All of them: those asking the person first, then at work, waiting, stopped, finished and done. */
-  threads: { task: T; group: StartedGroup }[]
-}
-
-const SUMMARY_ORDER: Record<StartedGroup, number> = {
-  'needs-you': 0,
-  working: 1,
-  waiting: 2,
-  idle: 3,
-  finished: 4,
-  done: 5,
-}
-
-export function threadSummary<T extends SummaryTask>(
+/** Whether any thread a thread leads asks the person, waits for an approval or failed, which marks its summary's button. */
+export const startedNeedsYou = <T extends SummaryTask>(
   taskId: string,
   tasks: readonly T[],
   goalOf: (task: T) => LifecycleGoal | null | undefined = () => undefined,
-): ThreadSummary<T> {
-  const led = threadsOf(taskId, tasks).map((task) => ({ task, group: startedGroup(task, goalOf(task)) }))
-  const open = led.flatMap(({ group }) => (group === 'done' ? [] : [{ group: group as Exclude<StartedGroup, 'done'> }]))
-  const done = led.length - open.length
-  const finished = open.filter(({ group }) => group === 'finished').length
-  const pulls = led.filter(({ task }) => task.pullRequest?.state === 'open').map(({ task }) => task.pullRequest!.number)
-  return {
-    needsYou: led.some(({ group }) => group === 'needs-you'),
-    parts: [
-      ...startedSplit(startedCounts(open)),
-      ...pulls.map((number): SummaryPart => ({ text: '#{0} open', values: { '0': number } })),
-      ...(finished ? [{ text: '{0} finished', values: { '0': finished } }] : []),
-      ...(done ? [{ text: '{0} done', values: { '0': done } }] : []),
-    ],
-    threads: led.sort((a, b) => SUMMARY_ORDER[a.group] - SUMMARY_ORDER[b.group]),
-  }
-}
+): boolean => threadsOf(taskId, tasks).some((task) => startedGroup(task, goalOf(task)) === 'needs-you')

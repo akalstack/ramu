@@ -24,12 +24,12 @@ const AUTO_GOAL_POLICY = `A goal keeps the agent starting another turn by itself
 - it works through a list whose length is not known yet, or in stages where a later stage needs an earlier one's result, such as an app-wide migration with staged implementation and UI verification, or a batch service that only unlocks the next batch in another agent turn.
 A quick look at the request and the repository is enough to decide; do not explore at length first, because that exploration is the work the goal keeps going. Do not require certainty that this turn will run out.
 4. Otherwise do the task directly without a goal: a question, a lookup, or one or two bounded fixes, features, edits, renames, setups or commands you can finish and check in this turn. Several tool calls, several files, tests or a slow check inside one change do not by themselves make a task need a goal.
-In continuationReason name what makes the work span turns (the open scope, the separate parts or the stages) and what will likely remain for a later turn. Reassess when the scope grows: a direct task that turns out open-ended gets a goal then. A goal does not replace doing the work now or justify ending a turn early. Do all useful authorized work available in this turn; do not finish with only a progress report when that work is still possible. Keep a goal active for work requiring a later turn, completed only with verification evidence, or blocked when required input or an external obstacle leaves no useful independent work.`
+In continuationReason name what makes the work span turns (the open scope, the separate parts or the stages) and what will likely remain for a later turn. Reassess when the scope grows: a direct task that turns out open-ended gets a goal then. A goal does not replace doing the work now or justify ending a turn early. Do all useful authorized work available in this turn; do not finish with only a progress report when that work is still possible. Keep a goal active for work requiring a later turn, completed only with verification evidence, waiting while only something that ends by itself is left, or blocked when the person must give or do something and no useful independent work remains.`
 
 /** The part of a goal worth repeating in every prompt; evidence, check output and stall bookkeeping stay out of it. */
 function promptGoal(goal: ChatGoal) {
-  const { id, objective, status, turns, reason, updatedAt } = goal
-  return { id, objective, status, turns, reason, updatedAt }
+  const { id, objective, status, waiting, turns, reason, updatedAt } = goal
+  return { id, objective, status, ...(waiting ? { waiting } : {}), turns, reason, updatedAt }
 }
 
 /**
@@ -55,7 +55,7 @@ export function goalInstructions(preferences: GoalPreferences, goal: ChatGoal | 
 Use Ramu's MCP tools set_goal, get_goal and update_goal. When a goal is warranted, use set_goal rather than merely describing a goal in your response.
 ${preferences.mode === 'auto' ? AUTO_GOAL_POLICY : 'Only create a goal when the user explicitly requests one.'}
 Keep the goal within the user-authorized scope. Later instructions refine that scope; questions do not cancel unfinished work. The objective states the whole requested outcome: call set_goal again only when the user adds, removes or changes a requirement, and keep progress out of it.
-Before ending each turn that worked on an active goal, audit ALL requirements against files, tests, tool results or produced artifacts, and call update_goal: active with what is done and the next step, completed with the checks you ran and the files you changed, or blocked with the missing input or obstacle when no useful independent work remains. Say in your reply what you verified, since ${providerName(provider)}'s loop decides from the conversation. A turn that only answered an unrelated side request leaves the goal as it was.
+Before ending each turn that worked on an active goal, audit ALL requirements against files, tests, tool results or produced artifacts, and call update_goal: active with what is done and the next step, completed with the checks you ran and the files you changed, waiting with what you wait for when all that is left ends by itself (a pull request’s checks, a command you started, another thread, a time), or blocked with what the person must give or do when no useful independent work remains. Ramu wakes you when a wait ends; never record a wait as blocked, which stops the goal until the person acts. Say in your reply what you verified, since ${providerName(provider)}'s loop decides from the conversation. A turn that only answered an unrelated side request leaves the goal as it was.
 The user controls pause, resume and clear. Do not keep working on a paused goal unless the user requests it.
 ${goalState(goal)}`
 }
@@ -128,13 +128,29 @@ export function registerGoalTools(server: McpServer, agents: AgentService, sessi
     'update_goal',
     {
       description:
-        'Report on the goal before ending a turn: active with what is done and the next concrete step, completed with the checks you ran and the files you changed, or blocked with the missing input or obstacle, including an answer or approval you wait for once no useful work remains. The provider’s own goal loop says when the goal is met; blocked stops it for the user. User controls pause/resume/clear.',
+        'Report on the goal before ending a turn: active with what is done and the next concrete step, completed with the checks you ran and the files you changed (recorded; the goal reads active until its loop agrees), waiting when only something that ends by itself is left, or blocked with what the person must give or do, including an answer or approval, once no useful work remains. waiting is for a pull request’s checks, a command you started, another thread’s report, or a time (pass minutes): the goal takes no turns and Ramu wakes you when it ends, so end your turn; it is refused when Ramu follows nothing that would end it. The provider’s own goal loop says when the goal is met; blocked stops it until the person acts. User controls pause/resume/clear.',
       inputSchema: {
-        status: z.enum(['active', 'completed', 'blocked']),
+        status: z.enum(['active', 'completed', 'waiting', 'blocked']),
         reason: z.string().trim().min(1).max(8000),
         evidence: goalEvidenceSchema.optional(),
+        minutes: z
+          .number()
+          .int()
+          .min(1)
+          .max(10_080)
+          .optional()
+          .describe('With waiting only: look again after this many minutes, for something Ramu cannot follow.'),
       },
     },
-    ({ status, reason, evidence }) => result(() => agents.updateGoal(sessionId, status, reason, evidence)),
+    ({ status, reason, evidence, minutes }) =>
+      result(async () => {
+        const goal = await agents.updateGoal(sessionId, status, reason, evidence, minutes)
+        if (status !== 'completed') return goal
+        // It answers with status active, which read alone looks like a claim that was turned down.
+        return {
+          ...goal,
+          note: `Your completion is recorded; this is not an error. The goal reads active until ${providerName(agents.get(sessionId).provider)}'s own goal loop, which reads the conversation, says it is met. Say in your reply what you verified and end your turn; do not report it again.`,
+        }
+      }),
   )
 }

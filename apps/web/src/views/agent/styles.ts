@@ -40,8 +40,8 @@ export const TOOL_DISCLOSURE_PANEL_CLASS =
 /** A request the agent waits on (an approval, a secret, an MCP form): filled and borderless, as every card is. */
 export const REQUEST_CARD_CLASS = 'card rounded-(--radius-m) bg-fill p-[12px_14px]'
 
-/** Card holding a tool call body. */
-export const TOOL_CARD_CLASS = 'tool-card m-[6px_0_8px] rounded-(--radius-m) bg-fill overflow-hidden'
+/** The one box an opened call's parts are in, with more room after it than inside it. */
+export const TOOL_CARD_CLASS = 'tool-card m-[4px_0_14px] rounded-(--radius-m) border border-border overflow-hidden'
 
 /** The small heading over a part of an answered request, such as its reason. */
 export const TOOL_SECTION_LABEL_CLASS = 'text-caption font-medium text-muted-foreground'
@@ -52,6 +52,13 @@ export const TOOL_SECTION_LABEL_CLASS = 'text-caption font-medium text-muted-for
  */
 export const USER_BUBBLE_CLASS =
   'msg user whitespace-pre-wrap rounded-[calc(var(--radius-l)_-_2px)] rounded-br-(--radius-xs) bg-(--bubble)! px-3.5 py-2.5 text-chat leading-[var(--prose-reply-leading)] tracking-[-0.006em] text-(--text)!'
+
+/**
+ * What the agent was told by someone other than the person: the bubble's own shape and place with an outline and no
+ * fill, so it is clearly input and clearly not typed by the person.
+ */
+export const INCOMING_BUBBLE_CLASS =
+  'rounded-[calc(var(--radius-l)_-_2px)] rounded-br-(--radius-xs) border-(--line-2)! bg-transparent! px-3.5 py-2.5 text-chat leading-[var(--prose-reply-leading)] text-(--text)!'
 
 /** Message bubble base: add `user`, `assistant` or `error text-bad`. An answer's text sits in a `MarkdownText` inside it. */
 export const MSG_CLASS =
@@ -89,12 +96,12 @@ export const AGENT_HEADER_CLASS =
   'agent-header [&_.path]:flex-1 [&:not(:has(>_:not(.grow)))]:hidden [&_.grow]:hidden [&_.state]:mr-auto [&_.small]:gap-1.5 [&_.small]:text-muted-foreground [&_>_*]:flex-none [&_>_*]:whitespace-nowrap flex items-center flex-none text-control min-w-0 justify-end h-auto min-h-[36px] p-[4px_10px_0] gap-1.5 flex-nowrap overflow-hidden pb-1'
 
 /**
- * A scroller whose message box lies over its foot (`COMPOSER_OVER_CLASS`): the scroller and its bar run to the bottom of
- * the pane, and its content fades out over the 16px above the box, so nothing shows behind or under it. What is brought
+ * A scroller whose message box lies over its foot (`COMPOSER_OVER_CLASS`): the scroller runs to the bottom of the
+ * pane, its bar ends above the box, and its content fades out over the 16px above the box, so nothing shows behind or under it. What is brought
  * into view lands above the fade. The scroller ends its content with `--composer-inset` of room and that fade.
  */
 export const UNDER_COMPOSER_CLASS =
-  'scroll-fade-y [--scroll-fade-mask:linear-gradient(to_bottom,transparent_0,#000_var(--scroll-fade-t,_0px),#000_calc(100%_-_var(--composer-inset,_0px)_-_16px),transparent_calc(100%_-_var(--composer-inset,_0px)))] scroll-pb-[calc(var(--composer-inset,_0px)_+_16px)]'
+  'scroll-fade-y [--scroll-fade-mask:linear-gradient(to_bottom,transparent_0,#000_var(--scroll-fade-t,_0px),#000_calc(100%_-_var(--composer-inset,_0px)_-_16px),transparent_calc(100%_-_var(--composer-inset,_0px)))] scroll-pb-[calc(var(--composer-inset,_0px)_+_16px)] [--scrollbar-foot:var(--composer-inset,_0px)]'
 
 /**
  * A message box laid over the foot of its conversation; its height goes to the scroller through `composerInset`. The

@@ -1,42 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
-import {
-  goalIdle,
-  goalReason,
-  goalRowStatus,
-  goalState,
-  type GoalRowView,
-  type GoalState,
-} from '@ramu/shared/chat/goalHold'
+import { goalReasons, goalRowStatus, type GoalRowView } from '@ramu/shared/chat/goalHold'
 import { type ChatGoal } from '@ramu/shared/types'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Target } from '@/icons'
 import { t, useLanguage } from '../i18n'
 import { Row, RowArrow, SUMMARY_POPOVER } from '../workspace/summaryParts'
 import { GoalPanel } from './GoalBar'
-
-const TONE: Record<GoalRowView['tone'], string> = {
-  run: 'text-(--run)',
-  need: 'text-need',
-  ok: 'text-ok',
-  idle: 'text-muted-foreground',
-}
-
-/** The state in a word: the row's icon and text already say it is the goal. */
-const STATE: Record<GoalState, string> = {
-  active: 'Active',
-  completed: 'Done',
-  blocked: 'Blocked',
-  paused: 'Paused',
-  'turn-limit': 'Turn limit reached',
-  limit: 'Limit reached',
-}
+import { GOAL_TONE, GoalStateText } from './GoalStateText'
 
 /** How long a goal that just completed keeps its chip before the chip leaves. */
 const COMPLETED_SHOWN_MS = 6000
 
 /** Why a goal stands where it does, in a few words: the first line of its reason. */
-export function goalChipReason(goal: Pick<ChatGoal, 'reason'>): string {
-  const line = goalReason(goal.reason).split('\n')[0]!.trim()
+export function goalChipReason(goal: Parameters<typeof goalReasons>[0]): string {
+  const line = (goalReasons(goal)[0] ?? '').split('\n')[0]!.trim()
   return line.length > 80 ? `${line.slice(0, 79)}…` : line
 }
 
@@ -82,21 +59,20 @@ export function GoalChip({
   onControl: (action: 'pause' | 'resume' | 'clear') => void
 }) {
   useLanguage()
-  const row = waitingOnThreads ? ({ tone: 'idle', label: 'Waiting on threads' } as const) : goalRowStatus(goal)
-  const state = waitingOnThreads ? t('Waiting on threads') : goalIdle(goal) ? t('Waiting') : t(STATE[goalState(goal)])
+  const row: GoalRowView = waitingOnThreads ? { tone: 'idle', label: 'Waiting on threads' } : goalRowStatus(goal)
   const reason = row.tone === 'need' ? goalChipReason(goal) : ''
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger
         render={
           <Row
-            icon={<Target data-tinted className={TONE[row.tone]} aria-hidden="true" />}
+            icon={<Target data-tinted className={GOAL_TONE[row.tone]} aria-hidden="true" />}
             className="goal-chip"
-            aria-label={`${t('Goal: {0}', { 0: goal.objective })} · ${state}`}
+            aria-label={`${t('Goal: {0}', { 0: goal.objective })} · ${t(row.label, row.values)}`}
             title={[goal.objective, reason].filter(Boolean).join('\n\n')}
             value={
               <>
-                <span className={TONE[row.tone]}>{state}</span>
+                <GoalStateText view={row} />
                 <RowArrow open={open} />
               </>
             }
@@ -106,7 +82,7 @@ export function GoalChip({
         }
       />
       <PopoverContent {...SUMMARY_POPOVER} aria-label={t('Thread goal')}>
-        <GoalPanel goal={goal} readOnly={readOnly} onControl={onControl} />
+        <GoalPanel goal={goal} state={row} readOnly={readOnly} onControl={onControl} />
       </PopoverContent>
     </Popover>
   )

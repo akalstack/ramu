@@ -6,11 +6,15 @@ import {
   preselected,
   selectedBytes,
   storageBreakdown,
+  storageDisks,
+  STORAGE_USE_LABEL,
+  type StorageDiskUse,
   type StorageFreeResult,
   type StorageSnapshot,
 } from '@ramu/shared/storage'
-import { WORTH_FREEING } from '@ramu/shared/freeSpace'
-import { Check, ChevronDown, ChevronRight, RefreshCw } from '@/icons'
+import { diskLabel, WORTH_FREEING } from '@ramu/shared/freeSpace'
+import { Check, ChevronDown, ChevronRight } from '@/icons'
+import { RefreshIcon, useAskedFor } from '@/components/refresh-icon'
 import { Button } from '@/components/desktop-button'
 import { LoadingLine } from '@/components/loading-line'
 import { MeterTrack } from '@/components/meter'
@@ -38,8 +42,86 @@ export const storageQuery = (hostId: string) => ({
 /** Kinds of use smaller than this are not worth a line. */
 const NAMED = 50 * 1024 * 1024
 
+const freeText = ({ freeBytes, totalBytes }: NonNullable<StorageDiskUse['space']>) =>
+  t('{0} free of {1}', { 0: memorySize(freeBytes), 1: memorySize(totalBytes) })
+
+const Low = ({ disk }: { disk: StorageDiskUse }) =>
+  disk.low && <Pill tone={disk.critical ? 'bad' : 'warn'}>{disk.critical ? t('Disk nearly full') : t('Low disk')}</Pill>
+
+/** One disk's bar and what Ramu holds there, under its name and free space when the host has several (`named`). */
+function DiskRow({ disk, named }: { disk: StorageDiskUse; named: boolean }) {
+  const [detailed, setDetailed] = useState(false)
+  const { space } = disk
+  const used = space ? space.totalBytes - space.freeBytes : 0
+  const ramu = Math.min(disk.ramuBytes, used)
+  const totals = storageBreakdown(disk).filter((row) => row.bytes >= NAMED)
+  const uses = named ? disk.uses.map((use) => t(STORAGE_USE_LABEL[use])).join(', ') : ''
+  const Chevron = detailed ? ChevronDown : ChevronRight
+  const usesText = uses && <span className="min-w-0 truncate text-caption text-(--text-3)">{uses}</span>
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      {named && (
+        <div className="flex h-5 min-w-0 items-center gap-2">
+          <h3 className="m-0 min-w-0 truncate text-control font-normal text-foreground">{diskLabel(disk, t)}</h3>
+          <Low disk={disk} />
+          <span className="flex-1" />
+          <span
+            className={cn(
+              'flex-none text-caption whitespace-nowrap tabular-nums',
+              space ? 'text-(--text-2)' : 'text-(--text-3)',
+            )}
+          >
+            {space ? freeText(space) : t('Not connected')}
+          </span>
+        </div>
+      )}
+      {space && (
+        <MeterTrack
+          total={space.totalBytes}
+          label={t('Ramu {0}, other {1}, free {2}', {
+            0: memorySize(ramu),
+            1: memorySize(used - ramu),
+            2: memorySize(space.freeBytes),
+          })}
+          parts={[
+            { key: 'ramu', value: ramu, className: 'bg-brand' },
+            { key: 'other', value: used - ramu, className: disk.low ? 'bg-need/70' : 'bg-(--line-2)' },
+          ]}
+        />
+      )}
+      {totals.length > 0 ? (
+        <div className="flex min-w-0 items-center gap-2">
+          <Button
+            size="xs"
+            variant="ghost"
+            className="-ml-2 flex-none gap-1 font-normal text-(--text-3)"
+            aria-expanded={detailed}
+            onClick={() => setDetailed((value) => !value)}
+          >
+            {t('Ramu holds {0}', { 0: memorySize(ramu) })}
+            <Chevron size={13} aria-hidden="true" />
+          </Button>
+          {usesText}
+        </div>
+      ) : (
+        usesText
+      )}
+      {detailed && (
+        <dl className="m-0 grid max-w-[420px] gap-y-0.5 text-caption">
+          {totals.map((row) => (
+            <div key={row.key} className="flex h-5 min-w-0 items-center gap-1.5">
+              <dt className="min-w-0 truncate text-(--text-3)">{t(row.label)}</dt>
+              <dd className="m-0 ml-auto flex-none tabular-nums text-(--text-2)">{memorySize(row.bytes)}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </div>
+  )
+}
+
 /**
- * The host's disk: how much is free, one bar, what Ramu holds behind a details line, and Free up space, open from the
+ * The host's disks: how much of each is free, one bar, what Ramu holds behind a details line, and Free up space, open from the
  * start when something can be freed safely. The figures come from the host's background measurement, so opening this
  * never waits on it.
  */
@@ -50,22 +132,20 @@ export function StorageSection({ hostId, focus }: { hostId: string; focus?: numb
   const query = useQuery(options)
   // Opens by itself only when something can be freed safely; otherwise the button opens it.
   const [opened, setOpened] = useState<boolean | null>(null)
-  const [detailed, setDetailed] = useState(false)
   const [result, setResult] = useState<StorageFreeResult | null>(null)
   const ref = useRef<HTMLElement>(null)
   useEffect(() => {
     if (focus) ref.current?.scrollIntoView({ block: 'nearest' })
   }, [focus])
   const data = query.data
+  const [busy, ask] = useAskedFor(!!data?.measuring)
   const measure = () =>
     void (invokeOn(hostId, 'storage.measure') as Promise<StorageSnapshot>).then(
       (snapshot) => client.setQueryData(options.queryKey, snapshot),
       (error) => notifyError(errorText(error)),
     )
-  const disk = data?.disk ?? null
-  const used = disk ? disk.totalBytes - disk.freeBytes : 0
-  const ramu = disk ? Math.min(data?.ramuBytes ?? 0, used) : 0
-  const totals = data ? storageBreakdown(data).filter((row) => row.bytes >= NAMED) : []
+  const disks = data ? storageDisks(data) : []
+  const single = disks.length === 1 ? disks[0] : undefined
   const safe = data ? selectedBytes(data.items, preselected(data.items)) : 0
   const freeing = opened ?? safe >= WORTH_FREEING
   return (
@@ -73,13 +153,11 @@ export function StorageSection({ hostId, focus }: { hostId: string; focus?: numb
       <div className="flex flex-col gap-1.5">
         <div className="flex h-7 min-w-0 items-center gap-2">
           <h2 className="m-0 text-control font-medium text-foreground">{t('Storage')}</h2>
-          {data?.low && (
-            <Pill tone={data.critical ? 'bad' : 'warn'}>{data.critical ? t('Disk nearly full') : t('Low disk')}</Pill>
-          )}
+          {single && <Low disk={single} />}
           <span className="flex-1" />
-          {disk && (
+          {single?.space && (
             <span className="flex-none text-control whitespace-nowrap tabular-nums text-foreground" role="status">
-              {t('{0} free of {1}', { 0: memorySize(disk.freeBytes), 1: memorySize(disk.totalBytes) })}
+              {freeText(single.space)}
             </span>
           )}
           {data?.measuredAt ? (
@@ -92,48 +170,20 @@ export function StorageSection({ hostId, focus }: { hostId: string; focus?: numb
               title={`${data.measuring ? t('Measuring…') : t('Measure again')} · ${t('Measured at {0}', {
                 0: new Date(data.measuredAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
               })}`}
-              onClick={measure}
+              onClick={() => {
+                ask()
+                measure()
+              }}
             >
-              <RefreshCw size={14} className={cn(data.measuring && 'animate-spin motion-reduce:animate-none')} />
+              <RefreshIcon busy={busy} />
             </Button>
           ) : null}
         </div>
-        {disk && (
-          <MeterTrack
-            total={disk.totalBytes}
-            label={t('Ramu {0}, other {1}, free {2}', {
-              0: memorySize(ramu),
-              1: memorySize(used - ramu),
-              2: memorySize(disk.freeBytes),
-            })}
-            parts={[
-              { key: 'ramu', value: ramu, className: 'bg-brand' },
-              { key: 'other', value: used - ramu, className: data?.low ? 'bg-need/70' : 'bg-(--line-2)' },
-            ]}
-          />
-        )}
-        {totals.length > 0 && (
-          <Button
-            size="xs"
-            variant="ghost"
-            className="-ml-2 gap-1 self-start font-normal text-(--text-3)"
-            aria-expanded={detailed}
-            onClick={() => setDetailed((value) => !value)}
-          >
-            {t('Ramu holds {0}', { 0: memorySize(ramu) })}
-            {detailed ? <ChevronDown size={13} aria-hidden="true" /> : <ChevronRight size={13} aria-hidden="true" />}
-          </Button>
-        )}
-        {detailed && (
-          <dl className="m-0 grid max-w-[420px] gap-y-0.5 text-caption">
-            {totals.map((row) => (
-              <div key={row.key} className="flex h-5 min-w-0 items-center gap-1.5">
-                <dt className="min-w-0 truncate text-(--text-3)">{t(row.label)}</dt>
-                <dd className="m-0 ml-auto flex-none tabular-nums text-(--text-2)">{memorySize(row.bytes)}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
+        <div className={cn('flex flex-col', single ? 'gap-1.5' : 'gap-3')}>
+          {disks.map((disk) => (
+            <DiskRow key={disk.id} disk={disk} named={!single} />
+          ))}
+        </div>
       </div>
       {!data?.measuredAt ? (
         query.isError ? (
@@ -160,6 +210,7 @@ export function StorageSection({ hostId, focus }: { hostId: string; focus?: numb
             <FreeUpSpace
               hostId={hostId}
               items={data.items}
+              disks={disks}
               checksOnFree={data.checksOnFree}
               onClose={() => setOpened(false)}
               onFreed={(freed) => {
@@ -171,7 +222,7 @@ export function StorageSection({ hostId, focus }: { hostId: string; focus?: numb
           ) : (
             <Button
               size="sm"
-              variant={data.low ? 'default' : 'outline'}
+              variant={disks.some((disk) => disk.low) ? 'default' : 'outline'}
               className="self-start"
               onClick={() => setOpened(true)}
             >

@@ -13,7 +13,7 @@ import { useStore } from '../runtime/store'
 import { autoResumeMenu, limitTrayModel, limitWaitOf } from '../runtime/limitTray'
 import { threadChoice } from '../runtime/modelPick'
 import type { Chat } from '../runtime/types'
-import { Option } from './ChoiceOption'
+import { Option, OptionGroup } from './ChoiceOption'
 import { ModelChip, type ModelChoice } from './Composer'
 import { StateNotice } from './StateNotice'
 import { SetUpFallback, useMoveItems, useMoveName } from './LimitMoves'
@@ -251,29 +251,33 @@ function LimitMoveRows({ chat, move }: { chat: Chat; move: NonNullable<ReturnTyp
         />
         {noFallback ? <SetUpFallback computerId={chat.computerId} reason={noFallback} /> : null}
       </View>
-      {held.unbegun.length ? (
-        <Option
-          multi
-          selected={takesUnbegun}
-          label={
-            held.unbegun.length > 1
-              ? say('Also move its {0} waiting threads', { 0: held.unbegun.length })
-              : say('Also move its waiting thread')
-          }
-          onPress={busy ? undefined : () => setTakesUnbegun(!takesUnbegun)}
-        />
-      ) : null}
-      {held.begun.length ? (
-        <Option
-          multi
-          selected={takesBegun}
-          label={
-            held.begun.length > 1
-              ? say('Also move {0} threads with work done', { 0: held.begun.length })
-              : say('Also move 1 thread with work done')
-          }
-          onPress={busy ? undefined : () => setTakesBegun(!takesBegun)}
-        />
+      {held.unbegun.length || held.begun.length ? (
+        <OptionGroup>
+          {held.unbegun.length ? (
+            <Option
+              multi
+              selected={takesUnbegun}
+              label={
+                held.unbegun.length > 1
+                  ? say('Also move its {0} waiting threads', { 0: held.unbegun.length })
+                  : say('Also move its waiting thread')
+              }
+              onPress={busy ? undefined : () => setTakesUnbegun(!takesUnbegun)}
+            />
+          ) : null}
+          {held.begun.length ? (
+            <Option
+              multi
+              selected={takesBegun}
+              label={
+                held.begun.length > 1
+                  ? say('Also move {0} threads with work done', { 0: held.begun.length })
+                  : say('Also move 1 thread with work done')
+              }
+              onPress={busy ? undefined : () => setTakesBegun(!takesBegun)}
+            />
+          ) : null}
+        </OptionGroup>
       ) : null}
       <ModelChip
         value={runs}

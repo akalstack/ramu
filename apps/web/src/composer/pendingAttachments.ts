@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { Attachment } from '@ramu/shared/types'
 import type { ArrivingFile } from './Attachments'
 import { loadJsonDraft, saveJsonDraft } from './drafts'
+import { adoptUpload, uploadArrived, uploadFailed, uploadProgress } from './uploads'
+import { uploadId } from '@ramu/shared/outbox'
 
 /**
  * Files on their way to a host, kept per draft outside the composer: leaving the thread while one uploads lets it
@@ -17,6 +19,10 @@ const EMPTY: PendingAttachments = { running: 0, files: [] }
 const drafts = new Map<string, PendingAttachments>()
 /** Each arriving file's own bytes, kept until it is attached or removed so a failed one can be tried again. */
 const sources = new Map<string, File>()
+/** Files a message took with it when it was sent: how each ends is the message's to hear, not the draft's. */
+const taken = new Set<string>()
+/** Those that reached the host before the rest of their batch, for a message sent in between. */
+const early = new Map<string, Attachment>()
 const receivers = new Map<string, (files: Attachment[]) => void>()
 const listeners = new Set<() => void>()
 
@@ -43,15 +49,48 @@ export function startUpload(owner: string, arriving: { entry: ArrivingFile; file
 }
 
 export function updateArriving(owner: string, key: string, change: Partial<ArrivingFile>): void {
+  if (taken.has(key) && change.progress !== undefined) uploadProgress(uploadId(key), change.progress)
   const current = read(owner)
   if (!current.files.some((file) => file.key === key)) return
   write(owner, { ...current, files: current.files.map((file) => (file.key === key ? { ...file, ...change } : file)) })
 }
 
+/** Whether a sent message took this file along, so it no longer belongs to the draft. */
+export const isTaken = (key: string) => taken.has(key)
+
+/** A file reached the host, or failed to. A message that took it along hears at once, before the rest of its batch. */
+export function settleArriving(key: string, end: { attachment: Attachment | null } | { error: string }): void {
+  if (taken.has(key)) {
+    if ('error' in end) uploadFailed(uploadId(key), end.error)
+    else uploadArrived(uploadId(key), end.attachment)
+  } else if ('attachment' in end && end.attachment) early.set(key, end.attachment)
+}
+
+/**
+ * Hands the files still on their way to the message being sent: they leave the draft, and each has a stand-in in the
+ * message until it arrives. One that already failed stays in the draft, with its reason and Retry.
+ */
+export function takeArriving(owner: string, hostId: string): Attachment[] {
+  const current = read(owner)
+  const going = current.files.filter((file) => !file.error && sources.has(file.key))
+  if (!going.length) return []
+  const files = going.map((file) => {
+    const arrived = early.get(file.key)
+    const stand = arrived ?? adoptUpload(hostId, file.key, sources.get(file.key)!, file.preview)
+    taken.add(file.key)
+    return stand
+  })
+  write(owner, { ...current, files: current.files.filter((file) => !going.includes(file)) })
+  return files
+}
+
 /** Ends one upload: files that arrived leave the list, failed ones stay with their reason. */
 export function finishUpload(owner: string, keys: readonly string[], failed: ReadonlyMap<string, string>): void {
   const current = read(owner)
-  for (const key of keys) if (!failed.has(key)) sources.delete(key)
+  for (const key of keys) {
+    if (!failed.has(key) || taken.has(key)) sources.delete(key)
+    early.delete(key)
+  }
   write(owner, {
     running: Math.max(0, current.running - 1),
     files: current.files.flatMap((file) => {
@@ -87,6 +126,10 @@ export function deliverAttachments(
   const next = [...saved, ...files.filter((file) => !saved.some((entry) => entry.id === file.id))]
   saveJsonDraft(draft.key, draft.host, next, (list) => list.length === 0)
 }
+
+/** The same files, in the same order: what a sent message took is cleared from the saved box only while it is still that. */
+export const sameFiles = (a: readonly Attachment[], b: readonly Attachment[]) =>
+  a.length === b.length && a.every((file, index) => file.id === b[index]!.id)
 
 export const isAttachmentList = (value: unknown): value is Attachment[] =>
   Array.isArray(value) && value.every((file) => typeof (file as { id?: unknown } | null)?.id === 'string')

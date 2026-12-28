@@ -1,6 +1,7 @@
 import type {
   BrowserDialog,
   BrowserFieldFocus,
+  BrowserLayout,
   BrowserTabAdjust,
   BrowserLiveFrame,
   BrowserHumanInput,
@@ -10,7 +11,9 @@ import type {
 } from '@ramu/shared/browserBridge'
 import type { BrowserTabInfo } from '@ramu/shared/types/browser'
 import type { DesktopBrowserBroker } from './desktopBroker'
+import { LOCAL_DEVICE } from './browserRuntime'
 import { MAX_VIEWER_FRAME_CHARS } from './hostBrowser'
+import { ViewerPresence } from './viewerPresence'
 
 /**
  * What a paired device does with a thread's browser tabs. The host-managed Chromium and the attached desktop's
@@ -36,6 +39,12 @@ export interface BrowserViewerBackend {
   input(device: string, thread: string, tabId: string, generation: number, input: BrowserHumanInput): Promise<void>
   navigate(device: string, thread: string, tabId: string, url: string): Promise<BrowserTabInfo>
   focus(device: string, thread: string, tabId: string): Promise<BrowserFieldFocus>
+  probe(
+    device: string,
+    thread: string,
+    tabId: string,
+    point: { x: number; y: number; on?: BrowserLayout },
+  ): Promise<BrowserFieldFocus>
   adjust(
     device: string,
     thread: string,
@@ -53,36 +62,41 @@ export interface BrowserViewerBackend {
 
 /** The attached desktop's browser, viewed through its existing private event stream. Nothing is replayed on failure. */
 export class DesktopBrowserViewer implements BrowserViewerBackend {
-  private readonly heartbeats = new Map<string, { timer: NodeJS.Timeout; threads: Set<string> }>()
+  /** The threads each device looks at, whose pages wait for it once it goes silent. */
+  private readonly threads = new Map<string, Set<string>>()
+  private readonly presence = new ViewerPresence((device) => this.left(device))
   private readonly frameTimes = new Map<string, number>()
   private captures = 0
   private readonly liveRequests = new Set<string>()
+  private readonly lists = new Map<string, Promise<BrowserTabInfo[]>>()
   constructor(private readonly broker: DesktopBrowserBroker) {}
 
-  private run<T>(device: string, thread: string, operation: BrowserViewerOperation): Promise<T> {
-    this.touch(device, thread)
-    return this.broker.view(thread, { kind: 'viewer', device, operation }) as Promise<T>
+  private async run<T>(device: string, thread: string, operation: BrowserViewerOperation): Promise<T> {
+    // The desktop app shows its own page itself and asks here only now and then, so its silence means nothing.
+    const answered = device === LOCAL_DEVICE ? undefined : this.presence.asks(device)
+    if (answered) this.threads.set(device, (this.threads.get(device) ?? new Set()).add(thread))
+    try {
+      return (await this.broker.view(thread, { kind: 'viewer', device, operation })) as T
+    } finally {
+      answered?.()
+    }
   }
-  /** Five seconds without a request pauses a device's control, as the host browser does. */
-  private touch(device: string, thread: string): void {
-    const previous = this.heartbeats.get(device)
-    if (previous) clearTimeout(previous.timer)
-    const threads = previous?.threads ?? new Set<string>()
-    threads.add(thread)
-    const timer = setTimeout(() => {
-      this.heartbeats.delete(device)
-      this.frameTimes.delete(device)
-      this.release_(device, threads)
-    }, 5000)
-    timer.unref()
-    this.heartbeats.set(device, { timer, threads })
-  }
-  private release_(device: string, threads: Iterable<string>): void {
+  /** The device went silent or closed its viewer: what it controls waits a moment for it. */
+  private left(device: string): void {
+    this.frameTimes.delete(device)
+    const threads = this.threads.get(device) ?? []
+    this.threads.delete(device)
     for (const thread of threads)
       void this.broker.view(thread, { kind: 'viewer', device, operation: { op: 'disconnect' } }).catch(() => {})
   }
+  /** The same list asked for by several places at once (the pane, the thread's activity, a chat) is read once. */
   list(device: string, thread: string) {
-    return this.run<BrowserTabInfo[]>(device, thread, { op: 'list' })
+    const key = JSON.stringify([device, thread])
+    const reading = this.lists.get(key)
+    if (reading) return reading
+    const list = this.run<BrowserTabInfo[]>(device, thread, { op: 'list' }).finally(() => this.lists.delete(key))
+    this.lists.set(key, list)
+    return list
   }
   open(device: string, thread: string, url: string, profileId?: string) {
     return this.run<{ tab: BrowserTabInfo; profileFellBack: boolean }>(device, thread, { op: 'open', url, profileId })
@@ -142,6 +156,11 @@ export class DesktopBrowserViewer implements BrowserViewerBackend {
   focus(device: string, thread: string, tabId: string) {
     return this.run<BrowserFieldFocus>(device, thread, { op: 'focus', tabId })
   }
+  async probe(device: string, thread: string, tabId: string, point: { x: number; y: number; on?: BrowserLayout }) {
+    // A desktop app from before this question answers nothing; the page is asked after the tap instead.
+    const field = await this.run<BrowserFieldFocus | undefined>(device, thread, { op: 'probe', tabId, point })
+    return field ?? { editable: false }
+  }
   adjust(device: string, thread: string, tabId: string, change: BrowserTabAdjust) {
     return this.run<BrowserTabInfo>(device, thread, { op: 'adjust', tabId, change })
   }
@@ -152,10 +171,7 @@ export class DesktopBrowserViewer implements BrowserViewerBackend {
     return result ?? { fitted: false }
   }
   disconnect(device: string): void {
-    const entry = this.heartbeats.get(device)
-    if (entry) clearTimeout(entry.timer)
-    this.heartbeats.delete(device)
-    this.frameTimes.delete(device)
-    this.release_(device, entry?.threads ?? [])
+    this.presence.forget(device)
+    this.left(device)
   }
 }

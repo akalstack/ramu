@@ -21,8 +21,13 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Pill } from '@/components/tone'
 import { Button } from '@/components/desktop-button'
-import { Check, ChevronRight } from '@/icons'
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Check, ChevronRight, Search } from '@/icons'
+import { Combobox } from '@/components/combobox'
+import { Input } from '@/components/desktop-input'
+import { listHasSearch } from '@ramu/shared/search/listSearch'
+import { matchesWords } from '@ramu/shared/search/matchWords'
+import { useHoldScroll } from './lib/holdScroll'
+import { isValidElement, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
 export type MenuEntry =
@@ -35,6 +40,11 @@ export type MenuEntry =
       /** The item's shortcut as shown, quiet at the item's end (`formatKeys('mod+c')`). */
       keys?: string
       searchChoice?: boolean
+      /**
+       * One of a list to pick from, without a tick to show (a place to open, a host to move to). A long list of these,
+       * or of items with `selected`, gets the menu's search field.
+       */
+      pick?: boolean
       onSelect?: () => void
       submenu?: MenuEntry[]
       danger?: boolean
@@ -67,30 +77,6 @@ export function afterMenuCloses(open: () => void) {
   requestAnimationFrame(wait)
 }
 
-/** Open menu and picker lists, whose rows scroll themselves. */
-const POPUP_LISTS = '[data-slot="select-content"], [data-slot="dropdown-menu-content"], [data-slot="popover-content"]'
-
-/**
- * While a menu or picker is open the view behind it holds still, as a native menu does. Its own lock covers only the
- * page, so a scrolling pane under it (a settings dialog) moved beneath the open list.
- */
-function useHoldScroll(open: boolean) {
-  useEffect(() => {
-    if (!open) return
-    const hold = (event: Event) => {
-      if (event.target instanceof Element && event.target.closest(POPUP_LISTS)) return
-      event.preventDefault()
-    }
-    const options = { capture: true, passive: false } as const
-    window.addEventListener('wheel', hold, options)
-    window.addEventListener('touchmove', hold, options)
-    return () => {
-      window.removeEventListener('wheel', hold, options)
-      window.removeEventListener('touchmove', hold, options)
-    }
-  }, [open])
-}
-
 /**
  * Popover menu rendered at the document root, so scrolling strips and sidebars never clip it.
  * Closes on outside click, Escape, resize or selection.
@@ -101,7 +87,7 @@ export function Menu({
   label,
   icon,
   items,
-  className = 'ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center',
+  className = 'ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover icon p-0 size-(--action-size) flex-none justify-center',
   align = 'start',
   header,
   disabled = false,
@@ -183,9 +169,119 @@ export function Menu({
     </DropdownMenu>
   )
 }
+type MenuItem = Extract<MenuEntry, { label: ReactNode }>
+/** An item picked out of a list, rather than an action or a switch. */
+const isPick = (it: MenuEntry): it is MenuItem =>
+  'label' in it && !it.submenu?.length && (it.selected !== undefined || !!it.pick)
+/** The words in a drawn label, so a row built from marks and names is found by them. */
+function wordsIn(node: ReactNode): string {
+  if (typeof node === 'string' || typeof node === 'number') return String(node)
+  if (Array.isArray(node)) return node.map(wordsIn).join(' ')
+  if (!isValidElement<{ children?: ReactNode; text?: string }>(node)) return ''
+  return node.props.text ?? wordsIn(node.props.children)
+}
+
+/** The longest run of picks between separators: a menu of several short sets needs no search. */
+function longestList(items: readonly MenuEntry[]): number {
+  let longest = 0
+  let run = 0
+  for (const it of items) {
+    run = it.separator ? 0 : run + (isPick(it) ? 1 : 0)
+    longest = Math.max(longest, run)
+  }
+  return longest
+}
+
 function StandardMenuItems({ items: input }: { items: MenuItemsInput }) {
-  useLanguage()
   const items = typeof input === 'function' ? input() : input
+  return listHasSearch(longestList(items)) ? <SearchedMenuItems items={items} /> : <MenuSets items={items} />
+}
+
+/**
+ * A menu with a long list to pick from: a search field that stays put over the list, which scrolls under it. Typing
+ * leaves only the picks that match, so actions and shorter sets come back once the field is empty.
+ */
+function SearchedMenuItems({ items }: { items: MenuEntry[] }) {
+  useLanguage()
+  const [query, setQuery] = useState('')
+  const field = useRef<HTMLInputElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const shown = query.trim()
+    ? items.filter((it) => isPick(it) && matchesWords(`${wordsIn(it.label)} ${it.title ?? ''}`, query))
+    : items
+  // The menu takes the focus as it opens, so the field asks for it a frame later.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      field.current?.focus({ preventScroll: true })
+      // Narrowing keeps the menu as wide as its whole list.
+      if (list.current) list.current.style.minWidth = `${list.current.offsetWidth}px`
+      list.current?.querySelector('[aria-checked="true"]')?.scrollIntoView({ block: 'center' })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [])
+  const rows = () =>
+    Array.from(
+      list.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not([aria-disabled="true"], [data-disabled])') ??
+        [],
+    )
+  return (
+    <div
+      onKeyDownCapture={(event) => {
+        // A letter typed on a row goes on in the field, instead of the menu's own jump to a first letter.
+        if (event.target === field.current || event.nativeEvent.isComposing) return
+        if (event.metaKey || event.ctrlKey || event.altKey) return
+        if ((event.key.length === 1 && event.key !== ' ') || event.key === 'Backspace') {
+          event.stopPropagation()
+          field.current?.focus()
+        }
+      }}
+    >
+      <div className="relative mb-1">
+        <Search
+          size={13}
+          className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-muted-foreground"
+          aria-hidden="true"
+        />
+        <Input
+          ref={field}
+          size="sm"
+          className="w-full pl-7"
+          aria-label={t('Search')}
+          placeholder={t('Search…')}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            // Escape and Tab stay the menu's; every other key is the field's.
+            if (event.key === 'Escape' || event.key === 'Tab') return
+            event.stopPropagation()
+            if (event.nativeEvent.isComposing) return
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+              event.preventDefault()
+              const found = rows()
+              const chosen = found.find((row) => row.getAttribute('aria-checked') === 'true')
+              ;(event.key === 'ArrowUp' ? found.at(-1) : (chosen ?? found[0]))?.focus()
+            } else if (event.key === 'Enter') {
+              event.preventDefault()
+              if (query.trim()) rows()[0]?.click()
+            }
+          }}
+        />
+      </div>
+      <div ref={list} className="max-h-[min(20rem,calc(var(--available-height)-3rem))] overflow-y-auto">
+        {shown.length ? (
+          <MenuSets items={shown} />
+        ) : (
+          <p className="m-0 px-2 py-1.5 text-control text-muted-foreground" role="status">
+            {t('No matches')}
+          </p>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function MenuSets({ items }: { items: MenuEntry[] }) {
+  useLanguage()
   // A radio group ticks one item, so each set between separators is its own: a filter and a sort order both show.
   const sets: { key: string; items: MenuEntry[] }[] = []
   for (const it of items)
@@ -610,7 +706,13 @@ export function timeAgo(ts: number): string {
   return new Date(ts).toLocaleDateString(formatLocale(), { month: 'short', day: 'numeric' })
 }
 
-/** Every value picker uses the same compact menu, selection mark and trigger. */
+const DROPDOWN_TRIGGER =
+  'dropdown-trigger [&_>_svg]:flex-none [&_>_svg]:w-3.5 [&_>_svg]:h-3.5 [&_>_svg]:text-muted-foreground [&_>_svg:last-child]:w-3 [&_>_svg:last-child]:h-3 [&_>_svg:last-child]:ml-auto [&_>_svg:last-child]:text-muted-foreground [&:hover]:bg-hover [&.on]:bg-hover [&.control-btn]:min-h-6 [&.control-btn]:p-[3px_4px] [&.control-btn]:[border:0] [&.control-btn]:bg-transparent [&.control-btn]:text-caption [&.control-btn]:leading-[18px] [&.control-btn]:gap-[5px] [&.control-btn:hover]:bg-hover [&.control-btn.on]:bg-hover [.sidebar-scope_&_>_svg:last-child]:ml-auto [.sidebar-scope_&_>_svg:last-child]:text-muted-foreground [:is(.settings-page-content,_.routine-editor,_.routine-card,_.changes-page,_.start-page,_.dialog,_.model-settings)_&_>_svg:last-child]:text-muted-foreground flex min-w-0 items-center gap-2 min-h-7 h-auto data-[size=default]:h-auto p-[5px_10px] border-transparent rounded-(--radius-s) text-[length:var(--ui-font-size)] leading-[18px] text-left bg-fill dark:bg-fill hover:bg-fill-hover dark:hover:bg-fill-hover popup-open:bg-fill-hover'
+
+/**
+ * Every value picker uses the same compact menu, selection mark and trigger. A list too long to take in at a glance
+ * opens as a `Combobox`, with its search field, so a list that grows with the person's data needs no choice here.
+ */
 export function Dropdown({
   label,
   value,
@@ -623,8 +725,11 @@ export function Dropdown({
   title,
   settingNavigation = false,
   keepOptions = false,
+  plain = false,
 }: {
   settingNavigation?: boolean
+  /** Never a search field: a fixed scale longer than a short list, such as font sizes. */
+  plain?: boolean
   /** Offer every option even when the setting's schema lists fewer, for a choice such as "Use default" that unsets it. */
   keepOptions?: boolean
   label: string
@@ -681,6 +786,23 @@ export function Dropdown({
     (typeof fallback === 'string' || typeof fallback === 'number' || typeof fallback === 'boolean') &&
     option.value === String(fallback)
   const selectedOption = options.find((o) => o.value === value)
+  const nameOf = (option: { value: string; label: string }) =>
+    isDefault(option) ? t('{0} (default)', { 0: option.label }) : option.label
+  if (!plain && listHasSearch(options.length))
+    return (
+      <Combobox
+        label={label}
+        value={value}
+        options={options.map(({ note, ...option }) => ({ ...option, name: nameOf(option), detail: note }))}
+        onChange={selectValue}
+        icon={icon}
+        placeholder={placeholder}
+        trigger={`${DROPDOWN_TRIGGER} ${className}`}
+        disabled={disabled}
+        title={title}
+        settingNavigation={settingNavigation}
+      />
+    )
   // Base UI Select treats null as unselected, so an empty option needs a sentinel value.
   const emptyValue = '__ramu_empty_option__'
   return (
@@ -694,7 +816,7 @@ export function Dropdown({
       disabled={disabled || !options.length}
     >
       <SelectTrigger
-        className={`dropdown-trigger [&_>_svg]:flex-none [&_>_svg]:w-3.5 [&_>_svg]:h-3.5 [&_>_svg]:text-muted-foreground [&_>_svg:last-child]:w-3 [&_>_svg:last-child]:h-3 [&_>_svg:last-child]:ml-auto [&_>_svg:last-child]:text-muted-foreground [&:hover]:bg-hover [&.on]:bg-hover [&.control-btn]:min-h-6 [&.control-btn]:p-[3px_4px] [&.control-btn]:[border:0] [&.control-btn]:bg-transparent [&.control-btn]:text-caption [&.control-btn]:leading-[18px] [&.control-btn]:gap-[5px] [&.control-btn:hover]:bg-hover [&.control-btn.on]:bg-hover [.sidebar-scope_&_>_svg:last-child]:ml-auto [.sidebar-scope_&_>_svg:last-child]:text-muted-foreground [:is(.settings-page-content,_.routine-editor,_.routine-card,_.changes-page,_.start-page,_.dialog,_.model-settings)_&_>_svg:last-child]:text-muted-foreground flex min-w-0 items-center gap-2 min-h-7 h-auto data-[size=default]:h-auto p-[5px_10px] border-transparent rounded-(--radius-s) text-[length:var(--ui-font-size)] leading-[18px] text-left bg-fill dark:bg-fill hover:bg-fill-hover dark:hover:bg-fill-hover aria-expanded:bg-fill-hover ${className}`}
+        className={`${DROPDOWN_TRIGGER} ${className}`}
         aria-label={label}
         title={title ?? selectedOption?.title ?? selectedOption?.label}
       >
@@ -729,7 +851,7 @@ export function Dropdown({
             {options
               .filter((option) => option.group === group)
               .map((option) => {
-                const optionLabel = isDefault(option) ? t('{0} (default)', { 0: option.label }) : option.label
+                const optionLabel = nameOf(option)
                 return (
                   <SelectItem
                     key={option.value || emptyValue}

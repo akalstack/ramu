@@ -1,22 +1,33 @@
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const state = vi.hoisted(() => ({
   session: null as Error | null,
   history: null as Error | null,
   // One function for the life of the test, as the host's own is: a new one each render would load again.
-  invoke: (async () => null) as (method: string) => Promise<unknown>,
+  invoke: (async () => null) as (method: string, ...args: unknown[]) => Promise<unknown>,
   on: (_channel: string, _listener: (payload: never) => void) => () => {},
   /** Holds back the next history reads until it resolves. */
   gate: null as Promise<void> | null,
   listeners: new Map<string, (payload: unknown) => void>(),
+  /** The thread as its host sends it, and the work it left there. */
+  rows: [] as { seq: number; event: object }[],
+  work: [] as { seq: number; event: object }[],
+  asked: 0,
+  newest: { seq: 0 } as { seq: number; reply?: { seq: number; length: number } },
+  checks: 0,
+  noted: [] as unknown[][],
+  /** What runs when a host that could not be told which threads to stream has been told after all. */
+  late: null as (() => void) | null,
+  refused: false,
+  host: '',
 }))
 state.on = (channel, listener) => {
   state.listeners.set(channel, listener as (payload: unknown) => void)
   return () => {}
 }
-state.invoke = async (method) => {
+state.invoke = async (method, ...args) => {
   if (method === 'agent.get') {
     if (state.session) throw state.session
     return { id: 's', state: 'idle' }
@@ -24,9 +35,18 @@ state.invoke = async (method) => {
   if (method === 'agent.changes') {
     if (state.history) throw state.history
     await state.gate
-    return { reset: false, cursor: 1, lastSeq: 0, revision: 1, events: [] }
+    return { reset: false, cursor: 1, lastSeq: 0, revision: 1, events: state.rows }
+  }
+  if (method === 'agent.newest') {
+    state.checks++
+    return state.newest
   }
   if (method === 'agent.tail') return null
+  if (method === 'agent.work') {
+    state.asked++
+    const [, from, to] = args as [string, number, number]
+    return state.work.filter(({ seq }) => seq >= from && seq <= to)
+  }
   throw new Error(`unexpected ${method}`)
 }
 vi.mock('@tanstack/react-query', () => ({ useQuery: () => ({}) }))
@@ -35,24 +55,35 @@ vi.mock('../src/dataQueries', () => ({
   ipcQueryKeyOn: () => [],
   queryClient: { setQueryData: () => {} },
 }))
-vi.mock('../src/ipc', () => ({ ramu: {} }))
+vi.mock('../src/ipc', () => ({
+  ramu: {},
+  bridge: { invoke: async (method: string, ...args: unknown[]) => void state.noted.push([method, ...args]) },
+}))
 vi.mock('../src/hosts', () => ({ ownHostId: () => '' }))
 vi.mock('../src/workspace/TaskPane', () => ({ errorText: (error: Error) => error.message }))
 vi.mock('../src/workspace/HostProvider', () => ({
-  useHost: () => ({ id: '', invoke: state.invoke, status: 'connected' }),
+  useHost: () => ({ id: state.host, invoke: state.invoke, status: 'connected' }),
 }))
 vi.mock('../src/workspace/workspace', () => ({ useHostRuntime: () => ({ on: state.on }) }))
-vi.mock('../src/views/agent/lib/threadFollow', () => ({ followThread: () => null }))
+vi.mock('../src/views/agent/lib/threadFollow', () => ({
+  followThread: (_host: string, _session: string, late: () => void) => {
+    state.late = late
+    return { ready: state.refused ? Promise.reject(new Error('busy')) : Promise.resolve(), stop() {} }
+  },
+}))
 vi.mock('../src/hostStorage', () => ({ storeForHost: () => null }))
 vi.mock('../src/workspace/offlineCopy', () => ({ keepsOfflineCopy: () => false }))
 
-const { holdTranscript } = await import('../src/views/agent/lib/heldTranscripts')
+const { heldTranscript, holdTranscript } = await import('../src/views/agent/lib/heldTranscripts')
+const { useEarlierWork } = await import('../src/views/agent/hooks/useEarlierWork')
 const { useAgentStream } = await import('../src/views/agent/hooks/useAgentStream')
 
 let root: Root | null = null
 let stream: ReturnType<typeof useAgentStream> | null = null
-function Harness() {
+let earlier: ReturnType<typeof useEarlierWork> | null = null
+function Harness({ searching = false }: { searching?: boolean }) {
   stream = useAgentStream('s')
+  earlier = useEarlierWork('s', stream.events, searching, () => {})
   return null
 }
 async function open() {
@@ -83,6 +114,12 @@ beforeEach(() => {
   state.session = null
   state.history = null
   state.gate = null
+  state.rows = []
+  state.newest = { seq: 0 }
+  state.checks = 0
+  state.noted = []
+  state.refused = false
+  state.host = ''
   state.listeners.clear()
 })
 afterEach(() => {
@@ -147,4 +184,133 @@ it('is catching up from a dropped connection until what it missed is read', asyn
   expect(stream!.catchingUp).toBe(true)
   await release()
   expect(stream!.catchingUp).toBe(false)
+})
+
+const marker = (from: number, to: number) => ({
+  seq: from - 0.5,
+  event: { kind: 'earlier-work', from, to, steps: 1 },
+})
+const thought = (seq: number, text: string) => ({ seq, event: { kind: 'thinking', text } })
+function longThread() {
+  holdTranscript('', 's', { rows: new Map(), cursor: 0 })
+  state.asked = 0
+  state.rows = [marker(1, 2), { seq: 3, event: { kind: 'text', text: 'One' } }, marker(4, 5)]
+  state.work = [thought(1, 'Weigh walnuts'), thought(2, 'Then act'), thought(4, 'Weigh pecans'), thought(5, 'Stop')]
+}
+
+it('searches earlier work without holding it: closed again, the thread and its held copy are as they were', async () => {
+  longThread()
+  await open()
+  const before = stream!.events
+  expect(before).toHaveLength(3)
+  await act(async () => root!.render(createElement(Harness, { searching: true })))
+  await turns()
+  expect([...earlier!.work.values()].flat()).toHaveLength(4)
+  expect(earlier!.loading).toBe(false)
+  expect(state.asked).toBe(1)
+  expect(stream!.events).toBe(before)
+  await act(async () => root!.render(createElement(Harness, { searching: false })))
+  expect(earlier!.work.size).toBe(0)
+  expect(stream!.events).toBe(before)
+  await act(async () => root!.unmount())
+  expect(heldTranscript('', 's')!.rows.size).toBe(3)
+})
+
+it('puts back only the earlier work a quote stands in', async () => {
+  longThread()
+  await open()
+  await act(async () => stream!.openQuotedWork('weigh pecans'))
+  expect(stream!.events.map((event) => event.kind)).toEqual(['earlier-work', 'text', 'thinking', 'thinking'])
+})
+
+const textRow = (seq: number, text: string) => ({ seq, event: { kind: 'text', text } })
+const texts = () => stream!.events.map((event) => ('text' in event ? event.text : event.kind))
+const send = (seq: number | undefined, event: object) =>
+  act(async () => state.listeners.get('agent:event')!({ sessionId: 's', seq, event }))
+const pass = async (ms: number) => {
+  await act(async () => vi.advanceTimersByTimeAsync(ms))
+  await turns()
+}
+describe('a reply that did not arrive', () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] }))
+  afterEach(() => vi.useRealTimers())
+  /** An open thread of one question, read up to date. */
+  async function asked() {
+    holdTranscript('', 's', { rows: new Map(), cursor: 0 })
+    state.rows = [{ seq: 1, event: { kind: 'user', text: 'Question' } }]
+    await open()
+    expect(texts()).toEqual(['Question'])
+  }
+
+  it('is read when a later row shows that some were left out', async () => {
+    await asked()
+    state.rows = [textRow(2, 'Answer'), { seq: 3, event: { kind: 'result' } }]
+    await send(3, { kind: 'result' })
+    expect(texts()).toEqual(['Question', 'result'])
+    await pass(600)
+    expect(texts()).toEqual(['Question', 'Answer', 'result'])
+    expect(state.noted).toEqual([['computers.missedRows', '', 's', 'gap', 1]])
+  })
+
+  it('is read when the turn ends and nothing of it came', async () => {
+    await asked()
+    state.rows = [textRow(2, 'Answer')]
+    state.newest = { seq: 2, reply: { seq: 2, length: 6 } }
+    await send(undefined, { kind: 'state', state: 'idle' })
+    await pass(1_600)
+    expect(texts()).toEqual(['Question', 'Answer'])
+    expect(state.noted).toEqual([['computers.missedRows', '', 's', 'turn', 1]])
+  })
+
+  it('is read to its end when only its first words came', async () => {
+    await asked()
+    await send(2, { kind: 'text', text: 'Ans' })
+    state.rows = [textRow(2, 'Answer')]
+    state.newest = { seq: 2, reply: { seq: 2, length: 6 } }
+    await send(undefined, { kind: 'state', state: 'idle' })
+    await pass(1_600)
+    expect(texts()).toEqual(['Question', 'Answer'])
+  })
+
+  it('costs one question and no read when nothing is missing', async () => {
+    await asked()
+    await send(2, { kind: 'text', text: 'Answer' })
+    await send(3, { kind: 'result' })
+    state.newest = { seq: 3, reply: { seq: 2, length: 6 } }
+    state.history = new Error('nothing should be read')
+    await send(undefined, { kind: 'state', state: 'idle' })
+    await pass(60_000)
+    expect(state.checks).toBe(1)
+    expect(state.noted).toEqual([])
+  })
+
+  it('is read again after the read that follows a dropped connection failed', async () => {
+    await asked()
+    state.rows = [textRow(2, 'Answer')]
+    state.history = new Error('too many remote requests')
+    const connection = state.listeners.get('background:connection')!
+    await act(async () => connection({ connected: false }))
+    await act(async () => connection({ connected: true }))
+    await turns()
+    expect(stream!.catchingUp).toBe(false)
+    expect(texts()).toEqual(['Question'])
+    await pass(1_000)
+    state.history = null
+    await pass(3_000)
+    expect(texts()).toEqual(['Question', 'Answer'])
+    expect(state.noted).toEqual([['computers.missedRows', '', 's', 'failed', 1]])
+  })
+
+  it('is read from another host that could not be told at first which threads to stream', async () => {
+    holdTranscript('mini', 's', { rows: new Map(), cursor: 0 })
+    state.host = 'mini'
+    state.refused = true
+    state.rows = [{ seq: 1, event: { kind: 'user', text: 'Question' } }]
+    await open()
+    expect(texts()).toEqual(['Question'])
+    state.rows = [textRow(2, 'Answer')]
+    await act(async () => state.late!())
+    await turns()
+    expect(texts()).toEqual(['Question', 'Answer'])
+  })
 })

@@ -17,26 +17,33 @@ import { PAGE_EMPTY_CLASS } from '@/components/page-tabs'
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { ListDetail } from '@/components/list-detail'
 import { Pill } from '@/components/tone'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useQueries, useQueryClient, type QueryKey } from '@tanstack/react-query'
 import {
   issueProgress,
   issueProjectWord,
   issueStatusWord,
   issuesByOwner,
-  ISSUE_PAGE_MAX,
-  issueListLimit,
   issueSearchTerm,
   issueSearchUnsupported,
   ISSUE_SEARCH_DEBOUNCE,
   mergedIssueRows,
   searchedIssueRows,
   type IssueList,
+  type IssuePageFilter,
   type IssueRow,
   type IssueState,
   type IssueThreadLink,
   type TrackedIssue,
 } from '@ramu/shared/issues'
+import {
+  ISSUE_LIST_LIMIT,
+  issuePageFilter,
+  issuePagesKey,
+  issuePagesOf,
+  type HeldIssues,
+  type IssuePages,
+} from '@ramu/shared/issuePages'
 import { forgeBrand } from '@ramu/shared/brands'
 import { statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
 import type { Computer } from '@ramu/shared/types'
@@ -74,32 +81,23 @@ import { IssueBrief, IssueRowStart, IssueStart, useIssuePlaces, useIssueStart, t
 import { IssueFacts, IssueText, useIssueDetail } from './IssueText'
 import { addConnector } from '../connectors/openToolSettings'
 import { errorText } from '../lib/errors'
-import { identityChoices, threadIdentity } from '@ramu/shared/identities'
+import { chosenIdentity, identityChoices, threadIdentity } from '@ramu/shared/identities'
 import { useHostsIdentities } from '../workspace/identities'
 
 const ALL = ''
 const typing = (target: EventTarget | null) =>
   target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
-/** Issues each host sends; the list is one page, filtered here. */
-const LIMIT = 200
-
-/**
- * Every connected host's issues for one state; `refresh` skips the host's short cache once. Load more asks each host
- * for `pages` pages at once, which the host reads its trackers further for; a refresh asks for them all again, and the
- * list shown stays until the larger one arrives.
- */
-function useHostsIssues(computers: Computer[], state: IssueState | 'all', pages: number) {
+/** The newest issues of every connected host for one state; `refresh` skips the host's short cache once. */
+function useHostsIssues(computers: Computer[], state: IssueState | 'all') {
   const forced = useRef(new Set<string>())
-  const limit = issueListLimit(LIMIT, pages)
   const results = useQueries({
     queries: computers.map((host) => ({
-      queryKey:
-        pages > 1 ? ipcQueryKeyOn(host.id, 'issues.list', state, limit) : ipcQueryKeyOn(host.id, 'issues.list', state),
+      queryKey: ipcQueryKeyOn(host.id, 'issues.list', state),
       queryFn: (query: { queryKey: QueryKey; signal: AbortSignal }) =>
-        readIssueList(host.id, query, { state, limit }, forced.current.delete(host.id)),
+        readIssueList(host.id, query, { state, limit: ISSUE_LIST_LIMIT }, forced.current.delete(host.id)),
       placeholderData: (previous: IssueList | undefined) => previous,
       // Opens on the list this device last read, after a restart too, so the Issues tab does not vanish while reading.
-      ...(pages > 1 ? {} : keptPullRequestRead(host.id, 'issues.list', state)),
+      ...keptPullRequestRead(host.id, 'issues.list', state),
       enabled: host.status === 'connected',
       staleTime: 60_000,
       refetchInterval: () => (document.hasFocus() ? 120_000 : false),
@@ -115,6 +113,29 @@ function useHostsIssues(computers: Computer[], state: IssueState | 'all', pages:
       return results[index]!.refetch()
     },
   }))
+}
+
+/**
+ * What shows of the hosts' issues, and Load more, which reads the hosts' next ones below them. It starts from the
+ * newest again when the state or a filter changes.
+ */
+function useIssuePages(held: readonly HeldIssues[], filters: ReadonlyMap<string, IssuePageFilter>) {
+  const key = issuePagesKey([...filters])
+  const pages = useMemo(
+    () => issuePagesOf((host, method, ...args) => queryInvokerFor(host)(method, ...args), key),
+    [key],
+  )
+  useSyncExternalStore(pages.subscribe, pages.state)
+  const { lists, more } = pages.view(held)
+  // A filter whose issues all lie further down reads on by itself, once.
+  const looked = useRef<IssuePages | null>(null)
+  const empty = held.length > 0 && more && !lists.some(({ list }) => list.issues.length || list.reading)
+  useEffect(() => {
+    if (!empty || looked.current === pages) return
+    looked.current = pages
+    void pages.more()
+  }, [empty, pages])
+  return { lists, more, pages }
 }
 
 /**
@@ -188,15 +209,45 @@ export function IssuesPage() {
   const queries = useQueryClient()
   const [selected, setSelected] = useState<string | null>(null)
   const [search, setSearch] = useState('')
-  // Load more reads further for every host at once; another state starts again from its first page.
-  const [pages, setPages] = useState(1)
-  const lists = useHostsIssues(computers, state, pages)
-  const loadingMore = pages > 1 && lists.some(({ query }) => query.isPlaceholderData && query.isFetching)
-  const moreError = pages > 1 ? (lists.find(({ query }) => query.isError)?.query.error ?? null) : null
-  const moreIssues = lists.some(({ query }) => query.data?.more) && issueListLimit(LIMIT, pages) < ISSUE_PAGE_MAX
+  const lists = useHostsIssues(computers, state)
   const places = useIssuePlaces(computers, useHostThreads(computers))
   const hostName = (id: string) => computers.find((computer) => computer.id === id)?.name ?? ''
-  const answered = lists.flatMap(({ host, query }) => (query.data ? [{ host: host.id, list: query.data }] : []))
+  const identityHosts = computers.map((computer) => computer.id)
+  const identitySnapshots = useHostsIdentities(identityHosts)
+  const identityList = identityChoices(identitySnapshots)
+  const onlyIdentity = chosenIdentity(identityList, identity)
+  const held = lists.flatMap(({ host, query }) =>
+    query.data
+      ? [
+          {
+            host: host.id,
+            // The state shown before stands in while this one is read, and does not continue here.
+            list: query.isPlaceholderData ? { ...query.data, next: null } : query.data,
+            away: host.status !== 'connected',
+          },
+        ]
+      : [],
+  )
+  const inOnlyIdentity = (host: string, id: string) =>
+    !!onlyIdentity?.ids.includes(threadIdentity(identitySnapshots[identityHosts.indexOf(host)] ?? null, id) ?? '')
+  const {
+    lists: answered,
+    more: moreIssues,
+    pages,
+  } = useIssuePages(
+    held,
+    new Map(
+      held.map(({ host, list }) => [
+        host,
+        issuePageFilter(list, {
+          state,
+          tracker,
+          project,
+          inIdentity: onlyIdentity ? (id) => inOnlyIdentity(host, id) : null,
+        }),
+      ]),
+    ),
+  )
   const remote = useIssueSearch(computers, search, state)
   const loaded = mergedIssueRows(answered)
   const searching = !!search.trim()
@@ -207,18 +258,11 @@ export function IssuesPage() {
   ]
   const trackerName = (id: string) => trackers.find((entry) => entry.id === id)?.name ?? id
   // From every row, searched out or not, so the chosen project's chip stays while nothing matches.
-  const projects = [...new Set([...loaded, ...rows].flatMap((row) => (row.projectName ? [row.projectName] : [])))].sort(
-    (a, b) => a.localeCompare(b),
-  )
-  const identityHosts = computers.map((computer) => computer.id)
-  const identitySnapshots = useHostsIdentities(identityHosts)
-  const identityNames = identityChoices(identitySnapshots)
-  const shownIdentity = identityNames.includes(identity) ? identity : ALL
+  const projects = [
+    ...new Set([...mergedIssueRows(held), ...loaded, ...rows].flatMap((row) => row.projectName ?? [])),
+  ].sort((a, b) => a.localeCompare(b))
   // An issue in no project came from a tracker account rather than a project, so it shows under every identity.
-  const inIdentity = (row: IssueRow) =>
-    shownIdentity === ALL ||
-    !row.projectId ||
-    threadIdentity(identitySnapshots[identityHosts.indexOf(row.host)] ?? null, row.projectId) === shownIdentity
+  const inIdentity = (row: IssueRow) => !onlyIdentity || !row.projectId || inOnlyIdentity(row.host, row.projectId)
   const shown = rows.filter(
     (row) =>
       (tracker === ALL || row.issue.tracker === tracker) &&
@@ -242,11 +286,17 @@ export function IssuesPage() {
   const refresh = async () => {
     setRefreshing(true)
     try {
-      await Promise.all([
-        ...lists.filter(({ host }) => host.status === 'connected').map((entry) => entry.refresh()),
+      const [read] = await Promise.all([
+        Promise.all(
+          lists
+            .filter(({ host }) => host.status === 'connected')
+            .map(async (entry) => ({ host: entry.host.id, list: (await entry.refresh()).data, away: false })),
+        ),
         remote.refresh(),
         queries.invalidateQueries({ predicate: ({ queryKey }) => queryKey[2] === 'issues.read' }),
       ])
+      const fresh = new Map(read.flatMap(({ list, ...entry }) => (list ? [[entry.host, { ...entry, list }]] : [])))
+      await pages.refresh(held.map((entry) => fresh.get(entry.host) ?? entry))
     } finally {
       setRefreshing(false)
     }
@@ -344,10 +394,7 @@ export function IssuesPage() {
           <PageTabs
             label={t('State')}
             value={state}
-            onChange={(next) => {
-              setState(next)
-              setPages(1)
-            }}
+            onChange={setState}
             tabs={[
               { value: 'open', label: t('Open') },
               { value: 'closed', label: t('Closed') },
@@ -398,21 +445,21 @@ export function IssuesPage() {
                     />
                   </ToolbarFilter>
                 )}
-                {identityNames.length > 0 && (
+                {identityList.length > 0 && (
                   <ToolbarFilter
-                    chosen={shownIdentity !== ALL}
+                    chosen={!!onlyIdentity}
                     clearLabel={t('Clear identity filter')}
                     onClear={() => setIdentity(ALL)}
                   >
                     <Combobox
                       bare
                       label={t('Identity')}
-                      value={shownIdentity}
+                      value={onlyIdentity?.key ?? ALL}
                       onChange={setIdentity}
                       className={TOOLBAR_CONTROL_CLASS}
                       options={[
                         { value: ALL, label: t('All identities') },
-                        ...identityNames.map((name) => ({ value: name, label: name })),
+                        ...identityList.map((choice) => ({ value: choice.key, label: choice.label })),
                       ]}
                     />
                   </ToolbarFilter>
@@ -438,7 +485,7 @@ export function IssuesPage() {
                   </ToolbarFilter>
                 )}
                 <ClearFilters
-                  count={[searching, tracker !== ALL, project !== ALL, shownIdentity !== ALL].filter(Boolean).length}
+                  count={[searching, tracker !== ALL, project !== ALL, !!onlyIdentity].filter(Boolean).length}
                   onClear={() => {
                     setSearch('')
                     setTracker(ALL)
@@ -499,10 +546,13 @@ export function IssuesPage() {
                 <LoadMoreRow
                   label={t('Load more issues')}
                   more={moreIssues}
-                  loading={loadingMore}
-                  error={moreError ? errorText(moreError) : null}
-                  notes={cappedIssueNotes(lists.flatMap(({ query }) => query.data?.capped ?? []))}
-                  onLoadMore={() => setPages((count) => count + 1)}
+                  loading={pages.loading}
+                  error={pages.error}
+                  // Only an older host keeps a set number of issues; the others read on.
+                  notes={cappedIssueNotes(
+                    held.flatMap(({ list }) => (list.next === undefined ? (list.capped ?? []) : [])),
+                  )}
+                  onLoadMore={() => void pages.more()}
                 />
               )}
               {offlineEmpty}

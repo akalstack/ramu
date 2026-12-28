@@ -1,5 +1,5 @@
 import { providerName } from '@ramu/shared/providers/providers'
-import type { AgentEvent, AgentProvider, AgentSettings, FallbackPreferences, HandoffInfo } from '../types'
+import type { AgentEvent, AgentProvider, AgentSettings, FallbackPreferences } from '../types'
 
 /** Present while every provider is at its usage limit: Ramu keeps the chat, queues new messages and retries on its own. */
 export function providerWaitOf(events: readonly AgentEvent[]): { retryAt: number } | null {
@@ -99,31 +99,6 @@ export interface LimitRetryResult {
   /** When the limit is now expected to lift, if the thread is still limited. */
   retryAt: number | null
   guessed: boolean
-}
-
-/** The parts of a handoff the transcript line shows, so every client words "Carried events 1–412 from Claude" the same way. */
-export function handoffSummary(info: HandoffInfo | undefined): {
-  mode: 'full' | 'delta'
-  cause: HandoffInfo['cause']
-  from?: AgentProvider
-  range: [number, number] | null
-  shortened: number
-  omitted: number
-  chars: number
-  checkpointSeq: number | null
-} | null {
-  if (!info) return null
-  const delivered = info.toSeq !== undefined && info.toSeq > 0
-  return {
-    mode: info.mode,
-    cause: info.cause,
-    ...(info.from ? { from: info.from } : {}),
-    range: delivered ? [info.fromSeq ?? 1, info.toSeq!] : null,
-    shortened: info.shortened ?? 0,
-    omitted: info.omitted ?? 0,
-    chars: info.chars ?? 0,
-    checkpointSeq: info.checkpointSeq ?? null,
-  }
 }
 
 /** What a row of the limit tray says and offers. Clients put this in their own words and layout. */
