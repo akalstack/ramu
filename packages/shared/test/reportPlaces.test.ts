@@ -125,3 +125,27 @@ describe('where a started thread’s report is drawn', () => {
     expect(place([start, person, asks]).asked.size).toBe(0)
   })
 })
+
+describe('the same thread twice in a row', () => {
+  it('changes its one card when it is messaged again with nothing between', () => {
+    const start = started('a')
+    const again = started('a')
+    const places = place([start, again, question('a')])
+    expect(places.asked.has(again)).toBe(true)
+    expect(places.rows.get(start)?.get(':a')?.question).toBeDefined()
+  })
+
+  it('keeps a card of its own after the person wrote or another thread came between', () => {
+    const again = started('a')
+    expect(place([started('a'), person, again]).asked.has(again)).toBe(false)
+    expect(place([started('a'), started('b'), again]).asked.has(again)).toBe(false)
+  })
+
+  it('goes on from a question that had no card near it', () => {
+    const asks = question('a')
+    const back = reported(report('a'))
+    const places = place([started('a'), person, asks, back])
+    expect(places.rows.get(asks)?.get(':a')?.report).toMatchObject({ taskId: 'a' })
+    expect(places.left.get(back)).toEqual([])
+  })
+})

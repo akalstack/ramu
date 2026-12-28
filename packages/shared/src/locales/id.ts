@@ -12948,4 +12948,16 @@ export const indonesian: Readonly<Record<string, string>> = {
   'No app on this computer could open this file.': 'Tidak ada aplikasi di komputer ini yang bisa membuka file ini.',
   'Ramu doesn’t open programs, scripts or installers. Show the file in its folder instead.':
     'Ramu tidak membuka program, skrip, atau penginstal. Tampilkan filenya di foldernya saja.',
+  'Pull request #{0} merged': 'Pull request #{0} sudah di-merge',
+  'Pull request #{0} has conflicts': 'Pull request #{0} punya konflik',
+  'Checks failed on pull request #{0}': 'Pemeriksaan gagal di pull request #{0}',
+  'Pull request #{0} is ready to merge': 'Pull request #{0} siap di-merge',
+  'Pull request #{0} is open': 'Pull request #{0} terbuka',
+  '1 needs a fix': '1 perlu diperbaiki',
+  '{0} need a fix': '{0} perlu diperbaiki',
+  '1 is ready to merge': '1 siap di-merge',
+  '{0} are ready to merge': '{0} siap di-merge',
+  'All merged': 'Semua sudah di-merge',
+  'Review {0} pull requests': 'Tinjau {0} pull request',
+  'Fix checks': 'Perbaiki pemeriksaan',
 }

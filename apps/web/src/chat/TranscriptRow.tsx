@@ -281,7 +281,8 @@ export function TranscriptRow({
           >
             <span className="flex min-w-0 items-center">
               {parts.map((part, index) => (
-                <span key={index} className={cn('flex items-center', index ? 'min-w-0' : 'flex-none')}>
+                // A part squeezed to nothing takes its separator with it.
+                <span key={index} className={cn('flex items-center', index ? 'min-w-0 overflow-hidden' : 'flex-none')}>
                   {index > 0 && (
                     <span className="flex-none" aria-hidden="true">
                       &nbsp;·&nbsp;
@@ -291,12 +292,12 @@ export function TranscriptRow({
                 </span>
               ))}
             </span>
-            {aside && <span className="flex flex-none items-center gap-2">{aside}</span>}
+            {aside && <span className="flex min-w-0 flex-none items-center gap-2 max-w-3/4">{aside}</span>}
           </div>
         )}
         {line && !(line.preview && unfolded) && (
           <p
-            className={cn('m-0 truncate pb-1.5 text-caption', UNDER, TONE[line.tone])}
+            className={cn('m-0 pb-1.5 text-caption', asks ? 'line-clamp-2' : 'truncate', UNDER, TONE[line.tone])}
             title={typeof line.text === 'string' ? line.text : undefined}
             data-row-line=""
           >
@@ -318,6 +319,31 @@ export function TranscriptRow({
         )}
       </div>
     </Collapsible>
+  )
+}
+
+/** Words or a button on a card that open what the row holds, as its arrow does. */
+export function RowDetailsButton({
+  children,
+  variant = 'link',
+  ...data
+}: {
+  children: ReactNode
+  variant?: 'link' | 'secondary'
+} & Record<`data-${string}`, string | undefined>) {
+  return (
+    <CollapsibleTrigger
+      render={
+        <Button
+          variant={variant}
+          size={variant === 'link' ? 'sm' : 'xs'}
+          className={variant === 'link' ? 'h-auto min-w-0 shrink p-0 text-caption font-normal' : undefined}
+        />
+      }
+      {...data}
+    >
+      <span className="min-w-0 truncate">{children}</span>
+    </CollapsibleTrigger>
   )
 }
 

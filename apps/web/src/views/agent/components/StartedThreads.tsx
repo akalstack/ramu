@@ -20,7 +20,7 @@ import {
 import { messageSender, senderLabel, senderName } from '@ramu/shared/chat/messageSender'
 import type { ChatBlock } from '@ramu/shared/chat/chatFolding'
 import { threadKey, type RowNews } from '@ramu/shared/chat/reportPlaces'
-import { threadRowPullRequests, threadRowView } from '@ramu/shared/chat/threadRowView'
+import { rowActionRequest, threadRowView, threadRowWork, type ThreadRowWork } from '@ramu/shared/chat/threadRowView'
 import type { ThreadQuestionEvent } from '@ramu/shared/chat/threadQuestions'
 import { EventIcon } from '../../../chat/EventIcon'
 import { IncomingMessage } from '../../../chat/IncomingMessage'
@@ -42,8 +42,8 @@ import { threadNoteOf } from '@ramu/shared/chat/threadNotes'
 import { cn } from 'cn'
 import { providerName } from '@ramu/shared/providers/providers'
 import { ThreadPlaceLine } from '../../../chat/ThreadPlaceLine'
-import { TONE, TranscriptRow, TranscriptRowGroup } from '../../../chat/TranscriptRow'
-import { OpenThreadQuestion } from './OpenThreadQuestion'
+import { RowDetailsButton, TONE, TranscriptRow, TranscriptRowGroup } from '../../../chat/TranscriptRow'
+import { RowActionButtons, RowQuestion } from './RowAsk'
 import { UndoNote } from './UndoNote'
 import type {
   AgentProvider,
@@ -279,7 +279,7 @@ export function ThreadRow({
   news,
   report = news?.report,
   at = news?.at,
-  question = news?.question && questionOf(news.question),
+  question: arrived,
   here,
   later = false,
   foot,
@@ -300,9 +300,12 @@ export function ThreadRow({
   const ws = useWorkspace()
   const { viewOnly } = useHostWriteAccess()
   const labelAccount = useAccountLabel('mention')
-  const [answering, setAnswering] = useState(false)
+  /** The request whose form is open, so the thread's next question starts closed. */
+  const [answering, setAnswering] = useState<string | null>(null)
   const [merging, setMerging] = useState<string | null>(null)
   const [undone, setUndone] = useState(false)
+  // The newest question comes as news to the row the first one was drawn on.
+  const question = (news?.question && questionOf(news.question)) ?? arrived
   const named = (thread ?? report ?? question)!
   const task = localTask(ws, named as { taskId?: string; host?: string })
   const live: ReportLive | null = task ? { lifecycle: threadLifecycle(task, task.goalState, task.lifecycle) } : null
@@ -340,8 +343,17 @@ export function ThreadRow({
     : task?.startMove && view.ongoing
       ? startMoveWords(task.startMove, labelAccount(task.startMove.to.provider, task.startMove.to.accountId))
       : view.note
-  const form = question?.open && view.ask === 'input' ? question : undefined
-  const mergeable = viewOnly ? [] : prs.filter((pr) => pr.merge)
+  const work = threadRowWork(task, view, t)
+  const acts = !viewOnly && task ? work?.act : undefined
+  const asked = view.ask === 'input' ? view.request : undefined
+  const action = rowActionRequest(asked)
+  // From the thread itself, else from the question it passed on, where this host has no live word on it.
+  const form =
+    asked?.kind === 'question'
+      ? { sessionId: asked.sessionId, requestId: asked.requestId }
+      : !asked && question?.open && view.ask === 'input'
+        ? { sessionId: question.sessionId, requestId: question.request.requestId }
+        : undefined
   const mergingPr = prs.find((pr) => pr.url === merging)
   const createRepo = task && report && !viewOnly && live ? pullRequestRepo(live.lifecycle) : null
   const reporting =
@@ -352,9 +364,23 @@ export function ThreadRow({
     (report ? reportsHere(task, here) : !!parentThreadId(task))
   const reason = words.reason ?? thread?.error
   const open = task ? () => ws.openTask(task.id) : undefined
+  // At what it asks, with its form open and marked, so it shows also when the thread is already open beside this one.
+  const openRequest =
+    task && open
+      ? () => {
+          open()
+          const request = view.request ?? form
+          if (request)
+            ws.openView(task.id, {
+              kind: 'agent',
+              sessionId: request.sessionId,
+              focusRequestId: request.requestId,
+            })
+        }
+      : undefined
   const begun = later && view.begun
   const mark = begun ? 'started' : view.mark
-  const asks = !viewOnly && !!view.ask && !!(form || open)
+  const asks = !viewOnly && !!view.ask && !!(form || openRequest)
   const noted = news?.note?.kind === 'event' ? threadNoteOf(news.note.event) : null
   const undoable = noted && !undone && threadNote(noted, task).undoable ? noted : null
   return (
@@ -378,54 +404,54 @@ export function ThreadRow({
         title={name}
         ongoing={view.ongoing}
         line={view.line}
-        aside={
-          <>
-            {threadRowPullRequests(delivery, prs, t).map((pr) => (
-              <Button
-                key={pr.url}
-                variant="link"
-                size="sm"
-                className="h-auto flex-none gap-1.5 p-0 text-caption font-normal"
-                title={pr.label}
-                aria-label={pr.label}
-                onClick={() => void openOnThisComputer('app.openExternal', pr.url)}
-                data-row-pull-request=""
-              >
-                {pr.text}
-                {pr.checks ? (
-                  <ChecksChip pr={{ state: 'open', checks: pr.checks }} />
-                ) : (
-                  <span className={TONE[pr.tone]}>{pr.status}</span>
-                )}
-              </Button>
-            ))}
-          </>
-        }
+        aside={work && <RowWork work={work} />}
         actions={
           <>
-            {mergeable.map((pr) => (
-              <Button key={pr.url} variant="secondary" size="xs" onClick={() => setMerging(pr.url)} data-row-merge="">
+            {acts?.kind === 'merge' && (
+              <Button variant="secondary" size="xs" onClick={() => setMerging(acts.url)} data-row-merge="">
                 <GitMerge data-icon="inline-start" />
-                {mergeable.length > 1 ? t('Merge #{0}', { 0: pr.number }) : t('Merge')}
+                {t('Merge')}
               </Button>
-            ))}
-            {view.ask && (form || open) && (
-              <Button
-                variant="default"
-                size="xs"
-                className="mr-1"
-                aria-expanded={form ? answering : undefined}
-                onClick={form ? () => setAnswering(!answering) : open}
-                data-row-ask={view.ask}
-              >
-                {t(REPORT_ASK_LABELS[view.ask])}
-              </Button>
+            )}
+            {acts?.kind === 'fix' && <FixButton taskId={task!.id} fix={acts} />}
+            {acts?.kind === 'review' && (
+              <RowDetailsButton variant="secondary">
+                {t('Review {0} pull requests', { 0: acts.count })}
+              </RowDetailsButton>
+            )}
+            {asks && action ? (
+              <RowActionButtons request={action} taskId={task!.id} onOpenThread={open} />
+            ) : (
+              asks && (
+                <Button
+                  variant="default"
+                  size="xs"
+                  className="mr-1"
+                  aria-expanded={form ? answering === form.requestId : undefined}
+                  onClick={
+                    form ? () => setAnswering(answering === form.requestId ? null : form.requestId) : openRequest
+                  }
+                  data-row-ask={view.ask!}
+                >
+                  {t(REPORT_ASK_LABELS[view.ask!])}
+                </Button>
+              )
             )}
             {undoable && <UndoNote event={undoable} title={name} onUndone={() => setUndone(true)} />}
           </>
         }
         menu={reporting && <ReportingMenu taskId={task.id} name={name} />}
-        below={form && answering ? <OpenThreadQuestion event={form} /> : undefined}
+        below={
+          form && !action && answering === form.requestId ? (
+            <RowQuestion
+              key={form.requestId}
+              request={form}
+              taskId={task?.id ?? named.taskId ?? ''}
+              text={asked?.title ?? question?.request.questions.map((one) => one.question).join('\n\n') ?? ''}
+              onOpenThread={openRequest}
+            />
+          ) : undefined
+        }
         holds={report?.detail ?? ''}
         memoryKey={
           here ? `${here}:${thread ? 'start' : report ? `report:${at ?? ''}` : 'asks'}:${threadKey(named)}` : undefined
@@ -447,7 +473,7 @@ export function ThreadRow({
         {note && note.length > LONG_NOTE && <Quiet>{note}</Quiet>}
         {view.detail && <Quiet>{view.detail}</Quiet>}
         {thread?.note && <Quiet>{thread.note}</Quiet>}
-        <DeliveryLines delivery={delivery} prs={prs} />
+        <DeliveryLines delivery={delivery} prs={prs} onMerge={viewOnly || !task ? undefined : setMerging} />
         {reason && (
           <div
             className={cn(
@@ -530,31 +556,107 @@ const questionOf = (block: ChatBlock) =>
   block.kind === 'event' && block.event.kind === 'thread-question' ? block.event : undefined
 
 /**
- * Where a thread's work stands, in the opened row: one line with one phrase and its commit; an open pull request is
- * already beside the title, so it adds only its stage and commit.
+ * A settled thread's pull requests in one phrase: its one pull request opens from it, and several open the list in the
+ * row.
+ */
+function RowWork({ work }: { work: ThreadRowWork }) {
+  const { url } = work
+  if (!url) return <RowDetailsButton data-row-work="">{work.text}</RowDetailsButton>
+  return (
+    <Button
+      variant="link"
+      size="sm"
+      className={cn('h-auto min-w-0 shrink p-0 text-caption font-normal', TONE[work.tone])}
+      onClick={() => void openOnThisComputer('app.openExternal', url)}
+      data-row-work=""
+    >
+      <span className="min-w-0 truncate">{work.text}</span>
+    </Button>
+  )
+}
+
+/** Hands what stops the pull request to the thread that made it, or resolves its conflicts; its page where none can. */
+function FixButton({
+  taskId,
+  fix,
+}: {
+  taskId: string
+  fix: Extract<NonNullable<ThreadRowWork['act']>, { kind: 'fix' }>
+}) {
+  const host = useHost()
+  const [busy, setBusy] = useState(false)
+  const { pr, why } = fix
+  const run = async () => {
+    if (why === 'conflicts') return void (await host.invoke('forge.updateBranch', taskId, pr.repoId, pr.url))
+    const session = await host.invoke('forge.sendFeedback', taskId, pr.repoId, 'checks')
+    if (!session) await openOnThisComputer('app.openExternal', pr.url)
+  }
+  const label = why === 'conflicts' ? t('Resolve conflicts') : t('Fix checks')
+  return (
+    <Button
+      variant="secondary"
+      size="xs"
+      disabled={busy}
+      onClick={() => {
+        setBusy(true)
+        void run()
+          .catch((error: unknown) => notifyError(errorText(error), label))
+          .finally(() => setBusy(false))
+      }}
+      data-row-fix=""
+    >
+      {label}
+    </Button>
+  )
+}
+
+/**
+ * Where a thread's work stands, in the opened row: one phrase and its commit, then each of its pull requests with its
+ * number, checks, stage and Merge.
  */
 function DeliveryLines({
   delivery,
   prs,
+  onMerge,
 }: {
   delivery: ReturnType<typeof reportDelivery>
   prs: ReturnType<typeof reportPullRequests>
+  onMerge?: (url: string) => void
 }) {
   const commit = delivery?.commit ?? (delivery?.link?.kind === 'commit' ? delivery.link : undefined)
-  const words = delivery?.state === 'pull-request' && prs.length ? undefined : delivery?.text
-  const stages = prs.map((pr) => [`#${pr.number}`, ...pr.status.map((key) => t(key))].join(' · '))
-  if (!commit && !words && !stages.length) return null
+  const words = prs.length ? undefined : delivery?.text
   return (
-    <CardLine icon={<GitCommitHorizontal />} tone={words ? delivery!.tone : 'muted'} data-report-delivery="">
-      {(words || stages.length > 0) && (
-        <span className="min-w-0 truncate">{[words, ...stages].filter(Boolean).join(' · ')}</span>
+    <>
+      {(commit || words) && (
+        <CardLine icon={<GitCommitHorizontal />} tone={words ? delivery!.tone : 'muted'} data-report-delivery="">
+          {words && <span className="min-w-0 truncate">{words}</span>}
+          {commit && (
+            <span className="flex-none font-mono text-muted-foreground" title={commit.label}>
+              {commit.text}
+            </span>
+          )}
+        </CardLine>
       )}
-      {commit && (
-        <span className="flex-none font-mono text-muted-foreground" title={commit.label}>
-          {commit.text}
-        </span>
-      )}
-    </CardLine>
+      {prs.map((pr) => (
+        <CardLine key={pr.url} icon={<GitPullRequest />} tone="muted" data-row-pull-request="">
+          <Button
+            variant="link"
+            size="sm"
+            className="h-auto flex-none p-0 text-caption font-normal"
+            onClick={() => void openOnThisComputer('app.openExternal', pr.url)}
+          >
+            {`#${pr.number}`}
+          </Button>
+          {pr.checks && <ChecksChip pr={{ state: 'open', checks: pr.checks }} />}
+          <span className={cn('min-w-0 truncate', TONE[pr.tone])}>{t(pr.status.at(-1)!)}</span>
+          {pr.merge && onMerge && (
+            <Button variant="secondary" size="xs" onClick={() => onMerge(pr.url)}>
+              {t('Merge')}
+            </Button>
+          )}
+        </CardLine>
+      ))}
+    </>
   )
 }
 

@@ -14,7 +14,7 @@ vi.mock('../src/settings/accountNames', () => ({
   useAccountLabel: () => (_provider: string, accountId?: string) => (accountId === 'work' ? 'Work' : 'Personal'),
 }))
 vi.mock('../src/settings/Usage', () => ({ windowLabel: () => '5-hour' }))
-vi.mock('../src/views/agent/components/OpenThreadQuestion', () => ({ OpenThreadQuestion: () => null }))
+vi.mock('../src/views/agent/components/RowAsk', () => ({ RowQuestion: () => null, RowActionButtons: () => null }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
 vi.mock('../src/models/ModelSets', () => ({
   useModelSets: () => ({ catalogs: [] }),
@@ -264,5 +264,6 @@ it('holds the report of a thread that came back on its own row, which changes in
   expect(renderToStaticMarkup(createElement(ThreadsStartedCard, { threads }))).toMatch(/data-row-state[^>]*>Working</)
   expect(draw()).toMatch(/data-row-state[^>]*>Finished</)
   expect(draw().match(/data-thread-row=/g)).toHaveLength(1)
-  expect(draw()).not.toContain('Built it.')
+  // Its result is one plain line; the rest waits behind the arrow.
+  expect(draw().match(/>Built it\.</g)).toHaveLength(1)
 })
