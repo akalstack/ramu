@@ -76,7 +76,7 @@ const EARLIER_WITHIN = 1
 const LAYOUT = {
   // The chat's title bar floats over the view's top, as the message box does over its foot.
   thread: {
-    viewport: `${TRANSCRIPT_VIEWPORT_CLASS} scroll-pt-(--pane-bar-h)`,
+    viewport: `${TRANSCRIPT_VIEWPORT_CLASS} scroll-pt-(--pane-bar-h) [--scrollbar-head:var(--chat-find-foot,var(--pane-bar-h,0px))]`,
     column: TRANSCRIPT_COLUMN_CLASS,
     head: 'pt-[calc(var(--pane-bar-h,0px)+16px)]',
     gap: 'pt-5',
