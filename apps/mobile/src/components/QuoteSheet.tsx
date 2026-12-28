@@ -1,9 +1,10 @@
 import { View } from 'react-native'
 import { Search, X } from '../icons'
 import { useSay } from '../i18n'
-import { space, useTheme } from '../theme'
+import { TEXT_SCALE, font, space, useTheme } from '../theme'
 import { SheetGroup, SheetOption } from './SheetOptions'
-import { Sheet, T } from './ui'
+import { SelectableText } from './SelectableText'
+import { Sheet } from './ui'
 
 /** A quote in full, from the message box or a sent message, with the way back to where it was said. */
 export function QuoteSheet({
@@ -19,16 +20,17 @@ export function QuoteSheet({
   onFind?: (quote: string) => void
   onRemove?: () => void
 }) {
-  const { c } = useTheme()
+  const { c, textSize } = useTheme()
+  const scale = TEXT_SCALE[textSize]
   const say = useSay()
   return (
     <Sheet open={quote !== undefined} onClose={onClose} title={say('Quote')}>
       {quote !== undefined ? (
         <View style={{ paddingHorizontal: space.l, paddingTop: space.s, gap: space.m }}>
           <View style={{ borderLeftWidth: 2, borderLeftColor: c.line2, paddingLeft: space.m }}>
-            <T tone="text2" selectable style={{ lineHeight: 21 }}>
+            <SelectableText style={{ color: c.text2, fontSize: font.body * scale, lineHeight: Math.round(21 * scale) }}>
               {quote}
-            </T>
+            </SelectableText>
           </View>
         </View>
       ) : null}

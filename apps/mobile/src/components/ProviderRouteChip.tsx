@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { View } from 'react-native'
 import { ArrowRight, Gauge } from '../icons'
+import { repeat } from '@ramu/shared/repeat'
 import type { NextMessageRoute } from '@ramu/shared/types'
 import { providerName } from '@ramu/shared/providers/providers'
 import { useStore } from '../runtime/store'
@@ -40,7 +41,7 @@ export function useNextRoute(chat: Chat | undefined): {
   const accountId = chat?.settings?.accountId
   const reload = useCallback(() => {
     if (!sessionId || !online) return setRoute(null)
-    void store.invoke(computerId, 'agent.nextRoute', sessionId).then(
+    return store.invoke(computerId, 'agent.nextRoute', sessionId).then(
       (next) => {
         lastRoutes.set(key, next)
         setRoute(next)
@@ -52,9 +53,8 @@ export function useNextRoute(chat: Chat | undefined): {
   }, [computerId, sessionId, online])
   useEffect(() => {
     if (online) setRoute(lastRoutes.get(key) ?? null)
-    reload()
-    const timer = setInterval(reload, REFRESH_MS)
-    return () => clearInterval(timer)
+    void reload()
+    return repeat(reload, REFRESH_MS)
   }, [reload, key, online, provider, model, accountId])
   return { chip: routeChip(route), choice: route?.choice ?? null, noFallback: route?.noFallback ?? null, reload }
 }

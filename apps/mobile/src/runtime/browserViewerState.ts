@@ -1,6 +1,7 @@
 import { BROWSER_ZOOM_LEVELS } from '@ramu/shared/browserBridge'
 import { browserViewerProblem, type BrowserViewerProblem } from '@ramu/shared/browserViewerProblem'
 import { controlBar, controlHolder, type ControlBar, type ControlHolder } from '@ramu/shared/control/status'
+import type { AgentDoing } from '@ramu/shared/control/doing'
 import type { BrowserTabInfo } from '@ramu/shared/types/browser'
 
 /**
@@ -33,7 +34,10 @@ export function controlState(
 }
 
 /** The phone's control bar for a tab; what the phone itself waits for is said instead, with nothing to press. */
-export function viewerControlBar(state: ControlState | null, facts: { turn: boolean; mayUse: boolean }): ControlBar {
+export function viewerControlBar(
+  state: ControlState | null,
+  facts: { turn: boolean; mayUse: boolean; connecting?: string | null; doing?: AgentDoing },
+): ControlBar {
   const note =
     state === 'offline'
       ? 'Offline · showing the last frame'
@@ -42,7 +46,14 @@ export function viewerControlBar(state: ControlState | null, facts: { turn: bool
         : null
   const holder =
     state === null || state === 'offline' || state === 'backgrounded' ? 'free' : state === 'settling' ? 'you' : state
-  return controlBar({ holder, thing: 'page', settling: state === 'settling', note, ...facts })
+  return controlBar({
+    holder,
+    thing: 'page',
+    settling: state === 'settling',
+    note,
+    ...facts,
+    ...(note ? { connecting: null } : {}),
+  })
 }
 
 /** Turns the host's refusal into the next step for the person. */

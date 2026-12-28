@@ -6,7 +6,11 @@ import { WebSocketServer, type WebSocket } from 'ws'
 import {
   decodeSocketFrame,
   encodeSocketFrame,
+  MAX_ANSWER_CHARS,
+  MAX_CALL_CHARS,
   MAX_REQUEST_BYTES,
+  socketPart,
+  SocketParts,
   MAX_SOCKET_CALLS,
   PROTOCOL_VERSION,
   RESUME_HEADER,
@@ -459,6 +463,17 @@ export function serveSockets(server: Server, host: SocketHost, options: SocketOp
       // event look like a client that fell behind.
       let answersQueued = 0
       queued = () => Math.max(0, ws.bufferedAmount - answersQueued)
+      // One part follows another as the connection takes them, so a large file is not all queued ahead of the rest.
+      const sendPart = (id: number, text: string, from: number) => {
+        if (ws.readyState !== ws.OPEN) return
+        const { frame, next } = socketPart(id, text, from)
+        const bytes = Buffer.byteLength(frame)
+        answersQueued += bytes
+        ws.send(frame, (error) => {
+          answersQueued -= bytes
+          if (!error && next !== null) sendPart(id, text, next)
+        })
+      }
       // Answers are sent whatever is queued: the client asked for each, and calls in flight are capped. Only events,
       // which a client never asked for one by one, end a connection that falls too far behind (see `sink.write`).
       // Ending it here dropped a desktop that opened a long thread from several places at once, and it asked again.
@@ -467,8 +482,9 @@ export function serveSockets(server: Server, host: SocketHost, options: SocketOp
         let text = encodeSocketFrame(frame)
         let bytes = Buffer.byteLength(text)
         // A client closes its whole connection on a message over its limit, and asks again once reconnected: one answer
-        // too large fails alone, named in the log so the method can be fixed.
+        // over it goes in parts, and one no client reads fails alone, named in the log so the method can be fixed.
         if (bytes > MAX_REQUEST_BYTES && frame.t === 'result') {
+          if (readsParts && text.length <= MAX_ANSWER_CHARS) return sendPart(frame.id, text, 0)
           const size = Math.round(bytes / 1_000_000)
           log(`${method ?? 'A call'} answered ${size} MB, more than a client accepts; it was refused.`)
           text = encodeSocketFrame({
@@ -483,11 +499,14 @@ export function serveSockets(server: Server, host: SocketHost, options: SocketOp
         ws.send(text, () => (answersQueued -= bytes))
       }
       tell = send
-      canCatchUp = new URL(req.url ?? '/', 'http://host').searchParams.get('catchup') === '1'
+      const asked = new URL(req.url ?? '/', 'http://host').searchParams
+      canCatchUp = asked.get('catchup') === '1'
+      const readsParts = asked.get('parts') === '1'
       send({
         t: 'ready',
         epoch: host.epoch,
         protocol: PROTOCOL_VERSION,
+        parts: true,
         ...(seat ? { resume: seat.id, ...(resumeAfter !== null ? { resumed: true } : {}) } : {}),
       })
       // A calls-only connection is attached too, listening to nothing, so revoking its device closes it like any stream.
@@ -502,6 +521,7 @@ export function serveSockets(server: Server, host: SocketHost, options: SocketOp
       // Attached again on a return: the device's address and token may have changed with its network.
       host.attach(sink, req, taker)
       let inFlight = 0
+      const calls = new SocketParts(MAX_CALL_CHARS)
       let alive = true
       let lastProbe = Date.now()
       ws.on('pong', () => (alive = true))
@@ -521,7 +541,17 @@ export function serveSockets(server: Server, host: SocketHost, options: SocketOp
       probe.unref()
       ws.on('message', (data, binary) => {
         alive = true
-        const frame = binary ? null : decodeSocketFrame(data.toString(), 'client')
+        let frame = binary ? null : decodeSocketFrame(data.toString(), 'client')
+        if (frame?.t === 'part') {
+          const whole = calls.add(frame)
+          if (whole === null) return
+          if (whole === 'too-large') {
+            send({ t: 'error', id: frame.id, error: 'The request is too large.', status: 413 })
+            return
+          }
+          frame = decodeSocketFrame(whole, 'client')
+          if (frame?.t !== 'invoke') frame = null
+        }
         if (!frame) {
           ws.close(1008, 'Invalid frame')
           return

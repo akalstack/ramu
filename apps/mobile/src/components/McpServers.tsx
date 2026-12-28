@@ -1,3 +1,4 @@
+import { CutText } from './CutText'
 import { LoadingLine } from './LoadingLine'
 import { ActionError } from './Screen'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -671,9 +672,9 @@ function ServerDetail({
   ) : null
   return (
     <View style={{ paddingBottom: space.l }}>
-      <T size={font.caption} tone="text2" mono numberOfLines={3} style={{ paddingHorizontal: space.l }}>
+      <CutText size={font.caption} tone="text2" mono lines={3} style={{ paddingHorizontal: space.l }}>
         {connection.transport.type === 'http' ? mcpServerHost(connection) : addressOf(connection)}
-      </T>
+      </CutText>
       <SheetGroup footer={!canAdminister ? say(refusal) : problem ? undefined : (ownCopy ?? undefined)}>
         <SheetOption
           title={describe}

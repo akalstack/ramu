@@ -1,3 +1,4 @@
+import { repeat } from '@ramu/shared/repeat'
 import { ROUTINE_VIEW, routineNarrowing, showsRoutineTools, viewRoutines } from '@ramu/shared/routineList'
 import { useKeptState } from '../lib/folds'
 import { listedRoutines, RoutineToolbar } from './RoutineTools'
@@ -9,6 +10,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Input, Textarea } from '@/components/desktop-input'
 import { ListDetail } from '@/components/list-detail'
 import { openRoutineBeside, showRoutine } from './routineLinks'
+import { ModelMark } from '../chat/ModelMark'
 import { TranscriptRow } from '../chat/TranscriptRow'
 import { LoadingLine } from '@/components/loading-line'
 import { useLoadState } from '../lib/useLoadState'
@@ -87,6 +89,7 @@ import {
 } from '@ramu/shared/types'
 import { AgentControls } from '../chat/AgentControls'
 import { LoginPicker } from '../models/LoginPicker'
+import { routineRunsOn } from '@ramu/shared/chat/threadCard'
 import { routineAgent } from '@ramu/shared/chat/threadProviders'
 import { ProviderIcon } from '../models/ProviderIcon'
 import { useModelSets } from '../models/ModelSets'
@@ -161,6 +164,7 @@ export function useRoutines() {
   const [routines, setRoutines] = useState<Routine[]>([]),
     [runs, setRuns] = useState<RoutineRun[]>([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const [failover, setFailover] = useState<RoutineFailoverStatus | null>(null)
   const { invoke } = useHost()
   const { on } = useHostRuntime()
@@ -170,6 +174,10 @@ export function useRoutines() {
       setRoutines(s)
       setRuns(r)
       setFailover(f)
+      setError(null)
+    } catch (reason) {
+      setError(errorText(reason))
+      throw reason
     } finally {
       setLoading(false)
     }
@@ -178,7 +186,7 @@ export function useRoutines() {
     void reload().catch((e) => notifyError(errorText(e), 'Routines'))
     return onRoutineChanges(on, () => void reload().catch(() => {}))
   }, [reload, on])
-  return { routines, runs, failover, reload, loading }
+  return { routines, runs, failover, reload, loading, error }
 }
 /** Where a host's routines fail over to; null when it could not be read. */
 const readFailover = (invoke: ReturnType<typeof useHost>['invoke']) => invoke('routines.failover').catch(() => null)
@@ -684,7 +692,7 @@ export function RoutineDetail({
   const forge = s.rule.kind === 'forge'
   const checks = s.rule.kind === 'checks'
   const timed = !untimedRule(s.rule)
-  const agent = routineAgent(s)
+  const runsOn = routineRunsOn(s, t)
   const wait = isWait(s)
   // Its whole history from the host, a page at a time; the recent list shared by every routine refreshes it.
   const history = useCursorPages({
@@ -1015,11 +1023,10 @@ export function RoutineDetail({
               )}
             </Fact>
           )}
-          {agent && kind === 'agent' && (
+          {runsOn && (
             <Fact label={t('Runs on')}>
-              <span className="flex items-center gap-1.5 text-muted-foreground" title={agent.label}>
-                <ProviderIcon provider={agent.provider} size={13} />
-                <span className="truncate">{agent.label}</span>
+              <span className="truncate text-muted-foreground">
+                <ModelMark runs={runsOn} />
               </span>
             </Fact>
           )}
@@ -1193,8 +1200,7 @@ function OtherHostRoutines({
   useEffect(() => {
     if (offline) return
     void reload().catch(() => {})
-    const timer = setInterval(() => void reload().catch(() => {}), 30_000)
-    return () => clearInterval(timer)
+    return repeat(reload, 30_000)
   }, [reload, offline])
   // An offline host counts what was last read; the section says it is empty only when every host has nothing.
   const known = loaded || offline
@@ -2107,6 +2113,7 @@ export function RoutineChatCard({ routine, taskId }: { routine: Routine; taskId:
           ? waitLabel(routine, t, formatLocale())
           : formatRoutineTime(routine.nextRunAt, routine.timezone),
       ]}
+      runs={routineRunsOn(routine, t)}
       ongoing={routine.state !== 'paused'}
       onPress={open}
       memoryKey={`routine:${routine.id}`}

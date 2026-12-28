@@ -1,6 +1,6 @@
 /* What every page of the site shares: tokens, reset, header, footer, headings, links and lists of links. Each kind of
    page adds only what its own content needs (home.css, docs.css, plugins.css), so pages cannot drift apart.
-   Dark from top to bottom; nothing sits in a card. */
+   Dark or light with the visitor's system; nothing sits in a card. */
 :root {
   --window: #0e0e10;
   --raised: #29292d;
@@ -13,8 +13,15 @@
   --text-body: #e4e4e7;
   --soft: #c7c7cc;
   --muted: #a1a1a8;
-  /* Ramu's violet, for marks and drawings. Actions are white. */
+  /* Ramu's violet, for marks and drawings. Actions are plain. */
   --primary: #5b48d0;
+  --stem: #7d6cff;
+  --rail: #242429;
+  --action: #fff;
+  --action-hover: #e4dfff;
+  --action-text: #17132e;
+  --field: #16132a;
+  --field-code: #2a2450;
   --accent: #b9adff;
   --link: var(--accent);
   --ok: #30d158;
@@ -56,6 +63,32 @@
   --max: 1240px;
   --pad: clamp(20px, 4vw, 40px);
   color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --window: #fbfafd;
+    --raised: #fff;
+    --code-bg: #f1eff7;
+    --fill: rgba(23, 19, 46, 0.05);
+    --fill-hover: rgba(23, 19, 46, 0.09);
+    --line: rgba(23, 19, 46, 0.1);
+    --line-strong: rgba(23, 19, 46, 0.16);
+    --text: #17132e;
+    --text-body: #2f2b42;
+    --soft: #4a465c;
+    --muted: #646077;
+    --accent: #5442c8;
+    --ok: #157a38;
+    --bad: #c2322a;
+    --need: #8f5a00;
+    --rail: #e6e2f2;
+    --action: #17132e;
+    --action-hover: #322b5c;
+    --action-text: #fff;
+    --field: #ece8fb;
+    --field-code: #dcd5f7;
+    color-scheme: light;
+  }
 }
 
 *,
@@ -189,11 +222,11 @@ code {
   margin-left: 8px;
   padding-inline: 14px;
   border-radius: var(--radius-full);
-  background: #fff;
-  color: #17132e;
+  background: var(--action);
+  color: var(--action-text);
 }
 .nav-links .nav-cta:hover {
-  background: #e4dfff;
+  background: var(--action-hover);
 }
 @media (max-width: 640px) {
   .nav-links .nav-wide {

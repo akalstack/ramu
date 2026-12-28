@@ -16,8 +16,8 @@ it('loads local preview images while enforcing repository scope and file type', 
     await expect(readImage(root, 'escape.svg')).rejects.toThrow('outside')
     await expect(readImage(root, '../escape.svg')).rejects.toThrow('outside')
     await expect(readImage(root, 'secret.txt')).rejects.toThrow('Unsupported')
-    await writeFile(join(root, 'large.png'), Buffer.alloc(10 * 1024 * 1024 + 1))
-    await expect(readImage(root, 'large.png')).rejects.toThrow('10 MB')
+    await writeFile(join(root, 'large.png'), Buffer.alloc(25 * 1024 * 1024 + 1))
+    await expect(readImage(root, 'large.png')).rejects.toThrow('25 MB')
   } finally {
     await Promise.all([rm(root, { recursive: true, force: true }), rm(outside, { recursive: true, force: true })])
   }

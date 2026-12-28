@@ -5,6 +5,7 @@ import { interactiveHtml } from '@ramu/shared/interactive'
 import { interactiveThemeVariables } from '@ramu/shared/interactiveTheme'
 import type { Attachment } from '@ramu/shared/types'
 import type { ModelViewerLabels } from '@ramu/shared/interactive'
+import { checkModelSize, modelProblem } from '../runtime/modelSize'
 import { useStore } from '../runtime/store'
 import { useSay } from '../i18n'
 import { control, font, radius, slopFor, space, useTheme } from '../theme'
@@ -59,7 +60,10 @@ function ModelSheetViewer({ file, computerId }: { file: Attachment; computerId: 
     <HostModelFrame
       instance={`model:${file.id}`}
       title={file.name}
-      load={(labels) => store.invoke(computerId, 'attachments.modelViewer', file.id, labels)}
+      load={async (labels) => {
+        checkModelSize(file.size)
+        return store.invoke(computerId, 'attachments.modelViewer', file.id, labels)
+      }}
     />
   )
 }
@@ -117,8 +121,8 @@ export function HostModelFrame({
         if (html) setDocument(html)
         else setError(say('This run kept no copy of this model.'))
       },
-      () => {
-        if (alive) setError(say('Connect to this host to open the model.'))
+      (reason: unknown) => {
+        if (alive) setError(say(modelProblem(reason)))
       },
     )
     return () => {

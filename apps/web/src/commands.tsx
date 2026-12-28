@@ -14,6 +14,7 @@ import { errorText } from './workspace/TaskPane'
 import { clearFiltersOnScreen } from './lib/clearFilters'
 import { isCancelled } from './lib/errors'
 import type { RamuBridge } from '@ramu/shared/api'
+import { isConversation } from '@ramu/shared/chat/conversations'
 import { newActionOf, SECTIONS, sectionOf, showsThread, type Section } from '@ramu/shared/sections'
 import { invoke } from './ipc'
 import { withGitBusy } from './git/gitBusy'
@@ -28,6 +29,10 @@ import { openFiles, openSourceControl } from './workspace/panelOpen'
 import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
 import { sidebarThreads } from './sidebar/projects/threadLists'
 import { listedThreadIds } from './sidebar/projects/ThreadList'
+import { isInAppChat } from '@ramu/shared/chat/conversations'
+import { TIDY_UP_MIN } from '@ramu/shared/chat/tidyUp'
+import { openTidyUp } from './navigation/openTidyUp'
+import { projectCount } from './navigation/projectGroups'
 import { threadAtPlace } from './navigation/threadPlace'
 import { DIFF_STEP_KEYS, VIEWED_KEYS, canMarkViewed, canStepDiff, markDiffViewed, stepDiff } from './git/diffSteps'
 import { formatKeys, NEXT_NEEDS_YOU_KEYS, REVIEW_KEYS, SEND_AND_NEXT_KEYS, SYMBOL_CODES } from './shortcutOverrides'
@@ -231,12 +236,23 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       when: () => !!shell.newChat,
     },
     {
+      id: 'projects.tidyUp',
+      title: t('Tidy up projects'),
+      category: t('Projects'),
+      run: openTidyUp,
+      when: () => Math.max(projectCount(), ws.tasks.filter(isInAppChat).length) >= TIDY_UP_MIN,
+    },
+    {
       id: 'chat.new',
       title: t('New thread in this repository'),
       category: t('Thread'),
       keys: 'ctrl+mod+i',
       run: () => taskId && ws.newTask(ws.projectOf(taskId)?.id),
-      when: () => !!taskId,
+      // A project is in no repository; New project above is its own.
+      when: () => {
+        const task = taskId ? ws.task(taskId) : undefined
+        return !!taskId && !(task && isConversation(task))
+      },
     },
     // ⌘F finds in the visible chat, unless the editor or a terminal has focus and wants its own find.
     {

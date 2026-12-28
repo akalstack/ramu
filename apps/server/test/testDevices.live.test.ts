@@ -1,3 +1,4 @@
+import type { ComputerCapture } from '@ramu/shared/computerBridge'
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -30,29 +31,18 @@ describe.skipIf(!live)('test devices on Simlock on this machine', () => {
     const backend = devices.backend('thread-a')
     const frame = await backend.capture(devices.target('thread-a'))
     expect(frame.width).toBeGreaterThan(600)
-    expect(frame.text).toMatch(/@e\d+ .*"General"/)
-    const general = /@(e\d+) [^\n]*"General"[^\n]*@(\d+),(\d+)/.exec(frame.text!)!
-    await backend.perform(devices.target('thread-a'), {
-      kind: 'click',
-      x: Number(general[2]),
-      y: Number(general[3]),
-      ref: general[1],
-    })
+    const named = (seen: ComputerCapture, name: string) => seen.outline?.find((node) => node.name === name && node.ref)
+    await backend.perform(devices.target('thread-a'), { kind: 'click', ref: String(named(frame, 'General')!.ref) })
     const after = await backend.capture(devices.target('thread-a'))
-    expect(after.text).toMatch(/"About"/)
+    expect(named(after, 'About')).toBeDefined()
     // Take control: the person's Back and tap go over the lease's input socket.
     await backend.perform(devices.target('thread-a'), { kind: 'key', key: 'Back' }, { byPerson: true })
     await new Promise((done) => setTimeout(done, 1500))
     const back = await backend.capture(devices.target('thread-a'))
-    const again = /"General"[^\n]*@(\d+),(\d+)/.exec(back.text!)!
-    expect(again).not.toBeNull()
-    await backend.perform(
-      devices.target('thread-a'),
-      { kind: 'click', x: Number(again[1]), y: Number(again[2]) },
-      { byPerson: true },
-    )
+    const again = named(back, 'General')!.at!
+    await backend.perform(devices.target('thread-a'), { kind: 'click', ...again }, { byPerson: true })
     await new Promise((done) => setTimeout(done, 1500))
-    expect((await backend.capture(devices.target('thread-a'))).text).toMatch(/"About"/)
+    expect(named(await backend.capture(devices.target('thread-a')), 'About')).toBeDefined()
     const workspace = mkdtempSync(join(tmpdir(), 'ramu-ws-'))
     await expect(devices.install('thread-a', workspace, '../../etc/hosts')).rejects.toThrow()
     await expect(devices.install('thread-a', workspace, '/etc/hosts')).rejects.toThrow(/relative/)
@@ -89,7 +79,7 @@ describe.skipIf(!live)('test devices on Simlock on this machine', () => {
     await backend.perform(devices.target('thread-c'), { kind: 'key', key: 'Home' })
     const frame = await backend.capture(devices.target('thread-c'))
     expect(frame.width).toBeGreaterThan(600)
-    expect(frame.text).toMatch(/@e\d+/)
+    expect(frame.outline?.some((node) => node.ref !== undefined)).toBe(true)
     await devices.releaseThread('thread-c')
   }, 900_000)
 

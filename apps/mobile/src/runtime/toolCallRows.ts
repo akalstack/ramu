@@ -53,6 +53,7 @@ const leaves = (item: TranscriptItem): TranscriptItem[] =>
 
 /** What of a row stays in view with tool calls hidden, sub-agents that failed among them, and what goes. */
 function split(item: TranscriptItem): { shown?: TranscriptItem; gone?: TranscriptItem } {
+  if (item.kind === 'note' && item.within) return { gone: item }
   if (item.kind !== 'agents') return transcriptRowShown(itemRole(item), 'hidden') ? { shown: item } : { gone: item }
   const failed = item.agents.filter((agent) => agent.status === 'failed')
   if (!failed.length) return { gone: item }

@@ -5,7 +5,8 @@ import { parseAsync, renderDocument } from 'docx-preview'
  * and fonts inside the file. The file's own styles stay in the frame, away from the app's.
  */
 export const WORD_FRAME = `<!doctype html><html lang=""><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'"><style>
-html{background:transparent;scrollbar-color:rgb(128 128 128/.5) transparent}
+html{background:transparent;scrollbar-color:transparent transparent}
+html[data-bars]{scrollbar-color:rgb(128 128 128/.5) transparent}
 body{margin:0;outline:none}
 .docx-wrapper{background:transparent!important;padding:12px 16px 72px!important}
 .docx-wrapper>section.docx{margin:0 auto 12px!important;overflow:hidden}

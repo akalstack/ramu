@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLanguage } from '../i18n'
+import { showFrameScrollbar } from '../lib/floatingScrollbars'
 import { DocumentToolbar, MAX_ZOOM, MIN_ZOOM, stepZoom, zoomKey } from './DocumentToolbar'
 import type { DocumentProps } from './documentProps'
 import { OfficeError } from './officeArchive'
@@ -118,6 +119,8 @@ export default function WordViewer({ bytes, name, navigation, onState }: Documen
     })
     return () => stop.abort()
   }, [page, bytes])
+
+  useEffect(() => (page ? showFrameScrollbar(page) : undefined), [page])
 
   useEffect(() => {
     if (page && scale) page.body.style.zoom = String(scale)

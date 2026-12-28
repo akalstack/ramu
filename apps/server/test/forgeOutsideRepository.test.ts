@@ -38,6 +38,8 @@ let gitCwdOf: ReturnType<typeof vi.fn>
 let list: ReturnType<typeof vi.fn>
 let invalidate: ReturnType<typeof vi.fn>
 const sawHead = vi.fn()
+const announce = vi.fn()
+const one = vi.fn()
 const deployed = vi.fn()
 const setup = () =>
   registerForgeHandlers({
@@ -51,6 +53,8 @@ const setup = () =>
       outsideRoot: async (repoId: string) => (repoId.toLowerCase() === 'outside:friend/site' ? ROOT : null),
       list,
       invalidate,
+      announce,
+      one,
       sawHead,
       sawThreads: () => {},
       tick: async () => {},
@@ -68,6 +72,7 @@ beforeEach(() => {
   })
   list = vi.fn(async () => ({ availability: 'ready', viewer: 'me', pullRequests: [pr()] }))
   invalidate = vi.fn()
+  one.mockResolvedValue({ availability: 'ready', viewer: 'me', pullRequests: [pr({ state: 'merged' })] })
 })
 
 it('accepts a repository in no project only in its exact shape, with room for long GitHub names', () => {
@@ -138,4 +143,14 @@ it('updates a branch from the list the view read moments ago, and reads it again
     'Clone this repository',
   )
   expect(list.mock.calls.map((call) => (call[2] as { force: boolean }).force)).toEqual([false, true])
+})
+
+it('reads one by its link with its threads, and tells every app when one is merged', async () => {
+  const methods = setup()
+  const read = await methods['forge.pullRequestByUrl']!.run('project:', 'outside:friend/site', URL_HERE)
+  expect(one).toHaveBeenCalledWith(ROOT, URL_HERE)
+  expect(read).toMatchObject({ pullRequests: [{ state: 'merged' }], threads: { [URL_HERE]: [] } })
+  const merge = { kind: 'merge', method: 'squash', deleteBranch: false } as const
+  await methods['forge.pullRequestAction']!.run('project:', 'outside:friend/site', URL_HERE, merge)
+  expect(announce).toHaveBeenCalledWith('outside:friend/site')
 })
