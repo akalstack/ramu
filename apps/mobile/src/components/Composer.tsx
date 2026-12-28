@@ -216,7 +216,7 @@ const FIELD_MAX_HEIGHT = FIELD_LINE * 6
 /**
  * The model picker shows each provider's first models, with the rest of a provider one tap further and a search across
  * all of them, so it never draws hundreds of rows at once (OpenCode lists very many). Every tap only selects. The bar
- * under the list always says what is selected, with its effort already at the model's default, and its one button
+ * under the list always says what is selected, with its effort already set, and its one button
  * saves all of it as one change. Closing the picker any other way changes nothing.
  */
 export function ModelChip({
@@ -2856,8 +2856,8 @@ function AccessRow({
 }
 
 /**
- * What is selected and the button that saves it, always in sight under the picker's list. The effort is already at the
- * model's default, so it never has to be chosen; a step brings its own.
+ * What is selected and the button that saves it, always in sight under the picker's list. The effort stays as it was
+ * where the new model has it, else it is the model's default, so it never has to be chosen; a step brings its own.
  */
 function ChoiceBar({
   value,
@@ -2917,6 +2917,10 @@ function ChoiceBar({
         ) : choosable ? (
           <T size={font.caption} tone="text2">
             {say('Effort · optional')}
+          </T>
+        ) : model && !model.efforts.length ? (
+          <T size={font.caption} tone="text2">
+            {say('No effort setting')}
           </T>
         ) : null}
       </View>

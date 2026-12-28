@@ -49,7 +49,9 @@ it('offers both selection flows and changes only the presentation preference', (
       onRefresh() {},
     }),
   )
-  expect(html).toContain('Pick from your presets, or pick a model and then its effort.')
+  expect(html).toContain(
+    'Whether choosing a model starts from your presets or from every model. The effort is always under the list.',
+  )
   const control = controls.get('Model picker style')!
   expect(control.options).toEqual([
     { value: 'model', label: 'Presets' },
