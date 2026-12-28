@@ -157,7 +157,7 @@ it('keeps the last line above a growing box while following, and leaves what is 
 it('is at the end again when it comes back into sight, having stood in a taller place meanwhile', async () => {
   const { TranscriptList } = await import('../src/views/agent/components/TranscriptList')
   const { PANE_MOVED, PaneShown } = await import('../src/workspace/paneShown')
-  const rows = [{ key: 'turn:1', node: 'One' }]
+  const rows = [{ key: 'turn:1', render: () => null }]
   const drawn = (shown: boolean) =>
     createElement(
       PaneShown.Provider,
