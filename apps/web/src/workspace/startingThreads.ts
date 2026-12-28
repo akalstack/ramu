@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { AgentSettings, Attachment, MessageOrigin } from '@ramu/shared/types'
+import { NEW_CHAT } from './workspaceModel'
 
 /** A thread created from the New thread box whose agent is still starting: the first message, and what is happening now. */
 export interface StartingThread {
@@ -187,6 +188,23 @@ export const sendingThreads = {
     )
   },
 }
+
+/**
+ * The start page in front, which a thread or project sent from it may take the place of once it runs: New project, New
+ * thread (`start`, the repository it is on), or the one a worktree's own pane holds (`launcher`). None behind another
+ * page. The page the window opens on, with no thread open, is one too.
+ */
+export const startPageInFront = ({
+  shown,
+  chatStarting,
+  start,
+  launcher,
+}: {
+  shown: boolean
+  chatStarting: boolean
+  start: string | null
+  launcher: string | null | undefined
+}) => (shown ? (chatStarting ? NEW_CHAT : (start ?? launcher ?? null)) : null)
 
 export function useSendingThreads(): readonly SendingThread[] {
   return useSyncExternalStore(subscribe, sendingThreads.all, sendingThreads.all)

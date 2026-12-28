@@ -18,7 +18,7 @@ import { errorText } from './lib/errors'
 import { resetPanelLayouts, usePanelWidth, useSidebarWidth } from './workspace/panelLayout'
 import { createPortal, flushSync } from 'react-dom'
 import { useChatHeaderSlot } from './workspace/chatHeaderSlot'
-import { sendingThreads, useSendOnScreen } from './workspace/startingThreads'
+import { sendingThreads, startPageInFront, useSendOnScreen } from './workspace/startingThreads'
 import { t, useLanguage } from './i18n'
 import { ProviderSetupTerminal } from './models/ProviderSetupTerminal'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
@@ -740,14 +740,13 @@ function Shell() {
   // The start page in front, which a thread or project sent from it may take the place of once it runs.
   const context = ws.composing ? null : ui.activeTaskId
   const launcher = context && isWorkspaceCtx(context) ? ws.projectOf(context)?.id : null
-  const startPage =
-    section !== 'threads' || !threadShown || resourcesShown
-      ? null
-      : chatStarting
-        ? NEW_CHAT
-        : landing || startProject
-          ? (startProject ?? ws.composing ?? NO_PROJECT)
-          : (launcher ?? null)
+  const startPage = startPageInFront({
+    shown: section === 'threads' && !resourcesShown,
+    chatStarting,
+    // Both draw New thread with no thread open; `work` keeps the thread that was open before it.
+    start: startProject ?? (landing || ui.sidebar === 'work' ? (ws.composing ?? NO_PROJECT) : null),
+    launcher,
+  })
   useLayoutEffect(
     () => sendingThreads.setInFront(startPage === null ? null : { hostId: shownHost, page: startPage }),
     [shownHost, startPage],

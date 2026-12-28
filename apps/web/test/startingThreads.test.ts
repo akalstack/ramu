@@ -6,6 +6,7 @@ import { openingLanded } from '../src/views/agent/lib/derive'
 import {
   sendingThreads,
   startingThreads,
+  startPageInFront,
   type SendingThread,
   type StartingThread,
 } from '../src/workspace/startingThreads'
@@ -54,6 +55,17 @@ const send = (id: string, part: Partial<SendingThread> = {}): SendingThread => (
 })
 const front = (page: string | null, hostId = 'mac') =>
   sendingThreads.setInFront(page === null ? null : { hostId, page })
+
+it('counts the page the window opens on as a start page, and none behind another page', () => {
+  const page = (part: Partial<Parameters<typeof startPageInFront>[0]>) =>
+    startPageInFront({ shown: true, chatStarting: false, start: null, launcher: null, ...part })
+  expect(page({ chatStarting: true, start: 'none' })).toBe('new-chat')
+  expect(page({ start: 'p1' })).toBe('p1')
+  expect(page({ launcher: 'p2' })).toBe('p2')
+  // An open thread is no start page.
+  expect(page({})).toBeNull()
+  expect(page({ shown: false, chatStarting: true, start: 'p1' })).toBeNull()
+})
 
 describe('sends in progress', () => {
   beforeEach(() => {
