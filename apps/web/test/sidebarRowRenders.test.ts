@@ -18,6 +18,7 @@ const subscribe = (listener: () => void) => {
   state.listeners.add(listener)
   return () => void state.listeners.delete(listener)
 }
+vi.mock('../src/sidebar/projects/ProjectHoverCard', () => ({ ProjectHoverCard: () => null }))
 vi.mock('../src/workspace/workspace', () => ({
   useRowSelect: (select: (store: unknown) => unknown) => useSyncExternalStore(subscribe, () => select(state.store)),
   useRowStoreReader: () => () => state.store,

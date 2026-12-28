@@ -596,7 +596,14 @@ Only confident matches stop a message: tokens with a known vendor prefix (GitHub
 
 ## Thread titles
 
-A thread is named from its first message, then once more after the first reply. **Rename…** always wins, and **Suggest a name** in its dialog asks Ramu for a new title, which you can keep or edit. A thread's hover card (and the rename dialog) says where its title came from (your first message, Ramu, the provider, or you) and whether Ramu may still change it. The hover card also names the thread's repository, with its icon.
+A thread is named from its first message, then once more after the first reply. **Rename…** always wins, and **Suggest a name** in its dialog asks Ramu for a new title, which you can keep or edit. A thread's hover card (and the rename dialog) says where its title came from (your first message, Ramu, the provider, or you) and whether Ramu may still change it.
+
+Rest the pointer on a row of the sidebar to see its card; from there it follows the pointer from row to row, and goes when the pointer leaves. Each line is an icon and what it says (rest on the icon for its name), and a line with an arrow opens something. Everything on a card is also in the row's **⋯** menu.
+
+- **A thread's card** has its title with **Pin**, how it stands and for how long, what it asks of you, and its goal. Under them are its repository and branch, the folder of its own worktree, and its pull requests.
+- **A project's card** has its name with **Pin**, and how its threads stand (**2 working · 1 to review · 44 threads**), which opens the list of them. Under it are the repositories and folders of its context, each opening its files, then **Project details**.
+
+A thread's pull request shows on one line. For a thread with several, one line counts them all by how they stand (**2 failed · 4 checks running · 36 merged**), over at most three that matter now: broken ones first, then those that wait on people, those with checks running and those ready to merge. **3 more open** opens the thread's list of pull requests. The summary card and the phone's thread details show the same, and **+N** beside a row's pull request counts its other open ones.
 
 ## Asides and advice
 
