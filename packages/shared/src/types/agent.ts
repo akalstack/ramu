@@ -543,6 +543,10 @@ export interface QueuedMessage {
   together?: true
   /** The person is editing it; it is not sent until they save or remove it. */
   held?: boolean
+  /** When another thread's agent sent it (ms). */
+  sentAt?: number
+  /** The person rewrote what another thread sent: theirs from then on, which that thread no longer reads or changes. */
+  personEdited?: true
   /** Only on the device that just sent it now, until its host answers. */
   sending?: true
 }
@@ -747,6 +751,8 @@ type AgentEventBody =
    * One it only steers shows as from that thread already. No `taskId` when it runs on another host.
    */
   | { kind: 'queue-sent'; by: { taskId?: string; title: string }; stopped?: true }
+  /** Another thread's agent rewrote or took back a message of its own that still waited. */
+  | { kind: 'queue-changed'; by: { taskId?: string; title: string }; change: 'edited' | 'removed' }
   | {
       kind: 'user'
       text: string

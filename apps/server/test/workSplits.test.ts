@@ -203,6 +203,7 @@ beforeEach(async () => {
     checkTrail: (id: string) =>
       (events.get(id) ?? []).filter((event) => event.kind === 'tool-use' || event.kind === 'tool-result'),
     pausedMessages: () => null,
+    queued: () => [],
     personMessageThisTurn: () => null,
     launchSettings: () => ({ advisor: false }),
     isRecoveryPending: () => false,

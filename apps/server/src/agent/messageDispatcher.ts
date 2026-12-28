@@ -3,7 +3,14 @@ import { isPersons, messageDecision, messageSource, type MessageDecision } from 
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { agentReadable, isResumePrompt, splitHiddenContext, withHiddenContext } from '@ramu/shared/chat/visibleMessage'
-import type { AgentSessionInfo, QueuedMessage, QueuedWait, Attachment, MessageOrigin } from '@ramu/shared/types'
+import type {
+  AgentEvent,
+  AgentSessionInfo,
+  QueuedMessage,
+  QueuedWait,
+  Attachment,
+  MessageOrigin,
+} from '@ramu/shared/types'
 import { combineQueued, reportsOrigin, reportsText, splitReports, userEvent, withUpdates } from './inputQueue'
 import { parseAnswerMessage } from '@ramu/shared/chat/questions'
 import { WRITING_STATES, type StopMark } from './constants'
@@ -59,6 +66,9 @@ export type Delivery = 'started' | 'steered' | 'steering' | 'queued'
  * in when the current tool call ends, or starts the next turn), `sent` as a turn of its own, still `waiting`, or `taken`
  * by a turn before the agent acted.
  */
+/** The thread whose agent changes a message it sent; no id when it runs on another host. */
+type QueueChanger = Extract<AgentEvent, { kind: 'queue-changed' }>['by']
+
 export type QueuedOutcome = 'steered' | 'steering' | 'sent' | 'waiting' | 'taken'
 
 export interface AgentSend {
@@ -212,7 +222,8 @@ export class MessageDispatcher {
     }
   }
 
-  removeQueued(id: string, messageId: string): void {
+  /** `by` is the thread that takes back its own message; the transcript says so. */
+  removeQueued(id: string, messageId: string, by?: QueueChanger): void {
     this.host.get(id)
     if (this.sendingMessages.has(messageId)) throw new Error('This message is already being sent.')
     const messages = this.host.queued(id)
@@ -222,6 +233,7 @@ export class MessageDispatcher {
       id,
       messages.filter((message) => message.id !== messageId),
     )
+    if (by) this.host.record(id, { kind: 'queue-changed', by, change: 'removed' })
   }
 
   /** Keeps a waiting steer for when the turn is done, in its place in the queue. */
@@ -268,7 +280,13 @@ export class MessageDispatcher {
     const { attachments: current = [], ...rest } = withHold(message, false)
     const files = attachments ?? current
     if (!text.trim() && !files.length) throw new Error('Enter a message, or remove it instead.')
-    const edited = { ...rest, text, ...(files.length ? { attachments: files } : {}) }
+    const taken = message.from?.kind === 'thread-message' && text !== message.text
+    const edited = {
+      ...rest,
+      text,
+      ...(files.length ? { attachments: files } : {}),
+      ...(taken ? { personEdited: true as const } : {}),
+    }
     this.updateQueue(
       id,
       messages.map((entry) => (entry.id === messageId ? edited : entry)),
@@ -485,12 +503,13 @@ export class MessageDispatcher {
   }
 
   /** Changes a waiting message its own sender corrects, in its place; one the person is editing is theirs to finish. */
-  rewriteQueued(id: string, messageId: string, change: Pick<QueuedMessage, 'text' | 'from'>): void {
+  rewriteQueued(id: string, messageId: string, change: Pick<QueuedMessage, 'text' | 'from'>, by: QueueChanger): void {
     if (this.sendingMessages.has(messageId)) throw new Error('This message is already being sent.')
     this.updateQueue(
       id,
       this.host.queued(id).map((entry) => (entry.id === messageId ? { ...entry, ...change } : entry)),
     )
+    this.host.record(id, { kind: 'queue-changed', by, change: 'edited' })
   }
 
   private takesNone({ provider }: AgentSessionInfo): Error {
@@ -954,6 +973,7 @@ export class MessageDispatcher {
       ...(attachments.length ? { attachments } : {}),
       ...(reviewId ? { reviewId } : {}),
       ...(from ? { from } : {}),
+      ...(from?.kind === 'thread-message' ? { sentAt: Date.now() } : {}),
       ...(update ? { joins: true as const } : {}),
     })
     // A thread the person finished, put away, stopped or paused takes no turn they did not start or ask for: the

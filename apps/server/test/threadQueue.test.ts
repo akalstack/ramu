@@ -181,18 +181,47 @@ const waitingTexts = () =>
   agents.queued(child).map((message) => (message.from?.kind === 'thread-message' ? message.from.detail : message.text))
 
 describe('listing', () => {
-  it('names who sent each message, its mode and why it waits', async () => {
+  it('shows an agent its own messages and only counts the rest', async () => {
     const mine = await later('Use cents.')
-    const theirs = await fromPerson('Fix the footer')
-    const peer = await later('I renamed the field.', sibling)
+    await fromPerson('Fix the footer')
+    await later('I renamed the field.', sibling)
     const out = await queue()
-    expect(out).toMatchObject({ threadId: 'Child', state: 'running' })
+    expect(out).toMatchObject({ threadId: 'Child', state: 'running', others: 2 })
     expect(out.messages).toEqual([
-      expect.objectContaining({ id: mine, from: 'you', text: 'Use cents.', mode: 'queue' }),
-      expect.objectContaining({ id: theirs, from: 'the person', text: 'Fix the footer' }),
-      expect.objectContaining({ id: peer, from: 'thread "Sibling"', text: 'I renamed the field.' }),
+      expect.objectContaining({ id: mine, from: 'you', text: 'Use cents.', mode: 'queue', sentAt: expect.any(String) }),
     ])
     expect(out.messages[0].why).toMatch(/running turn to end/)
+    expect(await call(sibling, 'thread_queue', { threadId: 'Child', action: 'list' })).toMatchObject({
+      messages: [expect.objectContaining({ text: 'I renamed the field.' })],
+      others: 2,
+    })
+  })
+
+  it('says in thread_status how many wait and why, and lists the asking thread’s own in full', async () => {
+    const long = `Use cents. ${'And say why. '.repeat(40)}`.trim()
+    const mine = await later(long)
+    await fromPerson('A secret for later')
+    await later('Peer words', sibling)
+    const [row] = await call(caller, 'thread_status', { threadId: 'Child' })
+    expect(row.waitingMessages).toEqual({
+      count: 3,
+      why: expect.stringMatching(/running turn to end/),
+      yours: [{ id: mine, text: long, sentAt: expect.any(String) }],
+    })
+    const all = JSON.stringify([
+      await call(caller, 'thread_status', {}),
+      await call(caller, 'thread_status', { threadIds: ['Child', 'Sibling'] }),
+      await call(caller, 'thread_list', {}),
+      await call(caller, 'thread_list', { brief: true }),
+      row,
+      await queue({ action: 'list', everyone: true }),
+    ])
+    expect(all).toContain('"waitingMessages":{"count":3}')
+    expect(all).not.toMatch(/secret for later|Peer words/)
+    // Nothing waits, nothing said.
+    expect(JSON.stringify(await call(caller, 'thread_status', { threadId: 'Sibling' }))).not.toContain(
+      'waitingMessages',
+    )
   })
 
   it('shows a message held for another thread, which its sender may edit and take back', async () => {
@@ -274,6 +303,58 @@ describe('whose messages an agent acts on', () => {
         why: expect.stringMatching(/person is editing/),
       })
     expect(waitingTexts()).toEqual(['Use cents.'])
+  })
+
+  it('counts a message the person rewrote as theirs', async () => {
+    const id = await later('Use cents.')
+    agents.holdQueued(child, id, true)
+    agents.editQueued(child, id, 'Use euros, says the person.')
+    expect(await queue()).toMatchObject({ messages: [], others: 1 })
+    await expect(queue({ action: 'remove', ids: [id] })).rejects.toThrow(/not yours/)
+    await expect(queue({ action: 'edit', ids: [id], text: 'x' })).rejects.toThrow(/not yours/)
+    const [row] = await call(caller, 'thread_status', { threadId: 'Child' })
+    expect(row.waitingMessages).toEqual({ count: 1, why: expect.any(String) })
+  })
+
+  it('names a message that waits, and says when it had already gone', async () => {
+    const sent = await call(caller, 'thread_message', { threadId: 'Child', text: 'Use cents.', mode: 'queue' })
+    expect(sent.messageId).toBe(agents.queued(child)[0]!.id)
+    await finish('Child')
+    await tick()
+    for (const input of [{ action: 'remove' }, { action: 'edit', text: 'x' }])
+      expect((await queue({ ids: [sent.messageId], ...input })).messages[0]).toMatchObject({ result: 'taken' })
+  })
+
+  it('tells the thread quietly, and takes one back without waking a stopped thread', async () => {
+    const id = await later('Use cents.')
+    await later('And test it.')
+    await agents.interrupt(child)
+    await tick()
+    const before = prompts().length
+    await queue({ action: 'edit', ids: [id], text: 'Use euros.' })
+    await queue({ action: 'remove', ids: [id] })
+    await tick(10_000)
+    expect(prompts()).toHaveLength(before)
+    expect(agents.queuePaused(child)).toBe(true)
+    expect(agents.events(child).filter((event) => event.kind === 'queue-changed')).toEqual([
+      expect.objectContaining({ change: 'edited', by: { taskId: 'Chat', title: 'Chat' } }),
+      expect.objectContaining({ change: 'removed', by: { taskId: 'Chat', title: 'Chat' } }),
+    ])
+  })
+
+  it('stops waiting for a reply to what it took back, unless an earlier message asked too', async () => {
+    db.exec("DELETE FROM thread_links WHERE id = 'Child'")
+    db.exec("INSERT INTO projects (id, name, created_at) VALUES ('q', 'Other', 0)")
+    db.exec("UPDATE tasks SET project_id = 'q' WHERE id = 'Child'")
+    const awaited = () => db.prepare("SELECT 1 FROM thread_followers WHERE target_task_id = 'Child'").all().length
+    const first = await call(caller, 'thread_message', { threadId: 'Child', text: 'Look at this.', mode: 'queue' })
+    expect(first.following).toBe(true)
+    await queue({ action: 'remove', ids: [first.messageId] })
+    expect(awaited()).toBe(0)
+    await during(call(caller, 'thread_message', { threadId: 'Child', text: 'Look at that.', mode: 'steer' }))
+    const second = await call(caller, 'thread_message', { threadId: 'Child', text: 'And this.', mode: 'queue' })
+    await queue({ action: 'remove', ids: [second.messageId] })
+    expect(awaited()).toBe(1)
   })
 })
 
@@ -403,7 +484,8 @@ describe('a thread a paired host started here', () => {
     await fromPerson('Mine')
     const { messageId } = await threads.messageForHost(device, 'Child', 'From afar', 'queue')
     const listed = await threads.queueForHost(device, 'Child', { action: 'list' })
-    expect(listed.messages.map(({ from }) => from)).toEqual(['the person', 'you'])
+    expect(listed.messages.map(({ from }) => from)).toEqual(['you'])
+    expect(listed.others).toBe(1)
     await threads.queueForHost(device, 'Child', { action: 'edit', ids: [messageId], text: 'From farther' })
     const sent = await during(threads.queueForHost(device, 'Child', { action: 'send' }))
     expect(sent.messages).toEqual([expect.objectContaining({ id: messageId, result: 'steered' })])
@@ -445,6 +527,22 @@ describe('a thread this one started on another host', () => {
     expect(out).toMatchObject({ sent: true, mode: 'steer', note: expect.stringContaining('Do not send it again') })
     expect(asked.map(([method, args]) => [method, args[2]])).toEqual([['hostThreads.message', 'steer']])
     await expect(queue(far)).rejects.toThrow(/earlier Ramu/)
+  })
+
+  it('passes on only the count of what others sent there, also from an earlier Ramu', async () => {
+    answers = {
+      'hostThreads.queue': {
+        messages: [
+          { id: 'a', from: 'you', text: 'Mine' },
+          { id: 'b', from: 'the person', text: 'Private words' },
+        ],
+      },
+    }
+    expect(await queue(far)).toEqual({
+      threadId: 'remote:r',
+      messages: [{ id: 'a', from: 'you', text: 'Mine' }],
+      others: 1,
+    })
   })
 
   it('sends now on a current host, and passes on others’ messages only when the person asked here', async () => {

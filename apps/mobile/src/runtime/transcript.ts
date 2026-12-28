@@ -27,7 +27,7 @@ import {
 import { latestSurfaces, parseInlineUiActionMessage } from '@ramu/shared/chat/inlineUi'
 import { DONE_REASON_LINES } from '@ramu/shared/threadCleanup'
 import { SUBAGENT_HOLD_LINES } from '@ramu/shared/subagents'
-import { QUEUE_SENT_LINES } from '@ramu/shared/chat/queueSent'
+import { QUEUE_CHANGED_LINES, QUEUE_SENT_LINES } from '@ramu/shared/chat/queueSent'
 import { CLAUDE_CREDENTIAL_HELD, CLAUDE_CREDENTIAL_HELD_DETAIL } from '@ramu/shared/providers/claudeCredentials'
 import { goalChanges, goalNoteCopy } from '@ramu/shared/chat/goalHistory'
 import {
@@ -319,6 +319,14 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         quiet: true,
         icon: 'recovery',
         ...noteTitle(e.stopped ? QUEUE_SENT_LINES.stopped : QUEUE_SENT_LINES.sent, { 0: e.by.title }),
+      })
+    else if (e.kind === 'queue-changed')
+      items.push({
+        kind: 'note',
+        id,
+        quiet: true,
+        icon: 'recovery',
+        ...noteTitle(QUEUE_CHANGED_LINES[e.change], { 0: e.by.title }),
       })
     else if (e.kind === 'claude-token-held')
       items.push({

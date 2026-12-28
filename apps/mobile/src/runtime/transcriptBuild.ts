@@ -49,6 +49,7 @@ const TURN_LOCAL: ReadonlySet<AgentEvent['kind']> = new Set<AgentEvent['kind']>(
   'subagent-held',
   'queue-resumed',
   'queue-sent',
+  'queue-changed',
   'claude-token-held',
   'host-slept',
   'theme',

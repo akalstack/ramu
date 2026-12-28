@@ -12033,6 +12033,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Took back waiting messages': 'Menarik kembali pesan yang menunggu',
   'Turn stopped by “{0}” to send messages.': 'Giliran dihentikan oleh “{0}” untuk mengirim pesan.',
   'Waiting messages sent by “{0}”.': 'Pesan yang menunggu dikirim oleh “{0}”.',
+  '“{0}” changed a message of its own that was waiting.': '“{0}” mengubah pesannya sendiri yang masih menunggu.',
+  '“{0}” took back a message of its own that was waiting.': '“{0}” menarik kembali pesannya sendiri yang masih menunggu.',
   'Messages resumed by “{0}”.': 'Pesan dilanjutkan oleh “{0}”.',
   'Queued messages paused': 'Pesan antrean dijeda',
   'Resume the queue to continue.': 'Lanjutkan antrean untuk meneruskan.',
