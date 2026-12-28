@@ -57,6 +57,8 @@ export function placeReports<K>(entries: Iterable<ReportEntry<K>>): ReportPlaces
   const later = new Map<K, Set<string>>()
   /** The entry whose row each thread has now, with the report it was drawn for. */
   let open = new Map<string, { entry: K; report?: ThreadReportOrigin }>()
+  /** The thread the last entry was about, while nothing about another came after it. */
+  let last: string | null = null
   const carded = new Set<string>()
   /** Gives a thread its row here: its card, or a line when it has one further up. */
   const place = (thread: string, entry: K, report?: ThreadReportOrigin) => {
@@ -72,8 +74,25 @@ export function placeReports<K>(entries: Iterable<ReportEntry<K>>): ReportPlaces
     return held
   }
   for (const entry of entries) {
-    if (entry.kind === 'person') open = new Map()
-    else if (entry.kind === 'started') {
+    if (entry.kind === 'person') {
+      open = new Map()
+      last = null
+      continue
+    }
+    const about: string[] =
+      entry.kind === 'started'
+        ? entry.threads.map(threadKey)
+        : entry.kind === 'reports'
+          ? entry.reports.map(threadKey)
+          : [threadKey(entry.kind === 'question' ? entry.question : entry)]
+    const before = last
+    last = about.length === 1 ? about[0]! : null
+    if (entry.kind === 'started') {
+      // Started or messaged again right after its own card, it is the same news: that card already says how it stands.
+      if (about.length === 1 && about[0] === before && open.has(before) && !entry.threads[0]!.error) {
+        asked.add(entry.key)
+        continue
+      }
       for (const thread of entry.threads) if (thread.taskId) place(threadKey(thread), entry.key)
     } else if (entry.kind === 'began') {
       if (open.has(threadKey(entry))) asked.add(entry.key)
@@ -85,7 +104,11 @@ export function placeReports<K>(entries: Iterable<ReportEntry<K>>): ReportPlaces
     } else if (entry.kind === 'question') {
       const thread = threadKey(entry.question)
       const row = open.get(thread)
-      if (!row) continue
+      if (!row) {
+        // Its card from here on, so what follows changes it rather than adding another below.
+        if (entry.question.open) place(thread, entry.key)
+        continue
+      }
       news(row.entry, thread).question = entry.key
       asked.add(entry.key)
     } else {
@@ -99,8 +122,8 @@ export function placeReports<K>(entries: Iterable<ReportEntry<K>>): ReportPlaces
           continue
         }
         const held = news(row.entry, thread)
-        const before = held.report ?? row.report
-        held.report = before ? collapseReports([before, report])[0]! : report
+        const earlier = held.report ?? row.report
+        held.report = earlier ? collapseReports([earlier, report])[0]! : report
         if (entry.at !== undefined) held.at = entry.at
       }
       if (rest.length < entry.reports.length) left.set(entry.key, rest)
