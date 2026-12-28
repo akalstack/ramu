@@ -129,6 +129,11 @@ export class ComputerService {
     void this.evidence.clear(threadId)
   }
 
+  /** The run waits for the person: its screen is free for them, and it carries on if they leave it alone. */
+  rest(threadId: string, runId: string) {
+    this.sessions.get(threadId)?.rest(runId)
+  }
+
   /** The run exited or Stop was pressed: revoke its lease and queued actions; the grant stays for the next run. */
   endRun(threadId: string, runId: string) {
     this.accessRequests.delete(runId)

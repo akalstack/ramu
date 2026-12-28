@@ -26,13 +26,15 @@ import { useRoutineCommands } from '../../components/RoutineRow'
 import { Button, Row, SectionLabel, T, paletteTone, tap } from '../../components/ui'
 import { WebhookDeliveries } from '../../components/WebhookDeliveries'
 import { useCheckStatusLine } from '../../components/CheckRuleFields'
+import { RoutineChatOffer } from '../../components/RoutineChatOffer'
 import { RoutineHosting, WebhookSetup } from '../../components/RoutineTriggerSetup'
 import { KIND_FACTS, routineKind } from '@ramu/shared/routineKind'
 import { chatTargetTitle } from '@ramu/shared/chat/chatTargets'
 import { runStepText } from '@ramu/shared/routineSteps'
 import { destinationLost, destinationNote, ownThreadText, routineDestination } from '@ramu/shared/routineDestination'
+import { answersTitle } from '@ramu/shared/routinePlace'
 import { routineAgent } from '@ramu/shared/chat/threadProviders'
-import { ProviderIcon } from '../../components/Logos'
+import { BrandIcon, ProviderIcon } from '../../components/Logos'
 import { isWait, waitLabel } from '@ramu/shared/routineWaits'
 
 function FactLabel({ children }: { children: string }) {
@@ -182,6 +184,7 @@ function Detail({
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ paddingTop: space.l, paddingBottom: space.xl * 2, gap: space.l }}
       >
+        <RoutineChatOffer computer={computer} routine={routine} />
         {/* Full width, as the routine list: facts and runs sit on the page, with only the controls inset. */}
         <View style={{ paddingHorizontal: space.l, gap: space.m }}>
           <Fact label={say('What it does')}>{say(KIND_FACTS[kind])}</Fact>
@@ -204,11 +207,16 @@ function Detail({
           </Fact>
           {kind === 'message' ? (
             <Fact label={say('Sends to')}>
-              {routine.deliver ? chatTargetTitle(routine.deliver) : say('You, as a notification and in Needs you')}
+              {routine.deliver
+                ? chatTargetTitle(routine.deliver)
+                : (answersTitle(routine) ?? say('You, as a notification and in Needs you'))}
             </Fact>
           ) : destination ? (
             <View style={{ gap: 2 }}>
-              <FactLabel>{say('Runs in')}</FactLabel>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+                <FactLabel>{say('Runs in')}</FactLabel>
+                {destination.app ? <BrandIcon brand={destination.app} size={13} /> : null}
+              </View>
               {target ? (
                 <Button
                   kind="link"
@@ -223,7 +231,9 @@ function Detail({
                 <T tone="text2">{destination.title ?? say('Deleted project or thread')}</T>
               )}
               <T size={font.control} tone="text2">
-                {[destination.kind === 'chat' ? say('Project') : say('Thread'), project].filter(Boolean).join(' · ')}
+                {destination.app
+                  ? say('Each run answers in this conversation.')
+                  : [destination.kind === 'chat' ? say('Project') : say('Thread'), project].filter(Boolean).join(' · ')}
               </T>
               {note ? (
                 <T size={font.control} tone={destinationLost(destination) ? 'bad' : 'text2'} accessibilityRole="alert">

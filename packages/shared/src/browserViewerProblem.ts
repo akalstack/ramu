@@ -1,5 +1,5 @@
 /** The one thing a viewer offers when the browser cannot be shown or used. */
-export type BrowserNextStep = 'retry' | 'reconnect' | 'reopen' | 'take'
+export type BrowserNextStep = 'retry' | 'reconnect' | 'reopen'
 
 export interface BrowserViewerProblem {
   /** Short app copy in English, translated where it is drawn. */
@@ -19,8 +19,6 @@ export function browserViewerProblem(error: string): BrowserViewerProblem {
   if (!message) return { text: GENERIC, next: 'retry' }
   if (/browser tab is closed|tab (was|is) closed|no such tab|tab .*not found/i.test(message))
     return { text: 'This tab was closed.', next: 'reopen' }
-  if (/browser control changed|take control before|not the controller|return this tab/i.test(message))
-    return { text: 'Your control of this page ended. Take over to keep using it.', next: 'take' }
   if (
     /viewer disconnected|connection is slow|socket|network|timed? ?out waiting|not connected|offline|ECONN/i.test(
       message,
@@ -41,10 +39,16 @@ export function browserViewerProblem(error: string): BrowserViewerProblem {
   return { text: GENERIC, next: 'retry' }
 }
 
+/**
+ * Whether the host refused something only because someone else has the page. The viewer's control bar already says who,
+ * and offers Take over, so it stands out for a moment instead of a second message.
+ */
+export const isControlRefusal = (error: string): boolean =>
+  /browser control changed|take (control|over)|not the controller|is using this (page|tab)|return this tab/i.test(error)
+
 /** The label of a next step's button. */
 export const BROWSER_NEXT_STEP_LABEL: Record<BrowserNextStep, string> = {
   retry: 'Retry',
   reconnect: 'Reconnect',
   reopen: 'Open again',
-  take: 'Take over',
 }

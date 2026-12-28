@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { Textarea } from '@/components/desktop-input'
 import {
   Bug,
@@ -26,6 +26,7 @@ import { GHOST_ICON_BUTTON_CLASS, GHOST_TEXT_BUTTON_CLASS } from '../components/
 import { Dialog, Menu, type MenuEntry } from '../Menu'
 import { t, useLanguage } from '../i18n'
 import { useHost } from '../workspace/HostProvider'
+import { PinnedTab } from '../workspace/pinned'
 import { useHostRuntime, useWorkspace } from '../workspace/workspace'
 import { notifyError } from '../chat/Notifications'
 import { useViewOnly } from '../composer/useViewOnly'
@@ -80,6 +81,7 @@ export function PageView({
   const { on } = useHostRuntime()
   const ws = useWorkspace()
   const viewOnly = useViewOnly()
+  const pinnedTab = useContext(PinnedTab)
   const [page, setPage] = useState<ArtifactInfo | null>(null)
   const [document, setDocument] = useState<InteractiveDocument | null>(null)
   // Why there is no page to show: null while it is read, and for one already shown that could not be read again.
@@ -309,7 +311,7 @@ export function PageView({
           </>
         )}
         <Button variant="outline" onClick={onBack}>
-          {t('Back to Artifacts')}
+          {pinnedTab ? t('Unpin') : t('Back to Artifacts')}
         </Button>
       </div>
     )

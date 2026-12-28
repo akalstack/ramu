@@ -89,7 +89,9 @@ const pullRequestInput = z
   .min(1)
   .max(2000)
   .optional()
-  .describe('The pull request’s link or number; leave it out for the one pull request linked to this thread.')
+  .describe(
+    'The pull request’s link (enough on its own), its number, or repository#number; leave it out for the one linked to this thread.',
+  )
 
 /**
  * What agents draft for pull requests: replies to review threads (as the author on the person's own pull request, or as
@@ -532,7 +534,7 @@ export class PullRequestDrafts {
 
   private cwdOf(batch: PullRequestDraftBatch): string {
     const session = this.agents.get(batch.sessionId)
-    return this.workspace.getBinding(session.taskId, batch.repoId).cwd
+    return this.workspace.checkoutOf(session.taskId, batch.repoId).cwd
   }
 
   /**

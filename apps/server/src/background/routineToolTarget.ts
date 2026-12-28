@@ -1,30 +1,122 @@
-import type { Routine, RoutineInput } from '@ramu/shared/types'
+import { z } from 'zod'
+import { NO_PROJECT, type AgentSettings, type Routine, type RoutineInput } from '@ramu/shared/types'
+import { routineProjectId, routineSchema } from './routines'
 
-// Where a routine an agent makes or changes runs, which the person rarely says in words.
+// Where a routine an agent makes or changes runs and where its result goes, which the person rarely says in words.
 
-/** A routine as `routine_create` and `routine_update` take it. */
-export type ToolRoutine = Omit<RoutineInput, 'sourceTaskId' | 'targetTaskId' | 'projectId'> & {
-  projectId?: string
-  inThisThread?: boolean
+/**
+ * A routine as `routine_create` and `routine_update` take it. Its repository has no default here: `.default().optional()`
+ * still fills the default in, and a routine that named none would read as one that asked for no repository.
+ */
+export const routineToolInput = routineSchema
+  .omit({ sourceTaskId: true, targetTaskId: true, answerTaskId: true })
+  .extend({
+    projectId: routineProjectId.optional(),
+    inThisThread: z.boolean().optional(),
+    replyHere: z
+      .boolean()
+      .optional()
+      .describe(
+        'Only in a chat app conversation. false keeps the results or the reminder in Ramu; left out, they come to this conversation.',
+      ),
+  })
+export type ToolRoutine = z.infer<typeof routineToolInput>
+
+/** The thread whose agent makes or changes the routine. */
+export interface ToolPlace {
+  taskId: string
+  projectId: string
+  workspaceId: string | null
+  settings: AgentSettings
+  /** It is a conversation: a project, or a chat app conversation's own thread. */
+  conversation: boolean
+  /** It is a chat app conversation's own thread, whose turns are answered in that app. */
+  chatApp: boolean
 }
 
-/** A wait tells the thread that asked, as Schedule a message does, unless it only reads in threads of its own. */
-export const tellsHere = (value: ToolRoutine): boolean => value.inThisThread ?? (value.once === true && !value.readOnly)
+/** A message sent as written, with no thread and no model call. */
+const messageOnly = (value: ToolRoutine) => !value.prompt && !value.once
 
-/** Asked for in a chat, new work also comes back there, unless a project or threads of its own were named. */
-export const sendsHere = (value: ToolRoutine, inChat: boolean): boolean =>
-  tellsHere(value) ||
-  (inChat &&
+/** A wait tells the thread that asked, as Schedule a message does, unless it only reads in threads of its own. */
+const tellsHere = (value: ToolRoutine): boolean =>
+  value.inThisThread ?? (value.once === true && !value.readOnly && value.replyHere !== false)
+
+/** Asked for in a conversation, new work also comes back there, unless a repository or threads of its own were named. */
+const sendsHere = (value: ToolRoutine, place: ToolPlace): boolean =>
+  // A message has no thread to run in; in a chat app it is posted to the conversation instead.
+  !(place.chatApp && messageOnly(value)) &&
+  (tellsHere(value) ||
+    (place.conversation &&
+      value.inThisThread === undefined &&
+      value.replyHere !== false &&
+      !!value.prompt &&
+      !value.readOnly &&
+      !value.deliver &&
+      (value.projectId === undefined || value.projectId === NO_PROJECT) &&
+      !value.workspaceId))
+
+const saved = ({ inThisThread: _here, replyHere: _reply, ...value }: ToolRoutine) => value
+
+/** Each run is a message in this thread, from its own agent with its own settings. */
+const here = (value: ToolRoutine, place: ToolPlace): RoutineInput => ({
+  ...saved(value),
+  projectId: place.projectId,
+  workspaceId: place.workspaceId,
+  settings: place.settings,
+  sourceTaskId: place.taskId,
+  targetTaskId: place.taskId,
+})
+
+/** The conversation its results are posted to, unless they go elsewhere or stay in Ramu. */
+const answering = (value: ToolRoutine, taskId: string | null | undefined): Pick<RoutineInput, 'answerTaskId'> =>
+  taskId && value.replyHere !== false && !value.deliver && (value.prompt || !value.once) ? { answerTaskId: taskId } : {}
+
+/** A new routine, as the agent of `place` asked for it. */
+export function createdRoutine(value: ToolRoutine, place: ToolPlace): RoutineInput {
+  if (sendsHere(value, place)) return here(value, place)
+  const ownProject = !value.projectId || value.projectId === place.projectId
+  return {
+    ...saved(value),
+    projectId: value.projectId ?? place.projectId,
+    workspaceId: value.workspaceId === undefined && ownProject ? place.workspaceId : value.workspaceId,
+    sourceTaskId: place.taskId,
+    ...answering(value, place.chatApp ? place.taskId : null),
+  }
+}
+
+/** An update replaces the routine, but not where it runs or answers unless the replacement says so. */
+export function updatedRoutine(
+  value: ToolRoutine,
+  old: Routine,
+  place: ToolPlace,
+  isChatApp: (taskId: string) => boolean,
+): RoutineInput {
+  const sourceTaskId = old.sourceTaskId ?? place.taskId
+  const moves = value.projectId !== undefined && value.projectId !== old.projectId
+  const kept =
+    !!old.targetTaskId &&
     value.inThisThread === undefined &&
-    !!value.prompt &&
+    value.replyHere !== false &&
+    !moves &&
     !value.readOnly &&
     !value.deliver &&
-    value.projectId === undefined &&
-    value.workspaceId === undefined)
-
-/** An update replaces the routine, but not where it runs unless the replacement says so; null when it does. */
-export function keptTarget(value: ToolRoutine, old: Routine) {
-  if (value.inThisThread !== undefined || !old.targetTaskId || value.readOnly || value.deliver) return null
-  if (!(value.prompt || value.once) || (value.projectId ?? old.projectId) !== old.projectId) return null
-  return { projectId: old.projectId, workspaceId: old.workspaceId, targetTaskId: old.targetTaskId }
+    !!(value.prompt || value.once)
+  if (kept)
+    return {
+      ...saved(value),
+      projectId: old.projectId,
+      workspaceId: old.workspaceId,
+      sourceTaskId,
+      targetTaskId: old.targetTaskId,
+    }
+  // Work that was never sent here stays where it is, unless this update names this conversation or drops its repository.
+  if (sendsHere(value, place) && (tellsHere(value) || moves)) return { ...here(value, place), sourceTaskId }
+  const before = old.answerTaskId ?? (old.targetTaskId && isChatApp(old.targetTaskId) ? old.targetTaskId : null)
+  return {
+    ...saved(value),
+    projectId: value.projectId ?? old.projectId,
+    workspaceId: value.workspaceId === undefined && !moves ? old.workspaceId : value.workspaceId,
+    sourceTaskId,
+    ...answering(value, before ?? (place.chatApp && value.replyHere ? place.taskId : null)),
+  }
 }

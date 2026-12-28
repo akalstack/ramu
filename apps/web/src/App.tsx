@@ -23,7 +23,6 @@ import { ProviderSetupTerminal } from './models/ProviderSetupTerminal'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 import { SeparatorOverlay, usePanelRef, type Layout, type PanelSize } from 'react-resizable-panels'
 import { Button } from '@/components/desktop-button'
-import { STATUS_ITEM_CLASS } from '@/components/button-classes'
 import { Monitor, PanelLeftClose, PanelLeftOpen, PanelRight } from '@/icons'
 import {
   Fragment,
@@ -56,8 +55,7 @@ import { invoke, invokerFor, ramu } from './ipc'
 import { useHeldShells, useUnseenTerminalOutput } from './workspace/terminalActivity'
 import type { MenuEntry } from './Menu'
 import { ProtectedSyncDialog } from './git/ProtectedSyncDialog'
-import { useAutoFetch } from './git/GitControls'
-import { isGitBusy, useGitBusy, withGitBackground } from './git/gitBusy'
+import { BackgroundFetch } from './git/BackgroundFetch'
 import { CommitDialog } from './git/CommitDialog'
 import { CreatePullRequestHost } from './git/CreatePullRequestHost'
 import { PublishRepositoryHost } from './git/PublishRepositoryHost'
@@ -104,7 +102,7 @@ import { CustomizePage, IssuesPage, PagesPage, SettingsPanel, UsageDialog } from
 import { UsageMeter } from './settings/Usage'
 import { filteredHost } from './sidebar/threadFilters'
 import { badgeText, needsYouThreadKeys, pullRequestsWaitingElsewhere } from '@ramu/shared/countBadges'
-import { CheckoutSwitcher, NavigationMemory } from './workspace/ProjectSwitcher'
+import { WorktreeManagerHost } from './workspace/WorktreeManagerHost'
 import { OpenProjectActions } from './workspace/ProjectActions'
 import { ThreadSummary } from './workspace/ThreadSummary'
 import { runProjectAction, useProjectActions, WindowActions } from './WindowActions'
@@ -893,7 +891,6 @@ function Shell() {
         next.focus()
       }}
     >
-      <NavigationMemory key={shownHost} />
       <OpenProjectActions />
       {paneShown && ui.activeTaskId && <ThreadSummary taskId={ui.activeTaskId} />}
       <Button
@@ -1142,7 +1139,8 @@ function Shell() {
                   })}
                   <ResourcesPage />
                 </div>
-                <StatusBar appOnly={pageShown} />
+                <BackgroundFetch paused={pageShown} />
+                <StatusBar />
               </main>
             </ResizablePanel>
           </ResizablePanelGroup>
@@ -1201,6 +1199,7 @@ function Shell() {
           <PublishRepositoryHost />
           <CreateEntryDialog />
           <AddProjectDialog />
+          <WorktreeManagerHost />
         </Fragment>
       </div>
     </WaitingThreadsProvider>
@@ -1330,76 +1329,11 @@ function TaskHeader({ starting, tools }: { starting: boolean | 'chat'; tools?: R
 const STATUS_BAR_CLASS =
   'status-bar flex h-7 min-w-0 flex-none items-center gap-0.5 bg-transparent px-1.5 text-caption text-(--text-3) tabular-nums'
 
-/** `appOnly` on Work and Needs you: those pages belong to no thread, so the last thread's checkout stays off. */
-function StatusBar({ appOnly }: { appOnly: boolean }) {
-  useLanguage()
-
-  const ws = useWorkspace()
-  const { id: hostId, invoke } = useHost()
-  const taskId = appOnly ? undefined : ws.ui.activeTaskId
-  const state = taskId ? ws.taskUi[taskId] : undefined
-  const view = state?.views.find((v) => v.id === state.activeViewId)
-  // A project folder that is not a repository (one holding several) has no branch, so the bar follows a repository:
-  // the open tab's, else the first, never the folder before it.
-  const gitBindings = taskId ? (ws.bindings[taskId] ?? []).filter((b) => !b.folderOnly) : []
-  const openRepo = view && 'repoId' in view ? view.repoId : undefined
-  const repoId = gitBindings.find((b) => b.repoId === openRepo)?.repoId ?? gitBindings[0]?.repoId
-  const binding = taskId && repoId ? ws.binding(taskId, repoId) : undefined
-  const busy = useGitBusy(taskId, binding?.repoId)
-  const { preferences } = useAppSettings()
-  const autoPullContext = useRef({ taskId, repoId, allowed: false })
-  autoPullContext.current = {
-    taskId,
-    repoId,
-    allowed: preferences.autoPull && !busy && !Object.values(ws.dirty).some(Boolean),
-  }
-  const autoFetch = useCallback(
-    async (opening: boolean) => {
-      if (!taskId || !binding || binding.setupState !== 'ready') return
-      // Queued with user actions on this repo: skipped while one runs, and a user action that arrives waits for it.
-      await withGitBackground(taskId, binding.repoId, async () => {
-        const current = autoPullContext.current
-        const mayPull =
-          !opening &&
-          current.allowed &&
-          !isGitBusy(taskId, binding.repoId) &&
-          current.taskId === taskId &&
-          current.repoId === binding.repoId
-        if (await invoke('git.refreshRemote', taskId, binding.repoId, mayPull))
-          window.dispatchEvent(new Event('ramu:git-updated'))
-      })
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [taskId, binding?.repoId, binding?.setupState, invoke] by design; the values it reads beyond these are current as of that run
-    [taskId, binding?.repoId, binding?.setupState, invoke],
-  )
-  useAutoFetch(binding?.setupState === 'ready' ? autoFetch : null)
-
-  if (!binding || !taskId)
-    return (
-      <footer className={STATUS_BAR_CLASS}>
-        <UsageMeter />
-        <span className="grow flex-1 min-w-0 text-left" />
-        {/* What comes and goes (the update, the running label) sits left of the fixed icons, so they never move. */}
-        <AppUpdateButton />
-        <BackgroundActivity pinned={<ResourcesStatus />} />
-      </footer>
-    )
-  const project = ws.projectOf(taskId)
+/** The same on every page: plan usage at the start; the update, running work and resources at the end. */
+function StatusBar() {
   return (
     <footer className={STATUS_BAR_CLASS}>
       <UsageMeter />
-      <span className={`${STATUS_ITEM_CLASS} max-w-[220px] min-w-0 font-semibold`} title={project?.name}>
-        {project && <ProjectIcon project={project} size={14} />}
-        <span className="min-w-0 truncate">
-          {project && project.name !== binding.repoName ? `${project.name} / ${binding.repoName}` : binding.repoName}
-        </span>
-      </span>
-      <CheckoutSwitcher
-        key={`${hostId}:${taskId}`}
-        taskId={taskId}
-        isolated={binding.mode !== 'current'}
-        path={binding.cwd}
-      />
       <span className="grow flex-1 min-w-0 text-left" />
       {/* What comes and goes (the update, the running label) sits left of the fixed icons, so they never move. */}
       <AppUpdateButton />

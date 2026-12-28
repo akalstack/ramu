@@ -23,7 +23,7 @@ afterEach(cleanup)
 it('says a routine is gone only when its host said so, not when the host could not be read', async () => {
   const { RoutineBeside } = await import('../src/routines/RoutineBeside')
   list = () => Promise.reject(new Error('Connection lost'))
-  render(createElement(RoutineBeside, { id: 'r1', onBack: () => {} }))
+  render(createElement(RoutineBeside, { id: 'r1', onClose: () => {} }))
   expect(await screen.findByText(/could not be read/)).toBeTruthy()
   expect(screen.queryByText(/no longer exists/)).toBeNull()
   list = () => Promise.resolve([])

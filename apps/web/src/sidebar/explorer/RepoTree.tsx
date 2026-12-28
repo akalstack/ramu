@@ -6,6 +6,8 @@ import { Button } from '@/components/desktop-button'
 import type { DirEntry, RepositoryBinding } from '@ramu/shared/types'
 import { t, useLanguage } from '../../i18n'
 import { useContextMenu } from '../../Menu'
+import { endPinDrag, startPinDrag } from '../../workspace/pinned'
+import { isPinned } from '../../workspace/workspaceModel'
 import { notifyError } from '../../chat/Notifications'
 import { errorText } from '../../workspace/TaskPane'
 import { ramu, copyText, invoke as ownInvoke } from '../../ipc'
@@ -334,11 +336,15 @@ export function RepoTree({
       return false
     }
   }
-  /** Copies items of this remote host into this computer's Downloads folder and shows them there. */
-  const download = (entries: DirEntry[]) =>
-    void downloadToThisComputer(host.id, taskId, binding.repoId, outermost(entries.map((entry) => entry.path))).catch(
-      fail,
-    )
+  /** Saves items of this remote host to this computer's Downloads: one file on its own, others as one copy. */
+  const download = (entries: DirEntry[]) => {
+    const [only, ...others] = entries
+    const started =
+      only?.kind === 'file' && !others.length
+        ? ownInvoke('hostDownloads.start', host.id, taskId, binding.repoId, only.path)
+        : downloadToThisComputer(host.id, taskId, binding.repoId, outermost(entries.map((entry) => entry.path)))
+    void started.catch(fail)
+  }
   // Hovering a closed folder while dragging opens it, so a drop can reach any depth.
   const springTimer = useRef<{ path: string; timer: number } | null>(null)
   const cancelSpring = () => {
@@ -553,9 +559,11 @@ export function RepoTree({
         if (affected.some((view) => ws.dirty[view.id]))
           throw new Error(t('Save or close unsaved files in these items before continuing.'))
         for (const entry of action.entries) await invoke('files.delete', taskId, binding.repoId, entry.path)
+        // A pinned one stays, and says the file is gone.
+        const pinnedIn = ws.taskUi[ws.workspaceOf(taskId)]
         ws.closeViews(
           taskId,
-          affected.map((view) => view.id),
+          affected.map((view) => view.id).filter((id) => !isPinned(pinnedIn, id)),
         )
         setPicked([])
         await Promise.all([...new Set(action.entries.map((entry) => parentOf(entry.path)))].map(load))
@@ -622,6 +630,7 @@ export function RepoTree({
     },
     onDrop: (event, e) => dropInto(event, dirOfTarget(e)),
     onDragEnd: () => {
+      endPinDrag()
       explorerClipboard.dragging = null
       cancelSpring()
       setDropDir(null)
@@ -644,6 +653,13 @@ export function RepoTree({
           items: group.map((entry) => ({ path: entry.path, kind: entry.kind })),
         }),
       )
+      if (group.length === 1 && e.kind === 'file')
+        startPinDrag(event, {
+          kind: 'file',
+          repoId: binding.repoId,
+          path: e.path,
+          ...(viewTaskId !== taskId ? { taskId } : {}),
+        })
       event.dataTransfer.effectAllowed = 'copyMove'
     },
     onOpenPinned: (e) => {

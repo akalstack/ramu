@@ -137,3 +137,10 @@ export const summaryKey = (block: ChatBlock, sequences: SequenceLookup) =>
 
 /** The fold of a running turn's older steps, the first of which is `block`. */
 export const earlierKey = (block: ChatBlock, sequences: SequenceLookup) => `earlier:${summaryKey(block, sequences)}`
+
+/**
+ * The one line of a turn while tool calls are hidden, from its first step to long after its end; `first` is the first
+ * thing in the turn. Undefined while the turn has nothing to name it by.
+ */
+export const hiddenTurnKey = (first: ChatBlock | undefined, sequences: SequenceLookup) =>
+  first && `turn-${summaryKey(first, sequences)}`

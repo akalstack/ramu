@@ -281,7 +281,7 @@ export interface ComputerSessionSummary {
   handoffRequest?: string | null
   /** Whether the person in control is using the device that asked. False means another of their devices has it. */
   controlledHere?: boolean
-  /** A person handed the screen back and nobody drives it: their input does not take it until they take it over. */
+  /** A person handed the screen back a moment ago, so input of theirs that arrives late does not take it. */
   released?: boolean
   /** False when mouse and keyboard use on the computer cannot be noticed, so the person must take control explicitly. */
   detectsLocalInput?: boolean
@@ -1333,6 +1333,19 @@ export interface RamuMethods extends ArtifactMethods {
   /** From the live view window or an artifact's own window: bring the main window forward on that thread. */
   'live.open'(hostId: string, taskId: string): void
   'live.close'(): void
+  /** Files of other hosts being saved to this computer's Downloads, and the ones just saved. Desktop only. */
+  'hostDownloads.list'(): import('./hostDownload').HostDownload[]
+  /** Starts saving one, or answers with the download of it already under way. */
+  'hostDownloads.start'(hostId: string, taskId: string, repoId: string, path: string): string
+  /** Goes on with a failed one from where it stopped. */
+  'hostDownloads.retry'(id: string): void
+  /** Stops one and removes what was saved so far. */
+  'hostDownloads.cancel'(id: string): void
+  /** Forgets a finished or failed one; a finished file stays. */
+  'hostDownloads.dismiss'(id: string): void
+  /** Opens a finished one in its app. Refused for programs, scripts and installers. */
+  'hostDownloads.open'(id: string): void
+  'hostDownloads.reveal'(id: string): void
   /** Artifacts installed as apps on this desktop: each has a launcher that opens it in its own window. Desktop only. */
   'artifactApps.list'(): import('./artifacts').InstalledArtifactApp[]
   /**
@@ -1442,6 +1455,8 @@ export interface RamuMethods extends ArtifactMethods {
   'routines.moveBack'(id: string): void
   /** Clears the notice that a routine moved here while its host was offline. */
   'routines.dismissMoved'(id: string): Routine
+  /** Sends a routine's results to the chat app conversation that asked for it, or leaves them in Ramu. */
+  'routines.answerChatOffer'(id: string, accept: boolean): Routine
   /** Daily recaps are gone; apps released with them still ask, and get an empty answer. */
   'recaps.get'(): { items: never[]; generatedAt: null; generating: false; error: null }
   'memory.get'(): MemorySnapshot
@@ -3041,6 +3056,8 @@ export type PushEvents = {
   'live:closed': Record<string, never>
   /** The live view window asked to open its thread here. */
   'live:open': { hostId: string; taskId: string }
+  /** A download from another host moved on, ended or was cancelled. */
+  'host-downloads:changed': Record<string, never>
   /** An artifact was installed as an app on this desktop, or removed. */
   'artifact-apps:changed': Record<string, never>
   /** Routines, watches or reviews changed; `scope: 'reviews'` when only a thread's recorded changes did. */
