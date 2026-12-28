@@ -126,7 +126,8 @@ export async function longSession({
   // The sidebar lists the latest threads and folds the rest under a line that shows more of them.
   const more = page.locator('nav.app-sidebar .fold-line button', { hasText: /more/i })
   const oldest = page.locator(`nav.app-sidebar [data-task-row][data-task-id="${threads[0].id}"]`)
-  await more.first().waitFor()
+  // A few threads need no such line.
+  await more.or(oldest).first().waitFor()
   while (!(await oldest.count())) {
     await more.first().click()
     await delay(300)
