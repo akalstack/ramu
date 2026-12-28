@@ -36,6 +36,7 @@ function open(own: Partial<ComponentProps<typeof AppSidebar>> = {}) {
       current: 'threads',
       starting: false,
       counts: { needsYou: 0, pullRequests: 0 },
+      pullRequestsText: '',
       onPlace() {},
       onNewThread,
       onNewChat,

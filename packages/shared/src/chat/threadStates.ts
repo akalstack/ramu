@@ -81,12 +81,15 @@ export interface ThreadStateFacts {
 const samePullRequest = (reason: NeedsYouReason, pr: TaskPullRequest) =>
   reason.kind === 'pull-request' && reason.pullRequest.url === pr.url
 
+/** Something on it has to be put right. A check the service only cancelled has not failed. */
+const isBroken = (pr: Pick<TaskPullRequest, 'stage' | 'checksCancelled'>) =>
+  pr.stage === 'conflicts' || pr.stage === 'changes-requested' || (pr.stage === 'checks-failing' && !pr.checksCancelled)
+
 function pullRequestTier(pr: TaskPullRequest): StateTier {
   if (pr.state !== 'open') return 'finished'
   if (pr.role === 'reviewer') return pr.reviewStage === 'updated-since-review' ? 'ready' : 'progress'
   if (pr.onHold) return pr.onHold.worker ? 'progress' : 'failed'
-  if (['conflicts', 'checks-failing', 'changes-requested'].includes(pr.stage) || pr.merging === 'refused')
-    return 'failed'
+  if (isBroken(pr) || pr.merging === 'refused') return 'failed'
   if (pr.merging) return 'progress'
   if (pr.stage === 'ready' || pr.stage === 'replies-ready') return 'ready'
   return pr.stage === 'review-required' && pr.waiting?.approvals === 0 && pr.waiting.conversations > 0
@@ -233,8 +236,7 @@ export function threadPullRequestMark(pr: TaskPullRequest): {
 } {
   const own = taskPullRequestState(pr)
   if (pr.state === 'open' && pr.onHold) return { label: 'Merge on hold', icon: 'blocked', tone: 'warn' }
-  if (pr.state !== 'open' || !pr.merging || ['conflicts', 'checks-failing', 'changes-requested'].includes(pr.stage))
-    return own
+  if (pr.state !== 'open' || !pr.merging || isBroken(pr)) return own
   if (pr.merging === 'refused') return { label: 'Not merged', icon: 'failed', tone: 'bad' }
   const { label, icon } = PULL_REQUEST_BADGE[pr.merging === 'queued' ? 'queued' : 'auto-merge']
   return { label, icon, tone: 'muted' }

@@ -1,0 +1,27 @@
+---
+/** Another product's mark, in its version for the page's dark or light background. */
+interface Props {
+  provider: { logo: string; logoLight?: string }
+  size: number
+}
+const { provider, size } = Astro.props
+---
+
+<picture>
+  {
+    provider.logoLight && provider.logoLight !== provider.logo && (
+      <source srcset={provider.logoLight} media="(prefers-color-scheme: light)" />
+    )
+  }
+  <img src={provider.logo} alt="" width={size} height={size} />
+</picture>
+
+<style>
+  picture {
+    display: contents;
+  }
+  /* Inside a flex row it would take a gap of its own. */
+  source {
+    display: none;
+  }
+</style>

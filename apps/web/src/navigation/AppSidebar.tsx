@@ -60,6 +60,7 @@ export function AppSidebar({
   current,
   starting,
   counts,
+  pullRequestsText,
   onPlace,
   onNewThread,
   onNewChat,
@@ -72,6 +73,8 @@ export function AppSidebar({
   /** What is being started on screen, if anything: New chat or New thread. */
   starting: false | 'chat' | 'thread'
   counts: PlaceCounts
+  /** What the number on Pull requests counts, for its tooltip and screen readers. */
+  pullRequestsText: string
   onPlace: (place: Place) => void
   /** Opens New thread, as ⌘N does. */
   onNewThread: () => void
@@ -107,7 +110,7 @@ export function AppSidebar({
             place={place}
             current={current}
             onPlace={onPlace}
-            description={waiting ? t('{0} pull requests', { 0: waiting }) : undefined}
+            description={waiting ? pullRequestsText : undefined}
             meta={waiting > 0 && <CountBadge count={waiting} need cap />}
           />
         )
@@ -290,7 +293,7 @@ function PlaceRow({
       className={cn(ROW_CLASS, 'sidebar-place', current !== place && PLACE_TEXT)}
       lead={<Icon size={15} strokeWidth={1.6} />}
       title={t(label)}
-      tooltip={`${t(label)} (${placeKeys(place)})`}
+      tooltip={`${t(label)} (${placeKeys(place)})${description ? ` · ${description}` : ''}`}
       meta={meta || undefined}
       selected={current === place}
       choice={{

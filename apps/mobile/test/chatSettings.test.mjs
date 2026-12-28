@@ -32,7 +32,7 @@ test('a thread nobody described yet names no provider anywhere', () => {
   const unknown = chat()
   assert.equal(unknown.settings, undefined)
   assert.equal(knownProvider(unknown), null)
-  assert.deepEqual(cardTask(unknown), {})
+  assert.deepEqual(cardTask(unknown), { mainSession: null })
 })
 
 test('the thread screen takes the parked start, fresher than the list, until its agent runs', () => {

@@ -11,6 +11,7 @@ import { keepDataUrl, keepDownload, keepMedia, shareMedia, stillKept } from '../
 import { failed } from '../runtime/feedback'
 import { useStore } from '../runtime/store'
 import { font, radius, space, useTheme } from '../theme'
+import { checkModelSize } from '../runtime/modelSize'
 import { HostModelFrame } from './ModelViewer'
 import { SmoothImage } from './SmoothImage'
 import MediaPlayer from './MediaPlayer'
@@ -283,11 +284,15 @@ export function MediaBody({
       <HostModelFrame
         instance={request.from === 'file' ? `${request.taskId}:${request.path}` : `model:${request.id}`}
         title={request.name}
-        load={(labels) =>
-          request.from === 'file'
-            ? store.invoke(computerId, 'files.modelViewer', request.taskId, request.repoId, request.path, labels)
-            : store.invoke(computerId, 'attachments.modelViewer', request.id, labels)
-        }
+        load={async (labels) => {
+          if (request.from === 'attachment')
+            return store.invoke(computerId, 'attachments.modelViewer', request.id, labels)
+          const { taskId, repoId, path } = request
+          // A host from before this call refuses a model too large for it in its own words.
+          const info = await store.invoke(computerId, 'files.info', taskId, repoId, path).catch(() => null)
+          if (info) checkModelSize(info.size)
+          return store.invoke(computerId, 'files.modelViewer', taskId, repoId, path, labels)
+        }}
       />
     )
   if (!kind)

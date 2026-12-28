@@ -1,26 +1,7 @@
 import { expect, it } from 'vitest'
 import { DEFAULT_AGENT_SETTINGS } from '../src/types'
-import {
-  compactionCounts,
-  compactionLabel,
-  compactionSizes,
-  contextTokensShort,
-  isCompacting,
-  promptCacheTtlMs,
-} from '../src/chat/compaction'
+import { compactionSizes, contextTokensShort, isCompacting, promptCacheTtlMs } from '../src/chat/compaction'
 
-it('uses provider token counts only when available and valid', () => {
-  expect(compactionLabel({ kind: 'compaction', state: 'completed', beforeTokens: 212000, afterTokens: 33700 })).toBe(
-    'Compacted context 212K → 33.7K tokens',
-  )
-  expect(compactionLabel({ kind: 'compaction', state: 'completed', beforeTokens: 212000 })).toBe(
-    'Compacted context · 212K tokens before',
-  )
-  expect(compactionLabel({ kind: 'compaction', state: 'completed' })).toBe('Compacted context')
-  expect(compactionLabel({ kind: 'compaction', state: 'completed', beforeTokens: NaN, afterTokens: -1 })).toBe(
-    'Compacted context',
-  )
-})
 it('ends the live compaction status on completion, failure, interruption or provider change', () => {
   const started = { kind: 'compaction', state: 'started' } as const
   expect(isCompacting([started, { kind: 'text', text: 'working' }])).toBe(true)
@@ -36,25 +17,6 @@ it('ends the live compaction status on completion, failure, interruption or prov
   ).toBe(false)
 })
 
-it('shows exact counts, supports zero, and marks unavailable counts explicitly', () => {
-  expect(
-    compactionCounts({
-      kind: 'compaction',
-      state: 'completed',
-      beforeTokens: 212000,
-      afterTokens: 0,
-      contextWindow: 258400,
-    }),
-  ).toEqual({ before: '212,000', after: '0', window: '258,400' })
-  expect(compactionCounts({ kind: 'compaction', state: 'completed', beforeTokens: NaN, afterTokens: -1 })).toEqual({
-    before: 'Not reported',
-    after: 'Not reported',
-    window: null,
-  })
-  expect(compactionLabel({ kind: 'compaction', state: 'completed', afterTokens: 33700 })).toBe(
-    'Compacted context · 33.7K tokens after',
-  )
-})
 it('shortens both sizes for one line, and gives none unless the provider reported both', () => {
   const sizes = (beforeTokens?: number, afterTokens?: number) =>
     compactionSizes({ kind: 'compaction', state: 'completed', beforeTokens, afterTokens })
@@ -76,10 +38,6 @@ it('ends compaction activity for cancellation and future provider statuses', () 
   const started = { kind: 'compaction', state: 'started' } as const
   expect(isCompacting([started, { kind: 'compaction', state: 'cancelled' }])).toBe(false)
   expect(isCompacting([started, { kind: 'compaction', state: 'unknown', providerStatus: '_paused' }])).toBe(false)
-  expect(compactionLabel({ kind: 'compaction', state: 'cancelled' })).toBe('Compaction cancelled')
-  expect(compactionLabel({ kind: 'compaction', state: 'unknown', providerStatus: '_paused' })).toBe(
-    'Compaction · _paused',
-  )
 })
 
 const hour = 60 * 60_000

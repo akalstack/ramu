@@ -187,8 +187,12 @@ it('reclaims finished threads’ caches after an hour and saved worktrees after 
     ['busy', at(30)],
   ])
   // The done thread's worktree takes its cache with it; unsaved work keeps its worktree, losing only the cache.
-  expect(reclaimable(items, threads, false, now, limits)).toEqual(['worktree:done', 'cache:unsaved', 'cache:recent'])
-  expect(reclaimable(items, threads, true, now, limits)).toEqual([
+  expect(reclaimable(items, threads, () => false, now, limits)).toEqual([
+    'worktree:done',
+    'cache:unsaved',
+    'cache:recent',
+  ])
+  expect(reclaimable(items, threads, () => true, now, limits)).toEqual([
     'worktree:done',
     'cache:unsaved',
     'cache:recent',
@@ -196,11 +200,11 @@ it('reclaims finished threads’ caches after an hour and saved worktrees after 
     'cache:/w/left/dist',
   ])
   // Within the hour nothing of a finished thread goes, and a thread gone from the list keeps everything.
-  expect(reclaimable(items, new Map([['done', at(0.5)]]), true, now, limits)).toEqual(['cache:/w/left/dist'])
+  expect(reclaimable(items, new Map([['done', at(0.5)]]), () => true, now, limits)).toEqual(['cache:/w/left/dist'])
   // Never removes nothing of that kind, low disk or not; a longer wait is kept to.
   const never = { ...limits, worktreeDays: 0, cacheHours: 0 }
-  expect(reclaimable(items, threads, true, now, never)).toEqual([])
-  expect(reclaimable(items, threads, false, now, { ...limits, worktreeDays: 7, cacheHours: 48 })).toEqual([])
+  expect(reclaimable(items, threads, () => true, now, never)).toEqual([])
+  expect(reclaimable(items, threads, () => false, now, { ...limits, worktreeDays: 7, cacheHours: 48 })).toEqual([])
   // Old files go only when an age is set and they are past it, and held items never.
   const file = (id: string, category: 'updates' | 'logs' | 'screenshots', over: Partial<StorageItem> = {}) =>
     cache({ id, category, path: `/d/${id}`, taskId: undefined, thread: undefined, ...over })
@@ -210,8 +214,8 @@ it('reclaims finished threads’ caches after an hour and saved worktrees after 
     file('old-shots', 'screenshots'),
     file('held', 'updates', { modifiedAt: 0, held: true }),
   ]
-  expect(reclaimable(files, threads, true, now, limits)).toEqual([])
-  expect(reclaimable(files, threads, false, now, { ...limits, appFilesDays: 7, mediaDays: 30 })).toEqual([
+  expect(reclaimable(files, threads, () => true, now, limits)).toEqual([])
+  expect(reclaimable(files, threads, () => false, now, { ...limits, appFilesDays: 7, mediaDays: 30 })).toEqual([
     'old-update',
     'old-shots',
   ])
@@ -262,13 +266,13 @@ it('frees a scratchpad of a deleted thread, and of an archived or done one a wee
     scratchpad({ taskId: 't5', id: 'scratchpad:t5', thread: 'active', removable: false }),
     { ...scratchpad(), id: 'other:Cache', thread: undefined, taskId: undefined, removable: false },
   ]
-  expect(reclaimable(items, threads, false, now, limits).sort()).toEqual([
+  expect(reclaimable(items, threads, () => false, now, limits).sort()).toEqual([
     'scratchpad:gone',
     'scratchpad:t1',
     'scratchpad:t2',
   ])
   // t3 finished two days ago: its screenshots wait out the week.
-  expect(reclaimable(items, threads, false, now, { ...limits, worktreeDays: 0 }).sort()).toEqual([
+  expect(reclaimable(items, threads, () => false, now, { ...limits, worktreeDays: 0 }).sort()).toEqual([
     'scratchpad:gone',
     'scratchpad:t1',
   ])

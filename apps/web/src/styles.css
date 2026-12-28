@@ -306,7 +306,8 @@ label input {
   input:focus-visible,
   textarea:focus-visible,
   [role='tab']:focus-visible,
-  summary:focus-visible {
+  summary:focus-visible,
+  [data-cut-reached]:focus-visible {
     @apply [outline:2px_solid_var(--line-2)];
     @apply [outline-offset:1px];
   }
@@ -519,7 +520,8 @@ kbd,
 /* Source control */
 
 /* Every scroll area shows the app's one scrollbar: native bars are hidden everywhere, and a thin thumb floats over the
-   container being scrolled or pointed at (lib/floatingScrollbars.ts), taking no layout width so content never shifts.
+   container while the person scrolls it or moves the pointer there (lib/floatingScrollbars.ts), taking no layout width
+   so content never shifts.
    The base layer lets a utility that sets its own scrollbar rule win. Monaco and xterm draw their own bars as elements,
    which this leaves alone, and OverlayScrollArea draws the same thumb for its viewport. */
 @layer base {
@@ -542,6 +544,31 @@ kbd,
 }
 :is(.scrollbar-thin, .scrollbar-gutter-stable, [data-slot='message-scroller-viewport'])::-webkit-scrollbar {
   display: none;
+}
+/* What floats over a conversation's ends, where its bar stops. A list or code block inside it does not inherit them. */
+@property --scrollbar-head {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --scrollbar-foot {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+/* An editor's or terminal's own bars hide themselves when idle like the rest. */
+:root:not([data-scrollbars='always'])
+  :is(.monaco-editor, .xterm):not([data-bars])
+  :is(.monaco-scrollable-element, .xterm-scrollable-element)
+  > .scrollbar {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+/* The system asks for scrollbars that never hide. */
+:root[data-scrollbars='always'] .overlay-scroll-area > [data-slot='scroll-area-scrollbar'] {
+  opacity: 1;
+  pointer-events: auto;
 }
 /* Above every dialog, menu, toast and tooltip, since any of them can scroll. */
 .floating-scrollbars {

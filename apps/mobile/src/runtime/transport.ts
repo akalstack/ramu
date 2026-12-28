@@ -7,6 +7,7 @@ import {
   protocolMatch,
 } from '@ramu/contracts'
 import type { RamuMethods } from '@ramu/shared/api'
+import { isReadMethod } from '@ramu/shared/readMethods'
 import { pushMessage, type PushArgs } from '@ramu/shared/pushChannels'
 
 export class HostError extends Error {
@@ -51,7 +52,7 @@ export function normalizeAddress(input: string): string {
 /** The host's one socket, registered by `socketTransport.ts`: it carries every call and every event for the phone. */
 export interface HostSocket {
   state: string
-  whenReady(timeoutMs?: number, signal?: AbortSignal): Promise<void>
+  whenReady(timeoutMs?: number, signal?: AbortSignal, options?: { read?: boolean }): Promise<void>
   invoke(method: string, args: unknown[], options: { operationKey?: string; timeoutMs?: number }): Promise<unknown>
   /** Asks the host for on-demand channels (see `hostSubscription.ts`) until the returned function is called. */
   watch(channels: readonly string[], keys?: Record<string, readonly string[]>): () => void
@@ -237,7 +238,7 @@ export class HostClient {
     const socket = socketOf(this.address, this.token)
     for (let attempt = 0; ; attempt++) {
       try {
-        await this.untilClosed(socket.whenReady(15_000))
+        await this.untilClosed(socket.whenReady(15_000, undefined, { read: isReadMethod(method) }))
       } catch (error) {
         if (error instanceof HostError) throw error
         throw await this.diagnose(error)

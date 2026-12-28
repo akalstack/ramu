@@ -1,6 +1,7 @@
 import type { AgentEvent } from '../types'
 import { approvalOutcome, type MatchedApproval } from '@ramu/shared/chat/resolvedApprovals'
 import { turnShown } from './turnResult'
+import { compactionsAtWork } from '@ramu/shared/chat/threadDivider'
 import { routineWake } from './turnContinuations'
 export type ToolUse = Extract<AgentEvent, { kind: 'tool-use' }>
 export type ToolResult = Extract<AgentEvent, { kind: 'tool-result' }>
@@ -17,6 +18,15 @@ const commandFinished = (event: AgentEvent) => event.kind === 'background-comman
 
 /** The agent's words to the person: the last run of them is the turn's answer. */
 const reply = (block: ChatBlock) => block.kind === 'event' && ['text', 'content'].includes(block.event.kind)
+
+/** The compactions the agent went on after, which are steps of its work; one that closes the turn is not. */
+export const workCompactions = (items: readonly ChatBlock[]): Set<ChatBlock> =>
+  compactionsAtWork(items, {
+    compaction: (block) =>
+      block.kind === 'event' && block.event.kind === 'compaction' && block.event.state === 'completed',
+    work: (block) =>
+      block.kind === 'tools' || ['text', 'content', 'thinking', 'earlier-work', 'agent'].includes(block.event.kind),
+  })
 
 /** Splits a turn's work into the routine steps that fold and what stays in view beside them. */
 type SplitWork = (work: readonly ChatBlock[]) => { folded: ChatBlock[]; kept: ChatBlock[] }
@@ -66,6 +76,7 @@ function workFolding(
         run.forEach((block) => openGroup.add(block))
       i = end
     }
+  const compactions = workCompactions(parts.flat())
   const routine = (tool: ToolUse) => {
     if (toolNeedsAttention(results.get(tool.toolUseId))) return false
     const approval = toolApprovals?.get(tool.toolUseId)
@@ -82,6 +93,7 @@ function workFolding(
       event.kind === 'thinking' ||
       event.kind === 'earlier-work' ||
       commandFinished(event) ||
+      compactions.has(block) ||
       (event.kind === 'user' && !event.steered && routineWake(event.from)) ||
       (event.kind === 'plan' && event.entries.every((entry) => entry.status === 'completed')) ||
       (event.kind === 'agent' && event.status === 'completed' && !openGroup.has(block)) ||

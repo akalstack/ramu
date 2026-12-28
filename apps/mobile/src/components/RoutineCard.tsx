@@ -1,4 +1,5 @@
 import { useRouter } from 'expo-router'
+import { routineRunsOn } from '@ramu/shared/chat/threadCard'
 import type { Routine } from '@ramu/shared/types'
 import { useSay } from '../i18n'
 import { CalendarClock } from '../icons'
@@ -22,6 +23,7 @@ export function RoutineCard({ routine, computerId }: { routine: Routine; compute
       title={routine.name}
       card
       meta={[say('Routine'), next]}
+      runs={routineRunsOn(routine, say)}
       hint={say('Open routine')}
       onPress={() => router.push({ pathname: '/routines/[id]', params })}
       ongoing={routine.state !== 'paused'}

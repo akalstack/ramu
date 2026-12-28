@@ -1,6 +1,11 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { ListCursor } from '@ramu/shared/listPages'
-import { listPullRequests, listPullRequestsAcross, pullRequestPage } from '../src/workspace/forge/githubPulls'
+import {
+  listPullRequests,
+  listPullRequestsAcross,
+  onePullRequest,
+  pullRequestPage,
+} from '../src/workspace/forge/githubPulls'
 import { forgeRemoteOf, githubAvailability, githubGraphql, githubRest } from '../src/workspace/forge/github'
 import { githubRepositoryIssues } from '../src/workspace/forge/trackerIssues'
 
@@ -285,4 +290,21 @@ it('reads the rules of every repository in a batch together', async () => {
   await vi.waitFor(() => expect(answers).toHaveLength(3))
   for (const answer of answers) answer([])
   expect([...(await listing).keys()]).toEqual(['batch/a', 'batch/b', 'batch/c'])
+})
+
+it('reads one pull request by its link, and tells none with that number from a repository it cannot see', async () => {
+  const url = 'https://github.com/o/r/pull/7'
+  const row = search([{ number: 7, at: BASE, state: 'CLOSED' }], 'is:pr is:closed', null, 1).nodes[0]
+  const answer = vi.mocked(githubGraphql)
+  answer.mockResolvedValueOnce({ viewer: { login: 'ana' }, repository: { pullRequest: row } })
+  const found = await onePullRequest('/repo', url)
+  expect(found).toMatchObject({ availability: 'ready', viewer: 'ana', pullRequests: [{ number: 7, state: 'closed' }] })
+  answer.mockRejectedValueOnce(new Error('Could not resolve to a PullRequest with the number of 7.'))
+  expect(await onePullRequest('/repo', url)).toMatchObject({ availability: 'ready', pullRequests: [] })
+  answer.mockRejectedValueOnce(new Error("Could not resolve to a Repository with the name 'o/r'."))
+  await expect(onePullRequest('/repo', url)).rejects.toThrow('Repository')
+  answer.mockRejectedValueOnce(new Error('gh: HTTP 502'))
+  await expect(onePullRequest('/repo', url)).rejects.toThrow('502')
+  vi.mocked(githubAvailability).mockResolvedValueOnce('signed-out')
+  expect(await onePullRequest('/repo', url)).toMatchObject({ availability: 'signed-out', pullRequests: [] })
 })

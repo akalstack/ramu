@@ -4,6 +4,7 @@ import type { ChannelKind } from '@ramu/shared/types/channels'
 import type { Task } from '@ramu/shared/types'
 import {
   chatsAttention,
+  isInAppChat,
   chatsLayout,
   chatAppFoldKey,
   chatsParts,
@@ -13,6 +14,7 @@ import {
   type ProjectGroupPart,
   type ConversationGroup,
 } from '@ramu/shared/chat/conversations'
+import { TIDY_UP_MIN } from '@ramu/shared/chat/tidyUp'
 import type { ThreadSort } from '@ramu/shared/chat/threadOrder'
 import { workGroup } from '@ramu/shared/workGroups'
 import { BrandIcon } from '@/components/brand-icon'
@@ -32,6 +34,7 @@ import { onHostEvent } from '../workspace/workspace'
 import { afterMenuCloses, Menu, useContextMenu, type MenuEntry } from '../Menu'
 import { useRevealOnArrival } from './folds'
 import { GroupNameDialog } from './GroupNameDialog'
+import { openTidyUp } from './openTidyUp'
 import { removeGroup, renameGroup } from './projectGroups'
 import { groupDragId, NoGroupDrop, SortableArea, SortableItem, SortableRows } from './SortableList'
 import { useSectionFolded } from './SidebarThreadsSection'
@@ -147,6 +150,16 @@ export function SidebarChats({
               status={attention}
               size={12}
               label={attention === 'needs-you' ? t('A conversation needs you') : t('A conversation is working')}
+            />
+          )}
+          {listed.filter(isInAppChat).length >= TIDY_UP_MIN && (
+            <Menu
+              standard
+              label={t('{0} actions', { 0: t('Projects') })}
+              icon={<Ellipsis size={14} />}
+              items={[{ key: 'tidy-up', label: t('Tidy up…'), onSelect: () => afterMenuCloses(openTidyUp) }]}
+              align="end"
+              className={ICON_BUTTON_CLASS}
             />
           )}
           <Button
@@ -331,6 +344,7 @@ function OwnGroup({
   const [renaming, setRenaming] = useState(false)
   const items: MenuEntry[] = [
     { key: 'rename', label: t('Rename…'), onSelect: () => afterMenuCloses(() => setRenaming(true)) },
+    { key: 'tidy-up', label: t('Tidy up…'), onSelect: () => afterMenuCloses(openTidyUp) },
     { key: 'ungroup', label: t('Ungroup'), onSelect: () => removeGroup(group.id) },
   ]
   const label = t('{0} actions', { 0: group.name })

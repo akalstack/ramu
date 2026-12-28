@@ -519,6 +519,8 @@ export interface PullRequestRow {
   service: ForgeService
   /** Stacked on another open pull request, so it merges only after that one does. */
   stacked?: boolean
+  /** A thread is at work on its conflicts or failed checks, or has them queued, so nobody is asked to fix them. */
+  handled?: boolean
 }
 
 /** Each hosting service's own name, as people know it. */
@@ -561,6 +563,7 @@ export function pullRequestRows(repositories: RepositoryPullRequests[]): PullReq
         // A list without a service is GitHub's, as the type documents.
         service: repo.service ?? 'github',
         ...(stacked.has(pr.url) ? { stacked: true } : {}),
+        ...(repo.local[pr.url]?.handled ? { handled: true } : {}),
       }))
     })
     .sort((a, b) => b.pr.updatedAt - a.pr.updatedAt)
@@ -607,7 +610,8 @@ export function mergedPullRequestRows(
   return [...byUrl.values()]
     .map((list) => {
       const sources = [...list].sort(before)
-      return { ...sources[0]!, sources }
+      // A thread on any host may be the one at work on it.
+      return { ...sources[0]!, ...(sources.some((row) => row.handled) ? { handled: true } : {}), sources }
     })
     .sort((a, b) => b.pr.updatedAt - a.pr.updatedAt)
 }

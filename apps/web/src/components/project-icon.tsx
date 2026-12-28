@@ -28,7 +28,7 @@ export function useProjectIcons(): Record<string, ProjectIconInfo> | undefined {
     staleTime: 60_000,
     retry: false,
   })
-  // Every tile listens, so the shared read is marked stale rather than started once per tile.
+  // Every tile listens; `refreshProjectIcons` makes one read of what they all heard.
   useEffect(
     () =>
       onHostEvent(host.id, 'workspace:changed', (change) => {
@@ -40,9 +40,21 @@ export function useProjectIcons(): Record<string, ProjectIconInfo> | undefined {
   return query.data
 }
 
-/** After changing an icon here: every tile for the host reads its icon again. */
-export const refreshProjectIcons = (host: string) =>
-  queryClient.invalidateQueries({ queryKey: ipcQueryKeyOn(host, 'projects.icons') })
+const refreshing = new Map<string, Promise<void>>()
+/**
+ * After a change, every tile for the host reads its icon again: one read, however many tiles heard of the same change.
+ */
+export function refreshProjectIcons(host: string): Promise<void> {
+  let refresh = refreshing.get(host)
+  if (!refresh) {
+    refresh = Promise.resolve().then(() => {
+      refreshing.delete(host)
+      return queryClient.invalidateQueries({ queryKey: ipcQueryKeyOn(host, 'projects.icons') })
+    })
+    refreshing.set(host, refresh)
+  }
+  return refresh
+}
 
 /** The monogram tile's colors for a name, in the theme on screen. */
 export function useTileColors(name: string) {

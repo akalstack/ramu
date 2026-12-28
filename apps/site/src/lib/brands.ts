@@ -1,5 +1,4 @@
-// The desktop's brand marks, bundled at build time, so a plugin's tile shows the same mark Ramu's Browse does. The site
-// is dark, so a mark's version for dark surfaces wins.
+// The desktop's brand marks, bundled at build time, so a plugin's tile shows the same mark Ramu's Browse does.
 import { brandOf } from '../../../../packages/shared/src/brands.ts'
 
 const MARKS = import.meta.glob<string>('../../../web/src/assets/brands/*.svg', {
@@ -17,9 +16,11 @@ const byFile = new Map(
   ]),
 )
 
-/** The mark for a plugin, connector or service name, or null when Ramu has none. */
-export function brandMark(name: string): string | null {
+/** The mark for a plugin, connector or service name on dark and light pages, or null when Ramu has none. */
+export function brandMark(name: string): { logo: string; logoLight?: string } | null {
   const brand = brandOf(name)
   if (!brand) return null
-  return byFile.get(`${brand}-dark`) ?? byFile.get(brand) ?? null
+  const light = byFile.get(brand)
+  const logo = byFile.get(`${brand}-dark`) ?? light
+  return logo ? { logo, logoLight: light } : null
 }

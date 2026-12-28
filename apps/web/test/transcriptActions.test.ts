@@ -20,6 +20,8 @@ vi.mock('../src/workspace/workspaceLifetime', () => ({
   workspaceVisible: () => true,
 }))
 vi.mock('../src/chat/GoalBar', () => ({ GoalDone: () => null, GoalNote: () => null }))
+vi.mock('../src/views/agent/components/ThreadDividerRow', () => ({ ThreadEvents: () => null }))
+vi.mock('../src/views/agent/components/LimitMoves', () => ({ EarlierLoginMove: () => null }))
 vi.mock('../src/views/agent/components/UpdatesRow', () => ({ UpdatesRow: () => null }))
 vi.mock('../src/views/agent/components/ThreadNotes', () => ({ ThreadNotes: () => null }))
 vi.mock('../src/views/agent/components/StartedThreads', () => ({ ThreadsStartedCard: () => null }))

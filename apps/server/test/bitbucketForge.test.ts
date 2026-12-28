@@ -1183,3 +1183,24 @@ it('lists whose turn a pull request is, with no request beyond the comments it a
     fake.done()
   }
 })
+
+it('reads one by its link, and tells none with that number from a repository it cannot see', async () => {
+  let found = true
+  let visible = true
+  const fake = fakeBitbucket((_method, path) => {
+    if (path.endsWith('/2.0/user')) return new Response(JSON.stringify({ uuid: '{ana}', nickname: 'ana' }))
+    if (path === '/pullrequests/3') return new Response(JSON.stringify(listRow), { status: found ? 200 : 404 })
+    if (path === '') return new Response('{}', { status: visible ? 200 : 404 })
+    return new Response('{"values":[]}')
+  })
+  try {
+    const read = () => forgeAdapter('bitbucket').onePullRequest(fake.dir, prUrl)
+    expect(await read()).toMatchObject({ availability: 'ready', pullRequests: [{ number: 3 }] })
+    found = false
+    expect(await read()).toMatchObject({ availability: 'ready', pullRequests: [] })
+    visible = false
+    await expect(read()).rejects.toThrow()
+  } finally {
+    fake.done()
+  }
+})

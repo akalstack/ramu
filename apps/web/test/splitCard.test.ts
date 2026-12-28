@@ -327,7 +327,7 @@ it('shows a part’s goal, and its own model and access where it names them', ()
           job: 'Add deliveryEta to orders',
           goal: 'The API tests pass',
           access: 'edits',
-          model: 'small',
+          model: 'claude-opus-5-6',
           effort: 'high',
           namedLogin: { provider: 'claude-code', accountId: 'work' },
         }),
@@ -336,7 +336,8 @@ it('shows a part’s goal, and its own model and access where it names them', ()
     }),
   )
   expect(html).toContain('Goal: The API tests pass')
-  expect(html).toContain('small · high')
+  expect(html).toContain('Opus 5.6 · High')
+  expect(html.match(/data-runs-on/g)).toHaveLength(1)
   expect(html.match(/Login: Work/g)).toHaveLength(1)
   expect(html).toContain('Allow edits')
   // A part with no goal or choice of its own shows neither.
@@ -382,6 +383,18 @@ it('offers Do it here for work that needs no project, and Start all for several'
   expect(html.match(/>Do it here</g)).toHaveLength(2)
   expect(html).toContain('Start all')
   expect(html.match(/data-asks/g)).toHaveLength(1)
+})
+
+it('offers Do it here in a project as its host says, and names who works in a busy repository instead', () => {
+  const offered = (extra: Partial<WorkSplitPart>) =>
+    suggest({ parts: [part({ id: 'a', job: 'Fix a typo', ...extra })] })
+  expect(offered({ here: true })).toContain('>Do it here<')
+  const busy = offered({ here: false, busyHere: 'Rename orders' })
+  expect(busy).not.toContain('Do it here')
+  expect(busy).toContain('“Rename orders” is working in this repository')
+  expect(busy).toContain('>Start thread<')
+  // Work with a goal needs its own thread, though it needs no repository.
+  expect(offered({ here: false, project: { id: 'no-project', name: 'No project' } })).not.toContain('Do it here')
 })
 
 it('leaves one small line for a suggestion that was started', () => {

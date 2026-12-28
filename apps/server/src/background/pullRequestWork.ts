@@ -37,6 +37,9 @@ export class PullRequestWork {
     private readonly store = 'pull-request-conflict-work',
   ) {}
 
+  /** Set by the server: told when a thread is handed something. */
+  changed: (taskId: string) => void = () => {}
+
   private all(): Record<string, Work> {
     return this.workspace.getAppState<Record<string, Work>>(this.store, {})
   }
@@ -53,6 +56,23 @@ export class PullRequestWork {
       ...Object.fromEntries(kept),
       [url]: { taskId, branch, about, ...(head ? { head } : {}), at: this.now() },
     })
+    this.changed(taskId)
+  }
+
+  /** The pull requests this thread gets on with now. */
+  handledBy(taskId: string): string[] {
+    return Object.entries(this.all()).flatMap(([url, work]) =>
+      work.taskId === taskId && this.handles(url, {}) ? [url] : [],
+    )
+  }
+
+  /** Whether a thread gets on with it, or has it queued, without asking the person anything. */
+  handles(url: string, pr: { headCommit?: string }): boolean {
+    const worker = this.of(url, pr)
+    return (
+      !!worker &&
+      !this.agents.list(worker.taskId).some((session) => !session.parentId && session.state === 'needs-input')
+    )
   }
 
   /** The thread still at work on it; null once it finished, was archived or the branch got new commits. */
