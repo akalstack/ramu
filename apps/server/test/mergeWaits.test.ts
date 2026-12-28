@@ -220,7 +220,7 @@ describe('merge when checks pass without the service’s auto merge', () => {
 
   it('keeps waiting while branch protection blocks it', async () => {
     pr = { ...pr, checks: [check('success')] }
-    options = { ...options, blockers: ['Branch protection is blocking it. Required reviews or checks are missing.'] }
+    options = { ...options, blockers: ['The branch’s rules require a review.'] }
     expect(await waits.act(place, url, ask)).toMatchObject({ state: 'waiting', note: { text: MERGE_WAIT.review } })
     expect(merges()).toEqual([])
   })
@@ -433,11 +433,12 @@ it('goes by what was read before while nothing changed, and reads again before i
   options = { ...options, blockers: ['Waiting for a review.'] }
   await waits.act(place, url, ask)
   vi.mocked(forge.pullRequestStatus).mockClear()
+  vi.mocked(forge.mergeOptions).mockClear()
   await later()
   await later()
   expect(forge.pullRequestStatus).not.toHaveBeenCalled()
-  // The branch's rules are read once, not on every round.
-  expect(forge.mergeOptions).toHaveBeenCalledTimes(1)
+  // The branch's rules are read when it is asked for, not on every round.
+  expect(forge.mergeOptions).not.toHaveBeenCalled()
   // Everything passes, but new commits from someone else arrived after the shared read.
   options = { ...options, blockers: [] }
   mark = 'b'

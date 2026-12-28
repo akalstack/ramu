@@ -46,6 +46,8 @@ interface Kept extends Omit<MergeWait, 'taskId'>, PullRequestWaitPlace {
   holdSince?: number
   /** The service let go of a merge it held for what stands in its way, so it is asked again once that is over. */
   dropped?: boolean
+  /** Waits for reviewers nothing requires, because they were known to be missing when it was asked for. */
+  review?: boolean
 }
 
 interface Waiting {
@@ -265,6 +267,9 @@ export class MergeWaits extends PullRequestWaits<Kept> {
     if (agent && action.kind === 'merge') await this.reviewGiven(place.cwd, url)
     if (action.kind === 'auto-merge' && (await this.pipelineFailed(place.cwd, url)))
       return this.hold(place, url, action, { by: 'service', dropped: true })
+    // The service would merge without a review nothing requires, so Ramu waits for it.
+    if (action.kind === 'auto-merge' && (await this.reviewAsked(place.cwd, url, agent)))
+      return this.hold(place, url, action, { review: true })
     try {
       await forge.pullRequestAction(place.cwd, url, action)
     } catch (error) {
@@ -281,7 +286,17 @@ export class MergeWaits extends PullRequestWaits<Kept> {
   }
 
   /**
-   * Bitbucket merges without the review its reviewers owe, and GitHub without the rules' one for an account that may
+   * Whether a merge asked for later has to wait for reviewers nothing requires. The person was shown who is missing once
+   * the checks had passed; an agent never merges past them by itself, so for it they count from the start.
+   */
+  private async reviewAsked(cwd: string, url: string, agent: boolean): Promise<boolean> {
+    const options = await forge.mergeOptions(cwd, url).catch(() => null)
+    if (agent) return !!options?.asked?.length
+    return !!options?.missingReview && !options.missingReview.required
+  }
+
+  /**
+   * A service merges without a review nothing requires, and GitHub also without the rules' one for an account that may
    * bypass them, neither saying so. An agent is told instead, so skipping a review stays the person's choice.
    */
   private async reviewGiven(cwd: string, url: string): Promise<void> {
@@ -291,12 +306,14 @@ export class MergeWaits extends PullRequestWaits<Kept> {
       forge.serviceOf(cwd),
     ])
     const missing = options.missingReview
+    const asked = options.asked ?? []
     if (
       missing ||
+      asked.length ||
       (pr?.reviewDecision === 'review-required' && (service === 'bitbucket' || options.blockers.length > 0))
     )
       throw new Error(
-        `${missing ? mergeNoteText(missingReviewNote(missing)) : 'A review is still missing.'} Nothing was merged. Merge with whenChecksPass to wait for it. Pass withoutReview only when the person asked for this pull request to merge without a review.`,
+        `${missing || asked.length ? mergeNoteText(missingReviewNote(missing ?? { from: asked })) : 'A review is still missing.'} Nothing was merged. Merge with whenChecksPass to wait for it. Pass withoutReview only when the person asked for this pull request to merge without a review.`,
       )
   }
 
@@ -332,10 +349,9 @@ export class MergeWaits extends PullRequestWaits<Kept> {
     try {
       await forge.pullRequestAction(place.cwd, url, action)
     } catch (error) {
-      const { note, retry } = plainMergeRefusal(errorText(error))
       // The service's own reason says more than Ramu's general words for a refusal.
-      const general = note.text === MERGE_WAIT.refused || note.text === MERGE_WAIT.protection
-      throw new MergeRefused(general ? { text: errorText(error) } : note, retry)
+      const text = errorText(error)
+      throw new MergeRefused({ text }, plainMergeRefusal(text).retry)
     }
     this.mergedByHand(url)
     return null
@@ -369,7 +385,7 @@ export class MergeWaits extends PullRequestWaits<Kept> {
     place: PullRequestWaitPlace,
     url: string,
     action: { method: MergeMethod; deleteBranch: boolean },
-    held: Pick<Kept, 'by' | 'dropped'> = {},
+    held: Pick<Kept, 'by' | 'dropped' | 'review'> = {},
   ): Promise<MergeWait> {
     const [{ pullRequest: pr }, account] = await Promise.all([
       forge.pullRequestStatus(place.cwd, url, true),
@@ -588,6 +604,15 @@ export class MergeWaits extends PullRequestWaits<Kept> {
     if (pr.draft) return onHold('draft')
     if (pr.mergeable === 'conflicts') return onHold('conflicts')
     const known = this.known(pr)
+    const bitbucket = (await forge.serviceOf(cwd)) === 'bitbucket'
+    // Reviewers nothing requires hold it only on Bitbucket, or where it was asked to wait for them.
+    const reviewIn = (read: Known['options']): Waiting | null => {
+      const missing = read?.missingReview
+      if (missing && (missing.required || bitbucket || kept.review)) return forReview(missing)
+      return kept.review && read?.asked?.length
+        ? { state: 'waiting', note: missingReviewNote({ from: read.asked }) }
+        : null
+    }
     const unjudged = pr.checks.some((check) => check.state === 'failure' || check.cancelled)
       ? (known.unjudged ??= await forge.noVerdictChecks(cwd, pr.checks))
       : []
@@ -606,9 +631,10 @@ export class MergeWaits extends PullRequestWaits<Kept> {
     if (pr.mergeable === 'blocked' || pr.reviewDecision === 'review-required') {
       const read = known.options ?? (await forge.mergeOptions(cwd, kept.url).catch(() => null))
       if (read && !read.problems?.length && !read.undecided) known.options = read
-      if (read?.missingReview) return forReview(read.missingReview)
+      const review = reviewIn(read ?? undefined)
+      if (review) return review
       // Bitbucket takes a merge its reviewers have not answered, so the review is held here.
-      if (pr.mergeable === 'blocked' || (await forge.serviceOf(cwd)) === 'bitbucket') return waiting(MERGE_WAIT.review)
+      if (pr.mergeable === 'blocked' || bitbucket) return waiting(MERGE_WAIT.review)
     }
     if (kept.by === 'service') return { state: 'ready', method: kept.method, head: pr.headCommit }
     const account = await forge.repositoryAccount(cwd)
@@ -616,7 +642,8 @@ export class MergeWaits extends PullRequestWaits<Kept> {
     const options = known.options ?? (await forge.mergeOptions(cwd, kept.url))
     if (options.problems?.length || options.undecided) return waiting(MERGE_WAIT.service)
     known.options = options
-    if (options.missingReview) return forReview(options.missingReview)
+    const review = reviewIn(options)
+    if (review) return review
     if (options.blockers.length) {
       const text = options.blockers.join(' ')
       if (/cannot merge into this/.test(text)) return onHold('permission')

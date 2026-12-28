@@ -39,7 +39,7 @@ import type {
   PullRequestCandidates,
   PullRequestPerson,
 } from '@ramu/shared/types'
-import { REVIEW_REFUSED } from '@ramu/shared/mergeWait'
+import { MERGE_WAIT, REVIEW_REFUSED } from '@ramu/shared/mergeWait'
 import { ISSUE_CHOICES } from '@ramu/shared/types'
 import { unsupportedPullRequestText, unsupportedVerdictText } from '@ramu/shared/pullRequestSupport'
 import { parseGitlabRemote } from '@ramu/shared/forgeHosts'
@@ -76,7 +76,7 @@ import {
 } from '@ramu/shared/listPages'
 import { ReviewActivityCache } from './reviewActivityCache'
 import { checksRollup, withPullRequestWaiting } from '@ramu/shared/pullRequests'
-import { ForgeError, pullRequestDraft, forgetForgeRemote, publishRemoteUrl } from './github'
+import { ForgeError, throwRefusal, pullRequestDraft, forgetForgeRemote, publishRemoteUrl } from './github'
 import { bitbucketPick, savedBitbucketCredentials, type BitbucketCredential } from './bitbucketCredentials'
 import { unpickedText, type AccountPick } from './savedAccounts'
 import { FAILED_STEPS, failedStepLog, unreadableLog } from './buildLogs'
@@ -122,7 +122,7 @@ function authorization(credential: BitbucketCredential) {
 export async function bitbucketApi<T>(
   target: Target,
   path: string,
-  init: { method?: string; body?: unknown; text?: boolean } = {},
+  init: { method?: string; body?: unknown; text?: boolean; refusal?: boolean } = {},
   redirects = 0,
 ): Promise<T> {
   const response = await (target.fetch ?? fetch)(`${API}${path}`, {
@@ -152,6 +152,7 @@ export async function bitbucketApi<T>(
       'signed-out',
       401,
     )
+  if (init.refusal) await throwRefusal(response.clone())
   if (response.status === 403)
     throw new ForgeError(
       'This Bitbucket credential does not have permission for that. Check its scopes.',
@@ -296,8 +297,11 @@ async function searchWorkspaces(credential: Target, problems: ForgeProblem[]): P
 }
 
 const q = (value: string) => encodeURIComponent(value)
-const repoApi = <T>(a: Access, path = '', init?: { method?: string; body?: unknown; text?: boolean }) =>
-  bitbucketApi<T>(a.credential, `/repositories/${q(a.repo.workspace)}/${q(a.repo.slug)}${path}`, init)
+const repoApi = <T>(
+  a: Access,
+  path = '',
+  init?: { method?: string; body?: unknown; text?: boolean; refusal?: boolean },
+) => bitbucketApi<T>(a.credential, `/repositories/${q(a.repo.workspace)}/${q(a.repo.slug)}${path}`, init)
 
 interface RawPullRequest {
   author?: RawUser | null
@@ -1657,9 +1661,12 @@ export async function pullRequestAction(cwd: string, url: string, action: PullRe
   const path = `/pullrequests/${pr.id}`
   switch (action.kind) {
     case 'merge':
+      // Bitbucket's merge names no commit, so the one agreed to is compared with what was read just now.
+      if (action.head && pr.source.commit?.hash !== action.head) throw new Error(MERGE_WAIT.moved)
       try {
         await repoApi(a, `${path}/merge`, {
           method: 'POST',
+          refusal: action.withoutReview,
           body: {
             type: 'pullrequest',
             merge_strategy: STRATEGY[action.method],

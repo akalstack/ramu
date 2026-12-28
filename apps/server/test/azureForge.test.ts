@@ -1,4 +1,5 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { MERGE_WAIT, REVIEW_REFUSED, RULE_BLOCKERS } from '@ramu/shared/mergeWait'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ReviewVerdict } from '@ramu/shared/types'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -16,6 +17,7 @@ import {
   parsePullRequest,
   parseRepositories,
   parseThreads,
+  mergeOptions,
   pullRequestAction,
   pullRequestFiles,
   pullRequestTimeline,
@@ -223,6 +225,8 @@ it('offers the merge types branch policy allows and explains what blocks complet
       limit,
       { status: 'queued', configuration: { type: { id: 'fd2167ab-b0be-447a-8ec8-39368250530e' }, isBlocking: true } },
       { status: 'running', configuration: { type: { id: '0609b952-1397-4640-95ec-e00a01b2c241' }, isBlocking: true } },
+      { status: 'queued', configuration: { type: { id: 'c6a1889d-b943-4856-b76f-9e46bb6b0df2' }, isBlocking: true } },
+      { status: 'rejected', configuration: { type: { id: 'work-item-policy' }, isBlocking: true } },
       { status: 'queued', configuration: { type: { id: 'optional-policy' }, isBlocking: false } },
     ],
   )
@@ -230,7 +234,9 @@ it('offers the merge types branch policy allows and explains what blocks complet
     'It is a draft. Publish it for review first.',
     'It has conflicts with its target branch.',
     'Some checks are failing.',
-    'Branch policies are blocking it: required reviewers or comments are missing.',
+    MERGE_WAIT.reviewRequired,
+    RULE_BLOCKERS.comments,
+    RULE_BLOCKERS.other,
     'Required builds are still running.',
   ])
 })
@@ -1152,4 +1158,131 @@ it('reads one by its link, and tells none with that number from a repository it 
   } finally {
     fake.done()
   }
+})
+
+describe('completing without a review', () => {
+  const now = { kind: 'merge', method: 'squash', deleteBranch: true, head: 'abc123', withoutReview: true } as const
+  const bypass = { bypassPolicy: true, bypassReason: 'Merged without review from Ramu.' }
+  const asked = { id: 'u-bo', displayName: 'Bo', vote: 0 }
+  type Policy = { status: string; configuration: { type: { id: string }; isBlocking: boolean } }
+  const reviewPolicy: Policy = {
+    status: 'queued',
+    configuration: { type: { id: 'fd2167ab-b0be-447a-8ec8-39368250530e' }, isBlocking: true },
+  }
+
+  /** A pull request that is completed by the first PATCH unless `refuse` says how Azure DevOps answers it. */
+  function served(given: {
+    row?: object
+    policies?: Policy[] | null
+    allowed?: boolean
+    refuse?: 'at once' | 'later'
+  }) {
+    let row: object = {
+      ...listRow,
+      reviewers: [asked],
+      mergeStatus: 'succeeded',
+      repository: { id: 'r1', project: { id: 'p1' } },
+      ...given.row,
+    }
+    const fake = fakeAzure((method, path) => {
+      if (path === pr && method === 'GET') return json(row)
+      if (path === pr && method === 'PATCH') {
+        if (fake.calls.filter(([verb]) => verb === 'PATCH').length > 1) return json({})
+        if (given.refuse === 'at once') return new Response('{"message":"TF401027: not permitted"}', { status: 403 })
+        row = given.refuse
+          ? { ...row, mergeStatus: 'rejectedByPolicy', mergeFailureMessage: 'A reviewer is required' }
+          : { ...row, status: 'completed' }
+        return json(row)
+      }
+      if (path.startsWith('/policy/evaluations?'))
+        return given.policies === null ? new Response('{}', { status: 500 }) : json({ value: given.policies ?? [] })
+      if (path.startsWith('/_apis/permissions/')) return json({ value: [given.allowed ?? true] })
+      return undefined
+    })
+    const written = () => fake.calls.filter(([verb]) => verb === 'PATCH').map((call) => call[2])
+    return { ...fake, written }
+  }
+  const options = (missing: object) =>
+    expect.objectContaining({ missingReview: { ...missing, base: 'main', head: 'abc123' } })
+
+  it('completes without skipping a policy where nothing requires the reviewer', async () => {
+    const fake = served({})
+    try {
+      expect(await mergeOptions(fake.dir, prUrl)).toEqual(options({ from: ['Bo'] }))
+      await pullRequestAction(fake.dir, prUrl, now)
+      expect(fake.written()).toEqual([
+        {
+          status: 'completed',
+          lastMergeSourceCommit: { commitId: 'abc123' },
+          completionOptions: { mergeStrategy: 'squash', deleteSourceBranch: true },
+        },
+      ])
+    } finally {
+      fake.done()
+    }
+  })
+
+  it.each([
+    ['a policy', { policies: [reviewPolicy] }],
+    ['a reviewer marked required by hand', { row: { reviewers: [{ ...asked, isRequired: true }] } }],
+  ])('skips the policies, with a reason, for %s when the account may', async (_name, given) => {
+    const fake = served(given)
+    try {
+      expect(await mergeOptions(fake.dir, prUrl)).toEqual(options({ from: ['Bo'], required: true }))
+      await pullRequestAction(fake.dir, prUrl, now)
+      expect(fake.written()).toMatchObject([{ status: 'completed', completionOptions: bypass }])
+    } finally {
+      fake.done()
+    }
+  })
+
+  it.each([
+    ['the account may not', { policies: [reviewPolicy], allowed: false }, now, REVIEW_REFUSED.permission],
+    ['new commits arrived', { policies: [reviewPolicy] }, { ...now, head: 'abc000' }, MERGE_WAIT.moved],
+    ['the policies cannot be read', { policies: null }, now, MERGE_WAIT.notOnlyReview],
+    [
+      'comments are open too',
+      {
+        policies: [
+          reviewPolicy,
+          {
+            ...reviewPolicy,
+            configuration: { type: { id: 'c6a1889d-b943-4856-b76f-9e46bb6b0df2' }, isBlocking: true },
+          },
+        ],
+      },
+      now,
+      MERGE_WAIT.notOnlyReview,
+    ],
+  ])('sends nothing when %s', async (_name, given, action, reason) => {
+    const fake = served(given)
+    try {
+      await expect(pullRequestAction(fake.dir, prUrl, action)).rejects.toThrow(reason)
+      expect(fake.written()).toEqual([])
+    } finally {
+      fake.done()
+    }
+  })
+
+  it.each([
+    ['at once' as const, 'not permitted'],
+    ['later' as const, 'A reviewer is required'],
+  ])('takes the bypass back off an auto-complete when it is refused %s, and says why', async (refuse, reason) => {
+    const completionOptions = { mergeStrategy: 'squash', deleteSourceBranch: true }
+    const fake = served({
+      policies: [reviewPolicy],
+      refuse,
+      row: { autoCompleteSetBy: { id: 'u-me' }, completionOptions },
+    })
+    try {
+      await expect(pullRequestAction(fake.dir, prUrl, now)).rejects.toThrow(reason)
+      expect(fake.written()).toMatchObject([
+        { completionOptions: bypass },
+        { completionOptions: { ...completionOptions, bypassPolicy: false } },
+      ])
+      expect(fake.written()[1]).not.toHaveProperty('autoCompleteSetBy')
+    } finally {
+      fake.done()
+    }
+  })
 })

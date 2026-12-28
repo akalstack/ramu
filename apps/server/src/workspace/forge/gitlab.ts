@@ -85,7 +85,14 @@ import type { IssueDetail, IssuePerson, IssueState } from '@ramu/shared/issues'
 import { ReviewActivityCache } from './reviewActivityCache'
 import { checksRollup, withPullRequestWaiting } from '@ramu/shared/pullRequests'
 import { findExecutable } from '../../providers/providerBinaries'
-import { ForgeError, failureExcerpt, pullRequestDraft, forgetForgeRemote, publishRemoteUrl } from './github'
+import {
+  ForgeError,
+  throwRefusal,
+  failureExcerpt,
+  pullRequestDraft,
+  forgetForgeRemote,
+  publishRemoteUrl,
+} from './github'
 import { matchesWords } from '@ramu/shared/search/matchWords'
 import { missingScopes } from '@ramu/shared/forgeScopes'
 import {
@@ -443,7 +450,7 @@ async function access(cwd: string, request: typeof fetch = fetch): Promise<Acces
 export async function gitlabApi<T>(
   target: GitlabAuth & Pick<Access, 'fetch'> & { origin: string },
   path: string,
-  init: { method?: string; body?: unknown; text?: boolean; graphql?: boolean } = {},
+  init: { method?: string; body?: unknown; text?: boolean; graphql?: boolean; refusal?: boolean } = {},
 ): Promise<T> {
   const response = await target
     .fetch(init.graphql ? `https://${target.origin}/api/graphql` : `https://${target.origin}/api/v4${path}`, {
@@ -462,6 +469,7 @@ export async function gitlabApi<T>(
     })
   if (response.status === 401)
     throw new ForgeError(`The GitLab sign-in for ${target.origin} expired. Sign in again with glab.`, 'signed-out', 401)
+  if (init.refusal) await throwRefusal(response)
   if (response.status === 403) throw new ForgeError('This GitLab account does not have permission for that.', null, 403)
   if (response.status === 404)
     throw new ForgeError('GitLab could not find that project, or this account cannot see it.', null, 404)
@@ -474,7 +482,7 @@ export async function gitlabApi<T>(
   return (text ? JSON.parse(text) : null) as T
 }
 
-const projectApi = <T = unknown>(a: Access, path = '', init?: { method?: string; body?: unknown }) =>
+const projectApi = <T = unknown>(a: Access, path = '', init?: { method?: string; body?: unknown; refusal?: boolean }) =>
   gitlabApi<T>({ ...a, origin: a.project.origin }, `/projects/${encode(a.project.path)}${path}`, init)
 
 /**
@@ -610,7 +618,7 @@ export function parseJobs(jobs: RawJob[]): ForgeCheck[] {
 
 interface RawReviewerState {
   user?: { username?: string }
-  /** `unreviewed`, `reviewed`, `requested_changes`, `approved` or `unapproved`. */
+  /** `unreviewed`, `review_started`, `reviewed`, `requested_changes`, `approved`, `unapproved` or `review_failed`. */
   state?: string
 }
 
@@ -1810,6 +1818,7 @@ export function gitlabMergeOptions(
   project: RawProjectSettings,
   mr: RawOneMergeRequest,
   approvals: RawApprovals | null = null,
+  reviewers: RawReviewerState[] | null = null,
 ): MergeOptions {
   const squash = project.squash_option ?? 'default_off'
   const own: MergeMethod = project.merge_method === 'ff' ? 'rebase' : 'merge'
@@ -1829,7 +1838,34 @@ export function gitlabMergeOptions(
     methods,
     blockers,
     canDeleteBranch: !isFork(mr) && !mr.force_remove_source_branch,
-    ...(missing ? { missingReview: missing } : {}),
+    ...(missing ? { missingReview: missing } : optionalReview(mr, blockers, approvals, reviewers)),
+  }
+}
+
+const PIPELINE_DONE = ['success', 'skipped', 'manual']
+
+/** Reviewers who have not answered where the project requires no approval, so GitLab would merge without them. */
+function optionalReview(
+  mr: RawOneMergeRequest,
+  blockers: string[],
+  approvals: RawApprovals | null,
+  reviewers: RawReviewerState[] | null,
+): Pick<MergeOptions, 'asked' | 'missingReview'> {
+  if (mr.state !== 'opened' || mr.detailed_merge_status === 'not_approved') return {}
+  // Unread, or an approval is still required or already given, or a reviewer asked for changes.
+  if (!approvals || !reviewers || approvals.approved === false || approverNames(approvals).length) return {}
+  if (reviewers.some(({ state }) => state === 'requested_changes')) return {}
+  const from = reviewers
+    .filter(({ state }) => ['unreviewed', 'review_started', 'unapproved'].includes(state ?? ''))
+    .map(({ user }) => user?.username)
+    .filter((name): name is string => !!name)
+  if (!from.length) return {}
+  const pipeline = mr.head_pipeline?.status
+  const alone =
+    !blockers.length && gitlabMergeability(mr) === 'clean' && (!pipeline || PIPELINE_DONE.includes(pipeline))
+  return {
+    asked: from,
+    ...(alone && mr.sha ? { missingReview: { from, base: mr.target_branch, head: mr.sha } } : {}),
   }
 }
 
@@ -1843,7 +1879,7 @@ function missingReview(mr: RawOneMergeRequest, approvals: RawApprovals | null): 
     mr.detailed_merge_status !== 'not_approved' ||
     mr.user?.can_merge === false ||
     !mr.sha ||
-    (pipeline && !['success', 'skipped', 'manual'].includes(pipeline))
+    (pipeline && !PIPELINE_DONE.includes(pipeline))
   )
     return undefined
   const approved = new Set(approverNames(approvals).map((name) => name.toLowerCase()))
@@ -1859,11 +1895,14 @@ function missingReview(mr: RawOneMergeRequest, approvals: RawApprovals | null): 
 export async function mergeOptions(cwd: string, url: string): Promise<MergeOptions> {
   const a = await access(cwd)
   const [project, mr] = await Promise.all([projectApi<RawProjectSettings>(a), readMergeRequest(a, url)])
-  const approvals =
-    mr.detailed_merge_status === 'not_approved'
-      ? await projectApi<RawApprovals>(a, `/merge_requests/${mr.iid}/approvals`).catch(() => null)
-      : null
-  return gitlabMergeOptions(project, mr, approvals)
+  const asked = !!mr.reviewers?.length
+  const [approvals, reviewers] = await Promise.all([
+    asked || mr.detailed_merge_status === 'not_approved'
+      ? projectApi<RawApprovals>(a, `/merge_requests/${mr.iid}/approvals`).catch(() => null)
+      : null,
+    asked ? projectApi<RawReviewerState[]>(a, `/merge_requests/${mr.iid}/reviewers`).catch(() => null) : null,
+  ])
+  return gitlabMergeOptions(project, mr, approvals, reviewers)
 }
 
 const DRAFT_PREFIX = /^\s*(?:\[draft\]|\(draft\)|draft:|\[wip\]|wip:)\s*/i
@@ -1887,6 +1926,7 @@ export async function pullRequestAction(cwd: string, url: string, action: PullRe
       try {
         await projectApi(a, `${path}/merge`, {
           method: 'PUT',
+          refusal: action.withoutReview,
           body: {
             squash: action.method === 'squash',
             should_remove_source_branch: action.deleteBranch && !isFork(mr),

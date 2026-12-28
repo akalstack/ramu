@@ -64,9 +64,15 @@ export const REVIEW_REFUSED = {
   permission: 'This account may not merge past the branch’s rules.',
   unknown: 'The service did not say whether this account may merge past the branch’s rules.',
   otherRules: 'The branch also has rules Ramu cannot check, so only the service can merge past the review.',
-  gitlab: 'GitLab has no way to merge past a required approval.',
+  gitlab: 'A required approval can be bypassed only on GitLab’s own page, where a security policy allows it.',
   bitbucket: 'Bitbucket does not let an account merge past a required approval.',
   queue: 'This branch merges through a queue, which asks for the review too.',
+} as const
+
+/** Blockers GitHub and Azure DevOps share, where they tell a missing review from the rest. */
+export const RULE_BLOCKERS = {
+  other: 'Another rule of the branch is not met yet.',
+  comments: 'Its comments must be resolved first.',
 } as const
 
 /** What a merge that only lacks a review waits for. A rule is named only where the service said there is one. */
@@ -209,6 +215,9 @@ export function mergeHoldSteps({ reason, worker, others }: MergeHold): {
 export const onHold = (wait: MergeWait | null | undefined): MergeHold | null =>
   (wait?.state === 'waiting' && wait.hold) || null
 
+/** Only reviewers hold it, also where merging without them is not offered. */
+const forReview = (wait: MergeWait) => !!wait.missingReview || wait.note.text === MERGE_WAIT.reviewFrom
+
 /** The state of a held merge in a word or two: the same card goes from waiting to on hold, merging and merged. */
 export function mergeWaitLabel(wait: MergeWait): { text: string; tone: 'good' | 'warn' | 'bad' | 'muted' } {
   if (wait.state === 'merged') return { text: 'Merged', tone: 'good' }
@@ -216,7 +225,7 @@ export function mergeWaitLabel(wait: MergeWait): { text: string; tone: 'good' | 
   if (wait.state === 'cancelled') return { text: 'Dismissed', tone: 'muted' }
   if (wait.hold) return { text: 'On hold', tone: 'warn' }
   if (wait.note.text === MERGE_WAIT.service) return { text: 'Merging', tone: 'muted' }
-  if (wait.missingReview || wait.note.text === MERGE_WAIT.review) return { text: 'Waiting for review', tone: 'muted' }
+  if (forReview(wait) || wait.note.text === MERGE_WAIT.review) return { text: 'Waiting for review', tone: 'muted' }
   if (wait.note.text === MERGE_WAIT.changes) return { text: 'Changes requested', tone: 'muted' }
   return { text: 'Waiting for checks', tone: 'muted' }
 }
@@ -224,7 +233,7 @@ export function mergeWaitLabel(wait: MergeWait): { text: string; tone: 'good' | 
 /** Who merges it and when, and whether this computer has to stay on for it. */
 export function mergeWaitLead(wait: MergeWait): string {
   const service = wait.by === 'service'
-  if (wait.missingReview)
+  if (forReview(wait))
     return service ? 'The hosting service merges once it is reviewed' : 'Ramu merges once it is reviewed'
   // The checks are done by the time a merge waits for either of these.
   if (wait.note.text === MERGE_WAIT.review || wait.note.text === MERGE_WAIT.changes)
