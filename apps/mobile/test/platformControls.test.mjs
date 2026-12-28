@@ -8826,6 +8826,21 @@ for (const os of ['ios', 'android']) {
       items: [],
       inputSummary: { count: 1, approvals: 1, requests: [] },
     }
+    // How its pull request's checks stand is one mark after the number, and words only for VoiceOver.
+    const checked = (checks, stage = 'review-required') =>
+      nodes(ChatRow({ chat: { ...chat, pullRequest: { number: 165, state: 'open', stage, checks, url: 'u' } } }))
+    for (const [checks, icon] of [
+      ['success', 'approved'],
+      ['failure', 'failed'],
+      ['pending', 'running'],
+    ]) {
+      const marks = checked(checks).filter((node) => node.props?.icon && node.props.size === 12 && node.props.tone)
+      assert.deepEqual(
+        marks.map((node) => node.props.icon),
+        [icon],
+      )
+    }
+    assert.ok(!checked('success').some((node) => node.type === 'Pill'))
     // Swiping right pins what its menu pins: a thread, a project, a chat app's conversation.
     let pins = 0
     const swipe = (extra, access = {}) => {

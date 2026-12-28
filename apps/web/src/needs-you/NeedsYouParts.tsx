@@ -1,3 +1,4 @@
+import { cn } from 'cn'
 import { createContext, useContext, type ReactElement, type ReactNode } from 'react'
 import {
   CircleAlert,
@@ -187,7 +188,7 @@ export function NeedsYouRow({
   )
   const buttonProps = {
     size: 'lg' as const,
-    className: 'min-w-60 flex-1 basis-60 rounded-none px-3 py-2.5 hover:bg-transparent! focus-visible:bg-hover',
+    className: 'row-main min-w-60 flex-1 basis-60 rounded-none px-3 py-2.5',
     disabled,
     focusableWhenDisabled: true,
     'aria-disabled': disabled,
@@ -195,8 +196,8 @@ export function NeedsYouRow({
     onClick: () => !disabled && onOpen?.(),
   }
   return (
-    <article className="group/row flex flex-col hover:bg-hover" data-thread-motion-row="">
-      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+    <article className="group/row flex flex-col" data-thread-motion-row="">
+      <div className={cn('flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1', onOpen && !disabled && 'row-fill')}>
         {!onOpen ? (
           // A row about nothing to open (a rule in Learned) is plain text beside its actions.
           <div className="flex min-h-12 min-w-60 flex-1 basis-60 items-center gap-3 px-3 py-2.5 text-[length:var(--font-body)]">
