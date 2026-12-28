@@ -11,7 +11,7 @@ import { useTheme } from '../../theme'
 import { HoldBackgroundWork, useBackgroundWork } from '../../runtime/backgroundWork'
 import { useNeedsYouCount } from '../../runtime/needsYouWaiting'
 import { PullRequestFeed, useOpenPullRequestRows } from '../../runtime/pullRequestsWaiting'
-import { badgeText, needsYouThreadKeys, pullRequestsWaitingElsewhere } from '@ramu/shared/countBadges'
+import { badgeText, needsYouThreadKeys, pullRequestsWaiting, pullRequestsWaitingText } from '@ramu/shared/countBadges'
 import { useSay, useT } from '../../i18n'
 
 // The app's places, as a native tab bar at the bottom (Liquid Glass on iOS 26): Threads (where the app opens, its route
@@ -46,9 +46,10 @@ function Tabs({ covered }: { covered: boolean }) {
   const say = useSay()
   const { needsYou } = useBackgroundWork()
   const needsYouCount = useNeedsYouCount()
-  // Needs you counts what its screen lists as waiting on the person; Pull requests counts the ones waiting on them that
-  // no thread on Needs you holds, so one thing is never counted on both tabs (see packages/shared/src/countBadges.ts).
-  const pullsWaiting = pullRequestsWaitingElsewhere(useOpenPullRequestRows(), needsYouThreadKeys(needsYou))
+  // Needs you counts what its screen lists as waiting on the person; Pull requests counts what its Needs you group holds
+  // (see packages/shared/src/countBadges.ts).
+  const waiting = pullRequestsWaiting(useOpenPullRequestRows(), needsYouThreadKeys(needsYou))
+  const pullsWaiting = waiting.count
   const waitingLabel = (tab: string, count: number) =>
     count > 0 ? `${tab}, ${say('{0} need you', { 0: count })}` : undefined
   if (Platform.OS === 'web')
@@ -87,7 +88,12 @@ function Tabs({ covered }: { covered: boolean }) {
           <NativeTabs.Trigger.Label>{t.needsYouTab}</NativeTabs.Trigger.Label>
           {needsYouCount > 0 ? <NativeTabs.Trigger.Badge>{badgeText(needsYouCount)}</NativeTabs.Trigger.Badge> : null}
         </NativeTabs.Trigger>
-        <NativeTabs.Trigger name="pulls" accessibilityLabel={waitingLabel(say('Pull requests'), pullsWaiting)}>
+        <NativeTabs.Trigger
+          name="pulls"
+          accessibilityLabel={
+            pullsWaiting ? `${say('Pull requests')}, ${pullRequestsWaitingText(waiting, say)}` : undefined
+          }
+        >
           <NativeTabs.Trigger.Icon sf="arrow.triangle.pull" md="merge" />
           <NativeTabs.Trigger.Label>{say('Pull requests')}</NativeTabs.Trigger.Label>
           {pullsWaiting > 0 ? <NativeTabs.Trigger.Badge>{badgeText(pullsWaiting)}</NativeTabs.Trigger.Badge> : null}

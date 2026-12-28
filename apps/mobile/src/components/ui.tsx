@@ -647,11 +647,8 @@ export function Chip({
   accessibilityHint,
   status,
   badge,
-  countTone,
 }: {
   label: string
-  /** Draws `count` in the amber of what needs you, for a filter whose items all wait on the person. */
-  countTone?: 'need'
   /** How many of the chip's items wait on the person, as an amber badge shown instead of `count`. */
   badge?: number
   /** A host's connection, drawn as the app's status dot before the label instead of a word. */
@@ -723,12 +720,7 @@ export function Chip({
       </T>
       {badge ? <CountBadge count={badge} /> : null}
       {count && !badge ? (
-        <T
-          size={font.caption}
-          tone={countTone ?? tone}
-          weight={countTone ? '600' : undefined}
-          style={{ opacity: countTone ? 1 : 0.7, flexShrink: 0, fontVariant: ['tabular-nums'] }}
-        >
+        <T size={font.caption} tone={tone} style={{ opacity: 0.7, flexShrink: 0, fontVariant: ['tabular-nums'] }}>
           {badgeText(count)}
         </T>
       ) : null}

@@ -1,14 +1,32 @@
 import { createContext } from 'react'
+import type { AgentEvent } from '@ramu/shared/types'
 
 /** The event a folded message listens for to open itself, so text found or quoted inside it is not left hidden. */
 export const UNFOLD_EVENT = 'ramu-unfold'
 
 /**
- * What Find in conversation looks for, lowercased and trimmed; empty while it is closed or has no words. A closed fold
- * that holds them keeps its part in the page, hidden until found, so Find counts what is inside and can open it.
- * `atOnce` is for a link about to scroll to a message inside one, which cannot wait for the others to be drawn.
+ * The words a link or a quote is about to scroll to, lowercased and trimmed; empty otherwise. A closed fold that holds
+ * them keeps its part in the page, hidden until found, so it can be opened and scrolled to.
  */
-export const FindingText = createContext({ needle: '', atOnce: false })
+export const FindingText = createContext('')
+
+/**
+ * The event whose row holds Find's current match; null while there is none. The folds around it keep their part in the
+ * page, hidden until found, so the match can be shown. No other fold is drawn for Find: it counts from the
+ * conversation's data.
+ */
+export const FoundEvent = createContext<AgentEvent | null>(null)
+/** Set inside the row of that event. */
+export const InFoundRow = createContext(false)
+
+/** Whether `value`, the events or blocks a fold shows, includes `event` itself. */
+export function includesEvent(value: unknown, event: AgentEvent, depth = 0): boolean {
+  if (value === event) return true
+  if (!value || typeof value !== 'object' || depth > 4) return false
+  if (Array.isArray(value)) return value.some((item) => includesEvent(item, event, depth + 1))
+  const block = value as { event?: unknown; tools?: unknown }
+  return 'event' in block || 'tools' in block ? includesEvent(block.event ?? block.tools, event, depth + 1) : false
+}
 
 /** How much of a fold's data is looked through before it is kept in the page anyway. */
 const MAX_VALUES = 5000
@@ -16,8 +34,8 @@ const MAX_DEPTH = 8
 
 /**
  * Whether the data a fold shows holds `needle` (lowercase) in any of its words. Only a fold that does is drawn hidden
- * for Find, so a long thread does not draw every tool's output to look for a word. A fold too large to look through
- * says yes: Find then searches what it draws.
+ * for a link, so a long thread does not draw every tool's output to look for a message. A fold too large to look
+ * through says yes: what it draws is then searched.
  */
 export function foldHolds(value: unknown, needle: string): boolean {
   if (!needle) return false

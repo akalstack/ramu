@@ -10,6 +10,7 @@ import type {
   PullRequestSummary,
   PullRequestWatchStatus,
 } from '@ramu/shared/types'
+import { repeat } from '@ramu/shared/repeat'
 import { forgeProblemText, problemOf } from '@ramu/shared/forgeScopes'
 import { pullRequestStage } from '@ramu/shared/pullRequests'
 import { reviewTurn } from '@ramu/shared/pullRequestAnswers'
@@ -161,14 +162,10 @@ export function CurrentPullRequest({
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') void read().catch(() => {})
     })
-    const timer = openUrl
-      ? setInterval(() => {
-          if (AppState.currentState === 'active') void read().catch(() => {})
-        }, 30_000)
-      : undefined
+    const stop = openUrl ? repeat(() => (AppState.currentState === 'active' ? read() : undefined), 30_000) : undefined
     return () => {
       sub.remove()
-      clearInterval(timer)
+      stop?.()
     }
   }, [read, openUrl])
 

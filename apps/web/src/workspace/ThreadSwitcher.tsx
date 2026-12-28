@@ -173,5 +173,9 @@ const rowOf = (thread: Placed): SwitchRow => ({
 /** A thread's state mark and its time, as its row in the list ends. */
 function RowEnd({ thread: { host, task } }: { thread: Placed }) {
   const unread = !!useWorkspaceOf(host)?.unread.has(task.id)
-  return <TaskEnd task={task} unread={unread} done={shownDone(task)} />
+  return (
+    <TaskEnd task={task} unread={unread} done={shownDone(task)}>
+      {(end) => <span className="inline-flex items-center gap-1.5">{end}</span>}
+    </TaskEnd>
+  )
 }

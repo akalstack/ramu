@@ -1,7 +1,7 @@
 import { Fragment, useState, type ReactNode } from 'react'
 import { ActionSheetIOS, Alert, Platform, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { cardAgent, threadNote } from '@ramu/shared/chat/threadCard'
+import { cardAgent, sharedRunsOn, switchedFrom, threadNote, threadRunsOn } from '@ramu/shared/chat/threadCard'
 import { EVENT_MARKS } from '@ramu/shared/chat/eventMarks'
 import { threadKey, type RowNews } from '@ramu/shared/chat/reportPlaces'
 import { questionPreview } from '@ramu/shared/chat/questions'
@@ -130,6 +130,11 @@ export function StartedThreadsCard({
   const later = new Set(starts.flatMap((start) => [...(places.later.get(start.id) ?? [])]))
   const actions = <StartedActions threads={threads} chat={chat} />
   const alone = threads.length === 1 && !request
+  const shared = alone
+    ? null
+    : sharedRunsOn(
+        threads.map((thread) => threadRunsOn(cardTask(startedLive(thread, store.chats, chat.computerId)), thread, say)),
+      )
   const rows = threads.map((thread, index) => (
     <ThreadRow
       key={thread.taskId || index}
@@ -139,6 +144,7 @@ export function StartedThreadsCard({
       chat={chat}
       answerForm={answerForm}
       later={later.has(threadKey(thread))}
+      runsAbove={!!shared}
       foot={alone ? actions : undefined}
     />
   ))
@@ -147,7 +153,7 @@ export function StartedThreadsCard({
     threads.length,
     threads.every((thread) => thread.followed),
   )
-  // How many have settled, in one line that changes in place; their one combined report follows when the last settles.
+  // How many are done, in one line that changes in place; their one combined report follows once none works any more.
   const progress = request
     ? requestProgress(
         threads.flatMap((thread) => {
@@ -165,8 +171,9 @@ export function StartedThreadsCard({
           ? undefined
           : progress
             ? say(progress.text, progress.values)
-            : say('{0} threads · one report when all settle', { '0': threads.length })
+            : say('{0} threads · one report when all are done', { '0': threads.length })
       }
+      runs={shared}
       cards
       actions={actions}
     >
@@ -238,6 +245,7 @@ function ThreadRow({
   chat,
   answerForm,
   later = false,
+  runsAbove = false,
   foot,
 }: {
   thread?: StartedThread
@@ -250,6 +258,8 @@ function ThreadRow({
   answerForm?: AnswerForm
   /** Its card is further up, so this is one small line about what came since, unless it needs the person. */
   later?: boolean
+  /** The line above its group already says what it runs on. */
+  runsAbove?: boolean
   /** More actions, inside the opened row. */
   foot?: ReactNode
 }) {
@@ -310,10 +320,6 @@ function ThreadRow({
   const { place, project } = useThreadPlace({
     live,
     computerId: chat.computerId,
-    name,
-    provider: agent.provider,
-    model: agent.model,
-    effort: agent.effort,
     login: (login && mention(login.provider, live?.accountId ?? login.accountId)) || undefined,
     projectName: noProject ? undefined : thread?.projectName,
     host: host || undefined,
@@ -377,6 +383,8 @@ function ThreadRow({
   const mark = begun ? 'started' : view.mark
   const asks = writable && !!view.ask && !!(form || go)
   const small = later && !asks
+  const runs = runsAbove ? null : threadRunsOn(cardTask(live), thread ?? {}, say)
+  const switched = switchedFrom(cardTask(live), thread ?? {}, say)
   const notedThreads = useNotedThreads(chat)
   const [undone, setUndone] = useState(false)
   const notedItem = items?.find((entry) => entry.kind === 'note' && entry.id === news?.note)
@@ -396,6 +404,7 @@ function ThreadRow({
         asks={asks}
         card={!small}
         meta={[say('Thread'), place.project, host && say('on {0}', { 0: host })]}
+        runs={small ? null : runs}
         onPress={small ? undefined : go}
         hint={go && !small ? say('Open thread') : undefined}
         note={note}
@@ -466,7 +475,8 @@ function ThreadRow({
         memoryKey={`${chat.id}:${thread ? 'start' : report ? `report:${at ?? ''}` : 'asks'}:${threadKey(named)}`}
         hold={hold}
       >
-        <ThreadPlaceLine place={place} project={project} />
+        <ThreadPlaceLine place={small && runs ? { ...place, runs } : place} project={project} />
+        {switched ? <Quiet>{switched}</Quiet> : null}
         {noProject ? (
           <T size={font.caption} tone="need">
             {say('No repository')}
@@ -579,18 +589,36 @@ export function ThreadReports({
   const say = useSay()
   const { c } = useTheme()
   const items = useChatItems(chat)
+  const { chats } = useStore()
   const { also, request, ...first } = from
   // Chats recorded before reports were joined by thread can hold one thread twice.
   const all = (itemId ? reportPlacesOf(items).left.get(itemId) : undefined) ?? collapseReports([first, ...(also ?? [])])
   if (!all.length) return null
   const places = reportPlacesOf(items)
   const news = itemId ? places.rows.get(itemId) : undefined
+  const alone = all.length === 1 && !request
+  const shared = alone
+    ? null
+    : sharedRunsOn(
+        all.map((report) =>
+          threadRunsOn(
+            cardTask(
+              report.host
+                ? undefined
+                : chats.find((each) => each.computerId === chat.computerId && each.taskId === report.taskId),
+            ),
+            {},
+            say,
+          ),
+        ),
+      )
   const row = (report: ThreadReportOrigin) => {
     const key = threadKey(report)
     const since = news?.get(key)
     return (
       <ThreadRow
         key={key}
+        runsAbove={!!shared}
         report={since?.report ?? report}
         news={since}
         items={items}
@@ -600,7 +628,7 @@ export function ThreadReports({
       />
     )
   }
-  if (all.length === 1 && !request)
+  if (alone)
     return (
       <>
         {row(all[0]!)}
@@ -615,6 +643,7 @@ export function ThreadReports({
         title={request?.text ?? words}
         icon={<GitFork size={14} color={c.text2} />}
         note={request ? words : undefined}
+        runs={shared}
         cards
       >
         {(request ? requestSections(all).flatMap((section) => section.reports) : all).map(row)}

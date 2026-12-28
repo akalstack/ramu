@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { elapsedText } from '@ramu/shared/chat/agentActivity'
 import { CHAT_MOTION, SENT_MOTION } from '@ramu/shared/chat/presentation'
 import { reducedMotion } from '../workspace/panelMotion'
+import { usePaneShown } from '../workspace/paneShown'
 import { WorkingText } from '../views/agent/components/WorkingText'
 import { WORKING_CLASS } from '../views/agent/styles'
 import { Button } from '@/components/desktop-button'
@@ -157,11 +158,13 @@ export function ChatStatus({
 /** How long the turn has run, counting on once a second. */
 function WorkingClock({ since, timed }: { since: number; timed: (elapsed: string) => string }) {
   const [now, setNow] = useState(Date.now)
+  const shown = usePaneShown()
   useEffect(() => {
+    if (!shown) return
     setNow(Date.now())
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
-  }, [since])
+  }, [since, shown])
   return timed(elapsedText(now - since))
 }
 

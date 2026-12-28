@@ -328,7 +328,8 @@ import { isChoreThread, profileRamuFolder, profileWorktreesRoot, ramuFolder } fr
 import { StorageService } from './background/storage'
 import { attachmentsInUse } from './background/attachmentsInUse'
 import { scratchpadUses } from './background/scratchpadUses'
-import { registerStorageTools } from './background/storageTools'
+import { worktreeMakers, worktreeUses } from './background/worktreeOwners'
+import { describeDisks, registerStorageTools } from './background/storageTools'
 import { removalCommands } from '@ramu/shared/chat/taskRemoval'
 import { isHelperThread, isReadOnlyThread } from './agent/readOnlyThreads'
 import { LIVE_PULL_REQUEST_PATH, LivePullRequests } from './background/livePullRequests'
@@ -1026,12 +1027,17 @@ function releaseDoneAgent(taskId: string) {
 let admissionReady = false
 /** Measures the commands agents run; made once the agents and terminals it reads exist. */
 const measuring: { commands?: CommandWatch } = {}
-/** The folder a thread's agent works in, or null while there is none. */
+/** The folder a thread's agent works in, or will once its worktree is made; null where there is none. */
 const folderOfThread = (taskId: string): string | null => {
   try {
     return workspace.agentScope(taskId).cwd
   } catch {
-    return null
+    // Its worktree is still to be made: the disk it goes to is the one that needs the room.
+    try {
+      return workspace.listBindings(taskId)[0]?.cwd ?? null
+    } catch {
+      return null
+    }
   }
 }
 /** Whether this host has room for one more start or heavy command; both lines below ask it. */
@@ -1051,7 +1057,7 @@ const roomWatch = new RoomWatch({
   busy: () => agents.atWork().length > 0 || admission.queued().length > 0 || commandQueue.waiting().length > 0,
   // What is safe to remove goes at once, so work held for a full disk may not need the person at all.
   diskFull: () =>
-    void storage.reclaim().catch((error: unknown) => console.error('Freeing space on a full disk:', error)),
+    void storage.reclaim(true).catch((error: unknown) => console.error('Freeing space on a full disk:', error)),
   changed: () => {
     commandQueue.pump()
     if (admissionReady) admission.pump()
@@ -1139,6 +1145,7 @@ const agents = new AgentService(
         try {
           sessionWork.wake()
           threadWork.wake()
+          handledChanged(agents.get(sessionId).taskId)
         } catch {}
       })
     // A helper's answer goes back to the thread that asked as soon as its turn ends. Events during boot come before
@@ -1680,12 +1687,24 @@ const threadBusy = (taskId: string) =>
     .some((session) => ['starting', 'running', 'needs-input'].includes(session.state) || admission.waiting(taskId)) ||
   removalCommands(terminals.listBackground(taskId)).length > 0
 workspace.trash.keepDays = () => cleanupPreferences().trashDays
-/** What Ramu holds on this host's disk, measured in the background, and Free up space. */
+/** Which thread made a worktree, once looked up: a transcript of the past does not change. */
+const knownMakers = new Map<string, string | null>()
+const openThreadsNow = () =>
+  workspace
+    .listTasks()
+    .filter((task) => task.status !== 'archived' && task.doneAt == null)
+    .map((task) => ({ taskId: task.id, title: task.title }))
+/** What Ramu holds on this host's disks, measured in the background, and Free up space. */
 const storage = new StorageService({
   userData,
   worktreesRoot: root,
   worktreeRoots: () => workspace.worktreeRoots(),
-  fullDisk: () => roomWatch.fullDisk(),
+  repositories: () =>
+    workspace
+      .listProjects()
+      .flatMap((project) => workspace.listRepositories(project.id).map((repository) => repository.root)),
+  worktreeMakers: (folders) => worktreeMakers(db, folders, knownMakers),
+  worktreeUses: (paths) => worktreeUses(db, paths, openThreadsNow(), Date.now()),
   trashRoot: join(ramuFolder(), '.trash'),
   otherCaches: () => workspace.landerRoots(),
   threads: () => {
@@ -1754,16 +1773,7 @@ const storage = new StorageService({
       .some((command) => (command.state === 'running' || command.state === 'stopping') && usesScratchpad(command, path))
   },
   removeScratchpad: (taskId) => workspace.scratchpads.remove(taskId),
-  scratchpadUses: () =>
-    scratchpadUses(
-      db,
-      workspace.scratchpads.root,
-      workspace
-        .listTasks()
-        .filter((task) => task.status !== 'archived' && task.doneAt == null)
-        .map((task) => ({ taskId: task.id, title: task.title })),
-      Date.now(),
-    ),
+  scratchpadUses: () => scratchpadUses(db, workspace.scratchpads.root, openThreadsNow(), Date.now()),
   emptyTrash: () => workspace.trash.sweep(Date.now() + 10 * 365 * 86_400_000, 1),
   limits: () => {
     const { worktreeCleanupDays, cacheCleanupHours, appFilesCleanupDays, mediaCleanupDays } = cleanupPreferences()
@@ -1967,15 +1977,7 @@ const problems = new ProblemLog({
     disk: async () => {
       const snapshot = await storage.snapshot()
       return {
-        disk: snapshot.disk
-          ? { free: memorySize(snapshot.disk.freeBytes), total: memorySize(snapshot.disk.totalBytes) }
-          : null,
-        low: snapshot.low,
-        critical: snapshot.critical,
-        ramu: memorySize(snapshot.ramuBytes),
-        byKind: Object.fromEntries(
-          Object.entries(snapshot.totals).map(([kind, bytes]) => [kind, memorySize(bytes ?? 0)]),
-        ),
+        disks: describeDisks(snapshot),
         measuredAt: snapshot.measuredAt ? new Date(snapshot.measuredAt).toISOString() : null,
         biggest: snapshot.items.slice(0, 20).map((item) => ({
           kind: item.category,
@@ -2269,6 +2271,21 @@ const conflictWork = new PullRequestWork(workspace, agents)
 const fixWork = new PullRequestWork(workspace, agents, Date.now, 'pull-request-fix-work')
 pullRequestIndex.resolvingConflicts = (url, pr) => conflictWork.of(url, pr)
 pullRequestIndex.heldMerge = (url) => mergeWaits.current(url)
+pullRequestIndex.handled = (pr) =>
+  conflictWork.handles(pr.url, pr) ||
+  fixWork.handles(pr.url, pr) ||
+  (pr.mergeable !== 'conflicts' && checksReruns.expected(pr.url))
+// The Pull requests page asks nobody to fix what a thread is at, so it is read again when one starts, stops or asks.
+const handledBefore = new Map<string, string>()
+const handledChanged = (taskId: string) => {
+  const now = [...conflictWork.handledBy(taskId), ...fixWork.handledBy(taskId)].join('\n')
+  if (now === (handledBefore.get(taskId) ?? '')) return
+  if (now) handledBefore.set(taskId, now)
+  else handledBefore.delete(taskId)
+  send('forge:changed', { cwd: '' })
+}
+conflictWork.changed = handledChanged
+fixWork.changed = handledChanged
 mergeWaits.worker = (url, hold, head, since) => {
   const at = { ...(head ? { headCommit: head } : {}) }
   if (hold.reason === 'conflicts') return conflictWork.of(url, at)
@@ -2303,7 +2320,7 @@ agents.feedbackStale = (message) => pullRequestWatches.isStale(message)
 agents.ownsCheckout = (id, cwd) =>
   workspace.listBindings(agents.get(id).taskId).some((binding) => binding.mode === 'worktree' && binding.cwd === cwd)
 mergeWaits.merged = (place, url, base) => {
-  pullRequestIndex.invalidate(place.repoId)
+  pullRequestIndex.announce(place.repoId)
   void pullRequestIndex.tick()
   // As a merge by hand does: the thread working on the pull request hears how the merge commit's CI went.
   const thread = pullRequestIndex.threadsFor(url).at(-1)
@@ -2332,6 +2349,15 @@ const settingsChanges = new SettingsChanges(
   () => send('workspace:changed', {}),
   new RepositorySettings(workspace),
 )
+let announcing: ReturnType<typeof setTimeout> | undefined
+pullRequestIndex.onAnnounced = () => {
+  // Opening one links it too, and a merge can end several; the apps read again once.
+  announcing ??= setTimeout(() => {
+    announcing = undefined
+    send('forge:changed', { cwd: '' })
+  }, 300)
+  announcing.unref?.()
+}
 pullRequestIndex.drafts = () => pullRequestDrafts.list()
 pullRequestIndex.watched = () => clients.size > 0
 pullRequestIndex.liveRoot = (root) => livePullRequests.isLive(root)

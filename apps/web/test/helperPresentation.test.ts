@@ -103,7 +103,7 @@ it('shows several agents as one closed line that counts how they stand behind st
   expect(html).toContain('aria-expanded="false"')
 })
 
-it('names a shared model once on the group line and leaves provider marks to the rows', () => {
+it('names a shared model once on the group line, with its provider’s mark, and leaves differing ones to the rows', () => {
   connection.offline = false
   const tasks: AgentTask[] = ['a', 'b', 'c', 'd'].map((agentId) => ({
     agentId,
@@ -116,7 +116,7 @@ it('names a shared model once on the group line and leaves provider marks to the
   const group = (list: AgentTask[], memoryKey: string) =>
     renderToStaticMarkup(createElement(AgentGroup, { tasks: list, live: true, memoryKey, onOpen() {}, onStop() {} }))
   const shared = group(tasks, 's:shared')
-  expect(shared).not.toContain('provider-icon')
+  expect(shared.match(/provider-icon/g)).toHaveLength(1)
   expect(shared).toContain('Opus 5.5')
   expect(shared).not.toContain('data-slot="spinner"')
   const mixed = group([...tasks, { agentId: 'e', name: 'Agent e', status: 'running', provider: 'codex' }], 's:mixed')

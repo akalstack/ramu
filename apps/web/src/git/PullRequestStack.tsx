@@ -96,7 +96,7 @@ export function PullRequestStackStrip({
     setError(null)
     setNotice(null)
     // The host records each layer's step as it goes; reading it meanwhile shows them.
-    const watch = setInterval(() => void read.refetch(), 1_000)
+    const watch = setInterval(() => void read.refetch({ cancelRefetch: false }), 1_000)
     try {
       const projectId = ws.projectOf(taskId)?.id
       if (!projectId) throw new Error(t('This checkout is not part of a repository in Ramu.'))

@@ -12,6 +12,7 @@ const KEPT = [
   'forge.allPullRequests',
   'forge.pullRequest',
   'forge.pullRequests',
+  'forge.pullRequestByUrl',
   'forge.drafts',
   'forge.pullRequestDescription',
   'forge.reviewThreads',

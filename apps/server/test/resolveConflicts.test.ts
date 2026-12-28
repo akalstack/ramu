@@ -257,4 +257,25 @@ describe('who is resolving them', () => {
     expect(work({ state: 'idle' }, clock).of(URL_HERE, pr)).toBeNull()
     expect(work({ state: 'running' }, clock).of(URL_HERE, { headCommit: 'newer' })).toBeNull()
   })
+
+  it('is handled while the thread works or has it queued, not once it asks the person or stops', () => {
+    let now = 0
+    const changed = vi.fn()
+    const handing = work({ state: 'idle' })
+    handing.changed = changed
+    handing.began('linked', pr)
+    expect(changed).toHaveBeenCalledWith('linked')
+    now = 60_000
+    const clock = () => now
+    const handled = (session: { state: string; queued?: boolean }) => {
+      const at = work(session, clock)
+      expect(at.handledBy('linked')).toEqual(at.handles(URL_HERE, pr) ? [URL_HERE] : [])
+      expect(at.handledBy('another')).toEqual([])
+      return at.handles(URL_HERE, pr)
+    }
+    expect(handled({ state: 'running' })).toBe(true)
+    expect(handled({ state: 'idle', queued: true })).toBe(true)
+    expect(handled({ state: 'needs-input' })).toBe(false)
+    expect(handled({ state: 'idle' })).toBe(false)
+  })
 })

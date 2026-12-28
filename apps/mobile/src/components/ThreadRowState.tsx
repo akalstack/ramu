@@ -86,12 +86,11 @@ export function ThreadRowMark({
   if (chat.pending) return <Clock size={13} color={c.text2} />
   const pull = mark === 'checks-failed' || mark === 'checks-running'
   if (!mark || (hidePull && pull)) return null
-  if (mark === 'running' || mark === 'failed' || mark === 'held' || mark === 'waiting-threads')
+  if (mark === 'running' || mark === 'failed' || mark === 'held')
     return (
       <StatusGlyph
-        status={mark === 'held' || mark === 'waiting-threads' ? 'idle' : mark}
-        waiting={mark === 'waiting-threads'}
-        held={mark === 'held' || mark === 'waiting-threads'}
+        status={mark === 'held' ? 'idle' : mark}
+        held={mark === 'held'}
         goal={status?.kind === 'goal'}
         label={fullText ?? say('Agent working')}
       />

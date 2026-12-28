@@ -3,6 +3,7 @@ import { pickThen, useChosen } from '../lib/selection'
 import { ThreadProvider } from '../views/agent/lib/threadAgents'
 import { fileActionEntries, fileActions } from '../views/fileActions'
 import { ComposerStack } from '../composer/ComposerStack'
+import { useOnScreen } from '../needs-you/onScreen'
 import { UnstartedThreadStrip } from '../needs-you/ThreadStateStrip'
 import { ChatGreeting, START_COMPOSER_CLASS } from '../chat/ChatStart'
 import { isInAppChat } from '@ramu/shared/chat/conversations'
@@ -418,6 +419,12 @@ export const TaskPane = memo(function TaskPane({
   const [bothFit, measureWorkArea] = useRoom(besideRoom(content))
   const coversChat = editorOpen && !bothFit
   const chatAway = chatHidden || coversChat || projectAlone
+  useOnScreen(visible && !chatAway && !isWorkspaceCtx(taskId), {
+    host,
+    taskId,
+    main: !side,
+    box: !!chatView,
+  })
   const toggleChat = () => {
     if (projectAlone) return ws.newTask(ws.projectOf(taskId)?.id)
     if (!chatAway) return setChatHidden(true)
@@ -834,7 +841,7 @@ export const TaskPane = memo(function TaskPane({
                   {panelTabList.length > 0 && (
                     <OverlayScrollArea
                       horizontal
-                      className="flex-initial min-w-0 w-max max-w-full h-[27px] [&:focus-within_>_[data-slot='scroll-area-scrollbar']]:opacity-0 [&_>_[data-slot='scroll-area-scrollbar'][data-scrolling]]:opacity-0 [&:hover_>_[data-slot='scroll-area-scrollbar']]:opacity-100 [&_>_[data-slot='scroll-area-scrollbar'][data-dragging]]:opacity-100 [&_>_[data-slot='scroll-area-scrollbar']]:h-[9px] [&_>_[data-slot='scroll-area-scrollbar']]:p-0 [&_>_[data-slot='scroll-area-scrollbar']]:pt-[6px] [&_>_[data-slot='scroll-area-scrollbar']]:bottom-px [&_[data-slot='scroll-area-thumb']]:[background:color-mix(in_srgb,_var(--text)_22%,_transparent)] [&_[data-slot='scroll-area-thumb']:hover]:[background:color-mix(in_srgb,_var(--text)_38%,_transparent)]"
+                      className="flex-initial min-w-0 w-max max-w-full h-[27px] [&_>_[data-slot='scroll-area-scrollbar']]:h-[9px] [&_>_[data-slot='scroll-area-scrollbar']]:p-0 [&_>_[data-slot='scroll-area-scrollbar']]:pt-[6px] [&_>_[data-slot='scroll-area-scrollbar']]:bottom-px [&_[data-slot='scroll-area-thumb']]:[background:color-mix(in_srgb,_var(--text)_22%,_transparent)] [&_[data-slot='scroll-area-thumb']:hover]:[background:color-mix(in_srgb,_var(--text)_38%,_transparent)]"
                       viewportRef={tabScroll}
                       // Scrolling sideways would otherwise let the strip scroll a pixel or two up and down too, so focusing
                       // a tab with a taller label nudged the whole row; it only ever scrolls sideways.

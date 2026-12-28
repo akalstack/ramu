@@ -21,6 +21,7 @@ import {
   Command,
   X,
 } from '../icons'
+import { repeat } from '@ramu/shared/repeat'
 import { controlBar, turnOpen } from '@ramu/shared/control/status'
 import { ControlBar, useControlNudge } from './ControlBar'
 import { clampPan, pinchZoom, screenPoint, screenRect } from '../runtime/computerGestures'
@@ -260,15 +261,12 @@ function ComputerViewer({
     if (!live || !active) return
     let mounted = true
     const read = () =>
-      void io.current.invoke(chat.computerId, 'computer.session', taskId).then(
-        (next) => void (mounted && follow(next)),
-        () => {},
-      )
-    read()
-    const timer = setInterval(read, 1000)
+      io.current.invoke(chat.computerId, 'computer.session', taskId).then((next) => void (mounted && follow(next)))
+    void read().catch(() => {})
+    const stop = repeat(read, 1000)
     return () => {
       mounted = false
-      clearInterval(timer)
+      stop()
     }
   }, [live, active, chat.computerId, taskId, follow])
   const stale = !live && !!frame && now - freshAt > COMPUTER_FRAME_STALE_MS
@@ -895,10 +893,10 @@ export function ComputerActivity({
           },
         )
       void read()
-      const timer = setInterval(() => void read(), 2000)
+      const stop = repeat(read, 2000)
       return () => {
         active = false
-        clearInterval(timer)
+        stop()
       }
     }
     let active = true

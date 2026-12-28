@@ -1,3 +1,4 @@
+import { systemErrorKind } from '@ramu/shared/systemErrors'
 import type { ForgeAvailability, ForgeService, RepositoryPullRequests } from './types'
 
 /** Why a repository's pull requests could not be listed: its service's sign-in, or a read that failed. */
@@ -113,6 +114,14 @@ export function groupRetryAt(
   for (const repo of repos)
     if (typeof repo.retryAt === 'number' && repo.retryAt > now && repo.retryAt > latest) latest = repo.retryAt
   return latest > 0 ? latest : null
+}
+
+/** The same for a failure as it was thrown: one that never reached the host is about the host, not the service. */
+export function readErrorKey(error: unknown): string {
+  const failure = readFailure(error instanceof Error ? error.message : String(error))
+  return failure === 'unknown' && systemErrorKind(error) === 'offline'
+    ? 'Can’t reach the host. Check that it’s online, then try again.'
+    : readFailureKey(failure)
 }
 
 /** What a failed read means and what to do about it, as an English copy key taking the service name as `{0}`. */

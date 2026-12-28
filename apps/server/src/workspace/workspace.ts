@@ -4,6 +4,7 @@ import { IN_APP_CHAT_ID } from '@ramu/shared/chat/conversations'
 import type { ArchivedBy } from '@ramu/shared/archivedThreads'
 import { stripMemoryMarks } from '@ramu/shared/chat/memoryUse'
 import { branchForTitle, validBranchName, type BranchChoice } from '@ramu/shared/workspaceDefaults'
+import { hostDisks } from '../background/disks'
 import { StaleRead } from '../background/staleRead'
 import { forgetReadOnly } from '../agent/readOnlyThreads'
 import { scopeKey } from '../background/threadScopes'
@@ -44,7 +45,7 @@ import { loadProjectConfig } from './projectConfig'
 import { skillExportRoot } from './threadFolder'
 import { claimOf, ownerName, writeOwner, type Claim } from './ownership'
 import { adminDir, removeWorktree } from './worktreeRemoval'
-import { WorktreeRoots } from './worktreeRoots'
+import { statDevice, WorktreeRoots } from './worktreeRoots'
 import * as gitCli from './git'
 import { NO_PROJECT, type ProjectGroup, type ThreadFolder } from '@ramu/shared/types'
 import type { ChatContextItem } from '@ramu/shared/chat/chatContext'
@@ -365,7 +366,10 @@ export class Workspace {
     this.owner = ownerName(userData)
     this.skillExports = userData ? skillExportRoot(userData) : undefined
     this.trash = new ChoreTrash(db)
-    this.roots = new WorktreeRoots(worktreesRoot, worktreesByVolume)
+    this.roots = new WorktreeRoots(worktreesRoot, worktreesByVolume, (path) =>
+      // A network drive whose server is gone would hold the whole service up.
+      hostDisks.away(path) ? null : statDevice(path),
+    )
     this.scratchpads = new Scratchpads(
       join(worktreesRoot, '..', 'scratch'),
       () =>

@@ -56,7 +56,7 @@ export class WorktreeRoots {
   }
 }
 
-function statDevice(path: string): number | null {
+export function statDevice(path: string): number | null {
   try {
     return statSync(path).dev
   } catch {
