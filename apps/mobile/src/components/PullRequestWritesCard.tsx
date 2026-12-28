@@ -5,6 +5,7 @@ import { GitPullRequest } from '../icons'
 import type { PullRequestWriteCard, PullRequestWriteItem } from '@ramu/shared/types'
 import { FORGE_NAMES } from '@ramu/shared/pullRequests'
 import { checksRerunLabel } from '@ramu/shared/checksRerun'
+import { mergeWaitLabel, mergeWaitLead, onHold } from '@ramu/shared/mergeWait'
 import {
   editableWrite,
   pullRequestWriteBody,
@@ -16,6 +17,7 @@ import { font, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { Markdown } from './Markdown'
+import { MergeHoldActions, MergeHoldLine } from './MergeHold'
 import { T, TextField } from './ui'
 import { RowAction, RowActions, RowText, TranscriptRow, TranscriptRowGroup } from './TranscriptRow'
 import { useHostCard } from '../runtime/useHostCard'
@@ -93,6 +95,8 @@ export function PullRequestWritesCard({ computerId, cardId }: { computerId: stri
       key={item.id}
       item={item}
       asksAround={asks && !only}
+      computerId={computerId}
+      repoId={card.repoId}
       memoryKey={`pull-request-write:${card.id}:${item.id}`}
       on={only ? name : undefined}
       account={only ? account : undefined}
@@ -105,6 +109,8 @@ export function PullRequestWritesCard({ computerId, cardId }: { computerId: stri
       onPost={() => void post([item.id])}
       onDismiss={() => void run(() => invoke(computerId, 'forge.dismissWrites', card.id, [item.id]))}
       onUndo={() => void run(() => invoke(computerId, 'forge.undoWrite', card.id, item.id))}
+      onChanged={() => void run(async () => (await invoke(computerId, 'forge.writeCard', cardId)) ?? card)}
+      onError={setError}
     />
   ))
   const problem = error ? <ActionError size={font.caption}>{error}</ActionError> : null
@@ -149,6 +155,8 @@ export function PullRequestWritesCard({ computerId, cardId }: { computerId: stri
 function WriteRow({
   item,
   asksAround,
+  computerId,
+  repoId,
   memoryKey,
   on,
   account,
@@ -161,10 +169,14 @@ function WriteRow({
   onPost,
   onDismiss,
   onUndo,
+  onChanged,
+  onError,
 }: {
   item: PullRequestWriteItem
   /** It is on a card that asks, which is the surface for its rows. */
   asksAround: boolean
+  computerId: string
+  repoId: string
   memoryKey: string
   /** The pull request, the account it posts as and the way there, when no group above says them. */
   on?: string
@@ -178,6 +190,8 @@ function WriteRow({
   onPost: () => void
   onDismiss: () => void
   onUndo: () => void
+  onChanged: () => void
+  onError: (message: string | null) => void
 }) {
   const say = useSay()
   const { c } = useTheme()
@@ -188,6 +202,8 @@ function WriteRow({
   const lineComments = item.write.kind === 'review' ? item.write.comments : []
   const merge = item.merge
   const merging = merge?.state === 'waiting'
+  const hold = onHold(merge)
+  const mergeLabel = merge && (merging || merge.state === 'merged') ? mergeWaitLabel(merge) : null
   const rerun = item.rerun
   const rerunLabel = rerun && item.state !== 'dismissed' ? checksRerunLabel(rerun) : null
   const rerunWaits = item.state === 'posted' && rerun?.state === 'waiting'
@@ -203,10 +219,10 @@ function WriteRow({
     ? say(rerunLabel.text)
     : item.state === 'waiting' && item.decision
       ? say('Needs your decision')
-      : held
-        ? say('Waiting for checks')
-        : merge?.state === 'merged'
-          ? say('Merged')
+      : mergeLabel
+        ? say(mergeLabel.text)
+        : held
+          ? say('Waiting for checks')
           : say(STATE_LABEL[item.state])
   const posted = body && !editor ? <Markdown text={body} density="compact" /> : null
   const comments = lineComments.map((comment) => (
@@ -228,13 +244,15 @@ function WriteRow({
         text: state,
         tone: rerunLabel
           ? RERUN_TONE[rerunLabel.tone]
-          : item.state === 'failed'
-            ? 'bad'
-            : item.state === 'waiting'
-              ? 'warn'
-              : item.state === 'posted' && !held
-                ? 'good'
-                : 'muted',
+          : mergeLabel
+            ? mergeLabel.tone
+            : item.state === 'failed'
+              ? 'bad'
+              : item.state === 'waiting'
+                ? 'warn'
+                : item.state === 'posted' && !held
+                  ? 'good'
+                  : 'muted',
       }}
       title={words}
       note={[detail, on].filter(Boolean).join(' · ')}
@@ -263,9 +281,10 @@ function WriteRow({
                 {rerunWaits ? ` ${say('Keep this computer on until then.')}` : ''}
               </RowText>
             ) : null}
-            {merging ? (
+            {hold ? <MergeHoldLine hold={hold} /> : null}
+            {merging && !hold ? (
               <RowText>
-                {mergeNote} {say('Ramu merges when the checks pass')}.
+                {mergeNote} {say(mergeWaitLead(merge))}.
               </RowText>
             ) : null}
             {problem ? <ActionError size={font.caption}>{problem}</ActionError> : null}
@@ -276,6 +295,28 @@ function WriteRow({
                   busy={busy}
                   onPress={onDismiss}
                 />
+              ) : null}
+              {hold && merge ? (
+                <MergeHoldActions
+                  wait={merge}
+                  hold={hold}
+                  computerId={computerId}
+                  repoId={repoId}
+                  onChanged={onChanged}
+                  onError={onError}
+                >
+                  {(actions) =>
+                    actions.map((action) => (
+                      <RowAction
+                        key={action.label}
+                        label={action.label}
+                        primary={action.primary}
+                        busy={busy || action.busy}
+                        onPress={action.onPress}
+                      />
+                    ))
+                  }
+                </MergeHoldActions>
               ) : null}
               {rerun?.checks?.map(({ name, url }) =>
                 url ? (

@@ -508,11 +508,11 @@ describe('what waits on a host', () => {
       const { text, values } = waitReason(entry)
       return translate(language, text, values)
     }
-    expect(say({ why: 'memory' })).toBe('Waiting: low on memory')
-    expect(say({ why: 'processor' })).toBe('Waiting: processor busy')
-    expect(say({ why: 'disk', disk: 'Drive' })).toBe('Waiting: Drive is almost full')
-    expect(say({ why: 'disk' })).toBe('Waiting: the disk is almost full')
-    expect(say({ why: 'disk', disk: 'Drive' }, 'id')).toBe('Menunggu: Drive hampir penuh')
+    expect(say({ why: 'memory' })).toBe('Waiting for memory')
+    expect(say({ why: 'processor' })).toBe('Waiting for the processor')
+    expect(say({ why: 'disk', disk: 'Drive' })).toBe('Waiting for space on Drive')
+    expect(say({ why: 'disk' })).toBe('Waiting for disk space')
+    expect(say({ why: 'disk', disk: 'Drive' }, 'id')).toBe('Menunggu ruang di Drive')
   })
 
   it('reads the line of a host that still counts agents too', () => {

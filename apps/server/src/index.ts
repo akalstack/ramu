@@ -24,7 +24,7 @@ import { NO_PROJECT_GUIDE, projectFactsText } from './workspace/projectCreate'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
 import { SimlockUpdates } from './testDevice/simlockUpdate'
 import { TEST_DEVICE_GUIDE, TestDevices, testDeviceList } from './testDevice/testDevices'
-import { MERGE_WAIT, mergeNoteText } from '@ramu/shared/mergeWait'
+import { mergeNoteText } from '@ramu/shared/mergeWait'
 import { ramuMessage } from '@ramu/shared/chat/visibleMessage'
 import { commitBranchInfo, currentBranch, git } from './workspace/git'
 import { TEST_DEVICE_ORIENTATIONS } from '@ramu/shared/testDevices'
@@ -38,6 +38,7 @@ import {
 import { diskOf } from './background/disks'
 import { RoomWatch } from './background/roomWatch'
 import { commandTrees, PressurePauser } from './background/pressurePause'
+import { resumeLeftSuspended } from './background/leftSuspended'
 import { eventWrites } from './agent/eventWrites'
 import { AdmissionQueue, threadsAtWork } from './background/admission'
 import { CLOSE_RESTED_MS, stopRestingAgents, type IdleStop } from './agent/idleAgents'
@@ -305,7 +306,7 @@ import { ISSUE_PAGE_MAX } from '@ramu/shared/issues'
 import { clipText } from '@ramu/shared/text'
 import { githubCheckouts } from './background/webhookSetup'
 import { WEBHOOK_PATH, WebhookReceiver, readWebhookBody } from './background/webhookReceiver'
-import { ConflictWork } from './background/conflictWork'
+import { PullRequestWork } from './background/pullRequestWork'
 import { PullRequestWatchService } from './background/pullRequestWatches'
 import { checkoutTurnEnded, checkoutTurnStarted } from './background/checkoutWork'
 import { WorkSplits } from './background/workSplits'
@@ -1478,7 +1479,7 @@ const stopIdleAgents = async (taskIds: string[]): Promise<IdleStop> => {
   for (const taskId of taskIds) await servers.stopDaemons(taskId).catch(() => null)
   return result
 }
-/** The threads whose heavy commands stand still under pressure, for Resources. */
+/** The threads whose commands stand still while memory is short, for Resources. */
 const pausedThreads = () =>
   [...new Set((pauser?.all() ?? []).map((entry) => entry.taskId))].flatMap((taskId) => {
     const hold = pauser!.holdOf(taskId)
@@ -1489,7 +1490,7 @@ const pausedThreads = () =>
     } catch {
       // A thread deleted while its command stood still keeps its line until the command is gone.
     }
-    return [{ taskId, title, commands: hold.commands, why: hold.why }]
+    return [{ taskId, title, commands: hold.commands, why: hold.why, ...(hold.names ? { names: hold.names } : {}) }]
   })
 /** How long ago a thread last moved, in milliseconds; 0 for one that is gone. */
 const threadIdleFor = (taskId: string): number => {
@@ -1816,14 +1817,14 @@ eventWrites(db).offScreen = {
 // When several threads' streams have more queued than one slice, a thread on some device's screen goes first.
 streamTurns.onScreen = (sessionId) => mobilePush.onScreen(sessionId)
 /**
- * Under pressure that holding starts and stopping idle agents did not end, the heavy commands of the least important
- * threads stand still until the host is calm. Windows has no way to suspend a process tree from here.
+ * While memory stays short although starts wait and idle agents were stopped, the heavy commands of the least important
+ * threads stand still until some is free. Windows has no way to suspend a process tree from here.
  */
 const pauser: PressurePauser | null =
   process.platform === 'win32'
     ? null
     : new PressurePauser({
-        pressure: () => resources.pausePressure(),
+        short: () => resources.memoryCritical(),
         work: async () => {
           const holding = commandQueue.runningTasks()
           if (!holding.size) return []
@@ -1849,8 +1850,13 @@ const pauser: PressurePauser | null =
             return false
           }
         },
+        commands: (taskId) => commandQueue.commandsOf(taskId),
         changed: () => send('workspace:changed', {}),
       })
+if (pauser)
+  void resumeLeftSuspended((owner) => !!sessionTask(owner)).catch((error: unknown) =>
+    console.error('Resuming commands an earlier run left suspended:', error),
+  )
 measuring.commands = new CommandWatch({
   queue: commandQueue,
   recognition,
@@ -2234,9 +2240,16 @@ const mergeWaits = new MergeWaits(workspace, threadRowsChanged, (taskId, cwd, ac
   guardForge({ identities, workspace, agents }, taskId, cwd, action),
 )
 pullRequestWrites.merges = mergeWaits
-const conflictWork = new ConflictWork(workspace, agents)
+const conflictWork = new PullRequestWork(workspace, agents)
+const fixWork = new PullRequestWork(workspace, agents, Date.now, 'pull-request-fix-work')
 pullRequestIndex.resolvingConflicts = (url, pr) => conflictWork.of(url, pr)
-pullRequestIndex.heldMerge = (url) => mergeWaits.current(url)?.state ?? null
+pullRequestIndex.heldMerge = (url) => mergeWaits.current(url)
+mergeWaits.worker = (url, hold, head, since) => {
+  const at = { ...(head ? { headCommit: head } : {}) }
+  if (hold.reason === 'conflicts') return conflictWork.of(url, at)
+  return fixWork.of(url, at) ?? (hold.reason === 'checks' ? pullRequestWatches.aboutToFix(url, since) : null)
+}
+mergeWaits.checksFailed = (url) => pullRequestWatches.lookAt(url)
 mergeWaits.updated = (wait) => pullRequestWrites.held(wait)
 const checksReruns = new ChecksReruns(
   workspace,
@@ -2245,6 +2258,7 @@ const checksReruns = new ChecksReruns(
 )
 pullRequestWrites.reruns = checksReruns
 checksReruns.updated = (rerun) => pullRequestWrites.rerunChanged(rerun)
+checksReruns.asked = (url) => void mergeWaits.recheck(url).catch(console.error)
 checksReruns.restarted = (place) => {
   pullRequestIndex.invalidate(place.repoId)
   void pullRequestIndex.tick()
@@ -2253,14 +2267,11 @@ pullRequestWrites.followFailedReruns()
 mergeWaits.rerunning = (url) => checksReruns.expected(url)
 agents.awaitsMerge = (taskId) => mergeWaits.holdsFor(taskId) || checksReruns.holdsFor(taskId)
 pullRequestWatches.holdsMerge = (url) => mergeWaits.current(url)?.state === 'waiting'
-mergeWaits.gaveUp = (place, url, note) =>
-  pullRequestWatches.mergeGaveUp(
-    place.cwd,
-    url,
-    /(\d+)\/?$/.exec(url)?.[1] ?? '',
-    mergeNoteText(note).replace(/^./, (c) => c.toLowerCase()),
-    note.text === MERGE_WAIT.conflicts,
-  )
+mergeWaits.gaveUp = (place, url, note, hold) => {
+  const reason = mergeNoteText(note).replace(/^./, (c) => c.toLowerCase())
+  const number = /(\d+)\/?$/.exec(url)?.[1] ?? ''
+  pullRequestWatches.mergeGaveUp(place.cwd, url, number, reason.replace(/\.?$/, '.'), hold)
+}
 agents.awaitsWatchedChecks = (id) => pullRequestWatches.awaitsChecks(id)
 agents.deliversWatchedChecks = (id) => pullRequestWatches.deliversChecks(id)
 agents.feedbackStale = (message) => pullRequestWatches.isStale(message)
@@ -2303,6 +2314,7 @@ pullRequestWatches.liveRoot = (root) => livePullRequests.isLive(root)
 pullRequestWatches.drafts = pullRequestDrafts
 pullRequestWatches.index = pullRequestIndex
 pullRequestWatches.conflictWork = conflictWork
+pullRequestWatches.fixWork = fixWork
 pullRequestWrites.linked = (taskId) =>
   pullRequestIndex
     .linksOf(workspace.getTask(taskId))
@@ -3502,6 +3514,7 @@ const dispatcher = createDispatcher(
     connectorTriggers,
     pullRequestWatches,
     conflictWork,
+    fixWork,
     livePullRequests,
     pullRequestIndex,
     lifecycleFacts,
@@ -4852,7 +4865,6 @@ const socketOptions = {
 const responsiveness = watchResponsiveness(runningCalls, (message) => console.error(message))
 resources.responsiveness = () => responsiveness.summary()
 resources.memoryLevel = () => readMemoryPressure()
-resources.servicePaused = () => responsiveness.sustained()
 const localSockets = serveSockets(runtime, localSocketHost, socketOptions)
 /** Any way a device can reach this host right now, beyond this computer. */
 function reachable() {

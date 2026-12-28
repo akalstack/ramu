@@ -1749,6 +1749,8 @@ export interface RamuMethods extends ArtifactMethods {
   'tasks.pin'(taskId: string, pinned: boolean): Task
   /** Saves the person's own list order: each thread with its place. */
   'tasks.reorder'(places: [taskId: string, place: number][]): void
+  /** Puts projects in a group the person made, changes that group, or takes them out of it. */
+  'tasks.group'(groups: [taskId: string, group: import('./types').ProjectGroup | null][]): void
   /**
    * `stopTurn` also stops the turn the thread's agent is working on, which the person agreed to. `byAgent` records
    * the commands it stops as stopped by an agent or Ramu, not by the person.
@@ -2502,6 +2504,16 @@ export interface RamuMethods extends ArtifactMethods {
    * thread is at it answers with the same thread.
    */
   'forge.updateBranch'(
+    taskId: string,
+    repoId: string,
+    url: string,
+    settings?: import('./types').AgentSettings,
+  ): import('./pullRequestConflicts').UpdateBranchResult
+  /**
+   * Hands the pull request's failing checks, with their logs, to the thread on it, or to a new one started with
+   * `settings`. A second call while that thread is at it answers with the same thread.
+   */
+  'forge.fixChecks'(
     taskId: string,
     repoId: string,
     url: string,
