@@ -30,6 +30,7 @@ import type {
   BrowserDiagnostics,
   BrowserDialog,
   BrowserFieldFocus,
+  BrowserLayout,
   BrowserTabAdjust,
   BrowserPageSnapshot,
   BrowserHumanInput,
@@ -75,6 +76,8 @@ export interface GuestPage {
   emulate?(viewport: BrowserViewport | null): Promise<void>
   /** The kind of field that has focus, so the controlling phone can raise its keyboard. */
   focusedField?(): Promise<BrowserFieldFocus>
+  /** The kind of field at a point of the picture, before it is pressed. Changes nothing on the page. */
+  fieldAt?(point: { x: number; y: number; on?: BrowserLayout }): Promise<BrowserFieldFocus>
   /** Zoom, appearance, a hard reload or clearing the cache, as the controlling person asks. */
   adjust?(change: BrowserTabAdjust): Promise<void>
   /** Clicks or types into an element of the last inspection. `ok: false` says why the page refused. */
@@ -872,14 +875,15 @@ export class BrowserRuntime {
       ready || free,
       free || (ready && controller.kind === 'human' && controller.deviceId === LOCAL_DEVICE),
     )
-    // The agent and other devices always get the default layout back once the fitted device stops controlling.
+    // The agent and other devices always get the default layout back once the fitted device stops controlling. A free
+    // page a phone looks at keeps the phone's, so its first tap lands on the page as it was seen.
     if (
       tab.fit &&
-      (controller.kind !== 'human' || controller.deviceId !== tab.fit.deviceId || tab.lease.paused || tab.crashed)
-    ) {
-      tab.fit = undefined
-      void tab.page.fit?.(null).catch(() => {})
-    }
+      ((controller.kind === 'none' ? !free : controller.kind !== 'human' || controller.deviceId !== tab.fit.deviceId) ||
+        tab.lease.paused ||
+        tab.crashed)
+    )
+      this.dropFit(tab)
     if (tab.viewport && controller.kind === 'human') {
       tab.viewport = undefined
       void tab.page.emulate?.(null).catch(() => {})
@@ -904,6 +908,25 @@ export class BrowserRuntime {
     return this.info(tab)
   }
 
+  private dropFit(tab: Tab) {
+    tab.fit = undefined
+    void tab.page.fit?.(null).catch(() => {})
+  }
+
+  /** What a touch is about to press, for the keyboard to rise with the tap. Never the field's value, and no control. */
+  async fieldAtForViewer(
+    id: string,
+    deviceId: string,
+    point: { x: number; y: number; on?: BrowserLayout },
+    owner: Pick<BrowserOwner, 'hostId' | 'threadId'>,
+  ): Promise<BrowserFieldFocus> {
+    const tab = this.tab(id)
+    this.assertOwner(tab, owner)
+    if (!this.isFree(tab)) this.requireHumanDevice(id, deviceId, owner)
+    if (!tab.page.fieldAt || tab.crashed) return { editable: false }
+    return tab.page.fieldAt(point).catch(() => ({ editable: false }))
+  }
+
   /** Only the controlling device learns whether a field has focus; the answer never includes the field's value. */
   async focusedFieldForHuman(
     id: string,
@@ -916,21 +939,31 @@ export class BrowserRuntime {
     return tab.page.focusedField().catch(() => ({ editable: false }))
   }
 
-  /** The controlling device lays the page out for its screen, as a phone browser would; `null` restores it. */
+  /**
+   * The controlling device lays the page out for its screen, as a phone browser would; `null` restores it. A page
+   * nobody drives can be laid out by the phone that looks at it, unless it is on this computer's screen, and goes back
+   * when anyone else takes it.
+   */
   async fitToViewer(
     id: string,
     deviceId: string,
     size: { width: number; height: number } | null,
     owner: Pick<BrowserOwner, 'hostId' | 'threadId'>,
   ): Promise<{ fitted: boolean }> {
-    this.requireHumanDevice(id, deviceId, owner)
     const tab = this.tab(id)
-    if (!tab.page.fit) return { fitted: false }
+    this.assertOwner(tab, owner)
+    const mayFit = () => {
+      const { controller, paused } = tab.lease
+      return controller.kind === 'none'
+        ? this.isFree(tab) && !tab.viewport && !tab.shown && (!tab.fit || tab.fit.deviceId === deviceId)
+        : controller.kind === 'human' && controller.deviceId === deviceId && !paused
+    }
+    if (tab.lease.controller.kind !== 'none') this.requireHumanDevice(id, deviceId, owner)
+    if (!tab.page.fit || !mayFit()) return { fitted: false }
     if (size && tab.fit?.width === size.width && tab.fit.height === size.height) return { fitted: true }
     await tab.page.fit(size)
     // Control may have changed while the page resized; never leave a stale layout behind.
-    const controller = tab.lease.controller
-    if (controller.kind !== 'human' || controller.deviceId !== deviceId || tab.lease.paused) {
+    if (!mayFit()) {
       tab.fit = undefined
       await tab.page.fit(null).catch(() => {})
       return { fitted: false }
@@ -1010,6 +1043,8 @@ export class BrowserRuntime {
   show(id: string, bounds: { x: number; y: number; width: number; height: number }): void {
     const tab = this.tab(id)
     tab.shown = true
+    // Shown on this computer while a phone only looked at it: it is the person's page here again.
+    if (tab.fit && tab.lease.controller.kind === 'none') this.dropFit(tab)
     tab.page.show(bounds)
   }
 
@@ -1119,10 +1154,7 @@ export class BrowserRuntime {
     if (controller.kind !== 'human' || tab.humanPending > 0 || tab.lease.paused) return
     if (this.now() - (tab.humanAt ?? 0) < HUMAN_IDLE_MS) return
     // The page drops the person's screen size: the agent sees and acts on the page as it is normally laid out.
-    if (tab.fit) {
-      tab.fit = undefined
-      void tab.page.fit?.(null).catch(() => {})
-    }
+    if (tab.fit) this.dropFit(tab)
     this.giveToAgent(id, controller.deviceId, runId)
   }
 
@@ -1162,6 +1194,11 @@ export class BrowserRuntime {
   controllerDisconnected(deviceId: string, forGood = false): void {
     let changed = false
     for (const tab of this.tabs.values()) {
+      // A free page it only looked at goes back to the layout everyone else sees.
+      if (tab.fit?.deviceId === deviceId && tab.lease.controller.kind === 'none') {
+        this.dropFit(tab)
+        changed = true
+      }
       const away = controllerDisconnected(tab.lease, deviceId)
       const next =
         forGood && away.controller.kind === 'human' && away.controller.deviceId === deviceId
@@ -1945,6 +1982,9 @@ export class BrowserRuntime {
   ): Promise<void> {
     return this.humanAction(id, deviceId, generation, owner, async (page) => {
       if (!page.input) throw new BrowserError('unavailable', 'Remote input is unavailable.')
+      // The first tap on a page not yet laid out for the phone: never pressed first and moved after.
+      if (input.kind === 'click' && input.fit && !this.tab(id).fit)
+        await this.fitToViewer(id, deviceId, input.fit, owner).catch(() => {})
       await page.input(input)
     })
   }

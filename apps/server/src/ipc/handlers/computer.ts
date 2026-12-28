@@ -18,6 +18,8 @@ import type { RegisterHandlers } from '../types'
 const FRAME_WAIT_MS = 1500
 
 const coord = z.number().int().min(0).max(100000)
+const side = z.number().positive().max(20000)
+const picture = z.object({ width: side, height: side }).optional()
 const action = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('click'),
@@ -26,6 +28,7 @@ const action = z.discriminatedUnion('kind', [
     button: z.enum(['left', 'right', 'middle']).optional(),
     clickCount: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(),
     longPressMs: z.number().int().min(200).max(5000).optional(),
+    picture,
   }),
   z.object({ kind: z.literal('type'), text: z.string().min(1).max(MAX_COMPUTER_TEXT) }),
   z.object({
@@ -42,8 +45,9 @@ const action = z.discriminatedUnion('kind', [
     y: coord,
     dx: z.number().int().min(-10000).max(10000),
     dy: z.number().int().min(-10000).max(10000),
+    picture,
   }),
-  z.object({ kind: z.literal('drag'), fromX: coord, fromY: coord, toX: coord, toY: coord }),
+  z.object({ kind: z.literal('drag'), fromX: coord, fromY: coord, toX: coord, toY: coord, picture }),
   z.object({ kind: z.literal('move'), x: coord, y: coord }),
 ])
 

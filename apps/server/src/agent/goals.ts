@@ -128,7 +128,7 @@ export function registerGoalTools(server: McpServer, agents: AgentService, sessi
     'update_goal',
     {
       description:
-        'Report on the goal before ending a turn: active with what is done and the next concrete step, completed with the checks you ran and the files you changed, waiting when only something that ends by itself is left, or blocked with what the person must give or do, including an answer or approval, once no useful work remains. waiting is for a pull request’s checks, a command you started, another thread’s report, or a time (pass minutes): the goal takes no turns and Ramu wakes you when it ends, so end your turn; it is refused when Ramu follows nothing that would end it. The provider’s own goal loop says when the goal is met; blocked stops it until the person acts. User controls pause/resume/clear.',
+        'Report on the goal before ending a turn: active with what is done and the next concrete step, completed with the checks you ran and the files you changed (recorded; the goal reads active until its loop agrees), waiting when only something that ends by itself is left, or blocked with what the person must give or do, including an answer or approval, once no useful work remains. waiting is for a pull request’s checks, a command you started, another thread’s report, or a time (pass minutes): the goal takes no turns and Ramu wakes you when it ends, so end your turn; it is refused when Ramu follows nothing that would end it. The provider’s own goal loop says when the goal is met; blocked stops it until the person acts. User controls pause/resume/clear.',
       inputSchema: {
         status: z.enum(['active', 'completed', 'waiting', 'blocked']),
         reason: z.string().trim().min(1).max(8000),
@@ -143,6 +143,14 @@ export function registerGoalTools(server: McpServer, agents: AgentService, sessi
       },
     },
     ({ status, reason, evidence, minutes }) =>
-      result(() => agents.updateGoal(sessionId, status, reason, evidence, minutes)),
+      result(async () => {
+        const goal = await agents.updateGoal(sessionId, status, reason, evidence, minutes)
+        if (status !== 'completed') return goal
+        // It answers with status active, which read alone looks like a claim that was turned down.
+        return {
+          ...goal,
+          note: `Your completion is recorded; this is not an error. The goal reads active until ${providerName(agents.get(sessionId).provider)}'s own goal loop, which reads the conversation, says it is met. Say in your reply what you verified and end your turn; do not report it again.`,
+        }
+      }),
   )
 }

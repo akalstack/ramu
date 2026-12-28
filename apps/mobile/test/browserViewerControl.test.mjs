@@ -18,7 +18,7 @@ const nodes = (node) =>
       : [node, ...(node.children ?? []).flatMap(nodes)]
 
 /** The viewer over one host tab, with hooks that keep their values between draws. */
-function harness(tab, { dialog = null, status = 'running' } = {}) {
+function harness(tab, { dialog = null, status = 'running', answers = {}, drafts = {} } = {}) {
   const slots = []
   let cursor = 0
   let effects = []
@@ -29,13 +29,14 @@ function harness(tab, { dialog = null, status = 'running' } = {}) {
   const store = {
     language: 'en',
     computers: [{ id: 'host', access: 'owner', address: 'http://host.test' }],
-    drafts: {},
+    drafts,
     isOnline: () => true,
     mayUse: () => true,
     retry() {},
     setDraft() {},
     invoke: async (_host, method, ...args) => {
       calls.push(method)
+      if (method in answers) return answers[method](...args.slice(2))
       if (method === 'hostBrowser.list') return [{ ...state.tab }]
       if (method === 'hostBrowser.dialog') return dialog
       if (method === 'hostBrowser.open') {
@@ -106,6 +107,7 @@ function harness(tab, { dialog = null, status = 'running' } = {}) {
   const browserLiveViewer = load('../../../packages/shared/src/browserLiveViewer.ts', {})
   const viewerState = load('../src/runtime/browserViewerState.ts', shared)
   const said = []
+  const marks = []
   const jsx = { jsx: element, jsxs: element, Fragment: 'Fragment' }
   const bar = load('../src/components/ControlBar.tsx', {
     ...shared,
@@ -129,7 +131,8 @@ function harness(tab, { dialog = null, status = 'running' } = {}) {
     '@ramu/shared/browserLiveViewer': {
       ...browserLiveViewer,
       watchBrowserFrames: (options) => {
-        options.show({ mimeType: 'image/png', data: 'AA', width: 400, height: 300 })
+        state.show = options.show
+        options.show({ mimeType: 'image/png', data: 'AA', width: 400, height: 300, page: state.page })
         options.ready(true)
         return () => {}
       },
@@ -142,7 +145,7 @@ function harness(tab, { dialog = null, status = 'running' } = {}) {
     '../runtime/browserViewerState': viewerState,
     '../theme': { font: numbers, space: numbers, radius: numbers, useTheme: () => ({ c: numbers }) },
     './ControlBar': bar,
-    './TapMarks': { useTapMarks: () => ({ mark() {}, marks: null }) },
+    './TapMarks': { useTapMarks: () => ({ mark: (x, y) => marks.push([x, y]), marks: null }) },
     './ViewerChrome': named({ useViewerMenu: () => ({ anchor: null, open() {} }) }),
   })
   let tree
@@ -190,6 +193,40 @@ function harness(tab, { dialog = null, status = 'running' } = {}) {
       }
     },
     said,
+    marks,
+    /** Lets what waits for the viewer to settle run. */
+    settled: async () => {
+      for (const timer of timers.filter((entry) => entry.ms === 150 && !entry.done)) {
+        timer.done = true
+        timer.run()
+      }
+      await settle()
+    },
+    /** The phone's keyboard, as the viewer raises it. */
+    keyboard: () => {
+      const { handle, onFocusChange } = nodes(tree).find((node) => node.type === 'RemoteKeyboard').props
+      const raised = []
+      let open = false
+      handle.current = {
+        open: (kind) => (raised.push(kind), (open = true), onFocusChange(true)),
+        close: () => (open = false),
+        isOpen: () => open,
+      }
+      return raised
+    },
+    /** Where the page's picture is drawn. */
+    frame: () => {
+      const holds = (node) => node.type === 'View' && node.children.some((child) => child?.type === 'SmoothImage')
+      return nodes(tree).find(holds).props.style
+    },
+    /** A tap during which something else happens before the finger is up. */
+    tapWhile: async (x, y, meanwhile) => {
+      const gesture = { dx: 0, dy: 0, numberActiveTouches: 1 }
+      responder.onPanResponderGrant(at([x, y]), gesture)
+      await meanwhile()
+      responder.onPanResponderRelease(at([x, y]), gesture)
+      await settle()
+    },
     /** A short touch on the page area. */
     tapPage: async (x = 100, y = 100) => {
       const event = at([x, y])
@@ -219,8 +256,8 @@ function harness(tab, { dialog = null, status = 'running' } = {}) {
       await settle()
     },
     mounted: (type) => nodes(tree).some((node) => node.type === type),
-    layoutPage: () => {
-      for (const node of nodes(tree)) node.props.onLayout?.({ nativeEvent: { layout: { width: 400, height: 300 } } })
+    layoutPage: (height = 300) => {
+      for (const node of nodes(tree)) node.props.onLayout?.({ nativeEvent: { layout: { width: 400, height } } })
     },
   }
 }
@@ -379,4 +416,129 @@ test('the bar shows what the agent does, tells a screen reader who has the page,
   await free.draw()
   assert.deepEqual(free.status(), { heard: undefined, seen: [] })
   assert.ok(!free.mounted('AgentOutline'))
+})
+
+const page = (layout, width, height) => ({ layout, width, height })
+const picture = (of) => ({ mimeType: 'image/png', data: 'AA', width: of.width, height: of.height, page: of })
+const fitted = { 'hostBrowser.fit': () => ({ fitted: true }) }
+
+test('a tap is placed on the picture the finger came down on, even when another arrives meanwhile', async () => {
+  const viewer = harness({ controller: 'human', controlledHere: true, generation: 1 }, { answers: fitted })
+  await viewer.draw()
+  viewer.layoutPage()
+  viewer.state.show(picture(page(4, 400, 300)))
+  await viewer.draw()
+  await viewer.settled()
+  await viewer.tapWhile(300, 75, async () => {
+    viewer.state.show(picture(page(5, 400, 600)))
+    await viewer.draw()
+  })
+  const { x, y, on, touch } = viewer.state.input
+  assert.deepEqual([x, y, touch], [0.75, 0.25, true])
+  assert.deepEqual({ ...on }, page(4, 400, 300))
+  assert.deepEqual(viewer.marks, [[300, 75]])
+})
+
+test('a host that numbers no layouts gets no tap made on an older picture', async () => {
+  const viewer = await shown({ controller: 'human', controlledHere: true, generation: 1 })
+  await viewer.tapWhile(300, 75, async () => {
+    viewer.state.show({ mimeType: 'image/png', data: 'AA', width: 400, height: 600 })
+    await viewer.draw()
+  })
+  assert.equal(viewer.state.input, undefined)
+})
+
+test('a free page is laid out for the phone before its first tap, without taking it', async () => {
+  const sizes = []
+  const viewer = harness(
+    { controller: 'none', free: true, generation: 1 },
+    { answers: { 'hostBrowser.fit': (size) => (sizes.push({ ...size }), { fitted: true }) } },
+  )
+  await viewer.draw()
+  viewer.layoutPage()
+  await viewer.draw()
+  await viewer.settled()
+  assert.deepEqual(sizes, [{ width: 400, height: 300 }])
+  assert.equal(viewer.count('hostBrowser.take'), 0)
+  // Asked again with the click until the host reports the page as laid out: it lets a free page's size go at times.
+  await viewer.tapPage()
+  assert.deepEqual({ ...viewer.state.input.fit }, { width: 400, height: 300 })
+})
+
+test('a page the host would not lay out yet is laid out by the first tap itself', async () => {
+  const viewer = harness(
+    { controller: 'agent', free: true, generation: 1 },
+    { answers: { 'hostBrowser.fit': () => ({ fitted: false }) } },
+  )
+  await viewer.draw()
+  viewer.layoutPage()
+  await viewer.draw()
+  await viewer.settled()
+  await viewer.tapPage()
+  assert.deepEqual({ ...viewer.state.input.fit }, { width: 400, height: 300 })
+})
+
+test('Desktop layout sends a mouse click and never lays the page out', async () => {
+  const viewer = harness(
+    { controller: 'human', controlledHere: true, generation: 1 },
+    { drafts: { 'pref-device:browserLayout': 'desktop' } },
+  )
+  await viewer.draw()
+  viewer.layoutPage()
+  await viewer.draw()
+  await viewer.settled()
+  await viewer.tapPage()
+  assert.equal(viewer.count('hostBrowser.fit'), 0)
+  assert.equal(viewer.state.input.touch, undefined)
+  assert.equal(viewer.state.input.fit, undefined)
+})
+
+test('the keyboard rises with the tap on a field, and the host is not asked to move the page a second time', async () => {
+  const viewer = harness(
+    { controller: 'human', controlledHere: true, generation: 1 },
+    { answers: { ...fitted, 'hostBrowser.probe': () => ({ editable: true, kind: 'email' }) } },
+  )
+  await viewer.draw()
+  viewer.layoutPage()
+  await viewer.draw()
+  await viewer.settled()
+  const raised = viewer.keyboard()
+  await viewer.tapPage()
+  assert.equal(raised[0], 'email')
+  await viewer.draw()
+  const asked = viewer.count('hostBrowser.focus')
+  viewer.layoutPage(200)
+  await viewer.draw()
+  await viewer.settled()
+  assert.equal(viewer.count('hostBrowser.fit'), 2)
+  assert.equal(viewer.count('hostBrowser.focus'), asked)
+  assert.equal(viewer.button('Fit screen'), undefined)
+})
+
+test('in Desktop layout the page goes once to where the host says the field is, not to where the finger was', async () => {
+  const box = { x: 0.1, y: 0.8, width: 0.2, height: 0.05 }
+  const viewer = harness(
+    { controller: 'human', controlledHere: true, generation: 1 },
+    {
+      drafts: { 'pref-device:browserLayout': 'desktop' },
+      answers: { 'hostBrowser.focus': () => ({ editable: true, kind: 'text', box }) },
+    },
+  )
+  await viewer.draw()
+  viewer.layoutPage()
+  viewer.state.show(picture(page(1, 1200, 900)))
+  await viewer.draw()
+  viewer.keyboard()
+  await viewer.tapPage(300, 50)
+  await viewer.draw()
+  // The keyboard is on its way: nothing moves until the viewer has its new size.
+  assert.equal(viewer.button('Fit screen'), undefined)
+  viewer.layoutPage(160)
+  await viewer.draw()
+  await viewer.settled()
+  await viewer.draw()
+  assert.ok(viewer.button('Fit screen'))
+  const { left, top, width, height } = viewer.frame()
+  const [x, y] = [left + 0.2 * width, top + 0.825 * height]
+  assert.ok(x > 0 && x < 400 && y > 0 && y < 160, `the field is at ${x}, ${y}`)
 })

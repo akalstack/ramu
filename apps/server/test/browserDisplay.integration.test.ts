@@ -74,7 +74,11 @@ it.skipIf(!existsSync(executable))(
         button: 'left',
         clickCount: 1,
       })
-      expect(await browser.focus('local', 'thread', tab.id)).toEqual({ editable: true, kind: 'email' })
+      expect(await browser.focus('local', 'thread', tab.id)).toMatchObject({
+        editable: true,
+        kind: 'email',
+        box: { x: 0, y: 0 },
+      })
       await browser.adjust('local', 'thread', tab.id, { zoom: 1 })
       await shows(tab.id, 'width 390')
 

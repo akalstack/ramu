@@ -1058,6 +1058,43 @@ export class PullRequestIndex {
   }
 
   /**
+   * Reads a thread's pull requests that were open when last seen from their service again. The lists are minutes old, a
+   * repository in no project has none that is read by itself, and one can land without Ramu, by a push of its commits.
+   * One that cannot be read now stays as it was.
+   */
+  async rereadOpen(taskId: string): Promise<void> {
+    const open = (this.links()[taskId] ?? []).filter((entry) => entry.snapshot.state === 'open')
+    const read = await Promise.all(
+      open.map(async ({ repoId, url }) => {
+        try {
+          const cwd = outsideRepository(repoId)
+            ? ((await this.outsideRoot(repoId)) ?? this.workspace.listBindings(taskId)[0]?.cwd)
+            : this.workspace.getRepository(repoId).root
+          return cwd ? (await this.one(cwd, url)).pullRequests.find((pr) => pr.url === url) : undefined
+        } catch {
+          return undefined
+        }
+      }),
+    )
+    const now = new Map(read.flatMap((pr) => (pr ? [[pr.url, pr] as const] : [])))
+    if (!now.size) return
+    const next = Object.fromEntries(
+      Object.entries(this.links()).map(([id, links]) => [
+        id,
+        links.map((entry) => {
+          const pr = now.get(entry.url)
+          return pr ? { ...entry, snapshot: snapshotOf(pr, entry.snapshot) } : entry
+        }),
+      ]),
+    )
+    if (!this.saveLinks(next)) return
+    this.changed()
+    const ended = open.filter(({ url }) => now.has(url) && now.get(url)!.state !== 'open')
+    for (const repoId of new Set(ended.map((entry) => entry.repoId))) this.announce(repoId)
+    for (const [id, links] of Object.entries(next)) if (links.some(({ url }) => now.has(url))) this.tell(id, links)
+  }
+
+  /**
    * A repository in no project, read through `cwd`'s account with its merged and closed pull requests. No thread or
    * database branch belongs to it, so nothing is linked from the list.
    */

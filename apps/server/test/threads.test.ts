@@ -3236,6 +3236,18 @@ describe('thread_done and thread_unarchive', () => {
     expect(ws.getTask(other.id).doneAt).toBeFalsy()
   })
 
+  it('asks the service again before it refuses for an open pull request', async () => {
+    const { other } = await ramuChat()
+    const read = vi.fn(async (_id: string, _fresh?: boolean) => 'open' as 'open' | 'merged')
+    service.readPullRequest = read
+    await expect(tools('chat').call('thread_done', { threadId: other.id })).rejects.toThrow('still open')
+    expect(read.mock.calls.map(([, fresh]) => fresh)).toEqual([false, true])
+    // Landed by a push to main: what was last seen still says open.
+    read.mockImplementation(async (_id, fresh) => (fresh ? 'merged' : 'open'))
+    expect(await tools('chat').call('thread_done', { threadId: other.id })).toMatchObject({ done: true })
+    expect(ws.getTask(other.id).doneAt).toBeTruthy()
+  })
+
   it('marks a running thread done once its turn ends, or now with force, as the person’s Mark done does', async () => {
     const { other } = await ramuChat()
     sessions.get('other')!.state = 'running'

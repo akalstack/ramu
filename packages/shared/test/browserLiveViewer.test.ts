@@ -137,6 +137,22 @@ it('keeps the latest pointer position when scrolling merges', async () => {
   expect(sent[1]).toEqual({ kind: 'scroll', x: 0, y: 5, at: { x: 0.3, y: 0.4 } })
 })
 
+it('keeps the layout a merged scroll was made on, and that it was a finger', async () => {
+  let finish!: () => void
+  const sent: BrowserHumanInput[] = []
+  const queue = new BrowserInputQueue(async (input) => {
+    sent.push(input)
+    if (sent.length === 1) await new Promise<void>((resolve) => (finish = resolve))
+  })
+  const on = (layout: number) => ({ layout, width: 390, height: 700 })
+  const scroll = (layout: number, y: number) =>
+    queue.push({ kind: 'scroll', x: 0, y: 2, at: { x: 0.5, y }, on: on(layout), touch: true })
+  const jobs = [scroll(1, 0.1), scroll(1, 0.2), scroll(2, 0.3)]
+  finish()
+  await Promise.all(jobs)
+  expect(sent[1]).toEqual({ kind: 'scroll', x: 0, y: 4, at: { x: 0.5, y: 0.3 }, on: on(2), touch: true })
+})
+
 it('drops queued actions on a handoff or uncertain input failure, without replaying mutations', async () => {
   let fail!: (error: Error) => void
   const send = vi.fn(
