@@ -34,6 +34,7 @@ import * as threadsSync from '../src/runtime/threadsSync.ts'
 import * as sideChat from '../src/runtime/sideChat.ts'
 import * as scrollSurface from '../src/runtime/scrollSurface.ts'
 import * as revealOffset from '../src/runtime/revealOffset.ts'
+import * as fileFind from '../src/runtime/fileFind.ts'
 import * as mobileTranscript from '../src/runtime/transcript.ts'
 import * as chatViewport from '../src/runtime/chatViewport.ts'
 import * as transcriptChanges from '../src/runtime/transcriptChanges.ts'
@@ -236,6 +237,7 @@ function load(file, os, given = {}, globals = {}) {
     '../../../../runtime/presentation': presentation,
     '../runtime/usePresentation': { usePresentation: () => () => {} },
     '../runtime/revealOffset': revealOffset,
+    '../runtime/fileFind': fileFind,
     '../../../runtime/revealOffset': revealOffset,
     '../runtime/turns': turnsModule,
     '@ramu/shared/chat/helperPresentation': helperPresentation,
@@ -680,6 +682,7 @@ function load(file, os, given = {}, globals = {}) {
           ChatsHead: 'ChatsHead',
           ChatAppHead: 'ChatAppHead',
           chatAppFoldedKey: (group) => `pref-device:chat-app-folded:${group.key}`,
+          ownGroupFoldedKey: (group) => `pref-device:project-group-folded:${group.id}`,
           StartChatRow: 'StartChatRow',
           useInAppChat: () => () => undefined,
           useChannelKinds: () => () => undefined,
@@ -3489,6 +3492,120 @@ for (const os of ['ios', 'android']) {
     hooks.dispose()
   })
 }
+
+test('Find in an open file marks every match in it, and in an edit gives the text, cursor and keyboard back', async () => {
+  const hooks = hookHarness()
+  const calls = []
+  const store = {
+    computers: [{ id: 'a', status: 'online' }],
+    chats: [],
+    projects: [],
+    isOnline: () => true,
+    mayUse: () => true,
+    watch: () => () => {},
+    subscribe: () => () => {},
+    invoke: async (_host, method) =>
+      method === 'files.explorerBindings'
+        ? [{ repoId: 'r', repoName: 'Repo', cwd: '/r', setupState: 'ready' }]
+        : { content: '# One\none two\nthree One', hash: 'h' },
+  }
+  const { FileViewer } = load('components/FileViewer.tsx', 'ios', {
+    './FloatingActionButton': { FloatingActionButton: 'FloatingActionButton', FLOATING_ACTION_CLEARANCE: 0 },
+    './FindBar': { FindBar: 'FindBar' },
+    './Keyboard': { KeyboardPadding: 'KeyboardPadding' },
+    '../components/Screen': {
+      Header: 'Header',
+      HeaderButton: 'HeaderButton',
+      HeaderMenu: 'HeaderMenu',
+      PageLegendList: 'PageLegendList',
+      Screen: 'Screen',
+      ActionError: 'ActionError',
+    },
+    react: hooks.react,
+    '../runtime/store': { useStore: () => store },
+    '../i18n': { useT: () => ({ showInExplorer: 'Show in Explorer', copyPath: 'Copy path' }) },
+    '../runtime/useWorkspaces': { useWorkspaces: () => ({ rows: [] }) },
+    '../components/Code': { highlightLines: () => null, grammarFor: () => '' },
+  })
+  const render = () =>
+    hooks.render(() => FileViewer({ computerId: 'a', contextId: 'project:p', repoId: 'r', path: 'README.md' }))
+  const headerActions = () => nodes(find(render(), 'Header').props.right)
+  const press = (label) =>
+    headerActions()
+      .find((node) => node.type === 'HeaderButton' && node.props.label === label)
+      .props.onPress()
+  const bar = () => find(render(), 'FindBar')
+  /** The marks of each line, as the list draws them. */
+  const marks = () => {
+    const list = find(render(), 'PageLegendList')
+    return Array.from(list.props.data, (item, index) => {
+      const line = list.props.renderItem({ item, index }).props
+      return { columns: Array.from(line.matches ?? [], (match) => match.column), current: line.current }
+    })
+  }
+  render()
+  await settle()
+  render()
+  await settle()
+
+  assert.deepEqual(
+    Array.from(headerActions().find((node) => node.type === 'HeaderMenu').props.actions, (action) => action.label),
+    ['Show in Explorer', 'Copy path'],
+  )
+  // A rendered document shows its source, where words can be marked.
+  assert.ok(!nodes(render()).some((node) => node.type === 'PageLegendList'))
+  press('Find in file')
+  bar().props.onQuery('one')
+  assert.equal(bar().props.count, 3)
+  assert.deepEqual(marks(), [
+    { columns: [2], current: 2 },
+    { columns: [0], current: undefined },
+    { columns: [6], current: undefined },
+  ])
+  bar().props.onStep(-1)
+  assert.equal(bar().props.current, 2, 'up from the first goes round to the last')
+  nodes(bar().props.children)
+    .find((node) => node.props?.label === 'Match case')
+    .props.onPress()
+  assert.equal(bar().props.count, 1)
+  assert.equal(bar().props.current, 0)
+  bar().props.onQuery('One')
+  assert.equal(bar().props.count, 2)
+  bar().props.onClose()
+  assert.ok(!nodes(render()).some((node) => node.type === 'FindBar'))
+  assert.deepEqual(
+    marks().map((line) => line.columns.length),
+    [0, 0, 0],
+  )
+
+  press('Edit')
+  const field = () => nodes(render()).find((node) => node.type === 'TextInput')
+  field().props.ref.current = {
+    focus: () => calls.push('focus'),
+    setSelection: (start, end) => calls.push([start, end]),
+  }
+  assert.ok(!nodes(render()).some((node) => node.type === 'PageLegendList'))
+  field().props.onChangeText('# One\none One\nunsaved One')
+  field().props.onSelectionChange({ nativeEvent: { selection: { start: 7, end: 7 } } })
+  press('Find in file')
+  assert.equal(field().props.style.display, 'none', 'the field stays, with its undo')
+  assert.equal(bar().props.count, 3, 'the text as edited, capitals still matched')
+  assert.equal(bar().props.current, 1, 'from the cursor on')
+  assert.deepEqual(marks()[1], { columns: [4], current: 4 })
+  assert.ok(headerActions().some((node) => node.props?.label === 'Save'))
+  bar().props.onClose()
+  assert.equal(field().props.style.display, 'flex')
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), ['focus', [10, 13]])
+
+  // With nothing found, the cursor is left alone.
+  calls.length = 0
+  press('Find in file')
+  bar().props.onQuery('nowhere')
+  bar().props.onClose()
+  assert.equal(field().props.style.display, 'flex')
+  assert.deepEqual(calls, ['focus'])
+  hooks.dispose()
+})
 
 test('file previews discard late host reads and an absent standalone binding never allocates a folder', async () => {
   const hooks = hookHarness()
@@ -18969,6 +19086,7 @@ test('Work → Threads says it syncs once, on the Chats heading while it leads a
       ChatsHead: 'ChatsHead',
       ChatAppHead: 'ChatAppHead',
       chatAppFoldedKey: (group) => `pref-device:chat-app-folded:${group.key}`,
+      ownGroupFoldedKey: (group) => `pref-device:project-group-folded:${group.id}`,
       StartChatRow: 'StartChatRow',
       useInAppChat: () => () => inAppChat,
       useChannelKinds: () => () => undefined,

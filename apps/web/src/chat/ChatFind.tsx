@@ -1,5 +1,5 @@
 import { t, useLanguage } from '../i18n'
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useRef, useState, type Ref, type RefObject } from 'react'
 import { FindBar } from './FindBar'
 import { scrollMotion } from '../workspace/panelMotion'
 import { releaseFollow } from '../views/agent/hooks/useTranscriptScroll'
@@ -22,6 +22,7 @@ declare global {
  * current one's folds open before it is shown.
  */
 export function ChatFind({
+  ref,
   root,
   focusRequest = 0,
   initialQuery,
@@ -29,6 +30,8 @@ export function ChatFind({
   onClose,
   className,
 }: {
+  /** The bar itself, for what has to clear it. */
+  ref?: Ref<HTMLDivElement>
   root: RefObject<HTMLElement | null>
   focusRequest?: number
   /** Filled in when a chat is opened from Search chats. */ initialQuery?: string
@@ -160,6 +163,7 @@ export function ChatFind({
   }
   return (
     <FindBar
+      ref={ref}
       label={t('Find in conversation')}
       field={input}
       query={query}

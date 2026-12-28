@@ -12,7 +12,6 @@ import {
   ramuTotalUsage,
   resourceThreadName,
   hostWaits,
-  PAUSED_REASONS,
   waitReason,
   stopItemCall,
   stopThreadResources,
@@ -26,7 +25,7 @@ import {
   type ThreadActivity,
   type ThreadResources,
 } from '@ramu/shared/resources'
-import { roomAction, roomActionLabel, waitDuration } from '@ramu/shared/chat/threadStatus'
+import { pausedReason, roomAction, roomActionLabel, waitDuration } from '@ramu/shared/chat/threadStatus'
 import type { ThreadLeftover, ThreadServer } from '@ramu/shared/servers'
 import { stopIdleThreads } from '@ramu/shared/chat/threadActions'
 import { failed } from '../runtime/feedback'
@@ -219,7 +218,7 @@ function WaitingWork({
               <View style={{ flex: 1 }}>
                 <CutText size={font.control}>{entry.title}</CutText>
                 <T size={font.caption} tone="text2" numberOfLines={1}>
-                  {say(PAUSED_REASONS[entry.why])}
+                  {say(pausedReason(entry).text, pausedReason(entry).values)}
                 </T>
               </View>
               {canAct ? (

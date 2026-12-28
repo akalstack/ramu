@@ -519,6 +519,10 @@ export function describeRamuTool(call: RamuToolCall, result?: RamuToolResult): R
     case 'memory_search':
       return reply('Searched memory', 'Searching memory', 'brain', quote(query), [
         { label: 'Kind', value: text(args.kind) ?? '' },
+        {
+          label: 'Repository',
+          value: Array.isArray(args.repositories) ? args.repositories.filter((name) => text(name)).join(', ') : '',
+        },
       ])
     case 'memory_read':
       return reply('Read memory', 'Reading memory', 'brain', quote(text(data.title)))
@@ -526,6 +530,7 @@ export function describeRamuTool(call: RamuToolCall, result?: RamuToolResult): R
       return reply('Saved memory', 'Saving memory', 'brain', quote(text(args.title) ?? text(memory.title)), [
         { label: 'Kind', value: text(args.kind) ?? '' },
         { label: 'Scope', value: text(args.scope) ?? '' },
+        { label: 'Repository', value: text(memory.repository) ?? text(args.repository) ?? '' },
         { label: 'Content', value: text(args.content) ?? '' },
       ])
     case 'memory_update':

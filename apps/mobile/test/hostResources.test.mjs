@@ -283,7 +283,7 @@ test('what waits shows why, in line, and Start now runs threads.startNow; nothin
   })
   assert.ok(texts.includes('1 thread waits · disk almost full'))
   assert.ok(texts.includes('Write docs'))
-  assert.ok(texts.includes('Waiting: Drive is almost full · 5m'))
+  assert.ok(texts.includes('Waiting for space on Drive · 5m'))
   const startNow = flat.find(
     (node) => node.type === 'Button' && node.props?.accessibilityLabel === 'Start now, Write docs',
   )

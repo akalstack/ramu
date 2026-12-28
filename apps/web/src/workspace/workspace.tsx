@@ -64,6 +64,7 @@ import { registerWorkspaceCheckpoint } from './workspaceCheckpoint'
 import { hostStorageFor } from '../hostStorage'
 import { ownHostId } from '../hosts'
 import { HostProvider, useHost } from './HostProvider'
+import { BesideChat } from './summaryPane'
 import { useComputers } from './computers'
 import { createEventPump, createHostEventRouter, type HostEventRouter } from './hostEvents'
 import {
@@ -477,6 +478,8 @@ export function PaneStore({
   const shell = useSyncExternalStore(shells.subscribe, () => shells.get(host))
   const api = shell?.api
   const away = host !== screenHost
+  const chatId = beside ? onScreen.ui.activeTaskId : null
+  const chat = useMemo(() => (chatId ? { host: screenHost, taskId: chatId } : null), [chatId, screenHost])
   const scoped = useMemo<WorkspaceApi | undefined>(() => {
     if (!api || !beside) return api
     const base = api
@@ -514,7 +517,9 @@ export function PaneStore({
       <RuntimeCtx.Provider value={shell.runtime}>
         <ActionsCtx.Provider value={shell.actions}>
           <ShellStore store={scoped}>
-            <HeldWorkspaceStore live={live}>{children}</HeldWorkspaceStore>
+            <HeldWorkspaceStore live={live}>
+              <BesideChat.Provider value={chat}>{children}</BesideChat.Provider>
+            </HeldWorkspaceStore>
           </ShellStore>
         </ActionsCtx.Provider>
       </RuntimeCtx.Provider>

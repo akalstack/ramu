@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Pressable, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { chatAppFoldKey, type ConversationGroup } from '@ramu/shared/chat/conversations'
+import { chatAppFoldKey, projectGroupFoldKey, type ConversationGroup } from '@ramu/shared/chat/conversations'
+import type { ProjectGroup } from '@ramu/shared/types'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import type { ChannelKind } from '@ramu/shared/types/channels'
 import { useSay } from '../i18n'
-import { MessagesSquare, Plus, Power, MessageSquarePlus } from '../icons'
+import { ArrowDown, ArrowUp, LayoutList, MessageSquarePlus, MessagesSquare, Pencil, Plus, Power, X } from '../icons'
 import { noteOpenedChat, whereNewChat } from '../runtime/newChat'
-import { useStore } from '../runtime/store'
+import { groupBeside, groupsOf, removeGroup, swapGroups } from '../runtime/projectGroups'
+import { useLatestStore, useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import type { Chat } from '../runtime/types'
 import { font, space, useTheme } from '../theme'
@@ -221,9 +223,45 @@ export function ChatAppHead({
   right?: ReactNode
 }) {
   const { c } = useTheme()
-  const say = useSay()
   const store = useStore()
-  const name = hostName ? `${group.name} · ${shortHostName(hostName)}` : group.name
+  return (
+    <GroupHeadRow
+      name={hostName ? `${group.name} · ${shortHostName(hostName)}` : group.name}
+      count={count}
+      folded={folded}
+      attention={attention}
+      icon={
+        kind ? <BrandIcon brand={kind} size={12} /> : <MessagesSquare size={12} color={c.text2} strokeWidth={1.8} />
+      }
+      onPress={() => store.setDraft(chatAppFoldedKey(group), folded ? '0' : '1')}
+      right={right}
+    />
+  )
+}
+
+/** A folding group's heading: its mark and name, and folded the mark of a chat inside that needs the person or works. */
+function GroupHeadRow({
+  name,
+  count,
+  folded,
+  attention,
+  icon,
+  onPress,
+  onMenu,
+  right,
+}: {
+  name: string
+  count: number
+  folded: boolean
+  attention: 'needs-you' | 'running' | null
+  icon: ReactNode
+  onPress: () => void
+  /** Opens its menu, on a long press. */
+  onMenu?: () => void
+  right?: ReactNode
+}) {
+  const { c } = useTheme()
+  const say = useSay()
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
       <TouchRow
@@ -231,7 +269,16 @@ export function ChatAppHead({
         accessibilityRole="button"
         accessibilityLabel={`${name} · ${count}`}
         accessibilityState={{ expanded: !folded }}
-        onPress={() => store.setDraft(chatAppFoldedKey(group), folded ? '0' : '1')}
+        onPress={onPress}
+        {...(onMenu
+          ? {
+              onLongPress: onMenu,
+              accessibilityActions: [{ name: 'menu', label: say('Group actions') }],
+              onAccessibilityAction: (event: { nativeEvent: { actionName: string } }) => {
+                if (event.nativeEvent.actionName === 'menu') onMenu()
+              },
+            }
+          : {})}
         style={(pressed) => ({
           flex: 1,
           flexDirection: 'row',
@@ -243,7 +290,7 @@ export function ChatAppHead({
           opacity: pressed ? 0.6 : 1,
         })}
       >
-        {kind ? <BrandIcon brand={kind} size={12} /> : <MessagesSquare size={12} color={c.text2} strokeWidth={1.8} />}
+        {icon}
         <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
           {name}
         </T>
@@ -258,6 +305,67 @@ export function ChatAppHead({
       </TouchRow>
       {right ? <View style={{ flexShrink: 1, paddingRight: space.l, paddingTop: space.xs }}>{right}</View> : null}
     </View>
+  )
+}
+
+/** Where this phone remembers that one of the person's groups is folded. */
+export const ownGroupFoldedKey = (group: Pick<ProjectGroup, 'id'>) => `pref-device:${projectGroupFoldKey(group)}`
+
+/**
+ * The heading of a group the person made, as a chat app's is drawn. A long press (or VoiceOver's actions) offers its
+ * name, its place among the groups and Ungroup.
+ */
+export function OwnGroupHead({
+  group,
+  count,
+  folded,
+  attention,
+}: {
+  group: ProjectGroup
+  count: number
+  folded: boolean
+  attention: 'needs-you' | 'running' | null
+}) {
+  const { c } = useTheme()
+  const say = useSay()
+  const router = useRouter()
+  const store = useStore()
+  const latest = useLatestStore()
+  const [menu, setMenu] = useState(false)
+  const groups = groupsOf(store.chats)
+  const pick = (run: () => void) => () => {
+    setMenu(false)
+    afterDismissals(run)
+  }
+  const step = (by: -1 | 1) => {
+    const beside = groupBeside(groups, group.id, by)
+    return beside === undefined ? undefined : pick(() => swapGroups(() => latest(), group.id, beside))
+  }
+  const [up, down] = [step(-1), step(1)]
+  return (
+    <>
+      <GroupHeadRow
+        name={group.name}
+        count={count}
+        folded={folded}
+        attention={attention}
+        icon={<LayoutList size={12} color={c.text2} strokeWidth={1.8} />}
+        onPress={() => store.setDraft(ownGroupFoldedKey(group), folded ? '0' : '1')}
+        onMenu={() => setMenu(true)}
+      />
+      <Sheet open={menu} onClose={() => setMenu(false)} title={group.name} fit>
+        <SheetGroup>
+          <SheetOption
+            icon={Pencil}
+            title={say('Rename…')}
+            onPress={pick(() => router.push({ pathname: '/project-group', params: { group: group.id } }))}
+          />
+          {up ? <SheetOption icon={ArrowUp} title={say('Move up')} onPress={up} /> : null}
+          {down ? <SheetOption icon={ArrowDown} title={say('Move down')} onPress={down} /> : null}
+          <SheetOption icon={X} title={say('Ungroup')} onPress={pick(() => removeGroup(() => latest(), group.id))} />
+        </SheetGroup>
+      </Sheet>
+    </>
   )
 }
 
