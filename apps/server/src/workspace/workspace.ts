@@ -4,6 +4,7 @@ import { IN_APP_CHAT_ID } from '@ramu/shared/chat/conversations'
 import type { ArchivedBy } from '@ramu/shared/archivedThreads'
 import { stripMemoryMarks } from '@ramu/shared/chat/memoryUse'
 import { branchForTitle, validBranchName, type BranchChoice } from '@ramu/shared/workspaceDefaults'
+import { hostDisks } from '../background/disks'
 import { StaleRead } from '../background/staleRead'
 import { forgetReadOnly } from '../agent/readOnlyThreads'
 import { scopeKey } from '../background/threadScopes'
@@ -15,7 +16,7 @@ import {
   keptThreadKey,
 } from './channelThreads'
 import { heldTasks, pauseExemptKey, pauseKey } from './chatPause'
-import { chatContextKey } from './chatContext'
+import { chatContextKey, contextRemovedKey, contextSuggestedKey } from './chatContext'
 import { chatInstructionsKey, threadInstructionsKey, toldInstructionsKey } from './chatInstructions'
 import { ChoreTrash } from '../background/choreTrash'
 import { Scratchpads } from './scratchpad'
@@ -44,7 +45,7 @@ import { loadProjectConfig } from './projectConfig'
 import { skillExportRoot } from './threadFolder'
 import { claimOf, ownerName, writeOwner, type Claim } from './ownership'
 import { adminDir, removeWorktree } from './worktreeRemoval'
-import { WorktreeRoots } from './worktreeRoots'
+import { statDevice, WorktreeRoots } from './worktreeRoots'
 import * as gitCli from './git'
 import { NO_PROJECT, type ProjectGroup, type ThreadFolder } from '@ramu/shared/types'
 import { isSystemFolder } from '@ramu/shared/workspace/hostFolders'
@@ -344,7 +345,10 @@ export class Workspace {
     this.owner = ownerName(userData)
     this.skillExports = userData ? skillExportRoot(userData) : undefined
     this.trash = new ChoreTrash(db)
-    this.roots = new WorktreeRoots(worktreesRoot, worktreesByVolume)
+    this.roots = new WorktreeRoots(worktreesRoot, worktreesByVolume, (path) =>
+      // A network drive whose server is gone would hold the whole service up.
+      hostDisks.away(path) ? null : statDevice(path),
+    )
     this.scratchpads = new Scratchpads(
       join(worktreesRoot, '..', 'scratch'),
       () =>
@@ -1213,26 +1217,30 @@ export class Workspace {
         .run(id)
       this.db.prepare('DELETE FROM agent_sessions WHERE task_id = ?').run(id)
       this.db.prepare('DELETE FROM tasks WHERE id = ?').run(id)
-      this.db.prepare('DELETE FROM app_state WHERE key IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
-        `branch-fallback:${id}`,
-        `thread-subject:${id}`,
-        scopeKey(id),
-        `pull-request-review:${id}`,
-        threadFolderKey(id),
-        PLACE_KEY + id,
-        GROUP_KEY + id,
-        folderNamingKey(id),
-        channelThreadKey(id),
-        conversationThreadKey(id),
-        chatInstructionsKey(id),
-        chatContextKey(id),
-        threadInstructionsKey(id),
-        toldInstructionsKey(id),
-        pauseKey(id),
-        pauseExemptKey(id),
-        // Messages held for another thread's delivery.
-        `message-after:${id}`,
-      )
+      this.db
+        .prepare('DELETE FROM app_state WHERE key IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(
+          `branch-fallback:${id}`,
+          `thread-subject:${id}`,
+          scopeKey(id),
+          `pull-request-review:${id}`,
+          threadFolderKey(id),
+          PLACE_KEY + id,
+          GROUP_KEY + id,
+          folderNamingKey(id),
+          channelThreadKey(id),
+          conversationThreadKey(id),
+          chatInstructionsKey(id),
+          chatContextKey(id),
+          contextRemovedKey(id),
+          contextSuggestedKey(id),
+          threadInstructionsKey(id),
+          toldInstructionsKey(id),
+          pauseKey(id),
+          pauseExemptKey(id),
+          // Messages held for another thread's delivery.
+          `message-after:${id}`,
+        )
       forgetReadOnly(this.db, id)
       // Threads it started keep their group; they only lose the link back to a thread that no longer exists.
       this.db.prepare('DELETE FROM thread_links WHERE target_task_id = ?').run(id)
@@ -2031,6 +2039,15 @@ export class Workspace {
     if (binding.setupState !== 'ready')
       throw new Error(`${binding.repoName} worktree is not ready (${binding.setupState})`)
     return binding
+  }
+
+  /**
+   * The checkout an agent's tool works on for a repository: the thread's own, else the repository's own folder. Its
+   * `taskId` is the place that owns the checkout, as every Git and forge call takes it.
+   */
+  checkoutOf(ctx: string, repoId: string): RepositoryBinding {
+    if (this.listBindings(ctx).some((binding) => binding.repoId === repoId)) return this.getBinding(ctx, repoId)
+    return this.getBinding(`${PROJECT_PREFIX}${this.getRepository(repoId).projectId}`, repoId)
   }
 
   // ---- UI state ----

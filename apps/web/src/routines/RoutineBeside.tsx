@@ -1,23 +1,25 @@
 import { useState } from 'react'
 import { Button } from '@/components/desktop-button'
 import { LoadingLine } from '@/components/loading-line'
+import { DETAIL_COLUMN_CLASS } from '@/components/page-header'
 import { QuietNote } from '@/components/quiet-note'
-import { CalendarClock, ChevronLeft } from '@/icons'
+import { CalendarClock, X } from '@/icons'
 import { notifyError } from '../chat/Notifications'
 import { useViewOnly } from '../composer/useViewOnly'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
 import { useHost } from '../workspace/HostProvider'
 import { useHostSelection } from '../workspace/HostSelection'
+import { UnpinGone } from '../workspace/pinned'
 import { RoutineDetail, RoutineEditor, useRoutines } from './RoutinesPage'
 
 /** One routine in a conversation's panel: its schedule, actions and runs, and its editor, as on the Routines page. */
-export function RoutineBeside({ id, onBack }: { id: string; onBack: () => void }) {
+export function RoutineBeside({ id, onClose }: { id: string; onClose: () => void }) {
   useLanguage()
   const host = useHost()
   const { select } = useHostSelection()
   const viewOnly = useViewOnly()
-  const { routines, runs, failover, reload, loading } = useRoutines()
+  const { routines, runs, failover, reload, loading, error } = useRoutines()
   const [editing, setEditing] = useState(false)
   const [templates, setTemplates] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -35,15 +37,43 @@ export function RoutineBeside({ id, onBack }: { id: string; onBack: () => void }
   }
   return (
     // The Routines page's letter keys don't work here, where they would act while the person reads the conversation.
-    <div className="flex min-w-0 flex-col gap-3 px-2 pt-1 [&_.routine-card_kbd]:hidden">
-      <Button variant="ghost" size="sm" className="self-start" onClick={onBack}>
-        <ChevronLeft size={14} /> {t('Routines')}
+    <div
+      className={`${DETAIL_COLUMN_CLASS} gap-3 [&_.routine-card_kbd]:hidden`}
+      onKeyDown={(event) => {
+        // Esc leaves the editor before it closes the routine.
+        if (event.key !== 'Escape' || !editing || event.defaultPrevented) return
+        if ((event.target as HTMLElement).closest('input, textarea, [contenteditable="true"], [role="menu"]')) return
+        event.stopPropagation()
+        setEditing(false)
+      }}
+    >
+      {/* In a narrow panel the way back to the list stands above it instead. */}
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        className="hidden self-end text-muted-foreground in-data-[list-place=both]:inline-flex"
+        aria-label={t('Close')}
+        title={t('Close')}
+        onClick={onClose}
+      >
+        <X size={16} />
       </Button>
       {!routine ? (
         loading ? (
           <LoadingLine label={t('Loading…')} />
+        ) : error ? (
+          <>
+            <QuietNote icon={CalendarClock}>
+              {t('This routine could not be read.')} {error}
+            </QuietNote>
+            <Button variant="secondary" size="sm" className="self-center" onClick={() => void reload().catch(() => {})}>
+              {t('Try again')}
+            </Button>
+          </>
         ) : (
-          <QuietNote icon={CalendarClock}>{t('This routine no longer exists.')}</QuietNote>
+          <QuietNote icon={CalendarClock} action={<UnpinGone />}>
+            {t('This routine no longer exists.')}
+          </QuietNote>
         )
       ) : editing ? (
         <RoutineEditor

@@ -108,7 +108,11 @@ import {
   keepNewerTasks,
   workspaceToolOf,
   withToolView,
+  pinsAfterClose,
+  withMovedView,
   withoutUnknownViews,
+  withPin,
+  withPinnedView,
   START_VIEW,
   THREADS_VIEW,
   type WorkspaceTool,
@@ -124,6 +128,7 @@ import { arriveAt } from '../navigation/folds'
 import type { HostDestination } from '@ramu/shared/hostOverview'
 import { onHostChanges } from './hostChanges'
 import { createPublishedStores } from './publishedStores'
+import { rereadBindings } from './rereadBindings'
 
 /** Reads one store runs at once per host; well under the calls one host connection allows in flight. */
 const HOST_READ_CONCURRENCY = 8
@@ -203,6 +208,10 @@ export interface WorkspaceApi {
   showFileInView(viewId: string, path: string): void
   /** Reorders an editor tab: places it before (or after) `targetId`. */
   moveView(taskId: string, viewId: string, targetId: string, after: boolean): void
+  /** Pins `view` as a tab, opened behind the one shown where it has none. */
+  pinView(taskId: string, view: ViewInput): void
+  setViewPinned(taskId: string, viewId: string, pinned: boolean): void
+  /** Closes tabs, pinned ones too: what offers to close several leaves those out (`isPinned`). */
   closeView(taskId: string, viewId: string): void
   closeViews(taskId: string, viewIds: string[]): void
   activateView(taskId: string, viewId: string): void
@@ -631,6 +640,8 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
   const [ui, setUi] = useState<WorkspaceUiState>({ openTaskIds: [], activeTaskId: null, sidebar: 'projects' })
   const [taskUi, setTaskUi] = useState<Record<string, TaskUiState>>({})
   const [bindings, setBindings] = useState<Record<string, RepositoryBinding[]>>({})
+  const heldBindings = useRef(bindings)
+  heldBindings.current = bindings
   const [dirty, setDirtyMap] = useState<Record<string, boolean>>({})
   const [composing, setComposing] = useState<string | null>(null)
   // Saved to the host only while this store is on screen (see uiPersistence).
@@ -757,14 +768,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
       }
     })
     // Current-checkout contexts follow their project's repositories, so re-read open bindings.
-    setBindings((current) => {
-      for (const ctx of Object.keys(current))
-        void invoke('tasks.bindings', ctx).then(
-          (bs) => setBindings((m) => ({ ...m, [ctx]: bs })),
-          () => undefined,
-        )
-      return current
-    })
+    void rereadBindings(Object.keys(heldBindings.current), (ctx) => invoke('tasks.bindings', ctx), setBindings)
     return { projects: ps, tasks: chats, workspaces: isolated }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [invoke] by design; the values it reads beyond these are current as of that run
   }, [invoke, hostId, listThreads, threadsShown])
@@ -1190,6 +1194,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
           return {
             ...state,
             views,
+            pinnedViewIds: pinsAfterClose(state, ids),
             activeViewId,
             activeAgentViewId: ids.has(state.activeAgentViewId ?? '')
               ? (views.filter((view) => view.kind === 'agent').at(-1)?.id ?? null)
@@ -1548,16 +1553,13 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
         }
       },
       moveView(taskId, viewId, targetId, after) {
-        if (viewId === targetId) return
-        updateTaskUi(workspaceOf(taskId), (state) => {
-          const moving = state.views.find((view) => view.id === viewId)
-          if (!moving || moving.kind === 'agent') return state
-          const rest = state.views.filter((view) => view.id !== viewId)
-          const at = rest.findIndex((view) => view.id === targetId)
-          if (at < 0) return state
-          rest.splice(at + (after ? 1 : 0), 0, moving)
-          return { ...state, views: rest }
-        })
+        updateTaskUi(workspaceOf(taskId), (state) => withMovedView(state, viewId, targetId, after))
+      },
+      pinView(taskId, view) {
+        updateTaskUi(workspaceOf(taskId), (state) => withPinnedView(state, view, crypto.randomUUID()))
+      },
+      setViewPinned(taskId, viewId, pinned) {
+        updateTaskUi(workspaceOf(taskId), (state) => withPin(state, viewId, pinned))
       },
       closeView: (taskId, viewId) => closeViews(taskId, [viewId]),
       closeViews,

@@ -42,7 +42,12 @@ import { sameThread } from '../runtime/shareRows'
 import { useMinute } from '../runtime/useMinute'
 import { threadSelection, useThreadSelection } from '../runtime/threadSelection'
 import { pullRequestStageDetail } from '@ramu/shared/pullRequests'
-import { pullRequestChecksChip, taskPullRequestState } from '@ramu/shared/pullRequestState'
+import {
+  otherOpenPullRequests,
+  pullRequestTotalsText,
+  pullRequestChecksChip,
+  taskPullRequestState,
+} from '@ramu/shared/pullRequestState'
 import {
   rowEmphasis,
   rowStateWord,
@@ -217,7 +222,7 @@ export const ChatRow = memo(function ChatRow({
   // Where its pull request stands is the glyph's colour, with the words for VoiceOver.
   const prLabel = pr
     ? say('Pull request #{0}: {1}', { 0: pr.number, 1: pullRequestStageDetail(pr, say) }) +
-      (pr.otherCount ? `. ${say('{0} more linked pull requests', { 0: pr.otherCount })}` : '')
+      (pr.otherCount ? `. ${say('Pull requests')}: ${pullRequestTotalsText(pr, say)}` : '')
     : null
   const prGlyph = pr ? (
     <PullRequestGlyph
@@ -326,14 +331,10 @@ export const ChatRow = memo(function ChatRow({
   const GlyphIcon = rowState === 'needs-you' ? CircleHelp : pullState ? GitPullRequest : Check
   const statusMark = chat.pending ? (
     <Clock size={13} color={c.text2} />
-  ) : hasChecksChip && pullState ? null : rowState === 'running' ||
-    rowState === 'failed' ||
-    rowState === 'held' ||
-    rowState === 'waiting-threads' ? (
+  ) : hasChecksChip && pullState ? null : rowState === 'running' || rowState === 'failed' || rowState === 'held' ? (
     <StatusGlyph
-      status={rowState === 'held' || rowState === 'waiting-threads' ? 'idle' : rowState}
-      waiting={rowState === 'waiting-threads'}
-      held={rowState === 'held' || rowState === 'waiting-threads'}
+      status={rowState === 'held' ? 'idle' : rowState}
+      held={rowState === 'held'}
       goal={status?.kind === 'goal'}
       label={fullText ?? say('Agent working')}
     />
@@ -581,9 +582,9 @@ export const ChatRow = memo(function ChatRow({
                           {`#${fact.pullRequest.number}`}
                         </T>
                         <ChecksChip pr={fact.pullRequest} />
-                        {fact.pullRequest.otherCount ? (
+                        {otherOpenPullRequests(fact.pullRequest) ? (
                           <T size={font.caption} weight="600" tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
-                            {`+${fact.pullRequest.otherCount}`}
+                            {`+${otherOpenPullRequests(fact.pullRequest)}`}
                           </T>
                         ) : null}
                       </View>

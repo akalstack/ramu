@@ -29,7 +29,7 @@ export function UpdatesRow({
       label={title}
       icon={<ListChecks />}
       note={undo ? t('With Undo') : undefined}
-      folds={{ memoryKey, holds: null }}
+      folds={{ memoryKey, holds: null, events }}
       data-updates=""
     >
       {children}

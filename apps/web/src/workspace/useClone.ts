@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { repeat } from '@ramu/shared/repeat'
 import { cloneFallbackNotice, type CloneStep } from '@ramu/shared/workspace/hostFolders'
 import { notify } from '@/components/app-toaster'
 import { t } from '../i18n'
@@ -22,14 +23,11 @@ export function useClone(host: string) {
       active.current = { id, host }
       setRunning(true)
       setProgress(null)
-      const timer = setInterval(
+      const stop = repeat(
         () =>
-          void invoke('folders.cloneProgress', id).then(
-            (next) => {
-              if (active.current?.id === id) setProgress(next && { phase: next.phase, percent: next.percent })
-            },
-            () => {},
-          ),
+          invoke('folders.cloneProgress', id).then((next) => {
+            if (active.current?.id === id) setProgress(next && { phase: next.phase, percent: next.percent })
+          }),
         800,
       )
       try {
@@ -44,7 +42,7 @@ export function useClone(host: string) {
         )
         return path
       } finally {
-        clearInterval(timer)
+        stop()
         if (active.current?.id === id) {
           active.current = null
           setRunning(false)

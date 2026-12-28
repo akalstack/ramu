@@ -1,4 +1,6 @@
 import type {
+  PullRequestCounts,
+  PullRequestGlanceGroup,
   PullRequestReviewStage,
   PullRequestStage,
   PullRequestSummary,
@@ -92,6 +94,7 @@ type PullRequestCause =
   | 'new-replies'
   | 'checks-running'
   | 'checks-failed'
+  | 'checks-cancelled'
   | 'conflicts'
   | 'behind'
   | 'ready'
@@ -132,6 +135,7 @@ export const PULL_REQUEST_BADGE: Record<
   'new-replies': { status: 'needs-review', label: '{0} new replies', icon: 'reply' },
   'agent-working': { status: 'waiting', label: 'Agent working', icon: 'agent' },
   'checks-running': { status: 'waiting', label: 'Checks running', icon: 'running' },
+  'checks-cancelled': { status: 'waiting', label: 'Checks cancelled', icon: 'blocked' },
   'review-waiting': { status: 'waiting', label: 'Waiting on review', icon: 'eye' },
   replied: { status: 'waiting', label: 'Replied · waiting on {0}', icon: 'reply' },
   'waiting-on-author': { status: 'waiting', label: 'Waiting on author', icon: 'eye' },
@@ -163,6 +167,7 @@ const LINKED_PRIORITY: readonly PullRequestBadgeKey[] = [
   'conversations',
   'agent-working',
   'checks-running',
+  'checks-cancelled',
   'review-waiting',
   'waiting-on-author',
   'ready',
@@ -203,7 +208,7 @@ export interface PullRequestStatus {
 }
 
 /** What the status is read from: a list row, or a detail page's pull request with its stage. */
-export type PullRequestStatusRow = Pick<PullRequestRow, 'pr' | 'stage' | 'stacked'>
+export type PullRequestStatusRow = Pick<PullRequestRow, 'pr' | 'stage' | 'stacked' | 'handled'>
 
 /** The review asked of the person that they still owe, by what brought it back to them; null when they owe none. */
 function owedReview(pr: PullRequestSummary): PullRequestBadge | null {
@@ -242,7 +247,7 @@ function statusBadge({ pr, stage, stacked }: PullRequestStatusRow): PullRequestB
   // A draft someone else is still writing is not up for anyone else, whatever its checks say.
   if (pr.draft && !mine) return badge('draft')
   if (pr.mergeable === 'conflicts') return badge('conflicts')
-  if (pr.checks === 'failure') return badge('checks-failed')
+  if (pr.checks === 'failure' && !pr.checksCancelled) return badge('checks-failed')
   const turn = reviewTurn(pr)
   if (pr.reviewDecision === 'changes-requested') {
     if (turn.waitingOn) return mine ? repliedBadge(turn.waitingOn) : badge('review-waiting')
@@ -255,6 +260,7 @@ function statusBadge({ pr, stage, stacked }: PullRequestStatusRow): PullRequestB
   if (mine && turn.waitingOn && (pr.reviewDecision !== 'approved' || holdsForReviewers(pr)))
     return repliedBadge(turn.waitingOn)
   if (pr.checks === 'pending') return badge('checks-running')
+  if (pr.checksCancelled) return badge('checks-cancelled')
   // The person answered without approving and nothing is new since: the author moves next.
   if (!mine && !turn.waitingOn && pr.viewerReview?.current && !isApproval(pr.viewerReview.verdict)) {
     return badge('waiting-on-author')
@@ -356,7 +362,7 @@ export function pullRequestStageBadge(stage: PullRequestStage): PullRequestBadge
  * reviewing someone else's reads the person's review stage.
  */
 export function taskPullRequestState(
-  pr: Pick<TaskPullRequest, 'stage' | 'reviewStage' | 'role' | 'waiting' | 'replied'>,
+  pr: Pick<TaskPullRequest, 'stage' | 'reviewStage' | 'role' | 'waiting' | 'replied' | 'checksCancelled'>,
 ): PullRequestBadge {
   if (pr.reviewStage && pr.stage !== 'merged' && pr.stage !== 'closed') {
     return {
@@ -373,7 +379,76 @@ export function taskPullRequestState(
   if (pr.stage === 'review-required' && pr.waiting?.approvals === 0 && pr.waiting.conversations > 0) {
     return pr.role === 'reviewer' ? badge('waiting-on-author') : badge('conversations', pr.waiting.conversations)
   }
+  if (pr.checksCancelled && pr.stage === 'checks-failing') return badge('checks-cancelled')
   return pullRequestStageBadge(pr.stage)
+}
+
+/**
+ * What a thread's several pull requests are counted by, in the order that matters now: what is broken, what waits on
+ * people, what runs, what can merge, and then the ones that are only counted.
+ */
+const GLANCE_GROUPS = [
+  'replies-ready',
+  'conflicts',
+  'checks-failed',
+  'needs-changes',
+  'needs-review',
+  'review-waiting',
+  'agent-working',
+  'checks-running',
+  'ready',
+  'open',
+  'draft',
+  'merged',
+  'closed',
+] as const satisfies readonly PullRequestGlanceGroup[]
+/** The groups whose pull requests are named; the rest are only counted. */
+const GLANCE_NAMED = GLANCE_GROUPS.indexOf('ready')
+
+/** Each group's words for several and for one, and the badge whose mark and colour it has. */
+const GLANCE_WORDS: Record<PullRequestGlanceGroup, { many: string; one?: string; badge: PullRequestCause }> = {
+  'replies-ready': { many: '{0} with replies ready', badge: 'replies-ready' },
+  conflicts: { many: '{0} with conflicts', badge: 'conflicts' },
+  'checks-failed': { many: '{0} failed', badge: 'checks-failed' },
+  'needs-changes': { many: '{0} changes requested', one: '1 with changes requested', badge: 'changes-requested' },
+  'needs-review': { many: '{0} to review', badge: 'review-requested' },
+  'review-waiting': { many: '{0} waiting on review', badge: 'review-waiting' },
+  'agent-working': { many: '{0} with an agent working', badge: 'agent-working' },
+  'checks-running': { many: '{0} checks running', one: '1 with checks running', badge: 'checks-running' },
+  ready: { many: '{0} ready to merge', badge: 'ready' },
+  open: { many: '{0} open', badge: 'open' },
+  draft: { many: '{0} draft', badge: 'draft' },
+  merged: { many: '{0} merged', badge: 'merged' },
+  closed: { many: '{0} closed', badge: 'closed' },
+}
+
+const GLANCE_GROUP: Partial<Record<PullRequestBadgeKey, PullRequestGlanceGroup>> = {
+  'replies-ready': 'replies-ready',
+  conflicts: 'conflicts',
+  'checks-failed': 'checks-failed',
+  'changes-requested': 'needs-changes',
+  conversations: 'needs-changes',
+  'review:updated-since-review': 'needs-review',
+  'review-waiting': 'review-waiting',
+  replied: 'review-waiting',
+  'agent-working': 'agent-working',
+  'checks-running': 'checks-running',
+  ready: 'ready',
+  draft: 'draft',
+  merged: 'merged',
+  closed: 'closed',
+}
+
+const glanceGroupOf = (pr: TaskPullRequestOther): PullRequestGlanceGroup =>
+  GLANCE_GROUP[taskPullRequestState(pr).key] ?? 'open'
+const glanceRank = (pr: TaskPullRequestOther) => GLANCE_GROUPS.indexOf(glanceGroupOf(pr))
+const byGlance = <T extends TaskPullRequestOther>(rows: readonly T[]): T[] =>
+  [...rows].sort((a, b) => glanceRank(a) - glanceRank(b))
+
+function countGroups(links: readonly TaskPullRequestOther[]): PullRequestCounts {
+  const counts: PullRequestCounts = {}
+  for (const pr of links) counts[glanceGroupOf(pr)] = (counts[glanceGroupOf(pr)] ?? 0) + 1
+  return counts
 }
 
 /** How many other linked pull requests a thread's payload lists; the count says how many there are in all. */
@@ -400,35 +475,99 @@ export function taskPullRequestOf(links: readonly TaskPullRequestOther[]): TaskP
   const [chosen, ...others] = pullRequestsByUrgency(links)
   if (!chosen) return null
   if (!others.length) return chosen
-  return { ...chosen, otherCount: others.length, others: others.slice(0, TASK_PULL_REQUEST_OTHERS_SHOWN) }
-}
-
-/** One line of a thread's list of linked pull requests, with its status. */
-export interface LinkedPullRequest {
-  pr: TaskPullRequestOther
-  /** The one the thread's row shows. */
-  chosen: boolean
-  badge: PullRequestBadge
-}
-
-/**
- * Every linked pull request a thread's payload carries, the row's own first, for the hover card and the details sheet,
- * and how many more the host left out of the list.
- */
-export function linkedPullRequests(pr: TaskPullRequest): { items: LinkedPullRequest[]; hidden: number } {
-  const { otherCount, others, ...own } = pr
-  const rows = [own, ...(others ?? [])]
   return {
-    items: rows.map((row, at) => ({ pr: row, chosen: at === 0, badge: taskPullRequestState(row) })),
-    hidden: Math.max(0, (otherCount ?? 0) - (others?.length ?? 0)),
+    ...chosen,
+    otherCount: others.length,
+    counts: countGroups(links),
+    others: byGlance(others).slice(0, TASK_PULL_REQUEST_OTHERS_SHOWN),
   }
 }
 
+/** How many of a thread's several pull requests are named; the totals count them all. */
+const GLANCE_ROWS = 3
+
+/** One count of a thread's pull requests, with the mark and colour its badge has in the Pull requests list. */
+export interface PullRequestTotal extends Pick<PullRequestBadge, 'label' | 'values' | 'icon' | 'tone'> {
+  key: PullRequestGlanceGroup | 'unknown'
+}
+
+/** A thread's pull requests at a glance: the few that matter now, one line each, over how all of them stand. */
+export interface PullRequestGlance {
+  rows: { pr: TaskPullRequestOther; badge: PullRequestBadge }[]
+  /** How all of them stand; empty for a thread with one, whose row says it. */
+  totals: PullRequestTotal[]
+  /** Open ones beyond `rows`. */
+  moreOpen: number
+}
+
+/** Every pull request of a thread its payload carries, without what it says of the others. */
+function carried(pr: TaskPullRequest): TaskPullRequestOther[] {
+  const { otherCount: _count, others, counts: _counts, ...own } = pr
+  return [own, ...(others ?? [])]
+}
+
+const openIn = (counts: PullRequestCounts) =>
+  GLANCE_GROUPS.reduce((sum, key) => (key === 'merged' || key === 'closed' ? sum : sum + (counts[key] ?? 0)), 0)
+
+/** A thread's pull requests for a small place: a hover card, the summary card or the phone's details. */
+export function pullRequestGlance(pr: TaskPullRequest): PullRequestGlance {
+  const all = carried(pr)
+  if (!pr.otherCount) return { rows: [{ pr: all[0]!, badge: taskPullRequestState(all[0]!) }], totals: [], moreOpen: 0 }
+  const counts = pr.counts ?? countGroups(all)
+  const rows = byGlance(all)
+    .filter((row) => glanceRank(row) <= GLANCE_NAMED)
+    .slice(0, GLANCE_ROWS)
+  // A host from before the counts names a few and says only how many more there are, not how they stand.
+  const unknown = pr.counts ? 0 : pr.otherCount + 1 - all.length
+  return {
+    rows: rows.map((row) => ({ pr: row, badge: taskPullRequestState(row) })),
+    totals: [
+      ...GLANCE_GROUPS.flatMap((key): PullRequestTotal[] => {
+        const count = counts[key]
+        if (!count) return []
+        const { many, one, badge: cause } = GLANCE_WORDS[key]
+        const { icon, tone } = badge(cause)
+        return [{ key, icon, tone, ...(count === 1 && one ? { label: one } : { label: many, values: { 0: count } }) }]
+      }),
+      ...(unknown > 0
+        ? [
+            {
+              key: 'unknown' as const,
+              icon: 'open' as const,
+              tone: 'muted' as const,
+              label: '{0} more',
+              values: { 0: unknown },
+            },
+          ]
+        : []),
+    ],
+    moreOpen: Math.max(0, openIn(counts) - rows.length),
+  }
+}
+
+/** "2 failed · 4 checks running · 36 merged", for a row's tooltip and spoken words; empty for a thread with one. */
+export const pullRequestTotalsText = (
+  pr: TaskPullRequest,
+  t: (key: string, values?: Record<string, string | number>) => string,
+): string =>
+  pullRequestGlance(pr)
+    .totals.map(({ label, values }) => t(label, values))
+    .join(' · ')
+
+/** How many open pull requests a thread has beside the one its row shows. All others for a host that does not say. */
+export function otherOpenPullRequests(pr: TaskPullRequest): number {
+  if (!pr.counts) return pr.otherCount ?? 0
+  return Math.max(0, openIn(pr.counts) - (pr.state === 'open' ? 1 : 0))
+}
+
+/** Whether a status asks for someone's move or is broken, so a small place says it in words beside its mark. */
+export const pullRequestNeedsWords = ({ tone }: Pick<PullRequestBadge, 'tone'>) => tone === 'bad' || tone === 'warn'
+
 /** The small checks chip shown beside an open pull request on thread rows and summaries. */
 export interface PullRequestChecksChip {
-  state: 'pending' | 'success' | 'failure'
+  state: 'pending' | 'success' | 'failure' | 'cancelled'
   /** English catalog key, the same words as the Pull requests list. */
-  label: 'Checks running' | 'Checks passed' | 'Checks failed'
+  label: 'Checks running' | 'Checks passed' | 'Checks failed' | 'Checks cancelled'
   /** Reuses the PR status tones: muted (neutral), ok (quiet/green), bad (red). */
   tone: PullRequestTone
 }
@@ -439,13 +578,19 @@ export interface PullRequestChecksChip {
  * is absent (no checks, or an older host).
  */
 export function pullRequestChecksChip(
-  pr: Pick<TaskPullRequest, 'state' | 'checks'> | null | undefined,
+  pr: Pick<TaskPullRequest, 'state' | 'checks' | 'checksCancelled'> | null | undefined,
 ): PullRequestChecksChip | null {
   if (!pr || pr.state !== 'open') return null
   if (pr.checks === 'pending')
     return {
       state: 'pending',
       label: PULL_REQUEST_BADGE['checks-running'].label as 'Checks running',
+      tone: PULL_REQUEST_STATUS_TONE.waiting,
+    }
+  if (pr.checks === 'failure' && pr.checksCancelled)
+    return {
+      state: 'cancelled',
+      label: PULL_REQUEST_BADGE['checks-cancelled'].label as 'Checks cancelled',
       tone: PULL_REQUEST_STATUS_TONE.waiting,
     }
   if (pr.checks === 'failure')

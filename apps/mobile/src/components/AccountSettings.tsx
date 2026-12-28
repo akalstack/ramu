@@ -3,6 +3,7 @@ import { ActionError } from './Screen'
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Image, View } from 'react-native'
 import { KeyRound } from '../icons'
+import { repeat } from '@ramu/shared/repeat'
 import { ACCOUNT_DEVICES_URL, SIGN_IN_COPIED, type AccountUser } from '@ramu/shared/account'
 import { translate } from '@ramu/shared/i18n'
 import { openLink } from '../runtime/feedback'
@@ -108,12 +109,9 @@ export function AccountSettings({ onConnected }: { onConnected?: () => void } = 
   }, [])
   useEffect(() => {
     if (!user) return
-    const read = () => {
-      void account.keyRequests().then(setRequests, () => {})
-    }
-    read()
-    const timer = setInterval(read, 3000)
-    return () => clearInterval(timer)
+    const read = () => account.keyRequests().then(setRequests)
+    void read().catch(() => {})
+    return repeat(read, 3000)
   }, [user])
   const act = async (run: () => Promise<void>) => {
     setBusy(true)

@@ -40,15 +40,21 @@ vi.mock('react', async () => ({
 vi.mock('../src/ipc', () => ({ ramu: { invoke: state.invoke, on: () => () => {} } }))
 vi.mock('../src/i18n', () => ({ useLanguage() {}, t: (text: string) => text }))
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'host' }) }))
-vi.mock('../src/workspace/workspace', () => ({ useWorkspace: () => ({ closeView: state.closeView }) }))
+vi.mock('../src/workspace/workspace', () => ({
+  useWorkspace: () => ({ closeView: state.closeView }),
+  useWorkspaceTask: () => ({ status: 'running' }),
+}))
 vi.mock('../src/settings/AppSettings', () => ({ useAppSettings: () => ({ preferences: {} }) }))
 vi.mock('../src/views/searchEngine', () => ({ useSearchEngine: () => ({ template: 'https://search.test/?q=%s' }) }))
 vi.mock('../src/components/desktop-button', () => ({ Button: 'button' }))
 vi.mock('../src/components/desktop-input', () => ({ Input: 'input' }))
-vi.mock('../src/views/BrowserTabChip', () => ({ BrowserTabChip: 'tab' }))
+vi.mock('../src/views/BrowserTabChip', () => ({ BrowserTabChip: 'tab', BlankTabChip: 'blank-tab' }))
+vi.mock('../src/views/BrowserStart', () => ({ BrowserStart: 'start' }))
+vi.mock('../src/views/browserStartFocus', () => ({ focusAddress() {} }))
 import { Children, isValidElement, type ReactElement } from 'react'
 import { BrowserDownloads } from '../src/views/BrowserDownloads'
 import { LocalBrowserView as BrowserView } from '../src/views/BrowserView'
+import { ControlBar } from '../src/views/ControlBar'
 import { requestBrowserNavigation, takeBrowserNavigation } from '../src/views/browserNavigation'
 
 const render = (url?: string, visible = true) => {
@@ -122,7 +128,7 @@ it('does not let another thread consume an explicit link for a shared pane', () 
   expect(takeBrowserNavigation('view', 'thread')).toBe('https://clicked.test')
 })
 
-it('keeps New tab and downloads in the toolbar while there is no strip of pages to put New tab after', async () => {
+it('keeps downloads in the toolbar, and needs no New tab while the pane is one', async () => {
   unmount()
   const tree = render()
   const controls = toolbarOf(tree)
@@ -131,11 +137,7 @@ it('keeps New tab and downloads in the toolbar while there is no strip of pages 
   expect(descendants(tree).some((node) => node.props.role === 'tablist')).toBe(false)
   // With no page there is nothing to close.
   expect(controls.some((node) => node.props['aria-label'] === 'Close tab')).toBe(false)
-  const add = controls.find((node) => node.props['aria-label'] === 'New browser tab')!
-  expect(add.props.type).toBe('button')
-  await (add.props.onClick as () => Promise<void>)()
-  await settle()
-  expect(state.invoke).toHaveBeenCalledWith('browser.open', 'host', 'thread', 'https://search.test', 'default')
+  expect(controls.some((node) => node.props['aria-label'] === 'New browser tab')).toBe(false)
 })
 
 const page = (id: string, controller: 'human' | 'agent' | null = 'human') => ({
@@ -183,4 +185,97 @@ it('leaves closing to the tab strip once there are two pages', async () => {
   const tree = await showing([page('first'), page('second')])
   expect(descendants(tree).some((node) => node.props.role === 'tablist')).toBe(true)
   expect(toolbarOf(tree).some((node) => node.props['aria-label'] === 'Close tab')).toBe(false)
+})
+
+it('has one Take over, in the toolbar, with a page dialog, an error and a refused click at once', async () => {
+  let tab = { ...page('held', 'agent'), inputReady: false }
+  const answers: Record<string, unknown> = {
+    'browser.dialog': { id: 'd', type: 'confirm', message: 'Leave this page?' },
+  }
+  state.invoke.mockImplementation(async (method: string) => {
+    if (method === 'browser.list') return [tab]
+    if (method === 'browser.back') throw new Error('Browser operation failed.')
+    return answers[method] ?? null
+  })
+  mount()
+  await settle()
+  render()
+  flush()
+  await settle()
+  render()
+  flush()
+  await settle()
+  // The page is a native view: its refused click arrives with the tab.
+  tab = { ...tab, blockedAt: 5 } as typeof tab
+  const back = toolbarOf(render()).find((node) => node.props['aria-label'] === 'Back')!
+  ;(back.props.onClick as () => void)()
+  await settle()
+  const tree = descendants(render())
+  const bars = tree.filter((node) => node.type === ControlBar)
+  expect(bars).toHaveLength(1)
+  expect(bars[0]!.props.bar).toMatchObject({ status: 'Agent is using this page', action: 'take' })
+  expect(tree.some((node) => node.type === 'button' && node.props.children === 'Take over')).toBe(false)
+  expect(tree.some((node) => node.props.children === 'To answer it yourself, take over in the toolbar first.')).toBe(
+    true,
+  )
+  // The error keeps a strip and a step of its own.
+  expect(tree.some((node) => node.props.children === 'The page did not load. Try again.')).toBe(true)
+  expect(tree.some((node) => node.type === 'button' && node.props.children === 'Retry')).toBe(true)
+  expect(tree.find((node) => node.type === BrowserDownloads)!.props.human).toBeFalsy()
+})
+
+it('a refusal because someone else has the page makes the bar stand out instead of adding a message', async () => {
+  await showing([page('held', 'agent')])
+  state.invoke.mockImplementation(async (method: string) => {
+    if (method === 'browser.back') throw new Error('Take over before changing this page.')
+    return method === 'browser.list' ? [page('held', 'agent')] : null
+  })
+  const back = toolbarOf(render()).find((node) => node.props['aria-label'] === 'Back')!
+  ;(back.props.onClick as () => void)()
+  await settle()
+  const tree = descendants(render())
+  expect(tree.find((node) => node.type === ControlBar)!.props.nudged).toBe(true)
+  expect(tree.some((node) => node.props.role === 'alert')).toBe(false)
+})
+
+it('opens a new tab as the start page, whose first address opens in it, with nothing running until then', async () => {
+  const add = toolbarOf(await showing([page('only')])).find((node) => node.props['aria-label'] === 'New browser tab')!
+  ;(add.props.onClick as () => void)()
+  await settle()
+  render()
+  flush()
+  await settle()
+  let tree = descendants(render())
+  // The list was read again and the pane stays on the new tab, listed beside the other.
+  expect(tree.filter((node) => node.type === 'tab').map((node) => node.props.active)).toEqual([false])
+  expect(tree.some((node) => node.type === 'blank-tab')).toBe(true)
+  expect(tree.some((node) => node.type === ControlBar)).toBe(false)
+  expect(state.invoke.mock.calls.some(([method]) => method === 'browser.open')).toBe(false)
+
+  const start = tree.find((node) => node.type === 'start')!
+  ;(start.props.onProfile as (id: string) => void)('work')
+  state.invoke.mockImplementation(async (method) =>
+    method === 'browser.list'
+      ? [page('only'), page('fresh')]
+      : method === 'browser.open'
+        ? { tab: page('fresh') }
+        : null,
+  )
+  const picked = descendants(render()).find((node) => node.type === 'start')!
+  ;(picked.props.onOpen as (url: string) => void)('https://fresh.test')
+  await settle()
+  expect(state.invoke).toHaveBeenCalledWith('browser.open', 'host', 'thread', 'https://fresh.test', 'work')
+  tree = descendants(render())
+  expect(tree.some((node) => node.type === 'start' || node.type === 'blank-tab')).toBe(false)
+})
+
+it('closing the new tab goes back to the thread’s last one', async () => {
+  const add = toolbarOf(await showing([page('only')])).find((node) => node.props['aria-label'] === 'New browser tab')!
+  ;(add.props.onClick as () => void)()
+  await settle()
+  const blank = descendants(render()).find((node) => node.type === 'blank-tab')!
+  ;(blank.props.onClose as () => void)()
+  await settle()
+  expect(descendants(render()).some((node) => node.type === 'start')).toBe(false)
+  expect(state.invoke.mock.calls.some(([method]) => method === 'browser.close')).toBe(false)
 })

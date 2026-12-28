@@ -1,0 +1,884 @@
+<!doctype html>
+<!-- The film's stage: pieces of the two apps' own screens, colours that flood in from what is pressed, and Ramu's dot,
+     which leads from the first words to the name. film.mjs opens it once for each shape and asks for one frame after
+     another with seek(seconds). -->
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      @font-face {
+        font-family: Jakarta;
+        src: url('/node_modules/@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2');
+        font-weight: 200 800;
+      }
+      * {
+        margin: 0;
+        box-sizing: border-box;
+      }
+      body {
+        position: relative;
+        width: 100vw;
+        height: 100vh;
+        overflow: hidden;
+        font-family: Jakarta;
+      }
+      body div,
+      body p,
+      body svg,
+      body img {
+        position: absolute;
+      }
+      .scene,
+      .camera,
+      .flood {
+        inset: 0;
+      }
+      .words {
+        font-weight: 750;
+        letter-spacing: -0.05em;
+        line-height: 1.06;
+        white-space: pre;
+        word-spacing: 0.06em;
+      }
+      .words span {
+        display: inline-block;
+      }
+      .piece,
+      .device {
+        top: 0;
+        left: 0;
+        overflow: hidden;
+        background: #fff;
+        transform-origin: 0 0;
+      }
+      .piece {
+        box-shadow:
+          0 1px 2px rgb(23 19 46 / 0.08),
+          0 18px 50px rgb(23 19 46 / 0.2);
+      }
+      .rig {
+        top: 0;
+        left: 0;
+        transform-origin: 0 0;
+      }
+      .rig,
+      .rig > div {
+        transform-style: preserve-3d;
+      }
+      .desktop {
+        width: 1440px;
+        height: 900px;
+        border-radius: 13px;
+        box-shadow:
+          0 0 0 1px rgb(23 19 46 / 0.14),
+          0 50px 110px rgb(23 19 46 / 0.28);
+      }
+      .phone {
+        width: 426px;
+        height: 898px;
+        border: 12px solid #1c1a26;
+        border-radius: 62px;
+        box-shadow: 0 50px 100px rgb(23 19 46 / 0.36);
+      }
+      .tap {
+        width: 52px;
+        height: 52px;
+        margin: -26px;
+        border-radius: 50%;
+        background: rgb(23 19 46 / 0.32);
+        box-shadow: 0 0 0 2px rgb(255 255 255 / 0.75);
+      }
+      .ring {
+        border: 3px solid;
+        border-radius: 50%;
+      }
+      #dot {
+        width: 100px;
+        height: 100px;
+        margin: -50px;
+        border-radius: 50%;
+      }
+      #cursor {
+        width: 40px;
+        overflow: visible;
+        filter: drop-shadow(0 4px 8px rgb(23 19 46 / 0.35));
+        transform-origin: 10% 5%;
+      }
+      .stem {
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        fill: none;
+        stroke-width: 6;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .stem path {
+        stroke-dasharray: 1;
+      }
+      #mark {
+        overflow: visible;
+      }
+      #mark path {
+        fill: none;
+        stroke: #fff;
+        stroke-width: 120;
+        stroke-linecap: round;
+        stroke-dasharray: 1;
+      }
+    </style>
+  </head>
+  <body>
+    <script type="module">
+      import { ARRIVALS, COLORS, HOP, HOPS, LENGTH, LINES, SHAPES, TIMES as T } from './film-story.mjs'
+
+      const shape = SHAPES[new URLSearchParams(location.search).get('shape')]
+      const { typing, cards, pulses, places, boxes } = await (await fetch('/shots/film.json')).json()
+      const { width: W, height: H, list } = shape
+
+      // Motion. Everything that arrives does so on a spring; a value with several targets adds one spring for each, so
+      // it never stops or jumps between them.
+      const clamp = (value, low = 0, high = 1) => Math.min(high, Math.max(low, value))
+      const between = (time, from, to) => clamp((time - from) / (to - from))
+      const smooth = (value) => value * value * value * (value * (value * 6 - 15) + 10)
+      const mix = (from, to, part) => from + (to - from) * part
+      const spring = (time, settle = 0.7, bounce = 0.18) => {
+        if (time <= 0) return 0
+        const speed = (2 * Math.PI) / settle
+        const damping = 1 - Math.max(bounce, 0.001)
+        const swing = speed * Math.sqrt(1 - damping * damping)
+        const rest = Math.cos(swing * time) + ((damping * speed) / swing) * Math.sin(swing * time)
+        return 1 - Math.exp(-damping * speed * time) * rest
+      }
+      const follow = (time, targets, settle, bounce) =>
+        targets.reduce(
+          (value, [at, to], index) =>
+            index ? value + (to - targets[index - 1][1]) * spring(time - at, settle, bounce) : to,
+          0,
+        )
+
+      const make = (parent, name, className, style = {}) => {
+        const element = document.createElement(name)
+        if (className) element.className = className
+        Object.assign(element.style, style)
+        parent.append(element)
+        return element
+      }
+      const draw = (parent, className, markup, viewBox = `0 0 ${W} ${H}`) => {
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+        svg.setAttribute('viewBox', viewBox)
+        svg.setAttribute('class', className)
+        svg.innerHTML = markup
+        parent.append(svg)
+        return svg
+      }
+      let key = []
+      const set = (element, property, value) => {
+        key.push(value)
+        if (element.style[property] !== String(value)) element.style[property] = value
+      }
+      const px = (value) => `${value.toFixed(2)}px`
+      const show = (element, opacity) => set(element, 'opacity', clamp(opacity).toFixed(3))
+
+      const scenes = []
+      /** Part of the film, over the one before it. It is on screen until the next one has covered it. */
+      const scene = (from, until, build) => {
+        const root = make(document.body, 'div', 'scene')
+        scenes.push({ root, from, until, update: build(root) })
+      }
+      const camera = (parent) => make(parent, 'div', 'camera')
+      const FLOOD = 0.8
+      /** A colour that grows from a place until it fills the frame, behind a paler edge of itself. */
+      const flood = (parent, color, at, place, radius = 0, { pale = 'white', brings = true } = {}) => {
+        const [edge, whole] = [0.55, 1].map((strength) =>
+          make(parent, 'div', 'flood', { background: `color-mix(in srgb, ${color} ${strength * 100}%, ${pale})` }),
+        )
+        return (time) => {
+          const { x, y } = place(time)
+          const full = Math.hypot(Math.max(x, W - x), Math.max(y, H - y)) + 4
+          for (const [element, late] of [
+            [edge, 0],
+            [whole, 0.07],
+          ]) {
+            const part = smooth(between(time, at + late, at + late + FLOOD - 0.07))
+            const size = time < at ? 0 : mix(radius, full, part)
+            const circle = `circle(${px(size)} at ${px(x)} ${px(y)})`
+            set(element, 'clipPath', circle)
+            // What the colour brings with it shows only where the colour already is.
+            if (brings && element === edge) set(parent, 'clipPath', part < 1 ? circle : 'none')
+          }
+        }
+      }
+      /** Words that rise in one by one and leave together. */
+      const say = (
+        parent,
+        { words, x, y, size, align, later = Infinity },
+        color,
+        from,
+        until = Infinity,
+        then = from,
+      ) => {
+        const block = make(parent, 'p', 'words', { left: px(x), top: px(y), fontSize: px(size), color })
+        block.style.textAlign = align
+        block.style.transform = `translate(${align === 'center' ? '-50%' : '0'}, -50%)`
+        const spans = words.flatMap((line, index) => {
+          if (index) block.append(document.createElement('br'))
+          return line.split(' ').map((word, place) => {
+            if (place) block.append(' ')
+            const span = document.createElement('span')
+            span.textContent = word
+            block.append(span)
+            return span
+          })
+        })
+        // Until its later words come, the first ones stand in the middle of the line.
+        const [before, after] = [spans[later - 1], spans[later]]
+        const aside =
+          after && before.offsetTop === after.offsetTop
+            ? (spans.at(-1).offsetLeft + spans.at(-1).offsetWidth - before.offsetLeft - before.offsetWidth) / 2
+            : 0
+        return (time) => {
+          if (aside) set(block, 'marginLeft', px(aside * (1 - spring(time - then + 0.1, 0.7, 0))))
+          spans.forEach((span, index) => {
+            const start = index < later ? from + index * 0.07 : then + (index - later) * 0.07
+            const gone = time < until ? 0 : between(time, until, until + 0.22)
+            show(span, between(time, start, start + 0.16) * (1 - gone))
+            const rise = (1 - spring(time - start, 0.6, 0.25)) * 0.7 - gone * gone * 0.4
+            set(span, 'transform', `translateY(${(rise * size).toFixed(2)}px)`)
+          })
+        }
+      }
+      const picture = (parent, name, { x, y, width, height }, origin = { x: 0, y: 0 }) => {
+        const image = make(parent, 'img', '', { opacity: 0 })
+        image.src = `/shots/${name}.jpg`
+        Object.assign(image.style, { width: px(width), height: px(height), maxWidth: 'none' })
+        Object.assign(image.style, { left: px(x - origin.x), top: px(y - origin.y) })
+        return image
+      }
+      const SCREENS = {
+        desktop: { x: 0, y: 0, width: 1440, height: 900 },
+        phone: { x: 0, y: 0, width: 402, height: 874 },
+      }
+      /** Pictures over one another: each fades in over the one before it, which stays whole below. */
+      const states = (moments) => (time) =>
+        moments.forEach(({ at, image }, index) => {
+          const gone = moments[index + 1] && time >= moments[index + 1].at + 0.12
+          show(image, gone ? 0 : index === 0 ? 1 : between(time, at, at + 0.1))
+        })
+      const device = (parent, kind, moments) => {
+        const element = make(parent, 'div', `device ${kind}`)
+        const update = states(
+          moments.map(([at, name]) => ({ at, image: picture(element, `${kind}-${name}`, SCREENS[kind]) })),
+        )
+        return { element, update }
+      }
+      /** One thread's card, cut out of the app's window, through the states it goes through. `busy` is when its dot beats. */
+      const card = (parent, index, moments, busy) => {
+        const element = make(parent, 'div', 'piece')
+        const box = (name) => boxes[list][name][index]
+        const update = states(
+          moments.map(([at, name]) => ({ at, image: picture(element, `${list}-${name}`, SCREENS[list], box(name)) })),
+        )
+        const beats =
+          list === 'desktop'
+            ? Array.from({ length: pulses }, (_, beat) =>
+                picture(element, `pulse-${String(beat).padStart(3, '0')}`, cards, box('started')),
+              )
+            : []
+        const heights = moments.map(([at, name]) => [at, box(name).height])
+        const { width, radius } = box(moments[0][1])
+        return {
+          element,
+          width,
+          radius,
+          height: (time) => follow(time, heights, 0.5, 0.25),
+          update(time) {
+            update(time)
+            const beat = Math.floor((((time - busy[0]) / 2) % 1) * pulses)
+            beats.forEach((image, each) => show(image, each === beat && time >= busy[0] && time < busy[1] ? 1 : 0))
+          },
+        }
+      }
+      const pose = (element, x, y, scale, turn = '') =>
+        set(element, 'transform', `translate(${px(x)}, ${px(y)}) scale(${scale.toFixed(5)}) ${turn}`)
+      /** A push that gives and comes back. */
+      const nudge = (time, at) => {
+        const part = between(time, at, at + 0.5)
+        return part > 0 && part < 1 ? Math.sin(part * Math.PI) * (1 - part) : 0
+      }
+      const tap = (parent, place, at) => {
+        const dot = make(parent, 'div', 'tap', { left: px(place.x), top: px(place.y) })
+        return (time) => {
+          const [come, go] = [between(time, at - 0.28, at), between(time, at + 0.04, at + 0.4)]
+          show(dot, Math.min(1, come * 3) * (1 - go))
+          set(dot, 'transform', `translateZ(60px) scale(${(1.7 - 0.9 * smooth(come) + 1.3 * smooth(go)).toFixed(3)})`)
+        }
+      }
+      const ring = (parent, color) => {
+        const element = make(parent, 'div', 'ring', { color })
+        return (time, at, x, y, size) => {
+          const part = between(time, at, at + 0.7)
+          const out = 1 - (1 - part) ** 3
+          show(element, part > 0 ? (1 - part) * 0.9 : 0)
+          set(element, 'width', px(size * out * 2))
+          set(element, 'height', px(size * out * 2))
+          set(element, 'transform', `translate(${px(x - size * out)}, ${px(y - size * out)})`)
+        }
+      }
+
+      await document.fonts.load('750 40px Jakarta')
+      const mark = { scale: shape.name.size / 540, left: shape.name.x - shape.name.size / 2 }
+      mark.top = shape.name.y - shape.name.size / 2
+      /** Where Ramu's dot sits in its mark: the film starts and ends there. */
+      const home = {
+        x: mark.left + (664 - 240) * mark.scale,
+        y: mark.top + (622 - 240) * mark.scale,
+        radius: 72 * mark.scale,
+      }
+
+      // 1. The three jobs, said out loud, become one message.
+      const point = { radius: shape.lines.size * 0.1, y: H / 2 + shape.lines.size * 0.27 }
+      const ends = []
+      const composer = { ...boxes.typing.at(-1) }
+      const pressed = {
+        x: places.send.x - composer.x - composer.width / 2,
+        y: places.send.y - composer.y,
+      }
+      const sizeAt = (time) => {
+        const { from, to } = shape.composer
+        return (
+          mix(from, to, smooth(between(time, mix(...T.typing, 0.55), T.typing[1] + 0.25))) *
+          (1 - nudge(time, T.send) * 0.05)
+        )
+      }
+      const wrap = mix(...T.typing, 0.79)
+      /** The composer's middle and top; it slides against the letters, so the place being typed stays in view. */
+      const composerAt = (time) => {
+        const scale = sizeAt(time)
+        const along =
+          mix(-1, 1, between(time, T.typing[0], wrap)) -
+          2 * spring(time - wrap, 0.6, 0) +
+          2 * spring(time - T.typing[1], 0.7, 0)
+        const room = Math.max(shape.composer.slide, (composer.width * scale - W) / 2 + 24)
+        return {
+          x: shape.composer.x - along * room * smooth(between(time, T.gather + 0.2, T.typing[0])),
+          y: shape.composer.y - 54 * scale,
+          scale,
+        }
+      }
+      scene(0, T.send + FLOOD, (root) => {
+        root.style.background = COLORS.night
+        const open = flood(root, COLORS.lilac, 0.12, () => home, home.radius, { brings: false })
+        const view = camera(root)
+        const lines = LINES.map((words, index) => {
+          const { size } = shape.lines
+          const line = make(view, 'div', '', { left: 0, top: px(H / 2), width: px(W) })
+          const start = T.lines[index]
+          const update = say(
+            line,
+            { words: [words], x: W / 2 - size * 0.13, y: 0, size, align: 'center' },
+            COLORS.ink,
+            start,
+          )
+          ends.push(W / 2 - size * 0.13 + line.firstChild.offsetWidth / 2 + size * 0.1)
+          return { line, update }
+        })
+        const title = say(view, shape.say, COLORS.ink, T.gather + 0.45)
+        const card = make(view, 'div', 'piece')
+        const empty = picture(card, 'desktop-empty', SCREENS.desktop, boxes.typing[0])
+        const letters = boxes.typing.map((box, index) =>
+          picture(card, `typing-${String(index + 1).padStart(3, '0')}`, typing, box),
+        )
+        const cover = make(card, 'div', '', { inset: 0, background: COLORS.accent })
+        const cursor = draw(
+          view,
+          '',
+          '<path d="M3 2 L3 25 L9 19.500 L13 28.500 L17.500 26.500 L13.500 17.800 L21.500 17.500 Z" fill="#17132e" stroke="#fff" stroke-width="2" stroke-linejoin="round" />',
+          '0 0 30 30',
+        )
+        cursor.id = 'cursor'
+        return (time) => {
+          open(time)
+          set(view, 'transform', `scale(${(1 + 0.012 * time - 0.012 * T.send).toFixed(5)})`)
+          const turn = follow(
+            time,
+            [
+              [0, 0],
+              [T.lines[1] - 0.05, 1],
+              [T.lines[2] - 0.05, 2],
+            ],
+            0.55,
+            0.12,
+          )
+          const gather = between(time, T.gather, T.gather + 0.26)
+          lines.forEach(({ line, update }, index) => {
+            const away = index - turn
+            update(time)
+            show(line, (1 - 0.82 * clamp(Math.abs(away))) * (1 - gather))
+            const scale = (1 - 0.16 * clamp(Math.abs(away))) * (1 - 0.7 * gather * gather)
+            set(
+              line,
+              'transform',
+              `translateY(${px(away * shape.lines.step * (1 - gather * gather))}) scale(${scale.toFixed(4)})`,
+            )
+          })
+          title(time)
+          const born = time - T.gather - 0.2
+          const typed = Math.ceil(between(time, ...T.typing) * letters.length) - 1
+          const box = boxes.typing[Math.max(0, typed)]
+          const spread = clamp(spring(born, 0.7, 0.16), 0, 1.03)
+          const width = mix(26, box.width, spread)
+          const height = mix(26, box.height, clamp(spring(born - 0.05, 0.6, 0.12), 0, 1.03))
+          const { x, y, scale } = composerAt(time)
+          show(card, born > 0 ? 1 : 0)
+          set(card, 'width', px(width))
+          set(card, 'height', px(height))
+          set(card, 'borderRadius', px(Math.min(height / 2, box.radius)))
+          pose(
+            card,
+            x - (width / 2) * scale,
+            y + ((boxes.typing[0].height - height) / 2) * scale * (1 - clamp(spread)),
+            scale,
+          )
+          show(cover, 1 - between(born, 0.02, 0.24))
+          show(empty, typed < 0 ? between(born, 0.12, 0.35) : 0)
+          letters.forEach((image, index) => show(image, index === typed ? 1 : 0))
+          const come = spring(time - T.send + 0.85, 0.85, 0)
+          show(cursor, between(time, T.send - 0.85, T.send - 0.7))
+          const target = [x + pressed.x * scale, y + pressed.y * scale]
+          set(
+            cursor,
+            'transform',
+            `translate(${px(mix(W + 40, target[0] - 6, come))}, ${px(mix(H * 0.98, target[1] - 4, come))}) scale(${(1 - 0.22 * nudge(time, T.send - 0.1) * 2).toFixed(4)})`,
+          )
+        }
+      })
+
+      // 2. Sending it splits into a thread for each job.
+      const lay = shape.threads
+      const glyph = { x: 21, y: list === 'desktop' ? 18 : 19 }
+      let asking
+      scene(T.send, T.phone + FLOOD, (root) => {
+        const from = () => {
+          const { x, y, scale } = composerAt(T.send)
+          return { x: x + pressed.x * scale, y: y + pressed.y * scale }
+        }
+        const fill = flood(root, COLORS.violet, T.send, from, 15 * shape.composer.to)
+        const view = camera(root)
+        const stem = draw(view, 'stem', '<path pathLength="1" /><path pathLength="1" /><path pathLength="1" />')
+        const paths = [...stem.children]
+        const start = make(view, 'div', '', { borderRadius: '50%', background: '#fff' })
+        const titles = [
+          say(view, shape.each, '#fff', T.threads + 0.2, T.asking - 0.05),
+          say(view, shape.asks, '#fff', T.asking + 0.12),
+        ]
+        const arrive = (index) => ARRIVALS[index]
+        const pieces = [
+          card(view, 0, [[0, 'started']], [arrive(0), Infinity]),
+          card(
+            view,
+            1,
+            [
+              [0, 'started'],
+              [T.finished, 'one-done'],
+            ],
+            [arrive(1), T.finished],
+          ),
+          card(
+            view,
+            2,
+            [
+              [0, 'started'],
+              [T.asking, 'asking'],
+            ],
+            [arrive(2), T.asking],
+          ),
+        ]
+        const done = ring(view, COLORS.mint)
+        const calls = [0, 0.45].map(() => ring(view, COLORS.amber))
+        const radius = shape.each.size * 0.17
+        return (time) => {
+          fill(time)
+          const near = spring(time - T.asking - 0.1, 1.1, 0)
+          set(view, 'transformOrigin', `${px(W / 2)} ${px(H * 0.8)}`)
+          set(view, 'transform', `scale(${(1 + 0.045 * near + 0.004 * (time - T.send)).toFixed(5)})`)
+          titles.forEach((update) => update(time))
+          const root0 = { x: lay.stem, y: shape.each.y + shape.each.size * 0.06 }
+          const size = radius * spring(time - T.threads - 0.05, 0.6, 0.35)
+          set(start, 'width', px(size * 2))
+          set(start, 'height', px(size * 2))
+          set(start, 'transform', `translate(${px(root0.x - size)}, ${px(root0.y - size)})`)
+          let y = lay.y
+          pieces.forEach((piece, index) => {
+            const born = time - arrive(index)
+            const full = piece.height(time)
+            const width = mix(24, piece.width, clamp(spring(born, 0.75, 0.16), 0, 1.02))
+            const height = mix(24, full, clamp(spring(born, 0.5, 0.16), 0, 1.04))
+            const pop =
+              1 + 0.05 * (index === 1 ? nudge(time, T.finished) : index === 2 ? nudge(time, T.asking) * 1.6 : 0)
+            const scale = lay.scale * pop
+            const middle = y + (full * lay.scale) / 2
+            show(piece.element, born <= 0 ? 0 : index === 2 ? 1 : 1 - 0.5 * near)
+            set(piece.element, 'width', px(width))
+            set(piece.element, 'height', px(height))
+            set(piece.element, 'borderRadius', px(Math.min(height / 2, piece.radius)))
+            pose(piece.element, lay.x - (piece.width * lay.scale * (pop - 1)) / 2, middle - (height * scale) / 2, scale)
+            piece.update(time)
+            // The line down from the dot to this card, turning the corner at its middle.
+            const corner = Math.min(26, lay.x - lay.stem)
+            const line = `M${root0.x} ${root0.y} V${(middle - corner).toFixed(2)} Q${root0.x} ${middle.toFixed(2)} ${root0.x + corner} ${middle.toFixed(2)} H${lay.x}`
+            if (paths[index].getAttribute('d') !== line) paths[index].setAttribute('d', line)
+            const grown = smooth(between(time, T.threads + 0.12 + index * 0.1, arrive(index) + 0.06))
+            show(paths[index], grown > 0 ? 1 : 0)
+            set(paths[index], 'strokeDashoffset', (1 - grown).toFixed(4))
+            const state =
+              index === 1
+                ? between(time, T.finished, T.finished + 0.3)
+                : index === 2
+                  ? between(time, T.asking, T.asking + 0.3)
+                  : 0
+            set(
+              paths[index],
+              'stroke',
+              `color-mix(in srgb, ${index === 1 ? COLORS.mint : COLORS.amber} ${(state * 100).toFixed(1)}%, #a99ff5)`,
+            )
+            const dot = { x: lay.x + glyph.x * lay.scale, y: y + glyph.y * lay.scale }
+            if (index === 1) done(time, T.finished, dot.x, dot.y, 70)
+            if (index === 2) {
+              asking = dot
+              calls.forEach((call, each) => call(time, T.asking + 0.05 + each * 0.5, dot.x, dot.y, 80))
+            }
+            y += full * lay.scale + lay.gap
+          })
+        }
+      })
+
+      // 3. The question reaches the phone and is answered there.
+      const near = shape.phone.near
+      const FINE = 1.6
+      const rigAt = (time) => {
+        const scale = follow(
+          time,
+          [
+            [0, shape.phone.scale],
+            [T.answer + 0.05, near],
+          ],
+          0.9,
+          0,
+        )
+        return { scale, x: shape.phone.x - 213 * scale, y: shape.phone.y }
+      }
+      scene(T.phone, T.back + FLOOD, (root) => {
+        const fill = flood(root, COLORS.amber, T.phone, () => asking, 6)
+        const view = camera(root)
+        const title = say(view, shape.anywhere, COLORS.ink, T.phone + 0.5)
+        const tilted = make(view, 'div', 'rig')
+        // A tilted layer is drawn at its own size and then stretched, so it is laid out larger to stay sharp.
+        const rig = make(tilted, 'div', '', { zoom: FINE })
+        const told = T.phone + 0.75
+        const phone = device(rig, 'phone', [
+          [0, 'one-done'],
+          [told, 'asking'],
+          [T.answer + 0.06, 'question'],
+          [T.choice, 'chosen'],
+        ])
+        /** A part of the screen that lifts off it. */
+        const lift = (box, names) => {
+          const element = make(rig, 'div', 'piece')
+          const update = states(names.map(([at, name]) => ({ at, image: picture(element, name, SCREENS.phone, box) })))
+          Object.assign(element.style, { width: px(box.width), height: px(box.height), borderRadius: px(box.radius) })
+          return { element, box, update }
+        }
+        const notice = lift(boxes.notice, [[0, 'phone-asking']])
+        const options = Object.values(boxes.options).map((box) =>
+          lift(box, [
+            [0, 'phone-question'],
+            [T.choice, 'phone-chosen'],
+          ]),
+        )
+        const raise = ({ element, box, update }, time, part, scale, x, y) => {
+          update(time)
+          show(element, part > 0.004 ? 1 : 0)
+          const size = mix(1, scale, part)
+          const place = [mix(box.x + box.width / 2, x, part) + 12, mix(box.y + box.height / 2, y, part) + 12]
+          const shift = [place[0] - (box.width / 2) * size, place[1] - (box.height / 2) * size]
+          set(
+            element,
+            'boxShadow',
+            `0 ${px(26 * clamp(part))} ${px(60 * clamp(part))} rgb(23 19 46 / ${(0.3 * clamp(part)).toFixed(3)})`,
+          )
+          set(
+            element,
+            'transform',
+            `translate3d(${px(shift[0])}, ${px(shift[1])}, ${px(40 * Math.max(0, part) + 1)}) scale(${size.toFixed(5)})`,
+          )
+        }
+        const taps = [
+          tap(rig, { x: places.answer.x + 12, y: places.answer.y + 12 }, T.answer),
+          tap(rig, { x: places.submit.x + 12, y: places.submit.y + 12 }, T.submit),
+        ]
+        const pick = make(rig, 'div', '', { left: 0, top: 0 })
+        const choose = tap(pick, { x: 0, y: 0 }, T.choice)
+        return (time) => {
+          fill(time)
+          title(time)
+          phone.update(time)
+          const { x, y, scale } = rigAt(time)
+          const up = spring(time - T.phone - 0.22, 1, 0.2)
+          const rest = shape.phone.turn
+          const sway = Math.sin((time - T.phone) * 0.9) * 1.6
+          const [across, down] = [213 * FINE, 449 * FINE]
+          const turn = [mix(38, 3, up), mix(rest - 34, rest + sway, up), mix(7, 0, up)].map((each) => each.toFixed(3))
+          pose(
+            tilted,
+            x,
+            mix(H + 120, y, up),
+            scale / FINE,
+            `perspective(${1900 * FINE}px) translate(${across}px, ${down}px) rotateY(${turn[1]}deg) rotateX(${turn[0]}deg) rotateZ(${turn[2]}deg) translate(${-across}px, ${-down}px)`,
+          )
+          const rung = spring(time - told, 0.55, 0.35) - spring(time - told - 1, 0.5, 0)
+          raise(
+            notice,
+            time,
+            time < T.answer + 0.05 ? rung : 0,
+            shape.phone.notice,
+            201 + shape.phone.aside,
+            boxes.notice.y + 28,
+          )
+          const size = shape.options.scale / scale
+          options.forEach((option, index) => {
+            const back = index === 0 ? T.choice + 0.42 : T.choice + 0.12
+            const out = spring(time - T.answer - 0.36 - index * 0.09, 0.6, 0.25) - spring(time - back, 0.45, 0)
+            const pitch = 62 * size + shape.options.gap
+            const top = options[0].box.y + 2 + 31 * size
+            const picked = index === 0 ? 1 + 0.12 * nudge(time, T.choice) : 1
+            raise(option, time, out, size * picked, (shape.options.x - x) / scale - 12, top + pitch * index)
+          })
+          taps.forEach((update) => update(time))
+          set(
+            pick,
+            'transform',
+            `translate3d(${px((shape.options.x - x) / scale - 60)}, ${px(options[0].box.y + 14 + 31 * size)}, 60px)`,
+          )
+          choose(time)
+        }
+      })
+
+      // 4. The work carries on, and the cards turn out to be part of both devices.
+      const last = boxes[list].done
+      const inset = list === 'phone' ? 12 : 0
+      const middle = {
+        x: last[0].x + last[0].width / 2 + inset,
+        y: (last[0].y + last[2].y + last[2].height) / 2 + inset,
+      }
+      const close = {
+        x: shape.back.x - middle.x * shape.back.scale,
+        y: shape.back.y - middle.y * shape.back.scale,
+        scale: shape.back.scale,
+      }
+      const other = list === 'phone' ? 'desktop' : 'phone'
+      scene(T.back, T.leave + 0.35 + FLOOD, (root) => {
+        const fill = flood(root, COLORS.mint, T.back, () => {
+          const { x, y, scale } = rigAt(T.back)
+          return { x: x + (places.submit.x + 12) * scale, y: y + (places.submit.y + 12) * scale }
+        })
+        const open = flood(root, COLORS.lilac, T.devices, () => shape.back, 0, { brings: false })
+        const titles = [
+          say(root, shape.carries, COLORS.ink, T.back + 0.32, T.third - 0.12),
+          say(root, shape.merge, COLORS.ink, T.third + 0.1, T.devices - 0.05),
+          say(root, shape.pocket, COLORS.ink, T.devices + 0.45, T.leave - 0.05, T.pull + 0.3),
+        ]
+        const kinds = Object.fromEntries(['desktop', 'phone'].map((kind) => [kind, device(root, kind, [[0, 'done']])]))
+        const pieces = [
+          card(
+            root,
+            0,
+            [
+              [0, 'answered'],
+              [T.second, 'two-done'],
+              [T.third, 'done'],
+            ],
+            [T.back, T.second],
+          ),
+          card(
+            root,
+            1,
+            [
+              [0, 'answered'],
+              [T.third, 'done'],
+            ],
+            [Infinity, Infinity],
+          ),
+          card(
+            root,
+            2,
+            [
+              [0, 'answered'],
+              [T.third, 'done'],
+            ],
+            [T.back, T.third],
+          ),
+        ]
+        const rings = pieces.map(() => ring(root, '#1f9d57'))
+        return (time) => {
+          fill(time)
+          open(time)
+          titles.forEach((update) => update(time))
+          const part = spring(time - T.devices, 1.05, 0.08)
+          const gone = between(time, T.leave, T.leave + 0.42) ** 3
+          const target = shape.devices[list]
+          const pulled = spring(time - T.pull, 1.1, 0.06)
+          // A slow push while the cards rest, and the two devices drifting a little apart.
+          const push = 1 + 0.045 * between(time, T.back, T.devices + 0.6)
+          const drift = 9 * smooth(between(time, T.pull + 0.6, T.leave + 1.2))
+          const rest = shape.rest
+          const at = {
+            x: mix(mix(shape.back.x - (shape.back.x - close.x) * push, rest.x, part), target.x - drift, pulled),
+            y: mix(mix(shape.back.y - (shape.back.y - close.y) * push, rest.y, part), target.y, pulled),
+            scale: mix(mix(close.scale * push, rest.scale, part), target.scale, pulled),
+          }
+          const place = (kind, { x, y, scale }, opacity, turn = '') => {
+            const size = { desktop: [720, 450], phone: [213, 449] }[kind]
+            const centre = [mix(x + size[0] * scale, home.x, gone), mix(y + size[1] * scale, home.y, gone)]
+            const small = scale * (1 - gone * 0.985)
+            show(kinds[kind].element, gone >= 1 ? 0 : opacity)
+            kinds[kind].update(time)
+            pose(kinds[kind].element, centre[0] - size[0] * small, centre[1] - size[1] * small, small, turn)
+          }
+          place(list, at, between(time, T.devices, T.devices + 0.18))
+          const come = spring(time - T.pull - 0.15, 0.95, 0.2)
+          const beside = shape.devices[other]
+          place(
+            other,
+            { ...beside, x: beside.x + (1 - come) * 260 + drift, y: beside.y + (1 - come) * H - drift },
+            between(time, T.pull + 0.15, T.pull + 0.25),
+            `rotate(${((1 - come) * 14).toFixed(3)}deg)`,
+          )
+          kinds.phone.element.style.zIndex = 1
+          let y = last[0].y + inset
+          pieces.forEach((piece, index) => {
+            const born = time - T.back - 0.24 - index * 0.1
+            const up = spring(born, 0.8, 0.22)
+            const when = [T.second, T.back - 9, T.third][index]
+            const pop = 1 + 0.06 * nudge(time, when) + 0.03 * nudge(time, T.third + 0.12 + index * 0.08)
+            const height = piece.height(time)
+            const scale = at.scale * pop
+            const x = at.x + (last[index].x + inset + piece.width / 2) * at.scale
+            const middle = at.y + (y + height / 2) * at.scale + (1 - up) * H * 0.7
+            show(piece.element, born > 0 ? 1 - between(time, T.devices + 0.2, T.devices + 0.4) : 0)
+            set(piece.element, 'width', px(piece.width))
+            set(piece.element, 'height', px(height))
+            set(piece.element, 'borderRadius', px(piece.radius))
+            pose(
+              piece.element,
+              x - (piece.width / 2) * scale,
+              middle - (height / 2) * scale,
+              scale,
+              `rotate(${((1 - up) * (index % 2 ? 5 : -5)).toFixed(3)}deg)`,
+            )
+            piece.update(time)
+            rings[index](
+              time,
+              when,
+              at.x + (last[index].x + inset + glyph.x) * at.scale,
+              at.y + (y + glyph.y) * at.scale,
+              80,
+            )
+            y += height + last[1].y - last[0].y - last[0].height
+          })
+        }
+      })
+
+      // 5. The name.
+      scene(T.leave + 0.35, Infinity, (root) => {
+        const fill = flood(root, COLORS.night, T.leave + 0.35, () => home, home.radius, { pale: COLORS.accent })
+        const svg = draw(
+          root,
+          '',
+          '<path pathLength="1" d="M356 694V518C356 402 434 334 548 334" />',
+          '240 240 540 540',
+        )
+        svg.id = 'mark'
+        Object.assign(svg.style, { left: px(mark.left), top: px(mark.top), width: px(shape.name.size) })
+        const { x, y, size } = shape.name
+        const words = [
+          say(
+            root,
+            { words: ['Ramu'], x, y: y + size * 0.8, size: size * 0.5, align: 'center' },
+            '#fff',
+            T.name + 0.55,
+          ),
+          say(
+            root,
+            { words: ['getramu.dev'], x, y: y + size * 1.24, size: size * 0.22, align: 'center' },
+            '#cbc4ff',
+            T.name + 0.8,
+          ),
+        ]
+        const path = svg.firstChild
+        return (time) => {
+          fill(time)
+          const drawn = smooth(between(time, T.name + 0.1, T.name + 0.8))
+          show(path, drawn > 0 ? 1 : 0)
+          set(path, 'strokeDashoffset', (1 - drawn).toFixed(4))
+          words.forEach((update) => update(time))
+        }
+      })
+
+      const dot = make(document.body, 'div', '', { background: COLORS.accent })
+      dot.id = 'dot'
+      const into = composerAt(T.gather)
+      const lead = (time) => {
+        const gather = T.gather + 0.02
+        const x = follow(
+          time,
+          [[0, home.x], ...HOPS.map((at, index) => [at, ends[index]]), [gather, into.x]],
+          0.42,
+          0.1,
+        )
+        const y = follow(
+          time,
+          [
+            [0, home.y],
+            [HOPS[0], point.y],
+            [gather, into.y + 43 * into.scale],
+          ],
+          0.42,
+          0.1,
+        )
+        const hop = HOPS.reduce((sum, at) => sum + Math.sin(between(time, at, at + HOP) * Math.PI), 0)
+        const radius = follow(
+          time,
+          [
+            [0, home.radius],
+            [HOPS[0], point.radius],
+            [gather, 17],
+          ],
+          0.42,
+          0.1,
+        )
+        return { x, y: y - hop * shape.lines.size * 0.7, radius, seen: time < T.gather + 0.26 ? 1 : 0 }
+      }
+
+      /** Draws the film at a time and gives a key; two times with the same key look the same. */
+      globalThis.seek = (time) => {
+        key = []
+        for (const { root, from, until, update } of scenes) {
+          const on = time >= from && time < until
+          set(root, 'visibility', on ? 'visible' : 'hidden')
+          if (on) update(time)
+        }
+        const late = time > T.leave
+        const pop = spring(time - T.leave - 0.24, 0.6, 0.4)
+        const { x, y, radius, seen } = late ? { ...home, radius: home.radius * pop, seen: pop > 0 ? 1 : 0 } : lead(time)
+        show(dot, seen)
+        set(dot, 'transform', `translate(${px(x)}, ${px(y)}) scale(${(Math.max(0, radius) / 50).toFixed(5)})`)
+        return key.join()
+      }
+      await Promise.all([...document.images].map((image) => image.decode()))
+      // A scene learns places from the one before it, so each is drawn once in order.
+      for (const at of [0, T.send, T.phone, T.back, T.name, LENGTH, 0]) seek(at)
+      globalThis.ready = true
+    </script>
+  </body>
+</html>

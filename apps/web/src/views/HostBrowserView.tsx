@@ -1,9 +1,18 @@
 import { BrowserViewerInput, browserControlNotice, watchBrowserFrames } from '@ramu/shared/browserLiveViewer'
-import { BROWSER_NEXT_STEP_LABEL, browserViewerProblem, type BrowserNextStep } from '@ramu/shared/browserViewerProblem'
-import { BrowserTabChip, type BrowserTabActions } from './BrowserTabChip'
+import {
+  BROWSER_NEXT_STEP_LABEL,
+  browserViewerProblem,
+  isControlRefusal,
+  type BrowserNextStep,
+} from '@ramu/shared/browserViewerProblem'
+import { ControlBar, useControlNudge } from './ControlBar'
+import { CONTROL_FIRST, controlBar, controlHolder, turnOpen } from '@ramu/shared/control/status'
+import { BlankTabChip, BrowserTabChip, type BrowserTabActions } from './BrowserTabChip'
+import { BrowserStart } from './BrowserStart'
+import { focusAddress } from './browserStartFocus'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, Hand, Keyboard, LoaderCircle, Plus, RotateCw, Upload, X } from '@/icons'
+import { ArrowLeft, ArrowRight, Keyboard, LoaderCircle, Plus, RotateCw, Upload, X } from '@/icons'
 import type { BrowserTabInfo } from '@ramu/shared/types/browser'
 import type {
   BrowserDialog,
@@ -18,6 +27,7 @@ import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
 import { Dialog, Dropdown, Menu } from '../Menu'
 import { useHost } from '../workspace/HostProvider'
+import { useWorkspaceTask } from '../workspace/workspace'
 import { useAppSettings } from '../settings/AppSettings'
 import { t } from '../i18n'
 import { errorText } from '../lib/errors'
@@ -28,7 +38,7 @@ import { takeBrowserNavigation, onBrowserNavigation } from './browserNavigation'
 import { takeWantedTab, onWantedTab, NEW_TAB } from './browserPane'
 import { HostBrowserDownloads } from './HostBrowserDownloads'
 import { useScreenZoom, useTapMarks } from '../chat/screenZoom'
-import { AgentPointerLayer } from '../chat/AgentPointer'
+import { AgentOutline, AgentPointerLayer } from '../chat/AgentPointer'
 import { onHostEvent } from '../workspace/workspace'
 import { hasClosedTab, rememberClosedTabs, takeClosedTab } from '@ramu/shared/closedBrowserTabs'
 import { PermissionNeeded, useMayUse } from '../settings/DevicePermissions'
@@ -94,7 +104,8 @@ export function HostBrowserView({
   const editing = useRef(false)
   const addressEdited = useRef(false)
   const invokeHost = host.invoke
-  const tab = tabs.find((tab) => tab.id === selected) ?? tabs[0]
+  // A tab just asked for has no page: nothing runs for it until it has an address.
+  const tab = selected === NEW_TAB ? undefined : (tabs.find((tab) => tab.id === selected) ?? tabs[0])
   const tabId = tab?.id
   const generation = tab?.generation
   const selectedRef = useRef(selected)
@@ -104,12 +115,26 @@ export function HostBrowserView({
   // The host says whether a paired device is the one in control; this machine has no device id, so it goes by the generation this view took.
   const controlled =
     !viewOnly && !!tab && tab.controller === 'human' && (tab.controlledHere ?? tab.generation === owned) && !tab.paused
-  // A person's other device holds the tab; taking it here is one click, and that device is told.
-  const elsewhere = !viewOnly && !!tab && tab.controller === 'human' && !controlled && !tab.paused
   const readyGeneration = useRef('')
   const controlKey = tab ? `${tab.id}:${tab.generation}` : ''
   if (tab?.inputReady) readyGeneration.current = controlKey
-  const own = controlled && readyGeneration.current === controlKey && visible && foreground && frameReady
+  const turn = turnOpen(useWorkspaceTask(host.id, taskId)?.status)
+  const [nudged, nudge] = useControlNudge()
+  const bar = controlBar({
+    holder: tab ? controlHolder({ ...tab, controlledHere: tab.controlledHere ?? tab.generation === owned }) : 'free',
+    thing: 'page',
+    turn,
+    mayUse: !viewOnly && mayControl,
+    settling: controlled && readyGeneration.current !== controlKey,
+    // A page that asks something first or cannot be shown may need the person to take it over.
+    connecting: tab && !image && !dialog && !error && !screenError && !frameError ? 'Connecting…' : null,
+    doing: tab?.doing,
+  })
+  // Control follows use: a page nobody uses takes this window's clicks and keys, and the host makes it the person's at
+  // the first one. Looking at it takes nothing.
+  const free = !viewOnly && !!tab?.free && mayControl
+  const driving = controlled || free
+  const own = (free || (controlled && readyGeneration.current === controlKey)) && visible && foreground && frameReady
   const scope = `${host.id}:${taskId}`
   const latest = useRef(scope)
   latest.current = scope
@@ -137,14 +162,29 @@ export function HostBrowserView({
       if (latest.current === scope) setBusy(false)
     }
   }
-  const open = async (raw: string, newTab = false) => {
+  const [picked, setPicked] = useState<string | null>(null)
+  const profile = picked ?? preferences.agentBrowser?.defaultProfileId ?? 'default'
+  const addressField = useRef<HTMLInputElement>(null)
+  /** Shows the start page as a tab; its first address opens in it. */
+  const newTab = () => {
+    if (!allowed()) return
+    setSelected(NEW_TAB)
+    setPicked(null)
+    addressEdited.current = true
+    setAddress('')
+    setOwned(null)
+    setImage(null)
+    setError('')
+    focusAddress(() => addressField.current)
+  }
+  const open = async (raw: string, fresh = false, as = profile) => {
     if (!allowed()) return
     const url = addressFrom(raw, search.template)
     if (!url) {
       setError('Enter a web address or something to search for.')
       return
     }
-    if (tab && !newTab) {
+    if (tab && !fresh) {
       const next = await act(() => host.invoke('hostBrowser.navigate', taskId, tab.id, url))
       if (next) {
         setSelected(next.id)
@@ -152,10 +192,9 @@ export function HostBrowserView({
         setAddress(next.url)
       }
     } else {
-      const result = await act(() =>
-        host.invoke('hostBrowser.open', taskId, url, preferences.agentBrowser?.defaultProfileId),
-      )
+      const result = await act(() => host.invoke('hostBrowser.open', taskId, url, as))
       if (result) {
+        setPicked(null)
         setTabs((currentTabs) =>
           currentTabs.some((entry) => entry.id === result.tab.id) ? currentTabs : [...currentTabs, result.tab],
         )
@@ -193,7 +232,8 @@ export function HostBrowserView({
         const wanted = takeWantedTab(view.id)
         if (wanted && wanted !== NEW_TAB) setSelected(wanted)
         if (wanted === NEW_TAB) {
-          setSelected('')
+          setSelected(NEW_TAB)
+          selectedRef.current = NEW_TAB
           addressEdited.current = true
           setAddress('')
           current.current = undefined
@@ -222,9 +262,11 @@ export function HostBrowserView({
           }
         }
         const tab =
-          tabs.find((tab) => tab.id === current.current?.id) ??
-          tabs.find((tab) => tab.id === selectedRef.current) ??
-          tabs[0]
+          selectedRef.current === NEW_TAB
+            ? undefined
+            : (tabs.find((tab) => tab.id === current.current?.id) ??
+              tabs.find((tab) => tab.id === selectedRef.current) ??
+              tabs[0])
         if (tab) {
           if (!editing.current && !addressEdited.current) setAddress(tab.url)
           const dialog = await host.invoke('hostBrowser.dialog', taskId, tab.id)
@@ -307,7 +349,7 @@ export function HostBrowserView({
     })
   }, [invokeHost, taskId, tabId, visible, foreground, viewOnly, allowed, attempt])
   useEffect(() => {
-    if (!controlled || !visible || !foreground || !frameReady || !tabId || generation === undefined) return
+    if (!driving || !visible || !foreground || !frameReady || !tabId || generation === undefined) return
     const queue = new BrowserViewerInput(generation, {
       send: async (current, input) => {
         if (!allowed()) throw new Error(t('Browser control changed.'))
@@ -323,7 +365,7 @@ export function HostBrowserView({
     }
     // A new generation goes to the open queue below, so input typed meanwhile is kept.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [invokeHost, taskId, tabId, controlled, visible, foreground, frameReady, allowed])
+  }, [invokeHost, taskId, tabId, driving, visible, foreground, frameReady, allowed])
   useEffect(() => {
     if (generation !== undefined) inputQueue.current?.sync(generation)
   }, [generation])
@@ -335,6 +377,10 @@ export function HostBrowserView({
     resumed.current = controlKey
     void invokeHost('hostBrowser.take', taskId, tabId).catch(() => {})
   }, [pausedHere, controlKey, invokeHost, taskId, tabId])
+  // What this window may not use right now makes the control bar stand out, instead of doing nothing.
+  const refused = () => {
+    if (!driving && bar.status) nudge()
+  }
   const input = (input: BrowserHumanInput) => {
     if (!allowed() || !own || busy || (input.kind === 'scroll' && !input.x && !input.y)) return
     void inputQueue.current?.push(input).catch((error) => {
@@ -398,7 +444,7 @@ export function HostBrowserView({
     // This computer's own localhost is a different page from the host's.
     canOpenExternal: (entry) => host.isLocal || !isHostLoopbackPage(entry.url),
     openExternal: (entry) => void act(() => ramu.invoke('app.openExternal', entry.url)),
-    newTab: () => void open(new URL(search.template).origin, true),
+    newTab,
     reopenClosed: hasClosedTab(host.id, taskId) ? () => void reopenClosed() : undefined,
   }
   const page = useRef<HTMLDivElement | null>(null)
@@ -439,6 +485,7 @@ export function HostBrowserView({
     const point = pointOn(event)
     if (!point) return
     if (own) taps.mark(event, frameBox.current)
+    else refused()
     input({ kind: 'click', ...point, button, clickCount: count >= 2 ? 2 : 1 })
   }
   // The mouse's own back and forward buttons move the page's history, not the app's.
@@ -468,20 +515,26 @@ export function HostBrowserView({
   )
   useEffect(() => () => attachPage(null), [attachPage])
   const message = error || screenError || frameError
-  const problem = message ? browserViewerProblem(message) : null
+  // Someone else having the page is what the control bar says; it stands out instead of a second message.
+  const controlRefused = !!message && isControlRefusal(message)
+  const problem = message && !controlRefused ? browserViewerProblem(message) : null
+  useEffect(() => {
+    if (controlRefused) nudge()
+  }, [controlRefused, nudge])
+  const take = () =>
+    act(async () => {
+      const taken = await host.invoke('hostBrowser.take', taskId, tab!.id)
+      if (latest.current === scope) setOwned(taken.generation)
+    })
   const runNext = (next: BrowserNextStep) => {
     setError('')
-    if (next === 'reopen')
-      return void (hasClosedTab(host.id, taskId) ? reopenClosed() : open(new URL(search.template).origin, true))
-    if (next === 'take' && tab && !controlled)
-      return void act(async () => {
-        const taken = await host.invoke('hostBrowser.take', taskId, tab.id)
-        if (latest.current === scope) setOwned(taken.generation)
-      })
+    if (next === 'reopen') return void (hasClosedTab(host.id, taskId) ? reopenClosed() : newTab())
     setScreenError('')
     setFrameError('')
     setAttempt((value) => value + 1)
   }
+  // The start page beside the thread's other tabs is a tab of its own, which closing leaves for the last of them.
+  const blank = listed && !tab && !busy && !opening && tabs.length > 0
   const newTabButton = (
     <Button
       type="button"
@@ -489,7 +542,7 @@ export function HostBrowserView({
       variant="ghost"
       className="browser-tab-new"
       aria-label={t('New browser tab')}
-      onClick={() => void open(new URL(search.template).origin, true)}
+      onClick={newTab}
     >
       <Plus size={14} />
     </Button>
@@ -512,7 +565,7 @@ export function HostBrowserView({
         className="flex min-h-0 min-w-0 flex-1 flex-col"
       >
         {/* One page needs no strip under the pane's own Browser tab: New tab then sits in the toolbar. */}
-        {tabs.length > 1 && (
+        {(tabs.length > 1 || blank) && (
           <div
             role="tablist"
             aria-label={t('Browser tabs')}
@@ -529,7 +582,7 @@ export function HostBrowserView({
                 actions={tabActions}
               />
             ))}
-            {newTabButton}
+            {blank ? <BlankTabChip onClose={() => selectTab(tabs.at(-1)!)} /> : newTabButton}
           </div>
         )}
         <form
@@ -558,6 +611,8 @@ export function HostBrowserView({
           <Input
             size="sm"
             className="min-w-0 flex-1"
+            ref={addressField}
+            placeholder={t('Search or enter a web address')}
             aria-label={t('Address')}
             value={address}
             onFocus={() => {
@@ -614,37 +669,27 @@ export function HostBrowserView({
               <Upload size={14} />
             </Button>
           )}
-          <HostBrowserDownloads canAccess={allowed} taskId={taskId} tabId={tab?.id} own={own} />
-          {tab && (controlled || mayControl) && (
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              disabled={busy}
-              title={controlled ? t('Give control to agent') : t('Take control')}
-              onClick={() =>
-                void act(async () => {
-                  const next = await host.invoke(
-                    controlled ? 'hostBrowser.release' : 'hostBrowser.take',
-                    taskId,
-                    tab.id,
-                  )
-                  if (latest.current === scope) setOwned(controlled ? null : next.generation)
+          <HostBrowserDownloads
+            canAccess={allowed}
+            taskId={taskId}
+            tabId={tab?.id}
+            own={own}
+            held={bar.action === 'take'}
+          />
+          {tab && (
+            <ControlBar
+              bar={bar}
+              nudged={nudged}
+              busy={busy}
+              onTake={() => void take()}
+              onRelease={() =>
+                void act(() => host.invoke('hostBrowser.release', taskId, tab.id)).then(() => {
+                  if (latest.current === scope) setOwned(null)
                 })
               }
-            >
-              <Hand
-                size={14}
-                aria-hidden
-                className={controlled ? 'text-primary' : undefined}
-                fill={controlled ? 'currentColor' : 'none'}
-              />
-              <span className="@max-[520px]/bar:sr-only">
-                {controlled ? t('Give control to agent') : t('Take control')}
-              </span>
-            </Button>
+            />
           )}
-          {tabs.length <= 1 && newTabButton}
+          {tabs.length <= 1 && tab && newTabButton}
           {/* With no strip there is no tab to close from, so the single page closes from the toolbar. */}
           {tab && tabs.length <= 1 && (
             <Button
@@ -668,7 +713,7 @@ export function HostBrowserView({
         {!needed && problem ? (
           <div role="status" className="flex items-center gap-2 px-3 py-1 text-caption">
             <span className="min-w-0 flex-1">{t(problem.text)}</span>
-            {problem.next && (problem.next !== 'take' || mayControl) && (
+            {problem.next && (
               <Button
                 type="button"
                 size="xs"
@@ -680,10 +725,6 @@ export function HostBrowserView({
               </Button>
             )}
           </div>
-        ) : !needed && elsewhere ? (
-          <p role="status" className="m-0 px-3 py-1 text-caption">
-            {t('Another of your devices has control. Take control to use it here.')}
-          </p>
         ) : !needed && reduced ? (
           <p role="status" className="m-0 px-3 py-1 text-caption text-muted-foreground">
             {t('Lower quality while the page is busy')}
@@ -742,23 +783,29 @@ export function HostBrowserView({
                 onChange={(event) => setDialogText(event.target.value)}
               />
             )}
-            {[false, true].map((accept) => (
-              <Button
-                key={String(accept)}
-                disabled={!controlled || busy}
-                onClick={() =>
-                  tab &&
-                  void act(() => host.invoke('hostBrowser.answerDialog', taskId, tab.id, dialog.id, accept, dialogText))
-                }
-              >
-                {accept ? t('OK') : t('Cancel')}
-              </Button>
-            ))}
+            {driving ? (
+              [false, true].map((accept) => (
+                <Button
+                  key={String(accept)}
+                  disabled={busy}
+                  onClick={() =>
+                    tab &&
+                    void act(() =>
+                      host.invoke('hostBrowser.answerDialog', taskId, tab.id, dialog.id, accept, dialogText),
+                    )
+                  }
+                >
+                  {accept ? t('OK') : t('Cancel')}
+                </Button>
+              ))
+            ) : (
+              <p className="m-0 text-caption text-muted-foreground">{t(CONTROL_FIRST.dialog)}</p>
+            )}
           </div>
         )}
         <div
           className="min-h-0 flex-1 overflow-auto bg-background outline-none"
-          tabIndex={own ? 0 : -1}
+          tabIndex={0}
           aria-label={t('Page')}
           onFocus={(event) => {
             if (own && event.target === event.currentTarget) keys.current?.focus({ preventScroll: true })
@@ -766,7 +813,11 @@ export function HostBrowserView({
           // Typing goes straight to the page, as in a browser: characters as text, editing keys and shortcuts such as
           // ⌘A as keys (on the page's own computer's shortcut key), and pasting as text.
           onKeyDown={(event) => {
-            if (!own || event.nativeEvent.isComposing) return
+            if (event.nativeEvent.isComposing) return
+            if (!own) {
+              if (event.target === event.currentTarget && event.key.length === 1) refused()
+              return
+            }
             const primary = MAC ? event.metaKey : event.ctrlKey
             const other = MAC ? event.ctrlKey : event.metaKey
             if (other) return
@@ -854,6 +905,7 @@ export function HostBrowserView({
                   if (own && historyButton(event.button)) event.preventDefault()
                 }}
               />
+              {tab?.controller === 'agent' && <AgentOutline picture={image} style={zoom.style} />}
               <AgentPointerLayer pointer={tab?.pointer ?? null} picture={image} style={zoom.style} />
               {taps.marks}
               {zoom.zoomed && (
@@ -869,15 +921,20 @@ export function HostBrowserView({
                 </div>
               )}
             </div>
-          ) : !listed || busy || opening || !!tab ? (
+          ) : tab && !busy && !opening ? null : !listed || busy || opening ? (
             <div className="flex items-center justify-center gap-2 p-6 text-muted-foreground">
               <LoaderCircle size={15} className="spin [animation:spin_0.9s_linear_infinite]" aria-hidden />
-              <span>{busy || opening ? t('Opening page…') : tab ? t('Loading the page…') : t('Loading…')}</span>
+              <span>{busy || opening ? t('Opening page…') : t('Loading…')}</span>
             </div>
           ) : (
-            <p className="p-6 text-center text-muted-foreground">
-              {t('Choose a tab or enter an address to open a page.')}
-            </p>
+            <BrowserStart
+              taskId={taskId}
+              engine="host"
+              profileId={profile}
+              onProfile={setPicked}
+              onOpen={(url, as) => void open(url, true, as)}
+              onShown={() => focusAddress(() => addressField.current)}
+            />
           )}
         </div>
       </div>

@@ -52,10 +52,18 @@ export interface WorkPullValues {
   repositories: string[]
 }
 
+/** How many a filter leaves, still open and merged or closed. */
+export interface WorkPullCounts {
+  open: number
+  done: number
+}
+
 export interface WorkPullPage extends CursorPage<WorkPull> {
   /** How many the list holds, narrowed or not. */
   total: number
   values: WorkPullValues
+  /** Absent from a host before 1.2.0. */
+  counts?: WorkPullCounts
 }
 
 export interface WorkArtifactFilter {
@@ -106,7 +114,7 @@ const CHECKS: readonly WorkPullChecks[] = ['failure', 'pending', 'success']
 export function listWorkPulls<T extends LinkedPull>(
   pulls: readonly T[],
   filter: WorkPullFilter,
-): { listed: T[]; total: number; values: WorkPullValues } {
+): { listed: T[]; total: number; values: WorkPullValues; counts: WorkPullCounts } {
   // The thread that comes first keeps one that several link.
   const once = [...new Map([...pulls].reverse().map((pull) => [pull.url, pull])).values()]
   const words = searchWords(filter.query ?? '')
@@ -117,9 +125,11 @@ export function listWorkPulls<T extends LinkedPull>(
       (!filter.repository || pullRepository(pull.url) === filter.repository) &&
       matchesWords(`${pull.title} #${pull.number} ${pullRepository(pull.url)} ${pull.threadTitle}`, words),
   )
+  const open = listed.filter(({ state }) => state === 'open').length
   return {
     listed: listed.sort((a, b) => byPlace(pullPlace(a), pullPlace(b))),
     total: once.length,
+    counts: { open, done: listed.length - open },
     values: {
       states: STATES.filter((state) => once.some((pull) => pull.state === state)),
       checks: CHECKS.filter((checks) => once.some((pull) => checksOf(pull) === checks)),

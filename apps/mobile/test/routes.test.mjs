@@ -8,7 +8,7 @@ const source = (path) => readFileSync(new URL(path, app), 'utf8')
 
 test('the top level is five bottom tabs: Work first, then Needs you, Pull requests, Issues and More', () => {
   const layout = source('(tabs)/_layout.tsx')
-  const triggers = [...layout.matchAll(/Trigger name="([^"]+)"/g)].map((m) => m[1])
+  const triggers = [...layout.matchAll(/Trigger\s+name="([^"]+)"/g)].map((m) => m[1])
   // iPhone folds a sixth tab into a system list, so Search stays out of the bar.
   assert.deepEqual(triggers, ['work', 'needs-you', 'pulls', 'issues', 'more'])
   // The chats and threads keep their /work route, so released links still open them, under the name Work: the tab
@@ -16,7 +16,7 @@ test('the top level is five bottom tabs: Work first, then Needs you, Pull reques
   assert.ok(!layout.includes("say('Threads')"))
   assert.match(layout, /<NativeTabs\.Trigger\.Label>\{say\('Work'\)\}/)
   // What waits on the person among the pull requests is counted on their own tab.
-  assert.match(layout, /<NativeTabs\.Trigger name="pulls"[^>]*pullsWaiting/)
+  assert.match(layout, /<NativeTabs\.Trigger\s+name="pulls"[^>]*pullsWaiting/)
   for (const name of triggers) {
     assert.ok(has(`(tabs)/${name}/_layout.tsx`), `${name} layout`)
     assert.ok(has(`(tabs)/${name}/index.tsx`), `${name} screen`)

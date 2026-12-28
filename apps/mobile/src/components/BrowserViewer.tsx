@@ -1,8 +1,8 @@
 import { useTapMarks } from './TapMarks'
-import { AgentPointerLayer } from './AgentPointer'
+import { AgentOutline, AgentPointerLayer } from './AgentPointer'
 import { LONG_PRESS_MS } from '@ramu/shared/computerControl'
 import { BrowserViewerInput, browserControlNotice, watchBrowserFrames } from '@ramu/shared/browserLiveViewer'
-import { BROWSER_NEXT_STEP_LABEL, type BrowserNextStep } from '@ramu/shared/browserViewerProblem'
+import { BROWSER_NEXT_STEP_LABEL, isControlRefusal, type BrowserNextStep } from '@ramu/shared/browserViewerProblem'
 import { hasClosedTab, rememberClosedTabs, takeClosedTab } from '@ramu/shared/closedBrowserTabs'
 import { PermissionNeeded, RequestPermission } from './DevicePermissions'
 import { VIEW_ONLY_BROWSER_NOTICE } from '../runtime/viewerAccess'
@@ -24,7 +24,6 @@ import {
   Upload,
   X,
   Globe,
-  Hand,
   Minus,
   RefreshCcwDot,
   SunMoon,
@@ -69,12 +68,12 @@ import {
   useViewerMenu,
   type ViewerMenuItem,
 } from './ViewerChrome'
+import { ControlBar, useControlNudge } from './ControlBar'
+import { CONTROL_FIRST, turnOpen } from '@ramu/shared/control/status'
 import PhoneBrowser from './PhoneBrowser'
 import {
-  CONTROL_TEXT,
   browserMenu,
-  blockedText,
-  controlAction,
+  viewerControlBar,
   controlState,
   fitSize,
   zoomStep,
@@ -86,7 +85,6 @@ import {
   addressLabel,
   frameLayout,
   framePoint,
-  quietControlState,
   pagePoint,
   pageRect,
   panView,
@@ -96,6 +94,7 @@ import {
   type PageRect,
   type PageView,
 } from '../runtime/browserViewerState'
+import { BrowserStart } from './BrowserStart'
 import { SmoothImage } from './SmoothImage'
 import { PickSheet } from './PickSheet'
 
@@ -114,7 +113,6 @@ const SEARCH_CUSTOM_KEY = 'pref-device:searchCustom'
 /** How long the area must stay one size before the host lays the page out for it: long enough to skip the keyboard's
  * own animation frames, short enough that the page follows the keyboard and a turn of the phone promptly. */
 const FIT_SETTLE_MS = 150
-const BLOCKED_NOTICE_MS = 5000
 /** When to ask again which field has focus after a tap that found none: at once, then as late-focusing pages settle. */
 const FOCUS_RECHECK_MS = [0, 150, 400]
 /** The toolbar's and the typing dock's controls; with their hit slop each takes a 48-point touch. */
@@ -148,7 +146,7 @@ export function BrowserViewer({
   currentTarget.current = target
   const { c: theme } = useTheme()
   const insets = useSafeAreaInsets()
-  const t = (text: string) => translate(store.language, text)
+  const t = (text: string, values?: Record<string, string>) => translate(store.language, text, values)
   const [tabs, setTabs] = useState<BrowserTabInfo[]>([])
   const [selected, setSelected] = useState(openTabId ?? '')
   useEffect(() => {
@@ -164,7 +162,7 @@ export function BrowserViewer({
   const keyboard = useRef<RemoteKeyboardHandle>(null)
   const [typing, setTyping] = useState(false)
   const [error, setError] = useState('')
-  // Why the page cannot be shown, which the next read clears. An action's error (Take control, a page change) stays
+  // Why the page cannot be shown, which the next read clears. An action's error (Take over, a page change) stays
   // until it is closed or the next action: the page read every 750 ms cleared it before it could be read.
   const [screenError, setScreenError] = useState('')
   const [frameError, setFrameError] = useState('')
@@ -175,7 +173,6 @@ export function BrowserViewer({
   const [attempt, setAttempt] = useState(0)
   const inputQueue = useRef<BrowserViewerInput | null>(null)
   const [busy, setBusy] = useState(false)
-  const [newTab, setNewTab] = useState(false)
   const [dialog, setDialog] = useState<BrowserDialog | null>(null)
   const [dialogText, setDialogText] = useState('')
   const [observation, setObservation] = useState<BrowserPageSnapshot | null>(null)
@@ -214,7 +211,13 @@ export function BrowserViewer({
       io.current.isOnline(chat.computerId),
     [target, chat.computerId],
   )
-  const tab = tabs.find((tab) => tab.id === selected) ?? tabs[0]
+  // A tab just asked for has no page: the start page shows, and nothing runs for it until it has an address.
+  const [newTab, setNewTab] = useState(false)
+  const blank = useRef(newTab)
+  blank.current = newTab
+  const [listed, setListed] = useState(false)
+  const [profile, setProfile] = useState<string>()
+  const tab = newTab ? undefined : (tabs.find((tab) => tab.id === selected) ?? tabs[0])
   const tabId = tab?.id
   const generation = tab?.generation
   const online = store.isOnline(chat.computerId)
@@ -232,7 +235,7 @@ export function BrowserViewer({
   if (tab?.inputReady) readyGeneration.current = controlKey
   const own = controlled && readyGeneration.current === controlKey && frameReady
   // Control follows use: a tab nobody drives takes this phone's presses, and the host makes it the person's at the
-  // first one. Looking at it takes nothing, and a tab they handed back is not free until they take it over.
+  // first one. Looking at it takes nothing.
   const free = !viewOnly && !!tab?.free && store.mayUse(chat.computerId, 'browser') && active && online
   const driving = controlled || free
   const usable = own || (free && frameReady)
@@ -268,12 +271,13 @@ export function BrowserViewer({
         const listed = await io.current.invoke(chat.computerId, 'hostBrowser.list', chat.taskId!)
         if (!mounted || !allowed()) return
         setTabs(listed)
+        setListed(true)
         if (downloadsVisible.current) {
           const entries = await io.current.invoke(chat.computerId, 'hostBrowser.downloads', chat.taskId!)
           if (!mounted || !allowed()) return
           setDownloads(entries)
         }
-        const tab = listed.find((tab) => tab.id === current.current?.id) ?? listed[0]
+        const tab = blank.current ? undefined : (listed.find((tab) => tab.id === current.current?.id) ?? listed[0])
         if (tab) {
           const websiteDialog = await io.current.invoke(chat.computerId, 'hostBrowser.dialog', chat.taskId!, tab.id)
           if (!mounted || !allowed()) return
@@ -484,16 +488,18 @@ export function BrowserViewer({
     pinch: null as null | { distance: number; center: { x: number; y: number }; rect: PageRect },
     pinched: false,
   })
-  // A tap on a page the agent or another device holds says why and offers Take over, instead of doing nothing.
-  const [blocked, setBlocked] = useState(false)
-  const blockedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  useEffect(() => () => clearTimeout(blockedTimer.current), [])
-  const showBlocked = () => {
-    setBlocked(true)
-    clearTimeout(blockedTimer.current)
-    blockedTimer.current = setTimeout(() => setBlocked(false), BLOCKED_NOTICE_MS)
-  }
-  const whyBlocked = !viewOnly && state ? blockedText(state, tab?.released) : undefined
+  // A phone without the host's Browser permission is offered a request instead of a control the host would refuse.
+  const browserAllowed = store.mayUse(chat.computerId, 'browser')
+  const turn = turnOpen(chat.status)
+  const bar = viewerControlBar(state, {
+    turn,
+    mayUse: !viewOnly && browserAllowed,
+    // A page that asks something first or cannot be shown may need the person to take it over.
+    connecting: tab && !frame && !dialog && !frameError && !screenError ? 'Connecting…' : null,
+    doing: tab?.doing,
+  })
+  // A tap on a page the agent or another device holds makes the control bar stand out, instead of doing nothing.
+  const [nudged, nudge] = useControlNudge(bar.status ? t(bar.status) : null)
   const taps = useTapMarks()
   const latestGesture = {
     mark: taps.mark,
@@ -505,8 +511,8 @@ export function BrowserViewer({
     pageWidth: frameSize.width,
     enabled: usable && !busy && !!placed?.width,
     canDrag: !!tab?.canDrag,
-    blocked: !!whyBlocked,
-    showBlocked,
+    blocked: !viewOnly && (state === 'agent' || state === 'elsewhere'),
+    nudge,
   }
   const gestureState = useRef(latestGesture)
   gestureState.current = latestGesture
@@ -630,7 +636,7 @@ export function BrowserViewer({
         const point = rect && pagePoint({ x, y }, rect)
         if (!point) return
         if (!current.enabled) {
-          if (current.blocked) current.showBlocked()
+          if (current.blocked) current.nudge()
           return
         }
         if (!samePage()) return
@@ -671,8 +677,11 @@ export function BrowserViewer({
   const startNewTab = () => {
     setPanel(null)
     setNewTab(true)
-    setDraft('')
-    setTimeout(() => addressField.current?.focus(), 250)
+    setDraft(null)
+    setProfile(undefined)
+    setOwned(null)
+    setFrame('')
+    setDialog(null)
   }
   const searchEngine = store.drafts?.[SEARCH_KEY] || SEARCH_ENGINES[0].id
   const searchCustom = store.drafts?.[SEARCH_CUSTOM_KEY] ?? ''
@@ -680,7 +689,7 @@ export function BrowserViewer({
   /** A tab the person opens is theirs: it starts under their control, listed at once rather than after the next poll. */
   const openHostTab = (url: string) =>
     void act(async () => {
-      const result = await invoke(chat.computerId, 'hostBrowser.open', chat.taskId!, url)
+      const result = await invoke(chat.computerId, 'hostBrowser.open', chat.taskId!, url, profile)
       setTabs((list) => [...list.filter((entry) => entry.id !== result.tab.id), result.tab])
       setSelected(result.tab.id)
       setOwned(result.tab.generation)
@@ -709,31 +718,31 @@ export function BrowserViewer({
     onOpened?.()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the URL asked for; `openHostTab` reads current state
   }, [openUrl])
-  const submitAddress = () => {
+  const openAddress = (value: string) => {
     // A submit retained from before an access change does nothing, here as for host actions.
     if (!hostReady()) return
-    const url = addressFrom(draft ?? '', searchTemplate)
+    const url = addressFrom(value, searchTemplate)
     if (!url || !chat.taskId) {
       setDraft(null)
-      setNewTab(false)
       return
     }
     // A new page the phone can reach itself, such as a website or a search, opens in this phone's own browser. A page
     // on the host's localhost stays on the host, where it runs.
     const reachable = computer ? phoneBrowserUrl(url, computer.address) : null
-    if ((newTab || !tab) && reachable && new URL(reachable).host === new URL(url).host) {
+    if (!tab && reachable && new URL(reachable).host === new URL(url).host) {
       setPhonePage({ url: reachable })
       setNewTab(false)
       setDraft(null)
       return
     }
-    if (tab && !newTab)
+    if (tab)
       void act(async () => {
         await invoke(chat.computerId, 'hostBrowser.navigate', chat.taskId!, tab.id, url)
         setDraft(null)
       })
     else openHostTab(url)
   }
+  const submitAddress = () => openAddress(draft ?? '')
   const toggleControl = () =>
     tab &&
     void act(async () => {
@@ -779,7 +788,7 @@ export function BrowserViewer({
         void act(async () => {
           const value = (await Clipboard.getStringAsync()).slice(0, 2000)
           if (!value) throw new Error(t('The clipboard is empty.'))
-          if (!inputQueue.current) throw new Error(t('Take control again to continue.'))
+          if (!inputQueue.current) throw new Error(t('Take over to continue.'))
           await inputQueue.current.push({ kind: 'text', text: value })
         }),
     },
@@ -894,18 +903,15 @@ export function BrowserViewer({
         }
       />
     )
-  const editable = usable || !tab || newTab
+  const editable = usable || !tab
   // The domain stands in for the address until the person edits it or types one.
-  const showDomain = !addressFocused && draft === null && !newTab && !!addressLabel(tab?.url)
-  const nextControl = state ? controlAction(state) : null
-  // A phone without the host's Browser permission is offered a request instead of a control the host would refuse.
-  const browserAllowed = store.mayUse(chat.computerId, 'browser')
+  const showDomain = !addressFocused && draft === null && !!addressLabel(tab?.url)
   const message = error || screenError || frameError
-  const problem = message ? viewerProblem(message) : null
+  // Someone else having the page is what the control bar says; it is not a second message.
+  const problem = message && !isControlRefusal(message) ? viewerProblem(message) : null
   const runNext = (next: BrowserNextStep) => {
     setError('')
     if (next === 'reopen') return reopenClosed()
-    if (next === 'take' && !controlled) return toggleControl()
     setScreenError('')
     setFrameError('')
     setAttempt((value) => value + 1)
@@ -952,15 +958,13 @@ export function BrowserViewer({
           <TextInput
             ref={addressField}
             accessibilityLabel={t('Address')}
-            value={draft ?? (newTab ? '' : (tab?.url ?? ''))}
+            value={draft ?? tab?.url ?? ''}
             onChangeText={setDraft}
             onFocus={() => setAddressFocused(true)}
             onBlur={() => {
               setAddressFocused(false)
               // A typed address is a draft and stays until it is opened or the tab changes; an empty one cancels.
-              if (draftValue.current?.trim()) return
-              setDraft(null)
-              setNewTab(false)
+              if (!draftValue.current?.trim()) setDraft(null)
             }}
             onSubmitEditing={submitAddress}
             editable={editable}
@@ -1007,17 +1011,6 @@ export function BrowserViewer({
             />
           ) : null}
         </View>
-        {tab && nextControl && (nextControl === 'release' || browserAllowed) ? (
-          <ControlPill
-            icon={Hand}
-            label={nextControl === 'release' ? t('Let the agent continue') : t('Take over')}
-            selected={nextControl === 'release'}
-            size={TOOLBAR_PILL}
-            solid
-            disabled={busy || !active}
-            onPress={toggleControl}
-          />
-        ) : null}
         <ControlPill
           icon={Globe}
           badge={String(Math.max(tabs.length, 1))}
@@ -1035,33 +1028,16 @@ export function BrowserViewer({
           onPress={menu.open}
         />
       </View>
-      {tab && state && !quietControlState(state) ? (
-        <T
-          accessibilityLiveRegion="polite"
-          size={font.caption}
-          tone={state === 'disconnected' ? 'need' : 'text2'}
-          numberOfLines={1}
-          style={{ paddingHorizontal: space.l, paddingBottom: space.xs }}
-        >
-          {t(CONTROL_TEXT[state])}
-        </T>
-      ) : null}
-      {blocked && whyBlocked ? (
-        <ViewerBanner onDismiss={() => setBlocked(false)} dismissLabel={t('Dismiss')}>
-          <T size={font.control}>{t(whyBlocked)}</T>
-          {browserAllowed ? (
-            <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
-              <Button
-                title={t('Take over')}
-                disabled={busy || !active}
-                onPress={() => {
-                  setBlocked(false)
-                  toggleControl()
-                }}
-              />
-            </View>
-          ) : null}
-        </ViewerBanner>
+      {tab ? (
+        <ControlBar
+          bar={bar}
+          turn={turn}
+          nudged={nudged}
+          disabled={busy || !active}
+          t={t}
+          onTake={toggleControl}
+          onRelease={toggleControl}
+        />
       ) : null}
       {!browserAllowed && tab ? (
         <ViewerBanner>
@@ -1072,7 +1048,7 @@ export function BrowserViewer({
         <ViewerBanner tone="bad" onDismiss={error ? () => setError('') : undefined} dismissLabel={t('Dismiss')}>
           <T size={font.control}>{t(problem.text)}</T>
           <RequestPermission computerId={chat.computerId} message={message} />
-          {problem.next && (problem.next !== 'take' || browserAllowed) ? (
+          {problem.next ? (
             <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
               <Button
                 kind="secondary"
@@ -1103,7 +1079,7 @@ export function BrowserViewer({
               onChangeText={setDialogText}
             />
           ) : null}
-          {controlled ? (
+          {driving ? (
             <View style={{ flexDirection: 'row', gap: space.s, justifyContent: 'flex-end' }}>
               {[false, true].map((accept) => (
                 <Button
@@ -1129,7 +1105,7 @@ export function BrowserViewer({
             </View>
           ) : (
             <T tone="text2" size={font.caption}>
-              {t('Take over to respond.')}
+              {t(CONTROL_FIRST.dialog)}
             </T>
           )}
         </ViewerBanner>
@@ -1157,6 +1133,7 @@ export function BrowserViewer({
                 live
                 style={{ width: '100%', height: '100%' }}
               />
+              {state === 'agent' ? <AgentOutline /> : null}
               <AgentPointerLayer pointer={tab?.pointer ?? null} size={placed} />
             </View>
             {/* One native hit target over the whole area: image descendants must never change touch coordinates. */}
@@ -1191,11 +1168,19 @@ export function BrowserViewer({
               </View>
             ) : null}
           </>
+        ) : listed && !tab && !busy && chat.taskId ? (
+          <BrowserStart
+            chat={chat}
+            hostName={host ?? t('this host')}
+            profileId={profile}
+            onProfile={setProfile}
+            onOpen={openAddress}
+          />
         ) : (
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.xl, gap: space.m }}>
             <Globe size={32} color={theme.text2} strokeWidth={1.5} />
             <T tone="text2" style={{ textAlign: 'center' }}>
-              {busy ? t('Opening page…') : tab ? t('Loading the page…') : t('Enter an address above to open a page.')}
+              {busy ? t('Opening page…') : tab ? '' : t('Loading…')}
             </T>
             <T tone="text2" size={font.caption} style={{ textAlign: 'center' }}>
               {t('Browser runs on the selected execution host. Sign-ins stay there.')}
@@ -1471,6 +1456,11 @@ export function BrowserViewer({
               tab && void act(() => invoke(chat.computerId, 'hostBrowser.allowDownload', chat.taskId!, tab.id))
             }
           />
+          {bar.action === 'take' ? (
+            <T tone="text2" size={font.caption}>
+              {t(CONTROL_FIRST.download)}
+            </T>
+          ) : null}
           {downloads.map((entry) => (
             <View key={entry.id} style={{ gap: space.s }}>
               <T>

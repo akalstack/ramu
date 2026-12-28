@@ -266,6 +266,8 @@ export interface PullRequestSummary {
   fork: boolean
   reviewDecision: PullRequestReviewDecision
   checks: PullRequestChecksState
+  /** With `checks: 'failure'`: nothing failed, the service only cancelled some. Absent where it cannot tell. */
+  checksCancelled?: true
   mergeable: PullRequestMergeability
   /** It merges by itself: waiting in the service's merge queue, or set to merge once its checks and reviews pass. */
   merging?: 'queued' | 'auto'
@@ -327,8 +329,11 @@ export interface RepositoryPullRequests extends PullRequestList {
   error?: string
   /** When Ramu will ask this repository's service again after a rate limit (epoch ms). */
   retryAt?: number
-  /** Ramu's own state per pull request URL: replies drafted, or an agent working on its feedback. */
-  local: Record<string, { draftsReady?: boolean; agentWorking?: boolean }>
+  /**
+   * Ramu's own state per pull request URL: replies drafted, an agent working on its feedback, or a thread at work on
+   * its conflicts or failed checks (`handled`, absent from older hosts).
+   */
+  local: Record<string, { draftsReady?: boolean; agentWorking?: boolean; handled?: boolean }>
   /**
    * A repository in no project, listed for the pull requests that involve the person there (theirs, or a review asked of
    * them). Ramu has no checkout of it, so its pull requests are read and acted on through the service alone, as the
@@ -428,6 +433,23 @@ export type PullRequestStage =
 export type PullRequestReviewStage =
   'reviewing' | 'review-sent' | 'approved' | 'changes-requested' | 'updated-since-review'
 
+/** What a thread's pull requests are counted by where they are shown small. */
+export type PullRequestGlanceGroup =
+  | 'replies-ready'
+  | 'conflicts'
+  | 'checks-failed'
+  | 'needs-changes'
+  | 'needs-review'
+  | 'review-waiting'
+  | 'agent-working'
+  | 'checks-running'
+  | 'ready'
+  | 'open'
+  | 'draft'
+  | 'merged'
+  | 'closed'
+export type PullRequestCounts = Partial<Record<PullRequestGlanceGroup, number>>
+
 /** What a thread row shows of the pull request for its branch. */
 export interface TaskPullRequest {
   repoId: string
@@ -439,6 +461,8 @@ export interface TaskPullRequest {
   stage: PullRequestStage
   /** Its checks rolled into one; absent without checks and from older hosts. */
   checks?: 'success' | 'failure' | 'pending'
+  /** With `checks: 'failure'`: nothing failed, the service only cancelled some. Absent from older hosts. */
+  checksCancelled?: true
   /** Whether this thread opened the pull request (`author`) or is reviewing someone else's (`reviewer`). */
   role?: PullRequestRole
   /** Where the person's review stands, set for open pull requests in review flow. */
@@ -463,12 +487,14 @@ export interface TaskPullRequest {
    * hosts, so an app reads absent as none.
    */
   otherCount?: number
+  /** How all of this thread's pull requests stand, counted, when it links more than one. Absent from older hosts. */
+  counts?: PullRequestCounts
   /** The other linked pull requests, most urgent first, at most `TASK_PULL_REQUEST_OTHERS_SHOWN`; `otherCount` has the rest. */
   others?: TaskPullRequestOther[]
 }
 
 /** One of a thread's other linked pull requests, as the hover card and the details list it. */
-export type TaskPullRequestOther = Omit<TaskPullRequest, 'otherCount' | 'others'>
+export type TaskPullRequestOther = Omit<TaskPullRequest, 'otherCount' | 'others' | 'counts'>
 
 export type MergeMethod = 'merge' | 'squash' | 'rebase'
 

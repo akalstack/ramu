@@ -18,6 +18,7 @@ export function TurnSummary({
   inside = NOTHING,
   clockRef,
   holds,
+  events,
   children,
 }: {
   label: string
@@ -29,8 +30,10 @@ export function TurnSummary({
   inside?: readonly Inside[]
   /** Set while this line counts the running turn's time. */
   clockRef?: (element: Element | null) => void
-  /** What Find looks through to know whether to open it (see `FoldPanel`). */
+  /** What a link looks through to know whether to open it (see `FoldPanel`). */
   holds?: () => unknown
+  /** The steps it folds, so Find opens it for a match in one. */
+  events?: unknown
   /** Its steps; as a function they are made only once it opens. */
   children: React.ReactNode | (() => React.ReactNode)
   sourceIndex?: number
@@ -59,7 +62,7 @@ export function TurnSummary({
           )}
         </MarkerIcon>
       </CollapsibleTrigger>
-      <FoldPanel holds={holds} className={`turn-summary-panel ${TOOL_DISCLOSURE_PANEL_CLASS}`}>
+      <FoldPanel holds={holds} events={events} className={`turn-summary-panel ${TOOL_DISCLOSURE_PANEL_CLASS}`}>
         <div className="turn-summary-body flex flex-col gap-2 pt-3">
           {typeof children === 'function' ? <Drawn draw={children} /> : children}
         </div>

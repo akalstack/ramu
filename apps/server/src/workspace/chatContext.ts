@@ -11,6 +11,12 @@ import { isInAppChat } from './channelThreads'
 /** The repositories and folders the person gave a chat, kept with its thread and removed with it. */
 export const chatContextKey = (taskId: string) => `chat-context:${taskId}`
 
+/** Repositories the person took out of a project's Context, which work there never adds again by itself. */
+export const contextRemovedKey = (taskId: string) => `chat-context-removed:${taskId}`
+
+/** Set once a project was offered the repositories its threads used before Context filled itself. */
+export const contextSuggestedKey = (taskId: string) => `chat-context-suggested:${taskId}`
+
 function savedContext(db: Db, taskId: string): ChatContextItem[] {
   const row = db.prepare('SELECT value FROM app_state WHERE key = ?').get(chatContextKey(taskId)) as
     { value: string } | undefined
@@ -38,7 +44,7 @@ export function contextBlock(db: Db, taskId: string): string | undefined {
       ? `- repository ${JSON.stringify(entry.name)}${at}`
       : `- folder ${JSON.stringify(entry.name)}${at}`
   })
-  return `Context the person gave this project, by name and place only:\n${lines.join('\n')}\nWhen a request names no repository, choose from these repositories first; look in these folders before asking where something is. Other repositories stay available when the person asks for them. The threads you start don't see this list, so name in their brief what they need from it. It grants no access beyond this project's access mode.`
+  return `This project's Context, by name and place only:\n${lines.join('\n')}\nWhen a request names no repository, choose from these repositories first; look in these folders before asking where something is. Other repositories stay available when the request names one or clearly needs one; say which you use. One you start a thread in or change yourself joins this list. The threads you start don't see this list, so name in their brief what they need from it. It grants no access beyond this project's access mode.`
 }
 
 /** What clients read and change. */
@@ -48,6 +54,34 @@ export class ChatContextService {
     /** Told once a chat's context changes, so clients read the thread list again. */
     private readonly changed: () => void = () => {},
   ) {}
+
+  private saved<T>(key: string, fallback: T): T {
+    const row = this.db.prepare('SELECT value FROM app_state WHERE key = ?').get(key) as { value: string } | undefined
+    return row ? (JSON.parse(row.value) as T) : fallback
+  }
+
+  private save(key: string, value: readonly unknown[]): void {
+    if (value.length)
+      this.db
+        .prepare('INSERT INTO app_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
+        .run(key, JSON.stringify(value))
+    else this.db.prepare('DELETE FROM app_state WHERE key = ?').run(key)
+  }
+
+  /** Adds a repository the project now works in, and says whether it did: not one it has or the person took out. */
+  join(taskId: string, id: string): boolean {
+    if (!isInAppChat(this.db, taskId)) return false
+    const items = savedContext(this.db, taskId)
+    if (
+      items.length >= CHAT_CONTEXT_MAX ||
+      items.some((item) => item.kind === 'repository' && item.id === id) ||
+      this.saved<string[]>(contextRemovedKey(taskId), []).includes(id)
+    )
+      return false
+    this.save(chatContextKey(taskId), [...items, { kind: 'repository', id }])
+    this.changed()
+    return true
+  }
 
   view(taskId: string): ChatContextEntry[] {
     return contextEntries(this.db, taskId)
@@ -60,7 +94,8 @@ export class ChatContextService {
     inspect: (path: string) => Promise<string>,
   ): Promise<ChatContextEntry[]> {
     if (!isInAppChat(this.db, taskId)) throw new Error('Only a project has context.')
-    const before = new Set(savedContext(this.db, taskId).map(contextKey))
+    const old = savedContext(this.db, taskId)
+    const before = new Set(old.map(contextKey))
     const kept = new Map<string, ChatContextItem>()
     for (const item of items) {
       const next = await this.checked(item, before.has(contextKey(item)), inspect)
@@ -68,12 +103,13 @@ export class ChatContextService {
     }
     if (kept.size > CHAT_CONTEXT_MAX)
       throw new Error(`A project can hold up to ${CHAT_CONTEXT_MAX} repositories and folders.`)
-    const key = chatContextKey(taskId)
-    if (kept.size)
-      this.db
-        .prepare('INSERT INTO app_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
-        .run(key, JSON.stringify([...kept.values()]))
-    else this.db.prepare('DELETE FROM app_state WHERE key = ?').run(key)
+    this.save(chatContextKey(taskId), [...kept.values()])
+    const gone = old.flatMap((item) => (item.kind === 'repository' && !kept.has(contextKey(item)) ? [item.id] : []))
+    const removed = new Set([...this.saved<string[]>(contextRemovedKey(taskId), []), ...gone])
+    this.save(
+      contextRemovedKey(taskId),
+      [...removed].filter((id) => !kept.has(contextKey({ kind: 'repository', id }))),
+    )
     this.changed()
     return this.view(taskId)
   }

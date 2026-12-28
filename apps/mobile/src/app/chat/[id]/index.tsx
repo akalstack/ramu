@@ -73,6 +73,7 @@ import { quoteNeedles } from '../../../runtime/textMark'
 import { useBackgroundWork } from '../../../runtime/backgroundWork'
 import { useChat, useLatestStore, useStoreFields, useStoreValue, type OutboxItem } from '../../../runtime/store'
 import { scrollBusy } from '../../../runtime/scrollBusy'
+import { FindWork, useFindWork, type FoundWork } from '../../../runtime/useFindWork'
 import { useDelayedStatus } from '../../../runtime/useDelayedStatus'
 
 import { endingError, openStep, rowsShowRun, type HeldTurn } from '../../../runtime/turns'
@@ -317,6 +318,15 @@ export default function ChatScreen() {
         view={viewer ? { viewer, ...(tab ? { tabId: tab } : {}) } : undefined}
       />
     </ThreadSplit>
+  )
+}
+
+/** What every row of the conversation is told: requests are answered above the message box, and what Find has read. */
+function ConversationScope({ findWork, children }: { findWork: FoundWork; children: ReactNode }) {
+  return (
+    <ApprovalsAboveComposer.Provider value>
+      <FindWork.Provider value={findWork}>{children}</FindWork.Provider>
+    </ApprovalsAboveComposer.Provider>
   )
 }
 
@@ -1058,8 +1068,9 @@ function ChatView({
     )
     firstTurn.current = users[hidden]?.id
     const shown = hidden ? rows.slice(users[hidden]!.index) : rows
-    // A model change waiting for the next send is drawn at the end of the chat, like the "Context handoff" it becomes.
-    const waiting = staged && chat && staged.chatId === chat.id && chat.settings ? staged.model : null
+    // A model change waiting for the next send is drawn at the end of the chat, as the divider it becomes. Before the
+    // first message the conversation simply starts on it.
+    const waiting = staged && chat && staged.chatId === chat.id && chat.settings && users.length ? staged.model : null
     const pageRows: TranscriptItem[] = waiting
       ? [
           ...shown,
@@ -1068,10 +1079,7 @@ function ChatView({
             id: 'pending-settings',
             title: '',
             pending: true,
-            detail:
-              waiting.provider !== chat!.provider
-                ? tr('Context handoff · applies when you send')
-                : tr('Applies when you send'),
+            detail: tr('Applies when you send'),
             previous: chat!.settings!,
             settings: {
               ...chat!.settings!,
@@ -1096,16 +1104,10 @@ function ChatView({
     match?: { item: string; nth: number; query: string }
   } | null>(null)
   const [finding, setFinding] = useState(false)
-  // Find searches the rows on this phone, so the earlier work a long thread leaves on its host is read first, whenever
-  // it arrives.
-  const searchesAll = finding && !!chat?.items?.some((item) => item.kind === 'earlier-work')
-  useEffect(() => {
-    if (!searchesAll || !chat?.sessionId) return
-    void latestStore.current
-      .loadEarlierWork(chat.computerId, chat.sessionId)
-      .catch(() => showError(tr('Earlier steps could not be loaded, so Find may miss some.')))
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when Find has earlier work to read; it uses the latest store
-  }, [searchesAll, chat?.computerId, chat?.sessionId])
+  const [searching, setSearching] = useState(false)
+  const findWork = useFindWork(chat, searching, () =>
+    showError(tr('Earlier steps could not be loaded, so Find may miss some.')),
+  )
   const findBarHeight = useRef(FIND_BAR_HEIGHT)
   const findQuery = useRef('')
   const placement = useFindPlacement({
@@ -1186,7 +1188,7 @@ function ChatView({
     const read =
       step === 'read'
         ? latestStore.current.rereadThread(chat.computerId, chat.sessionId)
-        : latestStore.current.loadEarlierWork(chat.computerId, chat.sessionId).then(() => null)
+        : latestStore.current.openQuotedWork(chat.computerId, chat.sessionId, jump.quote).then(() => null)
     void read.then(
       (failed) =>
         failed
@@ -1453,9 +1455,7 @@ function ChatView({
   const headerGlyph = headerWaits ? (
     <>
       <StatusGlyph
-        status={headerWaits.tone === 'need' ? 'needs-you' : headerWaits.tone === 'bad' ? 'failed' : 'idle'}
-        waiting={headerWaits.tone === 'quiet'}
-        held={headerWaits.tone === 'quiet'}
+        status={headerWaits.tone === 'need' ? 'needs-you' : headerWaits.tone === 'bad' ? 'failed' : 'running'}
         size={11}
         label={null}
       />
@@ -2092,7 +2092,7 @@ function ChatView({
   const emptyChat = isConversation(chat) && body.state === 'empty' && !pending.length
   return (
     <RunCommandProvider chat={chat} enabled={computer?.access !== 'viewer' && shown.terminal}>
-      <ApprovalsAboveComposer.Provider value>
+      <ConversationScope findWork={findWork}>
         <Screen covered={!contentScreenFocused}>
           <Header
             align="left"
@@ -2614,7 +2614,9 @@ function ChatView({
                     {finding ? (
                       <ChatFindBar
                         rows={pageRows}
+                        lastSeen={() => scroll.current?.getState().end ?? pageRows.length - 1}
                         top={space.s}
+                        onSearch={setSearching}
                         onJump={jumpToMatch}
                         onHeight={(height) => (findBarHeight.current = height)}
                         onClose={() => {
@@ -3210,7 +3212,7 @@ function ChatView({
             />
           ) : null}
         </Screen>
-      </ApprovalsAboveComposer.Provider>
+      </ConversationScope>
     </RunCommandProvider>
   )
 }

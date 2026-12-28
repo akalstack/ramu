@@ -35,6 +35,7 @@ import { messageOf } from '../runtime/customize'
 import { useAccountLabel } from '../runtime/accountNames'
 import { useStore } from '../runtime/store'
 import { font, sheetLayout, space } from '../theme'
+import { CutText } from './CutText'
 import { ClaudeBatchStatus } from './ClaudeBatchStatus'
 import { ExtensionIcon } from './ExtensionIcon'
 import { LoadingLine } from './LoadingLine'
@@ -90,9 +91,9 @@ function FoldedSource({ text }: { text: string }) {
         </T>
       </Pressable>
       {open ? (
-        <T size={font.caption} tone="text2" mono numberOfLines={4}>
+        <CutText size={font.caption} tone="text2" mono lines={4}>
           {text}
-        </T>
+        </CutText>
       ) : null}
     </View>
   )
@@ -545,9 +546,9 @@ function Permissions({ review }: { review: PluginReview }) {
                 <T size={font.caption} mono weight="600">
                   {script.skill}/{script.path}
                 </T>
-                <T size={font.caption} mono tone={script.text === null ? 'text2' : 'text'} numberOfLines={20}>
+                <CutText size={font.caption} mono tone={script.text === null ? 'text2' : 'text'} lines={20}>
                   {script.text === null ? say('This file is binary or too large to show here.') : script.text}
-                </T>
+                </CutText>
               </View>
             ))}
           </Card>

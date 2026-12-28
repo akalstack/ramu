@@ -59,6 +59,7 @@ import { ServerService } from './background/servers'
 import { memorySize, type HostWaits, type ProcessRoot, type RunningWork } from '@ramu/shared/resources'
 import { conversationPlace, isConversationThread, isInAppChat, threadChatApp } from './workspace/channelThreads'
 import { ChatContextService } from './workspace/chatContext'
+import { ProjectWork } from './workspace/projectWork'
 import { ChatInstructionsService } from './workspace/chatInstructions'
 import { ChatPause } from './background/chatPause'
 import { ChatFolderNames } from './workspace/chatFolderNames'
@@ -129,6 +130,7 @@ import type {
 import type { InstalledApp } from '@ramu/shared/updates'
 import { readPicture, registerThemeTools } from './themeTools'
 import { registerScriptTools } from './agent/scriptTools'
+import { RepositorySettings } from './settings/repositorySettings'
 import { SettingsChanges } from './settings/settingsChanges'
 import { registerSettingsTools } from './settings/settingsTools'
 import type { SettingsSnapshot } from '@ramu/shared/settingsCompatibility'
@@ -274,6 +276,7 @@ import { AgentService } from './agent'
 import { ThreadTitles } from './agent/threadTitles'
 import { DesktopBrowserBroker } from './browser/desktopBroker'
 import { INTEGRATED_BROWSER_GUIDE, registerBrowserTools } from './browser/tools'
+import { AskedPages } from './browser/askedPages'
 import { HostBrowser } from './browser/hostBrowser'
 import { MacosComputerBackend } from './computer/macos'
 import { OcuBackend } from './computer/ocu'
@@ -325,7 +328,8 @@ import { isChoreThread, profileRamuFolder, profileWorktreesRoot, ramuFolder } fr
 import { StorageService } from './background/storage'
 import { attachmentsInUse } from './background/attachmentsInUse'
 import { scratchpadUses } from './background/scratchpadUses'
-import { registerStorageTools } from './background/storageTools'
+import { worktreeMakers, worktreeUses } from './background/worktreeOwners'
+import { describeDisks, registerStorageTools } from './background/storageTools'
 import { removalCommands } from '@ramu/shared/chat/taskRemoval'
 import { isHelperThread, isReadOnlyThread } from './agent/readOnlyThreads'
 import { LIVE_PULL_REQUEST_PATH, LivePullRequests } from './background/livePullRequests'
@@ -737,6 +741,11 @@ const browserBroker = new DesktopBrowserBroker(
   hostBrowser,
   () => hostBrowser.announce(),
 )
+const askedPages = new AskedPages(
+  browserBroker,
+  (sessionId, requestId) => agents.questionStatus(sessionId, requestId),
+  (sessionId) => agents.get(sessionId).taskId,
+)
 hostBrowser.useNativeWhen(() => browserBroker.isReady())
 const nativeRequests = new Map<
   string,
@@ -952,9 +961,10 @@ const testDeviceScreens = new ComputerService(computer.backend, Date.now, TEST_D
 // With no app open here nobody can hand control back from this computer, so an idle hold ends by itself.
 computer.localViewer = testDeviceScreens.localViewer = () => hostClients.size > 0
 const screens = new ThreadScreens(computer, testDeviceScreens)
-computer.pointerChanged = (threadId, pointer) => send('agent:pointer', { id: computerScreen(threadId), pointer })
-testDeviceScreens.pointerChanged = (threadId, pointer) =>
-  send('agent:pointer', { id: testDeviceScreen(threadId), pointer })
+computer.pointerChanged = (threadId, pointer, doing) =>
+  send('agent:pointer', { id: computerScreen(threadId), pointer, doing })
+testDeviceScreens.pointerChanged = (threadId, pointer, doing) =>
+  send('agent:pointer', { id: testDeviceScreen(threadId), pointer, doing })
 const attachmentStore = new AttachmentStore(join(userData, 'attachments'))
 const finishedRecordings = new FinishedRecordings(
   (name, data) => attachmentStore.save(name, data),
@@ -1017,12 +1027,17 @@ function releaseDoneAgent(taskId: string) {
 let admissionReady = false
 /** Measures the commands agents run; made once the agents and terminals it reads exist. */
 const measuring: { commands?: CommandWatch } = {}
-/** The folder a thread's agent works in, or null while there is none. */
+/** The folder a thread's agent works in, or will once its worktree is made; null where there is none. */
 const folderOfThread = (taskId: string): string | null => {
   try {
     return workspace.agentScope(taskId).cwd
   } catch {
-    return null
+    // Its worktree is still to be made: the disk it goes to is the one that needs the room.
+    try {
+      return workspace.listBindings(taskId)[0]?.cwd ?? null
+    } catch {
+      return null
+    }
   }
 }
 /** Whether this host has room for one more start or heavy command; both lines below ask it. */
@@ -1042,7 +1057,7 @@ const roomWatch = new RoomWatch({
   busy: () => agents.atWork().length > 0 || admission.queued().length > 0 || commandQueue.waiting().length > 0,
   // What is safe to remove goes at once, so work held for a full disk may not need the person at all.
   diskFull: () =>
-    void storage.reclaim().catch((error: unknown) => console.error('Freeing space on a full disk:', error)),
+    void storage.reclaim(true).catch((error: unknown) => console.error('Freeing space on a full disk:', error)),
   changed: () => {
     commandQueue.pump()
     if (admissionReady) admission.pump()
@@ -1130,6 +1145,7 @@ const agents = new AgentService(
         try {
           sessionWork.wake()
           threadWork.wake()
+          handledChanged(agents.get(sessionId).taskId)
         } catch {}
       })
     // A helper's answer goes back to the thread that asked as soon as its turn ends. Events during boot come before
@@ -1169,6 +1185,22 @@ const agents = new AgentService(
       try {
         closeAppsSoon(agents.get(sessionId).taskId)
       } catch {}
+    // A turn that waits for the person leaves the pages and screens it was using free for them.
+    if (event.kind === 'question' || (event.kind === 'state' && event.state === 'needs-input'))
+      try {
+        const { taskId } = agents.get(sessionId)
+        browserBroker.rest(taskId, sessionId)
+        screens.rest(taskId, sessionId)
+      } catch (error) {
+        console.warn('[control] A page stays with its agent for a moment more:', error)
+      }
+    // A page the person was asked to act in is theirs until they answer, not only until they pause.
+    if (event.kind === 'question' || event.kind === 'question-state' || event.kind === 'request-resolved')
+      try {
+        askedPages.observe(sessionId, event)
+      } catch (error) {
+        console.warn('[control] Could not keep a page for the person who was asked to act in it:', error)
+      }
     if (event.kind === 'state' && ['idle', 'failed', 'stopped'].includes(event.state)) {
       browserAccessEpochs.set(sessionId, (browserAccessEpochs.get(sessionId) ?? 0) + 1)
       try {
@@ -1655,12 +1687,24 @@ const threadBusy = (taskId: string) =>
     .some((session) => ['starting', 'running', 'needs-input'].includes(session.state) || admission.waiting(taskId)) ||
   removalCommands(terminals.listBackground(taskId)).length > 0
 workspace.trash.keepDays = () => cleanupPreferences().trashDays
-/** What Ramu holds on this host's disk, measured in the background, and Free up space. */
+/** Which thread made a worktree, once looked up: a transcript of the past does not change. */
+const knownMakers = new Map<string, string | null>()
+const openThreadsNow = () =>
+  workspace
+    .listTasks()
+    .filter((task) => task.status !== 'archived' && task.doneAt == null)
+    .map((task) => ({ taskId: task.id, title: task.title }))
+/** What Ramu holds on this host's disks, measured in the background, and Free up space. */
 const storage = new StorageService({
   userData,
   worktreesRoot: root,
   worktreeRoots: () => workspace.worktreeRoots(),
-  fullDisk: () => roomWatch.fullDisk(),
+  repositories: () =>
+    workspace
+      .listProjects()
+      .flatMap((project) => workspace.listRepositories(project.id).map((repository) => repository.root)),
+  worktreeMakers: (folders) => worktreeMakers(db, folders, knownMakers),
+  worktreeUses: (paths) => worktreeUses(db, paths, openThreadsNow(), Date.now()),
   trashRoot: join(ramuFolder(), '.trash'),
   otherCaches: () => workspace.landerRoots(),
   threads: () => {
@@ -1729,16 +1773,7 @@ const storage = new StorageService({
       .some((command) => (command.state === 'running' || command.state === 'stopping') && usesScratchpad(command, path))
   },
   removeScratchpad: (taskId) => workspace.scratchpads.remove(taskId),
-  scratchpadUses: () =>
-    scratchpadUses(
-      db,
-      workspace.scratchpads.root,
-      workspace
-        .listTasks()
-        .filter((task) => task.status !== 'archived' && task.doneAt == null)
-        .map((task) => ({ taskId: task.id, title: task.title })),
-      Date.now(),
-    ),
+  scratchpadUses: () => scratchpadUses(db, workspace.scratchpads.root, openThreadsNow(), Date.now()),
   emptyTrash: () => workspace.trash.sweep(Date.now() + 10 * 365 * 86_400_000, 1),
   limits: () => {
     const { worktreeCleanupDays, cacheCleanupHours, appFilesCleanupDays, mediaCleanupDays } = cleanupPreferences()
@@ -1942,15 +1977,7 @@ const problems = new ProblemLog({
     disk: async () => {
       const snapshot = await storage.snapshot()
       return {
-        disk: snapshot.disk
-          ? { free: memorySize(snapshot.disk.freeBytes), total: memorySize(snapshot.disk.totalBytes) }
-          : null,
-        low: snapshot.low,
-        critical: snapshot.critical,
-        ramu: memorySize(snapshot.ramuBytes),
-        byKind: Object.fromEntries(
-          Object.entries(snapshot.totals).map(([kind, bytes]) => [kind, memorySize(bytes ?? 0)]),
-        ),
+        disks: describeDisks(snapshot),
         measuredAt: snapshot.measuredAt ? new Date(snapshot.measuredAt).toISOString() : null,
         biggest: snapshot.items.slice(0, 20).map((item) => ({
           kind: item.category,
@@ -2244,6 +2271,21 @@ const conflictWork = new PullRequestWork(workspace, agents)
 const fixWork = new PullRequestWork(workspace, agents, Date.now, 'pull-request-fix-work')
 pullRequestIndex.resolvingConflicts = (url, pr) => conflictWork.of(url, pr)
 pullRequestIndex.heldMerge = (url) => mergeWaits.current(url)
+pullRequestIndex.handled = (pr) =>
+  conflictWork.handles(pr.url, pr) ||
+  fixWork.handles(pr.url, pr) ||
+  (pr.mergeable !== 'conflicts' && checksReruns.expected(pr.url))
+// The Pull requests page asks nobody to fix what a thread is at, so it is read again when one starts, stops or asks.
+const handledBefore = new Map<string, string>()
+const handledChanged = (taskId: string) => {
+  const now = [...conflictWork.handledBy(taskId), ...fixWork.handledBy(taskId)].join('\n')
+  if (now === (handledBefore.get(taskId) ?? '')) return
+  if (now) handledBefore.set(taskId, now)
+  else handledBefore.delete(taskId)
+  send('forge:changed', { cwd: '' })
+}
+conflictWork.changed = handledChanged
+fixWork.changed = handledChanged
 mergeWaits.worker = (url, hold, head, since) => {
   const at = { ...(head ? { headCommit: head } : {}) }
   if (hold.reason === 'conflicts') return conflictWork.of(url, at)
@@ -2278,7 +2320,7 @@ agents.feedbackStale = (message) => pullRequestWatches.isStale(message)
 agents.ownsCheckout = (id, cwd) =>
   workspace.listBindings(agents.get(id).taskId).some((binding) => binding.mode === 'worktree' && binding.cwd === cwd)
 mergeWaits.merged = (place, url, base) => {
-  pullRequestIndex.invalidate(place.repoId)
+  pullRequestIndex.announce(place.repoId)
   void pullRequestIndex.tick()
   // As a merge by hand does: the thread working on the pull request hears how the merge commit's CI went.
   const thread = pullRequestIndex.threadsFor(url).at(-1)
@@ -2305,7 +2347,17 @@ const settingsChanges = new SettingsChanges(
   },
   (taskId) => workspace.getTask(taskId).title,
   () => send('workspace:changed', {}),
+  new RepositorySettings(workspace),
 )
+let announcing: ReturnType<typeof setTimeout> | undefined
+pullRequestIndex.onAnnounced = () => {
+  // Opening one links it too, and a merge can end several; the apps read again once.
+  announcing ??= setTimeout(() => {
+    announcing = undefined
+    send('forge:changed', { cwd: '' })
+  }, 300)
+  announcing.unref?.()
+}
 pullRequestIndex.drafts = () => pullRequestDrafts.list()
 pullRequestIndex.watched = () => clients.size > 0
 pullRequestIndex.liveRoot = (root) => livePullRequests.isLive(root)
@@ -2356,7 +2408,10 @@ agents.reviewHooks = {
   followup: (sessionId) => reviews.beforeFollowup(sessionId),
   complete: (sessionId) => reviews.complete(sessionId),
   validateFeedback: (reviewId) => reviews.requireOriginalCheckout(reviewId),
-  observe: (sessionId, event) => reviews.observe(sessionId, event),
+  observe: (sessionId, event) => {
+    reviews.observe(sessionId, event)
+    projectWork.observe(sessionId, event)
+  },
 }
 const memory = new MemoryService(db, workspace, agents, () => send('memory:changed', {}), join(userData, 'memory'))
 // Once a second identity exists, notes also have an identity level between a project and everywhere.
@@ -2511,6 +2566,8 @@ const contextOf = (session: AgentSessionInfo) => {
     return []
   }
 }
+pullRequestWrites.reach = reachOf
+learning.reach = externalSkills.reach = (sessionId) => reachOf(agents.get(sessionId))
 memory.contextOf = (taskId) => {
   const session = agents.list(taskId).at(-1)
   return session ? contextOf(session) : []
@@ -3116,7 +3173,7 @@ const threadForks = new ThreadForks({
   threads,
   invoke: async (method, args) => await origin.run({ network: false }, () => dispatcher.invoke(method, args)),
 })
-const delegation = new Delegation({ db, agents, workspace, threads, subagents: subagentGate })
+const delegation = new Delegation({ db, agents, workspace, threads, subagents: subagentGate, reach: reachOf })
 routines.admission = admission
 // A thread's checkout goes to a private ref on its remote at checkpoints, and linked hosts with the project learn of it,
 // so the thread can continue there when this host goes offline.
@@ -3150,6 +3207,7 @@ const workSplits = new WorkSplits({
     await pullRequestWrites.request(session.id, url, { kind: 'comment', body })
   },
   owns: (deviceId, taskId) => threads.ownedByHost(deviceId, taskId),
+  projectPlace: (...args) => projectWork.placeFor(...args),
   changed,
 })
 threads.useSplits(workSplits)
@@ -3170,6 +3228,38 @@ const threadClear = new ThreadClear(
 )
 const chatInstructions = new ChatInstructionsService(db, () => send('workspace:changed', {}))
 const chatContext = new ChatContextService(db, () => send('workspace:changed', {}))
+const projectWork = new ProjectWork({
+  db,
+  workspace,
+  session: (id) => agents.get(id),
+  context: chatContext,
+  reach: reachOf,
+  // After the event that caused it, so the line follows the call it is about.
+  record: (id, event) => queueMicrotask(() => agents.recordProjectContext(id, event)),
+  alsoWrites: (id, root) => reviews.alsoWrites(id, root),
+  ask: async (sessionId, question, signal) => {
+    const reply = await agents.askQuestion(
+      sessionId,
+      {
+        blocking: true,
+        questions: [
+          {
+            id: 'choice',
+            question,
+            header: 'Context',
+            multiSelect: false,
+            options: ['Use it', 'Cancel'].map((label) => ({ label, description: '' })),
+          },
+        ],
+      },
+      signal,
+    )
+    return reply.answers.choice === 'Use it'
+  },
+})
+threads.projectWork = projectWork
+threads.reach = (sessionId) => reachOf(agents.get(sessionId))
+agents.writesElsewhere = (id, cwd) => projectWork.writesAt(id, cwd)
 // Old tool details in every thread, and old messages in chats, are cleared in the hourly cleanup sweep.
 const historyTrim = new HistoryTrim(db, {
   isConversation: (taskId) => isConversationThread(db, taskId),
@@ -4238,10 +4328,19 @@ const mcpHttp = createServer(async (req, res) => {
     (detail, signal) => agents.requestPermission(source.id, 'Background command', detail, signal),
     {
       queue: commandQueue,
-      kindOf: (command) => recognition.kindOf({ command, taskId: source.taskId, root: agents.get(source.id).cwd }),
+      kindOf: (command, root) => recognition.kindOf({ command, taskId: source.taskId, root }),
     },
-    () => projectOwnCommands(agents.get(source.id).cwd),
+    (cwd) => projectOwnCommands(cwd),
     (ids) => commandWakes.watch(ids),
+    (repository) => {
+      const { id, name } = reachOf(source).named(repository)
+      // The thread's own repository is its checkout, which may be a worktree.
+      if (id === projectOf(source)) return { name, cwd: agents.get(source.id).cwd }
+      const project = workspace.listProjects().find((entry) => entry.id === id)
+      const cwd = project && workspace.projectFolder(project)
+      if (!cwd) throw new Error(`${name} has no folder on this host.`)
+      return { name, cwd }
+    },
   )
   if (tracksBackgroundCommands(source))
     registerBackgroundWaitTools(server, (taskIds, waiting) => agents.awaitCommands(source.id, taskIds, waiting))
@@ -4257,7 +4356,7 @@ const mcpHttp = createServer(async (req, res) => {
       return { ...read, attachment: (await attachmentStore.save(found.name, read.bytes)).id }
     },
   )
-  registerSettingsTools(server, source.id, settingsChanges)
+  registerSettingsTools(server, source.id, settingsChanges, () => reachOf(source))
   // Only where a script has something to call: MCP connector tools this chat may use, on a provider without its own scripts.
   if (usesRamuToolScripts(source) && hasExternalConnections(getMcpConnector(), externalSource(source)))
     registerScriptTools(server, (name, args, signal) =>

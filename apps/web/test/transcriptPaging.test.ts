@@ -56,7 +56,7 @@ function Paged({ events, view, out }: { events: AgentEvent[]; view: View; out: {
     stick,
     reach: () => () => {},
     readHistory: async () => {},
-    readEarlierWork: async () => {},
+    openQuotedWork: async () => {},
     hostName: 'Studio',
   })
   return null

@@ -1,7 +1,12 @@
 import { pickThen, useChosen } from '../../lib/selection'
 import { cn } from 'cn'
 import { pullRequestStageDetail } from '@ramu/shared/pullRequests'
-import { pullRequestChecksChip, taskPullRequestState } from '@ramu/shared/pullRequestState'
+import {
+  otherOpenPullRequests,
+  pullRequestChecksChip,
+  pullRequestTotalsText,
+  taskPullRequestState,
+} from '@ramu/shared/pullRequestState'
 import { TONE_TEXT } from '@/components/tone'
 import {
   derivedBranch,
@@ -13,6 +18,7 @@ import {
   threadRowFact,
   chatRowHost,
 } from '@ramu/shared/chat/threadRowFact'
+import { forkedFrom } from '@ramu/shared/chat/threadFork'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
@@ -39,15 +45,15 @@ import {
   Trash2,
   X,
 } from '@/icons'
-import { Fragment, useState } from 'react'
-import { NO_PROJECT, type Task, type ThreadInputRequest } from '@ramu/shared/types'
+import { Fragment, useState, type ReactNode } from 'react'
+import { NO_PROJECT, type Task, type TaskPullRequest, type ThreadInputRequest } from '@ramu/shared/types'
 import { formatCount, t, useLanguage } from '../../i18n'
 import { useContextMenu, type MenuEntry } from '../../Menu'
 import { useHostWriteAccess } from '../../composer/useHostWriteAccess'
 import { useRowSelect, useRowStoreReader, type WorkspaceApi } from '../../workspace/workspace'
 import { useWaitingMessages } from '../../composer/outbox'
 import { FadeText } from '../../FadeText'
-import { ICON_BUTTON_CLASS, ROW_ACTIONS_CLASS } from './constants'
+import { ICON_BUTTON_CLASS } from './constants'
 import { InlineEdit } from './InlineEdit'
 import { TaskEnd, useStateIconIsPullRequest } from './TaskStateIcon'
 import { rowWaits } from './WaitedThreads'
@@ -57,11 +63,14 @@ import { AgentStack } from './AgentStack'
 import { ChecksChip, PullRequestIcon } from '../../git/PullRequestIcon'
 import { runThreadAction } from '../../workspace/threadActions'
 import { useThreadMenu } from '../../workspace/threadMenu'
+import { openChatContext } from '../../chat/openInstructions'
 import { type ThreadPatch } from '@ramu/shared/chat/pendingChanges'
 import { ThreadHoverCard } from './ThreadHoverCard'
+import { ProjectHoverCard } from './ProjectHoverCard'
+import { readCardAhead } from './hoverCardData'
 import { rowRequest, rowRequestText } from './rowRequest'
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card'
-import { HOVER_CLOSE_DELAY_MS, HOVER_OPEN_DELAY_MS, useHoverIntent } from '../../lib/hoverIntent'
+import { HOVER_OPEN_DELAY_MS, useHoverIntent } from '../../lib/hoverIntent'
 import { ProjectIcon } from '../../components/project-icon'
 import { statusKind, threadStatus, type ThreadStatus } from '@ramu/shared/chat/threadStatus'
 import { threadSelection, useThreadSelection } from './threadSelection'
@@ -78,7 +87,6 @@ export function TaskRow({
   task,
   projectName,
   projectIcon,
-  hidePin,
   earlierRuns,
   hideAgents = false,
   line,
@@ -103,7 +111,6 @@ export function TaskRow({
   summary?: ThreadBoardCount[]
   /** Every row in the list is on the same host, which the list already names. */
   hideHost?: boolean
-  hidePin?: boolean
   /** Older quiet runs of the same routine folded into this row. */
   earlierRuns?: number
   /** Every row in the list has the same one agent, so naming it here would repeat what every row says. */
@@ -248,7 +255,7 @@ export function TaskRow({
     t('Pull request #{0}: {1}', {
       '0': String(task.pullRequest.number),
       '1': pullRequestStageDetail(task.pullRequest, t),
-    }) + otherPullRequestsNote(task.pullRequest.otherCount)
+    }) + otherPullRequestsNote(task.pullRequest)
   const pullIcon = task.pullRequest && (
     <PullRequestIcon pr={task.pullRequest} state={taskPullRequestState(task.pullRequest)} size={12} tinted />
   )
@@ -261,10 +268,10 @@ export function TaskRow({
       aria-label={pullLabel!}
     >
       {pullIcon}
-      <OtherPullRequests count={task.pullRequest.otherCount} />
+      <OtherPullRequests pr={task.pullRequest} />
     </span>
   )
-  const pinMark = task.pinnedAt && !archived && !hidePin && (
+  const pinMark = task.pinnedAt && !archived && (
     <Pin size={12} className="task-pin muted text-muted-foreground mode-icon flex-none" aria-label={t('Pinned')} />
   )
   const markers = (
@@ -385,10 +392,15 @@ export function TaskRow({
       ]
     : []
   const menuOpens = !unavailable
+  const offlineCard = !onScreen && host.status !== 'connected'
   const contextMenu = useContextMenu(`${task.title} actions`, group && !viewOnly ? groupItems : menu.entries)
 
   // The preview stays away while the row is being renamed or its menu is open.
-  const hover = useHoverIntent(renaming || !!contextMenu.menu)
+  const hover = useHoverIntent(renaming || !!contextMenu.menu, {
+    onNear: () => {
+      if (!offlineCard) readCardAhead(host.id, task, viewOnly)
+    },
+  })
   // Done says all there is to say of it, as its check mark does.
   const status = done ? null : threadStatus(task, unread, task.goalState)
   const actionButtons = (
@@ -409,30 +421,6 @@ export function TaskRow({
       >
         <Ellipsis size={14} />
       </Button>
-      {!archived && (
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className={ICON_BUTTON_CLASS}
-          disabled={unavailable}
-          aria-label={
-            isConversation(task)
-              ? task.pinnedAt
-                ? t('Unpin project')
-                : t('Pin project')
-              : task.pinnedAt
-                ? t('Unpin thread')
-                : t('Pin thread')
-          }
-          title={task.pinnedAt ? t('Unpin') : t('Pin')}
-          onClick={(e) => {
-            e.stopPropagation()
-            void togglePin()
-          }}
-        >
-          {task.pinnedAt ? <PinOff size={14} /> : <Pin size={14} />}
-        </Button>
-      )}
       {/* A chat is talked to, never finished: its row offers no Mark done, as its menu does not, but Archive in one click. */}
       {!kept && !archived && isConversation(task) && (
         <Button
@@ -531,13 +519,18 @@ export function TaskRow({
   // failed, since the line already counts a thread of it that does.
   const ownWord =
     state?.word && (!summary || (!waits && (state.tone === 'need' || state.tone === 'bad'))) ? state : null
-  // Which provider runs it shows with the row's actions, right before the buttons, so it stands in one place on a chat,
-  // a thread and a thread under a chat however long their other words are.
-  const providerMark = agents && <span className="task-provider flex flex-none items-center px-0.5">{agents}</span>
+  // The end of the first line is one slot as wide as the wider of its two contents, so the title keeps its width and
+  // nothing moves as they swap. The mark and time only turn transparent: a screen reader on the row still hears them.
+  const lineEnd = (rest: ReactNode) => (
+    <span className="task-end grid h-5 flex-none items-center justify-items-end self-center *:[grid-area:1/1]">
+      <span className={cn('task-rest flex items-center gap-1.5', !viewOnly && REST_CLASS)}>{rest}</span>
+      {!viewOnly && <span className={ACTIONS_CLASS}>{actionButtons}</span>}
+    </span>
+  )
   const wideContent = (
     <TaskEnd task={task} unread={unread} done={done} timeOnly hidePullRequestState={hasChecksChip}>
       {/* Two lines on every row, as the phone's list reads, so the list keeps one rhythm. The first: the title, then the
-          glyph and time (TaskEnd's), whose time the actions replace on hover and focus. The second: its project, then
+          glyph and time (TaskEnd's), which the actions replace on hover and focus. The second: its project, then
           one fact (its pull request, else its branch), with its state word and small marks at the end; a chat, which
           has no project, names its host there. Nothing inside leads a thread row, so its title has its whole width. */}
       {(end) => (
@@ -549,15 +542,7 @@ export function TaskRow({
               'task-title min-w-0 flex-1 overflow-hidden whitespace-nowrap',
               cn(titleTone, unread && 'font-medium'),
             )}
-            {!renaming && (
-              <>
-                {end}
-                <span className={`${ROW_ACTIONS_CLASS} task-actions self-center`} hidden={viewOnly}>
-                  {providerMark}
-                  {actionButtons}
-                </span>
-              </>
-            )}
+            {!renaming && lineEnd(end)}
           </span>
           {/* Every part clips inside its own box, so a long project, branch or state word truncates with one ellipsis
               and never draws over the part beside it; the line keeps its height. */}
@@ -585,7 +570,7 @@ export function TaskRow({
                   #{fact.pullRequest.number}
                 </span>
                 <ChecksChip pr={fact.pullRequest} />
-                <OtherPullRequests count={fact.pullRequest.otherCount} />
+                <OtherPullRequests pr={fact.pullRequest} />
               </span>
             ) : fact?.kind === 'branch' ? (
               <BranchFact branch={fact.branch} worktree={task.mode === 'worktree'} />
@@ -615,7 +600,8 @@ export function TaskRow({
       <HoverCard open={hover.open} onOpenChange={hover.onOpenChange}>
         <HoverCardTrigger
           delay={HOVER_OPEN_DELAY_MS}
-          closeDelay={HOVER_CLOSE_DELAY_MS}
+          // It goes as the pointer leaves; on the way into the card it stays.
+          closeDelay={0}
           {...hover.triggerProps}
           render={<div />}
           data-thread-motion-row=""
@@ -623,7 +609,8 @@ export function TaskRow({
           data-task-id={task.id}
           aria-selected={selectable ? selected : undefined}
           onContextMenu={menuOpens ? contextMenu.onContextMenu : undefined}
-          className={`task-row group/row [&:hover_.row-actions]:opacity-100 [&:hover_.row-actions]:flex [&:is(:focus-visible,:has(:focus-visible))_.row-actions]:opacity-100 [&:is(:focus-visible,:has(:focus-visible))_.row-actions]:flex [&:hover]:bg-(--row-hover) [&:hover]:text-foreground [&.active]:text-foreground [&.active]:bg-(--row-selected) [&.active:hover]:bg-(--row-selected) [&.active]:[box-shadow:none] [&.archived]:[opacity:0.6] [&.done:not(.active):not(:hover):not(:focus-visible):not(:has(:focus-visible))]:[opacity:0.65] [&_.row-actions]:hidden [&_.row-actions]:mr-0 [&_.row-actions:has([aria-expanded='true'])]:flex [&_>_:not(.task-title)]:mt-0 [&_.task-actions]:hidden [&_.task-actions]:opacity-100 [&_.task-actions]:gap-1 [&_.task-actions_>_button]:size-5 [&:hover_.task-actions]:flex [&:is(:focus-visible,:has(:focus-visible))_.task-actions]:flex [&:hover_.task-trailing]:hidden [&:is(:focus-visible,:has(:focus-visible))_.task-trailing]:hidden [&:hover_.task-head_.task-pin]:hidden [&:is(:focus-visible,:has(:focus-visible))_.task-head_.task-pin]:hidden [&:hover_.task-head_.agent-stack]:hidden [&:is(:focus-visible,:has(:focus-visible))_.task-head_.agent-stack]:hidden flex items-center gap-2 text-muted-foreground cursor-default ${wide ? WIDE_ROW_CLASS : `text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'}`} rounded-(--radius-s) py-0 pr-2 pl-2 relative ${active ? ' active' : ''}${selected ? ' selected bg-accent' : ''}${archived ? ' archived' : done ? ' done' : ''}`}
+          data-menu-open={contextMenu.menu ? '' : undefined}
+          className={`task-row group/row [&:is(:hover,[data-menu-open])]:bg-(--row-hover) [&:is(:hover,[data-menu-open])]:text-foreground [&.active]:text-foreground [&.active]:bg-(--row-selected) [&.active:is(:hover,[data-menu-open])]:bg-(--row-selected) [&.active]:[box-shadow:none] [&.archived]:[opacity:0.6] [&.done:not(.active):not(:hover):not([data-menu-open]):not(:focus-visible):not(:has(:focus-visible))]:[opacity:0.65] [&_>_:not(.task-title)]:mt-0 flex items-center gap-2 text-muted-foreground cursor-default ${wide ? WIDE_ROW_CLASS : `text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'}`} rounded-(--radius-s) py-0 pr-2 pl-2 relative ${active ? ' active' : ''}${selected ? ' selected bg-accent' : ''}${archived ? ' archived' : done ? ' done' : ''}`}
           role="button"
           tabIndex={0}
           aria-disabled={!openable || undefined}
@@ -669,20 +656,22 @@ export function TaskRow({
                 <span className="task-head flex h-5 min-w-0 items-center gap-1.5">
                   {title('task-title min-w-0 flex-1 overflow-hidden whitespace-nowrap')}
                   {!renaming && (
-                    <>
-                      <TaskEnd task={task} unread={unread} done={done} timeOnly={line !== undefined || !!chat}>
-                        <span className={`${ROW_ACTIONS_CLASS} task-actions`} hidden={viewOnly}>
-                          {actionButtons}
-                        </span>
-                      </TaskEnd>
-                      {/* Every icon sits in one group at the row's right edge, as on the context line of a two-line row. */}
-                      {!context && (
-                        <span className="task-trailing flex flex-none items-center gap-1">
-                          {markers}
-                          {agents}
-                        </span>
-                      )}
-                    </>
+                    <TaskEnd task={task} unread={unread} done={done} timeOnly={line !== undefined || !!chat}>
+                      {(end) =>
+                        lineEnd(
+                          <>
+                            {end}
+                            {/* Every icon sits in one group at the row's right edge, as on the context line of a two-line row. */}
+                            {!context && (
+                              <span className="task-trailing flex flex-none items-center gap-1">
+                                {markers}
+                                {agents}
+                              </span>
+                            )}
+                          </>,
+                        )
+                      }
+                    </TaskEnd>
                   )}
                 </span>
                 {context && (
@@ -715,17 +704,45 @@ export function TaskRow({
             </>
           )}
         </HoverCardTrigger>
-        <ThreadHoverCard
-          task={task}
-          status={status}
-          projectName={task.projectId === NO_PROJECT ? undefined : projectName}
-          projectIcon={projectIcon}
-          hostName={hostName || undefined}
-          workspaceName={workspaceName}
-          sharedWorkspace={sharedWorktree}
-          offline={!onScreen && host.status !== 'connected'}
-          instant={hover.instant}
-        />
+        {isConversation(task) ? (
+          <ProjectHoverCard
+            task={task}
+            offline={offlineCard}
+            viewOnly={viewOnly}
+            instant={hover.instant}
+            onAct={hover.put}
+            {...(viewOnly || unavailable || archived ? {} : { onPin: () => void togglePin() })}
+            {...(unavailable
+              ? {}
+              : {
+                  onThreads: menu.actions.showThreads,
+                  onDetails: menu.actions.showDetails,
+                  ...(viewOnly
+                    ? {}
+                    : {
+                        onFiles: menu.actions.showFiles,
+                        onContext: () => openChatContext({ hostId: host.id, taskId: task.id }),
+                      }),
+                })}
+          />
+        ) : (
+          <ThreadHoverCard
+            task={task}
+            status={status}
+            done={done}
+            projectName={task.projectId === NO_PROJECT ? undefined : projectName}
+            projectIcon={projectIcon}
+            hostName={hostName || undefined}
+            workspaceName={workspaceName}
+            sharedWorkspace={sharedWorktree}
+            offline={offlineCard}
+            instant={hover.instant}
+            onAct={hover.put}
+            listedUnderOrigin={() => !!ofChat && startedByProject(task, store())}
+            {...(viewOnly || unavailable || archived ? {} : { onPin: () => void togglePin() })}
+            {...(viewOnly || unavailable ? {} : { onPullRequests: menu.actions.showPullRequests })}
+          />
+        )}
       </HoverCard>
       {contextMenu.menu}
       {menu.dialogs}
@@ -733,12 +750,16 @@ export function TaskRow({
   )
 }
 
+/** The list's two-line row, whose height never changes. */
+const WIDE_ROW_CLASS = 'h-12 min-h-12 items-start! py-1.5! text-control leading-5'
+
 /**
- * The list's two-line row. Its first line ends in the glyph and time; the actions replace the time on hover and focus,
- * in the line's flow, so the title truncates before them, the glyph stays and the row keeps its height.
+ * The end of a row's first line, on hover, keyboard focus and for as long as its menu is open: the state mark and time
+ * give way to the actions. The hidden actions take no focus and no clicks.
  */
-const WIDE_ROW_CLASS =
-  'h-12 min-h-12 items-start! py-1.5! [&_.task-mark]:h-5 [&_.task-mark]:self-center text-control leading-5 [&_.task-trailing]:h-5 [&_.task-trailing]:self-center [&_.task-actions]:h-5'
+const REST_CLASS = 'group-[:is(:hover,:focus-visible,:has(:focus-visible),[data-menu-open])]/row:opacity-0'
+const ACTIONS_CLASS =
+  'task-actions invisible flex items-center gap-1 [&>button]:size-5 group-[:is(:hover,:focus-visible,:has(:focus-visible),[data-menu-open])]/row:visible'
 
 /** A status word's colour: amber when it needs the person, red when it failed, the run colour while it works. */
 const wordTone = (tone: 'need' | 'bad' | 'run' | 'held' | 'ok' | 'accent' | undefined) =>
@@ -827,19 +848,26 @@ function StatusLine({ parts }: { parts: ThreadBoardCount[] }) {
   )
 }
 
-function otherPullRequestsNote(count?: number): string {
-  return count ? `. ${t('{0} more linked pull requests', { 0: count })}` : ''
+/** Whether a project's own conversation started this thread, which the project's list of its threads says already. */
+function startedByProject(task: Task, store: WorkspaceApi | null): boolean {
+  const origin = task.startedFrom
+  if (!origin?.taskId || origin.host || forkedFrom(origin)) return false
+  const from = store?.task(origin.taskId)
+  return !!from && isConversation(from)
 }
 
-/** "+N" beside a row's pull request when its thread links others; it adds a few characters, never a line. */
-function OtherPullRequests({ count }: { count?: number }) {
+/** How all of a thread's pull requests stand, after what its row says of one; nothing for a thread with one. */
+function otherPullRequestsNote(pr: TaskPullRequest): string {
+  const totals = pullRequestTotalsText(pr, t)
+  return totals ? `. ${t('Pull requests')}: ${totals}` : ''
+}
+
+/** "+N" beside a row's pull request while its thread has other open ones; it adds a few characters, never a line. */
+function OtherPullRequests({ pr }: { pr: TaskPullRequest }) {
+  const count = otherOpenPullRequests(pr)
   if (!count) return null
   return (
-    <span
-      className="flex-none text-caption font-medium tabular-nums text-muted-foreground"
-      title={t('{0} more linked pull requests', { 0: count })}
-      aria-hidden="true"
-    >
+    <span className="flex-none text-caption font-medium tabular-nums text-muted-foreground" aria-hidden="true">
       +{count}
     </span>
   )

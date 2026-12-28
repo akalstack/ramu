@@ -8,21 +8,56 @@ export interface HeldTranscript {
 
 /** Enough for moving between recent threads; an older one reads its transcript again. */
 const MAX_HELD = 24
+/** All of them together, in characters: a few very long threads are as heavy as hundreds of short ones. */
+export const MAX_HELD_CHARS = 48 * 1024 * 1024
 
-const held = new Map<string, HeldTranscript>()
+interface Held {
+  transcript: HeldTranscript
+  /** Its size when last weighed, at this many rows. */
+  chars: number
+  weighedAt: number
+}
+const held = new Map<string, Held>()
 const keyOf = (host: string, sessionId: string) => JSON.stringify([host, sessionId])
+
+function charsOf(value: unknown): number {
+  if (typeof value === 'string') return value.length
+  if (typeof value !== 'object' || value === null) return 8
+  let chars = 16
+  for (const part of Object.values(value)) chars += charsOf(part)
+  return chars
+}
 
 /** Outlives the chat's view, so reopening a thread reads only what changed instead of its whole transcript. */
 export function heldTranscript(host: string, sessionId: string): HeldTranscript | undefined {
-  return held.get(keyOf(host, sessionId))
+  return held.get(keyOf(host, sessionId))?.transcript
 }
 
 export function holdTranscript(host: string, sessionId: string, transcript: HeldTranscript) {
   const key = keyOf(host, sessionId)
+  const before = held.get(key)
+  // A reply being written comes here many times a second, so a thread is weighed again only once it has grown a tenth.
+  const entry =
+    before && transcript.rows.size >= before.weighedAt && transcript.rows.size <= before.weighedAt * 1.1
+      ? { ...before, transcript }
+      : { transcript, chars: weigh(transcript), weighedAt: transcript.rows.size }
   // Re-inserting keeps the map in order of use, so the oldest entry is the one to drop.
   held.delete(key)
-  held.set(key, transcript)
-  if (held.size > MAX_HELD) held.delete(held.keys().next().value!)
+  held.set(key, entry)
+  let chars = 0
+  for (const each of held.values()) chars += each.chars
+  for (const [oldest, each] of held) {
+    // The thread just read stays, whatever its size.
+    if (oldest === key || (held.size <= MAX_HELD && chars <= MAX_HELD_CHARS)) break
+    held.delete(oldest)
+    chars -= each.chars
+  }
+}
+
+function weigh({ rows }: HeldTranscript) {
+  let chars = 0
+  for (const { event } of rows.values()) chars += charsOf(event)
+  return chars
 }
 
 export const lastSeqOf = (rows: ReadonlyMap<number, unknown>) => {

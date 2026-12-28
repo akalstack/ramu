@@ -9,6 +9,7 @@ import * as view from './githubView'
 registerForgeAdapter({
   id: 'github',
   listPullRequests: pulls.listPullRequests,
+  onePullRequest: pulls.onePullRequest,
   pullRequestPage: pulls.pullRequestPage,
   mergeOptions: pulls.mergeOptions,
   pullRequestAction: pulls.pullRequestAction,

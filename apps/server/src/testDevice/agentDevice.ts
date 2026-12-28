@@ -46,9 +46,29 @@ export interface DeviceElement {
   value: string | null
   identifier: string | null
   rect: { x: number; y: number; width: number; height: number }
-  hittable: boolean
   editable: boolean
   depth: number
+  /** It takes a tap or a hold itself, though it may have no words. */
+  touched: boolean
+  password: boolean
+  heading: boolean
+  /** Absent when the system does not say, which is not the same as no. */
+  enabled?: boolean
+  selected?: boolean
+  checked?: boolean
+  focused?: boolean
+  /** Something else is drawn over it. */
+  covered: boolean
+  /** There is more to scroll to. */
+  above: boolean
+  below: boolean
+  /** Part of the software keyboard, or of the system's status or navigation bar. */
+  keyboard: boolean
+  systemBar: boolean
+  hintShowing: boolean
+  placeholder: string | null
+  description: string | null
+  roleDescription: string | null
 }
 
 interface RawNode {
@@ -60,7 +80,24 @@ interface RawNode {
   identifier?: string
   rect?: { x: number; y: number; width: number; height: number }
   hittable?: boolean
+  clickable?: boolean
+  longClickable?: boolean
   editable?: boolean
+  password?: boolean
+  heading?: boolean
+  enabled?: boolean
+  selected?: boolean
+  checked?: boolean
+  focused?: boolean
+  hintShowing?: boolean
+  placeholder?: string
+  contentDescription?: string
+  roleDescription?: string
+  hiddenContentAbove?: boolean
+  hiddenContentBelow?: boolean
+  interactionBlocked?: string
+  inputMethodWindow?: boolean
+  systemBar?: string
   depth?: number
 }
 
@@ -75,30 +112,26 @@ export function parseSnapshot(stdout: string): DeviceElement[] {
       value: node.value?.trim() || null,
       identifier: node.identifier?.trim() || null,
       rect: node.rect,
-      hittable: node.hittable !== false,
       editable: node.editable === true,
       depth: node.depth ?? 0,
+      // Android says whether a view takes taps; iOS only whether a tap would reach it, which is true of every box.
+      touched: node.clickable === true || node.longClickable === true,
+      password: node.password === true,
+      heading: node.heading === true,
+      ...(node.enabled === undefined ? {} : { enabled: node.enabled }),
+      ...(node.selected === undefined ? {} : { selected: node.selected }),
+      ...(node.checked === undefined ? {} : { checked: node.checked }),
+      ...(node.focused === undefined ? {} : { focused: node.focused }),
+      covered: node.interactionBlocked === 'covered',
+      above: node.hiddenContentAbove === true,
+      below: node.hiddenContentBelow === true,
+      keyboard: node.inputMethodWindow === true,
+      systemBar: !!node.systemBar,
+      hintShowing: node.hintShowing === true,
+      placeholder: node.placeholder?.trim() || null,
+      description: node.contentDescription?.trim() || null,
+      roleDescription: node.roleDescription?.trim() || null,
     }))
-}
-
-/**
- * The elements as short lines an agent reads beside the screenshot: ref, kind, what it says and its centre in the
- * screenshot's pixels, so it can tap by ref or by point. Elements that say nothing and cannot be tapped are left out.
- */
-export function elementsText(elements: DeviceElement[], scale: number, limit = 12_000): string {
-  const lines: string[] = []
-  for (const element of elements) {
-    const words = element.label ?? element.value ?? element.identifier
-    if (!words && !element.hittable) continue
-    const x = Math.round((element.rect.x + element.rect.width / 2) * scale)
-    const y = Math.round((element.rect.y + element.rect.height / 2) * scale)
-    const value = element.value && element.value !== words ? ` = "${element.value}"` : ''
-    lines.push(
-      `${'  '.repeat(Math.min(element.depth, 6))}@${element.ref} ${element.kind}${words ? ` "${words}"` : ''}${value}${element.editable ? ' (editable)' : ''} @${x},${y}`,
-    )
-  }
-  const text = lines.join('\n')
-  return text.length > limit ? `${text.slice(0, limit)}\n[truncated]` : text
 }
 
 /** A thread's session: its name, token and the commands Ramu sends through it. */
@@ -158,9 +191,10 @@ export class AgentDeviceSession {
     )
   }
 
-  async snapshot(): Promise<DeviceElement[]> {
+  /** What is on the screen, or with `controls` only what can be used, which leaves out plain words and is quicker. */
+  async snapshot(controls = false): Promise<DeviceElement[]> {
     const stdout = await this.run(
-      ['snapshot', '-i', '--session', this.name, '--state-dir', agentDeviceHome(), '--json'],
+      ['snapshot', ...(controls ? ['-i'] : []), '--session', this.name, '--state-dir', agentDeviceHome(), '--json'],
       this.env(),
       180_000,
     )
