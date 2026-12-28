@@ -4572,6 +4572,44 @@ test('/secret is offered where the phone can send, and choosing it opens the she
   hooks.dispose()
 })
 
+test('/new in a project starts another project on its host, and in a thread another thread', () => {
+  const started = (chat) => {
+    const hooks = hookHarness()
+    const opened = []
+    const { useComposerSuggest } = load('components/ComposerSuggest.tsx', 'ios', {
+      react: hooks.react,
+      'expo-router': { useRouter: () => ({ push: (to) => opened.push(to), navigate() {} }) },
+      '../runtime/store': {
+        useStore: () => ({
+          appPreferences: {},
+          chats: [chat],
+          drafts: {},
+          catalogs: {},
+          computers: [],
+          language: 'en',
+          isOnline: () => true,
+          mayUse: () => true,
+          invoke: async () => [],
+        }),
+      },
+    })
+    const { choices } = hooks.render(() =>
+      useComposerSuggest({ computerId: 'a', chatId: 'a:1', scope: 'a:1', text: '/new', caret: 4 }),
+    )
+    const choice = choices.find((entry) => entry.id === 'new')
+    choice.run()
+    hooks.dispose()
+    // Copied, since the screen's objects come from the loader's own realm.
+    return JSON.parse(JSON.stringify([choice.description, opened]))
+  }
+  const thread = { id: 'a:1', computerId: 'a', taskId: '1', projectId: 'a:p', title: 'Fix login' }
+  assert.deepEqual(started(thread), ['Start a new thread', ['/new']])
+  assert.deepEqual(
+    started({ ...thread, projectId: 'no-project', channel: { id: 'ramu', name: 'Chat', inApp: true } }),
+    ['Start a new project', [{ pathname: '/new-chat', params: { host: 'a' } }]],
+  )
+})
+
 test('@ and a few letters offer the host’s models, then its skills as helpers, then files', async () => {
   const hooks = hookHarness()
   const model = (provider, id, name, efforts = ['low', 'high'], extra = {}) => ({
