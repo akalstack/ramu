@@ -251,7 +251,7 @@ export const printCommand = leaf('-p', {
     description: 'Run one turn and print the answer. Text piped in is added to the prompt.',
   },
   args: {
-    project: { type: 'string', valueHint: 'name', description: 'The repository (default: the one --cwd is in)' },
+    repository: { type: 'string', alias: 'project', valueHint: 'name', description: 'The repository (default: the one --cwd is in)' },
     cwd: { type: 'string', valueHint: 'dir', description: 'Find the repository by this folder (default: here)' },
     ...CHOICE_ARGS,
     access: {
@@ -296,7 +296,7 @@ export const printCommand = leaf('-p', {
           prompt,
           format: (args['output-format'] as OutputFormat | undefined) ?? 'text',
           partial: args['include-partial-messages'] as boolean | undefined,
-          project: args.project as string | undefined,
+          project: args.repository as string | undefined,
           cwd: (args.cwd as string | undefined) ?? process.cwd(),
           access: args.access as AgentSettings['access'] | undefined,
           checkout: args.checkout as 'current' | 'worktree' | undefined,

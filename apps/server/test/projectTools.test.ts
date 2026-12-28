@@ -126,24 +126,24 @@ it('searches the threads of the repositories in Context, or of one it names, and
   event('s-client-thread', 'The login of the client')
   const search = new SessionSearch(db)
   search.reach = reach
-  const found = (input: { scope?: 'project' | 'all'; repository?: string } = {}) =>
+  const found = (input: { scope?: 'repository' | 'all'; repository?: string } = {}) =>
     search
-      .search('s-project', 'login', input.scope ?? 'project', 10, 0, input.repository)
+      .search('s-project', 'login', input.scope ?? 'repository', 10, 0, input.repository)
       .matches.map(({ taskId }) => taskId)
       .sort()
   expect(found()).toEqual([])
   await context(api)
   expect(found()).toEqual(['api-thread'])
-  expect(search.recall('s-project', 's-api-thread', 'project', 1, 5).events).toHaveLength(1)
-  expect(() => search.recall('s-project', 's-web-thread', 'project', 1, 5)).toThrow('scope')
+  expect(search.recall('s-project', 's-api-thread', 'repository', 1, 5).events).toHaveLength(1)
+  expect(() => search.recall('s-project', 's-web-thread', 'repository', 1, 5)).toThrow('scope')
   expect(found({ repository: 'web' })).toEqual(['web-thread'])
   // Found by naming its repository, so its link can be read without naming it again.
-  expect(search.recall('s-project', 's-web-thread', 'project', 1, 5).events).toHaveLength(1)
+  expect(search.recall('s-project', 's-web-thread', 'repository', 1, 5).events).toHaveLength(1)
   clients = [client]
   expect(() => found({ repository: 'client-site' })).toThrow('another identity')
-  expect(() => search.recall('s-project', 's-client-thread', 'project', 1, 5)).toThrow('scope')
+  expect(() => search.recall('s-project', 's-client-thread', 'repository', 1, 5)).toThrow('scope')
   // A thread of one repository still reads only its own.
-  expect(search.search('s-api-thread', 'login', 'project', 10, 0).matches).toEqual([])
+  expect(search.search('s-api-thread', 'login', 'repository', 10, 0).matches).toEqual([])
 })
 
 it('finds and writes the skills of the repositories in Context, or of one it names', async () => {
@@ -182,7 +182,7 @@ it('finds and writes the skills of the repositories in Context, or of one it nam
     projectId: web,
   })
   await context(api, web)
-  expect((await call('skill_create', { name: 'check', ...text, scope: 'project' })).error).toMatch(/api, web/)
+  expect((await call('skill_create', { name: 'check', ...text, scope: 'repository' })).error).toMatch(/api, web/)
 })
 
 it('runs a background command in the repository it names, asking with its name and folder', async () => {

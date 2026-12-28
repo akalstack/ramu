@@ -9,9 +9,13 @@ import {
   type SavedPermissionRule,
   type PermissionScope,
 } from '@ramu/shared/types'
+import { savedToolCall } from '@ramu/shared/toolNames'
 import type { Db } from '../db'
 
-/** Match complete inputs, not truncated display text or a broad tool-name allowlist. */
+/**
+ * Match complete inputs, not truncated display text or a broad tool-name allowlist. A Ramu tool that was renamed keeps
+ * the key it had, so a rule saved for its old name still covers it.
+ */
 export function permissionKey(tool: string, input: unknown): string {
   const stable = (value: unknown): unknown =>
     Array.isArray(value)
@@ -23,8 +27,9 @@ export function permissionKey(tool: string, input: unknown): string {
               .map(([key, item]) => [key, stable(item)]),
           )
         : value
+  const saved = savedToolCall(tool, input)
   return createHash('sha256')
-    .update(JSON.stringify([tool, stable(input)]))
+    .update(JSON.stringify([saved.tool, stable(saved.input)]))
     .digest('hex')
 }
 

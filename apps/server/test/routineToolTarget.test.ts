@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { DEFAULT_AGENT_SETTINGS, NO_PROJECT, type Routine } from '@ramu/shared/types'
-import { createdRoutine, routineToolInput, updatedRoutine, type ToolPlace } from '../src/background/routineToolTarget'
+import { createdRoutine, routineOf, routineToolInput, updatedRoutine, type ToolPlace } from '../src/background/routineToolTarget'
 
 const work = {
   name: 'Weekend ideas',
@@ -25,22 +25,22 @@ const whatsapp: ToolPlace = { ...project, taskId: 'whatsapp', chatApp: true }
 
 // Through the schema the tool registers, as an agent's call arrives: a default filled in there once hid every omission.
 const parse = (value: unknown) => z.object(routineToolInput.shape).parse(value)
-const create = (value: unknown, place: ToolPlace) => createdRoutine(parse(value), place)
+const create = (value: unknown, place: ToolPlace) => createdRoutine(routineOf(parse(value)), place)
 const update = (value: unknown, old: Partial<Routine>, place: ToolPlace) =>
-  updatedRoutine(parse(value), old as Routine, place, (id) => id === 'whatsapp')
+  updatedRoutine(routineOf(parse(value)), old as Routine, place, (id) => id === 'whatsapp')
 
 describe('a routine an agent makes', () => {
   it('leaves an unnamed repository unnamed', () => {
-    expect(parse(work).projectId).toBeUndefined()
+    expect(parse(work).repositoryId).toBeUndefined()
   })
   it.each([whatsapp, project])('runs in the conversation that asked, also when it said no repository', (place) => {
-    for (const value of [work, { ...work, projectId: NO_PROJECT }, { ...work, workspaceId: null }])
+    for (const value of [work, { ...work, repositoryId: NO_PROJECT }, { ...work, workspaceId: null }])
       expect(create(value, place)).toMatchObject({ targetTaskId: place.taskId, sourceTaskId: place.taskId })
   })
   it('works in its own thread and answers in the chat app for a repository, long or read-only work', () => {
-    for (const more of [{ projectId: 'repo' }, { inThisThread: false }, { readOnly: true }]) {
+    for (const more of [{ repositoryId: 'repo' }, { inThisThread: false }, { readOnly: true }]) {
       const made = create({ ...work, ...more }, whatsapp)
-      expect(made).toMatchObject({ answerTaskId: 'whatsapp', projectId: more.projectId ?? NO_PROJECT })
+      expect(made).toMatchObject({ answerTaskId: 'whatsapp', projectId: more.repositoryId ?? NO_PROJECT })
       expect(made.targetTaskId).toBeUndefined()
     }
   })
@@ -59,7 +59,7 @@ describe('a routine an agent makes', () => {
   it('keeps to its own repository outside a conversation, except a wait', () => {
     expect(create(work, thread)).toMatchObject({ projectId: 'repo' })
     expect(create(work, thread).targetTaskId).toBeUndefined()
-    expect(create({ ...work, projectId: NO_PROJECT }, thread).projectId).toBe(NO_PROJECT)
+    expect(create({ ...work, repositoryId: NO_PROJECT }, thread).projectId).toBe(NO_PROJECT)
     expect(create({ ...work, once: true }, thread).targetTaskId).toBe('thread')
   })
 })
@@ -76,9 +76,9 @@ describe('a routine an agent changes', () => {
   it('keeps the thread it runs in, unless the change names another place', () => {
     const into = { ...old, targetTaskId: 'elsewhere' }
     expect(update(work, into, project).targetTaskId).toBe('elsewhere')
-    expect(update({ ...work, projectId: 'other' }, into, project).targetTaskId).toBeUndefined()
+    expect(update({ ...work, repositoryId: 'other' }, into, project).targetTaskId).toBeUndefined()
     expect(update({ ...work, inThisThread: false }, into, project).targetTaskId).toBeUndefined()
-    expect(update({ ...work, projectId: NO_PROJECT }, into, project).targetTaskId).toBe('project')
+    expect(update({ ...work, repositoryId: NO_PROJECT }, into, project).targetTaskId).toBe('project')
   })
   it('keeps answering in its conversation as it moves to threads of its own', () => {
     const chat = { projectId: NO_PROJECT, sourceTaskId: 'whatsapp', targetTaskId: 'whatsapp' }
@@ -89,7 +89,7 @@ describe('a routine an agent changes', () => {
   })
   it('does not move an older routine by itself, only when asked', () => {
     const before = { projectId: NO_PROJECT, sourceTaskId: 'whatsapp' }
-    for (const value of [work, { ...work, projectId: NO_PROJECT }]) {
+    for (const value of [work, { ...work, repositoryId: NO_PROJECT }]) {
       const next = update(value, before, whatsapp)
       expect([next.targetTaskId, next.answerTaskId]).toEqual([undefined, undefined])
     }

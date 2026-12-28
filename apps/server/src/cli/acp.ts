@@ -257,14 +257,14 @@ export const acpCommand = leaf('acp', {
       options: ACCESS_LEVELS,
       description: 'What its threads may do without asking: edits (default), auto or full',
     },
-    project: { type: 'string', valueHint: 'name', description: "The repository (default: the editor's folder)" },
+    repository: { type: 'string', alias: 'project', valueHint: 'name', description: "The repository (default: the editor's folder)" },
     ...CHOICE_ARGS,
   },
   run: async ({ args }) => {
     const connection = ramuAcpAgent(await localRunHost(), {
       access: (args.access as AgentSettings['access'] | undefined) ?? 'edits',
       choice: choiceFrom(args),
-      project: args.project as string | undefined,
+      project: args.repository as string | undefined,
       caller: thisCaller(),
       version: runtimeVersion(process.argv[1] ?? ''),
       log: (line) => console.error(`ramu: ${line}`),

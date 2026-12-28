@@ -1870,7 +1870,7 @@ export function registerMemoryTools(
           .max(20)
           .optional()
           .describe(
-            "Repositories to look in instead, by name, alias or id as project_list gives them: those the person's request is about.",
+            "Repositories to look in instead, by name, alias or id as repository_list gives them: those the person's request is about.",
           ),
       },
     },

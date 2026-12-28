@@ -1,3 +1,5 @@
+import { currentToolName } from './toolNames'
+
 /**
  * Ramu's autonomy policy: one risk-based table of what agents do by themselves, what they do with an Undo afterwards,
  * and what always waits for the person. Every provider's approval gate, the Settings list and the security model read
@@ -85,7 +87,7 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
       'thread_start',
       'delegate',
       'delegate_cancel',
-      'chat_instructions',
+      'project_instructions',
       'thread_message',
       'thread_queue',
       'thread_update',
@@ -251,7 +253,7 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
       'tool_suggest',
       'plugin_search',
       'agent_models',
-      'project_list',
+      'repository_list',
       'settings_find',
       'status',
       'resources_status',
@@ -297,7 +299,7 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
     tier: 'undo',
     label: 'New repositories',
     detail: 'A new folder with the framework’s own generator, or an existing folder added to Ramu.',
-    tools: ['project_create', 'project_add'],
+    tools: ['repository_create', 'repository_add'],
   },
   {
     id: 'pull-requests',
@@ -386,7 +388,8 @@ export type AutonomyOverrides = Partial<Record<AutonomyGroupId, AutonomyTier>>
 
 const RANK: Record<AutonomyTier, number> = { automatic: 0, undo: 1, ask: 2 }
 
-export const autonomyGroup = (tool: string): AutonomyGroup | undefined => BY_TOOL.get(tool)
+/** By any name the tool has had, so a call by its old name is held to the same choice. */
+export const autonomyGroup = (tool: string): AutonomyGroup | undefined => BY_TOOL.get(currentToolName(tool))
 
 /** Whether the person may set this group to this tier: anything may ask more, but what always asks never asks less. */
 export function overrideAllowed(id: AutonomyGroupId, tier: AutonomyTier): boolean {
@@ -444,7 +447,7 @@ export function overridesFor(saved: Record<string, unknown> | undefined, project
  * such as archiving a thread with unpushed work) always asks.
  */
 export function autonomyTier(tool: string, input?: unknown, overrides: AutonomyOverrides = {}): AutonomyTier {
-  const group = BY_TOOL.get(tool)
+  const group = autonomyGroup(tool)
   if (!group) return 'ask'
   const args = input && typeof input === 'object' ? (input as Record<string, unknown>) : {}
   if (args.force === true) return 'ask'
@@ -454,7 +457,7 @@ export function autonomyTier(tool: string, input?: unknown, overrides: AutonomyO
 
 /** Whether the person's choice makes a call wait for the person where the table alone would not. */
 export function stricterThanDefault(tool: string, input: unknown, overrides: AutonomyOverrides): boolean {
-  const group = BY_TOOL.get(tool)
+  const group = autonomyGroup(tool)
   if (!group) return false
   return RANK[autonomyTier(tool, input, overrides)] > RANK[autonomyTier(tool, input)]
 }

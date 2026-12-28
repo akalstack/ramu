@@ -57,7 +57,7 @@ export interface PullRequestPlace {
 }
 
 const NO_REPOSITORY =
-  'There is no Git repository here to find pull requests in. Give the pull request’s full link, or name a repository; project_list lists them.'
+  'There is no Git repository here to find pull requests in. Give the pull request’s full link, or name a repository; repository_list lists them.'
 
 const usable = (bindings: RepositoryBinding[]) => bindings.filter(({ folderOnly, notGit }) => !folderOnly && !notGit)
 

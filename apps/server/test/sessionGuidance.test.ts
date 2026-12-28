@@ -172,11 +172,11 @@ it('sends each rule once, leaving to a tool description only what the agent read
   expect(guidance).not.toContain('Ramu never replays saved launches')
 })
 
-it('tells chats to look at project_list, pass the project and say which one was chosen, within size limits', async () => {
+it('tells chats to look at repository_list, pass the repository and say which one was chosen, within size limits', async () => {
   const { CHAT_APP_GUIDANCE, IN_APP_CHAT_GUIDANCE } = await import('../src/agent/guidance')
   for (const text of [CHAT_APP_GUIDANCE, IN_APP_CHAT_GUIDANCE]) {
-    expect(text).toContain('project_list')
-    expect(text).toContain('project set to its name')
+    expect(text).toContain('repository_list')
+    expect(text).toContain('repository set to its name')
     expect(text).toMatch(/which repository you chose/)
   }
   expect(IN_APP_CHAT_GUIDANCE).toContain('ask_user')
@@ -191,7 +191,7 @@ it('tells chats to look at project_list, pass the project and say which one was 
   expect(CHAT_APP_GUIDANCE.length).toBeLessThanOrEqual(1_700)
   expect(IN_APP_CHAT_GUIDANCE.length).toBeLessThanOrEqual(3_500)
   expect(threadStartDescription(8)).toContain('conversations have none: name it')
-  expect(THREADS_GUIDE).toContain('project_list first')
+  expect(THREADS_GUIDE).toContain('repository_list first')
   expect(THREADS_GUIDE).toContain('scratch true')
 })
 

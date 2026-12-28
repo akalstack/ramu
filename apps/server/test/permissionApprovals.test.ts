@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { registerSettingsHandlers } from '../src/ipc/handlers/settings'
@@ -26,6 +27,27 @@ it('matches complete inputs with stable key ordering and never just the displaye
     permissionKey('Bash', { command: prefix + 'two' }),
   )
   expect(permissionKey('Bash', { command: 'pwd' })).not.toBe(permissionKey('Other', { command: 'pwd' }))
+})
+it('finds a rule saved for a tool under the name it had, for the exact call only', () => {
+  const approvals = new PermissionApprovals(db)
+  // As 1.1.0 and earlier saved it: a hash of the name and inputs of that time.
+  const before = (tool: string, input: object) =>
+    createHash('sha256')
+      .update(JSON.stringify([tool, input]))
+      .digest('hex')
+  for (const behavior of ['allow', 'ask'] as const) {
+    const saved = { label: 'Add a repository', behavior }
+    approvals.remember('claude-code', before('mcp__ramu__project_add', { path: '/work/shop' }), 'user', undefined, saved)
+    for (const name of ['repository_add', 'project_add']) {
+      const found = (path: string) =>
+        approvals.find('claude-code', permissionKey(`mcp__ramu__${name}`, { path }), undefined)?.behavior
+      expect(found('/work/shop'), name).toBe(behavior)
+      expect(found('/work/other'), name).toBeUndefined()
+    }
+  }
+  expect(permissionKey('mcp__ramu__thread_list', { repository: 'shop' })).toBe(
+    before('mcp__ramu__thread_list', { project: 'shop' }),
+  )
 })
 it('project approvals stay within their project, provider and exact request', () => {
   const approvals = new PermissionApprovals(db)

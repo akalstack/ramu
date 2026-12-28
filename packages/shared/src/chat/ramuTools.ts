@@ -1,3 +1,4 @@
+import { currentToolCall, currentToolName } from '../toolNames'
 import type { AgentContent, AgentEvent } from '../types'
 
 type ToolUse = Extract<AgentEvent, { kind: 'tool-use' }>
@@ -116,10 +117,10 @@ const KNOWN = new Set([
   'plugin_install',
   'plugin_search',
   'tool_suggest',
-  'project_add',
-  'project_create',
-  'conversation_start',
-  'project_list',
+  'repository_add',
+  'repository_create',
+  'project_start',
+  'repository_list',
   'propose_theme',
   'pull_request_comment',
   'pull_request_edit_comment',
@@ -172,7 +173,7 @@ const KNOWN = new Set([
   'test_device_wait',
   'delegate',
   'delegate_cancel',
-  'chat_instructions',
+  'project_instructions',
   'thread_board',
   'thread_continue_in_worktree',
   'thread_done',
@@ -185,6 +186,8 @@ const KNOWN = new Set([
   'thread_unarchive',
   'thread_update',
 ])
+/** Transcripts keep the names tools had when they ran, so an old name counts as the tool it became. */
+const known = (name: string) => KNOWN.has(currentToolName(name))
 
 /** What `thread_queue` did, by its action; without one it lists. */
 const QUEUE_DONE: Record<string, string> = {
@@ -287,8 +290,8 @@ function directRamuName(tool: Pick<CallSource, 'name' | 'summary'>): string | un
   const antigravity = /^mcp_ramu_(.+)$/.exec(tool.name)?.[1]
   return (
     claude ??
-    (opencode && KNOWN.has(opencode) ? opencode : undefined) ??
-    (antigravity && KNOWN.has(antigravity) ? antigravity : undefined) ??
+    (opencode && known(opencode) ? opencode : undefined) ??
+    (antigravity && known(antigravity) ? antigravity : undefined) ??
     (tool.summary === 'ramu' ? tool.name : undefined)
   )
 }
@@ -338,7 +341,7 @@ export function unwrapMcpCall(tool: CallSource): UnwrappedMcpCall | null {
 
   if (invokes) {
     const invoked = text(pickField(raw, ['name', 'Name', ...TOOL_KEYS]))
-    if (invoked && invoked !== 'tool_invoke' && (!bareInvoke || KNOWN.has(invoked))) {
+    if (invoked && invoked !== 'tool_invoke' && (!bareInvoke || known(invoked))) {
       const targetArgs = parseRecord(pickField(raw, ARGS_KEYS))
       const input = formatArgs(targetArgs)
       return {
@@ -378,6 +381,16 @@ export function normalizeToolUse<
   return next
 }
 
+/** A call by its tool's current name and inputs; one the tool refused for mixing both keeps what it sent. */
+function asNow(name: string, args: Record<string, unknown>): RamuToolCall {
+  try {
+    const now = currentToolCall(name, args)
+    return { name: now.name, args: record(now.args) }
+  } catch {
+    return { name: currentToolName(name), args }
+  }
+}
+
 /**
  * Which Ramu tool a call is, however the provider names it: Claude's `mcp__ramu__x`, Codex's `x` on the `ramu` server,
  * OpenCode's `ramu_x`, Antigravity's `mcp_ramu_x`, or wrapped through `call_mcp_tool` / `tool_invoke`.
@@ -387,13 +400,12 @@ export function ramuTool(tool: CallSource): RamuToolCall | null {
   if (unwrapped) {
     if (unwrapped.server !== 'ramu') return null
     // Every tool in the catalog is Ramu's, so the call reads as the tool it ran even before this list names it.
-    if (unwrapped.fromCatalog || KNOWN.has(unwrapped.tool)) return { name: unwrapped.tool, args: unwrapped.args }
+    if (unwrapped.fromCatalog || known(unwrapped.tool)) return asNow(unwrapped.tool, unwrapped.args)
     return null
   }
   const name = directRamuName(tool)
-  if (!name || !KNOWN.has(name)) return null
-  const args = record(parse(tool.input) ?? (tool.summary.startsWith('{') ? parse(tool.summary) : undefined))
-  return { name, args }
+  if (!name || !known(name)) return null
+  return asNow(name, record(parse(tool.input) ?? (tool.summary.startsWith('{') ? parse(tool.summary) : undefined)))
 }
 
 /** True when the call is one of Ramu's goal tools (`set_goal`, `update_goal`, `get_goal`). */
@@ -575,11 +587,11 @@ export function describeRamuTool(call: RamuToolCall, result?: RamuToolResult): R
     case 'pull_request_open':
       return reply('Opened pull request', 'Opening pull request', 'review', quote(text(args.title)))
     case 'thread_list':
-      return reply('Listed threads', 'Listing threads', 'message', text(args.project))
-    case 'chat_instructions':
+      return reply('Listed threads', 'Listing threads', 'message', text(args.repository))
+    case 'project_instructions':
       return reply('Changed this project’s instructions', 'Changing this project’s instructions', 'message')
     case 'thread_board':
-      return reply('Read the board', 'Reading the board', 'message', text(args.project))
+      return reply('Read the board', 'Reading the board', 'message', text(args.repository))
     case 'thread_unarchive':
       return reply('Restored a thread', 'Restoring a thread', 'message', quote(text(data.title)))
     case 'thread_done':
@@ -988,10 +1000,10 @@ const SURFACE_TOOLS: Record<string, [done: string, running: string, icon: RamuTo
   status: ['Checked status', 'Checking status', 'search'],
   tool_invoke: ['Ran a Ramu tool', 'Running a Ramu tool', 'wrench'],
   review_before_pull_request: ['Reviewed changes', 'Reviewing changes', 'review'],
-  project_add: ['Added a repository', 'Adding a repository', 'wrench'],
-  conversation_start: ['Started a project', 'Starting a project', 'wrench'],
-  project_create: ['Created a repository', 'Creating a repository', 'wrench'],
-  project_list: ['Listed repositories', 'Listing repositories', 'search'],
+  repository_add: ['Added a repository', 'Adding a repository', 'wrench'],
+  project_start: ['Started a project', 'Starting a project', 'wrench'],
+  repository_create: ['Created a repository', 'Creating a repository', 'wrench'],
+  repository_list: ['Listed repositories', 'Listing repositories', 'search'],
   propose_theme: ['Proposed a theme', 'Proposing a theme', 'sparkles'],
   recording_pictures: ['Looked at a recording', 'Looking at a recording', 'search'],
   recording_stop: ['Stopped recording', 'Stopping the recording', 'wrench'],
