@@ -7,6 +7,7 @@ import { OWN_FOLDER_REPO } from '@ramu/shared/workspace/terminalPlaces'
 import { ProjectIcon } from '@/components/project-icon'
 import { Copy, Ellipsis, Folder, FolderOpen, Monitor, Network, SquareTerminal } from '@/icons'
 import { notifyError } from '../chat/Notifications'
+import { revealLabel } from '../lib/systemNames'
 import { StartNotice } from '../composer/StartNotice'
 import { useViewOnly } from '../composer/useViewOnly'
 import { ipcQueryKeyOn } from '../dataQueries'
@@ -119,7 +120,7 @@ export function ProjectFolderRow({ task }: { task: Task }) {
         item('open', FolderOpen, t('Open'), open),
         ...(isLocal && folder?.state === 'ready'
           ? [
-              item('reveal', FolderOpen, t('Reveal in Finder'), () => {
+              item('reveal', FolderOpen, revealLabel(), () => {
                 void invoke('files.reveal', task.id, OWN_FOLDER_REPO, '').catch(fail)
               }),
             ]

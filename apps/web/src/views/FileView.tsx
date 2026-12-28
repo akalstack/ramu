@@ -31,6 +31,7 @@ import { editorThemeName } from '../editor/editorTheme'
 import { PaneBanner } from '../components/pane-banner'
 import { systemErrorKind } from '@ramu/shared/systemErrors'
 import { FileProblem } from './FileProblem'
+import { FileBarActions, fileActions } from './fileActions'
 import { onHostChanges } from '../workspace/hostChanges'
 
 /** Word wrap is one choice for every editor, kept across sessions. */
@@ -73,7 +74,8 @@ function TextFileView({
   const readOnly = !!view.readOnly
   const viewOnly = hostViewOnly || readOnly
   const ws = useWorkspace()
-  const { invoke, status: hostStatus } = useHost()
+  const fileHost = useHost()
+  const { invoke, status: hostStatus } = fileHost
   const { on: onHostEvent } = useHostRuntime()
   const { preferences } = useAppSettings()
   const openFileLink = useOpenFileLink(taskId)
@@ -446,6 +448,7 @@ function TextFileView({
             {viewer.label}
           </Button>
         )}
+        <FileBarActions actions={fileActions(fileHost, taskId, binding.repoId, view.path)} />
         <Button
           variant="ghost"
           size="icon-xs"

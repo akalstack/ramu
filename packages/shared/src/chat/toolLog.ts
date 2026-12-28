@@ -88,6 +88,8 @@ export interface ToolAsk {
   command?: string
   fields: { name: string; value: string }[]
   text?: string
+  /** The text exactly as it was given, for copying, where `text` is laid out to read. */
+  source?: string
 }
 
 /** A field's name as words: "file_path" and "filePath" both read "File path". */
@@ -110,8 +112,11 @@ export function toolAsk(input: string | undefined, shell: boolean): ToolAsk | un
   try {
     parsed = JSON.parse(input)
   } catch {
-    return plain
+    // Half of an object, still arriving or cut short, is no command.
+    return /^\s*\{\s*"/.test(input) ? { fields: [], text: input } : plain
   }
+  if (Array.isArray(parsed) && parsed.length && !shell)
+    return { fields: [], text: JSON.stringify(parsed, null, 2), source: input }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return plain
   const { command, description: _title, ...rest } = parsed as Record<string, unknown>
   const ran = shell && typeof command === 'string' && command ? command : undefined

@@ -437,6 +437,7 @@ export function RunningSheet({
           tab={tab}
           onTab={setTab}
           input={shown ? `${shown.command}\n\n${t('Folder')}: ${shown.cwd}` : undefined}
+          ask={shown ? { command: shown.command, fields: [] } : undefined}
           output={output}
           complete={!!shown}
           follow={!!shown && liveCommand(shown)}
