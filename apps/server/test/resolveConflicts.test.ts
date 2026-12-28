@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PullRequestSummary } from '@ramu/shared/types'
-import { ConflictWork } from '../src/background/conflictWork'
+import { PullRequestWork } from '../src/background/pullRequestWork'
 import { KeyedLock } from '../src/ipc/keyedLock'
 import { resolveConflicts } from '../src/ipc/resolveConflicts'
 
@@ -71,7 +71,7 @@ const context = () => {
     lock: new KeyedLock(),
     watchers: { git: { invalidate: vi.fn(async () => {}) } },
     pullRequestIndex: { threadsFor: () => linked, linksOf: () => [{ url: URL_HERE }] },
-    conflictWork: new ConflictWork(workspace as never, agents as never),
+    conflictWork: new PullRequestWork(workspace as never, agents as never),
   } as never
 }
 const resolve = (taskId = 'viewer') =>
@@ -234,7 +234,7 @@ it('skips archived threads and one that only reviews the pull request', async ()
 describe('who is resolving them', () => {
   const work = (session: { state: string; queued?: boolean }, now = () => 0) => {
     const task = { id: 'linked', title: 'Lists', status: 'active' }
-    return new ConflictWork(
+    return new PullRequestWork(
       {
         findTask: () => task,
         getAppState: (key: string, fallback: unknown) => state.get(key) ?? fallback,

@@ -1,6 +1,6 @@
 import type { ChatGoal, LearningJob, TaskPullRequest, TaskStatus, ThreadInputSummary } from './types'
 import { waitingReviews } from '@ramu/shared/learningReviews'
-import { pullRequestNeedsReviewer, stageNeedsYou } from '@ramu/shared/pullRequests'
+import { pullRequestAsksPerson } from '@ramu/shared/pullRequests'
 import { goalClosed, goalContinues } from '@ramu/shared/chat/goalHold'
 import type { CpuCause, LowMemory } from './resources'
 import type { LowDisk } from './storage'
@@ -201,12 +201,7 @@ export function buildNeedsYou(input: {
   // A pull request whose next step is the person's, on a thread that is not already asking for something else.
   const pullRequestsOf = (chats: NeedsYouChat[]) =>
     chats
-      .filter(
-        (chat) =>
-          !!chat.pullRequest &&
-          (stageNeedsYou(chat.pullRequest.stage) || pullRequestNeedsReviewer(chat.pullRequest)) &&
-          !needsInput(chat),
-      )
+      .filter((chat) => !!chat.pullRequest && pullRequestAsksPerson(chat.pullRequest) && !needsInput(chat))
       .sort(newestFirst)
   const pullRequests = pullRequestsOf(live)
   // A memory reading is only true while the host answers.
