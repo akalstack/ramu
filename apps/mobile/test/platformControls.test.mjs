@@ -13826,6 +13826,7 @@ function deliveryStoreHarness(client, missing = [], outbox = [], echo = false) {
           }
         : {}),
       './scrollBusy': load('runtime/scrollBusy.ts', 'ios'),
+      './heldThreads': load('runtime/heldThreads.ts', 'ios'),
       './shareRows': load('runtime/shareRows.ts', 'ios'),
       './transcript': mobileTranscript,
       './transcriptBuild': appModule('runtime/transcriptBuild'),
@@ -13950,7 +13951,7 @@ test('hours of opening threads and reconnecting leave the phone holding no more 
       leave()
     }
     await h.settled()
-    return store.heldThreads()
+    return store.threadsHeld()
   }
   const first = await round()
   assert.equal(first.threads, 12)

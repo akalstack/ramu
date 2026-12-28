@@ -468,7 +468,7 @@ export interface Store extends State {
   /** The thread's events as received, oldest first; a screen of one sub-agent reads its own conversation from them. */
   eventsOf(computerId: string, sessionId: string): AgentEvent[]
   /** How many threads this phone holds whole in memory, and their rows, for Diagnostics. */
-  heldThreads(): { threads: number; rows: number }
+  threadsHeld(): { threads: number; rows: number }
   /** Reads the earlier work a long thread leaves on its host, for a search that must see all of it. */
   loadEarlierWork(computerId: string, sessionId: string): Promise<void>
   setDraft(key: string, text: string): void
@@ -623,6 +623,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const changeCursors = useRef(new Map<string, number>())
   // Threads on screen, by scoped session id: they always read in full.
   const shownSessions = useRef(new Set<string>())
+  // How many screens show each of them: a helper's screen closing over its thread leaves the thread on screen.
+  const shownBy = useRef(new Map<string, number>())
   // Threads opened since the app started whose transcript is held, by scoped session id, the last opened at the end.
   const openedSessions = useRef(new Set<string>())
   const catchUps = useRef(new Map<string, Promise<string | null>>())
@@ -1534,7 +1536,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     if (ref.current.chats.some((chat) => shorter(chat) !== chat)) change((s) => ({ ...s, chats: s.chats.map(shorter) }))
   }
-  const heldThreads = () => {
+  const threadsHeld = () => {
     let rows = 0
     for (const held of eventRows.current.values()) rows += held.size
     return { threads: openedSessions.current.size, rows }
@@ -2518,7 +2520,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
     })
     const poll = setInterval(() => {
-      if (active.current) noteMemory(heldThreads())
+      if (active.current) noteMemory(threadsHeld())
       if (active.current)
         for (const computer of ref.current.computers)
           if (computer.status === 'online') {
@@ -3067,6 +3069,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       for (const sessionId of shown) {
         const key = scoped(id, sessionId)
         shownSessions.current.add(key)
+        shownBy.current.set(key, (shownBy.current.get(key) ?? 0) + 1)
         openedSessions.current.delete(key)
         openedSessions.current.add(key)
         // A rebuild put off while the thread was not open is due now.
@@ -3079,7 +3082,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       return () => {
         off()
-        for (const sessionId of shown) shownSessions.current.delete(scoped(id, sessionId))
+        for (const sessionId of shown) {
+          const key = scoped(id, sessionId)
+          const left = (shownBy.current.get(key) ?? 1) - 1
+          if (left > 0) shownBy.current.set(key, left)
+          else {
+            shownBy.current.delete(key)
+            shownSessions.current.delete(key)
+          }
+        }
         if (shown.length) letThreadsGo()
       }
     },
@@ -3090,7 +3101,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     loadRequests: (chatId) => latestCalls.current.readRequests(chatId),
     subscribe: stableCalls.subscribe,
     isOnline: (id) => ref.current.computers.find((c) => c.id === id)?.status === 'online',
-    heldThreads,
+    threadsHeld,
     eventsOf: (computerId, sessionId) =>
       [...(eventRows.current.get(scoped(computerId, sessionId))?.entries() ?? [])]
         .sort((a, b) => a[0] - b[0])

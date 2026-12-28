@@ -10,7 +10,7 @@ import { GroupRow } from './ListRow'
 export function MemoryRow() {
   const say = useSay()
   const store = useLatestStore()
-  const [now, setNow] = useState(() => noteMemory(store().heldThreads()))
+  const [now, setNow] = useState(() => noteMemory(store().threadsHeld()))
   if (!now) return null
   const first = memoryReadings()[0] ?? now
   const size = say('{0} MB now', { 0: megabytes(now.used) })
@@ -21,7 +21,7 @@ export function MemoryRow() {
       detail={first.at < now.at ? `${size} · ${say('{0} MB when it started', { 0: megabytes(first.used) })}` : size}
       accessibilityHint={say('Copies the readings since the app started')}
       onPress={() => {
-        const next = noteMemory(store().heldThreads()) ?? now
+        const next = noteMemory(store().threadsHeld()) ?? now
         setNow(next)
         void copyText(memoryText(next))
       }}
