@@ -12994,6 +12994,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'The project folder is not where it was. Put it back, or your next message makes a new, empty one: {0}':
     'Folder proyek tidak ada di tempatnya. Kembalikan, atau pesan berikutnya membuat folder baru yang kosong: {0}',
   'Repositories and folders the project looks at first.': 'Repositori dan folder yang dilihat proyek lebih dulu.',
+  'Other repositories': 'Repositori lain',
   'Own thread, result sent to {0}': 'Utas sendiri, hasilnya dikirim ke {0}',
   'Own thread in {0}, result sent to {1}': 'Utas sendiri di {0}, hasilnya dikirim ke {1}',
   'Sent to {0}': 'Dikirim ke {0}',
