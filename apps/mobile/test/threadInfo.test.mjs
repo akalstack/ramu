@@ -23,7 +23,7 @@ test('the details sheet says where reports go and offers Stop reporting back; th
 
 test('a chat’s details sheet reads as a chat and opens its Threads list; a thread’s lists what it started', () => {
   const info = readFileSync(new URL('../src/components/ThreadInfo.tsx', import.meta.url), 'utf8')
-  assert.match(info, /conversation \? say\('Project details'\) : say\('Thread details'\)/)
+  assert.match(info, /title=\{say\(detailsName\(conversation\)\)\}/)
   assert.match(info, /conversation \? say\('Project ID'\) : say\('Thread ID'\)/)
   // View all opens the list for either, and Back from it comes to the open sheet again.
   // The rows follow the shared rules the desktop's summary does, from the live thread list, not a new call.

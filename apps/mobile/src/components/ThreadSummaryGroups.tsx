@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronUp, GitBranch, Layers, ListChecks, MessagesSquare, GitPullRequest } from '../icons'
+import { ChevronDown, ChevronUp, GitBranch, Layers, ListChecks, MessagesSquare, GitPullRequest, Plug } from '../icons'
 import { Linking, View } from 'react-native'
 import { useSay } from '../i18n'
 import { summaryThreads, SUMMARY_THREADS, threadBoardTotals } from '@ramu/shared/chat/threadBoard'
@@ -10,12 +10,11 @@ import { control, font, space, useTheme } from '../theme'
 import { FoldingGroup, SheetGroup, SheetOption } from './SheetOptions'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { planProgress } from '@ramu/shared/chat/planSteps'
-import { SUMMARY_GROUPS, SUMMARY_SHOWN, type SummaryRowName } from '@ramu/shared/chat/threadSummary'
+import { detailsGroups, namesLine, type SummaryRowName } from '@ramu/shared/chat/threadSummary'
 import { taskPullRequestState } from '@ramu/shared/pullRequestState'
 import { PlanSteps } from './PlanSteps'
 import { PullRequestFoot, PullRequestGlanceGroup, PullRequestGlyph } from './PullRequestParts'
 import { useThreadSources } from '../runtime/useThreadSources'
-import { SOURCE_KINDS } from './sourceKinds'
 import { useThreadChanges } from '../runtime/threadChanges'
 import { paletteTone, T } from './ui'
 import { rowGoal } from '../runtime/rowGoal'
@@ -119,7 +118,7 @@ function FoldMark({ open }: { open: boolean }) {
 }
 
 /**
- * The thread as a whole, by the same rules and in the same order as the desktop's summary (`SUMMARY_GROUPS`), since a
+ * The thread as a whole, by the same rules and in the same order as the desktop's card (`detailsGroups`), since a
  * phone has no side panel for it: how far its plan is, what it changed with its pull request, the artifacts it made, the
  * threads it leads and what it drew on. What is live (its goal, agents, servers) is a chip on the thread's screen
  * instead. A part with nothing to say, or that an older host cannot tell, is left out.
@@ -136,6 +135,9 @@ export function ThreadSummaryGroups({
   onInstructions,
   onContext,
   onSources,
+  agent,
+  host,
+  origin,
 }: {
   chat: Chat
   project?: string
@@ -143,7 +145,7 @@ export function ThreadSummaryGroups({
   threads: ReactNode
   /** What it made and was given (`WorkContentsGroups`). */
   results: ReactNode
-  /** A project's folder and repositories (`ProjectPlaceGroups`). */
+  /** Where it works: a project's folder and repositories (`ProjectPlaceGroups`), a thread's repository and branch. */
   place?: ReactNode
   onReview?: () => void
   /** Opens the thread's list of pull requests. */
@@ -152,7 +154,13 @@ export function ThreadSummaryGroups({
   onContext?: (() => void) | undefined
   /** Opens the list of everything the thread drew on. */
   onSources: () => void
+  /** What it runs on and what that cost. */
+  agent?: ReactNode
+  host?: ReactNode
+  /** Where it came from and who it reports to. */
+  origin?: ReactNode
 }) {
+  const inProject = isConversation(chat)
   const groups: Partial<Record<SummaryRowName, ReactNode>> = {
     progress: <ProgressGroup chat={chat} />,
     // Its pull request is what came of the changes, so both are one group.
@@ -171,9 +179,15 @@ export function ThreadSummaryGroups({
       ) : null,
     threads,
     sources: <SourcesGroup chat={chat} onAll={onSources} />,
-    folder: place,
+    folder: inProject ? place : null,
+    place: inProject ? null : place,
+    agent,
+    host,
+    origin,
   }
-  return SUMMARY_GROUPS.flatMap((group) => group.rows).map((name) => <Fragment key={name}>{groups[name]}</Fragment>)
+  return detailsGroups(inProject)
+    .flatMap((group): readonly SummaryRowName[] => group.rows)
+    .map((name) => <Fragment key={name}>{groups[name]}</Fragment>)
 }
 
 /** A chat's standing instructions and its context, or the instructions this thread started with. */
@@ -302,22 +316,15 @@ function ChangesGroup({
   )
 }
 
-/** The connectors and skills the thread drew on, the first few of them. */
+/** What the thread drew on, as one line of names; it opens the list of them. */
 function SourcesGroup({ chat, onAll }: { chat: Chat; onAll: () => void }) {
   const say = useSay()
   const sources = useThreadSources(chat)
   if (!sources?.length) return null
+  const names = new Set(sources.map(({ kind, name }) => (kind === 'skill' ? say('Skills') : name)))
   return (
-    <FoldingGroup foldKey="info-sources" title={say('Sources')}>
-      {sources.slice(0, SUMMARY_SHOWN).map(({ kind, name }) => (
-        <SheetOption
-          key={`${kind}:${name}`}
-          icon={SOURCE_KINDS[kind].icon}
-          title={name}
-          help={say(SOURCE_KINDS[kind].label)}
-        />
-      ))}
-      {sources.length > SUMMARY_SHOWN ? <ViewAll key="all" total={String(sources.length)} onPress={onAll} /> : null}
-    </FoldingGroup>
+    <SheetGroup>
+      <SheetOption key="sources" icon={Plug} title={namesLine([...names])} help={say('Sources')} onPress={onAll} />
+    </SheetGroup>
   )
 }

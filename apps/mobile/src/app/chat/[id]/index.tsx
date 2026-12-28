@@ -3192,7 +3192,7 @@ function ChatView({
               open={infoOpen}
               onClose={() => setInfoOpen(false)}
               host={{ name: hostName, status: hostStatus }}
-              project={project}
+              project={projectEntry?.name}
               identity={identity?.name}
               branch={branch}
               worktree={!!live?.isolated}

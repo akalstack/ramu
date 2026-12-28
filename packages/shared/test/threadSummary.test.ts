@@ -1,5 +1,12 @@
 import { expect, it } from 'vitest'
-import { showsSummaryBranch, startedNeedsYou, SUMMARY_GROUPS, threadsOf } from '../src/chat/threadSummary'
+import {
+  detailsGroups,
+  detailsName,
+  namesLine,
+  showsSummaryBranch,
+  startedNeedsYou,
+  threadsOf,
+} from '../src/chat/threadSummary'
 
 const task = (id: string, extra: object = {}) => ({ id, status: 'idle' as const, ...extra })
 
@@ -18,13 +25,27 @@ it('counts the threads a chat started or follows, and theirs, leaving out archiv
   ).toEqual(['followed', 'grandchild', 'started'])
 })
 
-it('orders the summary by what the thread does now, what came of it, then where it belongs', () => {
-  expect(SUMMARY_GROUPS.flatMap((group) => group.rows)).toEqual([
-    ...['agent', 'goal', 'progress', 'threads', 'origin', 'agents'],
-    ...['changes', 'pull-request', 'commit', 'results'],
-    ...['instructions', 'checkpoint', 'sources'],
-    ...['folder', 'repositories', 'host'],
+it('orders the details by what it does now, what came of it, then where it works and what it runs on', () => {
+  const rows = (project: boolean) => detailsGroups(project).flatMap((group): readonly string[] => group.rows)
+  expect(rows(true)).toEqual([
+    ...['goal', 'progress', 'threads', 'agents'],
+    ...['changes', 'pull-request', 'results'],
+    ...['folder', 'repositories', 'instructions'],
+    ...['agent', 'host', 'origin', 'sources'],
   ])
+  expect(rows(false)).toEqual([
+    ...['goal', 'progress'],
+    ...['changes', 'commit', 'pull-request', 'results', 'threads', 'agents'],
+    ...['place', 'instructions'],
+    ...['agent', 'host', 'origin', 'sources', 'checkpoint'],
+  ])
+  expect([detailsName(true), detailsName(false)]).toEqual(['Project details', 'Thread details'])
+})
+
+it('says many names in one line, with how many more there are', () => {
+  expect(namesLine([])).toBe('')
+  expect(namesLine(['GitHub', 'Figma'])).toBe('GitHub, Figma')
+  expect(namesLine(['GitHub', 'Figma', 'Linear', 'Slack', 'Skills'])).toBe('GitHub, Figma +3')
 })
 
 it('says when a thread it leads needs the person', () => {

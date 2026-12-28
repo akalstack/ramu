@@ -63,7 +63,7 @@ vi.mock('../src/workspace/useSourceCalls', () => ({ useSourceGroups: () => state
 vi.mock('../src/workspace/ProjectPlace', () => ({
   ProjectFolderRow: () => createElement('p', null, 'folder'),
   ProjectRepositoryRows: () => createElement('p', null, 'repositories'),
-  ProjectHostRow: () => createElement('p', null, 'host'),
+  HostRow: () => createElement('p', null, 'host'),
 }))
 vi.mock('../src/pages/pageIndex', () => ({
   usePageIndex: () => ({ pages: new Map(state.pages.map((page) => [page.id, page])), loaded: true }),
@@ -177,23 +177,26 @@ function everything() {
 
 it('shows a new thread as little more than its agent', async () => {
   await show()
-  expect(rows()).toEqual(['agent'])
+  expect(rows()).toEqual(['agent', 'host'])
   expect(screen.queryByText('No changes')).toBeNull()
   expect(screen.queryByText('Add a source')).toBeNull()
 })
 
-it('shows everything in order: now, what came of it, then where it belongs', async () => {
+it('shows everything in order: now, what came of it, then what it runs on', async () => {
   everything()
   await show(goal(), true)
   expect(rows()).toEqual([
-    ...['agent', 'goal', 'progress', 'threads'],
-    ...['changes', 'pull-request', 'commit', 'results'],
-    ...['sources'],
+    ...['goal', 'progress'],
+    ...['changes', 'commit', 'pull-request', 'results', 'threads'],
+    ...['agent', 'host', 'sources'],
   ])
   // Each part says what it is, and a part with nothing in it is not there.
   const headings = () =>
     shownGroups().map((group) => within(group).getByRole('heading', { level: 3 }).firstChild!.textContent)
-  expect(headings()).toEqual(['Models used', 'Goal', 'Plan', 'Threads', 'Changes', 'Artifacts', 'Sources'])
+  expect(headings()).toEqual([
+    ...['Goal', 'Plan', 'Changes', 'Artifacts', 'Threads'],
+    ...['Models used', 'About', 'Sources'],
+  ])
   expect(text('progress')).toBe('1 of 2Run the tests')
 })
 
@@ -270,7 +273,7 @@ it('leaves a chat’s threads to its panel, and says where a project works only 
   Object.assign(state.task, { projectId: NO_PROJECT, channel: 'app' })
   await show()
   expect(rows()).not.toContain('threads')
-  expect(rows().slice(-3)).toEqual(['folder', 'repositories', 'host'])
+  expect(rows().slice(-5)).toEqual(['folder', 'repositories', 'agent', 'host', 'sources'])
 })
 
 it('lists the started threads that are at work or ask something, and opens the list of them all', async () => {
@@ -373,7 +376,7 @@ it('sets every row in the size of the controls, a step under the conversation', 
 
 it('keeps a paused goal in its place with its state', async () => {
   await show(goal({ status: 'paused', pausedBy: 'user' }))
-  expect(rows()).toEqual(['agent', 'goal'])
+  expect(rows()).toEqual(['goal', 'agent', 'host'])
   expect(text('goal')).toBe('Labels printPaused')
 })
 
@@ -381,5 +384,8 @@ it('leaves out Commit & Push for a viewer and keeps the rest', async () => {
   everything()
   state.viewOnly = true
   await show(goal())
-  expect(rows()).toEqual(['agent', 'goal', 'threads', 'changes', 'pull-request', 'results', 'sources'])
+  expect(rows()).toEqual([
+    ...['goal', 'changes', 'pull-request', 'results', 'threads'],
+    ...['agent', 'host', 'sources'],
+  ])
 })

@@ -2,7 +2,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, 
 import {
   showsSummaryBranch,
   startedNeedsYou,
-  SUMMARY_GROUPS,
+  detailsGroups,
+  detailsName,
+  namesLine,
   type SummaryRowName,
 } from '@ramu/shared/chat/threadSummary'
 import { pullRequestGlance, taskPullRequestState, pullRequestChecksChip } from '@ramu/shared/pullRequestState'
@@ -30,7 +32,7 @@ import { SummaryThreadRows, ThreadTotals } from './SummaryThreads'
 import { Row, SummaryGroup, SummarySlot } from './summaryParts'
 import { useSummarySlotRefs } from './summarySlot'
 import { useSourceGroups } from './useSourceCalls'
-import { ProjectFolderRow, ProjectHostRow, ProjectRepositoryRows } from './ProjectPlace'
+import { ProjectFolderRow, HostRow, ProjectRepositoryRows } from './ProjectPlace'
 import { listCss } from './paneSizes'
 import { summaryButton, useChatCovered, useSummaryActions, useSummaryKey, useSummaryOpen } from './summaryPane'
 import { useWorkspace } from './workspace'
@@ -78,8 +80,8 @@ export function ThreadSummary({ taskId }: { taskId: string }) {
         size="icon-sm"
         className="ghost relative bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover icon p-0 size-(--action-size) flex-none justify-center"
         data-summary-button={key}
-        aria-label={t('Thread summary')}
-        title={t('Thread summary')}
+        aria-label={t(detailsName(isChat))}
+        title={t(detailsName(isChat))}
         aria-haspopup="dialog"
         aria-expanded={open}
         // Opened or closed while the person types in the find bar, it leaves the keyboard there.
@@ -127,7 +129,7 @@ export function ThreadSummary({ taskId }: { taskId: string }) {
           align="end"
           finalFocus={button}
           className="w-80 gap-0 p-0 text-control"
-          aria-label={t('Thread summary')}
+          aria-label={t(detailsName(isChat))}
           // It is drawn from the title bar, whose own menu a right-click here would open.
           onContextMenu={(event) => event.stopPropagation()}
         >
@@ -139,7 +141,7 @@ export function ThreadSummary({ taskId }: { taskId: string }) {
 }
 
 /**
- * What the thread is doing, what came of it and where it belongs, in the order every device uses (`SUMMARY_GROUPS`). A
+ * What the thread is doing, what came of it and where it belongs, in the order every device uses (`detailsGroups`). A
  * row that has nothing to say is left out, so a new thread shows little but its agent.
  */
 function SummaryRows({ taskId }: { taskId: string }) {
@@ -166,18 +168,19 @@ function SummaryRows({ taskId }: { taskId: string }) {
       </>
     ),
     threads: task && <SummaryThreadRows taskId={taskId} />,
+    host: <HostRow />,
     sources: <SourceRows taskId={taskId} />,
     ...(task && isConversation(task)
       ? {
           folder: <ProjectFolderRow task={task} />,
           repositories: <ProjectRepositoryRows task={task} />,
-          host: <ProjectHostRow />,
         }
       : {}),
   }
+  const project = !!task && isConversation(task)
   return (
     <OverlayScrollArea data-summary-of={key} className="min-h-0" contentClassName="flex flex-col pt-1 pb-2">
-      {SUMMARY_GROUPS.map((group) => (
+      {detailsGroups(project).map((group) => (
         <SummaryGroup
           key={group.name}
           label={t(group.name)}
@@ -209,6 +212,7 @@ export function SummaryPane({
 }) {
   useLanguage()
   const { key, setOpen } = useSummaryActions(taskId)
+  const task = useWorkspace().task(taskId)
   const pane = useRef<HTMLElement>(null)
   const phase = appear?.['data-appear']
   // The card grows out of its button, wherever the title bar has it. The pane around it has no motion, so it is measured.
@@ -241,7 +245,7 @@ export function SummaryPane({
       ref={pane}
       className="summary-pane pointer-events-none absolute top-[var(--chat-find-foot,var(--pane-bar-h,0px))] right-0 bottom-(--chat-foot,0px) z-10 flex min-h-0 max-w-[calc(100%-72px)] flex-col items-stretch pt-2 pr-(--title-bar-icon-inset) pb-2"
       style={{ width: listCss('summary') }}
-      aria-label={t('Thread summary')}
+      aria-label={t(detailsName(!!task && isConversation(task)))}
     >
       <div
         {...appear}
@@ -462,7 +466,7 @@ function SourceRows({ taskId }: { taskId: string }) {
     >
       {/* The names say what the row holds; its heading says that they are sources. */}
       <span className="min-w-0 truncate">
-        {[...new Set(groups.map((group) => (group.kind === 'skill' ? t('Skills') : group.label)))].join(', ')}
+        {namesLine([...new Set(groups.map((group) => (group.kind === 'skill' ? t('Skills') : group.label)))])}
       </span>
     </Row>
   )

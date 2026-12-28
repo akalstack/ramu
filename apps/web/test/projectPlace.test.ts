@@ -12,6 +12,7 @@ const state = vi.hoisted(() => ({
   events: [] as string[],
   viewOnly: false,
   repositories: 1,
+  computers: [] as object[],
   changed: new Set<() => void>(),
 }))
 const project = {
@@ -41,7 +42,7 @@ vi.mock('../src/workspace/HostProvider', () => ({
   useHost: () => ({ id: 'mac', isLocal: true, invoke: async (...args: string[]) => state.events.push(args.join(' ')) }),
 }))
 vi.mock('../src/workspace/computers', () => ({
-  useComputers: () => ({ computers: [{ id: 'mac', name: 'Mac mini', local: true }] }),
+  useComputers: () => ({ computers: state.computers }),
 }))
 vi.mock('../src/workspace/panelOpen', () => ({
   openFiles: (_: unknown, id: string) => state.events.push(`files ${id}`),
@@ -59,6 +60,7 @@ vi.mock('../src/workspace/workspace', () => ({
     openView: (id: string, view: { kind: string }) => state.events.push(`${view.kind} ${id}`),
   }),
 }))
+const mac = { id: 'mac', name: 'Mac mini', local: true, status: 'connected' }
 const names = () => ['app', 'api', 'site', 'docs', 'infra', 'tools', 'ios', 'cli'].slice(0, state.repositories)
 const runtimeOn = (_: string, listener: () => void) => {
   state.changed.add(listener)
@@ -66,7 +68,7 @@ const runtimeOn = (_: string, listener: () => void) => {
 }
 
 const { queryClient } = await import('../src/dataQueries')
-const { ProjectFolderRow, ProjectHostRow, ProjectRepositoryRows, useFolderNotice } =
+const { ProjectFolderRow, HostRow, ProjectRepositoryRows, useFolderNotice } =
   await import('../src/workspace/ProjectPlace')
 
 const { RepositoriesTab } = await import('../src/workspace/RepositoriesTab')
@@ -83,21 +85,29 @@ beforeEach(() => {
   state.events = []
   state.viewOnly = false
   state.repositories = 1
+  state.computers = [mac]
   folder({ path: '/Users/me/Ramu/Garden', state: 'ready' })
 })
 afterEach(cleanup)
 
-it('opens the project folder in Files, its repositories and its host from the details', async () => {
-  draw(
-    [ProjectFolderRow, { task: project }] as never,
-    [ProjectRepositoryRows, { task: project }] as never,
-    [ProjectHostRow] as never,
-  )
+it('opens the project folder in Files and its repositories from the details', async () => {
+  draw([ProjectFolderRow, { task: project }] as never, [ProjectRepositoryRows, { task: project }] as never)
   await waitFor(() => screen.getByTitle('/Users/me/Ramu/Garden'))
   fireEvent.click(screen.getByTitle('/Users/me/Ramu/Garden'))
   fireEvent.click(screen.getByRole('button', { name: 'app' }))
   expect(state.events.filter((event) => event !== 'tasks.folder')).toEqual(['files p', 'repository app'])
-  expect(screen.getByText('Mac mini')).toBeTruthy()
+})
+
+it('names the host only with several of them, or while it can’t be reached', () => {
+  const named = (...computers: object[]) => {
+    cleanup()
+    state.computers = computers
+    draw([HostRow] as never)
+    return !!screen.queryByText('Mac mini')
+  }
+  expect(named(mac)).toBe(false)
+  expect(named(mac, { id: 'pi', name: 'Pi', status: 'connected' })).toBe(true)
+  expect(named({ ...mac, status: 'offline' })).toBe(true)
 })
 
 it.each([2, 3, 4])('shows three of %i repositories at most, and the way to a tab of them all past that', (count) => {

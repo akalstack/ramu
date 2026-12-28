@@ -6,7 +6,6 @@ import { loginDecided } from '@ramu/shared/chat/threadSettings'
 import { severalLogins } from '@ramu/shared/providers/accountLabel'
 import {
   Archive,
-  CalendarClock,
   FileDiff,
   Folder,
   GitBranch,
@@ -35,6 +34,8 @@ import { BulkModelSheet } from './BulkModelSheet'
 import { NEXT_ACTION_LABELS, nextAction, pullRequestRepo, type NextAction } from '@ramu/shared/chat/threadLifecycle'
 import { threadStatus } from '@ramu/shared/chat/threadStatus'
 import { offersStopReporting, reportsBackTo } from '@ramu/shared/workspace/followTargets'
+import { detailsName } from '@ramu/shared/chat/threadSummary'
+import { projectNamesHost } from '@ramu/shared/workspace/projectPlace'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useChatCommands } from './ChatActions'
@@ -121,6 +122,8 @@ export function ThreadInfoSheet({
       dateStyle: 'medium',
       timeStyle: 'short',
     })
+  const inRepository = !conversation && chat.projectId !== STANDALONE
+  const runsOn = !!chat.sessionId || !!chat.settings
   // Each row closes the sheet before it acts, as every other sheet's options do.
   const then = (act?: () => void) =>
     act
@@ -190,7 +193,7 @@ export function ThreadInfoSheet({
   )
   return (
     <>
-      <Sheet open={open} onClose={onClose} title={conversation ? say('Project details') : say('Thread details')}>
+      <Sheet open={open} onClose={onClose} title={say(detailsName(conversation))}>
         <View style={{ paddingHorizontal: space.l + 4, paddingTop: space.s, gap: space.xs }}>
           <T weight="600" selectable>
             {chat.title}
@@ -229,6 +232,11 @@ export function ThreadInfoSheet({
                 leave={(go) => then(go)!()}
                 leaveToList={(go) => toList(go)()}
               />
+            ) : inRepository && (project || branch) ? (
+              <SheetGroup>
+                {project ? row(Folder, identity ? `${project} · ${identity}` : project, say('Repository')) : null}
+                {branch ? row(GitBranch, branch, worktree ? say('Branch, in its own worktree') : say('Branch')) : null}
+              </SheetGroup>
             ) : null
           }
           onReview={then(onReview)}
@@ -240,6 +248,81 @@ export function ThreadInfoSheet({
           onInstructions={viewOnly ? undefined : then(() => openInstructions(router, chat))}
           onContext={viewOnly ? undefined : then(() => openChatContext(router, chat))}
           onSources={listPage('sources')}
+          host={
+            projectNamesHost(store.computers.length, store.isOnline(chat.computerId)) ? (
+              <SheetGroup>{row(Server, `${host.name} · ${host.status}`, say('Host'))}</SheetGroup>
+            ) : null
+          }
+          agent={
+            runsOn || costWords ? (
+              <SheetGroup>
+                {/* What it runs on is unknown only before an older host says what it starts on: no row, not the default. */}
+                {!runsOn
+                  ? null
+                  : row(
+                      providerMarkIcon(chat.provider),
+                      // The login is named as every inline mention names it: only with several, while account names are shown.
+                      [model?.name ?? (chat.model || providerNames[chat.provider]), effort, login]
+                        .filter(Boolean)
+                        .join(' · '),
+                      say('Model'),
+                      undefined,
+                      badge ? <LoginBadge badge={badge.badge} name={badge.name} size={18} /> : undefined,
+                    )}
+                {conversation && !viewOnly && store.isOnline(chat.computerId) ? (
+                  <SheetOption
+                    key="change-model"
+                    icon={SlidersHorizontal}
+                    title={say('Change model for this project and its threads…')}
+                    onPress={then(() => setChangingModel(true))}
+                  />
+                ) : null}
+                {costWords
+                  ? row(
+                      Receipt,
+                      say(costWords.line.key, costWords.line.values),
+                      `${say('Cost')} · ${say(costWords.hint)}`,
+                    )
+                  : null}
+              </SheetGroup>
+            ) : null
+          }
+          origin={
+            <SheetGroup>
+              {chat.startedFrom
+                ? row(
+                    GitFork,
+                    chat.startedFrom.title ?? say('another thread'),
+                    chat.startedFrom.host ? threadOriginLabel(chat.startedFrom, say) : say('Started from'),
+                    then(onOrigin),
+                  )
+                : null}
+              {(chat.followedBy ?? []).map((follower) =>
+                row(
+                  MessageSquareShare,
+                  follower.title ?? say('another thread'),
+                  say('Reports to'),
+                  onThread ? then(() => onThread(follower.taskId)) : undefined,
+                  undefined,
+                  `reports:${follower.taskId}`,
+                ),
+              )}
+              {chat.taskId ? (
+                <SheetOption
+                  key="copy-link"
+                  icon={Link2}
+                  title={say('Copy link')}
+                  onPress={() => void copyText(threadChipSource(chat.title, chat.taskId))}
+                />
+              ) : null}
+              {row(
+                IdCard,
+                chat.taskId,
+                conversation ? say('Project ID') : say('Thread ID'),
+                () => void copyText(chat.taskId),
+              )}
+            </SheetGroup>
+          }
           results={
             <WorkContentsGroups
               chat={chat}
@@ -249,76 +332,6 @@ export function ThreadInfoSheet({
             />
           }
         />
-        <SheetGroup>
-          {row(Server, `${host.name} · ${host.status}`, say('Host'))}
-          {conversation
-            ? null
-            : chat.projectId !== STANDALONE && project
-              ? row(Folder, identity ? `${project} · ${identity}` : project, say('Repository'))
-              : row(Folder, say('Standalone'), say('Repository'))}
-          {chat.projectId !== STANDALONE && branch
-            ? row(GitBranch, branch, worktree ? say('Branch, in its own worktree') : say('Branch'))
-            : null}
-          {/* What it runs on is unknown only before an older host says what it starts on: no row, not the default. */}
-          {!chat.sessionId && !chat.settings
-            ? null
-            : row(
-                providerMarkIcon(chat.provider),
-                // The login is named as every inline mention names it: only with several, while account names are shown.
-                [model?.name ?? (chat.model || providerNames[chat.provider]), effort, login]
-                  .filter(Boolean)
-                  .join(' · '),
-                say('Model'),
-                undefined,
-                badge ? <LoginBadge badge={badge.badge} name={badge.name} size={18} /> : undefined,
-              )}
-          {conversation && !viewOnly && store.isOnline(chat.computerId) ? (
-            <SheetOption
-              key="change-model"
-              icon={SlidersHorizontal}
-              title={say('Change model for this project and its threads…')}
-              onPress={then(() => setChangingModel(true))}
-            />
-          ) : null}
-          {costWords
-            ? row(Receipt, say(costWords.line.key, costWords.line.values), `${say('Cost')} · ${say(costWords.hint)}`)
-            : null}
-        </SheetGroup>
-        <SheetGroup>
-          {chat.startedFrom
-            ? row(
-                GitFork,
-                chat.startedFrom.title ?? say('another thread'),
-                chat.startedFrom.host ? threadOriginLabel(chat.startedFrom, say) : say('Started from'),
-                then(onOrigin),
-              )
-            : null}
-          {(chat.followedBy ?? []).map((follower) =>
-            row(
-              MessageSquareShare,
-              follower.title ?? say('another thread'),
-              say('Reports to'),
-              onThread ? then(() => onThread(follower.taskId)) : undefined,
-              undefined,
-              `reports:${follower.taskId}`,
-            ),
-          )}
-          {row(CalendarClock, when(chat.createdAt), say('Created'))}
-          {chat.taskId ? (
-            <SheetOption
-              key="copy-link"
-              icon={Link2}
-              title={say('Copy link')}
-              onPress={() => void copyText(threadChipSource(chat.title, chat.taskId))}
-            />
-          ) : null}
-          {row(
-            IdCard,
-            chat.taskId,
-            conversation ? say('Project ID') : say('Thread ID'),
-            () => void copyText(chat.taskId),
-          )}
-        </SheetGroup>
         {/* Where its reports go is read here, so taking it over as the person's own sits beside it. */}
         {!viewOnly && offersStopReporting(chat, lifecycle) ? (
           <SheetGroup>
@@ -338,6 +351,9 @@ export function ThreadInfoSheet({
             />
           </SheetGroup>
         ) : null}
+        <T size={font.caption} tone="text3" style={{ textAlign: 'center', paddingTop: space.l }}>
+          {`${say('Created')} · ${when(chat.createdAt)}`}
+        </T>
       </Sheet>
       {createRepo ? (
         <CreatePullRequest

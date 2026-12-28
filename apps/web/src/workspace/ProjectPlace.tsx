@@ -3,7 +3,12 @@ import { useQuery } from '@tanstack/react-query'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { SUMMARY_SHOWN } from '@ramu/shared/chat/threadSummary'
 import type { Task } from '@ramu/shared/types'
-import { ownFolderNotice, projectRepositories, type OwnFolder } from '@ramu/shared/workspace/projectPlace'
+import {
+  ownFolderNotice,
+  projectNamesHost,
+  projectRepositories,
+  type OwnFolder,
+} from '@ramu/shared/workspace/projectPlace'
 import { OWN_FOLDER_REPO } from '@ramu/shared/workspace/terminalPlaces'
 import { ProjectIcon } from '@/components/project-icon'
 import { Copy, Ellipsis, Folder, FolderOpen, Monitor, Network, SquareTerminal } from '@/icons'
@@ -60,7 +65,7 @@ export function useFolderNotice(task: Task | null | undefined) {
   )
 }
 
-/** Opens a project's summary (`key`, from `useSummaryActions`) on what it says about where the project works, with the keyboard there. */
+/** Opens a project's details (`key`, from `useSummaryActions`) at their top, with the keyboard on the first row that takes it. */
 export function showProjectDetails(key: string, setOpen: (open: boolean) => void) {
   setOpen(true)
   // The card is drawn in the next frame.
@@ -68,8 +73,7 @@ export function showProjectDetails(key: string, setOpen: (open: boolean) => void
     requestAnimationFrame(() => {
       const row = [...document.querySelectorAll<HTMLElement>('[data-summary-of]')]
         .find((summary) => summary.dataset.summaryOf === key)
-        ?.querySelector<HTMLElement>('[data-summary-row="folder"] :is(button, [tabindex])')
-      row?.scrollIntoView({ block: 'nearest' })
+        ?.querySelector<HTMLElement>('[data-summary-row] :is(button, [tabindex])')
       row?.focus()
     }),
   )
@@ -174,11 +178,13 @@ export function ProjectRepositoryRows({ task }: { task: Task }) {
   )
 }
 
-/** The host the project is on. */
-export function ProjectHostRow() {
+/** The host the project or thread is on, named only when it could be another one or can't be reached. */
+export function HostRow() {
   useLanguage()
   const { id } = useHost()
-  const current = useComputers()?.computers.find((computer) => computer.id === id)
+  const computers = useComputers()?.computers ?? []
+  const current = computers.find((computer) => computer.id === id)
+  if (!projectNamesHost(computers.length, !current || current.status === 'connected')) return null
   const Icon = !current || current.local ? Monitor : Network
   return (
     <Row icon={<Icon aria-hidden="true" />} value={t('Host')}>

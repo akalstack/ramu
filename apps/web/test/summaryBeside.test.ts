@@ -99,7 +99,7 @@ const both = (side: Side, chat = 'project') =>
   )
 const pane = (name: 'main' | 'side') => document.querySelector<HTMLElement>(`[data-pane=${name}]`)!
 const card = (name: 'main' | 'side') => pane(name).querySelector<HTMLElement>('.summary-pane')
-const button = (name: 'main' | 'side') => within(pane(name)).getByRole('button', { name: 'Thread summary' })
+const button = (name: 'main' | 'side') => within(pane(name)).getByRole('button', { name: 'Thread details' })
 const press = (name: 'main' | 'side') => act(async () => void fireEvent.click(button(name)))
 
 it.each([
@@ -151,7 +151,7 @@ it('is closed beside a project at first, then as the person left it for every th
 it('is a popover on its own thread where the card has no room, and goes with that thread', async () => {
   const view = render(both({ taskId: 'one', narrow: true }))
   await press('side')
-  const popover = screen.getByRole('dialog', { name: 'Thread summary' })
+  const popover = screen.getByRole('dialog', { name: 'Thread details' })
   expect(popover.textContent).toContain('Goal of one')
   expect(button('main').getAttribute('aria-expanded')).toBe('false')
   await act(async () => view.rerender(both({ taskId: 'two', narrow: true })))
