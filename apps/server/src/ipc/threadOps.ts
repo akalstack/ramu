@@ -293,6 +293,7 @@ export function threadOps({
         goalState: {
           status: goal.status,
           ...(goal.pausedBy ? { pausedBy: goal.pausedBy } : {}),
+          ...(goal.waiting ? { waiting: goal.waiting } : {}),
           objective: goal.objective.slice(0, 300),
           sessionId: main!.id,
           ...(goal.reason ? { reason: goal.reason.slice(0, 300) } : {}),

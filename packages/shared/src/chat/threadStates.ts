@@ -15,7 +15,7 @@ import type { PullRequestTone } from '../pullRequests'
 import type { ChatGoal, PullRequestCreation, Task, TaskPullRequest } from '../types'
 import { isInAppChat } from './conversations'
 import { MERGE_HOLD_REASONS } from '../mergeWait'
-import { goalReason, isLimitHold } from './goalHold'
+import { goalReasons, goalRowStatus, goalWait, isLimitHold } from './goalHold'
 import { lifecycleChip, pullRequestRepo, threadLifecycle } from './threadLifecycle'
 import { holdStatus, roomAction, type RoomAction } from './threadStatus'
 
@@ -37,6 +37,7 @@ type Kinds =
   | { kind: 'pull-request'; pullRequest: TaskPullRequest; resolver?: ConflictWorker }
   /** Its messages wait until someone resumes them. */
   | { kind: 'queue-paused'; stopped: boolean }
+  /** A goal that stands still until the person resumes it, or waits for something that ends by itself. */
   | { kind: 'goal'; goal: ChatGoal }
   | { kind: 'ready'; repoId: string; commits: number; verified: boolean }
   /** It waits its turn on the host, to start, to continue or for its heavy commands. */
@@ -167,6 +168,10 @@ export function threadStates(facts: ThreadStateFacts, seen: (key: string) => boo
       ? !isLimitHold(goal) || !facts.atLimit
       : goal.status === 'blocked' && !facts.busy && !facts.goalWaitsOnThreads && pr?.checks !== 'pending')
   if (goalStuck) states.push({ kind: 'goal', goal, key: 'goal', tier: 'failed' })
+  // A waiting goal goes on by itself. The pull request's own row already says that its checks run.
+  const wait = facts.busy ? null : goalWait(goal)
+  if (goal && wait && !(wait.on === 'checks' && states.some((state) => state.kind === 'pull-request')))
+    states.push({ kind: 'goal', goal, key: 'goal', tier: 'progress' })
 
   const lifecycle = threadLifecycle(task, goal, task.lifecycle)
   if (facts.helper) return ranked(states, seen)
@@ -297,13 +302,13 @@ export function threadStateWords(state: ThreadState, t: Translate): { title: str
         title: t(state.stopped ? 'Messages paused: you stopped this thread' : 'Messages paused'),
         detail: '',
       }
-    case 'goal':
+    case 'goal': {
+      const { label, values } = goalRowStatus(state.goal)
       return {
-        title: isLimitHold(state.goal)
-          ? `${t('Goal')} · ${t('Limit reached')}`
-          : t(state.goal.status === 'blocked' ? 'Goal blocked' : 'Goal paused'),
-        detail: goalReason(state.goal.reason).split('\n')[0] || state.goal.objective,
+        title: `${t('Goal')} · ${t(label, values)}`,
+        detail: goalReasons(state.goal)[0]?.split('\n')[0] || state.goal.objective,
       }
+    }
     case 'ready':
       return {
         title: t('Ready for a pull request'),

@@ -176,6 +176,119 @@ describe("goals driven by the provider's own /goal", () => {
     expect(goal().native).toMatchObject({ armed: true })
   })
 
+  describe('an agent that leaves its goal waiting', () => {
+    let checks: { number?: number } | null
+    let looks: number
+    beforeEach(async () => {
+      checks = null
+      looks = 0
+      service.checksToWaitFor = () => checks
+      service.readWatchedChecks = async () => {
+        looks++
+      }
+      service.setGoal(id, 'Implement and verify login')
+      done()
+      await tick()
+      emit({ kind: 'state', state: 'running' })
+    })
+    const handedOver = () => sets.filter((set) => set.active).length
+
+    it.each(['waiting', 'blocked'] as const)(
+      'takes no turns while the checks run and goes on by itself after, recorded as %s',
+      async (status) => {
+        const handed = handedOver()
+        checks = { number: 2 }
+        await service.updateGoal(id, status, 'The checks of #2 run')
+        expect(looks).toBe(1)
+        expect(goal()).toMatchObject({
+          status: 'active',
+          reason: 'The checks of #2 run',
+          waiting: { on: 'checks', pullRequest: 2 },
+          native: { armed: false },
+        })
+        done()
+        await tick(10 * 60_000)
+        expect(handedOver()).toBe(handed)
+        expect(prompts).toHaveLength(1)
+        checks = null
+        await tick(5000)
+        expect(goal().waiting).toBeUndefined()
+        expect(goal()).toMatchObject({ status: 'active', native: { armed: true } })
+        expect(handedOver()).toBe(handed + 1)
+      },
+    )
+
+    it.each(['waiting', 'blocked'] as const)(
+      'goes on when the checks passed during the turn that then records %s',
+      async (status) => {
+        // Ramu's word that they passed waits in the queue until the turn ends.
+        service.enqueueBackground(
+          id,
+          'Checks passed on PR #2',
+          { cwd: '/tmp', branch: 'fix' },
+          { kind: 'ramu', title: 'Checks passed on {0}', values: { 0: 'https://github.com/o/r/pull/2' } },
+          true,
+          'green:https://github.com/o/r/pull/2',
+        )
+        await service.updateGoal(id, status, 'The checks of #2 run')
+        const [message] = service.queued(id)
+        done()
+        await tick(0)
+        // Its checkout is not on that branch in this test, so it is sent as the person would.
+        await service.sendQueuedNow(id, message!.id)
+        await tick(0)
+        expect(prompts.filter((prompt) => prompt.includes('Checks passed on PR #2'))).toHaveLength(1)
+        expect(goal().status).toBe('active')
+        expect(goal().waiting).toBeUndefined()
+      },
+    )
+
+    it('is refused a wait nothing would end, and stays as it was', async () => {
+      await expect(service.updateGoal(id, 'waiting', 'The deploy runs')).rejects.toThrow('pass minutes')
+      expect(goal()).toMatchObject({ status: 'active', native: { armed: true } })
+      expect(goal().waiting).toBeUndefined()
+    })
+
+    it('stays blocked when only the person can go on', async () => {
+      service.awaitsReports = () => true
+      await service.updateGoal(id, 'blocked', 'Which account?')
+      expect(goal()).toMatchObject({ status: 'blocked', reason: 'Which account?' })
+    })
+
+    it('waits for a thread by name', async () => {
+      service.awaitsReports = () => true
+      service.awaitedThread = () => ({ threadId: 'other', title: 'Billing tests' })
+      await service.updateGoal(id, 'waiting', 'Its report')
+      expect(goal().waiting).toEqual({ on: 'thread', threadId: 'other', title: 'Billing tests' })
+    })
+
+    it('waits for a time, and a message ends that wait early', async () => {
+      const handed = handedOver()
+      await service.updateGoal(id, 'waiting', 'The deploy runs', undefined, 30)
+      done()
+      await tick(29 * 60_000)
+      expect(goal().waiting?.on).toBe('time')
+      expect(handedOver()).toBe(handed)
+      await tick(2 * 60_000)
+      expect(goal().waiting).toBeUndefined()
+      expect(handedOver()).toBe(handed + 1)
+      await service.updateGoal(id, 'waiting', 'The deploy runs', undefined, 30)
+      done()
+      await tick()
+      service.send(id, 'It is live')
+      await tick(0)
+      expect(goal().waiting).toBeUndefined()
+    })
+
+    it('stops waiting when the person pauses the goal', async () => {
+      checks = { number: 2 }
+      await service.updateGoal(id, 'waiting', 'The checks of #2 run')
+      service.controlGoal(id, 'pause')
+      expect(goal().status).toBe('paused')
+      expect(goal().waiting).toBeUndefined()
+    })
+  })
+
   it('completes the goal on the reported evidence while the loop is driving', async () => {
     service.setGoal(id, 'Login works', true)
     done()

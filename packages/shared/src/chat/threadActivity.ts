@@ -1,7 +1,7 @@
 import type { AgentTask } from '../types'
 import { helperCounts } from '@ramu/shared/chat/helperPresentation'
 export type ActivityKind = 'connection' | 'input' | 'provider' | 'working' | 'helpers' | 'goal' | 'queue'
-export type GoalActivityState = 'active' | 'paused' | 'blocked' | 'turn-limit' | 'provider'
+export type GoalActivityState = 'active' | 'waiting' | 'paused' | 'blocked' | 'turn-limit' | 'provider'
 export interface ActivityRequest {
   id: string
   kind: 'permission' | 'question' | 'elicitation'

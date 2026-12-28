@@ -919,6 +919,26 @@ describe('checks turning green', () => {
     expect(greens()).toHaveLength(1)
   })
 
+  it('has checks to wait for while they run or are not listed yet, and never forever', async () => {
+    green()
+    await service.watchCreated('task', '/repo', 'repo', pr)
+    expect(service.checksToWaitFor('session')).toEqual({ number: 7 })
+    await service.readChecks('session')
+    expect(service.checksToWaitFor('session')).toEqual({ number: 7 })
+    // A repository without checks lists none, ever.
+    expect(service.checksToWaitFor('session', Date.now() + 21 * 60_000)).toBeNull()
+    green('pending')
+    await service.readChecks('session')
+    expect(service.checksToWaitFor('session', Date.now() + 21 * 60_000)).toEqual({ number: 7 })
+    green('success')
+    await service.readChecks('session')
+    expect(service.checksToWaitFor('session')).toBeNull()
+    expect(service.checksToWaitFor('another')).toBeNull()
+    // Reading them for the wait does not use the result up: the thread is still told.
+    await service.pollNow()
+    expect(greens()).toHaveLength(1)
+  })
+
   it('hands over checks that fail while the goal runs', async () => {
     green('pending')
     await watch()

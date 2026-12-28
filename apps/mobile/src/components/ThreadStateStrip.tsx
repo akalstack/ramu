@@ -27,6 +27,7 @@ import { markStatesSeen, useStateSeen } from '../runtime/seenStates'
 import { pullRequestRoute } from '../runtime/splitLayout'
 import { useAppLanguage, useLatestStore, useStore } from '../runtime/store'
 import { runChatAction } from '../runtime/threadActions'
+import { goalContinues, goalRowStatus } from '@ramu/shared/chat/goalHold'
 import { chatStates, saysGoal } from '../runtime/threadStates'
 import { showError } from '../runtime/toast'
 import type { Chat } from '../runtime/types'
@@ -421,10 +422,12 @@ export function ThreadStateStrip({
       }
       case 'goal':
         return {
-          mark: <Target size={15} color={c.need} />,
+          mark: <Target size={15} color={goalRowStatus(state.goal).tone === 'need' ? c.need : c.text2} />,
           ...words,
           open: () => go(onShowGoal),
-          action: act(say('Resume goal'), () => run(async () => store.toggleGoal(chat.id))),
+          action: goalContinues(state.goal)
+            ? null
+            : act(say('Resume goal'), () => run(async () => store.toggleGoal(chat.id))),
         }
       case 'ready':
         return {

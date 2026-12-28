@@ -80,7 +80,7 @@ const table: {
     task: idle,
     goal: { status: 'paused', pausedBy: 'user' },
     state: 'waiting',
-    chip: 'Goal paused',
+    chip: 'Paused',
   },
   { name: 'it failed', task: { status: 'failed', executionState: 'failed' }, state: 'running', chip: 'Failed' },
   {

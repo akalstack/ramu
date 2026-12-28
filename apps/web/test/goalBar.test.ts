@@ -39,7 +39,9 @@ it('labels the turning points of a goal apart from a usage limit and a pause', (
 
 it('shows the goal as a row: its own words and its state, never the word Goal', () => {
   const states: [Partial<ChatGoal>, string][] = [
-    [{}, 'Active'],
+    [{}, 'Running'],
+    [{ waiting: { on: 'checks' } }, 'Waiting for checks'],
+    [{ waiting: { on: 'thread', title: 'Billing' } }, 'Waiting for Billing'],
     [{ status: 'paused', pausedBy: 'user' }, 'Paused'],
     // A limit hold shares `paused` with the person's pause and still reads differently.
     [{ status: 'paused', pausedBy: 'provider-limit' }, 'Limit reached'],
@@ -58,8 +60,8 @@ it('shows the goal as a row: its own words and its state, never the word Goal', 
 it('says why a goal needs the person on hover, in one line', () => {
   render(createElement(Chip, { goal: goal({ status: 'blocked', reason: 'Needs the API key\nsecond line' }) }))
   expect(row().title).toBe('Login works\n\nNeeds the API key')
-  expect(goalChipReason({ reason: `${'x'.repeat(200)}\nmore` })).toHaveLength(80)
-  expect(goalChipReason({ reason: '' })).toBe('')
+  expect(goalChipReason(goal({ reason: `${'x'.repeat(200)}\nmore` }))).toHaveLength(80)
+  expect(goalChipReason(goal({ reason: '' }))).toBe('')
 })
 
 it('opens the goal with worded actions only, and asks before clearing', async () => {
@@ -70,7 +72,7 @@ it('opens the goal with worded actions only, and asks before clearing', async ()
   // No bare X: it would read as closing the popover, and used to clear the goal.
   expect(popover.getAllByRole('button').map((button) => button.textContent)).toEqual(['Pause goal', 'Clear goal'])
   expect(popover.queryByText('Working toward goal')).toBeNull()
-  expect(popover.queryByText('Active')).toBeNull()
+  expect(popover.getByText('Running')).toBeTruthy()
   fireEvent.click(popover.getByRole('button', { name: 'Clear goal' }))
   const confirm = within(await screen.findByRole('alertdialog'))
   expect(confirm.getByText('Clear this goal?')).toBeTruthy()
@@ -87,6 +89,28 @@ it('offers Resume for a paused goal and only Clear for a finished one', () => {
   expect(onControl).toHaveBeenCalledExactlyOnceWith('resume')
   rerender(createElement(GoalPanel, { goal: goal({ status: 'completed' }), onControl }))
   expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Clear goal'])
+})
+
+it('never offers Resume for a waiting goal, and says its state in the panel', () => {
+  render(createElement(GoalPanel, { goal: goal({ waiting: { on: 'checks' } }), onControl: vi.fn() }))
+  expect(screen.getByText('Waiting for checks')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Resume goal' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Pause goal' })).toBeTruthy()
+})
+
+it('shows the newest reason, with the other behind Show more', () => {
+  const native = { provider: 'claude-code' as const, armed: false, reason: 'Main is not updated', reasonAt: 1 }
+  render(
+    createElement(GoalPanel, {
+      goal: goal({ status: 'blocked', reason: 'Which account?', updatedAt: 2, native }),
+      onControl: vi.fn(),
+    }),
+  )
+  expect(screen.getByText('Blocked')).toBeTruthy()
+  expect(screen.getByText('Which account?')).toBeTruthy()
+  expect(screen.queryByText('Main is not updated')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Show more' }))
+  expect(screen.getByText('Main is not updated')).toBeTruthy()
 })
 
 it('keeps the goal readable while disabling its controls for a viewer', () => {

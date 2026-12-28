@@ -1,5 +1,6 @@
 // What the strip above a thread's message box is read from on the phone: the thread as the phone has it, and the items
 // Needs you lists. The states and their order are shared with the desktop. No React Native in here, so it is unit tested.
+import { goalContinues } from '@ramu/shared/chat/goalHold'
 import { threadStates, type ThreadState } from '@ramu/shared/chat/threadStates'
 import type { PullRequestCreation } from '@ramu/shared/types'
 import type { TriageItem } from './needsYouItems'
@@ -49,6 +50,13 @@ export function chatStates(
   )
 }
 
-/** Whether the strip already says how the goal stands, so the row of chips under it leaves the goal out. */
+/**
+ * Whether the strip already says how the goal stands, so the row of chips under it leaves the goal out. A goal that only
+ * waits keeps its chip when another state is the one in sight.
+ */
 export const saysGoal = (states: readonly ThreadState[]): boolean =>
-  states.some((state) => state.kind === 'goal' || (state.kind === 'reason' && state.reason.kind === 'turn-limit'))
+  states.some(
+    (state, index) =>
+      (state.kind === 'goal' && (index === 0 || !goalContinues(state.goal))) ||
+      (state.kind === 'reason' && state.reason.kind === 'turn-limit'),
+  )

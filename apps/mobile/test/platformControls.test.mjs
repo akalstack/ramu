@@ -19380,14 +19380,16 @@ test('the phone goal sheet offers Resume to a stopped goal, Pause to a running o
     './ui': { Button: 'Button', T: 'T' },
   })
   const goal = { objective: 'Ship the release', status: 'active', turns: 3 }
-  const toggle = (status) =>
-    nodes(hooks.render(() => GoalSheet({ goal: { ...goal, status }, onToggle() {} }))).find(
+  const toggle = (status, more = {}) =>
+    nodes(hooks.render(() => GoalSheet({ goal: { ...goal, status, ...more }, onToggle() {} }))).find(
       (b) => b?.type === 'Button' && /goal$/.test(String(b.props.title)),
     )?.props.title
   // A goal an earlier release stopped at its turn limit still resumes.
   assert.equal(toggle('turn-limit'), 'Resume goal')
   assert.equal(toggle('blocked'), 'Resume goal')
   assert.equal(toggle('active'), 'Pause goal')
+  // A waiting goal goes on by itself, so there is nothing to resume.
+  assert.equal(toggle('active', { waiting: { on: 'checks' } }), 'Pause goal')
   assert.equal(toggle('completed'), undefined)
 })
 
@@ -19582,7 +19584,6 @@ test('the phone goal sheet shows the goal with its controls and no list of check
   const { ThreadGoal } = load('components/ThreadGoal.tsx', 'ios', {
     react: hooks.react,
     '@ramu/shared/types': { ...sharedTypes, DEFAULT_GOAL_PREFERENCES: { mode: 'auto', maxTurns: 10 } },
-    '@ramu/shared/workCards': { WORK_GOAL_LABELS: { active: 'Working toward it' } },
     '@ramu/shared/chat/goalHold': await import('../../../packages/shared/src/chat/goalHold.ts'),
     '../runtime/store': {
       useStore: () => ({
@@ -19594,7 +19595,7 @@ test('the phone goal sheet shows the goal with its controls and no list of check
         },
       }),
     },
-    './GoalSheet': { GoalSheet: 'GoalSheet' },
+    './GoalSheet': { GoalSheet: 'GoalSheet', GoalStateText: 'GoalStateText' },
     './confirmClearGoal': { confirmClearGoal() {} },
   })
   const goal = { id: 'g', objective: 'Ship the header', status: 'active', turns: 2, reason: '', updatedAt: 1 }
@@ -19620,7 +19621,7 @@ test('the phone goal sheet shows the goal with its controls and no list of check
   online = false
   const offline = nodes(hooks.render(() => ThreadGoal({ chat, open: true, onClose() {} })))
   assert.ok(!offline.some((node) => node.type === 'GoalSheet'))
-  assert.match(texts(offline), /Working toward it/)
+  assert.ok(offline.some((node) => node.type === 'GoalStateText' && node.props.goal === goal))
   assert.match(texts(offline), /Reconnect to use these controls\./)
 })
 

@@ -774,7 +774,7 @@ export function GoalQueueTray({
             {goal.objective}
           </T>
           <T size={font.caption} tone={goalRowStatus(goal).tone === 'need' ? 'need' : 'text2'}>
-            {say(goalRowStatus(goal).label)}
+            {say(goalRowStatus(goal).label, goalRowStatus(goal).values)}
           </T>
           {goal.status !== 'completed' ? (
             <IconButton
