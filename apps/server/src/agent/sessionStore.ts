@@ -1,4 +1,5 @@
 import { TURN_OUTPUT_KINDS, currentStep, type AgentStep } from '@ramu/shared/chat/agentActivity'
+import type { NewestRows } from '@ramu/shared/chat/missedRows'
 import type { SourceCall, SourceCallDetail } from '@ramu/shared/chat/threadSources'
 import { CONTEXT_MARKER, splitHiddenContext } from '@ramu/shared/chat/visibleMessage'
 import { PREVIEW_EVENT_KINDS, newestPreview, type LastMessagePreview } from '@ramu/shared/chat/lastMessagePreview'
@@ -121,6 +122,9 @@ export interface RunningSubagent {
   callId: string
   startedAt: number
 }
+
+/** A turn's last reply is among its last rows; further back it has long been read. */
+const NEWEST_REPLY_WITHIN = 200
 
 /** Reads and writes a session's rows and event log. Holds no session state beyond the event revision counter. */
 export class SessionStore {
@@ -536,6 +540,22 @@ export class SessionStore {
     const newer = read && rewinds === this.rewindsOf(id) ? this.rowsAfter(id, read.head.rev, job.later) : null
     if (!read || !newer) return { read: readTranscript(this.db, job), revision: this.eventRevision }
     return { read: withNewer(read, newer), revision }
+  }
+
+  /** How far a transcript is: its newest row, and the newest reply near the end with how much of it is written. */
+  newestRows(id: string): NewestRows {
+    this.get(id)
+    const { seq } = this.db
+      .prepare('SELECT COALESCE(MAX(seq), 0) AS seq FROM agent_events WHERE session_id = ?')
+      .get(id) as { seq: number }
+    const row = this.db
+      .prepare(
+        `SELECT seq, json_extract(event, '$.text') AS text FROM agent_events
+         WHERE session_id = ? AND seq > ? AND json_extract(event, '$.kind') = 'text'
+           AND json_extract(event, '$.agentId') IS NULL ORDER BY seq DESC LIMIT 1`,
+      )
+      .get(id, seq - NEWEST_REPLY_WITHIN) as { seq: number; text: string } | undefined
+    return row ? { seq, reply: { seq: row.seq, length: row.text.length } } : { seq }
   }
 
   /**

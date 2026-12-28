@@ -1,12 +1,15 @@
-import { useEffect } from 'react'
+import { useEffect, useImperativeHandle, useState, type Ref } from 'react'
 import { View } from 'react-native'
 import Reanimated, { Easing, interpolate, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from '../icons'
 import { Glass } from './Glass'
 import { useTheme } from '../theme'
-import { gestureOverlayPosition, type Direction, type TerminalGestureState } from '../runtime/terminalGesture'
+import type { Direction, TerminalGestureState } from '../runtime/terminalGesture'
 
-export type GestureDisplay = Pick<TerminalGestureState, 'active' | 'direction' | 'speed' | 'x' | 'y'>
+export interface GesturePad {
+  /** Draws where the cursor is steered, or nothing once the finger lifts. */
+  show(state: Pick<TerminalGestureState, 'direction' | 'speed'> | null): void
+}
 const SIZE = 112
 /** Where each direction sits: one on each side of the centre. */
 const SPOT = 34
@@ -20,38 +23,17 @@ const keys: Record<Direction, { left: number; top: number }> = {
 }
 const chevrons = { up: ChevronUp, down: ChevronDown, left: ChevronLeft, right: ChevronRight }
 
-export function readGesture(value: Record<string, unknown>): GestureDisplay | null {
-  if (!value.active) return null
-  const direction =
-    value.direction === null || ['up', 'down', 'left', 'right'].includes(String(value.direction))
-      ? (value.direction as Direction | null)
-      : null
-  if (![value.speed, value.x, value.y].every((v) => typeof v === 'number' && Number.isFinite(v))) return null
-  return {
-    active: true,
-    direction,
-    speed: Math.max(0, Math.min(1, value.speed as number)),
-    x: value.x as number,
-    y: value.y as number,
-  }
-}
-
 /**
- * The cursor pad shown while a held finger moves the terminal's cursor: a plain glass panel with an arrow on each side,
- * fixed on the right edge. The arrow being sent turns the accent color and stacks more chevrons as the cursor speeds
+ * The cursor pad shown while a held arrow key steers the terminal's cursor: a plain glass panel with an arrow on each
+ * side, fixed on the right edge. The arrow being sent turns the accent color and stacks more chevrons as the cursor speeds
  * up, on the glass itself rather than a disc of its own, so how far the finger has travelled reads at a glance without following it. On Android, which has
  * no glass, it is a raised surface over the terminal.
  */
-export function TerminalGestureOverlay({
-  state,
-  width,
-  height,
-}: {
-  state: GestureDisplay | null
-  width: number
-  height: number
-}) {
+export function TerminalGestureOverlay({ ref }: { ref: Ref<GesturePad> }) {
   const { c } = useTheme()
+  // Kept in here: the pad changes many times a second, and the terminal around it need not draw again for that.
+  const [state, setState] = useState<Pick<TerminalGestureState, 'direction' | 'speed'> | null>(null)
+  useImperativeHandle(ref, () => ({ show: setState }), [])
   const strength = useSharedValue(0)
   const speed = state?.direction ? state.speed : 0
   useEffect(() => {
@@ -63,7 +45,7 @@ export function TerminalGestureOverlay({
     opacity: interpolate(strength.value, [0, 1], [0.7, 1]),
     transform: [{ scale: interpolate(strength.value, [0, 1], [0.92, 1.08]) }],
   }))
-  if (!state?.active) return null
+  if (!state) return null
   const level = state.speed < 0.34 ? 1 : state.speed < 0.67 ? 2 : 3
   const glyphs = (direction: Direction, color: string, count: number) => {
     const I = chevrons[direction]
@@ -92,9 +74,10 @@ export function TerminalGestureOverlay({
       importantForAccessibility="no-hide-descendants"
       style={{
         position: 'absolute',
-        ...gestureOverlayPosition(state.x, state.y, width, height, SIZE),
-        width: SIZE,
-        height: SIZE,
+        top: 0,
+        bottom: 0,
+        right: 18,
+        justifyContent: 'center',
       }}
     >
       <Glass radius={26} floating style={{ width: SIZE, height: SIZE }}>

@@ -262,6 +262,10 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
         return changesOf(read, revision)
       },
     },
+    'agent.newest': {
+      args: z.tuple([id]),
+      run: (sessionId: string) => agents.newestRows(sessionId),
+    },
     'agent.work': {
       args: z
         .tuple([id, z.number().int().min(1), z.number().int().min(1)])

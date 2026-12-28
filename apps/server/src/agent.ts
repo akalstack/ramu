@@ -1350,6 +1350,9 @@ export class AgentService {
     return this.parts.store.changes(...args)
   }
 
+  newestRows(sessionId: string) {
+    return this.parts.store.newestRows(sessionId)
+  }
   readAside(...args: Parameters<SessionStore['readAside']>) {
     return this.parts.store.readAside(...args)
   }

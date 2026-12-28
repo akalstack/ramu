@@ -2,31 +2,23 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
-import {
-  TerminalGesture,
-  HOLD_MS,
-  arrowSequence,
-  gestureOverlayPosition,
-  pinchFontSize,
-  terminalFontSize,
-} from '../src/runtime/terminalGesture.ts'
+import { TerminalGesture, pinchFontSize, terminalFontSize, textHoldMs } from '../src/runtime/terminalGesture.ts'
 
-test('short taps and ordinary swipes never activate cursor control', () => {
-  const gesture = new TerminalGesture()
-  gesture.begin(100, 100, 0)
-  assert.equal(gesture.tick(HOLD_MS - 1).active, false)
-  gesture.cancel()
-  assert.equal(gesture.tick(2000).active, false)
-  gesture.begin(100, 100, 0)
-  gesture.move(120, 100, 20)
-  assert.equal(gesture.tick(2000).active, false)
+/** Longer than any phone waits. */
+const HELD = 500
+
+test('the hold takes as long as the system waits for text in a chat', () => {
+  assert.equal(textHoldMs('Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)'), 500)
+  assert.equal(textHoldMs('Mozilla/5.0 (Linux; Android 16; Pixel 9)'), 400)
 })
-test('hold shows a neutral control; a direction sends its first key at once, then repeats on a full gauge', () => {
+test('a direction sends its first key at once, then repeats on a full gauge', () => {
   const gesture = new TerminalGesture()
   gesture.begin(100, 100, 0)
-  assert.equal(gesture.tick(HOLD_MS).active, true)
-  for (let t = HOLD_MS; t < 2000; t += 16) assert.equal(gesture.tick(t).steps, 0)
+  for (let t = 16; t < 2000; t += 16) assert.equal(gesture.tick(t).steps, 0)
+  gesture.move(112, 100, 2000)
+  assert.equal(gesture.steering, false)
   gesture.move(113, 100, 2000)
+  assert.equal(gesture.steering, true)
   assert.equal(gesture.tick(2016).steps, 1)
   let steps = 0,
     partial = false
@@ -43,16 +35,14 @@ test('farther dragging repeats faster, diagonal drift is stable, returning to ce
   function rate(distance) {
     const gesture = new TerminalGesture()
     gesture.begin(100, 100, 0)
-    gesture.tick(HOLD_MS)
-    gesture.move(100 + distance, 100, HOLD_MS)
+    gesture.move(100 + distance, 100, 0)
     let total = 0
-    for (let t = HOLD_MS + 16; t <= HOLD_MS + 1000; t += 16) total += gesture.tick(t).steps
+    for (let t = 16; t <= 1000; t += 16) total += gesture.tick(t).steps
     return total
   }
   assert.ok(rate(112) > rate(25) * 3)
   const gesture = new TerminalGesture()
   gesture.begin(100, 100, 0)
-  gesture.tick(HOLD_MS)
   gesture.move(160, 100, 700)
   assert.equal(gesture.tick(720).direction, 'right')
   gesture.move(160, 165, 730)
@@ -62,22 +52,16 @@ test('farther dragging repeats faster, diagonal drift is stable, returning to ce
   gesture.move(101, 100, 800)
   assert.equal(gesture.tick(10000).steps, 0)
   gesture.cancel()
-  assert.equal(gesture.tick(11000).active, false)
+  gesture.move(200, 100, 11000)
+  assert.equal(gesture.tick(11000).direction, null)
 })
-test('arrows honor application cursor mode used by terminal TUIs', () => {
-  assert.equal(arrowSequence('left'), '\x1b[D')
-  assert.equal(arrowSequence('right', true), '\x1bOC')
-  assert.equal(arrowSequence('up', true), '\x1bOA')
-  assert.equal(arrowSequence('down'), '\x1b[B')
-})
-
 function surface() {
   let now = 0,
     frame = null
   const events = new Map(),
     windowEvents = new Map(),
     messages = [],
-    selected = []
+    calls = []
   const document = {
     body: { style: { userSelect: 'text' } },
     hidden: false,
@@ -100,7 +84,6 @@ function surface() {
   vm.runInNewContext(readFileSync(new URL('../scripts/terminal-gesture.js', import.meta.url), 'utf8'), context)
   const terminal = {
     clearSelection() {},
-    modes: { applicationCursorKeysMode: true },
     options: {},
     blurred: 0,
     blur() {
@@ -110,17 +93,20 @@ function surface() {
   context.installTerminalGesture(
     terminal,
     (value) => messages.push(value),
-    TerminalGesture,
-    arrowSequence,
-    undefined,
-    undefined,
-    (x, y) => selected.push([x, y]),
+    HELD,
+    pinchFontSize,
+    () => {},
+    {
+      holdAt: (x, y) => calls.push(['hold', x, y]),
+      dragTo: (x, y) => calls.push(['drag', x, y]),
+      drop: () => calls.push(['drop']),
+    },
   )
   return {
     terminal,
     messages,
-    selected,
-    event(name, x = 100, id = 1) {
+    calls,
+    event(name, x = 100, id = 1, y = 100) {
       let prevented = false
       events.get(name)?.({
         type: name,
@@ -128,7 +114,7 @@ function surface() {
         pointerType: 'touch',
         button: 0,
         clientX: x,
-        clientY: 100,
+        clientY: y,
         target: { setPointerCapture() {} },
         preventDefault() {
           prevented = true
@@ -155,108 +141,85 @@ function surface() {
     },
   }
 }
-test('actual surface driver sends TUI arrow bytes and stops on release, second touch and background', () => {
-  for (const stop of ['release', 'multi', 'background', 'blur']) {
+test('a held finger selects before it lifts, dragging on stretches it, and lifting ends it', () => {
+  const view = surface()
+  view.event('pointerdown', 140)
+  view.advance(HELD - 1)
+  assert.deepEqual(view.calls, [])
+  view.advance(HELD)
+  assert.deepEqual(view.calls, [['hold', 140, 100]])
+  view.event('pointermove', 160, 1, 180)
+  view.event('pointermove', 120, 1, 20)
+  view.event('pointerup', 120, 1, 20)
+  assert.deepEqual(view.calls.slice(1), [['drag', 160, 180], ['drag', 120, 20], ['drop']])
+  // A light tick for the hold, and never an arrow.
+  assert.deepEqual(
+    view.messages.map((message) => message.kind),
+    ['hold'],
+  )
+})
+
+test('a tap and a swipe select nothing, and a swipe is left to scroll', () => {
+  const view = surface()
+  view.event('pointerdown')
+  view.advance(100)
+  view.event('pointerup')
+  view.advance(HELD * 2)
+  view.event('pointerdown')
+  assert.equal(view.event('pointermove', 100, 1, 130), false)
+  assert.equal(view.event('touchmove', 100, 1, 130), false)
+  view.advance(HELD * 4)
+  assert.equal(view.event('touchmove', 100, 1, 160), false)
+  view.event('pointerup', 100, 1, 160)
+  assert.deepEqual(view.calls, [])
+  assert.deepEqual(view.messages, [])
+})
+
+test('a second finger, the background and a lost window end the drag', () => {
+  for (const stop of ['multi', 'background', 'blur', 'cancel']) {
     const view = surface()
     view.event('pointerdown')
-    view.advance(HOLD_MS)
-    view.event('pointermove', 212)
-    for (let t = HOLD_MS + 16; t < 1000; t += 16) view.advance(t)
-    const sent = () => view.messages.filter((message) => message.kind === 'input')
-    assert.ok(sent().length > 0)
-    assert.ok(sent().every((message) => message.data === '\x1bOC'))
-    if (stop === 'release') view.event('pointerup', 212)
+    view.advance(HELD)
     if (stop === 'multi') view.event('pointerdown', 212, 2)
     if (stop === 'background') view.hide()
     if (stop === 'blur') view.blur()
-    const before = sent().length
-    for (let t = 1000; t < 4000; t += 16) view.advance(t)
-    assert.equal(sent().length, before)
-    assert.equal(view.messages.at(-1).active, false)
+    if (stop === 'cancel') view.event('pointercancel')
+    assert.deepEqual(view.calls.at(-1), ['drop'], stop)
+    view.event('pointermove', 212)
+    assert.equal(view.calls.length, 2, stop)
   }
 })
 
-test('disconnect and native background control cancel; re-enabling requires a new hold', () => {
+test('a change of what the terminal takes ends the hold, and a new one still selects without input', () => {
   const view = surface()
   view.event('pointerdown')
-  view.advance(HOLD_MS)
-  view.event('pointermove', 212)
+  view.advance(HELD)
   view.control(false)
-  const count = view.messages.filter((message) => message.kind === 'input').length
+  assert.deepEqual(view.calls.at(-1), ['drop'])
   view.advance(10000)
-  view.event('pointerdown')
-  view.advance(11000)
-  assert.equal(view.messages.filter((message) => message.kind === 'input').length, count)
-  view.control(true)
-  view.event('pointermove', 212)
-  view.advance(12000)
-  assert.equal(view.messages.filter((message) => message.kind === 'input').length, count)
-  view.event('pointerdown')
-  view.advance(12000 + HOLD_MS)
-  assert.equal(view.messages.at(-1).active, true)
+  view.event('pointerdown', 140)
+  view.advance(10000 + HELD)
+  assert.deepEqual(view.calls.at(-1), ['hold', 140, 100])
 })
 
 test('touch scrolling is prevented only after the hold has activated', () => {
   const view = surface()
   view.event('pointerdown')
   assert.equal(view.event('touchmove'), false)
-  view.advance(HOLD_MS)
+  view.advance(HELD)
   assert.equal(view.event('touchmove'), true)
   view.event('pointerup')
   assert.equal(view.event('touchmove'), false)
 })
 
-test('a hold lifted without dragging selects where it was, as a long press in chat does', () => {
+test('what a web view makes of the lifted finger never reaches a program that uses the mouse', () => {
   const view = surface()
   view.event('pointerdown', 140)
-  view.advance(HOLD_MS)
+  view.advance(HELD)
   view.event('pointerup', 140)
-  assert.deepEqual(view.selected, [[140, 100]])
-  // A tap is too short, and a hold that moved the cursor already did what it was for.
-  view.event('pointerdown', 140)
-  view.advance(HOLD_MS + 50)
-  view.event('pointerup', 140)
-  view.event('pointerdown', 140)
-  view.advance(HOLD_MS * 2 + 100)
-  view.event('pointermove', 212)
-  view.advance(HOLD_MS * 2 + 200)
-  view.event('pointerup', 212)
-  assert.equal(view.selected.length, 1)
-  assert.equal(view.messages.filter((message) => message.kind === 'input').length > 0, true)
-})
-
-test('a hold cancelled by the system selects nothing', () => {
-  const view = surface()
-  view.event('pointerdown', 140)
-  view.advance(HOLD_MS)
-  view.event('pointercancel', 140)
-  assert.deepEqual(view.selected, [])
-})
-
-test('cursor pad sits fixed on the right edge, moving off the finger only when it holds over the pad', () => {
-  // Wherever the hold starts away from it, the pad is in the same place: right edge, centred.
-  assert.deepEqual(gestureOverlayPosition(100, 300, 390, 600), { left: 266, top: 244 })
-  assert.deepEqual(gestureOverlayPosition(10, 20, 390, 600), { left: 266, top: 244 })
-  // A finger on the pad pushes it above the finger, or below when there is no room above.
-  assert.deepEqual(gestureOverlayPosition(330, 300, 390, 600), { left: 266, top: 164 })
-  assert.deepEqual(gestureOverlayPosition(330, 130, 390, 260), { left: 266, top: 136 })
-  for (const [width, height] of [
-    [390, 600],
-    [180, 160],
-    [80, 80],
-  ]) {
-    for (const [x, y] of [
-      [0, 0],
-      [width, height],
-      [-100, -100],
-      [9999, 9999],
-    ]) {
-      const position = gestureOverlayPosition(x, y, width, height)
-      assert.ok(position.left >= 0 && position.top >= 0)
-      assert.ok(position.left <= Math.max(0, width - 112))
-      assert.ok(position.top <= Math.max(0, height - 112))
-    }
-  }
+  for (const type of ['touchend', 'mousedown', 'mouseup', 'click']) assert.equal(view.event(type, 140), true, type)
+  view.advance(HELD + 250)
+  assert.equal(view.event('mousedown', 140), false)
 })
 
 test('read-only control disables the terminal input and releases focus without blocking ordinary scrolling', () => {

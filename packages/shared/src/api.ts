@@ -1370,6 +1370,8 @@ export interface RamuMethods extends ArtifactMethods {
   'artifactApps.open'(hostId: string, artifactId: string): void
   /** Memory the desktop app's own windows and browser tabs use, in bytes. */
   'computers.appMemory'(): number
+  /** Notes in the desktop's own log that a conversation was behind its host and was read again. Desktop only. */
+  'computers.missedRows'(id: string, sessionId: string, why: import('./chat/missedRows').MissedWhy, rows: number): void
   /** Memory (bytes) and CPU (percent of one core) used by the desktop app's own processes. */
   'computers.appUsage'(): { rssBytes: number; cpu: number }
   /** The threads this window shows from a host: only they stream in full, and the host's other threads arrive in brief. */
@@ -2768,6 +2770,11 @@ export interface RamuMethods extends ArtifactMethods {
     snapshotAfter?: number,
     pictures?: 'later',
   ): TranscriptChanges
+  /**
+   * How far a thread's transcript is, for a client to tell cheaply whether it holds the end: the newest row, and the
+   * length of the newest written reply, whose row grows in place.
+   */
+  'agent.newest'(sessionId: string): import('./chat/missedRows').NewestRows
   /** Earlier work a snapshot read with `pictures` left out (see `earlierWork`), with its calls' results. */
   'agent.work'(sessionId: string, from: number, to: number): { seq: number; event: AgentEvent }[]
   /** The whole of a long output left out of a thread's events; null when its event was rewound or never had it. */

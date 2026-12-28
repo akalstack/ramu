@@ -1,4 +1,4 @@
-import type { Components } from 'react-markdown'
+import type { Components, ExtraProps } from 'react-markdown'
 import { cn } from 'cn'
 import { Checkbox } from '@/components/desktop-checkbox'
 import { Separator } from '@/components/ui/separator'
@@ -31,7 +31,7 @@ function CopyableTable({ children }: { children: ReactNode }) {
   }
   return (
     <div ref={frame} className="group/table relative my-3.5 w-fit max-w-full">
-      <div className="overflow-hidden rounded-lg border border-line bg-card/50">
+      <div className="overflow-hidden rounded-lg border border-line bg-card/50 [&>[data-slot=table-container]]:scroll-fade-x">
         {/* The header's last cell keeps room for Copy, which sits over its top-right corner. */}
         <Table className="w-auto border-collapse border-spacing-0 text-control [&_thead_th:last-child]:pr-10">
           {children}
@@ -50,6 +50,26 @@ function CopyableTable({ children }: { children: ReactNode }) {
   )
 }
 
+/** How much room a cell's text asks for (`prose.css`): a sentence wraps at a readable width, a hash may break. */
+type CellText = NonNullable<ExtraProps['node']>
+const wordsOf = (node: CellText): string =>
+  node.children
+    .map((child) =>
+      child.type === 'text'
+        ? child.value
+        : child.type === 'element'
+          ? child.tagName === 'br'
+            ? '\n'
+            : wordsOf(child)
+          : '',
+    )
+    .join('')
+function cellHolds(node: CellText | undefined): 'long-word' | 'sentence' | undefined {
+  const text = node ? wordsOf(node) : ''
+  if (text.split(/\s+/).some((word) => word.length > 32)) return 'long-word'
+  return text.split('\n').some((line) => line.length > 24) ? 'sentence' : undefined
+}
+
 /**
  * Markdown elements drawn with shadcn parts, shared by every surface that renders Markdown: tables, rules, task-list
  * boxes and the code frame. Text, lists, quotes and headings take their look from the reading frame (`prose.css`).
@@ -60,13 +80,17 @@ export const chatMarkdownComponents: Components = {
   thead: ({ children }) => <TableHeader className="bg-fill">{children}</TableHeader>,
   tbody: ({ children }) => <TableBody>{children}</TableBody>,
   tr: ({ children }) => <TableRow className="border-line">{children}</TableRow>,
-  th: ({ children, style }) => (
-    <TableHead className="h-9 px-3 text-control font-semibold" style={style}>
+  th: ({ children, style, node }) => (
+    <TableHead
+      className="h-9 px-3 text-control font-semibold whitespace-normal"
+      data-holds={cellHolds(node)}
+      style={style}
+    >
       {children}
     </TableHead>
   ),
-  td: ({ children, style }) => (
-    <TableCell className="px-3 py-2 align-top whitespace-normal" style={style}>
+  td: ({ children, style, node }) => (
+    <TableCell className="px-3 py-2 align-top whitespace-normal" data-holds={cellHolds(node)} style={style}>
       {children}
     </TableCell>
   ),

@@ -3,6 +3,7 @@ import { Platform } from 'react-native'
 import { Stack } from 'expo-router'
 import { useTheme } from '../theme'
 import { useSay, useT } from '../i18n'
+import { openingTimes } from '../runtime/openingTimes'
 import { useLatestStore } from '../runtime/store'
 import { openingOver, previousScreenName, screenName, type NavigationNode } from '../runtime/screenNames'
 
@@ -19,6 +20,7 @@ export const oneCopyOnTop: OverrideRouter = (original) => ({
     if (!pushed || !current) return opened()
     const over = openingOver(current, pushed)
     if (over === 'stay') return { state, affectedRouteKey: current.key }
+    openingTimes.asked(pushed.name)
     const result = opened()
     if (over === 'open' || !result || typeof result !== 'object') return result
     const routes = result.state.routes.filter((route) => route.key !== current.key)
@@ -28,6 +30,15 @@ export const oneCopyOnTop: OverrideRouter = (original) => ({
     }
   },
 })
+
+const slideTimes = {
+  transitionStart: (event: { data?: { closing?: boolean } }) => {
+    if (!event.data?.closing) openingTimes.mark('slide')
+  },
+  transitionEnd: (event: { data?: { closing?: boolean } }) => {
+    if (!event.data?.closing) openingTimes.mark('settled')
+  },
+} as StackProps['screenListeners']
 
 /**
  * The stack every screen of the app opens on, the tabs' own included: the app's bar colours, the round Back with no
@@ -41,6 +52,7 @@ export function AppStack({ children }: Pick<StackProps, 'children'>) {
   return (
     <Stack
       UNSTABLE_router={oneCopyOnTop}
+      screenListeners={slideTimes}
       screenOptions={({ navigation, route }) => {
         const state = navigation.getState() as NavigationNode
         const words = { say, t, store: latest() }

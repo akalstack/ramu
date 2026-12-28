@@ -4,17 +4,20 @@ import { readFileSync } from 'node:fs'
 
 const screen = readFileSync(new URL('../src/app/chat/[id]/index.tsx', import.meta.url), 'utf8')
 
+// The line under the title is a component of its own, shared by the light first page and the thread that takes over.
+const line = readFileSync(new URL('../src/components/ThreadSubtitle.tsx', import.meta.url), 'utf8')
+
 // The header's status line sits in a column the bar sizes to what its actions leave, at any text size: every word in it
 // gives way (and cuts with an ellipsis) instead of pushing the host's dot or the thread count into the action pill.
 test('the chat header line truncates instead of running into the actions', () => {
-  const subtitle = screen.slice(screen.indexOf('subtitle={'), screen.indexOf('onTitlePress={'))
+  const subtitle = line.slice(line.indexOf('  return chat.projectId'))
   for (const text of subtitle.matchAll(/<T\b[^>]*>/g)) assert.match(text[0], /flexShrink: 1/, text[0])
-  const glyph = screen.slice(screen.indexOf('const headerGlyph'), screen.indexOf('const identity = projectIdentity'))
+  const glyph = line.slice(line.indexOf('const headerGlyph'), line.indexOf('  return chat.projectId'))
   for (const text of glyph.matchAll(/<T\b[\s\S]*?>/g)) assert.match(text[0], /flexShrink: 1, minWidth: 0/, text[0])
 })
 
 test('a chat names its host with the online dot beside the host icon, not after the name', () => {
-  const chatLine = screen.slice(screen.indexOf('<ThreadsButton'))
+  const chatLine = line.slice(line.indexOf('<ThreadsButton'))
   const icon = chatLine.indexOf('<Monitor')
   const dot = chatLine.indexOf('<ConnectionDot')
   // The words on screen, on a line of their own; the label a screen reader says comes before the icon.
@@ -23,7 +26,8 @@ test('a chat names its host with the online dot beside the host icon, not after 
 })
 
 test('a chat has one Threads button in its header, and the list in its menu and its details', () => {
-  assert.equal(screen.match(/<ThreadsButton chat=\{chat\} onPress=\{openLed\} \/>/g).length, 1)
+  assert.equal(line.match(/<ThreadsButton chat=\{chat\} onPress=\{onThreads\} \/>/g).length, 1)
+  assert.match(screen, /<ThreadSubtitle chat=\{chat\} onThreads=\{openLed\} \/>/)
   assert.match(screen, /pathname: '\/chat\/\[id\]\/threads'/)
   // A thread that is gone by the time of the tap opens the list.
   assert.match(screen, /const openLed =[\s\S]{0,300}if \(held\) router\.push\([\s\S]{0,120}else openThreads\(\)/)

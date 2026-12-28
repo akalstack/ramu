@@ -65,6 +65,8 @@ const REVEAL_MS = 1000
 const DISCLOSURE = '[aria-expanded]:not([aria-haspopup])'
 /** The longest a kept copy stays undrawn for the host's newer rows: a local read takes a fraction of it. */
 const CATCH_UP_MS = 120
+/** After the last change, longer than a glide to the end, the view is checked to be there. */
+const SETTLED_MS = 500
 /** Rows start at about this height until drawn; a turn is often taller. */
 const ESTIMATED_ROW_PX = 160
 /** How near the first row, in view heights, the reader comes before the turns above it are added. */
@@ -449,6 +451,20 @@ export function TranscriptList({
       void list.current.scrollToEnd({ animated: false })
   }, [following])
 
+  // Whatever moved the end without the list hearing of it (rows settling while the window was covered, say), a reader
+  // who follows it sees the last row.
+  useEffect(() => {
+    if (!following || !viewport) return
+    const timer = setTimeout(() => {
+      const state = intent.current
+      if (!landed.current || state.released || state.headingToEnd || state.hiddenTop !== null || !viewport.clientHeight)
+        return
+      if (viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight > END_PX)
+        void list.current?.scrollToEnd({ animated: false })
+    }, SETTLED_MS)
+    return () => clearTimeout(timer)
+  }, [rows, following, viewport])
+
   const toEnd = (behavior: ScrollBehavior) => {
     wentToEnd(intent.current)
     setFollowing(true)
@@ -525,8 +541,11 @@ export function TranscriptList({
   const place = LAYOUT[layout]
   const indexOf = new Map(rows.map((row, index) => [row.key, index]))
   const spanned = selected.map((key) => indexOf.get(key)).filter((index) => index !== undefined)
+  const last = rows.at(-1)
   const keep = [
     ...touched,
+    // The end being followed is in the page whatever the list believes is in view.
+    ...(following && last ? [last.key] : []),
     ...(pinned ? [pinned] : []),
     ...(spanned.length ? rows.slice(Math.min(...spanned), Math.max(...spanned) + 1).map(keyOf) : []),
   ]

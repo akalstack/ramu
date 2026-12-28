@@ -43,6 +43,18 @@ describe('agent.changes', () => {
     return { svc, id: session.id, record }
   }
 
+  it('says cheaply how far a transcript is, with how much of its newest reply is written', async () => {
+    const { svc, id, record } = await start()
+    const handlers = registerAgentHandlers({ agents: svc } as unknown as HandlerContext)
+    const newest = () => handlers['agent.newest']!.run(...([id] as never[])) as { seq: number; reply?: object }
+    record({ kind: 'text', text: 'Caf\u00e9 \u{1F600}' } as AgentEvent)
+    const at = newest().seq
+    expect(newest()).toEqual({ seq: at, reply: { seq: at, length: 7 } })
+    record({ kind: 'text', text: 'A helper said this', agentId: 'h' } as AgentEvent)
+    expect(newest()).toEqual({ seq: at + 1, reply: { seq: at, length: 7 } })
+    expect(viewerMayInvoke('agent.newest')).toBe(true)
+  })
+
   it('lists how far each transcript is as the read itself says it, through edits and removed turns', async () => {
     const { svc, id, record } = await start()
     const handlers = registerAgentHandlers({ agents: svc } as unknown as HandlerContext)

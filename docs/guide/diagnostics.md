@@ -9,7 +9,7 @@ When you have to work around Ramu (a stuck thread, a wait that doesn't end, an a
 
 Write one line, pick a category and press Enter. The desktop attaches a picture of the window; the phone offers your last screenshot from the past half hour.
 
-The host adds what it knew at that moment: the app, host and phone versions, the end of `background.log` and the service's recent errors, resources (memory, CPU, swap, what waits and why, queued commands), disk use of Ramu's folders and worktrees, the attached thread's state, goal and last turn, the running threads and each repository's line to land on main. Secrets are removed the way they are from terminal output an agent reads. Everything stays on that host in `problems/` inside Ramu's folder; nothing is uploaded.
+The host adds what it knew at that moment: the app, host and phone versions, the end of `background.log` and the service's recent errors, resources (memory, CPU, swap, what waits and why, queued commands), disk use of Ramu's folders and worktrees, the attached thread's state, goal and last turn, the running threads and each repository's line to land on main. A report from the phone also carries how long its last 40 screens took to open, as numbers only. Secrets are removed the way they are from terminal output an agent reads. Everything stays on that host in `problems/` inside Ramu's folder; nothing is uploaded.
 
 Uncaught errors in the background service, the desktop window and the phone, and a desktop window that crashes, add a **Crash** entry by themselves. The same crash again counts on its open entry instead of adding another.
 
@@ -41,6 +41,6 @@ The phone asks separately during setup and has its own switch under **Settings â
 Two plain-text logs stay in Ramu's folder (`~/Library/Application Support/Ramu` on macOS, `~/.config/Ramu` on Linux, `%APPDATA%\Ramu` on Windows):
 
 - `background.log`: what the background service prints, such as its address, connecting devices and each pause a window could notice, with the calls that were running and the call that held the service.
-- `desktop-errors.log`: each failed call from the desktop window, with time, method, host and error, never its content. It rotates at 2 MB.
+- `desktop-errors.log`: each failed call from the desktop window, with time, method, host and error, never its content. A line that a conversation was behind its host says Ramu noticed missing replies and read them again. It rotates at 2 MB.
 
 A service started with `ramu up` logs to the system log: `journalctl --user -u ramu` on Linux, Console on macOS.

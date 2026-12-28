@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react'
-import { Pressable, ScrollView, View } from 'react-native'
+import { useEffect, useRef, useState } from 'react'
+import { Pressable, ScrollView, View, type GestureResponderEvent } from 'react-native'
 import {
   ArrowDown,
   ArrowLeft,
@@ -19,6 +19,7 @@ import { Glass } from './Glass'
 import { IconButton, Pill, T, tap, type Icon } from './ui'
 import { TOUCH_TARGET, font, radius, useTheme } from '../theme'
 import { DEFAULT_RAIL } from '../runtime/terminalKeys'
+import { TerminalGesture, type TerminalGestureState } from '../runtime/terminalGesture'
 import { useSay } from '../i18n'
 
 const railIcons: Record<string, Icon> = { left: ArrowLeft, up: ArrowUp, down: ArrowDown, right: ArrowRight }
@@ -27,6 +28,8 @@ const REPEATS = new Set(['left', 'right', 'up', 'down'])
 /** How long a hold waits before repeating, and how often it repeats then, at a keyboard's usual pace. */
 const REPEAT_DELAY_MS = 400
 const REPEAT_EVERY_MS = 70
+/** How often the pad is redrawn while the cursor is steered, besides at each arrow sent. */
+const PAD_MS = 32
 
 /**
  * The terminal's controls, at the bottom where the thumb is: `top`, a row with Back, the workspace switcher (project on
@@ -49,6 +52,7 @@ export function TerminalDock({
   onWorkspace,
   onKeyboard,
   onKey,
+  onSteer,
   onMoreKeys,
   onAddToChat,
   onCopy,
@@ -69,6 +73,8 @@ export function TerminalDock({
   onWorkspace(): void
   onKeyboard(): void
   onKey(label: string): void
+  /** Dragging from a held arrow steers the cursor: where to and how fast, and null when the finger lifts. */
+  onSteer(state: TerminalGestureState | null): void
   onMoreKeys?(): void
   /** Puts the rows on screen into the thread's message box; only a thread's own terminal offers it. */
   onAddToChat?(): void
@@ -84,12 +90,86 @@ export function TerminalDock({
     beat?: ReturnType<typeof setInterval>
     repeated: boolean
   }>({ repeated: false })
+  // Dragged from there it steers instead: the pad shows, and the rail stays still under the finger.
+  const steer = useRef<{
+    gesture: TerminalGesture
+    x: number
+    y: number
+    /** A finger rather than a mouse, whose lift is told apart from sliding off the key. */ touch: boolean
+    frame?: number
+    shown: number
+  }>(null)
+  if (steer.current === null) steer.current = { gesture: new TerminalGesture(), x: 0, y: 0, touch: false, shown: 0 }
+  const [held, setHeld] = useState(false)
+  const latest = useRef({ onKey, onSteer })
+  useEffect(() => {
+    latest.current = { onKey, onSteer }
+  })
   const release = () => {
     clearTimeout(hold.current.wait)
     clearInterval(hold.current.beat)
     hold.current.wait = hold.current.beat = undefined
   }
-  useEffect(() => release, [])
+  const finish = () => {
+    release()
+    setHeld(false)
+    const steering = steer.current!
+    steering.gesture.cancel()
+    if (steering.frame === undefined) return
+    cancelAnimationFrame(steering.frame)
+    steering.frame = undefined
+    latest.current.onSteer(null)
+  }
+  const press = (label: string, event: GestureResponderEvent) => {
+    // Back over the key while steering.
+    if (steer.current!.frame !== undefined) return
+    finish()
+    steer.current!.x = event.nativeEvent.pageX
+    steer.current!.y = event.nativeEvent.pageY
+    hold.current.repeated = false
+    hold.current.wait = setTimeout(() => {
+      hold.current.repeated = true
+      setHeld(true)
+      steer.current!.gesture.begin(steer.current!.x, steer.current!.y, performance.now())
+      latest.current.onKey(label)
+      hold.current.beat = setInterval(() => latest.current.onKey(label), REPEAT_EVERY_MS)
+    }, REPEAT_DELAY_MS)
+  }
+  const drag = (event: GestureResponderEvent) => {
+    const steering = steer.current!
+    steering.x = event.nativeEvent.pageX
+    steering.y = event.nativeEvent.pageY
+    const now = performance.now()
+    steering.gesture.move(steering.x, steering.y, now)
+    if (steering.frame !== undefined || !steering.gesture.steering) return
+    release()
+    const tick = () => {
+      const at = performance.now()
+      const state = steering.gesture.tick(at)
+      if (state.steps && state.direction) latest.current.onKey(state.direction)
+      if (state.steps || at - steering.shown >= PAD_MS) {
+        steering.shown = at
+        latest.current.onSteer(state)
+      }
+      steering.frame = requestAnimationFrame(tick)
+    }
+    steering.shown = 0
+    steering.frame = requestAnimationFrame(tick)
+  }
+  const lift = () => {
+    steer.current!.touch = false
+    finish()
+  }
+  const off = !connected || !!exited
+  // Leaving the terminal, or losing its shell, ends a hold that is still down.
+  const ending = useRef(finish)
+  useEffect(() => {
+    ending.current = finish
+  })
+  useEffect(() => {
+    if (off) ending.current()
+  }, [off])
+  useEffect(() => () => ending.current(), [])
   const { c } = useTheme()
   const button = (I: Icon, label: string, onPress: () => void, disabled = false) => (
     <IconButton
@@ -193,6 +273,7 @@ export function TerminalDock({
         <ScrollView
           style={{ flex: 1 }}
           horizontal
+          scrollEnabled={!held}
           showsHorizontalScrollIndicator={false}
           keyboardShouldPersistTaps="always"
           contentContainerStyle={{ gap: 2 }}
@@ -207,17 +288,21 @@ export function TerminalDock({
                 accessibilityLabel={label === 'paste' ? say('Paste into terminal') : label}
                 aria-pressed={label === 'ctrl' || label === 'alt' ? latch === label : undefined}
                 accessibilityState={label === 'ctrl' || label === 'alt' ? { selected: latch === label } : undefined}
-                onPressIn={() => {
-                  if (!REPEATS.has(label)) return
-                  release()
-                  hold.current.repeated = false
-                  hold.current.wait = setTimeout(() => {
-                    hold.current.repeated = true
-                    onKey(label)
-                    hold.current.beat = setInterval(() => onKey(label), REPEAT_EVERY_MS)
-                  }, REPEAT_DELAY_MS)
-                }}
-                onPressOut={release}
+                {...(REPEATS.has(label)
+                  ? {
+                      onPressIn: (event: GestureResponderEvent) => press(label, event),
+                      // A finger that slides off a held key steers, until it lifts.
+                      onPressOut: () => {
+                        if (!steer.current!.touch || !hold.current.repeated) finish()
+                      },
+                      onTouchStart: () => {
+                        steer.current!.touch = true
+                      },
+                      onTouchMove: drag,
+                      onTouchEnd: lift,
+                      onTouchCancel: lift,
+                    }
+                  : {})}
                 onPress={() => {
                   if (REPEATS.has(label) && hold.current.repeated) return
                   onKey(label)
