@@ -41,6 +41,7 @@ const viewSchema = z.discriminatedUnion('kind', [
       .string()
       .regex(/^[a-f0-9]{40,64}$/)
       .optional(),
+    taskId: id.optional(),
   }),
   z.object({
     kind: z.literal('git'),
@@ -56,7 +57,28 @@ const viewSchema = z.discriminatedUnion('kind', [
       .max(2000)
       .regex(/^https:\/\//)
       .optional(),
+    taskId: id.optional(),
   }),
+  z.object({ kind: z.literal('conflict'), id, repoId: id, path: relPath, taskId: id.optional() }),
+  z.object({
+    kind: z.literal('pull-request'),
+    id,
+    // Longer than an id for a repository no project holds, which it names by its service and address.
+    repoId: z.string().min(1).max(1000),
+    url: z
+      .string()
+      .max(2000)
+      .regex(/^https?:\/\//),
+    number: z.number().int().positive(),
+    title: z.string().max(1000),
+    taskId: id.optional(),
+  }),
+  z.object({ kind: z.literal('artifact'), id, artifactId: id, title: z.string().max(1000) }),
+  z.object({ kind: z.literal('routine'), id, routineId: id, title: z.string().max(1000) }),
+  z.object({ kind: z.literal('screen'), id, screen: z.enum(['computer', 'device']) }),
+  z.object({ kind: z.literal('pulls'), id }),
+  z.object({ kind: z.literal('outputs'), id }),
+  z.object({ kind: z.literal('routines'), id }),
   z.object({
     kind: z.literal('review'),
     id,
@@ -112,7 +134,17 @@ const viewSchema = z.discriminatedUnion('kind', [
   }),
 ])
 const taskUiSchema = z.object({
-  views: z.array(viewSchema).max(200),
+  // A newer app may have a kind of tab this host does not know: that tab is left out, never the whole layout.
+  views: z
+    .array(z.unknown())
+    .max(200)
+    .transform((views) =>
+      views.flatMap((view) => {
+        const read = viewSchema.safeParse(view)
+        return read.success ? [read.data] : []
+      }),
+    ),
+  pinnedViewIds: z.array(id).max(200).optional(),
   activeViewId: id.nullable(),
   activeAgentViewId: id.nullable().optional(),
   dockWidth: z.number().int().min(280).max(2000).optional(),

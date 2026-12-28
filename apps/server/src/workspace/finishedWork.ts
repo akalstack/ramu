@@ -5,7 +5,8 @@ import type { Workspace } from './workspace'
 
 const key = (projectId: string) => `project-finished-work:${projectId}`
 
-const chosen = (workspace: Workspace, projectId: string): FinishedWork | null => {
+/** The person's own choice for a repository, or null while it follows the default. */
+export const finishedWorkChoice = (workspace: Workspace, projectId: string): FinishedWork | null => {
   const value = workspace.getAppState<unknown>(key(projectId), null)
   return value === 'pull-request' || value === 'branch' ? value : null
 }
@@ -21,10 +22,11 @@ async function fallback(workspace: Workspace, projectId: string): Promise<Finish
 }
 
 export async function projectFinishedWork(workspace: Workspace, projectId: string): Promise<ProjectFinishedWork> {
-  return { choice: chosen(workspace, projectId), fallback: await fallback(workspace, projectId) }
+  return { choice: finishedWorkChoice(workspace, projectId), fallback: await fallback(workspace, projectId) }
 }
 
-export function setProjectFinishedWork(workspace: Workspace, projectId: string, choice: FinishedWork): void {
+/** Keeps the person's choice for a repository; null goes back to the default. */
+export function setProjectFinishedWork(workspace: Workspace, projectId: string, choice: FinishedWork | null): void {
   workspace.setAppState(key(projectId), choice)
 }
 
@@ -33,7 +35,7 @@ export function setProjectFinishedWork(workspace: Workspace, projectId: string, 
  * a sign-in, so a launch asks no service.
  */
 export function finishedWorkInstruction(workspace: Workspace, projectId: string): string {
-  const choice = chosen(workspace, projectId)
+  const choice = finishedWorkChoice(workspace, projectId)
   const load =
     'If the pull request tools are listed by name only, load their schemas first (your tool search, “select:”) rather than calling them blind, and pass every required argument: pull_request_open needs title and body, pull_request_merge needs method.'
   const merge =

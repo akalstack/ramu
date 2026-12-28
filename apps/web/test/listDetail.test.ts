@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { escapePlace, pickedPlace, placeFor, sharedPlace, shownPlace } from '../src/lib/listDetail'
-import { BESIDE_ITEMS, besideColumn, hasRoom, listRange, listWidth } from '../src/workspace/paneSizes'
+import {
+  BESIDE_ITEMS,
+  besideColumn,
+  besideThreadList,
+  CHAT_MIN,
+  hasRoom,
+  listRange,
+  listWidth,
+} from '../src/workspace/paneSizes'
 
 describe('a list and its detail where only one fits', () => {
   it('starts at the detail, or at the list when there is nothing else to show', () => {
@@ -46,6 +54,18 @@ describe('a page of items', () => {
     const limit = listRange('items').min + BESIDE_ITEMS
     for (let width = limit; width < 2000; width += 7)
       expect(width - listWidth('items', width)).toBeGreaterThanOrEqual(BESIDE_ITEMS)
+  })
+})
+
+describe('the threads of a project beside the open one', () => {
+  it('keeps its rows readable in what the conversation, and the thread’s own panel, leave', () => {
+    expect(besideThreadList(null)).toBe(CHAT_MIN)
+    for (const panel of [null, 'compact', 'wide'] as const) {
+      const keeps = besideThreadList(panel)
+      expect(keeps).toBeGreaterThanOrEqual(CHAT_MIN)
+      for (let width = listRange('beside').min + keeps; width < 2600; width += 7)
+        expect(Math.min(listWidth('beside', width), width - keeps)).toBeGreaterThanOrEqual(listRange('beside').min)
+    }
   })
 })
 

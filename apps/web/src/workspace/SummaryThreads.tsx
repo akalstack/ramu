@@ -16,7 +16,8 @@ import { openThreads } from './panelOpen'
 import { ViewAllRow } from './summaryParts'
 import { useSummaryActions } from './summaryPane'
 import { threadListShown, watchThreadList } from './threadListShown'
-import { ThreadLine, useLedThreads, useOpenFromChat, useOpenStarted } from './ThreadsTab'
+import { useLedThreads } from './threadGroups'
+import { ThreadLine, useOpenFromChat, useOpenStarted } from './ThreadsTab'
 import { useWorkspace, useWorkspacesOf } from './workspace'
 
 /** How long a thread that no longer asks, works or waits keeps its row, so its end is seen where it was. */
@@ -136,7 +137,14 @@ export function SummaryThreadRows({ taskId }: { taskId: string }) {
   if (!all.length || listed) return null
   const named = new Set(all.map(({ host: on, task }) => `${on}:${task.projectId}`)).size > 1
   const line = (thread: PlacedThread<Task>) => (
-    <ThreadLine key={keyOf(thread)} thread={thread} chatHost={host} open={open} oneLine={named ? 'named' : 'plain'} />
+    <ThreadLine
+      key={keyOf(thread)}
+      thread={thread}
+      chatHost={host}
+      selected={false}
+      open={open}
+      oneLine={named ? 'named' : 'plain'}
+    />
   )
   const total = `${formatCount(all.length)}${partly ? '+' : ''}`
   return (

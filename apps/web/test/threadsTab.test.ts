@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { createElement } from 'react'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { createElement, Fragment } from 'react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { DoneFilter } from '@ramu/shared/donePages'
 import type { Task } from '@ramu/shared/types'
@@ -8,7 +8,10 @@ import type { Task } from '@ramu/shared/types'
 const state = vi.hoisted(() => ({
   tasks: [] as unknown[],
   done: [] as unknown[],
+  more: 0,
+  line: null as unknown,
   asked: [] as { hosts: readonly string[]; choice: unknown; filter: unknown }[],
+  panels: new Set<string>(),
 }))
 const store = {
   projects: [
@@ -18,9 +21,15 @@ const store = {
   task: (id: string) => ({
     id,
     paused: false,
-    ...(id.startsWith('chat') ? { channel: 'app', projectId: 'no-project' } : {}),
+    ...(id.startsWith('chat') && { channel: 'app', projectId: 'no-project' }),
+    ...(id.startsWith('old') && { doneAt: 1 }),
   }),
   tasks: [] as Partial<Task>[],
+  unread: new Set<string>(),
+  taskUi: { a: { views: [{ id: 'v', kind: 'terminal' }], activeViewId: 'v' } },
+  workspaceOf: (id: string) => id,
+  workspaceVisible: (id: string) => state.panels.has(id),
+  openBeside: (chatId: string, thread: { host: string; taskId: string }) => setBesideThread('mac', chatId, thread),
 }
 vi.mock('../src/workspace/workspace', () => ({
   useWorkspace: () => store,
@@ -41,31 +50,58 @@ vi.mock('../src/work/doneList', () => ({
   useDoneList: (input: { hosts: string[]; choice: unknown; filterOf: (host: string) => DoneFilter }) => {
     state.asked.push({ hosts: input.hosts, choice: input.choice, filter: input.hosts.map(input.filterOf) })
     const rows = input.hosts.length ? state.done : []
-    return { part: { rows, total: rows.length, exact: true, line: null }, missing: [], more() {} }
+    const total = rows.length + (state.line ? 1 : 0)
+    return { part: { rows, total, exact: true, line: state.line }, missing: [], more: () => void state.more++ }
   },
 }))
 vi.mock('../src/sidebar/projects/TaskRow', () => ({
-  TaskRow: ({ task }: { task: Task }) => createElement('div', { className: 'task-row px-2' }, task.title),
+  TaskRow: ({ task, chat }: { task: Task; chat: { selected: boolean; open: () => void } }) =>
+    createElement(
+      'button',
+      { className: 'task-row px-2', 'aria-current': chat.selected || undefined, onClick: chat.open },
+      task.title,
+    ),
 }))
 import { StartedTab, ThreadsTab } from '../src/workspace/ThreadsTab'
+import { paneHost, paneKey, setBesideThread, setSwitchSlot } from '../src/workspace/besideThreads'
+import { PaneHome } from '../src/workspace/PaneSlots'
+import { besideThreadList, listRange } from '../src/workspace/paneSizes'
 
 const placed = (id: string, projectId: string, more: Partial<Task> = {}) => ({
   host: 'mac',
   task: { id, title: `Fix ${id}`, projectId, status: 'idle', createdAt: 1, lastActiveAt: 1, ...more } as Task,
 })
 let chat = 0
+/** How wide the panel is, told to everything that measures itself. */
+let width = 0
+const measuring = new Set<() => void>()
+const resize = (next: number) => {
+  width = next
+  act(() => measuring.forEach((measure) => measure()))
+}
 beforeEach(() => {
   Element.prototype.getAnimations = () => []
+  Element.prototype.scrollIntoView = () => {}
   vi.stubGlobal(
     'ResizeObserver',
     class {
-      observe() {}
+      constructor(private readonly measure: () => void) {}
+      observe() {
+        measuring.add(this.measure)
+      }
       unobserve() {}
-      disconnect() {}
+      disconnect() {
+        measuring.delete(this.measure)
+      }
     },
   )
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => width)
+  width = 0
+  state.panels.clear()
   chat++
   state.asked = []
+  state.more = 0
+  state.line = null
   state.done = []
   state.tasks = ['a', 'b', 'c', 'd', 'e', 'f'].map((id, index) =>
     placed(id, index < 2 ? 'p1' : 'p2', index ? {} : { status: 'running' }),
@@ -74,8 +110,21 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
-const open = () => render(createElement(ThreadsTab, { taskId: `chat${chat}`, visible: true }))
+/** Every thread's pane has its own place in the window, as `App` gives it, to go back to when another takes over. */
+const homes = () =>
+  ['a', 'b', 'c', 'd', 'e', 'f', 'old1', 'old2'].map((id) =>
+    createElement(PaneHome, { key: id, pane: paneKey('mac', id), away: true, children: null }),
+  )
+const tab = () =>
+  createElement(
+    Fragment,
+    null,
+    createElement('div', { hidden: true }, homes()),
+    createElement(ThreadsTab, { taskId: `chat${chat}`, visible: true }),
+  )
+const open = () => render(tab())
 const rows = () => [...document.querySelectorAll('.task-row')].map((row) => row.textContent)
 const search = (value: string) => fireEvent.change(screen.getByRole('textbox'), { target: { value } })
 
@@ -84,9 +133,9 @@ it('searches threads and opens the done ones that fit, then says so when none do
   open()
   // Done stays folded until it is opened or searched.
   expect(rows()).toHaveLength(6)
-  search('fix a')
-  expect(rows()).toEqual(['Fix a', 'Fix old'])
-  expect(state.asked.at(-1)).toMatchObject({ choice: true, filter: [{ list: 'chat', query: 'fix a' }] })
+  search('fix api')
+  expect(rows()).toEqual(['Fix a', 'Fix b', 'Fix old'])
+  expect(state.asked.at(-1)).toMatchObject({ choice: true, filter: [{ list: 'chat', query: 'fix api' }] })
   state.done = []
   search('nothing')
   expect(screen.getByText('No threads match these filters')).toBeTruthy()
@@ -122,4 +171,136 @@ it('shares the edges of the other tabs: tools, headings, Pause project and rows'
   expect(screen.getByRole('textbox').closest('.h-11')!.className).toContain('px-5')
   for (const heading of screen.getAllByRole('heading')) expect(heading.className).toContain('px-2')
   expect(screen.getByRole('button', { name: 'Pause project' }).closest('.px-3')).toBe(area)
+})
+
+const place = () => document.querySelector('[data-list-place]')!.getAttribute('data-list-place')
+const slot = () => document.querySelector('[data-beside]')!
+const BOTH = listRange('beside').min + besideThreadList(null)
+
+it('keeps the list beside the open thread, marked, and swaps the thread without building either again', () => {
+  open()
+  resize(BOTH)
+  expect(place()).toBe('list')
+  const row = screen.getByRole('button', { name: 'Fix a' })
+  fireEvent.click(row)
+  expect(place()).toBe('both')
+  expect(rows()).toHaveLength(6)
+  expect(row.getAttribute('aria-current')).toBe('true')
+  const stands = slot()
+  expect(stands.firstChild).toBe(paneHost(paneKey('mac', 'a')))
+  fireEvent.click(screen.getByRole('button', { name: 'Fix b' }))
+  expect(slot()).toBe(stands)
+  expect([...stands.childNodes]).toEqual([paneHost(paneKey('mac', 'b'))])
+  expect(row.isConnected).toBe(true)
+  expect(document.querySelectorAll('[aria-current]')).toHaveLength(1)
+})
+
+it('gives the thread the panel where both do not fit, and keeps the list as it was for the way back', () => {
+  open()
+  resize(BOTH)
+  search('fix')
+  fireEvent.click(screen.getByRole('button', { name: 'Fix a' }))
+  const stands = slot()
+  const list = screen.getByRole('group', { name: 'Threads' })
+  resize(BOTH - 1)
+  expect(place()).toBe('detail')
+  expect(slot()).toBe(stands)
+  expect(list.closest('.hidden')).toBeTruthy()
+  act(() => setBesideThread('mac', `chat${chat}`, null))
+  expect(place()).toBe('list')
+  expect(screen.getByRole('group', { name: 'Threads' })).toBe(list)
+  expect(screen.getByRole<HTMLInputElement>('textbox').value).toBe('fix')
+})
+
+it('puts the list away before the thread’s own panel would lose its room', () => {
+  state.panels.add('a')
+  open()
+  resize(BOTH + 100)
+  fireEvent.click(screen.getByRole('button', { name: 'Fix a' }))
+  expect(place()).toBe('detail')
+  resize(listRange('beside').min + besideThreadList('compact') + 24)
+  expect(place()).toBe('both')
+  expect(document.querySelector<HTMLElement>('[data-list-place] > section')!.style.width).toContain(
+    `100% - ${besideThreadList('compact')}px`,
+  )
+})
+
+/** The open thread's header, which the app mounts with its pane. */
+function header(taskId: string) {
+  const element = document.body.appendChild(document.createElement('div'))
+  act(() => setSwitchSlot({ host: 'mac', taskId }, element))
+  return element
+}
+const switcher = () => document.querySelector('[data-item-switcher]')?.textContent
+const shownThread = () => slot().firstChild
+const step = (name: 'Next thread' | 'Previous thread') => fireEvent.click(screen.getByRole('button', { name }))
+
+it('steps through the open threads in the list’s order, steady while they change state', () => {
+  const headers = ['a', 'b', 'c', 'f'].map(header)
+  const view = open()
+  fireEvent.click(screen.getByRole('button', { name: 'Fix a' }))
+  expect(switcher()).toBe('1 of 61 of 6')
+  expect(screen.getByRole('button', { name: 'Previous thread' }).getAttribute('aria-disabled')).toBe('true')
+  const next = screen.getByRole('button', { name: 'Next thread' })
+  next.focus()
+  step('Next thread')
+  expect(shownThread()).toBe(paneHost(paneKey('mac', 'b')))
+  // The keyboard stays on the arrow, never in a message box with a draft in it.
+  expect(document.activeElement).toBe(headers[1]!.querySelector('[data-step="next"]'))
+  // The next one starts working and leads the list; it is still the next one here.
+  state.tasks = [placed('c', 'p2', { status: 'running' }), ...state.tasks.filter((_, at) => at !== 2)]
+  view.rerender(tab())
+  expect(rows()[0]).toBe('Fix c')
+  step('Next thread')
+  expect(shownThread()).toBe(paneHost(paneKey('mac', 'c')))
+  expect(switcher()).toBe('3 of 63 of 6')
+  step('Previous thread')
+  expect(shownThread()).toBe(paneHost(paneKey('mac', 'b')))
+  headers.forEach((element) => element.remove())
+})
+
+it('picks another thread from the list, a done one by a search on the host, and goes on through the done ones', async () => {
+  state.done = [placed('old1', 'p1', { doneAt: 2 }), placed('old2', 'p1', { doneAt: 1 })]
+  const headers = ['a', 'old1', 'old2'].map(header)
+  open()
+  fireEvent.click(screen.getByRole('button', { name: 'Fix a' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Switch thread, 1 of 6' }))
+  const list = await vi.waitFor(() => screen.getByRole('listbox'))
+  const options = () => [...list.querySelectorAll('[cmdk-item]')].map((row) => row.textContent)
+  expect(options()).toHaveLength(7)
+  expect(options().at(-1)).toBe('Done2')
+  fireEvent.change(screen.getAllByRole('combobox').at(-1)!, { target: { value: 'old1' } })
+  expect(state.asked.at(-1)).toMatchObject({ choice: true, filter: [{ query: 'old1' }] })
+  fireEvent.click(await vi.waitFor(() => screen.getByRole('option', { name: /^Fix old1/ })))
+  expect(shownThread()).toBe(paneHost(paneKey('mac', 'old1')))
+  expect(switcher()).toBe('1 of 21 of 2')
+  step('Next thread')
+  expect(shownThread()).toBe(paneHost(paneKey('mac', 'old2')))
+  headers.forEach((element) => element.remove())
+})
+
+it('reads more done threads before the last one read is reached', () => {
+  state.done = [placed('old1', 'p1', { doneAt: 1 })]
+  state.line = { state: 'ready', count: 1 }
+  const element = header('old1')
+  setBesideThread('mac', `chat${chat}`, { host: 'mac', taskId: 'old1' })
+  open()
+  expect(state.more).toBe(1)
+  expect(switcher()).toBe('1 of 21 of 2')
+  expect(screen.getByRole('button', { name: 'Next thread' }).getAttribute('aria-disabled')).toBeNull()
+  element.remove()
+})
+
+it('has no arrows for one open thread, and nothing at all when it is the only one', () => {
+  state.tasks = [placed('a', 'p1')]
+  state.done = [placed('old1', 'p1', { doneAt: 1 })]
+  const element = header('a')
+  const view = open()
+  fireEvent.click(screen.getByRole('button', { name: 'Fix a' }))
+  expect(screen.queryByRole('button', { name: 'Next thread' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Switch thread, 1 of 1' })).toBeTruthy()
+  state.done = []
+  view.rerender(createElement(ThreadsTab, { taskId: `chat${chat}`, visible: false }))
+  expect(element.childElementCount).toBe(0)
+  element.remove()
 })

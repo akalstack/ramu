@@ -28,12 +28,12 @@ function hosts(all: Record<string, HeldPull[]>) {
     const [, filter, cursor, limit] = args
     calls.push({ host, cursor })
     if (state.fail) throw new Error(state.fail)
-    const { listed, total, values } = listWorkPulls(all[host]!, filter)
+    const { listed, ...whole } = listWorkPulls(all[host]!, filter)
     const after = cursor ? (JSON.parse(cursor) as { at: number; id: string }) : null
     const rest = listed.filter((entry) => !after || byPlace(pullPlace(entry), after) > 0)
     const items = rest.slice(0, limit)
     const place = rest.length > items.length ? pullPlace(items.at(-1)!) : null
-    return { items, next: place && { ...place, cursor: JSON.stringify(place) }, total, values } satisfies WorkPullPage
+    return { items, next: place && { ...place, cursor: JSON.stringify(place) }, ...whole } satisfies WorkPullPage
   }) as never)
   return { list, calls, state }
 }
@@ -118,6 +118,19 @@ describe('the pull requests of a project', () => {
     await list.read()
     expect(list.view(both, {}).rows.map((row) => row.pullRequest.number)).toEqual([50, 1, 2, 3])
     expect(calls.map((call) => call.host)).toEqual(['mac'])
+  })
+
+  it('counts the open and the finished ones a filter leaves, and a search of its own leaves the list alone', async () => {
+    const { list } = hosts({ mac: [pull(1, 5, 'open'), ...many(120, 2)], mini: [pull(500, 4, 'closed', 'acme/web')] })
+    const both = [at('mac'), at('mini')]
+    list.view(both, {})
+    await list.read()
+    expect(list.view(both, {}).counts).toEqual({ open: 1, done: 121 })
+    const own = list.another()
+    own.view(both, { repository: 'acme/web' })
+    await own.read()
+    expect(own.view(both, { repository: 'acme/web' })).toMatchObject({ total: 122, counts: { open: 0, done: 1 } })
+    expect(list.view(both, {})).toMatchObject({ counts: { open: 1, done: 121 }, more: true })
   })
 
   it('lists the artifacts, and with an older host those of the threads the device holds', async () => {
