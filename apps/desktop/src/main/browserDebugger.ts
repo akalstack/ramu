@@ -1,4 +1,5 @@
 import { BrowserFrames, type CompositorFrame } from '@ramu/server/browserFrames'
+import type { GuestSession } from '@ramu/server/framedPage'
 import { randomUUID } from 'node:crypto'
 import type { WebContents } from 'electron'
 import type { BrowserViewport } from '@ramu/shared/types/browser'
@@ -44,6 +45,11 @@ const originOf = (value: unknown) => {
   }
 }
 
+interface AttachedTarget {
+  sessionId: string
+  targetInfo: { targetId: string; type: string }
+}
+
 /** What Electron calls each event sent through the debugger. */
 const SENT_AS: Record<string, string | undefined> = {
   mouseMoved: 'mouseMove',
@@ -68,11 +74,18 @@ export class BrowserDebugger {
     private readonly contents: WebContents,
     private readonly changed: () => void,
   ) {
-    contents.debugger.on('message', (_event, method, params) => this.message(method, params as Record<string, unknown>))
+    contents.debugger.on('message', (_event, method, params, sessionId) => {
+      if (method === 'Target.attachedToTarget') this.frameAttached(params as AttachedTarget)
+      else if (method === 'Target.detachedFromTarget') this.frameDetached((params as { sessionId: string }).sessionId)
+      // Only frames of other sites have a session of their own, and nothing but their contents is asked of them.
+      else if (!sessionId) this.message(method, params as Record<string, unknown>)
+    })
     contents.debugger.on('detach', () => {
       this.frames?.close()
       this.frames = undefined
       this.ready = undefined
+      this.following = undefined
+      this.apart.clear()
       this.pendingDialog = null
       this.requests.clear()
       this.changed()
@@ -102,6 +115,38 @@ export class BrowserDebugger {
       })
     }
     return this.ready
+  }
+  /** Frames of other sites that Chromium runs as pages of their own, by frame id. Followed once a page is read. */
+  private readonly apart = new Map<string, { id: string; session: GuestSession }>()
+  private following: Promise<unknown> | undefined
+  private follow(sessionId?: string): Promise<unknown> {
+    return this.contents.debugger.sendCommand(
+      'Target.setAutoAttach',
+      { autoAttach: true, waitForDebuggerOnStart: false, flatten: true },
+      sessionId,
+    )
+  }
+  private frameAttached({ sessionId, targetInfo }: AttachedTarget) {
+    if (targetInfo.type !== 'iframe') return
+    this.apart.set(targetInfo.targetId, {
+      id: sessionId,
+      session: { send: (method, params) => this.contents.debugger.sendCommand(method, params, sessionId) },
+    })
+    // A frame inside this one can be another site's again.
+    this.follow(sessionId).catch(() => {})
+  }
+  private frameDetached(sessionId: string) {
+    for (const [frameId, frame] of this.apart) if (frame.id === sessionId) this.apart.delete(frameId)
+  }
+  async session(): Promise<GuestSession> {
+    await this.ensure()
+    return { send: (method, params) => this.contents.debugger.sendCommand(method, params) }
+  }
+  /** The connection to a frame that runs apart from the page; null for one that shares the page's process. */
+  async frameSession(frameId: string): Promise<GuestSession | null> {
+    await this.ensure()
+    await (this.following ??= this.follow().catch(() => (this.following = undefined)))
+    return this.apart.get(frameId)?.session ?? null
   }
   async nextFrame(after: number) {
     await this.ensure()

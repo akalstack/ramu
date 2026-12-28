@@ -1012,8 +1012,8 @@ const SURFACE_TOOLS: Record<string, [done: string, running: string, icon: RamuTo
   browser_open: ['Opened browser tab', 'Opening browser tab', 'wrench'],
   browser_navigate: ['Navigated browser', 'Navigating browser', 'wrench'],
   browser_list: ['Listed browser tabs', 'Listing browser tabs', 'search'],
-  browser_snapshot: ['Read browser page', 'Reading browser page', 'search'],
-  browser_screenshot: ['Captured browser screen', 'Capturing browser screen', 'search'],
+  browser_snapshot: ['Read the page', 'Reading the page', 'search'],
+  browser_screenshot: ['Looked at the page', 'Looking at the page', 'search'],
   browser_pick: ['Got the element you picked', 'Waiting for you to pick an element', 'search'],
   browser_click: ['Clicked in browser', 'Clicking in browser', 'wrench'],
   browser_type: ['Typed in browser', 'Typing in browser', 'wrench'],
@@ -1048,6 +1048,11 @@ const SURFACE_TOOLS: Record<string, [done: string, running: string, icon: RamuTo
   computer_close: ['Closed computer control', 'Closing computer control', 'wrench'],
 }
 
+/** What a read says when the agent asked for a picture with it. */
+const LOOKED: Partial<typeof SURFACE_TOOLS> = {
+  browser_snapshot: ['Looked at the page', 'Looking at the page', 'search'],
+}
+
 function describeSurfaceTool(
   name: string,
   args: Record<string, unknown>,
@@ -1055,7 +1060,8 @@ function describeSurfaceTool(
 ): { done: string; running: string; icon: RamuToolIcon; subject?: string; facts?: RamuToolRow['facts'] } | null {
   const entry = SURFACE_TOOLS[name]
   if (!entry) return null
-  const [done, running, icon] = entry
+  // A read that also took a picture is one that looked.
+  const [done, running, icon] = (args.picture === true && LOOKED[name]) || entry
   const subject =
     text(args.url) ??
     text(args.bundleId) ??

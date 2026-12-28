@@ -78,7 +78,7 @@ export async function executeBrowserBridge(
       return { ...opened, tab: runtime.list(owner).find((tab) => tab.id === opened.tab.id) ?? opened.tab }
     }
     case 'snapshot':
-      return runtime.inspectForAgent(command.tabId, runId, owner)
+      return runtime.inspectForAgent(command.tabId, runId, owner, command)
     case 'click':
     case 'hover':
     case 'drag':
@@ -110,7 +110,15 @@ export async function executeBrowserBridge(
         command.promptText,
       )
     case 'wait':
-      return runtime.waitForAgent(command.tabId, runId, owner, command.text, command.timeoutMs, command.urlIncludes)
+      return runtime.waitForAgent(
+        command.tabId,
+        runId,
+        owner,
+        command.text,
+        command.timeoutMs,
+        command.urlIncludes,
+        command.outline,
+      )
     case 'navigate':
       return runtime.navigateForAgent(command.tabId, runId, owner, command.url)
     case 'back':

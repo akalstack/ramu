@@ -58,6 +58,11 @@ export interface GuestPage {
   reload(): void | Promise<void>
   /** Reads the page for the agent: visible text and numbered interactive elements. Internal scripts only. */
   inspect(): Promise<PageSnapshot>
+  /**
+   * Reads the page as an outline, with its frames from other sites. With `keep`, elements keep their refs from the last
+   * outline and new ones get the next; the answer's `kept` says whether it is still that page.
+   */
+  outline?(keep?: boolean): Promise<PageSnapshot>
   /** Reads the page for a viewer without overwriting or invalidating the agent's element references. */
   inspectReadOnly?(): Promise<PageSnapshot>
   /**
@@ -1207,12 +1212,14 @@ export class BrowserRuntime {
 
   /**
    * Reads the page for an agent run. Allowed while the person controls the tab too (visibility is a separate grant
-   * from control), and it starts a new snapshot: element references from an earlier one stop working.
+   * from control), and it starts a new snapshot: element references from an earlier one stop working. `keep` names the
+   * snapshot that goes on instead, for what an action changed on the same page.
    */
   async inspectForAgent(
     id: string,
     runId: string,
     owner: Pick<BrowserOwner, 'hostId' | 'threadId'>,
+    read: { outline?: boolean; keep?: number } = {},
   ): Promise<PageSnapshot & { tab: TabInfo; snapshot: number }> {
     const tab = this.tab(id)
     this.assertOwner(tab, owner)
@@ -1224,11 +1231,13 @@ export class BrowserRuntime {
     const revision = tab.snapshot
     tab.observing = true
     try {
-      const page = await tab.page.inspect()
+      // A page whose frames cannot be reached, such as with its DevTools open, is still read as text and controls.
+      const outline = read.outline ? tab.page.outline?.(read.keep === revision) : undefined
+      const page = (outline && (await outline.catch(() => null))) || (await tab.page.inspect())
       if (this.tabs.get(id) !== tab) throw new BrowserError('closed', 'That tab is closed.')
       if (tab.lease.generation !== generation || tab.snapshot !== revision)
         throw new BrowserError('stale-snapshot', 'The page or its controller changed. Take a new snapshot first.')
-      tab.snapshot += 1
+      if (!page.kept) tab.snapshot += 1
       tab.lease = observed(tab.lease, runId)
       return { ...page, snapshot: tab.snapshot, tab: this.info(tab) }
     } finally {
@@ -1713,6 +1722,7 @@ export class BrowserRuntime {
     text: string | undefined,
     timeoutMs: number,
     urlIncludes?: string,
+    outline = false,
   ): Promise<BrowserPageSnapshot & { matched: boolean }> {
     const tab = this.tab(id)
     this.assertOwner(tab, owner)
@@ -1727,9 +1737,10 @@ export class BrowserRuntime {
       )
         throw new BrowserError('stale-generation', 'Browser control changed while waiting. Inspect the page again.')
       try {
-        const snapshot = await this.inspectForAgent(id, runId, owner)
+        const snapshot = await this.inspectForAgent(id, runId, owner, { outline })
+        const shown = snapshot.nodes?.map((node) => node.name ?? '').join('\n') ?? snapshot.text
         const matched =
-          (text === undefined || snapshot.text.includes(text)) &&
+          (text === undefined || shown.includes(text)) &&
           (urlIncludes === undefined || snapshot.url.includes(urlIncludes))
         if (matched || Date.now() >= deadline) return { ...snapshot, matched }
       } catch (error) {

@@ -19,6 +19,7 @@ import type {
   BrowserScreenshot,
   BrowserTabAdjust,
 } from '@ramu/shared/browserBridge'
+import { FramedPage, type GuestActResult } from '@ramu/server/framedPage'
 import { browserGuestScript } from './browserGuestScript'
 import { browserPickComponentScript, browserPickScript, pickedComponent, type PickPoll } from '@ramu/shared/browserPick'
 import { browserFaviconFrom } from '@ramu/shared/browserLinks'
@@ -195,6 +196,10 @@ export class ElectronGuestFactory implements GuestFactory {
       operation: 'inspect' | 'read' | 'act' | 'invalidate' | 'focus',
       action?: Parameters<GuestPage['act']>[0],
     ) => contents.executeJavaScriptInIsolatedWorld(999, [{ code: browserGuestScript(operation, action) }]) as Promise<T>
+    const framed = new FramedPage(
+      () => debuggerForPage().session(),
+      (frameId) => debuggerForPage().frameSession(frameId),
+    )
     let attached = false
     let shown = false
     let pointer: AgentPointer | null = null
@@ -257,7 +262,11 @@ export class ElectronGuestFactory implements GuestFactory {
       back: () => history('back'),
       forward: () => history('forward'),
       reload: () => history('reload'),
-      inspect: () => isolated<PageSnapshot>('inspect'),
+      inspect: () => {
+        framed.forget()
+        return isolated<PageSnapshot>('inspect')
+      },
+      outline: (keep) => framed.outline(keep),
       inspectReadOnly: () => isolated<PageSnapshot>('read'),
       focusedField: () => isolated<BrowserFieldFocus>('focus'),
       input: async (input) => {
@@ -281,15 +290,9 @@ export class ElectronGuestFactory implements GuestFactory {
         handlers.onChanged?.()
       },
       act: async (action, aimed) => {
-        const result = await isolated<{
-          ok: boolean
-          reason?: string
-          points?: { x: number; y: number }[]
-          wheel?: { x: number; y: number; deltaX: number; deltaY: number }
-          insertText?: string
-          scroll?: PageSnapshot['scroll']
-          aim?: PointerAim
-        }>('act', action)
+        const result = await (framed.active
+          ? framed.act(action, (point) => debuggerForPage().mouse([point], { kind: 'hover' }))
+          : isolated<GuestActResult>('act', action))
         if (!result.ok) return result
         if (result.aim) aimed?.(result.aim)
         if (result.insertText !== undefined) await debuggerForPage().insertText(result.insertText)
