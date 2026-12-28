@@ -15,65 +15,45 @@ async function playsAv1Easily({ av1, h264: _, ...size }: (typeof CUTS)['film']) 
   }
 }
 
-/** The home page's film: fetched only near the screen, muted until asked, playing only while seen, and never by itself
-    with Reduce Motion. */
-export async function startFilm(root: HTMLElement) {
-  const video = root.querySelector('video')
-  const button = root.querySelector<HTMLButtonElement>('[data-film-play]')
-  const sound = root.querySelector<HTMLButtonElement>('[data-film-sound]')
-  const controls = root.querySelector<HTMLElement>('[data-film-controls]')
-  if (!video || !button || !sound || !controls) return
-  const calm =
-    matchMedia('(prefers-reduced-motion: reduce)').matches ||
-    !!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData
-  /** The visitor's own choice, which scrolling never undoes. */
-  let wanted = !calm
-
-  const name = matchMedia('(max-width: 760px)').matches ? 'film-tall' : 'film'
-  const cut = CUTS[name]
-  // Known before anything can be pressed: a phone plays sound only when play() is called by the press itself.
-  const av1 = await playsAv1Easily(cut)
-  const load = () => {
-    if (video.childElementCount) return
-    for (const [file, codec] of [...(av1 ? [[`${name}.av1.mp4`, cut.av1]] : []), [`${name}.mp4`, cut.h264]]) {
-      const source = document.createElement('source')
-      source.src = `/media/${file}`
-      source.type = `video/mp4; codecs="${codec}, mp4a.40.2"`
-      video.append(source)
+/** The home page's film, in a dialog: fetched and played with its sound when someone asks for it. */
+export function startFilm(link: HTMLAnchorElement) {
+  const dialog = document.querySelector<HTMLDialogElement>('[data-film-dialog]')
+  const video = dialog?.querySelector('video')
+  if (!dialog || !video) return
+  // Asked before the press: a phone plays sound only when play() is called by the press itself.
+  const easyAv1 = new Set<string>()
+  for (const [name, cut] of Object.entries(CUTS))
+    void playsAv1Easily(cut).then((easy) => {
+      if (easy) easyAv1.add(name)
+    })
+  let loaded = ''
+  link.addEventListener('click', (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey) return
+    event.preventDefault()
+    const name = matchMedia('(max-width: 760px)').matches ? 'film-tall' : 'film'
+    if (loaded !== name) {
+      loaded = name
+      const { av1, h264 } = CUTS[name]
+      const files = [...(easyAv1.has(name) ? [[`${name}.av1.mp4`, av1]] : []), [`${name}.mp4`, h264]]
+      video.poster = `/media/${name}.webp`
+      video.replaceChildren(
+        ...files.map(([file, codec]) => {
+          const source = document.createElement('source')
+          source.src = `/media/${file}`
+          source.type = `video/mp4; codecs="${codec}, mp4a.40.2"`
+          return source
+        }),
+      )
+      video.load()
     }
-    video.load()
-  }
-  const play = () => {
-    load()
-    // A browser that refuses leaves the picture and the button.
+    dialog.showModal()
+    video.currentTime = 0
+    // A browser that refuses leaves the picture and the video's own controls.
     video.play().catch(() => {})
-  }
-  video.addEventListener('playing', () => {
-    video.hidden = false
-    button.textContent = 'Pause'
   })
-  video.addEventListener('pause', () => (button.textContent = 'Play'))
-  button.addEventListener('click', () => {
-    wanted = video.paused
-    if (wanted) play()
-    else video.pause()
+  dialog.addEventListener('close', () => video.pause())
+  // A press beside the film closes it too.
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog) dialog.close()
   })
-  // With sound it plays once, to its last chord; without, it goes round.
-  sound.addEventListener('click', () => {
-    video.muted = !video.muted
-    video.loop = video.muted
-    sound.textContent = video.muted ? 'Sound on' : 'Sound off'
-    if (video.muted || !video.paused) return
-    wanted = true
-    play()
-  })
-  video.addEventListener('ended', () => (wanted = false))
-  controls.hidden = false
-  new IntersectionObserver(
-    ([entry]) => {
-      if (!entry?.isIntersecting) video.pause()
-      else if (wanted) play()
-    },
-    { threshold: 0.25 },
-  ).observe(root)
 }
