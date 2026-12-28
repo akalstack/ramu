@@ -19,6 +19,7 @@ import { collapseRoutineRuns } from '@ramu/shared/chat/routineRuns'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { staysInView, workGroup } from '@ramu/shared/workGroups'
 import { isConversation, isInAppChat, type ConversationGroup } from '@ramu/shared/chat/conversations'
+import type { ProjectGroup } from '@ramu/shared/types'
 import { startedAway, type DoneFilter } from '@ramu/shared/donePages'
 import { BackHandler, Platform, Pressable, ScrollView as HScroll, View } from 'react-native'
 import { useFocusEffect, useRouter } from 'expo-router'
@@ -73,6 +74,8 @@ import {
   ChatAppHead,
   ChatsHead,
   chatAppFoldedKey,
+  OwnGroupHead,
+  ownGroupFoldedKey,
   StartChatRow,
   useChannelKinds,
   useInAppChat,
@@ -106,6 +109,13 @@ type HomeRow = { key: string } & Position &
         folded: boolean
         attention: 'needs-you' | 'running' | null
         namesHost: boolean
+      }
+    | {
+        kind: 'own-group'
+        group: ProjectGroup
+        count: number
+        folded: boolean
+        attention: 'needs-you' | 'running' | null
       }
     | { kind: 'chats-start'; host: string }
   )
@@ -262,6 +272,9 @@ export function WorkThreads() {
   const foldedApps = Object.keys(drafts ?? {})
     .filter((key) => key.startsWith(chatAppFoldedKey({ key: '' })) && drafts[key] === '1')
     .join('\n')
+  const foldedGroups = Object.keys(drafts ?? {})
+    .filter((key) => key.startsWith(ownGroupFoldedKey({ id: '' })) && drafts[key] === '1')
+    .join('\n')
   const chatsPart = useMemo(
     () =>
       chatsRows(mine, {
@@ -271,13 +284,27 @@ export function WorkThreads() {
         preferred: selected,
         folded: chatsFolded,
         appFolded: (key) => foldedApps.split('\n').includes(chatAppFoldedKey({ key })),
+        groupFolded: (id) => foldedGroups.split('\n').includes(ownGroupFoldedKey({ id })),
         threadsOf: (chat) => chatBoard(chats, chat.id).threads,
         moreChats: (part) => partOpen(chatsMoreKey(part)),
         quiet: filtering || shownProject !== null,
         sort,
         needOf: (chat) => workGroup(chat, rowGoal(chat)),
       }),
-    [mine, chats, shownHosts, inAppOn, selected, chatsFolded, foldedApps, partOpen, filtering, shownProject, sort],
+    [
+      mine,
+      chats,
+      shownHosts,
+      inAppOn,
+      selected,
+      chatsFolded,
+      foldedApps,
+      foldedGroups,
+      partOpen,
+      filtering,
+      shownProject,
+      sort,
+    ],
   )
   const channelKind = useChannelKinds(
     chatsPart.rows.flatMap((row) =>
@@ -368,7 +395,9 @@ export function WorkThreads() {
               }
             : row.kind === 'chats-group'
               ? { ...row, key: `chats-group:${row.group.key}` }
-              : { ...row, key: row.kind },
+              : row.kind === 'own-group'
+                ? { ...row, key: `own-group:${row.group.id}` }
+                : { ...row, key: row.kind },
       )
     const { pinned, unpinned } = pinnedSplit(open, sort, () => true)
     if (pinned.length) {
@@ -554,6 +583,8 @@ export function WorkThreads() {
           kind={channelKind(row.group.host, row.group.channelId)}
           right={syncNote(row.key)}
         />
+      ) : row.kind === 'own-group' ? (
+        <OwnGroupHead group={row.group} count={row.count} folded={row.folded} attention={row.attention} />
       ) : row.kind === 'chats-start' ? (
         <StartChatRow onStart={newWork.startChat} />
       ) : row.kind === 'more' ? (

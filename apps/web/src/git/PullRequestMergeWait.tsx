@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { MergeWait } from '@ramu/shared/types'
+import { mergeWaitLead, onHold } from '@ramu/shared/mergeWait'
 import { Button } from '@/components/desktop-button'
 import { t } from '../i18n'
 import { ipcQueryKeyOn } from '../dataQueries'
@@ -8,6 +9,7 @@ import { errorText } from '../workspace/TaskPane'
 import { useHost } from '../workspace/HostProvider'
 import { useHostRuntime } from '../workspace/workspace'
 import { queryInvokerFor } from './hostQuery'
+import { MergeHoldActions, MergeHoldLine } from './MergeHold'
 
 /** The merge the host holds for a pull request until its checks pass. A host from before this has none to hold. */
 export function useMergeWait(taskId: string, repoId: string, url: string) {
@@ -25,6 +27,7 @@ export function useMergeWait(taskId: string, repoId: string, url: string) {
   return {
     holds: query.isSuccess,
     wait,
+    refresh: () => void refetch(),
     cancel: async () => {
       await host.invoke('forge.cancelMergeWait', taskId, repoId, url)
       await refetch()
@@ -60,10 +63,17 @@ export function useChecksRerun(taskId: string, repoId: string, url: string) {
 
 export function MergeWaitNotice({
   wait,
+  taskId,
+  repoId,
+  onChanged,
   onCancel,
   onRetry,
 }: {
   wait: MergeWait
+  taskId: string
+  repoId: string
+  /** A step was taken about what holds it. */
+  onChanged: () => void
   onCancel: () => Promise<void>
   onRetry: () => Promise<void>
 }) {
@@ -81,12 +91,35 @@ export function MergeWaitNotice({
     }
   }
   const waiting = wait.state === 'waiting'
+  const hold = onHold(wait)
+  if (hold)
+    return (
+      <div className="flex flex-col gap-2 rounded-(--radius-m) bg-fill p-[15px]" role="status">
+        <p className="m-0 font-semibold text-need">{t('Merge on hold')}</p>
+        <p className="m-0 text-caption text-muted-foreground [overflow-wrap:anywhere]">
+          <MergeHoldLine hold={hold} />
+        </p>
+        {error && <p className="m-0 text-caption text-bad [overflow-wrap:anywhere]">{error}</p>}
+        <div className="flex flex-wrap justify-end gap-2">
+          <MergeHoldActions
+            wait={wait}
+            hold={hold}
+            taskId={taskId}
+            repoId={repoId}
+            disabled={busy}
+            onCancel={() => void run(onCancel)}
+            onChanged={onChanged}
+            onError={setError}
+          />
+        </div>
+      </div>
+    )
   return (
     <div className="flex flex-col gap-2 rounded-(--radius-m) bg-fill p-[15px]" role="status">
-      <p className="m-0 font-semibold">{waiting ? t('Ramu merges when the checks pass') : t('Not merged')}</p>
+      <p className="m-0 font-semibold">{waiting ? t(mergeWaitLead(wait)) : t('Not merged')}</p>
       <p className="m-0 text-caption text-muted-foreground [overflow-wrap:anywhere]">
         {t(wait.note.text, wait.note.values)}
-        {waiting ? ` ${t('Keep this computer on until then.')}` : ''}
+        {waiting && !wait.by ? ` ${t('Keep this computer on until then.')}` : ''}
       </p>
       {error && <p className="m-0 text-caption text-bad [overflow-wrap:anywhere]">{t(error)}</p>}
       <div className="flex justify-end gap-2">

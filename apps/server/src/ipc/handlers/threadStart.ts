@@ -8,12 +8,20 @@ import type {
   PullRequestStackRebase,
 } from '@ramu/shared/types'
 import { stackOperations } from '../../workspace/forge/stack'
+import type { UpdateBranchResult } from '@ramu/shared/pullRequestConflicts'
+import type { ThreadHandover } from '../resolveConflicts'
 import { agentSettings } from '../schemas'
 import type { MethodTable } from '../types'
 
 const id = z.string().min(1).max(100)
 /** The id a device sent the first message under. */
 const sentAs = id.optional()
+
+/** The calls that may hand work on a pull request to a new thread, with what its first message is about. */
+const HANDED_OVER = {
+  'forge.updateBranch': 'Merge conflict on {0}',
+  'forge.fixChecks': 'Failing checks on {0}',
+} as const
 
 /** What `tasks.setup` answered: each repository's setup state. */
 const bindingsOf = (result: unknown) =>
@@ -114,6 +122,43 @@ export function registerThreadStartHandlers(
     return entry.running
   }
   const setupMethod = part('tasks.setup')
+  /** Updates under way by pull request, so a second press waits for the first instead of starting another. */
+  const updating = new Map<string, Promise<UpdateBranchResult>>()
+  const handOver = async (
+    method: keyof typeof HANDED_OVER,
+    taskId: string,
+    repoId: string,
+    url: string,
+    settings: unknown,
+  ): Promise<UpdateBranchResult> => {
+    const update = part(method)
+    const outcome = (await update.run(...update.args.parse([taskId, repoId, url]))) as
+      UpdateBranchResult | { start: ThreadHandover }
+    if (!('start' in outcome)) return outcome
+    const { prompt, title, projectId, checkout, files, started } = outcome.start
+    const from = { kind: 'ramu', title: HANDED_OVER[method], values: { 0: url } }
+    const start: unknown[] = [prompt, settings, [], [], from]
+    part('agent.start').args.parse(['task', ...start])
+    const input = { projectId, title, mode: 'worktree' as const, checkout }
+    const task = await create(input, undefined, start)
+    const entry: Pending = { start, link: { repoId, url, purpose: 'work' }, state: 'setting-up', at: Date.now() }
+    pending.set(task.id, entry)
+    void finish(task.id, entry, true)
+    started(task.id)
+    return { where: 'thread', taskId: task.id, title, conflicts: files, pushed: false }
+  }
+  const once = (
+    method: keyof typeof HANDED_OVER,
+    taskId: string,
+    repoId: string,
+    url: string,
+    settings: unknown,
+  ): Promise<UpdateBranchResult> => {
+    const key = `${method} ${repoId} ${url}`
+    const running = updating.get(key) ?? handOver(method, taskId, repoId, url, settings)
+    updating.set(key, running)
+    return running.finally(() => updating.delete(key))
+  }
   return {
     'thread.start': {
       args: z.tuple([
@@ -276,6 +321,18 @@ export function registerThreadStartHandlers(
         if (operation) operation.taskId = task.id
         return { ...conflicts, taskId: task.id }
       },
+    },
+    // Conflicts with no thread on the pull request go on in a new worktree on its branch, whose agent resolves them.
+    'forge.updateBranch': {
+      args: z.tuple([id, z.string().min(1).max(200), z.string().url().max(2000), z.unknown().optional()]),
+      run: (taskId: string, repoId: string, url: string, settings: unknown): Promise<UpdateBranchResult> =>
+        once('forge.updateBranch', taskId, repoId, url, settings),
+    },
+    // Failing checks with no thread on the pull request start one on its branch the same way.
+    'forge.fixChecks': {
+      args: z.tuple([id, z.string().min(1).max(200), z.string().url().max(2000), z.unknown().optional()]),
+      run: (taskId: string, repoId: string, url: string, settings: unknown): Promise<UpdateBranchResult> =>
+        once('forge.fixChecks', taskId, repoId, url, settings),
     },
     'thread.pendingStart': {
       args: z.tuple([id]),

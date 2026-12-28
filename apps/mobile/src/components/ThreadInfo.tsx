@@ -212,6 +212,11 @@ export function ThreadInfoSheet({
             ) : null
           }
           onReview={then(onReview)}
+          onPullRequests={
+            viewOnly || !store.isOnline(chat.computerId)
+              ? undefined
+              : then(() => router.push({ pathname: '/chat/[id]/pull-requests', params: { id: chat.id } }))
+          }
           onInstructions={viewOnly ? undefined : then(() => openInstructions(router, chat))}
           onContext={viewOnly ? undefined : then(() => openChatContext(router, chat))}
           results={

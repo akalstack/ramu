@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { cn } from 'cn'
 import { Check, Copy } from '@/icons'
 import { Button } from '@/components/desktop-button'
@@ -14,15 +14,19 @@ import {
   type ToolAsk,
 } from '@ramu/shared/chat/toolLog'
 import { errorText } from '../lib/errors'
+import {
+  commandSections,
+  fieldLanguage,
+  MAX_TOOL_COLOR,
+  textLanguage,
+  type CodeSection,
+} from '@ramu/shared/chat/toolLanguage'
 import { useColorizedLines } from '../editor/colorize'
 import { t, useLanguage } from '../i18n'
 
-/** A longer command stays plain: colouring it would hold up the row it opens in. */
-const MAX_COLORED = 10_000
-
-/** Text of a tool as it was printed. Its right side is kept free for the copy button, so nothing moves around it. */
+/** Text of a tool as it was printed, with a tab as wide as the colours draw it. Its right side is kept free for the copy button, so nothing moves around it. */
 export const TOOL_TEXT_CLASS =
-  'm-0 overflow-auto scroll-fade-y whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-mono text-caption'
+  'm-0 overflow-auto scroll-fade-y whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-mono text-caption [tab-size:4]'
 
 /** The desktop has room for more of each part than the phone. */
 const ROOM = 2
@@ -42,7 +46,7 @@ function CutText({
   text: string
   limit: number
   start?: string
-  /** False for a command, which never wraps; otherwise read from the text. */
+  /** False for a command or other code, which never wraps; otherwise read from the text. */
   prose?: false
   className?: string
   children: (text: string) => ReactNode
@@ -131,11 +135,28 @@ export function ToolPart({
   )
 }
 
-function ColoredCommand({ command }: { command: string }) {
-  const lines = useColorizedLines(command, 'bash')
-  if (!lines) return command
-  // Monaco's colorizer escapes the source and returns only its own token spans.
-  return <span className="monaco-colorized" dangerouslySetInnerHTML={{ __html: lines.join('<br/>') }} />
+function ColoredSection({ text, language }: { text: string; language: string }) {
+  const lines = useColorizedLines(text, language)
+  if (!lines) return text
+  // Monaco's colorizer escapes the source and returns only its own token spans. It writes spaces that never break, which
+  // would wrap the line elsewhere once coloured and be copied in place of the real ones.
+  const html = lines.join('\n').replace(/\u00a0|&nbsp;|&#(?:160|xa0);/gi, ' ')
+  return <span className="monaco-colorized" dangerouslySetInnerHTML={{ __html: html }} />
+}
+
+/** A tool's text in the colours of its language: plain at first and where it has none, on the same lines either way. */
+export function ToolCode({ text, language }: { text: string; language?: string }) {
+  const sections = useMemo<CodeSection[]>(
+    () => (text.length > MAX_TOOL_COLOR ? [] : language === 'sh' ? commandSections(text) : [{ text, language }]),
+    [text, language],
+  )
+  if (!sections.some((section) => section.language)) return text
+  return sections.map((section, index) => (
+    <Fragment key={index}>
+      {index > 0 && '\n'}
+      {section.language ? <ColoredSection text={section.text} language={section.language} /> : section.text}
+    </Fragment>
+  ))
 }
 
 /** A command as it ran, with the prompt before it. `boxed` where no card is around it. */
@@ -163,19 +184,35 @@ export function CommandBox({
         $
       </span>
       <CutText text={command} limit={ASKED_LINES} prose={false} className="py-[7px] pr-9 pl-6 text-foreground">
-        {(shown) => (shown.length > MAX_COLORED ? shown : <ColoredCommand command={shown} />)}
+        {(shown) => <ToolCode text={shown} language="sh" />}
       </CutText>
     </ToolPart>
   )
 }
 
 /** What a call was given: its command, an object as named fields, anything else as the text it was. */
-export function ToolAsked({ ask, boxed, className }: { ask: ToolAsk; boxed?: boolean; className?: string }) {
+export function ToolAsked({
+  ask,
+  tool = '',
+  boxed,
+  className,
+}: {
+  ask: ToolAsk
+  /** The tool's name, which may say what language its code is in. */
+  tool?: string
+  boxed?: boolean
+  className?: string
+}) {
   useLanguage()
+  const fields = useMemo(
+    () => ask.fields.map((field) => ({ ...field, language: fieldLanguage(field, ask.fields, tool) })),
+    [ask.fields, tool],
+  )
+  const language = useMemo(() => (ask.text === undefined ? undefined : textLanguage(ask.text, tool)), [ask.text, tool])
   return (
     <div className={cn('tool-input flex min-w-0 flex-col', boxed && 'gap-2', className)}>
       {ask.command !== undefined && <CommandBox command={ask.command} boxed={boxed} />}
-      {ask.fields.length > 0 && (
+      {fields.length > 0 && (
         <dl
           aria-label={ask.command === undefined ? t('Input') : undefined}
           className={cn(
@@ -184,24 +221,31 @@ export function ToolAsked({ ask, boxed, className }: { ask: ToolAsk; boxed?: boo
             !boxed && ask.command !== undefined && 'border-t border-border',
           )}
         >
-          {ask.fields.map(({ name, value }) => (
+          {fields.map(({ name, value, language }) => (
             <div key={name} className="flex gap-3">
               <dt className="w-24 flex-none [overflow-wrap:anywhere] text-muted-foreground">{name}</dt>
               <dd className="m-0 min-w-0 flex-1">
-                <ClampedText text={value} lines={4} className="text-foreground" />
+                <ClampedText
+                  text={value}
+                  lines={4}
+                  className={cn('text-foreground', language && 'font-mono [tab-size:4]')}
+                >
+                  {language && <ToolCode text={value} language={language} />}
+                </ClampedText>
               </dd>
             </div>
           ))}
         </dl>
       )}
       {ask.text !== undefined && (
-        <ToolPart label={t('Input')} copyLabel={t('Copy input')} copy={ask.text}>
+        <ToolPart label={t('Input')} copyLabel={t('Copy input')} copy={ask.source ?? ask.text}>
           <CutText
             text={ask.text}
             limit={ASKED_LINES}
+            prose={language ? false : undefined}
             className={cn('pr-9 text-foreground', boxed ? 'py-1' : 'px-2.5 py-[7px]')}
           >
-            {(shown) => shown}
+            {(shown) => <ToolCode text={shown} language={language} />}
           </CutText>
         </ToolPart>
       )}
@@ -245,7 +289,7 @@ export function PrintedText({ text }: { text: string }) {
   return parts
 }
 
-/** What a call printed, plain, with its copy button. A failure shows how it ended first, in the error colour. */
+/** What a call printed, plain but for JSON and diffs, with its copy button. A failure shows how it ended first, in the error colour. */
 export function ToolPrinted({
   text,
   failed = false,
@@ -256,15 +300,17 @@ export function ToolPrinted({
   className?: string
 }) {
   useLanguage()
+  const language = useMemo(() => (failed ? undefined : textLanguage(text)), [failed, text])
   return (
     <ToolPart label={t('Output')} copyLabel={t('Copy output')} copy={text}>
       <CutText
         text={text}
         limit={PRINTED_LINES}
+        prose={language ? false : undefined}
         start={failed ? failureText(text, PRINTED_LINES * ROOM) : undefined}
         className={cn('tool-printed py-[7px] pr-9 pl-2.5', failed ? 'text-bad' : 'text-muted-foreground', className)}
       >
-        {(shown) => <PrintedText text={shown} />}
+        {(shown) => (language ? <ToolCode text={shown} language={language} /> : <PrintedText text={shown} />)}
       </CutText>
     </ToolPart>
   )

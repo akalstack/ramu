@@ -16,7 +16,7 @@ import { createProjectFolder } from '../../workspace/projectCreate'
 import { PROJECT_NAME, STACK_IDS, type StackId } from '@ramu/shared/stacks'
 import { z } from 'zod'
 import { projectFinishedWork, setProjectFinishedWork } from '../../workspace/finishedWork'
-import type { FinishedWork, ThreadFolder } from '@ramu/shared/types'
+import type { FinishedWork, ProjectGroup, ThreadFolder } from '@ramu/shared/types'
 import type { TouchedProjects } from '@ramu/shared/chat/touchedProjects'
 import {
   doneOrder,
@@ -50,6 +50,7 @@ import type {
   ContinuedEvent,
 } from '@ramu/shared/continuation'
 import { agentSettings, attachmentIds, id, workModel } from '../schemas'
+import { GROUP_NAME_MAX } from '@ramu/shared/chat/projectGroups'
 import type { RegisterHandlers } from '../types'
 import { repositoryRemoval } from '../repositoryRemoval'
 import { threadOps } from '../threadOps'
@@ -59,6 +60,14 @@ import type { ThreadDoneImpact } from '@ramu/shared/chat/threadDone'
 
 const threadListOptions = z
   .object({ recentDone: z.number().int().min(0).max(500), keep: z.array(id).max(2000).optional() })
+  .strict()
+const projectGroupSchema = z
+  .object({
+    id: z.string().min(1).max(100),
+    name: z.string().trim().min(1).max(GROUP_NAME_MAX),
+    place: z.number().int().min(0).max(1_000_000),
+    at: z.number().int().nonnegative(),
+  })
   .strict()
 const doneCursorSchema = z.object({ doneAt: z.number().int().nonnegative(), id }).strict()
 const doneFilterSchema = z
@@ -732,6 +741,10 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
     'tasks.reorder': {
       args: z.tuple([z.array(z.tuple([id, z.number().int().min(0).max(1_000_000)])).max(5000)]),
       run: (places: [string, number][]) => workspace.reorderTasks(places),
+    },
+    'tasks.group': {
+      args: z.tuple([z.array(z.tuple([id, projectGroupSchema.nullable()])).max(5000)]),
+      run: (groups: [string, ProjectGroup | null][]) => workspace.groupTasks(groups),
     },
     'tasks.pin': {
       args: z.tuple([id, z.boolean()]),

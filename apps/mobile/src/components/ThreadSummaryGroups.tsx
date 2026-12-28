@@ -23,7 +23,7 @@ import { planProgress } from '@ramu/shared/chat/planSteps'
 import { SUMMARY_GROUPS, type SummaryRowName } from '@ramu/shared/chat/threadSummary'
 import { taskPullRequestState } from '@ramu/shared/pullRequestState'
 import { PlanSteps } from './PlanSteps'
-import { PullRequestGlyph, StateBadge } from './PullRequestParts'
+import { PullRequestGlanceGroup, PullRequestGlyph, StateBadge } from './PullRequestParts'
 import type { ThreadSources } from '@ramu/shared/chat/threadSources'
 import { useThreadChanges } from '../runtime/threadChanges'
 import { paletteTone, T } from './ui'
@@ -159,6 +159,7 @@ export function ThreadSummaryGroups({
   results,
   place,
   onReview,
+  onPullRequests,
   onInstructions,
   onContext,
 }: {
@@ -171,13 +172,22 @@ export function ThreadSummaryGroups({
   /** A project's folder and repositories (`ProjectPlaceGroups`). */
   place?: ReactNode
   onReview?: () => void
+  /** Opens the thread's list of pull requests. */
+  onPullRequests?: (() => void) | undefined
   onInstructions?: (() => void) | undefined
   onContext?: (() => void) | undefined
 }) {
   const groups: Partial<Record<SummaryRowName, ReactNode>> = {
     progress: <ProgressGroup chat={chat} />,
     // Its pull request is what came of the changes, so both are one group.
-    changes: <ChangesGroup chat={chat} place={[project, branch].filter(Boolean).join(' · ')} onReview={onReview} />,
+    changes: (
+      <ChangesGroup
+        chat={chat}
+        place={[project, branch].filter(Boolean).join(' · ')}
+        onReview={onReview}
+        onPullRequests={onPullRequests}
+      />
+    ),
     results,
     instructions:
       chat.instructions && onInstructions ? (
@@ -250,47 +260,67 @@ function ProgressGroup({ chat }: { chat: Chat }) {
 }
 
 /** The lines the thread changed with its branch, and its pull request with its status. */
-function ChangesGroup({ chat, place, onReview }: { chat: Chat; place: string; onReview?: () => void }) {
+function ChangesGroup({
+  chat,
+  place,
+  onReview,
+  onPullRequests,
+}: {
+  chat: Chat
+  place: string
+  onReview?: () => void
+  onPullRequests?: (() => void) | undefined
+}) {
   const say = useSay()
   const store = useStore()
   const changes = useThreadChanges(store.invoke, store.isOnline(chat.computerId), chat)
-  const pr = chat.pullRequest
-  if (!changes && !pr) return null
-  return (
-    <FoldingGroup foldKey="info-changes" title={say('Changes')}>
-      {changes ? (
-        <SheetOption
-          key="changes"
-          icon={GitBranch}
-          title={place || say('Changes')}
-          onPress={onReview}
-          trailing={
-            changes.added > 0 || changes.removed > 0 ? (
-              <T
-                size={font.caption}
-                style={{ fontVariant: ['tabular-nums'] }}
-                accessibilityLabel={say('{0} lines added, {1} lines removed', {
-                  '0': changes.added,
-                  '1': changes.removed,
-                })}
-              >
-                <T size={font.caption} tone="ok">{`+${changes.added}`}</T>
-                <T size={font.caption} tone="bad">{` −${changes.removed}`}</T>
-              </T>
-            ) : undefined
-          }
-        />
-      ) : null}
-      {pr ? (
-        <SheetOption
-          key="pull-request"
-          icon={GitPullRequest}
-          title={`#${pr.number} ${pr.title}`}
-          trailing={<StateBadge state={taskPullRequestState(pr)} />}
-          onPress={() => void Linking.openURL(pr.url)}
-        />
-      ) : null}
-    </FoldingGroup>
+  // Several are a group of their own, which says how they stand.
+  const several = chat.pullRequest?.otherCount ? chat.pullRequest : null
+  const pr = several ? null : chat.pullRequest
+  const group =
+    changes || pr ? (
+      <FoldingGroup foldKey="info-changes" title={say('Changes')}>
+        {changes ? (
+          <SheetOption
+            key="changes"
+            icon={GitBranch}
+            title={place || say('Changes')}
+            onPress={onReview}
+            trailing={
+              changes.added > 0 || changes.removed > 0 ? (
+                <T
+                  size={font.caption}
+                  style={{ fontVariant: ['tabular-nums'] }}
+                  accessibilityLabel={say('{0} lines added, {1} lines removed', {
+                    '0': changes.added,
+                    '1': changes.removed,
+                  })}
+                >
+                  <T size={font.caption} tone="ok">{`+${changes.added}`}</T>
+                  <T size={font.caption} tone="bad">{` −${changes.removed}`}</T>
+                </T>
+              ) : undefined
+            }
+          />
+        ) : null}
+        {pr ? (
+          <SheetOption
+            key="pull-request"
+            icon={GitPullRequest}
+            title={`#${pr.number} ${pr.title}`}
+            trailing={<StateBadge state={taskPullRequestState(pr)} />}
+            onPress={() => void Linking.openURL(pr.url)}
+          />
+        ) : null}
+      </FoldingGroup>
+    ) : null
+  return several ? (
+    <>
+      {group}
+      <PullRequestGlanceGroup pr={several} onAll={onPullRequests} />
+    </>
+  ) : (
+    group
   )
 }
 

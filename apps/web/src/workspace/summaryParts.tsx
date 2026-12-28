@@ -79,7 +79,7 @@ export function SplitRow({
   children: ReactNode
 }) {
   // The part under the pointer lies one light step over the lit row.
-  const part = 'hover:bg-fill dark:hover:bg-fill aria-expanded:bg-fill'
+  const part = 'hover:bg-fill dark:hover:bg-fill popup-open:bg-fill'
   return (
     <div
       className={cn(
@@ -124,22 +124,13 @@ export function RowArrow({ open }: { open?: boolean }) {
   return <ChevronDown className={cn('transition-transform', open && 'rotate-180')} aria-hidden="true" />
 }
 
-/** A quiet row that folds the rows under it. Open, it takes no fill: the rows below already say so. */
+/** A quiet row that folds the rows under it. */
 export function FoldRow({
   open,
   onToggle,
   ...row
 }: { open: boolean; onToggle: () => void } & Pick<ComponentProps<typeof Row>, 'icon' | 'title' | 'children'>) {
-  return (
-    <Row
-      {...row}
-      quiet
-      className="aria-expanded:bg-transparent aria-expanded:text-muted-foreground"
-      aria-expanded={open}
-      value={<RowArrow open={open} />}
-      onClick={onToggle}
-    />
-  )
+  return <Row {...row} quiet aria-expanded={open} value={<RowArrow open={open} />} onClick={onToggle} />
 }
 
 /** The first few of a list, and the rest behind View all, which `counts` sums up. */

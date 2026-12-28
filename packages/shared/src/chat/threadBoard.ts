@@ -29,7 +29,8 @@ export const THREAD_BOARD_LABELS: Record<ThreadBoardGroup, string> = {
 type BoardTask = LifecycleTask & Partial<Pick<Task, 'goalState' | 'lifecycle'>>
 
 /** Whether the pull request's service, or Ramu, merges it without the person doing anything more. */
-const mergesItself = (pr: Pick<TaskPullRequest, 'merging'>) => pr.merging === 'queued' || pr.merging === 'auto'
+const mergesItself = (pr: Pick<TaskPullRequest, 'merging' | 'onHold'>) =>
+  (pr.merging === 'queued' || pr.merging === 'auto') && (!pr.onHold || !!pr.onHold.worker)
 
 /** Where the thread's own open pull requests stand; one it only reviews counts while its review waits to be sent. */
 function pullRequestGroup(pr: TaskPullRequest | null | undefined): 'review' | 'merging' | null {
@@ -114,6 +115,23 @@ export interface ThreadBoardCount {
   group: 'working' | 'needs-you' | 'review'
   text: string
   values: Record<string, number>
+}
+
+/**
+ * How a project's threads stand and how many there are in all, for its card:
+ * "2 working · 1 to review · 44 threads". `done` is how many are marked done, which only the hosts can count.
+ */
+export function threadBoardCounts(
+  sections: readonly ThreadBoardSection<unknown>[],
+  done: number,
+): Pick<ThreadBoardCount, 'text' | 'values'>[] {
+  const open = sections.reduce((sum, { group, threads }) => sum + (group === 'done' ? 0 : threads.length), 0)
+  const total = open + done
+  if (!total) return []
+  return [
+    ...threadBoardTotals(sections),
+    total === 1 ? { text: '1 thread', values: {} } : { text: '{0} threads', values: { 0: total } },
+  ]
 }
 
 /** How a chat's threads stand in words, for its summary: "1 working · 2 to review", the numbers its Threads list shows. */

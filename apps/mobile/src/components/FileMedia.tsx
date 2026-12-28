@@ -15,10 +15,12 @@ export function FileMedia({
   computerId,
   request,
   kind,
+  tooLarge = false,
 }: {
   computerId: string
   request: MediaRequest
   kind: MediaKind | null
+  tooLarge?: boolean
 }) {
   const say = useSay()
   const insets = useSafeAreaInsets()
@@ -31,6 +33,7 @@ export function FileMedia({
           computerId={computerId}
           request={request}
           kind={kind}
+          tooLarge={tooLarge}
           opened={state}
           sharing={sharing}
           bottomRoom={floats ? FLOATING_ACTION_CLEARANCE + insets.bottom : 0}

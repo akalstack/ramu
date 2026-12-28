@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useQueries } from '@tanstack/react-query'
-import { ArrowUp, Copy, FolderOpen } from '@/icons'
+import { ArrowUp, Copy } from '@/icons'
 import { TreeLoading } from './TreeLoading'
 import { Button } from '@/components/desktop-button'
 import { HOST_FILES_REPO } from '@ramu/shared/workspace/fileLinks'
@@ -9,6 +9,7 @@ import { t, useLanguage } from '../../i18n'
 import { copyText } from '../../ipc'
 import { useContextMenu } from '../../Menu'
 import { notifyError } from '../../chat/Notifications'
+import { fileActionEntries, fileActions } from '../../views/fileActions'
 import { errorText } from '../../workspace/TaskPane'
 import { useHost } from '../../workspace/HostProvider'
 import { useWorkspace } from '../../workspace/workspace'
@@ -133,26 +134,13 @@ export function HostFolderTree({
   const copy = (path: string) =>
     void copyText(absolute(path)).catch((reason) => notifyError(errorText(reason), 'Files'))
   const context = useContextMenu('File actions', [
-    // Finder shows only this computer's disk; another host's entry is already shown here, in its files.
-    ...(host.isLocal
-      ? [
-          {
-            key: 'reveal',
-            disabled: !target,
-            label: (
-              <>
-                <FolderOpen size={14} />
-                {t('Reveal in Finder')}
-              </>
-            ),
-            onSelect: () => {
-              if (target)
-                void host
-                  .invoke('files.reveal', taskId, HOST_FILES_REPO, target.path)
-                  .catch((reason: unknown) => notifyError(errorText(reason), 'Files'))
-            },
-          },
-        ]
+    // Finder shows only this computer's disk; a file on another host is downloaded instead.
+    ...(target && (host.isLocal || target.kind === 'file')
+      ? fileActionEntries(
+          fileActions(host, taskId, HOST_FILES_REPO, target.path).filter(
+            (action) => action.key === 'reveal' || target.kind === 'file',
+          ),
+        )
       : []),
     {
       key: 'copy-path',

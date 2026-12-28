@@ -17,7 +17,7 @@ import { isConversation } from '@ramu/shared/chat/conversations'
 import { CHAT_TOOL_CALLS_KEY, TOOL_CALLS_KEY } from '../runtime/toolCallRows'
 import { byNoun, threadNoun } from '@ramu/shared/chat/threadNoun'
 import { SheetGroup, SheetOption } from './SheetOptions'
-import { LinkedPullRequests } from './PullRequestParts'
+import { PullRequestGlanceGroup } from './PullRequestParts'
 import { projectIdentity, useHostIdentities } from '../runtime/identities'
 import { roomAction, roomActionLabel, threadStatus, titleSourceNote } from '@ramu/shared/chat/threadStatus'
 import { goalResumable, threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
@@ -34,6 +34,7 @@ import {
   Copy,
   FolderSearch,
   Layers,
+  LayoutList,
   ListChecks,
   Pencil,
   Pin,
@@ -330,6 +331,7 @@ const MENU_ICONS: Record<ThreadActionIcon, Icon> = {
   workspace: FolderGit2,
   pin: Pin,
   unpin: PinOff,
+  group: LayoutList,
   link: Link2,
   copy: Copy,
   'pull-request': GitPullRequest,
@@ -357,6 +359,7 @@ const MENU_SYMBOLS: Record<ThreadActionIcon, HeaderMenuAction['icon']> = {
   workspace: 'folder',
   pin: 'pin',
   unpin: 'pin.slash',
+  group: 'list.bullet.rectangle',
   link: 'link',
   copy: 'doc.on.doc',
   'pull-request': 'arrow.triangle.pull',
@@ -495,6 +498,11 @@ export function useChatMenu(
         await Clipboard.setStringAsync(threadMarkdown(events, { title: chat.title, toolCalls }))
         showToast('conversationCopied', undefined, { success: true })
       })().catch(failed)
+    },
+    group: () => {
+      if (!writable()) return
+      close()
+      afterDismissals(() => router.push({ pathname: '/project-group', params: { project: chat.id } }))
     },
     'pull-requests': () => {
       if (hostAway(latest(), chat)) return
@@ -790,7 +798,12 @@ export function ChatActionsSheet({
                 {about}
               </T>
             ) : null}
-            {chat.pullRequest?.otherCount ? <LinkedPullRequests pr={chat.pullRequest} /> : null}
+            {chat.pullRequest?.otherCount ? (
+              <PullRequestGlanceGroup
+                pr={chat.pullRequest}
+                onAll={menu.flat().find((item) => item.action === 'pull-requests')?.onPress}
+              />
+            ) : null}
             {runsBy(rows, (row) => row.group).map((run) => (
               <SheetGroup key={run[0]!.label} title={run[0]!.heading}>
                 {run.map((row) => (

@@ -1,11 +1,11 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import {
   showsSummaryBranch,
   startedNeedsYou,
   SUMMARY_GROUPS,
   type SummaryRowName,
 } from '@ramu/shared/chat/threadSummary'
-import { taskPullRequestState, pullRequestChecksChip } from '@ramu/shared/pullRequestState'
+import { pullRequestGlance, taskPullRequestState, pullRequestChecksChip } from '@ramu/shared/pullRequestState'
 import type { TaskPullRequest } from '@ramu/shared/types'
 import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
@@ -13,12 +13,14 @@ import { Popover, PopoverContent } from '@/components/ui/popover'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { GitBranch, GitPullRequest, Layers, ListChecks, Plug } from '@/icons'
 import { openChatContext, openInstructions } from '../chat/openInstructions'
-import { useHostId } from './HostProvider'
+import { useHost, useHostId } from './HostProvider'
 import type { Task } from '@ramu/shared/types'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { useViewOnly } from '../composer/useViewOnly'
 import { CommitPushButton } from '../git/CommitPushButton'
-import { ChecksChip, StateBadge } from '../git/PullRequestIcon'
+import { PullRequestTotals } from '../git/PullRequestGlance'
+import { ChecksChip, PullRequestStateMark, StateBadge } from '../git/PullRequestIcon'
+import { ThreadPullRequestsDialog } from '../git/ThreadPullRequestsDialog'
 import { openThreadPullRequest } from '../git/openThreadPullRequest'
 import { useGitChangeCount, useGitChanges } from '../git/useGitChangeCount'
 import { useFailedChecks } from '../git/usePullRequestSupport'
@@ -74,10 +76,11 @@ export function ThreadSummary({ taskId }: { taskId: string }) {
         ref={button}
         variant="ghost"
         size="icon-sm"
-        className="ghost relative bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center"
+        className="ghost relative bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover icon p-0 size-(--action-size) flex-none justify-center"
         data-summary-button={key}
         aria-label={t('Thread summary')}
         title={t('Thread summary')}
+        aria-haspopup="dialog"
         aria-expanded={open}
         // Opened or closed while the person types in the find bar, it leaves the keyboard there.
         onMouseDown={(event) => {
@@ -148,7 +151,13 @@ function SummaryRows({ taskId }: { taskId: string }) {
   // The chat holds the state of the rows with a slot and draws them itself (see summarySlot).
   const rows: Partial<Record<SummaryRowName, ReactNode>> = {
     changes: <ChangesRow taskId={taskId} />,
-    'pull-request': task?.pullRequest && <PullRequestRow taskId={taskId} pullRequest={task.pullRequest} />,
+    'pull-request':
+      task?.pullRequest &&
+      (task.pullRequest.otherCount ? (
+        <PullRequestRows taskId={taskId} title={task.title} pullRequest={task.pullRequest} />
+      ) : (
+        <PullRequestRow taskId={taskId} pullRequest={task.pullRequest} />
+      )),
     commit: !task || isConversation(task) || viewOnly ? null : <CommitPushButton taskId={taskId} summary />,
     instructions: task?.instructions && !viewOnly && (
       <>
@@ -336,6 +345,71 @@ function PullRequestRow({ taskId, pullRequest }: { taskId: string; pullRequest: 
         #{pullRequest.number} {pullRequest.title}
       </span>
     </Row>
+  )
+}
+
+/** A thread's several pull requests: how they stand, the few that matter now, and the way to the rest. */
+function PullRequestRows({
+  taskId,
+  title,
+  pullRequest,
+}: {
+  taskId: string
+  title: string
+  pullRequest: TaskPullRequest
+}) {
+  useLanguage()
+  const { closePopover } = useSummaryActions(taskId)
+  const ws = useWorkspace()
+  const { invoke } = useHost()
+  const viewOnly = useViewOnly()
+  const [listing, setListing] = useState(false)
+  const { rows, totals, moreOpen } = pullRequestGlance(pullRequest)
+  const open = (pr: TaskPullRequest) => {
+    closePopover()
+    openThreadPullRequest(ws, taskId, pr)
+  }
+  const list = viewOnly ? undefined : () => setListing(true)
+  return (
+    <>
+      <Row icon={<GitPullRequest aria-hidden="true" />} aria-label={t('Pull requests')} onClick={list}>
+        <PullRequestTotals totals={totals} />
+      </Row>
+      {rows.map(({ pr, badge }) => (
+        <Row
+          key={pr.url}
+          icon={
+            <span className="grid size-4 flex-none place-items-center">
+              <PullRequestStateMark icon={badge.icon} tone={badge.tone} />
+              <span className="sr-only">{t(badge.label, badge.values)}</span>
+            </span>
+          }
+          title={`#${pr.number} ${pr.title}\n${t(badge.label, badge.values)}`}
+          onClick={() => open(pr)}
+        >
+          <span className="min-w-0 truncate">
+            #{pr.number} {pr.title}
+          </span>
+        </Row>
+      ))}
+      {moreOpen > 0 && (
+        <Row quiet icon={<span className="size-4 flex-none" />} onClick={list}>
+          {t('{0} more open', { 0: moreOpen })}
+        </Row>
+      )}
+      {listing && (
+        <ThreadPullRequestsDialog
+          taskId={taskId}
+          title={title}
+          invoke={invoke}
+          onOpenPullRequest={(pr) => {
+            setListing(false)
+            open(pr)
+          }}
+          onClose={() => setListing(false)}
+        />
+      )}
+    </>
   )
 }
 

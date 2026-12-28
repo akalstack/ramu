@@ -141,7 +141,7 @@ export function ModelSetsEditor({
           <SettingsRow>
             <SettingsLabel
               title={t('Model picker style')}
-              help={`${t('Pick from your presets, or pick a model and then its effort.')} ${t(
+              help={`${t('Whether choosing a model starts from your presets or from every model. The effort is always under the list.')} ${t(
                 'Applies to desktop and to phones without their own setting.',
               )}`}
             />

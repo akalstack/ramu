@@ -89,7 +89,7 @@ export function LimitTrayRow({
             <Menu
               disabled={readOnly}
               label={autoResumeTitle(autoResume)}
-              className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover flex-none h-6 gap-1 px-1.5 text-caption font-normal"
+              className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover flex-none h-6 gap-1 px-1.5 text-caption font-normal"
               align="start"
               icon={
                 <>

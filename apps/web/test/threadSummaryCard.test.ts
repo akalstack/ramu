@@ -215,6 +215,25 @@ it('says how many checks failed as the pull request’s one status, and any othe
   expect(text('pull-request')).toBe('#241 TidyHas conflicts')
 })
 
+it('sums up several pull requests, and opens any of them beside the conversation', async () => {
+  everything()
+  const other = (number: number, stage: string, open = true) => ({
+    ...(state.task.pullRequest as object),
+    ...{ number, title: `Change ${number}`, url: `u${number}`, stage, state: open ? 'open' : 'merged' },
+  })
+  Object.assign(state.task.pullRequest as object, {
+    otherCount: 5,
+    counts: { 'checks-failed': 1, 'checks-running': 3, merged: 2 },
+    others: [other(8, 'checks-pending'), other(7, 'checks-pending'), other(6, 'checks-pending')],
+  })
+  await show()
+  expect(text('pull-request')).toBe(
+    '1 failed·3 checks running·2 mergedChecks failed#241 TidyChecks running#8 Change 8Checks running#7 Change 71 more open',
+  )
+  fireEvent.click(screen.getByRole('button', { name: /#8 Change 8/ }))
+  expect(state.openView).toHaveBeenCalledWith('t', expect.objectContaining({ kind: 'pull-request', number: 8 }))
+})
+
 it('opens the thread’s pull request as a tab beside the conversation, not on the page', async () => {
   everything()
   await show()

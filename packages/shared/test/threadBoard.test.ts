@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   summaryThreads,
   threadBoard,
+  threadBoardCounts,
   threadBoardGroup,
   threadBoardStatus,
   threadBoardTotals,
@@ -59,6 +60,10 @@ describe('threadBoardGroup', () => {
     expect(group({ pullRequest: pr() })).toBe('review')
     expect(group({ pullRequest: pr({ merging: 'refused' }) })).toBe('review')
     expect(group({ pullRequest: pr({ merging: 'queued' }) })).toBe('merging')
+    // On hold it waits for the person, unless a thread puts it right.
+    expect(group({ pullRequest: pr({ merging: 'auto', onHold: { reason: 'checks' } }) })).toBe('review')
+    const worker = { taskId: 'w', title: 'Fix' }
+    expect(group({ pullRequest: pr({ merging: 'auto', onHold: { reason: 'checks', worker } }) })).toBe('merging')
     expect(group({ pullRequest: pr({ merging: 'auto', checks: 'pending' }) })).toBe('merging')
     expect(group({ pullRequest: pr({ merging: 'auto', others: [pr({ number: 5 })] }) })).toBe('review')
   })
@@ -170,5 +175,18 @@ describe('threadBoard', () => {
       '1 to review',
     ])
     expect(summaryThreads(threadBoard([thread('rests'), thread('done', { doneAt: 5 })]))).toEqual([])
+  })
+
+  it('counts every thread on a project’s card, those only its hosts know to be done included', () => {
+    const counts = (done: number, ...tasks: Task[]) =>
+      threadBoardCounts(threadBoard(tasks), done).map(({ text, values }) => [text, ...Object.values(values)])
+    const review = thread('r', { pullRequest: pr() })
+    expect(counts(41, running('a', 1), review, thread('d'), thread('old', { doneAt: 5 }))).toEqual([
+      ['{0} working', 1],
+      ['{0} to review', 1],
+      ['{0} threads', 44],
+    ])
+    expect(counts(0, thread('d'))).toEqual([['1 thread']])
+    expect(counts(0)).toEqual([])
   })
 })

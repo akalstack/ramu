@@ -22,6 +22,7 @@ const state = vi.hoisted(() => ({
   waiting: null as { count: number; attention: boolean } | null,
   renaming: false,
 }))
+vi.mock('../src/sidebar/projects/ProjectHoverCard', () => ({ ProjectHoverCard: () => null }))
 vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
   // The row's one flag is whether its name is being edited.
@@ -107,6 +108,7 @@ const remoteStore = () => ({
   tasks: [task],
   workspaces: [],
   bindings: {},
+  projectOf: () => undefined,
   ui: { activeTaskId: 'same-id', openTaskIds: ['same-id'] },
   composing: null,
   refresh: state.hostRefresh,

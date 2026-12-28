@@ -252,12 +252,13 @@ export const chatsInOrder = <T extends BucketTask & Pick<Task, 'id'> & Partial<P
  * The order the lists show by themselves, group after group: each section's chats, the threads under each, then the
  * other threads. The first switch to the person's own order saves it, so nothing moves until they drag.
  */
-export function autoOrder<T extends ChatThreadTask & Partial<Pick<Task, 'pinnedAt' | 'position' | 'createdAt'>>>(
-  groups: readonly ConversationGroup<T>[],
-  rest: readonly T[],
-): T[] {
+export function autoOrder<
+  T extends ChatThreadTask & Partial<Pick<Task, 'pinnedAt' | 'position' | 'createdAt' | 'group'>>,
+>(groups: readonly ConversationGroup<T>[], rest: readonly T[]): T[] {
   const parts = chatsParts(groups)
-  const chats = [parts.own, ...parts.apps.map((part) => part.rows)].flatMap((rows) => chatsInOrder(rows, 'auto'))
+  const chats = [parts.own, ...[...parts.groups, ...parts.apps].map((part) => part.rows)].flatMap((rows) =>
+    chatsInOrder(rows, 'auto'),
+  )
   const under = groups.flatMap((group) => group.tasks.map((chat) => group.work[chat.id] ?? []))
   return [...chats, ...[...under, rest].flatMap((list) => liveThreads(list, 'auto'))]
 }

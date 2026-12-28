@@ -35,7 +35,12 @@ import { sameThread } from '../runtime/shareRows'
 import { useMinute } from '../runtime/useMinute'
 import { threadSelection, useThreadSelection } from '../runtime/threadSelection'
 import { pullRequestStageDetail } from '@ramu/shared/pullRequests'
-import { pullRequestChecksChip, taskPullRequestState } from '@ramu/shared/pullRequestState'
+import {
+  otherOpenPullRequests,
+  pullRequestTotalsText,
+  pullRequestChecksChip,
+  taskPullRequestState,
+} from '@ramu/shared/pullRequestState'
 import { rowTitleBright, showsHost, threadRowFact, threadRowPlace } from '@ramu/shared/chat/threadRowFact'
 import { NO_PROJECT } from '@ramu/shared/types'
 import { hostShape } from '@ramu/shared/deviceOs'
@@ -161,7 +166,7 @@ export const ChatRow = memo(function ChatRow({
   // Where its pull request stands is the glyph's colour, with the words for VoiceOver.
   const prLabel = pr
     ? say('Pull request #{0}: {1}', { 0: pr.number, 1: pullRequestStageDetail(pr, say) }) +
-      (pr.otherCount ? `. ${say('{0} more linked pull requests', { 0: pr.otherCount })}` : '')
+      (pr.otherCount ? `. ${say('Pull requests')}: ${pullRequestTotalsText(pr, say)}` : '')
     : null
   const prGlyph = pr ? (
     <PullRequestGlyph
@@ -473,9 +478,9 @@ export const ChatRow = memo(function ChatRow({
                           {`#${fact.pullRequest.number}`}
                         </T>
                         <ChecksChip pr={fact.pullRequest} />
-                        {fact.pullRequest.otherCount ? (
+                        {otherOpenPullRequests(fact.pullRequest) ? (
                           <T size={font.caption} weight="600" tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
-                            {`+${fact.pullRequest.otherCount}`}
+                            {`+${otherOpenPullRequests(fact.pullRequest)}`}
                           </T>
                         ) : null}
                       </View>

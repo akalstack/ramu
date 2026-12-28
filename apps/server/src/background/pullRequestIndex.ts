@@ -37,6 +37,7 @@ import {
   withPullRequestHead,
 } from '@ramu/shared/pullRequests'
 import type { Workspace } from '../workspace/workspace'
+import type { ConflictWorker } from '@ramu/shared/pullRequestConflicts'
 import type { AgentService } from '../agent'
 import {
   ForgeError,
@@ -185,7 +186,9 @@ export class PullRequestIndex {
   /** Supplied by the draft service: drafted replies or reviews waiting per pull request URL. */
   drafts: () => PullRequestDraftBatch[] = () => []
   /** Supplied by the merge service: whether Ramu itself holds a pull request's merge, or stopped holding it. */
-  heldMerge: (url: string) => MergeWait['state'] | null = () => null
+  /** Set by the server: the thread resolving a pull request's conflicts now. */
+  resolvingConflicts: (url: string, pr: { headCommit?: string }) => ConflictWorker | null = () => null
+  heldMerge: (url: string) => Pick<MergeWait, 'state' | 'hold'> | null = () => null
   /** Supplied by the host: whether any app is connected to see the lists. The look after one connects catches up. */
   watched: () => boolean = () => true
   /** Supplied by the host: whether a repository root's pull request changes arrive as live updates. */
@@ -415,7 +418,9 @@ export class PullRequestIndex {
       entry.snapshot.state !== 'open'
         ? undefined
         : (entry.snapshot.merging ??
-          (held === 'waiting' ? ('auto' as const) : held === 'failed' ? ('refused' as const) : undefined))
+          (held?.state === 'waiting' ? ('auto' as const) : held?.state === 'failed' ? ('refused' as const) : undefined))
+    const hold = held?.state === 'waiting' ? held.hold : undefined
+    const resolving = stage === 'conflicts' ? this.resolvingConflicts(entry.url, entry.snapshot) : null
     return {
       repoId: entry.repoId,
       number: entry.number,
@@ -431,6 +436,16 @@ export class PullRequestIndex {
       ...(role !== 'reviewer' && entry.snapshot.waiting ? { waiting: entry.snapshot.waiting } : {}),
       ...(replied ? { replied } : {}),
       ...(merging ? { merging } : {}),
+      ...(hold
+        ? {
+            onHold: {
+              reason: hold.reason,
+              ...(hold.worker ? { worker: hold.worker } : {}),
+              ...(hold.others ? { others: true } : {}),
+            },
+          }
+        : {}),
+      ...(resolving ? { resolving } : {}),
     }
   }
 

@@ -127,10 +127,10 @@ it('rows tell work under way from work that ended', () => {
 })
 
 it('a wait for room is said in short on a row', () => {
-  expect(rowStateWord({ short: 'Waiting: low on memory' })).toBe('Waiting · {2}')
-  expect(rowStateWord({ short: 'Waiting: {3} is almost full' })).toBe('Waiting · {2}')
+  expect(rowStateWord({ short: 'Waiting for memory' })).toBe('Waiting · {2}')
+  expect(rowStateWord({ short: 'Waiting for space on {3}' })).toBe('Waiting · {2}')
   expect(rowStateWord({ short: 'Waiting for room' })).toBe('Waiting')
-  expect(rowStateWord({ short: 'Paused · host busy' })).toBe('Paused · host busy')
+  expect(rowStateWord({ short: 'Paused to free memory' })).toBe('Paused to free memory')
   expect(rowStateWord({ short: 'Stopped' })).toBe('Stopped')
 })
 

@@ -2,6 +2,7 @@ import { useSettingsField } from '../settings/settingsField'
 import type { ComponentProps } from 'react'
 import { cn } from 'cn'
 import { Button as NativeButton } from '@/components/ui/button'
+import { releasePointerFocus } from '../lib/pointerFocus'
 import { PRIMARY_ACTION_CLASS } from './button-classes'
 
 /**
@@ -13,19 +14,17 @@ import { PRIMARY_ACTION_CLASS } from './button-classes'
 function fillHover(className: unknown) {
   const own = typeof className === 'string' ? className : ''
   if (/(^|\s)hover:bg-transparent(\s|$)/.test(own)) return 'dark:hover:bg-transparent'
-  // A toggle whose expanded state is its resting state (the sidebar button while the sidebar shows) sets its own.
-  return /(^|\s)aria-expanded:bg-/.test(own)
+  return /(^|\s)popup-open:bg-/.test(own)
     ? 'hover:bg-fill-hover dark:hover:bg-fill-hover'
-    : 'hover:bg-fill-hover dark:hover:bg-fill-hover aria-expanded:bg-fill-hover'
+    : 'hover:bg-fill-hover dark:hover:bg-fill-hover popup-open:bg-fill-hover'
 }
 
 /**
  * A link-style button is text that acts: it keeps the surrounding text's size, line and baseline, and no state gives
- * it a box. The registry's sizes add height and padding, and its open state (aria-expanded) adds a fill, which drew a
- * tinted box around an inline "Why?". A caller's own classes still come after these.
+ * it a box. The registry's sizes add height and padding, which drew a box around an inline "Why?". A caller's own classes still come after these.
  */
 const LINK =
-  'h-auto min-h-0 p-0 align-baseline text-[length:inherit] leading-[inherit] text-brand bg-transparent shadow-none underline-offset-2 hover:bg-transparent hover:underline aria-expanded:bg-transparent aria-expanded:text-brand'
+  'h-auto min-h-0 p-0 align-baseline text-[length:inherit] leading-[inherit] text-brand bg-transparent shadow-none underline-offset-2 hover:bg-transparent hover:underline'
 
 /**
  * Ramu's buttons. Pick the variant by the action's role and the size by where it sits; never restyle a button's
@@ -69,11 +68,18 @@ const SIZES: Record<string, string> = {
 SIZES.xs = SIZES.sm!
 SIZES['icon-lg'] = SIZES.icon!
 
+/**
+ * Roles this file draws in full. The registry's own look for them also fills whatever says it is expanded, a fold as
+ * much as a menu's button. Only a button whose menu, list or dialog is open keeps its fill (`popup-open`); an open fold,
+ * section or panel toggle looks as it does closed, and its arrow and content say that it is open.
+ */
+const OWN_LOOK = new Set(['secondary', 'ghost'])
+
 /** Role fills on top of the registry's variants; every colour is a theme token. */
 const VARIANTS: Record<string, string> = {
   default: PRIMARY_ACTION_CLASS,
-  secondary: 'bg-fill text-foreground hover:bg-fill-hover aria-expanded:bg-fill-hover aria-expanded:text-foreground',
-  ghost: 'text-muted-foreground hover:text-foreground aria-expanded:text-foreground',
+  secondary: 'bg-fill text-foreground hover:bg-fill-hover popup-open:bg-fill-hover popup-open:text-foreground',
+  ghost: 'bg-transparent text-muted-foreground hover:text-foreground popup-open:text-foreground',
   // The error colour darkened so its white text reads on any theme.
   destructive:
     'border-transparent bg-[color-mix(in_srgb,var(--bad),black_30%)] text-(--bad-ink) hover:bg-[color-mix(in_srgb,var(--bad),black_18%)] dark:bg-[color-mix(in_srgb,var(--bad),black_30%)] dark:hover:bg-[color-mix(in_srgb,var(--bad),black_18%)]',
@@ -135,9 +141,10 @@ export function Button({ className, size, variant: asked = 'secondary', round = 
   const explained =
     !!disabled && props.focusableWhenDisabled === undefined && typeof props.title === 'string' && !!props.title.trim()
   const iconOnly = !!size?.startsWith('icon')
+  const fold = props['aria-expanded'] !== undefined && !props['aria-haspopup']
   return (
     <NativeButton
-      variant={variant}
+      variant={variant && OWN_LOOK.has(variant) ? null : variant}
       size={size}
       className={cn(
         variant === 'tree'
@@ -156,6 +163,14 @@ export function Button({ className, size, variant: asked = 'secondary', round = 
           cn('data-disabled:opacity-40 data-disabled:cursor-default', variant && EXPLAINED_DISABLED[variant]),
       )}
       {...props}
+      onClick={
+        fold
+          ? (event) => {
+              releasePointerFocus(event)
+              props.onClick?.(event)
+            }
+          : props.onClick
+      }
       // Ramu shows `title` as its tooltip (TitleTooltips), so an icon-only button's name is also what hovering shows.
       title={props.title ?? (iconOnly ? props['aria-label'] : undefined)}
       disabled={disabled}

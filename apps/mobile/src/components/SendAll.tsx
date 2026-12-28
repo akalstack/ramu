@@ -7,8 +7,8 @@ import { useSay } from '../i18n'
 import { space, useTheme } from '../theme'
 import { Button, tap } from './ui'
 
-/** What the menu's place takes, kept while there is no menu so the button never moves. */
-const MENU = { width: 44, height: 36 }
+/** The menu's touch area. It reaches past its icon, which stands above the rows' last button. */
+const MENU = { width: 44, height: 36, marginRight: -8 }
 
 /**
  * Sends every message waiting in this conversation, above their rows. What it does follows the turn (`sendAllChoice`),
@@ -55,9 +55,7 @@ export function SendAll({ choice, onSend }: { choice: SendAllChoice; onSend: (ki
             <ChevronDown size={16} color={c.text2} />
           </View>
         </MenuView>
-      ) : (
-        <View style={{ width: MENU.width }} />
-      )}
+      ) : null}
     </View>
   )
 }

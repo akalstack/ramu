@@ -12,6 +12,7 @@ const SETTLED: Record<string, (pr: PullRequestInfo) => boolean> = {
   'Merge conflict on {0}': (pr) => !!pr.mergeable && pr.mergeable !== 'conflicts' && pr.mergeable !== 'unknown',
   'Removed from the merge queue: {0}': () => false,
   'Merge did not happen on {0}': () => false,
+  'Merge on hold: {0}': (pr) => !pr.draft && !!pr.mergeable && !['behind', 'unknown'].includes(pr.mergeable),
   'Checks passed on {0}': failing,
 }
 

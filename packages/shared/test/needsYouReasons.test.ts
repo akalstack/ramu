@@ -82,7 +82,24 @@ const COUNTED: Record<string, { chat: Partial<NeedsYouChat>; kind: NeedsYouReaso
   'turn limit': { chat: { goalState: { status: 'turn-limit' } }, kind: 'turn-limit', step: 'Continue' },
   failure: { chat: { status: 'failed', failure: 'Out of credit' }, kind: 'failure', step: 'Retry' },
   'failure without words': { chat: { status: 'failed' }, kind: 'failure', step: 'Retry' },
-  'pull request': { chat: { status: 'ready-for-review', pullRequest: pr() }, kind: 'pull-request', step: 'Open' },
+  'pull request': {
+    chat: { status: 'ready-for-review', pullRequest: { ...pr(), stage: 'ready' } },
+    kind: 'pull-request',
+    step: 'Open',
+  },
+  'pull request with conflicts': {
+    chat: { status: 'ready-for-review', pullRequest: { ...pr(), stage: 'conflicts' } },
+    kind: 'pull-request',
+    step: 'Resolve conflicts',
+  },
+  'pull request whose conflicts a thread is on': {
+    chat: {
+      status: 'ready-for-review',
+      pullRequest: { ...pr(), stage: 'conflicts', resolving: { taskId: 'x', title: 'X' } },
+    },
+    kind: 'pull-request',
+    step: 'Open',
+  },
 }
 
 it.each(Object.entries(COUNTED))('says why a thread is counted, and what to do: %s', (_name, wanted) => {
