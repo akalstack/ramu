@@ -18,6 +18,7 @@ import { ThreadProvider } from '../lib/threadAgents'
 import { ModelPart } from '../../../chat/ModelMark'
 import { ActivityText } from '../../../chat/ActivityText'
 import { cn } from 'cn'
+import { CARD_SURFACE } from '../../../chat/TranscriptRow'
 
 /** The group line's counts, in the order a person acts on them: what waits on them, what works, then how the rest ended. */
 const COUNTS: { glyph: StatusKind; label: string; tone: string }[] = [
@@ -66,7 +67,12 @@ export function AgentGroup({
   // A model every agent shares is said once here rather than on each row, where it ran into the row's activity.
   const shared = sharedRunsOn(tasks.map((task) => helperRunsOn(task, threadProvider, translate)))
   return (
-    <Collapsible className="agent-group text-control" open={open} onOpenChange={setOpen}>
+    <Collapsible
+      className={cn('agent-group p-1 text-control', CARD_SURFACE)}
+      data-card=""
+      open={open}
+      onOpenChange={setOpen}
+    >
       <CollapsibleTrigger
         render={
           <Button

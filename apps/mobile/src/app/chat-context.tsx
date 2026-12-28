@@ -12,9 +12,10 @@ import { listHasSearch } from '@ramu/shared/search/listSearch'
 import { ListSearch } from '../components/ListSearch'
 import { Header, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from '../components/Screen'
 import { SheetGroup, SheetOption } from '../components/SheetOptions'
+import { ProjectIcon } from '../components/ProjectIcon'
 import { Button, T } from '../components/ui'
 import { useSay } from '../i18n'
-import { Folder, FolderGit2, FolderPlus } from '../icons'
+import { Folder, FolderPlus } from '../icons'
 import { pickFolder } from '../runtime/folderPick'
 import { newChatContext, setNewChatContext } from '../runtime/newChatContext'
 import { hostRepositories } from '../runtime/issueProject'
@@ -126,7 +127,15 @@ export default function ChatContextScreen() {
               return (
                 <SheetOption
                   key={contextKey(item)}
-                  icon={item.kind === 'folder' ? Folder : FolderGit2}
+                  icon={Folder}
+                  leading={
+                    item.kind === 'repository' ? (
+                      <ProjectIcon
+                        project={{ computerId: params.host, id: `${params.host}:${item.id}`, name }}
+                        size={22}
+                      />
+                    ) : undefined
+                  }
                   title={name}
                   {...(path ? { help: path } : {})}
                   selected={on}

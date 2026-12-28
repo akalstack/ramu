@@ -77,7 +77,7 @@ import { FindWork, useFindWork, type FoundWork } from '../../../runtime/useFindW
 import { useDelayedStatus } from '../../../runtime/useDelayedStatus'
 
 import { endingError, openStep, rowsShowRun, type HeldTurn } from '../../../runtime/turns'
-import { closeRows, stepRows } from '../../../runtime/eventRows'
+import { closeRows, followingRows, stepRows } from '../../../runtime/eventRows'
 import { threadRows } from '../../../runtime/threadRows'
 import { CHAT_TOOL_CALLS_KEY, TOOL_CALLS_KEY } from '../../../runtime/toolCallRows'
 import {
@@ -215,6 +215,8 @@ import { chatScreenFields } from '../../../runtime/storeFields'
 import { messageWithTerminal, readTerminalDraft, terminalDraftKey } from '../../../runtime/terminalChat'
 import { replyFooters } from '../../../runtime/replyFooters'
 import { PullRefresh } from '../../../components/PullRefresh'
+import { repositorySections } from '@ramu/shared/workspace/repositoryGroups'
+import { projectRepositories } from '../../../runtime/projectRepositories'
 import { quoteInNewChat } from '../../../runtime/newChat'
 
 /** Turns drawn at a time; a chat can have hundreds. */
@@ -228,13 +230,14 @@ const CloseRows = createContext<ReadonlySet<string>>(new Set())
 const StepRows = createContext<ReadonlySet<string>>(new Set())
 
 function RowSeparator({ leadingItem }: { leadingItem: ListRow }) {
+  const earlier = leadingItem.kind === 'summary' && !!leadingItem.earlier
   // One on its way that draws nothing, such as Continue, leaves no gap either.
   const unseen =
     leadingItem.kind === 'pending' &&
     !userMessageShown({ text: leadingItem.outbox.text, attachments: leadingItem.outbox.files })
   const close = useContext(CloseRows).has(leadingItem.id) || unseen
   const step = useContext(StepRows).has(leadingItem.id)
-  return <View style={{ height: close ? 0 : step ? space.s : space.l }} />
+  return <View style={{ height: close ? 0 : step ? (earlier ? space.xs : space.s) : space.l }} />
 }
 
 /** A transcript row, or a message from this phone on its way to the host. */
@@ -1235,8 +1238,9 @@ function ChatView({
       if (at) previous = at
     }
     for (const id of replyFooters(pageRows, rowsRunning)) map.set(id, { ...map.get(id), footer: true })
+    for (const id of followingRows(pageRows, chat?.items ?? [])) map.set(id, { ...map.get(id), follows: true })
     return map
-  }, [pageRows, shown.language, rowsRunning])
+  }, [pageRows, shown.language, rowsRunning, chat?.items])
   // Send all is shown once: above the queued rows, or without any, under the first message waiting in the conversation.
   const sendAllOn = (chat?.queue ?? []).some(
     (message) => inQueueTray(message) && !inConversation(message, running || !chat?.queuePaused),
@@ -1255,7 +1259,9 @@ function ChatView({
       [
         rowsRunning ? rows.at(-1)?.id : '',
         found ? `${found.id}:${found.at}:${findTarget?.tick ?? ''}` : '',
-        [...itemMeta].map(([id, meta]) => `${id}:${meta.date ?? ''}:${meta.footer ? 1 : 0}`).join(','),
+        [...itemMeta]
+          .map(([id, meta]) => `${id}:${meta.date ?? ''}:${meta.footer ? 1 : 0}${meta.follows ? 1 : 0}`)
+          .join(','),
         sendAllOn ?? '',
         // Try again belongs to the newest error alone, so an older one is drawn again without it.
         retryAt ? `${retryAt}:${chat?.status}:${chat?.executionState ?? ''}` : '',
@@ -1300,6 +1306,7 @@ function ChatView({
         chat={chat!}
         date={date}
         footer={itemMeta.get(item.id)?.footer}
+        follows={itemMeta.get(item.id)?.follows}
         // The newest row of a running turn is live: reasoning streams, a tool keeps the height of the group it may become,
         // a group's headline follows its latest call, and a reply fades in block by block.
         streaming={['thinking', 'text', 'tool', 'tools'].includes(item.kind) && rowsRunning && item === rows.at(-1)}
@@ -3099,7 +3106,9 @@ function ChatView({
           />
           <StartThreadSheet
             open={startFrom !== null}
-            projects={store.projects.filter((project) => project.computerId === chat.computerId)}
+            sections={
+              startFrom === null ? [] : repositorySections(projectRepositories(store, chat.computerId, chat.taskId))
+            }
             onClose={() => setStartFrom(null)}
             onPick={(projectId) => void startThreadFrom(projectId)}
           />
@@ -3173,8 +3182,8 @@ function ChatView({
               viewOnly={viewOnly}
               onReview={openChanges}
               onThreads={openThreads}
-              onThread={(taskId) =>
-                router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(chat.computerId, taskId) } })
+              onThread={(taskId, computerId = chat.computerId) =>
+                router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(computerId, taskId) } })
               }
               onArtifact={(id) =>
                 router.push({ pathname: '/artifact/[computer]/[id]', params: { computer: chat.computerId, id } })

@@ -1,5 +1,5 @@
 import { cn } from 'cn'
-import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 import { THREAD_BOARD_LABELS, type PlacedThread, type ThreadBoardGroup } from '@ramu/shared/chat/threadBoard'
 import { BOARD_VIEW, boardChoices, narrowing } from '@ramu/shared/chat/workViews'
 import { listSteps, type ListSteps } from '@ramu/shared/listSteps'
@@ -27,11 +27,13 @@ import { EMPTY_TASK_UI, panelTabs } from './workspaceModel'
 import { paneKey, setBesideThread, useBesideThread, type ThreadPlace } from './besideThreads'
 import { BesideSlot } from './PaneSlots'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
+import { ListShown } from '../lib/listDetail'
 import { useHost } from './HostProvider'
 import { pauseWithUndo } from './pauseProject'
 import { useHostSelection } from './HostSelection'
 import { NoMatches, TAB_LIST_CLASS, TabTools } from './TabList'
 import { threadKey, useThreadGroups } from './threadGroups'
+import { showThreadList } from './threadListShown'
 import { HostScope, useWorkspace, useWorkspaceOf } from './workspace'
 
 const SteadyTaskRow = memo(TaskRow)
@@ -78,14 +80,46 @@ export function ThreadsTab({ taskId, visible }: { taskId: string; visible: boole
       keeps={besideThreadList(panel)}
       // The thread scrolls by itself, and its own title bar leads back or closes it, as Esc does (`onEscapeCover`).
       detailClassName="overflow-hidden [scrollbar-gutter:auto]"
-      list={<ThreadsList host={host} chatId={taskId} shown={beside && `${beside.host}:${beside.taskId}`} />}
+      list={
+        <ThreadsList
+          host={host}
+          chatId={taskId}
+          visible={visible}
+          shown={beside && `${beside.host}:${beside.taskId}`}
+        />
+      }
       detail={beside && <BesideSlot pane={paneKey(beside.host, beside.workspace)} visible={visible} />}
     />
   )
 }
 
-function ThreadsList({ host, chatId, shown: openKey }: { host: string; chatId: string; shown: string | null }) {
+/** Opens a thread from one of a project's lists of them: beside the project, or on its own host when it runs elsewhere. */
+export function useOpenFromChat(host: string, chatId: string) {
+  const store = useWorkspace()
+  const { select } = useHostSelection()
+  return useHandler((thread: PlacedThread<Task>) => {
+    lastOpened.set(`${host}:${chatId}`, threadKey(thread))
+    // A host out of reach opens from this device's copy of it, as from any other list.
+    if (thread.host === host) store.openBeside(chatId, { host: thread.host, taskId: thread.task.id })
+    else select(thread.host, { kind: 'task', taskId: thread.task.id })
+  })
+}
+
+function ThreadsList({
+  host,
+  chatId,
+  visible,
+  shown: openKey,
+}: {
+  host: string
+  chatId: string
+  visible: boolean
+  shown: string | null
+}) {
   useLanguage()
+  // An open thread in the list's place, where there is no room for both, hides it.
+  const listed = useContext(ListShown) && visible
+  useLayoutEffect(() => (listed ? showThreadList(host, chatId) : undefined), [listed, host, chatId])
   const [doneOpen, setDoneOpen] = useFoldChoice(`threads-tab-done:${host}:${chatId}`)
   const store = useWorkspace()
   const chat = store.task(chatId)
@@ -120,13 +154,7 @@ function ThreadsList({ host, chatId, shown: openKey }: { host: string; chatId: s
     if (openKey) lastOpened.set(`${host}:${chatId}`, openKey)
     if (revealing) setRevealed(reveal)
   }, [host, chatId, openKey, revealing, reveal])
-  const { select } = useHostSelection()
-  const show = useHandler((thread: PlacedThread<Task>) => {
-    lastOpened.set(`${host}:${chatId}`, threadKey(thread))
-    // A host out of reach opens from this device's copy of it, as from any other list.
-    if (thread.host === host) store.openBeside(chatId, { host: thread.host, taskId: thread.task.id })
-    else select(thread.host, { kind: 'task', taskId: thread.task.id })
-  })
+  const show = useOpenFromChat(host, chatId)
   // Opened from the list, a thread's previous and next are the list's as it stands.
   const open = useHandler((thread: PlacedThread<Task>) => {
     setSteps(null)
@@ -293,17 +321,20 @@ function PauseChat({ chatId, paused }: { chatId: string; paused: boolean }) {
 }
 
 /** The app's thread row, acting through the thread's own host. */
-const ThreadLine = memo(function ThreadLine({
+export const ThreadLine = memo(function ThreadLine({
   thread,
   chatHost,
   selected,
   open,
+  oneLine,
 }: {
   thread: PlacedThread<Task>
   chatHost: string
   /** The one open beside the list. */
   selected: boolean
   open: (thread: PlacedThread<Task>) => void
+  /** The summary's shorter row; `named` says its repository, for a project whose threads are in several. */
+  oneLine?: 'named' | 'plain'
 }) {
   const { host, task } = thread
   const projects = useWorkspaceOf(host)?.projects ?? NO_PROJECTS
@@ -320,8 +351,9 @@ const ThreadLine = memo(function ThreadLine({
     <HostScope host={host}>
       <SteadyTaskRow
         task={task}
-        wide
-        projectName={threadProjectName(projects, task.projectId)}
+        wide={!oneLine}
+        oneLine={!!oneLine}
+        projectName={oneLine === 'plain' ? undefined : threadProjectName(projects, task.projectId)}
         projectIcon={projectIcon}
         hideHost
         ofChat={host === chatHost ? 'here' : 'elsewhere'}

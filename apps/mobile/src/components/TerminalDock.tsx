@@ -56,7 +56,7 @@ export function TerminalDock({
 }: {
   part: 'top' | 'keys'
   workspace: string
-  kind?: 'project' | 'worktree' | 'chat'
+  kind?: 'project' | 'worktree' | 'chat' | 'folder'
   /** The worktree's branch. */ detail?: string
   computer: string
   directory?: string
@@ -154,7 +154,9 @@ export function TerminalDock({
                       ? say('Repository')
                       : kind === 'worktree'
                         ? say('Worktree')
-                        : say('Thread')}
+                        : kind === 'folder'
+                          ? say('Folder')
+                          : say('Thread')}
                 </Pill>
               ) : null}
             </View>

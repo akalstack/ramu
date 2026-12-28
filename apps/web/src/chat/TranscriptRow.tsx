@@ -38,8 +38,8 @@ const UNDER = 'pr-2 pl-8'
 /** What waits on the person: a card with a clear border and a plain fill, so it stands out among the quiet ones. */
 const ASKS = 'my-1.5 rounded-(--radius-m) border border-(--line-2) bg-fill'
 
-/** Something to open: a light border and nothing else. */
-const CARD = 'my-1 rounded-(--radius-m) border border-(--line)'
+/** Something to open or keep: a light border and nothing else. Every card that asks for nothing takes this surface. */
+export const CARD_SURFACE = 'my-1 rounded-(--radius-m) border border-(--line)'
 
 /** What is in a card. It reaches the border on every side, with the card's own corners inside it. */
 const CARD_BLOCK = 'rounded-[calc(var(--radius-m)-1px)] p-1'
@@ -243,7 +243,7 @@ export function TranscriptRow({
   return (
     <Collapsible
       render={<section role={role} aria-label={label} />}
-      className={cn('min-w-0 text-control', asks ? ASKS : card && CARD)}
+      className={cn('min-w-0 text-control', asks ? ASKS : card && CARD_SURFACE)}
       open={unfolded}
       onOpenChange={toggle}
       data-transcript-card=""

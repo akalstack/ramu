@@ -2,12 +2,11 @@
 // for each thing that happened, said before the title so neither a long title nor a missing icon hides it. States that
 // have their own coloured glyph (finished, failed, needs you, working) keep it.
 
-export type EventMark = 'started' | 'received' | 'waiting' | 'done' | 'ending' | 'archived' | 'kept'
+export type EventMark = 'started' | 'waiting' | 'done' | 'ending' | 'archived' | 'kept'
 
 /** Each mark's icon, by the name both apps' icon sets give it, and its label, an English catalog key. */
 export const EVENT_MARKS = {
   started: { icon: 'Play', label: 'Started' },
-  received: { icon: 'MessageSquare', label: 'Message from' },
   waiting: { icon: 'Hourglass', label: 'Waiting' },
   done: { icon: 'CircleCheck', label: 'Marked done' },
   ending: { icon: 'CircleCheck', label: 'Done after this turn' },
@@ -30,10 +29,10 @@ const BARE = /^from\s(?:the\s)?(?:thread\s)?([^\n:]{1,300}):\s*/i
 const ID_ALONE = /^\(?thread(?:\s?id)?:?\s[0-9a-f][0-9a-f-]{6,63}\)?\s*[:,–—-]\s*/i
 
 /**
- * A message without an opening that only repeats its sender or a thread id, for the preview under a row that already
- * names the sender. The message itself is never changed; one that says nothing else is returned whole.
+ * A message without an opening that only repeats its sender or a thread id, under a header that already names the
+ * sender. One that says nothing else is returned whole.
  */
-export function messagePreview(text: string, sender: string): string {
+export function withoutSenderOpening(text: string, sender: string): string {
   const words = text.trim()
   const quoted = QUOTED.exec(words)
   const bare = BARE.exec(words)

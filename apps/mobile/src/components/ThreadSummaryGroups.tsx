@@ -1,10 +1,8 @@
 import {
   ChevronDown,
   ChevronRight,
-  CircleCheck,
   Ellipsis,
   GitBranch,
-  GitFork,
   Layers,
   ListChecks,
   MessagesSquare,
@@ -14,91 +12,125 @@ import {
 } from '../icons'
 import { Linking, View } from 'react-native'
 import { useSay } from '../i18n'
-import { STARTED_WAIT_LABELS, startedCounts, startedWait } from '@ramu/shared/chat/startedThreads'
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { summaryThreads, SUMMARY_THREADS, threadBoardTotals } from '@ramu/shared/chat/threadBoard'
+import { shownDone } from '@ramu/shared/chat/threadDone'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { useLatestStore, useStore, useStoreValue } from '../runtime/store'
 import { STANDALONE, type Chat } from '../runtime/types'
 import { control, font, space, useTheme } from '../theme'
-import { LifecycleChip } from './LifecycleChip'
 import { FoldingGroup, SheetGroup, SheetOption } from './SheetOptions'
 import { planProgress } from '@ramu/shared/chat/planSteps'
-import { SUMMARY_GROUPS, SUMMARY_SHOWN, type SummaryRowName } from '@ramu/shared/chat/threadSummary'
+import { SUMMARY_GROUPS, type SummaryRowName } from '@ramu/shared/chat/threadSummary'
 import { taskPullRequestState } from '@ramu/shared/pullRequestState'
 import { PlanSteps } from './PlanSteps'
-import { PullRequestGlanceGroup, StateBadge } from './PullRequestParts'
+import { PullRequestGlanceGroup, PullRequestGlyph, StateBadge } from './PullRequestParts'
 import type { ThreadSources } from '@ramu/shared/chat/threadSources'
 import { useThreadChanges } from '../runtime/threadChanges'
-import { T } from './ui'
-import { boardSummary, startedSummary } from '../runtime/startedSummary'
-import { SummaryLine, useChatThreadsStatus, useLedThreads } from './StartedCounts'
+import { paletteTone, T } from './ui'
+import { rowGoal } from '../runtime/rowGoal'
+import { boardSummary } from '../runtime/startedSummary'
+import { SummaryLine, useLedThreads } from './StartedCounts'
+import { ThreadRowMark, ThreadRowTime, useThreadRowState } from './ThreadRowState'
 
 /**
- * The threads this one leads on its host that are not archived, each with its project and the same chip its own screen
- * shows, opening it on tap: those asking the person first, the rest of a long list behind View all, and those done
- * under Done (n). Read from the thread list the phone already keeps live, so rows update in place. A chat's own threads
- * have their Threads list instead (`ChatThreadsRow`).
+ * The threads a project or thread leads, by the desktop's rules: those that ask the person, failed, work, wait or have
+ * work to review, a few at most, under how they all stand in words. View all opens a project's Threads list and unfolds
+ * a thread's own here. Read from the thread list the phone already keeps live, so rows update in place.
  */
-export function StartedThreadsGroup({ chat, onThread }: { chat: Chat; onThread?: (taskId: string) => void }) {
+export function SummaryThreadsGroup({
+  chat,
+  onThread,
+  onAll,
+}: {
+  chat: Chat
+  onThread?: (thread: Chat) => void
+  /** Opens a project's Threads list; a thread has none. */
+  onAll?: () => void
+}) {
   const say = useSay()
-  const store = useStore()
-  const [showDone, setShowDone] = useState(false)
-  const [all, setAll] = useState(false)
-  const { open, done } = useLedThreads(chat)
-  const counts = useMemo(() => startedCounts(open), [open])
-  if (!open.length && !done.length) return null
-  const projectOf = (other: Chat) =>
-    other.projectId === STANDALONE
-      ? undefined
-      : store.projects.find((entry) => entry.computerId === other.computerId && entry.id === other.projectId)?.name
-  // A thread that is not at work says what it waits for: a free slot, another thread, its turn to land, or you.
-  const waitOf = (other: Chat, group: string) => {
-    if (group !== 'waiting' && group !== 'needs-you') return undefined
-    const wait = startedWait(other, other.goal ?? other.goalState)
-    return wait ? say(STARTED_WAIT_LABELS[wait]) : undefined
-  }
-  const threadRow = (other: Chat, group = 'done') => (
-    <SheetOption
+  const [unfolded, setUnfolded] = useState(false)
+  const { threads, sections } = useLedThreads(chat)
+  // An older finished thread may still be only on its host.
+  const partly = useStoreValue(({ doneBases }) =>
+    threads.some((other) => {
+      const base = doneBases[other.computerId]
+      return !!base && base.floor !== 'end'
+    }),
+  )
+  if (!threads.length) return null
+  const pressing = summaryThreads(sections, rowGoal).slice(0, SUMMARY_THREADS)
+  const rest = unfolded
+    ? sections.flatMap((section) => section.threads).filter((other) => !pressing.includes(other))
+    : []
+  const named = new Set(threads.map((other) => `${other.computerId}:${other.projectId}`)).size > 1
+  const row = (other: Chat) => (
+    <SummaryThreadRow
       key={other.id}
-      icon={GitFork}
-      title={other.title}
-      help={[waitOf(other, group), projectOf(other)].filter(Boolean).join(' · ') || undefined}
-      trailing={<LifecycleChip chat={other} />}
-      onPress={onThread ? () => onThread(other.taskId) : undefined}
+      chat={other}
+      named={named}
+      onPress={onThread ? () => onThread(other) : undefined}
     />
   )
-  const shown = all ? open : open.slice(0, SUMMARY_SHOWN)
   return (
-    <FoldingGroup foldKey="info-threads" title={say('Threads')} right={<SummaryLine parts={startedSummary(counts)} />}>
-      {shown.map((entry) => threadRow(entry.chat, entry.group))}
-      {open.length > shown.length ? <ViewAll key="all" onPress={() => setAll(true)} /> : null}
-      {done.length ? (
+    <FoldingGroup
+      foldKey="info-threads"
+      title={say('Threads')}
+      right={<SummaryLine parts={boardSummary(threadBoardTotals(sections))} />}
+    >
+      {pressing.map(row)}
+      {rest.map(row)}
+      {!unfolded && (onAll || threads.length > pressing.length) ? (
         <SheetOption
-          key="done"
-          icon={CircleCheck}
-          title={say('Done ({0})', { 0: done.length })}
-          trailing={<FoldMark open={showDone} />}
-          onPress={() => setShowDone((shown) => !shown)}
+          key="all"
+          icon={onAll ? MessagesSquare : Ellipsis}
+          title={say('View all')}
+          trailing={
+            <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
+              {`${threads.length}${onAll && partly ? '+' : ''}`}
+            </T>
+          }
+          onPress={onAll ?? (() => setUnfolded(true))}
         />
       ) : null}
-      {showDone ? done.map((other) => threadRow(other)) : null}
     </FoldingGroup>
   )
 }
 
-/** A chat's way to its Threads list from its details, with how they stand. */
-export function ChatThreadsRow({ chat, onOpen }: { chat: Chat; onOpen: () => void }) {
-  const say = useSay()
-  const status = useChatThreadsStatus(chat)
+/** One of those threads: its mark, its title, its repository when there are several, and its state word or else its time. */
+function SummaryThreadRow({ chat, named, onPress }: { chat: Chat; named: boolean; onPress?: () => void }) {
+  const { c } = useTheme()
+  const state = useThreadRowState(chat, { unread: false, done: shownDone(chat) })
+  const online = useStoreValue((store) => store.isOnline(chat.computerId))
+  const repository = useStoreValue(({ projects }) =>
+    named && chat.projectId !== STANDALONE
+      ? projects.find((entry) => entry.computerId === chat.computerId && entry.id === chat.projectId)?.name
+      : undefined,
+  )
+  // Work to review has no state of its own to mark: its pull request says it.
+  const pr = state.mark || chat.pending ? null : chat.pullRequest
+  const stage = pr && taskPullRequestState(pr)
   return (
-    <SheetGroup>
-      <SheetOption
-        key="threads"
-        icon={MessagesSquare}
-        title={say('Threads')}
-        trailing={<SummaryLine parts={boardSummary(status)} />}
-        onPress={onOpen}
-      />
-    </SheetGroup>
+    <SheetOption
+      leading={
+        pr && stage ? (
+          <PullRequestGlyph pr={pr} state={stage} size={13} color={c[paletteTone(stage.tone)]} />
+        ) : (
+          <ThreadRowMark chat={chat} state={state} />
+        )
+      }
+      title={chat.title}
+      help={repository}
+      trailing={
+        state.word ? (
+          <T size={font.caption} weight="500" tone={state.tone} style={state.soft}>
+            {state.word}
+          </T>
+        ) : (
+          <ThreadRowTime chat={chat} state={state} online={online} />
+        )
+      }
+      onPress={onPress}
+    />
   )
 }
 

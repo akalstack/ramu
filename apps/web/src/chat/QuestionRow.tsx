@@ -69,6 +69,7 @@ export function QuestionRow({
           : t('Cancelled')
   return (
     <ResolvedRequestRow
+      card
       openKey={`question:${request.requestId}`}
       data={{ 'data-question-request': request.requestId }}
       icon={<ShieldQuestion size={13} />}

@@ -161,6 +161,7 @@ function ResolvedSecret({ request, outcome }: { request: SecretRequest; outcome:
   const ended = secretOutcome(request, outcome)
   return (
     <ResolvedRequestRow
+      card
       openKey={`secret:${request.requestId}`}
       data={{ 'data-question-request': request.requestId }}
       icon={ended.done ? <KeyRound size={13} className="text-ok" /> : <X size={13} />}
