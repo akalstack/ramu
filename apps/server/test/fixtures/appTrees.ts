@@ -64,6 +64,21 @@ export const FILES = app('Finder', 'Documents', [
 
 export const fewFiles = (names: string[]) => app('Finder', 'Documents', files(names))
 
+/** A TextEdit window as 1.1.7 wrote it on a real Mac, with the text cut short. What is typed follows the ID. */
+export const textEdit = (words: string, at = '0') =>
+  app('TextEdit', 'Untitled', [
+    '0 standard window Untitled, Secondary Actions: Raise',
+    '\t1 scroll area Secondary Actions: Scroll Up, Scroll Down',
+    `\t\t2 text entry area (settable, string) ID: First Text View${words && ` ${words}`}`,
+    '\t\t3 scroll bar (disabled, settable, float) 0.1851851791143417',
+    `\t\t4 scroll bar (settable, float) ${at}`,
+    `\t\t\t5 value indicator (settable, float) ${at}`,
+    '\t\t\t6 increment arrow button',
+    '\t\t\t7 decrement arrow button',
+    '\t\t8 ruler',
+    '\t9 button Description: close button',
+  ])
+
 /** The same kind of window on a Mac set to Indonesian: only some words are English. */
 export const INDONESIAN = app('Catatan', 'Semua Catatan', [
   '0 jendela standar Semua Catatan, Secondary Actions: Raise',

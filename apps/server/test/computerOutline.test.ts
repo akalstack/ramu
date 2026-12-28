@@ -6,7 +6,7 @@ import type { AgentSessionInfo } from '@ramu/shared/types'
 import { OcuBackend, type OcuTool } from '../src/computer/ocu'
 import { ComputerService } from '../src/computer/service'
 import { registerComputerTools } from '../src/computer/tools'
-import { CANVAS, CHAT, fewFiles, SETTINGS } from './fixtures/appTrees'
+import { CANVAS, CHAT, fewFiles, SETTINGS, textEdit } from './fixtures/appTrees'
 
 const cleanup: (() => Promise<void>)[] = []
 afterEach(async () => {
@@ -362,5 +362,41 @@ describe('scrolling at a point', () => {
     await use('observe')
     await use('scroll', at)
     expect(calls.map((call) => call.arguments.key ?? call.name)).toEqual(['scroll', 'Page_Down', 'Page_Down'])
+  })
+})
+
+describe('a text control the engine shows but cannot confirm', () => {
+  const refused =
+    'element 2 no longer has the identity the snapshot showed, or could not be checked; call get_app_state again (nothing was sent)'
+  const found = (count: number) =>
+    JSON.stringify({ matches: Array.from({ length: count }, (_, at) => ({ index: 1000001 + at, role: 'AXTextArea' })) })
+  const refusing = (count: number) => (call: Call) =>
+    call.name === 'query' ? found(count) : call.arguments.element_index === '2' ? new Error(refused) : undefined
+
+  it('is reached through the search when it is the only one', async () => {
+    const { use, calls } = await setup(textEdit('Line 1'), refusing(1), NEWER)
+    await use('observe')
+    expect((await use('type', { ref: 2, text: 'New', clear: true })).head).toMatchObject({ done: true })
+    expect((await use('select', { ref: 2, text: 'Line' })).head).toMatchObject({ done: true })
+    expect((await use('click', { ref: 2 })).head).toMatchObject({ done: true })
+    expect(
+      calls.filter((call) => call.name !== 'query').map((call) => [call.name, call.arguments.element_index]),
+    ).toEqual(
+      ['set_value', 'select_text', 'click'].flatMap((name) => [
+        [name, '2'],
+        [name, '1000001'],
+      ]),
+    )
+  })
+
+  it('is left alone when another could be meant, or it is not a text control', async () => {
+    const { use, calls } = await setup(textEdit('Line 1'), refusing(2), NEWER)
+    await use('observe')
+    expect((await use('click', { ref: 2 })).text).toMatch(/Nothing was done/)
+    expect(calls.filter((call) => call.name === 'click')).toHaveLength(1)
+    const button = await setup(SETTINGS, () => new Error(refused), NEWER)
+    await button.use('observe')
+    await button.use('click', { ref: 20 })
+    expect(button.calls).toHaveLength(1)
   })
 })

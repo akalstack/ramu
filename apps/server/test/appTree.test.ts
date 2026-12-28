@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { outlineLine, renderOutline } from '@ramu/shared/screenOutline'
 import { holdsFocus, parseAppTree, relocate, tellsEnough } from '../src/computer/appTree'
-import { CANVAS, CHAT, fewFiles, FILES, INDONESIAN, SETTINGS } from './fixtures/appTrees'
+import { CANVAS, CHAT, fewFiles, FILES, INDONESIAN, SETTINGS, textEdit } from './fixtures/appTrees'
 
 const lines = (tree: string) => parseAppTree(tree).nodes.map((node) => outlineLine(node))
 const refOf = (tree: string, words: string) => parseAppTree(tree).nodes.find((node) => node.name === words)!.ref!
@@ -76,6 +76,26 @@ describe('an app window as an outline', () => {
     expect(tellsEnough(parseAppTree(SETTINGS).nodes)).toBe(true)
     expect(tellsEnough(parseAppTree(CHAT).nodes)).toBe(true)
     expect(parseAppTree('App=x (pid 1)\nWindow: "x", App: x.').nodes).toEqual([])
+  })
+})
+
+describe('a text document', () => {
+  it('shows its words and how far it is scrolled, without the parts of the scroll bar', () => {
+    expect(lines(textEdit('Line 1\\nLine 2', '0.314'))).toEqual([
+      '[0] standard window "Untitled"',
+      '  [1] scroll area',
+      '    [2] text entry area = "First Text View Line 1\\\\nLine 2"',
+      '    scroll bar = "0.31"',
+      '    [8] ruler',
+      '  [9] button "close button"',
+    ])
+  })
+
+  it('stays the same control while it is typed in and scrolled', () => {
+    const before = parseAppTree(textEdit('Line 1')).nodes
+    const after = parseAppTree(textEdit('Line 1 and more', '0.5')).nodes
+    expect(relocate(before, 2, after)).toBe(2)
+    expect(relocate(before, 1, after)).toBe(1)
   })
 })
 

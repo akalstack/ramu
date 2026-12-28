@@ -93,6 +93,8 @@ export const PRESSED = new Set(['button', 'link', 'row', 'cell', 'menu item', 't
 export const SECRET = /secure|password/i
 /** Words this short may be all there is to press, in an app that says little about its controls. */
 export const SHORT_WORDS = 80
+/** What is typed there follows its name with nothing between them, so neither tells it apart from another. */
+const TEXT_AREA = 'text entry area'
 /** So many alike in one place are a list, whatever the app calls it. */
 const MANY = 12
 const MAX_SELECTED = 500
@@ -144,13 +146,15 @@ function roleAndName(head: string): { role: string; states: string[]; name: stri
 
 /** The app window as an outline whose refs are Open Computer Use's own element numbers. */
 export function parseAppTree(text: string): AppTree {
-  const nodes: (OutlineNode & { ref: number })[] = []
+  const nodes: OutlineNode[] = []
   // The elements around the current one: how deep the app has them, and how deep they stand here without empty boxes.
   const around: { deep: number; node?: OutlineNode }[] = []
   let focused: number | undefined
   let selected: string | undefined
   let secret = false
   let last = -1
+  // The parts of a scroll bar only scroll, which has a tool of its own.
+  let inBar: number | null = null
   for (const line of text.split(/\r?\n/)) {
     const tail = nodes.length ? TAIL.exec(line) : null
     if (tail) {
@@ -164,16 +168,25 @@ export function parseAppTree(text: string): AppTree {
     if (!match || Number(match[2]) <= last) continue
     const deep = match[1]!.length
     const ref = (last = Number(match[2]))
+    if (inBar !== null && deep > inBar) continue
     const parts = partsOf(match[3] ?? '')
     const { role, states, name: title } = roleAndName(parts.head)
     while (around.length && around.at(-1)!.deep >= deep) around.pop()
+    inBar = role === 'scroll bar' ? deep : null
+    if (inBar !== null) {
+      // How far it is scrolled; a disabled one has nowhere to go.
+      const at = Number.parseFloat(parts.Value ?? title)
+      if (!states.includes('disabled') && Number.isFinite(at))
+        nodes.push({ depth: around.filter((entry) => entry.node).length, role, value: at.toFixed(2), key: role })
+      continue
+    }
     const parent = around.findLast((entry) => entry.node)?.node
     const hidden = SECRET.test(role)
     secret ||= hidden
     let name = title
     let value = hidden ? undefined : parts.Value
-    if (role === 'text entry area' && name) {
-      value ??= hidden ? undefined : name
+    if (role === TEXT_AREA) {
+      value ??= name || (parts.Description ? undefined : parts.ID)
       name = ''
     }
     if (role === 'text' && !name && value) {
@@ -200,7 +213,7 @@ export function parseAppTree(text: string): AppTree {
       depth: around.filter((entry) => entry.node).length,
       role,
       ref,
-      key: [role, name, parts.ID ?? '', parts.URL ?? ''].join('\u0000'),
+      key: role === TEXT_AREA ? role : [role, name, parts.ID ?? '', parts.URL ?? ''].join('\u0000'),
       ...(name ? { name } : {}),
       ...(states.length ? { states } : {}),
       ...(value ? { value } : {}),
@@ -255,7 +268,8 @@ function places(nodes: OutlineNode[]): string[] {
   const parents: OutlineNode[] = []
   return nodes.map((node, index) => {
     while (parents.length && parents.at(-1)!.depth >= node.depth) parents.pop()
-    const words = ({ key = '', value = '' }: OutlineNode) => `${key}\u0000${value}`
+    const words = ({ role, key = '', value = '' }: OutlineNode) =>
+      role === TEXT_AREA || role === 'scroll bar' ? key : `${key}\u0000${value}`
     const place = [parents.at(-1)?.key ?? '', node.name ? (node.key ?? '') : words(node)]
     for (let at = index + 1; at <= index + 3 && (nodes[at]?.depth ?? -1) > node.depth; at++)
       place.push(words(nodes[at]!))

@@ -209,6 +209,16 @@ const backgroundRefused = (error: unknown) =>
 const NOTHING_SENT =
   /nothing was sent|unknown element_index|has no (clickable frame|backing accessibility object|readable accessibility text)|cannot set a value for an element|is not a valid secondary action|select_text (could not find|found \d+ matches)|does not support setting an accessibility text range/i
 
+/** It could not read again which control this is, which it needs before each action. */
+const UNCONFIRMED = /no longer has the identity .* or could not be checked/i
+/** The controls that happens to, such as TextEdit's own text, and what its search calls them. */
+const TEXT_ROLES: Record<string, string> = {
+  'text entry area': 'AXTextArea',
+  'text field': 'AXTextField',
+  'search text field': 'AXTextField',
+  'combo box': 'AXComboBox',
+}
+
 /** Numbers from a search start here. They outlive later reads for two minutes, and are checked before each use. */
 const SEARCHED = 1_000_000
 const SEARCH_EXPIRED = /query index \d+ (has expired|belongs to)/i
@@ -948,9 +958,13 @@ export class OcuBackend implements ComputerBackend {
       throw new ComputerNotRun('What a password field holds cannot be selected by its words. Nothing was done.')
     await this.select(target)
     const element = await this.find(target, seen, ref)
-    const sent = async (work: Promise<ToolResult>) => {
+    const sent = async (work: (element: string) => Promise<ToolResult>) => {
       try {
-        return await work
+        return await work(element).catch(async (error: unknown) => {
+          const same = UNCONFIRMED.test(String(error)) ? await this.sameText(target, seen, ref) : null
+          if (same === null) throw error
+          return work(same)
+        })
       } catch (error) {
         if (SEARCH_EXPIRED.test(String(error)))
           throw new ComputerNotRun('That search result is too old, so nothing was done. Observe with find again.')
@@ -960,7 +974,7 @@ export class OcuBackend implements ComputerBackend {
       }
     }
     if (action.kind === 'click')
-      return sent(
+      return sent((element) =>
         this.click(target, {
           app,
           element_index: element,
@@ -970,12 +984,12 @@ export class OcuBackend implements ComputerBackend {
       )
     if (action.kind === 'scroll') {
       const { direction, pages } = scrolling(action)
-      return sent(this.call('scroll', { app, element_index: element, direction, pages }))
+      return sent((element) => this.call('scroll', { app, element_index: element, direction, pages }))
     }
     if (action.kind === 'action') {
       const args = { app, element_index: element, action: action.name }
       await this.needs('perform_secondary_action', args, 'Click the control instead.')
-      return sent(this.call('perform_secondary_action', args))
+      return sent((element) => this.call('perform_secondary_action', { ...args, element_index: element }))
     }
     if (action.kind === 'select') {
       const args = {
@@ -987,10 +1001,11 @@ export class OcuBackend implements ComputerBackend {
         ...(action.cursor ? { selection: `cursor_${action.cursor}` } : {}),
       }
       await this.needs('select_text', args, 'Click in the text and use Shift with the arrow keys instead.')
-      return sent(this.call('select_text', args))
+      return sent((element) => this.call('select_text', { ...args, element_index: element }))
     }
-    if (action.clear) return sent(this.call('set_value', { app, element_index: element, value: action.text }))
-    const clicked = await sent(this.click(target, { app, element_index: element }))
+    if (action.clear)
+      return sent((element) => this.call('set_value', { app, element_index: element, value: action.text }))
+    const clicked = await sent((element) => this.click(target, { app, element_index: element }))
     this.snapshot(target, clicked)
     const now = this.views.get(app)!.tree.nodes
     const field = relocate(seen, ref, now)
@@ -998,6 +1013,28 @@ export class OcuBackend implements ComputerBackend {
     if (field !== null && !holdsFocus(now, field))
       throw new Error('it was clicked but did not take the focus, so nothing was typed')
     return this.type(target, action.text)
+  }
+
+  /**
+   * The number a search gives a text control, for one Open Computer Use shows but refuses since it cannot confirm it.
+   * Null unless exactly one control of the window can be meant.
+   */
+  private async sameText(target: ComputerTarget, seen: OutlineNode[], ref: number): Promise<string | null> {
+    const node = seen.find((entry) => entry.ref === ref)
+    const role = node && TEXT_ROLES[node.role]
+    if (!role) return null
+    const args = {
+      app: target.name,
+      role,
+      max_nodes: SEARCH_NODES,
+      ...(target.window === undefined ? {} : { window_id: target.window }),
+    }
+    if (!(await this.offers('query', Object.keys(args)))) return null
+    const result = await this.call('query', args)
+    const { matches = [], truncated } = JSON.parse(
+      result.content?.find((part) => part.type === 'text')?.text ?? '{}',
+    ) as { matches?: { index: number }[]; truncated?: boolean }
+    return !truncated && matches.length === 1 ? String(matches[0]!.index) : null
   }
 
   private async needs(name: string, args: Record<string, unknown>, instead: string): Promise<void> {
