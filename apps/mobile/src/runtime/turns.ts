@@ -4,6 +4,7 @@ import type { AgentSessionState, AgentTask } from '@ramu/shared/types'
 import { formatDuration } from '@ramu/shared/chat/agentActivity'
 import { holdsTurn, turnWorkEnd } from '@ramu/shared/chat/helperPresentation'
 import { approvalOutcome } from '@ramu/shared/chat/resolvedApprovals'
+import { compactionsAtWork } from '@ramu/shared/chat/threadDivider'
 import { turnShown } from '@ramu/shared/chat/turnResult'
 import { continuedParts, routineWake, wakeOnlyOrigin } from '@ramu/shared/chat/turnContinuations'
 import {
@@ -68,6 +69,7 @@ const settled = (item: TranscriptItem) =>
     (!item.approval || approvalOutcome(item.approval.outcome).state === 'allowed')) ||
   item.kind === 'thinking' ||
   item.kind === 'earlier-work' ||
+  (item.kind === 'note' && !!item.within) ||
   commandFinished(item) ||
   // Ramu saying the commands the agent waited on all passed is a step of the work, as on the desktop.
   (item.kind === 'user' && !item.steered && routineWake(item.from)) ||
@@ -77,6 +79,24 @@ const settled = (item: TranscriptItem) =>
   (item.kind === 'permission' && item.decision === 'allow') ||
   (item.kind === 'elicitation' && item.outcome !== undefined) ||
   (item.kind === 'secret' && !!item.outcome?.startsWith('saved'))
+
+/** Marked copies stay the same object while their item does, so the list does not draw them again. */
+const compactedWithin = new WeakMap<TranscriptItem, TranscriptItem>()
+/** The turn with the compactions the agent went on after marked as part of its work, so they fold with it. */
+function withWorkCompactions(turn: TranscriptItem[]): TranscriptItem[] {
+  const steps = compactionsAtWork(turn, {
+    compaction: (item) =>
+      item.kind === 'note' && item.divider?.kind === 'compaction' && item.divider.state === 'completed',
+    work: (item) => ['text', 'thinking', 'tool', 'agents', 'earlier-work'].includes(item.kind),
+  })
+  if (!steps.size) return turn
+  return turn.map((item) => {
+    if (!steps.has(item)) return item
+    const marked = compactedWithin.get(item) ?? ({ ...item, within: true } as TranscriptItem)
+    compactedWithin.set(item, marked)
+    return marked
+  })
+}
 
 /** What the note rules read the thread's items as, before and after calls are grouped. */
 export const STEPS: StepKinds<TranscriptItem> = {
@@ -210,7 +230,8 @@ export function foldTurns(
   // Sub-agents and awaited commands still running keep the thread working after the main agent's result.
   const helpersWorking =
     awaited.some(holdsTurn) || items.some((item) => item.kind === 'agents' && item.agents.some(holdsTurn))
-  const fold = (turn: TranscriptItem[], index: number): TranscriptItem[] => {
+  const fold = (whole: TranscriptItem[], index: number): TranscriptItem[] => {
+    const turn = withWorkCompactions(whole)
     const user = turn[0]?.kind === 'user' ? turn[0] : undefined
     // Notes stay where they happened, as on the desktop: a goal set between tools sits between them, not trailing every
     // new step. Only the notes after the turn's last step (a stop, a settings change) close it.

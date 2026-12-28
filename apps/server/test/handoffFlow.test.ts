@@ -665,9 +665,13 @@ describe('changing the folder of a thread', () => {
     const s = svc.start('t', scopeOf(cwd), 'ALPHA plan the work', codex)
     await until(() => idle(svc, s.id))
     const to = folder('other-')
-    expect(await svc.changeFolder(s.id, () => scopeOf(to))).toBe(true)
+    expect(await svc.changeFolder(s.id, () => ({ ...scopeOf(to), branch: 'feat/other' }))).toBe(true)
     expect(svc.get(s.id)).toMatchObject({ cwd: to, covers: [to], state: 'idle' })
-    expect(settingsEvents(svc, s.id).at(-1)).toMatchObject({ movedTo: to, handoffInfo: { cause: 'move' } })
+    expect(settingsEvents(svc, s.id).at(-1)).toMatchObject({
+      movedTo: to,
+      movedBranch: 'feat/other',
+      handoffInfo: { cause: 'move' },
+    })
     const sent = await say(svc, s.id, 'BRAVO go on here')
     expect(sent).toMatchObject({ cwd: to, resume: 'codex-1' })
     expect(sent.prompt).toContain('which is now your working directory')
