@@ -277,6 +277,14 @@ function TriageRow({ item, selected, onSelect }: { item: TriageItem; selected: b
         >
           {item.title}
         </span>
+        {item.state && (
+          <span
+            className="grid size-4 flex-none place-items-center text-muted-foreground [&_svg]:size-3.5"
+            aria-hidden="true"
+          >
+            {item.state}
+          </span>
+        )}
       </span>
       {context && <span className="truncate pl-6 text-caption text-(--text-3) tabular-nums">{context}</span>}
       {item.reason && <span className="truncate pl-6 text-caption text-muted-foreground">{item.reason}</span>}

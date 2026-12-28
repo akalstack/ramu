@@ -1,11 +1,12 @@
 import { Spinner } from '../../../components/Spinner'
-import { translate } from '@ramu/shared/i18n'
+import { formatChatDate } from '@ramu/shared/chat/chatDates'
+import { NEEDS_LINE_COMMENTS, runCommentMessage } from '@ramu/shared/review/runComment'
 import { useEffect, useRef, useState } from 'react'
-import { Alert, Platform, Pressable, View } from 'react-native'
+import { Alert, Platform, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams } from 'expo-router'
 import { ChevronDown, MessageSquarePlus, Undo2, X } from '../../../icons'
-import { control, font, radius, space, useTheme } from '../../../theme'
+import { font, radius, space, useTheme } from '../../../theme'
 import { useChat, useStore } from '../../../runtime/store'
 import { type ChangedFile } from '../../../runtime/types'
 import type { ChangeFile, ChangeReview, ReviewComment } from '@ramu/shared/types'
@@ -14,11 +15,11 @@ import { reviewRichKind } from '@ramu/shared/review/reviewRich'
 import { commentPlace, commentRange, type LinePick } from '@ramu/shared/review/pendingComments'
 import { ReviewRichDiff } from '../../../components/ReviewRichDiff'
 import { changedFile } from '../../../runtime/diff'
-import { Header, Screen, PageLegendList } from '../../../components/Screen'
+import { HeaderActionsSheet, menuOf, type HeaderAction } from '../../../components/HeaderActions'
+import { Header, HeaderMenu, Screen, PageLegendList } from '../../../components/Screen'
 import type { LegendListRef } from '@legendapp/list/react-native'
 import { resetToTopOffset, type ScrollMetrics } from '../../../runtime/revealOffset'
-import { ReadableColumn } from '../../../components/ReadableColumn'
-import { Button, IconButton, Segmented, Sheet, T, tap, TextField } from '../../../components/ui'
+import { Button, IconButton, Segmented, Sheet, T, tap } from '../../../components/ui'
 import { SheetGroup, SheetOption } from '../../../components/SheetOptions'
 import { useOpenFile } from '../../../runtime/openFile'
 import { DiffLines } from '../../../components/DiffLines'
@@ -26,15 +27,19 @@ import { ElsewhereChanges } from '../../../components/ElsewhereChanges'
 import { useSay } from '../../../i18n'
 import {
   FileReview,
+  LineCounts,
   ReviewComposer,
   ReviewListRow,
   ReviewProgress,
   reviewRows,
+  RunReviewBar,
+  sendCommentsLabel,
   type ReviewFile,
 } from '../../../components/ReviewFiles'
 import { useViewedFiles } from '../../../runtime/viewedFiles'
 import { changeViewed, changeViewedKey } from '@ramu/shared/review/viewed'
 import { useHostChanges } from '../../../runtime/useHostChanges'
+import { PickSheet } from '../../../components/PickSheet'
 
 function FileChange({
   file,
@@ -80,14 +85,7 @@ function FileChange({
             {say('Binary')}
           </T>
         ) : (
-          <>
-            <T size={font.control} mono tone="ok">
-              +{file.additions}
-            </T>
-            <T size={font.control} mono tone="bad">
-              −{file.deletions}
-            </T>
-          </>
+          <LineCounts size={font.control} added={file.additions} removed={file.deletions} />
         )}
         <View style={{ flex: 1 }} />
         {onOpenFile ? (
@@ -230,13 +228,17 @@ export default function Changes() {
   const runLabel = (index: number) => {
     const run = reviews[index]
     if (!run) return ''
-    const when = new Date(run.createdAt).toLocaleString(store.language === 'id' ? 'id-ID' : undefined, {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-    })
-    return `${translate(store.language, 'Run {0}', { 0: String(reviews.length - index) })} · ${when} · ${translate(store.language, run.state)}`
+    return [
+      say('Run {0}', { 0: String(reviews.length - index) }),
+      formatChatDate(run.createdAt, Date.now(), store.language),
+      // The usual state says nothing; one still recording or that failed does.
+      ...(run.state === 'ready' ? [] : [say(run.state)]),
+    ].join(' · ')
   }
   const [note, setNote] = useState('')
+  // The comment on the run as a whole is being written.
+  const [noting, setNoting] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   // The file open full screen, by its id; null while the list shows.
@@ -343,23 +345,30 @@ export default function Changes() {
         ],
       )
     })
-  const sendReview = () =>
+  /** Sends the line comments that wait, the words about the whole run, or both. */
+  const send = () =>
     void action(async () => {
-      if (!chat || !review || !note.trim()) throw new Error(say('Write a review comment first.'))
-      const file = review.files[0]
-      if (!file) throw new Error(say('This run has no recorded files.'))
-      const updated = await store.invoke(chat.computerId, 'reviews.comment', review.id, {
-        fileId: file.id,
-        side: 'new',
-        line: 1,
-        endLine: 1,
-        text: note.trim(),
-        scope: 'file',
-      })
-      const comment = updated.comments.findLast((c) => c.text === note.trim())
-      if (!comment) throw new Error(say('Could not find the saved comment.'))
-      await store.invoke(chat.computerId, 'reviews.sendComments', review.id, [comment.id])
+      if (!chat || !review) return
+      const words = note.trim()
+      const ids = drafts.map((x) => x.id)
+      try {
+        await store.invoke(chat.computerId, 'reviews.sendComments', review.id, ids, words || undefined)
+      } catch (e) {
+        // An older host sends words only along with line comments. They go as a message that says which run they are
+        // about, never as a comment on some file.
+        if (ids.length || !words || !chat.sessionId || !String(e).includes(NEEDS_LINE_COMMENTS)) throw e
+        await store.invoke(
+          chat.computerId,
+          'agent.submit',
+          chat.sessionId,
+          runCommentMessage(words, review.files),
+          'queue',
+          [],
+          [],
+        )
+      }
       setNote('')
+      setNoting(false)
     })
   const saveComment = () =>
     void action(async () => {
@@ -376,26 +385,8 @@ export default function Changes() {
       setCommenting(null)
       setDraft('')
     })
-  const sendDrafts = () =>
-    void action(async () => {
-      if (!chat || !review || !drafts.length) throw new Error(say('Tap a diff line to add a comment first.'))
-      await store.invoke(
-        chat.computerId,
-        'reviews.sendComments',
-        review.id,
-        drafts.map((x) => x.id),
-        note.trim() || undefined,
-      )
-      setNote('')
-    })
-  const sendLabel = !drafts.length
-    ? say('Send review')
-    : drafts.length === 1
-      ? say('Send 1 comment')
-      : say('Send {count} comments', { count: drafts.length })
   const loading = !!chat?.sessionId && !error && (!listed || (!!reviewId && detail?.id !== reviewId))
-  const add = changes.reduce((n, f) => n + f.additions, 0)
-  const del = changes.reduce((n, f) => n + f.deletions, 0)
+  const viewOnly = store.computers.find((pc) => pc.id === chat?.computerId)?.access === 'viewer'
   const { viewedMarks, markViewed } = useViewedFiles(chat?.computerId, reviewId)
   const sourceOf = (fileId: string) => (detail?.id === reviewId ? detail.files.find((x) => x.id === fileId) : undefined)
   const severalRepos = new Set(changes.map((f) => f.repo)).size > 1
@@ -408,8 +399,9 @@ export default function Changes() {
           path: f.path,
           ...(severalRepos ? { repo: f.repo } : {}),
           status: f.status === 'added' ? 'A' : f.status === 'deleted' ? 'D' : 'M',
-          additions: f.additions,
-          deletions: f.deletions,
+          // A run whose contents are gone still knows its counts.
+          additions: review?.contentsRemovedAt ? (source?.addedLines ?? 0) : f.additions,
+          deletions: review?.contentsRemovedAt ? (source?.removedLines ?? 0) : f.deletions,
           binary: Boolean(source?.binary),
           comments: review?.comments.filter((x) => x.fileId === f.fileId && x.author === 'human').length ?? 0,
           viewed: !!source && changeViewed(viewedMarks, source),
@@ -441,17 +433,21 @@ export default function Changes() {
         source={sourceOf(fileId)}
         review={detail && chat ? { id: detail.id, computerId: chat.computerId } : undefined}
         comments={review?.comments.filter((x) => x.fileId === fileId && x.author === 'human') ?? []}
-        onRemove={(id) => void action(() => store.invoke(chat!.computerId, 'reviews.removeComment', review!.id, id))}
+        onRemove={
+          viewOnly
+            ? undefined
+            : (id) => void action(() => store.invoke(chat!.computerId, 'reviews.removeComment', review!.id, id))
+        }
         anchor={anchor?.path === f.path ? anchor.pick : null}
         onCancelAnchor={() => setAnchor(null)}
         onLongLine={(row) => {
-          const pick = pickOf(row)
+          const pick = viewOnly ? null : pickOf(row)
           if (!pick) return
           tap()
           setAnchor({ path: f.path, pick })
         }}
         onLine={(row) => {
-          const pick = pickOf(row)
+          const pick = viewOnly ? null : pickOf(row)
           if (!pick) return
           const range = commentRange(anchor?.path === f.path ? anchor.pick : null, pick)
           const text = f.lines
@@ -478,17 +474,43 @@ export default function Changes() {
     )
   }
   const rows = reviewRows(reviewFiles)
+  const runShown = runLabel(reviews.findIndex((r) => r.id === reviewId))
+  const actions: HeaderAction[] = [
+    {
+      label: say('Undo run'),
+      icon: Undo2,
+      symbol: 'arrow.uturn.backward',
+      danger: true,
+      disabled: busy || !!review?.contentsRemovedAt,
+      onPress: undo,
+    },
+  ]
   return (
     <Screen bg="canvas">
       <Header
-        title={translate(store.language, 'Changes')}
+        title={say('Changes')}
         subtitle={
-          chat
-            ? [chat.branch, loading ? null : translate(store.language, '{count} files', { count: changes.length })]
-                .filter(Boolean)
-                .join(' · ')
-            : undefined
+          runShown ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, maxWidth: '100%' }}>
+              <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
+                {runShown}
+              </T>
+              {reviews.length > 1 ? <ChevronDown size={14} color={c.text2} /> : null}
+            </View>
+          ) : undefined
         }
+        {...(reviews.length > 1 ? { onTitlePress: () => setPickingRun(true) } : {})}
+        right={
+          review && !viewOnly ? (
+            <HeaderMenu label={say('More')} actions={menuOf(actions)} onPress={() => setMenuOpen(true)} />
+          ) : undefined
+        }
+      />
+      <HeaderActionsSheet
+        open={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        title={runShown || say('Changes')}
+        actions={actions}
       />
       {/* Only the files near the screen are mounted, so a run that touched hundreds of files opens at once. */}
       <PageLegendList
@@ -516,12 +538,12 @@ export default function Changes() {
         }}
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{
-          paddingTop: space.l,
+          paddingTop: space.m,
           paddingBottom: space.l,
         }}
         style={{ backgroundColor: c.surface }}
         ListHeaderComponent={
-          <View style={{ paddingHorizontal: space.l, paddingBottom: space.s, gap: space.s }}>
+          <View style={{ paddingHorizontal: space.l, gap: space.s }}>
             {error ? <T tone="bad">{error}</T> : null}
             {/* The host keeps a run's file contents only for a while; its files and comments stay. */}
             {review?.contentsRemovedAt ? (
@@ -545,60 +567,7 @@ export default function Changes() {
             ) : !reviews.length ? (
               <T tone="text2">{say('No recorded changes for this thread yet.')}</T>
             ) : null}
-            {/* Which run's changes are shown: one row that opens the list, newest first. */}
-            {reviews.length ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={say('Choose a run')}
-                onPress={() => setPickingRun(true)}
-                style={({ pressed }) => ({
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: space.s,
-                  minHeight: control.field,
-                  paddingHorizontal: space.m,
-                  borderRadius: radius.s,
-                  backgroundColor: pressed ? c.pressed : c.fill,
-                })}
-              >
-                <T style={{ flex: 1 }} numberOfLines={1}>
-                  {runLabel(
-                    Math.max(
-                      0,
-                      reviews.findIndex((r) => r.id === reviewId),
-                    ),
-                  )}
-                </T>
-                <ChevronDown size={control.icon.default} color={c.text2} />
-              </Pressable>
-            ) : null}
-            <TextField
-              value={note}
-              onChangeText={setNote}
-              multiline
-              placeholder={say('Review comment for the agent…')}
-              style={{ minHeight: control.field }}
-            />
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: space.s,
-                paddingBottom: space.s,
-                opacity: loading ? 0 : 1,
-              }}
-            >
-              <T size={font.control} tone="text2" style={{ flex: 1 }}>
-                {say('{count} files changed', { count: changes.length })}
-              </T>
-              <T size={font.control} mono tone="ok">
-                +{add}
-              </T>
-              <T size={font.control} mono tone="bad">
-                −{del}
-              </T>
-            </View>
-            {reviewFiles.length ? <ReviewProgress files={reviewFiles} onOpen={openReview} /> : null}
+            {reviewFiles.length ? <ReviewProgress files={reviewFiles} /> : null}
           </View>
         }
         ListFooterComponent={
@@ -612,7 +581,7 @@ export default function Changes() {
                 shared={detail.files.filter((f) => f.sharedWith?.length || f.editedByYou)}
                 busy={busy}
                 onClaim={
-                  store.computers.find((pc) => pc.id === chat.computerId)?.access === 'viewer'
+                  viewOnly
                     ? undefined
                     : (fileIds) =>
                         void action(() => store.invoke(chat.computerId, 'reviews.claimElsewhere', detail.id, fileIds))
@@ -622,7 +591,7 @@ export default function Changes() {
           ) : null
         }
       />
-      <Sheet open={pickingRun} onClose={() => setPickingRun(false)} title={say('Runs')}>
+      <PickSheet open={pickingRun} onClose={() => setPickingRun(false)} title={say('Runs')}>
         <SheetGroup>
           {reviews.map((r, index) => (
             <SheetOption
@@ -636,29 +605,41 @@ export default function Changes() {
             />
           ))}
         </SheetGroup>
-      </Sheet>
+      </PickSheet>
       {/* In the layout rather than floating, so the list ends above it instead of running under it. */}
-      <View style={{ paddingTop: space.s, paddingBottom: Math.max(insets.bottom, space.m) }}>
-        <ReadableColumn style={{ flexDirection: 'row', gap: 10, paddingHorizontal: space.l }}>
-          <Button
-            kind="secondary"
-            size="lg"
-            icon={Undo2}
-            title={say('Undo run')}
-            disabled={busy || !review || !!review.contentsRemovedAt}
-            onPress={undo}
-            style={{ flex: 1 }}
+      {review && !loading ? (
+        <View style={{ paddingTop: space.s, paddingBottom: Math.max(insets.bottom, space.m) }}>
+          <RunReviewBar
+            // Without its contents a run has nothing to read through.
+            files={review.contentsRemovedAt ? [] : reviewFiles}
+            waiting={drafts.length}
+            busy={busy}
+            onOpen={openReview}
+            {...(viewOnly ? {} : { onSend: send, onComment: () => setNoting(true) })}
           />
-          <Button
-            size="lg"
-            icon={MessageSquarePlus}
-            title={sendLabel}
-            disabled={busy || !review || (!note.trim() && !drafts.length)}
-            onPress={drafts.length ? sendDrafts : sendReview}
-            style={{ flex: 1 }}
+        </View>
+      ) : null}
+      {/* The words stay when the sheet is closed, and go out with the line comments that wait. */}
+      <Sheet open={noting} onClose={() => setNoting(false)} title={say('Comment on the whole run')}>
+        <View style={{ paddingHorizontal: space.l, gap: space.s }}>
+          <T size={font.caption} tone="text2">
+            {say('For one line, open its file and tap the line instead.')}
+          </T>
+          {error ? (
+            <T size={font.caption} tone="bad">
+              {error}
+            </T>
+          ) : null}
+          <ReviewComposer
+            value={note}
+            onChange={setNote}
+            submit={drafts.length ? sendCommentsLabel(drafts.length + 1, say) : say('Send')}
+            disabled={busy}
+            onSubmit={send}
+            onCancel={() => setNoting(false)}
           />
-        </ReadableColumn>
-      </View>
+        </View>
+      </Sheet>
       <FileReview
         files={reviewFiles}
         current={current}

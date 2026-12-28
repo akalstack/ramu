@@ -3,7 +3,8 @@ import { isConversation } from '@ramu/shared/chat/conversations'
 import { NO_PROJECT, type Routine, type Task } from '@ramu/shared/types'
 import { Combobox, type ComboboxOption } from '@/components/combobox'
 import { ProjectIcon } from '@/components/project-icon'
-import { MessageSquare, MessagesSquare } from '@/icons'
+import { ProjectMark } from '@/components/project-mark'
+import { ThreadGlyph } from '@/icons'
 import { t, useLanguage } from '../i18n'
 import type { WorkspaceApi } from '../workspace/workspace'
 
@@ -37,11 +38,11 @@ export function DestinationField({
       detail: [where, task.doneAt ? t('Done') : null].filter(Boolean).join(' · ') || undefined,
       group,
       icon: isConversation(task) ? (
-        <MessageSquare size={15} />
+        <ProjectMark task={task} size={15} />
       ) : project ? (
         <ProjectIcon project={project} size={16} />
       ) : (
-        <MessagesSquare size={15} />
+        <ThreadGlyph size={15} />
       ),
     }
   }

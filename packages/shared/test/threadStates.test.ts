@@ -87,6 +87,9 @@ it('places a pull request by what it waits on', () => {
   expect(tier({ stage: 'conflicts', merging: 'queued' })).toBe('failed')
   expect(tier({ stage: 'ready', merging: 'refused' })).toBe('failed')
   expect(tier({ stage: 'ready' })).toBe('ready')
+  expect(tier({ stage: 'checks-failing', merging: 'auto', onHold: { reason: 'checks' } })).toBe('failed')
+  const worker = { taskId: 'w', title: 'Fix' }
+  expect(tier({ stage: 'checks-failing', merging: 'auto', onHold: { reason: 'checks', worker } })).toBe('progress')
   expect(tier({ stage: 'ready', merging: 'auto' })).toBe('progress')
   expect(tier({ stage: 'checks-pending' })).toBe('progress')
   expect(tier({ state: 'merged' })).toBe('finished')
@@ -97,8 +100,22 @@ it('says a merge that is queued, waiting for its checks or given up on', () => {
   expect(title({ merging: 'queued' })).toBe('#7 · In the merge queue')
   expect(title({ merging: 'auto' })).toBe('#7 · Auto-merge on')
   expect(title({ stage: 'ready', merging: 'refused' })).toBe('#7 · Not merged')
+  const held = task({
+    pullRequest: pr({ merging: 'auto', onHold: { reason: 'checks', worker: { taskId: 'w', title: 'Login' } } }),
+  })
+  expect(words({ task: held })[0]).toMatchObject({
+    title: '#7 · Merge on hold',
+    detail: expect.stringMatching(/^Checks failed · Login is fixing it · /),
+  })
   // What stops the merge is said before that one was asked for.
   expect(title({ stage: 'conflicts', merging: 'auto' })).not.toContain('Auto-merge')
+})
+
+it('says who is resolving its conflicts, this thread or another', () => {
+  const detail = (taskId: string) =>
+    words({ task: task({ pullRequest: pr({ stage: 'conflicts', resolving: { taskId, title: 'Lists' } }) }) })[0]!.detail
+  expect(detail(task().id)).toMatch(/^Resolving conflicts · /)
+  expect(detail('other')).toMatch(/^Resolving in Lists · /)
 })
 
 it('says one thing once', () => {
@@ -171,9 +188,20 @@ it('says a pause first, and that Resume is on the chat', () => {
     detail: 'Writing here still runs this thread',
   })
   const chat = task({ paused: true, projectId: NO_PROJECT, channel: { id: IN_APP_CHAT_ID, name: 'Chat', inApp: true } })
-  expect(words({ task: chat })).toEqual([{ title: 'Paused', detail: 'Messages and reports wait until you resume' }])
+  expect(words({ task: chat })).toEqual([{ title: 'Paused', detail: 'Reports wait until you resume' }])
   expect(kinds({ task: task({ paused: false }) })).toEqual([])
   expect(threadLifecycle(chat).waiting).toEqual({ on: 'paused' })
   expect(threadStatus({ ...chat, status: 'running' }, false)?.short).toBe('Working')
   expect(threadStatus(chat, false)?.short).toBe('Paused')
+})
+
+it('shows a waiting goal quietly by what it waits for, after the pull request that says the same', () => {
+  const waiting = goal({ status: 'active', updatedAt: 1, reason: 'The deploy runs', waiting: { on: 'command' } })
+  const [state] = threadStates({ task: task(), goal: waiting })
+  expect(state).toMatchObject({ kind: 'goal', tier: 'progress' })
+  expect(threadStateWords(state!, say)).toEqual({ title: 'Goal · Waiting for a command', detail: 'The deploy runs' })
+  expect(threadStates({ task: task(), goal: waiting, busy: true })).toEqual([])
+  const onChecks = goal({ status: 'active', waiting: { on: 'checks' } })
+  const own = threadStates({ task: task({ pullRequest: pr({ checks: 'pending' }) }), goal: onChecks })
+  expect(own.map((each) => each.kind)).toEqual(['pull-request'])
 })

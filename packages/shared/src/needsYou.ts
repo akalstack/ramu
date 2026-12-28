@@ -1,6 +1,6 @@
 import type { ChatGoal, LearningJob, TaskPullRequest, TaskStatus, ThreadInputSummary } from './types'
 import { waitingReviews } from '@ramu/shared/learningReviews'
-import { pullRequestNeedsReviewer, stageNeedsYou } from '@ramu/shared/pullRequests'
+import { pullRequestAsksPerson } from '@ramu/shared/pullRequests'
 import { goalClosed, goalContinues } from '@ramu/shared/chat/goalHold'
 import type { CpuCause, LowMemory } from './resources'
 import type { LowDisk } from './storage'
@@ -201,12 +201,7 @@ export function buildNeedsYou(input: {
   // A pull request whose next step is the person's, on a thread that is not already asking for something else.
   const pullRequestsOf = (chats: NeedsYouChat[]) =>
     chats
-      .filter(
-        (chat) =>
-          !!chat.pullRequest &&
-          (stageNeedsYou(chat.pullRequest.stage) || pullRequestNeedsReviewer(chat.pullRequest)) &&
-          !needsInput(chat),
-      )
+      .filter((chat) => !!chat.pullRequest && pullRequestAsksPerson(chat.pullRequest) && !needsInput(chat))
       .sort(newestFirst)
   const pullRequests = pullRequestsOf(live)
   // A memory reading is only true while the host answers.
@@ -346,7 +341,7 @@ const briefThread = (row: BriefRow): string | null =>
 export const BRIEF_ROWS = 5
 
 // A question first, since the agent stops on it; then approvals and sign-ins.
-const blockerRank = (kind: NeedsYouBlockerKind) =>
+export const blockerRank = (kind: NeedsYouBlockerKind) =>
   kind === 'question' ? 0 : kind === 'approval' || kind === 'connector' ? 1 : 3
 const briefRank = (row: BriefRow) =>
   row.kind === 'blocker' ? blockerRank(row.blocker.kind) : row.kind === 'failure' || row.kind === 'pull-request' ? 2 : 4

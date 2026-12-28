@@ -374,12 +374,16 @@ async function cliAccess(cwd: string): Promise<ApiAccess | null> {
   return { origin: remote.origin, token, owner: remote.owner, repo: remote.repo }
 }
 
+/** The checkout's repository and the token that reads it; null when there is none. */
+export const readAccess = async (cwd: string): Promise<ApiAccess | null> =>
+  (await directAccess(cwd).catch(() => null)) ?? (await cliAccess(cwd).catch(() => null))
+
 /**
  * A token that reads the checkout's GitHub repository: its saved account's, or its `gh` sign-in's. Only ever sent to
  * GitHub, or to Ramu Link to prove access to the repository's live events; never kept there.
  */
 export async function githubReadToken(cwd: string): Promise<string | null> {
-  return ((await directAccess(cwd).catch(() => null)) ?? (await cliAccess(cwd).catch(() => null)))?.token ?? null
+  return (await readAccess(cwd))?.token ?? null
 }
 
 /** A rejected saved token reads like a signed-out CLI: the availability tells the person what to fix. */
@@ -616,7 +620,7 @@ export async function checkAccess(
 // ---- Pull requests ----
 
 const PR_FIELDS =
-  'number,title,url,state,isDraft,baseRefName,headRefName,headRefOid,mergeable,reviewDecision,statusCheckRollup,author,updatedAt'
+  'number,title,url,state,isDraft,baseRefName,headRefName,headRefOid,mergeable,reviewDecision,statusCheckRollup,author,updatedAt,autoMergeRequest'
 
 interface RawCheck {
   __typename?: string
@@ -646,6 +650,7 @@ interface RawPullRequest {
   mergeable?: string
   reviewDecision?: string | null
   statusCheckRollup?: RawCheck[] | null
+  autoMergeRequest?: object | null
 }
 
 const MERGEABLE: Record<string, PullRequestMergeability> = {
@@ -716,6 +721,7 @@ export function parsePullRequest(raw: RawPullRequest): PullRequestInfo {
     ...(raw.updatedAt ? { updatedAt: Date.parse(raw.updatedAt) || 0 } : {}),
     ...(raw.author?.login ? { author: raw.author.login } : {}),
     ...(raw.mergeable && MERGEABLE[raw.mergeable] ? { mergeable: MERGEABLE[raw.mergeable] } : {}),
+    ...(raw.autoMergeRequest === undefined ? {} : { autoMerge: !!raw.autoMergeRequest }),
     reviewDecision: REVIEW_DECISION[raw.reviewDecision ?? ''] ?? null,
     checks: parseChecks(raw.statusCheckRollup ?? []),
   }

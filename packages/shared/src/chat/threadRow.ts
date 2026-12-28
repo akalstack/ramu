@@ -1,10 +1,8 @@
 // What a thread's row says on a card, the same on the desktop and the phone: the heading line above it, the place
 // line under its title (project, then what it runs on) and the branch only while the work is not delivered.
-import type { AgentProvider, ReasoningEffort, ReportDelivery } from '../types'
+import type { ReportDelivery } from '../types'
 import { NO_PROJECT } from '../types'
-import { threadModelWords } from './threadCard'
-
-type Say = (text: string, values?: Record<string, string>) => string
+import type { RunsOn } from './threadCard'
 
 /** The heading above the threads an agent started or the chat follows. */
 export function startedHeading(count: number, followed: boolean): { text: string; values?: Record<string, string> } {
@@ -28,9 +26,8 @@ export function projectShown(
 export interface ThreadPlace {
   /** The project's name, for the icon and name; absent where it is left out or unknown. */
   project?: string
-  provider?: AgentProvider
-  /** The model and effort, or the provider's own name where no model is known. */
-  model?: string
+  /** What it runs on, only where the row's own line does not already say it. */
+  runs?: RunsOn
   /** A login the agent named, where shown. */
   login?: string
   host?: string
@@ -39,27 +36,19 @@ export interface ThreadPlace {
 }
 
 /** The place line's parts, in the one order every thread card shows them. */
-export function threadPlace(
-  input: {
-    name: string
-    project?: { id?: string | null; name?: string | null }
-    here?: { projectId?: string | null } | null
-    provider?: AgentProvider
-    model?: string
-    effort?: ReasoningEffort | null
-    login?: string
-    host?: string
-    branch?: string
-    delivery?: ReportDelivery | null
-  },
-  say: Say,
-): ThreadPlace {
-  const model = input.provider || input.model ? threadModelWords({ ...input, provider: input.provider }, say) : ''
+export function threadPlace(input: {
+  project?: { id?: string | null; name?: string | null }
+  here?: { projectId?: string | null } | null
+  runs?: RunsOn | null
+  login?: string
+  host?: string
+  branch?: string
+  delivery?: ReportDelivery | null
+}): ThreadPlace {
   const delivered = input.delivery === 'landed' || input.delivery === 'pull-request'
   return {
     ...(input.project && projectShown(input.project, input.here) ? { project: input.project.name! } : {}),
-    ...(input.provider ? { provider: input.provider } : {}),
-    ...(model ? { model } : {}),
+    ...(input.runs ? { runs: input.runs } : {}),
     ...(input.login ? { login: input.login } : {}),
     ...(input.host ? { host: input.host } : {}),
     ...(input.branch && !delivered ? { branch: input.branch } : {}),

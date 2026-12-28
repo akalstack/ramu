@@ -10,11 +10,14 @@ import { t, useLanguage } from '../i18n'
 import { Dialog } from '../Menu'
 import { TranscriptRow } from './TranscriptRow'
 import { resumeTime } from '../models/limitCopy'
-import { goalContinues, goalReason, isLimitHold } from '@ramu/shared/chat/goalHold'
+import { goalContinues, goalReasons, goalRowStatus, isLimitHold, type GoalRowView } from '@ramu/shared/chat/goalHold'
+import { GoalStateText } from './GoalStateText'
 
 /** Everything a goal says beside its state: its objective, why it stands where it does and how far its loop is. */
 export function GoalDetails({ goal, whole = false }: { goal: ChatGoal; whole?: boolean }) {
-  const reason = goalReason(goal.reason)
+  // The agent and the provider's loop often give the same reason: the newest shows, the other waits behind Show more.
+  const [reason, earlier] = goalReasons(goal)
+  const [more, setMore] = useState(false)
   // In the transcript an objective of thousands of characters is held to six lines; a popover scrolls it whole.
   const text = (value: string, className: string) =>
     whole ? (
@@ -26,6 +29,18 @@ export function GoalDetails({ goal, whole = false }: { goal: ChatGoal; whole?: b
     <div className="goal-details flex flex-col gap-1.5">
       {text(goal.objective, 'goal-objective-full text-foreground')}
       {reason && text(reason, 'goal-reason text-muted-foreground')}
+      {earlier && more && text(earlier, 'goal-reason-earlier text-muted-foreground')}
+      {earlier && (
+        <Button
+          variant="ghost"
+          size="xs"
+          className="-ml-2 self-start font-normal"
+          aria-expanded={more}
+          onClick={() => setMore((open) => !open)}
+        >
+          {more ? t('Show less') : t('Show more')}
+        </Button>
+      )}
       {goal.resumedBy && goal.status !== 'completed' && (
         <span className="text-caption text-muted-foreground [overflow-wrap:anywhere]">
           {t('Resumed by “{0}”', { '0': goal.resumedBy.title })}
@@ -42,16 +57,19 @@ export function GoalDetails({ goal, whole = false }: { goal: ChatGoal; whole?: b
 }
 
 /**
- * The thread's goal in full, under its row in the summary (⌘\\), which already names its state: the objective, why it
- * stands where it does, and Pause or Resume. Clear goal sits apart from them, since it ends the goal.
+ * The thread's goal in full, under its row in the summary (⌘\\): its state, the objective, why it stands where it
+ * does, and Pause or Resume. Clear goal sits apart from them, since it ends the goal.
  */
 export function GoalPanel({
   goal,
+  state = goalRowStatus(goal),
   onControl,
   readOnly = false,
 }: {
   readOnly?: boolean
   goal: ChatGoal
+  /** Its state as the row that opened it says it. */
+  state?: GoalRowView
   onControl: (action: 'pause' | 'resume' | 'clear') => void
 }) {
   useLanguage()
@@ -61,6 +79,7 @@ export function GoalPanel({
   return (
     <div className="goal-panel flex min-h-0 min-w-0 flex-col" aria-label={t('Thread goal')}>
       <div className="min-h-0 overflow-y-auto px-4 py-3">
+        <GoalStateText view={state} className="mb-1.5 block text-caption font-medium" />
         <GoalDetails goal={goal} whole />
       </div>
       <div className="flex flex-none items-center gap-1 border-t border-(--line) p-2">

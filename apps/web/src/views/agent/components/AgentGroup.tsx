@@ -1,9 +1,6 @@
-import {
-  helperActive,
-  helperGlyph,
-  helperGroupStartsOpen,
-  helperModelLabel,
-} from '@ramu/shared/chat/helperPresentation'
+import { useContext } from 'react'
+import { helperActive, helperGlyph, helperGroupStartsOpen } from '@ramu/shared/chat/helperPresentation'
+import { helperRunsOn, sharedRunsOn } from '@ramu/shared/chat/threadCard'
 import type { StatusKind } from '@ramu/shared/tokens'
 import { useHostConnection } from '../../../workspace/HostProvider'
 import { t as translate, useLanguage } from '../../../i18n'
@@ -17,8 +14,11 @@ import type { AgentTask } from '@ramu/shared/types'
 import { AgentTaskRow } from './AgentTaskRow'
 import { TOOL_DISCLOSURE_PANEL_CLASS } from '../styles'
 import { useRememberedOpen } from '../lib/openRows'
+import { ThreadProvider } from '../lib/threadAgents'
+import { ModelPart } from '../../../chat/ModelMark'
 import { ActivityText } from '../../../chat/ActivityText'
 import { cn } from 'cn'
+import { CARD_SURFACE } from '../../../chat/TranscriptRow'
 
 /** The group line's counts, in the order a person acts on them: what waits on them, what works, then how the rest ended. */
 const COUNTS: { glyph: StatusKind; label: string; tone: string }[] = [
@@ -53,6 +53,7 @@ export function AgentGroup({
   memoryKey: string
 }) {
   useLanguage()
+  const threadProvider = useContext(ThreadProvider)
   const { offline } = useHostConnection()
   const [open, setOpen] = useRememberedOpen(memoryKey, helperGroupStartsOpen(tasks))
   if (!tasks.length) return null
@@ -64,17 +65,19 @@ export function AgentGroup({
   })
   const working = !offline && tasks.some((task) => helperActive(task) && !task.waitingFor)
   // A model every agent shares is said once here rather than on each row, where it ran into the row's activity.
-  const sharedModel =
-    new Set(tasks.map((task) => `${task.model ?? ''}\n${task.effort ?? ''}`)).size === 1
-      ? helperModelLabel({ ...tasks[0]!, name: '' }, translate)
-      : ''
+  const shared = sharedRunsOn(tasks.map((task) => helperRunsOn(task, threadProvider, translate)))
   return (
-    <Collapsible className="agent-group text-control" open={open} onOpenChange={setOpen}>
+    <Collapsible
+      className={cn('agent-group p-1 text-control', CARD_SURFACE)}
+      data-card=""
+      open={open}
+      onOpenChange={setOpen}
+    >
       <CollapsibleTrigger
         render={
           <Button
             variant="ghost"
-            className="h-7 min-h-7 w-full justify-start gap-3 rounded-(--radius-row) px-2 py-0 text-control font-normal text-muted-foreground hover:bg-hover hover:text-muted-foreground aria-expanded:bg-transparent aria-expanded:hover:bg-hover"
+            className="h-7 min-h-7 w-full justify-start gap-3 rounded-(--radius-row) px-2 py-0 text-control font-normal text-muted-foreground hover:bg-hover hover:text-muted-foreground"
           />
         }
       >
@@ -89,11 +92,7 @@ export function AgentGroup({
             )}
           </span>
         ))}
-        {sharedModel && (
-          <span className="min-w-0 truncate text-caption text-(--text-3)" title={sharedModel}>
-            {sharedModel}
-          </span>
-        )}
+        {shared && <ModelPart runs={shared} />}
         <span className="flex-1" />
         <span className="flex-none text-caption text-(--text-3) tabular-nums">
           {translate('{0} agents', { 0: tasks.length })}
@@ -116,7 +115,7 @@ export function AgentGroup({
               onOpenNewTab={onOpenNewTab ? () => onOpenNewTab(task.agentId) : undefined}
               onStop={onStop}
               readOnly={readOnly}
-              showModel={!sharedModel}
+              showModel={!shared}
             />
           ))}
         </div>

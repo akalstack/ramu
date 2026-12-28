@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { findInRows } from '../src/runtime/chatFind.ts'
+import { findInRows, nearestMatch } from '../src/runtime/chatFind.ts'
 
 const rows = [
   { kind: 'user', id: 'u', text: 'Deploy the bakery site' },
@@ -48,4 +48,79 @@ test('a match inside folded steps names the folds to open, outermost first', () 
     findInRows(folded, 'deploy').map((match) => match.folds),
     [['summary:s', 'tools:x1'], ['summary:s', 'tools:x1', 'thinking:t2'], [], []],
   )
+})
+
+test('find reads a message as it is drawn: across bold and link words, never a link’s target', () => {
+  const messages = [{ kind: 'text', id: 'm', text: 'The **send** [button](https://x.test/walnut) works' }]
+  assert.equal(findInRows(messages, 'send button').length, 1)
+  assert.deepEqual(findInRows(messages, 'walnut'), [])
+})
+
+test('a new search starts at the match nearest what is on screen', () => {
+  const matches = findInRows(rows, 'deploy')
+  assert.equal(nearestMatch(matches, 1), 2)
+  assert.equal(nearestMatch(matches, 9), 4)
+  assert.equal(nearestMatch(findInRows(rows.slice(1), 'live'), 0), 0)
+})
+
+test('find reads the words on cards and a file’s name, not what Ramu told the agent', () => {
+  const cards = [
+    { kind: 'user', id: 'w', text: 'walnut', from: { kind: 'ramu', title: 'walnut' } },
+    { kind: 'user', id: 'f', text: 'Here', attachments: [{ name: 'walnut.pdf' }] },
+    { kind: 'threads', id: 't', threads: [{ title: 'Buy walnuts' }] },
+    {
+      kind: 'question',
+      id: 'q',
+      questions: [{ question: 'Which?', options: [{ label: 'Walnut', description: 'fresh' }] }],
+      answers: { 'Which?': 'Walnut' },
+    },
+  ]
+  assert.deepEqual(
+    findInRows(cards, 'walnut').map((match) => match.id),
+    ['f', 't', 'q', 'q'],
+  )
+})
+
+test('earlier work is searched beside the rows, and a match names the fold its row opens', () => {
+  const work = { kind: 'earlier-work', id: 'w', from: 3, to: 8, steps: 2 }
+  const thought = { kind: 'earlier-work', id: 'v', from: 10, to: 11, steps: 0 }
+  const long = [rows[0], work, thought]
+  const steps = new Map([
+    [
+      '3-8',
+      [
+        { kind: 'thinking', id: 't9', text: 'Plan the deploy' },
+        { kind: 'tool', id: 'x9', verb: 'Bash', subject: 'deploy' },
+      ],
+    ],
+    [
+      '10-11',
+      [
+        { kind: 'thinking', id: 't10', text: 'One' },
+        { kind: 'thinking', id: 't11', text: 'Then deploy' },
+      ],
+    ],
+  ])
+  const line = () => 'Ran deploy twice'
+  const look = (read) =>
+    findInRows(long, 'deploy', undefined, { steps: ({ from, to }) => read.get(`${from}-${to}`), line })
+  assert.deepEqual(
+    look(new Map()).map((match) => [match.id, match.item, match.folds]),
+    [
+      ['u', 'u', []],
+      ['w', 'w', []],
+    ],
+  )
+  assert.deepEqual(
+    look(steps)
+      .slice(2)
+      .map((match) => [match.id, match.item, match.folds]),
+    [
+      ['w', 't9', ['work:3', 'thinking:t9']],
+      ['w', 'x9', ['work:3']],
+      ['v', 't10', ['work:10']],
+    ],
+  )
+  // Let go with the search: the rows never held it.
+  assert.equal(long.length, 3)
 })

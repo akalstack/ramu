@@ -1,7 +1,7 @@
 import { runningWork } from '@ramu/shared/chat/runningWork'
 import type { BrowserTabInfo } from '@ramu/shared/types/browser'
 import { serverName } from '@ramu/shared/servers'
-import type { ComponentProps } from 'react'
+import { useState, type ComponentProps } from 'react'
 import { useSay } from '../i18n'
 import { SquareTerminal } from '../icons'
 import type { Chat } from '../runtime/types'
@@ -24,8 +24,6 @@ export function ThreadChips({
   chat,
   browserTabs,
   terminal,
-  runningOpen,
-  onRunning,
   onTool,
   onAside,
   onTerminal,
@@ -36,9 +34,6 @@ export function ThreadChips({
   browserTabs: BrowserTabInfo[]
   /** The person's own terminal is open in the thread. */
   terminal: boolean
-  /** The sheet of servers and commands, which the thread's menu opens too. */
-  runningOpen: boolean
-  onRunning(open: boolean): void
   onTool(tool: 'browser' | 'computer' | 'device'): void
   onAside(): void
   onTerminal(): void
@@ -46,6 +41,7 @@ export function ThreadChips({
   onOpenPage(url: string): void
 }) {
   const say = useSay()
+  const [runningOpen, setRunningOpen] = useState(false)
   const commands = useThreadCommands(chat)
   const servers = useThreadServers(chat, runningOpen, commands.commands.map((command) => command.id).join(' '))
   const running = runningWork(servers.servers, commands.commands)
@@ -69,7 +65,7 @@ export function ThreadChips({
           count: running.count,
           accessibilityLabel: `${say('Running')}, ${names}`,
           detail: names,
-          onPress: () => onRunning(true),
+          onPress: () => setRunningOpen(true),
         }
       : null,
     terminal
@@ -94,7 +90,7 @@ export function ThreadChips({
         servers={servers}
         commands={commands}
         open={runningOpen}
-        onClose={() => onRunning(false)}
+        onClose={() => setRunningOpen(false)}
         onOpenPage={onOpenPage}
       />
     </>

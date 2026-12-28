@@ -1,3 +1,4 @@
+import { inAgentWords } from '../agent/agentWords'
 import { readFile, realpath, stat } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
@@ -221,7 +222,7 @@ export function registerInteractiveTools(
           projectId: pageTools.projectId(),
           previewId,
         })
-        return result({ ...reference, artifact: kept })
+        return result({ ...reference, artifact: inAgentWords(kept) })
       }
       return result(reference)
     },
@@ -247,7 +248,7 @@ export function registerInteractiveTools(
     })
     await committed
     if (options.title || options.icon) pages.update(target, { title: options.title, icon: options.icon })
-    return { ...reference, artifact: pages.get(target) }
+    return { ...reference, artifact: inAgentWords(pages.get(target)) }
   }
   if (pageTools) {
     const tools = pageTools
@@ -292,7 +293,7 @@ export function registerInteractiveTools(
             .max(300)
             .optional()
             .describe('What this version changes, in one short sentence; required with artifact.'),
-          project: z
+          repository: z
             .string()
             .trim()
             .min(1)
@@ -303,7 +304,7 @@ export function registerInteractiveTools(
             ),
         },
       },
-      async ({ previewId, html, markdown, path, title, icon, artifact, changes, project }, extra) => {
+      async ({ previewId, html, markdown, path, title, icon, artifact, changes, repository }, extra) => {
         if ([previewId, html, markdown, path].filter((value) => value !== undefined).length !== 1)
           throw new Error('Give exactly one of previewId, html, markdown or path.')
         const target = artifact ? tools.pages.get(artifact) : null
@@ -339,11 +340,13 @@ export function registerInteractiveTools(
         const requestId = `show:${checked}`
         if (target)
           return result(await addVersion(tools.pages, target.id, checked, requestId, { changes, title, icon }))
-        const projectId = project ? tools.projectNamed(project) : tools.projectId()
+        const projectId = repository ? tools.projectNamed(repository) : tools.projectId()
         const reference = store.publish(session, checked, requestId)
         return result({
           ...reference,
-          artifact: await tools.pages.keep(session, reference.id, { title, icon, projectId, previewId: checked }),
+          artifact: inAgentWords(
+            await tools.pages.keep(session, reference.id, { title, icon, projectId, previewId: checked }),
+          ),
         })
       },
     )
@@ -381,7 +384,7 @@ function registerPageTools(server: McpServer, pages: PageStore, ai: PageAi) {
           title: page.title,
           icon: page.icon,
           version: page.version,
-          projectId: page.projectId,
+          repositoryId: page.projectId,
           changedAt: new Date(page.changedAt).toISOString(),
           capabilities: declaredCapabilities(page.capabilities),
           ...(page.lastError ? { lastError: page.lastError.message } : {}),
@@ -391,7 +394,7 @@ function registerPageTools(server: McpServer, pages: PageStore, ai: PageAi) {
     'artifact_get',
     {
       description:
-        'Without id, list the artifacts kept on this host: id, kind, title, icon, version, project, capabilities and last error. With id, read one before changing it: its folder (a Git repository holding its sources and build, one commit per version), its current html or files, capabilities, record counts and the last error a device reported. Change a page built in a folder there and rebuild it, then preview with folder and previous {id, version} and show it with artifact_show {artifact: id, changes}.',
+        'Without id, list the artifacts kept on this host: id, kind, title, icon, version, repository, capabilities and last error. With id, read one before changing it: its folder (a Git repository holding its sources and build, one commit per version), its current html or files, capabilities, record counts and the last error a device reported. Change a page built in a folder there and rebuild it, then preview with folder and previous {id, version} and show it with artifact_show {artifact: id, changes}.',
       inputSchema: {
         id: z.string().uuid().optional(),
         query: z.string().trim().min(1).max(200).optional().describe('Without id: words in the title.'),
@@ -427,7 +430,7 @@ function registerPageTools(server: McpServer, pages: PageStore, ai: PageAi) {
         }),
       )
       return result({
-        artifact: page,
+        artifact: inAgentWords(page),
         folder: pages.folder(id),
         document: { reference: document.reference, preview: document.preview, ...content },
         records: counts,
@@ -490,7 +493,7 @@ function registerPageTools(server: McpServer, pages: PageStore, ai: PageAi) {
     ({ id, target, url }) => {
       const page = pages.get(id)
       pages.markPublished(id, { target, url, version: page.version, at: Date.now() })
-      return result(pages.get(id))
+      return result(inAgentWords(pages.get(id)))
     },
   )
   server.registerTool(

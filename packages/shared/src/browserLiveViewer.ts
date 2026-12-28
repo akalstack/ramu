@@ -5,7 +5,7 @@ import type { BrowserTabInfo } from './types/browser'
 export const BROWSER_INPUT_REFUSED = 'Browser control changed. Refresh before sending input.'
 /** The host refused a person's input before running it while the agent's last action settles. */
 export const BROWSER_INPUT_BUSY = 'Wait for the current browser action to finish.'
-const QUEUE_CLOSED = 'Browser control changed. Take control again to continue.'
+const QUEUE_CLOSED = 'Browser control changed. Take over to continue.'
 const QUEUE_FULL = 'Wait for the browser to catch up.'
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
@@ -130,12 +130,8 @@ export class BrowserInputQueue {
         Math.abs(input.x + last.input.x) <= 2000 &&
         Math.abs(input.y + last.input.y) <= 2000
       ) {
-        last.input = {
-          kind: 'scroll',
-          x: last.input.x + input.x,
-          y: last.input.y + input.y,
-          ...((input.at ?? last.input.at) ? { at: input.at ?? last.input.at } : {}),
-        }
+        // Where the finger is now, and the picture that place is on, go together.
+        last.input = { ...(input.at ? input : last.input), x: last.input.x + input.x, y: last.input.y + input.y }
         const previousResolve = last.resolve,
           previousReject = last.reject
         last.resolve = () => {

@@ -27,7 +27,13 @@ function load(file, given = {}) {
           : id === '../i18n'
             ? { useSay: () => (text) => text }
             : id === '../theme'
-              ? { useTheme: () => ({ c: {} }), font: numbers, space: numbers, radius: numbers }
+              ? {
+                  useTheme: () => ({ c: {}, textSize: 'm' }),
+                  TEXT_SCALE: { m: 1 },
+                  font: numbers,
+                  space: numbers,
+                  radius: numbers,
+                }
               : named(id === './ui' ? { tap() {} } : given[id]),
     },
   )
@@ -64,7 +70,7 @@ test('a quote opens in full, with only what can be done with it where it is', ()
   const draw = (extra) => QuoteSheet({ quote: 'The passage', onClose: () => calls.push('close'), ...extra })
   const titles = (sheet) => all(sheet, 'SheetOption').map((option) => option.props.title)
   assert.equal(QuoteSheet({ quote: undefined, onClose() {} }).props.open, false)
-  assert.equal(all(draw({}), 'T')[0].children[0], 'The passage')
+  assert.equal(all(draw({}), 'SelectableText')[0].children[0], 'The passage')
   // Outside a conversation there is nowhere to look, and a sent quote cannot be removed.
   assert.deepEqual(titles(draw({})), [])
   const sent = draw({ onFind: (quote) => calls.push(`find ${quote}`) })

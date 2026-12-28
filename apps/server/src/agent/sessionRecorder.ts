@@ -17,6 +17,7 @@ import { PRODUCTION_DEPLOY_NOTE, type UserRequests } from './userRequests'
 import type { SessionStore } from './sessionStore'
 import type { FallbackRouter } from './fallbackRouter'
 import type { AgentTasks } from './agentTasks'
+import type { TurnPauses } from './turnPauses'
 import type { AgentService } from '../agent'
 import type { Db } from '../db'
 
@@ -51,6 +52,7 @@ export interface SessionRecorderHost
     >,
     Pick<FallbackRouter, 'applyWaiting'>,
     Pick<AgentTasks, 'holdAnnouncedWaits'> {
+  turnPauses(): Pick<TurnPauses, 'noted' | 'stateChanged'>
   preferences(): AppPreferences | undefined
   reviewHooks(): AgentService['reviewHooks']
   /** Deletes a chat's final `(quiet)` message; true when there was one. */
@@ -77,6 +79,7 @@ const COMMIT_AT_ONCE = new Set<AgentEvent['kind']>([
   'elicitation',
   'secret-request',
   'request-resolved',
+  'turn-pause',
 ])
 
 export class SessionRecorder {
@@ -199,6 +202,7 @@ export class SessionRecorder {
     if (recorded.kind === 'result' && !recorded.isError && !recorded.agentId && this.host.dropQuietReply(id))
       recorded = { ...recorded, text: '', quiet: true }
     this.persist(id, recorded, replacesMessageId)
+    this.host.turnPauses().noted(id, recorded)
     // A settings change held for the provider's own sub-agents and commands goes ahead once the last of them ends.
     if (
       (recorded.kind === 'agent' && recorded.status !== 'running') ||
@@ -421,6 +425,20 @@ export class SessionRecorder {
         return
       }
     }
+    // A wait is recorded when it begins and gets its end in the same row.
+    if (event.kind === 'turn-pause' && event.to !== undefined) {
+      const row = this.writes
+        .read(
+          "SELECT seq FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'turn-pause' AND json_extract(event, '$.from') = ? LIMIT 1",
+        )
+        .get(id, event.from) as { seq: number } | undefined
+      if (row) {
+        this.writes.update(id, row.seq, event)
+        this.writes.commit()
+        this.host.emit(id, event, row.seq)
+        return
+      }
+    }
     if (event.kind === 'question-state') {
       const previous = this.found(
         id,
@@ -574,6 +592,7 @@ export class SessionRecorder {
     if (state !== 'restored') this.db.prepare('DELETE FROM agent_interrupted_turns WHERE session_id = ?').run(id)
     // What a turn wrote is on disk before anything acts on its new state.
     this.writes.commit()
+    this.host.turnPauses().stateChanged(id, state)
     // A turn that ends saying it will continue when its checks finish is not finished: those commands hold the thread.
     if (state === 'idle') this.host.holdAnnouncedWaits(id)
     // Keep the checkout owned until the final snapshot is durable. Another chat

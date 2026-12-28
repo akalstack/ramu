@@ -1,8 +1,8 @@
-import { Fragment, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ActionSheetIOS, Alert, Platform, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { cardAgent, threadNote } from '@ramu/shared/chat/threadCard'
-import { EVENT_MARKS } from '@ramu/shared/chat/eventMarks'
+import { cardAgent, sharedRunsOn, switchedFrom, threadNote, threadRunsOn } from '@ramu/shared/chat/threadCard'
+import { askKey } from '@ramu/shared/asksOnScreen'
 import { threadKey, type RowNews } from '@ramu/shared/chat/reportPlaces'
 import { questionPreview } from '@ramu/shared/chat/questions'
 import { requestHeadline, requestProgress, requestSections } from '@ramu/shared/chat/requestReport'
@@ -17,7 +17,13 @@ import {
 } from '@ramu/shared/chat/threadReport'
 import { collapseReports, earlierReportLines, reportsHeadline } from '@ramu/shared/chat/threadReports'
 import { startedHeading } from '@ramu/shared/chat/threadRow'
-import { threadRowPullRequests, threadRowView } from '@ramu/shared/chat/threadRowView'
+import {
+  rowActionRequest,
+  threadRowView,
+  threadRowWork,
+  type RowActionRequest,
+  type ThreadRowWork,
+} from '@ramu/shared/chat/threadRowView'
 import type { MessageOrigin, StartedThread, ThreadReportOrigin } from '@ramu/shared/types'
 import { mayReportMore, reportsHere } from '@ramu/shared/workspace/followTargets'
 import { GitFork, MessageCircleQuestion } from '../icons'
@@ -43,12 +49,14 @@ import { creationFor } from '@ramu/shared/pullRequestCreation'
 import { usePullRequestCreations } from '../runtime/pullRequestCreations'
 import { EventIcon } from './EventIcon'
 import { startLimitWords, startMoveWords } from './LimitMoves'
+import { ActionPlaceButton, actionAnswerLabel, OpenThreadViewer } from './ActionPlaceButton'
 import { Markdown, MarkdownThumbnail } from './Markdown'
+import { useOpenThread } from './paneContext'
 import { ChecksChip } from './PullRequestParts'
 import { ReviewChanges } from './ReviewChanges'
 import { ThreadPlaceLine, useThreadPlace } from './ThreadPlaceLine'
 import { UndoNote, useNotedThreads } from './ThreadNotes'
-import { cardTone, RowAction, TranscriptRow, TranscriptRowGroup } from './TranscriptRow'
+import { cardTone, RowAction, TranscriptRow, TranscriptRowGroup, useRowDetails } from './TranscriptRow'
 import { T, tap } from './ui'
 
 export type ThreadQuestionItem = Extract<TranscriptItem, { kind: 'thread-question' }>
@@ -130,6 +138,11 @@ export function StartedThreadsCard({
   const later = new Set(starts.flatMap((start) => [...(places.later.get(start.id) ?? [])]))
   const actions = <StartedActions threads={threads} chat={chat} />
   const alone = threads.length === 1 && !request
+  const shared = alone
+    ? null
+    : sharedRunsOn(
+        threads.map((thread) => threadRunsOn(cardTask(startedLive(thread, store.chats, chat.computerId)), thread, say)),
+      )
   const rows = threads.map((thread, index) => (
     <ThreadRow
       key={thread.taskId || index}
@@ -139,6 +152,7 @@ export function StartedThreadsCard({
       chat={chat}
       answerForm={answerForm}
       later={later.has(threadKey(thread))}
+      runsAbove={!!shared}
       foot={alone ? actions : undefined}
     />
   ))
@@ -147,7 +161,7 @@ export function StartedThreadsCard({
     threads.length,
     threads.every((thread) => thread.followed),
   )
-  // How many have settled, in one line that changes in place; their one combined report follows when the last settles.
+  // How many are done, in one line that changes in place; their one combined report follows once none works any more.
   const progress = request
     ? requestProgress(
         threads.flatMap((thread) => {
@@ -165,8 +179,9 @@ export function StartedThreadsCard({
           ? undefined
           : progress
             ? say(progress.text, progress.values)
-            : say('{0} threads · one report when all settle', { '0': threads.length })
+            : say('{0} threads · one report when all are done', { '0': threads.length })
       }
+      runs={shared}
       cards
       actions={actions}
     >
@@ -223,21 +238,92 @@ function StartedActions({ threads, chat }: { threads: StartedThread[]; chat: Cha
   )
 }
 
+/** A settled thread's pull requests in one phrase: its one pull request opens from it, several open the card's list. */
+function RowWork({ work }: { work: ThreadRowWork }) {
+  const details = useRowDetails()
+  const { url } = work
+  return (
+    <T
+      size={font.caption}
+      tone={cardTone(work.tone)}
+      numberOfLines={1}
+      style={{ flexShrink: 1 }}
+      accessibilityRole="button"
+      onPress={url ? () => void openLink(url) : details}
+    >
+      {work.text}
+    </T>
+  )
+}
+
+/** A button that opens the card it stands on. */
+function DetailsAction({ label }: { label: string }) {
+  return <RowAction label={label} onPress={useRowDetails()} />
+}
+
+/** Hands what stops the pull request to the thread that made it, or resolves its conflicts; its page where none can. */
+function FixAction({ live, fix }: { live: Chat; fix: Extract<NonNullable<ThreadRowWork['act']>, { kind: 'fix' }> }) {
+  const say = useSay()
+  const store = useStore()
+  const [busy, setBusy] = useState(false)
+  const { pr, why } = fix
+  const run = async () => {
+    if (why === 'conflicts')
+      return void (await store.invoke(live.computerId, 'forge.updateBranch', live.taskId, pr.repoId, pr.url))
+    const session = await store.invoke(live.computerId, 'forge.sendFeedback', live.taskId, pr.repoId, 'checks')
+    if (!session) await openLink(pr.url)
+  }
+  return (
+    <RowAction
+      label={say(why === 'conflicts' ? 'Resolve conflicts' : 'Fix checks')}
+      primary
+      busy={busy}
+      onPress={() => {
+        setBusy(true)
+        void run()
+          .catch((reason: unknown) => showError(reason instanceof Error ? reason.message : String(reason)))
+          .finally(() => setBusy(false))
+      }}
+    />
+  )
+}
+
+/** A thread that asks the person to act somewhere: the button that takes them there, then its own answers. */
+function ActionAnswers({ request, live }: { request: RowActionRequest; live: Chat }) {
+  const say = useSay()
+  const store = useStore()
+  const openThread = useOpenThread()
+  return (
+    // The place is the asking thread's browser or screen, not this one's.
+    <OpenThreadViewer.Provider value={(viewer, tabId) => openThread(live.id, { viewer, tabId })}>
+      <ActionPlaceButton place={request.place} computerId={live.computerId} />
+      {request.answers.map((answer) => (
+        <RowAction
+          key={answer}
+          label={actionAnswerLabel(answer, say)}
+          onPress={() => store.answer(live.id, request.requestId, { [request.key]: answer })}
+        />
+      ))}
+    </OpenThreadViewer.Provider>
+  )
+}
+
 /**
  * One thread, from its start to its report, as on the desktop: a card that opens it, with its title and state, where it
  * runs and its pull request, then what it asks or why it failed. Its arrow shows where its work stands and its report
- * with the pictures in it. Once its card is further up (`later`), what comes since is one small line.
+ * with the pictures in it. Once its card is further up (`later`), what comes since is a card that says only that.
  */
 function ThreadRow({
   thread,
   news,
   report: arrived,
   at: arrivedAt,
-  question: asked,
+  question: arrivedQuestion,
   items,
   chat,
   answerForm,
   later = false,
+  runsAbove = false,
   foot,
 }: {
   thread?: StartedThread
@@ -248,8 +334,10 @@ function ThreadRow({
   items?: readonly TranscriptItem[]
   chat: Chat
   answerForm?: AnswerForm
-  /** Its card is further up, so this is one small line about what came since, unless it needs the person. */
+  /** Its card is further up, so this one says only what came since, unless it needs the person. */
   later?: boolean
+  /** The line above its group already says what it runs on. */
+  runsAbove?: boolean
   /** More actions, inside the opened row. */
   foot?: ReactNode
 }) {
@@ -259,14 +347,17 @@ function ThreadRow({
   const store = useStore()
   const latestStore = useLatestStore()
   const router = useRouter()
-  const [answering, setAnswering] = useState(false)
+  /** The question whose form is open, so the thread's next one starts closed. */
+  const [answering, setAnswering] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const [unfollowed, setUnfollowed] = useState(false)
   const { letGo, offerStopReporting, offerAction } = useStopReporting(chat.computerId)
   const mention = useAccountLabel(chat.computerId, 'mention')
+  // The newest question comes as news to the row the first one was drawn on.
   const question =
-    asked ??
-    items?.find((entry): entry is ThreadQuestionItem => entry.kind === 'thread-question' && entry.id === news?.question)
+    items?.find(
+      (entry): entry is ThreadQuestionItem => entry.kind === 'thread-question' && entry.id === news?.question,
+    ) ?? arrivedQuestion
   const named = (thread ?? report ?? question)!
   const host = thread?.host ?? report?.host
   const live =
@@ -275,7 +366,7 @@ function ThreadRow({
       : store.chats.find((other) => other.computerId === chat.computerId && other.taskId === named.taskId)
   const goal = live ? (live.goal ?? live.goalState) : undefined
   const lifecycle = live ? threadLifecycle(live, goal, live.lifecycle) : null
-  // A small line says what came then; how the thread stands now is on its card.
+  // A later card says what came then; how the thread stands now is on the first one.
   const then = later && !!report && !question?.open
   const view = threadRowView(
     {
@@ -310,10 +401,6 @@ function ThreadRow({
   const { place, project } = useThreadPlace({
     live,
     computerId: chat.computerId,
-    name,
-    provider: agent.provider,
-    model: agent.model,
-    effort: agent.effort,
     login: (login && mention(login.provider, live?.accountId ?? login.accountId)) || undefined,
     projectName: noProject ? undefined : thread?.projectName,
     host: host || undefined,
@@ -333,7 +420,6 @@ function ThreadRow({
         )
       : view.note
   const writable = store.computers.find((computer) => computer.id === chat.computerId)?.access !== 'viewer'
-  const mergeable = writable && live ? prs.filter((pr) => pr.merge) : []
   const createRepo = writable && live && report && lifecycle ? pullRequestRepo(lifecycle) : null
   // Read only for a row that could offer it.
   const [creations] = usePullRequestCreations(createRepo ? chat.computerId : '')
@@ -345,7 +431,22 @@ function ThreadRow({
           params: { id: latestStore().resolveChat(chat.computerId, live.taskId) },
         })
     : undefined
-  const form = question?.open && view.ask === 'input' && live && answerForm ? answerForm(question, live) : null
+  const asked = view.ask === 'input' ? view.request : undefined
+  const action = rowActionRequest(asked)
+  // The question it passed on holds its choices. One that has not arrived here, or that is not a question to answer in
+  // place, is answered in the thread, which opens with it up.
+  const inPlace = question?.open && (!asked || asked.requestId === question.requestId) ? question : undefined
+  const form = inPlace && view.ask === 'input' && live && answerForm ? answerForm(inPlace, live) : null
+  const goAnswer = live
+    ? () =>
+        router.push({
+          pathname: '/chat/[id]',
+          params: {
+            id: latestStore().resolveChat(chat.computerId, live.taskId),
+            ...(view.ask === 'approval' ? { approve: '1' } : { asks: '1' }),
+          },
+        })
+    : undefined
   const following = !!thread && writable && !!live && !unfollowed && followsStarted(live, chat.taskId)
   const reporting =
     writable &&
@@ -371,86 +472,78 @@ function ThreadRow({
       ? { label: say("Don't report back"), run: () => offerStopReporting(live.taskId, name) }
       : undefined
   const reason = words.reason ?? thread?.error
-  const refs = threadRowPullRequests(delivery, prs, say)
+  const work = threadRowWork(live, view, say)
+  const acts = writable && live ? work?.act : undefined
   const commit = delivery?.commit ?? (delivery?.link?.kind === 'commit' ? delivery.link : undefined)
   const begun = later && view.begun
   const mark = begun ? 'started' : view.mark
-  const asks = writable && !!view.ask && !!(form || go)
+  const asks = writable && !!view.ask && !!(form || goAnswer)
   const small = later && !asks
+  const answersHere = !!form && !action && answering === inPlace?.requestId
+  // A place to go to has no form, so its whole question stands on the card over its buttons.
+  const actionAsks = asks && action ? inPlace?.questions[0]?.question || asked!.title : ''
+  const runs = runsAbove ? null : threadRunsOn(cardTask(live), thread ?? {}, say)
+  const switched = switchedFrom(cardTask(live), thread ?? {}, say)
   const notedThreads = useNotedThreads(chat)
   const [undone, setUndone] = useState(false)
   const notedItem = items?.find((entry) => entry.kind === 'note' && entry.id === news?.note)
   const noted = notedItem?.kind === 'note' ? notedItem.thread : undefined
   const undoable = noted && !undone && threadNote(noted, live).undoable ? noted : undefined
-  const stands = delivery?.state === 'pull-request' && prs.length ? '' : (delivery?.text ?? '')
+  const stands = prs.length ? '' : (delivery?.text ?? '')
+  const merge = (url: string) => {
+    const pr = prs.find((one) => one.url === url)
+    if (!live || !pr) return
+    router.push({
+      pathname: '/chat/[id]/pull-request',
+      params: { id: live.id, repoId: pr.repoId, url, merge: '1' },
+    })
+  }
   return (
     <>
       <TranscriptRow
-        label={[name, view.state, ...refs.map((pr) => pr.label), view.line?.text ?? note].filter(Boolean).join(', ')}
+        label={[name, view.state, work?.text, view.line?.text ?? note].filter(Boolean).join(', ')}
         glyph={mark ? undefined : view.glyph}
         icon={mark ? <EventIcon mark={mark} /> : undefined}
-        lead={small && begun ? say(EVENT_MARKS.started.label) : undefined}
         state={{ text: view.state, tone: view.tone }}
         title={name}
         titleLines={2}
         asks={asks}
-        card={!small}
-        meta={[say('Thread'), place.project, host && say('on {0}', { 0: host })]}
-        onPress={small ? undefined : go}
-        hint={go && !small ? say('Open thread') : undefined}
+        asksFor={live && asks ? askKey({ host: live.computerId, taskId: live.taskId }) : undefined}
+        card
+        meta={[
+          say('Thread'),
+          place.project,
+          asks && prs.length > 0 && `#${prs[0]!.number}`,
+          host && say('on {0}', { 0: host }),
+        ]}
+        runs={small ? null : runs}
+        onPress={go}
+        hint={go ? say('Open thread') : undefined}
         note={note}
         ongoing={view.ongoing}
-        line={view.line}
+        // The question itself is below, so a cut copy of it would only repeat it.
+        line={answersHere || actionAsks ? undefined : view.line}
         at={at}
-        // Merge is offered only once the checks passed, so beside it the chip would only take the room.
-        aside={
-          (small && place.project) || refs.length ? (
-            <>
-              {small && place.project ? <ThreadPlaceLine place={{ project: place.project }} project={project} /> : null}
-              {refs.map((pr) => (
-                <Fragment key={pr.url}>
-                  <T size={font.caption} tone="accent" onPress={() => void openLink(pr.url)}>
-                    {pr.text}
-                  </T>
-                  {mergeable.some((ready) => ready.url === pr.url) ? null : pr.checks ? (
-                    <ChecksChip pr={{ state: 'open', checks: pr.checks }} />
-                  ) : (
-                    <T size={font.caption} tone={cardTone(pr.tone)} numberOfLines={1} style={{ flexShrink: 1 }}>
-                      {pr.status}
-                    </T>
-                  )}
-                </Fragment>
-              ))}
-            </>
-          ) : null
-        }
+        aside={work ? <RowWork work={work} /> : null}
         actions={
           <>
-            {live
-              ? mergeable.map((pr) => (
-                  <RowAction
-                    key={pr.url}
-                    label={mergeable.length > 1 ? say('Merge #{0}…', { 0: pr.number }) : say('Merge…')}
-                    primary
-                    onPress={() =>
-                      router.push({
-                        pathname: '/chat/[id]/pull-request',
-                        params: { id: live.id, repoId: pr.repoId, url: pr.url, merge: '1' },
-                      })
-                    }
-                  />
-                ))
-              : null}
-            {asks ? (
+            {live && acts?.kind === 'merge' ? (
+              <RowAction label={say('Merge…')} primary onPress={() => merge(acts.url)} />
+            ) : null}
+            {live && acts?.kind === 'fix' ? <FixAction live={live} fix={acts} /> : null}
+            {acts?.kind === 'review' ? (
+              <DetailsAction label={say('Review {0} pull requests', { 0: acts.count })} />
+            ) : null}
+            {asks && action && live ? (
+              <ActionAnswers request={action} live={live} />
+            ) : asks ? (
               <RowAction
-                label={say(REPORT_ASK_LABELS[view.ask!])}
-                tone="need"
-                primary
-                expanded={form ? answering : undefined}
-                onPress={form ? () => setAnswering(!answering) : go!}
+                label={answersHere ? say('Hide question') : say(REPORT_ASK_LABELS[view.ask!])}
+                tone={answersHere ? 'text2' : 'need'}
+                primary={!answersHere}
+                expanded={form ? answersHere : undefined}
+                onPress={form ? () => setAnswering(answersHere ? null : inPlace!.requestId) : goAnswer!}
               />
-            ) : small && go ? (
-              <RowAction label={say('Open')} hint={say('Open thread')} onPress={go} />
             ) : null}
             {undoable ? (
               <UndoNote
@@ -462,11 +555,12 @@ function ThreadRow({
             ) : null}
           </>
         }
-        below={form && answering ? form : undefined}
+        below={answersHere ? form : actionAsks ? <Markdown text={actionAsks} density="compact" /> : undefined}
         memoryKey={`${chat.id}:${thread ? 'start' : report ? `report:${at ?? ''}` : 'asks'}:${threadKey(named)}`}
         hold={hold}
       >
-        <ThreadPlaceLine place={place} project={project} />
+        <ThreadPlaceLine place={small && runs ? { ...place, runs } : place} project={project} />
+        {switched ? <Quiet>{switched}</Quiet> : null}
         {noProject ? (
           <T size={font.caption} tone="need">
             {say('No repository')}
@@ -486,6 +580,18 @@ function ThreadRow({
             ) : null}
           </T>
         ) : null}
+        {prs.map((pr) => (
+          <View key={pr.url} style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+            <T size={font.caption} tone="accent" onPress={() => void openLink(pr.url)}>
+              {`#${pr.number}`}
+            </T>
+            {pr.checks ? <ChecksChip pr={{ state: 'open', checks: pr.checks }} /> : null}
+            <T size={font.caption} tone={cardTone(pr.tone)} numberOfLines={1} style={{ flexShrink: 1 }}>
+              {say(pr.status.at(-1)!)}
+            </T>
+            {pr.merge && writable && live ? <RowAction label={say('Merge…')} onPress={() => merge(pr.url)} /> : null}
+          </View>
+        ))}
         {reason ? (
           <T
             size={font.caption}
@@ -579,18 +685,36 @@ export function ThreadReports({
   const say = useSay()
   const { c } = useTheme()
   const items = useChatItems(chat)
+  const { chats } = useStore()
   const { also, request, ...first } = from
   // Chats recorded before reports were joined by thread can hold one thread twice.
   const all = (itemId ? reportPlacesOf(items).left.get(itemId) : undefined) ?? collapseReports([first, ...(also ?? [])])
   if (!all.length) return null
   const places = reportPlacesOf(items)
   const news = itemId ? places.rows.get(itemId) : undefined
+  const alone = all.length === 1 && !request
+  const shared = alone
+    ? null
+    : sharedRunsOn(
+        all.map((report) =>
+          threadRunsOn(
+            cardTask(
+              report.host
+                ? undefined
+                : chats.find((each) => each.computerId === chat.computerId && each.taskId === report.taskId),
+            ),
+            {},
+            say,
+          ),
+        ),
+      )
   const row = (report: ThreadReportOrigin) => {
     const key = threadKey(report)
     const since = news?.get(key)
     return (
       <ThreadRow
         key={key}
+        runsAbove={!!shared}
         report={since?.report ?? report}
         news={since}
         items={items}
@@ -600,7 +724,7 @@ export function ThreadReports({
       />
     )
   }
-  if (all.length === 1 && !request)
+  if (alone)
     return (
       <>
         {row(all[0]!)}
@@ -615,6 +739,7 @@ export function ThreadReports({
         title={request?.text ?? words}
         icon={<GitFork size={14} color={c.text2} />}
         note={request ? words : undefined}
+        runs={shared}
         cards
       >
         {(request ? requestSections(all).flatMap((section) => section.reports) : all).map(row)}
@@ -643,8 +768,21 @@ export function ThreadQuestionRow({
   const router = useRouter()
   const latestStore = useLatestStore()
   const items = useChatItems(chat)
-  if (reportPlacesOf(items).asked.has(item.id)) return null
-  if (item.open) return <ThreadRow question={item} chat={chat} answerForm={answerForm} />
+  const places = reportPlacesOf(items)
+  if (places.asked.has(item.id)) return null
+  if (item.open) {
+    const key = threadKey(item)
+    return (
+      <ThreadRow
+        question={item}
+        news={places.rows.get(item.id)?.get(key)}
+        items={items}
+        chat={chat}
+        answerForm={answerForm}
+        later={!!places.later.get(item.id)?.has(key)}
+      />
+    )
+  }
   const ended = say(threadQuestionEnd(item.outcome))
   return (
     <TranscriptRow
@@ -652,6 +790,8 @@ export function ThreadQuestionRow({
       icon={<MessageCircleQuestion size={14} color={c.text2} />}
       state={{ text: ended, tone: 'muted' }}
       title={item.title}
+      card
+      meta={[say('Question')]}
       note={questionPreview(item.dependsOn || item.questions[0]?.question || '')}
       hint={say('Open thread')}
       onPress={() =>

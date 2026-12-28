@@ -2,6 +2,9 @@ import { CHAT_INSTRUCTIONS_MAX } from '@ramu/shared/chat/chatInstructions'
 import { archivedOrder, archivedThreadsPage, type ArchivedBy, type ArchivedCursor } from '@ramu/shared/archivedThreads'
 import { resolveWorkModel, withWorkModel, type WorkModel } from '@ramu/shared/providers/workModel'
 import { branchConvention, generateBranchName } from '../../workspace/branchNaming'
+import { isConversation } from '@ramu/shared/chat/conversations'
+import { sentMessage } from '@ramu/shared/chat/visibleMessage'
+import { hasStartedThreads } from '@ramu/shared/workspace/startAcrossRepositories'
 import { currentBranch } from '../../workspace/git'
 import { projectActionSchema } from '@ramu/shared/projectConfig'
 import { ProjectActions } from '../../workspace/projectActions'
@@ -16,15 +19,17 @@ import { createProjectFolder } from '../../workspace/projectCreate'
 import { PROJECT_NAME, STACK_IDS, type StackId } from '@ramu/shared/stacks'
 import { z } from 'zod'
 import { projectFinishedWork, setProjectFinishedWork } from '../../workspace/finishedWork'
-import type { FinishedWork, ThreadFolder } from '@ramu/shared/types'
+import type { FinishedWork, ProjectGroup, ThreadFolder } from '@ramu/shared/types'
 import type { TouchedProjects } from '@ramu/shared/chat/touchedProjects'
 import {
   doneOrder,
+  isDoneThread,
   listedThreads,
   olderDoneThreads,
   type DoneCursor,
   type ThreadListOptions,
 } from '@ramu/shared/doneThreads'
+import { doneThreadsIn, type DoneFilter } from '@ramu/shared/donePages'
 import {
   DEFAULT_AGENT_SETTINGS,
   type ModelPreferences,
@@ -48,8 +53,10 @@ import type {
   ContinuedEvent,
 } from '@ramu/shared/continuation'
 import { agentSettings, attachmentIds, id, workModel } from '../schemas'
+import { GROUP_NAME_MAX } from '@ramu/shared/chat/projectGroups'
 import type { RegisterHandlers } from '../types'
 import { repositoryRemoval } from '../repositoryRemoval'
+import { repositoryRename, type RenameRepositoryOptions } from '../repositoryRename'
 import { threadOps } from '../threadOps'
 import { WRITING_STATES } from '../../agent/constants'
 import { connectCheckout, findCheckouts } from '../../workspace/checkouts'
@@ -58,7 +65,25 @@ import type { ThreadDoneImpact } from '@ramu/shared/chat/threadDone'
 const threadListOptions = z
   .object({ recentDone: z.number().int().min(0).max(500), keep: z.array(id).max(2000).optional() })
   .strict()
+const projectGroupSchema = z
+  .object({
+    id: z.string().min(1).max(100),
+    name: z.string().trim().min(1).max(GROUP_NAME_MAX),
+    place: z.number().int().min(0).max(1_000_000),
+    at: z.number().int().nonnegative(),
+  })
+  .strict()
 const doneCursorSchema = z.object({ doneAt: z.number().int().nonnegative(), id }).strict()
+const doneFilterSchema = z
+  .object({
+    list: z.enum(['all', 'threads', 'chat']),
+    chat: id.optional(),
+    roots: z.array(id).max(2000).optional(),
+    inAppChats: z.boolean().optional(),
+    projects: z.array(id).max(2000).optional(),
+    query: z.string().max(200).optional(),
+  })
+  .strict()
 const archivedCursorSchema = z.object({ archivedAt: z.number().int().nonnegative(), id }).strict()
 const archivedBySchema = z.union([
   z.object({ kind: z.literal('person') }).strict(),
@@ -156,6 +181,7 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
   } = ctx
   const { deleteThread, threadSummaries, setDone, setArchived } = threadOps(ctx)
   const repositories = repositoryRemoval(ctx)
+  const renames = repositoryRename(ctx)
   const continuations = () => {
     if (!threads) throw new Error('Continuing threads is unavailable on this host.')
     return threads
@@ -462,7 +488,7 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
     'repos.add': {
       args: z.tuple([id, z.string().max(4096)]),
       run: async (projectId: string, dir: string) => {
-        const repo = await workspace.addRepository(projectId, dir)
+        const repo = await workspace.connectRepository(projectId, dir)
         ruleFiles?.sync()
         return repo
       },
@@ -507,6 +533,23 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
           remaining = older.remaining
           return older.page
         })
+        return { tasks: tasks.sort(doneOrder), remaining }
+      },
+    },
+    'tasks.donePage': {
+      args: z.tuple([doneCursorSchema.nullable(), z.number().int().min(0).max(50), doneFilterSchema]),
+      run: async (cursor: DoneCursor | null, limit: number, filter: DoneFilter) => {
+        const names = new Map(workspace.listProjects().map((project) => [project.id, project.name]))
+        const listed = doneThreadsIn(workspace.listPlaces(), filter, (projectId) => names.get(projectId))
+        const { page, remaining } = olderDoneThreads(listed, cursor, limit)
+        const ids = page.map((task) => task.id)
+        // One that reopened since the page was picked is no longer among the finished ones.
+        const tasks = ids.length
+          ? await threadSummaries(
+              (all) => all.filter(isDoneThread),
+              () => workspace.tasksById(ids),
+            )
+          : []
         return { tasks: tasks.sort(doneOrder), remaining }
       },
     },
@@ -704,6 +747,10 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([z.array(z.tuple([id, z.number().int().min(0).max(1_000_000)])).max(5000)]),
       run: (places: [string, number][]) => workspace.reorderTasks(places),
     },
+    'tasks.group': {
+      args: z.tuple([z.array(z.tuple([id, projectGroupSchema.nullable()])).max(5000)]),
+      run: (groups: [string, ProjectGroup | null][]) => workspace.groupTasks(groups),
+    },
     'tasks.pin': {
       args: z.tuple([id, z.boolean()]),
       run: (t: string, pinned: boolean) => workspace.setPinned(t, pinned),
@@ -734,6 +781,33 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
           .optional(),
       ]),
       run: deleteThread,
+    },
+    'chats.chosen': {
+      args: z.tuple([
+        id,
+        z
+          .array(z.object({ id, name: z.string().min(1).max(200) }))
+          .min(2)
+          .max(50),
+      ]),
+      run: (taskId: string, repositories: { id: string; name: string }[]) => {
+        if (!isConversation(workspace.getTask(taskId))) throw new Error('That is not a project.')
+        agents.recordProjectChosen(taskId, repositories)
+      },
+    },
+    'chats.useOne': {
+      args: z.tuple([id]),
+      run: async (taskId: string) => {
+        if (!isConversation(workspace.getTask(taskId))) throw new Error('That is not a project.')
+        // The project leads what it started, so from its first thread on it stays.
+        if (hasStartedThreads(taskId, workspace.listTasks()))
+          throw new Error('This project already started a thread, so it stays.')
+        const session = agents.list(taskId).find((entry) => !entry.parentId)
+        const first = session && agents.eventsOfKinds(session.id, ['user'])[0]
+        if (first?.kind !== 'user') throw new Error('This project has no message to go on with.')
+        await deleteThread(taskId, false)
+        return { text: sentMessage(first.text), attachments: first.attachments ?? [] }
+      },
     },
     'projects.reveal': {
       args: z.tuple([id]),
@@ -808,8 +882,16 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
       run: (p: string, aliases: string[], description: string) => workspace.setProjectRouting(p, aliases, description),
     },
     'projects.rename': {
+      args: z.tuple([
+        id,
+        z.string().max(200),
+        z.object({ folder: z.boolean().optional(), folderName: z.string().max(200).optional() }).optional(),
+      ]),
+      run: (p: string, name: string, options?: RenameRepositoryOptions) => renames.rename(p, name, options),
+    },
+    'projects.folderRename': {
       args: z.tuple([id, z.string().max(200)]),
-      run: (p: string, name: string) => workspace.renameProject(p, name),
+      run: (p: string, name: string) => renames.plan(p, name),
     },
     'projects.remove': {
       args: z.tuple([id, z.object({ deleteThreads: z.literal(true) }).optional()]),
@@ -887,6 +969,10 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
         }
         return { threads, gone, remote: ctx.remoteThreads?.touchedBy(chatId) ?? [] }
       },
+    },
+    'tasks.folder': {
+      args: z.tuple([id]),
+      run: (taskId: string) => workspace.ownFolder(taskId),
     },
     'tasks.bindings': {
       args: z.tuple([id]),

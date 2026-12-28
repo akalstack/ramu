@@ -115,6 +115,7 @@ export function SheetOption({
   leading,
   title,
   help,
+  foot,
   selected,
   danger,
   disabled,
@@ -127,6 +128,8 @@ export function SheetOption({
   leading?: ReactNode
   title: string
   help?: string
+  /** A line of its own under the title, for a state that beside it would take the title's width. */
+  foot?: ReactNode
   selected?: boolean
   /** Any number of the options can be on, so each is announced as a tick of its own. */
   multiple?: boolean
@@ -186,6 +189,7 @@ export function SheetOption({
             {help}
           </T>
         ) : null}
+        {foot}
       </View>
       {trailing}
       {/* The chosen one is marked at the end, as the platform does; every choice keeps the room, so ends line up. */}

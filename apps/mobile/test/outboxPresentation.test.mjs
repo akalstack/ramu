@@ -19,6 +19,8 @@ function load({ online = true, setState = () => {}, native = {} } = {}) {
       require: (id) => {
         if (id === 'react/jsx-runtime') return require(id)
         if (id === '@ramu/shared/systemErrors') return { plainSystemError: () => null }
+        if (id === '../runtime/messageUploads') return { uploadsLeft: () => [] }
+        if (id === '@ramu/shared/outbox') return { uploadStep: () => null }
         if (id === 'react') return { useState: () => [false, setState], useEffect() {} }
         if (id === 'react-native' && Object.keys(native).length) return native
         if (id === '../runtime/store') return { useStore: () => ({ language: 'en', isOnline: () => online }) }
@@ -46,11 +48,11 @@ function footer(online, state = 'sending', setState) {
 const words = (node) =>
   !node || typeof node !== 'object' ? String(node ?? '') : [node.props?.children].flat(Infinity).map(words).join('')
 
-test('a message on its way has the sent message’s own footer: Copy, nothing to cancel', () => {
+test('a message on its way has the sent message’s own footer: its time and Copy, nothing to cancel', () => {
   for (const tree of [footer(true), footer(false, 'accepted')]) {
     assert.equal(tree.type, 'MessageFooter')
     assert.equal(tree.props.end, true)
-    assert.equal(tree.props.at, undefined)
+    assert.equal(tree.props.at, 1_700_000_000_000)
     assert.equal(tree.props.status, undefined)
   }
 })
@@ -127,7 +129,7 @@ for (const os of ['ios', 'android']) {
     }
     const say = (text) => `id:${text}`
     load({ native }).confirmCancel(
-      { id: 'm1', kind: 'message', state: 'waiting' },
+      { id: 'm1', kind: 'message', text: 'Hello', state: 'waiting' },
       (item) => ran.push(`edit:${item.id}`),
       (id) => (ran.push(`cancel:${id}`), 'draft'),
       say,

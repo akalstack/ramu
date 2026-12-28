@@ -51,6 +51,25 @@ function subscribeComputers(listener: () => void) {
     listeners.delete(listener)
   }
 }
+/** Resolves once `hostId` can be reached: true, or false when it still can't after `withinMs`. */
+export function hostReachable(hostId: string, withinMs: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const done = (reachable: boolean) => {
+      clearTimeout(timer)
+      stop()
+      resolve(reachable)
+    }
+    const look = () => {
+      const host = computerState?.computers.find((computer) => computer.id === hostId)
+      if (!computerState || host?.status === 'connected') done(true)
+    }
+    const timer = setTimeout(() => done(false), withinMs)
+    const stop = subscribeComputers(look)
+    // Not before a moment has passed: a dropped connection is noticed a little after the call that failed on it.
+    setTimeout(look, Math.min(1000, withinMs))
+  })
+}
+
 /** One shared computer snapshot per renderer, regardless of how many components display it. */
 export function useComputers(): Computers | null {
   return useSyncExternalStore(subscribeComputers, () => computerState)

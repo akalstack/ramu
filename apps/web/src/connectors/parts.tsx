@@ -105,6 +105,7 @@ export function ExtensionItem({
   onOpen,
   onAhead,
   menu,
+  endRoom,
 }: {
   name: string
   title?: string
@@ -120,6 +121,8 @@ export function ExtensionItem({
   onAhead?: () => void
   /** What else can be done with it, such as Remove. */
   menu?: { label: string; items: MenuEntry[] }
+  /** Keeps the same room at the end whatever is there, so badges line up between rows with and without an action. */
+  endRoom?: boolean
 }) {
   const rest = useRest(onAhead)
   const more = useRowMenu(menu)
@@ -147,13 +150,14 @@ export function ExtensionItem({
       {...rest}
       {...more.handlers}
       className={cn(
-        'group/item relative -mx-2 flex h-9 min-w-0 items-center gap-2 rounded-(--radius-row) hover:bg-hover',
-        selected && 'bg-(--selected) hover:bg-(--selected)',
+        'group/item -mx-2 flex h-9 min-w-0 items-center gap-2 rounded-(--radius-row)',
+        onOpen && 'row-fill',
       )}
+      data-selected={selected || undefined}
     >
       {onOpen ? (
         <RowButton
-          className="h-9 min-h-9 min-w-0 flex-1 gap-2.5 rounded-(--radius-row) px-2 py-0 hover:bg-transparent"
+          className="row-main h-9 min-h-9 min-w-0 flex-1 gap-2.5 rounded-(--radius-row) px-2 py-0"
           aria-current={selected || undefined}
           onClick={onOpen}
         >
@@ -162,8 +166,8 @@ export function ExtensionItem({
       ) : (
         <div className="flex min-w-0 flex-1 items-center gap-2.5 px-2">{body}</div>
       )}
-      {(action || more.button) && (
-        <div className="flex flex-none items-center gap-1.5 pr-2">
+      {(action || more.button || endRoom) && (
+        <div className={cn('flex flex-none items-center gap-1.5 pr-2', endRoom && 'min-w-28 justify-end')}>
           {action}
           {more.button}
         </div>

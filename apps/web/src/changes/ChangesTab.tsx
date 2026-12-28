@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react'
 import { Button } from '@/components/desktop-button'
 import { LoadingLine } from '@/components/loading-line'
 import { QuietNote } from '@/components/quiet-note'
-import { ArrowLeft, FileDiff, FolderGit2, GitBranch } from '@/icons'
+import { ArrowLeft, FileDiff, GitBranch, RepositoryGlyph } from '@/icons'
 import { notifyError } from '../chat/Notifications'
 import { WorkspaceAccessBoundary } from '../components/workspace-access-boundary'
 import { useGitChanges } from '../git/useGitChangeCount'
@@ -69,7 +69,7 @@ export function ChangesTab({
     if (picked?.kind === 'chat')
       return (
         <QuietNote
-          icon={FolderGit2}
+          icon={RepositoryGlyph}
           action={
             !column.shown && (
               <Button variant="secondary" size="sm" onClick={column.show}>
@@ -117,7 +117,7 @@ export function ChangesTab({
           ))}
         </div>
       )
-    return <QuietNote icon={FolderGit2}>{t('No repository available.')}</QuietNote>
+    return <QuietNote icon={RepositoryGlyph}>{t('No repository available.')}</QuietNote>
   }
   return (
     <WorkspaceAccessBoundary>
@@ -151,7 +151,7 @@ function RepositoryChanges({
     [binding.repoName],
   )
   const data = useRepositoryData(taskId, binding, reportError)
-  const { status, loading, commits, refresh } = data
+  const { status, loading, commits, commitPages, refresh } = data
   const git = useChangesGit({ taskId, binding, data, reportError })
   const [settings] = useAgentSettings(taskId)
   const totals = useGitChanges(taskId, [binding], true)
@@ -261,7 +261,8 @@ function RepositoryChanges({
         </>
       ) : (
         <CommitList
-          commits={commits}
+          commits={commitPages.commits(commits)}
+          pages={commitPages}
           branch={status?.branch ?? null}
           loading={loading}
           onPick={(entry) =>

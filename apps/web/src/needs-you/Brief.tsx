@@ -10,6 +10,9 @@ import { lowDiskDetail } from '@ramu/shared/storage'
 import { HOST_SIGN_IN_ENDED, SIGN_IN_COPIED } from '@ramu/shared/account'
 import { openResources } from '../chat/ResourcesStatus'
 import { Button } from '@/components/desktop-button'
+import { RowMark } from '@/components/project-mark'
+import { NO_PROJECT } from '@ramu/shared/types'
+import { threadProjectIcon } from '../sidebar/projects/threadLists'
 import { BriefMarkIcon, NeedsYouDetail, NeedsYouRow, BRIEF_TONE_TEXT } from './NeedsYouParts'
 import { notifyError } from '../chat/Notifications'
 import { useViewOnly } from '../composer/useViewOnly'
@@ -256,6 +259,16 @@ export function useBriefRows() {
       .filter(Boolean)
       .join(' · ')
   }
+  /** What leads the row of a thread, as in the thread lists: its repository's icon, or a project's mark. */
+  const mark = (hostId: string, taskId: string, projectId?: string) => {
+    const thread = task(hostId, taskId)
+    const repository = threadProjectIcon(data(hostId)?.projects ?? [], projectId ?? thread?.projectId ?? NO_PROJECT)
+    return (
+      <HostProvider hostId={hostId}>
+        <RowMark task={thread ?? { projectId: projectId ?? NO_PROJECT }} repository={repository} />
+      </HostProvider>
+    )
+  }
   const content = (row: BriefRow): RowContent => {
     if (row.kind === 'low-memory') {
       const { computerId, low } = row.memory
@@ -321,7 +334,7 @@ export function useBriefRows() {
       </HostProvider>
     )
   }
-  return { model, rows, lastSeen, view, content, where, keyOf }
+  return { model, rows, lastSeen, view, content, where, mark, keyOf }
 }
 
 /** One thread row's step for Needs you's detail pane, found by `useBriefRows().keyOf`; nothing once it is dealt with. */

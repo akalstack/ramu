@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Download, RefreshCw } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { SettingsRow } from '@/components/settings-row'
+import { repeat } from '@ramu/shared/repeat'
 import type { BackgroundStatus, Computer, HostUpdateResult } from '@ramu/shared/types'
 import { hoursUntil, serviceBehindInstalledApp, type AppUpdateStatus } from '@ramu/shared/updates'
 import { appUpdateView, remoteUpdateBlockText, updateErrorText } from '@ramu/shared/updateView'
@@ -9,7 +10,7 @@ import { Dialog as ConfirmDialog, timeAgo } from '../Menu'
 import { invokeUncachedOn, ramu } from '../ipc'
 import { errorText } from '../lib/errors'
 import { t, useLanguage } from '../i18n'
-import { updateConfirmText } from './HostUpdates'
+import { followRamu, updateConfirmText } from './HostUpdates'
 import { RestartServiceDialog } from './RestartHostService'
 
 /** What this device may do about another host's Ramu. */
@@ -46,8 +47,7 @@ export function useRemoteUpdates(computer: Computer | undefined, viewOnly: boole
   }, [id, viewOnly])
   useEffect(() => {
     void read()
-    const timer = setInterval(() => void read(), 2000)
-    return () => clearInterval(timer)
+    return repeat(read, 2000)
   }, [read])
   return { state, service, error, read }
 }
@@ -86,7 +86,15 @@ export function RemoteUpdateRows({
     }
   }
   const check = () => act(() => invokeUncachedOn(computer.id, 'updates.check'))
-  const apply = (now: boolean) => act(async () => setResult(await invokeUncachedOn(computer.id, 'updates.apply', now)))
+  const apply = (now: boolean) =>
+    act(async () => {
+      const answer = await invokeUncachedOn(computer.id, 'updates.apply', now)
+      setResult(answer)
+      const end = await followRamu(computer.id, name, answer)
+      if (!end) return
+      setResult(end.installed ? { ...answer, message: end.message } : null)
+      if (!end.installed) setFailure(end.message)
+    })
   const blocked = remoteUpdateBlockText(
     state?.remoteUpdate,
     name,

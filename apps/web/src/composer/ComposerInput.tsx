@@ -168,12 +168,15 @@ function chipDetail(chip: DraftChip) {
 export function InlineChip({
   chip,
   onOpen,
+  project = false,
   onFind,
   onRemove,
   skills,
 }: {
   chip: DraftChip
   onOpen?: (target: string) => void
+  /** For a thread chip: it names a project. */
+  project?: boolean
   /** Finds a quote's source in the conversation; absent outside a thread. */
   onFind?: (text: string) => void
   onRemove?: () => void
@@ -202,7 +205,7 @@ export function InlineChip({
     run()
   }
   // Drawn as the sent message draws it, so a chip looks the same before and after sending.
-  const shown = draftChip(chip)
+  const shown = { ...draftChip(chip), project }
   const content = (
     <>
       <ReferenceChipIcon chip={shown} />
@@ -331,6 +334,8 @@ type Props = Omit<HTMLAttributes<HTMLDivElement>, 'onChange'> & {
   onOpenFile?: (target: string) => void
   /** Finds a quote's source in the conversation, from its chip. */
   onFindQuote?: (text: string) => void
+  /** Whether a thread chip's thread is a project, which shows a project's mark. */
+  isProject?: (taskId: string) => boolean
   /** The skills a skill chip can name, read when its popover opens. */
   skills?: () => Promise<SkillInfo[]>
   /** What a pasted text is written as instead, such as a bare thread link as its chip. Null keeps it as it is. */
@@ -346,6 +351,7 @@ export const ComposerInput = forwardRef<ComposerInputHandle, Props>(function Com
     onOpenFile,
     onFindQuote,
     skills,
+    isProject,
     onKeyDown,
     onPaste,
     pastedAs,
@@ -577,6 +583,7 @@ export const ComposerInput = forwardRef<ComposerInputHandle, Props>(function Com
           <InlineChip
             chip={chip}
             onOpen={onOpenFile}
+            project={chip.kind === 'thread' && !!chip.target && !!isProject?.(chip.target)}
             onFind={onFindQuote}
             skills={chip.kind === 'skill' ? skills : undefined}
             onRemove={

@@ -39,6 +39,8 @@ export function cardTask(chat: Chat | undefined) {
     ...(chat.providers ? { providers: chat.providers } : {}),
     ...(provider ? { provider } : {}),
     ...(chat.startSettings ? { startSettings: chat.startSettings } : {}),
+    // Without a session it has not begun; with one whose settings nobody read yet, it names only its provider.
+    ...(!chat.sessionId ? { mainSession: null } : chat.settings ? { mainSession: { settings: chat.settings } } : {}),
   }
 }
 

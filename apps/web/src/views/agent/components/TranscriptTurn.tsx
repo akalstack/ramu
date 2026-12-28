@@ -1,13 +1,25 @@
 import { t as translate, useLanguage, currentLanguage, formatLocale } from '../../../i18n'
 import { foldEventRuns, foldUpdates, quietLine, type EventFamily, type EventRun } from '@ramu/shared/chat/eventRuns'
 import { threadNoteOf } from '@ramu/shared/chat/threadNotes'
-import { foldSteps, type ChatBlock as Block } from '@ramu/shared/chat/chatFolding'
-import { foldedNotes } from '@ramu/shared/chat/hiddenTurnFold'
+import { changedLogin, chosenByPerson } from '@ramu/shared/chat/settingsChanges'
+import { sameSender } from '@ramu/shared/chat/messageSender'
+import { userMessageShown } from '@ramu/shared/chat/messageShown'
+import { dividerEvent } from '@ramu/shared/chat/threadDivider'
+import { foldSteps, workCompactions, type ChatBlock as Block } from '@ramu/shared/chat/chatFolding'
+import { hiddenTurnSteps } from '@ramu/shared/chat/hiddenTurnFold'
 import { answered, isNote, stepCount, type StepKinds } from '@ramu/shared/chat/turnNotes'
 import { formatChatDate } from '@ramu/shared/chat/chatDates'
 import { elapsedText } from '@ramu/shared/chat/agentActivity'
-import { outcomeHeadline, toolCountsLine, turnOutcome, workingHeadline } from '@ramu/shared/chat/turnHeadline'
+import {
+  outcomeHeadline,
+  pausedHeadline,
+  toolCountsLine,
+  turnOutcome,
+  workingHeadline,
+} from '@ramu/shared/chat/turnHeadline'
+import { NO_PAUSES, pausedSince, pausedWithin, waitedLine, workClock } from '@ramu/shared/chat/turnPauses'
 import type { AgentEvent, ChatGoal } from '@ramu/shared/types'
+import { FoundEvent, includesEvent, InFoundRow } from '../../../chat/unfold'
 import { GoalDone, GoalNote } from '../../../chat/GoalBar'
 import { TurnChanges } from '../../../Changes'
 import { agentOf, blockAt, blockIndex, groupAgentRuns, movedOn, newestSettings, relativize } from '../lib/blocks'
@@ -16,14 +28,17 @@ import { isLiveText } from '../lib/liveText'
 import type { Turn, TranscriptContext } from '../types'
 import { AgentGroup } from './AgentGroup'
 import { AgentTaskRow } from './AgentTaskRow'
+import { CARD_SURFACE } from '../../../chat/TranscriptRow'
+import { DividerLine } from './DividerLine'
 import { EventRow } from './EventRow'
 import { EarlierSteps } from './EarlierSteps'
 import { ThreadsStartedCard } from './StartedThreads'
 import { UpdatesRow } from './UpdatesRow'
+import { EarlierLoginMove } from './LimitMoves'
+import { ThreadEvents } from './ThreadDividerRow'
 import { ThreadNotes } from './ThreadNotes'
 import { ToolGroup } from './ToolGroup'
 import { toolKind } from '@ramu/shared/chat/agentTools'
-import { Marker, MarkerContent } from '@/components/ui/marker'
 import { TurnRunning, TurnSummary } from './TurnSummary'
 import { turnThinking } from '../lib/turnThinking'
 import { useElapsed } from '../hooks/useElapsed'
@@ -31,11 +46,11 @@ import { useLiveSteps } from '../hooks/useLiveSteps'
 import { partAfter } from '@ramu/shared/chat/turnContinuations'
 import { turnSequences } from '../lib/derive'
 import { turnParts } from '../lib/turns'
-import { agentsKey, blockOpenKeys, earlierKey, eventRunKey, summaryKey } from '../lib/openRows'
+import { agentsKey, blockOpenKeys, earlierKey, eventRunKey, hiddenTurnKey, summaryKey, useFold } from '../lib/openRows'
 import { groupToolThinking, isLiveToolGroup, type ToolEntry } from '../lib/toolThinking'
 import { conversationBlocks } from '../lib/conversationBlocks'
 import { sameTurnProps } from '../lib/turnProps'
-import { Fragment, memo, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { Fragment, memo, useContext, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { reducedMotion } from '../../../workspace/panelMotion'
 import { TurnMemory } from '../../../learning/TurnMemory'
 
@@ -75,8 +90,10 @@ function TranscriptBlock({
   latest = false,
   toolEntries,
   thoughts,
+  events,
   step = false,
   quiet = false,
+  follows = false,
   children,
 }: {
   block: Block
@@ -89,10 +106,14 @@ function TranscriptBlock({
   toolEntries?: ToolEntry[]
   /** Thoughts back to back that this block, the first of them, stands for: their words, and the blocks themselves. */
   thoughts?: { text: string; blocks: Block[] }
+  /** Every event the row stands for, when that is more than its block. */
+  events?: readonly AgentEvent[]
   /** One of the steps of a turn at work, which sit close together (`chat.css`). */
   step?: boolean
-  /** A note the agent has moved on from: the same words in the quieter text colour (`chat.css`). */
+  /** The note a turn was cut off on: the same words in the quieter text colour (`chat.css`). */
   quiet?: boolean
+  /** The message right above is from the same sender. */
+  follows?: boolean
   children?: React.ReactNode
 }) {
   const index = blockIndex(b, ctx.blocks)
@@ -100,6 +121,8 @@ function TranscriptBlock({
   // A run arrives with its first entry, which may be a thought that was on screen before the calls joined it.
   const event = toolEntries?.[0] ?? (b.kind === 'tools' ? b.tools[0] : b.event)
   const { claimArrival } = ctx
+  const found = useContext(FoundEvent)
+  const holdsFound = !!found && includesEvent([b, toolEntries, thoughts?.blocks, events], found)
   useLayoutEffect(() => {
     if (!event || !claimArrival?.(event) || reducedMotion()) return
     const node = row.current
@@ -123,88 +146,94 @@ function TranscriptBlock({
       ref={row}
       className="empty:hidden"
       data-block-index={index}
+      data-found-row={holdsFound ? '' : undefined}
       data-step={step ? '' : undefined}
       data-quiet={quiet ? '' : undefined}
     >
-      {children ??
-        // The asking thread's own row above shows it.
-        (ctx.reports.asked.has(b) ? null : b.kind === 'tools' ? (
-          <ToolGroup
-            tools={b.tools}
-            entries={toolEntries}
-            results={ctx.results}
-            approvals={ctx.toolApprovals}
-            cwd={ctx.cwd}
-            active={ctx.busyAgent && !finished}
-            live={isLiveToolGroup(b, ctx.statusGroup, turn.items)}
-            taskId={ctx.taskId}
-            onBackground={ctx.onBackground}
-            onForgetApproval={ctx.onForgetApproval}
-            onOpenGoal={ctx.onOpenGoal}
-          />
-        ) : b.event.kind === 'goal' ? (
-          ctx.goalNotes.has(b.event) ? (
-            <GoalNote change={ctx.goalNotes.get(b.event)!} onOpenGoal={ctx.onOpenGoal} />
-          ) : null
-        ) : b.event.kind === 'agent' ? (
-          <AgentTaskRow
-            task={b.event}
-            live={ctx.live}
-            onOpen={() => ctx.onOpenAgent(b.event.kind === 'agent' ? b.event.agentId : null)}
-            onOpenNewTab={
-              ctx.onOpenAgentInNewTab
-                ? () => {
-                    if (b.event.kind === 'agent') ctx.onOpenAgentInNewTab?.(b.event.agentId)
-                  }
-                : undefined
-            }
-            onStop={ctx.onStopTask}
-            readOnly={ctx.readOnly}
-          />
-        ) : (
-          <EventRow
-            event={
-              b.event.kind === 'permission-request' && ctx.outcomes.has(b.event.requestId)
-                ? b.event
-                : relativize(b.event, ctx.cwd)
-            }
-            taskId={ctx.taskId}
-            sessionId={ctx.sessionId}
-            cwd={ctx.cwd}
-            live={ctx.live}
-            assistantActions={assistantActions}
-            generating={
-              ctx.working &&
-              (isLiveText(b.event, ctx.liveText) ||
-                (b.event.kind === 'thinking' && (thoughts?.blocks ?? [b]).includes(turn.items.at(-1)!)))
-            }
-            thought={thoughts?.text}
-            fresh={ctx.freshArrival?.(b.event)}
-            outcomes={ctx.outcomes}
-            resolutions={ctx.resolutions}
-            questionStates={ctx.questionStates}
-            askedQuestions={ctx.askedQuestions}
-            interactive={ctx.interactive}
-            latest={latest || (b.event.kind === 'settings' && newestSettings(index, ctx.blocks))}
-            news={ctx.reports.rows.get(b)}
-            reports={ctx.reports.left.get(b)}
-            later={ctx.reports.later.get(b)}
-            forkSeq={ctx.canFork && b.event.kind === 'text' ? ctx.eventSequences.get(b.event) : undefined}
-            inChat={ctx.chat}
-            onEdit={
-              ctx.onEditMessage && ctx.eventSequences.has(b.event)
-                ? (text, files) => ctx.onEditMessage?.(text, files, ctx.eventSequences.get(b.event))
-                : undefined
-            }
-            onOpenAgent={ctx.onOpenAgent}
-            onOpenQuestion={ctx.onOpenQuestion}
-            onReviewAccess={ctx.onReviewAccess}
-            readOnly={ctx.readOnly}
-            repeats={b.repeats}
-            onRetry={!ctx.busyAgent && !ctx.needsInput && !movedOn(index, ctx.blocks) ? ctx.onRetry : undefined}
-            onContinue={ctx.onContinue}
-          />
-        ))}
+      <InFoundRow value={holdsFound}>
+        {children ??
+          // The asking thread's own row above shows it.
+          (ctx.reports.asked.has(b) ? null : b.kind === 'tools' ? (
+            <ToolGroup
+              tools={b.tools}
+              entries={toolEntries}
+              results={ctx.results}
+              approvals={ctx.toolApprovals}
+              cwd={ctx.cwd}
+              active={ctx.busyAgent && !finished}
+              live={isLiveToolGroup(b, ctx.statusGroup, turn.items)}
+              taskId={ctx.taskId}
+              onBackground={ctx.onBackground}
+              onForgetApproval={ctx.onForgetApproval}
+              onOpenGoal={ctx.onOpenGoal}
+            />
+          ) : b.event.kind === 'goal' ? (
+            ctx.goalNotes.has(b.event) ? (
+              <GoalNote change={ctx.goalNotes.get(b.event)!} onOpenGoal={ctx.onOpenGoal} />
+            ) : null
+          ) : b.event.kind === 'agent' ? (
+            <div className={`${CARD_SURFACE} p-1`} data-card="">
+              <AgentTaskRow
+                task={b.event}
+                live={ctx.live}
+                onOpen={() => ctx.onOpenAgent(b.event.kind === 'agent' ? b.event.agentId : null)}
+                onOpenNewTab={
+                  ctx.onOpenAgentInNewTab
+                    ? () => {
+                        if (b.event.kind === 'agent') ctx.onOpenAgentInNewTab?.(b.event.agentId)
+                      }
+                    : undefined
+                }
+                onStop={ctx.onStopTask}
+                readOnly={ctx.readOnly}
+              />
+            </div>
+          ) : (
+            <EventRow
+              event={
+                b.event.kind === 'permission-request' && ctx.outcomes.has(b.event.requestId)
+                  ? b.event
+                  : relativize(b.event, ctx.cwd)
+              }
+              taskId={ctx.taskId}
+              sessionId={ctx.sessionId}
+              cwd={ctx.cwd}
+              live={ctx.live}
+              assistantActions={assistantActions}
+              generating={
+                ctx.working &&
+                (isLiveText(b.event, ctx.liveText) ||
+                  (b.event.kind === 'thinking' && (thoughts?.blocks ?? [b]).includes(turn.items.at(-1)!)))
+              }
+              thought={thoughts?.text}
+              fresh={ctx.freshArrival?.(b.event)}
+              outcomes={ctx.outcomes}
+              resolutions={ctx.resolutions}
+              questionStates={ctx.questionStates}
+              askedQuestions={ctx.askedQuestions}
+              interactive={ctx.interactive}
+              latest={latest}
+              news={ctx.reports.rows.get(b)}
+              reports={ctx.reports.left.get(b)}
+              later={ctx.reports.later.get(b)}
+              follows={follows}
+              forkSeq={ctx.canFork && b.event.kind === 'text' ? ctx.eventSequences.get(b.event) : undefined}
+              inChat={ctx.chat}
+              onEdit={
+                ctx.onEditMessage && ctx.eventSequences.has(b.event)
+                  ? (text, files) => ctx.onEditMessage?.(text, files, ctx.eventSequences.get(b.event))
+                  : undefined
+              }
+              onOpenAgent={ctx.onOpenAgent}
+              onOpenQuestion={ctx.onOpenQuestion}
+              onReviewAccess={ctx.onReviewAccess}
+              readOnly={ctx.readOnly}
+              repeats={b.repeats}
+              onRetry={!ctx.busyAgent && !ctx.needsInput && !movedOn(index, ctx.blocks) ? ctx.onRetry : undefined}
+              onContinue={ctx.onContinue}
+            />
+          ))}
+      </InFoundRow>
     </div>
   )
 }
@@ -212,18 +241,19 @@ function TranscriptBlock({
 /** The day separator above a turn, and above a message just sent that will start one. */
 export function TurnDate({ at, now }: { at: number; now: number }) {
   useLanguage()
+  const shown = formatChatDate(at, now, currentLanguage())
   return (
-    <Marker className="mt-5 mb-6 justify-center text-control [.turn:first-child_&]:mt-1">
-      <MarkerContent>
+    <div className="mt-5 mb-6 [.turn:first-child_&]:mt-1">
+      <DividerLine label={shown}>
         <time
-          className="text-muted-foreground"
           dateTime={new Date(at).toISOString()}
           title={new Date(at).toLocaleString(formatLocale())}
+          aria-hidden="true"
         >
-          {formatChatDate(at, now, currentLanguage())}
+          {shown}
         </time>
-      </MarkerContent>
-    </Marker>
+      </DividerLine>
+    </div>
   )
 }
 
@@ -255,7 +285,11 @@ export const TranscriptTurn = memo(function TranscriptTurn({
   ctx: TranscriptContext
 }) {
   useLanguage()
-  const { blocks, working, needsInput } = ctx
+  const { blocks, pauses = NO_PAUSES } = ctx
+  // While a sub-agent still works, a question does not stop the turn: its clock counts on until that ends.
+  const asksWhileBusy = ctx.needsInput && ctx.helpersWorking && !pauses.some((pause) => pause.to === undefined)
+  const needsInput = ctx.needsInput && !asksWhileBusy
+  const working = ctx.working || asksWhileBusy
   // Only the conversation: the agent's work goes, and the status line under the transcript names its latest call.
   const display = ctx.toolCalls ?? 'shown'
   const workHidden = display === 'hidden'
@@ -282,13 +316,34 @@ export const TranscriptTurn = memo(function TranscriptTurn({
   const answer = parts.flatMap((part) => part.answer)
   const atWork = parts.flatMap((part) => part.live)
   const live = new Set(atWork)
-  const recent = steps.notes(atWork, STEPS, ctx.eventSequences)
+  const openFrom = steps.openFrom(atWork, STEPS, ctx.eventSequences)
   // The steps of a turn at work before its newest notes, but not what asks the person or shows them something.
   const older = new Set(
     atWork
-      .slice(0, recent.from)
+      .slice(0, openFrom)
       .filter((b) => !(STEPS.reply(b) && !isNote(b, STEPS)) && !(b.kind === 'event' && b.event.kind === 'content')),
   )
+  // With the work hidden the turn keeps one line for all of it, from its first step on: the notes and the steps in the
+  // order they came, drawn once it is opened.
+  const lineKey = workHidden ? hiddenTurnKey(turn.items[0], ctx.eventSequences) : undefined
+  const compactions = workHidden ? workCompactions(turn.items) : new Set<Block>()
+  const work = workHidden
+    ? turn.items.filter((b) => compactions.has(b) || !conversationBlocks([b], display).length)
+    : []
+  const lineInside = work.flatMap((block) => blockOpenKeys(block, ctx.eventSequences))
+  const [lineOpen] = useFold(lineKey === undefined ? [] : [lineKey], lineInside)
+  const hiddenWork = new Set(work)
+  const inLine = workHidden
+    ? hiddenTurnSteps(
+        parts.flatMap((part) => part.items),
+        {
+          ...STEPS,
+          reply: (b) => STEPS.reply(b) || (b.kind === 'event' && b.event.kind === 'content'),
+          hidden: (b) => hiddenWork.has(b),
+        },
+        { items: atWork, older: (b) => older.has(b), open: lineOpen },
+      )
+    : new Set<Block>()
   const didAnswer = answered(turn.items, STEPS)
   const renderBlock = (
     b: Block,
@@ -296,6 +351,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
     toolEntries?: ToolEntry[],
     first: Block = b,
     thoughts?: { text: string; blocks: Block[] },
+    follows = false,
   ) => (
     <TranscriptBlock
       key={blockIndex(first, blocks)}
@@ -309,6 +365,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
       latest={latest}
       step={live.has(first) && stepBlock(b)}
       quiet={quiet.has(b)}
+      follows={follows}
     />
   )
   const eventOf = (block: Block) => (block.kind === 'event' ? block.event : null)
@@ -316,6 +373,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
     const event = eventOf(block)
     if (!event) return null
     if (threadNoteOf(event)) return 'threads'
+    if (dividerEvent(event)) return 'divider'
     // Threads started for one request keep their own heading and combined report.
     if (event.kind === 'threads-started') return event.request ? null : 'started'
     return ctx.goalNotes.has(event) ? 'goal' : null
@@ -323,10 +381,18 @@ export const TranscriptTurn = memo(function TranscriptTurn({
   /** Shown by a started thread's row above, or a goal's tick that no row tells. */
   const drawsNothing = (block: Block) =>
     ctx.reports.asked.has(block) || (eventOf(block)?.kind === 'goal' && !ctx.goalNotes.has(eventOf(block)!))
+  /** Under the newest change of login the person made: the button that moves the threads started before it. */
+  const movesEarlier = (items: readonly Block[]) => {
+    const block = items.findLast((item) => newestSettings(blockIndex(item, blocks), blocks))
+    const event = block && eventOf(block)
+    if (event?.kind !== 'settings' || !ctx.live || ctx.readOnly || !ctx.taskId) return null
+    if (!chosenByPerson(event.reason) || !changedLogin(event.settings, event.previous)) return null
+    return <EarlierLoginMove taskId={ctx.taskId} settings={event.settings} at={event.at} />
+  }
   const renderRun = ({ family, items }: EventRun<Block>) => {
     const [first] = items
     const events = items.map((block) => eventOf(block)!)
-    if (family !== 'threads' && items.length === 1) return renderBlock(first)
+    if (family !== 'threads' && family !== 'divider' && items.length === 1) return renderBlock(first)
     return (
       <TranscriptBlock
         key={blockIndex(first, blocks)}
@@ -335,8 +401,18 @@ export const TranscriptTurn = memo(function TranscriptTurn({
         turn={turn}
         finished={finished}
         assistantActions={false}
+        events={events}
       >
-        {family === 'threads' ? (
+        {family === 'divider' ? (
+          <ThreadEvents
+            events={events.flatMap((event) => dividerEvent(event) ?? [])}
+            sessionId={ctx.sessionId}
+            memoryKey={eventRunKey(first, ctx.eventSequences)}
+            onReviewAccess={ctx.onReviewAccess}
+            newest={ctx.live && !ctx.readOnly && items.some((item) => newestSettings(blockIndex(item, blocks), blocks))}
+            moveEarlier={movesEarlier(items)}
+          />
+        ) : family === 'threads' ? (
           <ThreadNotes
             notes={events.flatMap((event) => threadNoteOf(event) ?? [])}
             memoryKey={eventRunKey(first, ctx.eventSequences)}
@@ -387,6 +463,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
           turn={turn}
           finished={finished}
           assistantActions={false}
+          events={item.flatMap(blockEvents)}
           step={live.has(item[0]!)}
         >
           <AgentGroup
@@ -441,7 +518,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
   })
   // It ended in the middle of its work: its last reply is a note on that work, kept in view so there is something to read.
   const cutShort = finished && outcome !== 'worked' && !didAnswer
-  const quiet = new Set([...recent.quiet, ...[...folded, ...(cutShort ? answer : [])].filter((b) => isNote(b, STEPS))])
+  const quiet = new Set(cutShort ? answer.filter((b) => isNote(b, STEPS)) : [])
   // The turn is done (or idle with no stop or failure), yet the thread is still at work under it: sub-agents or
   // awaited commands it started are running, or the agent picked the work up again and has shown nothing new. Its clock
   // keeps running until the thread stops.
@@ -453,30 +530,30 @@ export const TranscriptTurn = memo(function TranscriptTurn({
       ? (ctx.turnStartedAt ?? undefined)
       : undefined
     : (turn.startedAt ?? (folded[0] ? blockAt(folded[0]) : undefined))
-  const clock = useElapsed(
-    startedAt ?? (turn.user && !turn.cut ? blockAt(turn.user) : undefined),
-    !ctx.offline && (resumed || running),
-  )
+  const from = startedAt ?? (turn.user && !turn.cut ? blockAt(turn.user) : undefined)
+  // The waits of a turn whose start is not loaded may not be either, so its host's own count is read.
+  const standing =
+    from !== undefined && isLast && (running || resumed || needsInput)
+      ? workClock(from, turn.cut ? ctx.turnPaused : pausedSince(pauses, from))
+      : undefined
+  const still = standing?.worked
+  const counted = useElapsed(standing?.since, !ctx.offline && (resumed || running) && still === undefined)
+  const clock = ctx.offline ? null : (still ?? counted)
   const endedAt =
-    clock !== null && startedAt !== undefined
-      ? startedAt + clock
+    clock !== null && standing && startedAt !== undefined
+      ? standing.since + clock
       : (turn.endedAt ??
         (finished || needsInput ? turn.items.map(blockAt).findLast((at) => at !== undefined) : undefined))
-  const duration = startedAt !== undefined && endedAt !== undefined ? Math.max(0, endedAt - startedAt) : undefined
+  /** How long the agent worked between two times, without what it waited out. */
+  const worked = (start: number, end: number) => Math.max(0, end - start - pausedWithin(pauses, start, end).ms)
+  const duration =
+    startedAt === undefined || endedAt === undefined
+      ? undefined
+      : clock !== null && standing
+        ? clock
+        : worked(startedAt, endedAt)
   // Every way a turn ends but a clean result: its line says how, from explicit evidence only.
   const ended = finished && !resumed
-  // With the work hidden, the notes the agent wrote between its calls fold under the turn's line, like its work.
-  const notes = workHidden
-    ? foldedNotes(
-        parts.flatMap((part) => part.items.slice(0, part.items.length - part.live.length)),
-        {
-          reply: (b) => b.kind === 'event' && (b.event.kind === 'text' || b.event.kind === 'content'),
-          text: STEPS.text,
-          calls: (b) => STEPS.calls(b) > 0,
-        },
-        true,
-      )
-    : new Set<Block>()
   const time = (ms: number | undefined) => (ms === undefined ? undefined : formatDuration(ms))
   const workingOpts = {
     goal: ctx.goalActive,
@@ -519,46 +596,105 @@ export const TranscriptTurn = memo(function TranscriptTurn({
   }
   // The steps a part of a turn at work shows: its older ones in one line, then the open ones.
   const renderLive = ({ items, live: steps }: { items: Block[]; live: Block[] }) => {
+    if (workHidden) return renderList(steps.filter((b) => !inLine.has(b)))
     const { folded: past, kept: held } = foldSteps(
       steps.filter((b) => older.has(b)),
       ctx.outcomes,
       ctx.results,
       ctx.toolApprovals,
     )
-    const earlier = conversationBlocks(past, display)
-    const open = conversationBlocks([...held, ...steps.filter((b) => !older.has(b))], display)
     return [
-      ...(earlier.length
+      ...(past.length
         ? [
             <EarlierSteps
               key={`earlier-${blockIndex(past[0]!, blocks)}`}
-              steps={stepCount(earlier, STEPS)}
+              steps={stepCount(past, STEPS)}
               memoryKey={earlierKey(items[0]!, ctx.eventSequences)}
-              inside={earlier.flatMap((block) => blockOpenKeys(block, ctx.eventSequences))}
+              events={past}
+              inside={past.flatMap((block) => blockOpenKeys(block, ctx.eventSequences))}
             >
-              {renderList(earlier)}
+              {renderList(past)}
             </EarlierSteps>,
           ]
         : []),
-      ...renderList(open),
+      ...renderList([...held, ...steps.filter((b) => !older.has(b))]),
     ]
   }
   // The line that says how long the turn has run so far, which the status line under the chat defers to while in view.
   const clockRef = isLast && (running || resumed) && (clock !== null || ctx.offline) ? ctx.turnClock.row : undefined
+  const waitingOnPerson = isLast && !finished && needsInput
+  const stillFor = still === undefined ? undefined : elapsedText(still)
+  const waitingLabel = pausedHeadline(translate, 'person', ctx.offline ? undefined : stillFor)
+  const pausedLabel =
+    !ctx.offline && standing?.why && stillFor !== undefined ? pausedHeadline(translate, standing.why, stillFor) : null
+  // A finished turn's time is its work; what it waited out is told on hover.
+  const waited =
+    ended && startedAt !== undefined && endedAt !== undefined
+      ? (waitedLine(pausedWithin(pauses, startedAt, endedAt), translate, formatDuration) ?? undefined)
+      : undefined
+  // The turn's whole time, from its message to its end, through every steer and every time the agent carried it on by
+  // itself; each later part says how long it went on from there ("Continued for").
+  const wholeLabel = ended
+    ? outcomeHeadline(outcome, translate, time(duration))
+    : waitingOnPerson
+      ? waitingLabel
+      : ctx.offline
+        ? `${translate('Last known')} · ${workingHeadline(translate, workingOpts)}`
+        : (pausedLabel ??
+          workingHeadline(translate, {
+            ...workingOpts,
+            ...(duration === undefined ? {} : { elapsed: elapsedText(duration) }),
+          }))
   // Once work is folded (a wake carrying the turn on), its row counts instead, so the clock is not shown twice.
   const topLine = (() => {
+    if (workHidden && (inLine.size || folded.length)) return wholeLabel
     if (folded.length) return null
     if (ended) return steps.live || outcome !== 'worked' ? outcomeHeadline(outcome, translate, time(duration)) : null
-    if (isLast && needsInput) return translate('Waiting for you')
+    if (isLast && needsInput) return waitingLabel
     if (!running) return null
     if (ctx.offline) return `${translate('Last known')} · ${workingHeadline(translate, workingOpts)}`
+    if (pausedLabel) return pausedLabel
     return workingHeadline(translate, { ...workingOpts, ...(clock !== null ? { elapsed: elapsedText(clock) } : {}) })
   })()
+  /** Nothing stands between a message steered in and the one before it, and one sender wrote both. */
+  const follows = (index: number) => {
+    for (let at = index - 1; at >= 0; at--) {
+      if (parts[at]!.items.length || partChanges(at + 1)) return false
+      const above = parts[at]!.steer ?? (topLine === null ? turn.user : null)
+      if (!above) return false
+      const event = eventOf(above)
+      if (event?.kind !== 'user') return false
+      const own = eventOf(parts[index]!.steer!)
+      if (userMessageShown(event)) return own?.kind === 'user' && sameSender(event.from, own.from)
+    }
+    return false
+  }
   return (
     <div className="turn [&_>_[data-block-index]:has(.msg.user)]:flex [&_>_[data-block-index]:has(.msg.user)]:justify-end flex flex-col gap-4 min-w-0">
       {dateSeparator !== undefined && <TurnDate at={dateSeparator} now={dateNow} />}
       {turn.user && renderBlock(turn.user, isLast && !answer.length && !kept.length && !folded.length)}
-      {topLine !== null && <TurnRunning label={topLine} clockRef={clockRef} />}
+      {/* A turn whose only steps show outside its line keeps the line, with nothing to open. */}
+      {topLine !== null &&
+        (inLine.size && lineKey !== undefined ? (
+          <TurnSummary
+            clockRef={clockRef}
+            label={topLine}
+            asks={waitingOnPerson}
+            hint={waited}
+            memoryKey={lineKey}
+            inside={lineInside}
+            events={[...inLine]}
+            holds={() =>
+              [...inLine].map((b) =>
+                b.kind === 'tools' ? [b, b.tools.map((tool) => ctx.results.get(tool.toolUseId))] : b,
+              )
+            }
+          >
+            {() => renderList([...inLine])}
+          </TurnSummary>
+        ) : (
+          <TurnRunning label={topLine} clockRef={clockRef} asks={waitingOnPerson} hint={waited} />
+        ))}
       {/* One list, so a waiting steer and the part it starts once delivered are siblings under the same key. */}
       {parts
         .map((part, index) => {
@@ -567,25 +703,12 @@ export const TranscriptTurn = memo(function TranscriptTurn({
           const partEnd =
             index === parts.length - 1 ? endedAt : part.items.map(blockAt).findLast((at) => at !== undefined)
           const partStart = part.steer ? blockAt(part.steer) : startedAt
-          const partDuration =
-            partStart !== undefined && partEnd !== undefined ? Math.max(0, partEnd - partStart) : undefined
+          const partDuration = partStart !== undefined && partEnd !== undefined ? worked(partStart, partEnd) : undefined
           const settled = ended || index < parts.length - 1
-          const waitingOnPerson = isLast && !finished && needsInput
-          // The turn's whole time, from its message to its end, through every steer and every time the agent carried it on
-          // by itself; each later part says how long it went on from there ("Continued for").
           const label = first
-            ? ended
-              ? outcomeHeadline(outcome, translate, time(duration))
-              : waitingOnPerson
-                ? translate('Waiting for you')
-                : ctx.offline
-                  ? `${translate('Last known')} · ${workingHeadline(translate, workingOpts)}`
-                  : workingHeadline(translate, {
-                      ...workingOpts,
-                      ...(duration === undefined ? {} : { elapsed: elapsedText(duration) }),
-                    })
+            ? wholeLabel
             : waitingOnPerson && index === parts.length - 1
-              ? translate('Waiting for you')
+              ? waitingLabel
               : partDuration !== undefined
                 ? translate(settled ? 'Continued for {0}' : 'Continuing for {0}', {
                     '0': settled ? formatDuration(partDuration) : elapsedText(partDuration),
@@ -599,23 +722,13 @@ export const TranscriptTurn = memo(function TranscriptTurn({
             >
               {part.steer && partMemory(index)}
               {partChanges(index)}
-              {part.steer && renderBlock(part.steer)}
-              {/* With the work hidden a turn with no notes keeps only its summary line, with nothing to open. */}
-              {workHidden && first && !notes.size && <TurnRunning label={label} clockRef={clockRef} />}
-              {workHidden && first && notes.size > 0 && (
-                <TurnSummary
-                  clockRef={clockRef}
-                  label={label}
-                  memoryKey={summaryKey([...notes][0]!, ctx.eventSequences)}
-                  inside={parts.flatMap(({ items }) => (items[0] ? [earlierKey(items[0], ctx.eventSequences)] : []))}
-                >
-                  {renderList([...notes])}
-                </TurnSummary>
-              )}
+              {part.steer && renderBlock(part.steer, false, undefined, part.steer, undefined, follows(index))}
               {!workHidden && part.folded.length > 0 && (
                 <TurnSummary
                   clockRef={first ? clockRef : undefined}
                   label={label}
+                  asks={waitingOnPerson && (first || index === parts.length - 1)}
+                  hint={first ? waited : undefined}
                   detail={
                     ended
                       ? toolCountsLine(
@@ -629,6 +742,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
                     earlierKey(part.items[0]!, ctx.eventSequences),
                     ...part.folded.flatMap((block) => blockOpenKeys(block, ctx.eventSequences)),
                   ]}
+                  events={part.folded}
                   sourceIndex={ctx.hasSourceSeq ? blockIndex(part.folded[0]!, blocks) : undefined}
                 >
                   {renderList(part.folded)}
@@ -639,15 +753,20 @@ export const TranscriptTurn = memo(function TranscriptTurn({
               {workHidden
                 ? [
                     ...renderList(
-                      conversationBlocks(part.items, display).filter((b) => !notes.has(b) && !live.has(b)),
+                      part.items.filter((b) => !inLine.has(b) && !live.has(b)),
                       true,
                     ),
                     ...renderLive(part),
                   ]
                 : [
-                    ...renderList(part.kept),
-                    ...part.answer.map((b) => renderBlock(b, b === ctx.latestAssistant)),
-                    ...renderList(part.after),
+                    // With no answer between them, what stayed and what came after read as one list.
+                    ...(part.answer.length
+                      ? [
+                          ...renderList(part.kept),
+                          ...part.answer.map((b) => renderBlock(b, b === ctx.latestAssistant)),
+                          ...renderList(part.after),
+                        ]
+                      : renderList([...part.kept, ...part.after])),
                     ...renderLive(part),
                   ]}
             </Fragment>

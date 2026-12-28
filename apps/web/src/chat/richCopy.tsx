@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import Markdown from 'react-markdown'
+import { remarkLineBreaks } from '@ramu/shared/chat/lineBreaks'
 import remarkGfm from 'remark-gfm'
 
 /**
@@ -7,5 +8,5 @@ import remarkGfm from 'remark-gfm'
  * the app's classes, so a document, mail or note it is pasted into keeps the structure in its own style.
  */
 export function markdownHtml(markdown: string): string {
-  return renderToStaticMarkup(<Markdown remarkPlugins={[remarkGfm]}>{markdown}</Markdown>)
+  return renderToStaticMarkup(<Markdown remarkPlugins={[remarkGfm, remarkLineBreaks]}>{markdown}</Markdown>)
 }

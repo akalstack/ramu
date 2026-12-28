@@ -1,6 +1,6 @@
 import { createElement, memo, useSyncExternalStore, type ReactNode } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { NO_PROJECT, type Task } from '@ramu/shared/types'
+import { NO_PROJECT, type AgentSettings, type Task } from '@ramu/shared/types'
 import { mountFake } from './fakeDom'
 
 // The host's store as the rows read it: `useRowSelect` follows it as the real hook follows the published store.
@@ -18,6 +18,7 @@ const subscribe = (listener: () => void) => {
   state.listeners.add(listener)
   return () => void state.listeners.delete(listener)
 }
+vi.mock('../src/sidebar/projects/ProjectHoverCard', () => ({ ProjectHoverCard: () => null }))
 vi.mock('../src/workspace/workspace', () => ({
   useRowSelect: (select: (store: unknown) => unknown) => useSyncExternalStore(subscribe, () => select(state.store)),
   useRowStoreReader: () => () => state.store,
@@ -162,6 +163,17 @@ it('keeps a thread that reads the same, and never takes an older read over a new
   const renamed = keepNewerTasks(late, [{ ...thread(1, 7), title: 'New title' }, thread(2, 7)])
   expect(renamed[0]!.title).toBe('New title')
   expect(renamed[1]).toBe(held[1])
+  // One that moved to another model is taken too, since its cards name it.
+  const settings = { provider: 'claude-code', model: 'claude-opus-5-6', effort: null } as AgentSettings
+  const runs = (at: number, model: string, cursor: number) => ({
+    ...thread(1, at),
+    mainSession: { id: 's', settings: { ...settings, model }, cursor, lastSeq: cursor },
+  })
+  const before = [runs(1, 'claude-opus-5-6', 1)]
+  expect(keepNewerTasks(before, [runs(2, 'claude-opus-5-6', 9)])).toBe(before)
+  expect(keepNewerTasks(before, [runs(3, 'claude-sonnet-5-6', 9)])[0]!.mainSession?.settings.model).toBe(
+    'claude-sonnet-5-6',
+  )
   // A thread the host no longer lists leaves the list.
   expect(keepNewerTasks(renamed, [thread(2, 8)])).toEqual([held[1]])
 })

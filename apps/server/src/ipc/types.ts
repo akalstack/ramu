@@ -1,6 +1,7 @@
 import type { z } from 'zod'
 import type { FileContext, SkillInfo, AppPreferences, ModelPreferences } from '@ramu/shared/types'
 import type { AdministerBlock } from '@ramu/shared/devicePermissions'
+import type { InstallReport } from '../background/hostUpdate'
 import type { InstalledApp } from '@ramu/shared/updates'
 import type { NeedsYouNotices } from '../background/notices'
 import type { ActivityService } from '../background/activity'
@@ -98,6 +99,9 @@ export interface Services {
   /** Routines started by connected services' events, and which of those this host can watch. */
   connectorTriggers?: import('../background/connectorTriggers').ConnectorTriggers
   pullRequestWatches?: PullRequestWatchService
+  conflictWork?: import('../background/pullRequestWork').PullRequestWork
+  /** Who works on a pull request's failing checks, or on something else that holds its merge. */
+  fixWork?: import('../background/pullRequestWork').PullRequestWork
   /** Signed plugins from Ramu's index, and folders linked while building one. */
   plugins?: import('../plugins/service').PluginService
   /** Chat apps linked to this host, each conversation with a thread of its own. */
@@ -162,13 +166,20 @@ export interface RuntimeHost {
   /** The current call comes from a paired device with view-only access. */
   callerIsViewer?(): boolean
   send(channel: string, payload: unknown): void
-  native(method: 'pickExecutable' | 'pickDirectory' | 'pickAttachments' | 'reveal', path?: string): Promise<unknown>
+  native(
+    method: 'pickExecutable' | 'pickDirectory' | 'pickAttachments' | 'reveal' | 'open',
+    path?: string,
+  ): Promise<unknown>
   /** This host's own desktop app, when it is open: whether it is, and asking it to install a prepared update. */
   desktopApp?: {
     attached(): boolean
     installUpdate(version: string): Promise<void>
     /** Hears what each desktop app reports about the app installed on this host when it connects. */
     onInstalled?(listener: (app: InstalledApp) => void): void
+    /** Hears how an install goes that the closed app was opened for. */
+    onInstallReport?(listener: (report: InstallReport) => void): void
+    /** Asks, every so often while no app is open, to install a downloaded release if nothing runs here. */
+    whileClosed?(install: (idle: () => Promise<boolean>) => Promise<boolean>): void
   }
   /** Stops the service so its service manager starts the newly built version. */
   restartService?(): void

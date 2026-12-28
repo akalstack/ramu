@@ -11,6 +11,7 @@ import { afterDismissals } from '../runtime/presentation'
 import { useLatestStore, useStoreValue } from '../runtime/store'
 import { useSay } from '../i18n'
 import { space } from '../theme'
+import { CutText } from './CutText'
 import { ClampedText, Sheet, T, type Icon } from './ui'
 import { ActivityPill, type RowChip } from './ActivityPill'
 import { StatusGlyph } from './StatusGlyph'
@@ -107,7 +108,7 @@ export function ThreadActivity({
                 : activity.model.primary === 'provider' || activity.model.secondary.includes('provider')
   const primary = activity.model.primary
   // The goal is a compact chip: its status glyph, "Goal" and one word for a state that is not running.
-  const goalChip = activity.model.goalState ? goalChipView(activity.model.goalState) : null
+  const goalChip = activity.model.goalState && chat.goal ? goalChipView(activity.model.goalState, chat.goal) : null
   const label = (kind: ActivityKind | 'more'): string =>
     ({
       connection: connecting ? say('Connecting…') : say('Offline'),
@@ -118,7 +119,7 @@ export function ThreadActivity({
       // Fixed names, as the desktop's chips, so the row above the message box holds still as work starts and ends; a
       // count, the live dot or the amber badge beside them (see ActivityPill), and the sheet each opens says the rest.
       helpers: say('Agents'),
-      goal: goalChip?.word ? `${say('Goal')} · ${say(goalChip.word)}` : say('Goal'),
+      goal: goalChip?.word ? `${say('Goal')} · ${say(goalChip.word, goalChip.values)}` : say('Goal'),
       queue: say('Queued'),
       more: say('More activity'),
     })[kind]
@@ -279,11 +280,7 @@ export function ThreadActivity({
             {opened === 'goal' ? (
               <ClampedText text={chat.goal?.objective ?? ''} />
             ) : (
-              queued.map((q) => (
-                <T key={q.id} numberOfLines={1}>
-                  {oneLine(queuedText(q, say))}
-                </T>
-              ))
+              queued.map((q) => <CutText key={q.id}>{oneLine(queuedText(q, say))}</CutText>)
             )}
           </View>
         ) : null}
@@ -301,6 +298,7 @@ export function ThreadActivity({
             computerId={chat.computerId}
             paused={chat.queuePaused}
             stopped={chat.queueStopped}
+            steers={chat.queueSteers}
             onRemove={online ? (message) => latest().removeQueued(chat.id, message) : undefined}
             // Sending, steering and editing take the message out to the thread or the message box, so the sheet steps
             // aside for it; removing and reordering stay, since several may follow.
@@ -314,9 +312,9 @@ export function ThreadActivity({
             }
             onSendAll={
               online && sendAllIds(chat.queue ?? []).length
-                ? () => {
+                ? (kind) => {
                     setOpened(null)
-                    latest().sendAllQueuedNow(chat.id)
+                    latest().sendAllQueued(chat.id, kind)
                   }
                 : undefined
             }

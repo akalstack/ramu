@@ -1,5 +1,8 @@
+import type { OpenPlace } from '@ramu/shared/chat/openPlaces'
 // Pure workspace rules shared by every host's store: contexts, view identity and order, and how a chat's own views
 // combine with its workspace's shared ones. No React and no bridge, so the store's logic can be tested.
+import { isWorkspaceContext } from '@ramu/shared/resources'
+import { isSavedKind } from '@ramu/shared/workspace/savedViews'
 import { AUTO_PROJECT, NO_PROJECT, isGlobalPage } from '@ramu/shared/types'
 import type { RepositoryBinding, Task, TaskUiState, ViewDescriptor, WorkspaceUiState } from '@ramu/shared/types'
 import { fuzzy } from '@ramu/shared/fuzzy'
@@ -15,11 +18,14 @@ export type ViewInput = ViewDescriptor extends infer V ? (V extends ViewDescript
 /** The newest read a kept task stands for, which its own `snapshotAt` no longer says once a later equal read kept it. */
 const readAt = new WeakMap<Task, number>()
 
-/** Whether two reads of a thread show the same, whenever each was read and however far its transcript was. */
+/**
+ * Whether two reads of a thread show the same, whenever each was read and however far its transcript was. What it runs on
+ * counts, since cards name it.
+ */
 function sameRead(held: Task, incoming: Task): boolean {
-  const { snapshotAt: _held, mainSession: _heldSession, ...left } = held
-  const { snapshotAt: _incoming, mainSession: _incomingSession, ...right } = incoming
-  return sameValue(left, right)
+  const { snapshotAt: _held, mainSession: heldSession, ...left } = held
+  const { snapshotAt: _incoming, mainSession: incomingSession, ...right } = incoming
+  return sameValue(left, right) && sameValue(heldSession?.settings, incomingSession?.settings)
 }
 
 /**
@@ -66,6 +72,8 @@ export function viewKey(v: ViewInput | ViewDescriptor): string {
       return v.taskId ? `pull-request:${v.taskId}:${v.repoId}:${v.url}` : `pull-request:${v.repoId}:${v.url}`
     case 'artifact':
       return `artifact:${v.artifactId}`
+    case 'routine':
+      return `routine:${v.routineId}`
     case 'agent':
       return `agent:${v.sessionId}`
     case 'browser':
@@ -74,6 +82,8 @@ export function viewKey(v: ViewInput | ViewDescriptor): string {
     case 'explorer':
     case 'scm':
     case 'sources':
+    case 'repositories':
+    case 'started':
     case 'threads':
     case 'start':
     case 'pulls':
@@ -215,7 +225,7 @@ export const projectCtx = (projectId: string) => `project:${projectId}`
 export const worktreeCtx = (id: string) => `worktree:${id}`
 export const isWorktreeCtx = (ctx: string) => ctx.startsWith('worktree:')
 export const isProjectCtx = (ctx: string) => ctx.startsWith('project:')
-export const isWorkspaceCtx = (ctx: string) => isProjectCtx(ctx) || isWorktreeCtx(ctx)
+export const isWorkspaceCtx = isWorkspaceContext
 
 /**
  * Selecting workspace content moves to the Threads section while preserving workspace tools and open tabs, wherever it
@@ -265,7 +275,83 @@ export const isChangesView = (view: ViewDescriptor | undefined | null) =>
  */
 export function panelTabs(state: TaskUiState): ViewDescriptor[] {
   const grouped = new Set(terminalGroups(state).flatMap((group) => group.terminalIds.slice(1)))
-  return state.views.filter((view) => view.kind !== 'agent' && view.kind !== 'start' && !grouped.has(view.id))
+  const tabs = state.views.filter((view) => view.kind !== 'agent' && view.kind !== 'start' && !grouped.has(view.id))
+  const pinned = (state.pinnedViewIds ?? []).flatMap((id) => tabs.find((view) => view.id === id) ?? [])
+  return pinned.length ? [...pinned, ...tabs.filter((view) => !pinned.includes(view))] : tabs
+}
+
+/** What stays useful as a tab of its own; the panel's own tools and lists have their places already. */
+const PINNABLE: ReadonlySet<ViewDescriptor['kind']> = new Set([
+  'pull-request',
+  'artifact',
+  'file',
+  'routine',
+  'terminal',
+  'browser',
+])
+export const canPin = (kind: ViewDescriptor['kind']): boolean => PINNABLE.has(kind)
+export const isPinned = (state: Pick<TaskUiState, 'pinnedViewIds'> | undefined, viewId: string): boolean =>
+  !!state?.pinnedViewIds?.includes(viewId)
+
+/** The tab that shows `view` already, for all but the kinds of which there can be several. */
+export const tabOf = (state: Pick<TaskUiState, 'views'> | undefined, view: ViewInput): ViewDescriptor | undefined => {
+  const key = viewKey(view)
+  return state?.views.find((entry) => viewKey(entry) === key)
+}
+
+/** Pins `view`, adding its tab under `id` where there is none; the tab shown stays shown. */
+export function withPinnedView(state: TaskUiState, view: ViewInput, id: string): TaskUiState {
+  const held = tabOf(state, view)
+  const tab = { ...(held ?? { ...view, id }) } as ViewDescriptor
+  // A preview tab would be replaced by the next file.
+  if (isPreviewable(tab) && tab.preview) tab.preview = false
+  return withPin(
+    { ...state, views: held ? state.views.map((entry) => (entry === held ? tab : entry)) : [...state.views, tab] },
+    tab.id,
+    true,
+  )
+}
+
+export function withPin(state: TaskUiState, viewId: string, pinned: boolean): TaskUiState {
+  if (isPinned(state, viewId) === pinned) return state
+  const others = (state.pinnedViewIds ?? []).filter((id) => id !== viewId)
+  return {
+    ...state,
+    pinnedViewIds: pinned ? [...others, viewId] : others,
+    views: state.views.map((view) =>
+      pinned && view.id === viewId && isPreviewable(view) && view.preview ? { ...view, preview: false } : view,
+    ),
+  }
+}
+
+/** The pins once `closed` are gone; a split terminal's goes on to its next pane. */
+export function pinsAfterClose(state: TaskUiState, closed: ReadonlySet<string>): string[] | undefined {
+  return state.pinnedViewIds?.flatMap((id) => {
+    if (!closed.has(id)) return [id]
+    const group = terminalGroups(state).find((entry) => entry.terminalIds[0] === id)
+    return group?.terminalIds.find((pane) => !closed.has(pane)) ?? []
+  })
+}
+
+/** Moves a tab before or after another one; a pinned one only among the pinned. */
+export function withMovedView(state: TaskUiState, viewId: string, targetId: string, after: boolean): TaskUiState {
+  const pinned = isPinned(state, viewId)
+  if (viewId === targetId || pinned !== isPinned(state, targetId)) return state
+  const placed = <T>(all: readonly T[], idOf: (entry: T) => string): T[] | null => {
+    const moving = all.find((entry) => idOf(entry) === viewId)
+    const rest = all.filter((entry) => entry !== moving)
+    const at = rest.findIndex((entry) => idOf(entry) === targetId)
+    if (!moving || at < 0) return null
+    rest.splice(at + (after ? 1 : 0), 0, moving)
+    return rest
+  }
+  if (pinned) {
+    const pinnedViewIds = placed(state.pinnedViewIds!, (id) => id)
+    return pinnedViewIds ? { ...state, pinnedViewIds } : state
+  }
+  if (state.views.find((view) => view.id === viewId)?.kind === 'agent') return state
+  const views = placed(state.views, (view) => view.id)
+  return views ? { ...state, views } : state
 }
 
 /**
@@ -370,6 +456,7 @@ export function effectiveTaskUi(
       activeViewId:
         shared.activeViewId ?? own.activeAgentViewId ?? own.views.find((view) => view.kind === 'agent')?.id ?? null,
       dockWidth: shared.dockWidth,
+      pinnedViewIds: shared.pinnedViewIds,
       views: [
         ...own.views.filter((v) => v.kind === 'agent'),
         ...orStart([
@@ -413,58 +500,9 @@ export function launcherUrl(text: string): string | null {
   return domain.test(value) ? `https://${value}` : null
 }
 
-/** What the workspace panel can open, in the order its start list and `+` menu show it. */
-export const PANEL_PLACES = [
-  'threads',
-  'pulls',
-  'changes',
-  'files',
-  'outputs',
-  'agents',
-  'routines',
-  'terminal',
-  'browser',
-  'aside',
-  'computer',
-  'device',
-  'sources',
-] as const
-export type PanelPlace = (typeof PANEL_PLACES)[number]
-
-/** The places that can open in this conversation; one that cannot is left out. */
-export function panelPlaces(can: {
-  /** A chat that has started threads. */
-  threads: boolean
-  /** This device may read files and run commands here. */
-  files: boolean
-  git: boolean
-  browser: boolean
-  /** The conversation has begun, which these belong to. */
-  session: boolean
-  /** What it has any of. */
-  has: ReadonlySet<ContentView | 'agents'>
-}): PanelPlace[] {
-  const open: Record<PanelPlace, boolean> = {
-    threads: can.threads,
-    pulls: can.has.has('pulls'),
-    changes: can.files && can.git,
-    files: can.files,
-    outputs: can.has.has('outputs'),
-    agents: can.has.has('agents'),
-    routines: can.has.has('routines'),
-    terminal: can.files,
-    browser: can.browser,
-    aside: can.session,
-    computer: can.session,
-    device: can.session,
-    sources: can.session,
-  }
-  return PANEL_PLACES.filter((place) => open[place])
-}
-
 /** Which places already have an open tab in the workspace panel. */
-export function openPlaceViews(views: readonly ViewDescriptor[], sessionId?: string): ReadonlySet<PanelPlace> {
-  const open = new Set<PanelPlace>()
+export function openPlaceViews(views: readonly ViewDescriptor[], sessionId?: string): ReadonlySet<OpenPlace> {
+  const open = new Set<OpenPlace>()
   for (const view of views) {
     if (view.kind === 'threads' || isContentView(view.kind)) open.add(view.kind)
     else if (view.kind === 'agents' && !view.dedicated && (!sessionId || view.sessionId === sessionId))
@@ -482,7 +520,7 @@ export function openPlaceViews(views: readonly ViewDescriptor[], sessionId?: str
 
 export type PanelMenuResult =
   | { key: string; kind: 'url'; url: string }
-  | { key: string; kind: 'place'; place: PanelPlace }
+  | { key: string; kind: 'place'; place: OpenPlace }
   | { key: string; kind: 'file'; repoId: string; path: string }
 
 /** Rows shown by the workspace panel's `+` menu for `query`: places when empty, URL + matching places + files when searching. */
@@ -493,9 +531,9 @@ export function panelMenuResults({
   labelOf,
 }: {
   query: string
-  places: readonly PanelPlace[]
+  places: readonly OpenPlace[]
   files: readonly { repoId: string; path: string }[]
-  labelOf: (place: PanelPlace) => string
+  labelOf: (place: OpenPlace) => string
 }): PanelMenuResult[] {
   const trimmed = query.trim()
   if (!trimmed) return places.map((place) => ({ key: `place:${place}`, kind: 'place', place }))
@@ -521,39 +559,16 @@ export function withoutLauncher(ui: WorkspaceUiState): WorkspaceUiState {
   return rest
 }
 
-const VIEW_KINDS: ReadonlySet<string> = new Set<ViewDescriptor['kind']>([
-  'agent',
-  'threads',
-  'start',
-  'file',
-  'diff',
-  'git',
-  'review',
-  'checkout',
-  'conflict',
-  'pull-request',
-  'artifact',
-  'browser',
-  'screen',
-  'terminal',
-  'explorer',
-  'scm',
-  'sources',
-  'aside',
-  'agents',
-  'command',
-  'pulls',
-  'outputs',
-  'routines',
-])
+/** The tabs this build knows: the saved ones, and those a thread shows by itself. */
+const isKnownView = (kind: string) => isSavedKind(kind) || kind === 'threads' || kind === 'start'
 
 /**
  * A saved layout without the tabs of a kind this build does not know, which a newer build added: the layout still
  * opens, the tab is left out, and an active tab that was one of them gives way to the thread.
  */
 export function withoutUnknownViews(state: TaskUiState): TaskUiState {
-  if (state.views.every((view) => VIEW_KINDS.has(view.kind))) return state
-  const views = state.views.filter((view) => VIEW_KINDS.has(view.kind))
+  if (state.views.every((view) => isKnownView(view.kind))) return state
+  const views = state.views.filter((view) => isKnownView(view.kind))
   const has = (id: string | null | undefined) => !id || isShown(views, id)
   return {
     ...state,

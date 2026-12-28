@@ -57,18 +57,16 @@ it('pages every host’s archived threads newest first and merges them into one 
     mini: withArchivedPage(undefined, { tasks: first.page, remaining: first.remaining }),
     studio: withArchivedPage(undefined, { tasks: studio, remaining: 0 }),
   }
-  expect(archivedRows(archives).map((row) => `${row.host}:${row.task.id}`)).toEqual([
-    'mini:a',
-    'studio:x',
-    'mini:b',
-    'studio:y',
-  ])
+  expect(archivedRows(archives).map((row) => `${row.host}:${row.task.id}`)).toEqual(['mini:a', 'studio:x', 'mini:b'])
+  // The oldest one waits, since the first host may still hold newer ones, unless that host cannot be reached.
+  expect(archivedRows(archives, new Set(), (host) => host !== 'mini').at(-1)?.task.id).toBe('y')
   expect(moreArchived(archives)).toBe(true)
   // The next page starts after the last one held, so nothing repeats or is skipped.
   const second = archivedThreadsPage(mini, nextArchivedCursor(archives.mini), 2)
   expect(second.page.map((entry) => entry.id)).toEqual(['c'])
   archives = { ...archives, mini: withArchivedPage(archives.mini, { tasks: second.page, remaining: second.remaining }) }
   expect(archives.mini!.tasks.map((entry) => entry.id)).toEqual(['a', 'b', 'c'])
+  expect(archivedRows(archives).map((row) => row.task.id)).toEqual(['a', 'x', 'b', 'c', 'y'])
   expect(moreArchived(archives)).toBe(false)
   expect(nextArchivedCursor(undefined)).toBeNull()
 })

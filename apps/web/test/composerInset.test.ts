@@ -5,7 +5,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { axisOf } from '../src/lib/floatingScrollbars'
 import { clearView } from '../src/lib/clearView'
 import { revealFound } from '../src/lib/revealFound'
-import { composerInset } from '../src/views/agent/lib/composerInset'
+import { composerInset, nextPillRoom } from '../src/views/agent/lib/composerInset'
+import { TRANSCRIPT_END_SPACE_CLASS } from '../src/views/agent/components/ScrollToLatestButton'
 import { COMPOSER_DOCK_CLASS, PANEL_TRANSCRIPT_CLASS, TRANSCRIPT_VIEWPORT_CLASS } from '../src/views/agent/styles'
 
 const list = vi.hoisted(() => ({ ready: () => {} }))
@@ -96,6 +97,17 @@ it('keeps the room for the message box equal to its height as it grows and shrin
   expect(observers.has(dock)).toBe(false)
 })
 
+it('keeps room after the last row for the Next pill only while it floats there', () => {
+  const column = document.createElement('div')
+  column.innerHTML = '<div class="composer-dock"><div><button></button></div></div>'
+  const room = () => column.style.getPropertyValue('--next-pill-room')
+  const away = nextPillRoom(column.querySelector('button'))
+  expect(room()).toBe('28px')
+  expect(TRANSCRIPT_END_SPACE_CLASS).toContain('var(--next-pill-room,0px)')
+  away?.()
+  expect(room()).toBe('')
+})
+
 it('reads that one length for the fade and the scroll padding of a conversation, and lets presses through beside the box', () => {
   expect(TRANSCRIPT_VIEWPORT_CLASS).toContain('scroll-pb-[calc(var(--composer-inset,_0px)_+_16px)]')
   expect(TRANSCRIPT_VIEWPORT_CLASS).toMatch(/--scroll-fade-mask:[^\]]*var\(--composer-inset/)
@@ -140,6 +152,47 @@ it('keeps the last line above a growing box while following, and leaves what is 
   scroller.scrollTop = 3000
   shown(5000, 246)
   expect(scroller.scrollTop).toBe(3000)
+})
+
+it('is at the end again when it comes back into sight, having stood in a taller place meanwhile', async () => {
+  const { TranscriptList } = await import('../src/views/agent/components/TranscriptList')
+  const { PANE_MOVED, PaneShown } = await import('../src/workspace/paneShown')
+  const rows = [{ key: 'turn:1', render: () => null }]
+  const drawn = (shown: boolean) =>
+    createElement(
+      PaneShown.Provider,
+      { value: shown },
+      createElement(TranscriptList, {
+        rows,
+        header: null,
+        initial: undefined,
+        everything: false,
+        pinned: null,
+        working: false,
+      }),
+    )
+  const { container, rerender } = render(drawn(true))
+  const scroller = container.querySelector('[data-scroller]')!
+  act(() => list.ready())
+  const frame = () => act(() => new Promise((done) => requestAnimationFrame(() => done(undefined))))
+  const back = async (scrollTop: number) => {
+    sized(scroller, { clientHeight: 827, scrollHeight: 7417, scrollTop })
+    rerender(drawn(false))
+    rerender(drawn(true))
+    await frame()
+    return scroller.scrollTop
+  }
+  // 45 pixels lower beside the project than full size, and never told of a resize.
+  expect(await back(6545)).toBe(6590)
+  // Shown first, and only then moved to its lower place.
+  sized(scroller, { scrollTop: 6545 })
+  window.dispatchEvent(new CustomEvent(PANE_MOVED, { detail: document.createElement('div') }))
+  expect(scroller.scrollTop).toBe(6545)
+  window.dispatchEvent(new CustomEvent(PANE_MOVED, { detail: container }))
+  expect(scroller.scrollTop).toBe(6590)
+  // The reader is further up, and stays there.
+  act(() => void scroller.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: -400 })))
+  expect(await back(3000)).toBe(3000)
 })
 
 it('counts what a scroller shows as the part nothing floats over', () => {

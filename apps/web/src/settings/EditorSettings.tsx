@@ -22,6 +22,7 @@ export function EditorSettings({ draft, onChange, busy }: DraftProps) {
           label={t('Editor font size')}
           value={String(draft.editorFontSize)}
           options={sizeOptions(10, 22)}
+          plain
           onChange={(value) => onChange({ ...draft, editorFontSize: Number(value) })}
         />
       </SettingsRow>
@@ -52,6 +53,7 @@ export function EditorSettings({ draft, onChange, busy }: DraftProps) {
           label={t('Terminal font size')}
           value={String(draft.terminalFontSize)}
           options={sizeOptions(8, 22)}
+          plain
           onChange={(value) => onChange({ ...draft, terminalFontSize: Number(value) })}
         />
       </SettingsRow>

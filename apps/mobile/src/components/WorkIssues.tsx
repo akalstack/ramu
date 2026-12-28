@@ -13,11 +13,12 @@ import {
   type IssueRow,
   type IssueState,
 } from '@ramu/shared/issues'
+import { issuePageFilter } from '@ramu/shared/issuePages'
 import { forgeBrand } from '@ramu/shared/brands'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import { font, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
-import { useHostIssues, useIssueSearch } from '../runtime/issues'
+import { useHostIssues, useIssuePages, useIssueSearch } from '../runtime/issues'
 import { useIdentityView } from '../runtime/identities'
 import { translate } from '@ramu/shared/i18n'
 import { ago, useSay } from '../i18n'
@@ -38,6 +39,7 @@ import { OfflineHostsLine, OfflineMark, useOfflineEmpty } from './OfflineHosts'
 import { useAwayHosts } from '../runtime/awayHosts'
 import { Spinner } from './Spinner'
 import { afterDismissals } from '../runtime/presentation'
+import { PickSheet } from './PickSheet'
 
 const ALL = ''
 
@@ -57,7 +59,7 @@ export function WorkIssues() {
   const [refreshing, setRefreshing] = useState(false)
   const [search, setSearch] = useState('')
   // Whether a host has a tracker connected; until one does, the page says how to connect one.
-  const { lists, loaded, available, reload, more, loadingMore, capped, reading, loadMore } = useHostIssues(state)
+  const { lists, loaded, available, reload, capped, reading } = useHostIssues(state)
   // Trackers still being read may have the first issues, so nothing says there are none yet.
   const waiting = reading.length > 0 && !lists.some(({ list }) => list.issues.length)
   const load = useLoadState({ hasData: lists.length > 0 && !waiting, loading: !loaded || waiting })
@@ -65,16 +67,26 @@ export function WorkIssues() {
   const multi = store.computers.length > 1
   const remote = useIssueSearch(search, state)
   const searching = !!search.trim()
-  const loadedRows = mergedIssueRows(lists)
+  const hostIds = store.computers.map((pc) => pc.id).join('\n')
+  const identities = useIdentityView(useMemo(() => (hostIds ? hostIds.split('\n') : []), [hostIds]))
+  const paged = useIssuePages(lists, (host, list) =>
+    issuePageFilter(list, {
+      state,
+      tracker,
+      project,
+      inIdentity: identities.only ? (id) => identities.shows(host, id) : null,
+    }),
+  )
+  const loadedRows = mergedIssueRows(paged.lists)
   const rows = searching ? searchedIssueRows(loadedRows, mergedIssueRows(remote.answered), search) : loadedRows
   const everyList = [...lists.map((entry) => entry.list), ...remote.answered.map((entry) => entry.list)]
   const trackers = [...new Map(everyList.flatMap((list) => list.trackers.map((entry) => [entry.id, entry]))).values()]
   // From every row, searched out or not, so the chosen project's chip stays while nothing matches.
   const projects = [
-    ...new Set([...loadedRows, ...rows].flatMap((row) => (row.projectName ? [row.projectName] : []))),
+    ...new Set(
+      [...mergedIssueRows(lists), ...loadedRows, ...rows].flatMap((row) => (row.projectName ? [row.projectName] : [])),
+    ),
   ].sort()
-  const hostIds = store.computers.map((pc) => pc.id).join('\n')
-  const identities = useIdentityView(useMemo(() => (hostIds ? hostIds.split('\n') : []), [hostIds]))
   const shown = rows.filter(
     (row) =>
       (tracker === ALL || row.issue.tracker === tracker) &&
@@ -135,7 +147,7 @@ export function WorkIssues() {
             refreshing={refreshing}
             onRefresh={() => {
               setRefreshing(true)
-              void Promise.all([reload(), remote.reload()]).finally(() => setRefreshing(false))
+              void Promise.all([reload().then(paged.refresh), remote.reload()]).finally(() => setRefreshing(false))
             }}
           />
         }
@@ -181,12 +193,12 @@ export function WorkIssues() {
               onPress={() => setPicking('project')}
             />
           ) : null}
-          {identities.choices?.map((identity) => (
+          {identities.choices.map((identity) => (
             <Chip
-              key={identity.id}
-              label={translate(store.language, 'Only {name}', { name: identity.name })}
-              selected={identities.only === identity.id}
-              onPress={() => identities.toggle(identity.id)}
+              key={identity.key}
+              label={translate(store.language, 'Only {name}', { name: identity.label })}
+              selected={identities.only?.key === identity.key}
+              onPress={() => identities.toggle(identity.key)}
             />
           ))}
           {tracker !== ALL || project !== ALL || identities.only ? (
@@ -197,7 +209,7 @@ export function WorkIssues() {
                 setSearch('')
                 setTracker(ALL)
                 setProject(ALL)
-                if (identities.only) identities.toggle(identities.only)
+                if (identities.only) identities.toggle(identities.only.key)
               }}
             />
           ) : null}
@@ -321,11 +333,11 @@ export function WorkIssues() {
         ) : lists.length && available ? (
           <LoadMoreRow
             label={say('Load more issues')}
-            more={more}
-            loading={loadingMore}
-            error={null}
+            more={paged.more}
+            loading={paged.loading}
+            error={paged.error}
             notes={capped.map((name) => say('Showing only the first issues from {0}', { 0: name }))}
-            onLoadMore={() => void loadMore()}
+            onLoadMore={() => void paged.loadMore()}
           />
         ) : null}
         <StillReading names={reading} />
@@ -358,7 +370,7 @@ export function WorkIssues() {
         ) : null}
         {menu ? <IssueText key={menu.issue.url} row={menu} online={!away.has(menu.host)} /> : null}
       </Sheet>
-      <Sheet open={picking !== null} onClose={() => setPicking(null)} title={say('Issues')}>
+      <PickSheet open={picking !== null} onClose={() => setPicking(null)} title={say('Issues')}>
         <SheetGroup>
           {picking === 'state'
             ? (['open', 'closed', 'all'] as const).map((entry) => (
@@ -400,7 +412,7 @@ export function WorkIssues() {
               ))
             : null}
         </SheetGroup>
-      </Sheet>
+      </PickSheet>
     </Screen>
   )
 }

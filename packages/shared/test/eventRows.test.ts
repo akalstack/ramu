@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { messagePreview } from '../src/chat/eventMarks'
+import { withoutSenderOpening } from '../src/chat/eventMarks'
 import { foldEventRuns, foldUpdates, type EventFamily } from '../src/chat/eventRuns'
 import { goalRunNote } from '../src/chat/goalHistory'
 import type { ThreadNoteEvent } from '../src/chat/threadCard'
@@ -130,13 +130,13 @@ describe('a message’s preview', () => {
       `From ${title} (thread 1a2b3c4d-1000-4000-8000-000000000000), `,
       '(thread 1a2b3c4d): ',
     ])
-      expect(messagePreview(`${opening}your brief overlaps`, title)).toBe('your brief overlaps')
-    expect(messagePreview('From Plan: start now', 'Plan')).toBe('start now')
+      expect(withoutSenderOpening(`${opening}your brief overlaps`, title)).toBe('your brief overlaps')
+    expect(withoutSenderOpening('From Plan: start now', 'Plan')).toBe('start now')
   })
 
   it('keeps words that are the message', () => {
     for (const text of ['From now on: use pnpm', 'From the logs, it hangs', 'Thread safety: check it', 'From "Plan":'])
-      expect(messagePreview(text, 'Plan')).toBe(text)
+      expect(withoutSenderOpening(text, 'Plan')).toBe(text)
   })
 })
 

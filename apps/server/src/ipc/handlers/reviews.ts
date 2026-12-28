@@ -46,7 +46,8 @@ export const registerReviewHandlers: RegisterHandlers = (ctx) => {
     const prompt = await withContext(
       workspace,
       review.taskId,
-      note?.trim() || `Address ${comments.length} review ${comments.length === 1 ? 'comment' : 'comments'}.`,
+      note?.trim() ||
+        (comments.length ? `Address ${comments.length} review ${comments.length === 1 ? 'comment' : 'comments'}.` : ''),
       context,
     )
     return reviews.sendComments(reviewId, comments, prompt, attachmentStore.resolve(attachmentIds), messageId)

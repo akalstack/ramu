@@ -1,7 +1,8 @@
-import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { cn } from 'cn'
-import type { Computer, Project, Task } from '@ramu/shared/types'
-import { chatsLayout, chatsSection, groupRows, isUnwrittenChat } from '@ramu/shared/chat/conversations'
+import { NO_PROJECT, type Computer, type Project, type Task } from '@ramu/shared/types'
+import { isDoneThread } from '@ramu/shared/doneThreads'
+import { chatsLayout, chatsParts, chatsSection, groupRows, isUnwrittenChat } from '@ramu/shared/chat/conversations'
 import { showsThread } from '@ramu/shared/sections'
 import { workGroup } from '@ramu/shared/workGroups'
 import { isArchivedThread } from '@ramu/shared/archivedThreads'
@@ -21,9 +22,11 @@ import { CLEARS_FILTERS } from '../lib/clearFilters'
 import { useHandler } from '../lib/steadyProps'
 import { threadProjectIcon, threadProjectName } from '../sidebar/projects/threadLists'
 import { useComputers } from '../workspace/computers'
+import { moveToGroup, reorderGroups, setGroupedProjects } from './projectGroups'
 import { SidebarChats, useInAppChatHosts } from './SidebarChats'
 import { useHost } from '../workspace/HostProvider'
 import { useHostSelection } from '../workspace/HostSelection'
+import { useSendingThreads, useSendOnScreen } from '../workspace/startingThreads'
 import { HostScope, useWorkspace } from '../workspace/workspace'
 import { useHostThreads, type HostThreads } from '../work/hostThreads'
 import { ownHostId } from '../hosts'
@@ -31,9 +34,9 @@ import { showsHost } from '@ramu/shared/chat/threadRowFact'
 import { ramuHosts } from './hostGroups'
 import {
   autoOrder,
+  chatsInOrder,
   chatsShown,
   chatThreadList,
-  DONE_SHOWN,
   liveThreads,
   THREADS_SHOWN,
 } from '@ramu/shared/chat/threadFold'
@@ -43,16 +46,19 @@ import { RowGlide } from './RowGlide'
 import { useFoldChoice } from '../lib/folds'
 import { Arrived, useRevealOnArrival } from './folds'
 import { MoreDoneLine, ThreadFoldLine } from './ThreadFoldLine'
-import { SortableItem, SortableList } from './SortableList'
+import { startedAway, threadMatches, type DoneFilter } from '@ramu/shared/donePages'
+import { useDoneList } from '../work/doneList'
+import { draggedGroup, SortableItem, SortableList, SortableRows } from './SortableList'
 import { notifyError } from '../chat/Notifications'
 import { errorText, isOlderServiceError } from '../lib/errors'
 import { invokerFor } from '../ipc'
 import { threadBoard, threadBoardStatus, type ThreadBoardCount } from '@ramu/shared/chat/threadBoard'
 import { SidebarThreadsSection } from './SidebarThreadsSection'
 import { clearThreadFilters, setThreadFilters, useThreadFilters, type ThreadShow } from '../sidebar/threadFilters'
-import { PendingThreadsSection, SendingThreadRow } from '../composer/WaitingThreads'
-import { identityChoices, threadIdentity } from '@ramu/shared/identities'
+import { PendingThreadsSection, SendingRows } from '../composer/WaitingThreads'
+import { chosenIdentity, identityChoices, threadIdentity, type IdentityChoice } from '@ramu/shared/identities'
 import { useHostsIdentities } from '../workspace/identities'
+import { useGrowingRows } from '@/components/growing-rows'
 
 /** The app's thread row, drawn again only when its own props or the facts it reads from its store change. */
 const SteadyTaskRow = memo(TaskRow)
@@ -65,10 +71,8 @@ const SHOW_LABELS: Record<ThreadShow, string> = {
 
 /** Whether a thread matches the sidebar's filter by its title, project or chat app; everything does while it is empty. */
 const matches = (task: Task, projects: Project[], query: string) => {
-  const words = query.trim().toLowerCase()
-  if (!words) return true
-  const project = projects.find((entry) => entry.id === task.projectId)?.name ?? ''
-  return `${task.title} ${project} ${task.channel?.name ?? ''}`.toLowerCase().includes(words)
+  const project = projects.find((entry) => entry.id === task.projectId)?.name
+  return threadMatches(task, project, query)
 }
 
 /**
@@ -87,7 +91,10 @@ export function SidebarThreads({ onNewThread, onNewChat }: { onNewThread: () => 
   const { show, project, host: only, identity } = useThreadFilters()
   // A host that is no longer paired cannot narrow the list.
   const onlyHost = hosts.some((host) => host.id === only) ? only : null
-  const sources = useHostThreads(onlyHost ? hosts.filter((host) => host.id === onlyHost) : hosts)
+  const everyHost = useHostThreads(hosts)
+  const sources = onlyHost ? everyHost.filter((source) => source.host === onlyHost) : everyHost
+  // Groups span hosts, so a change to one reaches its projects on hosts the list leaves out too.
+  useEffect(() => setGroupedProjects(everyHost))
   // The field filters Chats too while a shown host keeps them, so it names both only then.
   const shownHosts = sources.map((source) => source.host)
   const inAppOn = useInAppChatHosts(shownHosts)
@@ -98,10 +105,10 @@ export function SidebarThreads({ onNewThread, onNewChat }: { onNewThread: () => 
   // A project no shown host has any more cannot narrow the list either.
   const onlyProject = project && projectNames.includes(project) ? project : null
   const identities = useHostsIdentities(sources.map((source) => source.host))
-  const identityNames = identityChoices(identities)
+  const identityList = identityChoices(identities)
   // An identity no shown host has any more cannot narrow the list either.
-  const onlyIdentity = identity && identityNames.includes(identity) ? identity : null
-  const identityOf = (host: string, task: Task) =>
+  const onlyIdentity = chosenIdentity(identityList, identity)
+  const identityOf = (host: string, task: Pick<Task, 'projectId'>) =>
     threadIdentity(identities[sources.findIndex((source) => source.host === host)] ?? null, task.projectId)
   const filtered = show !== 'all' || !!onlyHost || !!onlyProject || !!onlyIdentity
   // Known threads (a host's store, or its last known overview) list at once; only a host's very first read, with
@@ -143,12 +150,12 @@ export function SidebarThreads({ onNewThread, onNewChat }: { onNewThread: () => 
           },
         ]
       : []),
-    ...(identityNames.length
+    ...(identityList.length
       ? [
           ...(projectNames.length > 1 ? [] : [{ key: 'identities-separator', separator: true as const }]),
           {
             key: 'identities',
-            label: onlyIdentity ?? t('All identities'),
+            label: onlyIdentity?.label ?? t('All identities'),
             submenu: [
               {
                 key: 'all-identities',
@@ -156,11 +163,11 @@ export function SidebarThreads({ onNewThread, onNewChat }: { onNewThread: () => 
                 selected: !onlyIdentity,
                 onSelect: () => setThreadFilters({ identity: null }),
               },
-              ...identityNames.map((name) => ({
-                key: `identity:${name}`,
-                label: name,
-                selected: onlyIdentity === name,
-                onSelect: () => setThreadFilters({ identity: name }),
+              ...identityList.map((choice) => ({
+                key: `identity:${choice.key}`,
+                label: choice.label,
+                selected: onlyIdentity?.key === choice.key,
+                onSelect: () => setThreadFilters({ identity: choice.key }),
               })),
             ],
           },
@@ -168,7 +175,7 @@ export function SidebarThreads({ onNewThread, onNewChat }: { onNewThread: () => 
       : []),
     ...(many
       ? [
-          ...(projectNames.length > 1 || identityNames.length
+          ...(projectNames.length > 1 || identityList.length
             ? []
             : [{ key: 'hosts-separator', separator: true as const }]),
           {
@@ -234,7 +241,7 @@ export function SidebarThreads({ onNewThread, onNewChat }: { onNewThread: () => 
           standard
           label={
             filtered
-              ? t('Filter: {0}', { 0: filterName(show, onlyProject, onlyHost, hosts, onlyIdentity) })
+              ? t('Filter: {0}', { 0: filterName(show, onlyProject, onlyHost, hosts, onlyIdentity?.label ?? null) })
               : t('Filter')
           }
           align="end"
@@ -254,14 +261,11 @@ export function SidebarThreads({ onNewThread, onNewChat }: { onNewThread: () => 
           identity={onlyIdentity}
           identityOf={identityOf}
           sort={sort}
+          onOwnOrder={() => setSort('manual')}
           onNewThread={onNewThread}
           onNewChat={onNewChat}
           waiting={
             <>
-              {/* Threads sent from New thread that their host is still making. */}
-              {sources.map((source) => (
-                <SendingThreadRow key={source.host} hostId={source.host} />
-              ))}
               {/* Threads started here while a host was away; each starts there once it is back. */}
               {sources.map((source) => (
                 <PendingThreadsSection key={source.host} hostId={source.host} />
@@ -328,6 +332,7 @@ function ThreadList({
   identity,
   identityOf,
   sort,
+  onOwnOrder,
   onNewThread,
   onNewChat,
   waiting,
@@ -337,10 +342,12 @@ function ThreadList({
   query: string
   show: ThreadShow
   project: string | null
-  identity: string | null
-  /** The identity a thread acts as on its host, by name; null where the host has one identity. */
-  identityOf: (host: string, task: Task) => string | null
+  identity: IdentityChoice | null
+  /** The id of the identity a thread acts as on its host; null while that is not known. */
+  identityOf: (host: string, task: Pick<Task, 'projectId'>) => string | null
   sort: ThreadSort
+  /** Switches the lists to the person's own order, which their first drag asks for. */
+  onOwnOrder: () => void
   onNewThread: () => void
   onNewChat?: () => void
   /** Threads on their way to a host, which lead the Threads section. */
@@ -355,14 +362,23 @@ function ThreadList({
   for (const source of sources) for (const task of source.tasks) sourceOf.set(task.id, source)
   const quiet = show !== 'all' || !!query.trim() || !!project || !!identity
   // Archived threads list nowhere here; the Archived page holds them.
-  const every = sources.flatMap((source) => source.tasks.filter((task) => !isArchivedThread(task)))
+  // One that is still starting keeps the row it was sent with, whichever comes first: the host's list or its answer.
+  const sends = useSendingThreads().filter(
+    (send) => sources.some((source) => source.host === send.hostId) && !(send.done && sourceOf.has(send.taskId!)),
+  )
+  const projectSends = sends.filter((send) => send.kind === 'project')
+  const sentOnScreen = useSendOnScreen()
+  const starting = new Set(sends.map((send) => send.taskId))
+  const every = sources.flatMap((source) =>
+    source.tasks.filter((task) => !isArchivedThread(task) && !starting.has(task.id)),
+  )
   const listed = quiet
     ? every.filter((task) => {
         const source = sourceOf.get(task.id)!
         return (
           matches(task, source.projects, query) &&
           (!project || source.projects.find((entry) => entry.id === task.projectId)?.name === project) &&
-          (!identity || identityOf(source.host, task) === identity) &&
+          (!identity || identity.ids.includes(identityOf(source.host, task) ?? '')) &&
           (show === 'all' || workGroup(task, task.goalState) === show)
         )
       })
@@ -382,6 +398,24 @@ function ThreadList({
     ),
   )
   const rest = listed.filter((task) => !inChats.has(task.id) && !isUnwrittenChat(task))
+  // The same threads as `rest`, for each host to page its own done ones.
+  const doneFilter = (id: string): DoneFilter => {
+    const named = sources
+      .find((source) => source.host === id)
+      ?.projects.filter((entry) => !project || entry.name === project)
+    const inIdentity = (projectId: string) => !identity || identity.ids.includes(identityOf(id, { projectId }) ?? '')
+    return {
+      list: quiet ? 'all' : 'threads',
+      ...(quiet ? {} : { roots: startedAway(chats.groups) }),
+      ...(inAppOn(id) === false ? { inAppChats: false } : {}),
+      ...(project || identity
+        ? {
+            projects: [...(named ?? []).map((entry) => entry.id), ...(project ? [] : [NO_PROJECT])].filter(inIdentity),
+          }
+        : {}),
+      ...(query.trim() ? { query: query.trim().slice(0, 200) } : {}),
+    }
+  }
   const openOn = (owner: string, taskId: string) => {
     if (owner === host.id) openThread(ws, taskId)
     else select(owner, { kind: 'task', taskId })
@@ -391,18 +425,52 @@ function ThreadList({
     const owner = sourceOf.get(task.id)?.host
     if (owner) openOn(owner, task.id)
   })
-  // A narrowed list shows only part of each group, so nothing is dragged in it.
-  const onReorder =
-    sort === 'manual' && !quiet
-      ? (full: Task[], from: string, to: string) => {
-          const byId = new Map(full.map((task) => [task.id, task]))
-          const ids = full.map((task) => task.id)
-          save(movedTo(ids, from, to).map((id) => byId.get(id)!))
-        }
-      : undefined
   const chatsOnly = chats.groups.map((group) => ({ ...group, work: {} }))
   // The first time a list is sorted by hand it starts as it stood, rather than by age.
   const seeded = useRef(false)
+  // A narrowed list shows only part of each group, so nothing is dragged in it.
+  const onReorder = quiet
+    ? undefined
+    : (full: Task[], from: string, to: string) => {
+        const byId = new Map(full.map((task) => [task.id, task]))
+        const moved = movedTo([...byId.keys()], from, to).map((id) => byId.get(id)!)
+        if (sort === 'manual') return save(moved)
+        // A drag while Ramu sorts asks for one's own order: every other row keeps the place it shows at.
+        seeded.current = true
+        const next = moved.values()
+        save(autoOrder(chatsOnly, rest).map((task) => (byId.has(task.id) ? next.next().value! : task)))
+        onOwnOrder()
+      }
+  /** A project dropped in another group, or out of its own, or a group dropped on another's place. */
+  const onDrop = quiet
+    ? undefined
+    : (from: string, to: string) => {
+        const { own, groups } = chatsParts(chats.groups, sort)
+        const groupOf = (id: string) =>
+          draggedGroup(id) ?? groups.find((part) => part.rows.some((row) => row.task.id === id))?.group.id ?? null
+        const moved = draggedGroup(from)
+        const target = groupOf(to)
+        if (moved !== null) {
+          if (target !== null) reorderGroups(moved, target)
+          return
+        }
+        if (target === groupOf(from)) {
+          // On its own heading it already is where it was dropped.
+          if (draggedGroup(to) !== null) return
+          const rows = groups.find((part) => part.group.id === target)?.rows ?? own
+          return onReorder?.(chatsInOrder(rows, sort), from, to)
+        }
+        // A pinned project stays on top of the list whatever its group, so a drag only moves it there.
+        if (sourceOf.get(from)?.tasks.find((task) => task.id === from)?.pinnedAt) return
+        moveToGroup(from, target)
+        // In one's own order it also lands where it was dropped; otherwise Ramu places it.
+        if (sort !== 'manual' || !sourceOf.has(to)) return
+        const byId = new Map(autoOrder(chatsOnly, rest).map((task) => [task.id, task]))
+        const listed = [own, ...groups.map((part) => part.rows)].flatMap((rows) =>
+          chatsInOrder(rows, sort).map((task) => task.id),
+        )
+        save(movedTo(listed, from, to).map((id) => byId.get(id)!))
+      }
   const unplaced = sort === 'manual' && !quiet && listed.length > 0 && listed.every((task) => task.position == null)
   useEffect(() => {
     if (!unplaced || seeded.current) return
@@ -439,7 +507,12 @@ function ThreadList({
         quiet={quiet}
         sort={sort}
         selected={onScreen}
-        rows={(rows, part) => <ChatRows part={part} rows={rows} work={work} filtering={!!query.trim()} {...props} />}
+        onDrop={onDrop}
+        starting={<SendingRows sends={projectSends} namesHost={many} />}
+        startingShown={projectSends.some((send) => send.id === sentOnScreen) ? sentOnScreen : null}
+        rows={(rows, part, shared) => (
+          <ChatRows part={part} rows={rows} shared={shared} work={work} filtering={!!query.trim()} {...props} />
+        )}
       />
       <SidebarThreadsSection
         tasks={rest}
@@ -448,8 +521,15 @@ function ThreadList({
         newThreadLabel={`${t('New thread')} (${formatKeys('mod+n')})`}
         onNewThread={onNewThread}
       >
+        <SendingRows sends={sends.filter((send) => send.kind === 'thread')} namesHost={many} />
         {waiting}
-        <ThreadRows tasks={rest} {...props} />
+        <ThreadRows
+          tasks={rest}
+          sources={sources}
+          doneKey={show === 'all' ? JSON.stringify([quiet, project, identity?.key, query.trim()]) : null}
+          doneFilter={doneFilter}
+          {...props}
+        />
       </SidebarThreadsSection>
     </RowGlide>
   )
@@ -534,66 +614,88 @@ function threadRow(
   )
 }
 
-function ThreadRows({ tasks, sourceOf, many, query, selected, open, sort, onReorder }: ListProps & { tasks: Task[] }) {
+function ThreadRows({
+  tasks,
+  sources,
+  sourceOf,
+  many,
+  query,
+  selected,
+  open,
+  sort,
+  onReorder,
+  doneKey,
+  doneFilter,
+}: ListProps & {
+  tasks: Task[]
+  sources: readonly HostThreads[]
+  /** What the list is narrowed to, for its done threads; null when it is narrowed to what no done thread is. */
+  doneKey: string | null
+  doneFilter: (host: string) => DoneFilter
+}) {
   useLanguage()
   const [more, setMore] = useFoldChoice('threads-more')
   const [doneOpen, setDoneOpen] = useFoldChoice('threads-done')
-  const [doneShown, setDoneShown] = useState(DONE_SHOWN)
   const filtering = !!query.trim()
+  const older = useDoneList({
+    key: doneKey ?? '',
+    hosts: sources.map((source) => source.host),
+    stores: sources.map((source) => source.store),
+    threads: tasks.flatMap((task) => (isDoneThread(task) ? [{ host: sourceOf.get(task.id)!.host, task }] : [])),
+    choice: filtering ? true : doneOpen,
+    filterOf: doneFilter,
+    typing: filtering,
+    paged: doneKey !== null,
+  })
   const list = chatThreadList(tasks, {
     filtering,
     selected,
     moreLive: more,
     doneOpen,
-    doneShown,
+    done: { ...older.part, rows: older.part.rows.map((thread) => thread.task) },
     sort,
     shown: THREADS_SHOWN,
   })
   useRevealOnArrival(selected, !!list.fold?.more?.current, () => setMore(true))
   useRevealOnArrival(selected, !!list.fold?.done?.current, () => setDoneOpen(true))
-  // Every row of a hand-sorted list is wrapped, so one that finishes keeps its place in the tree; done rows stay put.
-  const thread = (task: Task, fixed = false) => {
-    const row = threadRow(task, { sourceOf, many, selected, open })
-    return onReorder ? (
-      <SortableItem key={task.id} id={task.id} title={task.title} disabled={fixed}>
-        {row}
-      </SortableItem>
-    ) : (
-      row
-    )
-  }
+  const live = useGrowingRows(
+    list.live,
+    list.live.findIndex((task) => task.id === selected),
+  )
+  // Every row is wrapped, so one that finishes, or a list being filtered, keeps its place in the tree; done rows stay put.
+  const thread = (task: Task, fixed = false) => (
+    <SortableItem
+      key={task.id}
+      id={task.id}
+      title={task.title}
+      disabled={fixed || !onReorder}
+      byKeyboard={sort === 'manual'}
+    >
+      {threadRow(task, { sourceOf, many, selected, open })}
+    </SortableItem>
+  )
   // One keyed list rather than one per section: a thread that finishes or starts again moves within it, so its row,
   // and a rename or delete dialog open from it, stay mounted instead of closing and reopening.
   const rows = [
-    ...list.live.map((task) => thread(task)),
+    ...live.shown.map((task) => thread(task)),
+    <Fragment key="end">{live.end}</Fragment>,
     <ThreadFoldLine
       key="fold"
       fold={list.fold}
       place="threads"
       onMore={() => setMore(!more)}
-      onDone={() => {
-        setDoneOpen(!doneOpen)
-        setDoneShown(DONE_SHOWN)
-      }}
+      onDone={() => setDoneOpen(!doneOpen)}
     />,
     ...list.done.map((task) => thread(task, true)),
-    <MoreDoneLine
-      key="more-done"
-      hidden={list.doneHidden}
-      place="threads"
-      onMore={() => setDoneShown(doneShown + DONE_SHOWN)}
-    />,
+    <MoreDoneLine key="more-done" next={list.doneLine} missing={older.missing} onMore={older.more} />,
   ]
-  const body = <div className="flex flex-col gap-0.5 empty:hidden">{rows}</div>
-  return onReorder ? (
+  return (
     <SortableList
-      ids={list.live.map((task) => task.id)}
-      onMove={(from, to) => onReorder(liveThreads(tasks, sort), from, to)}
+      ids={live.shown.map((task) => task.id)}
+      onMove={(from, to) => onReorder?.(liveThreads(tasks, sort), from, to)}
     >
-      {body}
+      <div className="flex flex-col gap-0.5 empty:hidden">{rows}</div>
     </SortableList>
-  ) : (
-    body
   )
 }
 
@@ -604,7 +706,7 @@ type ListProps = {
   selected: string | null
   open: (task: Task) => void
   sort: ThreadSort
-  /** Set while the person can drag rows: the whole group as it shows, and which row was dropped on which. */
+  /** Set while the person can drag rows, which a filtered list does not allow: the whole group as it shows, and which row was dropped on which. */
   onReorder?: (full: Task[], from: string, to: string) => void
 }
 
@@ -620,12 +722,15 @@ const chatsOf = (rows: readonly { task: Task; depth: number }[]) =>
 function ChatRows({
   part,
   rows,
+  shared,
   work,
   filtering,
   ...props
 }: ListProps & {
-  /** Which list of chats: 'own' for those in the app, else the chat app group's key. */
+  /** Which list of chats: 'own' for those in the app, `group:<id>` for a group of them, else the chat app group's key. */
   part: string
+  /** Its rows can be dragged to another list, so the section holds the drag area around them. */
+  shared: boolean
   /** Each chat with the threads it started, which say whether its work is under way. */
   rows: { task: Task; depth: number }[]
   /** Every chat's threads, by the chat's id. */
@@ -639,25 +744,23 @@ function ChatRows({
   useRevealOnArrival(selected, !!shown.fold?.more?.current, () => setMore(true))
   const chats = chatsOf(shown.rows)
   const row = (chat: Task) => <ChatLine key={chat.id} chat={chat} threads={work[chat.id]} {...props} />
+  const ids = chats.map((chat) => chat.id)
+  const items = chats.map((chat) => (
+    <SortableItem key={chat.id} id={chat.id} title={chat.title} disabled={!onReorder} byKeyboard={sort === 'manual'}>
+      {row(chat)}
+    </SortableItem>
+  ))
   const fold = <ThreadFoldLine fold={shown.fold} place="chats" onMore={() => setMore(!more)} />
-  if (!onReorder)
-    return (
-      <>
-        {chats.map(row)}
-        {fold}
-      </>
-    )
-  // A drag places every chat of the group, those held back included.
-  const full = chatsOf(rows)
   return (
     <>
-      <SortableList ids={chats.map((chat) => chat.id)} onMove={(from, to) => onReorder(full, from, to)}>
-        {chats.map((chat) => (
-          <SortableItem key={chat.id} id={chat.id} title={chat.title}>
-            {row(chat)}
-          </SortableItem>
-        ))}
-      </SortableList>
+      {shared ? (
+        <SortableRows ids={ids}>{items}</SortableRows>
+      ) : (
+        // A drag places every chat of the group, those held back included.
+        <SortableList ids={ids} onMove={(from, to) => onReorder?.(chatsInOrder(rows, sort), from, to)}>
+          {items}
+        </SortableList>
+      )}
       {fold}
     </>
   )

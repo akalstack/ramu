@@ -10,13 +10,13 @@ import {
   CircleAlert,
   Download,
   Folder,
-  FolderGit2,
   FolderPlus,
   HardDrive,
   House,
   Lock,
   Monitor,
   PencilLine,
+  RepositoryGlyph,
   X,
 } from '../icons'
 import type { ForgeRepositorySummary } from '@ramu/shared/types'
@@ -55,7 +55,7 @@ import { LoadingLine } from '../components/LoadingLine'
 import { FolderCrumbs } from '../components/FolderCrumbs'
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
-const PLACE_ICONS = { home: House, computer: Monitor, drive: HardDrive, project: FolderGit2 } as const
+const PLACE_ICONS = { home: House, computer: Monitor, drive: HardDrive, project: RepositoryGlyph } as const
 
 /**
  * Add a project from a folder on the selected host: start from its home, root, drives or project folders, walk its
@@ -339,7 +339,7 @@ export default function HostFolders() {
               accessibilityLabel={folder.repo ? `${folder.name}, ${say('Git repository')}` : folder.name}
               style={opening === folder.path ? { backgroundColor: c.pressed } : undefined}
             >
-              {folder.repo ? <FolderGit2 size={16} color={c.accent} /> : <Folder size={16} color={c.text2} />}
+              {folder.repo ? <RepositoryGlyph size={16} color={c.accent} /> : <Folder size={16} color={c.text2} />}
               <T style={{ flex: 1 }} numberOfLines={1}>
                 {folder.name}
               </T>
@@ -512,7 +512,7 @@ export default function HostFolders() {
             ) : (
               <GlassButton
                 primary
-                icon={existing || listing.repo ? FolderGit2 : Folder}
+                icon={existing || listing.repo ? RepositoryGlyph : Folder}
                 title={
                   existing
                     ? say('Add {0}', { 0: existing.name })

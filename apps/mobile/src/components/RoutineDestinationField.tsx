@@ -1,9 +1,10 @@
+import { projectIcon } from './ProjectMark'
 import { useState } from 'react'
 import { destinationChoices, destinationNote, routineDestination } from '@ramu/shared/routineDestination'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { matchesWords } from '@ramu/shared/search/matchWords'
 import type { Routine } from '@ramu/shared/types'
-import { ChevronDown, Folder, MessagesSquare } from '../icons'
+import { ChevronDown, ThreadGlyph } from '../icons'
 import { scoped, useStore } from '../runtime/store'
 import { STANDALONE, type Chat } from '../runtime/types'
 import { useSay } from '../i18n'
@@ -93,7 +94,7 @@ export function RoutineDestinationField({
               {list.slice(0, SHOWN).map((chat) => (
                 <SheetOption
                   key={chat.id}
-                  icon={isConversation(chat) ? MessagesSquare : Folder}
+                  icon={isConversation(chat) ? projectIcon(chat) : ThreadGlyph}
                   title={chat.title}
                   help={[where(chat), chat.doneAt ? say('Done') : null].filter(Boolean).join(' · ') || undefined}
                   selected={chat.taskId === value}

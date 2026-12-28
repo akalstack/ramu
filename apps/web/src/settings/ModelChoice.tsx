@@ -1,5 +1,5 @@
 import type { ReasoningEffort } from '@ramu/shared/types'
-import type { WorkModel, WorkModelChoice } from '@ramu/shared/providers/workModel'
+import { keptEffort, type WorkModel, type WorkModelChoice } from '@ramu/shared/providers/workModel'
 import { isModelListed } from '@ramu/shared/providers/modelVisibility'
 import { Dropdown } from '../Menu'
 import { Combobox } from '@/components/combobox'
@@ -103,7 +103,7 @@ export function ModelChoice({
           onChange({
             provider: model.provider,
             model: model.id,
-            effort: model.defaultEffort ?? null,
+            effort: keptEffort(explicit?.effort, model),
             ...(accountId ? { accountId } : {}),
           })
         }}

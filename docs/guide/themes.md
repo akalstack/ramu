@@ -22,7 +22,7 @@ In **Customize theme → Background**, show a picture behind the app, or a blurr
 ## Fonts and icons
 
 - **Interface font** and **Code font** name fonts installed on your computer.
-- **Icon lines**, **Icon shape** and **Quiet icons** change how every icon is drawn. A theme can bring its own icons, drawn as plain pictures.
+- **Icon lines**, **Icon shape** and **Quiet icons** change how every icon is drawn. A theme can bring its own icons, drawn as plain pictures: projects (`SquareKanban`), threads (`MessagesSquare`), new threads (`MessagesSquarePlus`) and repositories (`FolderGit2`) each have their own.
 - **Logo** chooses whether the Ramu logo takes the text or accent color.
 
 ## On the phone

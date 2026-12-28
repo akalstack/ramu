@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { squirrelEvent } from './squirrel'
 import { START_SERVICE, START_SERVICE_NOW } from './windowsLogin'
 import { isThemePreviewDocument, themePreviewResponse, THEME_PREVIEW_CSP } from './themePreview'
+import { READ_GIVEN_UP } from '@ramu/shared/readMethods'
 import { PRIVACY_PANES, privacyPaneUrl, type PrivacyPane } from '@ramu/shared/privacyPanes'
 import { INTERACTIVE_CSP } from '@ramu/shared/interactive'
 import { ContentDocuments } from './contentDocuments'
@@ -51,18 +52,19 @@ import { DesktopVoice } from './voice'
 import { voiceErrorMessage } from '@ramu/shared/voice/bridge'
 import { newerVersion } from '@ramu/shared/version'
 import { DesktopUpdater, UPDATE_FAILED } from './desktopUpdater'
-import { markUpdateRestart, takeUpdateRestart } from './updateRestart'
+import { markUpdateRestart, startsQuietly, takeUpdateRestart } from './updateRestart'
 import { whileStarting } from './startupWindow'
-import { serviceIsIdle } from './serviceIdle'
+import { serviceIsIdle } from '@ramu/shared/serviceIdle'
 import { ServiceRestart } from './serviceRestart'
 import { ServiceWatch } from './serviceWatch'
 import { AppDialogs } from './appDialogs'
-import { installsAtLaunch, mayInstallUnattended } from './unattendedUpdate'
+import { UNATTENDED_IDLE_SECONDS, installsAtLaunch, mayInstallUnattended } from './unattendedUpdate'
 import { rememberBounds, savedBounds } from './windowBounds'
 import { runtimeBuild } from '@ramu/server/build'
 import { deviceProverFor, loadDeviceKey } from './deviceKeyStore'
 import { unloadLoginService } from './runtimeLauncher'
 import { createInvokeLog } from './invokeLog'
+import { missedRowsLine } from '@ramu/shared/chat/missedRows'
 import type { AppUpdateStatus } from '@ramu/shared/updates'
 import { configureDesktopLanguage, desktopLanguage, t } from './localization'
 import { existsSync, writeFileSync } from 'node:fs'
@@ -97,7 +99,9 @@ import { AttachmentStore } from '@ramu/server/attachments'
 import { imageData, saveBytes, saveCopy, saveDownload, saveParts, suggestedName } from './attachmentActions'
 import { isUnknownMethodError } from '@ramu/shared/chat/bulkModelChange'
 import { mediaResponse, type ReadPart } from '@ramu/client-runtime/hostFiles'
-import { MEDIA_SCHEME, parseMediaUrl } from './hostFiles'
+import { HostDownloads } from './hostDownloads'
+import { opensInApp } from '@ramu/shared/openInApp'
+import { MEDIA_SCHEME, parseFolderFileUrl, parseMediaUrl } from './hostFiles'
 import { terminalMenu } from './terminalMenu'
 import { COMPUTER_NOTICES_KEY } from '@ramu/shared/chat/computerNotices'
 import { createAgentNotifier } from './agentNotifier'
@@ -107,7 +111,9 @@ import { createPairingNotifier } from './pairingNotifier'
 import { createPermissionNotifier } from './permissionNotifier'
 import { SystemNotifications } from './systemNotifications'
 import {
+  onCrowdedReads,
   runtimeInvoke,
+  type InvokeOptions,
   runtimeInvokeRecoverable,
   toEndpoint,
   runtimePair,
@@ -215,12 +221,20 @@ const MAX_FOLLOWED_THREADS = 64
 /** How often a service left on an older build after an update is checked for nothing running, to restart it. */
 const STALE_SERVICE_CHECK_MS = 60_000
 const e2eHeadless = process.env.RAMU_E2E_HEADLESS === '1'
+/** Whether macOS is set to always show scroll bars. Its other two choices leave Ramu's bars to hide when idle. */
+const alwaysScrollbars = () =>
+  process.platform === 'darwin' && systemPreferences.getUserDefault('AppleShowScrollBars', 'string') === 'Always'
 // The background service opened the app only to show a nearby device's pairing request; the window waits for a click.
 const launchedForPairing = process.argv.includes('--pairing-request')
 // The background service opened the app to install a release a person asked for from another device: it installs it
-// as it starts, whether or not Auto-update is on, since the person chose it.
+// as it starts, whether or not Auto-update is on, since the person chose it. With `--when-idle` nobody asked: it is
+// Auto-update with the app closed, which waits until nobody uses the computer.
 const launchedToUpdate = process.argv.includes('--install-update')
-if (e2eHeadless) app.dock?.hide()
+/** Nothing is shown while this start only installs an update, or only follows one the closed app installed. */
+let quietStart =
+  launchedToUpdate ||
+  (app.isPackaged && !launchedForPairing && startsQuietly(app.getPath('userData'), app.getVersion()))
+if (e2eHeadless || quietStart) app.dock?.hide()
 
 /** The first Windows 11 build whose acrylic window material Electron can set while the window is open. */
 const WINDOWS_ACRYLIC_BUILD = 22621
@@ -311,8 +325,11 @@ if (app.isPackaged && !serviceOnly) app.setAsDefaultProtocolClient('ramu')
 function savedWindowColor(state: Record<string, string>) {
   const choice = state.appearance
   nativeTheme.themeSource = choice === 'system' || choice === 'light' ? choice : 'dark'
-  return parseStartupColors(state[STARTUP_COLORS_KEY])[nativeTheme.shouldUseDarkColors ? 'dark' : 'light'].window
+  return savedColors(state).window
 }
+
+const savedColors = (state: Record<string, string>) =>
+  parseStartupColors(state[STARTUP_COLORS_KEY])[nativeTheme.shouldUseDarkColors ? 'dark' : 'light']
 
 async function startServiceOnly() {
   const userData = app.getPath('userData')
@@ -353,7 +370,23 @@ async function main() {
   // of the device state owns writes.
   const loaderBackground = savedWindowColor(new DeviceState(join(userData, 'device-state.json')).snapshot())
   // The person restarted to update, so the service moves to this release now, whatever is running.
-  const updateRestart = !launchedForPairing && takeUpdateRestart(userData, app.getVersion())
+  const updateStart = launchedForPairing
+    ? { restartService: false, quiet: false }
+    : takeUpdateRestart(userData, app.getVersion())
+  const updateRestart = updateStart.restartService
+  // The person opening Ramu meanwhile gets their window. macOS also activates an app as it launches.
+  const launchedAt = Date.now()
+  const openedByPerson = () => {
+    if (!quietStart) return
+    quietStart = false
+    void app.dock?.show()
+  }
+  app.on('activate', () => {
+    if (Date.now() - launchedAt > 3000) openedByPerson()
+  })
+  app.on('second-instance', (_event, argv) => {
+    if (!argv.includes('--install-update')) openedByPerson()
+  })
   // A service from an older release that turns this app away is moved onto this one when the person agrees.
   const replaceOutdated = async () =>
     updateRestart ||
@@ -370,8 +403,8 @@ async function main() {
       })
     ).response === 0
   const runtime =
-    e2eHeadless || launchedForPairing
-      ? await ensureRuntime(userData, daemonPath)
+    e2eHeadless || launchedForPairing || quietStart
+      ? await ensureRuntime(userData, daemonPath, process.execPath, 120_000, async () => updateRestart)
       : await whileStarting(() => ensureRuntime(userData, daemonPath, process.execPath, 120_000, replaceOutdated), {
           title: t('Starting Ramu…'),
           detail: t('The first start after installing or updating can take up to a minute.'),
@@ -451,23 +484,43 @@ async function main() {
     }, STALE_SERVICE_CHECK_MS)
     app.once('before-quit', () => clearInterval(waiting))
   }
-  if (app.isPackaged && !process.env.RAMU_USER_DATA && !e2eHeadless && !launchedForPairing && (await serviceStale())) {
+  if (
+    app.isPackaged &&
+    !process.env.RAMU_USER_DATA &&
+    !e2eHeadless &&
+    !launchedForPairing &&
+    !launchedToUpdate &&
+    (await serviceStale())
+  ) {
     const idle = await serviceIdle()
     if (idle || updateRestart) {
       console.info('[ramu] background service is from an older build; restarting it')
-      await whileStarting(restartRuntime, {
-        title: t('Updating Ramu…'),
-        detail: idle
-          ? t('The background service is restarting with the new version.')
-          : t('Running threads will resume after the restart.'),
-        background: loaderBackground,
-      }).catch((error: unknown) => {
+      await (
+        quietStart
+          ? restartRuntime()
+          : whileStarting(restartRuntime, {
+              title: t('Updating Ramu…'),
+              detail: idle
+                ? t('The background service is restarting with the new version.')
+                : t('Running threads will resume after the restart.'),
+              background: loaderBackground,
+            })
+      ).catch(async (error: unknown) => {
         // A service slow to stop must not keep Ramu from opening.
         console.warn('[ramu] service restart failed', error)
-        restartStaleServiceOnceIdle()
+        // No window stays to start it again later, and the host is out of reach without one.
+        if (quietStart) await startRuntime().catch(() => {})
+        else restartStaleServiceOnceIdle()
       })
     } else restartStaleServiceOnceIdle()
   }
+  /** Tells the service how the install goes that it opened this app for, and so whoever asked for it. */
+  const reportInstall = (report: { outcome: 'installing' | 'busy' } | { outcome: 'failed'; message: string }) =>
+    runtimeInvoke(runtime, 'updates.installReport', [report]).catch(() => {})
+  if (updateStart.quiet && !updateRestart)
+    await reportInstall({ outcome: 'failed', message: 'The new version could not replace the installed app.' })
+  // `exit`, not `quit`: with Keep running off, quitting also stops the service this start was for.
+  if (updateStart.quiet && quietStart) return app.exit(0)
   // Every crash goes to the host's problem log, counted by its stack there; nothing is uploaded.
   const desktopCrash = (message: string, stack: string) =>
     void runtimeInvoke(runtime, 'problems.crash', [
@@ -572,6 +625,7 @@ async function main() {
   const desktopUpdater = new DesktopUpdater(userData, () => showUpdaterChange())
   // A release the service downloaded while Ramu was closed installs now, before any window holds work, rather than
   // waiting until the person leaves the computer idle with the window open. The service follows once nothing runs, or at once when the person asked.
+  let installProblem = 'This copy of Ramu cannot install updates itself.'
   if (
     app.isPackaged &&
     !process.env.RAMU_USER_DATA &&
@@ -580,30 +634,50 @@ async function main() {
     !process.argv.includes(UPDATE_FAILED) &&
     desktopUpdater.supported
   ) {
+    if (process.argv.includes('--when-idle') && powerMonitor.getSystemIdleTime() < UNATTENDED_IDLE_SECONDS) {
+      await reportInstall({ outcome: 'busy' })
+      if (quietStart) return app.exit(0)
+    }
+    installProblem = 'There was no downloaded release to install.'
     const staged = await Promise.all([
       runtimeInvoke(runtime, 'updates.status'),
       runtimeInvoke(runtime, 'settings.app.get'),
     ]).catch(() => null)
     if (staged && installsAtLaunch(staged[0], staged[1].appAutoUpdate || launchedToUpdate, app.getVersion())) {
-      const prepared = await whileStarting(
-        () =>
-          desktopUpdater.readyFor(staged[0], 90_000).then(
-            () => true,
-            () => false,
-          ),
-        {
-          title: t('Updating Ramu…'),
-          detail: t('Installing the update downloaded while Ramu was closed.'),
-          background: loaderBackground,
-        },
-      )
+      const prepare = () =>
+        desktopUpdater.readyFor(staged[0], 90_000).then(
+          () => true,
+          (error: unknown) => {
+            installProblem = error instanceof Error ? error.message : String(error)
+            return false
+          },
+        )
+      const prepared = await (quietStart
+        ? prepare()
+        : whileStarting(prepare, {
+            title: t('Updating Ramu…'),
+            detail: t('Installing the update downloaded while Ramu was closed.'),
+            background: loaderBackground,
+          }))
       // A build that fails to prepare starts as it is; the update stays offered in the status bar and Settings.
       if (prepared) {
-        if (launchedToUpdate) markUpdateRestart(userData, app.getVersion())
+        if (launchedToUpdate) {
+          await reportInstall({ outcome: 'installing' })
+          markUpdateRestart(userData, app.getVersion(), quietStart)
+        }
         desktopUpdater.install()
         return
       }
+    } else if (launchedToUpdate && (await serviceStale())) {
+      // The release is installed already, and only the service still runs the one before it.
+      await reportInstall({ outcome: 'installing' })
+      await restartRuntime()
+      if (quietStart) return app.exit(0)
     }
+  }
+  if (launchedToUpdate && quietStart) {
+    await reportInstall({ outcome: 'failed', message: installProblem.slice(0, 1000) })
+    return app.exit(0)
   }
 
   // Dictation: main owns the microphone permission, the single recording lease and the local recognizer.
@@ -885,7 +959,9 @@ async function main() {
     backgroundColor: windowColor,
     load: async (window, query) => {
       // This window has the system's own title bar, so the page keeps no room for the macOS window buttons.
-      window.webContents.on('dom-ready', () => window.webContents.send('ramu:window-chrome', { controlsInset: 0 }))
+      window.webContents.on('dom-ready', () =>
+        window.webContents.send('ramu:window-chrome', { controlsInset: 0, alwaysScrollbars: alwaysScrollbars() }),
+      )
       window.webContents.on('context-menu', (_event, params) => {
         const items = [...copyLinkItems(params.linkURL, (url) => clipboard.writeText(url)), ...editMenuItems(params)]
         if (items.length) Menu.buildFromTemplate(items).popup({ window })
@@ -923,6 +999,7 @@ async function main() {
     if (!contents.isDestroyed())
       contents.send('ramu:window-chrome', {
         controlsInset: process.platform === 'darwin' && !win.isFullScreen() ? 84 : 0,
+        alwaysScrollbars: alwaysScrollbars(),
       })
   }
   const wire = (contents: WebContents) => {
@@ -1271,7 +1348,10 @@ async function main() {
   }
   // The integrated browser's tabs live in this shell; every call names the host and thread it is for.
   const browserProfiles = new BrowserProfiles(join(userData, 'browser-profiles.json'))
-  const browserGuests = new ElectronGuestFactory(() => (win.isDestroyed() ? null : win))
+  const browserGuests = new ElectronGuestFactory(
+    () => (win.isDestroyed() ? null : win),
+    () => savedColors(deviceState.snapshot()).accent,
+  )
   const browser = new BrowserRuntime(
     browserGuests,
     () => browserProfiles.ids(),
@@ -1375,7 +1455,9 @@ async function main() {
           })
           value = result.canceled ? [] : result.filePaths
         } else if (payload.method === 'reveal' && payload.path) shell.showItemInFolder(payload.path)
-        else if (payload.method === 'installUpdate') {
+        else if (payload.method === 'open' && payload.path) {
+          if (await shell.openPath(payload.path)) throw new Error(t('No app on this computer could open this file.'))
+        } else if (payload.method === 'installUpdate') {
           // Asked from another of the person's devices: install only a signed build that is fully prepared.
           await desktopUpdater.readyFor(await runtimeInvoke(runtime, 'updates.status'))
           await runtimeInvoke(runtime, 'host.reply', [payload.requestId, null])
@@ -1485,7 +1567,7 @@ async function main() {
     text: (message: string) => t(message),
   })
   /** Runs a call on another host's server and nudges overviews when it changed threads or projects. */
-  const runOnHost = async (id: string, method: string, args: unknown[], keyed: { operationKey?: string } = {}) => {
+  const runOnHost = async (id: string, method: string, args: unknown[], keyed: InvokeOptions = {}) => {
     const result = await runtimeInvokeRecoverable(computers.endpoint(id), method, args, keyed)
     if (method === 'background.status') computers.sawName(id, (result as { hostname?: string }).hostname)
     const channel = activityChannel(method)
@@ -1497,10 +1579,51 @@ async function main() {
     (hostId: string, id: string): ReadPart =>
     (offset) =>
       runOnHost(hostId, 'attachments.chunk', [id, offset]) as ReturnType<ReadPart>
+  /** Reads a file of a thread's folders the same way, on this computer or another host, which checks each part. */
+  const folderFileParts =
+    (hostId: string, file: { taskId: string; repoId: string; path: string }): ReadPart =>
+    (offset) => {
+      const args = [file.taskId, file.repoId, file.path, offset]
+      return (
+        hostId === LOCAL ? runtimeInvoke(runtime, 'files.chunk', args) : runOnHost(hostId, 'files.chunk', args)
+      ) as ReturnType<ReadPart>
+    }
+  const hostDownloads = new HostDownloads({
+    folder: () => app.getPath('downloads'),
+    read: (file) => folderFileParts(file.hostId, file),
+    changed: () => {
+      if (!win.isDestroyed()) win.webContents.send('host-downloads:changed', {})
+    },
+    text: (message) => t(message),
+  })
+  app.on('will-quit', () => hostDownloads.close())
+  /** Saves another host's file to this computer's Downloads. Nothing it saved is opened but on the person's press. */
+  const hostDownloadMethod = async (method: string, args: unknown[]) => {
+    if (method === 'hostDownloads.list') return hostDownloads.list()
+    if (!args.length || args.some((arg) => typeof arg !== 'string' || !arg)) throw new Error('Invalid download')
+    const [first, taskId, repoId, path] = args as string[]
+    if (method === 'hostDownloads.start') {
+      if (!taskId || !repoId || !path || first === LOCAL || !computers.exists(first!))
+        throw new Error('Invalid download')
+      return hostDownloads.start({ hostId: first!, taskId, repoId, path })
+    }
+    if (method === 'hostDownloads.retry') return hostDownloads.retry(first!)
+    if (method === 'hostDownloads.cancel') return hostDownloads.cancel(first!)
+    if (method === 'hostDownloads.dismiss') return hostDownloads.dismiss(first!)
+    const file = hostDownloads.file(first!)
+    if (method === 'hostDownloads.reveal') return shell.showItemInFolder(file)
+    if (method !== 'hostDownloads.open' || !opensInApp(file)) throw new Error('Invalid download')
+    if (await shell.openPath(file)) throw new Error(t('No app on this computer could open this file.'))
+  }
   session.defaultSession.protocol.handle(MEDIA_SCHEME, async (request) => {
+    const range = request.headers.get('range')
+    const inFolder = parseFolderFileUrl(request.url)
+    if (inFolder && computers.exists(inFolder.hostId))
+      return mediaResponse(range, inFolder.mimeType, folderFileParts(inFolder.hostId, inFolder)).catch(
+        () => new Response(null, { status: 502 }),
+      )
     const file = parseMediaUrl(request.url)
     if (!file || !computers.exists(file.hostId)) return new Response(null, { status: 404 })
-    const range = request.headers.get('range')
     try {
       return await mediaResponse(range, file.mimeType, attachmentParts(file.hostId, file.id))
     } catch (error) {
@@ -1555,6 +1678,7 @@ async function main() {
     throw new Error('Invalid request')
   }
   const invokeLog = createInvokeLog(join(userData, 'desktop-errors.log'))
+  onCrowdedReads((line) => invokeLog.note(line))
   // A busy app reads its connections late, which looks to the service like a window that stopped answering.
   {
     // Every 5 s rather than every second, so the app is not woken once a second for this alone.
@@ -1572,6 +1696,7 @@ async function main() {
     requestArgs: unknown,
     requestHost?: unknown,
     requestKey?: unknown,
+    unsent?: AbortSignal,
   ) => {
     // Only our windows may invoke IPC. Normal calls reach their owning computer; explicit computer management validates its target below.
     // The live view window is trusted only for watching and stopping.
@@ -1582,7 +1707,7 @@ async function main() {
     if (typeof requestMethod !== 'string' || !Array.isArray(requestArgs)) throw new Error('Invalid request')
     if (requestKey !== undefined && !(typeof requestKey === 'string' && OPERATION_KEY_PATTERN.test(requestKey)))
       throw new Error('Invalid request')
-    const keyed = requestKey === undefined ? {} : { operationKey: requestKey }
+    const keyed = { ...(requestKey === undefined ? {} : { operationKey: requestKey }), ...(unsent ? { unsent } : {}) }
     if (fromLive && !liveMethodAllowed(requestMethod)) throw new Error('That is not available in the live view.')
     // The main window's own state (threads it streams, its host filter) stays its own; the artifact window's store
     // asks for them too and is answered without changing them.
@@ -1776,6 +1901,7 @@ async function main() {
       return { data: shown.toJPEG(80).toString('base64'), type: 'image/jpeg' }
     }
     if (method === 'app.version') return app.getVersion()
+    if (method.startsWith('hostDownloads.')) return hostDownloadMethod(method, args)
     if (method === 'app.content.mount') return contentDocuments.mount(args[0], args[1])
     if (method === 'app.content.release') return contentDocuments.release(args[0])
     if (method === 'app.systemLanguages') {
@@ -1915,6 +2041,10 @@ async function main() {
       if (typeof id !== 'string' || !computers.exists(id) || computers.status(id) !== 'connected')
         throw new Error('That host is not connected')
       return overviewReads.read(id)
+    }
+    if (method === 'computers.missedRows') {
+      invokeLog.note(missedRowsLine(args))
+      return
     }
     if (method === 'computers.appMemory') {
       return app.getAppMetrics().reduce((sum, metric) => sum + metric.memory.workingSetSize * 1024, 0)
@@ -2188,14 +2318,31 @@ async function main() {
     }
     return runtimeInvokeRecoverable(target, method, args, keyed)
   }
+  // Reads a window can still give up, by window and the number it gave them.
+  const waitingReads = new Map<string, AbortController>()
+  ipcMain.on('ramu:invoke:drop', (event, readId: unknown) => waitingReads.get(`${event.sender.id}:${readId}`)?.abort())
   ipcMain.handle(
     'ramu:invoke',
-    async (event, requestMethod: unknown, requestArgs: unknown, requestHost?: unknown, requestKey?: unknown) => {
+    async (
+      event,
+      requestMethod: unknown,
+      requestArgs: unknown,
+      requestHost?: unknown,
+      requestKey?: unknown,
+      readId?: unknown,
+    ) => {
+      const read = typeof readId === 'number' ? `${event.sender.id}:${readId}` : null
+      const given = read ? new AbortController() : null
+      if (read && given) waitingReads.set(read, given)
       try {
-        return await handleInvoke(event, requestMethod, requestArgs, requestHost, requestKey)
+        return await handleInvoke(event, requestMethod, requestArgs, requestHost, requestKey, given?.signal)
       } catch (error) {
+        if (given?.signal.aborted && (error as { name?: string }).name === 'AbortError')
+          throw new Error(READ_GIVEN_UP, { cause: error })
         invokeLog.record(requestMethod, requestHost, error)
         throw error
+      } finally {
+        if (read) waitingReads.delete(read)
       }
     },
   )
@@ -2306,6 +2453,7 @@ async function main() {
   // Keep the bridge available until windows have closed; renderers can still invoke it during before-quit.
   app.on('will-quit', () => {
     ipcMain.removeHandler('ramu:invoke')
+    ipcMain.removeAllListeners('ramu:invoke:drop')
     ipcMain.removeAllListeners('ramu:device-state')
     ipcMain.removeAllListeners('ramu:device-state:set')
     ipcMain.removeAllListeners('ramu:on-screen')
@@ -2329,6 +2477,8 @@ if (serviceOnly)
 else if (!squirrel && !secondCopy)
   void main().catch((error: unknown) => {
     console.error('Ramu startup failed:', error)
+    // Nobody opened this start, so nobody is there to read why; the service tells whoever asked for the update.
+    if (quietStart) return app.exit(1)
     dialog.showErrorBox(t('Could not start Ramu'), error instanceof Error ? error.message : String(error))
     app.quit()
   })

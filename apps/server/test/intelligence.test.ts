@@ -3,8 +3,11 @@ import { configureProviderBinaries } from '../src/providers/providerBinaries'
 import { expect, it } from 'vitest'
 import { intelligenceSchema } from '../src/intelligence'
 
-it('rejects out-of-range intelligence values', () => {
-  expect(() => intelligenceSchema.parse({ dailyReviews: 0 })).toThrow()
+it('rejects out-of-range values, and ignores the review limit an older settings file still holds', () => {
+  expect(() => intelligenceSchema.parse({ archiveSkillDays: 0 })).toThrow()
+  const kept = intelligenceSchema.parse({ learning: 'review', dailyReviews: 0 })
+  expect(kept).toMatchObject({ learning: 'review' })
+  expect(kept).not.toHaveProperty('dailyReviews')
 })
 
 it('defaults recall on for existing profiles and keeps it independent of learning', () => {

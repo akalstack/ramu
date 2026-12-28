@@ -3,18 +3,19 @@ import { Platform, View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import {
   CHAT_CONTEXT_MAX,
-  CONTEXT_SEARCH_FROM,
   contextKey,
   contextRows,
   toggleContext,
   type ChatContextItem,
 } from '@ramu/shared/chat/chatContext'
+import { listHasSearch } from '@ramu/shared/search/listSearch'
 import { ListSearch } from '../components/ListSearch'
 import { Header, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from '../components/Screen'
 import { SheetGroup, SheetOption } from '../components/SheetOptions'
+import { ProjectIcon } from '../components/ProjectIcon'
 import { Button, T } from '../components/ui'
 import { useSay } from '../i18n'
-import { Folder, FolderGit2, FolderPlus } from '../icons'
+import { Folder, FolderPlus } from '../icons'
 import { pickFolder } from '../runtime/folderPick'
 import { newChatContext, setNewChatContext } from '../runtime/newChatContext'
 import { hostRepositories } from '../runtime/issueProject'
@@ -117,7 +118,7 @@ export default function ChatContextScreen() {
           {say('Ramu looks here first. Optional, and you can change it any time.')}
         </T>
         <View style={{ paddingHorizontal: space.l, gap: space.m }}>
-          {folders.length + repositories.length >= CONTEXT_SEARCH_FROM ? (
+          {listHasSearch(folders.length + repositories.length) ? (
             <ListSearch value={query} onChangeText={setQuery} label={say('Search repositories and folders…')} />
           ) : null}
           <SheetGroup>
@@ -126,7 +127,15 @@ export default function ChatContextScreen() {
               return (
                 <SheetOption
                   key={contextKey(item)}
-                  icon={item.kind === 'folder' ? Folder : FolderGit2}
+                  icon={Folder}
+                  leading={
+                    item.kind === 'repository' ? (
+                      <ProjectIcon
+                        project={{ computerId: params.host, id: `${params.host}:${item.id}`, name }}
+                        size={22}
+                      />
+                    ) : undefined
+                  }
                   title={name}
                   {...(path ? { help: path } : {})}
                   selected={on}

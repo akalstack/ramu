@@ -6,6 +6,7 @@ import {
   AUTO_PROJECT,
   DEFAULT_AGENT_SETTINGS,
   NO_PROJECT,
+  type Attachment,
   type FileContext,
   type AgentSettings,
 } from '@ramu/shared/types'
@@ -18,6 +19,10 @@ const state = vi.hoisted(() => ({
   returnedTo: [] as string[],
   route: { kind: 'unknown' } as Record<string, unknown>,
   setupFailed: false,
+  identities: null as unknown,
+  saved: null as { candidates: unknown; whole?: string } | null,
+  farFails: '',
+  offered: [] as unknown[],
   consumed: 0,
   draftUnchanged: true,
   draftPersisted: true,
@@ -36,7 +41,7 @@ const state = vi.hoisted(() => ({
     retry: vi.fn(),
   },
   editor: undefined as { choice?: BranchChoice; onChange: (choice?: BranchChoice) => void } | undefined,
-  composer: undefined as { onSubmit: (context: FileContext[]) => Promise<void> } | undefined,
+  composer: undefined as { onSubmit: (context: FileContext[], files?: Attachment[]) => Promise<void> } | undefined,
   calls: [] as { method: string; args: unknown[] }[],
   elsewhere: [] as { host: string; method: string; args: unknown[] }[],
   announced: [] as { host: string; key: string; text: string }[],
@@ -59,15 +64,20 @@ vi.mock('../src/models/ModelSets', () => ({
 }))
 vi.mock('../src/settings/Usage', () => ({ useUsage: () => [] }))
 vi.mock('../src/workspace/workspace', () => ({
+  publishedStore: () => null,
   useHostRuntime: () => ({ on: () => () => {} }),
   useWorkspacesOf: () => [],
   useWorkspace: () => ({
-    projects: [{ id: 'p', name: 'Project' }],
+    projects: [
+      { id: 'p', name: 'Project' },
+      { id: 'q', name: 'Account' },
+    ],
     repos: { p: [{ id: 'repo', name: 'Repo' }] },
     workspaces: state.workspaces,
     tasks: state.tasks,
     composing: 'p',
     composingWorkspace: null,
+    ui: { sidebar: 'threads' },
     refresh: async () => {},
     showTask() {},
     openTask(taskId: string) {
@@ -95,6 +105,8 @@ vi.mock('../src/workspace/HostProvider', () => ({
         return { task: { id: 'created' } }
       }
       if (method === 'projects.route') return state.route
+      if (method === 'chats.start') return { taskId: 'project' }
+      if (method === 'attachments.chunk') return { data: btoa('photo'), size: 5 }
       if (method === 'tasks.workspaceOptions')
         return {
           defaultCheckoutMode: 'current',
@@ -146,6 +158,7 @@ vi.mock('../src/composer/drafts', () => ({
   loadDraft: () => state.prompt,
   loadJsonDraft: (_key: string, _host: string, _valid: unknown, empty: unknown) => empty,
   loadSentPrompts: () => [],
+  saveDraft: () => true,
   saveJsonDraft() {},
   saveSentPrompt: () => [],
   useDraftPersistence: () => () => {
@@ -156,12 +169,23 @@ vi.mock('../src/composer/drafts', () => ({
   announceDraftSent: (host: string, key: string, text: string) => state.announced.push({ host, key, text }),
   useDraftSentElsewhere() {},
 }))
+vi.mock('../src/composer/routeChoice', () => ({
+  loadRouteChoice: () => state.saved?.candidates ?? null,
+  routeWhole: () => state.saved?.whole,
+  saveRouteChoice: (_store: unknown, _prompt: string, candidates: unknown) => state.offered.push(candidates),
+}))
 vi.mock('../src/hostStorage', () => ({ hostStorageFor: () => ({ getItem: () => null, setItem() {} }) }))
 vi.mock('../src/ipc', () => ({
   ramu: {
     invokeOn: async (host: string, method: string, ...args: unknown[]) => {
       state.elsewhere.push({ host, method, args })
-      return { taskId: 'far-thread', title: 'Fix login', projectName: 'Jobs' }
+      if (method === 'identities.get') return state.identities
+      if (method === state.farFails) throw new Error('Connection lost')
+      if (method === 'attachments.begin') return 'token'
+      if (method === 'attachments.finish') return { id: 'far-photo' }
+      if (method === 'tasks.workspaceOptions') return { defaultCheckoutMode: 'current', worktreeUnavailable: null }
+      if (method === 'chats.start') return { taskId: 'far-project' }
+      return method === 'thread.begin' ? { task: { id: 'far-thread' } } : null
     },
   },
 }))
@@ -173,7 +197,7 @@ vi.mock('../src/views/agent/components/StartingThread', () => ({ StartingTranscr
 vi.mock('../src/dataQueries', () => ({ ipcQueryKeyOn: (...key: unknown[]) => key }))
 vi.mock('../src/chat/AgentControls', () => ({ AgentControls: () => null }))
 vi.mock('../src/composer/Composer', () => ({
-  Composer: (props: { onSubmit: (context: FileContext[]) => Promise<void> }) => {
+  Composer: (props: { onSubmit: (context: FileContext[], files?: Attachment[]) => Promise<void> }) => {
     state.composer = props
     return null
   },
@@ -218,7 +242,7 @@ vi.mock('@tanstack/react-query', () => ({
   }),
 }))
 import { NewThread } from '../src/NewThread'
-import { startingThreads } from '../src/workspace/startingThreads'
+import { sendingThreads, startingThreads } from '../src/workspace/startingThreads'
 
 beforeEach(() => {
   state.openedTasks = []
@@ -227,6 +251,11 @@ beforeEach(() => {
   state.returnedTo = []
   state.prompt = 'Fix login'
   state.failMethod = ''
+  state.farFails = ''
+  state.identities = null
+  state.offered = []
+  state.elsewhere = []
+  state.opened = []
   state.route = { kind: 'unknown' }
   state.setupFailed = false
   state.consumed = 0
@@ -247,7 +276,11 @@ beforeEach(() => {
   state.draft.confirmed = true
   state.draft.problem = undefined
 })
-const render = (projectId = 'p') => renderToStaticMarkup(createElement(NewThread, { projectId, onProjectChange() {} }))
+const render = (projectId = 'p') => {
+  sendingThreads.open('a')
+  sendingThreads.setInFront({ hostId: 'a', page: projectId })
+  return renderToStaticMarkup(createElement(NewThread, { projectId, onProjectChange() {} }))
+}
 
 it('refuses creation until an unreadable draft workspace choice is reviewed', async () => {
   state.draft.confirmed = false
@@ -321,6 +354,33 @@ it('opens a worktree thread at once and leaves its setup to the host, which keep
   expect(state.announced).toEqual([expect.objectContaining({ key: expect.any(String), text: state.prompt })])
   // Setting up and starting happen on the host; nothing here deletes the thread or sets it up again.
   expect(state.calls.some((call) => call.method === 'tasks.delete' || call.method === 'tasks.setup')).toBe(false)
+})
+
+it('lists a thread that started after the person left, and changes nothing on screen', async () => {
+  render()
+  const sent = state.composer!.onSubmit([])
+  expect(sendingThreads.shown('a', 'p')).toMatchObject({ title: 'Fix login', kind: 'thread' })
+  sendingThreads.setInFront(null)
+  await sent
+  expect(state.openedTasks).toEqual([])
+  expect(state.returnedTo).toEqual([])
+  expect(sendingThreads.all().at(-1)).toMatchObject({ taskId: 'created', done: true })
+  // The message is gone from the box all the same.
+  expect(state.consumed).toBe(1)
+})
+
+it('leaves the person where they are when a start they left fails, with the message and its reason on its row', async () => {
+  state.failMethod = 'thread.begin'
+  render()
+  const sent = state.composer!.onSubmit([], [photo]).catch(() => {})
+  sendingThreads.setInFront(null)
+  await sent
+  expect(state.returnedTo).toEqual([])
+  expect(sendingThreads.all().at(-1)).toMatchObject({
+    text: 'Fix login',
+    attachments: [photo],
+    returned: { reason: expect.stringContaining('Delivery rejected') },
+  })
 })
 
 it('supports a deliberate file-only first message through the existing context boundary', async () => {
@@ -471,15 +531,103 @@ it('Auto starts a request that belongs to a project on another host there, and o
   const route = state.calls.find((call) => call.method === 'projects.route')
   expect(route?.args[2]).toEqual({ others: [{ id: 'host0:jobs', name: 'Jobs', host: 'vps' }], localHost: '' })
   expect(state.calls.some((call) => call.method === 'tasks.create')).toBe(false)
-  expect(state.elsewhere).toEqual([
-    {
-      host: 'vps',
-      method: 'threads.startInProject',
-      args: [{ projectId: 'jobs', title: 'Fix login', prompt: 'Fix login' }, expect.anything()],
-    },
-  ])
+  const begun = state.elsewhere.find((call) => call.method === 'thread.begin')
+  expect(begun).toMatchObject({ host: 'vps' })
+  expect(begun!.args[0]).toMatchObject({ projectId: 'jobs', title: 'Fix login', mode: 'current' })
+  expect(begun!.args[2]).toBe('Fix login')
   expect(state.opened).toEqual([{ host: 'vps', taskId: 'far-thread' }])
   expect(state.consumed).toBe(1)
+})
+
+const photo = { id: 'photo', name: 'crash.png', size: 5, mimeType: 'image/png', path: '' } as Attachment
+const pointed: FileContext = { repoId: 'repo', path: 'src/login.ts', source: 'mention' }
+const several = (...ids: string[]) => ({
+  kind: 'several',
+  parts: ids.map((projectId) => ({ projectId, reason: 'Mentions it' })),
+})
+
+it('Auto copies files to the other host and says there which files were pointed at', async () => {
+  state.route = { kind: 'resolved', projectId: 'host0:jobs', reason: 'Mentions “Jobs”', via: 'name' }
+  render(AUTO_PROJECT)
+  await state.composer!.onSubmit([pointed], [photo])
+  const begun = state.elsewhere.find((call) => call.method === 'thread.begin')!
+  expect(begun.args[2]).toContain('src/login.ts')
+  expect(begun.args[4]).toEqual(['far-photo'])
+  expect(state.elsewhere.find((call) => call.method === 'attachments.part')?.args).toEqual(['token', 0, btoa('photo')])
+})
+
+it('Auto keeps the message when the other host fails half way', async () => {
+  state.route = { kind: 'resolved', projectId: 'host0:jobs', reason: 'Mentions “Jobs”', via: 'name' }
+  state.farFails = 'attachments.finish'
+  render(AUTO_PROJECT)
+  await expect(state.composer!.onSubmit([], [photo])).rejects.toThrow('Connection lost')
+  expect(state.elsewhere.some((call) => call.method === 'thread.begin')).toBe(false)
+  expect(state.consumed).toBe(0)
+})
+
+it('Auto starts one project with the message when several repositories need changes', async () => {
+  state.route = several('p', 'q')
+  render(AUTO_PROJECT)
+  await state.composer!.onSubmit([pointed], [photo])
+  const called = (method: string) => state.calls.find((call) => call.method === method)?.args
+  expect(called('chats.setContext')).toEqual([
+    'project',
+    [
+      { kind: 'repository', id: 'p' },
+      { kind: 'repository', id: 'q' },
+    ],
+  ])
+  expect(called('chats.chosen')).toEqual([
+    'project',
+    [
+      { id: 'p', name: 'Project' },
+      { id: 'q', name: 'Account' },
+    ],
+  ])
+  expect(called('agent.start')?.slice(0, 5)).toEqual(['project', 'Fix login', expect.anything(), ['photo'], [pointed]])
+  expect(state.calls.some((call) => call.method === 'tasks.create')).toBe(false)
+  expect(state.consumed).toBe(1)
+})
+
+it('Auto takes back a project whose agent does not start and keeps the message', async () => {
+  state.route = several('p', 'q')
+  state.failMethod = 'agent.start'
+  render(AUTO_PROJECT)
+  await expect(state.composer!.onSubmit([], [photo])).rejects.toThrow('Delivery rejected')
+  expect(state.calls.at(-1)).toEqual({ method: 'tasks.delete', args: ['project', false] })
+  expect(state.consumed).toBe(0)
+})
+
+it('Auto asks before mixing identities, and never starts apart threads for repositories on different hosts', async () => {
+  state.route = several('p', 'q')
+  state.identities = {
+    settings: { identities: [{ id: 'work', isDefault: true }, { id: 'home' }] },
+    projects: [{ projectId: 'q', identityId: 'home' }],
+  }
+  render(AUTO_PROJECT)
+  await state.composer!.onSubmit([])
+  expect(state.offered.at(-1)).toMatchObject([
+    { projectId: 'p', together: true },
+    { projectId: 'q', together: true },
+  ])
+  state.route = several('p', 'host0:jobs')
+  await state.composer!.onSubmit([])
+  expect(state.offered.at(-1)).toEqual(several('p', 'host0:jobs').parts)
+  expect(state.calls.some(({ method }) => method === 'chats.start' || method === 'thread.begin')).toBe(false)
+  expect(state.elsewhere.map(({ method }) => method)).toEqual(['identities.get'])
+  expect(state.consumed).toBe(0)
+})
+
+it('Auto offers a project beside the likely repository when it cannot tell one from several', async () => {
+  const candidates = ['p', 'q'].map((projectId) => ({ projectId, reason: 'Fits' }))
+  state.route = { kind: 'ambiguous', candidates, together: ['p', 'q'] }
+  render(AUTO_PROJECT)
+  await state.composer!.onSubmit([])
+  expect(state.offered.at(-1)).toEqual(candidates.map((choice) => ({ ...choice, together: true })))
+  expect(state.calls.some(({ method }) => method === 'chats.start' || method === 'thread.begin')).toBe(false)
+  state.route = { kind: 'ambiguous', candidates }
+  await state.composer!.onSubmit([])
+  expect(state.offered.at(-1)).toEqual(candidates)
 })
 
 it('Auto never sends a stale or missing destination to the server', async () => {

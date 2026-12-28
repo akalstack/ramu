@@ -11,7 +11,13 @@ const json = { type: 'boolean', description: 'Print JSON' } as const
 const start = leaf('thread start', {
   meta: { name: 'start', description: 'Start a thread here, labelled Started from a terminal' },
   args: {
-    project: { type: 'string', required: true, valueHint: 'name', description: 'The repository to start it in' },
+    repository: {
+      type: 'string',
+      alias: 'project',
+      required: true,
+      valueHint: 'name',
+      description: 'The repository to start it in',
+    },
     access: {
       type: 'enum',
       options: ['edits', 'auto', 'full'] as ['edits', 'auto', 'full'],
@@ -30,11 +36,11 @@ const start = leaf('thread start', {
   variadic: true,
   run: async ({ args }) => {
     const prompt = args._.join(' ').trim()
-    if (!prompt) fail('Say what to ask: ramu thread start --project <name> <prompt>.')
+    if (!prompt) fail('Say what to ask: ramu thread start --repository <name> <prompt>.')
     const started = await call<{ taskId: string; title: string; error?: string }>('terminalThreads.start', [
       {
         prompt,
-        project: args.project,
+        project: args.repository,
         ...(args.title ? { title: args.title } : {}),
         ...(args.as ? { as: args.as } : {}),
         ...(args.access ? { access: args.access } : {}),
@@ -89,7 +95,7 @@ function statusCommand(name: 'status' | 'list') {
         rows = await call<Row[]>('terminalThreads.wait', [id])
       output(args.json, id ? rows[0] : rows, () => {
         if (!rows.length)
-          console.log('No threads started from a terminal here. Run ramu thread start --project <name> <prompt>.')
+          console.log('No threads started from a terminal here. Run ramu thread start --repository <name> <prompt>.')
         for (const row of rows)
           console.log(`${row.threadId}  ${row.state.padEnd(12)}  ${row.title}${row.error ? `  (${row.error})` : ''}`)
         if (id && rows[0]?.latest) console.log(`\n${rows[0].latest}`)

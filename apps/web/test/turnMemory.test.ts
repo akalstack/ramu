@@ -21,7 +21,7 @@ vi.mock('../src/ipc', () => ({
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'local' }) }))
 vi.mock('../src/workspace/workspace', () => ({ onHostEvent: () => () => {} }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
-vi.mock('../src/settings/memoryFocus', () => ({ openMemoryNote: host.open }))
+vi.mock('../src/connectors/openToolSettings', () => ({ openMemoryNote: host.open }))
 vi.mock('../src/learning/LearningDetails', () => ({
   LearningDetailsDialog: ({ onApply }: { onApply?: () => void }) =>
     createElement('div', { role: 'dialog' }, onApply && createElement('a', { onClick: onApply }, 'Apply it')),
@@ -112,6 +112,9 @@ it('is one closed row that opens to a line for each note and skill', async () =>
     'LearnedRerun a checkDetailsUndo',
     'UsedPhone firstNot relevant',
   ])
+  // A long title gives way to Undo and Not relevant, which the button's own `shrink-0` would keep it from doing.
+  expect(button('Phone first').className.split(' ')).toEqual(expect.arrayContaining(['min-w-0', 'shrink']))
+  expect(button('Phone first').className.split(' ')).not.toContain('shrink-0')
   fireEvent.click(button('Phone first'))
   expect(host.open).toHaveBeenCalledWith('local', 'used-1')
 })
@@ -149,8 +152,16 @@ it('says how many items Undo kept because they changed since', async () => {
   expect(button('Details: Rerun a check')).toBeTruthy()
 })
 
+it('says a skill an agent saved itself was learned, not fixed', async () => {
+  host.jobs = [job({ inUse: true, skillVersions: {} })]
+  await draw({ work: undefined })
+  expect(button('Learned: Rerun a check')).toBeTruthy()
+  open()
+  expect(screen.getByRole('listitem').textContent).not.toContain('Fixed while in use')
+})
+
 it('says when a skill was fixed while in use', async () => {
-  host.jobs = [job({ inUse: true })]
+  host.jobs = [job({ inUse: true, skillVersions: { rerun: 1 } })]
   await draw({ work: undefined })
   expect(button('Skill fixed while in use: Rerun a check')).toBeTruthy()
   open()

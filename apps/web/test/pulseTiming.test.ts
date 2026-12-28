@@ -39,8 +39,17 @@ it('working words rise to the shared peak, and their two copies always add up to
 it('loops stop in a view kept off screen, where they would redraw the window for nothing', () => {
   expect(keptView(true)).not.toHaveProperty('data-view-kept')
   expect(keptView(false)).toHaveProperty('data-view-kept', true)
-  const rule = /\[data-view-kept\] :is\(([^{]+)\) \{\s*animation: none !important/.exec(read('../src/styles.css'))?.[1]
-  for (const loop of ['.status-glyph', '.animate-pulse', '.animate-spin', '.loading-dots > i', '.working-text > span'])
+  const rule = /\[data-view-kept\]\s+:is\(([^{]+)\) \{\s*animation: none !important/.exec(
+    read('../src/styles.css'),
+  )?.[1]
+  for (const loop of [
+    '.status-glyph',
+    '.animate-pulse',
+    '.animate-spin',
+    '.refresh-turn',
+    '.loading-dots > i',
+    '.working-text > span',
+  ])
     expect(rule).toContain(loop)
   expect(read('../src/views/agent/components/WorkingText.tsx')).toContain('className="working-text ')
 })

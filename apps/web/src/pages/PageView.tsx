@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { Textarea } from '@/components/desktop-input'
 import {
   Bug,
@@ -14,8 +14,10 @@ import {
   Tablet,
   X,
 } from '@/icons'
+import { throughDrops } from '@ramu/shared/throughDrops'
 import type { InteractiveDocument, InteractiveState } from '@ramu/shared/interactive'
 import { editableSource, type ArtifactInfo, type ArtifactRun, type ArtifactVersion } from '@ramu/shared/artifacts'
+import { pickRequest, pickWords, type ArtifactPick } from '@ramu/shared/artifactPicker'
 import { interactiveExport } from '@ramu/shared/interactiveExport'
 import { Button } from '../components/desktop-button'
 import { SegmentedControl, SegmentedItem } from '../components/choice-group'
@@ -24,13 +26,15 @@ import { GHOST_ICON_BUTTON_CLASS, GHOST_TEXT_BUTTON_CLASS } from '../components/
 import { Dialog, Menu, type MenuEntry } from '../Menu'
 import { t, useLanguage } from '../i18n'
 import { useHost } from '../workspace/HostProvider'
+import { PinnedTab } from '../workspace/pinned'
 import { useHostRuntime, useWorkspace } from '../workspace/workspace'
 import { notifyError } from '../chat/Notifications'
 import { useViewOnly } from '../composer/useViewOnly'
 import { ContentFrame } from '../interactive/ContentFrame'
 import { useContentDocument } from '../interactive/useContentDocument'
 import { appThemeVariables } from '../interactive/appTheme'
-import { usePageBridge, type PickedElement } from './usePageBridge'
+import { usePageBridge } from './usePageBridge'
+import { PickedElementBox } from './PickedElementBox'
 import { GrantSheet, PageSettings, runStatusLabel } from './PageSettings'
 import { openPage } from './openPage'
 import { DeleteArtifactDialog, RenameArtifactDialog } from './ArtifactDialogs'
@@ -77,9 +81,11 @@ export function PageView({
   const { on } = useHostRuntime()
   const ws = useWorkspace()
   const viewOnly = useViewOnly()
+  const pinnedTab = useContext(PinnedTab)
   const [page, setPage] = useState<ArtifactInfo | null>(null)
   const [document, setDocument] = useState<InteractiveDocument | null>(null)
-  const [missing, setMissing] = useState(false)
+  // Why there is no page to show: null while it is read, and for one already shown that could not be read again.
+  const [problem, setProblem] = useState<{ gone: boolean; text: string } | null>(null)
   const [generation, setGeneration] = useState(0)
   const [viewport, setViewport] = useState<(typeof VIEWPORTS)[number]['id']>('fit')
   const [ready, setReady] = useState(false)
@@ -90,7 +96,11 @@ export function PageView({
     | { kind: 'thread'; prompt: string; resolve?: (agreed: boolean) => void; title: string }
   >(null)
   const [picking, setPicking] = useState(false)
-  const [picked, setPicked] = useState<PickedElement | null>(null)
+  const [picked, setPicked] = useState<ArtifactPick | null>(null)
+  // Kept while another element is chosen, and when the request could not be sent.
+  const [change, setChange] = useState('')
+  const [sendingChange, setSendingChange] = useState(false)
+  const canvas = useRef<HTMLDivElement>(null)
   const [question, setQuestion] = useState('')
   const [answer, setAnswer] = useState<ArtifactRun | null>(null)
   const [asking, setAsking] = useState(false)
@@ -114,10 +124,9 @@ export function PageView({
   pinned.current = !!page?.pinned
   const load = useCallback(async () => {
     try {
-      const [info, saved] = await Promise.all([
-        invoke('artifacts.get', artifactId),
-        invoke('artifacts.state', artifactId),
-      ])
+      const [info, saved] = await throughDrops(() =>
+        Promise.all([invoke('artifacts.get', artifactId), invoke('artifacts.state', artifactId)]),
+      )
       setPage(info)
       setDocument((current) => {
         if (current?.reference.version === info.version) return current
@@ -132,9 +141,10 @@ export function PageView({
         state.current = saved.state
         bridgeRestore.current?.(saved.state)
       }
-      setMissing(false)
-    } catch {
-      setMissing(true)
+      setProblem(null)
+    } catch (error) {
+      const text = message(error)
+      setProblem({ gone: /artifact not found/i.test(text), text })
     }
   }, [invoke, artifactId])
   const bridgeRestore = useRef<((state: InteractiveState | null) => void) | null>(null)
@@ -171,10 +181,14 @@ export function PageView({
     frame,
     instance,
     stateRevision: revision,
-    onPicked: (element) => {
-      setPicking(false)
-      setPicked(element)
-    },
+    onPick: useCallback((report) => {
+      if ('picked' in report) setPicked(report.picked)
+      else if ('box' in report) setPicked((current) => current && { ...current, box: report.box })
+      else {
+        setPicked(null)
+        if ('off' in report) setPicking(false)
+      }
+    }, []),
     onError: setFrameError,
     onStartThread: (prompt) => askThread(prompt, t('The artifact asks to start a thread')),
     onSummary: useCallback(
@@ -185,6 +199,40 @@ export function PageView({
     ),
   })
   bridgeRestore.current = bridge.restore
+  const { pick } = bridge
+  const startPicking = () => {
+    setPicking(true)
+    pick({ action: 'on', words: pickWords(t), accent: appThemeVariables()['--primary'] ?? '' })
+    // The arrow keys move through the artifact from here, without a mouse.
+    frame.current?.focus()
+  }
+  const stopPicking = useCallback(() => {
+    setPicking(false)
+    setPicked(null)
+    pick({ action: 'off' })
+  }, [pick])
+  const clearPicked = useCallback(() => {
+    setPicked(null)
+    pick({ action: 'clear' })
+    frame.current?.focus()
+  }, [pick])
+  // A new version or a reload is a new frame, where nothing is being chosen.
+  useEffect(() => {
+    setPicking(false)
+    setPicked(null)
+  }, [instance])
+  // Escape lets go of the element first, then ends picking; the frame does the same while it has the keyboard.
+  useEffect(() => {
+    if (!picking || dialog) return
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return
+      event.preventDefault()
+      if (picked) clearPicked()
+      else stopPicking()
+    }
+    window.addEventListener('keydown', escape)
+    return () => window.removeEventListener('keydown', escape)
+  }, [picking, picked, dialog, clearPicked, stopPicking])
   // Opening a page is seeing what it raised in Needs you.
   useEffect(() => {
     if (!viewOnly) void invoke('artifacts.dismissNotice', artifactId).catch(() => {})
@@ -238,16 +286,32 @@ export function PageView({
       const started = await invoke('artifacts.startThread', artifactId, prompt, selector)
       await ws.refresh()
       ws.openTask(started.taskId)
+      return true
     } catch (error) {
       notifyError(message(error), page?.title)
+      return false
     }
   }
-  if (missing)
+  if (problem && (problem.gone || !page))
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-3 text-muted-foreground">
-        <p>{t('This artifact was deleted or is on a host that is not connected.')}</p>
+        <p>{problem.gone ? t('This artifact was deleted.') : t('This artifact could not be read.')}</p>
+        {!problem.gone && (
+          <>
+            <p className="max-w-md text-center text-caption">{problem.text}</p>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setProblem(null)
+                void load()
+              }}
+            >
+              {t('Try again')}
+            </Button>
+          </>
+        )}
         <Button variant="outline" onClick={onBack}>
-          {t('Back to Artifacts')}
+          {pinnedTab ? t('Unpin') : t('Back to Artifacts')}
         </Button>
       </div>
     )
@@ -343,6 +407,7 @@ export function PageView({
               title={t('Change the words yourself; the agent keeps your edit when it revises')}
               onClick={() => {
                 const text = editableSource(document)
+                stopPicking()
                 if (text !== null)
                   setEditing({
                     base: document.reference.version,
@@ -373,11 +438,7 @@ export function PageView({
             className="aria-pressed:bg-fill-hover aria-pressed:text-foreground"
             disabled={viewOnly || !ready}
             title={t('Point at something in the artifact and say what to change')}
-            onClick={() => {
-              const next = !picking
-              setPicking(next)
-              bridge.pick(next)
-            }}
+            onClick={() => (picking ? stopPicking() : startPicking())}
           >
             <MousePointerClick size={14} /> <span className={BAR_LABEL_CLASS}>{t('Edit')}</span>
           </Button>
@@ -489,42 +550,6 @@ export function PageView({
             {t('Allow')}
           </Button>
         </div>
-      )}
-      {picked && (
-        <form
-          className="flex items-center gap-2 border-b border-border px-3 py-1.5"
-          onSubmit={(event) => {
-            event.preventDefault()
-            const input = (event.currentTarget.elements.namedItem('change') as HTMLInputElement).value.trim()
-            if (!input) return
-            void startThread(
-              `${input}\nChange only this element of the artifact (the person pointed at it): ${picked.selector}\nIts text: ${JSON.stringify(picked.text)}\nIts HTML: ${picked.html}`,
-              picked.selector,
-            )
-            setPicked(null)
-          }}
-        >
-          <span className="max-w-[40%] flex-none truncate text-caption text-muted-foreground" title={picked.text}>
-            {picked.text || picked.selector}
-          </span>
-          <Input
-            size="sm"
-            name="change"
-            autoFocus
-            placeholder={t('What should change here?')}
-            aria-label={t('What should change here?')}
-          />
-          <Button type="submit">{t('Ask')}</Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className={GHOST_ICON_BUTTON_CLASS}
-            aria-label={t('Cancel')}
-            onClick={() => setPicked(null)}
-          >
-            <X size={13} />
-          </Button>
-        </form>
       )}
       {hasRecords && (
         <form
@@ -648,6 +673,7 @@ export function PageView({
         className={`relative min-h-0 flex-1 overflow-auto ${width ? 'flex justify-center bg-fill px-3 py-4' : ''}`}
       >
         <div
+          ref={canvas}
           className={`relative ${width ? 'h-full overflow-hidden rounded-lg bg-(--surface)' : 'size-full'}`}
           style={{ width }}
         >
@@ -656,6 +682,36 @@ export function PageView({
             <p className="absolute inset-0 m-0 flex items-center justify-center text-muted-foreground">
               {t('Loading…')}
             </p>
+          )}
+          {picking && !picked && (
+            <p
+              role="status"
+              className="pointer-events-none absolute inset-x-2 bottom-2 mx-auto my-0 w-fit rounded-(--radius-m) border border-border bg-popover px-2.5 py-1 text-caption text-popover-foreground"
+            >
+              {t('Point at an element to see its box, then click it. Esc cancels.')}
+            </p>
+          )}
+          {picking && picked && (
+            <PickedElementBox
+              picked={picked}
+              stage={canvas}
+              change={change}
+              sending={sendingChange}
+              onChange={setChange}
+              onStep={(action) => pick({ action })}
+              onClear={clearPicked}
+              onSend={() => {
+                const request = pickRequest(change, picked)
+                setSendingChange(true)
+                void startThread(request.prompt, request.selector)
+                  .then((sent) => {
+                    if (!sent) return
+                    setChange('')
+                    stopPicking()
+                  })
+                  .finally(() => setSendingChange(false))
+              }}
+            />
           )}
         </div>
       </div>

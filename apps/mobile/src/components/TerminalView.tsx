@@ -1,12 +1,12 @@
 import { terminalOutputUpdate, type TerminalOutputState } from '@ramu/shared/workspace/terminalOutput'
 import { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
-import { TerminalGestureOverlay, readGesture, type GestureDisplay } from './TerminalGestureOverlay'
 import { SandboxFrame } from './SandboxFrame'
 import { terminalHtml } from '../assets/terminal'
 import { useSay } from '../i18n'
 import type { TerminalLinkKind } from '@ramu/shared/workspace/terminalLinks'
 import { terminalLinkMessage } from '../runtime/terminalLinkMessage'
+import type { TerminalPaste } from '../runtime/terminalMenu'
 import { terminalCopyMessage, type TerminalCopyChoices } from '../runtime/terminalCopy'
 export interface TerminalViewProps {
   /** Which shell `output` belongs to; a different one always starts the screen over. */ session?: string
@@ -27,6 +27,12 @@ export interface TerminalViewProps {
   onCapture?(choices: TerminalCopyChoices): void
   /** Text pasted through the terminal, which brackets it only for a program that asked for bracketed paste. */
   pasteAction?: { sequence: number; text: string }
+  /** Whether the menu of a hold offers Paste. */
+  paste?: TerminalPaste
+  /** Paste was chosen there, with the text when the system already read it. */
+  onPaste?(text?: string): void
+  /** Puts the rows on screen into the thread's message box; only a thread's own terminal offers it. */
+  onAddScreen?(): void
 }
 
 export default function TerminalView({
@@ -51,14 +57,11 @@ export default function TerminalView({
   const [ready, setReady] = useState(false)
   const previous = useRef<TerminalOutputState>({ output: '' })
   const consumedKey = useRef<number | undefined>(undefined)
-  const [gesture, setGesture] = useState<GestureDisplay | null>(null)
-  const [size, setSize] = useState({ width: 0, height: 0 })
   useEffect(() => {
     const receive = (event: MessageEvent) => {
       if (event.source !== frame.current?.contentWindow || typeof event.data !== 'string') return
       try {
         const value = JSON.parse(event.data)
-        if (value.kind === 'gesture' && callbacks.current.enabled) setGesture(readGesture(value))
         if (value.kind === 'ready') setReady(true)
         if (callbacks.current.enabled && value.kind === 'input' && typeof value.data === 'string')
           callbacks.current.onInput(value.data)
@@ -81,7 +84,6 @@ export default function TerminalView({
   }, [output, cursor, session, ready])
   useEffect(() => {
     if (ready) frame.current?.contentWindow?.postMessage(JSON.stringify({ kind: 'gesture-control', enabled }), '*')
-    if (!enabled) setGesture(null)
   }, [ready, enabled])
   useEffect(() => {
     if (!ready || !keyAction || consumedKey.current === keyAction.sequence) return
@@ -106,14 +108,13 @@ export default function TerminalView({
       )
   }, [ready, keyboardAction])
   return (
-    <View style={{ flex: 1 }} onLayout={(event) => setSize(event.nativeEvent.layout)}>
+    <View style={{ flex: 1 }}>
       <SandboxFrame
         frame={frame}
         html={terminalHtml}
         title={say('Host terminal')}
         style={{ flex: 1, background: '#0e0e10' }}
       />
-      <TerminalGestureOverlay state={gesture} {...size} />
     </View>
   )
 }

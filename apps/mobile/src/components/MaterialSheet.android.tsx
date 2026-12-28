@@ -11,10 +11,13 @@ import { useHostedWidth } from './hostedWidth'
 export function MaterialSheet({
   open,
   onClose,
+  half = false,
   children,
 }: {
   open: boolean
   onClose: () => void
+  /** Opens at half the screen, and a drag up shows the rest. */
+  half?: boolean
   children: ReactNode
 }) {
   const { c, scheme } = useTheme()
@@ -62,7 +65,7 @@ export function MaterialSheet({
         containerColor={c.window}
         contentColor={c.text}
         scrimColor="rgba(0,0,0,0.32)"
-        skipPartiallyExpanded
+        skipPartiallyExpanded={!half}
       >
         <RNHostView matchContents={{ vertical: true }} onLayout={hosted.onLayout}>
           <View style={{ width: hosted.width, maxHeight: height * sheetLayout.maxHeightRatio }}>{children}</View>

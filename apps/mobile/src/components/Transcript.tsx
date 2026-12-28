@@ -1,4 +1,5 @@
 import { isMovableCall } from '@ramu/shared/chat/workRow'
+import { CutText } from './CutText'
 import { HostLinkButton } from './HostLinkButton'
 import { QuietLink } from './QuietLink'
 import { useMoveCommand } from '../runtime/useMoveCommand'
@@ -8,23 +9,25 @@ import { ramuMessageShown } from '@ramu/shared/chat/ramuMessages'
 import { RESUME_PROMPT } from '@ramu/shared/chat/visibleMessage'
 import { itemMessageShown } from '../runtime/eventRows'
 import { inlineMedia } from '@ramu/shared/chat/agentContent'
-import { changedLogin, sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
-import { toolOutput } from '@ramu/shared/chat/toolLog'
+import { changedLogin } from '@ramu/shared/chat/settingsChanges'
+import { DIFF_LINES, toolOutput } from '@ramu/shared/chat/toolLog'
+import { readToolLog } from '../runtime/toolLog'
 import { openKeysOf, openRowsOf, runNames } from '../runtime/openFolds'
 import { parseToolPicture } from '@ramu/shared/chat/toolPictures'
 import { copyText, openLink } from '../runtime/feedback'
-import { hasScheme, transcript } from '../runtime/transcript'
+import { hasScheme } from '../runtime/transcript'
 import { knownRatio, rememberRatio } from '../runtime/imageRatio'
 import { commandLine } from '@ramu/shared/chat/commandLine'
 import { ImagePreview } from './ImagePreview'
 import { GalleryItem } from './ImageGallery'
 import { QuoteSheet } from './QuoteSheet'
+import { MessageTextSheet } from './MessageTextSheet'
 import { pullRequestChipLink, quoteLink, shortQuote } from '../runtime/nativeMarkdownSource'
 import { openPullRequestLink } from '../runtime/openPullRequest'
 import { openThreadLink } from '../runtime/openThreadLink'
 import { openLinkMenu, openWebLink, PULL_REQUEST_LINKS_DRAFT, tapPullRequest } from '../runtime/linkMenu'
 import { OpenHostPage } from './LinkMenu'
-import { ToolLogPreview, ToolLogSheet, type LogTab } from './ToolLog'
+import { ShowAll, ToolBlock, toolLogParts, ToolLogSheet, ToolPart, type LogTab } from './ToolLog'
 import { CommandSheet } from './CommandSheet'
 import { MessageSelectionMenuContext, TextMarkContext, nativeMarkdown } from './NativeMarkdown'
 import { markSource } from '../runtime/textMark'
@@ -32,6 +35,9 @@ import { FindRow, FindStep, useFindTarget, type FindTarget, type ReportFind } fr
 import { holdsOccurrence } from '../runtime/findPlace'
 import { ContinuedCard } from './ContinueOnHost'
 import { CheckoutClashCard } from './CheckoutClashCard'
+import { ProjectContextRow } from './ProjectContextRow'
+import { ProjectChosenRow } from './ProjectChosenRow'
+import { ProjectStartedRow } from './ProjectStartedRow'
 import { toolActivity } from '@ramu/shared/chat/toolActivity'
 import { toolRowWords } from '@ramu/shared/chat/toolSummary'
 import { ATTACHMENT_SIZE, attachmentTile } from '../runtime/attachmentPreviews'
@@ -68,68 +74,73 @@ import {
 } from 'react'
 import { ActionSheetIOS, Alert, Image, Keyboard, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import * as Clipboard from 'expo-clipboard'
-import type { AgentQuestion, Attachment } from '@ramu/shared/types'
+import type { AgentQuestion, AgentSettings, Attachment } from '@ramu/shared/types'
+import { threadDivider, type DividerEvent } from '@ramu/shared/chat/threadDivider'
+import { modelDisplayName } from '@ramu/shared/providers/modelLabel'
+import { effortName } from '@ramu/shared/providers/providers'
+import { ThreadDividerLine } from './ThreadDividerLine'
 import { useFocusEffect, useRouter } from 'expo-router'
 import {
-  Check,
-  Copy,
-  Ellipsis,
-  BellRing,
-  GitFork,
-  MessageCircle,
-  MessageCircleDashed,
-  GitPullRequest,
-  FileDiff,
-  Globe,
-  Lightbulb,
+  AppWindow,
   ArrowRightLeft,
+  ArrowUp,
+  BellRing,
   BookOpen,
+  CalendarClock,
+  Check,
+  CircleAlert,
+  CirclePause,
+  Copy,
+  CornerDownRight,
+  Ellipsis,
+  FileDiff,
   FileMinus2,
   FilePenLine,
-  Image as ImageIcon,
-  Settings2,
-  FolderSearch,
-  Link2,
-  ShieldAlert,
-  SquareTerminal,
-  X,
-  KeyRound,
-  Target,
-  Play,
-  CirclePause,
-  CircleAlert,
-  AppWindow,
+  FileText,
   FolderInput,
   FolderOpen,
-  ArrowUp,
-  CornerDownRight,
-  MessageCircleQuestion,
-  Pencil,
-  Quote,
-  Minimize2,
-  RotateCcw,
-  OctagonX,
-  CalendarClock,
-  Send,
-  MousePointerClick,
-  MessageSquareReply,
-  MessageSquarePlus,
-  Plus,
-  FileText,
-  Plug,
-  Monitor,
-  Smartphone,
-  Rocket,
   FolderPlus,
-  Server,
-  Folder,
+  FolderSearch,
   GitBranch,
-  Sparkles,
-  ShieldCheck,
+  GitFork,
+  GitPullRequest,
+  Globe,
+  Image as ImageIcon,
+  KeyRound,
+  Lightbulb,
+  Link2,
   ListChecks,
-  FolderGit2,
-  type LucideIcon,
+  MessageCircle,
+  MessageCircleDashed,
+  MessageCircleQuestion,
+  MessageSquareReply,
+  Minimize2,
+  Monitor,
+  MousePointerClick,
+  NewThreadGlyph,
+  OctagonX,
+  Pencil,
+  Play,
+  Plug,
+  ProjectGlyph,
+  Quote,
+  RepositoryGlyph,
+  Rocket,
+  RotateCcw,
+  Send,
+  Server,
+  Settings2,
+  ShieldAlert,
+  ShieldCheck,
+  Smartphone,
+  Sparkles,
+  SquareTerminal,
+  Target,
+  TextSelect,
+  ThreadGlyph,
   Undo2,
+  X,
+  type LucideIcon,
 } from '../icons'
 import { TRANSLATED_FACTS, type ApprovalIcon } from '@ramu/shared/approvalCard'
 import {
@@ -139,7 +150,7 @@ import {
 } from '@ramu/shared/chat/resolvedApprovals'
 import { elicitationAnswers, elicitationOutcome, secretFields, secretOutcome } from '@ramu/shared/chat/resolvedRequests'
 import type { ApprovalFact } from '@ramu/shared/types'
-import { FactChip, RequestCard, RequestCode, RequestDetails } from './RequestCard'
+import { AskActions, AskCard, FactChip, RequestCard, RequestCode, RequestDetails } from './RequestCard'
 import { ResolvedBox, ResolvedPart } from './ResolvedDetail'
 import {
   ROW_FILL,
@@ -157,7 +168,9 @@ import { useSay } from '../i18n'
 import { agentErrorView } from '@ramu/shared/chat/agentErrorView'
 import { knownToolFailure } from '@ramu/shared/chat/toolFailure'
 import { settledGroupRow, toolMark } from '../runtime/toolGroupLine'
-import { earlierWorkRow } from '@ramu/shared/chat/earlierWork'
+import { thoughtsIn } from '../runtime/chatFind'
+import { FindWork, workSteps } from '../runtime/useFindWork'
+import { earlierWorkRow, workKey } from '@ramu/shared/chat/earlierWork'
 import { LoadingLine } from './LoadingLine'
 import { endingError } from '../runtime/turns'
 import { sameRowChat } from '../runtime/rowRedraw'
@@ -173,10 +186,12 @@ import {
   type TranscriptItem,
   type TranscriptToolApproval,
 } from '../runtime/types'
-import { useAppLanguage, useLatestStore, useStore, useStoreValue } from '../runtime/store'
+import { useAppLanguage, useChat, useLatestStore, useStore, useStoreValue } from '../runtime/store'
+import { canWriteHost } from '../runtime/viewerAccess'
 import { Markdown, ReferenceBadge, ReferenceContext } from './Markdown'
 import { draftChip } from '@ramu/shared/chat/referenceChip'
-import { formatChatDate } from '@ramu/shared/chat/chatDates'
+import { deviceClock } from '@ramu/shared/chat/deviceClock'
+import { useMessageTime } from '../runtime/useMessageTime'
 import { hasSentContext, sentContext, type SentReviewComment } from '@ramu/shared/chat/sentContext'
 import { terminalAttachmentLabel } from '@ramu/shared/chat/terminalContext'
 import { elementAttachmentLabel } from '@ramu/shared/chat/elementContext'
@@ -198,7 +213,7 @@ import {
 } from './ui'
 import type { ElicitationField } from '@ramu/shared/types'
 import { ActivityText, Arrive, Collapse, Disclosure } from './Motion'
-import { EventIcon } from './EventIcon'
+import { isConversation } from '@ramu/shared/chat/conversations'
 import { IncomingMessage } from './IncomingMessage'
 import type { Inside } from '@ramu/shared/chat/openFolds'
 import { OpenRows, RowsConversation, useFold, useRememberedOpen } from './openRows'
@@ -206,13 +221,12 @@ import { threadNote } from '@ramu/shared/chat/threadCard'
 import { ThreadNotes, useNotedThreads } from './ThreadNotes'
 import { ThreadPlaceLine, useThreadPlace } from './ThreadPlaceLine'
 import { StartedThreadsCard, ThreadQuestionRow, ThreadReports, type ThreadQuestionItem } from './StartedThreads'
-import { messageSender, senderLabel, senderLine } from '@ramu/shared/chat/messageSender'
+import { copiedMessage, messageSender, senderLabel, senderName } from '@ramu/shared/chat/messageSender'
 import { Glow } from './Glow'
 import { InteractiveVisibility } from './InteractiveVisibility'
 import type { RowVisibility } from '../runtime/rowVisibility'
-import { ProviderIcon } from './Logos'
 import { ThemeProposal } from './ThemeProposal'
-import { Option } from './ChoiceOption'
+import { Option, OptionGroup } from './ChoiceOption'
 import { InlineUiCard } from './InlineUiCard'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import {
@@ -220,7 +234,7 @@ import {
   messageActionEntries,
   type MessageActionContext,
   type MessageActionKind,
-} from '../runtime/messageActions'
+} from '@ramu/shared/chat/messageActions'
 
 /** The icon for each mark a row of work can wear (see `workRowIcon`): the same icons the desktop draws. */
 const workIcons: Record<Exclude<WorkRowMark, 'ramu'>, Icon> = {
@@ -258,6 +272,7 @@ export function WorkRowIcon({ icon, color, failedLabel }: { icon: WorkRowMark; c
 import { messagePreview } from '@ramu/shared/chat/messagePreview'
 import { RamuGlyph } from './AnimatedMark'
 import { PullRequestWritesCard } from './PullRequestWritesCard'
+import { RepositoryRenameCard } from './RepositoryRenameCard'
 import { SettingsChangeCard } from './SettingsChangeCard'
 import { ToolSuggestionCard } from './ToolSuggestionCard'
 import { AttachmentTextSheet } from './AttachmentTextSheet'
@@ -340,6 +355,10 @@ export function ChatReferences({ chat, children }: { chat: Chat; children: React
       linkMenu: (url: string) => openLinkMenu(url, { openPullRequest, openInRamuBrowser }),
       openThread: (threadId: string) =>
         openThreadLink(latestStore, router, computerId, threadId, (text) => translate(latestStore().language, text)),
+      isProject: (threadId: string) =>
+        latestStore().chats.some(
+          (other) => other.computerId === computerId && other.taskId === threadId && isConversation(other),
+        ),
       openPullRequest: tappedPullRequest,
       openSkill: (name: string) => {
         if (!taskId) return
@@ -373,7 +392,7 @@ export function ChatReferences({ chat, children }: { chat: Chat; children: React
 }
 
 interface MessageSheetTarget {
-  /** When it was sent. The turn's group time sits above the messages; this one's own time is told here. */
+  /** When it was sent, told at the top of the sheet. */
   at?: number
   text: string
   from: 'user' | 'assistant'
@@ -399,6 +418,8 @@ interface MessageMenuActions {
   continueElsewhere?(): void
   /** Start a thread from this, in a chat: the reply becomes a thread's brief in a project the person picks. */
   startThread?(text: string): void
+  /** Opens the whole message as plain text to select from. */
+  selectText?(text: string): void
   /** Opens the bottom sheet of actions for a message. */
   openActions?(target: MessageSheetTarget): void
   /** Scrolls the chat to a row, such as a document's newest version. */
@@ -419,15 +440,17 @@ function menuActionContext(menu: MessageMenuActions | null): MessageActionContex
     inChat: menu.inChat,
     canFork: !!menu.fork,
     canStartThread: !!menu.startThread,
+    canSelectText: !!menu.selectText,
   }
 }
 
 const MESSAGE_ACTION_ICONS: Record<MessageActionKind, Icon> = {
   copy: Copy,
+  'select-text': TextSelect,
   quote: Quote,
   aside: MessageCircleDashed,
-  'quote-new': Plus,
-  'start-thread': MessageSquarePlus,
+  'quote-new': NewThreadGlyph,
+  'start-thread': NewThreadGlyph,
   fork: GitBranch,
   edit: Pencil,
   undo: Undo2,
@@ -451,6 +474,7 @@ function MessageActionSheet({
     const execute = () => {
       const current = latestMenu.current
       if (kind === 'copy') void copyText(target.text)
+      else if (kind === 'select-text') current.selectText?.(target.text)
       else if (kind === 'quote') !current.readOnly && current.quote(target.text)
       else if (kind === 'aside') !current.readOnly && current.aside(target.text, target.from)
       else if (kind === 'quote-new') current.quoteNew(target.text)
@@ -473,7 +497,7 @@ function MessageActionSheet({
           {entries.map((entry) => (
             <SheetOption
               key={entry.kind}
-              icon={MESSAGE_ACTION_ICONS[entry.kind]}
+              icon={entry.kind === 'quote-new' && menu.inChat ? ProjectGlyph : MESSAGE_ACTION_ICONS[entry.kind]}
               title={say(entry.label)}
               onPress={() => run(entry.kind)}
             />
@@ -495,6 +519,7 @@ export function MessageMenuProvider({ actions, children }: { actions: MessageMen
   const startsThreads = !!actions.startThread
   const opensGoal = !!actions.openGoal
   const [sheetTarget, setSheetTarget] = useState<MessageSheetTarget | null>(null)
+  const [selectingText, setSelectingText] = useState<string | null>(null)
   const menu = useMemo<MessageMenuActions>(
     () => ({
       readOnly,
@@ -509,6 +534,7 @@ export function MessageMenuProvider({ actions, children }: { actions: MessageMen
       fork: (seq) => latest.current.fork?.(seq),
       continueElsewhere: () => latest.current.continueElsewhere?.(),
       startThread: startsThreads ? (text) => latest.current.startThread?.(text) : undefined,
+      selectText: setSelectingText,
       openActions: (target) => {
         if (target.text.trim()) setSheetTarget(target)
       },
@@ -522,11 +548,12 @@ export function MessageMenuProvider({ actions, children }: { actions: MessageMen
     <MessageMenu.Provider value={menu}>
       {children}
       <MessageActionSheet target={sheetTarget} menu={menu} onClose={() => setSheetTarget(null)} />
+      <MessageTextSheet text={selectingText} onClose={() => setSelectingText(null)} />
     </MessageMenu.Provider>
   )
 }
 
-/** When a message was sent, at the top of its menu: the one place a single message's time is shown. */
+/** When a message was sent, at the top of its menu. */
 function MessageSentAt({ at }: { at: number }) {
   const language = useAppLanguage()
   return (
@@ -535,7 +562,7 @@ function MessageSentAt({ at }: { at: number }) {
       tone="text2"
       style={{ textAlign: 'center', paddingBottom: space.s, fontVariant: ['tabular-nums'] }}
     >
-      {formatChatDate(at, Date.now(), language)}
+      {deviceClock(language).full(at)}
     </T>
   )
 }
@@ -738,9 +765,12 @@ export interface ItemMeta {
    * nothing but this one fixed-height line.
    */
   userFooter?: ReactNode
+  /** The message right above is from the same sender, whose header names both. */
+  follows?: boolean
 }
 
 interface RowProps {
+  follows?: boolean
   item: TranscriptItem
   chat: Chat
   date?: string
@@ -772,6 +802,7 @@ export const TranscriptListRow = memo(function TranscriptListRow({
   fresh,
   waiting,
   userFooter,
+  follows,
   visibility,
   found,
   mark,
@@ -780,8 +811,8 @@ export const TranscriptListRow = memo(function TranscriptListRow({
 }: RowProps) {
   const visible = useSyncExternalStore(visibility.subscribe, () => visibility.has(item.id))
   const meta = useMemo(
-    () => ({ date, footer, streaming, fresh, waiting, userFooter }),
-    [date, footer, streaming, fresh, waiting, userFooter],
+    () => ({ date, footer, streaming, fresh, waiting, userFooter, follows }),
+    [date, footer, streaming, fresh, waiting, userFooter, follows],
   )
   const inText = useMemo(() => {
     if (!mark?.length || !nativeMarkdown) return false
@@ -814,6 +845,7 @@ function sameRow(previous: RowProps, next: RowProps): boolean {
     previous.fresh === next.fresh &&
     previous.waiting === next.waiting &&
     previous.userFooter === next.userFooter &&
+    previous.follows === next.follows &&
     previous.visibility === next.visibility &&
     previous.found === next.found &&
     previous.mark === next.mark &&
@@ -850,8 +882,35 @@ export function TranscriptItemView({ item, chat, meta }: { item: TranscriptItem;
   )
 }
 
-/** The row under a message: Copy and More (⋯) (or Edit for outbox); one height in every state. Its time is told by the message's menu, under the turn's group time. */
+/** How long ago a message was sent, then its day and time; a tap shows the full date, and another goes back. */
+function MessageTime({ at }: { at: number }) {
+  const language = useAppLanguage()
+  const say = useSay()
+  const text = useMessageTime(at, language)
+  const [whole, setWhole] = useState(false)
+  const full = deviceClock(language).full(at)
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={full}
+      accessibilityHint={say(whole ? 'Shows how long ago it was sent' : 'Shows the full date and time')}
+      hitSlop={8}
+      onPress={() => setWhole(!whole)}
+      style={{ flexShrink: 1 }}
+    >
+      <T size={font.caption} tone="text2" numberOfLines={1} style={{ fontVariant: ['tabular-nums'] }}>
+        {whole ? full : text}
+      </T>
+    </Pressable>
+  )
+}
+
+/**
+ * The row under a message: its time, Copy and More (⋯) (or Edit for outbox); one height in every state. The time stands
+ * on the open side of the row, so its changing width never moves the buttons.
+ */
 export const MessageFooter = memo(function MessageFooter({
+  at,
   text,
   copyLabel,
   end = false,
@@ -859,6 +918,8 @@ export const MessageFooter = memo(function MessageFooter({
   onEdit,
   onMore,
 }: {
+  /** When it was sent; without it the row has no time. */
+  at?: number
   text: string
   copyLabel: string
   /** Lined up at the right, under the person's own bubble. */
@@ -878,6 +939,7 @@ export const MessageFooter = memo(function MessageFooter({
     const timer = setTimeout(() => setCopied(false), 2000)
     return () => clearTimeout(timer)
   }, [copied])
+  const time = at ? <MessageTime at={at} /> : null
   return (
     <View
       style={{
@@ -897,6 +959,7 @@ export const MessageFooter = memo(function MessageFooter({
         status
       ) : (
         <>
+          {end ? time : null}
           <IconButton
             icon={copied ? Check : Copy}
             tone={copied ? 'ok' : 'text2'}
@@ -919,19 +982,21 @@ export const MessageFooter = memo(function MessageFooter({
           {onMore ? (
             <IconButton icon={Ellipsis} tone="text2" label={say('More actions')} size={28} onPress={onMore} />
           ) : null}
+          {end ? null : time}
         </>
       )}
     </View>
   )
 })
 
-/** Under a turn's last answer: Copy and More (⋯). */
+/** Under a turn's last answer: Copy, More (⋯) and its time. */
 function ReplyFooter({ at, text, seq }: { at?: number; text: string; seq?: number }) {
   const say = useSay()
   const menu = useContext(MessageMenu)
   const showMore = !!menu && hasMoreMessageActions({ text, from: 'assistant', seq }, menuActionContext(menu))
   return (
     <MessageFooter
+      at={at}
       text={text}
       copyLabel={say('Copy reply')}
       onMore={showMore ? () => menu.openActions?.({ at, text, from: 'assistant', seq }) : undefined}
@@ -939,7 +1004,7 @@ function ReplyFooter({ at, text, seq }: { at?: number; text: string; seq?: numbe
   )
 }
 
-/** The person's own message: Copy and More (⋯) with Change message and the rest. */
+/** The person's own message: its time, Copy and More (⋯) with Change message and the rest. */
 function UserFooter({
   at,
   text,
@@ -959,6 +1024,7 @@ function UserFooter({
   return (
     <MessageFooter
       end
+      at={at}
       text={text}
       copyLabel={say('Copy message')}
       onMore={showMore ? () => menu.openActions?.({ at, text, from: 'user', seq, files, via }) : undefined}
@@ -1050,9 +1116,26 @@ function ErrorCard({ message, last, chat, repeats }: { message: string; last: bo
  * Under another sender's message that joined a running turn: it waited with a status line there, so it keeps a line of
  * that height once delivered.
  */
-function DeliveredFooter({ text }: { text: string | undefined }) {
+function DeliveredFooter({
+  from,
+  at,
+}: {
+  from: import('@ramu/shared/types').MessageOrigin
+  /** Said here where the header that says it stands on the message above. */
+  at?: number
+}) {
   const say = useSay()
-  return <MessageFooter end text={text ?? ''} copyLabel={say('Copy message')} {...(text ? {} : { status: <View /> })} />
+  // Ramu's own notice is worded for the agent, so there is nothing to copy.
+  const text = from.kind === 'ramu' && messageSender(from).kind !== 'routine' ? '' : (from.detail ?? '')
+  return (
+    <MessageFooter
+      end
+      at={at}
+      text={text && copiedMessage(from, text, say)}
+      copyLabel={say('Copy message')}
+      {...(text ? {} : { status: <View /> })}
+    />
+  )
 }
 
 /** Above the person's bubble, the chat app they wrote it in. */
@@ -1077,22 +1160,24 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
       if (item.from && (item.from.kind === 'ramu' || messageSender(item.from).kind !== 'person')) {
         // One still waiting has no time yet.
         const at = item.at || undefined
+        // Under a day's label it stands on its own, so it names its sender again.
+        const follows = !!meta?.follows && !meta.date
         if (item.from.kind === 'thread-report')
           return (
             <ThreadReports from={item.from} chat={chat} at={at} itemId={item.id}>
-              {meta?.userFooter ?? (item.steered ? <DeliveredFooter text={item.from.detail} /> : null)}
+              {meta?.userFooter ?? (item.steered ? <DeliveredFooter from={item.from} /> : null)}
             </ThreadReports>
           )
         return (
           <>
             {item.from.kind === 'ramu' ? (
-              <RamuEventRow from={item.from} at={at} />
+              <RamuEventRow from={item.from} chat={chat} at={at} steered={item.steered} follows={follows} />
             ) : (
-              <MessageCard from={item.from} chat={chat} at={at} />
+              <MessageCard from={item.from} chat={chat} at={at} steered={item.steered} follows={follows} />
             )}
             {meta?.userFooter ??
-              (item.steered ? (
-                <DeliveredFooter text={item.from.kind === 'ramu' ? undefined : item.from.detail} />
+              (item.steered || item.from.kind !== 'ramu' || item.from.routine ? (
+                <DeliveredFooter from={item.from} at={follows ? at : undefined} />
               ) : null)}
           </>
         )
@@ -1191,12 +1276,20 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
       return <RecordingCard recording={item.recording} chat={chat} />
     case 'settings-change':
       return <SettingsChangeCard computerId={chat.computerId} cardId={item.cardId} />
+    case 'repository-rename':
+      return <RepositoryRenameCard computerId={chat.computerId} event={item.event} />
     case 'tool-suggestion':
       return <ToolSuggestionCard computerId={chat.computerId} cardId={item.cardId} />
     case 'continued':
       return <ContinuedCard event={item.event} chat={chat} />
     case 'checkout-clash':
       return <CheckoutClashCard path={item.path} taskId={item.taskId} chat={chat} />
+    case 'project-started':
+      return <ProjectStartedRow item={item} chat={chat} />
+    case 'project-chosen':
+      return <ProjectChosenRow item={item} chat={chat} />
+    case 'project-context':
+      return <ProjectContextRow item={item} chat={chat} />
     case 'turn-diff':
       return <TurnDiff diff={item.diff} />
     case 'tool':
@@ -1229,6 +1322,8 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
           label={item.label}
           memoryKey={item.id}
           running={item.running}
+          asks={!!item.asks}
+          waited={item.waited}
           empty={!item.items.length}
           earlier={!!item.earlier}
           inside={openKeysOf(item).slice(1)}
@@ -1240,12 +1335,19 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
         </TurnSummary>
       )
     case 'events':
-      return <EventRun item={item} chat={chat} />
+      return item.family === 'divider' ? (
+        <ThreadDividers item={item} chat={chat} />
+      ) : (
+        <EventRun item={item} chat={chat} />
+      )
     case 'updates':
       return <UpdatesRow item={item} chat={chat} />
     case 'note':
       // As on the desktop, the limit tray above the composer says when the thread resumes; a line here would repeat it.
       if (item.wait && item.limit) return null
+      if (item.settings && (item.pending || item.held))
+        return <WaitingChange item={item} settings={item.settings} chat={chat} />
+      if (item.divider) return <ThreadDividers item={item} chat={chat} />
       return item.thread ? (
         <ThreadNotes id={item.id} notes={[item.thread]} chat={chat} />
       ) : item.goalNote ? (
@@ -1253,7 +1355,7 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
       ) : item.command ? (
         <CommandNote command={item.command} repeats={item.repeats} chat={chat} />
       ) : (
-        <NoteRow item={item} chat={chat} />
+        <NoteRow item={item} />
       )
     case 'learning':
       return <LearningSuggestion item={item} computerId={chat.computerId} />
@@ -1306,7 +1408,7 @@ export function IncomingRow({
   status?: ReactNode
 }) {
   if (!from || messageSender(from).kind === 'person') return null
-  if (from.kind === 'ramu') return <RamuEventRow from={from} at={at} status={status} />
+  if (from.kind === 'ramu') return <RamuEventRow from={from} chat={chat} at={at} status={status} />
   return from.kind === 'thread-report' ? (
     <ThreadReports from={from} chat={chat} at={at}>
       {status}
@@ -1322,7 +1424,12 @@ function MessageCard({
   chat,
   at,
   status,
+  steered,
+  follows,
 }: {
+  steered?: boolean
+  /** The message right above is from the same sender, whose header names both. */
+  follows?: boolean
   from: Exclude<import('@ramu/shared/types').MessageOrigin, { kind: 'ramu' | 'thread-report' }>
   chat: Chat
   at?: number
@@ -1336,7 +1443,7 @@ function MessageCard({
   const detail = from.detail ?? ''
   const thread = from.kind === 'channel-message' ? null : from
   const sender = messageSender(from) as Extract<ReturnType<typeof messageSender>, { kind: 'thread' | 'channel' }>
-  const { lead, name } = senderLine(sender, say)
+  const name = senderName(sender, say)
   const taskId = thread?.taskId
   const go =
     taskId && !thread.host && !thread.ramuChat
@@ -1355,7 +1462,6 @@ function MessageCard({
   const { place, project } = useThreadPlace({
     live,
     computerId: chat.computerId,
-    name,
     host: thread?.host,
     here: chat,
   })
@@ -1363,14 +1469,31 @@ function MessageCard({
     <IncomingMessage
       label={senderLabel(sender, say)}
       icon={
-        from.kind === 'channel-message' ? <MessageCircle size={14} color={c.text2} /> : <EventIcon mark="received" />
+        from.kind === 'channel-message' ? (
+          <MessageCircle size={14} color={c.text2} />
+        ) : from.ramuChat || (live && isConversation(live)) ? (
+          <ProjectGlyph size={14} color={c.text2} />
+        ) : (
+          <ThreadGlyph size={14} color={c.text2} />
+        )
       }
-      lead={lead}
       name={name}
-      meta={from.kind === 'channel-message' ? from.conversation : undefined}
-      aside={place.project || place.host ? <ThreadPlaceLine place={place} project={project} /> : undefined}
+      aside={
+        from.kind === 'channel-message' ? (
+          from.conversation ? (
+            <T size={font.caption} tone="text2" numberOfLines={1}>
+              {from.conversation}
+            </T>
+          ) : undefined
+        ) : place.project || place.host ? (
+          <ThreadPlaceLine place={place} project={project} />
+        ) : undefined
+      }
       at={at}
+      steered={steered}
+      follows={follows}
       onOpen={go}
+      openHint={say('Open thread')}
       text={detail}
       status={status}
     />
@@ -1427,190 +1550,187 @@ function EventRun({ item, chat }: { item: Extract<TranscriptItem, { kind: 'event
   return <ThreadNotes id={item.id} notes={notes.flatMap((note) => (note.thread ? [note.thread] : []))} chat={chat} />
 }
 
-/** The newest settings line of a transcript, inside a finished turn's folded steps too. */
+/** The newest settings change of a transcript, inside a finished turn's folded steps too. */
 const newestSettingsNote = (items: readonly TranscriptItem[]): string | undefined =>
   items
     .flatMap((item) => (item.kind === 'summary' ? item.items : [item]))
-    .findLast((item) => item.kind === 'note' && !!item.settings && !item.pending && !item.held)?.id
+    .findLast((item) => item.kind === 'note' && !!item.settings && !!item.divider)?.id
 
-function NoteRow({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' }>; chat: Chat }) {
-  const mention = useAccountLabel(chat.computerId, 'mention')
+/** What happened to the thread, with nothing between, as the one divider it reads as. */
+function DividerRow({
+  events,
+  id,
+  chat,
+  note,
+  memoryKey,
+  back,
+  busy = false,
+  children,
+}: {
+  events: readonly DividerEvent[]
+  id: string
+  chat: Chat
+  /** Words after the event's own, such as when a change that waits applies. */
+  note?: string
+  memoryKey?: string
+  /** Goes back to the settings before; left out once it would change nothing. */
+  back?: { label?: string; run: (settings: AgentSettings) => void }
+  busy?: boolean
+  children?: ReactNode
+}) {
   const say = useSay()
-  const { c } = useTheme()
+  const catalogs = useStoreValue((store) => store.catalogs[chat.computerId]) ?? []
+  const mention = useAccountLabel(chat.computerId, 'mention')
+  const named = (settings: AgentSettings) => {
+    const model = catalogs
+      .flatMap((provider) => provider.models)
+      .find(
+        (entry) =>
+          entry.provider === settings.provider && (entry.id === settings.model || (!settings.model && entry.isDefault)),
+      )
+    return {
+      model: modelDisplayName(model?.name ?? (settings.model || providerNames[settings.provider])),
+      effort: settings.effort ?? model?.defaultEffort ?? null,
+    }
+  }
+  const divider = threadDivider(
+    events,
+    {
+      model: (settings) => named(settings).model,
+      effort: (settings) => {
+        const { effort } = named(settings)
+        return effort ? say(effortName(effort)) : ''
+      },
+      login: (settings) => mention(settings.provider, settings.accountId),
+      access: (settings) => say(ACCESS_LABELS[settings.access]),
+      time: (at) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    },
+    say,
+  )
+  if (!divider) return null
+  const undo = back && divider.back
+  const undoLabel = undo && (back.label ?? say('Change back to {0}', { 0: undo.label }))
+  return (
+    <ThreadDividerLine
+      divider={divider}
+      note={note}
+      memoryKey={memoryKey ?? `note:${id}`}
+      action={
+        undo && undoLabel ? <RowAction label={undoLabel} busy={busy} onPress={() => back.run(undo.settings)} /> : null
+      }
+    >
+      {children}
+    </ThreadDividerLine>
+  )
+}
+
+/** A run of dividers in the conversation, with the way back while the thread still runs on what the last one changed. */
+function ThreadDividers({ item, chat }: { item: Extract<TranscriptItem, { kind: 'note' | 'events' }>; chat: Chat }) {
+  const say = useSay()
   const store = useStore()
   const [undoing, setUndoing] = useState(false)
+  const notes = (item.kind === 'events' ? item.items : [item]).filter((each) => each.kind === 'note')
+  const newest = newestSettingsNote(chat.items)
+  const last = notes.findLast((note) => note.id === newest)
+  const moves =
+    last?.chosen && last.settings && changedLogin(last.settings, last.previous) ? (
+      <EarlierLoginMove chat={chat} settings={last.settings} at={last.chosen.at} />
+    ) : null
+  return (
+    <DividerRow
+      id={item.id}
+      memoryKey={item.kind === 'events' ? `events:${item.id}` : undefined}
+      events={notes.flatMap((note) => note.divider ?? [])}
+      chat={chat}
+      busy={undoing}
+      back={
+        last && chat.sessionId
+          ? {
+              run: (settings) => {
+                setUndoing(true)
+                void store
+                  .invoke(chat.computerId, 'agent.configure', chat.sessionId!, { accountId: 'default', ...settings })
+                  .then(() => store.refresh(chat.computerId, true))
+                  .catch((error) =>
+                    Alert.alert(say('Could not switch back'), error instanceof Error ? error.message : String(error)),
+                  )
+                  .finally(() => setUndoing(false))
+              },
+            }
+          : undefined
+      }
+    >
+      {moves}
+    </DividerRow>
+  )
+}
+
+/** A change that waits: for the next message, or for the host to let it through. It is drawn as the divider it becomes. */
+function WaitingChange({
+  item,
+  settings,
+  chat,
+}: {
+  item: Extract<TranscriptItem, { kind: 'note' }>
+  settings: AgentSettings
+  chat: Chat
+}) {
+  const say = useSay()
+  const store = useStore()
   const cancelPending = useContext(CancelPendingSettings)
-  const loginChange = item.chosen && item.settings && changedLogin(item.settings, item.previous) ? item.settings : null
-  // As on the desktop: a settings change can be undone, restoring the previous settings for the next message.
-  const configure = (settings: import('@ramu/shared/types').AgentSettings, when?: 'now') => {
-    setUndoing(true)
+  const [busy, setBusy] = useState(false)
+  const configure = (next: AgentSettings, when?: 'now') => {
+    setBusy(true)
     void store
-      .invoke(chat.computerId, 'agent.configure', chat.sessionId!, settings, when)
+      .invoke(chat.computerId, 'agent.configure', chat.sessionId!, next, when)
       .then(() => store.refresh(chat.computerId, true))
       .catch((error) => Alert.alert(say('Model'), error instanceof Error ? error.message : String(error)))
-      .finally(() => setUndoing(false))
+      .finally(() => setBusy(false))
   }
-  // A worktree move or a handoff records the same settings as before: nothing to switch back to.
-  const changed = !!item.previous && !!item.settings && !sameAgentSettings(item.previous, item.settings)
-  const undo =
-    changed && chat.sessionId && !item.pending && !item.held
-      ? () => {
-          setUndoing(true)
-          void store
-            .invoke(chat.computerId, 'agent.configure', chat.sessionId!, { accountId: 'default', ...item.previous! })
-            .then(() => store.refresh(chat.computerId, true))
-            .catch((error) =>
-              Alert.alert(say('Could not switch back'), error instanceof Error ? error.message : String(error)),
-            )
-            .finally(() => setUndoing(false))
-        }
-      : undefined
-  const catalogs = store.catalogs[chat.computerId] ?? []
-  const named = (s: import('@ramu/shared/types').AgentSettings) => {
-    const model = catalogs
-      .flatMap((p) => p.models)
-      .find((m) => m.provider === s.provider && (m.id === s.model || (!s.model && m.isDefault)))
-    const name = (model?.name ?? (s.model || providerNames[s.provider])).replace(/^gpt-/i, 'GPT-')
-    const effort = s.effort ?? model?.defaultEffort
-    return { name, effort: effort ? `${effort.charAt(0).toUpperCase()}${effort.slice(1)}` : '' }
-  }
-  const label = (s: import('@ramu/shared/types').AgentSettings) => {
-    const { name, effort } = named(s)
-    return effort ? `${name} ${effort}` : name
-  }
-  // As every inline mention names a login: only with several, and only while account names are shown.
-  const loginName = (s: import('@ramu/shared/types').AgentSettings) => mention(s.provider, s.accountId)
-  // What "Switch back" returns to: the earlier login when only the login changed, else the earlier model.
-  const backTo = (s: import('@ramu/shared/types').AgentSettings) =>
-    item.settings &&
-    s.provider === item.settings.provider &&
-    label(s) === label(item.settings) &&
-    (s.accountId ?? 'default') !== (item.settings.accountId ?? 'default')
-      ? (loginName(s) ?? say('the earlier login'))
-      : label(s)
+  return (
+    <DividerRow
+      id={item.id}
+      events={[{ kind: 'settings', settings, previous: item.previous, reason: '', handoff: false }]}
+      note={item.detail ? say(item.detail) : undefined}
+      chat={chat}
+      back={item.pending ? { label: say('Cancel the model change'), run: () => cancelPending() } : undefined}
+    >
+      {item.held && chat.sessionId ? (
+        <RowActions>
+          <RowAction label={say('Change now and stop them')} busy={busy} onPress={() => configure(settings, 'now')} />
+          {item.previous ? (
+            <RowAction
+              label={say('Cancel')}
+              spoken={say('Cancel the model change')}
+              busy={busy}
+              onPress={() => configure(item.previous!)}
+            />
+          ) : null}
+        </RowActions>
+      ) : null}
+    </DividerRow>
+  )
+}
+
+function NoteRow({ item }: { item: Extract<TranscriptItem, { kind: 'note' }> }) {
+  const say = useSay()
+  const { c } = useTheme()
   const Icon = item.icon ? NOTE_ICONS[item.icon] : null
   const title = item.titleCopy
     ? say(item.titleCopy.text, item.titleCopy.values)
     : say(item.goalNote ? GOAL_NOTE_LABELS[item.goalNote] : item.title)
-  // As on the desktop, each model carries its provider's mark: "[Claude] Opus Medium → [Codex] GPT-5.5 High".
-  let change: ReactNode = null
-  if (item.settings) {
-    const next = item.settings,
-      before = item.previous
-    const model = (s: import('@ramu/shared/types').AgentSettings) => (
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-        <ProviderIcon provider={s.provider} size={13} />
-        <T size={font.caption} tone="text2">
-          {label(s)}
-        </T>
-      </View>
-    )
-    const modelChanged = !!before && (before.provider !== next.provider || label(before) !== label(next))
-    // Only the effort changed: the model is named once, as in "Opus Medium → High".
-    const effortOnly =
-      modelChanged && before && before.provider === next.provider && named(before).name === named(next).name
-        ? named(next).effort
-        : ''
-    // The login is part of what runs the model: a switch between two logins of one model says which, by name.
-    const accountChanged =
-      !!before &&
-      before.provider === next.provider &&
-      (before.accountId ?? 'default') !== (next.accountId ?? 'default') &&
-      !!loginName(before) &&
-      !!loginName(next)
-    const others = (
-      before
-        ? [
-            ...([[say(ACCESS_LABELS[before.access]), say(ACCESS_LABELS[next.access])]] as const)
-              .filter(([a, b]) => a !== b)
-              .map(([a, b]) => `${a} → ${b}`),
-            ...(accountChanged ? [`${loginName(before!)} → ${loginName(next)}`] : []),
-          ]
-        : [say(ACCESS_LABELS[next.access])]
-    ).join(' · ')
-    change = (
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
-        {modelChanged ? (
-          <>
-            {model(before!)}
-            <T size={font.caption} tone="text2">
-              →
-            </T>
-          </>
-        ) : null}
-        {effortOnly ? (
-          <T size={font.caption} tone="text2">
-            {effortOnly}
-          </T>
-        ) : modelChanged || !before || !others ? (
-          model(next)
-        ) : (
-          <ProviderIcon provider={next.provider} size={13} />
-        )}
-        {others ? (
-          <T size={font.caption} tone="text2">
-            {modelChanged || !before ? `· ${others}` : others}
-          </T>
-        ) : null}
-      </View>
-    )
-  }
   const detail = item.detail ? (item.detailIsCopy ? say(item.detail) : item.detail) : ''
   const { first, more } = rowPreview(detail)
-  const moves = loginChange && newestSettingsNote(chat.items) === item.id
-  const decides = item.held && item.settings && chat.sessionId
   return (
     <TranscriptRow
-      label={item.settings ? `${title}: ${label(item.settings)}` : title}
-      icon={
-        item.settings ? (
-          <Settings2 size={14} color={c.text2} />
-        ) : Icon ? (
-          <Icon size={14} color={item.failed ? c.bad : c.text2} />
-        ) : undefined
-      }
-      title={change ?? title}
+      label={title}
+      icon={Icon ? <Icon size={14} color={item.failed ? c.bad : c.text2} /> : undefined}
+      title={title}
       titleLines={2}
       aside={item.repeats && item.repeats > 1 ? <RepeatCount count={item.repeats} /> : undefined}
-      ongoing={!!item.failed || !!item.pending || !!item.held}
+      ongoing={!!item.failed}
       line={first ? { text: first, tone: 'muted', preview: true } : undefined}
       memoryKey={`note:${item.id}`}
-      actions={
-        item.pending ? (
-          <RowAction label={say('Cancel')} spoken={say('Cancel the model change')} onPress={() => cancelPending()} />
-        ) : undo ? (
-          <RowAction
-            label={undoing ? say('Switching back…') : say('Switch back')}
-            spoken={say('Switch back to {0}', { 0: backTo(item.previous!) })}
-            busy={undoing}
-            onPress={undo}
-          />
-        ) : null
-      }
-      below={
-        decides || moves ? (
-          <>
-            {decides ? (
-              <RowActions>
-                <RowAction
-                  label={say('Change now and stop them')}
-                  busy={undoing}
-                  onPress={() => configure(item.settings!, 'now')}
-                />
-                {item.previous ? (
-                  <RowAction
-                    label={say('Cancel')}
-                    spoken={say('Cancel the model change')}
-                    busy={undoing}
-                    onPress={() => configure(item.previous!)}
-                  />
-                ) : null}
-              </RowActions>
-            ) : null}
-            {moves ? <EarlierLoginMove chat={chat} settings={loginChange} at={item.chosen?.at} /> : null}
-          </>
-        ) : undefined
-      }
     >
       {more ? <RowText>{detail}</RowText> : null}
     </TranscriptRow>
@@ -1622,6 +1742,8 @@ function TurnSummary({
   label,
   memoryKey,
   running,
+  asks = false,
+  waited,
   empty = false,
   earlier = false,
   computerId,
@@ -1633,6 +1755,10 @@ function TurnSummary({
   memoryKey: string
   computerId: string
   running?: Extract<TranscriptItem, { kind: 'summary' }>['running']
+  /** The turn stands still until the person answers. */
+  asks?: boolean
+  /** What the turn's time leaves out, told on press and hold. */
+  waited?: string
   /** A turn still running: its steps show under this row instead of folding into it, so there is nothing to open. */
   empty?: boolean
   /** The older steps of a turn at work: a plain line among its steps, not a heading over them. */
@@ -1648,23 +1774,35 @@ function TurnSummary({
   // Unreachable, the host cannot say the turn still runs, so nothing counts; back online it reads the true time at once.
   const online = useStoreValue((store) => store.isOnline(computerId))
   const since = online ? running?.since : undefined
+  const still = running?.worked !== undefined
+  const [told, setTold] = useState(false)
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
-    if (since === undefined) return
+    if (since === undefined || still) return
     setNow(Date.now())
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
-  }, [since])
+  }, [since, still])
   return (
     <View style={{ gap: space.m }}>
       <Pressable
         accessibilityRole={empty ? 'text' : 'button'}
         accessibilityState={empty ? undefined : { expanded: open }}
-        disabled={empty}
+        disabled={empty && !waited}
+        accessibilityHint={waited}
         onPress={() => {
+          if (empty) return
           tap()
           setOpen(!open)
         }}
+        onLongPress={
+          waited
+            ? () => {
+                tap()
+                setTold((shown) => !shown)
+              }
+            : undefined
+        }
         style={{
           flexDirection: 'row',
           alignItems: 'center',
@@ -1680,12 +1818,14 @@ function TurnSummary({
         }}
       >
         {/* A section heading over the steps, so its chevron stays beside the label as on the desktop; the row is the target. */}
-        <T size={font.control} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
+        <T size={font.control} tone={asks ? 'need' : 'text2'} style={{ flexShrink: 1, fontVariant: ['tabular-nums'] }}>
           {!running
-            ? label
+            ? told && waited
+              ? `${label} · ${waited}`
+              : label
             : since !== undefined
               ? (() => {
-                  const time = elapsedText(Math.max(0, now - since))
+                  const time = elapsedText(running.worked ?? Math.max(0, now - since))
                   const at = running.text.lastIndexOf('{0}')
                   return at >= 0 ? `${running.text.slice(0, at)}${time}${running.text.slice(at + 3)}` : running.text
                 })()
@@ -1927,9 +2067,9 @@ function SentContextChips({ raw, computer }: { raw: string; computer: string }) 
           key={`comment-${index}`}
           style={{ backgroundColor: c.fill, borderRadius: radius.m, padding: space.s, gap: 2, alignSelf: 'stretch' }}
         >
-          <T size={font.caption} tone="text2" numberOfLines={1}>
+          <CutText size={font.caption} tone="text2">
             {comment.path} · {where(comment)}
-          </T>
+          </CutText>
           <T size={font.control}>{comment.text}</T>
         </View>
       ))}
@@ -2177,6 +2317,7 @@ function PlanCard({ item }: { item: Extract<TranscriptItem, { kind: 'plan' }> })
       title={say('Plan')}
       ongoing={done < all}
       memoryKey={`plan:${item.id}`}
+      card
       startsOpen
     >
       <PlanSteps entries={item.entries} />
@@ -2190,9 +2331,9 @@ function ToolRefusal({ output }: { output: string | undefined }) {
   const line = knownToolFailure(output, say)
   if (!line) return null
   return (
-    <T size={font.caption} tone="text2" numberOfLines={2} style={{ marginLeft: transcriptRow.indent, marginBottom: 4 }}>
+    <CutText size={font.caption} tone="text2" lines={2} style={{ marginLeft: transcriptRow.indent, marginBottom: 4 }}>
       {line}
-    </T>
+    </CutText>
   )
 }
 
@@ -2201,6 +2342,9 @@ const noToolText = () => Promise.resolve(null)
 
 /** The height of a closed row of work in the transcript: a call, a thought or a group. */
 const WORK_ROW = transcriptRow.quiet
+
+/** An opened thought, under its row's words, with more room after it than before. */
+const THOUGHT_BODY = { paddingTop: space.xs, paddingBottom: space.m, paddingLeft: transcriptRow.indent } as const
 
 /**
  * The line under the newest closed row of work while the turn runs: its latest thought, or room for one. A call, a
@@ -2220,7 +2364,44 @@ function LiveLine({ thought = '' }: { thought?: string }) {
   )
 }
 
-/** `alone`: a row of its own in the transcript, as tall as the group it may become; inside a group it is compact. */
+/** An action at the foot of an opened call: the box's width and a full touch target. */
+const BLOCK_ACTION = {
+  minHeight: 44,
+  justifyContent: 'center',
+  alignItems: 'flex-start',
+  paddingLeft: space.xs,
+} as const
+
+/** What a call was given, without the path its block already names on a line of its own. */
+function askedBeside(
+  ask: Extract<TranscriptItem, { kind: 'tool' }>['ask'],
+  path: string | undefined,
+): Extract<TranscriptItem, { kind: 'tool' }>['ask'] {
+  if (!ask || !path) return ask
+  return { ...ask, fields: ask.fields.filter(({ value }) => value !== path && !value.endsWith(`/${path}`)) }
+}
+
+/** One file's change in an opened call: its first lines, and the rest in place. */
+function ToolDiff({ diff }: { diff: { path: string; oldText?: string | null; newText: string } }) {
+  const say = useSay()
+  const [whole, setWhole] = useState(false)
+  const file = useMemo(
+    () => changedFile(diff.path, '', diff.oldText ?? '', diff.newText),
+    [diff.path, diff.oldText, diff.newText],
+  )
+  const count = file.lines.length
+  const shown = useMemo(() => (whole ? file : { ...file, lines: file.lines.slice(0, DIFF_LINES) }), [file, whole])
+  return (
+    <>
+      <DiffLines file={shown} />
+      {count > DIFF_LINES && !whole ? (
+        <ShowAll label={say('Show all {0} lines', { 0: count })} onPress={() => setWhole(true)} />
+      ) : null}
+    </>
+  )
+}
+
+/** `alone`: a row of its own in the transcript, which keeps the line under it while the turn runs. */
 function ToolRow({
   item,
   chatId,
@@ -2251,6 +2432,9 @@ function ToolRow({
   const diffs = item.diffs ?? []
   const images = item.images ?? []
   const output = useMemo(() => item.output ?? toolOutput(undefined, item.detail), [item.output, item.detail])
+  const openGoal = useContext(MessageMenu)?.openGoal
+  const goalTool =
+    item.source.ramu === 'set_goal' || item.source.ramu === 'update_goal' || item.source.ramu === 'get_goal'
   const openable = Boolean(
     item.detail ||
     output.parts.length ||
@@ -2259,7 +2443,9 @@ function ToolRow({
     item.file ||
     item.ramu?.facts.length ||
     images.length ||
-    item.approval,
+    item.approval ||
+    item.ramu?.terminal ||
+    (goalTool && openGoal),
   )
   const approvalInfo = item.approval ? approvalOutcome(item.approval.outcome, item.approval.pattern) : null
   const running = item.status === 'in_progress'
@@ -2268,12 +2454,18 @@ function ToolRow({
   const title = `${words.verb} ${words.subject}`.trim()
   const facts = item.ramu?.facts ?? []
   const background = useContext(BackgroundTool)
-  const openGoal = useContext(MessageMenu)?.openGoal
-  const goalTool =
-    item.source.ramu === 'set_goal' || item.source.ramu === 'update_goal' || item.source.ramu === 'get_goal'
   const movable =
     !!background && running && !item.ramu && isMovableCall(item.source.name, !!queuedCall(background.hold, item.id))
-  // The row as the desktop draws it too: its mark, its line, how it stands and the quiet tag beside it.
+  /** Copies the whole of a part; an output that cannot be read whole opens instead, which says so and tries again. */
+  const copyLog = async (tab: LogTab) => {
+    const text =
+      tab === 'input'
+        ? (item.ask?.command ?? item.ask?.source ?? item.ask?.text ?? item.input)
+        : await readToolLog(output.parts, references.toolText ?? noToolText)
+    if (text) await copyText(text)
+    else setLog(tab)
+  }
+  // The row as the desktop draws it too: its mark, its line and how it stands.
   const model = toolWorkRow({
     name: item.source.name,
     kind: item.source.kind,
@@ -2288,74 +2480,59 @@ function ToolRow({
   })
   return (
     <View>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ expanded: open, disabled: !openable }}
-          disabled={!openable}
-          onPress={() => {
-            tap()
-            setOpen((o) => !o)
-          }}
-          // Compact like the rows around it; the full-width row and the slop keep it easy to hit.
-          hitSlop={{ top: 4, bottom: 4 }}
-          style={{
-            flex: 1,
-            minWidth: 0,
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: space.s,
-            ...(alone ? { minHeight: WORK_ROW } : { paddingVertical: 4 }),
-          }}
-        >
-          {/* The call's own mark, running or done, as on the desktop: only its words shimmer while it runs. */}
-          <WorkRowIcon icon={model.icon} color={c.text2} failedLabel={failed ? say('Failed') : undefined} />
-          {/* One line in one quiet colour, as the desktop's tool rows read: the verb in the chat's sans, then what it ran
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open, disabled: !openable }}
+        disabled={!openable}
+        onPress={() => {
+          tap()
+          setOpen((o) => !o)
+        }}
+        // Compact like the rows around it; the full-width row and the slop keep it easy to hit.
+        hitSlop={{ top: 4, bottom: 4 }}
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: space.s,
+          minHeight: WORK_ROW,
+        }}
+      >
+        {/* The call's own mark, running or done, as on the desktop: only its words shimmer while it runs. */}
+        <WorkRowIcon icon={model.icon} color={c.text2} failedLabel={failed ? say('Failed') : undefined} />
+        {/* One line in one quiet colour, as the desktop's tool rows read: the verb in the chat's sans, then what it ran
             or touched in the code face, cut at the end. */}
-          <View accessible accessibilityLabel={title} style={{ flex: 1, minWidth: 0 }}>
-            <ActivityText active={model.shimmer} code={model.code}>
-              {model.title}
-            </ActivityText>
-          </View>
-          {item.file?.added || item.file?.removed ? (
-            <T size={font.caption} mono>
-              {item.file.added ? <T size={font.caption} mono tone="ok">{`+${item.file.added}`}</T> : null}
-              {item.file.added && item.file.removed ? ' ' : null}
-              {item.file.removed ? <T size={font.caption} mono tone="bad">{`−${item.file.removed}`}</T> : null}
-            </T>
-          ) : null}
-          {approvalInfo ? (
-            <View
-              accessibilityLabel={say(approvalInfo.label)}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}
-            >
-              {approvalInfo.state === 'allowed' ? (
-                <Check size={12} color={c.ok} />
-              ) : (
-                <X size={12} color={approvalInfo.state === 'denied' ? c.bad : c.text2} />
-              )}
-              <T
-                size={font.caption}
-                tone={approvalInfo.state === 'allowed' ? 'ok' : approvalInfo.state === 'denied' ? 'bad' : 'text2'}
-              >
-                {say(approvalInfo.markLabel)}
-              </T>
-            </View>
-          ) : null}
-          {openable ? <Disclosure open={open} color={c.text2} /> : null}
-        </Pressable>
-        {/* A quiet tag beside the line, in the row's own muted tone: pressing it sends the command to the background.
-            It sits beside the row's button rather than in it, so pressing it never opens the row. */}
-        {model.tag?.action === 'background' && background ? (
-          <QuietLink
-            label={say(model.tag.label)}
-            busyLabel={say('Moving to background…')}
-            hint={say('Let the agent carry on while this keeps running')}
-            onPress={() => background.move(item.id)}
-          />
+        <View accessible accessibilityLabel={title} style={{ flex: 1, minWidth: 0 }}>
+          <ActivityText active={model.shimmer} code={model.code}>
+            {model.title}
+          </ActivityText>
+        </View>
+        {item.file?.added || item.file?.removed ? (
+          <T size={font.caption} mono>
+            {item.file.added ? <T size={font.caption} mono tone="ok">{`+${item.file.added}`}</T> : null}
+            {item.file.added && item.file.removed ? ' ' : null}
+            {item.file.removed ? <T size={font.caption} mono tone="bad">{`−${item.file.removed}`}</T> : null}
+          </T>
         ) : null}
-        {goalTool && openGoal ? <QuietLink label={say('Goal')} onPress={openGoal} /> : null}
-      </View>
+        {approvalInfo ? (
+          <View
+            accessibilityLabel={say(approvalInfo.label)}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}
+          >
+            {approvalInfo.state === 'allowed' ? (
+              <Check size={12} color={c.ok} />
+            ) : (
+              <X size={12} color={approvalInfo.state === 'denied' ? c.bad : c.text2} />
+            )}
+            <T
+              size={font.caption}
+              tone={approvalInfo.state === 'allowed' ? 'ok' : approvalInfo.state === 'denied' ? 'bad' : 'text2'}
+            >
+              {say(approvalInfo.markLabel)}
+            </T>
+          </View>
+        ) : null}
+        {openable ? <Disclosure open={open} color={c.text2} /> : null}
+      </Pressable>
       {open ? null : failed ? (
         <ToolRefusal output={item.detail} />
       ) : alone && live ? (
@@ -2364,69 +2541,104 @@ function ToolRow({
         </View>
       ) : null}
       <Collapse open={open}>
-        <>
-          {item.approval ? <ToolApprovalSection approval={item.approval} chatId={chatId} /> : null}
-          {/* Opened, a file tool shows where the file lives and opens it; an edit shows its diff instead of raw input. */}
-          {filePath ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`${translate(storeLanguage, 'Open file')} ${filePath}`}
-              onPress={() => {
-                references.openFile(filePath)
-              }}
-              hitSlop={6}
-              style={{ marginTop: 2, flexDirection: 'row', gap: space.s, alignItems: 'center' }}
-            >
-              <T size={font.caption} mono tone="text2" numberOfLines={1} ellipsizeMode="head" style={{ flexShrink: 1 }}>
-                {filePath}
-              </T>
-              <T size={font.caption} weight="600" tone="accent">
-                {translate(storeLanguage, 'Open file')}
-              </T>
-            </Pressable>
-          ) : null}
-          {facts.length ? (
-            <View style={{ marginTop: 4, gap: 4 }}>
-              {facts.map((fact) => (
-                <View key={fact.label} style={{ flexDirection: 'row', gap: space.m }}>
-                  <T size={font.caption} tone="text2" style={{ width: 64 }}>
-                    {translate(storeLanguage, fact.label)}
-                  </T>
-                  <View style={{ flex: 1 }}>
-                    <ClampedText text={fact.value} lines={4} size={font.caption} tone="text2" />
-                  </View>
+        {/* Its parts are worked out only while it is open, so a long thread's closed rows cost their line alone. */}
+        {open ? (
+          <ToolBlock empty={say(running ? 'Running…' : 'No output')}>
+            {item.approval ? <ToolApprovalSection approval={item.approval} chatId={chatId} /> : null}
+            {/* A file tool shows where the file lives and opens it; an edit shows its diff instead of raw input. */}
+            {filePath && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${translate(storeLanguage, 'Open file')} ${filePath}`}
+                onPress={() => {
+                  references.openFile(filePath)
+                }}
+                style={{
+                  minHeight: 44,
+                  paddingHorizontal: space.m,
+                  flexDirection: 'row',
+                  gap: space.s,
+                  alignItems: 'center',
+                }}
+              >
+                <T size={font.caption} mono tone="text2" numberOfLines={1} ellipsizeMode="head" style={{ flex: 1 }}>
+                  {filePath}
+                </T>
+                <T size={font.caption} weight="600" tone="accent">
+                  {translate(storeLanguage, 'Open file')}
+                </T>
+              </Pressable>
+            )}
+            {item.ramu?.terminal && chatId ? (
+              <LaunchedOutput chatId={chatId} id={item.ramu.terminal} name={item.ramu.subject ?? ''} />
+            ) : null}
+            {facts.length > 0 && (
+              <ToolPart>
+                <View style={{ gap: 4 }}>
+                  {facts.map((fact) => (
+                    <View key={fact.label} style={{ flexDirection: 'row', gap: space.m }}>
+                      <T size={font.caption} tone="text2" style={{ width: 64 }}>
+                        {translate(storeLanguage, fact.label)}
+                      </T>
+                      <View style={{ flex: 1 }}>
+                        <ClampedText text={fact.value} lines={4} size={font.caption} tone="text2" />
+                      </View>
+                    </View>
+                  ))}
                 </View>
-              ))}
-            </View>
-          ) : null}
-          {diffs.map((diff, index) => (
-            <View key={index} style={{ marginTop: 4 }}>
-              <DiffLines file={changedFile(diff.path, '', diff.oldText ?? '', diff.newText)} />
-            </View>
-          ))}
-          {item.cleared !== undefined ? (
-            <T size={font.caption} tone="text2" style={{ marginTop: 4 }}>
-              {translate(storeLanguage, 'Details cleared after {0} days', { 0: String(item.cleared) })}
-            </T>
-          ) : null}
-          {!diffs.length || failed ? (
-            <ToolLogPreview
-              ask={item.ask}
-              output={output}
-              summary={item.detail}
-              failed={failed}
-              running={running}
-              onOpen={setLog}
-            />
-          ) : null}
-          {images.length ? (
-            <View style={{ gap: space.s, marginTop: space.s }}>
-              {images.map((image, n) => (
-                <ImageBlock key={`${image.uri.slice(0, 80)}-${n}`} uri={image.uri} alt={image.alt} />
-              ))}
-            </View>
-          ) : null}
-        </>
+              </ToolPart>
+            )}
+            {diffs.map((diff, index) => (
+              <ToolDiff key={index} diff={diff} />
+            ))}
+            {item.cleared !== undefined && (
+              <ToolPart>
+                <T size={font.caption} tone="text2">
+                  {translate(storeLanguage, 'Details cleared after {0} days', { 0: String(item.cleared) })}
+                </T>
+              </ToolPart>
+            )}
+            {!diffs.length || failed
+              ? toolLogParts({
+                  // The path has its own line above, and an edit's words are its diff.
+                  ask: diffs.length ? undefined : askedBeside(item.ask, filePath),
+                  tool: item.source.name,
+                  file: filePath,
+                  read: item.file?.verb === 'Read',
+                  output,
+                  summary: knownToolFailure(item.detail, say) ?? item.detail,
+                  failed,
+                  say,
+                  onCopy: (tab) => void copyLog(tab),
+                  onOpen: setLog,
+                })
+              : null}
+            {images.length > 0 && (
+              <ToolPart>
+                <View style={{ gap: space.s }}>
+                  {images.map((image, n) => (
+                    <ImageBlock key={`${image.uri.slice(0, 80)}-${n}`} uri={image.uri} alt={image.alt} />
+                  ))}
+                </View>
+              </ToolPart>
+            )}
+            {model.tag?.action === 'background' && background && (
+              <View style={BLOCK_ACTION}>
+                <QuietLink
+                  label={say(model.tag.label)}
+                  busyLabel={say('Moving to background…')}
+                  hint={say('Let the agent carry on while this keeps running')}
+                  onPress={() => background.move(item.id)}
+                />
+              </View>
+            )}
+            {goalTool && openGoal && (
+              <View style={BLOCK_ACTION}>
+                <QuietLink label={say('Open goal')} onPress={openGoal} />
+              </View>
+            )}
+          </ToolBlock>
+        ) : null}
       </Collapse>
       {logOpened.current ? (
         <ToolLogSheet
@@ -2436,6 +2648,9 @@ function ToolRow({
           title={title}
           input={item.input}
           output={output}
+          ask={item.ask}
+          tool={item.source.name}
+          file={item.file?.verb === 'Read' ? filePath : undefined}
           read={references.toolText ?? noToolText}
         />
       ) : null}
@@ -2518,6 +2733,7 @@ function QuestionHistory({ item, chatId }: { item: QuestionItem; chatId: string 
       note={count}
       line={item.reason ? { text: item.reason, tone: 'muted' } : undefined}
       memoryKey={`question:${item.id}`}
+      card
     >
       <Card style={{ padding: space.m, gap: space.m, backgroundColor: c.fill }}>
         <QuestionFiles chatId={chatId}>
@@ -2674,7 +2890,8 @@ function ThreadQuestionForm({ item, asking }: { item: ThreadQuestionItem; asking
     <InlineRequests.Provider value>
       {/* A place it asks the person to go is the asking thread's browser or screen, not this thread's. */}
       <OpenThreadViewer.Provider value={(viewer, tabId) => openThread(asking.id, { viewer, tabId })}>
-        <QuestionCard
+        <QuestionInline
+          framed={false}
           item={{
             kind: 'question',
             id: item.requestId,
@@ -2857,7 +3074,7 @@ function QuestionPrompt({ item, chatId }: { item: QuestionItem; chatId: string }
         <SheetScrollView ref={form} style={{ flexGrow: 0 }}>
           <View style={{ paddingHorizontal: space.l, gap: space.l }}>
             <QuestionFiles chatId={chatId}>
-              <QuestionForm item={item} state={state} headers={many} onLeave={close} />
+              <QuestionForm item={item} state={state} onLeave={close} />
             </QuestionFiles>
             <QuestionActions state={state} onDone={close} />
           </View>
@@ -2867,18 +3084,18 @@ function QuestionPrompt({ item, chatId }: { item: QuestionItem; chatId: string }
   )
 }
 
-/** The whole form in place, where nothing else on screen takes typing. */
-function QuestionInline({ item, chatId }: { item: QuestionItem; chatId: string }) {
-  const { c } = useTheme()
+/** The whole form in place, where nothing else on screen takes typing: on a card of its own, or `framed` by another. */
+function QuestionInline({ item, chatId, framed = true }: { item: QuestionItem; chatId: string; framed?: boolean }) {
   const state = useQuestionAnswer(item, chatId)
-  return (
-    <Card style={{ padding: space.m, gap: space.m, backgroundColor: c.raised2 }}>
+  const form = (
+    <>
       <QuestionFiles chatId={chatId}>
-        <QuestionForm item={item} state={state} headers />
+        <QuestionForm item={item} state={state} />
       </QuestionFiles>
       <QuestionActions state={state} />
-    </Card>
+    </>
   )
+  return framed ? <AskCard gap={space.m}>{form}</AskCard> : <View style={{ gap: space.m }}>{form}</View>
 }
 
 /**
@@ -2898,23 +3115,34 @@ function QuestionOptions({
   const [expanded, setExpanded] = useRememberedOpen(`more:${questionKey(q)}`)
   useRowResize(expanded)
   const { rows, hidden } = questionOptionRows(q.options, { expanded, picked: new Set(picked) })
+  // A heading starts a list of its own, so the choices under it stay together.
+  const groups: { heading?: string; options: AgentQuestion['options'] }[] = []
+  for (const { option, heading } of rows) {
+    if (heading || !groups.length) groups.push({ heading, options: [] })
+    groups.at(-1)!.options.push(option)
+  }
   return (
     <>
-      {rows.map(({ option, heading }) => (
-        <Fragment key={option.label}>
+      {groups.map(({ heading, options }) => (
+        <Fragment key={options[0]!.label}>
           {heading ? (
             <T size={font.caption} weight="600" tone="text2" style={{ marginTop: space.xs }}>
               {heading}
             </T>
           ) : null}
-          <Option
-            label={q.open ? actionAnswerLabel(option.label, say) : option.label}
-            {...(q.recommended === option.label ? { tag: say('Recommended') } : {})}
-            description={optionDescription(option.description)}
-            multi={q.multiSelect}
-            selected={picked.includes(option.label)}
-            onPress={() => onPick(option.label)}
-          />
+          <OptionGroup radio={!q.multiSelect}>
+            {options.map((option) => (
+              <Option
+                key={option.label}
+                label={q.open ? actionAnswerLabel(option.label, say) : option.label}
+                {...(q.recommended === option.label ? { tag: say('Recommended') } : {})}
+                description={optionDescription(option.description)}
+                multi={q.multiSelect}
+                selected={picked.includes(option.label)}
+                onPress={() => onPick(option.label)}
+              />
+            ))}
+          </OptionGroup>
         </Fragment>
       ))}
       {hidden > 0 || expanded ? (
@@ -2931,12 +3159,10 @@ function QuestionOptions({
 function QuestionForm({
   item,
   state,
-  headers,
   onLeave,
 }: {
   item: QuestionItem
   state: QuestionAnswer
-  headers: boolean
   /** Closes the sheet the form is in, so a place a question names can open over the thread. */
   onLeave?: () => void
 }) {
@@ -2955,13 +3181,8 @@ function QuestionForm({
         const key = q.id ?? q.question
         return (
           <View key={key} style={{ gap: space.s }}>
-            {headers && q.header ? (
-              <T
-                size={font.caption}
-                weight="600"
-                tone="need"
-                style={{ textTransform: 'uppercase', letterSpacing: 0.4 }}
-              >
+            {item.questions.length > 1 && q.header ? (
+              <T size={font.caption} tone="text2">
                 {q.header}
               </T>
             ) : null}
@@ -3000,7 +3221,7 @@ function QuestionForm({
 function QuestionActions({ state, onDone }: { state: QuestionAnswer; onDone?: () => void }) {
   const say = useSay()
   return (
-    <View style={{ flexDirection: 'row', gap: space.s, justifyContent: 'flex-end' }}>
+    <AskActions>
       <Button
         kind="ghost"
         title={say('Dismiss')}
@@ -3017,7 +3238,7 @@ function QuestionActions({ state, onDone }: { state: QuestionAnswer; onDone?: ()
           onDone?.()
         }}
       />
-    </View>
+    </AskActions>
   )
 }
 
@@ -3047,11 +3268,10 @@ function ResolvedApprovalDetailView({
   return (
     <View
       style={{
-        marginTop: embedded ? 4 : 0,
-        marginBottom: embedded ? 4 : 0,
-        padding: space.s + 2,
-        backgroundColor: c.code,
-        borderRadius: radius.s,
+        // Inside a call's box it is one more part of it; on its own it is such a box.
+        ...(embedded ? null : { borderWidth: 1, borderColor: c.line, borderRadius: radius.row }),
+        paddingHorizontal: space.m,
+        paddingVertical: space.s,
         gap: space.s,
       }}
     >
@@ -3467,7 +3687,7 @@ const plainSummary = (text: string) =>
     .replace(/^\s*[-*]\s+/gm, '• ')
 
 const APPROVAL_ICONS: Record<ApprovalIcon, LucideIcon> = {
-  thread: MessageSquarePlus,
+  thread: NewThreadGlyph,
   command: SquareTerminal,
   file: FileText,
   tool: Plug,
@@ -3482,7 +3702,7 @@ const APPROVAL_ICONS: Record<ApprovalIcon, LucideIcon> = {
 }
 
 const FACT_ICONS: Record<ApprovalFact['kind'], LucideIcon> = {
-  project: Folder,
+  project: RepositoryGlyph,
   checkout: GitFork,
   branch: GitBranch,
   model: Sparkles,
@@ -3491,7 +3711,7 @@ const FACT_ICONS: Record<ApprovalFact['kind'], LucideIcon> = {
   check: ListChecks,
   host: Server,
   server: Plug,
-  repo: FolderGit2,
+  repo: RepositoryGlyph,
 }
 
 /** As on the desktop: why Full access still asks, in one line, so the person decides at a glance. */
@@ -3641,22 +3861,14 @@ function CommandNote({
         aside={repeats && repeats > 1 ? <RepeatCount count={repeats} /> : undefined}
         memoryKey={command.id ? `command:${command.id}` : `command-text:${command.text}`}
       >
-        <View style={{ padding: space.s + 2, backgroundColor: c.code, borderRadius: radius.s }}>
-          <T size={font.caption} mono tone="text2" copyable={command.text}>
-            {command.text}
-          </T>
-          {command.id ? (
-            <Button
-              kind="link"
-              size="sm"
-              title={say('Show output')}
-              onPress={() => {
-                setOutput(true)
-              }}
-              style={{ alignSelf: 'flex-start', paddingTop: space.s }}
-            />
-          ) : null}
-        </View>
+        <ToolBlock empty="">
+          <ToolPart>
+            <T size={font.caption} mono copyable={command.text}>
+              {command.text}
+            </T>
+          </ToolPart>
+          {command.id ? <ShowAll label={say('Show output')} onPress={() => setOutput(true)} /> : null}
+        </ToolBlock>
       </TranscriptRow>
       {command.id && outputOpened.current ? (
         <CommandSheet
@@ -3666,6 +3878,27 @@ function CommandNote({
           chat={chat}
         />
       ) : null}
+    </>
+  )
+}
+
+/** What a command Ramu runs in the background printed, still there once it ended and left the Running chip. */
+function LaunchedOutput({ chatId, id, name }: { chatId: string; id: string; name: string }) {
+  const say = useSay()
+  const chat = useChat(chatId)
+  const writable = useStoreValue((store) =>
+    canWriteHost(store.computers.find((computer) => computer.id === chat?.computerId)),
+  )
+  const [open, setOpen] = useState<boolean | null>(null)
+  // A view-only device is refused what runs in a thread's terminals.
+  if (!chat || !writable) return null
+  return (
+    <>
+      <ShowAll label={say('Show output')} onPress={() => setOpen(true)} />
+      {/* Once opened the sheet stays mounted, so it can leave the screen when it closes. */}
+      {open === null ? null : (
+        <CommandSheet command={{ id, name, terminal: true }} open={open} onClose={() => setOpen(false)} chat={chat} />
+      )}
     </>
   )
 }
@@ -3801,7 +4034,7 @@ function ElicitationCard({ item, chatId }: { item: Extract<TranscriptItem, { kin
               />
             </View>
           ))}
-          <View style={{ flexDirection: 'row', gap: space.s }}>
+          <AskActions>
             <Button
               kind="secondary"
               title={say('Decline')}
@@ -3812,7 +4045,7 @@ function ElicitationCard({ item, chatId }: { item: Extract<TranscriptItem, { kin
               disabled={item.request.fields.some((f) => f.required && !elicitationAnswered(f, answers[f.id] ?? ''))}
               onPress={() => elicitation(chatId, item.id, 'accept', answers)}
             />
-          </View>
+          </AskActions>
         </View>
       }
     />
@@ -3876,7 +4109,7 @@ function SecretCard({ item, chatId }: { item: Extract<TranscriptItem, { kind: 's
               'The agent gets a private file with the value, never the value itself. The file is deleted after a day.',
             )}
           </T>
-          <View style={{ flexDirection: 'row', gap: space.s }}>
+          <AskActions>
             <Button
               kind="secondary"
               title={say('Decline')}
@@ -3893,7 +4126,7 @@ function SecretCard({ item, chatId }: { item: Extract<TranscriptItem, { kind: 's
                 }).then((saved) => saved && setSecrets(fields.map(() => '')))
               }}
             />
-          </View>
+          </AskActions>
         </View>
       }
     />
@@ -3914,6 +4147,7 @@ function ResolvedElicitation({ item }: { item: Extract<TranscriptItem, { kind: '
       title={item.request.serverName}
       note={item.request.message}
       memoryKey={`elicitation:${item.id}`}
+      card
     >
       <ResolvedBox>
         <ResolvedPart label={item.request.serverName}>
@@ -3962,6 +4196,7 @@ function ResolvedSecret({ item }: { item: Extract<TranscriptItem, { kind: 'secre
       state={{ text: say(ended.text, ended.values), tone: ended.done ? 'good' : 'muted' }}
       title={item.request.label}
       memoryKey={`secret:${item.id}`}
+      card
     >
       <ResolvedBox>
         <ResolvedPart label={say('Reason')}>
@@ -4035,13 +4270,14 @@ function ElicitationInput({
   if (choices.length) {
     const selected = field.type === 'array' ? selectedChoices(value) : []
     return (
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
+      <OptionGroup radio={field.type !== 'array'}>
         {choices.map((choice) => {
           const on = field.type === 'array' ? selected.includes(choice.value) : value === choice.value
           return (
-            <Chip
+            <Option
               key={choice.value}
               label={choice.label}
+              multi={field.type === 'array'}
               selected={on}
               onPress={() =>
                 onChange(
@@ -4057,7 +4293,7 @@ function ElicitationInput({
             />
           )
         })}
-      </View>
+      </OptionGroup>
     )
   }
   const numeric = field.type === 'number' || field.type === 'integer'
@@ -4119,50 +4355,60 @@ function InteractiveVersionRow({
 }
 
 /**
- * A message Ramu sent the thread by itself (a check failed, a review came, a routine ran). A routine's words are the
- * person's own for it, so they show as an incoming message; anything else is one quiet row saying what happened, which
- * opens to the instructions the agent read, since they are written for the agent.
+ * A message Ramu sent the thread by itself. A routine's words are the person's own for it, so they show whole under the
+ * routine's name; Ramu's own notice (a check failed, a review came) says to the person what happened and keeps the
+ * instructions the agent read behind Show more, since they are written for the agent.
  */
 function RamuEventRow({
   from,
+  chat,
   at,
   status,
+  steered,
+  follows,
 }: {
   from: Extract<import('@ramu/shared/types').MessageOrigin, { kind: 'ramu' }>
+  chat: Chat
   at?: number
   /** Where the message stands while it waits, with its actions. */
   status?: ReactNode
+  steered?: boolean
+  follows?: boolean
 }) {
   const { c } = useTheme()
   const say = useSay()
-  const sender = messageSender(from)
-  const label = senderLabel(sender as Exclude<typeof sender, { kind: 'person' }>, say)
-  const detail = from.detail ?? ''
+  const router = useRouter()
+  const sender = messageSender(from) as Extract<ReturnType<typeof messageSender>, { kind: 'ramu' | 'routine' }>
   // Written for the agent: only news the person sees nowhere else shows.
   if (!ramuMessageShown(from)) return null
-  if (sender.kind === 'routine')
+  const shared = { name: senderName(sender, say), at, status, steered, follows }
+  const detail = from.detail ?? ''
+  if (sender.kind === 'routine') {
+    const { routineId } = sender
     return (
       <IncomingMessage
-        label={label}
+        {...shared}
+        label={senderLabel(sender, say)}
         icon={<CalendarClock size={14} color={c.text2} />}
-        {...senderLine(sender, say)}
-        at={at}
         text={detail}
-        status={status}
+        onOpen={
+          routineId
+            ? () => router.push({ pathname: '/routines/[id]', params: { id: routineId, computer: chat.computerId } })
+            : undefined
+        }
+        openHint={say('Open routine')}
       />
     )
+  }
   const summary = say(from.title, from.values)
   return (
-    <TranscriptRow
-      label={`${label}: ${summary}`}
+    <IncomingMessage
+      {...shared}
+      label={`${senderLabel(sender, say)}: ${summary}`}
       icon={<BellRing size={14} color={c.text2} />}
-      title={summary}
-      at={at}
-      status={status}
-      memoryKey={at === undefined ? undefined : `ramu:${summary}:${at}`}
-    >
-      {detail ? <Markdown text={detail} density="compact" muted /> : null}
-    </TranscriptRow>
+      text={summary}
+      read={detail}
+    />
   )
 }
 
@@ -4178,22 +4424,22 @@ function EarlierWork({ item, chat }: { item: Extract<TranscriptItem, { kind: 'ea
   // Once read, it goes by the names its steps will have when the turn is loaded in full, so it is still open then.
   const [steps, setSteps] = useState<readonly string[]>([])
   const [open, setOpen] = useFold([`work:${item.from}`, ...steps], [])
-  const [work, setWork] = useState<TranscriptItem[] | 'loading' | 'failed' | null>(null)
+  const [work, setWork] = useState<readonly TranscriptItem[] | 'loading' | 'failed' | null>(null)
   const reading = useRef(false)
+  // Read by Find already, when a match of it is what opens this row.
+  const readByFind = useContext(FindWork).get(workKey(item))
+  const take = (items: readonly TranscriptItem[]) => {
+    const tools = items.flatMap((each) => (each.kind === 'tools' ? each.tools : each.kind === 'tool' ? [each] : []))
+    const thought = items.find((each) => each.kind === 'thinking')
+    setWork(items)
+    setSteps(tools.length ? runNames({ id: item.id, tools }) : thought ? [`thinking:${thought.id}`] : [])
+  }
   const read = async () => {
     if (reading.current || !chat.sessionId) return
     reading.current = true
     setWork('loading')
     try {
-      const rows = await store().invoke(chat.computerId, 'agent.work', chat.sessionId, item.from, item.to)
-      const items = transcript(
-        rows.map((row) => row.event),
-        rows.map((row) => row.seq),
-      )
-      const tools = items.flatMap((each) => (each.kind === 'tools' ? each.tools : each.kind === 'tool' ? [each] : []))
-      const thought = items.find((each) => each.kind === 'thinking')
-      setWork(items)
-      setSteps(tools.length ? runNames({ id: item.id, tools }) : thought ? [`thinking:${thought.id}`] : [])
+      take(workSteps(await store().invoke(chat.computerId, 'agent.work', chat.sessionId, item.from, item.to)))
     } catch {
       setWork('failed')
     } finally {
@@ -4202,7 +4448,9 @@ function EarlierWork({ item, chat }: { item: Extract<TranscriptItem, { kind: 'ea
   }
   // Opened, or left open when the row was drawn again: what it holds is read then.
   useEffect(() => {
-    if (open && work === null) void read()
+    if (!open || work !== null) return
+    if (readByFind) take(readByFind)
+    else void read()
   })
   const row = earlierWorkRow(item, say)
   // A group of Ramu's own tools wears its mark, as a settled group of them does.
@@ -4218,12 +4466,11 @@ function EarlierWork({ item, chat }: { item: Extract<TranscriptItem, { kind: 'ea
           tap()
           setOpen(!open)
         }}
-        hitSlop={row.thought ? { top: 4, bottom: 4 } : undefined}
         style={{
           flexDirection: 'row',
           alignItems: 'center',
           gap: space.s,
-          ...(row.thought ? { paddingVertical: 4 } : { minHeight: WORK_ROW }),
+          minHeight: WORK_ROW,
         }}
       >
         <WorkRowIcon icon={icon} color={c.text2} />
@@ -4235,20 +4482,22 @@ function EarlierWork({ item, chat }: { item: Extract<TranscriptItem, { kind: 'ea
       <Collapse open={open}>
         {loaded ? (
           row.thought ? (
-            <View style={{ paddingTop: space.xs }}>
-              <Markdown
-                text={loaded.flatMap((step) => (step.kind === 'thinking' ? [step.text.trim()] : [])).join('\n\n')}
-                density="compact"
-                muted
-              />
+            <View style={THOUGHT_BODY}>
+              <FindStep item={loaded[0]?.id ?? ''}>
+                <Markdown text={thoughtsIn(loaded)} density="compact" muted />
+              </FindStep>
             </View>
           ) : (
             <View style={{ gap: space.xs }}>
               {loaded.map((step) =>
                 step.kind === 'tool' ? (
-                  <ToolRow key={step.id} item={step} chatId={chat.id} />
+                  <FindStep key={step.id} item={step.id}>
+                    <ToolRow item={step} chatId={chat.id} />
+                  </FindStep>
                 ) : step.kind === 'thinking' ? (
-                  <ThinkingRow key={step.id} id={step.id} text={step.text} live={false} />
+                  <FindStep key={step.id} item={step.id}>
+                    <ThinkingRow id={step.id} text={step.text} live={false} />
+                  </FindStep>
                 ) : null,
               )}
             </View>
@@ -4295,7 +4544,7 @@ function ThinkingRow({ id, text, live, alone = false }: { id: string; text: stri
           flexDirection: 'row',
           alignItems: 'center',
           gap: space.s,
-          ...(alone ? { minHeight: WORK_ROW } : { paddingVertical: 4 }),
+          minHeight: WORK_ROW,
         }}
       >
         <WorkRowIcon icon={row.icon} color={c.text2} />
@@ -4310,7 +4559,7 @@ function ThinkingRow({ id, text, live, alone = false }: { id: string; text: stri
         </View>
       ) : null}
       <Collapse open={open}>
-        <View style={{ paddingTop: space.xs }}>
+        <View style={THOUGHT_BODY}>
           <Markdown text={text} density="compact" muted streaming={live} />
         </View>
       </Collapse>

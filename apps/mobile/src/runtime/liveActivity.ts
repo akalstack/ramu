@@ -1,5 +1,6 @@
 import type { LiveActivityThreadStatus } from '@ramu/shared/api'
-import { liveActivityOngoing } from '@ramu/shared/liveActivity'
+import { liveActivityClock, liveActivityOngoing } from '@ramu/shared/liveActivity'
+import { workClock } from '@ramu/shared/chat/turnPauses'
 import { isLimitHold } from '@ramu/shared/chat/goalHold'
 import type { Chat } from './types'
 
@@ -45,6 +46,21 @@ export function liveActivityThreads(chats: readonly LiveChat[], followed: Readon
         : []
     })
     .sort((a, b) => b.at - a.at)
+}
+
+/** The time the activity shows for the threads at work among `threads`, the same one their rows show. */
+export function liveActivityTime(
+  chats: readonly Pick<Chat, 'id' | 'turnStartedAt' | 'turnPaused'>[],
+  threads: readonly { id: string; status: LiveActivityThreadStatus }[],
+  startedAt: number,
+) {
+  const working = new Set(threads.filter((thread) => thread.status === 'working').map((thread) => thread.id))
+  return liveActivityClock(
+    chats.flatMap((chat) =>
+      working.has(chat.id) && chat.turnStartedAt ? [workClock(chat.turnStartedAt, chat.turnPaused)] : [],
+    ),
+    startedAt,
+  )
 }
 
 /** How long nothing may work or wait before the activity calls the work done. */

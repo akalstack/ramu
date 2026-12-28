@@ -5,7 +5,7 @@ import type { AgentEvent } from '../types'
 import type { GoalChangeType } from './goalHistory'
 import { threadNoteOf } from './threadNotes'
 
-export type EventFamily = 'threads' | 'started' | 'goal'
+export type EventFamily = 'threads' | 'started' | 'goal' | 'divider'
 
 /** Small lines of different kinds with nothing between them, read as one: "4 updates". */
 export interface UpdateRun<T> {
@@ -15,7 +15,7 @@ export interface UpdateRun<T> {
 
 /** Goal changes the person has to see. */
 export const LOUD_GOALS = new Set<GoalChangeType>(['blocked', 'stalled', 'turn-limit', 'paused'])
-const QUIET = new Set<AgentEvent['kind']>(['host-slept', 'queue-resumed'])
+const QUIET = new Set<AgentEvent['kind']>(['queue-resumed', 'queue-sent', 'queue-changed'])
 
 /**
  * Whether an event is a line that may fold among others: something that happened, with nothing for the person to do.
@@ -23,8 +23,6 @@ const QUIET = new Set<AgentEvent['kind']>(['host-slept', 'queue-resumed'])
  * folded line says that it holds an Undo.
  */
 export function quietLine(event: AgentEvent, goal?: GoalChangeType): boolean {
-  if (event.kind === 'compaction') return event.state === 'completed'
-  if (event.kind === 'recovery') return !event.setupOmissions
   if (event.kind === 'goal') return !!goal && !LOUD_GOALS.has(goal)
   return QUIET.has(event.kind) || !!threadNoteOf(event)
 }

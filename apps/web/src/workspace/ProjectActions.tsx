@@ -10,10 +10,11 @@ import {
   GitBranch,
   Image,
   ListTree,
+  NewThreadGlyph,
   Pencil,
   Play,
+  RepositoryGlyph,
   Route,
-  MessagesSquarePlus,
   UsersRound,
   X,
 } from '@/icons'
@@ -32,15 +33,18 @@ import { showThreads } from '../sidebar/threadFilters'
 import { errorText } from './TaskPane'
 import { ManageActionsDialog } from '../WindowActions'
 import { notifyError } from '../chat/Notifications'
+import { revealLabel } from '../lib/systemNames'
 import { useWorkspace } from './workspace'
+import { WorktreeManager } from './WorktreeManager'
+import { openWorktreeManager } from './WorktreeManagerHost'
 import { ProjectRoutingDialog } from '../sidebar/projects/ProjectRoutingDialog'
 import { useHost } from './HostProvider'
 import { useHostSelection } from './HostSelection'
 import { refreshIdentities, useIdentities, useProjectIdentity } from './identities'
-import { Input } from '../components/desktop-input'
 import { removeProject, removeProjectNotice } from './removeProject'
 import { DisconnectRepositoryDialog, readRepositoryUses } from './DisconnectRepositoryDialog'
 import { ProjectIconDialog } from './ProjectIconDialog'
+import { RenameProjectDialog } from './RenameProjectDialog'
 import { refreshProjectIcons, useProjectIcons } from '../components/project-icon'
 
 /** The title bar's project menu, for the thread on screen's project (or the one a new thread is being written in). */
@@ -57,7 +61,7 @@ export function OpenProjectActions() {
  */
 export function ProjectActions({ project }: { project: Project }) {
   useLanguage()
-  const menu = useProjectMenu(project)
+  const menu = useProjectMenu(project, { manageWorktrees: openWorktreeManager })
   return (
     <>
       <Menu label={t('Repository actions')} align="end" icon={<Ellipsis size={14} />} items={menu.items} />
@@ -67,14 +71,20 @@ export function ProjectActions({ project }: { project: Project }) {
 }
 
 /** What a view-only device can do with a project: look at it. */
-const VIEW_ONLY_ENTRIES = ['new', 'files', 'threads']
+const VIEW_ONLY_ENTRIES = ['new', 'files', 'threads', 'worktrees']
 
 /**
  * A project's menu entries and the dialogs they open, on the host of the nearest store: the one menu behind the title
  * bar's ⋯ and each row of Settings → Projects. `leave` runs an entry that shows the project or one of its threads, so
- * Settings can close first.
+ * Settings can close first. `manageWorktrees` lists its worktrees elsewhere than among the menu's own dialogs.
  */
-export function useProjectMenu(project: Project, { leave = (go) => go() }: { leave?: (go: () => void) => void } = {}) {
+export function useProjectMenu(
+  project: Project,
+  {
+    leave = (go) => go(),
+    manageWorktrees,
+  }: { leave?: (go: () => void) => void; manageWorktrees?: (project: Project) => void } = {},
+) {
   const ws = useWorkspace()
   const host = useHost()
   const { activeHost, select } = useHostSelection()
@@ -101,6 +111,7 @@ export function useProjectMenu(project: Project, { leave = (go) => go() }: { lea
   const [removing, setRemoving] = useState(false)
   const [disconnecting, setDisconnecting] = useState<{ repo: Repository; uses: RepositoryUse[] } | null>(null)
   const [commands, setCommands] = useState(false)
+  const [managing, setManaging] = useState(false)
 
   const act = async (fn: () => Promise<unknown>, title: string): Promise<boolean> => {
     if (!canWrite()) return false
@@ -160,7 +171,7 @@ export function useProjectMenu(project: Project, { leave = (go) => go() }: { lea
       key: 'new',
       label: (
         <>
-          <MessagesSquarePlus size={14} /> {t('New thread')}
+          <NewThreadGlyph size={14} /> {t('New thread')}
         </>
       ),
       onSelect: () => go(() => ws.newTask(project.id)),
@@ -245,6 +256,7 @@ export function useProjectMenu(project: Project, { leave = (go) => go() }: { lea
             submenu: projectPages.map((page) => ({
               key: page.id,
               label: `${page.icon} ${page.title}`,
+              pick: true,
               onSelect: () => leave(() => openPage(page.id, host.id)),
             })),
           } as MenuEntry,
@@ -294,10 +306,10 @@ export function useProjectMenu(project: Project, { leave = (go) => go() }: { lea
             key: 'reveal',
             label: (
               <>
-                <FolderSearch size={14} /> {t(' Reveal in Finder')}
+                <FolderSearch size={14} /> {revealLabel()}
               </>
             ),
-            onSelect: () => void act(() => host.invoke('projects.reveal', project.id), t(' Reveal in Finder')),
+            onSelect: () => void act(() => host.invoke('projects.reveal', project.id), revealLabel()),
           },
         ]
       : []),
@@ -318,9 +330,23 @@ export function useProjectMenu(project: Project, { leave = (go) => go() }: { lea
                   <span className="ml-auto shrink-0 text-muted-foreground">{t('Disconnect')}</span>
                 </>
               ),
+              pick: true,
               onSelect: () => void disconnect(repo),
             })),
           } as MenuEntry,
+        ]
+      : []),
+    ...(repos.length
+      ? [
+          {
+            key: 'worktrees',
+            label: (
+              <>
+                <RepositoryGlyph size={14} /> {t('Manage worktrees…')}
+              </>
+            ),
+            onSelect: () => afterMenuCloses(() => (manageWorktrees ? manageWorktrees(project) : setManaging(true))),
+          },
         ]
       : []),
     {
@@ -376,18 +402,7 @@ export function useProjectMenu(project: Project, { leave = (go) => go() }: { lea
 
   const dialogs = (
     <>
-      {renaming && (
-        <RenameProjectDialog
-          name={project.name}
-          readOnly={viewOnly}
-          onCancel={() => setRenaming(false)}
-          onSave={(name) => {
-            setRenaming(false)
-            if (name && name !== project.name)
-              void act(() => host.invoke('projects.rename', project.id, name), t(' Rename'))
-          }}
-        />
-      )}
+      {renaming && <RenameProjectDialog project={project} readOnly={viewOnly} onClose={() => setRenaming(false)} />}
       {routing && (
         <ProjectRoutingDialog
           project={project}
@@ -403,6 +418,7 @@ export function useProjectMenu(project: Project, { leave = (go) => go() }: { lea
       {changingIcon && (
         <ProjectIconDialog project={project} readOnly={viewOnly} onClose={() => setChangingIcon(false)} />
       )}
+      {managing && <WorktreeManager project={project} go={go} onClose={() => setManaging(false)} />}
       {commands && <ManageActionsDialog projectId={project.id} onClose={() => setCommands(false)} />}
       {disconnecting && (
         <DisconnectRepositoryDialog
@@ -460,43 +476,6 @@ function RemoveProjectDialog({ project, onClose }: { project: Project; onClose: 
       {removeProjectNotice().map((line) => (
         <p key={line}>{line}</p>
       ))}
-    </Dialog>
-  )
-}
-
-/** Renames the project: its name was edited in place on the sidebar's project row, which the sidebar no longer has. */
-function RenameProjectDialog({
-  name,
-  readOnly,
-  onCancel,
-  onSave,
-}: {
-  name: string
-  readOnly: boolean
-  onCancel: () => void
-  onSave: (name: string) => void
-}) {
-  useLanguage()
-  const [value, setValue] = useState(name)
-  const save = () => onSave(value.trim())
-  return (
-    <Dialog
-      title={t('Rename repository')}
-      confirmLabel={t('Rename')}
-      confirmDisabled={readOnly || !value.trim()}
-      onConfirm={save}
-      onCancel={onCancel}
-    >
-      <Input
-        autoFocus
-        readOnly={readOnly}
-        aria-label={t('Repository name')}
-        value={value}
-        onChange={(event) => setValue(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' && value.trim() && !readOnly) save()
-        }}
-      />
     </Dialog>
   )
 }

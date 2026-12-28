@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { cn } from 'cn'
-import { RefreshCw } from '@/icons'
+import { RefreshIcon, useAskedFor } from '@/components/refresh-icon'
 import { Button } from '../components/desktop-button'
 import { GHOST_ICON_BUTTON_CLASS } from '../components/button-classes'
 import { t, useLanguage } from '../i18n'
@@ -28,6 +28,7 @@ export function useMinuteTick() {
 export function RefreshStatus({ at, running, onRefresh }: { at: number; running: boolean; onRefresh(): void }) {
   useLanguage()
   useMinuteTick()
+  const [busy, ask] = useAskedFor(running)
   return (
     <span className="flex flex-none items-center gap-0.5">
       <span className={cn('text-caption text-muted-foreground tabular-nums', BAR_LABEL_CLASS)} aria-live="polite">
@@ -40,9 +41,12 @@ export function RefreshStatus({ at, running, onRefresh }: { at: number; running:
         aria-label={t('Refresh now')}
         title={t('Refresh now')}
         disabled={running}
-        onClick={onRefresh}
+        onClick={() => {
+          ask()
+          onRefresh()
+        }}
       >
-        <RefreshCw size={13} className={running ? 'motion-safe:animate-spin' : undefined} />
+        <RefreshIcon busy={busy} />
       </Button>
     </span>
   )

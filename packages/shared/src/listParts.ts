@@ -78,6 +78,8 @@ export function followIssueList(options: Following<IssueList, IssueListPart>): P
       projects: named(list.projects, options.kept.projects),
       issues: [...issues.values()].sort((a, b) => b.updatedAt - a.updatedAt),
       total: Math.max(list.total, issues.size),
+      // What shows ends where it did until every tracker has answered.
+      ...(options.kept.next === undefined ? {} : { next: options.kept.next }),
     }
   })
 }

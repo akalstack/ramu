@@ -4,6 +4,7 @@ import {
   goalContinues,
   goalHold,
   goalReason,
+  goalReasons,
   goalRowStatus,
   goalState,
   isLimitHold,
@@ -54,7 +55,7 @@ it('names one state per goal, so the two paused kinds are labelled apart', () =>
   expect(goalState(goal({ status: 'turn-limit' }))).toBe('turn-limit')
 })
 
-it('shows a goal chip by its state alone, with a turn-limit stop waiting on the person', () => {
+it('names a goal by its state alone, in one word everywhere', () => {
   expect(goalRowStatus({ status: 'active' })).toEqual({ tone: 'run', label: 'Running' })
   expect(goalRowStatus({ status: 'active', stall: { fingerprint: 'f', unchanged: 0, seq: 3, idle: true } })).toEqual({
     tone: 'idle',
@@ -65,9 +66,40 @@ it('shows a goal chip by its state alone, with a turn-limit stop waiting on the 
     tone: 'need',
     label: 'Limit reached',
   })
-  expect(goalRowStatus({ status: 'blocked' })).toEqual({ tone: 'need', label: 'Needs you' })
-  expect(goalRowStatus({ status: 'turn-limit' })).toEqual({ tone: 'need', label: 'Needs you' })
+  expect(goalRowStatus({ status: 'blocked' })).toEqual({ tone: 'need', label: 'Blocked' })
+  expect(goalRowStatus({ status: 'turn-limit' })).toEqual({ tone: 'need', label: 'Turn limit reached' })
   expect(goalRowStatus({ status: 'completed' })).toEqual({ tone: 'ok', label: 'Done' })
+})
+
+it('says what a waiting goal waits for, and goes on by itself', () => {
+  const words = (waiting: ChatGoal['waiting']) => goalRowStatus(goal({ waiting }))
+  expect(words({ on: 'checks', pullRequest: 2 })).toEqual({ tone: 'idle', label: 'Waiting for checks' })
+  expect(words({ on: 'command' })).toEqual({ tone: 'idle', label: 'Waiting for a command' })
+  expect(words({ on: 'command', count: 2 })).toMatchObject({ label: 'Waiting for {0} commands', values: { 0: 2 } })
+  expect(words({ on: 'thread', title: 'Billing' })).toMatchObject({
+    label: 'Waiting for {0}',
+    values: { 0: 'Billing' },
+  })
+  expect(words({ on: 'thread' })).toMatchObject({ label: 'Waiting for another thread' })
+  expect(words({ on: 'time', until: Date.now() + 1 }).label).toBe('Waiting until {0}')
+  expect(words({ on: 'other' })).toEqual({ tone: 'idle', label: 'Waiting' })
+  expect(goalContinues(goal({ waiting: { on: 'checks' } }))).toBe(true)
+  // Whatever a held goal once waited for, it does not wait now.
+  expect(goalRowStatus(goal({ status: 'paused', waiting: { on: 'checks' } })).label).toBe('Paused')
+  expect(goalRowStatus(goal({ status: 'paused', pausedBy: 'provider-limit', retryAt: 5 })).label).toBe(
+    'Limit reached · until {0}',
+  )
+})
+
+it('gives the newest reason first, and one that says the same once', () => {
+  const native = (reason: string, reasonAt?: number) => ({ provider: 'codex' as const, armed: false, reason, reasonAt })
+  const said = { reason: 'CI runs', updatedAt: 10 }
+  expect(goalReasons(goal({ ...said, native: native('Not on main yet', 5) }))).toEqual(['CI runs', 'Not on main yet'])
+  expect(goalReasons(goal({ ...said, native: native('Not on main yet', 20) }))).toEqual(['Not on main yet', 'CI runs'])
+  // An older host says no time for it.
+  expect(goalReasons(goal({ ...said, native: native('Not on main yet') }))[0]).toBe('CI runs')
+  expect(goalReasons(goal({ ...said, native: native('CI runs', 20) }))).toEqual(['CI runs'])
+  expect(goalReasons(goal())).toEqual([])
 })
 
 it('knows a goal closed with its thread', () => {

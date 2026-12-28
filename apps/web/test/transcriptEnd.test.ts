@@ -4,7 +4,7 @@ import { createElement, useImperativeHandle, useRef, type ReactNode, type Ref } 
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 /** What the transcript last asked of its list and of the way back to the end. */
-const shown = vi.hoisted(() => ({ following: false, away: [] as boolean[] }))
+const shown = vi.hoisted(() => ({ following: false, away: [] as boolean[], kept: [] as string[], toEnd: 0 }))
 vi.mock('../src/i18n', () => ({ useLanguage: () => {}, t: (text: string) => text }))
 vi.mock('../src/workspace/panelMotion', () => ({ reducedMotion: () => false, scrollMotion: () => 'auto' }))
 vi.mock('../src/views/agent/components/ScrollToLatestButton', () => ({
@@ -22,20 +22,23 @@ vi.mock('@legendapp/list/react', () => ({
     renderItem,
     onReady,
     maintainScrollAtEnd,
+    alwaysRender,
   }: {
     ref: Ref<unknown>
     data: unknown[]
     renderItem: (info: { item: unknown; index: number }) => ReactNode
     onReady: () => void
     maintainScrollAtEnd: unknown
+    alwaysRender: { keys?: string[] }
   }) => {
     shown.following = !!maintainScrollAtEnd
+    shown.kept = alwaysRender.keys ?? []
     const scroller = useRef<HTMLDivElement>(null)
     useImperativeHandle(ref, () => ({
       getScrollableNode: () => scroller.current,
       getState: () => ({ listen: () => () => {}, isFollowingEnd: true }),
       anchorVisibleContent: () => undefined,
-      scrollToEnd: () => {},
+      scrollToEnd: () => void shown.toEnd++,
     }))
     // Landed where it opens at once.
     queueMicrotask(onReady)
@@ -77,7 +80,7 @@ afterEach(() => {
  */
 async function thread({ height = 2000, top = 1400, at = 1800, opens = 120 } = {}) {
   const page = { height, top }
-  const view = render(
+  const list = () =>
     createElement(TranscriptList, {
       rows: [
         {
@@ -90,8 +93,8 @@ async function thread({ height = 2000, top = 1400, at = 1800, opens = 120 } = {}
       everything: false,
       pinned: null,
       working: true,
-    }),
-  )
+    })
+  const view = render(list())
   const trigger = view.getByRole('button')
   // How far down the thread the pressed row is now: content above it can go.
   let place = at
@@ -121,6 +124,8 @@ async function thread({ height = 2000, top = 1400, at = 1800, opens = 120 } = {}
     run,
     grow,
     scroller,
+    /** The chat view describes its rows again, as it does with every change. */
+    update: () => act(async () => view.rerender(list())),
     /** What is left below the view. */
     gap: () => page.height - VIEW - page.top,
     top: () => place - page.top,
@@ -252,4 +257,29 @@ it('lets go as a finger drags older text into view, and follows again once it is
   expect(shown.following).toBe(false)
   await drag(400, 300, 1400)
   expect(shown.following).toBe(true)
+})
+
+it('keeps the last row in the page and goes to it when the end moved without a word', async () => {
+  const chat = await thread({ height: 2000, top: 1400 })
+  expect(shown.kept).toEqual(['turn:message:a'])
+  shown.toEnd = 0
+  await chat.run(1000)
+  expect(shown.toEnd).toBe(0)
+  chat.grow(80)
+  await chat.update()
+  await chat.run(1000)
+  expect(shown.toEnd).toBe(1)
+})
+
+it('leaves a reader who moved away from the end where they are', async () => {
+  const chat = await thread({ height: 2000, top: 1400 })
+  await act(async () => {
+    fireEvent.wheel(chat.scroller, { deltaY: -300 })
+  })
+  chat.page.top = 1000
+  shown.toEnd = 0
+  await chat.update()
+  await chat.run(1000)
+  expect(shown.kept).toEqual([])
+  expect(shown.toEnd).toBe(0)
 })

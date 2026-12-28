@@ -9,11 +9,11 @@ On the desktop, one sidebar runs down the left edge:
 
 Opening a place leaves the sidebar as it is, with your threads one click away. **Customize** lists its sections in a column beside the sidebar; drag its edge to resize it (double-click makes it follow the window again). In a narrow window the sections are tabs above the content. Each place remembers what you picked and its scroll position. **⌘N** starts what the place holds: a routine in **Routines**, a thread everywhere else. **⌘B** hides the sidebar, leaving New, Search and the bell in the window's title bar; narrow windows start hidden. Back and Forward (the arrows in the title bar, ⌘[ and ⌘], or the mouse's side buttons) move through what you opened, across places and hosts.
 
-A thread opens beside the sidebar, wherever you open it from: **Needs you**, a notification, a link, search or the command palette. **Next thread** (⌥⌘↓) and **Previous thread** (⌥⌘↑) move through the thread list. ⌘1 to ⌘8 (Alt+1 to Alt+8 on Windows and Linux) open the thread at that place in the thread list, and ⌘9 the last one. While other threads wait on you, a button above the message box says what comes next, such as **Next: question in Fix login** (**2 need you · Next** in a narrow window). It opens that thread at what it needs, across hosts, in the order **Needs you** lists them; ⌥⌘N does the same.
+A thread opens beside the sidebar, wherever you open it from: **Needs you**, a notification, a link, search or the command palette. **Next thread** (⌥⌘↓) and **Previous thread** (⌥⌘↑) move through the thread list. ⌘1 to ⌘8 (Alt+1 to Alt+8 on Windows and Linux) open the thread at that place in the thread list, and ⌘9 the last one. While other threads wait on you, a button above the message box says what comes next, such as **Next: question in Fix login** (**2 need you · Next** in a narrow window). It opens that thread at what it needs, across hosts, in the order **Needs you** lists them; ⌥⌘N does the same. With a thread open beside its project, the button shows once, over the project's message box, and leaves out the conversations you already see. It steps aside while the card it leads to, or something you are answering, is on screen.
 
 In the message box, **Enter** sends and **Shift+Enter** starts a new line. ⌘⇧Enter sends your reply and then opens the next waiting thread. While the agent is working, ⌘Enter steers or queues ([Messages while an agent works](background-work.md#messages-while-an-agent-works)). On a tablet or phone with a hardware keyboard, ⌘Enter (Ctrl+Enter on Android) does both: it sends and moves on, or steers or queues while the agent works.
 
-**Needs you** counts what waits on you, and **Pull requests** counts those waiting on you that **Needs you** doesn't already hold ([below](#needs-you)).
+**Needs you** counts what waits on you, and **Pull requests** counts the pull requests that need you ([below](#needs-you)).
 
 The phone has five tabs: **Work** (your projects and threads), **Needs you**, **Pull requests**, **Issues** and **More** (**Routines**, **Artifacts**, **Usage and limits**, **Resources**, **Customize** and **Settings**).
 
@@ -22,7 +22,7 @@ The phone has five tabs: **Work** (your projects and threads), **Needs you**, **
 The sidebar lists your projects and every host's threads, with or without a repository:
 
 - **Filter** narrows the list to threads that need you or are running, or to a repository, identity or host. The **×** beside it, or ⌥⌘F (Ctrl+Alt+F), clears the search and every filter. Archived threads are never listed here; see [Archived projects and threads](working-with-agents.md#archived-projects-and-threads).
-- Pinned threads come first, then those that need you, are working, are waiting and are finished. Choose **Sort by dragging** in **Filter** to set your own order. Done threads fold at the bottom and open ten at a time.
+- Pinned threads come first, then those that need you, are working, are waiting and are finished. Drag a row to set your own order, or choose **Sort by dragging** in **Filter**; **Sort automatically** goes back. Done threads fold at the bottom and open ten at a time, newest first.
 - A project is one row that says how its threads stand. They list [beside the project](channels.md#a-projects-threads).
 - Threads started while their host was away show **Starts when … is back**.
 - Hover a row to see who started it and which agents worked in it.
@@ -41,13 +41,17 @@ The foot of the sidebar shows who is signed in, or the host, with a dot for whet
 
 **New thread** (⌘N, the button at the end of the **New project** row, or **+** on the **Threads** heading) opens a message box with the repository's defaults and pickers for model, effort, access and checkout. Sending opens the thread at once with **Starting the agent…**. If it can't start, your message is back in the box. For a new worktree the checkout chip reads **New isolated worktree**; **Worktree details…** shows the branch and folder.
 
-**Choose for me** reads your first message and picks where to start:
+What you send, here or from [New project](channels.md), is in the list at once and says **Starting…** until its agent runs. You can go anywhere meanwhile, or start another; it opens by itself only while you are still on the page you sent it from. If it can't start after you left, its row says why and keeps your message: open it to have the message, files and settings back in the box.
+
+**Choose for me** reads your first message and picks the repository, or starts a project when the work needs several:
 
 - **One repository** it names or clearly fits: the thread starts there.
-- **Several repositories** the request needs changes in: one thread starts in each, each told which part is its own.
+- **Several repositories** that all need changes: a new project starts with your message, those repositories in its **Context**, and the model, effort and access you chose. It starts the threads and reports as one. Its first line names the repositories; until it has started a thread, **Use one repository instead** there brings your message and files back to New thread to choose one.
 - **Something new** that belongs to none of them: the thread starts with **No repository** (**Standalone** on the phone), and the agent creates a repository when the work needs one.
 
-When it can't tell, it asks, offering **No repository**, **Ask in a project** (your message moves to a new project for you to send) and the matching repositories.
+When it can't tell, it asks. If the request may need more than one, **Start a project with …** is among the choices. It also asks when the repositories belong to different identities or are on different hosts, since one project leads threads on its own host. Files, mentions and added context go along with whatever you choose, and your message leaves the box only once it has started.
+
+When no repository matches, it asks, offering **No repository**, **Ask in a project** (your message moves to a new project for you to send) and the matching repositories.
 
 **Building something new:** ask for it in a project, or in a thread with no repository. The agent creates the repository and the work continues there ([Agents](working-with-agents.md#threads-started-by-agents), [Shipping an app](shipping.md)). To make the folder yourself, use **Empty repository…** in **Settings → Repositories**: a name and where it goes.
 
@@ -67,6 +71,8 @@ When it can't tell, it asks, offering **No repository**, **Ask in a project** (y
 
 Filter by state, tracker, repository and identity. **Clear filters** (⌥⌘F, or Ctrl+Alt+F) shows everything again, here and on every other page with filters. Issues are grouped into **Assigned to you**, **In your repositories** and **Elsewhere, involving you**. Each row shows the key, status, **Yours** when assigned to you, the repository and linked threads and pull requests. Each tracker's issues show as it answers, over the list from last time, and the page names the ones still being read. A tracker that fails says why while the others still show. **Refresh** (pull down on the phone) reads them again.
 
+**Load more issues** adds the next ones below, newest change first over every tracker and host, as far back as each tracker goes; with a filter on, it reads only where matching issues can be. A computer that can't be reached keeps the others going, and pressing again tries it again.
+
 **Search** (`/` on desktop) filters the loaded issues as you type and, once you pause, asks each service's own search, so it also finds older issues the list has not loaded, within the state shown. A number finds that issue. GitHub and GitLab search the same places the list reads; Jira and Linear search the issues the list covers, with no age limit on closed ones. A host that is offline, or runs an older Ramu, is searched only in the issues already loaded, and the page says so.
 
 Choosing an issue shows it in full, with its formatting: who opened it, assignees, priority, labels and milestone, its description, and its latest comments, with a link to the rest on the tracker. When the tracker or the host can't be reached, the start of the description still shows.
@@ -84,11 +90,11 @@ Work started from an issue stays linked: a thread's pull request closes a GitHub
 
 ## Needs you
 
-**Needs you** is one list of what waits on your decision or answer across every connected host. Its list, the sidebar badge and the phone's tab always show the same number. **Pull requests** has its own badge for pull requests whose next step is yours that no **Needs you** row holds, so nothing counts twice.
+**Needs you** is one list of what waits on your decision or answer across every connected host. Its list, the sidebar badge and the phone's tab always show the same number. **Pull requests** has its own badge for every pull request whose next step is yours; its tooltip says how many of them **Needs you** lists too, such as **6 need you, 2 of them in Needs you**.
 
 Items are grouped most urgent first:
 
-- **Decide:** questions, approvals, connector sign-ins and secrets, threads held by cleanup, [learning reviews](memory-and-learning.md) waiting for **Apply**, hosts low on memory or [disk space](working-with-agents.md#disk-space) or overloaded, hosts [the Ramu account signed out](account.md#when-the-account-signs-a-device-out), and due reminders.
+- **Decide:** questions, approvals, connector sign-ins and secrets, threads held by cleanup, [learned skills](memory-and-learning.md#learning) waiting for **Apply**, hosts low on memory or [disk space](working-with-agents.md#disk-space) or overloaded, hosts [the Ramu account signed out](account.md#when-the-account-signs-a-device-out), and due reminders.
 - **Failed:** failed threads you haven't opened, and threads stuck on an offline host.
 - **Ready for review:** pull requests waiting on you.
 
@@ -122,7 +128,7 @@ In the thread itself, the line above the message box says why it needs you, with
 What is true of a thread now stays in one row above the message box, on the desktop and the phone, however far you scroll. What happened stays in the conversation. The row holds:
 
 - what needs you, as above
-- its pull request, with its checks, conflicts, a queued or automatic merge, and **Open PR**
+- its pull request, with its checks, conflicts, a queued or automatic merge, and **Open PR**, plus **Resolve conflicts** while it has some
 - **Ready for a pull request** with **Create pull request**, and one being created or that could not be
 - a usage limit, its own or that of threads it started
 - messages paused by a **Stop**, with **Resume messages**, and a paused or blocked goal, with **Resume goal**
@@ -137,7 +143,7 @@ A finished state, such as a merged pull request, leaves once you have seen it an
 
 A paired phone gets a push when a thread fails or needs you, unless you are looking at that thread. A finished thread sends one only when **Finished work** is on; otherwise it shows its unread dot and its row's state. While you use the desktop app, or the phone app is open, the app shows its own banner instead. Notifications clear on every device once dealt with. A push about one thread opens that thread. One that isn't about a thread opens the place that lists it: a review asked of you opens **Pull requests**, a device asking to pair opens **Devices**, and several together open **Needs you** when one is a question, approval or failure, otherwise **Work**. A pull request being ready to merge sends nothing: **Pull requests** and the **Merge** button show it. A plan near its limit sends nothing either; the gauge at the foot of the sidebar shows it.
 
-On an iPhone, a **Live Activity** follows the work on the host you follow: how long it has run, how many threads need you, failed or finished, and up to three threads with their state. Tapping it opens the first. A project, in Ramu or a chat app, shows there only while it waits on you; the threads it starts show as their own. It leaves the Lock Screen a few minutes after the work ends. While Ramu is closed it updates through [Ramu Link](remote-hosts.md#ramu-link) when the host is signed in to your Ramu account, with counts only. Turn it off in **Settings → Notifications → Live Activities**.
+On an iPhone, a **Live Activity** follows the work on the host you follow: how long it has [worked](background-work.md#messages-while-an-agent-works), how many threads need you, failed or finished, and up to three threads with their state. Tapping it opens the first. A project, in Ramu or a chat app, shows there only while it waits on you; the threads it starts show as their own. It leaves the Lock Screen a few minutes after the work ends. While Ramu is closed it updates through [Ramu Link](remote-hosts.md#ramu-link) when the host is signed in to your Ramu account, with counts only. Turn it off in **Settings → Notifications → Live Activities**.
 
 ### When a row appears and goes
 
@@ -150,7 +156,7 @@ A row goes as soon as its state changes on any device.
 | Pull request | The thread's pull request has replies to send, is ready to merge, has conflicts or has no reviewer | Its next step isn't yours, it's merged or closed, or the thread is archived, done or deleted |
 | Host low on memory or disk | The host reports too little | It has room again |
 | Host overloaded | The processor stays busy. The row says what uses it, measured over every process on the host: a thread by name, with **Stop**, when it uses at least half of the CPU in use and more than any other app; the other apps by name when Ramu's part is under a quarter; otherwise both parts in percent. Helper processes count as their app | The processor has room again |
-| **Learning reviews** | A thread's lessons wait for **Apply** | You apply or dismiss them |
+| **Learned skills** | A skill an agent learned waits for **Apply** | You apply or dismiss them |
 | **Held by cleanup** | Cleanup finds a thread past its time with unpushed work | The work is pushed, or the thread is kept, archived, reopened, done or deleted |
 | **Stuck on an offline host** | A working thread's host went offline | The host is back, or you continue elsewhere |
 | **Reminders** | A routine's reminder is due | **Done** or **Snooze** |
@@ -161,6 +167,7 @@ Each host decides where every notice goes, with no model call:
 
 - **One event, one notice,** even across restarts and [linked hosts](remote-hosts.md).
 - **One place.** While you use Ramu, the app shows a banner and nothing else goes out. Work asked for in a [channel](channels.md) is answered there. Otherwise the notice goes to **Reach me on**: your phone or a linked channel's direct messages, never both.
+- **What it says.** On the phone, the name of the thread or project with **Finished**, **Needs your input** or **Stopped with an error**, as in the app, and never the question or an answer. The name shows on the lock screen and passes through Expo's push service and Apple's or Google's; anything in it that looks like a password or key is left out. Hide it with your phone's own notification settings, or switch the event off below.
 - **Merged.** Notices within two minutes of the first arrive together, such as "3 threads finished".
 - **Cleared everywhere.** A channel notice is edited to **Dealt with** once you act on it anywhere.
 - **You choose what notifies you.** Each kind of event has its own choice for this computer and its own switch for the phone and chat apps (below). Whatever you turn off still shows in **Needs you** or on the thread's row. A device asking to pair, or a new one that was added, always notifies you.

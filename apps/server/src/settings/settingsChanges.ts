@@ -14,6 +14,7 @@ import type { SettingsChangeCard, SettingsChangeRow } from '@ramu/shared/setting
 import type { AgentSessionInfo, ProviderCatalog } from '@ramu/shared/types'
 import { applySettingEdits, validateSettingModels } from '../sharedSettings'
 import { appPreferences, appPreferencesSchema } from '../ipc/preferences'
+import { RepositorySettings } from './repositorySettings'
 
 const CARDS = 'settings-change-cards'
 const MARKS = 'settings-agent-marks'
@@ -41,9 +42,9 @@ const pageLabel = (section: SettingsMenuId) => SETTINGS_MENU.find((entry) => ent
 
 /**
  * Settings that decide how long agents run on their own, which browser and sign-ins they use, or which tools they can
- * call. An agent may ask, but the person presses Apply in every access mode, Full access included.
+ * call, and what threads of a repository push by themselves. An agent may ask, but the person presses Apply in every access mode, Full access included.
  */
-const ALWAYS_ASKS = /^(?:goals|agentBrowser)\./
+const ALWAYS_ASKS = /^(?:goals|agentBrowser)\.|^repository\..+\.finishedWork$/
 
 /** A setting's constraints for an agent: the values it may ask for, without Settings' own annotations. */
 function allowedValues(schema: SettingSchema): SettingSchema {
@@ -85,7 +86,54 @@ export class SettingsChanges {
     private readonly settings: SettingsAccess,
     private readonly threadName: (taskId: string) => string,
     private readonly changed: () => void,
+    private readonly repositories?: RepositorySettings,
   ) {}
+
+  /** The host's settings with those of its repositories. */
+  private async snapshot(): Promise<SettingsSnapshot> {
+    const snapshot = await this.settings.snapshot()
+    return this.repositories
+      ? { ...snapshot, settings: [...snapshot.settings, ...this.repositories.settings()] }
+      : snapshot
+  }
+
+  private async patch(edits: SettingEdit[]): Promise<void> {
+    const own = edits.filter((edit) => !RepositorySettings.owner(edit.path))
+    const ofRepositories = edits.filter((edit) => RepositorySettings.owner(edit.path))
+    this.repositories?.check(ofRepositories)
+    if (own.length) await this.settings.patch(own)
+    this.repositories?.save(ofRepositories)
+  }
+
+  /** A row's title and page: Settings' own, or a repository's on Settings → Repositories. */
+  private entry(path: string): Pick<SettingsChangeRow, 'title' | 'section' | 'repository'> | null {
+    const own = catalogEntryFor(path)
+    if (own) return { title: own.title, section: own.section }
+    const found = this.repositories?.entry(path)
+    return found ? { title: found.row.title, section: 'projects', repository: found.repository } : null
+  }
+
+  /** The settings of these repositories that match `query`, as `find` gives the host's. */
+  findIn(ids: readonly string[], query: string) {
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+    return (this.repositories?.settings([...ids]) ?? []).flatMap((field) => {
+      const { row, repository } = this.repositories!.entry(field.path)!
+      const text = `${row.title} ${row.help} ${repository} repository`.toLowerCase()
+      if (!words.every((word) => text.includes(word))) return []
+      return {
+        title: row.title,
+        repository,
+        page: pageLabel('projects'),
+        help: row.help,
+        path: field.path,
+        current: field.value ?? null,
+        allowed: allowedValues(field.schema),
+        change: 'agent' as const,
+        ...(ALWAYS_ASKS.test(field.path) ? { alwaysAsks: true as const } : {}),
+        where: `Settings → ${pageLabel('projects')} → ${repository} → ${row.title}`,
+      }
+    })
+  }
 
   list(): SettingsChangeCard[] {
     return this.store.getAppState<SettingsChangeCard[]>(CARDS, [])
@@ -148,7 +196,9 @@ export class SettingsChanges {
   }
 
   /** Validates edits as a save would, without saving: the schema, the whole batch, and any model they name. */
-  private check(snapshot: SettingsSnapshot, edits: SettingEdit[]): void {
+  private check(snapshot: SettingsSnapshot, all: SettingEdit[]): void {
+    this.repositories?.check(all.filter((edit) => RepositorySettings.owner(edit.path)))
+    const edits = all.filter((edit) => !RepositorySettings.owner(edit.path))
     const preferences = (snapshot.preferences ?? {}) as Record<string, unknown>
     applySettingEdits(
       appPreferencesSchema,
@@ -167,7 +217,7 @@ export class SettingsChanges {
    */
   async request(sessionId: string, requested: { path: string; value: unknown }[], reason: string) {
     const session = this.sessions.get(sessionId)
-    const snapshot = await this.settings.snapshot()
+    const snapshot = await this.snapshot()
     if (new Set(requested.map((change) => change.path)).size !== requested.length)
       throw new Error('Each setting can appear once in a change.')
     // A retired setting changes nothing; the agent is told what decides it now, beside whatever else it asked.
@@ -180,7 +230,7 @@ export class SettingsChanges {
     const rows: SettingsChangeRow[] = []
     const fields: SharedSetting[] = []
     for (const change of changes) {
-      const entry = catalogEntryFor(change.path)
+      const entry = this.entry(change.path)
       const field = snapshot.settings.find((setting) => setting.path === change.path)
       if (!entry || !field)
         throw new Error(`There is no setting “${change.path}” you can change. Find the row with settings_find.`)
@@ -188,13 +238,13 @@ export class SettingsChanges {
         throw new Error(
           `Only the person can change “${entry.title}”. Ask them to open Settings → ${pageLabel(entry.section)} → ${entry.title}. Nothing was changed.`,
         )
-      if (sameValue(field.value, change.value)) continue
+      const value = this.repositories?.kept(change.path, change.value) ?? change.value
+      if (sameValue(field.value, value)) continue
       rows.push({
         path: change.path,
-        title: entry.title,
-        section: entry.section,
+        ...entry,
         before: field.value,
-        value: change.value,
+        value,
       })
       fields.push(field)
     }
@@ -249,7 +299,7 @@ export class SettingsChanges {
 
   /** The card as it stands once its rows are saved, or with why they were not. */
   private async applied(card: SettingsChangeCard): Promise<SettingsChangeCard> {
-    const snapshot = await this.settings.snapshot()
+    const snapshot = await this.snapshot()
     const moved = card.rows.find(
       (row) => !sameValue(snapshot.settings.find((setting) => setting.path === row.path)?.value, row.before),
     )
@@ -259,7 +309,7 @@ export class SettingsChanges {
         error: `“${moved.title}” changed after the agent asked. Open it in Settings to choose.`,
       }
     try {
-      await this.settings.patch(this.edits(snapshot, card.rows, 'forward'))
+      await this.patch(this.edits(snapshot, card.rows, 'forward'))
     } catch (error) {
       return { ...card, error: errorText(error) }
     }
@@ -271,7 +321,7 @@ export class SettingsChanges {
   async undo(cardId: string): Promise<SettingsChangeCard> {
     const card = this.require(cardId)
     if (card.state !== 'applied') return card
-    const snapshot = await this.settings.snapshot()
+    const snapshot = await this.snapshot()
     const moved = card.rows.find(
       (row) => !sameValue(snapshot.settings.find((setting) => setting.path === row.path)?.value, row.value),
     )
@@ -281,7 +331,7 @@ export class SettingsChanges {
         error: `“${moved.title}” was changed after the agent changed it, so Undo would overwrite that. Open it in Settings to choose.`,
       })
     try {
-      await this.settings.patch(this.edits(snapshot, card.rows, 'back'))
+      await this.patch(this.edits(snapshot, card.rows, 'back'))
     } catch (error) {
       return this.save({ ...card, error: errorText(error) })
     }

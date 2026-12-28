@@ -12,9 +12,10 @@ import { foldRepeats } from '@ramu/shared/chat/repeats'
 import { latestSurfaces } from '@ramu/shared/chat/inlineUi'
 import { failureEchoes, fruitlessRetries } from '@ramu/shared/chat/turnResult'
 import { foldThreadQuestions } from '@ramu/shared/chat/threadQuestions'
+import { dividerEvent, withoutOpeningChanges } from '@ramu/shared/chat/threadDivider'
 import type { AgentTask } from '@ramu/shared/types'
 
-const SILENT = new Set<AgentEvent['kind']>(['provider-wait', 'init', 'usage', 'title', 'context'])
+const SILENT = new Set<AgentEvent['kind']>(['provider-wait', 'init', 'usage', 'title', 'context', 'turn-pause'])
 
 /** Visible tool-use ids in `events` (excluding calls represented by their own rendered card, such as started threads or sub-agents). */
 function visibleToolsOf(events: AgentEvent[]): {
@@ -159,7 +160,11 @@ export function toBlocks(events: AgentEvent[]): Block[] {
         : last,
   )
   return foldRepeats(
-    settled,
+    // The settings a conversation starts on are not something that happened to it.
+    withoutOpeningChanges(settled, (block) => {
+      const event = block.kind === 'event' ? dividerEvent(block.event) : null
+      return event && [event]
+    }),
     repeatKey,
     (block, repeats) => ({ ...block, repeats }) as Block,
     undefined,
@@ -191,7 +196,7 @@ function positionsIn(blocks: Block[]) {
   blocks.forEach((block, index) => {
     for (const entry of block.kind === 'tools' ? block.tools : [block]) if (!of.has(entry)) of.set(entry, index)
     if (block.kind === 'tools' || block.event.kind === 'user' || block.event.kind === 'text') lastSaid = index
-    else if (block.event.kind === 'settings') lastSettings = index
+    else if (block.event.kind === 'settings' && !block.event.movedTo) lastSettings = index
   })
   const found = { of, lastSaid, lastSettings }
   positions.set(blocks, found)

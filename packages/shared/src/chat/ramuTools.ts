@@ -1,3 +1,4 @@
+import { currentToolCall, currentToolName } from '@ramu/shared/toolNames'
 import type { AgentContent, AgentEvent } from '../types'
 
 type ToolUse = Extract<AgentEvent, { kind: 'tool-use' }>
@@ -11,6 +12,8 @@ export type RamuToolRow = {
   running: string
   subject?: string
   facts: { label: string; value: string }[]
+  /** The background command it started, whose output the host keeps after it ends. */
+  terminal?: string
 }
 
 const KNOWN = new Set([
@@ -94,6 +97,7 @@ const KNOWN = new Set([
   'browser_type',
   'browser_upload',
   'browser_wait',
+  'computer_action',
   'computer_click',
   'computer_close',
   'computer_drag',
@@ -101,6 +105,7 @@ const KNOWN = new Set([
   'computer_observe',
   'computer_open',
   'computer_scroll',
+  'computer_select',
   'computer_status',
   'computer_type',
   'draft_review',
@@ -114,9 +119,11 @@ const KNOWN = new Set([
   'plugin_install',
   'plugin_search',
   'tool_suggest',
-  'project_add',
-  'project_create',
-  'project_list',
+  'repository_add',
+  'repository_create',
+  'repository_rename',
+  'project_start',
+  'repository_list',
   'propose_theme',
   'pull_request_comment',
   'pull_request_edit_comment',
@@ -166,20 +173,32 @@ const KNOWN = new Set([
   'test_device_stop',
   'test_device_tap',
   'test_device_type',
+  'test_device_wait',
   'delegate',
   'delegate_cancel',
-  'chat_instructions',
+  'project_instructions',
   'thread_board',
   'thread_continue_in_worktree',
   'thread_done',
   'thread_list',
   'thread_message',
+  'thread_queue',
   'thread_reopen',
   'thread_start',
   'thread_status',
   'thread_unarchive',
   'thread_update',
 ])
+/** Transcripts keep the names tools had when they ran, so an old name counts as the tool it became. */
+const known = (name: string) => KNOWN.has(currentToolName(name))
+
+/** What `thread_queue` did, by its action; without one it lists. */
+const QUEUE_DONE: Record<string, string> = {
+  steer: 'Steered waiting messages',
+  send: 'Sent waiting messages',
+  edit: 'Edited a waiting message',
+  remove: 'Took back waiting messages',
+}
 
 /** Ramu tools whose execution can emit a transcript card or row event that stands in for the call. */
 const CARD_EVENTS: Record<string, ReadonlySet<AgentEvent['kind']>> = {
@@ -274,8 +293,8 @@ function directRamuName(tool: Pick<CallSource, 'name' | 'summary'>): string | un
   const antigravity = /^mcp_ramu_(.+)$/.exec(tool.name)?.[1]
   return (
     claude ??
-    (opencode && KNOWN.has(opencode) ? opencode : undefined) ??
-    (antigravity && KNOWN.has(antigravity) ? antigravity : undefined) ??
+    (opencode && known(opencode) ? opencode : undefined) ??
+    (antigravity && known(antigravity) ? antigravity : undefined) ??
     (tool.summary === 'ramu' ? tool.name : undefined)
   )
 }
@@ -325,7 +344,7 @@ export function unwrapMcpCall(tool: CallSource): UnwrappedMcpCall | null {
 
   if (invokes) {
     const invoked = text(pickField(raw, ['name', 'Name', ...TOOL_KEYS]))
-    if (invoked && invoked !== 'tool_invoke' && (!bareInvoke || KNOWN.has(invoked))) {
+    if (invoked && invoked !== 'tool_invoke' && (!bareInvoke || known(invoked))) {
       const targetArgs = parseRecord(pickField(raw, ARGS_KEYS))
       const input = formatArgs(targetArgs)
       return {
@@ -365,6 +384,16 @@ export function normalizeToolUse<
   return next
 }
 
+/** A call by its tool's current name and inputs; one the tool refused for mixing both keeps what it sent. */
+function asNow(name: string, args: Record<string, unknown>): RamuToolCall {
+  try {
+    const now = currentToolCall(name, args)
+    return { name: now.name, args: record(now.args) }
+  } catch {
+    return { name: currentToolName(name), args }
+  }
+}
+
 /**
  * Which Ramu tool a call is, however the provider names it: Claude's `mcp__ramu__x`, Codex's `x` on the `ramu` server,
  * OpenCode's `ramu_x`, Antigravity's `mcp_ramu_x`, or wrapped through `call_mcp_tool` / `tool_invoke`.
@@ -374,13 +403,12 @@ export function ramuTool(tool: CallSource): RamuToolCall | null {
   if (unwrapped) {
     if (unwrapped.server !== 'ramu') return null
     // Every tool in the catalog is Ramu's, so the call reads as the tool it ran even before this list names it.
-    if (unwrapped.fromCatalog || KNOWN.has(unwrapped.tool)) return { name: unwrapped.tool, args: unwrapped.args }
+    if (unwrapped.fromCatalog || known(unwrapped.tool)) return asNow(unwrapped.tool, unwrapped.args)
     return null
   }
   const name = directRamuName(tool)
-  if (!name || !KNOWN.has(name)) return null
-  const args = record(parse(tool.input) ?? (tool.summary.startsWith('{') ? parse(tool.summary) : undefined))
-  return { name, args }
+  if (!name || !known(name)) return null
+  return asNow(name, record(parse(tool.input) ?? (tool.summary.startsWith('{') ? parse(tool.summary) : undefined)))
 }
 
 /** True when the call is one of Ramu's goal tools (`set_goal`, `update_goal`, `get_goal`). */
@@ -510,6 +538,10 @@ export function describeRamuTool(call: RamuToolCall, result?: RamuToolResult): R
     case 'memory_search':
       return reply('Searched memory', 'Searching memory', 'brain', quote(query), [
         { label: 'Kind', value: text(args.kind) ?? '' },
+        {
+          label: 'Repository',
+          value: Array.isArray(args.repositories) ? args.repositories.filter((name) => text(name)).join(', ') : '',
+        },
       ])
     case 'memory_read':
       return reply('Read memory', 'Reading memory', 'brain', quote(text(data.title)))
@@ -517,6 +549,7 @@ export function describeRamuTool(call: RamuToolCall, result?: RamuToolResult): R
       return reply('Saved memory', 'Saving memory', 'brain', quote(text(args.title) ?? text(memory.title)), [
         { label: 'Kind', value: text(args.kind) ?? '' },
         { label: 'Scope', value: text(args.scope) ?? '' },
+        { label: 'Repository', value: text(memory.repository) ?? text(args.repository) ?? '' },
         { label: 'Content', value: text(args.content) ?? '' },
       ])
     case 'memory_update':
@@ -557,11 +590,11 @@ export function describeRamuTool(call: RamuToolCall, result?: RamuToolResult): R
     case 'pull_request_open':
       return reply('Opened pull request', 'Opening pull request', 'review', quote(text(args.title)))
     case 'thread_list':
-      return reply('Listed threads', 'Listing threads', 'message', text(args.project))
-    case 'chat_instructions':
+      return reply('Listed threads', 'Listing threads', 'message', text(args.repository))
+    case 'project_instructions':
       return reply('Changed this project’s instructions', 'Changing this project’s instructions', 'message')
     case 'thread_board':
-      return reply('Read the board', 'Reading the board', 'message', text(args.project))
+      return reply('Read the board', 'Reading the board', 'message', text(args.repository))
     case 'thread_unarchive':
       return reply('Restored a thread', 'Restoring a thread', 'message', quote(text(data.title)))
     case 'thread_done':
@@ -577,6 +610,13 @@ export function describeRamuTool(call: RamuToolCall, result?: RamuToolResult): R
       )
     case 'thread_message':
       return reply('Messaged a thread', 'Messaging a thread', 'message', quote(text(data.title)))
+    case 'thread_queue':
+      return reply(
+        QUEUE_DONE[text(args.action) ?? ''] ?? 'Checked waiting messages',
+        'Checking waiting messages',
+        'message',
+        quote(text(data.title)),
+      )
     case 'thread_reopen':
       return reply('Reopened a thread', 'Reopening a thread', 'message', quote(text(data.title)))
     case 'thread_update':
@@ -793,7 +833,7 @@ export function describeRamuTool(call: RamuToolCall, result?: RamuToolResult): R
     case 'update_goal': {
       // Only a refusal or an error means the status it asked for did not happen; an unreadable result does not.
       if (failed) return reply('Goal not updated', 'Updating the goal', 'sparkles')
-      const status = text(data.status) ?? text(args.status)
+      const status = data.waiting ? 'waiting' : (text(data.status) ?? text(args.status))
       const reason = text(args.reason) ?? text(data.reason)
       const objective = text(data.objective)
       const facts = [
@@ -804,6 +844,8 @@ export function describeRamuTool(call: RamuToolCall, result?: RamuToolResult): R
         return reply('Completed the goal', 'Completing the goal', 'sparkles', quote(objective ?? reason), facts)
       if (status === 'paused')
         return reply('Paused the goal', 'Pausing the goal', 'sparkles', quote(reason ?? objective), facts)
+      if (status === 'waiting')
+        return reply('Left the goal waiting', 'Updating the goal', 'sparkles', quote(reason ?? objective), facts)
       if (status === 'blocked')
         return reply('Blocked the goal', 'Updating the goal', 'sparkles', quote(reason ?? objective), facts)
       return reply('Updated the goal', 'Updating the goal', 'sparkles', quote(reason) ?? status, facts)
@@ -840,7 +882,10 @@ export function describeRamuTool(call: RamuToolCall, result?: RamuToolResult): R
         ],
       )
     case 'background_terminal_launch':
-      return reply('Started in the background', 'Starting in the background', 'terminal', command(args.command))
+      return {
+        ...reply('Started in the background', 'Starting in the background', 'terminal', command(args.command)),
+        ...(text(data.id) ? { terminal: text(data.id)! } : {}),
+      }
     case 'background_terminal_list':
       return reply('Listed background commands', 'Listing background commands', 'terminal')
     case 'background_terminal_inspect':
@@ -939,12 +984,20 @@ function describeSkillUpdate(args: Record<string, unknown>, data: Record<string,
       'sparkles',
       name,
     )
+  if (args.fix && !args.id)
+    return reply(
+      data.status === 'waiting' ? 'Proposed a new skill' : 'Learned skill',
+      'Saving a learned skill',
+      'sparkles',
+      name,
+      why,
+    )
   if (args.fix)
     return reply(
       data.status === 'waiting' ? 'Proposed a skill fix' : 'Fixed skill',
       'Fixing skill',
       'sparkles',
-      undefined,
+      name,
       why,
     )
   if (args.revision !== undefined) return reply('Restored skill', 'Restoring skill', 'sparkles', name, why)
@@ -961,9 +1014,11 @@ const SURFACE_TOOLS: Record<string, [done: string, running: string, icon: RamuTo
   status: ['Checked status', 'Checking status', 'search'],
   tool_invoke: ['Ran a Ramu tool', 'Running a Ramu tool', 'wrench'],
   review_before_pull_request: ['Reviewed changes', 'Reviewing changes', 'review'],
-  project_add: ['Added a repository', 'Adding a repository', 'wrench'],
-  project_create: ['Created a repository', 'Creating a repository', 'wrench'],
-  project_list: ['Listed repositories', 'Listing repositories', 'search'],
+  repository_add: ['Added a repository', 'Adding a repository', 'wrench'],
+  project_start: ['Started a project', 'Starting a project', 'wrench'],
+  repository_create: ['Created a repository', 'Creating a repository', 'wrench'],
+  repository_rename: ['Renamed a repository', 'Renaming a repository', 'wrench'],
+  repository_list: ['Listed repositories', 'Listing repositories', 'search'],
   propose_theme: ['Proposed a theme', 'Proposing a theme', 'sparkles'],
   recording_pictures: ['Looked at a recording', 'Looking at a recording', 'search'],
   recording_stop: ['Stopped recording', 'Stopping the recording', 'wrench'],
@@ -977,7 +1032,8 @@ const SURFACE_TOOLS: Record<string, [done: string, running: string, icon: RamuTo
   test_device_install: ['Installed app on test device', 'Installing app on test device', 'wrench'],
   test_device_launch: ['Launched app on test device', 'Launching app on test device', 'wrench'],
   test_device_open_link: ['Opened link on test device', 'Opening link on test device', 'wrench'],
-  test_device_observe: ['Observed test device', 'Observing test device', 'search'],
+  test_device_observe: ['Looked at the screen', 'Looking at the screen', 'search'],
+  test_device_wait: ['Waited on test device', 'Waiting on test device', 'search'],
   test_device_tap: ['Tapped on test device', 'Tapping on test device', 'wrench'],
   test_device_type: ['Typed on test device', 'Typing on test device', 'wrench'],
   test_device_key: ['Pressed key on test device', 'Pressing key on test device', 'wrench'],
@@ -991,8 +1047,8 @@ const SURFACE_TOOLS: Record<string, [done: string, running: string, icon: RamuTo
   browser_open: ['Opened browser tab', 'Opening browser tab', 'wrench'],
   browser_navigate: ['Navigated browser', 'Navigating browser', 'wrench'],
   browser_list: ['Listed browser tabs', 'Listing browser tabs', 'search'],
-  browser_snapshot: ['Read browser page', 'Reading browser page', 'search'],
-  browser_screenshot: ['Captured browser screen', 'Capturing browser screen', 'search'],
+  browser_snapshot: ['Read the page', 'Reading the page', 'search'],
+  browser_screenshot: ['Looked at the page', 'Looking at the page', 'search'],
   browser_pick: ['Got the element you picked', 'Waiting for you to pick an element', 'search'],
   browser_click: ['Clicked in browser', 'Clicking in browser', 'wrench'],
   browser_type: ['Typed in browser', 'Typing in browser', 'wrench'],
@@ -1018,13 +1074,20 @@ const SURFACE_TOOLS: Record<string, [done: string, running: string, icon: RamuTo
   browser_diagnostics: ['Read browser diagnostics', 'Reading browser diagnostics', 'book'],
   computer_status: ['Checked computer status', 'Checking computer status', 'search'],
   computer_open: ['Opened computer screen', 'Opening computer screen', 'wrench'],
-  computer_observe: ['Observed computer screen', 'Observing computer screen', 'search'],
+  computer_observe: ['Looked at the screen', 'Looking at the screen', 'search'],
   computer_click: ['Clicked on computer', 'Clicking on computer', 'wrench'],
   computer_type: ['Typed on computer', 'Typing on computer', 'wrench'],
   computer_key: ['Pressed key on computer', 'Pressing key on computer', 'wrench'],
   computer_scroll: ['Scrolled on computer', 'Scrolling on computer', 'wrench'],
   computer_drag: ['Dragged on computer', 'Dragging on computer', 'wrench'],
+  computer_action: ['Used a control on computer', 'Using a control on computer', 'wrench'],
+  computer_select: ['Selected text on computer', 'Selecting text on computer', 'wrench'],
   computer_close: ['Closed computer control', 'Closing computer control', 'wrench'],
+}
+
+/** What a read says when the agent asked for a picture with it. */
+const LOOKED: Partial<typeof SURFACE_TOOLS> = {
+  browser_snapshot: ['Looked at the page', 'Looking at the page', 'search'],
 }
 
 function describeSurfaceTool(
@@ -1034,7 +1097,18 @@ function describeSurfaceTool(
 ): { done: string; running: string; icon: RamuToolIcon; subject?: string; facts?: RamuToolRow['facts'] } | null {
   const entry = SURFACE_TOOLS[name]
   if (!entry) return null
-  const [done, running, icon] = entry
+  // A read that also took a picture is one that looked.
+  const [done, running, icon] = (args.picture === true && LOOKED[name]) || entry
+  // An app is named, and read unless its picture came with it.
+  if ((name === 'computer_observe' || name === 'test_device_observe') && text(data.app)) {
+    const seen = data.picture === true
+    return {
+      done: seen ? 'Looked at' : 'Read',
+      running: seen ? 'Looking at' : 'Reading',
+      icon,
+      subject: text(data.app),
+    }
+  }
   const subject =
     text(args.url) ??
     text(args.bundleId) ??

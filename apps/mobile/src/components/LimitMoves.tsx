@@ -33,7 +33,7 @@ import { useStore } from '../runtime/store'
 import { showError, showToast } from '../runtime/toast'
 import type { Chat } from '../runtime/types'
 import { BulkModelSheet } from './BulkModelSheet'
-import { Option } from './ChoiceOption'
+import { Option, OptionGroup } from './ChoiceOption'
 import { Button, T } from './ui'
 
 type Say = ReturnType<typeof useSay>
@@ -244,16 +244,18 @@ export function WaitingThreadsRow({
         </View>
       ) : null}
       {writes && unbegun.length && begun.length ? (
-        <Option
-          multi
-          selected={takesBegun}
-          label={
-            begun.length > 1
-              ? say('Also move {0} threads with work done', { 0: begun.length })
-              : say('Also move 1 thread with work done')
-          }
-          onPress={() => setTakesBegun(!takesBegun)}
-        />
+        <OptionGroup>
+          <Option
+            multi
+            selected={takesBegun}
+            label={
+              begun.length > 1
+                ? say('Also move {0} threads with work done', { 0: begun.length })
+                : say('Also move 1 thread with work done')
+            }
+            onPress={() => setTakesBegun(!takesBegun)}
+          />
+        </OptionGroup>
       ) : null}
     </View>
   )

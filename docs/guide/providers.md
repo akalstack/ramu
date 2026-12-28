@@ -61,6 +61,8 @@ A provider card stays quiet while Ramu can use the installed version. With **Aut
 
 The model picker lists each provider's models. **In use now** marks the thread's current model. **Legacy** marks older or retired models (hidden unless you turn on **Show legacy models**), **New** marks one released in the last two weeks, and **Retires ‹date›** one retiring within 90 days. On the phone, picks only select; the button at the bottom (such as **Use Sonnet 5.5 Medium**) saves them.
 
+The effort is always under the list. A new model keeps the effort you chose when it has it, otherwise it starts at its own default, and a model without levels shows **No effort setting**. On the desktop, changing the effort applies at once and leaves the menu open: **Tab** goes from the list to the effort, and **←** and **→** change it. **Presets** in the same menu lists the model and effort pairs you saved.
+
 Release and retirement dates come from the public [models.dev](https://models.dev) and [LiteLLM](https://github.com/BerriAI/litellm) lists, read once a day. Nothing about you is sent. A model a provider has just added is tagged **New** in the model list; Ramu does not send a notice for it.
 
 ## Accounts
@@ -111,7 +113,7 @@ An approval for something that leaves your computer (a message, mail, comment, p
 
 ## Usage
 
-Open **Usage** from **Usage and limits** under **More** in the sidebar, the command palette, or the usage meter in the status bar. On the phone, it is **Settings → Usage and limits**. Narrow it by period, host, provider or login.
+Open **Usage** from **Usage and limits** under **More** in the sidebar, the command palette, or the usage meter in the status bar. On the phone, it is **Settings → Usage and limits**. With several logins on, the model picker's account list leads to it too. In a project or thread on the phone, **⋯ → Plan usage** and the model picker's **Account** show every plan's limits, with the one in use marked. Narrow it by period, host, provider or login.
 
 - **Plan limits:** one row per login across your hosts, with each limit window and its reset time. Account names and emails stay masked until you choose **Show account**. Claude, Codex and Antigravity report their own usage. OpenCode and Grok Build show a limit only once it is reached.
 - **Cost & tokens:** what agents and Ramu's own model calls would cost at public API prices, beside what API keys were really billed, with tokens and cost by model. Models with no published price count in tokens only.

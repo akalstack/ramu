@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { threadBoard, threadBoardGroup, threadBoardStatus } from '../src/chat/threadBoard'
+import {
+  summaryThreads,
+  threadBoard,
+  threadBoardCounts,
+  threadBoardGroup,
+  threadBoardStatus,
+  threadBoardTotals,
+} from '../src/chat/threadBoard'
 import type { Task } from '../src/types/workspace'
 
 const ASKS = { count: 1, approvals: 0, connectors: 0, requests: [] }
@@ -53,6 +60,10 @@ describe('threadBoardGroup', () => {
     expect(group({ pullRequest: pr() })).toBe('review')
     expect(group({ pullRequest: pr({ merging: 'refused' }) })).toBe('review')
     expect(group({ pullRequest: pr({ merging: 'queued' }) })).toBe('merging')
+    // On hold it waits for the person, unless a thread puts it right.
+    expect(group({ pullRequest: pr({ merging: 'auto', onHold: { reason: 'checks' } }) })).toBe('review')
+    const worker = { taskId: 'w', title: 'Fix' }
+    expect(group({ pullRequest: pr({ merging: 'auto', onHold: { reason: 'checks', worker } }) })).toBe('merging')
     expect(group({ pullRequest: pr({ merging: 'auto', checks: 'pending' }) })).toBe('merging')
     expect(group({ pullRequest: pr({ merging: 'auto', others: [pr({ number: 5 })] }) })).toBe('review')
   })
@@ -145,5 +156,37 @@ describe('threadBoard', () => {
     ])
     expect(status(thread('r', { pullRequest: pr() }), thread('d'))).toEqual(['{0} to review'])
     expect(status(thread('d'))).toEqual([])
+  })
+
+  it('gives a summary the pressing threads in order, and every total in words', () => {
+    const board = threadBoard([
+      thread('rests'),
+      thread('done', { doneAt: 5 }),
+      thread('review', { pullRequest: pr() }),
+      thread('line', { hold: { kind: 'room', position: 1 } as Task['hold'] }),
+      running('works', 1),
+      thread('failed', { status: 'failed', lastActiveAt: 9 }),
+      thread('asks', { status: 'needs-input', inputSummary: ASKS }),
+    ])
+    expect(summaryThreads(board).map((task) => task.id)).toEqual(['asks', 'failed', 'works', 'line', 'review'])
+    expect(threadBoardTotals(board).map(({ text, values }) => text.replace('{0}', String(values[0])))).toEqual([
+      '2 working',
+      '2 need you',
+      '1 to review',
+    ])
+    expect(summaryThreads(threadBoard([thread('rests'), thread('done', { doneAt: 5 })]))).toEqual([])
+  })
+
+  it('counts every thread on a project’s card, those only its hosts know to be done included', () => {
+    const counts = (done: number, ...tasks: Task[]) =>
+      threadBoardCounts(threadBoard(tasks), done).map(({ text, values }) => [text, ...Object.values(values)])
+    const review = thread('r', { pullRequest: pr() })
+    expect(counts(41, running('a', 1), review, thread('d'), thread('old', { doneAt: 5 }))).toEqual([
+      ['{0} working', 1],
+      ['{0} to review', 1],
+      ['{0} threads', 44],
+    ])
+    expect(counts(0, thread('d'))).toEqual([['1 thread']])
+    expect(counts(0)).toEqual([])
   })
 })

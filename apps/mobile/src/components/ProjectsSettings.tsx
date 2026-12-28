@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { FolderGit2, FolderPlus, Plus } from '../icons'
+import { FolderPlus, Plus, RepositoryGlyph } from '../icons'
 import { useSay } from '../i18n'
 import { projectSettingsHref } from '../runtime/projectSettingsModel'
 import { useStore } from '../runtime/store'
@@ -38,7 +38,7 @@ export function ProjectsSettings({ hostId, locked }: { hostId: string; locked: b
             return (
               <GroupRow
                 key={project.id}
-                icon={FolderGit2}
+                icon={RepositoryGlyph}
                 title={project.name}
                 detail={[
                   project.root,

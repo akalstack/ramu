@@ -8,7 +8,7 @@ export type WorkGroupKey = 'needs-you' | 'running' | 'waiting' | 'landing' | 'id
 /**
  * What an open thread needs, read from its shared UI state so it agrees with the row's glyph: Needs you while it asks
  * the person something, or failed; Running while its agent, or the checks it waits on, work; Waiting while it waits its
- * turn, a usage limit, or its goal is paused or blocked; Ready to land once it is ready for review or has an open pull
+ * turn or a usage limit, or its goal waits, is paused or is blocked; Ready to land once it is ready for review or has an open pull
  * request; otherwise Idle.
  */
 export function workGroup(task: LifecycleTask, goal?: LifecycleGoal | null): WorkGroupKey {
@@ -18,7 +18,9 @@ export function workGroup(task: LifecycleTask, goal?: LifecycleGoal | null): Wor
   if (state === 'needs-you' || state === 'failed') return 'needs-you'
   if (state === 'running' || state === 'waiting-checks') return 'running'
   const held = state === 'waiting-limit' || state === 'blocked' || state === 'paused'
-  if (held || life.waiting?.on === 'room') return 'waiting'
+  // A goal waiting for a thread or a time goes on by itself, so it is not idle.
+  const goalWaits = !!life.waiting && 'goal' in life.waiting && !!life.waiting.goal
+  if (held || goalWaits || life.waiting?.on === 'room') return 'waiting'
   if (task.status === 'ready-for-review' || life.delivered?.via === 'pull-request') return 'landing'
   return 'idle'
 }

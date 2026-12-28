@@ -28,6 +28,7 @@ function load(path, modules) {
 }
 
 const archivedThreads = load('../../../packages/shared/src/archivedThreads.ts', {})
+const paging = load('../../../packages/shared/src/paging.ts', {})
 const say = (text, values) => text.replace(/\{(\d)\}/g, (_, key) => String(values[key]))
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 const task = (id) => ({ id, title: id, status: 'archived', archivedAt: 1, createdAt: 1, projectId: 'none' })
@@ -83,6 +84,7 @@ function screen(hosts) {
     '../runtime/toast': { showError() {}, showToast() {}, TOAST_MS: 1 },
     '../runtime/archivedThreads': load('../src/runtime/archivedThreads.ts', {
       '@ramu/shared/archivedThreads': archivedThreads,
+      '@ramu/shared/paging': paging,
     }),
     '../components/Screen': {
       Header: 'Header',
@@ -93,6 +95,7 @@ function screen(hosts) {
     },
     '../components/LoadingLine': { LoadingLine: 'LoadingLine' },
     '../components/ListRow': { GroupRow: 'GroupRow' },
+    '../components/ThreadMark': { RowMark: 'RowMark' },
     '../components/ui': { Button: 'Button', IconButton: 'IconButton', InsetGroup: 'InsetGroup', T: 'T' },
     '../icons': {},
     '../components/PullRefresh': { PullRefresh: 'PullRefresh' },

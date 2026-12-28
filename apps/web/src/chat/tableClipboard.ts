@@ -1,5 +1,9 @@
 /** Cell text on one line, so a cell never splits into rows in a spreadsheet. */
-const cellText = (cell: Element) => (cell.textContent ?? '').replace(/\s+/g, ' ').trim()
+const cellText = (cell: Element) => {
+  const words = cell.cloneNode(true) as Element
+  for (const lineBreak of words.querySelectorAll('br')) lineBreak.replaceWith(' ')
+  return (words.textContent ?? '').replace(/\s+/g, ' ').trim()
+}
 
 /**
  * A rendered table for the clipboard: tab-separated rows, which spreadsheets paste into cells, and the table itself as

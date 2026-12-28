@@ -100,7 +100,7 @@ export function HostPicker({
       align="end"
       items={items}
       disabled={disabled}
-      menuClassName="min-w-[240px] max-h-[60vh] overflow-auto"
+      menuClassName="min-w-[240px]"
       className={cn(TOOLBAR_CONTROL_CLASS, 'max-w-[200px] min-w-0 shrink', className)}
       icon={
         <>

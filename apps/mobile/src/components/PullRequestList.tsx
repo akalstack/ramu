@@ -7,11 +7,11 @@ import {
   Bookmark,
   Copy,
   ExternalLink,
-  FolderGit2,
   GitPullRequest,
   Layers,
-  Monitor,
   MessageSquare,
+  Monitor,
+  RepositoryGlyph,
   SlidersHorizontal,
   X,
 } from '../icons'
@@ -36,7 +36,7 @@ import {
   type PullRequestFilter,
   type PullRequestListPrefs,
 } from '@ramu/shared/pullRequests'
-import { groupPullRequestRows, inPullRequestFilter, pullRequestNeedsYou } from '@ramu/shared/pullRequestCategories'
+import { groupPullRequestRows, inPullRequestFilter } from '@ramu/shared/pullRequestCategories'
 import { needsAccess } from '@ramu/shared/pullRequestAccess'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import { copyText } from '../runtime/feedback'
@@ -300,10 +300,8 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
     const found = (lists[repo.computer]?.open ?? []).find((entry) => entry.repoId === repo.repoId)
     return found ? repoLabel(found) : say('This repository')
   }, [repo, lists, say])
-  // Only what waits on the person is counted; the other filters say enough by name.
-  const needsYouCount = openRows.filter(
-    (row) => pullRequestNeedsYou(row) && (!prefs.hideDrafts || !row.pr.draft),
-  ).length
+  // The list's Needs you group counts what waits on the person, so the chip has the plain total, as the desktop's tab.
+  const openCount = openRows.filter((row) => !prefs.hideDrafts || !row.pr.draft).length
   const scopeLabel =
     scope.kind === 'all'
       ? say('All repositories')
@@ -373,7 +371,7 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
     setSearch('')
     setScope({ kind: 'all' })
     setRepo(null)
-    if (identities.only) identities.toggle(identities.only)
+    if (identities.only) identities.toggle(identities.only.key)
     if (prefs.hideDrafts) updatePrefs({ hideDrafts: false })
   }
   // Saved views are the first host's that is online (or the one the list was opened for), as kept on that host.
@@ -456,8 +454,7 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
         ) : null}
         <Chip
           label={say(PULL_REQUEST_FILTER_LABEL[filter])}
-          count={needsYouCount || undefined}
-          countTone={needsYouCount ? 'need' : undefined}
+          count={(filter === 'open' && openCount) || undefined}
           selected={filter !== 'open'}
           chevron
           accessibilityLabel={say('Filter')}
@@ -472,12 +469,12 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
             onPress={() => setPicking(true)}
           />
         ) : null}
-        {identities.choices?.map((identity) => (
+        {identities.choices.map((identity) => (
           <Chip
-            key={identity.id}
-            label={translate(store.language, 'Only {name}', { name: identity.name })}
-            selected={identities.only === identity.id}
-            onPress={() => identities.toggle(identity.id)}
+            key={identity.key}
+            label={translate(store.language, 'Only {name}', { name: identity.label })}
+            selected={identities.only?.key === identity.key}
+            onPress={() => identities.toggle(identity.key)}
           />
         ))}
         {hasFilters || identities.only ? <Chip icon={X} label={say('Clear filters')} onPress={clearFilters} /> : null}
@@ -759,7 +756,7 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
           {shownRepos.map((item) => (
             <SheetOption
               key={pullRequestRepoKey(item)}
-              icon={FolderGit2}
+              icon={RepositoryGlyph}
               title={repoLabel(item)}
               help={services.length > 1 ? FORGE_NAMES[item.service ?? 'github'] : undefined}
               selected={scope.kind === 'repo' && scope.key === pullRequestRepoKey(item)}

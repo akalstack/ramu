@@ -39,7 +39,7 @@ const table: {
     name: 'its start waits for room',
     task: { status: 'idle', hold: { kind: 'room', host: 'mac', position: 3, why: 'memory' } },
     state: 'queued',
-    chip: 'Waiting: low on memory',
+    chip: 'Waiting for memory',
   },
   {
     name: 'its agent works',
@@ -80,7 +80,7 @@ const table: {
     task: idle,
     goal: { status: 'paused', pausedBy: 'user' },
     state: 'waiting',
-    chip: 'Goal paused',
+    chip: 'Paused',
   },
   { name: 'it failed', task: { status: 'failed', executionState: 'failed' }, state: 'running', chip: 'Failed' },
   {

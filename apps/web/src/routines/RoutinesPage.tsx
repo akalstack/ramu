@@ -1,3 +1,7 @@
+import { repeat } from '@ramu/shared/repeat'
+import { ROUTINE_VIEW, routineNarrowing, showsRoutineTools, viewRoutines } from '@ramu/shared/routineList'
+import { useKeptState } from '../lib/folds'
+import { listedRoutines, RoutineToolbar } from './RoutineTools'
 import { HostLabel } from '@/components/host-picker'
 import { GHOST_BUTTON_CLASS } from '@/components/button-classes'
 import { chatTargetTitle } from '@ramu/shared/chat/chatTargets'
@@ -6,6 +10,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Input, Textarea } from '@/components/desktop-input'
 import { ListDetail } from '@/components/list-detail'
 import { openRoutineBeside, showRoutine } from './routineLinks'
+import { ModelMark } from '../chat/ModelMark'
 import { TranscriptRow } from '../chat/TranscriptRow'
 import { LoadingLine } from '@/components/loading-line'
 import { useLoadState } from '../lib/useLoadState'
@@ -18,22 +23,22 @@ import { Button } from '@/components/desktop-button'
 import {
   ArrowRightLeft,
   CalendarClock,
-  CircleX,
   ChevronDown,
   ChevronRight,
-  MessageSquare,
-  MessagesSquare,
+  CircleX,
   Pause,
   Pencil,
   Play,
   Plus,
+  ProjectGlyph,
+  ThreadGlyph,
   Trash2,
   Webhook,
   X,
   Zap,
 } from '@/icons'
 import { StatusGlyph } from '@/components/status-glyph'
-import { PAGE_EMPTY_CLASS, PageTabs } from '@/components/page-tabs'
+import { PAGE_EMPTY_CLASS } from '@/components/page-tabs'
 import { DETAIL_COLUMN_CLASS, DetailHeader, PageHeader, ToolbarButton } from '@/components/page-header'
 import { Row, RowSection } from '@/components/list-row'
 import { InlineNote } from '@/components/inline-note'
@@ -62,9 +67,18 @@ import {
 } from '@ramu/shared/routineStarts'
 import { ChoiceChip, ChoiceChips, SegmentedControl, SegmentedItem } from '@/components/choice-group'
 import { WebhookFields, WebhookPanel } from './WebhookTrigger'
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+  type ComponentProps,
+} from 'react'
 import { DateTime, Info } from 'luxon'
 import {
+  CHANNEL_APP_NAMES,
   NO_PROJECT,
   type Routine,
   type RoutineCopy,
@@ -75,6 +89,7 @@ import {
 } from '@ramu/shared/types'
 import { AgentControls } from '../chat/AgentControls'
 import { LoginPicker } from '../models/LoginPicker'
+import { routineRunsOn } from '@ramu/shared/chat/threadCard'
 import { routineAgent } from '@ramu/shared/chat/threadProviders'
 import { ProviderIcon } from '../models/ProviderIcon'
 import { useModelSets } from '../models/ModelSets'
@@ -91,7 +106,6 @@ import { notifyError } from '../chat/Notifications'
 import { useHostSelection } from '../workspace/HostSelection'
 import { formatKeys } from '../commands'
 import {
-  byNextRun,
   describeRule,
   saveProblem,
   type SaveProblem,
@@ -116,7 +130,7 @@ import {
   type Carried,
   type RoutineKind,
 } from '@ramu/shared/routineKind'
-import { FormBlock, FormCard, FormRow } from './FormCard'
+import { FormBlock, FormCard, FormRow, FormSwitch } from './FormCard'
 import { describeTiming } from '@ramu/shared/timingWords'
 import { DestinationField } from './DestinationField'
 import { isConversation } from '@ramu/shared/chat/conversations'
@@ -128,14 +142,17 @@ import {
   routineDestination,
   withDestination,
 } from '@ramu/shared/routineDestination'
+import { answersTitle, askedConversation, placeText, rowPlaceText } from '@ramu/shared/routinePlace'
 import { ForgeTriggerFields } from './ForgeTriggerFields'
 import { CheckTriggerFields, checkStatusLine } from './CheckTriggerFields'
 import { ConnectorFields, ReminderTiming, RoutineScope, useTriggerStates } from './RoutineOptions'
-import { asksWhichTimes, filterRoutines, untimedRule } from '@ramu/shared/routineTriggers'
+import { asksWhichTimes, untimedRule } from '@ramu/shared/routineTriggers'
 import { isWait, waitLabel } from '@ramu/shared/routineWaits'
 import { BrandIcon } from '@/components/brand-icon'
 import { onRoutineChanges } from '../workspace/hostChanges'
 import { onHostEvent } from '../workspace/workspace'
+import { typing } from '../lib/typing'
+import { useSlashSearch } from '../lib/useSlashSearch'
 
 export function formatRoutineTime(at: number | null, zone: string): string {
   return at === null
@@ -147,6 +164,7 @@ export function useRoutines() {
   const [routines, setRoutines] = useState<Routine[]>([]),
     [runs, setRuns] = useState<RoutineRun[]>([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const [failover, setFailover] = useState<RoutineFailoverStatus | null>(null)
   const { invoke } = useHost()
   const { on } = useHostRuntime()
@@ -156,6 +174,10 @@ export function useRoutines() {
       setRoutines(s)
       setRuns(r)
       setFailover(f)
+      setError(null)
+    } catch (reason) {
+      setError(errorText(reason))
+      throw reason
     } finally {
       setLoading(false)
     }
@@ -164,7 +186,7 @@ export function useRoutines() {
     void reload().catch((e) => notifyError(errorText(e), 'Routines'))
     return onRoutineChanges(on, () => void reload().catch(() => {}))
   }, [reload, on])
-  return { routines, runs, failover, reload, loading }
+  return { routines, runs, failover, reload, loading, error }
 }
 /** Where a host's routines fail over to; null when it could not be read. */
 const readFailover = (invoke: ReturnType<typeof useHost>['invoke']) => invoke('routines.failover').catch(() => null)
@@ -189,11 +211,6 @@ type RoutineEditing = {
   /** Show the whole template list, as **Templates** asks for. */
   templates?: boolean
 }
-
-/** Whether a key press belongs to a field being typed in, which the list's own keys leave alone. */
-const typing = (target: EventTarget) =>
-  target instanceof HTMLElement &&
-  (target.isContentEditable || !!target.closest('input, textarea, select, [role="combobox"], [role="menu"]'))
 
 /**
  * Routines: every routine across the listed hosts in a list grouped by host (an offline one listed as last seen), the
@@ -229,9 +246,13 @@ export function RoutinesPage({
   }, [])
   const [picked, setPicked] = useState<RoutinePick | null>(null)
   const [editing, setEditing] = useState<RoutineEditing | null>(null)
-  const [filter, setFilter] = useState<'all' | 'reminders'>('all')
+  // Kept while the window runs, so the list is as they left it when they come back.
+  const [view, setView] = useKeptState('routines-view', ROUTINE_VIEW)
   const [busy, setBusy] = useState(false)
   const list = useRef<HTMLDivElement>(null)
+  const search = useRef<HTMLDivElement>(null)
+  const page = useRef<HTMLDivElement>(null)
+  useSlashSearch(page, search)
   useEffect(() => {
     if (!createRequested) return
     setEditing({ host: newHost, target: 'new' })
@@ -268,21 +289,29 @@ export function RoutinesPage({
     },
   }
   const offlineEmpty = useOfflineEmpty(offline, <CalendarClock />)
-  const listed = hosts.map((host) => ({
-    ...host,
-    routines: byNextRun(filterRoutines(data[host.id]?.routines ?? [], filter)),
-    runs: data[host.id]?.runs ?? [],
-  }))
+  const stores = useWorkspacesOf(hosts.map((host) => host.id))
+  const entries = hosts.flatMap((host, index) =>
+    listedRoutines(
+      host.id,
+      data[host.id]?.routines ?? [],
+      data[host.id]?.runs ?? [],
+      (id) => stores[index]?.projects.find((project) => project.id === id)?.name,
+    ),
+  )
+  const matching = viewRoutines(entries, view)
+  const listed = hosts.map((host) => ({ ...host, entries: matching.filter((entry) => entry.host === host.id) }))
+  const narrowed = routineNarrowing(view) > 0
+  const nothingMatches = narrowed && entries.length > 0 && !matching.length
   const load = useLoadState({
     hasData: hosts.some((host) => !!data[host.id]?.routines.length),
     loading: hosts.some((host) => !data[host.id]?.known),
   })
   const none = load.state === 'empty'
-  const copies = (showOwn && filter === 'all' && data[own]?.failover?.copies) || []
+  const copies = (showOwn && !narrowed && data[own]?.failover?.copies) || []
   // With nothing to list, the editor takes the page instead of sitting beside an empty column.
   const alone = !!editing && none && !copies.length
   // The list's order, which the arrow keys walk; with nothing chosen the first routine is the one shown.
-  const order = listed.flatMap((host) => host.routines.map((routine) => ({ host: host.id, id: routine.id })))
+  const order = listed.flatMap((host) => host.entries.map(({ routine }) => ({ host: host.id, id: routine.id })))
   const shown =
     (picked && order.find((entry) => entry.host === picked.host && entry.id === picked.id)) ?? order[0] ?? null
   const shownData = shown ? data[shown.host] : undefined
@@ -330,7 +359,7 @@ export function RoutinesPage({
   }
 
   return (
-    <div className="routines-page flex min-h-0 min-w-0 flex-1 flex-col" onKeyDown={onKeyDown}>
+    <div ref={page} className="routines-page flex min-h-0 min-w-0 flex-1 flex-col" onKeyDown={onKeyDown}>
       {hosts.map((host) => (
         <HostProvider key={host.id} hostId={host.id}>
           {host.id === own ? (
@@ -343,17 +372,6 @@ export function RoutinesPage({
       <PageHeader
         icon={CalendarClock}
         title={t('Routines')}
-        tabs={
-          <PageTabs
-            label={t('Show')}
-            value={filter}
-            onChange={setFilter}
-            tabs={[
-              { value: 'all', label: t('All') },
-              { value: 'reminders', label: t('Reminders') },
-            ]}
-          />
-        }
         actions={
           <>
             <ToolbarButton
@@ -393,50 +411,71 @@ export function RoutinesPage({
         }}
         chosen={!!editing || (!!picked && shown?.id === picked.id && shown.host === picked.host)}
         list={
-          <div
-            ref={list}
-            role="list"
-            aria-label={t('Routines')}
-            className="flex min-h-0 flex-1 flex-col overflow-auto px-3 pt-1 pb-3"
-          >
-            <OfflineHostsLine
-              {...offline}
-              note={t('Its routines run once it is back, unless another host stands by for them.')}
-            />
-            {offlineEmpty}
-            {load.state === 'first-load' && <LoadingLine />}
-            {listed
-              .filter((host) => host.routines.length)
-              .map((host) => (
-                <RowSection
-                  key={host.id}
-                  title={host.name}
-                  lead={<HostDot offline={away.has(host.id)} />}
-                  count={host.routines.length}
-                >
-                  {host.routines.map((routine) => (
-                    <RoutineRow
-                      key={`${host.id}:${routine.id}`}
-                      id={`${host.id}:${routine.id}`}
-                      routine={routine}
-                      lastRun={host.runs.find((run) => run.routineId === routine.id)}
-                      selected={!editing && shown?.host === host.id && shown.id === routine.id}
-                      offline={away.has(host.id)}
-                      onSelect={() => choose({ host: host.id, id: routine.id })}
-                    />
-                  ))}
-                </RowSection>
-              ))}
-            {copies.length > 0 && <StandbyCopies copies={copies} />}
-            {none && !editing && !offlineEmpty && (
-              <RoutineEmpty viewOnly={viewOnly} onCreate={() => setEditing({ host: newHost, target: 'new' })} />
+          <>
+            {showsRoutineTools(entries.length, view) && (
+              <RoutineToolbar
+                entries={entries}
+                view={view}
+                onChange={setView}
+                hostName={(id) => hosts.find((host) => host.id === id)?.name ?? id}
+                searchRef={search}
+              />
             )}
-            {load.state !== 'first-load' && filter === 'reminders' && listed.every((host) => !host.routines.length) && (
-              <p className="m-0 px-2 py-3 text-caption text-muted-foreground">
-                {t('No reminders. Say "remind me…" in a project, or give a routine a message for you.')}
-              </p>
-            )}
-          </div>
+            <div
+              ref={list}
+              role="list"
+              aria-label={t('Routines')}
+              className="flex min-h-0 flex-1 flex-col overflow-auto px-3 pt-1 pb-3"
+            >
+              <OfflineHostsLine
+                {...offline}
+                note={t('Its routines run once it is back, unless another host stands by for them.')}
+              />
+              {offlineEmpty}
+              {load.state === 'first-load' && <LoadingLine />}
+              {listed
+                .filter((host) => host.entries.length)
+                .map((host) => (
+                  <RowSection
+                    key={host.id}
+                    title={host.name}
+                    lead={<HostDot offline={away.has(host.id)} />}
+                    count={host.entries.length}
+                  >
+                    {host.entries.map(({ routine, lastRun }) => (
+                      <RoutineRow
+                        key={`${host.id}:${routine.id}`}
+                        id={`${host.id}:${routine.id}`}
+                        routine={routine}
+                        lastRun={lastRun}
+                        selected={!editing && shown?.host === host.id && shown.id === routine.id}
+                        offline={away.has(host.id)}
+                        onSelect={() => choose({ host: host.id, id: routine.id })}
+                      />
+                    ))}
+                  </RowSection>
+                ))}
+              {copies.length > 0 && <StandbyCopies copies={copies} />}
+              {none && !editing && !offlineEmpty && (
+                <RoutineEmpty viewOnly={viewOnly} onCreate={() => setEditing({ host: newHost, target: 'new' })} />
+              )}
+              {nothingMatches && (
+                <Empty className={PAGE_EMPTY_CLASS}>
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                      <CalendarClock />
+                    </EmptyMedia>
+                    <EmptyTitle>{t('No routines match')}</EmptyTitle>
+                  </EmptyHeader>
+                  <EmptyContent>
+                    <Button variant="secondary" onClick={() => setView({ ...ROUTINE_VIEW, sort: view.sort })}>
+                      {t('Clear filters')}
+                    </Button>
+                  </EmptyContent>
+                </Empty>
+              )}
+            </div>
+          </>
         }
         detail={
           editing || (shownRoutine && shown && shownData) ? (
@@ -504,26 +543,30 @@ function HostDot({ offline }: { offline: boolean }) {
 }
 
 /** A routine in the list: what starts it or its run under way, its name, how its last run went, and when it runs next. */
-function RoutineRow({
+export function RoutineRow({
   id,
   routine: s,
   lastRun,
-  selected,
-  offline,
+  selected = false,
+  offline = false,
   onSelect,
+  ...row
 }: {
   id: string
   routine: Routine
   lastRun: RoutineRun | undefined
-  selected: boolean
-  offline: boolean
+  selected?: boolean
+  offline?: boolean
   onSelect: () => void
-}) {
+} & Partial<
+  Pick<ComponentProps<typeof Row>, 'action' | 'draggable' | 'onDragStart' | 'onDragEnd' | 'onContextMenu' | 'onKeyDown'>
+>) {
   useLanguage()
   const idle = s.state !== 'active'
   const lead = routineLead(s, lastRun)
   const destination = s.destination ?? null
   const flag = destinationFlag(destination)
+  const place = rowPlaceText(s, t)
   // A message is sent as written, so no agent stands beside it.
   const agent = routineKind(s) === 'agent' ? routineAgent(s) : null
   const state = lastRun ? (
@@ -560,15 +603,13 @@ function RoutineRow({
           <ProviderIcon provider={agent.provider} size={12} />
         </span>
       )}
-      {t(KIND_TAGS[routineKind(s)])} ·{' '}
-      {destination?.title && (
-        <>{t(destination.kind === 'chat' ? 'In project {0}' : 'In thread {0}', { 0: destination.title })} · </>
-      )}
+      {t(KIND_TAGS[routineKind(s)])} · {place && <>{place} · </>}
       {state}
     </>
   )
   return (
     <Row
+      {...row}
       data-routine={id}
       lead={
         lead === 'running' ? (
@@ -651,7 +692,7 @@ export function RoutineDetail({
   const forge = s.rule.kind === 'forge'
   const checks = s.rule.kind === 'checks'
   const timed = !untimedRule(s.rule)
-  const agent = routineAgent(s)
+  const runsOn = routineRunsOn(s, t)
   const wait = isWait(s)
   // Its whole history from the host, a page at a time; the recent list shared by every routine refreshes it.
   const history = useCursorPages({
@@ -692,6 +733,7 @@ export function RoutineDetail({
   const destination = routineDestination(s, targetTask)
   const note = destinationNote(destination)
   const kind = routineKind(s)
+  const messageApp = s.deliver?.channel ?? s.answers?.app
   const eachRun = [
     s.steps?.length ? t('steps: {0}', { 0: s.steps.length + 1 }) : null,
     // A chat or thread it sends into keeps its own access.
@@ -841,6 +883,35 @@ export function RoutineDetail({
           })}
         </InlineNote>
       )}
+      {s.chatOffer && (
+        <InlineNote
+          icon={<BrandIcon brand={s.chatOffer} />}
+          actions={
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={() => void onAct(() => invoke('routines.answerChatOffer', s.id, true))}
+              >
+                {t('Send to {0}', { 0: CHANNEL_APP_NAMES[s.chatOffer] })}
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t('Dismiss')}
+                title={t('Dismiss')}
+                disabled={busy}
+                onClick={() => void onAct(() => invoke('routines.answerChatOffer', s.id, false))}
+              >
+                <X />
+              </Button>
+            </>
+          }
+        >
+          {t('Its results stay in Ramu. Send them to {0}?', { 0: CHANNEL_APP_NAMES[s.chatOffer] })}
+        </InlineNote>
+      )}
       {s.state === 'paused' && s.pausedReason && (
         <p className="routine-paused m-0 text-caption text-bad" role="status">
           {s.pausedReason}
@@ -891,8 +962,11 @@ export function RoutineDetail({
           )}
           {kind === 'message' ? (
             <Fact label={t('Sends to')}>
-              <span className="text-muted-foreground [overflow-wrap:anywhere]">
-                {s.deliver ? chatTargetTitle(s.deliver) : t('You, as a notification and in Needs you')}
+              <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground [overflow-wrap:anywhere]">
+                {messageApp && <BrandIcon brand={messageApp} size={13} className="shrink-0" />}
+                {s.deliver
+                  ? chatTargetTitle(s.deliver)
+                  : (answersTitle(s) ?? t('You, as a notification and in Needs you'))}
               </span>
             </Fact>
           ) : (
@@ -904,10 +978,22 @@ export function RoutineDetail({
                       variant="ghost"
                       size="sm"
                       className="-ml-2 max-w-full"
-                      title={destination.kind === 'chat' ? t('Open project') : t('Open thread')}
+                      title={
+                        destination.app
+                          ? t('Open conversation')
+                          : destination.kind === 'chat'
+                            ? t('Open project')
+                            : t('Open thread')
+                      }
                       onClick={() => ws.openTask(targetTask.id)}
                     >
-                      {destination.kind === 'chat' ? <MessageSquare size={13} /> : <MessagesSquare size={13} />}
+                      {destination.app ? (
+                        <BrandIcon brand={destination.app} size={13} />
+                      ) : destination.kind === 'chat' ? (
+                        <ProjectGlyph size={13} />
+                      ) : (
+                        <ThreadGlyph size={13} />
+                      )}
                       <span className="truncate">{destination.title}</span>
                     </Button>
                   ) : (
@@ -916,7 +1002,9 @@ export function RoutineDetail({
                     </span>
                   )}
                   <span className="text-caption text-muted-foreground">
-                    {[destination.kind === 'chat' ? t('Project') : t('Thread'), project].filter(Boolean).join(' · ')}
+                    {destination.app
+                      ? t('Each run answers in this conversation.')
+                      : [destination.kind === 'chat' ? t('Project') : t('Thread'), project].filter(Boolean).join(' · ')}
                   </span>
                   {note && (
                     <span
@@ -928,17 +1016,17 @@ export function RoutineDetail({
                   )}
                 </span>
               ) : (
-                <span className="text-muted-foreground [overflow-wrap:anywhere]">
-                  {[ownThreadText(s, project, t), isolated].filter(Boolean).join(' · ')}
+                <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground [overflow-wrap:anywhere]">
+                  {s.answers?.app && <BrandIcon brand={s.answers.app} size={13} className="shrink-0" />}
+                  <span>{[ownThreadText(s, project, t), isolated].filter(Boolean).join(' · ')}</span>
                 </span>
               )}
             </Fact>
           )}
-          {agent && kind === 'agent' && (
+          {runsOn && (
             <Fact label={t('Runs on')}>
-              <span className="flex items-center gap-1.5 text-muted-foreground" title={agent.label}>
-                <ProviderIcon provider={agent.provider} size={13} />
-                <span className="truncate">{agent.label}</span>
+              <span className="truncate text-muted-foreground">
+                <ModelMark runs={runsOn} />
               </span>
             </Fact>
           )}
@@ -955,7 +1043,7 @@ export function RoutineDetail({
           {source && (
             <Fact label={t('Started from')}>
               <Button variant="ghost" size="sm" className="-ml-2" onClick={() => ws.openTask(source.id)}>
-                <MessageSquare size={13} />
+                {isConversation(source) ? <ProjectGlyph size={13} /> : <ThreadGlyph size={13} />}
                 {isConversation(source) ? t('Open originating project') : t('Open originating thread')}
               </Button>
             </Fact>
@@ -1112,8 +1200,7 @@ function OtherHostRoutines({
   useEffect(() => {
     if (offline) return
     void reload().catch(() => {})
-    const timer = setInterval(() => void reload().catch(() => {}), 30_000)
-    return () => clearInterval(timer)
+    return repeat(reload, 30_000)
   }, [reload, offline])
   // An offline host counts what was last read; the section says it is empty only when every host has nothing.
   const known = loaded || offline
@@ -1266,14 +1353,16 @@ export function RoutineEditor({
     input,
     ws.tasks.find((task) => task.id === input.targetTaskId),
   )
+  // The chat app conversation that asked for it, which its results can go to while it runs in threads of its own.
+  const [asked] = useState(() => askedConversation(input))
   // What a thread of its own had, so switching there and back loses nothing.
   const ownThread = useRef<Partial<RoutineInput>>({})
   const setWhere = (next: boolean) => {
     setExisting(next)
     setInput((i) => {
       if (next) {
-        const { projectId, workspaceId, readOnly, thread, deliver } = i
-        ownThread.current = { projectId, workspaceId, readOnly, thread, deliver }
+        const { projectId, workspaceId, readOnly, thread, deliver, answerTaskId } = i
+        ownThread.current = { projectId, workspaceId, readOnly, thread, deliver, answerTaskId }
         return i
       }
       return { ...i, ...ownThread.current, targetTaskId: null }
@@ -1487,7 +1576,7 @@ export function RoutineEditor({
         <Button
           variant="ghost"
           size="icon-sm"
-          className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon flex-none justify-center"
+          className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover icon flex-none justify-center"
           aria-label={t('Close routine editor')}
           onClick={onClose}
           disabled={busy}
@@ -1668,6 +1757,13 @@ export function RoutineEditor({
                       />
                     </FormRow>
                   )}
+                  {asked && (
+                    <FormSwitch
+                      label={t('Send the result to {0}', { 0: asked.title })}
+                      checked={!!input.answerTaskId}
+                      onChange={(on) => setInput({ ...input, answerTaskId: on ? asked.taskId : null })}
+                    />
+                  )}
                   <FormBlock className="px-1.5 py-1.5">
                     <AgentControls
                       settings={input.settings}
@@ -1698,8 +1794,15 @@ export function RoutineEditor({
               hostId={runsOn}
               value={input.deliver}
               onChange={(deliver) =>
-                setInput(({ deliver: _old, ...rest }) => ({ ...rest, ...(deliver ? { deliver } : {}) }))
+                setInput(({ deliver: _old, ...rest }) => ({
+                  ...rest,
+                  ...(deliver ? { deliver } : {}),
+                  answerTaskId: null,
+                }))
               }
+              asked={asked}
+              toAsked={!input.deliver && !!input.answerTaskId}
+              onAsked={() => setInput(({ deliver: _old, ...rest }) => ({ ...rest, answerTaskId: asked!.taskId }))}
             />
           )}
         </FormCard>
@@ -1873,9 +1976,7 @@ export function RoutineEditor({
         {problemAt('when')}
         {problemAt('steps')}
         <Collapsible defaultOpen={!!(routine?.steps?.length || routine?.readOnly || routine?.thread === 'new')}>
-          <CollapsibleTrigger
-            render={<Button variant="ghost" size="sm" className="group/options -ml-2 aria-expanded:bg-transparent" />}
-          >
+          <CollapsibleTrigger render={<Button variant="ghost" size="sm" className="group/options -ml-2" />}>
             {t('More options')}
             <ChevronDown size={14} className="group-data-[panel-open]/options:rotate-180" />
           </CollapsibleTrigger>
@@ -1996,6 +2097,8 @@ export function RoutineChatCard({ routine, taskId }: { routine: Routine; taskId:
   useLanguage()
   const ws = useWorkspace()
   // Beside the conversation when it has a panel, so reading a routine does not leave it.
+  const place = placeText(routine, t)
+  const app = routine.answers?.app ?? routine.destination?.app
   const open = () => (taskId ? openRoutineBeside(ws, taskId, routine.id) : showRoutine(ws, routine.id))
   return (
     <TranscriptRow
@@ -2010,6 +2113,7 @@ export function RoutineChatCard({ routine, taskId }: { routine: Routine; taskId:
           ? waitLabel(routine, t, formatLocale())
           : formatRoutineTime(routine.nextRunAt, routine.timezone),
       ]}
+      runs={routineRunsOn(routine, t)}
       ongoing={routine.state !== 'paused'}
       onPress={open}
       memoryKey={`routine:${routine.id}`}
@@ -2023,11 +2127,10 @@ export function RoutineChatCard({ routine, taskId }: { routine: Routine; taskId:
               : `${routine.rule.kind === 'once' ? t('Runs once') : t(routine.rule.kind)} · ${routine.timezone}`}
         </span>
         <span>{t(KIND_TAGS[routineKind(routine)])}</span>
-        {routine.destination?.title && (
-          <span className="truncate">
-            {t(routine.destination.kind === 'chat' ? 'Runs in project {0}' : 'Runs in thread {0}', {
-              0: routine.destination.title,
-            })}
+        {place && (
+          <span className="flex min-w-0 items-center gap-1.5">
+            {app && <BrandIcon brand={app} size={12} className="shrink-0" />}
+            <span className="truncate">{place}</span>
           </span>
         )}
       </div>

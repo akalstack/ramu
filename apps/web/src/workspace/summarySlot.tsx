@@ -1,46 +1,51 @@
-import { useSyncExternalStore, type ReactNode } from 'react'
+import { useMemo, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { SummaryRowName } from '@ramu/shared/chat/threadSummary'
+import { useSummaryKey } from './summaryPane'
 
 /**
  * Where the open thread summary card keeps the thread's own controls. The chat draws them, since it holds their state,
  * and each lands in its own place in the card through a portal while the card is open: the card decides the order, the
  * chat only the content.
  */
-export type SummarySlotName = Extract<
-  SummaryRowName,
-  'agent' | 'goal' | 'progress' | 'agents' | 'results' | 'origin' | 'checkpoint'
->
+export type SummarySlotName = Extract<SummaryRowName, 'agent' | 'goal' | 'progress' | 'agents' | 'results' | 'origin'>
 
-const slots = new Map<SummarySlotName, HTMLElement>()
+/** Each place by its conversation too, since a project and the thread beside it can both have their card open. */
+const slots = new Map<string, HTMLElement>()
 const listeners = new Set<() => void>()
+const placeOf = (key: string, name: SummarySlotName) => `${key}\n${name}`
 
-function slotRef(name: SummarySlotName) {
+function slotRef(place: string) {
   return (element: HTMLElement | null) => {
     if (!element) return
-    slots.set(name, element)
+    slots.set(place, element)
     listeners.forEach((listener) => listener())
     // The card and the popover trade places while one still leaves, so only the place that is still in use is given up.
     return () => {
-      if (slots.get(name) !== element) return
-      slots.delete(name)
+      if (slots.get(place) !== element) return
+      slots.delete(place)
       listeners.forEach((listener) => listener())
     }
   }
 }
 
-/** Ref callbacks for the elements that hold the slots; stable, so the card does not re-register on every render. */
-export const summarySlotRefs: Record<SummarySlotName, (element: HTMLElement | null) => (() => void) | undefined> = {
-  agent: slotRef('agent'),
-  goal: slotRef('goal'),
-  progress: slotRef('progress'),
-  agents: slotRef('agents'),
-  results: slotRef('results'),
-  origin: slotRef('origin'),
-  checkpoint: slotRef('checkpoint'),
+/** Ref callbacks for the elements that hold a conversation's slots; stable, so the card registers them once. */
+export function useSummarySlotRefs(taskId: string) {
+  const key = useSummaryKey(taskId)
+  return useMemo(() => {
+    const ref = (name: SummarySlotName) => slotRef(placeOf(key, name))
+    return {
+      agent: ref('agent'),
+      goal: ref('goal'),
+      progress: ref('progress'),
+      agents: ref('agents'),
+      results: ref('results'),
+      origin: ref('origin'),
+    } satisfies Record<SummarySlotName, unknown>
+  }, [key])
 }
 
-function useSummarySlot(name: SummarySlotName): HTMLElement | null {
+function useSummarySlot(place: string): HTMLElement | null {
   return useSyncExternalStore(
     (listener) => {
       listeners.add(listener)
@@ -48,12 +53,22 @@ function useSummarySlot(name: SummarySlotName): HTMLElement | null {
         listeners.delete(listener)
       }
     },
-    () => slots.get(name) ?? null,
+    () => slots.get(place) ?? null,
   )
 }
 
-/** Draws `children` in the named place of the summary card while it is open and `shown`; nowhere otherwise. */
-export function InSummary({ slot, shown, children }: { slot: SummarySlotName; shown: boolean; children: ReactNode }) {
-  const target = useSummarySlot(slot)
+/** Draws `children` in the named place of the conversation's own summary while it is open and `shown`; else nowhere. */
+export function InSummary({
+  taskId,
+  slot,
+  shown,
+  children,
+}: {
+  taskId: string | undefined
+  slot: SummarySlotName
+  shown: boolean
+  children: ReactNode
+}) {
+  const target = useSummarySlot(placeOf(useSummaryKey(taskId), slot))
   return shown && target ? createPortal(children, target) : null
 }

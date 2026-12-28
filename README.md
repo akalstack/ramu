@@ -6,11 +6,10 @@
 
 <h3 align="center">Tell Ramu. Your agents take it from there.</h3>
 
-<p align="center">Say what you want and threads run in parallel across your repositories, on Claude Code, Codex and your other coding agents, on your own computers. Free and open source, on accounts you own.</p>
+<p align="center">One message starts a thread for each job, on the coding agents you already use and your own computers. Free and open source.</p>
 
 <p align="center">
   <a href="https://github.com/akalstack/ramu/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-8b5cf6" alt="License: MIT" /></a>
-  <img src="https://img.shields.io/badge/status-beta-b7a6f3" alt="Status: beta" />
   <a href="https://github.com/sponsors/akalstack"><img src="https://img.shields.io/badge/sponsor-GitHub-ea4aaa?logo=githubsponsors&logoColor=white" alt="Sponsor on GitHub" /></a>
   <a href="https://trakteer.id/akalstack"><img src="https://img.shields.io/badge/traktir-Trakteer-be1e2d" alt="Traktir di Trakteer" /></a>
 </p>
@@ -23,17 +22,22 @@
 </p>
 
 <p align="center">
-  <img src="assets/readme.png" alt="Ramu's desktop app. One message about a small shop started three threads: two are finished with passing checks, one is working." width="900" />
+  <a href="https://getramu.dev">
+    <picture>
+      <source media="(prefers-color-scheme: light)" srcset="assets/readme-light.webp" />
+      <img src="assets/readme-dark.webp" alt="Ramu on a computer and a phone, showing the same project. One message started three threads: one is working, one is finished with its pull request open, and one asks what people should get for paying yearly." width="900" />
+    </picture>
+  </a>
 </p>
 
 Ramu runs **Claude Code, Codex, OpenCode, Grok Build and Antigravity** on the plans you already pay for.
 
-- **One conversation, many agents.** Say what you want in a project. Ramu starts a thread for each job, in the right repository and on its own branch; they run side by side and report back. [Projects →](docs/guide/channels.md)
-- **Limits don't stop you.** Rank your fallbacks. When one plan runs out, another picks up with the context, and hands the thread back when your first choice has room. [Fallback →](docs/guide/working-with-agents.md#usage-limits-and-fallback)
-- **Pull requests looked after.** A thread opens the pull request when you ask, fixes failing checks until they are green and drafts replies to review comments for you to send, each with its own switch. You decide when to merge. [Pull request watch →](docs/guide/git-hosting.md#the-pull-request-watch)
-- **From your phone or chat apps.** Answer, review and approve in the iPhone or Android app. From Telegram, Discord, Slack or WhatsApp, ask for work, answer questions and hear what needs you. [Mobile →](apps/mobile/README.md) · [Channels →](docs/guide/channels.md)
+- **One message, many threads.** Each job gets its own agent, repository and branch. They run side by side and report back. [Projects →](docs/guide/needs-you.md)
+- **Limits don't stop you.** Rank your fallbacks. When one plan runs out, another picks up with the conversation, and hands the thread back when your first choice has room. [Fallback →](docs/guide/working-with-agents.md#usage-limits-and-fallback)
+- **Pull requests looked after.** Its thread fixes failing checks and drafts replies to review comments, each with its own switch. You decide when to merge. [Pull request watch →](docs/guide/git-hosting.md#the-pull-request-watch)
+- **From your phone or chat apps.** Answer, review and approve in the iPhone or Android app, or message Ramu on Telegram, Discord, Slack or WhatsApp. [Mobile →](apps/mobile/README.md) · [Channels →](docs/guide/channels.md)
 
-**No Ramu account needed** (signing in is optional and adds encrypted settings backups), and agents run on your own computer.
+**No Ramu account needed.** Signing in is optional: it backs up your settings, encrypted, and lets your devices reach your computers from anywhere.
 
 ## Install
 

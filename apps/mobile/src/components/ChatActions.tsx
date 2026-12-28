@@ -17,7 +17,7 @@ import { isConversation } from '@ramu/shared/chat/conversations'
 import { CHAT_TOOL_CALLS_KEY, TOOL_CALLS_KEY } from '../runtime/toolCallRows'
 import { byNoun, threadNoun } from '@ramu/shared/chat/threadNoun'
 import { SheetGroup, SheetOption } from './SheetOptions'
-import { LinkedPullRequests } from './PullRequestParts'
+import { PullRequestGlanceGroup } from './PullRequestParts'
 import { projectIdentity, useHostIdentities } from '../runtime/identities'
 import { roomAction, roomActionLabel, threadStatus, titleSourceNote } from '@ramu/shared/chat/threadStatus'
 import { goalResumable, threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
@@ -28,38 +28,40 @@ import { readRemovalCommands, removalReview } from '@ramu/shared/chat/taskRemova
 import { useEffect, useRef, useState } from 'react'
 import { Alert } from 'react-native'
 import {
-  CirclePause,
   Archive,
   ArchiveRestore,
+  ArrowDown,
+  ArrowUp,
+  CalendarClock,
+  Check,
+  ChevronsUp,
+  CircleAlert,
+  CirclePause,
+  CircleSlash,
   Copy,
   FolderSearch,
+  GitPullRequest,
+  Image,
+  Info,
   Layers,
+  LayoutList,
+  Link2,
   ListChecks,
+  MessageCircleDashed,
+  MessageSquareShare,
+  NewThreadGlyph,
   Pencil,
   Pin,
   PinOff,
   Play,
-  Square,
-  MessageSquarePlus,
-  SquareTerminal,
+  RepositoryGlyph,
+  RotateCcw,
   SlidersHorizontal,
   Sparkles,
+  Square,
+  SquareTerminal,
   Trash2,
   UsersRound,
-  CalendarClock,
-  CircleAlert,
-  GitPullRequest,
-  Link2,
-  ArrowUp,
-  ArrowDown,
-  ChevronsUp,
-  CircleSlash,
-  Image,
-  MessageSquareShare,
-  Check,
-  RotateCcw,
-  FolderGit2,
-  MessageCircleDashed,
   X,
 } from '../icons'
 import { useRouter } from 'expo-router'
@@ -69,12 +71,14 @@ import { font, space } from '../theme'
 import type { Chat } from '../runtime/types'
 import { useLatestStore, useStore, useStoreValue } from '../runtime/store'
 import { showToast } from '../runtime/toast'
+import { pauseWithUndo } from '../runtime/pauseProject'
 import { VIEW_ONLY_WRITE_NOTICE } from '../runtime/viewerAccess'
 import { useT, useSay } from '../i18n'
 import { confirmDone } from './confirmDone'
 import { runChatAction } from '../runtime/threadActions'
 import { suggestName as askForName } from '../runtime/renameDraft'
 import { NameForm } from './NameForm'
+import { RenameRepositoryForm } from './RenameRepositoryForm'
 import { ActionCancelled, type ThreadPatch } from '@ramu/shared/chat/pendingChanges'
 import { Sheet, T, type Icon } from './ui'
 import { ProjectCommandSettings } from './ProjectCommandSettings'
@@ -325,9 +329,10 @@ export function useChatCommands(chat: Chat) {
 const MENU_ICONS: Record<ThreadActionIcon, Icon> = {
   select: ListChecks,
   rename: Pencil,
-  workspace: FolderGit2,
+  workspace: RepositoryGlyph,
   pin: Pin,
   unpin: PinOff,
+  group: LayoutList,
   link: Link2,
   copy: Copy,
   'pull-request': GitPullRequest,
@@ -338,6 +343,7 @@ const MENU_ICONS: Record<ThreadActionIcon, Icon> = {
   pause: CirclePause,
   resume: Play,
   clear: MessageCircleDashed,
+  details: Info,
   instructions: ListChecks,
   context: Layers,
   done: Check,
@@ -354,6 +360,7 @@ const MENU_SYMBOLS: Record<ThreadActionIcon, HeaderMenuAction['icon']> = {
   workspace: 'folder',
   pin: 'pin',
   unpin: 'pin.slash',
+  group: 'list.bullet.rectangle',
   link: 'link',
   copy: 'doc.on.doc',
   'pull-request': 'arrow.triangle.pull',
@@ -361,6 +368,7 @@ const MENU_SYMBOLS: Record<ThreadActionIcon, HeaderMenuAction['icon']> = {
   model: 'slider.horizontal.3',
   follow: 'bubble.left.and.bubble.right',
   clear: 'eraser',
+  details: 'info.circle',
   instructions: 'list.bullet.clipboard',
   context: 'square.stack.3d.up',
   done: 'checkmark.circle',
@@ -397,6 +405,7 @@ export function useChatMenu(
     onRename,
     onFollow,
     onChangeModel,
+    onDetails,
     onGone,
   }: {
     /** Closes the surface the menu opened from, before an action runs. */
@@ -406,6 +415,8 @@ export function useChatMenu(
     onRename: () => void
     onFollow: () => void
     onChangeModel?: () => void
+    /** Shows the project's details on its own screen; a list opens that screen on them. */
+    onDetails?: () => void
     /** Runs once the thread is deleted or archived, so a thread screen can leave itself. */
     onGone?: () => void
   },
@@ -489,6 +500,11 @@ export function useChatMenu(
         showToast('conversationCopied', undefined, { success: true })
       })().catch(failed)
     },
+    group: () => {
+      if (!writable()) return
+      close()
+      afterDismissals(() => router.push({ pathname: '/project-group', params: { project: chat.id } }))
+    },
     'pull-requests': () => {
       if (hostAway(latest(), chat)) return
       close()
@@ -507,6 +523,12 @@ export function useChatMenu(
     follow: () => {
       if (writable()) onFollow()
     },
+    details: () => {
+      close()
+      afterDismissals(
+        onDetails ?? (() => router.push({ pathname: '/chat/[id]', params: { id: chat.id, details: '1' } })),
+      )
+    },
     instructions: () => {
       close()
       afterDismissals(() => openInstructions(router, chat))
@@ -521,7 +543,7 @@ export function useChatMenu(
     },
     stop: () => stop(() => latest().invoke(chat.computerId, 'threads.stopStarted', [chat.taskId], false)),
     'stop-started': () => stop(() => latest().invoke(chat.computerId, 'threads.stopChildren', chat.taskId)),
-    pause: () => stop(() => latest().invoke(chat.computerId, 'chats.pause', chat.taskId)),
+    pause: () => stop(() => pauseWithUndo(latest(), chat.computerId, chat.taskId, 'menu')),
     resume: () => stop(() => latest().invoke(chat.computerId, 'chats.resume', chat.taskId)),
     done: () => {
       if (!writable()) return
@@ -560,8 +582,9 @@ export function useChatMenu(
     startedRunning,
     changeModel: online && !!onChangeModel,
   })
-  // A thread still waiting to reach its host has no id there for a link to name.
-  const offered = (item: { action: ThreadAction }) => item.action !== 'copy-link' || !!chat.taskId
+  // A thread still waiting to reach its host has no id there for a link to name, and no details yet.
+  const offered = (item: { action: ThreadAction }) =>
+    !!chat.taskId || (item.action !== 'copy-link' && item.action !== 'details')
   return threadMenu(facts).map((group) =>
     group.filter(offered).map((item) => ({
       action: item.action,
@@ -574,7 +597,7 @@ export function useChatMenu(
   )
 }
 
-type Extra = { icon: Icon; label: string; onPress?: () => void; group?: string; heading?: string }
+type Extra = { icon: Icon; label: string; detail?: string; onPress: () => void; group: string; heading?: string }
 
 /** Long-press actions for a chat or thread, the same as the desktop's menu for it, with the screen's own above. */
 export function ChatActionsSheet({
@@ -673,24 +696,31 @@ export function ChatActionsSheet({
     },
     ...(onGone ? { onGone } : {}),
   })
-  type Row = { icon: Icon; label: string; danger?: boolean; onPress?: () => void; group: string; heading?: string }
+  type Row = {
+    icon: Icon
+    label: string
+    detail?: string
+    danger?: boolean
+    onPress?: () => void
+    group: string
+    heading?: string
+  }
+  // On the thread's own screen, the strip above its message box has these, as beside the header's native menu.
+  const onScreen = extras.length > 0
   const rows: Row[] = [
     ...extras.map((extra) => ({
-      group: 'screen',
       ...extra,
-      onPress: extra.onPress
-        ? () => {
-            onClose()
-            setTimeout(extra.onPress!, 300)
-          }
-        : undefined,
+      onPress: () => {
+        onClose()
+        setTimeout(extra.onPress, 300)
+      },
     })),
     // A paused or blocked goal asks nothing, so it is taken up again from the thread's own row.
-    ...(!viewOnly && goalResumable(threadLifecycle(chat, chat.goal ?? chat.goalState))
+    ...(!onScreen && !viewOnly && goalResumable(threadLifecycle(chat, chat.goal ?? chat.goalState))
       ? [{ icon: Play, label: say('Resume goal'), group: 'hold', onPress: () => latest().toggleGoal(chat.id) }]
       : []),
     // A start, a next turn or heavy commands waiting for room on its host go ahead at once, whatever its pressure.
-    ...(!viewOnly && (chat.hold?.kind === 'room' || chat.hold?.kind === 'command')
+    ...(!onScreen && !viewOnly && (chat.hold?.kind === 'room' || chat.hold?.kind === 'command')
       ? [
           {
             icon: Play,
@@ -776,7 +806,12 @@ export function ChatActionsSheet({
                 {about}
               </T>
             ) : null}
-            {chat.pullRequest?.otherCount ? <LinkedPullRequests pr={chat.pullRequest} /> : null}
+            {chat.pullRequest?.otherCount ? (
+              <PullRequestGlanceGroup
+                pr={chat.pullRequest}
+                onAll={menu.flat().find((item) => item.action === 'pull-requests')?.onPress}
+              />
+            ) : null}
             {runsBy(rows, (row) => row.group).map((run) => (
               <SheetGroup key={run[0]!.label} title={run[0]!.heading}>
                 {run.map((row) => (
@@ -784,6 +819,7 @@ export function ChatActionsSheet({
                     key={row.label}
                     icon={row.icon}
                     title={row.label}
+                    help={row.detail}
                     danger={row.danger}
                     disabled={!row.onPress}
                     onPress={row.onPress}
@@ -891,7 +927,7 @@ export function ProjectActionsSheet({
     {
       key: 'new',
       group: 'work',
-      icon: MessageSquarePlus,
+      icon: NewThreadGlyph,
       label: say('New thread'),
       viewer: true,
       onPress: () => later(() => router.push({ pathname: '/new', params: { project: project.id } }), false),
@@ -1062,17 +1098,15 @@ export function ProjectActionsSheet({
     <Sheet open={open} onClose={onClose} title={renaming ? say('Rename repository') : project.name}>
       {viewOnly ? <T tone="text2">{VIEW_ONLY_WRITE_NOTICE[store.language]}</T> : null}
       {renaming ? (
-        <NameForm
-          current={project.name}
-          label={say('Repository name')}
-          placeholder={say('Repository name')}
+        <RenameRepositoryForm
+          computerId={project.computerId}
+          projectId={raw}
+          name={project.name}
           disabled={viewOnly || !store.isOnline(project.computerId)}
-          onSave={async (next) => {
+          check={() => {
             if (!writable()) throw new Error(say('Host is offline'))
-            await store.invoke(project.computerId, 'projects.rename', raw, next)
-            await store.refresh(project.computerId)
-            onClose()
           }}
+          onDone={onClose}
           onCancel={() => setRenaming(false)}
         />
       ) : (

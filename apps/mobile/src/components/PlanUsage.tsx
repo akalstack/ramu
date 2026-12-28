@@ -1,8 +1,9 @@
+import { CutText } from './CutText'
 import { LoadingLine } from './LoadingLine'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ProviderIcon } from './Logos'
 import { Pressable, View } from 'react-native'
-import { ChartColumn, RefreshCw, Settings } from '../icons'
+import { ChartColumn, Settings } from '../icons'
 import { useRouter } from 'expo-router'
 import type { UsageReading } from '@ramu/shared/types'
 import { AGENT_PROVIDERS, planName, providerEnabled, type AccountLogin } from '@ramu/shared/providers/providers'
@@ -32,6 +33,7 @@ import { AccountNamesToggle } from './AccountNamesToggle'
 import { useSay } from '../i18n'
 import { providerNames } from '../runtime/types'
 import { font, space, useTheme } from '../theme'
+import { RefreshIcon } from './RefreshIcon'
 import { Card, Chip, MarkedBar, Pill, SectionLabel, Sheet, T } from './ui'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { afterDismissals } from '../runtime/presentation'
@@ -99,9 +101,9 @@ function PlanUsageReading({ reading: r, hideScope = false }: { reading: UsageRea
   return (
     <View style={{ paddingHorizontal: space.m, paddingVertical: space.s, gap: space.s }}>
       <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.s }}>
-        <T size={font.cardTitle} weight="500" style={{ flex: 1 }} numberOfLines={1}>
+        <CutText size={font.cardTitle} weight="500" fill>
           {usageWindow(hideScope ? { ...r, scope: undefined } : r, false, language)}
-        </T>
+        </CutText>
         {left === null ? (
           <T tone="text2" size={font.caption}>
             {value}
@@ -192,6 +194,7 @@ export function PlanLimits({
   const [busy, setBusy] = useState(false)
   const label = useAccountLabel(undefined, 'usage')
   const say = useSay()
+  const { c } = useTheme()
   const hostKey = hostList.join('\n')
   // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by the ids, so a caller's new array of the same hosts keeps it
   const hosts = useMemo(() => Array.from(new Set(hostList)), [hostKey])
@@ -321,7 +324,7 @@ export function PlanLimits({
           {canRefresh ? (
             <Chip
               small
-              icon={RefreshCw}
+              lead={<RefreshIcon busy={busy} size={12} color={c.text2} strokeWidth={1.9} />}
               label={busy ? say('Refreshing…') : say('Refresh usage')}
               onPress={() => void refresh()}
             />
@@ -400,6 +403,7 @@ export function PlanUsageSheet({
   hosts,
   open,
   onClose,
+  onLeave,
   chosen,
   context,
 }: {
@@ -407,6 +411,8 @@ export function PlanUsageSheet({
   hosts: string[]
   open: boolean
   onClose: () => void
+  /** A link goes to another page: a sheet this one opened over closes too. */
+  onLeave?: () => void
   /** The plan it was opened for, listed first and marked, with every other plan after it. */
   chosen?: ChosenPlan
 }) {
@@ -424,6 +430,7 @@ export function PlanUsageSheet({
             title={say('Cost & tokens')}
             onPress={() => {
               onClose()
+              onLeave?.()
               afterDismissals(() => router.push({ pathname: '/usage', params: { tab: 'cost' } }))
             }}
           />
@@ -433,6 +440,7 @@ export function PlanUsageSheet({
             onPress={() => {
               if (hosts.length === 1) store.select(hosts[0]!)
               onClose()
+              onLeave?.()
               afterDismissals(() => router.push('/settings/providers'))
             }}
           />
@@ -506,9 +514,9 @@ function LoginCard({
       <View style={{ paddingHorizontal: space.m, paddingTop: space.xs, gap: space.xs }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
           <ProviderIcon provider={row.provider} size={16} />
-          <T size={font.cardTitle} weight="600" numberOfLines={1} style={{ flexShrink: 1 }}>
+          <CutText size={font.cardTitle} weight="600" style={{ flexShrink: 1 }}>
             {title}
-          </T>
+          </CutText>
           {row.chosen ? (
             <Pill tone="accent" wash={c.accentSoft}>
               {say('Selected')}
@@ -527,9 +535,9 @@ function LoginCard({
         <View key={group.scope ?? '__default'}>
           {group.scope ? (
             <View style={{ paddingHorizontal: space.m, paddingTop: space.s }}>
-              <T size={font.caption} weight="600" numberOfLines={1}>
+              <CutText size={font.caption} weight="600">
                 {group.scope}
-              </T>
+              </CutText>
             </View>
           ) : null}
           {/* Two limits in a plan, the short window and the weekly one, sit side by side as on the desktop: both read

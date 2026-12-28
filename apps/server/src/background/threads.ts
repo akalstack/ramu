@@ -11,6 +11,7 @@ import { identityConfiguration, withUsableLogin } from '../providers/providerBin
 import { providerAdapter } from '../providers/adapters'
 import { crossHostWarning } from '@ramu/shared/identities'
 import { PROJECT_NAME } from '@ramu/shared/stacks'
+import { isInside } from '../workspace/ramuFolder'
 import { createProjectFolder } from '../workspace/projectCreate'
 import { committedStackCommand } from '../workspace/projectConfig'
 import { RequestReplay } from '../agent/requestReplay'
@@ -35,6 +36,8 @@ import {
   type ContinuationRepo,
   type ContinuationStart,
 } from '@ramu/shared/continuation'
+import { inWords } from '../ipc/repositoryRename'
+import type { RepositoryFolderPlan } from '@ramu/shared/workspace/repositoryRename'
 import { routeByName } from '@ramu/shared/workspace/projectRouting'
 import { agentModelList, findModelByHandle, modelHandle, modelHandles } from '@ramu/shared/chat/modelChoice'
 import { projectHolding } from './terminalProjects'
@@ -70,9 +73,31 @@ import { threadStartDescription } from '../agent/threadGuide'
 import type { Db } from '../db'
 import type { AgentService } from '../agent'
 import type { PermissionOptions } from '../agent/userRequests'
-import type { Delivery as MessageDelivery } from '../agent/messageDispatcher'
+import type { Delivery as MessageDelivery, QueuedOutcome } from '../agent/messageDispatcher'
+import {
+  actOnQueue,
+  ownRow,
+  PAUSE_REASONS,
+  QUEUE_DESCRIPTION,
+  queueRequest,
+  rewritten,
+  sentBy,
+  waitingIn,
+  waitsBecause,
+  whyWaiting,
+  type QueueAnswer,
+  type QueueCaller,
+  type QueueRequest,
+  type QueueTarget,
+} from './threadQueue'
 import type { NativeFork } from '../agent/sessionStarter'
 import { messageMode } from './messageMode'
+import { finishedWorkChoice } from '../workspace/finishedWork'
+import { CHAT_CONTEXT_MAX } from '@ramu/shared/chat/chatContext'
+import { ChatContextService, contextEntries } from '../workspace/chatContext'
+import { projectHandles } from '../workspace/projectHandles'
+import type { ProjectWork } from '../workspace/projectWork'
+import type { RepositoryReach } from '../workspace/agentRepositories'
 import { CHAT_PROJECT_REFUSAL, type Workspace } from '../workspace/workspace'
 import { SUBAGENTS_OFF, type SubagentGate } from './subagentGate'
 import { lineOrder, type AdmissionQueue, type AdmissionWait, type Admitted } from './admission'
@@ -114,7 +139,7 @@ import { threadLinkTaskId } from '@ramu/shared/chat/chatReferences'
 import { linkChips } from '@ramu/shared/chat/linkChips'
 import { WRITING_STATES } from '../agent/constants'
 import { isHelperThread, isReadOnlyThread, markHelper, markReadOnly, refuseInHelper } from '../agent/readOnlyThreads'
-import { exemptFromPause, heldByPause } from '../workspace/chatPause'
+import { exemptForAnswer, exemptFromPause, heldByPause } from '../workspace/chatPause'
 import { conversationApp, isConversationThread, isInAppChat, markInAppChat } from '../workspace/channelThreads'
 import {
   inheritedBlock,
@@ -192,10 +217,10 @@ type HostProject = z.infer<typeof HOST_PROJECTS>['projects'][number]
 
 const hostFacts = () => ({ platform: process.platform, arch: process.arch })
 
-/** project_list's projects up to `limit`, with how many more matched. */
-const firstOf = <T>(projects: T[], limit = projects.length) => ({
-  projects: projects.slice(0, limit),
-  ...(projects.length > limit ? { more: projects.length - limit } : {}),
+/** repository_list's repositories up to `limit`, with how many more matched. */
+const firstOf = <T>(repositories: T[], limit = repositories.length) => ({
+  repositories: repositories.slice(0, limit),
+  ...(repositories.length > limit ? { more: repositories.length - limit } : {}),
 })
 
 const EFFORT = agentSettings.shape.effort.unwrap()
@@ -478,6 +503,8 @@ interface Planned extends ThreadRequest {
   /** Open this existing branch in the new worktree instead of a new one, fetching `fetchRef` first when given (a pull
    * request's head). */
   openBranch?: { repoId: string; branch: string; fetchRef?: string }
+  /** One of the person's projects with these repositories in its Context from the start. */
+  repositories?: readonly string[]
   /** The branch ends in a checkpoint commit, whose changes the worktree gets back as uncommitted ones. */
   unpackCheckpoint?: boolean
   /** Why it got a worktree of its own, or shares a checkout another thread works in, for its row in the result. */
@@ -511,6 +538,8 @@ export interface StartOptions {
   room?: 'later' | 'wait'
   /** The turn that starts these answers the person's latest message; see `RoomStart.requested`. */
   requested?: true
+  /** The project whose agent wrote the first message, when what starts is on its own and reports to nobody. */
+  writtenIn?: { taskId: string }
   /** The brief is the person's own conversation carried over (Continue on another host), so it shows as theirs. */
   personsBrief?: true
   /** Each thread waits for the person to approve its start on a card; see `releaseApproved`. */
@@ -579,6 +608,17 @@ const WAITING_FOR_THREAD =
 /** Messages that wait until another thread is delivered, kept per receiving thread so they survive a restart. */
 const MESSAGE_AFTER = 'message-after:'
 
+/** What a thread's row says about the messages waiting for its agent. */
+interface WaitingShown {
+  /** The thread whose own messages are listed. */
+  forTask?: string
+  chars?: number
+  why?: boolean
+}
+
+/** How long before its reply link a message may have been read: sending can take a moment. */
+const ASKED_BEFORE_LINK = 60_000
+
 /** A message `thread_message` holds until the thread named in `after` is delivered. */
 interface HeldMessage {
   after: string
@@ -586,6 +626,8 @@ interface HeldMessage {
   mode: 'queue' | 'steer'
   origin: Extract<MessageOrigin, { kind: 'thread-message' }>
   at: number
+  /** Absent on one held by an earlier release. */
+  id?: string
   /** Its sender was told it is held: the thread it waits for was marked done unfinished. */
   told?: boolean
 }
@@ -727,37 +769,11 @@ const CHAT_HAS_NO_WORK = (verb: string) =>
 
 const DONE_DESCRIPTION = `Mark a thread done, as the sidebar's Mark done does: it moves to Done, its queue pauses, its goal closes (completed only if its last checks passed; reopening brings it back paused), and what it still runs stops (background commands and their servers, helpers, browser tabs, computer use). Its checkout and transcript stay, the person can still review it in Done, and they see a card here with Undo. This is how finished work ends: call it as this thread's last step (leave threadId out) once its work is merged, pushed or otherwise delivered and nothing waits on the person (work in an open pull request is not finished: it moves to Done by itself when the pull request is merged or closed); never just because a turn ended. For this thread it happens once this turn ends, so end your turn with a short final message: it still reaches whoever follows this thread. Archiving is left to the person and Ramu's cleanup, which archives done threads later. A thread may mark any thread here done when the person asks, and the threads it started once their work is delivered. Another thread that is running, or waits for the person, is marked done once its current turn ends (force stops a running one now instead; what the person was asked stays theirs to answer). One that still runs background commands, servers, helpers, browser tabs or computer use is refused unless force is true (pass it only when the person asked), except a thread you started that has finished, whose leftovers stop with it. Threads you started close themselves once they report and their work is safe, except work in an open pull request (a draft too): that thread moves to Done by itself when the pull request is merged or closed, and thread_done refuses it before then unless the person asked (force).`
 
-const GENERIC_HANDLES = new Set([
-  'backend',
-  'frontend',
-  'web',
-  'api',
-  'app',
-  'apps',
-  'infra',
-  'server',
-  'client',
-  'docs',
-  'src',
-])
-
-/** Other names a brief may use for a project: its folder and its repositories, and the repository its remote names. */
-export function projectHandles(
-  project: { root: string | null; repository?: string },
-  repositories: readonly { name: string }[] = [],
-): string[] {
-  const folder = project.root?.split(/[\\/]/).filter(Boolean).pop()
-  const remote = project.repository?.split('/').filter(Boolean).pop()
-  return [folder, remote, ...repositories.map((repo) => repo.name)].filter(
-    (handle): handle is string => !!handle && handle.length >= 3 && !GENERIC_HANDLES.has(handle.toLowerCase()),
-  )
-}
-
 const MESSAGE_DESCRIPTION = `Send a message to a related thread (one this thread started or the one that started it) or to any thread of this repository, for instance when a shared contract changes; it reads as from this thread. after names a thread of the same repository whose work the message waits for: it reaches the thread once that one is delivered (pushed or in a pull request) or marked done, and Ramu first moves the receiving branch up to that work. When the person asks about work elsewhere, message any thread here by threadId (from thread_list); its reply then comes back here once, after the work you asked for settles (including threads it starts for it), and the person can stop that from the thread. What it does after that is not reported: send another message when you need another answer, and use thread_update follow only when the person asks to keep hearing from it. Answering a thread that messaged you asks it for nothing back, and a message that would make two or more threads report to each other in a circle is sent without a report. Messages and reports passed between agents are counted until the person next writes; when Ramu refuses one as a loop, stop and tell the person. A thread you started that has moved to Done opens again and reads it. A thread you started reads it as more of the brief you wrote it; any other thread sees it as from an agent, not from the person. A message does not resume a paused goal (thread_update goal resume) or paused messages: a thread the person stopped keeps everything, state paused, until they resume it or ask you to (thread_update messages resume). threadId takes the thread's id, a unique start of it, or its exact title.
 
 approval passes the person's own approval on to the thread: commit, push or both, only when the person asked for it in this thread or it was passed on to this one. The thread reads that the person approved it, so a commit gate that waits for the person's word lets it commit; never pass one the person did not give.
 
-mode is how it reaches a thread that is working. Leave it at auto: a thread that is idle or finished starts a new turn with the message; a running thread gets it in the turn it is working on now (steer) when the message comes from the thread that started it or from a thread outside its repository that passes on the person's request, since that is almost always a correction or an addition to its task, and after its current turn (queue) when it comes from another thread, so a note from a peer does not derail the step it is on. Override only when auto would be wrong: queue for a note that is not urgent to a busy thread, steer for an urgent stop or change of direction, even from a peer. A steer waits for the tool call running now to end; if the turn ends first, or the thread cannot take a message mid-turn, it starts the next turn instead. Nothing is lost or sent twice.
+mode is how it reaches a thread that is working. Leave it at auto: a thread that is idle or finished starts a new turn with the message; a running thread gets it in the turn it is working on now (steer) when the message comes from the thread that started it or from a thread outside its repository that passes on the person's request, since that is almost always a correction or an addition to its task, and after its current turn (queue) when it comes from another thread, so a note from a peer does not derail the step it is on. Override only when auto would be wrong: queue for a note that is not urgent to a busy thread, steer for an urgent stop or change of direction, even from a peer. now does not wait for the running tool call, and where the agent there cannot take a message mid-turn it stops the running turn first: use it only when waiting would waste or harm the work. A steer waits for the tool call running now to end; if the turn ends first, or the thread cannot take a message mid-turn, it starts the next turn instead. Nothing is lost or sent twice. When the person changes their mind about a message that still waits, change it with thread_queue (messageId names it) instead of sending a correction.
 
 The reply says what happened, so there is no need to check on it: delivery is steered (it reached the running turn), steering (it goes into the running turn when the current tool call ends, or starts the next turn if that ends first), queued (it waits for the current turn) or started (it started a new turn); with the thread's state and its last step. A thread whose agent has not started yet (waiting for room or for the thread it starts after) gets the message with its brief when it starts. A part of a card the person has not started (threadId card:<cardId>:<partId>, from thread_list) gets it added to that part’s brief. Archived and deleted threads cannot be messaged.`
 
@@ -769,11 +785,14 @@ const DELIVERY_NOTES: Record<MessageDelivery, string> = {
   started: 'It started a new turn.',
 }
 
-/** Why a thread's messages are held, as an agent reads it. */
-const PAUSE_REASONS: Record<PausedMessages['why'], string> = {
-  stopped: 'the person stopped it',
-  done: 'it is marked done',
-  held: 'a message could not be sent',
+/** How a message sent now reached the thread. */
+const NOW_DELIVERY: Record<QueuedOutcome, MessageDelivery> = {
+  steered: 'steered',
+  steering: 'steering',
+  sent: 'started',
+  // Its turn ended first and the message started the next one.
+  taken: 'started',
+  waiting: 'queued',
 }
 
 const UPDATE_DESCRIPTION = `Change a thread this one may change (itself, the threads it started, or any thread here when the person asks): its state, title, place in the line for room, and, while it still waits to start, its brief, model and effort. One call may change several. state done and open act as thread_done and thread_reopen (open also brings back an archived thread); cancel takes a thread still waiting to start out of the line, marked done, and the person sees it with Undo; queue puts a start that a Stop took out of the line back in it, only when the person asks after that Stop. Only the person starts a waiting thread ahead of the host's pressure (Start now) and archives threads. Changing a running thread's work is a message (thread_message), not an update. goal resume resumes the paused goals of threads you started (threadIds takes several; a message alone does not resume one): only the thread that started them, on this host, and never past a usage limit. One the person paused or stopped resumes only when they ask you in this conversation, never on your own or on another agent's request; its history says you resumed it. messages resume sends the paused messages of threads you started (threadId or threadIds), only when the person asked you in this conversation to continue them, after they stopped them, never on your own or on another agent's request; only the thread that started them, on this host. The thread's transcript says you resumed it, the person can stop it again, and with no room on the host it takes a place in line. reportTo moves a thread's reports to another thread: the thread then shows under it and its next report goes there. The thread that started it, or another thread when the person asks, may move it. reportBack false lets a thread this one started or follows go as the person's own, exactly as their Stop reporting back does: it stops reporting here. follow sends every later report to a project or another thread too, as the person's Follow does; only when the person asked to keep hearing from that thread.`
@@ -817,6 +836,8 @@ function onUsableLogin(taskId: string, start: RoomStart): RoomStart {
 interface ParkedMessage {
   text: string
   at: number
+  /** Absent on one kept by an earlier release. */
+  id?: string
   /** The files sent with it, by id in the host's attachment store. */
   attachments?: string[]
   /** The title of the thread whose agent sent it; absent for the person's own and for Ramu's notes. */
@@ -879,6 +900,12 @@ export function threadMessageText(from: string, text: string, fromStarter: boole
   return [`Message from the thread "${from}":`, text, PEER_MESSAGE_NOTE].join('\n\n')
 }
 
+/** A message as an agent on another host reads it. */
+const remoteText = (from: string, text: string) => `Message from the thread "${from}" on another host:\n\n${text}`
+
+/** How a message that waits outside the queue is named; one kept by an earlier release goes by when it was sent. */
+const asideId = ({ id, at }: { id?: string; at: number }) => id ?? `at-${at}`
+
 /** Everything a paired host may send when its agent asks for a thread here, each field bounded. */
 export const hostThreadRequest = z.object({
   thread: z.object({
@@ -939,12 +966,12 @@ export const BRIEF = z
 const thread = z.object({
   prompt: BRIEF,
   title: z.string().max(200).optional(),
-  project: z.string().max(200).optional(),
+  repository: z.string().max(200).optional(),
   scratch: z
     .boolean()
     .optional()
     .describe(
-      'From a conversation with no repository: true only when the person wants a scratch thread with no repository. Otherwise name it in project; without one, Ramu picks it from the brief or asks you to choose.',
+      'From a conversation with no repository: true only when the person wants a scratch thread with no repository. Otherwise name it in repository; without one, Ramu picks it from the brief or asks you to choose.',
     ),
   why: z
     .string()
@@ -1081,12 +1108,27 @@ const thread = z.object({
       "Run an active skill (skill_find lists them) as a helper, as when the person writes @ and its name: its instructions open the prompt, and it starts on the skill's model and effort (this thread's where the skill names none) and only reads when the skill says so.",
     ),
 })
+/** A thread as `thread_start` asks for it; the code behind it, and other hosts, call its repository a project. */
+type AskedThread = Omit<z.infer<typeof thread>, 'repository'> & { project?: string }
+
+/** The name of a thread's or part's repository as the tools give it, null for one with none. */
+const inRepository = <T extends { project?: string | null }>({ project, ...row }: T) => ({
+  ...row,
+  repository: project ?? null,
+})
+const startedIn = ({ projectName, ...entry }: StartedThread) => ({
+  threadId: entry.taskId,
+  ...entry,
+  repository: projectName,
+})
 
 /**
  * Threads started by another thread, Ramu or a routine: the person owns them, they appear in Work and continue on
  * their own. The starting thread is linked both ways and hears once about each outcome. A provider's own sub-agents are
  * the other kind of delegation: they work inside the current thread and end with it.
  */
+const repositoryOf = ({ projectId, projectName }: Planned) => ({ id: projectId, name: projectName })
+
 export class ThreadService {
   private running: Promise<void> | null = null
   private remoteRunning: Promise<void> | null = null
@@ -1132,12 +1174,21 @@ export class ThreadService {
   pause?: Pick<ChatPause, 'pending' | 'pause' | 'resume'>
   /** Told when a thread went on in another folder, so what watches or shows the old one lets go of it. */
   folderChanged?: (taskId: string) => void
+  /** Told when an agent renamed a repository, for its card with Undo; absent in tests. */
+  repositoryRenamed?: (
+    sessionId: string,
+    renamed: { projectId: string; before: string; name: string; folder?: { from: string; to: string } },
+  ) => void
   /** Whether helpers may start; absent in tests. */
   subagents?: Pick<SubagentGate, 'mode' | 'denied' | 'running' | 'short' | 'hold'>
   /** The host's memory and load, so a thread waiting for room is told how much it needs. */
   hostResources?: () => Pick<HostResources, 'memory' | 'load'>
   /** The active skill a thread can run as a helper by its name, as its project and checkout see it. */
   skillNamed?: (taskId: string, name: string) => HelperSkill | null
+  /** Projects at work in repositories that are not their own; absent in tests. */
+  projectWork?: Pick<ProjectWork, 'writingIn' | 'started' | 'cross'>
+  /** The repositories a session's tools may name; absent in tests. */
+  reach?: (sessionId: string) => RepositoryReach
   /** What a thread's lifecycle state needs from Git and its transcript; set once the host has it. */
   lifecycleFacts?: Pick<LifecycleFactsService, 'observe'>
 
@@ -1307,8 +1358,11 @@ export class ThreadService {
   releaseWorktree?: (taskId: string) => Promise<boolean>
   /** Supplied by the host: whether this session follows a pull request that is still open. */
   followsPullRequest?: (sessionId: string) => boolean
-  /** Supplied by the host: what the thread's pull request is now, read from the forge when none is linked. */
-  readPullRequest?: (taskId: string) => Promise<PullRequestRead>
+  /**
+   * Supplied by the host: what the thread's pull request is, read from the forge when none is linked, or when `fresh`
+   * asks past what was last seen of it.
+   */
+  readPullRequest?: (taskId: string, fresh?: boolean) => Promise<PullRequestRead>
 
   /** What the host knows about a thread's work; set once the host has it. */
   deliveries?: {
@@ -2184,7 +2238,7 @@ export class ThreadService {
       )
     if (isInAppChat(this.db, session.taskId))
       server.registerTool(
-        'chat_instructions',
+        'project_instructions',
         {
           description: `Replace this project's standing instructions, only when the person asks you to in their latest message. Pass the whole new text, at most ${CHAT_INSTRUCTIONS_MAX} characters; an empty string removes them. The person sees the change in the project's details, and threads you start from now on get the new text. They are exact and always applied: do not keep a copy in memory notes.`,
           inputSchema: { instructions: z.string().max(CHAT_INSTRUCTIONS_MAX) },
@@ -2200,34 +2254,78 @@ export class ThreadService {
             return { saved: true, characters: instructions.trim().length }
           }),
       )
+    if (isInAppChat(this.db, session.taskId))
+      server.registerTool(
+        'project_start',
+        {
+          description: `Start another of the person's projects: a long-lived conversation of its own, not a repository (repository_create makes one of those) and not a thread (thread_start). Only when the person asks for a new project in their latest message. When you think one would help, such as a subject of its own that keeps growing here, offer it once with ask_user and the options Start and Dismiss, and call this only on Start; offer sparingly. The new project is the person's own: it does not report here, and does not stop or pause with this one. Tell the person in one line that it started.`,
+          inputSchema: {
+            name: z.string().trim().min(1).max(120).describe('Its name, a few words.'),
+            message: BRIEF.describe(
+              'Its first message, complete on its own: what the person wants there, what was decided here and what is open. Its agent has not seen this conversation.',
+            ),
+            repositories: z
+              .array(z.string().trim().min(1).max(200))
+              .max(CHAT_CONTEXT_MAX)
+              .optional()
+              .describe('The repositories for its Context, by name, alias or id.'),
+            instructions: z
+              .string()
+              .trim()
+              .min(1)
+              .max(CHAT_INSTRUCTIONS_MAX)
+              .optional()
+              .describe('Standing instructions, only when the person gave some for it.'),
+            threadIds: z
+              .array(z.string().min(1).max(200))
+              .max(50)
+              .optional()
+              .describe(
+                'Threads of this project that report to the new one from now on. Only the ones the person chose; you may offer them with ask_user first.',
+              ),
+            otherIdentity: z
+              .boolean()
+              .optional()
+              .describe(
+                "true only when the person said to carry this message over to another employer's or client's repositories.",
+              ),
+            requestId: REQUEST_ID,
+          },
+        },
+        (input) =>
+          this.once(sessionId, 'project_start', input.requestId, () => this.startConversation(sessionId, input)),
+      )
     const manager = this.manages(session.taskId)
     // Reading what runs is not starting anything, so every thread has it even where threads may not start threads.
     server.registerTool(
       'thread_list',
       {
         description:
-          'List the threads on this host by most recent activity, for questions such as "what is running?", "what is waiting on me?" or "what did I do in shop yesterday?". Each has its id, title, project, state (running, needs-input when it waits for the person, idle, failed, done), its latest report, lifecycle: its one state (queued, running, waiting with waiting.on person, thread, checks, room or limit, verified when Ramu saw its checks pass after the last change, delivered with how and its link, archived), plus outcome finished, failed or stopped on a run that ended, and path, the folder it works in (its worktree, with branch, or the repository’s checkout it shares; checkouts when it spans several repositories), which you may read. project narrows to one repository by name; state "done" lists finished threads instead of active ones. Threads with their own checkout also have head (commit), pushed, and files they changed against their base (up to 30, moreFiles for the rest): compare them before starting work on the same files, and use after to build on one. A thread or card part that has not started has waiting: reason (held-card, approval, admission, after-thread or host-offline), detail and, in a line, position. Parts of your cards nobody started are listed first as card:<cardId>:<partId>, which thread_message and card_update accept. Read-only.',
+          'List the threads on this host by most recent activity, for questions such as "what is running?", "what is waiting on me?" or "what did I do in shop yesterday?". Each has its id, title, repository (null for one with none), state (running, needs-input when it waits for the person, idle, failed, done), its latest report, lifecycle: its one state (queued, running, waiting with waiting.on person, thread, checks, room or limit, verified when Ramu saw its checks pass after the last change, delivered with how and its link, archived), plus outcome finished, failed or stopped on a run that ended, and path, the folder it works in (its worktree, with branch, or the repository’s checkout it shares; checkouts when it spans several repositories), which you may read. repository narrows to one by name; state "done" lists finished threads instead of active ones. Threads with their own checkout also have head (commit), pushed, and files they changed against their base (up to 30, moreFiles for the rest): compare them before starting work on the same files, and use after to build on one. A thread or card part that has not started has waiting: reason (held-card, approval, admission, after-thread or host-offline), detail and, in a line, position. Parts of your cards nobody started are listed first as card:<cardId>:<partId>, which thread_message and card_update accept. Read-only.',
         inputSchema: {
-          project: z.string().min(1).max(200).optional(),
+          repository: z.string().min(1).max(200).optional(),
           state: z.enum(['active', 'done']).optional(),
           limit: z.number().int().min(1).max(50).optional(),
           offset: z.number().int().min(0).max(10_000).optional().describe('Threads to skip, to page past more.'),
-          brief: briefInput.describe('Only id, title, project, state, lifecycle state and lastActiveAt.'),
+          brief: briefInput.describe('Only id, title, repository, state, lifecycle state and lastActiveAt.'),
           query: z.string().trim().min(1).max(200).optional().describe('Words in the title, brief or branch.'),
           since: sinceInput.describe('Only threads active at or after this ISO time or epoch milliseconds.'),
           reportChars: reportCharsInput,
         },
       },
-      ({ project, state, ...narrow }) =>
-        this.result(() => this.listThreads(session.taskId, project, state, narrow), true),
+      ({ repository, state, ...narrow }) =>
+        this.result(async () => {
+          const { threads, ...rest } = await this.listThreads(session.taskId, repository, state, narrow)
+          return { threads: threads.map(inRepository), ...rest }
+        }, true),
     )
-    // Threads read project folders to answer questions, so they keep project_list where threads may not start threads.
+    // Threads read repository folders to answer questions, so they keep repository_list where threads may not start threads.
     if (manager || this.enabled())
       server.registerTool(
-        'project_list',
+        'repository_list',
         {
           description:
-            "List the repositories on this host, or on another host your agents can use (host), by name with aliases and descriptions, to choose where thread_start should start a thread. On this host each repository has its absolute path (and repos when it has several repositories), so read its files there directly instead of searching the disk; reachable false means the folder is missing now, such as a drive that is not mounted. Another host's repositories come without paths. The answer names the host's platform and architecture (darwin, linux or win32; arm64 or x64): pick a host that can build the task, such as darwin for an iOS build. query and limit narrow the list; more counts the rest.",
+            "List the repositories on this host, or on another host your agents can use (host), by name with aliases and descriptions, to choose where thread_start should start a thread. On this host each repository has its absolute path (and repos when it has several repositories), so read its files there directly instead of searching the disk; reachable false means the folder is missing now, such as a drive that is not mounted, and workingHere names a thread at work in that folder right now: change nothing there until it is done. finishedWork branch means finished changes there stay on their branch: do not push or open a pull request unless the person asks. Another host's repositories come without paths. The answer names the host's platform and architecture (darwin, linux or win32; arm64 or x64): pick a host that can build the task, such as darwin for an iOS build. query and limit narrow the list; more counts the rest.",
           inputSchema: {
             host: z.string().max(100).optional(),
             query: z
@@ -2267,6 +2365,10 @@ export class ThreadService {
               }
             }
             const current = this.workspace.getTask(this.agents.get(sessionId).taskId).projectId
+            const workingHere = (id: string) => {
+              const title = id === current ? null : this.workingInCheckout(id, this.agents.get(sessionId).taskId)
+              return title ? { workingHere: title } : {}
+            }
             return {
               ...hostFacts(),
               ...firstOf(
@@ -2286,6 +2388,8 @@ export class ThreadService {
                     id: project.id,
                     name: project.name,
                     ...this.projectPlace(project),
+                    ...workingHere(project.id),
+                    ...(finishedWorkChoice(this.workspace, project.id) === 'branch' ? { finishedWork: 'branch' } : {}),
                     ...(project.aliases?.length ? { aliases: project.aliases } : {}),
                     ...(project.description ? { description: project.description } : {}),
                     ...(project.id === current ? { current: true } : {}),
@@ -2425,7 +2529,7 @@ export class ThreadService {
     )
     if (!this.enabled()) return
     server.registerTool(
-      'project_add',
+      'repository_add',
       {
         description:
           "Add a repository to this host when the person asks to work on a repository that is not one yet: url clones it beside their other repositories, path registers a folder already on this host. A repository that already has that remote is reused, not cloned again. Then start work there with thread_start. Outside Full access the person approves it on a card: the call returns pending at once and the result arrives as a message. Uses the host's own Git credentials; never put a password or token in the URL.",
@@ -2442,12 +2546,13 @@ export class ThreadService {
         },
       },
       ({ requestId, ...input }) =>
-        this.once(sessionId, 'project_add', requestId, async () => {
+        this.once(sessionId, 'repository_add', requestId, async () => {
           const add = async () => {
-            const project = await this.addProject(input)
+            const { projectId, ...added } = await this.addProject(input)
             return {
-              ...project,
-              note: `Start work there with thread_start and project "${project.name}".`,
+              repositoryId: projectId,
+              ...added,
+              note: `Start work there with thread_start and repository "${added.name}".`,
             }
           }
           if (this.agents.get(sessionId).settings.access === 'full') return add()
@@ -2459,7 +2564,7 @@ export class ThreadService {
               : `Add ${input.path} as a repository.`,
             {},
             {
-              tool: 'project_add',
+              tool: 'repository_add',
               allowed: async () => JSON.stringify(await add()),
               declined: () => 'The person chose not to add this repository. Do not retry.',
             },
@@ -2472,7 +2577,7 @@ export class ThreadService {
     )
     if (!helper)
       server.registerTool(
-        'project_create',
+        'repository_create',
         {
           description: `Create an empty repository, a folder with its own Git repository, when the person asks to build something that needs one. Outside Full access the person approves the folder and location on a card: the call returns pending at once and their answer arrives as a message with the result; if they decline, do not retry.
 With continue (the default), a thread with no repository moves into this repository when the turn ends, but one of the person's projects stays as it is: the repository is only registered and you offer to start a thread in it; from another repository, a linked thread starts there with the brief. In either case, tell the person and end your turn.`,
@@ -2490,7 +2595,24 @@ With continue (the default), a thread with no repository moves into this reposit
             requestId: REQUEST_ID,
           },
         },
-        (input) => this.once(sessionId, 'project_create', input.requestId, () => this.createProject(sessionId, input)),
+        (input) =>
+          this.once(sessionId, 'repository_create', input.requestId, () => this.createProject(sessionId, input)),
+      )
+    if (!helper)
+      server.registerTool(
+        'repository_rename',
+        {
+          description:
+            'Rename a repository, only when the person asks: the name Ramu shows and its folder on this host, which stays where it is under the new name; threads, worktrees, terminals and routines follow. folder: false changes only the shown name. It never renames the repository on GitHub, GitLab, Bitbucket or Azure, and never changes a remote: say so. While a thread, command or server works in the folder or one of its worktrees, your own thread included, the folder is refused with who that is; tell the person. Outside Full access the person approves it on a card: the call returns pending at once and the result arrives as a message; if they decline, do not retry.',
+          inputSchema: {
+            repository: z.string().trim().min(1).max(200).describe('Name or repositoryId from repository_list.'),
+            name: z.string().trim().min(1).max(100).describe('The new name, which the folder takes too.'),
+            folder: z.boolean().optional().describe('false: change only the name Ramu shows. Default true.'),
+            requestId: REQUEST_ID,
+          },
+        },
+        (input) =>
+          this.once(sessionId, 'repository_rename', input.requestId, () => this.renameRepository(sessionId, input)),
       )
     if (!helper)
       server.registerTool(
@@ -2529,14 +2651,14 @@ With continue (the default), a thread with no repository moves into this reposit
               .boolean()
               .optional()
               .describe(
-                'true: starts nothing and shows the threads as suggestions the person can start, have done here or dismiss. Each takes title, why, prompt, and project when it needs one. For separate work you noticed and would otherwise ask about.',
+                'true: starts nothing and shows the threads as suggestions the person can start, have done here or dismiss. Each takes title, why, prompt, and repository when it needs one. For separate work you noticed and would otherwise ask about.',
               ),
             subagent: SUBAGENT_CHOICE,
           },
         },
         (
           {
-            threads: asked,
+            threads: named,
             request,
             access,
             host,
@@ -2552,6 +2674,7 @@ With continue (the default), a thread with no repository moves into this reposit
           extra,
         ) =>
           this.once(sessionId, 'thread_start', requestId, async () => {
+            const asked = named.map(({ repository, ...entry }) => ({ ...entry, project: repository }))
             if (suggest) return this.suggestThreads(sessionId, asked)
             if (reportBack === false && (race || host || asked.some((entry) => entry.id || entry.needs?.length)))
               throw new Error(
@@ -2624,7 +2747,7 @@ With continue (the default), a thread with no repository moves into this reposit
       'card_update',
       {
         description:
-          "Change a card of threads to start that you put up in this thread (its cardId came from thread_start as splitId or matched.cardId) while the person has not acted on it, instead of putting up another: the request line, a part's title, prompt (its brief), goal, project or needs, a part to add (a new id with prompt and project) or parts to remove. The card changes in place. Once the person started, replied or chose Start anyway, it stays as it is.",
+          "Change a card of threads to start that you put up in this thread (its cardId came from thread_start as splitId or matched.cardId) while the person has not acted on it, instead of putting up another: the request line, a part's title, prompt (its brief), goal, repository or needs, a part to add (a new id with prompt and repository) or parts to remove. The card changes in place. Once the person started, replied or chose Start anyway, it stays as it is.",
         inputSchema: {
           cardId: z.string().min(1).max(100),
           request: z.string().min(1).max(300).optional(),
@@ -2635,7 +2758,7 @@ With continue (the default), a thread with no repository moves into this reposit
                 title: z.string().min(1).max(200).optional(),
                 prompt: z.string().min(1).max(100_000).optional(),
                 goal: z.string().max(8000).optional().describe('An empty goal clears it.'),
-                project: z.string().min(1).max(200).optional(),
+                repository: z.string().min(1).max(200).optional(),
                 needs: z
                   .array(PART_ID)
                   .max(MAX_THREADS_PER_CALL - 1)
@@ -2647,16 +2770,19 @@ With continue (the default), a thread with no repository moves into this reposit
           remove: z.array(PART_ID).max(MAX_THREADS_PER_CALL).optional(),
         },
       },
-      ({ cardId, ...change }) =>
+      ({ cardId, parts, ...change }) =>
         this.result(async () => {
-          const card = await this.cardSplits(sessionId).revise(this.agents.get(sessionId).taskId, cardId, change)
+          const card = await this.cardSplits(sessionId).revise(this.agents.get(sessionId).taskId, cardId, {
+            ...change,
+            ...(parts ? { parts: parts.map(({ repository, ...part }) => ({ ...part, project: repository })) } : {}),
+          })
           return {
             cardId: card.id,
             request: card.request,
             parts: card.parts.map((part) => ({
               id: part.id,
               title: part.job,
-              project: part.project.name,
+              repository: part.project.name,
               needs: part.needs,
             })),
             note: 'The card shows the change in place.',
@@ -2721,11 +2847,11 @@ With continue (the default), a thread with no repository moves into this reposit
       'thread_status',
       {
         description:
-          'Check on threads: without ids, those related to this one (those it started, the thread that started it, those it follows and those whose reply it awaits); with threadId, any thread on this host (from thread_list, or a ramu-thread: link the person gave). Returns each one’s state, its latest report (the whole report for threads asked for by id, with reportChars its full length; reports that wake you are one line, so read them here when you need them), whether it waits for the person and, for a thread on this host, lifecycle: its one state (queued, running, waiting with waiting.on person, thread, checks, room or limit, verified when Ramu saw its checks pass after the last change, delivered with how and its link, archived), plus outcome finished, failed or stopped on a run that ended; a thread on this host also has path, the folder it works in, and branch when it has its own worktree. To wait for threads to finish, do not call this in a loop: end your turn, and each thread’s report wakes you.',
+          'Check on threads: without ids, those related to this one (those it started, the thread that started it, those it follows and those whose reply it awaits); with threadId, any thread on this host (from thread_list, or a ramu-thread: link the person gave). Returns each one’s state, its latest report (the whole report for threads asked for by id, with reportChars its full length; reports that wake you are one line, so read them here when you need them), whether it waits for the person and, for a thread on this host, lifecycle: its one state (queued, running, waiting with waiting.on person, thread, checks, room or limit, verified when Ramu saw its checks pass after the last change, delivered with how and its link, archived), plus outcome finished, failed or stopped on a run that ended; a thread on this host also has path, the folder it works in, and branch when it has its own worktree. waitingMessages says how many messages wait for a thread’s agent and why; asked for by id, yours lists the ones you sent (thread_queue changes or takes them back). To wait for threads to finish, do not call this in a loop: end your turn, and each thread’s report wakes you.',
         inputSchema: {
           threadId: z.string().max(100).optional(),
           threadIds: z.array(z.string().min(1).max(100)).min(1).max(50).optional().describe('Several threads at once.'),
-          brief: briefInput.describe('Only id, title, project, state and lifecycle state.'),
+          brief: briefInput.describe('Only id, title, repository, state and lifecycle state.'),
           limit: z
             .number()
             .int()
@@ -2791,7 +2917,7 @@ With continue (the default), a thread with no repository moves into this reposit
                 relation: entry.relation,
               })),
               ...remoteRows.map(({ latest: _latest, step: _step, tools: _tools, ...row }) => row),
-            ]
+            ].map(inRepository)
           return [
             ...(await Promise.all(
               chosen.map(async (entry) => ({
@@ -2802,21 +2928,26 @@ With continue (the default), a thread with no repository moves into this reposit
                 ),
                 ...(lifecycles.get(entry.taskId) ? { lifecycle: lifecycles.get(entry.taskId) } : {}),
                 ...this.threadPlace(entry.taskId),
+                ...this.waitingMessages(entry.taskId, {
+                  // Its own waiting messages, whole when one thread is asked about.
+                  ...(ids.length && entry.taskId !== taskId ? { forTask: taskId } : {}),
+                  chars: ids.length === 1 ? 20_000 : 200,
+                }),
                 ...(files && ids.length ? { files: await this.filesOf(entry.taskId) } : {}),
               })),
             )),
             ...remoteRows,
-          ]
+          ].map(inRepository)
         }),
     )
     server.registerTool(
       'thread_board',
       {
         description:
-          'The threads of this host, or of one repository by name, as a board: grouped by lifecycle state (queued, running, waiting, verified, delivered), each with its title, project, branch, declared scope, what it does right now (now), what it waits on (waiting: person, thread, checks, room or limit) and what it delivered (pushed, or its pull request). Read-only; use it to see what runs in parallel before starting more.',
-        inputSchema: { project: z.string().max(200).optional() },
+          'The threads of this host, or of one repository by name, as a board: grouped by lifecycle state (queued, running, waiting, verified, delivered), each with its title, repository, branch, declared scope, what it does right now (now), what it waits on (waiting: person, thread, checks, room or limit) and what it delivered (pushed, or its pull request). Read-only; use it to see what runs in parallel before starting more.',
+        inputSchema: { repository: z.string().max(200).optional() },
       },
-      ({ project }) => result(async () => this.board(this.agents.get(sessionId).taskId, project)),
+      ({ repository }) => result(async () => this.board(this.agents.get(sessionId).taskId, repository)),
     )
     server.registerTool(
       'thread_message',
@@ -2825,7 +2956,7 @@ With continue (the default), a thread with no repository moves into this reposit
         inputSchema: {
           threadId: z.string().max(200),
           text: z.string().min(1).max(20_000),
-          mode: z.enum(['auto', 'queue', 'steer']).default('auto'),
+          mode: z.enum(['auto', 'queue', 'steer', 'now']).default('auto'),
           after: z.string().max(200).optional(),
           approval: z
             .array(z.enum(['commit', 'push']))
@@ -2847,16 +2978,24 @@ With continue (the default), a thread with no repository moves into this reposit
             const from = this.workspace.getTask(caller.taskId).title
             // This thread started the remote one, so auto steers it.
             const mode = messageMode(asked, { follows: false, relation: 'started' })
-            await this.remote!.message(remote, `Message from the thread "${from}" on another host:\n\n${text}`, mode)
-            return { sent: true, threadId, mode }
+            const messageId = await this.remote!.message(remote, remoteText(from, text), mode)
+            if (asked !== 'now') return { sent: true, threadId, mode, ...(messageId ? { messageId } : {}) }
+            // An older host does not name the message, and has steered it.
+            const now = messageId
+              ? await this.remote!.queue(remote, { action: 'send', ids: [messageId] }).catch(() => null)
+              : null
+            const row = now?.messages[0]
+            return {
+              sent: true,
+              threadId,
+              mode: now ? 'now' : mode,
+              ...(row?.result ? { delivery: NOW_DELIVERY[row.result as QueuedOutcome] ?? 'queued' } : {}),
+              ...(now?.turnStopped ? { turnStopped: true } : {}),
+              note: now
+                ? [now.note, row?.why].filter(Boolean).join(' ') || 'It was sent now.'
+                : 'That host could not send it now: it goes into the running turn when the current tool call ends, or starts the next one. Do not send it again.',
+            }
           }
-          const relation = this.related(caller.taskId).find((entry) => entry.taskId === threadId)?.relation
-          const related = !!relation
-          const callerTask = this.workspace.getTask(caller.taskId)
-          const manager = this.manages(caller.taskId)
-          const traffic = this.traffic(caller.taskId)
-          // The target asked this thread for something since the person last wrote, so this is the answer.
-          const replying = traffic.askedBy.has(threadId)
           const part = CARD_PART.exec(threadId)
           if (part) {
             await this.cardSplits(sessionId).addToBrief(caller.taskId, part[1]!, part[2]!, text)
@@ -2866,19 +3005,11 @@ With continue (the default), a thread with no repository moves into this reposit
               note: 'Added to that part’s brief on the card; its thread reads it when it starts.',
             }
           }
-          if (threadId === caller.taskId) throw new Error('That is this thread.')
-          let targetTask: Task
-          try {
-            targetTask = this.workspace.getTask(threadId)
-          } catch {
-            throw this.unknownThread(caller.taskId, named)
-          }
-          // Threads of one project coordinate directly: a contract one changes, work another should wait for.
-          const sameProject = callerTask.projectId !== NO_PROJECT && targetTask.projectId === callerTask.projectId
-          if (!related && !manager && !sameProject && !replying)
-            throw new Error(
-              'That thread is not related to this one: a read-only thread, or one another thread started, messages only the threads it started, the one that started it and threads in its own repository.',
-            )
+          const { callerTask, targetTask, relation, related, sameProject, replying, traffic } = this.messageable(
+            caller.taskId,
+            threadId,
+            named,
+          )
           // A thread passing on the person's request to work elsewhere awaits its reply and steers it; a peer in the same
           // project only coordinates, and an answer asks for nothing back.
           const follows = !related && !sameProject && !replying
@@ -2934,19 +3065,23 @@ With continue (the default), a thread with no repository moves into this reposit
             if (ACCESS_RANK[target.settings.access] > ACCESS_RANK[caller.settings.access])
               throw new Error('That thread has more access than this one, so only the person can message it.')
             this.countMessage(sessionId, text, threadId, traffic)
+            const messageId = randomUUID()
             this.saveHeld(threadId, [
               ...this.heldMessages(threadId),
-              { after, text: message, mode, at: sentAt, origin },
+              { id: messageId, after, text: message, mode, at: sentAt, origin },
             ])
             if (awaits) this.follow(caller.taskId, threadId, target, sentAt)
             this.changed()
             return {
               sent: true,
               threadId,
+              messageId,
               held: true,
               note: `Held until "${this.lookupTitle(after)}" is delivered; the thread then catches up with that work and reads it. The person sees it waiting on that thread.`,
             }
           }
+          const wasHeld = !!heldByPause(this.db, threadId)
+          exemptForAnswer(this.db, caller.taskId, threadId)
           if (!target) {
             // A start still waiting (for room, or for the thread it starts after) takes the message with its brief.
             const key = `${ROOM_START}${threadId}`
@@ -2965,11 +3100,13 @@ With continue (the default), a thread with no repository moves into this reposit
               !awaits || loops || waiting.followers?.includes(caller.taskId)
                 ? waiting.followers
                 : [...(waiting.followers ?? []), caller.taskId]
+            const messageId = randomUUID()
             this.workspace.setAppState(key, {
               ...waiting,
               messages: [
                 ...(waiting.messages ?? []),
                 {
+                  id: messageId,
                   text,
                   at: sentAt,
                   from,
@@ -2979,18 +3116,22 @@ With continue (the default), a thread with no repository moves into this reposit
               ],
               ...(followers ? { followers } : {}),
             })
+            // Only a paused project held its start, and this message is part of its answer to the person.
+            if (wasHeld) this.launchWaiting(threadId)
             this.changed()
             const place = this.admission?.waitOf(threadId)?.position
             if (waiting.stoppedAt)
               return {
                 sent: true,
                 threadId,
+                messageId,
                 queued: false,
                 note: 'Added to its brief, but a Stop took it out of the line, so it does not start by itself: if the person asks, thread_update state queue puts it back.',
               }
             return {
               sent: true,
               threadId,
+              messageId,
               queued: true,
               note: `Added to its brief: its agent has not started yet${
                 place ? ` (${englishOrdinal(place)} in line for room)` : ''
@@ -3000,7 +3141,23 @@ With continue (the default), a thread with no repository moves into this reposit
           if (ACCESS_RANK[target.settings.access] > ACCESS_RANK[caller.settings.access])
             throw new Error('That thread has more access than this one, so only the person can message it.')
           this.countMessage(sessionId, text, threadId, traffic)
-          const delivery = await this.agents.submit(target.id, message, mode, [], undefined, false, origin)
+          const now = asked === 'now' && WRITING_STATES.includes(target.state)
+          const messageId = randomUUID()
+          let delivery = now
+            ? await this.agents.submit(target.id, message, 'queue', [], undefined, false, origin, false, messageId)
+            : await this.agents.submit(target.id, message, mode, [], undefined, false, origin, false, messageId)
+          const sent =
+            now && delivery === 'queued'
+              ? await this.agents.sendForAgent(target.id, [messageId], 'now', {
+                  taskId: caller.taskId,
+                  title: from,
+                  named: false,
+                })
+              : null
+          const outcome = sent?.outcomes.get(messageId)
+          if (outcome) delivery = NOW_DELIVERY[outcome]
+          const waits =
+            outcome === 'waiting' ? this.agents.queued(target.id).find((entry) => entry.id === messageId) : undefined
           const paused = this.agents.pausedMessages(target.id)
           const following = awaits && this.follow(caller.taskId, threadId, target, sentAt)
           return {
@@ -3008,8 +3165,10 @@ With continue (the default), a thread with no repository moves into this reposit
             threadId,
             // Names the thread on the sender's row, as thread_done does.
             title: this.workspace.getTask(threadId).title,
-            mode,
+            mode: asked === 'now' ? asked : mode,
             delivery,
+            ...(delivery === 'queued' || delivery === 'steering' ? { messageId } : {}),
+            ...(sent?.stopped ? { turnStopped: true } : {}),
             state: this.pausedState(target.id) ?? this.agents.get(target.id).state,
             ...this.heldMessagesOf(threadId),
             ...this.progress(target.id),
@@ -3024,7 +3183,11 @@ With continue (the default), a thread with no repository moves into this reposit
                   }`
                 : this.admission?.waiting(threadId)
                   ? `It waits for room ${roomReason(this.admission.waitOf(threadId)!)} and reads this when its turn comes; the person can press Start now on it.`
-                  : DELIVERY_NOTES[delivery],
+                  : waits
+                    ? `Not sent now. ${[sent!.refused, whyWaiting(this.agents, target, waits, null)].filter(Boolean).join(' ')} Do not send it again.`
+                    : sent?.stopped
+                      ? 'Its running turn was stopped, and the message started a new one.'
+                      : DELIVERY_NOTES[delivery],
               fromStarter && isUserPaused(this.agents.getGoal(target.id))
                 ? 'Its goal stays paused: if the person asked you to resume it, use thread_update goal resume.'
                 : '',
@@ -3039,6 +3202,196 @@ With continue (the default), a thread with no repository moves into this reposit
           }
         }),
     )
+    server.registerTool(
+      'thread_queue',
+      { description: QUEUE_DESCRIPTION, inputSchema: { threadId: z.string().max(200), ...queueRequest.shape } },
+      ({ threadId, ...request }) => result(async () => this.threadQueue(sessionId, threadId, request)),
+    )
+  }
+
+  /** The thread a message is for, when the caller may message it, with how the two stand to each other. */
+  private messageable(callerId: string, threadId: string, named: string) {
+    if (threadId === callerId) throw new Error('That is this thread.')
+    const relation = this.related(callerId).find((entry) => entry.taskId === threadId)?.relation
+    const related = !!relation
+    const callerTask = this.workspace.getTask(callerId)
+    const traffic = this.traffic(callerId)
+    // The target asked this thread for something since the person last wrote, so this is the answer.
+    const replying = traffic.askedBy.has(threadId)
+    let targetTask: Task
+    try {
+      targetTask = this.workspace.getTask(threadId)
+    } catch {
+      throw this.unknownThread(callerId, named)
+    }
+    // Threads of one project coordinate directly: a contract one changes, work another should wait for.
+    const sameProject = callerTask.projectId !== NO_PROJECT && targetTask.projectId === callerTask.projectId
+    if (!related && !this.manages(callerId) && !sameProject && !replying)
+      throw new Error(
+        'That thread is not related to this one: a read-only thread, or one another thread started, messages only the threads it started, the one that started it and threads in its own repository.',
+      )
+    return { callerTask, targetTask, relation, related, sameProject, replying, traffic }
+  }
+
+  /** What `thread_queue` does: see and act on the messages waiting in a thread this one may message. */
+  private async threadQueue(sessionId: string, named: string, request: QueueRequest) {
+    const caller = this.agents.get(sessionId)
+    const personAsked = () => {
+      if (!this.answersPerson(sessionId, caller.taskId))
+        throw new Error(
+          'Nothing was sent. Messages that are not yours go only in a turn answering the person, when they asked for it; never on your own or because another agent asked. Tell them.',
+        )
+    }
+    const { title } = this.workspace.getTask(caller.taskId)
+    const remote = this.remote?.ownedBy(caller.taskId, named)
+    if (remote) {
+      const threadId = remoteThreadId(remote.id)
+      const sends = request.action === 'steer' || request.action === 'send'
+      if (sends && request.everyone) personAsked()
+      if (sends)
+        this.countMessage(sessionId, `${request.action} ${[...(request.ids ?? [])].sort().join(' ')}`, threadId)
+      const answer = await this.remote!.queue(remote, {
+        ...request,
+        ...(request.action === 'edit' && request.text ? { text: remoteText(title, request.text) } : {}),
+      })
+      if (request.action !== 'list') return { threadId, ...answer }
+      // An earlier Ramu there also lists what others sent, words included; only the count goes on.
+      const messages = answer.messages.filter((message) => message.from === 'you')
+      const others = (answer.others ?? 0) + answer.messages.length - messages.length
+      return { threadId, ...answer, messages, ...(others ? { others } : {}) }
+    }
+    if (CARD_PART.test(named))
+      throw new Error('That part has not started: messages to it are in its brief on the card, which the person edits.')
+    const threadId = this.resolveThread(caller.taskId, named)
+    const { targetTask, traffic } = this.messageable(caller.taskId, threadId, named)
+    if (targetTask.status === 'archived')
+      throw new Error('That thread is archived. Only the person can restore it; tell them instead.')
+    const target = this.queueTarget(targetTask)
+    if (ACCESS_RANK[target.access] > ACCESS_RANK[caller.settings.access])
+      throw new Error('That thread has more access than this one, so only the person can act on its messages.')
+    const answer = await actOnQueue(this.agents, target, request, {
+      taskId: caller.taskId,
+      title,
+      mine: (from) => from?.kind === 'thread-message' && from.taskId === caller.taskId,
+      personAsked,
+      count: (key) => this.countMessage(sessionId, key, threadId, traffic),
+    })
+    if (answer.messages.some((message) => message.result === 'removed')) this.withdrawn(caller.taskId, targetTask)
+    if (request.action !== 'list') this.changed()
+    return { threadId, ...answer }
+  }
+
+  /**
+   * A message a thread took back asks for no reply, so its sender stops waiting for one, unless an earlier message or
+   * one still waiting asked for it too.
+   */
+  private withdrawn(callerId: string, task: Task) {
+    const link = this.db
+      .prepare(
+        'SELECT created_at AS since FROM thread_followers WHERE follower_task_id = ? AND target_task_id = ? AND once = 1',
+      )
+      .get(callerId, task.id) as { since: number } | undefined
+    if (!link) return
+    const target = this.queueTarget(task)
+    const mine = (from: MessageOrigin | undefined) => from?.kind === 'thread-message' && from.taskId === callerId
+    if (waitingIn(this.agents, target).some((message) => sentBy(message, mine))) return
+    const read = target.session
+      ? (this.db
+          .prepare(
+            "SELECT json_extract(event, '$.at') AS at FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'user' AND json_extract(event, '$.from.taskId') = ? ORDER BY seq DESC LIMIT 1",
+          )
+          .get(target.session.id, callerId) as { at: number | null } | undefined)
+      : undefined
+    // The link is made just after its message goes out.
+    if (!read?.at || read.at < link.since - ASKED_BEFORE_LINK) return this.endFollow(callerId, task.id)
+    this.db
+      .prepare('UPDATE thread_followers SET asked_at = ? WHERE follower_task_id = ? AND target_task_id = ?')
+      .run(read.at, callerId, task.id)
+  }
+
+  /**
+   * How many messages wait for a thread's agent and why the first does; with `forTask`, also the ones that thread sent,
+   * in their own words. What the person or others sent is only counted.
+   */
+  private waitingMessages(taskId: string, { forTask, chars, why = true }: WaitingShown) {
+    const task = this.workspace.getTask(taskId)
+    if (!this.latestSession(taskId) && !this.workspace.getAppState<RoomStart | null>(`${ROOM_START}${taskId}`, null))
+      return {}
+    const target = this.queueTarget(task)
+    const messages = waitingIn(this.agents, target)
+    if (!messages.length) return {}
+    const mine = (from: MessageOrigin | undefined) => from?.kind === 'thread-message' && from.taskId === forTask
+    const own = forTask ? messages.filter((message) => sentBy(message, mine)) : []
+    return {
+      waitingMessages: {
+        count: messages.length,
+        ...(why ? { why: waitsBecause(this.agents, target, messages[0]!) } : {}),
+        ...(own.length ? { yours: own.map((message) => ownRow(message, chars)) } : {}),
+      },
+    }
+  }
+
+  /** Everything that waits for a thread's agent: its queue, messages held for another thread, and those with its brief. */
+  private queueTarget(task: Task): QueueTarget & { access: AgentSettings['access'] } {
+    const session = this.latestSession(task.id)
+    const key = `${ROOM_START}${task.id}`
+    const parked = session ? null : this.workspace.getAppState<RoomStart | null>(key, null)
+    if (!session && !parked) throw new Error('That thread has no agent yet, so no messages wait there.')
+    const changed = <T extends { id?: string; at: number }>(list: T[], id: string, next: (entry: T) => T | null) => {
+      if (!list.some((entry) => asideId(entry) === id)) throw new Error('It was already sent or removed.')
+      return list.flatMap((entry) => (asideId(entry) === id ? (next(entry) ?? []) : [entry]))
+    }
+    const held = this.heldMessages(task.id).map((message) => ({
+      id: asideId(message),
+      text: message.text,
+      from: message.origin,
+      sentAt: message.at,
+      mode: message.mode,
+      why: `It waits for "${this.lookupTitle(message.after) ?? message.after}" to be delivered.`,
+      change: (text: string | null) =>
+        this.saveHeld(
+          task.id,
+          changed(this.heldMessages(task.id), asideId(message), (entry) => {
+            if (text === null) return null
+            const next = rewritten({ text: entry.text, from: entry.origin }, text)
+            return { ...entry, text: next.text, origin: next.from }
+          }),
+        ),
+    }))
+    const briefs = (parked?.messages ?? []).map((message) => ({
+      id: asideId(message),
+      text: message.text,
+      from: parkedOrigin(message),
+      sentAt: message.at,
+      mode: 'queue' as const,
+      why: 'Its agent has not started yet, and reads it with its brief.',
+      change: (text: string | null) => {
+        const start = this.workspace.getAppState<RoomStart | null>(key, null)
+        if (!start) throw new Error('That thread is starting right now, with this message.')
+        this.workspace.setAppState(key, {
+          ...start,
+          messages: changed(start.messages ?? [], asideId(message), (entry) =>
+            text === null
+              ? null
+              : {
+                  ...entry,
+                  text,
+                  ...(entry.origin?.kind === 'thread-message'
+                    ? { origin: { ...entry.origin, detail: clipText(text, 4000) } }
+                    : {}),
+                },
+          ),
+        } satisfies RoomStart)
+      },
+    }))
+    const wait = this.admission?.waiting(task.id) ? this.admission.waitOf(task.id) : null
+    return {
+      title: task.title,
+      ...(session ? { session } : {}),
+      aside: [...held, ...briefs],
+      room: wait ? roomReason(wait) : null,
+      access: session?.settings.access ?? (parked!.args[2] as AgentSettings).access,
+    }
   }
 
   /**
@@ -3169,8 +3522,8 @@ With continue (the default), a thread with no repository moves into this reposit
     if (pending && !force) return { marking: true, threadId: task.id, note: 'It is marked done when this turn ends.' }
     if (pending) this.cancelDone(task.id)
     // Work in an open pull request is done when it merges or closes (Ramu then moves the thread itself), unless the
-    // person asked for it now.
-    if (!force && (await this.heldByPullRequest(task)))
+    // person asked for it now. What was last seen can be minutes old, so its service is asked before refusing.
+    if (!force && (await this.heldByPullRequest(task)) && (await this.heldByPullRequest(task, true)))
       throw new Error(
         'Not marked done: its pull request is still open (or cannot be read yet). The thread moves to Done by itself once the pull request is merged or closed. Pass force: true only if the person asked to mark it done anyway.',
       )
@@ -3731,7 +4084,7 @@ With continue (the default), a thread with no repository moves into this reposit
     if (threads.some((entry) => entry.bringChanges))
       throw new Error('bringChanges works only on this host: uncommitted changes never leave it.')
     if (threads.some((entry) => !entry.project?.trim()))
-      throw new Error(`Name the repository on ${host.name} for every thread (project_list with host lists them).`)
+      throw new Error(`Name the repository on ${host.name} for every thread (repository_list with host lists them).`)
     const go = () => this.startRemoteNow(sessionId, caller, callerTask, host, threads, settings, depth, choice)
     // Full access starts them at once, as the person chose that mode for this thread.
     if (caller.settings.access !== 'full') {
@@ -3847,7 +4200,7 @@ With continue (the default), a thread with no repository moves into this reposit
     )
     this.agents.threadsStarted(sessionId, started)
     return {
-      started: started.map((entry) => ({ threadId: entry.taskId, ...entry })),
+      started: started.map(startedIn),
       note: `These run on ${host.name}. Each reports back here when it finishes or needs input; a thread waiting for the host starts when it is reachable again, for up to a day.`,
     }
   }
@@ -3960,7 +4313,7 @@ With continue (the default), a thread with no repository moves into this reposit
   }
 
   /** Suggestions instead of starts: one card, and the agent carries on without an answer. */
-  private async suggestThreads(sessionId: string, threads: z.infer<typeof thread>[]) {
+  private async suggestThreads(sessionId: string, threads: AskedThread[]) {
     const caller = this.agents.get(sessionId)
     if (!this.splits) throw new Error('This host cannot show suggestions. Say in your reply what you would do next.')
     const callerProject = this.workspace.getTask(caller.taskId).projectId
@@ -3984,7 +4337,7 @@ With continue (the default), a thread with no repository moves into this reposit
     return {
       suggested: split.parts.map((part) => ({
         title: part.job,
-        project: part.project.id === NO_PROJECT ? null : part.project.name,
+        repository: part.project.id === NO_PROJECT ? null : part.project.name,
       })),
       note: 'Nothing started. The person sees them on a card and chooses; do not list them again in your reply or wait for an answer.',
     }
@@ -3992,7 +4345,7 @@ With continue (the default), a thread with no repository moves into this reposit
 
   private async proposeParts(
     sessionId: string,
-    threads: z.infer<typeof thread>[],
+    threads: AskedThread[],
     call: {
       request?: string
       access?: AgentSettings['access']
@@ -4026,8 +4379,8 @@ With continue (the default), a thread with no repository moves into this reposit
         if (!project)
           throw new Error(
             host
-              ? `Name the repository on ${host} for the part "${id}" (project_list with host lists them).`
-              : `Name the repository for the part "${id}": this thread has none (project_list lists them).`,
+              ? `Name the repository on ${host} for the part "${id}" (repository_list with host lists them).`
+              : `Name the repository for the part "${id}": this thread has none (repository_list lists them).`,
           )
         const extra = conflicting.filter(
           (key) => rest[key] !== undefined && !(key === 'checkout' && rest.checkout === 'worktree'),
@@ -4076,7 +4429,7 @@ With continue (the default), a thread with no repository moves into this reposit
       splitId: split.id,
       parts: split.parts.map((part) => ({
         id: part.id,
-        project: part.project.name,
+        repository: part.project.name,
         ...(part.host ? { host: part.host } : {}),
         needs: part.needs,
         ...(part.goal ? { goal: part.goal } : {}),
@@ -4172,7 +4525,7 @@ With continue (the default), a thread with no repository moves into this reposit
           )
         if (!project)
           throw new Error(
-            `${host.name} has no repository named "${clipText(part.project, 80)}" for the part "${part.id}"; see project_list with host.`,
+            `${host.name} has no repository named "${clipText(part.project, 80)}" for the part "${part.id}"; see repository_list with host.`,
           )
         return { ...part, remote: { host, projectId: project.id, projectName: project.name } }
       }),
@@ -4349,7 +4702,7 @@ With continue (the default), a thread with no repository moves into this reposit
     taskId: string,
     text: string,
     mode: 'queue' | 'steer',
-  ): Promise<{ sent: true }> {
+  ): Promise<{ sent: true; messageId: string }> {
     if (device.kind !== 'host') throw new Error('Only a paired host can message this way.')
     if (!this.enabled()) throw new Error(OFF)
     if (!this.ownedByHost(device.id, taskId)) throw new Error('That thread was not started by this host.')
@@ -4366,8 +4719,43 @@ With continue (the default), a thread with no repository moves into this reposit
       host: device.name,
       detail: sent,
     }
-    await this.agents.submit(target.id, sent, mode === 'steer' ? 'steer' : 'queue', [], undefined, false, from)
-    return { sent: true }
+    const messageId = randomUUID()
+    await this.agents.submit(
+      target.id,
+      sent,
+      mode === 'steer' ? 'steer' : 'queue',
+      [],
+      undefined,
+      false,
+      from,
+      false,
+      messageId,
+    )
+    return { sent: true, messageId }
+  }
+
+  /**
+   * The paired host's agent acts on messages waiting in a thread that pairing started here. That host checks that its
+   * person asked before it passes on `everyone`; everything else is held to the same rules as an agent here.
+   */
+  async queueForHost(device: DeviceInfo, taskId: string, request: QueueRequest): Promise<QueueAnswer> {
+    if (device.kind !== 'host') throw new Error('Only a paired host can act on messages this way.')
+    if (!this.enabled()) throw new Error(OFF)
+    if (!this.ownedByHost(device.id, taskId)) throw new Error('That thread was not started by this host.')
+    const task = this.workspace.getTask(taskId)
+    if (task.status === 'archived') throw new Error('That thread is archived. Only the person can restore it.')
+    const target = this.queueTarget(task)
+    if (ACCESS_RANK[target.access] > ACCESS_RANK[device.maxAccess ?? 'edits'])
+      throw new Error('That thread has more access than this host may use, so only the person can act on its messages.')
+    const caller: QueueCaller = {
+      title: task.startedFrom?.title ?? device.name,
+      mine: (from) => from?.kind === 'thread-message' && !from.taskId && from.host === device.name,
+      personAsked: () => {},
+      count: (key) => this.countMessage(`device:${device.id}`, key, taskId),
+    }
+    const answer = await actOnQueue(this.agents, target, request, caller)
+    if (request.action !== 'list') this.changed()
+    return answer
   }
 
   /**
@@ -4736,7 +5124,7 @@ With continue (the default), a thread with no repository moves into this reposit
       if (found) return found
     }
     throw new Error(
-      `No repository here. Pass --project with one of: ${projects.map((p) => p.name).join(', ') || 'none yet; add a folder in Ramu'}.`,
+      `No repository here. Pass --repository with one of: ${projects.map((p) => p.name).join(', ') || 'none yet; add a folder in Ramu'}.`,
     )
   }
 
@@ -4952,6 +5340,75 @@ With continue (the default), a thread with no repository moves into this reposit
     return { projectId: project.id, name: project.name, added: true }
   }
 
+  /** The one repository an agent names, by id or name. */
+  private repositoryNamed(name: string) {
+    const wanted = name.toLowerCase()
+    const projects = this.workspace.listProjects()
+    const found = projects.filter((entry) => entry.id === name)
+    const named = found.length ? found : projects.filter((entry) => entry.name.toLowerCase() === wanted)
+    if (named.length > 1)
+      throw new Error(
+        `Several repositories are named "${clipText(name, 80)}". Pass the repositoryId: ${named.map((entry) => `${entry.id} (${entry.root})`).join(', ')}.`,
+      )
+    if (!named[0]) throw new Error(`No repository is named "${clipText(name, 80)}". repository_list lists them all.`)
+    return named[0]
+  }
+
+  /** Renames a repository and, unless told otherwise, its folder; every rename outside Full access asks on a card. */
+  private async renameRepository(sessionId: string, input: { repository: string; name: string; folder?: boolean }) {
+    const caller = this.agents.get(sessionId)
+    const project = this.repositoryNamed(input.repository)
+    const withFolder = input.folder !== false
+    const plan = withFolder
+      ? ((await this.invoke('projects.folderRename', [project.id, input.name])) as RepositoryFolderPlan)
+      : null
+    if (plan?.problem)
+      throw new Error(
+        `Nothing was renamed. ${inWords(plan.problem)} Pass folder: false to change only the name Ramu shows.`,
+      )
+    const own = plan && [caller.cwd, ...caller.covers].some((path) => isInside(plan.from, path))
+    if (own || (plan && this.workspace.findTask(caller.taskId)?.projectId === project.id))
+      throw new Error(
+        'Nothing was renamed: this thread works in that folder, which may not move while it runs. Tell the person to use Rename repository in the repository’s menu, with “Also rename the folder”, once this turn has ended, or pass folder: false to change only the name Ramu shows.',
+      )
+    const folder = plan && plan.from !== plan.to ? { from: plan.from, to: plan.to } : undefined
+    const rename = async () => {
+      const before = this.workspace.getProject(project.id).name
+      const { name } = (await this.invoke('projects.rename', [
+        project.id,
+        input.name,
+        ...(folder ? [{ folder: true }] : []),
+      ])) as { name: string }
+      this.repositoryRenamed?.(sessionId, { projectId: project.id, before, name, ...(folder ? { folder } : {}) })
+      return {
+        renamed: true,
+        repositoryId: project.id,
+        before,
+        name,
+        ...(folder ? { folder } : {}),
+        note: `${folder ? 'Its folder and everything Ramu keeps for it followed.' : 'Only the name Ramu shows changed.'} The repository on its Git service and its remotes are unchanged; say so. The person can press Undo on the card.`,
+      }
+    }
+    if (caller.settings.access === 'full') return rename()
+    const declined = 'The person chose not to rename this repository. Do not retry.'
+    const asked = await this.askLater(
+      sessionId,
+      `renaming the repository ${project.name}`,
+      folder
+        ? `Rename “${project.name}” to “${input.name}” and its folder ${folder.from} to ${folder.to}. Its repository online and its remotes stay as they are.`
+        : `Rename “${project.name}” to “${input.name}” in Ramu only. Its folder stays as it is.`,
+      {},
+      {
+        tool: 'repository_rename',
+        allowed: async () => JSON.stringify(await rename()),
+        declined: () => declined,
+      },
+    )
+    if ('pending' in asked) return asked.pending
+    if (!asked.answer) return { renamed: false, message: declined }
+    return rename()
+  }
+
   /** Creates an empty project and continues the person's request there. */
   private async createProject(
     sessionId: string,
@@ -4974,7 +5431,7 @@ With continue (the default), a thread with no repository moves into this reposit
       `Create the empty folder ${input.name} with its own Git repository and add it.`,
       { projectLocation: location },
       {
-        tool: 'project_create',
+        tool: 'repository_create',
         allowed: async () => {
           this.workspace.rememberProjectParent(location.parent)
           return JSON.stringify(await this.makeProject(sessionId, input, location))
@@ -5008,18 +5465,18 @@ With continue (the default), a thread with no repository moves into this reposit
       project: { id: string; name: string }
     }
     const created = {
-      projectId: project.id,
+      repositoryId: project.id,
       name: project.name,
       path,
     }
     if (input.continue === false)
-      return { ...created, next: `Start work there with thread_start and project "${project.name}".` }
+      return { ...created, next: `Start work there with thread_start and repository "${project.name}".` }
     const brief = input.brief.trim()
     const callerTask = this.workspace.getTask(caller.taskId)
     if (isConversationThread(this.db, caller.taskId))
       return {
         ...created,
-        next: `The repository exists, and this conversation stays where it is. Tell the person in one line that the repository was created and offer to start a thread in it, then end your turn. Start it with thread_start and project "${project.name}" only when the person agrees, carrying the brief: ${clipText(input.brief.trim(), 1000)}`,
+        next: `The repository exists, and this conversation stays where it is. Tell the person in one line that the repository was created and offer to start a thread in it, then end your turn. Start it with thread_start and repository "${project.name}" only when the person agrees, carrying the brief: ${clipText(input.brief.trim(), 1000)}`,
       }
     if (callerTask.projectId === NO_PROJECT) {
       // The tool runs inside this thread's turn, so the thread moves once the turn has ended (see moveThreads).
@@ -5128,7 +5585,9 @@ With continue (the default), a thread with no repository moves into this reposit
     this.saveMove(sessionId, null)
     try {
       if (!asking) await this.workspace.checkPlace(move)
-      if (await this.agents.changeFolder(sessionId, () => this.workspace.placeTask(taskId, move))) {
+      const branch = this.workspace.listWorkspaces().find((entry) => entry.id === move.workspaceId)?.branch
+      const place = () => ({ ...this.workspace.placeTask(taskId, move), ...(branch ? { branch } : {}) })
+      if (await this.agents.changeFolder(sessionId, place)) {
         this.folderChanged?.(taskId)
         this.changed()
       }
@@ -5258,6 +5717,101 @@ With continue (the default), a thread with no repository moves into this reposit
     return started
   }
 
+  /** `project_start`: another project of the person's own, with nothing tying it to the one that started it. */
+  private async startConversation(
+    sessionId: string,
+    input: {
+      name: string
+      message: string
+      repositories?: string[] | undefined
+      instructions?: string | undefined
+      threadIds?: string[] | undefined
+      otherIdentity?: boolean | undefined
+    },
+  ) {
+    const caller = this.agents.get(sessionId)
+    // The first message of a project an agent started is no person's, so such a project starts none by itself.
+    if (!this.answersPerson(sessionId, caller.taskId))
+      throw new Error(
+        'Only the person can ask for a new project. Offer it with ask_user (Start, Dismiss), and start it once they choose Start.',
+      )
+    if ((await this.prepareChat()).blocked) throw new Error('Projects are turned off on this host.')
+    const reach = this.reach?.(sessionId)
+    const projects = this.workspace.listProjects()
+    const repositories = (input.repositories ?? []).map((name) => {
+      const wanted = name.toLowerCase()
+      const here = reach?.usual.find((entry) => entry.id === name || entry.name.toLowerCase() === wanted)
+      const found =
+        here ??
+        projects.find((entry) => entry.id === name) ??
+        projects.find((entry) => entry.name.toLowerCase() === wanted) ??
+        projects.find((entry) => entry.aliases?.some((alias) => alias.toLowerCase() === wanted))
+      if (!found) throw new Error(`No repository is named "${clipText(name, 80)}". repository_list lists them all.`)
+      const identity = reach?.apart(found.id)
+      if (identity && !input.otherIdentity)
+        throw new Error(
+          `${found.name} belongs to ${identity.name}, another identity than this project's. Nothing from here may go there unless the person says so: ask them, then pass otherIdentity, or write a message with nothing from this project in it once they agree.`,
+        )
+      return found.id
+    })
+    const moving = [...new Set(input.threadIds ?? [])].map((reference) => {
+      const id = this.resolveThread(caller.taskId, reference)
+      const link = this.db
+        .prepare('SELECT source_task_id AS source FROM thread_links WHERE target_task_id = ?')
+        .get(id) as { source: string | null } | undefined
+      if (link?.source !== caller.taskId)
+        throw new Error(`Thread ${reference} does not report to this project, so it cannot be handed over from here.`)
+      return id
+    })
+    const [started] = await this.start(
+      [
+        {
+          prompt: input.message,
+          title: input.name,
+          projectId: NO_PROJECT,
+          projectName: 'No project',
+          mode: 'current',
+          chat: true,
+          repositories,
+        },
+      ],
+      {
+        source: null,
+        writtenIn: { taskId: caller.taskId },
+        ...(input.instructions ? { chatInstructions: input.instructions } : {}),
+        // Its own access is never more than this project's.
+        settings: this.currentSettings(caller),
+        depth: 0,
+      },
+    )
+    if (!started?.taskId || started.error) {
+      // A project exists only with its first message, so one whose agent did not start leaves nothing behind.
+      if (started?.taskId) await this.invoke('tasks.delete', [started.taskId, false]).catch(() => {})
+      throw new Error(started?.error ?? 'The project could not start.')
+    }
+    const failed: string[] = []
+    for (const id of moving)
+      try {
+        this.moveReports(caller, this.workspace.getTask(id), false, started.taskId)
+      } catch (error) {
+        failed.push(`${this.workspace.getTask(id).title}: ${messageOf(error)}`)
+      }
+    const moved = moving.length - failed.length
+    this.agents.projectStarted(sessionId, {
+      taskId: started.taskId,
+      title: started.title,
+      ...(moved ? { moved } : {}),
+    })
+    this.changed()
+    return {
+      threadId: started.taskId,
+      name: started.title,
+      ...(moved ? { movedThreads: moved } : {}),
+      ...(failed.length ? { notMoved: failed } : {}),
+      next: 'It is on its own now and sends nothing here. Tell the person in one line, and message it only when they ask.',
+    }
+  }
+
   /** Where another host clones this project from: its one repository's publish remote. Null without one. */
   async cloneSource(projectId: string): Promise<{ remoteUrl: string; repoName: string } | null> {
     const repositories = this.workspace.listRepositories(projectId)
@@ -5331,10 +5885,10 @@ With continue (the default), a thread with no repository moves into this reposit
 
   /** One task as a race: the same brief once per model, each in its own worktree, with its model named on its first line. */
   private async raceThreads(
-    threads: z.infer<typeof thread>[],
+    threads: AskedThread[],
     handles: string[],
     { host, model, login }: { host?: string; model?: string; login?: string },
-  ): Promise<z.infer<typeof thread>[]> {
+  ): Promise<AskedThread[]> {
     const [task] = threads
     if (threads.length !== 1 || !task || task.id || task.needs?.length)
       throw new Error('A race runs one task: pass one thread, without id or needs.')
@@ -5363,7 +5917,7 @@ With continue (the default), a thread with no repository moves into this reposit
    * the skill's model and effort (the call's model when it names one, else this thread's for whatever the skill leaves
    * out) and only reads when the skill says so. `skills` says what each runs on, and why it fell back when it did.
    */
-  private async skillThreads<T extends z.infer<typeof thread>>(
+  private async skillThreads<T extends AskedThread>(
     sessionId: string,
     threads: T[],
     call: { access?: AgentSettings['access']; model?: string },
@@ -5953,18 +6507,23 @@ With continue (the default), a thread with no repository moves into this reposit
   /** Resolves each request to a project and checkout before anything is created, so a bad name creates nothing. */
   async plan(
     requests: ThreadRequest[],
-    from: (Pick<Task, 'projectId'> & Partial<Pick<Task, 'mode' | 'workspaceId'>>) | null,
+    from: (Pick<Task, 'projectId'> & Partial<Pick<Task, 'id' | 'mode' | 'workspaceId'>>) | null,
     settings: AgentSettings,
     signal?: AbortSignal,
     /** From thread_start: a thread with no project must not silently start another without one. */
     choose = false,
   ): Promise<Planned[]> {
     const projects = this.workspace.listProjects()
+    // A name that fits several repositories is the one in the starting project's Context.
+    const prefer = (from?.id ? contextEntries(this.db, from.id) : []).flatMap((entry) =>
+      entry.kind === 'repository' ? [entry.id] : [],
+    )
     const planned: Planned[] = []
     for (const request of requests) {
       const projectId = await this.projectFor(request.project, from?.projectId ?? null, projects, settings, signal, {
         ...(choose ? { text: `${request.title ?? ''}\n${request.prompt}` } : {}),
         scratch: request.scratch === true,
+        prefer,
       })
       const projectName =
         projectId === NO_PROJECT ? 'No project' : (projects.find((p) => p.id === projectId)?.name ?? projectId)
@@ -6042,20 +6601,20 @@ With continue (the default), a thread with no repository moves into this reposit
    * The title of a thread whose agent works in `projectId`'s shared checkout right now, other than one that only reads,
    * or null when none does. The starting thread counts too: its own turn is running.
    */
-  private workingInCheckout(projectId: string): string | null {
+  workingInCheckout(projectId: string, except?: string): string | null {
     for (const task of this.workspace.listTasks(projectId)) {
       if (task.mode !== 'current' || task.status === 'archived' || isReadOnlyThread(this.db, task.id)) continue
       const session = this.mainSession(task.id)
       if (session && ['starting', 'running', 'needs-input'].includes(session.state)) return task.title
     }
-    return null
+    return this.projectWork?.writingIn(projectId, except) ?? null
   }
 
   /** The local branch a thread started after another one branches from: that thread's, in the same project. */
   /** Starts threads in one call, not as parts of a card: thread_start without ids, and branches_combine. */
   private async startThreads(
     sessionId: string,
-    threads: (z.infer<typeof thread> & Pick<ThreadRequest, 'settings'>)[],
+    threads: (AskedThread & Pick<ThreadRequest, 'settings'>)[],
     {
       access,
       host,
@@ -6208,6 +6767,7 @@ With continue (the default), a thread with no repository moves into this reposit
             : ALREADY_STARTED,
         next: 'End your turn and do not poll.',
       }
+    await this.projectWork?.cross(sessionId, planned.map(repositoryOf), signal)
     const request = this.requestKey(sessionId)
     const counted = this.requestStarts.get(sessionId)
     const already = counted?.request === request ? counted.threads : 0
@@ -6228,6 +6788,10 @@ With continue (the default), a thread with no repository moves into this reposit
       ...(this.answersPerson(sessionId, caller.taskId) ? { requested: true as const } : {}),
       ...(waitsForPerson ? { held: true as const } : {}),
     })
+    this.projectWork?.started(
+      sessionId,
+      planned.filter((entry, index) => !entry.readOnly && !started[index]?.error).map(repositoryOf),
+    )
     this.rememberStarts(caller.taskId, planned, started)
     const approval = waitsForPerson
       ? await this.askToStart(sessionId, planned, started, settings, overBudget ? already : null)
@@ -6254,8 +6818,7 @@ With continue (the default), a thread with no repository moves into this reposit
       started: started.map((entry, index) => {
         const match = toStart[index]?.match
         return {
-          threadId: entry.taskId,
-          ...entry,
+          ...startedIn(entry),
           ...(match
             ? {
                 overlap: {
@@ -6408,7 +6971,7 @@ With continue (the default), a thread with no repository moves into this reposit
     projects: ReturnType<Workspace['listProjects']>,
     settings: AgentSettings,
     signal?: AbortSignal,
-    chosen: { text?: string; scratch?: boolean } = {},
+    chosen: { text?: string; scratch?: boolean; prefer?: readonly string[] } = {},
   ): Promise<string> {
     // A thread with no project names its project by its id, so starting "in this project" from it works.
     const bare = named?.trim().toLowerCase() ?? ''
@@ -6424,7 +6987,8 @@ With continue (the default), a thread with no repository moves into this reposit
       throw new Error('Name the repository for this thread.')
     }
     if (projectless) return NO_PROJECT
-    const exact = projects.find((p) => p.id === named || p.name.toLowerCase() === named.trim().toLowerCase())
+    const same = projects.filter((p) => p.id === named || p.name.toLowerCase() === named.trim().toLowerCase())
+    const exact = same.find(({ id }) => chosen.prefer?.includes(id)) ?? same[0]
     if (exact) return exact.id
     const candidates = projects.map((p) => ({ id: p.id, name: p.name, aliases: p.aliases, description: p.description }))
     const byName = routeByName(named, candidates)
@@ -6441,6 +7005,11 @@ With continue (the default), a thread with no repository moves into this reposit
         : byName
     if (outcome.kind === 'resolved') return outcome.projectId
     const names = (ids: string[]) => ids.map((id) => projects.find((p) => p.id === id)?.name ?? id).join(', ')
+    const given =
+      outcome.kind === 'ambiguous'
+        ? outcome.candidates.filter(({ projectId }) => chosen.prefer?.includes(projectId))
+        : []
+    if (given.length === 1) return given[0]!.projectId
     if (outcome.kind === 'ambiguous')
       throw new Error(
         `"${named}" could be ${names(outcome.candidates.map((c) => c.projectId))}. Ask the person which repository they mean.`,
@@ -6490,7 +7059,7 @@ With continue (the default), a thread with no repository moves into this reposit
     const shown = (named.length ? projects.filter((p) => named.includes(p.id)) : projects).slice(0, 25)
     const more = (named.length ? named.length : projects.length) - shown.length
     throw new Error(
-      `This conversation has no repository of its own, and no repository matched this brief confidently. Nothing was started. ${named.length ? 'It could be' : 'Repositories on this host'}: ${shown.map((p) => `${p.name}${p.description ? ` (${clipText(p.description, 60)})` : ''}`).join(', ')}${more > 0 ? `, and ${more} more (project_list)` : ''}. Call project_list, ask the person which one they mean with ask_user, then call thread_start again with project set to its name. Pass scratch true only when the person wants a thread with no repository.`,
+      `This conversation has no repository of its own, and no repository matched this brief confidently. Nothing was started. ${named.length ? 'It could be' : 'Repositories on this host'}: ${shown.map((p) => `${p.name}${p.description ? ` (${clipText(p.description, 60)})` : ''}`).join(', ')}${more > 0 ? `, and ${more} more (repository_list)` : ''}. Call repository_list, ask the person which one they mean with ask_user, then call thread_start again with project set to its name. Pass scratch true only when the person wants a thread with no repository.`,
     )
   }
 
@@ -6574,6 +7143,10 @@ With continue (the default), a thread with no repository moves into this reposit
         )
       // Before its agent starts, which reads what kind of thread it works in.
       if (entry.chat) markInAppChat(this.db, task.id, 'Project')
+      if (entry.chat && entry.repositories?.length) {
+        const context = new ChatContextService(this.db)
+        for (const id of entry.repositories) context.join(task.id, id)
+      }
       if (entry.chat && options.chatInstructions)
         saveChatInstructions(this.db, task.id, options.chatInstructions, 'person')
       const inherited =
@@ -6627,6 +7200,7 @@ With continue (the default), a thread with no repository moves into this reposit
           order: lineOrder(),
         }
         prepared = start
+        if (options.source) exemptForAnswer(this.db, options.source.taskId, task.id, true)
         if (!options.held && heldByPause(this.db, task.id)) {
           this.workspace.setAppState(`${ROOM_START}${task.id}`, start)
           started.push({
@@ -6795,10 +7369,11 @@ With continue (the default), a thread with no repository moves into this reposit
     // Ramu started it by itself (failing checks): its first message is Ramu's, not the person's.
     if (!options.source && options.sourceTitle === RAMU_STARTER)
       return { kind: 'ramu', title: 'Ramu started this thread', detail }
-    if (!options.source) return undefined
+    const writer = options.source ?? options.writtenIn
+    if (!writer) return undefined
     let source: Task
     try {
-      source = this.workspace.getTask(options.source.taskId)
+      source = this.workspace.getTask(writer.taskId)
     } catch {
       return undefined
     }
@@ -7180,6 +7755,7 @@ With continue (the default), a thread with no repository moves into this reposit
         const { relation: _relation, ...row } = this.status(task.id, '', reportChars)
         return {
           ...row,
+          ...this.waitingMessages(task.id, { why: false }),
           ...(lifecycle ? { lifecycle } : {}),
           ...this.threadPlace(task.id),
           ...(await this.checkoutFacts(task.id)),
@@ -7228,7 +7804,7 @@ With continue (the default), a thread with no repository moves into this reposit
       columns[lifecycle.state].push({
         threadId: task.id,
         title: task.title,
-        project: names.get(task.projectId) ?? 'No project',
+        repository: names.get(task.projectId) ?? null,
         ...(task.branch ? { branch: task.branch } : {}),
         ...(scope.length ? { scope } : {}),
         ...(task.step ? { now: [task.step.label, task.step.detail].filter(Boolean).join(' ') } : {}),
@@ -7483,6 +8059,7 @@ With continue (the default), a thread with no repository moves into this reposit
         (session ? (this.pausedState(session.id) ?? threadOutcome(this.db, this.agents, session.id).status) : null) ??
         'not started',
       ...this.heldMessagesOf(task.id),
+      ...this.waitingMessages(task.id, { why: false }),
       ...(lifecycle ? { lifecycle: { state: lifecycle.state } } : {}),
       lastActiveAt: new Date(task.lastActiveAt).toISOString(),
     }
@@ -8087,9 +8664,9 @@ With continue (the default), a thread with no repository moves into this reposit
   }
 
   /** Whether the thread's pull request is open (a draft too), or cannot be read yet and the thread finished recently. */
-  private async heldByPullRequest(task: Task): Promise<boolean> {
+  private async heldByPullRequest(task: Task, fresh = false): Promise<boolean> {
     if (!this.readPullRequest) return false
-    const read = await this.readPullRequest(task.id).catch((): PullRequestRead => 'unreadable')
+    const read = await this.readPullRequest(task.id, fresh).catch((): PullRequestRead => 'unreadable')
     return pullRequestHolds(read, Date.now() - task.lastActiveAt)
   }
 
@@ -8388,6 +8965,16 @@ With continue (the default), a thread with no repository moves into this reposit
     return !!this.waitedOn(taskId)
       .get(taskId)
       ?.some((thread) => !thread.reported)
+  }
+
+  /** One thread whose report this one waits for, to name it. */
+  awaitedThread(taskId: string): { threadId: string; title?: string } | null {
+    const found = this.waitedOn(taskId)
+      .get(taskId)
+      ?.find((thread) => !thread.reported)
+    if (!found) return null
+    const title = this.workspace.findTask(found.threadId)?.title
+    return { threadId: found.threadId, ...(title ? { title } : {}) }
   }
 
   /**

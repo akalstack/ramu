@@ -194,6 +194,24 @@ export const execute: Exec = (file, args, env, timeoutMs = 600_000) =>
     ),
   )
 
+export const processTable = () =>
+  new Promise<string>((resolve, reject) =>
+    execFile('ps', ['-axo', 'pid=,command='], { maxBuffer: 16 * 1024 * 1024 }, (error, stdout) =>
+      error ? reject(error) : resolve(stdout),
+    ),
+  )
+
+/** The executable the daemon of the pair in `dir` runs on, in `ps` output of process ids and command lines. */
+function daemonExecutable(table: string, dir = simlockToolDir()): string | null {
+  const main = ` ${join(dir, 'node_modules/simlock/dist/daemon/main.js')}`
+  for (const line of table.split('\n')) {
+    const command = /^\s*\d+\s+(.*)$/.exec(line)?.[1]
+    const end = command?.indexOf(main) ?? -1
+    if (end > 0) return command!.slice(0, end)
+  }
+  return null
+}
+
 /** A Simlock command that failed, with its JSON error when it printed one. */
 export class SimlockCliError extends Error {
   readonly code: string | null
@@ -416,6 +434,7 @@ export class SimlockHost {
     private readonly exec: Exec = execute,
     private readonly http: typeof fetch = fetch,
     readonly label = tokenLabel(process.env.RAMU_USER_DATA || defaultUserData()),
+    private readonly processes: () => Promise<string> = processTable,
   ) {}
 
   /** Applies a changed choice: the daemon restarts with it, and leases survive the restart. */
@@ -433,6 +452,33 @@ export class SimlockHost {
       throw error
     })
     return this.preparing
+  }
+
+  /**
+   * Ready to give a device out. The daemon outlives the service that started it and starts agent-device with the
+   * executable it runs on itself, so one whose copy of Ramu is gone (an update's old copy was cleaned up, a checkout
+   * deleted) can start none. It moves to this Ramu's, unless a thread of any Ramu here holds a device: a restart ends
+   * agent-device's sessions.
+   */
+  async leaveMissingCopy(): Promise<void> {
+    await this.ready()
+    const runsOn = daemonExecutable(await this.processes().catch(() => ''))
+    if (!runsOn || runsOn === process.execPath || existsSync(runsOn)) return
+    if (!this.switching) {
+      // A restart that fails is met by the open itself, whose own error says more.
+      this.switching = this.stopWhenFree().then(
+        () => void (this.switching = null),
+        () => void (this.switching = null),
+      )
+    }
+    await this.ready()
+  }
+
+  private async stopWhenFree() {
+    const status = lastJson<SimlockStatus>(await simlock(['status', '--json'], this.exec))
+    if (status.leases.length || status.waiting.length || status.installs?.length) return
+    this.preparing = null
+    await this.stopDaemon()
   }
 
   /**

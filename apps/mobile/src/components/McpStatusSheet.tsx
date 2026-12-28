@@ -1,7 +1,9 @@
+import { CutText } from './CutText'
 import { ActionError } from './Screen'
 import { Spinner } from './Spinner'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Linking, View } from 'react-native'
+import { repeat } from '@ramu/shared/repeat'
 import { mcpSignInOutcome, mcpStatusLabel } from '@ramu/shared/mcp'
 import type { AgentMcpStatus } from '@ramu/shared/types'
 import { useSay } from '../i18n'
@@ -79,8 +81,7 @@ export function McpStatusSheet({
   const signingName = signingIn?.name
   useEffect(() => {
     if (!signingName || !open) return
-    const timer = setInterval(() => void load(), 3000)
-    return () => clearInterval(timer)
+    return repeat(load, 3000)
   }, [signingName, open, load])
   useEffect(() => {
     if (signingName && mcpSignInOutcome(status, signingName) === 'done') setSigningIn(null)
@@ -130,9 +131,9 @@ export function McpStatusSheet({
                     <View style={{ padding: space.m, gap: 4 }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
                         <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: tone(server.status) }} />
-                        <T weight="600" numberOfLines={1} style={{ flex: 1 }}>
+                        <CutText weight="600" fill>
                           {server.name}
-                        </T>
+                        </CutText>
                         <T size={font.caption} tone="text2">
                           {say(mcpStatusLabel(server.status))}
                         </T>
@@ -142,11 +143,7 @@ export function McpStatusSheet({
                           {say('{0} tools', { 0: server.toolCount })}
                         </T>
                       ) : null}
-                      {server.error ? (
-                        <ActionError size={font.caption} numberOfLines={3}>
-                          {server.error}
-                        </ActionError>
-                      ) : null}
+                      {server.error ? <ActionError size={font.caption}>{server.error}</ActionError> : null}
                       {server.status === 'needs-auth' && signingName !== server.name ? (
                         <T size={font.caption} tone="text2">
                           {status.live && status.canAuthenticate

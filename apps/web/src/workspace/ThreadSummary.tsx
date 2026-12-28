@@ -1,37 +1,42 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import {
   showsSummaryBranch,
-  SUMMARY_GROUPS,
-  SUMMARY_SHOWN,
-  threadSummary,
+  startedNeedsYou,
+  detailsGroups,
+  detailsName,
+  namesLine,
   type SummaryRowName,
 } from '@ramu/shared/chat/threadSummary'
-import { statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
-import { taskPullRequestState, pullRequestChecksChip } from '@ramu/shared/pullRequestState'
+import { pullRequestGlance, taskPullRequestState, pullRequestChecksChip } from '@ramu/shared/pullRequestState'
 import type { TaskPullRequest } from '@ramu/shared/types'
 import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
 import { Popover, PopoverContent } from '@/components/ui/popover'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
-import { StatusGlyph } from '@/components/status-glyph'
-import { GitBranch, GitPullRequest, Layers, ListChecks, Plug, Workflow } from '@/icons'
-import { openChatContext, openInstructions } from '../chat/openInstructions'
-import { useHostId } from './HostProvider'
+import { GitBranch, GitPullRequest, ListChecks, Plug } from '@/icons'
+import { openInstructions } from '../chat/openInstructions'
+import { useHost, useHostId } from './HostProvider'
 import type { Task } from '@ramu/shared/types'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { useViewOnly } from '../composer/useViewOnly'
 import { CommitPushButton } from '../git/CommitPushButton'
-import { ChecksChip, StateBadge } from '../git/PullRequestIcon'
+import { PullRequestTotals } from '../git/PullRequestGlance'
+import { ChecksChip, PullRequestStateMark, StateBadge } from '../git/PullRequestIcon'
+import { ThreadPullRequestsDialog } from '../git/ThreadPullRequestsDialog'
 import { openThreadPullRequest } from '../git/openThreadPullRequest'
 import { useGitChangeCount, useGitChanges } from '../git/useGitChangeCount'
 import { useFailedChecks } from '../git/usePullRequestSupport'
 import { formatCount, formatShortCount, t, useLanguage } from '../i18n'
 import { openSourceControl, openSources } from './panelOpen'
-import { Row, ShortList, SummaryGroup, SummarySlot } from './summaryParts'
-import { summarySlotRefs } from './summarySlot'
+import { ProjectAskRows, SummaryThreadRows, ThreadTotals } from './SummaryThreads'
+import { Row, SummaryGroup, SummarySlot } from './summaryParts'
+import { useSummarySlotRefs } from './summarySlot'
 import { useSourceGroups } from './useSourceCalls'
+import { ProjectFolderRow, HostRow, ProjectContextRows } from './ProjectPlace'
 import { listCss } from './paneSizes'
-import { closeSummaryPopover, setSummaryPane, useChatCovered, useSummaryCard, useSummaryPopover } from './summaryPane'
+import { summaryButton, useChatCovered, useSummaryActions, useSummaryKey, useSummaryOpen } from './summaryPane'
+import { ProjectContents, ProjectResultRows } from './ProjectResults'
+import { DetailsState } from './DetailsState'
 import { useWorkspace } from './workspace'
 
 /**
@@ -50,9 +55,9 @@ function inAnotherLayer({ target }: Event, popup: HTMLElement | null) {
 export function ThreadSummary({ taskId }: { taskId: string }) {
   useLanguage()
   const ws = useWorkspace()
-  const card = useSummaryCard()
-  const popover = useSummaryPopover()
-  const covered = useChatCovered()
+  const { card, popover } = useSummaryOpen(taskId)
+  const covered = useChatCovered(taskId)
+  const { key, setOpen, closePopover } = useSummaryActions(taskId)
   const open = covered ? popover : card
   const button = useRef<HTMLButtonElement>(null)
   const popup = useRef<HTMLDivElement>(null)
@@ -60,7 +65,7 @@ export function ThreadSummary({ taskId }: { taskId: string }) {
   const isChat = !!task && isConversation(task)
   const needsYou = useMemo(
     // A chat's panel button says it for its threads.
-    () => !isChat && threadSummary(taskId, ws.tasks, (entry) => entry.goalState).needsYou,
+    () => !isChat && startedNeedsYou(taskId, ws.tasks, (entry) => entry.goalState),
     [isChat, taskId, ws.tasks],
   )
   // Quiet marks for what the closed card holds: a running goal, changes not yet committed.
@@ -68,23 +73,28 @@ export function ThreadSummary({ taskId }: { taskId: string }) {
   const uncommitted = useGitChangeCount(taskId, bindings) > 0
   const goalRunning = task?.goalState?.status === 'active'
   // A popover belongs to the thread it was opened on, and goes with its button.
-  useEffect(() => closeSummaryPopover, [taskId])
+  useEffect(() => closePopover, [closePopover])
   return (
     <>
       <Button
         ref={button}
         variant="ghost"
         size="icon-sm"
-        className="ghost relative bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center"
-        data-summary-button=""
-        aria-label={t('Thread summary')}
-        title={t('Thread summary')}
+        className="ghost relative bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover icon p-0 size-(--action-size) flex-none justify-center"
+        data-summary-button={key}
+        aria-label={t(detailsName(isChat))}
+        title={t(detailsName(isChat))}
+        aria-haspopup="dialog"
         aria-expanded={open}
-        onClick={() => setSummaryPane(!open)}
+        // Opened or closed while the person types in the find bar, it leaves the keyboard there.
+        onMouseDown={(event) => {
+          if (document.activeElement?.closest('.chat-find-bar')) event.preventDefault()
+        }}
+        onClick={() => setOpen(!open)}
         onKeyDown={(event) => {
           if (event.key !== 'Escape' || !open || covered) return
           event.stopPropagation()
-          setSummaryPane(false)
+          setOpen(false)
         }}
       >
         <ListChecks data-icon="inline-start" />
@@ -112,7 +122,7 @@ export function ThreadSummary({ taskId }: { taskId: string }) {
           // The person keeps it open while they work, so a press or the focus elsewhere leaves it, and a press on the
           // button is the button's to answer. Escape closes a dialog or list opened from a row first.
           if (details.reason !== 'escape-key' || inAnotherLayer(details.event, popup.current)) return details.cancel()
-          closeSummaryPopover()
+          closePopover()
         }}
       >
         <PopoverContent
@@ -121,7 +131,7 @@ export function ThreadSummary({ taskId }: { taskId: string }) {
           align="end"
           finalFocus={button}
           className="w-80 gap-0 p-0 text-control"
-          aria-label={t('Thread summary')}
+          aria-label={t(detailsName(isChat))}
           // It is drawn from the title bar, whose own menu a right-click here would open.
           onContextMenu={(event) => event.stopPropagation()}
         >
@@ -133,32 +143,51 @@ export function ThreadSummary({ taskId }: { taskId: string }) {
 }
 
 /**
- * What the thread is doing, what came of it and where it belongs, in the order every device uses (`SUMMARY_GROUPS`). A
+ * What the thread is doing, what came of it and where it belongs, in the order every device uses (`detailsGroups`). A
  * row that has nothing to say is left out, so a new thread shows little but its agent.
  */
 function SummaryRows({ taskId }: { taskId: string }) {
   useLanguage()
   const viewOnly = useViewOnly()
+  const key = useSummaryKey(taskId)
+  const slotRefs: Partial<Record<SummaryRowName, (element: HTMLElement | null) => void>> = useSummarySlotRefs(taskId)
   const task = useWorkspace().task(taskId)
+  const project = !!task && isConversation(task)
   // The chat holds the state of the rows with a slot and draws them itself (see summarySlot).
   const rows: Partial<Record<SummaryRowName, ReactNode>> = {
+    state: task && <DetailsState task={task} />,
     changes: <ChangesRow taskId={taskId} />,
-    'pull-request': task?.pullRequest && <PullRequestRow taskId={taskId} pullRequest={task.pullRequest} />,
+    'pull-request':
+      task?.pullRequest &&
+      (task.pullRequest.otherCount ? (
+        <PullRequestRows taskId={taskId} title={task.title} pullRequest={task.pullRequest} />
+      ) : (
+        <PullRequestRow taskId={taskId} pullRequest={task.pullRequest} />
+      )),
     commit: !task || isConversation(task) || viewOnly ? null : <CommitPushButton taskId={taskId} summary />,
-    instructions: task?.instructions && !viewOnly && (
-      <>
-        <InstructionsRow taskId={taskId} kind={task.instructions} />
-        {task.contextItems !== undefined && <ContextRow taskId={taskId} count={task.contextItems} />}
-      </>
-    ),
-    // A chat's threads have their own tab in the panel.
-    threads: !task || isConversation(task) ? null : <StartedThreadRows taskId={taskId} />,
+    instructions: task?.instructions && !viewOnly && <InstructionsRow taskId={taskId} kind={task.instructions} />,
+    threads: task && <SummaryThreadRows taskId={taskId} />,
+    host: <HostRow />,
     sources: <SourceRows taskId={taskId} />,
+    ...(project
+      ? {
+          folder: <ProjectFolderRow task={task} />,
+          'needs-you': <ProjectAskRows taskId={taskId} />,
+          pulls: <ProjectResultRows taskId={taskId} kind="pulls" />,
+          results: <ProjectResultRows taskId={taskId} kind="artifacts" />,
+          routines: <ProjectResultRows taskId={taskId} kind="routines" />,
+          context: <ProjectContextRows task={task} />,
+        }
+      : {}),
   }
-  return (
-    <OverlayScrollArea className="min-h-0" contentClassName="flex flex-col pt-1 pb-2">
-      {SUMMARY_GROUPS.map((group) => (
-        <SummaryGroup key={group.name} label={t(group.name)}>
+  const list = (
+    <OverlayScrollArea data-summary-of={key} className="min-h-0" contentClassName="flex flex-col pt-1 pb-2">
+      {detailsGroups(project).map((group) => (
+        <SummaryGroup
+          key={group.name}
+          label={t(group.name)}
+          totals={group.name === 'Threads' && task ? <ThreadTotals taskId={taskId} /> : undefined}
+        >
           {group.rows.map((name) => (
             <SummarySlot key={name} name={name} slotRef={slotRefs[name]} className={SLOT_CLASS[name]}>
               {rows[name]}
@@ -168,10 +197,12 @@ function SummaryRows({ taskId }: { taskId: string }) {
       ))}
     </OverlayScrollArea>
   )
+  return project ? <ProjectContents taskId={taskId}>{list}</ProjectContents> : list
 }
 
 /**
- * The summary's card over the top right of the chat, between the title bar and the message box. It takes no room from the
+ * The summary's card over the top right of the chat, between the title bar, or the find bar while that is open, and the
+ * message box. It takes no room from the
  * conversation, so opening it moves nothing, and in a very narrow chat it leaves a strip of the messages in view.
  */
 export function SummaryPane({
@@ -183,11 +214,13 @@ export function SummaryPane({
   appear?: { ref: RefObject<HTMLDivElement | null>; 'data-appear': string; inert: boolean }
 }) {
   useLanguage()
+  const { key, setOpen } = useSummaryActions(taskId)
+  const task = useWorkspace().task(taskId)
   const pane = useRef<HTMLElement>(null)
   const phase = appear?.['data-appear']
-  // The card grows out of its button, wherever the title bar has it. The pane around it never moves, so it is measured.
+  // The card grows out of its button, wherever the title bar has it. The pane around it has no motion, so it is measured.
   useLayoutEffect(() => {
-    const button = pane.current?.closest('.task-pane')?.querySelector('[data-summary-button]')
+    const button = summaryButton(key)
     if (!pane.current || !button || phase === 'still') return
     const from = button.getBoundingClientRect(),
       to = pane.current.getBoundingClientRect()
@@ -195,7 +228,7 @@ export function SummaryPane({
       '--appear-origin',
       `${Math.round(from.left + from.width / 2 - to.left)}px ${Math.round(from.top + from.height / 2 - to.top)}px`,
     )
-  }, [phase])
+  }, [phase, key])
   // Escape in the card closes it and gives the keyboard back to its button. Listened for on the element, since the chat
   // draws some of its rows through portals; a menu opened from a row takes its own Escape first.
   useEffect(() => {
@@ -203,19 +236,19 @@ export function SummaryPane({
     const close = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return
       event.stopPropagation()
-      setSummaryPane(false)
-      element?.closest('.task-pane')?.querySelector<HTMLElement>('[data-summary-button]')?.focus()
+      setOpen(false)
+      summaryButton(key)?.focus()
     }
     element?.addEventListener('keydown', close)
     return () => element?.removeEventListener('keydown', close)
-  }, [])
+  }, [key, setOpen])
   return (
     // It is only as tall as it needs, and ends in line with the icon of the title bar's last button.
     <aside
       ref={pane}
-      className="summary-pane pointer-events-none absolute top-(--pane-bar-h,0px) right-0 bottom-(--chat-foot,0px) z-10 flex min-h-0 max-w-[calc(100%-72px)] flex-col items-stretch pt-2 pr-(--title-bar-icon-inset) pb-2"
+      className="summary-pane pointer-events-none absolute top-[var(--chat-find-foot,var(--pane-bar-h,0px))] right-0 bottom-(--chat-foot,0px) z-10 flex min-h-0 max-w-[calc(100%-72px)] flex-col items-stretch pt-2 pr-(--title-bar-icon-inset) pb-2"
       style={{ width: listCss('summary') }}
-      aria-label={t('Thread summary')}
+      aria-label={t(detailsName(!!task && isConversation(task)))}
     >
       <div
         {...appear}
@@ -232,11 +265,10 @@ const SLOT_CLASS: Partial<Record<SummaryRowName, string>> = {
   agents: '[&_.agent-task-row]:pr-2 [&_.row-title_span]:font-normal',
 }
 
-const slotRefs: Partial<Record<SummaryRowName, (element: HTMLElement | null) => void>> = summarySlotRefs
-
 /** The thread's branch and how much it changed; it opens Changes. */
 function ChangesRow({ taskId }: { taskId: string }) {
   useLanguage()
+  const { closePopover } = useSummaryActions(taskId)
   const ws = useWorkspace()
   const task = ws.task(taskId)
   const bindings = (ws.bindings[taskId] ?? []).filter((b) => b.setupState === 'ready' && !b.folderOnly)
@@ -257,7 +289,7 @@ function ChangesRow({ taskId }: { taskId: string }) {
     <Row
       icon={<GitBranch aria-hidden="true" />}
       onClick={() => {
-        closeSummaryPopover()
+        closePopover()
         openSourceControl(ws, taskId)
       }}
       value={
@@ -292,6 +324,7 @@ function BranchName({ branch, title }: { branch: string; title: string }) {
 /** The thread's pull request with its status; it opens the pull request beside the conversation. */
 function PullRequestRow({ taskId, pullRequest }: { taskId: string; pullRequest: TaskPullRequest }) {
   useLanguage()
+  const { closePopover } = useSummaryActions(taskId)
   const ws = useWorkspace()
   const failed = useFailedChecks(taskId, pullRequest)
   const status = taskPullRequestState(pullRequest)
@@ -305,7 +338,7 @@ function PullRequestRow({ taskId, pullRequest }: { taskId: string; pullRequest: 
     <Row
       icon={<GitPullRequest aria-hidden="true" />}
       onClick={() => {
-        closeSummaryPopover()
+        closePopover()
         openThreadPullRequest(ws, taskId, pullRequest)
       }}
       value={
@@ -319,6 +352,71 @@ function PullRequestRow({ taskId, pullRequest }: { taskId: string; pullRequest: 
         #{pullRequest.number} {pullRequest.title}
       </span>
     </Row>
+  )
+}
+
+/** A thread's several pull requests: how they stand, the few that matter now, and the way to the rest. */
+function PullRequestRows({
+  taskId,
+  title,
+  pullRequest,
+}: {
+  taskId: string
+  title: string
+  pullRequest: TaskPullRequest
+}) {
+  useLanguage()
+  const { closePopover } = useSummaryActions(taskId)
+  const ws = useWorkspace()
+  const { invoke } = useHost()
+  const viewOnly = useViewOnly()
+  const [listing, setListing] = useState(false)
+  const { rows, totals, moreOpen } = pullRequestGlance(pullRequest)
+  const open = (pr: TaskPullRequest) => {
+    closePopover()
+    openThreadPullRequest(ws, taskId, pr)
+  }
+  const list = viewOnly ? undefined : () => setListing(true)
+  return (
+    <>
+      <Row icon={<GitPullRequest aria-hidden="true" />} aria-label={t('Pull requests')} onClick={list}>
+        <PullRequestTotals totals={totals} />
+      </Row>
+      {rows.map(({ pr, badge }) => (
+        <Row
+          key={pr.url}
+          icon={
+            <span className="grid size-4 flex-none place-items-center">
+              <PullRequestStateMark icon={badge.icon} tone={badge.tone} />
+              <span className="sr-only">{t(badge.label, badge.values)}</span>
+            </span>
+          }
+          title={`#${pr.number} ${pr.title}\n${t(badge.label, badge.values)}`}
+          onClick={() => open(pr)}
+        >
+          <span className="min-w-0 truncate">
+            #{pr.number} {pr.title}
+          </span>
+        </Row>
+      ))}
+      {moreOpen > 0 && (
+        <Row quiet icon={<span className="size-4 flex-none" />} onClick={list}>
+          {t('{0} more open', { 0: moreOpen })}
+        </Row>
+      )}
+      {listing && (
+        <ThreadPullRequestsDialog
+          taskId={taskId}
+          title={title}
+          invoke={invoke}
+          onOpenPullRequest={(pr) => {
+            setListing(false)
+            open(pr)
+          }}
+          onClose={() => setListing(false)}
+        />
+      )}
+    </>
   )
 }
 
@@ -337,58 +435,10 @@ function InstructionsRow({ taskId, kind }: { taskId: string; kind: NonNullable<T
   )
 }
 
-/** The repositories and folders the person gave a chat. */
-function ContextRow({ taskId, count }: { taskId: string; count: number }) {
-  useLanguage()
-  const hostId = useHostId()
-  return (
-    <Row
-      quiet={!count}
-      icon={<Layers aria-hidden="true" />}
-      onClick={() => openChatContext({ hostId, taskId })}
-      value={count || undefined}
-    >
-      {count ? t('Context') : t('Add context')}
-    </Row>
-  )
-}
-
-/** The threads this one leads, those that need the person first; the finished ones wait behind View all. */
-function StartedThreadRows({ taskId }: { taskId: string }) {
-  useLanguage()
-  const ws = useWorkspace()
-  const summary = useMemo(() => threadSummary(taskId, ws.tasks, (entry) => entry.goalState), [taskId, ws.tasks])
-  const open = summary.threads.filter(({ group }) => group !== 'done' && group !== 'finished').length
-  return (
-    <ShortList
-      icon={<Workflow aria-hidden="true" />}
-      shown={Math.min(open, SUMMARY_SHOWN)}
-      counts={summary.parts.map((part) => t(part.text, part.values)).join(' · ')}
-      rows={summary.threads.map(({ task, group }) => {
-        const status = threadStatus(task, false, task.goalState)
-        return (
-          <Row
-            key={task.id}
-            quiet={group === 'done' || group === 'finished' || group === 'idle'}
-            icon={
-              <span className="grid size-4 flex-none place-items-center">
-                <StatusGlyph status={group === 'done' ? 'done' : status ? statusKind(status) : 'idle'} />
-              </span>
-            }
-            title={task.title}
-            onClick={() => ws.openTask(task.id)}
-          >
-            <span className="min-w-0 truncate">{task.title}</span>
-          </Row>
-        )
-      })}
-    />
-  )
-}
-
 /** What the thread drew on, as one line of names; it opens their tab, which lists them. */
 function SourceRows({ taskId }: { taskId: string }) {
   useLanguage()
+  const { closePopover } = useSummaryActions(taskId)
   const ws = useWorkspace()
   const groups = useSourceGroups(taskId)
   if (!groups?.length) return null
@@ -397,13 +447,13 @@ function SourceRows({ taskId }: { taskId: string }) {
       quiet
       icon={<Plug aria-hidden="true" />}
       onClick={() => {
-        closeSummaryPopover()
+        closePopover()
         openSources(ws, taskId)
       }}
     >
       {/* The names say what the row holds; its heading says that they are sources. */}
       <span className="min-w-0 truncate">
-        {[...new Set(groups.map((group) => (group.kind === 'skill' ? t('Skills') : group.label)))].join(', ')}
+        {namesLine([...new Set(groups.map((group) => (group.kind === 'skill' ? t('Skills') : group.label)))])}
       </span>
     </Row>
   )

@@ -63,6 +63,7 @@ import { providerAdapter } from '../providers/adapters'
 import { acpTerminalHostFor } from '../providers/acpTerminals'
 import { sameProviderIdentity } from '../providers/selectionTransition'
 import { accountEnvironment } from './projectSetup'
+import { renamedFoldersNote } from '../workspace/repositoryFolder'
 import type { AdvisorService } from './advisorService'
 import type { ContextUsageTracker } from './contextUsage'
 import type { MessageDispatcher } from './messageDispatcher'
@@ -159,7 +160,6 @@ export interface SessionProcessHost
   providerPrewarm(): PrewarmFn | undefined
   runnerFactory(provider: AgentProvider): AgentRunnerFactory
   usesRunner(provider: AgentProvider): boolean
-  sessionCheckpoint(): AgentService['sessionCheckpoint']
   /** The summary a continued session starts from, within `budget` characters. */
   continuationSummary(id: string, budget: number): string
   shutdown(): AgentService['shutdown']
@@ -425,7 +425,6 @@ export class SessionProcess {
       saved: saved && { ...saved, lastSeq: this.host.eventsUpTo(id, saved.lastSeq) },
       model,
       contextTokens: window,
-      checkpoint: this.checkpointOf(id),
       goal: !this.host.toolConnection() && !s.parentId ? (openGoal(this.host.getGoal(id))?.objective ?? null) : null,
       queued: this.host.queued(id),
     })
@@ -551,7 +550,6 @@ export class SessionProcess {
       budgetBytes,
       ...(contextTokens ? { contextWindow: contextTokens } : {}),
     }
-    const checkpoint = this.checkpointOf(id)
     let native = resume
     // A fresh session carries the last exchanges and never an earlier summary; a continued one adds one of its record.
     const full =
@@ -562,7 +560,7 @@ export class SessionProcess {
             fromSeq,
             ...(cause === 'continued' ? { seed: this.continuationSeed(id, budgetBytes) } : {}),
           }
-        : { ...common, mode: 'full' as const, checkpoint }
+        : { ...common, mode: 'full' as const }
     let built = buildHandoff(events, delta ? { ...common, mode: 'delta', fromSeq } : full)
     const fitsNative =
       (saved?.contextUsed ?? 0) + Buffer.byteLength(built.prompt, 'utf8') + inputTokens <=
@@ -594,12 +592,6 @@ export class SessionProcess {
   /** Where stored event `seq` is in `events`, from 1: a handoff counts positions, as recall in the thread itself does. */
   private positionOf(id: string, seq: number): number {
     return this.host.eventsUpTo(id, seq - 1) + 1
-  }
-
-  /** The saved progress summary, with the event it reaches as a position. */
-  private checkpointOf(id: string): { seq: number; summary: string } | null {
-    const saved = this.host.sessionCheckpoint()?.(id)
-    return saved ? { ...saved, seq: this.host.eventsUpTo(id, saved.seq) } : null
   }
 
   /** Whether moving a session that can go on to `settings` would leave no room for any handoff beside this message. */
@@ -730,11 +722,12 @@ export class SessionProcess {
     this.firstMessageGuidance.delete(id)
     this.guidanceLost.delete(id)
     this.lastCompaction.delete(id)
+    const renamedFolders = connection && renamedFoldersNote(this.db, [s.cwd, ...s.covers], s.createdAt)
     if (connection?.helper) {
       const noCredits = this.host.preferences()?.removeAgentCredits !== false
       // A helper works for its thread, so the instructions that thread follows are its rules too.
       const own = (rules: string | undefined) =>
-        [rules, instructionsBlock(this.db, s.taskId)].filter(Boolean).join('\n\n') || undefined
+        [rules, renamedFolders, instructionsBlock(this.db, s.taskId)].filter(Boolean).join('\n\n') || undefined
       connection.instructions = helperGuidance({ rules: own(rulesText), noCredits })
       if (s.provider !== 'codex' && s.provider !== 'claude-code')
         this.firstMessageGuidance.set(id, (_goal, rules) => helperGuidance({ rules: own(rules), noCredits }))
@@ -763,6 +756,7 @@ export class SessionProcess {
         noCredits: this.host.preferences()?.removeAgentCredits !== false,
         chores: !s.parentId && isChoreThread(this.db, s.taskId),
         ...(scratchpad ? { scratchpad } : {}),
+        ...(renamedFolders ? { renamedFolders } : {}),
         inAppChat: !s.parentId && isInAppChat(this.db, s.taskId),
         chatApp: !s.parentId && isConversationThread(this.db, s.taskId) && !isInAppChat(this.db, s.taskId),
         chatInstructions: instructionsBlock(this.db, s.taskId),

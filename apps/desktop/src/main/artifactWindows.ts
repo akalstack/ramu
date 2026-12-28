@@ -11,6 +11,7 @@ import { artifactAppId } from './artifactApps'
  */
 const MAIN_WINDOW_METHODS = new Set([
   'computers.threads',
+  'computers.missedRows',
   'computers.navigate',
   'computers.navigation.ready',
   'computers.scope',

@@ -1,11 +1,15 @@
-import { useState, type ReactNode } from 'react'
+import { createContext, useContext, useState, type ReactNode } from 'react'
 import { Pressable, useWindowDimensions, View } from 'react-native'
+import { runsOnText, type RunsOn } from '@ramu/shared/chat/threadCard'
 import type { ReportTone } from '@ramu/shared/chat/threadReport'
 import type { StatusKind } from '@ramu/shared/tokens'
 import { ago, useSay } from '../i18n'
+import { ModelPart } from './ModelMark'
+import { CutText } from './CutText'
 import { font, radius, space, TEXT_SCALE, TOUCH_TARGET, transcriptRow as ROW, useTheme } from '../theme'
 import { Collapse, Disclosure } from './Motion'
 import { useRememberedOpen } from './openRows'
+import { useAskOnScreen } from './useAskOnScreen'
 import { StatusGlyph } from './StatusGlyph'
 import { paletteTone, T, tap, type Tone } from './ui'
 
@@ -21,15 +25,23 @@ function useSurface(asks: boolean, card = false) {
         borderWidth: 1,
         borderColor: asks ? c.line2 : c.line,
         borderRadius: radius.card,
-        paddingHorizontal: space.m,
         marginVertical: space.xs,
       }
     : undefined
 }
 
+/** A quiet card around what draws itself, such as a sub-agent's row, on the surface every card has. */
+export function QuietCard({ children }: { children: ReactNode }) {
+  return <View style={[useSurface(false, true), { paddingHorizontal: CARD_FILL.paddingHorizontal }]}>{children}</View>
+}
+
+/** The room beside what is in a card, and the corners of its pressed fill: the card's own, inside its 1pt border. */
+const CARD_FILL = { paddingHorizontal: space.m, borderRadius: radius.card - 1 } as const
+
 /**
  * A row on the transcript's page: its pressed fill reaches `ROW.pad` past the mark and the words on both sides, which
- * stay on the transcript's own edges. Every bare pressable row in a transcript takes this, never a fill of its own.
+ * stay on the transcript's own edges. Every bare pressable row in a transcript takes this, never a fill of its own; a
+ * row that is a card takes `CARD_FILL`, which stops at the card's border.
  */
 export const ROW_FILL = { marginHorizontal: -ROW.pad, paddingHorizontal: ROW.pad, borderRadius: radius.row } as const
 
@@ -51,6 +63,10 @@ function OnFirstLine({ width, children }: { width?: number; children: ReactNode 
   )
 }
 
+/** Opens or folds the card around it, for what stands outside its fold. */
+const RowDetails = createContext<() => void>(() => {})
+export const useRowDetails = () => useContext(RowDetails)
+
 /** The room over and under a row's first line that makes a row of one line as tall as a finger needs. */
 const TOUCH_PAD = (TOUCH_TARGET - ROW.first) / 2
 const QUIET_PAD = (ROW.quiet - ROW.first) / 2
@@ -61,7 +77,8 @@ const QUIET_PAD = (ROW.quiet - ROW.first) / 2
  * light border that a press anywhere opens (`onPress`), and neither is a small grey line about something that happened.
  *
  * A card has its title first and its state at the right, then a line that begins with what it is (`meta`), and its
- * actions in a row of their own under the words, so a narrow screen never cuts the title for them. A line has what
+ * actions in a row of their own under the words, so a narrow screen never cuts the title for them. One that `asks` has
+ * its state first on that second line, and what it asks (`below`) takes the card's whole width. A line has what
  * happened (`lead`) or its state before the title and its actions beside it. `line` is what must be read without opening
  * it: a question, or why something failed. `children` is the rest, folded until opened: by a press, or on a card that
  * opens something by its own arrow. What is still going reads at full strength, what has settled reads quieter.
@@ -83,8 +100,10 @@ export function TranscriptRow({
   at,
   ongoing = false,
   asks = false,
+  asksFor,
   card = false,
   meta,
+  runs,
   beside,
   line,
   actions,
@@ -116,10 +135,14 @@ export function TranscriptRow({
   ongoing?: boolean
   /** It waits on the person, so it sits on a card until they decide. Inside a group that asks, the group is the card. */
   asks?: boolean
+  /** The other thread it asks for (`askKey`), so Next does not point to it while it is on screen. */
+  asksFor?: string
   /** It is something to open, on a quiet card. */
   card?: boolean
   /** A card's second line, beginning with what it is; the time and the note join it. Empty parts are left out. */
   meta?: readonly (string | false | null | undefined)[]
+  /** What it runs on, at the end of that line: the first thing left out without room. */
+  runs?: RunsOn | null
   /** Counts that belong to a card's title and stay whole beside it, such as changed lines. */
   beside?: ReactNode
   /** One line under the row. A `preview` says the start of what the row opens to, so it gives way to it. */
@@ -146,6 +169,10 @@ export function TranscriptRow({
   const surface = useSurface(asks, card)
   const boxed = asks || card
   const foldable = !!children
+  const toggle = () => {
+    tap()
+    setOpen(!open)
+  }
   // A card that opens something keeps its press for that; its arrow unfolds the rest.
   const opens = !!onPress && boxed
   const press = foldable && !opens ? () => setOpen(!open) : onPress
@@ -162,6 +189,7 @@ export function TranscriptRow({
     </T>
   ) : null
   const words = boxed ? [...(meta ?? []), at !== undefined && ago(at), note].filter(Boolean).join(' · ') : note
+  const spoken = [label, words && !label.includes(words) && words, runs && runsOnText(runs)].filter(Boolean).join(', ')
   const before = boxed ? null : lead ? (
     <T size={font.caption} weight="400" tone="text3">
       {lead}
@@ -171,171 +199,193 @@ export function TranscriptRow({
   )
   const hasWords = typeof title === 'string'
   const first = useFirstLine()
-  const second = !!words || !!aside || (!boxed && !!(lead && stateWord))
+  // What asks gives its title the whole first line, so its state leads the second.
+  const stateUnder = asks && !!stateWord
+  useAskOnScreen(asks, { thread: asksFor, form: !!below })
+  const second = stateUnder || !!words || !!runs || !!aside || (!boxed && !!(lead && stateWord))
   const under = !!preview || !!below || !!status || (foldable && open) || (boxed && !!actions)
   // Told by what the row has rather than what shows now, so opening it never moves its first line.
   const strong = asks || ongoing
   const pad = second || line || below || status ? ROW.pad : press || hold || actions ? TOUCH_PAD : QUIET_PAD
   return (
     <View accessibilityRole={alert ? 'alert' : undefined} style={surface}>
-      <View
-        style={{
-          ...ROW_FILL,
-          // Opened, or with a form in it, a fill over the whole block would turn it into a large card.
-          backgroundColor: pressed && !below && !(foldable && open) ? c.pressed : undefined,
-        }}
-      >
-        <View style={{ flexDirection: 'row', alignItems: 'flex-start', zIndex: 1 }}>
-          <Pressable
-            accessibilityRole={press ? 'button' : undefined}
-            accessibilityLabel={words && !label.includes(words) ? `${label}, ${words}` : label}
-            accessibilityHint={hint}
-            accessibilityState={foldable && !opens ? { expanded: open } : undefined}
-            accessibilityActions={hold ? [{ name: 'hold', label: hold.label }] : undefined}
-            onAccessibilityAction={(event) => {
-              if (event.nativeEvent.actionName === 'hold') hold?.run()
-            }}
-            disabled={!press && !hold}
-            onLongPress={hold?.run}
-            delayLongPress={350}
-            onPressIn={() => setPressed(true)}
-            onPressOut={() => setPressed(false)}
-            onPress={run}
-            style={{ flex: 1, minWidth: 0, gap: ROW.line, paddingTop: pad, paddingBottom: under ? 0 : pad }}
-          >
-            <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: ROW.gap }}>
-              <OnFirstLine width={ROW.mark}>{glyph ? <StatusGlyph status={glyph} label={null} /> : icon}</OnFirstLine>
-              {hasWords ? (
-                <T
-                  size={font.cardTitle}
-                  weight={strong ? '600' : '400'}
-                  tone={strong ? 'text' : 'text2'}
-                  numberOfLines={titleLines}
-                  style={{ flexShrink: 1, lineHeight: first.words }}
+      <RowDetails.Provider value={toggle}>
+        <View
+          style={{
+            ...(boxed ? CARD_FILL : ROW_FILL),
+            // Opened, or with a form in it, a fill over the whole block would turn it into a large card.
+            backgroundColor: pressed && !below && !(foldable && open) ? c.pressed : undefined,
+          }}
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'flex-start', zIndex: 1 }}>
+            <Pressable
+              accessibilityRole={press ? 'button' : undefined}
+              accessibilityLabel={spoken}
+              accessibilityHint={hint}
+              accessibilityState={foldable && !opens ? { expanded: open } : undefined}
+              accessibilityActions={hold ? [{ name: 'hold', label: hold.label }] : undefined}
+              onAccessibilityAction={(event) => {
+                if (event.nativeEvent.actionName === 'hold') hold?.run()
+              }}
+              disabled={!press && !hold}
+              onLongPress={hold?.run}
+              delayLongPress={350}
+              onPressIn={() => setPressed(true)}
+              onPressOut={() => setPressed(false)}
+              onPress={run}
+              style={{ flex: 1, minWidth: 0, gap: ROW.line, paddingTop: pad, paddingBottom: under ? 0 : pad }}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: ROW.gap }}>
+                <OnFirstLine width={ROW.mark}>{glyph ? <StatusGlyph status={glyph} label={null} /> : icon}</OnFirstLine>
+                {hasWords ? (
+                  <T
+                    size={font.cardTitle}
+                    weight={strong ? '600' : '400'}
+                    tone={strong ? 'text' : 'text2'}
+                    numberOfLines={titleLines}
+                    style={{ flexShrink: 1, lineHeight: first.words }}
+                  >
+                    {before}
+                    {before ? (
+                      <T size={font.caption} weight="400" tone="text3">
+                        {' · '}
+                      </T>
+                    ) : null}
+                    {title}
+                  </T>
+                ) : (
+                  <>
+                    {before ? <OnFirstLine>{before}</OnFirstLine> : null}
+                    <View style={{ flexShrink: 1, minWidth: 0, minHeight: first.beside, justifyContent: 'center' }}>
+                      {title}
+                    </View>
+                  </>
+                )}
+                {foldable && !opens ? (
+                  <OnFirstLine>
+                    <Disclosure open={open} size={13} color={c.text3} />
+                  </OnFirstLine>
+                ) : null}
+                {boxed && beside ? <OnFirstLine>{beside}</OnFirstLine> : null}
+                {boxed && stateWord && !stateUnder ? (
+                  <View style={{ marginLeft: 'auto', flexShrink: 0 }}>
+                    <OnFirstLine>{stateWord}</OnFirstLine>
+                  </View>
+                ) : null}
+                {!boxed && at !== undefined ? (
+                  <View style={{ marginLeft: 'auto', flexShrink: 0 }}>
+                    <OnFirstLine>
+                      <RowTime at={at} />
+                    </OnFirstLine>
+                  </View>
+                ) : null}
+              </View>
+              {second ? (
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: ROW.gap,
+                    paddingLeft: ROW.indent,
+                    overflow: 'hidden',
+                  }}
                 >
-                  {before}
-                  {before ? (
-                    <T size={font.caption} weight="400" tone="text3">
-                      {' · '}
+                  {!boxed && lead ? stateWord : null}
+                  {boxed ? null : aside}
+                  {stateUnder ? (
+                    <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1, minWidth: 0 }}>
+                      {stateWord}
+                      {words ? ` · ${words}` : null}
+                    </T>
+                  ) : words && !press && !hold ? (
+                    <CutText size={font.caption} tone="text2">
+                      {words}
+                    </CutText>
+                  ) : words ? (
+                    <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1, minWidth: 0 }}>
+                      {words}
                     </T>
                   ) : null}
-                  {title}
-                </T>
-              ) : (
-                <>
-                  {before ? <OnFirstLine>{before}</OnFirstLine> : null}
-                  <View style={{ flexShrink: 1, minWidth: 0, minHeight: first.beside, justifyContent: 'center' }}>
-                    {title}
-                  </View>
-                </>
-              )}
-              {foldable && !opens ? (
+                  {runs ? <ModelPart runs={runs} dot={!!words || stateUnder} /> : null}
+                  {boxed ? aside : null}
+                </View>
+              ) : null}
+            </Pressable>
+            {opens && foldable ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={say('Details of {0}', { 0: hasWords ? (title as string) : label })}
+                accessibilityState={{ expanded: open }}
+                onPress={toggle}
+                hitSlop={{ top: space.s, bottom: space.s, right: space.m }}
+                style={{ paddingTop: pad, paddingLeft: space.m, alignSelf: 'stretch' }}
+              >
                 <OnFirstLine>
                   <Disclosure open={open} size={13} color={c.text3} />
                 </OnFirstLine>
-              ) : null}
-              {boxed && beside ? <OnFirstLine>{beside}</OnFirstLine> : null}
-              {boxed && stateWord ? (
-                <View style={{ marginLeft: 'auto', flexShrink: 0 }}>
-                  <OnFirstLine>{stateWord}</OnFirstLine>
-                </View>
-              ) : null}
-              {!boxed && at !== undefined ? (
-                <View style={{ marginLeft: 'auto', flexShrink: 0 }}>
-                  <OnFirstLine>
-                    <RowTime at={at} />
-                  </OnFirstLine>
-                </View>
-              ) : null}
-            </View>
-            {second ? (
+              </Pressable>
+            ) : null}
+            {actions && !boxed ? (
               <View
                 style={{
                   flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: ROW.gap,
-                  paddingLeft: ROW.indent,
-                  overflow: 'hidden',
+                  flexShrink: 0,
+                  // Its buttons' words end on the transcript's edge, and what is under the title starts right under it.
+                  marginRight: -ROW.pad,
+                  marginTop: pad - TOUCH_PAD,
+                  marginBottom: under ? -TOUCH_PAD : 0,
                 }}
               >
-                {!boxed && lead ? stateWord : null}
-                {boxed ? null : aside}
-                {words ? (
-                  <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1, minWidth: 0 }}>
-                    {words}
-                  </T>
-                ) : null}
-                {boxed ? aside : null}
+                {actions}
               </View>
             ) : null}
-          </Pressable>
-          {opens && foldable ? (
+          </View>
+          {preview ? (
+            // The title above is the button a screen reader finds; a finger may press its words too.
             <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={say('Details of {0}', { 0: hasWords ? (title as string) : label })}
-              accessibilityState={{ expanded: open }}
-              onPress={() => {
-                tap()
-                setOpen(!open)
-              }}
-              hitSlop={{ top: space.s, bottom: space.s, right: space.m }}
-              style={{ paddingTop: pad, paddingLeft: space.m, alignSelf: 'stretch' }}
+              accessible={false}
+              disabled={!run}
+              onPress={run}
+              onPressIn={() => setPressed(true)}
+              onPressOut={() => setPressed(false)}
+              style={{ paddingLeft: ROW.indent, paddingTop: ROW.line }}
             >
-              <OnFirstLine>
-                <Disclosure open={open} size={13} color={c.text3} />
-              </OnFirstLine>
+              {run ? (
+                <T size={font.caption} tone={cardTone(preview.tone)} numberOfLines={asks ? 2 : 1}>
+                  {preview.text}
+                </T>
+              ) : (
+                <CutText size={font.caption} tone={cardTone(preview.tone)} lines={asks ? 2 : 1}>
+                  {preview.text}
+                </CutText>
+              )}
             </Pressable>
           ) : null}
-          {actions && !boxed ? (
-            <View
-              style={{
-                flexDirection: 'row',
-                flexShrink: 0,
-                // Its buttons' words end on the transcript's edge, and what is under the title starts right under it.
-                marginRight: -ROW.pad,
-                marginTop: pad - TOUCH_PAD,
-                marginBottom: under ? -TOUCH_PAD : 0,
-              }}
-            >
+          {below ? (
+            <View style={asks ? { paddingTop: space.s } : { paddingLeft: ROW.indent, paddingTop: space.xs }}>
+              {below}
+            </View>
+          ) : null}
+          {foldable ? (
+            <Collapse open={open}>
+              <View style={{ gap: space.s, paddingLeft: ROW.indent, paddingTop: space.xs }}>{children}</View>
+            </Collapse>
+          ) : null}
+          {actions && boxed ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', marginRight: -ROW.pad }}>
               {actions}
             </View>
           ) : null}
+          {/* Its own mark, such as a clock, stands in the marks' column. */}
+          {status ? <View style={{ paddingTop: space.xs }}>{status}</View> : null}
+          {under ? <View style={{ height: pad }} /> : null}
         </View>
-        {preview ? (
-          // The title above is the button a screen reader finds; a finger may press its words too.
-          <Pressable
-            accessible={false}
-            disabled={!run}
-            onPress={run}
-            onPressIn={() => setPressed(true)}
-            onPressOut={() => setPressed(false)}
-            style={{ paddingLeft: ROW.indent, paddingTop: ROW.line }}
-          >
-            <T size={font.caption} tone={cardTone(preview.tone)} numberOfLines={1}>
-              {preview.text}
-            </T>
-          </Pressable>
-        ) : null}
-        {below ? <View style={{ paddingLeft: ROW.indent, paddingTop: space.xs }}>{below}</View> : null}
-        {foldable ? (
-          <Collapse open={open}>
-            <View style={{ gap: space.s, paddingLeft: ROW.indent, paddingTop: space.xs }}>{children}</View>
-          </Collapse>
-        ) : null}
-        {actions && boxed ? (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', marginRight: -ROW.pad }}>
-            {actions}
-          </View>
-        ) : null}
-        {/* Its own mark, such as a clock, stands in the marks' column. */}
-        {status ? <View style={{ paddingTop: space.xs }}>{status}</View> : null}
-        {under ? <View style={{ height: pad }} /> : null}
-      </View>
+      </RowDetails.Provider>
     </View>
   )
 }
 
-function RowTime({ at }: { at: number }) {
+export function RowTime({ at }: { at: number }) {
   return (
     <T
       size={font.caption}
@@ -356,6 +406,7 @@ export function TranscriptRowGroup({
   title,
   icon,
   note,
+  runs,
   flags = [],
   asks = false,
   cards = false,
@@ -366,6 +417,8 @@ export function TranscriptRowGroup({
   title: string
   icon?: ReactNode
   note?: string
+  /** What every row runs on, said here instead of on each. */
+  runs?: RunsOn | null
   /** What a closed group must still say, at the end of its line. */
   flags?: readonly { text: string; tone: ReportTone }[]
   /** Something in it waits on the person, so the group sits on one card. */
@@ -377,7 +430,8 @@ export function TranscriptRowGroup({
   children: ReactNode
 }) {
   const { c } = useTheme()
-  const card = useSurface(asks)
+  const surface = useSurface(asks)
+  const card = surface && { ...surface, paddingHorizontal: CARD_FILL.paddingHorizontal }
   const [open, setOpen] = useRememberedOpen(memoryKey)
   const first = useFirstLine()
   const rows = cards ? (
@@ -435,7 +489,8 @@ export function TranscriptRowGroup({
         <Collapse open={open}>{rows}</Collapse>
       </View>
     )
-  const pad = note ? ROW.pad : TOUCH_PAD
+  const under = !!note || !!runs
+  const pad = under ? ROW.pad : TOUCH_PAD
   return (
     <View accessibilityLabel={title} style={card}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
@@ -445,16 +500,21 @@ export function TranscriptRowGroup({
             <T
               size={font.cardTitle}
               tone="text2"
-              numberOfLines={note ? 1 : 2}
+              numberOfLines={under ? 1 : 2}
               style={{ flexShrink: 1, lineHeight: first.words }}
             >
               {title}
             </T>
           </View>
-          {note ? (
-            <T size={font.caption} tone="text3" numberOfLines={1} style={{ paddingLeft: ROW.indent }}>
-              {note}
-            </T>
+          {under ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingLeft: ROW.indent }}>
+              {note ? (
+                <T size={font.caption} tone="text3" numberOfLines={1} style={{ flexShrink: 1, minWidth: 0 }}>
+                  {note}
+                </T>
+              ) : null}
+              {runs ? <ModelPart runs={runs} dot={!!note} /> : null}
+            </View>
           ) : null}
         </View>
         {actions ? (

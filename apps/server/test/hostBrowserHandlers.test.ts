@@ -12,6 +12,8 @@ function setup(
     eligible?: boolean
     running?: boolean
     hostSelected?: boolean
+    /** A page still open in the background browser. */
+    backgroundTab?: string
     desktop?: { ready: boolean; view?: ReturnType<typeof vi.fn> }
   } = {},
 ) {
@@ -19,11 +21,16 @@ function setup(
     selected: () => options.hostSelected ?? true,
     status: vi.fn(() => ({ available: true })),
     setup: vi.fn(),
-    prepare: vi.fn(async () => {}),
+    prepareForViewer: vi.fn(async () => {}),
+    open: vi.fn(async () => ({})),
+    frame: vi.fn(async () => 'background frame'),
+    disconnect: vi.fn(),
+    hasTab: (_thread: string, tabId: string) => tabId === options.backgroundTab,
+    threadTabs: () => (options.backgroundTab ? 1 : 0),
     disable: vi.fn(),
     grant: vi.fn(),
     revoke: vi.fn(),
-    list: vi.fn(() => []),
+    list: vi.fn(() => (options.backgroundTab ? [{ id: options.backgroundTab }] : [])),
     release: vi.fn(),
     input: vi.fn(),
     take: vi.fn(),
@@ -80,12 +87,14 @@ describe('host browser handlers', () => {
   it('opens the browser for a paired owner without a separate grant', async () => {
     const owner = setup()
     await owner.call('hostBrowser.list', THREAD)
-    expect(owner.hostBrowser.prepare).toHaveBeenCalled()
     expect(owner.hostBrowser.list).toHaveBeenCalledWith('phone', THREAD)
+    // Looking at the list starts nothing; opening a page does.
+    expect(owner.hostBrowser.prepareForViewer).not.toHaveBeenCalled()
+    await owner.call('hostBrowser.open', THREAD, 'https://test.example')
+    expect(owner.hostBrowser.prepareForViewer).toHaveBeenCalled()
     expect(owner.hostBrowser.grant).not.toHaveBeenCalled()
     const viewer = setup({ eligible: false })
     await expect(viewer.call('hostBrowser.list', THREAD)).rejects.toThrow(/owner device/)
-    expect(viewer.hostBrowser.prepare).not.toHaveBeenCalled()
   })
 
   it('on release hands the tab to the live run, or keeps it for the next run when nothing is running', () => {
@@ -136,12 +145,22 @@ describe('host browser handlers', () => {
     await expect(desktop.call('hostBrowser.list', THREAD)).resolves.toEqual([{ id: TAB }])
     expect(view).toHaveBeenCalledWith(THREAD, { kind: 'viewer', device: 'phone', operation: { op: 'list' } })
     expect(desktop.hostBrowser.list).not.toHaveBeenCalled()
-    expect(desktop.hostBrowser.prepare).not.toHaveBeenCalled()
+    expect(desktop.hostBrowser.prepareForViewer).not.toHaveBeenCalled()
     expect(desktop.call('hostBrowser.status')).toMatchObject({ viewable: true })
     expect(setup({ hostSelected: false, desktop: { ready: false } }).call('hostBrowser.status')).toMatchObject({
       viewable: false,
     })
     expect(setup().call('hostBrowser.status')).toMatchObject({ viewable: true })
+  })
+
+  it('keeps showing a page of the background browser after the app opened again, beside the app’s own', async () => {
+    const view = vi.fn(async (_thread: string, command: { operation: { op: string } }) =>
+      command.operation.op === 'list' ? [{ id: TAB }] : 'app frame',
+    )
+    const backgroundTab = '99999999-9999-4999-8999-999999999999'
+    const { call } = setup({ hostSelected: false, desktop: { ready: true, view }, backgroundTab })
+    await expect(call('hostBrowser.list', THREAD)).resolves.toEqual([{ id: TAB }, { id: backgroundTab }])
+    await expect(call('hostBrowser.frame', THREAD, backgroundTab)).resolves.toBe('background frame')
   })
 
   it('keeps file transfers on the host browser, and lists no desktop downloads', async () => {

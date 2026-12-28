@@ -20,7 +20,7 @@ ramu -p -c "Now add a test for it"
 ramu -p -r <thread id> "And update the changelog"
 ```
 
-The repository is the one that holds the current folder; name another with `--project` or `--cwd`. The thread works in that folder, unless another thread is working there or you pass `--checkout worktree`.
+The repository is the one that holds the current folder; name another with `--repository` or `--cwd`. The thread works in that folder, unless another thread is working there or you pass `--checkout worktree`.
 
 | Option                           | Meaning                                                              |
 | -------------------------------- | -------------------------------------------------------------------- |
@@ -46,7 +46,7 @@ Nobody is there to approve anything, so what the access level does not allow is 
 
 ## MCP server
 
-`ramu mcp serve` offers `list_projects`, `list_models`, `start_thread`, `send_message` and `get_thread` over stdio.
+`ramu mcp serve` offers `list_repositories`, `list_models`, `start_thread`, `send_message` and `get_thread` over stdio.
 
 ```bash
 claude mcp add ramu -- ramu mcp serve
@@ -68,7 +68,7 @@ args = ["mcp", "serve"]
 
 A thread can take many minutes, longer than clients let a tool call run. So `start_thread` and `send_message` return without waiting for the answer, and `get_thread` reads it, waiting up to 45 seconds when asked (`waitSeconds`).
 
-`--access` is the most the server's threads get, `edits` by default; the calling agent cannot go above it. An approval or a question a thread raises is yours to answer in Ramu. `--provider`, `--model`, `--effort` and `--project` set the defaults.
+`--access` is the most the server's threads get, `edits` by default; the calling agent cannot go above it. An approval or a question a thread raises is yours to answer in Ramu. `--provider`, `--model`, `--effort` and `--repository` set the defaults.
 
 ## Agent Client Protocol
 
@@ -82,7 +82,7 @@ A thread can take many minutes, longer than clients let a tool call run. So `sta
 }
 ```
 
-It streams replies and tool calls, asks for approval in the editor, stops the thread when you cancel, and reopens earlier sessions. `--access`, `--provider`, `--model`, `--effort` and `--project` choose how its threads run.
+It streams replies and tool calls, asks for approval in the editor, stops the thread when you cancel, and reopens earlier sessions. `--access`, `--provider`, `--model`, `--effort` and `--repository` choose how its threads run.
 
 A thread's question arrives as a message, and your next message is the answer. Secrets and forms from tool servers are answered in Ramu. MCP servers the editor passes are not used: a thread has the servers set up in Ramu.
 

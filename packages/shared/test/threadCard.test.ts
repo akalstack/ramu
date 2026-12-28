@@ -1,7 +1,20 @@
 import { describe, expect, it } from 'vitest'
-import { leadProvider, startedState, startedView, threadModelWords, threadNote } from '../src/chat/threadCard'
+import {
+  helperRunsOn,
+  leadProvider,
+  partRunsOn,
+  routineRunsOn,
+  runsOnText,
+  sharedRunsOn,
+  startedState,
+  startedView,
+  switchedFrom,
+  threadModelWords,
+  threadNote,
+  threadRunsOn,
+} from '../src/chat/threadCard'
 import { translate, type TranslationValues } from '../src/i18n'
-import type { Task } from '../src/types'
+import type { AgentSettings, Task } from '../src/types'
 
 const task = (rest: Partial<Task> = {}) => ({ id: 't', title: 'T', status: 'idle', createdAt: 1, ...rest }) as Task
 const say = (text: string, values: Record<string, string> = {}) => text.replace('{0}', values['0'] ?? '')
@@ -91,8 +104,8 @@ describe('startedView', () => {
         position: 1,
       },
     })
-    expect(waiting).toMatchObject({ status: 'Waiting', reason: 'Waiting for free memory', ongoing: true })
-    expect(waiting.detail).toBe('Next turn waits: low on memory · 1st in line')
+    expect(waiting).toMatchObject({ status: 'Waiting', reason: 'Waiting for memory', ongoing: true })
+    expect(waiting.detail).toBe('Next turn waits for memory · 1st in line')
   })
 
   it('still says why on a host that reports no more than a hold on room', () => {
@@ -101,5 +114,63 @@ describe('startedView', () => {
       reason: 'Waiting for room',
       detail: 'Waiting for room on this Mac',
     })
+  })
+})
+
+describe('what a card runs on', () => {
+  const settings = (rest: object) =>
+    ({ provider: 'claude-code', model: '', effort: null, access: 'full', autoFallback: true, ...rest }) as AgentSettings
+  const opus = settings({ model: 'claude-opus-5-6', effort: 'medium' })
+  const started = { provider: 'claude-code', model: 'claude-opus-5-6', effort: 'medium' } as const
+
+  it('names the model and effort, and the provider for the pointer and a screen reader', () => {
+    const runs = threadRunsOn({ mainSession: { settings: opus } }, started, say)!
+    expect(runs).toEqual({ provider: 'claude-code', words: 'Opus 5.6 · Medium' })
+    expect(runsOnText(runs)).toBe('Claude · Opus 5.6 · Medium')
+    expect(switchedFrom({ mainSession: { settings: opus } }, started, say)).toBe('')
+  })
+
+  it('follows a fallback or a change, and says what it switched from', () => {
+    const task = { mainSession: { settings: settings({ provider: 'codex', model: 'gpt-5.5', effort: 'high' }) } }
+    expect(threadRunsOn(task, started, say)).toEqual({ provider: 'codex', words: 'GPT-5.5 · High' })
+    expect(switchedFrom(task, started, say)).toBe('Switched from Opus 5.6 · Medium')
+  })
+
+  it('says nothing before the start unless a model was chosen', () => {
+    expect(threadRunsOn({ startSettings: settings({}), mainSession: null }, {}, say)).toBeNull()
+    expect(threadRunsOn(undefined, { provider: 'codex' }, say)).toBeNull()
+    expect(threadRunsOn({ startSettings: opus, mainSession: null }, {}, say)?.words).toBe('Opus 5.6 · Medium')
+    // Begun on the provider's own default model: the provider is what it says.
+    const begun = threadRunsOn({ mainSession: { settings: settings({}) } }, {}, say)!
+    expect(begun.words).toBe('Claude')
+    expect(runsOnText(begun)).toBe('Claude')
+  })
+
+  it('is said once above a group only when every row runs on the same', () => {
+    const one = { provider: 'claude-code', words: 'Opus 5.6' } as const
+    expect(sharedRunsOn([one, { ...one }])).toEqual(one)
+    expect(sharedRunsOn([one, { ...one, provider: 'cursor' }])).toBeNull()
+    expect(sharedRunsOn([one, null])).toBeNull()
+    expect(sharedRunsOn([one])).toBeNull()
+  })
+
+  it('reads a part from its thread once it runs, and a helper on its thread’s provider', () => {
+    const part = { model: 'claude-sonnet-5-6', effort: null }
+    expect(partRunsOn(part, undefined, say)?.words).toBe('Sonnet 5.6')
+    expect(partRunsOn(part, { mainSession: { settings: opus } }, say)?.words).toBe('Opus 5.6 · Medium')
+    expect(partRunsOn({ model: null, effort: null }, undefined, say)).toBeNull()
+    expect(helperRunsOn({ model: 'claude-haiku-5-5' }, 'claude-code', say)).toEqual({
+      provider: 'claude-code',
+      words: 'Haiku 5.5',
+    })
+    expect(helperRunsOn({}, 'claude-code', say)).toBeNull()
+  })
+
+  it('names a routine’s model only when its runs start an agent', () => {
+    expect(routineRunsOn({ prompt: 'Check CI', targetTaskId: null, settings: opus }, say)?.words).toBe(
+      'Opus 5.6 · Medium',
+    )
+    expect(routineRunsOn({ prompt: '', targetTaskId: null, settings: opus }, say)).toBeNull()
+    expect(routineRunsOn({ prompt: 'Check CI', targetTaskId: 't', settings: opus }, say)).toBeNull()
   })
 })

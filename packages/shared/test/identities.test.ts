@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   accountAllowed,
   accountsFor,
+  chosenIdentity,
   crossHostWarning,
   gitAuthorEnvironment,
   identityChoices,
@@ -194,18 +195,64 @@ describe('identities in a thread list', () => {
     ],
   }
 
-  it("names a thread's identity from its project, else the default, and nothing with one identity", () => {
+  it("gives a thread its project's identity, else its host's default one", () => {
     expect(threadIdentity(two, 'api')).toBe('Work')
     expect(threadIdentity(two, 'notes')).toBe('Personal')
     expect(threadIdentity(two, null)).toBe('Personal')
-    const one = { ...two, settings: { ...two.settings, identities: [identity('Personal', [], true)] } }
-    expect(threadIdentity(one, 'api')).toBeNull()
     expect(threadIdentity(null, 'api')).toBeNull()
   })
 
-  it('offers each name once across hosts, and none while no host has two', () => {
-    const other = { settings: { ...two.settings, identities: [identity('Client', [], true), identity('Work', [])] } }
-    expect(identityChoices([two, other, null])).toEqual(['Client', 'Personal', 'Work'])
-    expect(identityChoices([{ settings: { ...two.settings, identities: [identity('Solo', [], true)] } }])).toEqual([])
+  const on = (...identities: [id: string, name: string, email: string][]) => ({
+    settings: {
+      identities: identities.map(([id, name, email], index) => ({
+        ...identity(id, [], index === 0),
+        name,
+        gitAuthor: { name, email },
+      })),
+    },
+  })
+
+  it('offers an identity once however many hosts have it, by its id or by its name and Git email', () => {
+    // "Personal" was set up by hand on both hosts, so each has its own id; "Work" was copied and then renamed.
+    const mac = on(['p1', 'Personal', 'ada@home.dev'], ['w', 'Work', 'ada@acme.com'])
+    const mini = on(['p2', 'personal ', 'Ada@Home.dev'], ['w', 'Acme', 'ada@acme.com'])
+    const choices = identityChoices([mac, null, mini])
+    expect(choices.map(({ label, ids }) => [label, ids])).toEqual([
+      ['Personal', ['p1', 'p2']],
+      ['Work', ['w']],
+    ])
+    // A remembered choice holds whichever host is read first, and those remembered by id or name still count.
+    const reversed = identityChoices([mini, mac])
+    for (const { key, ids } of choices) expect(chosenIdentity(reversed, key)?.ids.toSorted()).toEqual([...ids])
+    expect(chosenIdentity(choices, 'p2')?.label).toBe('Personal')
+    expect(chosenIdentity(choices, 'Work')?.ids).toEqual(['w'])
+    expect(chosenIdentity(choices, 'gone')).toBeNull()
+    expect(chosenIdentity(choices, null)).toBeNull()
+  })
+
+  it('joins two choices once a third host shows they are one', () => {
+    const choices = identityChoices([
+      on(['a', 'Work', 'ada@acme.com'], ['p', 'Personal', 'ada@home.dev']),
+      on(['b', 'Work', 'ada@old.com']),
+      on(['b', 'Work', 'ada@acme.com']),
+    ])
+    expect(choices.map(({ label, ids }) => [label, ids])).toEqual([
+      ['Personal', ['p']],
+      ['Work', ['a', 'b']],
+    ])
+  })
+
+  it('keeps identities that share only a name apart, told apart by their email', () => {
+    const choices = identityChoices([on(['w1', 'Work', 'ada@acme.com']), on(['w2', 'Work', 'ada@globex.com'])])
+    expect(choices.map(({ label, ids }) => [label, ids])).toEqual([
+      ['Work · ada@acme.com', ['w1']],
+      ['Work · ada@globex.com', ['w2']],
+    ])
+  })
+
+  it('offers nothing with a single identity, on one host or on all', () => {
+    expect(identityChoices([on(['p1', 'Personal', 'ada@home.dev']), on(['p2', 'Personal', 'ada@home.dev'])])).toEqual(
+      [],
+    )
   })
 })

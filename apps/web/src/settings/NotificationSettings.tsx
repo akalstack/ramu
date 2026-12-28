@@ -127,7 +127,7 @@ export function NotificationSettings({ draft, onChange, busy }: DraftProps) {
         <SettingsLabel
           title={t('Reach me on')}
           help={t(
-            'Where a notice goes when you are not using Ramu on the desktop or phone: the phone, or your direct messages on a linked channel. Work you ask for in a channel is answered there.',
+            'Where a notice goes when you are not using Ramu on the desktop or phone: the phone, or your direct messages on a linked channel. Work you ask for in a channel is answered there. A notice names its thread or project, also on the phone’s lock screen; it passes through Expo and Apple or Google, or the channel’s service.',
           )}
         />
         <Dropdown

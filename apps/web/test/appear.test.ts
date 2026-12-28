@@ -75,6 +75,6 @@ it.each(['Reduce Motion', 'a key press'])('goes at once with %s', (cause) => {
 it('has no entrance for what a key opened', () => {
   const styles = readFileSync(join(import.meta.dirname, '../src/motion.css'), 'utf8')
   const keyboard = styles.slice(styles.indexOf(':root[data-keyboard-action]'))
-  for (const surface of ['[data-appear]', '[data-unfolded]', '.composer-suggestions'])
+  for (const surface of ['[data-appear]', '.composer-suggestions'])
     expect(keyboard.slice(0, keyboard.indexOf('{'))).toContain(surface)
 })

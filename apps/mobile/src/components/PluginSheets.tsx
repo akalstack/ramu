@@ -35,6 +35,7 @@ import { messageOf } from '../runtime/customize'
 import { useAccountLabel } from '../runtime/accountNames'
 import { useStore } from '../runtime/store'
 import { font, sheetLayout, space } from '../theme'
+import { CutText } from './CutText'
 import { ClaudeBatchStatus } from './ClaudeBatchStatus'
 import { ExtensionIcon } from './ExtensionIcon'
 import { LoadingLine } from './LoadingLine'
@@ -44,6 +45,7 @@ import { RowLabel } from './SettingRows'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { TrustPill } from './TrustPill'
 import { Button, Card, Row, SectionLabel, T, Toggle } from './ui'
+import { PickGroup } from './PickSheet'
 
 const NEVER_FOLDED: readonly PermissionKind[] = ['commands', 'secrets']
 
@@ -89,9 +91,9 @@ function FoldedSource({ text }: { text: string }) {
         </T>
       </Pressable>
       {open ? (
-        <T size={font.caption} tone="text2" mono numberOfLines={4}>
+        <CutText size={font.caption} tone="text2" mono lines={4}>
           {text}
-        </T>
+        </CutText>
       ) : null}
     </View>
   )
@@ -544,9 +546,9 @@ function Permissions({ review }: { review: PluginReview }) {
                 <T size={font.caption} mono weight="600">
                   {script.skill}/{script.path}
                 </T>
-                <T size={font.caption} mono tone={script.text === null ? 'text2' : 'text'} numberOfLines={20}>
+                <CutText size={font.caption} mono tone={script.text === null ? 'text2' : 'text'} lines={20}>
                   {script.text === null ? say('This file is binary or too large to show here.') : script.text}
-                </T>
+                </CutText>
               </View>
             ))}
           </Card>
@@ -721,7 +723,7 @@ export function PluginDetailBody({
           ) : null}
         </>
       ) : projects.length ? (
-        <SheetGroup title={say('Use in repositories')}>
+        <PickGroup title={say('Use in repositories')}>
           {projects.map((project) => (
             <SheetOption
               key={project.id}
@@ -742,7 +744,7 @@ export function PluginDetailBody({
               }
             />
           ))}
-        </SheetGroup>
+        </PickGroup>
       ) : null}
       {parts.length ? <PartRows title={say('What it added')} parts={parts} /> : null}
       {canAdminister ? (

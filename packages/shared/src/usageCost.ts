@@ -40,7 +40,7 @@ export const OWN_WORK_LABELS: Record<OwnWorkPurpose, string> = {
   commit: 'Commit messages',
   'pull-request': 'Pull request drafts',
   'branch-name': 'Branch names',
-  aside: 'Asides',
+  aside: 'Side questions',
   suggestion: 'Next-message suggestions',
   review: 'Change reviews',
   learning: 'Learning reviews',

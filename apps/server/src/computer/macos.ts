@@ -147,6 +147,8 @@ const CHARS: Record<string, number> = {
   '`': 50,
 }
 
+const NEEDS_APP = 'That works only on a control of an app the thread was given, not on the whole display.'
+
 /**
  * One input as a line for the native input helper (see ramu-input.swift), in screen points. Null for a key this Mac has
  * no code for.
@@ -174,6 +176,9 @@ export function inputCommand(action: ComputerAction, scale: number): string | nu
       if (code === null) return null
       return `key ${code} ${(action.modifiers ?? []).reduce((all, key) => all | FLAGS[key], 0)}`
     }
+    case 'action':
+    case 'select':
+      throw new ComputerNotRun(NEEDS_APP)
     case 'type':
       return `type ${Buffer.from(action.text, 'utf8').toString('base64')}`
   }
@@ -228,6 +233,9 @@ export function actionScript(action: ComputerAction, scale: number): string {
         `var s=$.CGEventCreateScrollWheelEvent(null,$.kCGScrollEventUnitPixel,2,${-Math.round(action.dy)},${-Math.round(action.dx)});${post('s')}`
       )
     }
+    case 'action':
+    case 'select':
+      throw new ComputerNotRun(NEEDS_APP)
     case 'type':
       // One Unicode event per character keeps IME, accents and emoji intact. The character must be passed as a typed
       // UniChar reference: the bridge turns a plain array or string into nothing, and key code 0 then types "a".
@@ -301,13 +309,18 @@ export function parseSipsSize(output: string): { width: number; height: number }
 /** Frames are shrunk so a phone can poll them: the long edge is capped and the image is a mid-quality JPEG. */
 export const MAX_FRAME_EDGE = 1600
 const HID_IDLE_REUSE_MS = 400
+/**
+ * How long `status` repeats a refusal the last look met. A new grant is turned away by it without looking, so past this
+ * the Mac may have been unlocked, or the permission allowed, with nothing here to notice.
+ */
+const REFUSAL_HOLDS_MS = 10_000
 
 /**
  * macOS local broker: `screencapture` for the display and Quartz events for input. Screen Recording and Accessibility
  * belong to the process that runs Ramu's server, and denial is reported with its recovery step rather than guessed.
  */
 export class MacosComputerBackend implements ComputerBackend {
-  private permission: ComputerRuntimeStatus | null = null
+  private denied: { detail: string; at: number } | null = null
   constructor(
     private readonly exec: Run = run,
     private readonly platform: NodeJS.Platform = process.platform,
@@ -355,11 +368,13 @@ export class MacosComputerBackend implements ComputerBackend {
 
   status(): ComputerRuntimeStatus {
     // The last known lock state; capture and input look again before they act.
-    if (this.platform === 'darwin' && this.lock.state !== 'open')
+    const recent = (at: number) => Date.now() - at < REFUSAL_HOLDS_MS
+    if (this.platform === 'darwin' && this.lock.state !== 'open' && recent(this.lock.at))
       return { available: false, reason: 'locked', detail: this.lock.state === 'away' ? AWAY_MESSAGE : LOCKED_MESSAGE }
     if (this.platform !== 'darwin')
       return { available: false, reason: 'unsupported', detail: 'Computer use currently supports macOS.' }
-    if (this.permission) return this.permission
+    if (this.denied && recent(this.denied.at))
+      return { available: false, reason: 'permission-denied', detail: this.denied.detail }
     return { available: true, computer: { id: 'local', name: this.name() } }
   }
 
@@ -373,7 +388,7 @@ export class MacosComputerBackend implements ComputerBackend {
     const small = join(dir, 'frame.jpg')
     try {
       await this.exec('/usr/sbin/screencapture', ['-x', '-t', 'png', '-C', raw]).catch((error: unknown) => {
-        this.permission = { available: false, reason: 'permission-denied', detail: SCREEN_ERRORS.screenRecording }
+        this.denied = { detail: SCREEN_ERRORS.screenRecording, at: Date.now() }
         throw new Error(SCREEN_ERRORS.screenRecording, { cause: error })
       })
       const full = parseSipsSize(await this.exec('/usr/bin/sips', ['-g', 'pixelWidth', '-g', 'pixelHeight', raw]))
@@ -394,7 +409,7 @@ export class MacosComputerBackend implements ComputerBackend {
         await this.exec('/usr/bin/sips', ['-g', 'pixelWidth', '-g', 'pixelHeight', small]),
       )
       const bytes = await readFile(small)
-      this.permission = null
+      this.denied = null
       // Actions are in frame pixels; `scale` maps them back to screen points.
       const points = await this.points()
       const scale = points > 0 ? width / points : full.width / width
@@ -473,17 +488,18 @@ export class MacosComputerBackend implements ComputerBackend {
       if (command && (await this.input.available())) await this.input.send(command, action.kind !== 'move')
       else await this.exec('/usr/bin/osascript', ['-l', 'JavaScript', '-e', actionScript(action, scale)])
     } catch (error) {
-      this.permission = { available: false, reason: 'permission-denied', detail: SCREEN_ERRORS.accessibility }
       // macOS refuses posted input from an app without the grant; say which grant, and keep the tool's words as the cause.
-      if (ACCESSIBILITY_REFUSAL.test(error instanceof Error ? error.message : String(error)))
+      if (ACCESSIBILITY_REFUSAL.test(error instanceof Error ? error.message : String(error))) {
+        this.denied = { detail: SCREEN_ERRORS.accessibility, at: Date.now() }
         throw new Error(SCREEN_ERRORS.accessibility, { cause: error })
+      }
       throw error
     } finally {
       this.injecting--
       this.lastInjectionEnd = Date.now()
       if (this.releaseAfter && this.injecting === 0) this.releaseHeld()
     }
-    this.permission = null
+    this.denied = null
   }
 
   private releaseHeld() {

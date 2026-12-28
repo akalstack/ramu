@@ -1,8 +1,7 @@
-import { useId, useState, type ComponentProps, type ReactNode } from 'react'
+import { useId, type ComponentProps, type ReactNode } from 'react'
 import { cn } from 'cn'
-import { SUMMARY_SHOWN } from '@ramu/shared/chat/threadSummary'
 import { Button } from '@/components/desktop-button'
-import { ChevronDown } from '@/icons'
+import { ChevronDown, ChevronRight } from '@/icons'
 import { t, useLanguage } from '../i18n'
 import { Menu, type MenuEntry } from '../Menu'
 
@@ -57,7 +56,8 @@ export function Row({
 
 /**
  * A row that acts, with its alternatives in a menu at its end. At rest it is a row like the others with a quiet arrow;
- * pointing at either part, or opening the menu, lights the whole of it and draws the line between them.
+ * pointing at either part, or opening the menu, lights the whole of it and draws the line between them. The arrow under
+ * the pointer has the stronger fill of a button in a lit row.
  */
 export function SplitRow({
   icon,
@@ -78,22 +78,14 @@ export function SplitRow({
   items: MenuEntry[]
   children: ReactNode
 }) {
-  // The part under the pointer lies one light step over the lit row.
-  const part = 'hover:bg-fill dark:hover:bg-fill aria-expanded:bg-fill'
   return (
     <div
       className={cn(
-        'group/split flex w-full items-center rounded-(--radius-control) hover:bg-fill has-[[aria-expanded=true]]:bg-fill',
-        busy && 'bg-fill',
+        'group/split row-fill flex w-full items-center rounded-(--radius-control)',
+        busy && '[--row-rest:var(--hover)]',
       )}
     >
-      <Row
-        icon={icon}
-        title={title}
-        disabled={busy}
-        className={cn('w-auto flex-1', items.length > 0 && 'rounded-r-none', part)}
-        onClick={onClick}
-      >
+      <Row icon={icon} title={title} disabled={busy} className="row-main w-auto flex-1" onClick={onClick}>
         <span className="min-w-0 truncate">{children}</span>
       </Row>
       {items.length > 0 && (
@@ -110,7 +102,7 @@ export function SplitRow({
             disabled={busy}
             // The width of a row in the card, so the menu hangs from the whole row and not from its arrow.
             menuClassName="w-[308px]!"
-            className={cn('size-8 flex-none rounded-l-none p-0 text-muted-foreground', part)}
+            className="size-8 flex-none rounded-l-none p-0 text-muted-foreground"
             icon={<ChevronDown className="size-3.5" aria-hidden="true" />}
           />
         </>
@@ -124,62 +116,34 @@ export function RowArrow({ open }: { open?: boolean }) {
   return <ChevronDown className={cn('transition-transform', open && 'rotate-180')} aria-hidden="true" />
 }
 
-/** A quiet row that folds the rows under it. Open, it takes no fill: the rows below already say so. */
-export function FoldRow({
-  open,
-  onToggle,
-  ...row
-}: { open: boolean; onToggle: () => void } & Pick<ComponentProps<typeof Row>, 'icon' | 'title' | 'children'>) {
-  return (
-    <Row
-      {...row}
-      quiet
-      className="aria-expanded:bg-transparent aria-expanded:text-muted-foreground"
-      aria-expanded={open}
-      value={<RowArrow open={open} />}
-      onClick={onToggle}
-    />
-  )
-}
-
-/** The first few of a list, and the rest behind View all, which `counts` sums up. */
-export function ShortList({
-  rows,
-  shown = SUMMARY_SHOWN,
-  counts,
+/** The end of a short list: how many there are in all, and the way to the tab that lists them with its search. */
+export function ViewAllRow({
   icon,
+  total,
+  label,
+  onClick,
 }: {
-  rows: ReactNode[]
-  shown?: number
-  counts: string
   icon: ReactNode
+  /** How many there are; left out where the label already counts them. */
+  total?: string
+  label?: string
+  onClick: () => void
 }) {
   useLanguage()
-  const [all, setAll] = useState(false)
   return (
-    <>
-      {rows.slice(0, shown)}
-      {all && (
-        <div data-unfolded="" className="flex flex-col gap-0.5">
-          {rows.slice(shown)}
-        </div>
-      )}
-      {rows.length > shown && (
-        <FoldRow icon={icon} open={all} title={counts} onToggle={() => setAll((open) => !open)}>
-          {all ? (
-            t('Show less')
-          ) : shown ? (
-            <>
-              <span className="flex-none">{t('View all')}</span>
-              <span className="min-w-0 truncate text-caption">{counts}</span>
-            </>
-          ) : (
-            // With none of the list above it, there is no "all" to speak of: the row is what it holds.
-            <span className="min-w-0 truncate">{counts}</span>
-          )}
-        </FoldRow>
-      )}
-    </>
+    <Row
+      quiet
+      icon={icon}
+      value={
+        <>
+          {total}
+          <ChevronRight aria-hidden="true" />
+        </>
+      }
+      onClick={onClick}
+    >
+      {label ?? t('View all')}
+    </Row>
   )
 }
 
@@ -187,15 +151,28 @@ export function ShortList({
  * One of the card's groups under a small heading that says what its rows are, which also parts it from the group before.
  * A group whose rows are all empty (the chat fills some in through portals) is not drawn, heading and all.
  */
-export function SummaryGroup({ label, children }: { label: string; children: ReactNode }) {
+export function SummaryGroup({
+  label,
+  totals,
+  children,
+}: {
+  label: string
+  /** What its rows come to, at the end of the heading; with it (`summary-totals`) a group may stand without rows. */
+  totals?: ReactNode
+  children: ReactNode
+}) {
   const id = useId()
   return (
     <section
       aria-labelledby={id}
-      className="summary-group flex flex-col gap-0.5 px-2 pt-1 [&:not(:has(.summary-slot_>_*))]:hidden"
+      className="summary-group flex flex-col gap-0.5 px-2 pt-1 [&:not(:has(.summary-slot_>_*,.summary-totals))]:hidden"
     >
-      <h3 id={id} className="m-0 flex h-6 items-center px-2 text-caption font-medium text-(--text-3)">
+      <h3
+        id={id}
+        className="m-0 flex h-6 items-center justify-between gap-2 px-2 text-caption font-medium text-(--text-3)"
+      >
         {label}
+        {totals}
       </h3>
       {children}
     </section>

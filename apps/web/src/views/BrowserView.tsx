@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, ArrowUpRight, Hand, LoaderCircle, MousePointerClick, Plus, RotateCw, X } from '@/icons'
+import { ArrowLeft, ArrowRight, ArrowUpRight, MousePointerClick, Plus, RotateCw, X } from '@/icons'
+import { LoadingIcon } from '@/components/loading-icon'
 import { Dialog } from '../Menu'
 import type { BrowserDialog } from '@ramu/shared/browserBridge'
 import type { BrowserTabInfo } from '@ramu/shared/types/browser'
 import type { ViewDescriptor } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
+import { cn } from 'cn'
 import { Input } from '@/components/desktop-input'
 import { t, useLanguage } from '../i18n'
 import { ramu, bridge } from '../ipc'
@@ -12,20 +14,25 @@ import { errorText } from '../lib/errors'
 import {
   BROWSER_NEXT_STEP_LABEL,
   browserViewerProblem,
+  isControlRefusal,
   type BrowserViewerProblem,
 } from '@ramu/shared/browserViewerProblem'
 import { addressFrom } from '@ramu/shared/browserLinks'
 import { openOverlays, paneCovered } from './browserOverlay'
 import { NEW_TAB, onWantedTab, seenPresented, takeWantedTab, usePresentedTab } from './browserPane'
 import { onBrowserNavigation, takeBrowserNavigation } from './browserNavigation'
-import { BrowserTabChip, type BrowserTabActions } from './BrowserTabChip'
+import { ControlBar, useControlNudge } from './ControlBar'
+import { CONTROL_FIRST, controlBar, controlHolder, turnOpen } from '@ramu/shared/control/status'
+import { BlankTabChip, BrowserTabChip, type BrowserTabActions } from './BrowserTabChip'
+import { BrowserStart } from './BrowserStart'
+import { focusAddress } from './browserStartFocus'
 import { BrowserDownloads } from './BrowserDownloads'
 import { hasClosedTab, rememberClosedTabs, takeClosedTab } from '@ramu/shared/closedBrowserTabs'
 import { HostBrowserView } from './HostBrowserView'
 import { useSearchEngine } from './searchEngine'
 import { useAppSettings } from '../settings/AppSettings'
 import { useHost } from '../workspace/HostProvider'
-import { useWorkspace } from '../workspace/workspace'
+import { useWorkspace, useWorkspaceTask } from '../workspace/workspace'
 import { sendElementToChat } from '../chat/elementToChat'
 import type { ElementAttachment } from '@ramu/shared/chat/elementContext'
 
@@ -33,16 +40,6 @@ import type { ElementAttachment } from '@ramu/shared/chat/elementContext'
 const mine = (tab: BrowserTabInfo | null | undefined) => tab?.controller === 'human' && tab.controlledHere !== false
 /** The person can use the page now: it is theirs here, or nobody drives it and using it makes it theirs. */
 const usable = (tab: BrowserTabInfo | null | undefined) => !!tab && (tab.free || (mine(tab) && tab.inputReady))
-const controllerText = (tab: BrowserTabInfo) =>
-  tab.controller === 'agent'
-    ? t('The agent is using this page. Take over to use it now.')
-    : tab.controller === 'human'
-      ? mine(tab)
-        ? t('You are using this page. The agent picks it up again when it needs it and you have stopped.')
-        : t('Another of your devices has control. Take over to use it here.')
-      : tab.released
-        ? t('You handed this page back. Take over to use it yourself.')
-        : ''
 const BLOCKED_NOTICE_MS = 5000
 
 /**
@@ -62,14 +59,24 @@ export function BrowserView(props: {
     if (props.visible && presented) seenPresented(host.id, props.taskId)
   }, [props.visible, presented, host.id, props.taskId])
   const [hosted, setHosted] = useState(!host.isLocal)
+  const { taskId } = props
+  const { tabId } = props.view
   useEffect(() => {
     let active = true
     const refresh = () => {
       void host
         .invoke('hostBrowser.status')
-        .then((status) => {
+        .then(async (status) => {
           // This computer's own native browser, unless the host's Chromium is the engine in use (or the host is remote).
-          if (active) setHosted(!host.isLocal || (status.selected ?? true))
+          const selected = !host.isLocal || (status.selected ?? true)
+          // A page an agent opened while this app was closed is still in the background browser.
+          const inBackground =
+            !selected &&
+            !!tabId &&
+            (await host.invoke('hostBrowser.list', taskId)).some(
+              (tab) => tab.id === tabId && tab.hostId === 'execution-host',
+            )
+          if (active) setHosted(selected || inBackground)
         })
         .catch(() => {})
     }
@@ -81,7 +88,7 @@ export function BrowserView(props: {
       active = false
       off()
     }
-  }, [host])
+  }, [host, taskId, tabId])
   return hosted ? <HostBrowserView key={`${host.id}:${props.taskId}`} {...props} /> : <LocalBrowserView {...props} />
 }
 
@@ -105,9 +112,10 @@ export function LocalBrowserView({
     latestScope.current = scope
     viewEpoch.current += 1
   }
-  // New tabs follow the profile chosen in Settings → Browser; it is not picked per tab here.
+  // New tabs follow the profile chosen in Settings → Browser, unless the start page picked another for this one.
   const { preferences } = useAppSettings()
-  const profile = view.profileId ?? preferences.agentBrowser?.defaultProfileId ?? 'default'
+  const [picked, setPicked] = useState<string | null>(null)
+  const profile = picked ?? view.profileId ?? preferences.agentBrowser?.defaultProfileId ?? 'default'
   const [listed, setListed] = useState(false)
   const [websiteDialog, setWebsiteDialog] = useState<BrowserDialog | null>(null)
   const dialogRef = useRef(websiteDialog)
@@ -126,39 +134,51 @@ export function LocalBrowserView({
   }, [])
   const editingAddress = useRef(false)
   const startingNew = useRef(false)
+  const addressField = useRef<HTMLInputElement>(null)
   const [threadTabs, setThreadTabs] = useState<BrowserTabInfo[]>([])
   const [listError, setListError] = useState<BrowserViewerProblem | null>(null)
   // Retry starts reading the thread's tabs over.
   const [attempt, setAttempt] = useState(0)
   const [address, setAddress] = useState(view.url ?? '')
-  // A failure keeps its next step (Retry, Open again, Take over); a plain notice has none.
+  // A failure keeps its next step (Retry, Open again); a plain notice has none.
   const [problem, setProblem] = useState<BrowserViewerProblem | null>(null)
   const error = problem?.text ?? null
   const setError = useCallback((text: string | null) => setProblem(text === null ? null : { text, next: null }), [])
-  const fail = useCallback((reason: unknown) => {
-    const found = browserViewerProblem(errorText(reason))
-    setProblem({ text: t(found.text), next: found.next })
-  }, [])
+  const [nudged, nudge] = useControlNudge()
+  const fail = useCallback(
+    (reason: unknown) => {
+      const text = errorText(reason)
+      // Someone else having the page is what the control bar says; it stands out instead of a second message.
+      if (isControlRefusal(text)) return nudge()
+      const found = browserViewerProblem(text)
+      setProblem({ text: t(found.text), next: found.next })
+    },
+    [nudge],
+  )
   const [busy, setBusy] = useState(false)
   const [confirmClose, setConfirmClose] = useState<{ doomed: BrowserTabInfo[]; keep?: BrowserTabInfo } | null>(null)
   const area = useRef<HTMLDivElement>(null)
   const pane = useRef<HTMLDivElement>(null)
   const [covered, setCovered] = useState(false)
   const tabId = tab?.id
-  // The page is a native view over the pane, so a click it refused can't be answered on top of it. The control line
-  // above it stands out for a moment instead, with Take over beside it. Only a click made while the pane is open counts.
-  const [nudged, setNudged] = useState(false)
+  // The page is a native view over the pane, so what it refused can't be answered on top of it: the control bar stands
+  // out for a moment instead. Only a click or a key while the pane is open counts.
   const blockedAt = tab?.blockedAt
   const seenBlock = useRef<{ tab?: string; at?: number }>({})
   useEffect(() => {
     const seen = seenBlock.current
     seenBlock.current = { tab: tabId, at: blockedAt }
-    if (!blockedAt || seen.tab !== tabId || seen.at === blockedAt) return
-    setNudged(true)
-    const timer = setTimeout(() => setNudged(false), BLOCKED_NOTICE_MS)
-    return () => clearTimeout(timer)
-  }, [tabId, blockedAt])
-  const blockedNotice = nudged && tab && !usable(tab) && !tab.paused ? controllerText(tab) : ''
+    if (blockedAt && seen.tab === tabId && seen.at !== blockedAt) nudge()
+  }, [tabId, blockedAt, nudge])
+  const turn = turnOpen(useWorkspaceTask(host, taskId)?.status)
+  const bar = controlBar({
+    holder: tab ? controlHolder(tab) : 'free',
+    thing: 'page',
+    turn,
+    mayUse: true,
+    settling: !!tab && !tab.inputReady && !tab.crashed,
+    doing: tab?.doing,
+  })
 
   const run = useCallback(
     async <T,>(work: () => Promise<T>): Promise<T | undefined> => {
@@ -179,7 +199,7 @@ export function LocalBrowserView({
   )
 
   const open = useCallback(
-    async (raw: string) => {
+    async (raw: string, as = profile) => {
       const url = addressFrom(raw, search.template)
       if (!url) return setError(t('Enter a web address or something to search for.'))
       if (tabId) {
@@ -190,9 +210,10 @@ export function LocalBrowserView({
         }
         return
       }
-      const opened = await run(() => ramu.invoke('browser.open', host, taskId, url, profile))
+      const opened = await run(() => ramu.invoke('browser.open', host, taskId, url, as))
       if (opened) {
         startingNew.current = false
+        setPicked(null)
         setTab(opened.tab)
         setAddress(opened.tab.url)
         if (opened.profileFellBack)
@@ -202,21 +223,17 @@ export function LocalBrowserView({
     [host, taskId, tabId, run, profile, search.template, setTab, setError],
   )
 
-  // A new tab opens the search engine's own page, ready to search from, rather than an empty pane.
-  const newTab = useCallback(async () => {
-    let home: string
-    try {
-      home = new URL(search.template).origin
-    } catch {
-      home = 'https://duckduckgo.com'
-    }
-    startingNew.current = false
-    const opened = await run(() => ramu.invoke('browser.open', host, taskId, home, profile))
-    if (!opened) return
-    setTab(opened.tab)
+  // A new tab is the start page: nothing runs for it until it has an address, which opens in this same tab.
+  const newTab = useCallback(() => {
+    navigationGeneration.current++
+    startingNew.current = true
+    setPicked(null)
+    setTab(null)
+    setWebsiteDialog(null)
     setAddress('')
-    editingAddress.current = false
-  }, [host, taskId, profile, run, search.template, setTab])
+    setError(null)
+    focusAddress(() => addressField.current)
+  }, [setTab, setError])
   const newTabRef = useRef(newTab)
   newTabRef.current = newTab
 
@@ -238,6 +255,7 @@ export function LocalBrowserView({
           const generation = ++navigationGeneration.current
           const opened = await run(() => ramu.invoke('browser.open', host, taskId, requestedURL, profile))
           if (active && generation === navigationGeneration.current && opened) {
+            startingNew.current = false
             setTab(opened.tab)
             setAddress(opened.tab.url)
           }
@@ -245,13 +263,17 @@ export function LocalBrowserView({
         }
         const want = takeWantedTab(view.id)
         if (want === NEW_TAB) {
-          void newTabRef.current()
+          newTabRef.current()
           return
         }
+        const asked = want ? tabs.find((candidate) => candidate.id === want) : undefined
+        if (asked) startingNew.current = false
         const current =
-          (want ? tabs.find((candidate) => candidate.id === want) : undefined) ??
-          tabs.find((candidate) => candidate.id === (chosen.current ?? tabId ?? view.tabId)) ??
-          (!tabId && !view.tabId && !view.url && !startingNew.current ? tabs[0] : undefined)
+          asked ??
+          (startingNew.current
+            ? undefined
+            : (tabs.find((candidate) => candidate.id === (chosen.current ?? tabId ?? view.tabId)) ??
+              (!tabId && !view.tabId && !view.url ? tabs[0] : undefined)))
         setTab(current ?? null)
         if (!current) setWebsiteDialog(null)
         else {
@@ -293,6 +315,7 @@ export function LocalBrowserView({
     setDialogBusy(false)
     setListError(null)
     startingNew.current = false
+    setPicked(null)
     setAddress(view.url ?? '')
     setError(null)
     setBusy(false)
@@ -416,7 +439,7 @@ export function LocalBrowserView({
       void run(() => ramu.invoke('browser.reload', host, taskId, entry.id))
     },
     openExternal: (entry) => void run(() => ramu.invoke('app.openExternal', entry.url)),
-    newTab: () => void newTab(),
+    newTab,
     reopenClosed: hasClosedTab(host, taskId)
       ? () => {
           const page = takeClosedTab(host, taskId)
@@ -435,8 +458,7 @@ export function LocalBrowserView({
         label: t(BROWSER_NEXT_STEP_LABEL[failedStep]),
         run: () => {
           setError(null)
-          if (failedStep === 'reopen') return void (tabActions.reopenClosed ?? (() => void newTab()))()
-          if (failedStep === 'take') return void take()
+          if (failedStep === 'reopen') return void (tabActions.reopenClosed ?? newTab)()
           setAttempt((value) => value + 1)
         },
       }
@@ -532,6 +554,8 @@ export function LocalBrowserView({
     }
   }
 
+  // The start page beside the thread's other tabs is a tab of its own, which closing leaves for the last of them.
+  const blank = listed && !tab && !busy && threadTabs.length > 0
   const newTabButton = (
     <Button
       type="button"
@@ -541,7 +565,7 @@ export function LocalBrowserView({
       aria-label={t('New browser tab')}
       title={t('New browser tab')}
       disabled={busy}
-      onClick={() => void newTab()}
+      onClick={newTab}
     >
       <Plus size={14} />
     </Button>
@@ -549,7 +573,7 @@ export function LocalBrowserView({
   return (
     <div ref={pane} className="browser-view flex min-h-0 min-w-0 flex-1 flex-col">
       {/* One page needs no strip under the pane's own Browser tab: New tab then sits in the toolbar. */}
-      {threadTabs.length > 1 && (
+      {(threadTabs.length > 1 || blank) && (
         <div
           role="tablist"
           aria-label={t('Browser tabs')}
@@ -566,7 +590,7 @@ export function LocalBrowserView({
               actions={tabActions}
             />
           ))}
-          {newTabButton}
+          {blank ? <BlankTabChip onClose={() => select(threadTabs.at(-1)!)} /> : newTabButton}
         </div>
       )}
       {websiteDialog && (
@@ -600,9 +624,7 @@ export function LocalBrowserView({
                 </Button>
               </>
             ) : (
-              <Button type="button" variant="secondary" size="sm" onClick={() => void take()}>
-                {t('Take over')}
-              </Button>
+              <p className="m-0 text-caption text-muted-foreground">{t(CONTROL_FIRST.dialog)}</p>
             )}
           </div>
         </div>
@@ -646,6 +668,7 @@ export function LocalBrowserView({
           <RotateCw size={14} />
         </Button>
         <Input
+          ref={addressField}
           size="sm"
           aria-label={t('Web address')}
           placeholder={t('Search or enter a web address')}
@@ -675,33 +698,14 @@ export function LocalBrowserView({
             <MousePointerClick size={14} className={picking ? 'text-primary' : undefined} />
           </Button>
         )}
-        {/* A free tab needs no step: using it makes it yours. Taking over is for a page the agent or another device holds. */}
-        {tab && !tab.free && (!mine(tab) || tab.paused) && (
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            disabled={busy}
-            title={t('Take over')}
-            onClick={() => void take()}
-          >
-            <Hand size={14} />
-            <span className="@max-[520px]/bar:sr-only">{t('Take over')}</span>
-          </Button>
-        )}
-        {mine(tab) && tab?.inputReady && (
-          // Shown while this person holds the page: the filled hand says so, beside the step that hands it back.
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            disabled={busy}
-            title={t('Let the agent continue')}
-            onClick={() => void release()}
-          >
-            <Hand size={14} className="text-primary" fill="currentColor" aria-hidden />
-            <span className="@max-[520px]/bar:sr-only">{t('Let the agent continue')}</span>
-          </Button>
+        {tab && (
+          <ControlBar
+            bar={bar}
+            nudged={nudged}
+            busy={busy}
+            onTake={() => void take()}
+            onRelease={() => void release()}
+          />
         )}
         {tab && (
           <Button
@@ -714,7 +718,7 @@ export function LocalBrowserView({
             <ArrowUpRight size={14} />
           </Button>
         )}
-        {threadTabs.length <= 1 && newTabButton}
+        {threadTabs.length <= 1 && tab && newTabButton}
         {/* With no strip there is no tab to close from, so the single page closes from the toolbar. */}
         {tab && threadTabs.length <= 1 && (
           <Button
@@ -760,64 +764,49 @@ export function LocalBrowserView({
           )}
         </div>
       )}
-      {blockedNotice && !error && !listError && !tab?.crashed ? (
-        <div
-          role="alert"
-          className="flex flex-none flex-wrap items-center gap-x-3 gap-y-1 border-b border-(--line) bg-accent px-3 py-1.5 text-caption text-accent-foreground"
-        >
-          <span className="min-w-0 flex-1">{blockedNotice}</span>
-          <Button type="button" size="sm" disabled={busy} onClick={() => void take()}>
-            <Hand size={14} />
-            {t('Take over')}
-          </Button>
+      {(error || listError || tab?.crashed) && (
+        <div className="flex flex-none items-center gap-2 px-3 py-1 text-caption text-muted-foreground" role="alert">
+          <span className="min-w-0 flex-1">
+            {error ?? listError?.text ?? t('This page stopped working. Reload it.')}
+          </span>
+          {nextStep && (
+            <Button type="button" size="xs" variant="secondary" disabled={busy} onClick={nextStep.run}>
+              {nextStep.label}
+            </Button>
+          )}
         </div>
-      ) : (
-        (error || listError || tab?.crashed || (tab && (tab.free || tab.released || controllerText(tab)))) && (
-          <div
-            className="flex flex-none items-center gap-2 px-3 py-1 text-caption text-muted-foreground"
-            role={error || listError || tab?.crashed ? 'alert' : 'status'}
-          >
-            <span className="min-w-0 flex-1">
-              {error ??
-                listError?.text ??
-                (tab?.paused
-                  ? t('Control disconnected. Use the page to continue.')
-                  : tab?.free
-                    ? t('Free to use. The agent picks it up again when it needs it.')
-                    : tab?.released
-                      ? t('Handed back. The agent takes over on its next run.')
-                      : tab?.crashed
-                        ? t('This page stopped working. Reload it.')
-                        : mine(tab) && !tab?.inputReady
-                          ? t('Waiting for the current browser action to finish')
-                          : tab
-                            ? controllerText(tab)
-                            : '')}
-            </span>
-            {nextStep && (
-              <Button type="button" size="xs" variant="secondary" disabled={busy} onClick={nextStep.run}>
-                {nextStep.label}
-              </Button>
-            )}
-          </div>
-        )
       )}
 
-      <div ref={area} className="min-h-0 flex-1" aria-label={t('Page')}>
-        {tab && covered && (
-          <p className="m-0 p-6 text-center text-muted-foreground">{t('The page returns when this dialog closes.')}</p>
+      {/* The page is a view of the system above this one, so its outline is drawn in a gap that is always there. */}
+      <div
+        className={cn(
+          'flex min-h-0 flex-1 flex-col border',
+          tab?.controller === 'agent' && !tab.crashed ? 'border-brand' : 'border-transparent',
         )}
-        {!tab &&
-          (!listed || busy ? (
-            <div className="flex items-center justify-center gap-2 p-6 text-muted-foreground">
-              <LoaderCircle size={15} className="spin [animation:spin_0.9s_linear_infinite]" aria-hidden />
-              <span>{busy ? t('Opening page…') : t('Loading…')}</span>
-            </div>
-          ) : (
+      >
+        <div ref={area} className="min-h-0 flex-1" aria-label={t('Page')}>
+          {tab && covered && (
             <p className="m-0 p-6 text-center text-muted-foreground">
-              {t('Choose a tab or enter an address to open a page.')}
+              {t('The page returns when this dialog closes.')}
             </p>
-          ))}
+          )}
+          {!tab &&
+            (!listed || busy ? (
+              <div className="flex items-center justify-center gap-2 p-6 text-muted-foreground">
+                <LoadingIcon />
+                <span>{busy ? t('Opening page…') : t('Loading…')}</span>
+              </div>
+            ) : (
+              <BrowserStart
+                taskId={taskId}
+                engine="desktop"
+                profileId={profile}
+                onProfile={setPicked}
+                onOpen={(url, as) => void open(url, as)}
+                onShown={() => focusAddress(() => addressField.current)}
+              />
+            ))}
+        </div>
       </div>
       {confirmClose && (
         <Dialog

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { reportDelivery, reportPullRequests } from '../src/chat/threadReport'
-import { threadRowPullRequests, threadRowView } from '../src/chat/threadRowView'
+import { rowActionRequest, threadRowView, threadRowWork } from '../src/chat/threadRowView'
 import { translate, type TranslationValues } from '../src/i18n'
 import type { TaskPullRequest, ThreadReportOrigin } from '../src/types'
 
@@ -92,8 +91,12 @@ describe('a report’s row', () => {
     })
   })
 
-  it('keeps the report itself folded: only a question or a failure is said under the title', () => {
-    expect(view({ report: report({ detail: 'All done.' }) }).line).toBeUndefined()
+  it('says its result or its failure under the title, and the result gives way to the opened report', () => {
+    expect(view({ report: report({ detail: 'All done.\nMore.' }) }).line).toEqual({
+      text: 'All done.',
+      tone: 'muted',
+      preview: true,
+    })
     expect(view({ report: report({ outcome: 'failed', reason: 'Tests failed\nlog' }) }).line).toEqual({
       text: 'Tests failed',
       tone: 'bad',
@@ -101,7 +104,7 @@ describe('a report’s row', () => {
   })
 })
 
-describe('the pull request beside the title', () => {
+describe('the pull requests of a settled thread', () => {
   const pr = (rest: object) =>
     ({
       repoId: 'r',
@@ -114,25 +117,97 @@ describe('the pull request beside the title', () => {
       checks: 'success',
       ...rest,
     }) as TaskPullRequest
-  const beside = (one: TaskPullRequest) => threadRowPullRequests(null, reportPullRequests({ pullRequest: one }), say)
+  const settled = { ongoing: false, ask: null }
+  const work = (one: TaskPullRequest, rest: Partial<Parameters<typeof threadRowWork>[1]> = {}) =>
+    threadRowWork({ pullRequest: one }, { ...settled, ...rest }, say)
 
-  it('leads with its checks, or with what blocks it', () => {
-    expect(beside(pr({}))[0]).toMatchObject({ text: '#7', status: 'Checks passed', checks: 'success' })
-    expect(beside(pr({ checks: 'pending', stage: 'checks-pending' }))[0]).toMatchObject({ status: 'Checks running' })
-    for (const checks of ['success', 'failure']) {
-      const [conflicts] = beside(pr({ stage: 'conflicts', checks }))
-      expect(conflicts).toMatchObject({ tone: 'bad', status: expect.stringMatching(/conflict/i) })
-      expect(conflicts?.checks).toBeUndefined()
-    }
+  it('says nothing of them while the thread works or asks', () => {
+    const failing = pr({ checks: 'failure', stage: 'checks-failing' })
+    expect(work(failing, { ongoing: true })).toBeNull()
+    expect(work(failing, { ask: 'input' })).toBeNull()
   })
 
-  it('names the merged one, and nothing for a bare commit', () => {
-    const merged = reportDelivery({}, say, {
-      lifecycle: { state: 'delivered', delivered: { via: 'merged', number: 7, url: 'https://github.com/o/r/pull/7' } },
+  it('names the only one, with the one step it needs', () => {
+    expect(work(pr({ state: 'merged', stage: 'merged' }))).toEqual({
+      text: 'Pull request #7 merged',
+      tone: 'good',
+      url: 'https://github.com/o/r/pull/7',
     })
-    expect(threadRowPullRequests(merged, [], say)).toEqual([
-      expect.objectContaining({ text: '#7', status: 'Merged into main', tone: 'good' }),
-    ])
-    expect(threadRowPullRequests(reportDelivery({ delivery: 'pushed', commit: 'abc1234' }, say), [], say)).toEqual([])
+    expect(work(pr({ stage: 'ready' }))).toMatchObject({ act: { kind: 'merge' } })
+    expect(work(pr({ stage: 'ready', merging: 'auto' }))?.act).toBeUndefined()
+    expect(work(pr({ checks: 'failure', stage: 'checks-failing' }))).toMatchObject({
+      text: 'Checks failed on pull request #7',
+      act: { kind: 'fix', why: 'checks' },
+    })
+    expect(work(pr({ stage: 'conflicts' }))).toMatchObject({ act: { kind: 'fix', why: 'conflicts' } })
+    // Another thread is on it.
+    expect(work(pr({ stage: 'conflicts', resolving: { taskId: 'x', title: 'X' } }))?.act).toBeUndefined()
+  })
+
+  it('counts several in one phrase, and offers one way to all that wait', () => {
+    const merged = pr({ number: 8, state: 'merged', stage: 'merged' })
+    const ready = pr({ number: 9, stage: 'ready' })
+    const failing = pr({ checks: 'failure', stage: 'checks-failing' })
+    expect(work({ ...failing, otherCount: 3, others: [merged, merged, merged] })).toMatchObject({
+      text: '4 pull requests · 1 needs a fix',
+      act: { kind: 'fix' },
+    })
+    expect(work({ ...ready, otherCount: 2, others: [ready, ready] })).toMatchObject({
+      text: '3 pull requests · 3 are ready to merge',
+      act: { kind: 'review', count: 3 },
+    })
+    expect(work({ ...merged, otherCount: 1, others: [merged] })?.text).toBe('2 pull requests · All merged')
+  })
+})
+
+describe('what a thread asks, read from the thread itself', () => {
+  const asking = (request: object | null) =>
+    task({
+      status: request ? 'needs-input' : 'running',
+      inputSummary: request && {
+        count: 1,
+        approvals: 0,
+        connectors: 0,
+        requests: [{ sessionId: 's', requestId: 'q', kind: 'question', title: 'Sign in to the bank', ...request }],
+      },
+    })
+
+  it('says the task and its own answers, though the question itself was never passed on', () => {
+    const row = view({
+      thread: {},
+      task: asking({
+        choices: { key: '0', options: ['Done', "I can't"] },
+        open: { kind: 'browser', label: 'Open sign-in' },
+      }),
+      report: report({ outcome: 'needs-input', detail: 'I will wait here.' }),
+    })
+    expect(row).toMatchObject({ state: 'Needs you', ask: 'input', line: { text: 'Sign in to the bank' } })
+    expect(rowActionRequest(row.request)).toEqual({
+      sessionId: 's',
+      requestId: 'q',
+      place: { kind: 'browser', label: 'Open sign-in' },
+      key: '0',
+      answers: ['Done', "I can't"],
+    })
+    expect(rowActionRequest({ ...row.request!, open: undefined })).toBeNull()
+  })
+
+  it('drops it the moment the thread no longer waits, whatever the passed on question still says', () => {
+    const row = view({ thread: {}, task: asking(null), question })
+    expect(row).toMatchObject({ state: 'Working', ask: null })
+    expect(row.request).toBeUndefined()
+  })
+
+  it('never shows the agent’s last words as what it needs', () => {
+    expect(view({ report: report({ outcome: 'needs-input', detail: 'All set, waiting.' }) }).line).toBeUndefined()
+  })
+
+  it('says what a finished one came back with', () => {
+    const line = view({
+      thread: {},
+      task: task({ status: 'idle', doneAt: 1 }),
+      report: report({ detail: 'Fixed it.' }),
+    }).line
+    expect(line).toEqual({ text: 'Fixed it.', tone: 'muted', preview: true })
   })
 })

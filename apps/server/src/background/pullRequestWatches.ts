@@ -5,8 +5,10 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { feedbackSettled, feedbackUrl } from '../agent/staleFeedback'
 import type {
+  AgentSessionInfo,
   AppPreferences,
   ForgeCheck,
+  MergeHoldReason,
   MergeQueueRemoval,
   PullRequestAutomation,
   PullRequestFeedbackKind,
@@ -34,8 +36,12 @@ import {
   reviewThreads,
 } from '../workspace/forge'
 import { reviewerFollowUpPrompt, reviewThreadsPrompt } from '../workspace/forge/reviewPrompt'
+import { folderOf } from '../workspace/forge/mergeBase'
+import { checksAbout, conflictsAbout, type PullRequestWork } from './pullRequestWork'
+import type { ConflictWorker } from '@ramu/shared/pullRequestConflicts'
 import type { PullRequestDrafts } from './pullRequestDrafts'
 import type { PullRequestIndex } from './pullRequestIndex'
+import type { PullRequestReader } from './pullRequestReader'
 import { fingerprint } from './inputGate'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { coversPath } from '../agent/covers'
@@ -45,6 +51,11 @@ import { RepeatedFailures } from './repeatedFailures'
 const KEY = 'pull-request-watches'
 const MERGED = 'Pull request {0} was merged'
 const INTERVAL = 60_000
+/** How long after checks failed a thread is still counted on to hear of it. */
+const ABOUT_TO_FIX_MS = 3 * 60_000
+/** What an agent is told of a merge on hold, so it puts it right and never queues a second one. */
+const HELD_ON =
+  'It goes ahead by itself once that is put right and every required check passes. Do not ask for the merge again.'
 const RATE_LIMIT_PAUSE = 10 * 60_000
 /**
  * A reviewer often leaves several comments over a few minutes. A round waits until none arrived for this long, so the
@@ -120,8 +131,13 @@ interface Watch {
   /** The newest head a reviewer's watch has seen but not followed up yet, and since when, to wait for pushes to stop. */
   pushedHead?: string
   pushedAt?: number
-  /** Checks were seen running or failing since the thread was last told they passed; only then does a green read count. */
+  /**
+   * The thread is owed word that the checks passed: they were not all green when last read, or had not been reported yet.
+   * Checks that were green before the watch began are not news.
+   */
   unfinished?: boolean
+  /** The commit whose checks were last read finished, so a push whose checks pass between two reads is still told. */
+  checkedHead?: string
   /** The fix rounds of the current run of red checks; cleared once every check finishes green. */
   fix?: FixRun
   /** When the automatic review rounds of the last day were handed over. */
@@ -142,6 +158,8 @@ const PUSHES = 'branch-pushes'
 const PUSH_TTL = 3 * 60 * 60_000
 /** A push with no checks at all after this long has no CI or deploy to wait for. */
 const NO_CHECKS_TTL = 20 * 60_000
+/** How long an agent's own word about its goal waits for a fresh read of its checks. */
+const READ_CHECKS_MS = 8000
 /** At most this many checks are listed when a push's checks pass. */
 const PASSED_LIMIT = 12
 /** A push made from a thread, followed until the checks on its commit (CI and platform deploys) finish. */
@@ -169,6 +187,14 @@ const linkOf = (pr: PullRequestInfo) => ({
 const isRateLimit = (error: unknown) =>
   /rate limit|HTTP 429|secondary rate/i.test(error instanceof Error ? error.message : '')
 
+/** Every check the service reports has finished without a failure; none reported yet says nothing. */
+const checksGreen = (pr: PullRequestInfo) =>
+  pr.checks.length > 0 && !pr.checks.some((check) => check.state === 'pending' || check.state === 'failure')
+
+/** A watch's start: checks that are not green yet are owed to the thread, however fast they pass. */
+const owedGreen = (pr: PullRequestInfo): Pick<Watch, 'unfinished' | 'checkedHead'> =>
+  checksGreen(pr) ? (pr.headCommit ? { checkedHead: pr.headCommit } : {}) : { unfinished: true }
+
 function checksSignature(pr: PullRequestInfo): string {
   return fingerprint({ head: pr.headCommit, checks: pr.checks.filter((check) => check.state === 'failure') })
 }
@@ -193,7 +219,7 @@ function passedChecksNote(branch: string, sha: string, checks: readonly ForgeChe
   ].join('\n')
 }
 
-function conflictsPrompt(pr: PullRequestInfo): string {
+function conflictsPrompt(pr: Pick<PullRequestInfo, 'number' | 'headBranch' | 'baseBranch'>): string {
   return [
     `Pull request #${pr.number} (${pr.headBranch}) now has merge conflicts with ${pr.baseBranch}.`,
     `Bring ${pr.baseBranch} in the way this repository does (merge or rebase onto the fetched ${pr.baseBranch}), resolve each conflict keeping the intent of both sides, run the relevant checks, and push.`,
@@ -278,6 +304,9 @@ export class PullRequestWatchService {
   /** Set at startup: where replies are drafted and which pull request each thread works on. */
   drafts: PullRequestDrafts | null = null
   index: PullRequestIndex | null = null
+  conflictWork: PullRequestWork | null = null
+  /** Set by the server: which thread works on a pull request's failing checks. */
+  fixWork: PullRequestWork | null = null
 
   register(server: McpServer, sessionId: string): void {
     if (this.agents.get(sessionId).parentId) return
@@ -292,11 +321,16 @@ export class PullRequestWatchService {
   private readonly urgent = new Set<string>()
   /** Set when a service rate limits the reads beyond status and checks, so those keep going meanwhile. */
   private extrasPausedUntil = 0
+  /** Set by the server: reads what every background caller follows together. */
+  reader: Pick<PullRequestReader, 'look' | 'status'> | null = null
   /** What each watched pull request's further reads returned, and the change of it they were read at. */
   private readonly details = new Map<string, { changedAt: string; at: number; value: Promise<unknown> }>()
   private readonly failures = new RepeatedFailures('Pull request watch')
   /** Watches whose pull request still had checks running when last read; a thread following one waits for them. */
   private readonly checksRunning = new Set<string>()
+  /** Watches whose pull request listed no checks for its newest commit, and since when; see `checksToWaitFor`. */
+  private readonly unreported = new Map<string, { head: string; since: number }>()
+  private readonly startedAt = Date.now()
   /** Supplied by the host: whether a repository root's pull request changes arrive as live updates. */
   liveRoot: (root: string) => boolean = () => false
   /** Supplied by the host: whether a merge when checks pass is held for this pull request, which merges it itself. */
@@ -321,6 +355,11 @@ export class PullRequestWatchService {
 
   private list(): Watch[] {
     return (this.kept ??= this.workspace.getAppState<Watch[]>(KEY, []))
+  }
+
+  /** The stored watches changed with the folder of a repository, so they are read again. */
+  folderMoved(): void {
+    this.kept = null
   }
 
   private save(watches: Watch[]): void {
@@ -445,6 +484,7 @@ export class PullRequestWatchService {
       account,
       delivered: {},
       since: Date.now(),
+      ...owedGreen(pr),
       ...(side === 'reviewer' ? { role: side, ...(pr.headCommit ? { head: pr.headCommit } : {}) } : {}),
     }
     this.save([...this.list().filter((w) => w.cwd !== cwd || w.url !== url), watch])
@@ -486,6 +526,53 @@ export class PullRequestWatchService {
     )
   }
 
+  /**
+   * The pull request whose check results are still to reach a session: they run, or its service has not listed them yet.
+   * A service that lists none for long has none to wait for, so nothing waits on them forever.
+   */
+  checksToWaitFor(sessionId: string, now = Date.now()): { number?: number } | null {
+    const watch = this.list().find((entry) => {
+      if (entry.sessionId !== sessionId || (entry.role ?? 'author') !== 'author') return false
+      if (this.checksRunning.has(entry.id)) return true
+      if (!entry.unfinished) return false
+      const none = this.unreported.get(entry.id)
+      if (none) return now - none.since < NO_CHECKS_TTL
+      // Not read since this service started; one read and finished is no longer waited for.
+      return !this.readOnce.has(entry.id) && now - Math.max(entry.since ?? 0, this.startedAt) < NO_CHECKS_TTL
+    })
+    if (!watch) return null
+    const number = Number(/(\d+)\/?$/.exec(watch.url)?.[1])
+    return number ? { number } : {}
+  }
+
+  /** Watches read since this service started. */
+  private readonly readOnce = new Set<string>()
+
+  /** Keeps whether a pull request's checks run, or are not listed yet, for whoever waits on them. */
+  private noteChecks(watch: Watch, pr: PullRequestInfo): void {
+    this.readOnce.add(watch.id)
+    if (pr.checks.some((check) => check.state === 'pending')) this.checksRunning.add(watch.id)
+    else this.checksRunning.delete(watch.id)
+    const head = pr.headCommit ?? ''
+    if (pr.checks.length) this.unreported.delete(watch.id)
+    else if (this.unreported.get(watch.id)?.head !== head) this.unreported.set(watch.id, { head, since: Date.now() })
+    this.armGreen(watch, pr)
+  }
+
+  /** Reads a session's pull requests now, so what it is told of their checks is not a poll old. Never throws. */
+  async readChecks(sessionId: string): Promise<void> {
+    const own = this.list().filter((watch) => watch.sessionId === sessionId && (watch.role ?? 'author') === 'author')
+    const read = Promise.all(
+      own.map(async (watch) => {
+        const { pullRequest: pr, availability } = await pullRequestStatus(watch.cwd, watch.url)
+        if (availability === 'ready' && pr?.state === 'open' && this.find(watch.id)) this.noteChecks(watch, pr)
+      }),
+    ).catch(() => {})
+    let timer: NodeJS.Timeout | undefined
+    await Promise.race([read, new Promise((resolve) => (timer = setTimeout(resolve, READ_CHECKS_MS)))])
+    clearTimeout(timer)
+  }
+
   /** Which watch, if any, follows a pull request in a checkout; for the reviewer's side after a review goes out. */
   following(cwd: string, url: string): string | null {
     return this.list().find((watch) => watch.cwd === cwd && watch.url === url)?.sessionId ?? null
@@ -495,7 +582,11 @@ export class PullRequestWatchService {
     const all = this.list(),
       remaining = all.filter((watch) => !predicate(watch))
     if (all.length === remaining.length) return
-    for (const watch of all) if (!remaining.includes(watch)) this.checksRunning.delete(watch.id)
+    for (const { id } of all.filter((watch) => !remaining.includes(watch))) {
+      this.checksRunning.delete(id)
+      this.unreported.delete(id)
+      this.readOnce.delete(id)
+    }
     this.save(remaining)
     this.changed()
   }
@@ -509,7 +600,9 @@ export class PullRequestWatchService {
     } catch {
       return
     }
-    const session = this.agents.list(taskId).findLast((session) => !session.parentId && coversPath(session.covers, cwd))
+    const session = this.agents
+      .list(taskId)
+      .findLast((session) => !session.parentId && this.worksIn(session, cwd, repoId))
     if (!session || session.state === 'stopped') return
     const branch = await currentBranch(cwd)
     if (!branch || this.stopping) return
@@ -527,6 +620,7 @@ export class PullRequestWatchService {
       account: await resolvedAccountChoice(cwd),
       delivered: {},
       since: Date.now(),
+      ...owedGreen(pr),
     }
     if (!this.valid(watch)) return
     this.save([...this.list(), watch])
@@ -651,7 +745,7 @@ export class PullRequestWatchService {
         // Passing checks ask for nothing.
         !failed,
         // A later push's checks replace an earlier one's that has not been read yet.
-        `checks:${branch}`,
+        checksAbout(branch),
       )
       this.workspace.setAppState(
         PUSHES,
@@ -703,7 +797,14 @@ export class PullRequestWatchService {
     const delivered = await this.deliver(watch, kind, checksSignature(pr), prompt, true, undefined, note)
     if (!delivered) throw new Error('The watch or branch changed while collecting feedback. Refresh and try again.')
     if (fix) this.update(watch.id, { fix })
+    if (kind === 'checks') this.beganFixing(watch, pr)
     return watch.sessionId
+  }
+
+  /** Whether this is the session's checkout of the repository; for a project's, the repository's own folder. */
+  private worksIn(session: AgentSessionInfo, cwd: string, repoId: string): boolean {
+    const binding = this.workspace.checkoutOf(session.taskId, repoId)
+    return binding.cwd === cwd && (binding.taskId !== session.taskId || coversPath(session.covers, cwd))
   }
 
   private valid(watch: Watch): boolean {
@@ -712,9 +813,8 @@ export class PullRequestWatchService {
       return (
         !session.parentId &&
         session.state !== 'stopped' &&
-        coversPath(session.covers, watch.cwd) &&
         this.workspace.taskStatus(session.taskId) !== 'archived' &&
-        this.workspace.getBinding(session.taskId, watch.repoId).cwd === watch.cwd
+        this.worksIn(session, watch.cwd, watch.repoId)
       )
     } catch {
       return false
@@ -760,9 +860,11 @@ export class PullRequestWatchService {
         // Newer failing checks (or conflicts/green notices) replace older ones still waiting; review rounds carry their own comments.
         kind === 'green'
           ? `green:${watch.url}`
-          : kind === 'checks' || kind === 'conflicts'
-            ? `${kind}:${watch.branch}`
-            : undefined,
+          : kind === 'checks'
+            ? checksAbout(watch.branch)
+            : kind === 'conflicts'
+              ? conflictsAbout(watch.branch)
+              : undefined,
         manual,
       )
       this.save(
@@ -1044,12 +1146,17 @@ export class PullRequestWatchService {
     const now = Date.now()
     const rests = this.resting(urgent, now)
     const statusKey = (watch: Watch) => `${watch.url}|${watch.connectionId ?? ''}`
+    // Asked together which of them changed; the rest stand as last read. A live update says one did, so it is read.
+    const reader = urgent.size ? null : this.reader
+    await reader?.look(this.list().filter((watch) => this.valid(watch) && !rests.has(watch.url)))
+    const statusOf = (watch: Watch) =>
+      reader ? reader.status(watch.cwd, watch.url) : pullRequestStatus(watch.cwd, watch.url)
     // Every pull request due a look is read up front, a few at a time, so one slow service does not hold the rest.
     const read = limiter(WATCH_READS)
     for (const watch of this.list()) {
       // Decided once per pull request, so every watch of it reads or rests together.
       if (!this.valid(watch) || rests.has(watch.url) || statuses.has(statusKey(watch))) continue
-      const pending = read(() => pullRequestStatus(watch.cwd, watch.url))
+      const pending = read(() => statusOf(watch))
       // A watch that ends before its result is used must not leave the read's failure unhandled.
       pending.catch(() => {})
       statuses.set(statusKey(watch), pending)
@@ -1075,7 +1182,7 @@ export class PullRequestWatchService {
           }
         }
         let pending = statuses.get(statusKey(watch))
-        if (!pending) statuses.set(statusKey(watch), (pending = pullRequestStatus(watch.cwd, watch.url)))
+        if (!pending) statuses.set(statusKey(watch), (pending = statusOf(watch)))
         const { pullRequest: pr, availability } = await pending
         if (availability !== 'ready') continue
         if (pr?.state === 'merged') {
@@ -1087,9 +1194,7 @@ export class PullRequestWatchService {
           this.remove((entry) => entry.id === watch.id)
           continue
         }
-        if (pr.checks.some((check) => check.state === 'pending')) this.checksRunning.add(watch.id)
-        else this.checksRunning.delete(watch.id)
-        this.armGreen(watch, pr)
+        this.noteChecks(watch, pr)
         // Switching branches suspends delivery. A stopped thread or pending request stays under user control.
         if (this.suspended(watch) || (await currentBranch(watch.cwd)) !== watch.branch) continue
         this.agents.wakeBackground(watch.sessionId)
@@ -1115,23 +1220,35 @@ export class PullRequestWatchService {
     }
   }
 
-  /** Running or failing checks start a new cycle: the next all-green read is news, and may be told again. */
+  /**
+   * Checks that are not green start a new cycle: the next all-green read is news, and may be told again. So does a new
+   * commit already green when first read, whose checks passed between two reads.
+   */
   private armGreen(watch: Watch, pr: PullRequestInfo): void {
-    if (!pr.checks.some((check) => check.state === 'pending' || check.state === 'failure')) return
+    const current = this.find(watch.id)
+    if (!current) return
+    if (checksGreen(pr)) {
+      const head = pr.headCommit
+      if (!head || current.checkedHead === head) return
+      const pushed = current.checkedHead !== undefined && current.delivered.green !== head
+      this.update(watch.id, { checkedHead: head, ...(pushed ? { unfinished: true } : {}) })
+      return
+    }
+    // A service that lists no checks for a moment, on a commit already told green, starts nothing.
+    if (!pr.checks.length && current.checkedHead === (pr.headCommit ?? current.checkedHead)) return
     this.forget(watch.id, 'green')
-    if (this.find(watch.id)?.unfinished) return
-    this.update(watch.id, { unfinished: true })
+    if (!current.unfinished) this.update(watch.id, { unfinished: true })
   }
 
   /**
-   * Tells the thread once that its pull request's checks all passed, after they were seen running or failing. Not
-   * for a merge Ramu holds (it merges and the merge is told), nor for a goal, which resumes on the checks itself.
+   * Tells the thread once that its pull request's checks all passed, also while it works toward a goal: a turn that
+   * began before the pass may end believing they still run, and nothing would tell it later. Waiting in the queue, the
+   * message goes out when that turn ends. Not for a merge Ramu holds: it merges, and the merge is told.
    */
   private async pollGreen(watch: Watch, pr: PullRequestInfo): Promise<void> {
-    if ((watch.role ?? 'author') !== 'author') return
-    if (!pr.checks.length || pr.checks.some((check) => check.state === 'pending' || check.state === 'failure')) return
+    if ((watch.role ?? 'author') !== 'author' || !checksGreen(pr)) return
     if (!this.find(watch.id)?.unfinished) return
-    if (this.holdsMerge(watch.url) || this.agents.getGoal(watch.sessionId)?.status === 'active') {
+    if (this.holdsMerge(watch.url)) {
       this.update(watch.id, { unfinished: false })
       return
     }
@@ -1186,16 +1303,41 @@ export class PullRequestWatchService {
     // A reviewer's checkout holds someone else's pull request: nothing of theirs is pushed.
     const fix = (watch.role ?? 'author') === 'author' ? fixNote(pr, run.attempts, this.holdPush(watch.url)) : undefined
     const note = [fix, await this.stillQueued(watch, pr)].filter(Boolean).join(' ') || undefined
-    if (await this.deliver(watch, 'checks', signature, prompt, false, undefined, note))
+    if (await this.deliver(watch, 'checks', signature, prompt, false, undefined, note)) {
       this.update(watch.id, { fix: run })
+      if ((watch.role ?? 'author') === 'author') this.beganFixing(watch, pr)
+    }
   }
 
-  /** Told with checks that only never got a verdict: the held merge survives them, so it is not asked for again. */
+  private beganFixing(watch: Watch, pr: PullRequestInfo): void {
+    this.fixWork?.began(this.agents.get(watch.sessionId).taskId, pr, checksAbout(watch.branch))
+  }
+
+  /**
+   * The thread Ramu is about to tell of checks that failed at `since`: between the two nobody is asked to fix them.
+   * Null with fixing switched off or given up, and once the thread should have heard.
+   */
+  aboutToFix(url: string, since: number): ConflictWorker | null {
+    if (Date.now() - since > ABOUT_TO_FIX_MS || !this.enabled(url, 'fixChecks')) return null
+    const watch = this.list().find((entry) => entry.url === url && (entry.role ?? 'author') === 'author')
+    if (!watch || watch.fix?.gaveUp || !this.valid(watch) || this.suspended(watch)) return null
+    const task = this.workspace.findTask(this.agents.get(watch.sessionId).taskId)
+    return task ? { taskId: task.id, title: task.title } : null
+  }
+
+  /** Reads one pull request's watches now, also when its service says nothing of it by itself. */
+  lookAt(url: string): void {
+    const roots = this.list().filter((watch) => watch.url === url)
+    if (roots.length) void this.pollNow(roots.map((watch) => watch.cwd)).catch(console.error)
+  }
+
+  /** Told with failing checks: the merge Ramu holds survives them, so it is not asked for again. */
   private async stillQueued(watch: Watch, pr: PullRequestInfo): Promise<string | undefined> {
     if (!this.holdsMerge(watch.url)) return
     const unjudged = await noVerdictChecks(watch.cwd, pr.checks).catch(() => [])
     const without = new Set(unjudged.map(({ check }) => check))
-    if (pr.checks.some((check) => check.state === 'failure' && !without.has(check))) return
+    if (pr.checks.some((check) => check.state === 'failure' && !without.has(check)))
+      return `The queued merge is on hold, not cancelled. ${HELD_ON}`
     return 'These checks were cancelled or never ran, so the queued merge is still held by Ramu and goes ahead once every check passes. Re-run them with pull_request_rerun_checks and do not ask for the merge again.'
   }
 
@@ -1210,7 +1352,11 @@ export class PullRequestWatchService {
     if (conflicts) {
       const signature = fingerprint({ head: pr.headCommit ?? '', base: pr.baseBranch })
       if (this.list().find((entry) => entry.id === watch.id)?.delivered.conflicts !== signature)
-        await this.deliver(watch, 'conflicts', signature, conflictsPrompt(pr), false, 'Merge conflict on {0}')
+        if (
+          !this.conflictWork?.of(pr.url, pr) &&
+          (await this.deliver(watch, 'conflicts', signature, conflictsPrompt(pr), false, 'Merge conflict on {0}'))
+        )
+          this.conflictWork?.began(this.agents.get(watch.sessionId).taskId, pr)
     }
     const removal = await this.detail('queue', watch, pr, () => mergeQueueRemoval(watch.cwd, pr.url)).catch(() => null)
     const current = this.list().find((entry) => entry.id === watch.id)
@@ -1375,20 +1521,66 @@ export class PullRequestWatchService {
   }
 
   /**
-   * A merge Ramu held for a pull request ended for a reason the checks watch does not tell (behind the base, review
-   * required, no permission): the thread that asked hears why, once.
+   * A queued merge ended, or is on `hold`, for a reason the checks watch does not tell (behind the base, closed): the
+   * thread that follows the pull request hears why, once.
    */
-  mergeGaveUp(cwd: string, url: string, number: string, reason: string): void {
+  mergeGaveUp(cwd: string, url: string, number: string, reason: string, hold?: MergeHoldReason): void {
     const watch = this.list().find((entry) => entry.url === url && entry.cwd === cwd)
     if (!watch || this.stopping || !this.valid(watch)) return
+    if (hold === 'conflicts')
+      return void this.mergeConflicted(watch).catch((error: unknown) =>
+        console.error('Could not tell a thread its queued merge conflicts:', error),
+      )
+    const about = `merge-gave-up:${url}`
     this.agents.enqueueBackground(
       watch.sessionId,
-      [`Pull request feedback for ${url}.`, `Merge of PR #${number} did not happen: ${reason}`].join('\n\n'),
+      [
+        `Pull request feedback for ${url}.`,
+        hold
+          ? `The merge of PR #${number} is on hold: ${reason} ${HELD_ON}`
+          : `Merge of PR #${number} did not happen: ${reason}`,
+      ].join('\n\n'),
       { cwd: watch.cwd, branch: watch.branch },
-      ramuMessage('Merge did not happen on {0}', { '0': url }),
-      true,
-      `merge-gave-up:${url}`,
+      ramuMessage(hold ? 'Merge on hold: {0}' : 'Merge did not happen on {0}', { '0': url }),
+      !hold,
+      about,
     )
+    const pr = hold && this.index?.known().find((entry) => entry.pr.url === url)?.pr
+    if (pr) this.fixWork?.began(this.agents.get(watch.sessionId).taskId, pr, about)
+  }
+
+  /**
+   * Conflicts hold a queued merge, so the thread is given them to resolve, also while the branch is out in another
+   * folder. Once per conflict, and not while a thread is at them already.
+   */
+  private async mergeConflicted(watch: Watch): Promise<void> {
+    const pr = this.index?.known().find((entry) => entry.pr.url === watch.url)?.pr
+    if (!pr || (watch.role ?? 'author') === 'reviewer' || this.conflictWork?.of(watch.url, pr)) return
+    const signature = fingerprint({ head: pr.headCommit ?? '', base: pr.baseBranch })
+    if (watch.delivered.conflicts === signature) return
+    const folder = await folderOf(watch.cwd, pr.headBranch).catch(() => null)
+    // Nowhere yet: the thread makes a folder for it, so its own may be on any branch meanwhile.
+    const checkout = folder
+      ? { cwd: folder, branch: pr.headBranch }
+      : { cwd: watch.cwd, branch: (await currentBranch(watch.cwd)) ?? watch.branch }
+    if (this.stopping || !this.valid(watch)) return
+    const where = folder
+      ? `The branch is checked out in ${folder}; work there.`
+      : `The branch is not checked out here. Make a worktree for it instead of switching a folder someone works in.`
+    this.agents.enqueueBackground(
+      watch.sessionId,
+      [
+        `Pull request feedback for ${watch.url}.`,
+        conflictsPrompt(pr),
+        `${where} The queued merge is on hold. ${HELD_ON}`,
+      ].join('\n\n'),
+      checkout,
+      ramuMessage('Merge conflict on {0}', { '0': watch.url }),
+      false,
+      conflictsAbout(pr.headBranch),
+    )
+    this.update(watch.id, { delivered: { ...watch.delivered, conflicts: signature } })
+    this.conflictWork?.began(this.agents.get(watch.sessionId).taskId, pr)
   }
 
   async stop(): Promise<void> {

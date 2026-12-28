@@ -106,8 +106,8 @@ export function ComposerTraySection({
       aria-label={name}
       {...props}
     >
-      <div className="composer-tray-header">
-        <CollapsibleTrigger render={<Button variant="ghost" />} className="composer-tray-trigger">
+      <div className="composer-tray-header row-fill">
+        <CollapsibleTrigger render={<Button variant="ghost" />} className="composer-tray-trigger row-main">
           {icon}
           {label(title)}
           {/* The section opens upward from the message box: up to open it, down once open. */}
@@ -168,14 +168,17 @@ export function TrayRow({
   const has = (node: ReactNode) => node !== undefined && node !== null && node !== false
   return (
     <li
-      className="composer-tray-row group/tray-row flex min-h-12 min-w-0 items-center gap-1 rounded-(--radius-s) pr-1.5 hover:bg-(--row-hover) has-focus-visible:bg-(--row-hover)"
+      className={cn(
+        'composer-tray-row group/tray-row flex min-h-12 min-w-0 items-center gap-1 rounded-(--radius-s) pr-1.5',
+        onClick && !disabled && 'row-fill',
+      )}
       onContextMenu={onContextMenu}
       onKeyDown={onKeyDown}
     >
       {menu}
       <Row
         lines={2}
-        className="h-auto min-h-12 w-auto min-w-0 flex-1 rounded-(--radius-s) bg-transparent py-1 hover:bg-transparent [&_.row-title]:line-clamp-3 [&_.row-title]:[overflow-wrap:anywhere] [&_.row-title]:whitespace-normal"
+        className="row-main h-auto min-h-12 w-auto min-w-0 flex-1 rounded-(--radius-s) bg-transparent py-1 hover:bg-transparent [&_.row-title]:line-clamp-3 [&_.row-title]:[overflow-wrap:anywhere] [&_.row-title]:whitespace-normal"
         lead={lead}
         title={title}
         reason={detail}

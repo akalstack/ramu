@@ -18,6 +18,7 @@ import { attachNestedWheelLatch } from '../../../chat/wheelLatch'
 import { t as translate, useLanguage } from '../../../i18n'
 import { clearView } from '../../../lib/clearView'
 import { reducedMotion, scrollMotion } from '../../../workspace/panelMotion'
+import { PANE_MOVED, usePaneShown } from '../../../workspace/paneShown'
 import { NEAR_BOTTOM_PX } from '../constants'
 import { REVEAL_PAD_PX, revealShift } from '@ramu/shared/chat/disclosureReveal'
 import { endShift, glideStep, heightsAround, openedBottom } from '../lib/disclosureReveal'
@@ -65,6 +66,8 @@ const REVEAL_MS = 1000
 const DISCLOSURE = '[aria-expanded]:not([aria-haspopup])'
 /** The longest a kept copy stays undrawn for the host's newer rows: a local read takes a fraction of it. */
 const CATCH_UP_MS = 120
+/** After the last change, longer than a glide to the end, the view is checked to be there. */
+const SETTLED_MS = 500
 /** Rows start at about this height until drawn; a turn is often taller. */
 const ESTIMATED_ROW_PX = 160
 /** How near the first row, in view heights, the reader comes before the turns above it are added. */
@@ -76,7 +79,7 @@ const EARLIER_WITHIN = 1
 const LAYOUT = {
   // The chat's title bar floats over the view's top, as the message box does over its foot.
   thread: {
-    viewport: `${TRANSCRIPT_VIEWPORT_CLASS} scroll-pt-(--pane-bar-h)`,
+    viewport: `${TRANSCRIPT_VIEWPORT_CLASS} scroll-pt-(--pane-bar-h) [--scrollbar-head:var(--chat-find-foot,var(--pane-bar-h,0px))]`,
     column: TRANSCRIPT_COLUMN_CLASS,
     head: 'pt-[calc(var(--pane-bar-h,0px)+16px)]',
     gap: 'pt-5',
@@ -112,7 +115,7 @@ function LatestRow({ row }: { row: TranscriptRow }) {
  * while the reader is at the end and lets go only when they move away themselves (see followIntent), and rows added
  * above, such as earlier turns, leave what is being read where it is.
  *
- * Rows that are kept in the page while off screen: every row while `everything` is set (Find searches the page),
+ * Rows that are kept in the page while off screen: every row while `everything` is set (a jump looks for its target),
  * `pinned`, rows the reader has touched (what they opened or typed into stays as they left it) and rows a text
  * selection spans.
  */
@@ -449,6 +452,47 @@ export function TranscriptList({
       void list.current.scrollToEnd({ animated: false })
   }, [following])
 
+  // While it was out of sight the view may have stood in a taller place (beside its project it is lower by the panel's
+  // bar), where the browser moves it to fit. Back at its old size, no resize says so. It is shown and moved in either
+  // order, so both put it right.
+  const shown = usePaneShown()
+  useLayoutEffect(() => {
+    if (!shown || !viewport) return
+    const keepEnd = () => {
+      const state = intent.current
+      if (!landed.current || state.released || state.headingToEnd || !viewport.clientHeight) return
+      // Set here as after a resize: the list, still at what it took for the end, would not move for some time.
+      const end = viewport.scrollHeight - viewport.clientHeight
+      if (end - viewport.scrollTop <= END_PX) return
+      state.lastTop = end
+      viewport.scrollTop = end
+    }
+    const onMoved = (event: Event) => {
+      if ((event as CustomEvent<HTMLElement>).detail.contains(viewport)) keepEnd()
+    }
+    // In this same frame, once the pane is laid out.
+    const frame = requestAnimationFrame(keepEnd)
+    window.addEventListener(PANE_MOVED, onMoved)
+    return () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener(PANE_MOVED, onMoved)
+    }
+  }, [shown, viewport])
+
+  // Whatever moved the end without the list hearing of it (rows settling while the window was covered, say), a reader
+  // who follows it sees the last row.
+  useEffect(() => {
+    if (!following || !viewport) return
+    const timer = setTimeout(() => {
+      const state = intent.current
+      if (!landed.current || state.released || state.headingToEnd || state.hiddenTop !== null || !viewport.clientHeight)
+        return
+      if (viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight > END_PX)
+        void list.current?.scrollToEnd({ animated: false })
+    }, SETTLED_MS)
+    return () => clearTimeout(timer)
+  }, [rows, following, viewport])
+
   const toEnd = (behavior: ScrollBehavior) => {
     wentToEnd(intent.current)
     setFollowing(true)
@@ -525,8 +569,11 @@ export function TranscriptList({
   const place = LAYOUT[layout]
   const indexOf = new Map(rows.map((row, index) => [row.key, index]))
   const spanned = selected.map((key) => indexOf.get(key)).filter((index) => index !== undefined)
+  const last = rows.at(-1)
   const keep = [
     ...touched,
+    // The end being followed is in the page whatever the list believes is in view.
+    ...(following && last ? [last.key] : []),
     ...(pinned ? [pinned] : []),
     ...(spanned.length ? rows.slice(Math.min(...spanned), Math.max(...spanned) + 1).map(keyOf) : []),
   ]

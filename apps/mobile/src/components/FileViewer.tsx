@@ -1,7 +1,7 @@
 import { ActionError } from './Screen'
 import { Spinner } from './Spinner'
-import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { HOST_FILES_REPO, hostFilesBinding } from '@ramu/shared/workspace/fileLinks'
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react'
+import { HOST_FILES_REPO, hostFilesBinding, shownFilePath } from '@ramu/shared/workspace/fileLinks'
 import { isScratchpadRepo, scratchpadFolderBinding } from '@ramu/shared/workspace/scratchpad'
 import {
   AccessibilityInfo,
@@ -11,11 +11,13 @@ import {
   ScrollView,
   TextInput,
   View,
+  useWindowDimensions,
   type ScrollViewInstance,
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { clampedScrollOffset, resetToTopOffset, scrollRange, type ScrollMetrics } from '../runtime/revealOffset'
 import {
+  CaseSensitive,
   Check,
   ChevronDown,
   ChevronUp,
@@ -27,6 +29,7 @@ import {
   FileQuestion,
   FolderOpen,
   FolderSearch,
+  Search,
   Pencil,
   Plus,
   MessageSquarePlus,
@@ -37,17 +40,18 @@ import { fileProblemView, systemErrorKind, type FileProblemKind } from '@ramu/sh
 import { Nothing } from './NeedsYouParts'
 import { mediaKind, type MediaKind } from '@ramu/shared/mediaFile'
 import { FileMedia } from './FileMedia'
+import { HeaderActionsSheet, menuOf, type HeaderAction } from './HeaderActions'
 import { Stack, useFocusEffect, useRouter } from 'expo-router'
 import { copyText, failed } from '../runtime/feedback'
 import { useT, useSay } from '../i18n'
 import { useWorkspaces } from '../runtime/useWorkspaces'
 import { ExplorerDraftError, type NewComposerOrigin } from '../runtime/composerDrafts'
 import type { GitStatusEntry, RepositoryBinding } from '@ramu/shared/types'
-import { font, space, useTheme } from '../theme'
+import { TEXT_SCALE, font, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { changedFile } from '../runtime/diff'
 import type { ChangedFile } from '../runtime/types'
-import { Header, HeaderButton, PageLegendList, Screen } from '../components/Screen'
+import { Header, HeaderButton, HeaderMenu, PageLegendList, Screen } from '../components/Screen'
 import type { LegendListRef } from '@legendapp/list/react-native'
 import { DIFF_LINES_INSET, DiffLines } from '../components/DiffLines'
 import { DiffOverviewStrip } from '../components/DiffOverviewStrip'
@@ -58,8 +62,11 @@ import { Markdown, ReferenceContext, type ReferenceActions } from '../components
 import { markdownLinkTarget, previewImagePath } from '@ramu/shared/workspace/fileLinks'
 import { useOpenLink } from '../runtime/openFile'
 import { diffMethod, type Revision } from '../runtime/gitRevision'
-import { Button, Segmented, T } from '../components/ui'
+import { Button, IconButton, Segmented, T } from '../components/ui'
 import { ImagePager } from './ImageViewer'
+import { findInLines, markTokens, matchFrom, matchOffset, matchesByLine, type FileMatch } from '../runtime/fileFind'
+import { FindBar } from './FindBar'
+import { KeyboardPadding } from './Keyboard'
 import { useFolderPictures } from '../runtime/useFolderPictures'
 import { FLOATING_ACTION_CLEARANCE, FloatingActionButton } from './FloatingActionButton'
 
@@ -76,6 +83,8 @@ const PROBLEM_ICONS: Record<FileProblemKind, typeof File> = {
 const MARKDOWN = /\.(md|markdown|mdx)$/i
 // SVG opens as a picture, like Markdown opens rendered; Source shows the code.
 const SVG = /\.svg$/i
+const LINE_HEIGHT = 18
+const LINE_NUMBER_WIDTH = 38
 
 /**
  * One screen for every way the desktop opens a file: the file itself, its unstaged changes, or its staged changes.
@@ -87,25 +96,31 @@ const CodeLine = memo(function CodeLine({
   tokens,
   highlighted,
   wash,
+  matches,
+  current,
 }: {
   line: string
   number: number
   tokens?: Parameters<typeof CodeTokens>[0]['tokens']
   highlighted: boolean
   wash: string
+  /** What a find is on in this line, and the column of the one being shown. */
+  matches?: readonly FileMatch[]
+  current?: number
 }) {
+  const shown = matches ? markTokens(tokens ?? [{ text: line }], matches, current) : tokens
   return (
     <View style={{ flexDirection: 'row', backgroundColor: highlighted ? wash : 'transparent' }}>
       <T
         size={font.micro}
         mono
         tone="text3"
-        style={{ width: 38, paddingRight: space.s, textAlign: 'right', lineHeight: 18 }}
+        style={{ width: LINE_NUMBER_WIDTH, paddingRight: space.s, textAlign: 'right', lineHeight: LINE_HEIGHT }}
       >
         {number}
       </T>
-      <T size={font.caption} mono tone="text2" copyable={line} style={{ flex: 1, lineHeight: 18 }}>
-        {line === '' ? ' ' : tokens ? <CodeTokens tokens={tokens} /> : line}
+      <T size={font.caption} mono tone="text2" copyable={line} style={{ flex: 1, lineHeight: LINE_HEIGHT }}>
+        {line === '' ? ' ' : shown ? <CodeTokens tokens={shown} /> : line}
       </T>
     </View>
   )
@@ -158,7 +173,8 @@ export function FileViewer({
   const addition = useRef(false)
   const activeIdentity = useRef(identity)
   activeIdentity.current = identity
-  const { c } = useTheme()
+  const { c, textSize } = useTheme()
+  const { width } = useWindowDimensions()
   const [mode, setMode] = useState<Mode>(revision ? 'revision' : initial === 'all' ? 'changes' : (initial ?? 'file'))
   const [preview, setPreview] = useState(!(Number(line) > 0))
   // A picture is shown by the folder's viewer, which reads it and the ones beside it itself; an SVG's source is text.
@@ -182,7 +198,7 @@ export function FileViewer({
     | { kind: 'text'; lines: string[]; raw: string; hash?: string }
     | { kind: 'picture' }
     | { kind: 'unsupported'; note: string }
-    | { kind: 'media'; media: MediaKind | null }
+    | { kind: 'media'; media: MediaKind | null; why?: 'binary' | 'tooLarge' }
     | { kind: 'diff'; file: ChangedFile | null }
   // Bumped to read the file again: Retry, a restore, or the file coming back on the host.
   const [attempt, setAttempt] = useState(0)
@@ -262,6 +278,14 @@ export function FileViewer({
     const rebuilt = lines.map((tokens) => tokens.map((token) => token.text).join('')).join('\n')
     return rebuilt === draft ? lines : null
   }, [draft, path])
+  const editor = useRef<ComponentRef<typeof TextInput>>(null)
+  // Where the cursor is in the text being edited, so a find starts there as the desktop's editor does.
+  const caret = useRef(0)
+  const [finding, setFinding] = useState(false)
+  const [query, setQuery] = useState('')
+  const [matchCase, setMatchCase] = useState(false)
+  const [stepped, setStepped] = useState<number | null>(null)
+  const [menuOpen, setMenuOpen] = useState(false)
   useEffect(() => {
     if (target !== undefined && path === opened) setPreview(false)
   }, [identity, target, path, opened])
@@ -407,9 +431,9 @@ export function FileViewer({
         const { content, hash } = await store.invoke(computerId, 'files.read', taskId, repoId, path)
         return { kind: 'text' as const, raw: content, lines: content.split('\n'), hash }
       } catch (error) {
-        // A file that is not text and not a known kind of media: there is nothing to show, but it can be shared.
-        if (/binary file/i.test(error instanceof Error ? error.message : ''))
-          return { kind: 'media' as const, media: null }
+        // Not text and not a known kind of media, or too much of it: there is nothing to show, but it can be shared.
+        const why = systemErrorKind(error)
+        if (why === 'binary' || why === 'tooLarge') return { kind: 'media' as const, media: null, why }
         throw error
       }
     }
@@ -497,12 +521,69 @@ export function FileViewer({
       .finally(() => setRestoring(false))
   }
 
-  const rows = useMemo(() => (state.kind === 'text' ? state.lines : []), [state])
+  const findable =
+    state.kind === 'text' &&
+    mode === 'file' &&
+    (draft !== null || !((MARKDOWN.test(path ?? '') || SVG.test(path ?? '')) && preview))
+  const searching = finding && findable
+  // A find during an edit goes over the text as edited, shown like the file with every match marked. One text field can
+  // neither mark words nor scroll to a place by itself; it stays mounted behind, with its text, cursor and undo.
+  const text = state.kind !== 'text' ? null : searching && draft !== null ? draft : state.raw
+  const rows = useMemo(() => text?.split('\n') ?? [], [text])
   // Coloured like the chat's code blocks; very large files stay plain (see highlightLines).
-  const colored = useMemo(
-    () => (state.kind === 'text' ? highlightLines(state.raw, grammarFor(state.raw, path)) : null),
-    [state, path],
+  const colored = useMemo(() => (text === null ? null : highlightLines(text, grammarFor(text, path))), [text, path])
+  const matches = useMemo(
+    () => (searching ? findInLines(rows, query, matchCase) : []),
+    [searching, rows, query, matchCase],
   )
+  const marks = useMemo(() => matchesByLine(matches), [matches])
+  // Until the arrows are used, the first match: from the cursor when editing, from the top when reading.
+  const current = stepped ?? (draft === null ? 0 : matchFrom(rows, matches, caret.current))
+  const match = matches[current]
+  const columns = Math.max(
+    1,
+    Math.floor((width - 2 * space.l - LINE_NUMBER_WIDTH) / (font.caption * TEXT_SCALE[textSize] * 0.6)),
+  )
+  useEffect(() => {
+    if (!match) return
+    // Let the list draw first when the find opened over the editor; a new letter also takes the place of the last one.
+    const timer = setTimeout(
+      () =>
+        list.current?.scrollToIndex({
+          index: match.line,
+          // A third of the way down, over the keyboard. In a line that wraps, down to about the row the match is on.
+          viewOffset: listScroll.current.viewport * 0.3 - Math.floor(match.column / columns) * LINE_HEIGHT,
+          animated: false,
+        }),
+      60,
+    )
+    return () => clearTimeout(timer)
+  }, [match, columns])
+  const stepMatch = (delta: number) => {
+    if (matches.length) setStepped((current + delta + matches.length) % matches.length)
+  }
+  const openFind = () => {
+    // Words are found in the source, which is also the only view that can mark them.
+    setPreview(false)
+    setStepped(null)
+    setFinding(true)
+  }
+  const closeFind = () => {
+    setFinding(false)
+    if (draft === null) return
+    const start = match ? matchOffset(rows, match) : 0
+    resume.current = match ? { start, end: start + match.length } : {}
+  }
+  // Back to typing once the text field is on screen again, which it must be to take the keyboard: on the match that was
+  // shown, or where the cursor was when there was none.
+  const resume = useRef<{ start?: number; end?: number } | null>(null)
+  useEffect(() => {
+    const place = resume.current
+    if (searching || !place) return
+    resume.current = null
+    editor.current?.focus()
+    if (place.start !== undefined) editor.current?.setSelection(place.start, place.end ?? place.start)
+  }, [searching])
   const scrolledTarget = useRef<string | null>(null)
   useEffect(() => {
     if (
@@ -518,7 +599,7 @@ export function FileViewer({
       if (activeRead.current !== readIdentity) return
       scrolledTarget.current = key
       const metrics = listScroll.current
-      const estimatedContent = metrics.content > 0 ? metrics.content : rows.length * 18
+      const estimatedContent = metrics.content > 0 ? metrics.content : rows.length * LINE_HEIGHT
       if (metrics.viewport > 0 && !scrollRange({ ...metrics, content: estimatedContent }).scrollable) return
       list.current?.scrollToIndex({
         index: Math.min(rows.length - 1, Math.max(0, target - 1)),
@@ -540,7 +621,7 @@ export function FileViewer({
   if (!computerId || !taskId || !store.computers.some((host) => host.id === computerId) || !repoId || !path)
     return (
       <Screen>
-        <Header title={say('File not found')} />
+        <Header title={say('File not found')} name="" />
       </Screen>
     )
   const thread = store.chats.find((chat) => chat.computerId === computerId && chat.taskId === taskId)
@@ -690,7 +771,7 @@ export function FileViewer({
   const head = (
     <View style={{ gap: space.m, paddingBottom: space.m }}>
       <T size={font.caption} mono tone="text2" numberOfLines={2}>
-        {[repoName, dir].filter(Boolean).join('/') || path}
+        {[repoName, dir && shownFilePath(repoId, dir)].filter(Boolean).join('/') || shownFilePath(repoId, path)}
       </T>
       {!online ? <T tone="text2">{t.explorerOffline}</T> : null}
       {scope.owner === checkouts && scope.error ? <T tone="bad">{scope.error}</T> : null}
@@ -748,13 +829,36 @@ export function FileViewer({
     </View>
   )
 
+  const copyPath = () => void copyText(shownFilePath(repoId, path))
+  // Finding is what a reader does most, so it keeps its button; everything else a file offers is behind ⋯.
+  const actions: HeaderAction[] = [
+    ...(editable && state.kind === 'text'
+      ? [
+          {
+            label: say('Edit'),
+            icon: Pencil,
+            symbol: 'pencil',
+            onPress: () => {
+              caret.current = 0
+              setDraft(state.raw)
+            },
+          } as const,
+        ]
+      : []),
+    { label: t.showInExplorer, icon: FolderSearch, symbol: 'folder', onPress: reveal },
+    { label: t.copyPath, icon: Copy, symbol: 'doc.on.doc', onPress: copyPath },
+  ]
+  const findButton = (
+    <HeaderButton icon={Search} label={say('Find in file')} systemIcon="magnifyingglass" onPress={openFind} />
+  )
+
   return (
     <Screen bg="canvas">
       <Header
         title={name}
         subtitle={
           <T size={font.caption} tone="text2" numberOfLines={1}>
-            {store.computers.find((host) => host.id === computerId)?.name} · {repoName}
+            {[store.computers.find((host) => host.id === computerId)?.name, repoName].filter(Boolean).join(' · ')}
             {picture && pictures.paths.length > 1
               ? ` · ${say('{0} of {1}', { 0: pictures.index + 1, 1: pictures.paths.length })}`
               : ''}
@@ -764,6 +868,7 @@ export function FileViewer({
         right={
           draft !== null ? (
             <>
+              {searching ? null : findButton}
               <HeaderButton icon={X} label={say('Cancel')} systemIcon="xmark" onPress={stopEditing} />
               <HeaderButton
                 icon={Check}
@@ -774,14 +879,7 @@ export function FileViewer({
             </>
           ) : (
             <>
-              {editable && state.kind === 'text' ? (
-                <HeaderButton
-                  icon={Pencil}
-                  label={say('Edit')}
-                  systemIcon="pencil"
-                  onPress={() => setDraft(state.raw)}
-                />
-              ) : null}
+              {!searching && mode === 'file' && (state.kind === 'text' || (svg && picture)) ? findButton : null}
               {changes.length ? (
                 <>
                   <HeaderButton
@@ -800,50 +898,15 @@ export function FileViewer({
                   />
                 </>
               ) : null}
-              {revision ? null : (
-                <HeaderButton icon={FolderSearch} label={t.showInExplorer} systemIcon="folder" onPress={reveal} />
+              {revision ? (
+                <HeaderButton icon={Copy} label={t.copyPath} systemIcon="doc.on.doc" onPress={copyPath} />
+              ) : (
+                <HeaderMenu label={say('More')} actions={menuOf(actions)} onPress={() => setMenuOpen(true)} />
               )}
-              <HeaderButton
-                icon={Copy}
-                label={t.copyPath}
-                systemIcon="doc.on.doc"
-                onPress={() => void copyText(path)}
-              />
             </>
           )
         }
       />
-      {draft !== null ? (
-        <TextInput
-          accessibilityLabel={say('Edit {0}', { 0: name })}
-          onChangeText={setDraft}
-          editable={!saving}
-          multiline
-          autoFocus
-          autoCapitalize="none"
-          autoCorrect={false}
-          spellCheck={false}
-          textAlignVertical="top"
-          style={{
-            flex: 1,
-            padding: space.l,
-            color: c.text,
-            backgroundColor: c.surface,
-            fontFamily: font.mono,
-            fontSize: font.control,
-            lineHeight: 20,
-          }}
-        >
-          {editingTokens
-            ? editingTokens.map((tokens, index) => (
-                <Fragment key={index}>
-                  {index ? '\n' : null}
-                  <CodeTokens tokens={tokens} />
-                </Fragment>
-              ))
-            : draft}
-        </TextInput>
-      ) : null}
       {picture ? (
         <View style={{ flex: 1, paddingTop: initialInsetTop }}>
           {/* A swipe back over the whole screen (iOS) would take the swipe between pictures. */}
@@ -868,45 +931,129 @@ export function FileViewer({
             <Spinner style={{ marginTop: space.xl }} />
           ) : null}
         </View>
-      ) : draft !== null ? null : state.kind === 'text' && !rendered ? (
-        <PageLegendList
-          fullWidth
-          ref={list}
-          data={rows}
-          keyExtractor={(_, index) => String(index)}
-          contentInsetAdjustmentBehavior="automatic"
-          contentContainerStyle={{ padding: space.l, paddingBottom: FLOATING_ACTION_CLEARANCE }}
-          ListHeaderComponent={head}
-          estimatedItemSize={18}
-          onScroll={(event) => {
-            const { contentOffset, layoutMeasurement, contentSize, contentInset } = event.nativeEvent
-            setScrolled(contentOffset.y > 24)
-            listScroll.current = {
-              offset: contentOffset.y,
-              viewport: layoutMeasurement.height,
-              content: contentSize.height,
-              insetTop: contentInset?.top ?? listScroll.current.insetTop,
-              insetBottom: contentInset?.bottom ?? listScroll.current.insetBottom,
-            }
-          }}
-          onLayout={(event) => {
-            listScroll.current.viewport = event.nativeEvent.layout.height
-          }}
-          onContentSizeChange={(_w, h) => {
-            listScroll.current.content = h
-          }}
-          // Colours arrive after the text and the line jumped to is marked, neither of which is in a line's data.
-          extraData={[colored, target]}
-          renderItem={({ item, index }) => (
-            <CodeLine
-              line={item}
-              number={index + 1}
-              tokens={colored?.[index]}
-              highlighted={target === index + 1}
-              wash={c.accentWash}
+      ) : state.kind === 'media' && !problem ? (
+        <View style={{ flex: 1, paddingTop: initialInsetTop }}>
+          <View style={{ paddingHorizontal: space.l, paddingTop: space.l }}>{head}</View>
+          <FileMedia
+            key={readIdentity}
+            computerId={computerId}
+            request={{ from: 'file', taskId, repoId, path, name }}
+            kind={state.media}
+            tooLarge={state.why === 'tooLarge'}
+          />
+        </View>
+      ) : draft !== null || (state.kind === 'text' && !rendered) ? (
+        // The keyboard takes its room from the bottom, so the last lines can be typed in and a match is never behind it.
+        <KeyboardPadding style={{ flex: 1 }}>
+          {searching ? (
+            <View style={{ paddingHorizontal: space.m, paddingVertical: space.s }}>
+              <FindBar
+                label={say('Find in file')}
+                query={query}
+                onQuery={(next) => {
+                  setQuery(next)
+                  setStepped(null)
+                }}
+                current={current}
+                count={matches.length}
+                onStep={stepMatch}
+                onSubmit={() => stepMatch(1)}
+                onClose={closeFind}
+              >
+                <IconButton
+                  icon={CaseSensitive}
+                  label={say('Match case')}
+                  tone={matchCase ? 'text' : 'text2'}
+                  selected={matchCase}
+                  onPress={() => {
+                    setMatchCase((on) => !on)
+                    setStepped(null)
+                  }}
+                />
+              </FindBar>
+            </View>
+          ) : null}
+          {draft !== null ? (
+            <TextInput
+              ref={editor}
+              accessibilityLabel={say('Edit {0}', { 0: name })}
+              onChangeText={setDraft}
+              onSelectionChange={(event) => {
+                caret.current = event.nativeEvent.selection.start
+              }}
+              editable={!saving}
+              multiline
+              autoFocus
+              autoCapitalize="none"
+              autoCorrect={false}
+              spellCheck={false}
+              textAlignVertical="top"
+              style={{
+                flex: 1,
+                display: searching ? 'none' : 'flex',
+                padding: space.l,
+                // Above the home indicator, which the keyboard's own room leaves to the content.
+                paddingBottom: Math.max(space.l, insets.bottom),
+                color: c.text,
+                backgroundColor: c.surface,
+                fontFamily: font.mono,
+                fontSize: font.control,
+                lineHeight: 20,
+              }}
+            >
+              {editingTokens
+                ? editingTokens.map((tokens, index) => (
+                    <Fragment key={index}>
+                      {index ? '\n' : null}
+                      <CodeTokens tokens={tokens} />
+                    </Fragment>
+                  ))
+                : draft}
+            </TextInput>
+          ) : null}
+          {draft === null || searching ? (
+            <PageLegendList
+              fullWidth
+              ref={list}
+              data={rows}
+              keyExtractor={(_, index) => String(index)}
+              contentInsetAdjustmentBehavior="automatic"
+              contentContainerStyle={{ padding: space.l, paddingBottom: FLOATING_ACTION_CLEARANCE }}
+              ListHeaderComponent={head}
+              estimatedItemSize={LINE_HEIGHT}
+              onScroll={(event) => {
+                const { contentOffset, layoutMeasurement, contentSize, contentInset } = event.nativeEvent
+                setScrolled(contentOffset.y > 24)
+                listScroll.current = {
+                  offset: contentOffset.y,
+                  viewport: layoutMeasurement.height,
+                  content: contentSize.height,
+                  insetTop: contentInset?.top ?? listScroll.current.insetTop,
+                  insetBottom: contentInset?.bottom ?? listScroll.current.insetBottom,
+                }
+              }}
+              onLayout={(event) => {
+                listScroll.current.viewport = event.nativeEvent.layout.height
+              }}
+              onContentSizeChange={(_w, h) => {
+                listScroll.current.content = h
+              }}
+              // Colours arrive after the text and the line jumped to is marked, neither of which is in a line's data.
+              extraData={[colored, target, marks, match]}
+              renderItem={({ item, index }) => (
+                <CodeLine
+                  line={item}
+                  number={index + 1}
+                  tokens={colored?.[index]}
+                  highlighted={target === index + 1}
+                  wash={c.accentWash}
+                  matches={marks.get(index)}
+                  current={match?.line === index ? match.column : undefined}
+                />
+              )}
             />
-          )}
-        />
+          ) : null}
+        </KeyboardPadding>
       ) : (
         <View style={{ flex: 1, flexDirection: 'row' }}>
           <ScrollView
@@ -992,16 +1139,6 @@ export function FileViewer({
               />
             ) : null}
             {state.kind === 'unsupported' ? <Nothing icon={FileQuestion} title={state.note} detail="" /> : null}
-            {state.kind === 'media' ? (
-              <View style={{ height: Math.max(360, scroll.viewport - space.l * 2) }}>
-                <FileMedia
-                  key={readIdentity}
-                  computerId={computerId}
-                  request={{ from: 'file', taskId, repoId, path, name }}
-                  kind={state.media}
-                />
-              </View>
-            ) : null}
             {state.kind === 'text' && markdown && preview ? (
               <ReferenceContext.Provider value={markdownActions}>
                 <Markdown text={state.raw} density="document" />
@@ -1053,6 +1190,7 @@ export function FileViewer({
           onPress={addFile}
         />
       ) : null}
+      <HeaderActionsSheet open={menuOpen} onClose={() => setMenuOpen(false)} title={name} actions={actions} />
     </Screen>
   )
 }

@@ -11,7 +11,8 @@ import {
 } from '@ramu/shared/pullRequestStacks'
 import { pullRequestRef } from '@ramu/shared/pullRequests'
 import type { AgentSettings, ForgeService, PullRequestStackLayer, PullRequestSummary } from '@ramu/shared/types'
-import { CircleCheck, CircleX, GitMerge, Layers, LoaderCircle, RefreshCw, TriangleAlert } from '@/icons'
+import { CircleCheck, CircleX, GitMerge, Layers, LoaderCircle, TriangleAlert } from '@/icons'
+import { RefreshIcon } from '@/components/refresh-icon'
 import { Button } from '@/components/desktop-button'
 import { cn } from 'cn'
 import { Dialog } from '../Menu'
@@ -96,7 +97,7 @@ export function PullRequestStackStrip({
     setError(null)
     setNotice(null)
     // The host records each layer's step as it goes; reading it meanwhile shows them.
-    const watch = setInterval(() => void read.refetch(), 1_000)
+    const watch = setInterval(() => void read.refetch({ cancelRefetch: false }), 1_000)
     try {
       const projectId = ws.projectOf(taskId)?.id
       if (!projectId) throw new Error(t('This checkout is not part of a repository in Ramu.'))
@@ -151,7 +152,7 @@ export function PullRequestStackStrip({
             title={t('Rebases each layer onto the one below and force-pushes it')}
             onClick={() => void rebase()}
           >
-            <RefreshCw size={13} className={cn(busy === 'rebase' && 'animate-spin motion-reduce:animate-none')} />
+            <RefreshIcon busy={busy === 'rebase'} />
             {busy === 'rebase' ? t('Rebasing…') : t('Rebase stack')}
           </Button>
         )}

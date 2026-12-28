@@ -1,3 +1,4 @@
+import { CutText } from './CutText'
 import { LoadingLine } from './LoadingLine'
 import { useEffect, useMemo, useState } from 'react'
 import { Pressable, View } from 'react-native'
@@ -28,10 +29,11 @@ import { useCurrency } from '../runtime/useCurrency'
 import { useSay } from '../i18n'
 import { font, space, useTheme } from '../theme'
 import { ProviderIcon } from './Logos'
-import { Card, MarkedBar, Row, SectionLabel, Segmented, Sheet, T } from './ui'
+import { Card, MarkedBar, Row, SectionLabel, Segmented, T } from './ui'
 import { RowLabel } from './SettingRows'
 import { Hint } from './SettingRows'
 import { useHostChanges } from '../runtime/useHostChanges'
+import { PickSheet } from './PickSheet'
 
 const RANGES = ['1', '7', '30', '90'] as const
 type Range = (typeof RANGES)[number]
@@ -199,7 +201,7 @@ export function CostDashboard() {
           ) : null}
         </Card>
       ) : null}
-      <Sheet
+      <PickSheet
         open={choosing !== null}
         onClose={() => setChoosing(null)}
         title={choosing === 'host' ? say('Host') : say('Account')}
@@ -262,7 +264,7 @@ export function CostDashboard() {
             })}
           </>
         )}
-      </Sheet>
+      </PickSheet>
       {!summary ? (
         // A first reading only: another period or host keeps the last one on screen while it loads.
         <LoadingLine label={say('Reading usage…')} />
@@ -293,7 +295,7 @@ export function CostDashboard() {
                             size={font.cardTitle}
                             weight="500"
                           >{`${providerName(plan.provider)} ${planName(plan.plan)}`}</T>
-                          <T size={font.caption} tone="text2" numberOfLines={2}>
+                          <CutText size={font.caption} tone="text2" lines={2}>
                             {[
                               namedPlan(plan),
                               dayRange(plan.from, plan.to, locale),
@@ -305,7 +307,7 @@ export function CostDashboard() {
                             ]
                               .filter(Boolean)
                               .join(' · ')}
-                          </T>
+                          </CutText>
                         </View>
                         <T weight="600" style={{ color: paid ? c.ok : c.need }}>
                           {`${(plan.planUsd > 0 ? plan.valueUsd / plan.planUsd : 0).toFixed(1)}×`}
@@ -336,9 +338,9 @@ export function CostDashboard() {
                         size={font.cardTitle}
                         weight="500"
                       >{`${providerName(plan.provider)} ${plan.plan ? planName(plan.plan) : say('Subscription')}`}</T>
-                      <T size={font.caption} tone="text2" numberOfLines={2}>
+                      <CutText size={font.caption} tone="text2" lines={2}>
                         {[namedPlan(plan), say('No known plan price')].filter(Boolean).join(' · ')}
-                      </T>
+                      </CutText>
                     </View>
                     <T style={{ fontVariant: ['tabular-nums'] }}>{money(plan.valueUsd)}</T>
                   </View>
@@ -357,7 +359,7 @@ export function CostDashboard() {
               >
                 <ProviderIcon provider={entry.provider} size={15} />
                 <View style={{ flex: 1 }}>
-                  <T numberOfLines={1}>{modelName(entry.provider, entry.model, say)}</T>
+                  <CutText>{modelName(entry.provider, entry.model, say)}</CutText>
                   <T size={font.caption} tone="text2">
                     {say('{0} turns · {1} tokens', { 0: entry.turns, 1: compact(entry.tokens) })}
                   </T>
@@ -399,9 +401,7 @@ export function CostDashboard() {
                     }}
                   >
                     <View style={{ flex: 1 }}>
-                      <T numberOfLines={1} tone={row.nested ? 'text2' : 'text'}>
-                        {row.label}
-                      </T>
+                      <CutText tone={row.nested ? 'text2' : 'text'}>{row.label}</CutText>
                       <T size={font.caption} tone="text2">
                         {say('{0} turns · {1} tokens', { 0: row.work.turns, 1: compact(row.work.tokens) })}
                       </T>
@@ -424,7 +424,7 @@ export function CostDashboard() {
                   <ChevronRight size={16} color={c.text2} />
                 </Row>
               </Card>
-              <Sheet open={picking} onClose={() => setPicking(false)} title={say('Also show cost in')}>
+              <PickSheet open={picking} onClose={() => setPicking(false)} title={say('Also show cost in')}>
                 <SheetGroup>
                   {['USD', ...codes].map((code) => (
                     <SheetOption
@@ -438,7 +438,7 @@ export function CostDashboard() {
                     />
                   ))}
                 </SheetGroup>
-              </Sheet>
+              </PickSheet>
             </>
           ) : null}
           <Hint>

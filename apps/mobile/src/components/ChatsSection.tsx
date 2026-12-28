@@ -1,14 +1,27 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Pressable, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { chatAppFoldKey, chatHostBlock, type ConversationGroup } from '@ramu/shared/chat/conversations'
-import type { NewChatHost } from '@ramu/shared/chat/newChatHost'
+import { chatAppFoldKey, projectGroupFoldKey, type ConversationGroup } from '@ramu/shared/chat/conversations'
+import { TIDY_UP_MIN } from '@ramu/shared/chat/tidyUp'
+import type { ProjectGroup } from '@ramu/shared/types'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import type { ChannelKind } from '@ramu/shared/types/channels'
-import { useSay, useT } from '../i18n'
-import { MessagesSquare, Monitor, Plus, Power, MessageSquarePlus } from '../icons'
-import { noteOpenedChat, pickChatHost, whereNewChat } from '../runtime/newChat'
-import { useStore } from '../runtime/store'
+import { useSay } from '../i18n'
+import {
+  ArrowDown,
+  ArrowUp,
+  LayoutList,
+  MessagesSquare,
+  NewThreadGlyph,
+  Pencil,
+  Plus,
+  Power,
+  ProjectGlyph,
+  X,
+} from '../icons'
+import { noteOpenedChat, whereNewChat } from '../runtime/newChat'
+import { groupBeside, groupsOf, removeGroup, swapGroups, tidiedProjects } from '../runtime/projectGroups'
+import { useLatestStore, useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import type { Chat } from '../runtime/types'
 import { font, space, useTheme } from '../theme'
@@ -70,97 +83,43 @@ export function useChannelKinds(
 
 /**
  * New, where the Threads tab starts work: with chats on for one of `hosts`, its press opens a sheet offering New chat
- * and New thread, so the person picks each time, as on the desktop; with chats off it opens New thread at once. With
- * more than one host the sheet also says where the chat runs, and lets the person pick another host, as New thread
- * does: away hosts and those with chats turned off cannot be picked. The chat runs where `newChatHost` says, with a list
- * narrowed to one host asking for that one; `here` is the phone's selected host.
+ * and New thread, so the person picks each time, as on the desktop; with chats off it opens New thread at once. The chat
+ * opens where `newChatHost` says, with a list narrowed to one host asking for that one, and its own screen lets the
+ * person pick another; `here` is the phone's selected host.
  */
 export function useNewWork(
   hosts: readonly string[],
   here: string,
 ): { label: string; press: () => void; startChat: () => void; sheet: ReactNode; chats: boolean } {
   const say = useSay()
-  const t = useT()
   const router = useRouter()
   const store = useStore()
   const [open, setOpen] = useState(false)
-  const [choosing, setChoosing] = useState(false)
-  const [chosen, setChosen] = useState<string | null>(null)
   const inAppOn = useInAppChat()
   const at = whereNewChat(store, inAppOn, here, hosts.length === 1 ? hosts[0]! : null)
   const thread = () => router.push('/new')
   if (!at) return { label: say('New thread'), press: thread, startChat: thread, sheet: null, chats: false }
-  const blocked = (host: string) => chatHostBlock(store.isOnline(host), inAppOn(host))
-  const picked = chosen && hosts.includes(chosen) && !blocked(chosen) ? chosen : null
-  const runsOn = picked ?? at.host
   /** Nothing is made on the host until the chat's first message is sent. */
-  const start = (next: NewChatHost) => {
-    noteOpenedChat(store, next)
-    router.push({ pathname: '/new-chat', params: { host: next.host } })
+  const start = () => {
+    noteOpenedChat(store, at)
+    router.push({ pathname: '/new-chat', params: { host: at.host } })
   }
-  const choices = store.computers.filter((computer) => hosts.includes(computer.id))
-  const close = () => {
-    setOpen(false)
-    setChoosing(false)
-  }
+  const close = () => setOpen(false)
   const pick = (run: () => void) => () => {
     close()
     afterDismissals(run)
   }
-  const nameOf = (host: string) => choices.find((computer) => computer.id === host)?.name ?? host
   return {
     label: say('New project or thread'),
     chats: true,
-    press: () => {
-      setChosen(null)
-      setOpen(true)
-    },
-    startChat: () => start(at),
+    press: () => setOpen(true),
+    startChat: start,
     sheet: (
-      <Sheet open={open} onClose={close} title={choosing ? t.computers : say('New project or thread')}>
-        {choosing ? (
-          <SheetGroup>
-            {choices.map((computer) => {
-              const block = computer.id === runsOn ? null : blocked(computer.id)
-              return (
-                <SheetOption
-                  key={computer.id}
-                  icon={Monitor}
-                  title={computer.name}
-                  help={block === 'chats-off' ? say('Projects off') : t[computer.status]}
-                  selected={computer.id === runsOn}
-                  disabled={!!block}
-                  onPress={() => {
-                    setChosen(computer.id)
-                    pickChatHost(store, computer.id)
-                    setChoosing(false)
-                  }}
-                />
-              )
-            })}
-          </SheetGroup>
-        ) : (
-          <>
-            <SheetGroup>
-              <SheetOption
-                icon={MessagesSquare}
-                title={say('New project')}
-                onPress={pick(() => start(picked ? { host: picked, missed: null, standIn: false } : at))}
-              />
-              <SheetOption icon={MessageSquarePlus} title={say('New thread')} onPress={pick(thread)} />
-            </SheetGroup>
-            {choices.length > 1 && (
-              <SheetGroup title={say('Project runs on')}>
-                <SheetOption
-                  icon={Monitor}
-                  title={nameOf(runsOn)}
-                  help={t[choices.find((computer) => computer.id === runsOn)?.status ?? 'offline']}
-                  onPress={() => setChoosing(true)}
-                />
-              </SheetGroup>
-            )}
-          </>
-        )}
+      <Sheet open={open} onClose={close} title={say('New project or thread')} fit>
+        <SheetGroup>
+          <SheetOption icon={ProjectGlyph} title={say('New project')} onPress={pick(start)} />
+          <SheetOption icon={NewThreadGlyph} title={say('New thread')} onPress={pick(thread)} />
+        </SheetGroup>
       </Sheet>
     ),
   }
@@ -169,7 +128,7 @@ export function useNewWork(
 /**
  * The "Chats" heading that leads the Threads tab: a tap folds it, and folded it carries the mark of a chat that needs
  * the person or works. "+" starts a chat; a long press on the heading (or VoiceOver's actions) offers Collapse all or
- * Expand all for the chats with threads under them, and turning chats off on that host, which are rare enough not to
+ * Expand all for the chats with threads under them, Tidy up, and turning chats off on that host, which are rare enough not to
  * need buttons of their own.
  */
 export function ChatsHead({
@@ -190,6 +149,7 @@ export function ChatsHead({
 }) {
   const { c } = useTheme()
   const say = useSay()
+  const router = useRouter()
   const store = useStore()
   const [menu, setMenu] = useState(false)
   const turnOff = () => {
@@ -242,6 +202,16 @@ export function ChatsHead({
       <IconButton icon={Plus} size={32} label={say('New project')} onPress={onStart} />
       <Sheet open={menu} onClose={() => setMenu(false)} title={say('Projects')}>
         <SheetGroup>
+          {tidiedProjects(store.chats).length >= TIDY_UP_MIN ? (
+            <SheetOption
+              icon={LayoutList}
+              title={say('Tidy up…')}
+              onPress={() => {
+                setMenu(false)
+                afterDismissals(() => router.push('/tidy-up'))
+              }}
+            />
+          ) : null}
           <SheetOption icon={Power} title={say('Turn off projects in Ramu')} onPress={turnOff} />
         </SheetGroup>
       </Sheet>
@@ -276,9 +246,45 @@ export function ChatAppHead({
   right?: ReactNode
 }) {
   const { c } = useTheme()
-  const say = useSay()
   const store = useStore()
-  const name = hostName ? `${group.name} · ${shortHostName(hostName)}` : group.name
+  return (
+    <GroupHeadRow
+      name={hostName ? `${group.name} · ${shortHostName(hostName)}` : group.name}
+      count={count}
+      folded={folded}
+      attention={attention}
+      icon={
+        kind ? <BrandIcon brand={kind} size={12} /> : <MessagesSquare size={12} color={c.text2} strokeWidth={1.8} />
+      }
+      onPress={() => store.setDraft(chatAppFoldedKey(group), folded ? '0' : '1')}
+      right={right}
+    />
+  )
+}
+
+/** A folding group's heading: its mark and name, and folded the mark of a chat inside that needs the person or works. */
+function GroupHeadRow({
+  name,
+  count,
+  folded,
+  attention,
+  icon,
+  onPress,
+  onMenu,
+  right,
+}: {
+  name: string
+  count: number
+  folded: boolean
+  attention: 'needs-you' | 'running' | null
+  icon: ReactNode
+  onPress: () => void
+  /** Opens its menu, on a long press. */
+  onMenu?: () => void
+  right?: ReactNode
+}) {
+  const { c } = useTheme()
+  const say = useSay()
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
       <TouchRow
@@ -286,7 +292,16 @@ export function ChatAppHead({
         accessibilityRole="button"
         accessibilityLabel={`${name} · ${count}`}
         accessibilityState={{ expanded: !folded }}
-        onPress={() => store.setDraft(chatAppFoldedKey(group), folded ? '0' : '1')}
+        onPress={onPress}
+        {...(onMenu
+          ? {
+              onLongPress: onMenu,
+              accessibilityActions: [{ name: 'menu', label: say('Group actions') }],
+              onAccessibilityAction: (event: { nativeEvent: { actionName: string } }) => {
+                if (event.nativeEvent.actionName === 'menu') onMenu()
+              },
+            }
+          : {})}
         style={(pressed) => ({
           flex: 1,
           flexDirection: 'row',
@@ -298,7 +313,7 @@ export function ChatAppHead({
           opacity: pressed ? 0.6 : 1,
         })}
       >
-        {kind ? <BrandIcon brand={kind} size={12} /> : <MessagesSquare size={12} color={c.text2} strokeWidth={1.8} />}
+        {icon}
         <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
           {name}
         </T>
@@ -316,13 +331,75 @@ export function ChatAppHead({
   )
 }
 
+/** Where this phone remembers that one of the person's groups is folded. */
+export const ownGroupFoldedKey = (group: Pick<ProjectGroup, 'id'>) => `pref-device:${projectGroupFoldKey(group)}`
+
+/**
+ * The heading of a group the person made, as a chat app's is drawn. A long press (or VoiceOver's actions) offers its
+ * name, its place among the groups and Ungroup.
+ */
+export function OwnGroupHead({
+  group,
+  count,
+  folded,
+  attention,
+}: {
+  group: ProjectGroup
+  count: number
+  folded: boolean
+  attention: 'needs-you' | 'running' | null
+}) {
+  const { c } = useTheme()
+  const say = useSay()
+  const router = useRouter()
+  const store = useStore()
+  const latest = useLatestStore()
+  const [menu, setMenu] = useState(false)
+  const groups = groupsOf(store.chats)
+  const pick = (run: () => void) => () => {
+    setMenu(false)
+    afterDismissals(run)
+  }
+  const step = (by: -1 | 1) => {
+    const beside = groupBeside(groups, group.id, by)
+    return beside === undefined ? undefined : pick(() => swapGroups(() => latest(), group.id, beside))
+  }
+  const [up, down] = [step(-1), step(1)]
+  return (
+    <>
+      <GroupHeadRow
+        name={group.name}
+        count={count}
+        folded={folded}
+        attention={attention}
+        icon={<LayoutList size={12} color={c.text2} strokeWidth={1.8} />}
+        onPress={() => store.setDraft(ownGroupFoldedKey(group), folded ? '0' : '1')}
+        onMenu={() => setMenu(true)}
+      />
+      <Sheet open={menu} onClose={() => setMenu(false)} title={group.name} fit>
+        <SheetGroup>
+          <SheetOption
+            icon={Pencil}
+            title={say('Rename…')}
+            onPress={pick(() => router.push({ pathname: '/project-group', params: { group: group.id } }))}
+          />
+          {up ? <SheetOption icon={ArrowUp} title={say('Move up')} onPress={up} /> : null}
+          {down ? <SheetOption icon={ArrowDown} title={say('Move down')} onPress={down} /> : null}
+          <SheetOption icon={LayoutList} title={say('Tidy up…')} onPress={pick(() => router.push('/tidy-up'))} />
+          <SheetOption icon={X} title={say('Ungroup')} onPress={pick(() => removeGroup(() => latest(), group.id))} />
+        </SheetGroup>
+      </Sheet>
+    </>
+  )
+}
+
 /** The quiet row that starts the first chat on a host that keeps chats in the app and has none yet. */
 export function StartChatRow({ onStart }: { onStart: () => void }) {
   const { c } = useTheme()
   const say = useSay()
   return (
     <Row onPress={onStart} style={{ paddingVertical: 11 }}>
-      <Plus size={16} color={c.text2} strokeWidth={1.8} />
+      <ProjectGlyph size={16} color={c.text2} strokeWidth={1.8} />
       <T size={font.control} tone="text2">
         {say('Start a project')}
       </T>

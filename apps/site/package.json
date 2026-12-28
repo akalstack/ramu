@@ -21,7 +21,7 @@
     "preview": "astro preview",
     "typecheck": "astro check",
     "test": "node --test test/*.test.ts",
-    "deploy": "astro build && npx --yes wrangler@4.162.0 deploy"
+    "deploy": "node scripts/film.mjs && astro build && npx --yes wrangler@4.162.0 deploy"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",

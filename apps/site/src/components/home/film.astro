@@ -1,0 +1,79 @@
+---
+/* The film, behind a small button: nothing of it loads before the press, and it opens with its sound. Without scripts the
+   link opens the video itself. A narrow window gets the tall cut, so its words stay readable. */
+---
+
+<a class="watch" href="/media/film.mp4" data-film>
+  <svg viewBox="0 0 12 14" width="12" height="14" aria-hidden="true"><path d="M1 1.6v10.8L11 7z"></path></svg>
+  Watch the film
+</a>
+<dialog class="film" data-film-dialog aria-label="The film about Ramu">
+  <video
+    controls
+    playsinline
+    preload="none"
+    aria-label="A 30-second film with music and no speech: one message starts three threads, one asks a question, a tap on the phone answers it, and the pull requests pass their checks."
+  ></video>
+  <form method="dialog"><button>Close</button></form>
+</dialog>
+
+<style>
+  .watch {
+    display: inline-flex;
+    gap: 9px;
+    align-items: center;
+    min-height: 44px;
+  }
+  .watch path {
+    fill: currentColor;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linejoin: round;
+  }
+  .film {
+    margin: auto;
+    padding: 0;
+    border: 0;
+    max-width: none;
+    max-height: none;
+    background: none;
+    color: #fff;
+  }
+  .film::backdrop {
+    background: rgb(8 7 14 / 0.92);
+  }
+  video {
+    display: block;
+    width: min(94vw, 1400px, (100dvh - 130px) * 16 / 9);
+    aspect-ratio: 16 / 9;
+    border-radius: 16px;
+    background: #ece6ff;
+  }
+  form {
+    display: flex;
+    justify-content: center;
+    padding-top: 14px;
+  }
+  button {
+    min-width: 96px;
+    min-height: 44px;
+    border: 0;
+    border-radius: 22px;
+    background: rgb(255 255 255 / 0.16);
+    color: #fff;
+    font: 600 15px/1 var(--sans);
+    cursor: pointer;
+  }
+  button:hover {
+    background: rgb(255 255 255 / 0.26);
+  }
+  button:focus-visible {
+    outline-color: #fff;
+  }
+  @media (max-width: 760px) {
+    video {
+      width: min(94vw, (100dvh - 130px) * 0.8);
+      aspect-ratio: 4 / 5;
+    }
+  }
+</style>

@@ -84,12 +84,17 @@ it('shows facts above what came back without duplicating failed output', () => {
   expect(html.split('Unknown server id').length - 1).toBe(1)
 })
 
-it('shows Running… while in progress and formats shell commands', () => {
+it('formats shell commands, and says Running… only when there is nothing else to show', () => {
   const html = render({ icon: 'terminal', running: 'Running…', done: 'Ran command', facts: [] }, undefined, true, {
     ...baseTool,
     input: '{"command":"pnpm test","description":"Run suite"}',
   })
   expect(html).toContain('pnpm test')
   expect(html).not.toContain('Run suite')
-  expect(html).toContain('Running…')
+  expect(html).not.toContain('Running…')
+  const bare = render({ icon: 'terminal', running: 'Running…', done: 'Ran command', facts: [] }, undefined, true, {
+    ...baseTool,
+    input: undefined,
+  })
+  expect(bare).toContain('Running…')
 })

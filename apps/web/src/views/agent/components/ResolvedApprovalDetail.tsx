@@ -9,7 +9,8 @@ import {
 import { t as translate, useLanguage } from '../../../i18n'
 import { errorText } from '../../../lib/errors'
 import { TOOL_SECTION_LABEL_CLASS } from '../styles'
-import { CommandBox, TOOL_TEXT_CLASS, ToolPart } from '../../../chat/ToolText'
+import { textLanguage } from '@ramu/shared/chat/toolLanguage'
+import { CommandBox, TOOL_TEXT_CLASS, ToolCode, ToolPart } from '../../../chat/ToolText'
 import { FullAccessWhy } from './FullAccessWhy'
 
 /**
@@ -111,7 +112,7 @@ export function ResolvedApprovalDetail({
       </div>
 
       {detail.target && detail.target !== shownTarget?.trim() && (
-        <div className="border-t border-border p-2.5">
+        <div className="border-t border-border">
           {detail.targetKind === 'command' ? (
             <CommandBox command={detail.target} />
           ) : (
@@ -120,7 +121,9 @@ export function ResolvedApprovalDetail({
               copyLabel={translate(detail.targetKind === 'path' ? 'Copy path' : 'Copy input')}
               copy={detail.target}
             >
-              <pre className={`${TOOL_TEXT_CLASS} max-h-48 py-1 pr-9 text-foreground`}>{detail.target}</pre>
+              <pre className={`${TOOL_TEXT_CLASS} max-h-48 px-2.5 py-[7px] pr-9 text-foreground`}>
+                <ToolCode text={detail.target} language={textLanguage(detail.target)} />
+              </pre>
             </ToolPart>
           )}
         </div>

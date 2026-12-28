@@ -1,3 +1,4 @@
+import { arrivedIds } from '../../../runtime/messageUploads'
 import { useEffect, useRef, useState } from 'react'
 import type { LegendListRef } from '@legendapp/list/react-native'
 import { useThreadAsides } from '../../../runtime/useThreadAsides'
@@ -170,6 +171,8 @@ export default function AsideScreen() {
       ...(quote ? { quote } : {}),
     })
     try {
+      // It goes whole, once its files are on the host.
+      const files = await arrivedIds(attachments)
       // Read again, since a question asked as this opens may come before the side chat has loaded.
       const known = await load()
       // Asked before the side chat had loaded: the older messages arrive above it, so its end is found again.
@@ -198,7 +201,7 @@ export default function AsideScreen() {
                 },
               }
             : {}),
-          ...(attachments.length ? { attachmentIds: attachments } : {}),
+          ...(files.length ? { attachmentIds: files } : {}),
         },
       )
       // The host has it: a failed read only leaves it shown as asked until the next one.
@@ -338,7 +341,7 @@ export default function AsideScreen() {
           ListFooterComponent={
             waiting || viewOnly ? (
               <View style={{ gap: space.m, paddingTop: messages.length ? space.m : 0 }}>
-                {waiting ? <Shimmer size={font.control}>{say('Thinking aside')}</Shimmer> : null}
+                {waiting ? <Shimmer size={font.control}>{say('Thinking about your question')}</Shimmer> : null}
                 {viewOnly ? <T tone="text2">{VIEW_ONLY_WRITE_NOTICE[store.language]}</T> : null}
               </View>
             ) : null

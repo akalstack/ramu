@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { repeat } from '@ramu/shared/repeat'
 import { mcpSignInOutcome, mcpStatusLabel } from '@ramu/shared/mcp'
 import type { AgentMcpStatus } from '@ramu/shared/types'
 import { Dialog } from '../../../Menu'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
 import { ramu } from '../../../ipc'
-import { RefreshCw, Settings } from '@/icons'
+import { Settings } from '@/icons'
+import { RefreshIcon } from '@/components/refresh-icon'
 import { useHost } from '../../../workspace/HostProvider'
 import { useHostRuntime } from '../../../workspace/workspace'
 import { openToolSettings } from '../../../connectors/openToolSettings'
@@ -120,10 +122,10 @@ export function McpStatusDialog({ sessionId, onClose }: { sessionId: string; onC
   const signingName = signingIn?.name
   useEffect(() => {
     if (!signingName) return
-    const timer = setInterval(() => void load(), 3000)
+    const stop = repeat(load, 3000)
     const give = setTimeout(() => setSigningIn(null), 5 * 60_000)
     return () => {
-      clearInterval(timer)
+      stop()
       clearTimeout(give)
     }
   }, [signingName, load])
@@ -171,7 +173,7 @@ export function McpStatusDialog({ sessionId, onClose }: { sessionId: string; onC
             </Button>
           )}
           <Button variant="secondary" disabled={busy} onClick={() => void load()}>
-            <RefreshCw size={14} className={busy ? 'animate-spin' : undefined} />
+            <RefreshIcon busy={busy} />
             {t('Refresh')}
           </Button>
         </>

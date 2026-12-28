@@ -5,6 +5,8 @@ import { createPortal } from 'react-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 vi.mock('../src/ipc', () => ({ bridge: {}, invoke: vi.fn(), ramu: {} }))
+vi.mock('../src/workspace/computers', () => ({ useComputers: () => null }))
+vi.mock('../src/workspace/ProjectResults', () => ({}))
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'h', invoke: vi.fn() }) }))
 vi.mock('../src/workspace/workspace', () => ({
   useWorkspace: () => {
@@ -21,21 +23,33 @@ vi.mock('../src/git/useGitChangeCount', () => ({
 }))
 vi.mock('../src/git/usePullRequestSupport', () => ({ useFailedChecks: () => 0 }))
 vi.mock('../src/workspace/useSourceCalls', () => ({ useSourceGroups: () => [] }))
+// A project's threads have their own tests (threadSummaryCard.test.ts).
+vi.mock('../src/workspace/DetailsState', () => ({ DetailsState: () => null }))
+vi.mock('../src/workspace/SummaryThreads', () => ({ SummaryThreadRows: () => null, ThreadTotals: () => null }))
 
 const { ThreadSummary, SummaryPane } = await import('../src/workspace/ThreadSummary')
 const { InSummary } = await import('../src/workspace/summarySlot')
-const { setChatCovered, setSummaryPane, useSummaryCard, useSummaryPopover } =
-  await import('../src/workspace/summaryPane')
+const { useCoverChat, useSummaryActions, useSummaryOpen } = await import('../src/workspace/summaryPane')
 
-const place = () => renderHook(() => ({ card: useSummaryCard(), popover: useSummaryPopover() })).result.current
-const button = () => screen.getByRole('button', { name: 'Thread summary' })
-const popover = () => screen.queryByRole('dialog', { name: 'Thread summary' })
+/** The thread's own summary, driven as its pane does. */
+let summary: ReturnType<typeof driver>
+const driver = () =>
+  renderHook(
+    ({ covered }) => {
+      useCoverChat('t', covered, true)
+      return { ...useSummaryActions('t'), ...useSummaryOpen('t') }
+    },
+    { initialProps: { covered: false } },
+  )
+const place = () => ({ card: summary.result.current.card, popover: summary.result.current.popover })
+const setSummaryPane = (open: boolean) => act(() => summary.result.current.setOpen(open))
+const setChatCovered = (covered: boolean) => summary.rerender({ covered })
+const button = () => screen.getByRole('button', { name: 'Thread details' })
+const popover = () => screen.queryByRole('dialog', { name: 'Thread details' })
 
 beforeEach(() => {
-  for (const covered of [true, false]) {
-    setChatCovered(covered)
-    setSummaryPane(false)
-  }
+  summary = driver()
+  setSummaryPane(false)
 })
 afterEach(cleanup)
 
@@ -77,7 +91,7 @@ it('stays while the person works elsewhere, and closes with Escape in it or on i
   await act(async () => void fireEvent.keyDown(document.querySelector('.summary-pane > div')!, { key: 'Escape' }))
   expect(place().card).toBe(false)
   expect(document.activeElement).toBe(button())
-  await act(async () => setSummaryPane(true))
+  setSummaryPane(true)
   await act(async () => void fireEvent.keyDown(button(), { key: 'Escape' }))
   expect(place().card).toBe(false)
 })
@@ -120,7 +134,7 @@ it('stays while the person uses a dialog one of its rows opened', async () => {
       ),
     ),
   )
-  await act(async () => setSummaryPane(true))
+  setSummaryPane(true)
   const field = screen.getByLabelText('In dialog')
   await act(async () => {
     fireEvent.pointerDown(field, { pointerType: 'mouse' })
@@ -134,14 +148,20 @@ it('stays while the person uses a dialog one of its rows opened', async () => {
 it('closes the popover with the thread it was opened on', async () => {
   setChatCovered(true)
   const view = render(createElement(ThreadSummary, { taskId: 't' }))
-  await act(async () => setSummaryPane(true))
+  setSummaryPane(true)
   view.rerender(createElement(ThreadSummary, { taskId: 'u' }))
   expect(place().popover).toBe(false)
 })
 
 it('keeps the chat’s rows when the card returns while the popover still leaves', async () => {
   const card = createElement(SummaryPane, { key: 'card', taskId: 't' })
-  const goal = createElement(InSummary, { key: 'goal', slot: 'goal', shown: true, children: 'Labels print' })
+  const goal = createElement(InSummary, {
+    key: 'goal',
+    taskId: 't',
+    slot: 'goal',
+    shown: true,
+    children: 'Labels print',
+  })
   const leaving = createElement(SummaryPane, { key: 'leaving', taskId: 't' })
   const view = render(createElement(Fragment, null, leaving, goal))
   view.rerender(createElement(Fragment, null, leaving, card, goal))

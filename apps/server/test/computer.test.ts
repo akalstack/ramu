@@ -1033,6 +1033,51 @@ describe('locked screen', () => {
     expect(inputCommand({ kind: 'key', key: 'F13' }, 2)).toBeNull()
   })
 
+  it('stops repeating a lock or a missing permission that may have been settled since', async () => {
+    const { MacosComputerBackend } = await import('../src/computer/macos')
+    const { SCREEN_ERRORS } = await import('@ramu/shared/screenViewerProblem')
+    let registry = ''
+    let refused: string | null = 'could not create image from display'
+    const mac = new MacosComputerBackend(
+      async (file) => {
+        if (file.endsWith('ioreg')) return registry
+        if (refused) throw new Error(refused)
+        return ''
+      },
+      'darwin',
+      () => 'Mac',
+      async () => null,
+    )
+    const display = { id: 'display:main', kind: 'display' as const, name: 'Main' }
+    const now = vi.spyOn(Date, 'now')
+    let clock = 1_000_000
+    now.mockImplementation(() => clock)
+    try {
+      await expect(mac.capture(display)).rejects.toThrow(SCREEN_ERRORS.screenRecording)
+      expect(mac.status()).toMatchObject({ reason: 'permission-denied', detail: SCREEN_ERRORS.screenRecording })
+      // A new grant asks the status first, so a refusal kept for good would turn every later one away.
+      clock += 11_000
+      expect(mac.status().available).toBe(true)
+
+      registry = '<key>CGSSessionScreenIsLocked</key><true/>'
+      await expect(mac.capture(display)).rejects.toThrow(/locked/)
+      expect(mac.status()).toMatchObject({ reason: 'locked' })
+      clock += 11_000
+      expect(mac.status().available).toBe(true)
+
+      // Only macOS's own refusal is about the permission.
+      registry = ''
+      refused = 'osascript was stopped'
+      await expect(mac.perform(display, { kind: 'key', key: 'a' })).rejects.toThrow(/stopped/)
+      expect(mac.status().available).toBe(true)
+      refused = 'osascript is not allowed assistive access. (-1719)'
+      await expect(mac.perform(display, { kind: 'key', key: 'a' })).rejects.toThrow(SCREEN_ERRORS.accessibility)
+      expect(mac.status()).toMatchObject({ detail: SCREEN_ERRORS.accessibility })
+    } finally {
+      now.mockRestore()
+    }
+  })
+
   it('lets the person in control reach the lock screen to unlock it, but never an agent', async () => {
     const { MacosComputerBackend } = await import('../src/computer/macos')
     const ran: string[] = []
@@ -1121,7 +1166,7 @@ describe('app scrolling', () => {
   })
 })
 
-describe('accessibility text for the agent', () => {
+describe('the outline for the agent', () => {
   const target = { id: 'app:Calculator', kind: 'app' as const, name: 'Calculator' }
   const png = (width: number, height: number) => {
     const bytes = Buffer.alloc(24)
@@ -1149,20 +1194,17 @@ describe('accessibility text for the agent', () => {
     )
   }
 
-  it('carries the app tree on a capture, bounded, and omits it when the app returns none', async () => {
-    const { MAX_COMPUTER_TREE_TEXT } = await import('@ramu/shared/computerBridge')
-    expect((await (await backendWith(tree)).capture(target)).text).toBe(tree)
-    expect((await (await backendWith('x'.repeat(MAX_COMPUTER_TREE_TEXT + 500))).capture(target)).text).toHaveLength(
-      MAX_COMPUTER_TREE_TEXT,
-    )
-    expect(await (await backendWith('   ')).capture(target)).not.toHaveProperty('text')
+  const seven = { ref: 2, role: 'button', name: '7' }
+  it('comes with a capture, and is left out when the app returns none', async () => {
+    expect((await (await backendWith(tree)).capture(target)).outline?.[1]).toMatchObject(seven)
+    expect(await (await backendWith('   ')).capture(target)).not.toHaveProperty('outline')
   })
 
   it('reaches the agent through observe', async () => {
     const service = new ComputerService(await backendWith(tree))
     const session = service.grant('t', { target, observe: true, input: true })
     session.open('run')
-    expect((await session.observe('run')).capture.text).toBe(tree)
+    expect((await session.observe('run')).capture.outline?.[1]).toMatchObject(seven)
     service.revoke('t')
   })
 })

@@ -216,11 +216,13 @@ export function IconButton({
   icon: I,
   onPress,
   onLongPress,
+  onPressIn,
   label,
   hint,
   size = 36,
   tone = 'text2',
   filled,
+  selected,
   disabled,
   style,
   native,
@@ -228,6 +230,7 @@ export function IconButton({
   icon: Icon
   onPress?: () => void
   onLongPress?: () => void
+  onPressIn?: () => void
   /**
    * Recognised by the system's own tap gesture, as Send is, so the first tap counts even while a streaming thread keeps
    * JavaScript busy or the box has just moved with the keyboard.
@@ -238,6 +241,8 @@ export function IconButton({
   size?: number
   tone?: Tone
   filled?: boolean
+  /** Given for a button that turns something on and off: whether it is on. */
+  selected?: boolean
   disabled?: boolean
   style?: StyleProp<ViewStyle>
 }) {
@@ -249,9 +254,10 @@ export function IconButton({
       accessibilityLabel={label}
       accessibilityHint={hint}
       disabled={disabled}
-      accessibilityState={{ disabled: !!disabled }}
+      accessibilityState={{ disabled: !!disabled, ...(selected === undefined ? {} : { selected }) }}
       hitSlop={slopFor(size)}
       onPress={onPress}
+      onPressIn={onPressIn}
       onLongPress={onLongPress}
       style={({ pressed }) => [
         {
@@ -261,7 +267,7 @@ export function IconButton({
           borderRadius: radius.full,
           alignItems: 'center',
           justifyContent: 'center',
-          backgroundColor: pressed ? c.pressed : filled ? c.fill : 'transparent',
+          backgroundColor: pressed ? c.pressed : filled || selected ? c.fill : 'transparent',
         },
         style,
       ]}
@@ -288,7 +294,9 @@ export function Button({
   accessibilityLabel,
   accessibilityHint,
   icon: I,
+  lead,
   onPress,
+  onPressIn,
   onLongPress,
   kind = 'primary',
   size = 'default',
@@ -301,7 +309,11 @@ export function Button({
   accessibilityLabel?: string
   accessibilityHint?: string
   icon?: Icon
+  /** A mark drawn where the icon goes that shows by itself that the button is busy, which then does not fade. */
+  lead?: (icon: { size: number; color: string; strokeWidth: number }) => ReactNode
   onPress?: () => void
+  /** The finger came down, for a button whose meaning can change before it lifts. */
+  onPressIn?: () => void
   onLongPress?: () => void
   kind?: ButtonKind
   size?: ButtonSize
@@ -344,6 +356,7 @@ export function Button({
         if (decision) committed(decision)
         onPress?.()
       }}
+      onPressIn={onPressIn}
       onLongPress={onLongPress}
       style={({ pressed }) => [
         link
@@ -361,11 +374,13 @@ export function Button({
             },
         {
           backgroundColor: pressed && !filled && !link ? c.pressed : bg,
-          opacity: held && !resting ? control.disabledOpacity : pressed && (filled || link) ? 0.8 : 1,
+          opacity:
+            held && !resting && !(lead && busy) ? control.disabledOpacity : pressed && (filled || link) ? 0.8 : 1,
         },
         style,
       ]}
     >
+      {lead?.({ size: control.icon[size], color: fg, strokeWidth: 2 })}
       {I ? <I size={control.icon[size]} color={fg} strokeWidth={2} /> : null}
       <Text
         maxFontSizeMultiplier={BUTTON_FONT_LIMIT}
@@ -640,11 +655,8 @@ export function Chip({
   accessibilityHint,
   status,
   badge,
-  countTone,
 }: {
   label: string
-  /** Draws `count` in the amber of what needs you, for a filter whose items all wait on the person. */
-  countTone?: 'need'
   /** How many of the chip's items wait on the person, as an amber badge shown instead of `count`. */
   badge?: number
   /** A host's connection, drawn as the app's status dot before the label instead of a word. */
@@ -716,12 +728,7 @@ export function Chip({
       </T>
       {badge ? <CountBadge count={badge} /> : null}
       {count && !badge ? (
-        <T
-          size={font.caption}
-          tone={countTone ?? tone}
-          weight={countTone ? '600' : undefined}
-          style={{ opacity: countTone ? 1 : 0.7, flexShrink: 0, fontVariant: ['tabular-nums'] }}
-        >
+        <T size={font.caption} tone={tone} style={{ opacity: 0.7, flexShrink: 0, fontVariant: ['tabular-nums'] }}>
           {badgeText(count)}
         </T>
       ) : null}
@@ -968,6 +975,7 @@ export function Pill({
   icon: Glyph,
   shrink = true,
   label,
+  lines = 1,
 }: {
   children: ReactNode
   tone?: Tone
@@ -977,6 +985,8 @@ export function Pill({
   shrink?: boolean
   /** What a screen reader says, when the badge should be read on its own. */
   label?: string
+  /** More than one where the words must be read whole and have the room. */
+  lines?: number
 }) {
   const { c } = useTheme()
   return (
@@ -992,7 +1002,7 @@ export function Pill({
         flexShrink: shrink ? 1 : 0,
         paddingHorizontal: 7,
         paddingVertical: 2,
-        borderRadius: radius.full,
+        borderRadius: lines > 1 ? radius.l : radius.full,
         backgroundColor: wash ?? toneWash(c, tone),
       }}
     >
@@ -1001,7 +1011,7 @@ export function Pill({
         size={font.micro}
         weight="600"
         tone={tone}
-        numberOfLines={1}
+        numberOfLines={lines}
         maxFontSizeMultiplier={ROW_FONT_LIMIT}
         style={{ flexShrink: 1 }}
       >
@@ -1143,11 +1153,17 @@ type SheetProps = {
   children: ReactNode
   /** `false`: the content scrolls itself (a FlatList), so the sheet must not wrap it in a ScrollView. */
   scroll?: boolean
+  /** A few short choices: the iOS sheet is as tall as they are, as on Android, rather than half the screen. */
+  fit?: boolean
+  /** A long list: it opens at half the screen and is dragged up to its full height, as every iOS sheet is. */
+  half?: boolean
   /** Complex workflows use a full-screen layout with room for keyboard input. */
   presentation?: 'sheet' | 'screen'
   search?: SheetSearchProps
   /** One level down inside the sheet: a back arrow leads the header, and Close stays at its far side. */
   onBack?: () => void
+  /** A button at the far end of the title, such as ⋯. */
+  action?: ReactNode
   /**
    * The sheet's primary action (and the error above it). Pinned under the scrolling body with the sheet's own spacing, so
    * the button never touches the group above it and no sheet leaves dead space beneath it.
@@ -1164,6 +1180,7 @@ function SheetBody({
   drag,
   search,
   onBack,
+  action,
   footer,
 }: Omit<SheetProps, 'open' | 'onClose'> & { handle: boolean; drag?: object }) {
   const { c } = useTheme()
@@ -1188,7 +1205,14 @@ function SheetBody({
           </View>
         ) : null}
         {title || onBack ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: onBack ? space.s : 0 }}>
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              paddingLeft: onBack ? space.s : 0,
+              paddingRight: action ? space.m : 0,
+            }}
+          >
             {onBack ? <IconButton icon={ChevronLeft} label={say('Back')} onPress={onBack} /> : null}
             <T
               size={font.heading}
@@ -1204,6 +1228,7 @@ function SheetBody({
             >
               {title}
             </T>
+            {action}
           </View>
         ) : null}
       </View>
@@ -1246,7 +1271,7 @@ export function Sheet(given: SheetProps) {
   if (props.presentation === 'screen') return <ScreenSheet {...props} />
   if (Platform.OS === 'android')
     return (
-      <MaterialSheet open={props.open} onClose={props.onClose}>
+      <MaterialSheet open={props.open} onClose={props.onClose} half={props.half}>
         <SheetBody {...props} handle={false} />
       </MaterialSheet>
     )
@@ -1302,6 +1327,7 @@ function ScreenSheetBody({
   onClose,
   search,
   onBack,
+  action,
   footer,
 }: Omit<SheetProps, 'open'>) {
   const say = useSay()
@@ -1340,6 +1366,7 @@ function ScreenSheetBody({
             >
               {title}
             </T>
+            {action}
             <IconButton icon={X} label={say('Close')} onPress={onClose} />
           </View>
           {/* Under the title, so the keyboard never covers it while typing. */}
@@ -1389,7 +1416,7 @@ function SheetPanel({ children }: { children: ReactNode }) {
   )
 }
 
-function FloatingSheet({ open, onClose, title, children, scroll, search, onBack, footer }: SheetProps) {
+function FloatingSheet({ open, onClose, title, children, scroll, search, onBack, action, footer }: SheetProps) {
   const say = useSay()
   const [mounted, setMounted] = useState(open)
   const progress = useRef(new Animated.Value(0)).current
@@ -1415,6 +1442,7 @@ function FloatingSheet({ open, onClose, title, children, scroll, search, onBack,
       scroll={scroll}
       search={search}
       onBack={onBack}
+      action={action}
       footer={footer}
       handle
       drag={pan.panHandlers}

@@ -9,6 +9,10 @@ export const HOST_FILES_REPO = 'host-files'
 /** How many links `files.resolveLinks` checks in one call: a long reply's paths, sent in several calls past that. */
 export const MAX_FILE_LINK_CHECK = 100
 
+/** A file's path as a person reads and copies it: one outside the thread's folders is named from the disk's root. */
+export const shownFilePath = (repoId: string, path: string): string =>
+  repoId === HOST_FILES_REPO && !/^([A-Za-z]:|\/)/.test(path) ? `/${path}` : path
+
 export function hostFilesBinding(taskId: string): RepositoryBinding {
   return {
     taskId,

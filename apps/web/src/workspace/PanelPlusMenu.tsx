@@ -3,6 +3,7 @@ import { Button } from '@/components/desktop-button'
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Check, ChevronLeft, ChevronRight, Globe, Plus } from '@/icons'
+import { openSection, type OpenPlace } from '@ramu/shared/chat/openPlaces'
 import type { TerminalPlace } from '@ramu/shared/workspace/terminalPlaces'
 import { matchesWords } from '@ramu/shared/search/matchWords'
 import { FileIcon } from '../editor/FileIcon'
@@ -11,7 +12,7 @@ import { useHost } from './HostProvider'
 import type { PlaceEntry } from './panelPlaces'
 import { placeName, PlaceText } from './terminalPlaces'
 import { useWorkspace } from './workspace'
-import { openPlaceViews, panelMenuResults, type PanelMenuResult, type PanelPlace } from './workspaceModel'
+import { openPlaceViews, panelMenuResults, type PanelMenuResult } from './workspaceModel'
 
 /**
  * Compact menu at the workspace panel's `+` button: searches files in the active folder or opens a web address,
@@ -33,7 +34,7 @@ export function PanelPlusMenu({
   filesTaskId?: string
   sessionId?: string
   places: readonly PlaceEntry[]
-  onOpenPlace: (place: PanelPlace, alreadyOpen: boolean) => void
+  onOpenPlace: (place: OpenPlace, alreadyOpen: boolean) => void
   /** Where a terminal can open, the default first; with more than one, the Terminal row leads to the list. */
   terminalPlaces: readonly TerminalPlace[]
   onOpenTerminal: (place: TerminalPlace) => void
@@ -109,6 +110,11 @@ export function PanelPlusMenu({
   }
 
   const placeResults = results.filter((result) => result.kind !== 'file')
+  // Unsearched, what the work made is apart from what it works with, as in the start list.
+  const used = (result: PanelMenuResult) => result.kind === 'place' && openSection(result.place) === 'used'
+  const placeGroups = (
+    query.trim() ? [placeResults] : [placeResults.filter((row) => !used(row)), placeResults.filter(used)]
+  ).filter((group) => group.length)
   const fileResults = results.filter(
     (result): result is Extract<PanelMenuResult, { kind: 'file' }> => result.kind === 'file',
   )
@@ -196,7 +202,7 @@ export function PanelPlusMenu({
           <Button
             variant="ghost"
             size="icon-sm"
-            className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center"
+            className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover icon p-0 size-(--action-size) flex-none justify-center"
             aria-label={t('Open tab')}
             title={t('Open tab')}
           >
@@ -270,7 +276,11 @@ export function PanelPlusMenu({
                     {t('No matching files')}
                   </CommandEmpty>
                 )}
-                {placeResults.map(renderRow)}
+                {placeGroups.map((group, at) => (
+                  <div key={group[0]!.key} className={at ? 'mt-1 border-t border-(--line) pt-1' : undefined}>
+                    {group.map(renderRow)}
+                  </div>
+                ))}
                 {fileResults.length > 0 && (
                   <div className={placeResults.length > 0 ? 'mt-1 border-t border-(--line) pt-1' : undefined}>
                     {fileResults.map(renderRow)}

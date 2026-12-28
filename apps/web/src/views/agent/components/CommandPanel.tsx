@@ -74,7 +74,7 @@ export function CommandPanel({
             {error}
           </p>
         )}
-        <ToolAsked ask={input} className="flex-none" />
+        <ToolAsked ask={input} boxed className="flex-none" />
         {terminal ? (
           <TerminalOutput termId={terminal.id} running={running} fill />
         ) : (

@@ -3,6 +3,9 @@ import {
   AUTH_SCHEME,
   decodeSocketFrame,
   encodeSocketFrame,
+  MAX_ANSWER_CHARS,
+  MAX_CALL_CHARS,
+  MAX_REQUEST_BYTES,
   MAX_SOCKET_CALLS,
   OLDER_HOST_METHODS,
   PROTOCOL_HEADER,
@@ -10,11 +13,16 @@ import {
   protocolMatch,
   SOCKET_PATH,
   RESUME_HEADER,
+  socketPart,
+  SocketParts,
   UPDATE_APP_MESSAGE,
   UPDATE_HOST_MESSAGE,
 } from '@ramu/contracts'
+import { CallQueue } from './callQueue'
+import { SharedReads } from './sharedReads'
 import { StreamedTexts } from './streamedTexts'
 import { PROOF_HEADER } from '@ramu/shared/deviceProof'
+import { callRank, isReadMethod } from '@ramu/shared/readMethods'
 import { checkRpcResult } from '@ramu/shared/rpcResults'
 import type { Prover } from './deviceProver'
 import { RPC_RESULTS } from '@ramu/shared/rpcResults.generated'
@@ -46,6 +54,11 @@ export const SILENT_BEATS = 3.5
 export const LATE_SILENCE_MS = 3000
 /** A ping unanswered this long means the host is busy: the connection is open, but nothing comes back. */
 export const LATE_PING_MS = 2000
+
+/** Without a connection this long a host counts as away, and reads no longer wait for it. */
+const AWAY_MS = 10_000
+/** Channels that carry a stream rather than say that something a read returns has changed. */
+const STREAMED_CHANNELS = new Set(['agent:event', 'agent:pointer', 'term:data', 'term:behind'])
 
 export type SocketState =
   'connecting' | 'ready' | 'closed' | 'rejected' | 'unsupported' | 'appOutdated' | 'hostOutdated'
@@ -94,6 +107,10 @@ export interface RuntimeSocketOptions {
   random?: () => number
   /** Calls sent and not yet answered before further ones wait here; the host's own limit by default. */
   maxInFlight?: number
+  /** Reads that may wait before the oldest gives way. */
+  maxWaitingReads?: number
+  /** Told which calls wait, by method, when reads pile up behind a host that answers slowly. */
+  onCrowded?(counts: string): void
 }
 
 export interface SocketSubscription {
@@ -107,11 +124,16 @@ export interface SocketInvokeOptions {
   operationKey?: string
   timeoutMs?: number
   signal?: AbortSignal
+  /** Gives up a read only while it still waits to be sent. */
+  unsent?: AbortSignal
 }
 
 /** Shaped like a socket-level failure so `isTransportFailure` treats it as one: the outcome of the call is unknown. */
 const lost = (message: string, notSent = false) =>
   Object.assign(new Error(message), { code: 'ECONNRESET', ...(notSent ? { notSent: true } : {}) })
+/** Counted in bytes only when it could matter: a character is at most three. */
+const fitsOneMessage = (text: string) =>
+  text.length <= MAX_REQUEST_BYTES / 3 || new TextEncoder().encode(text).length <= MAX_REQUEST_BYTES
 const refused = (message: string) => Object.assign(new Error(message), { status: 426 })
 
 /**
@@ -124,20 +146,29 @@ export class RuntimeSocket {
   private ready = false
   /** The connected host runs an older protocol: only `OLDER_HOST_METHODS` are sent to it. */
   private olderHost = false
+  /** The connected host puts together a call sent in parts. */
+  private hostReadsParts = false
   /** The host runs a newer protocol: this client has to update before it can connect. */
   private appOutdated = false
   private closed = false
   private failures = 0
   private epoch: string | null = null
   private nextId = 1
-  private readonly pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>()
+  private readonly pending = new Map<
+    number,
+    { resolve(value: unknown): void; reject(error: Error): void; heard?(): void }
+  >()
   /**
    * Calls the host is still running on this connection. A call the caller stopped waiting for (aborted or timed out)
    * keeps its place until the host answers, since the host's slot is only freed then.
    */
   private readonly running = new Set<number>()
-  /** Calls held until the host has a free slot, oldest first, and calls waiting out the host's refusal of a burst. */
-  private readonly held: (() => void)[] = []
+  /** Calls held until the host has a free slot, and calls waiting out the host's refusal of a burst. */
+  private readonly held: CallQueue
+  /** Identical reads on their way to the host. */
+  private readonly reads = new SharedReads()
+  /** When the connection was last lost or first tried; 0 while it is up. */
+  private downSince = 0
   private readonly backingOff = new Set<() => void>()
   private timers = new Set<ReturnType<typeof setTimeout>>()
   private subscription: SocketSubscription | null = null
@@ -169,6 +200,12 @@ export class RuntimeSocket {
 
   constructor(private readonly options: RuntimeSocketOptions) {
     this.epoch = options.epoch ?? null
+    this.held = new CallQueue(
+      options.maxInFlight ?? MAX_SOCKET_CALLS,
+      () => this.running.size,
+      options.maxWaitingReads,
+      options.onCrowded,
+    )
   }
 
   /** The host run this socket last connected to, or null before its first connection. */
@@ -179,6 +216,8 @@ export class RuntimeSocket {
   private set(state: SocketState, resumed = false) {
     if (this.state === state) return
     this.state = state
+    if (state === 'ready') this.downSince = 0
+    else if (!this.downSince) this.downSince = Date.now()
     this.options.onState?.(state, resumed)
     for (const wake of [...this.waiters]) wake()
   }
@@ -201,10 +240,11 @@ export class RuntimeSocket {
     // A local service is reached over its unix socket or named pipe (`ws+unix:`); a remote host over ws(s).
     let target: string
     if (this.options.url.startsWith('ws+unix:'))
-      target = `${this.options.url}:${SOCKET_PATH}${this.options.onCatchUp ? '?catchup=1' : ''}`
+      target = `${this.options.url}:${SOCKET_PATH}?parts=1${this.options.onCatchUp ? '&catchup=1' : ''}`
     else {
       const url = new URL(SOCKET_PATH, this.options.url)
       url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+      url.searchParams.set('parts', '1')
       if (this.options.events === false) url.searchParams.set('events', 'none')
       if (this.options.onCatchUp) url.searchParams.set('catchup', '1')
       target = url.toString()
@@ -239,14 +279,31 @@ export class RuntimeSocket {
     const prover = this.options.prover
     this.dropReason = null
     const deadline = this.after(this.options.connectTimeoutMs ?? 10_000, () => socket.close())
+    const answers = new SocketParts(MAX_ANSWER_CHARS)
     const socket: SocketLike = this.options.factory(target, headers, {
       onopen: () => {
         this.lastHeard = Date.now()
       },
       onmessage: (text) => {
-        const frame = decodeSocketFrame(text, 'server')
+        let frame = decodeSocketFrame(text, 'server')
         if (!frame) return
         this.lastHeard = Date.now()
+        if (frame.t === 'part') {
+          const { id, last } = frame
+          const call = this.pending.get(id)
+          // Nobody waits for it any more; its slot on the host is free once the last part is in.
+          if (!call) {
+            answers.drop(id)
+            if (last) this.release(id)
+            return
+          }
+          call.heard?.()
+          const whole = answers.add(frame)
+          if (whole === null) return
+          frame = whole === 'too-large' ? null : decodeSocketFrame(whole, 'server')
+          if (frame?.t !== 'result' || frame.id !== id)
+            frame = { t: 'error', id, error: 'The answer was too large to read.' }
+        }
         if (frame.t === 'ready') {
           clearTimeout(deadline)
           this.timers.delete(deadline)
@@ -257,6 +314,7 @@ export class RuntimeSocket {
             return
           }
           this.olderHost = match === 'older-host'
+          this.hostReadsParts = frame.parts === true
           this.ready = true
           this.resynced = false
           this.everReady = true
@@ -301,11 +359,13 @@ export class RuntimeSocket {
             socket.close()
             return
           }
+          if (!STREAMED_CHANNELS.has(frame.channel)) this.reads.changed()
           this.options.onEvent(frame.channel, payload)
           if (missed) this.options.onCatchUp?.()
           if (this.options.flowControl && frame.channel === 'term:data') this.acknowledge(socket, frame.payload)
         } else if (frame.t === 'resync') {
           this.heldBack = true
+          this.reads.changed()
           this.options.onCatchUp?.()
         } else if (frame.t === 'result') {
           this.settle(frame.id, (call) => call.resolve(frame.value))
@@ -451,17 +511,16 @@ export class RuntimeSocket {
     finish(call)
   }
 
-  /** A slot on the host was freed: the oldest held call goes out. */
+  /** A slot on the host was freed: the next held call goes out. */
   private release(id: number) {
     if (!this.running.delete(id)) return
-    const limit = this.options.maxInFlight ?? MAX_SOCKET_CALLS
-    while (this.held.length && this.running.size < limit) this.held.shift()!()
+    this.held.next()
   }
 
   /** The connection is gone: every slot with it, and each held call fails as never sent, which callers may retry. */
   private releaseAll() {
     this.running.clear()
-    const waiting = [...this.held.splice(0), ...this.backingOff]
+    const waiting = [...this.held.clear(), ...this.backingOff]
     this.backingOff.clear()
     for (const send of waiting) send()
   }
@@ -475,9 +534,48 @@ export class RuntimeSocket {
     if (!this.socket || !this.ready) return Promise.reject(lost('The socket is not connected', true))
     if (this.olderHost && !OLDER_HOST_METHODS.has(method)) return Promise.reject(refused(UPDATE_HOST_MESSAGE))
     if (options.signal?.aborted) return Promise.reject(new DOMException('Aborted', 'AbortError'))
-    const limit = this.options.maxInFlight ?? MAX_SOCKET_CALLS
+    if (options.operationKey || !isReadMethod(method))
+      return this.send(method, args, options).finally(() => this.reads.changed())
+    return this.shareRead(method, args, options)
+  }
+
+  /** The same read for everyone who asks; each caller keeps its own limit and may stop waiting on its own. */
+  private shareRead(method: string, args: unknown[], options: SocketInvokeOptions): Promise<unknown> {
+    const own = new AbortController()
+    const leave = () => own.abort()
+    let timedOut = false
+    const timer = options.timeoutMs
+      ? this.after(options.timeoutMs, () => {
+          timedOut = true
+          leave()
+        })
+      : undefined
+    options.signal?.addEventListener('abort', leave, { once: true })
+    return this.reads
+      .read(`${method} ${JSON.stringify(args)}`, ({ signal, sent }) => this.send(method, args, { signal }, sent), {
+        signal: own.signal,
+        ...(options.unsent ? { unsent: options.unsent } : {}),
+      })
+      .catch((error: unknown) => {
+        throw timedOut ? lost('Background service request timed out') : error
+      })
+      .finally(() => {
+        options.signal?.removeEventListener('abort', leave)
+        if (timer === undefined) return
+        clearTimeout(timer)
+        this.timers.delete(timer)
+      })
+  }
+
+  private send(
+    method: string,
+    args: unknown[],
+    options: SocketInvokeOptions,
+    onSent: () => void = () => {},
+  ): Promise<unknown> {
     return new Promise((resolve, reject) => {
       let id = 0
+      let putOff = 0
       let sent = false
       let settled = false
       let refusals = 0
@@ -487,8 +585,7 @@ export class RuntimeSocket {
         clearTimeout(timer)
         this.timers.delete(timer)
         options.signal?.removeEventListener('abort', onAbort)
-        const index = this.held.indexOf(send)
-        if (index >= 0) this.held.splice(index, 1)
+        this.held.remove(send)
         this.backingOff.delete(send)
         if (id) this.pending.delete(id)
         if (error) reject(error)
@@ -519,46 +616,67 @@ export class RuntimeSocket {
             if ((error as { status?: number }).status === 429 && !settled) {
               id = 0
               sent = false
-              this.backingOff.add(send)
-              const wait = Math.min(2000, 250 * 2 ** refusals++)
-              this.after(wait, () => {
-                if (!this.backingOff.delete(send)) return
-                queue()
-              })
-              return
+              return again(Math.min(2000, 250 * 2 ** refusals++))
             }
             finish(error)
+          },
+          // A large answer on a slow connection is on its way for as long as its parts keep coming.
+          heard: () => {
+            clearTimeout(timer)
+            this.timers.delete(timer)
+            timer = this.after(waitMs, timedOut)
           },
         })
         this.running.add(mine)
         this.watchLate()
         try {
-          socket.send(
-            encodeSocketFrame({
-              t: 'invoke',
-              id: mine,
-              method,
-              args,
-              ...(options.operationKey ? { operationKey: options.operationKey } : {}),
-            }),
-          )
+          const text = encodeSocketFrame({
+            t: 'invoke',
+            id: mine,
+            method,
+            args,
+            ...(options.operationKey ? { operationKey: options.operationKey } : {}),
+          })
+          // Past its limit a host closes the whole connection, so a call it cannot take is refused here.
+          const inOne = fitsOneMessage(text)
+          if (!inOne && (!this.hostReadsParts || text.length > MAX_CALL_CHARS)) {
+            this.running.delete(mine)
+            return finish(new Error('This is too large to send to the host.'))
+          }
+          if (inOne) socket.send(text)
+          else
+            for (let from: number | null = 0; from !== null;) {
+              const part = socketPart(mine, text, from)
+              socket.send(part.frame)
+              from = part.next
+            }
           sent = true
+          onSent()
         } catch (error) {
           this.running.delete(mine)
           finish(lost(error instanceof Error ? error.message : 'The socket could not send', !sent))
         }
       }
-      const queue = () => {
-        if (this.held.length || this.running.size >= limit) this.held.push(send)
-        else send()
+      const queue = () =>
+        this.held.add({
+          method,
+          rank: callRank(method),
+          send,
+          // Too many reads wait: this one steps back and is asked again shortly, and only then fails as never sent.
+          putOff: () => (putOff < 2 ? again(2000 * 3 ** putOff++) : finish(lost('The host is not answering', true))),
+        })
+      const again = (wait: number) => {
+        this.backingOff.add(send)
+        this.after(wait, () => {
+          if (this.backingOff.delete(send)) queue()
+        })
       }
       options.signal?.addEventListener('abort', onAbort, { once: true })
       // A push may install dependencies and run hooks first, so it outlasts a caller's shorter limit.
       const waitMs = Math.max(options.timeoutMs ?? 180_000, PUSHING_METHODS.has(method) ? PUSH_CALL_TIMEOUT_MS : 0)
-      const timer = this.after(waitMs, () =>
-        // A call that waited the whole time for a slot never reached the host, so trying it again is safe.
-        finish(lost('Background service request timed out', !sent)),
-      )
+      // A call that waited the whole time for a slot never reached the host, so trying it again is safe.
+      const timedOut = () => finish(lost('Background service request timed out', !sent))
+      let timer = this.after(waitMs, timedOut)
       queue()
     })
   }
@@ -621,7 +739,11 @@ export class RuntimeSocket {
    * when the credentials were refused, the host has no socket or this app is too old for it (none is cured by waiting),
    * and after `timeoutMs` (or an abort) when the connection never completes.
    */
-  whenReady(timeoutMs = 10_000, signal?: AbortSignal, options: { failFast?: boolean } = {}): Promise<void> {
+  whenReady(
+    timeoutMs = 10_000,
+    signal?: AbortSignal,
+    options: { failFast?: boolean; read?: boolean } = {},
+  ): Promise<void> {
     return new Promise((resolve, reject) => {
       const wait: { timer?: ReturnType<typeof setTimeout> } = {}
       const finish = (error?: Error) => {
@@ -642,6 +764,9 @@ export class RuntimeSocket {
           )
         else if (this.state === 'appOutdated') finish(refused(UPDATE_APP_MESSAGE))
         else if (this.closed) finish(lost('The connection was closed', true))
+        // A host known to be away answers a read at once; what is on screen stays, and it is read again when it is back.
+        else if (options.read && this.downSince && Date.now() - this.downSince > AWAY_MS)
+          finish(lost('The host did not answer in time', true))
         // A one-shot caller (the CLI, the app starting its service) wants to know at once that nothing is listening.
         else if (options.failFast && !this.everReady && this.state === 'closed')
           finish(
@@ -671,6 +796,8 @@ export class RuntimeSocket {
     if (this.closed) return
     this.suspended = false
     this.failures = 0
+    // The network is back or the computer woke: time spent away before now says nothing about the host.
+    if (this.downSince) this.downSince = Date.now()
     if (this.ready && !force) return
     this.drop()
     this.start()

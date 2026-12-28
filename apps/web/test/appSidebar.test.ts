@@ -34,6 +34,7 @@ const render = (current: Section = 'threads', onNewChat?: () => void, counts = {
       current,
       starting: false,
       counts,
+      pullRequestsText: `${counts.pullRequests} need you, 2 of them in Needs you`,
       onPlace() {},
       onNewThread() {},
       onNewChat,
@@ -69,7 +70,7 @@ it('starts a chat from the New row while chats are on', () => {
 it('counts what waits on the person on its rows, and marks the place on screen', () => {
   const html = render('needs-you', undefined, { needsYou: 3, pullRequests: 2 })
   expect(html).toContain('aria-description="3 need you"')
-  expect(html).toContain('aria-description="2 pull requests"')
+  expect(html).toContain('aria-description="2 need you, 2 of them in Needs you"')
   expect(html).toMatch(/aria-current="true"[^>]*data-place="needs-you"|data-place="needs-you"[^>]*aria-current="true"/)
 })
 
@@ -78,7 +79,7 @@ it('stays as it is in Customize: the same rows and threads, with Customize selec
   expect(html).toMatch(/aria-current="true"[^>]*data-place="customize"|data-place="customize"[^>]*aria-current="true"/)
   // Only the chosen row is filled, and it keeps that fill under the pointer.
   const chosen = html.match(/<button[^>]*data-place="customize"[^>]*>/)![0]
-  expect(chosen.match(/(?<![\w:-])hover:bg-[^\s"]+/g)).toEqual(['hover:bg-(--row-selected)'])
+  expect(chosen.match(/(?<![\w:-])hover:bg-[^\s"]+/g)).toEqual(['hover:bg-(--row-selected-hover)'])
   expect(html.match(/(?<![\w:-])bg-\(--row-selected\)/g)).toHaveLength(1)
   const unmarked = (markup: string) => markup.replace(/ (class|aria-current)="[^"]*"/g, '')
   expect(unmarked(html)).toBe(unmarked(render('threads')))

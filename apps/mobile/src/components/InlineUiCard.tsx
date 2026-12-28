@@ -118,7 +118,7 @@ import type { Chat } from '../runtime/types'
 import { useStore } from '../runtime/store'
 import { useSay } from '../i18n'
 import { font, radius, space, useTheme } from '../theme'
-import { Option as ChoiceOption } from './ChoiceOption'
+import { Option as ChoiceOption, OptionGroup } from './ChoiceOption'
 import {
   Button,
   Card,
@@ -654,7 +654,7 @@ function Node({ id, scope, context, depth }: { id: string; scope: InlineUiScope;
                 ))}
               </View>
             ) : (
-              <View style={{ gap: space.xs }} accessibilityRole={multiple ? undefined : 'radiogroup'}>
+              <OptionGroup radio={!multiple}>
                 {component.options.map((option) => (
                   <ChoiceOption
                     key={option.value}
@@ -664,7 +664,7 @@ function Node({ id, scope, context, depth }: { id: string; scope: InlineUiScope;
                     onPress={editable ? () => toggle(option.value) : undefined}
                   />
                 ))}
-              </View>
+              </OptionGroup>
             )}
           </Labelled>
         </View>

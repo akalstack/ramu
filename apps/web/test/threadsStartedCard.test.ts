@@ -14,7 +14,7 @@ vi.mock('../src/settings/accountNames', () => ({
   useAccountLabel: () => (_provider: string, accountId?: string) => (accountId === 'work' ? 'Work' : 'Personal'),
 }))
 vi.mock('../src/settings/Usage', () => ({ windowLabel: () => '5-hour' }))
-vi.mock('../src/views/agent/components/OpenThreadQuestion', () => ({ OpenThreadQuestion: () => null }))
+vi.mock('../src/views/agent/components/RowAsk', () => ({ RowQuestion: () => null, RowActionButtons: () => null }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
 vi.mock('../src/models/ModelSets', () => ({
   useModelSets: () => ({ catalogs: [] }),
@@ -121,9 +121,10 @@ it('makes a thread on this host one row that opens it and says how it is doing',
   // One card: the title, how it stands now, then what it is and where it runs.
   expect(html.match(/data-card/g)).toHaveLength(1)
   expect(html).toMatch(/data-row-title.*data-row-state[^>]*>Working<.*data-row-meta[^>]*>.*Thread.*ramu/)
-  expect(html).toMatch(/data-thread-place[^>]*>.*ramu.*Sonnet/)
-  expect(html).toContain('title="Claude"')
-  expect(html).toContain('Sonnet · Medium')
+  // Closed, its line ends with what it runs on; opened, that is not said again.
+  expect(html).toMatch(/data-row-meta[^>]*>.*ramu.*data-row-model/)
+  expect(html).toContain('title="Claude · Sonnet · Medium"')
+  expect(html.match(/data-runs-on/g)).toHaveLength(1)
   expect(html).toMatch(/data-row-state[^>]*>Working</)
   // Started by an agent on its own: Stop and Undo sit on the card.
   expect(html).toContain('>Stop<')
@@ -168,7 +169,7 @@ it('says why a thread waits in plain words, with no count of what else runs', ()
     }),
   )
   expect(html).toMatch(/data-row-state[^>]*>Waiting</)
-  expect(html).toContain('Waiting for free memory')
+  expect(html).toContain('Waiting for memory')
   expect(html).not.toContain('agents working')
 })
 
@@ -264,5 +265,25 @@ it('holds the report of a thread that came back on its own row, which changes in
   expect(renderToStaticMarkup(createElement(ThreadsStartedCard, { threads }))).toMatch(/data-row-state[^>]*>Working</)
   expect(draw()).toMatch(/data-row-state[^>]*>Finished</)
   expect(draw().match(/data-thread-row=/g)).toHaveLength(1)
-  expect(draw()).not.toContain('Built it.')
+  // Its result is one plain line; the rest waits behind the arrow.
+  expect(draw().match(/>Built it\.</g)).toHaveLength(1)
+})
+
+it('names a model every thread of a group runs on once above them, and on each card where they differ', () => {
+  const group = (second: string) =>
+    renderToStaticMarkup(
+      createElement(ThreadsStartedCard, {
+        threads: ['sonnet', second].map((model, index) => ({
+          taskId: `gone-${index}`,
+          title: `Part ${index}`,
+          projectName: 'ramu',
+          provider: 'claude-code' as const,
+          model,
+        })),
+      }),
+    )
+  const same = group('sonnet')
+  expect(same.match(/data-runs-on/g)).toHaveLength(1)
+  expect(same.indexOf('data-runs-on')).toBeLessThan(same.indexOf('data-row-title'))
+  expect(group('opus').match(/data-row-meta[^>]*>.*?data-runs-on/g)).toHaveLength(2)
 })

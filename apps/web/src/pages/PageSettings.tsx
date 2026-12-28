@@ -493,10 +493,10 @@ export function PageSettings({ page, onClose }: { page: ArtifactInfo; onClose():
             <h4 className="m-0 mb-1.5 text-body font-medium text-foreground">{t('History')}</h4>
             {runs.slice(0, 20).map((run) => (
               <div key={run.id} className="py-1.5 text-caption">
-                <div className="flex items-center gap-1.5">
+                <div className="row-fill flex items-center gap-1.5 rounded-(--radius-s) pr-1">
                   <Button
                     variant="ghost"
-                    className={`${GHOST_TEXT_BUTTON_CLASS} min-w-0 flex-1 justify-start truncate`}
+                    className={`row-main ${GHOST_TEXT_BUTTON_CLASS} min-w-0 flex-1 justify-start truncate`}
                     aria-expanded={open === run.id}
                     onClick={() => setOpen(open === run.id ? null : run.id)}
                   >

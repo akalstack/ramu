@@ -1,6 +1,6 @@
 import { t as translate, useLanguage } from '../../../i18n'
 import { Button } from '@/components/desktop-button'
-import { MessageCircleDashed, MessagesSquarePlus, Plus, Quote } from '@/icons'
+import { MessageCircleDashed, NewThreadGlyph, ProjectGlyph, Quote } from '@/icons'
 import { useEffect, useState } from 'react'
 import { formatKeys } from '../../../commands'
 import { createPortal } from 'react-dom'
@@ -9,7 +9,7 @@ import { reportFeature } from '../../../telemetry'
 import { clearView } from '../../../lib/clearView'
 import { selectionPlace } from '../lib/selectionPlace'
 
-/** Selected chat text gets a split button: Quote into the message box, or Ask aside without touching the chat. */
+/** Selected chat text gets a split button: Quote into the message box, or a side question without touching the chat. */
 export function SelectionActions({
   scroller,
   onQuote,
@@ -155,7 +155,7 @@ export function SelectionActions({
   // Pressing a half must not clear the selection it acts on.
   return createPortal(
     <div
-      className="selection-actions fixed z-1150 [translate:-50%_0] inline-flex items-center h-[30px] p-[0_2px] [border:0] rounded-full [background:color-mix(in_srgb,_var(--raised-2)_92%,_transparent)] [-webkit-backdrop-filter:blur(16px)] [backdrop-filter:blur(16px)] [box-shadow:var(--shadow-float),_var(--float-highlight)] [animation:pop_0.1s_var(--ease)]"
+      className="selection-actions fixed z-1150 [translate:-50%_0] inline-flex items-center h-[30px] p-[0_2px] [border:0] rounded-full [background:var(--float-bg)] [box-shadow:var(--shadow-float),_var(--float-highlight)] [animation:pop_0.1s_var(--ease)]"
       role="toolbar"
       aria-label={translate('Selected text')}
       style={{ top: pick.top, left: pick.left }}
@@ -180,7 +180,7 @@ export function SelectionActions({
         }
         onClick={quoteNew}
       >
-        {chat ? <Plus size={13} /> : <MessagesSquarePlus size={13} />}
+        {chat ? <ProjectGlyph size={13} /> : <NewThreadGlyph size={13} />}
         {chat ? translate('Quote in new project') : translate('Quote in new thread')}
       </Button>
       <span className="selection-divider w-px h-4 [background:var(--line-2)] flex-none" aria-hidden="true" />
@@ -199,7 +199,7 @@ export function SelectionActions({
         onClick={aside}
       >
         <MessageCircleDashed size={13} />
-        {translate('Ask aside')}
+        {translate('Side question')}
       </Button>
     </div>,
     document.body,

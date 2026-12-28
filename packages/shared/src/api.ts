@@ -40,6 +40,7 @@ import type {
 import type { LimitRetryResult } from './chat/providerWait'
 import type { ModelViewerLabels } from './interactive'
 import type { VoiceBridge } from './voice/bridge'
+import type { OwnFolder } from './workspace/projectPlace'
 import type {
   McpConnectorConnection,
   McpConnectorGrant,
@@ -244,6 +245,8 @@ export interface MobileLiveActivityContent {
   running: number
   waiting: number
   startedAt: number
+  /** How long the work has gone on ("14m 37s"), while all of it waits and its time stands still. */
+  still?: string
   updatedAt: number
   locale: 'en' | 'id'
   tone: LiveActivityTone
@@ -280,7 +283,7 @@ export interface ComputerSessionSummary {
   handoffRequest?: string | null
   /** Whether the person in control is using the device that asked. False means another of their devices has it. */
   controlledHere?: boolean
-  /** A person handed the screen back and nobody drives it: their input does not take it until they take it over. */
+  /** A person handed the screen back a moment ago, so input of theirs that arrives late does not take it. */
   released?: boolean
   /** False when mouse and keyboard use on the computer cannot be noticed, so the person must take control explicitly. */
   detectsLocalInput?: boolean
@@ -640,6 +643,15 @@ export interface RamuMethods extends ArtifactMethods {
   ): BrowserTabInfo
   /** The kind of field focused in the page, for the controlling device's keyboard. Never the field's value. */
   'hostBrowser.focus'(taskId: string, tabId: string): import('./browserBridge').BrowserFieldFocus
+  /**
+   * What a finger is about to press, so a phone's keyboard can rise with the tap instead of after it. Presses nothing
+   * and takes no control.
+   */
+  'hostBrowser.probe'(
+    taskId: string,
+    tabId: string,
+    point: { x: number; y: number; on?: import('./browserBridge').BrowserLayout },
+  ): import('./browserBridge').BrowserFieldFocus
   /** Lays the page out at the controlling device's screen size, or restores the default with `null`. */
   'hostBrowser.fit'(taskId: string, tabId: string, size: { width: number; height: number } | null): { fitted: boolean }
   'hostBrowser.disconnect'(): void
@@ -1088,9 +1100,9 @@ export interface RamuMethods extends ArtifactMethods {
   'learning.history'(id: string): import('./types').ManagedSkill[]
   'learning.revert'(id: string, revision: number): void
   'learning.run'(): void
-  'agent.checkpoint'(id: string): import('./types').SessionCheckpoint | null
-  /** The person's correction of a thread's checkpoint, which the next handoff and model refresh build on. */
-  'agent.saveCheckpoint'(id: string, summary: string): import('./types').SessionCheckpoint
+  /** Threads had a saved progress summary; apps from then still ask for it. Always null, and saving one is refused. */
+  'agent.checkpoint'(id: string): null
+  'agent.saveCheckpoint'(id: string, summary: string): void
   'memory.revert'(id: string, index: number, updatedAt: number): Memory
 
   'app.systemLanguages': () => string[]
@@ -1120,7 +1132,10 @@ export interface RamuMethods extends ArtifactMethods {
   'reviews.removeReply'(id: string, commentId: string, replyId: string): ChangeReview
   'reviews.removeComment'(id: string, commentId: string): ChangeReview
   'reviews.resolveComment'(id: string, commentId: string): ChangeReview
-  /** `messageId` is the sending device's own id for the message, as for `agent.submit`. */
+  /**
+   * With no comments, `note` goes to the agent as a comment on the run as a whole. `messageId` is the sending device's
+   * own id for the message, as for `agent.submit`.
+   */
   'reviews.sendComments'(
     id: string,
     commentIds: string[],
@@ -1332,6 +1347,19 @@ export interface RamuMethods extends ArtifactMethods {
   /** From the live view window or an artifact's own window: bring the main window forward on that thread. */
   'live.open'(hostId: string, taskId: string): void
   'live.close'(): void
+  /** Files of other hosts being saved to this computer's Downloads, and the ones just saved. Desktop only. */
+  'hostDownloads.list'(): import('./hostDownload').HostDownload[]
+  /** Starts saving one, or answers with the download of it already under way. */
+  'hostDownloads.start'(hostId: string, taskId: string, repoId: string, path: string): string
+  /** Goes on with a failed one from where it stopped. */
+  'hostDownloads.retry'(id: string): void
+  /** Stops one and removes what was saved so far. */
+  'hostDownloads.cancel'(id: string): void
+  /** Forgets a finished or failed one; a finished file stays. */
+  'hostDownloads.dismiss'(id: string): void
+  /** Opens a finished one in its app. Refused for programs, scripts and installers. */
+  'hostDownloads.open'(id: string): void
+  'hostDownloads.reveal'(id: string): void
   /** Artifacts installed as apps on this desktop: each has a launcher that opens it in its own window. Desktop only. */
   'artifactApps.list'(): import('./artifacts').InstalledArtifactApp[]
   /**
@@ -1344,6 +1372,8 @@ export interface RamuMethods extends ArtifactMethods {
   'artifactApps.open'(hostId: string, artifactId: string): void
   /** Memory the desktop app's own windows and browser tabs use, in bytes. */
   'computers.appMemory'(): number
+  /** Notes in the desktop's own log that a conversation was behind its host and was read again. Desktop only. */
+  'computers.missedRows'(id: string, sessionId: string, why: import('./chat/missedRows').MissedWhy, rows: number): void
   /** Memory (bytes) and CPU (percent of one core) used by the desktop app's own processes. */
   'computers.appUsage'(): { rssBytes: number; cpu: number }
   /** The threads this window shows from a host: only they stream in full, and the host's other threads arrive in brief. */
@@ -1441,6 +1471,8 @@ export interface RamuMethods extends ArtifactMethods {
   'routines.moveBack'(id: string): void
   /** Clears the notice that a routine moved here while its host was offline. */
   'routines.dismissMoved'(id: string): Routine
+  /** Sends a routine's results to the chat app conversation that asked for it, or leaves them in Ramu. */
+  'routines.answerChatOffer'(id: string, accept: boolean): Routine
   /** Daily recaps are gone; apps released with them still ask, and get an empty answer. */
   'recaps.get'(): { items: never[]; generatedAt: null; generating: false; error: null }
   'memory.get'(): MemorySnapshot
@@ -1585,17 +1617,26 @@ export interface RamuMethods extends ArtifactMethods {
   /** Adds the Git repository a folder is in, or the plain folder itself; repositories inside it are not added with it. */
   'projects.addFolder'(dir: string): { project: Project; repositories: Repository[] }
   'repos.list'(projectId: string): Repository[]
-  /** Only older apps call this: one entry now holds one repository, and a project works across several. */
+  /** Only older apps call this. One entry holds one repository, so a second is refused; a project works across several. */
   'repos.add'(projectId: string, dir: string): Repository
   'repos.pick'(purpose?: 'project' | 'repository'): string | null
   'workspaces.list'(): WorktreeWorkspace[]
   'workspaces.rename'(workspaceId: string, name: string, before: string): WorktreeWorkspace
   /** Removes a worktree workspace no thread uses: its clean worktrees and its record, keeping the branches. */
   'workspaces.remove'(workspaceId: string): void
-  /** Every thread; with options, open threads, the newest finished ones and those kept, the rest paged by `tasks.olderDone`. */
+  /** Every thread; with options, open threads, the newest finished ones and those kept, the rest paged by `tasks.donePage`. */
   'tasks.list'(options?: import('./doneThreads').ThreadListOptions): Task[]
-  /** Finished threads after the cursor, newest first, and how many are left after them; `limit` 0 reads only the count. */
+  /** For apps from before `tasks.donePage`: finished threads of any list after the cursor, newest first, and how many are left after them; `limit` 0 reads only the count. */
   'tasks.olderDone'(cursor: import('./doneThreads').DoneCursor, limit: number): { tasks: Task[]; remaining: number }
+  /**
+   * The finished threads of one list after the cursor (from the newest when null), newest first, and how many of that
+   * list are left after them; `limit` 0 reads only the count.
+   */
+  'tasks.donePage'(
+    cursor: import('./doneThreads').DoneCursor | null,
+    limit: number,
+    filter: import('./donePages').DoneFilter,
+  ): { tasks: Task[]; remaining: number }
   'tasks.agentDefaults'(
     projectId: string,
     defaultProvider: AgentSettings['provider'],
@@ -1739,6 +1780,10 @@ export interface RamuMethods extends ArtifactMethods {
   'tasks.pin'(taskId: string, pinned: boolean): Task
   /** Saves the person's own list order: each thread with its place. */
   'tasks.reorder'(places: [taskId: string, place: number][]): void
+  /** What a small model suggests for grouping this host's projects; it changes nothing. */
+  'projects.suggestGroups'(): import('./chat/tidyUp').TidySuggestion
+  /** Puts projects in a group the person made, changes that group, or takes them out of it. */
+  'tasks.group'(groups: [taskId: string, group: import('./types').ProjectGroup | null][]): void
   /**
    * `stopTurn` also stops the turn the thread's agent is working on, which the person agreed to. `byAgent` records
    * the commands it stops as stopped by an agent or Ramu, not by the person.
@@ -1759,7 +1804,10 @@ export interface RamuMethods extends ArtifactMethods {
   'threads.pushHeld'(taskId: string): void
   /** **Discard**: deletes a held thread with its worktrees and the changes in them. */
   'threads.discardHeld'(taskId: string): void
-  'projects.rename'(projectId: string, name: string): Project
+  /** `folder` renames its folder on the host too, to the same name or `folderName`; the service checks and undoes it as one. */
+  'projects.rename'(projectId: string, name: string, options?: { folder?: boolean; folderName?: string }): Project
+  /** Where the repository's folder would go with this name, and why it cannot; a host without it renames names only. */
+  'projects.folderRename'(projectId: string, name: string): import('./workspace/repositoryRename').RepositoryFolderPlan
   'projects.setRouting'(projectId: string, aliases: string[], description: string): Project
   'projects.reorder'(projectIds: string[]): Project[]
   /** Each project's icon by project id: which kind shows and a key that changes with the image. */
@@ -1792,6 +1840,8 @@ export interface RamuMethods extends ArtifactMethods {
   /** `detach` names the workspaces, from the review, whose copies the person agreed to remove; branches stay. */
   'repos.remove'(repoId: string, options?: { detach: string[] }): void
   'tasks.bindings'(taskId: string): RepositoryBinding[]
+  /** Where a project's own folder is and whether it is there; absent on an older host. */
+  'tasks.folder'(taskId: string): OwnFolder
   /** The threads a chat started and what is left of their checkouts, for the chat's Explorer. */
   'chats.touched'(chatId: string): TouchedProjects
   'settings.models.get'(): ModelPreferences | null
@@ -2002,7 +2052,31 @@ export interface RamuMethods extends ArtifactMethods {
   /** Whether an agent is writing in this checkout, so a rename, move or delete can collide with its work. */
   'files.writer'(taskId: string, repoId: string): { active: boolean }
   'files.reveal'(taskId: string, repoId: string, path: string): void
+  /** Opens a file in the app this computer uses for it. Refused for programs, scripts and installers. */
+  'files.open'(taskId: string, repoId: string, path: string): void
+  'files.info'(taskId: string, repoId: string, path: string): { size: number }
+  /** An address on this host that streams a video or audio file to a player, for a connection that is not sealed. */
+  'files.stream'(taskId: string, repoId: string, path: string): { path: string }
   'files.explorerBindings'(context: string): RepositoryBinding[]
+  /**
+   * The pull requests a chat's threads link, finished threads included, the open ones first and then the latest updated.
+   * `cursor` is the previous page's `next`.
+   */
+  'work.pullRequests'(
+    scope: import('./chat/workPages').WorkScope,
+    filter: import('./chat/workPages').WorkPullFilter,
+    cursor: string | null,
+    limit: number,
+  ): import('./chat/workPages').WorkPullPage
+  /** The artifacts made in them on this host, in the Artifacts page's order. */
+  'work.artifacts'(
+    scope: import('./chat/workPages').WorkScope,
+    filter: import('./chat/workPages').WorkArtifactFilter,
+    cursor: string | null,
+    limit: number,
+  ): import('./chat/workPages').WorkArtifactPage
+  /** Every routine made in them or running in them. */
+  'work.routines'(scope: import('./chat/workPages').WorkScope): Routine[]
   /** The thread's scratchpad: its files, newest first, and how full it is. Never makes the folder. */
   'scratchpad.list'(taskId: string): ScratchpadListing
   /** Deletes one file or folder in the scratchpad. */
@@ -2067,6 +2141,14 @@ export interface RamuMethods extends ArtifactMethods {
     branchOptions?: CommitBranchOptions,
   ): string
   'git.history'(taskId: string, repoId: string): GitCommit[]
+  /** The commits `head` leads to after the first `skip`; `head` is the branch's newest commit in `git.history`. */
+  'git.historyPage'(
+    taskId: string,
+    repoId: string,
+    head: string,
+    skip: number,
+    limit: number,
+  ): import('./types').GitCommitPage
   'git.branches'(taskId: string, repoId: string): GitBranchInfo[]
   /** Reads the checkout's cached Git state again now (an explicit refresh), announcing what changed with `git:state`. */
   'git.refreshState'(taskId: string, repoId: string): void
@@ -2196,6 +2278,11 @@ export interface RamuMethods extends ArtifactMethods {
   /** The chats on linked chat apps a routine can post in, groups and direct ones. */
   /** Stops a chat's turn and its threads', and holds what would start more until Resume. */
   'chats.pause'(taskId: string): import('./chat/chatPause').PauseState
+  /** The same, with the button it was pressed on; a host from before it knows only `chats.pause` (see `pauseProject`). */
+  'chats.pauseFrom'(
+    taskId: string,
+    button: import('./chat/chatPause').PauseButton,
+  ): import('./chat/chatPause').PauseState
   'chats.resume'(taskId: string): import('./chat/chatPause').PauseState
   'chats.pauseState'(taskId: string): import('./chat/chatPause').PauseState
   'channels.chatTargets'(): ChatTarget[]
@@ -2248,6 +2335,13 @@ export interface RamuMethods extends ArtifactMethods {
   'chats.setInstructions'(taskId: string, text: string): import('./chat/chatInstructions').InstructionsView
   /** The repositories and folders the person gave a chat to work with. */
   'chats.context'(taskId: string): import('./chat/chatContext').ChatContextEntry[]
+  /** Says at the top of a project just started that Choose for me chose one, for these repositories. */
+  'chats.chosen'(taskId: string, repositories: { id: string; name: string }[]): void
+  /**
+   * Removes a project Choose for me started and gives its first message back, to go on in one repository; refused once
+   * a thread of it has started.
+   */
+  'chats.useOne'(taskId: string): { text: string; attachments: import('./types').Attachment[] }
   /** Replaces a chat's context; an empty list removes it. */
   'chats.setContext'(
     taskId: string,
@@ -2330,6 +2424,11 @@ export interface RamuMethods extends ArtifactMethods {
     includeClosed: boolean,
     force: boolean,
   ): import('./types').PullRequestList
+  /**
+   * The same list with only the pull request `url` names, whatever its state, read from the service: empty when the
+   * service has none with that number. It answers for one the lists do not have; a failed read throws.
+   */
+  'forge.pullRequestByUrl'(taskId: string, repoId: string, url: string): import('./types').PullRequestList
   /**
    * Pull requests of every Git repository in every project on this host, for the Pull requests page. A pull request
    * reachable from two projects is listed once, under the first.
@@ -2448,13 +2547,26 @@ export interface RamuMethods extends ArtifactMethods {
   'forge.avatar'(url: string): string | null
   /**
    * Brings the pull request up to date with its base: on the hosting service when it can, otherwise by merging the base
-   * in the thread's checkout of the branch and pushing. Conflicts stay in that checkout to resolve.
+   * in with Git, in the folder that has the branch or in a worktree of its own, and pushing. Real conflicts go to the
+   * thread on the pull request (`where: 'thread'`), or to a new one started with `settings`. A second call while that
+   * thread is at it answers with the same thread.
    */
   'forge.updateBranch'(
     taskId: string,
     repoId: string,
     url: string,
-  ): { where: 'service' | 'checkout'; taskId: string | null; conflicts: number; pushed: boolean }
+    settings?: import('./types').AgentSettings,
+  ): import('./pullRequestConflicts').UpdateBranchResult
+  /**
+   * Hands the pull request's failing checks, with their logs, to the thread on it, or to a new one started with
+   * `settings`. A second call while that thread is at it answers with the same thread.
+   */
+  'forge.fixChecks'(
+    taskId: string,
+    repoId: string,
+    url: string,
+    settings?: import('./types').AgentSettings,
+  ): import('./pullRequestConflicts').UpdateBranchResult
   /** How to open a pull request in a thread: to work on it, or to review it with an agent. */
   'forge.pullRequestHandoff'(
     taskId: string,
@@ -2578,6 +2690,8 @@ export interface RamuMethods extends ArtifactMethods {
     force: boolean,
     after: string | null,
   ): import('./issues').IssueListPart
+  /** The issues after a list's `next` or a page's, reading the trackers further as needed; there is no last page but the end. */
+  'issues.page'(filter: import('./issues').IssuePageFilter, cursor: string, limit: number): import('./issues').IssuePage
   /**
    * The trackers' own search for issues matching `query`, past what `issues.list` has read: each service is asked
    * once, and the answer is kept a minute unless `force` asks again.
@@ -2623,7 +2737,7 @@ export interface RamuMethods extends ArtifactMethods {
   'agent.list'(taskId: string): AgentSessionInfo[]
   /** The MCP servers (connectors) and skills a thread's agents used, each once, Ramu's own tools left out. */
   'agent.sources'(taskId: string): import('./chat/threadSources').ThreadSources
-  /** The files the person added to these threads, and their conversations; at most `FILES_THREADS` threads. */
+  /** The conversations of these threads, which tell whose an artifact is; at most `FILES_THREADS` threads. */
   'agent.files'(taskIds: string[]): import('./chat/workContents').ThreadFiles
   /** Each call a thread's agents made to a connector's tool or a skill, oldest first; its result is read by `agent.sourceDetail`. */
   'agent.sourceCalls'(taskId: string): import('./chat/threadSources').SourceCall[]
@@ -2661,6 +2775,11 @@ export interface RamuMethods extends ArtifactMethods {
     snapshotAfter?: number,
     pictures?: 'later',
   ): TranscriptChanges
+  /**
+   * How far a thread's transcript is, for a client to tell cheaply whether it holds the end: the newest row, and the
+   * length of the newest written reply, whose row grows in place.
+   */
+  'agent.newest'(sessionId: string): import('./chat/missedRows').NewestRows
   /** Earlier work a snapshot read with `pictures` left out (see `earlierWork`), with its calls' results. */
   'agent.work'(sessionId: string, from: number, to: number): { seq: number; event: AgentEvent }[]
   /** The whole of a long output left out of a thread's events; null when its event was rewound or never had it. */
@@ -2805,6 +2924,11 @@ export interface RamuMethods extends ArtifactMethods {
    * turn. Ids no longer waiting are ignored, and messages queued since stay.
    */
   'agent.sendAllQueuedNow'(sessionId: string, messageIds: string[]): void
+  /**
+   * Steers these queued messages into the running turn once its running tools finish, in the queue's order and each as
+   * its own message, never stopping the turn. If it ends first they start the next one together.
+   */
+  'agent.steerAllQueued'(sessionId: string, messageIds: string[]): void
   'agent.interrupt'(sessionId: string): void
   /**
    * Try again now for a thread held at a usage limit: re-checks usage and, only if there is room or the provider has no
@@ -2965,6 +3089,8 @@ export type PushEvents = {
   'live:closed': Record<string, never>
   /** The live view window asked to open its thread here. */
   'live:open': { hostId: string; taskId: string }
+  /** A download from another host moved on, ended or was cancelled. */
+  'host-downloads:changed': Record<string, never>
   /** An artifact was installed as an app on this desktop, or removed. */
   'artifact-apps:changed': Record<string, never>
   /** Routines, watches or reviews changed; `scope: 'reviews'` when only a thread's recorded changes did. */
@@ -3079,8 +3205,12 @@ export type PushEvents = {
   'term:changed': { taskId: string }
   /** A thread's recording started or ended. */
   'recording:changed': { taskId: string }
-  /** Where the agent acts on the screen named `id`, or null once its pointer goes away. */
-  'agent:pointer': { id: string; pointer: import('./agentPointer').AgentPointer | null }
+  /** Where the agent acts on the screen named `id`, or null once its pointer goes away, and what it does there. */
+  'agent:pointer': {
+    id: string
+    pointer: import('./agentPointer').AgentPointer | null
+    doing?: import('./control/doing').AgentDoing | null
+  }
   'notices:changed': import('./chat/notices').NeedsYouNotice[]
   'fs:changed': { cwd: string; path: string }
   /** Git state the host caches for a watched checkout changed: read the named parts again (they are served cached). */
@@ -3119,6 +3249,17 @@ export interface RamuBridge {
     method: M,
     ...args: Parameters<RamuMethods[M]>
   ): Promise<Awaited<ReturnType<RamuMethods[M]>>>
+  /**
+   * Like `invokeOn`, for a read its screen may stop waiting for: `dropRead` with the same number gives it up while it
+   * has not been sent yet. One already on its way still answers.
+   */
+  readOn?<M extends keyof RamuMethods>(
+    readId: number,
+    host: string,
+    method: M,
+    ...args: Parameters<RamuMethods[M]>
+  ): Promise<Awaited<ReturnType<RamuMethods[M]>>>
+  dropRead?(readId: number): void
   /**
    * Like `invokeOn`, for a mutation the caller may send again after a lost connection (a message kept in an outbox):
    * every attempt carries `operationKey`, so a host that already ran it answers with the first result instead of

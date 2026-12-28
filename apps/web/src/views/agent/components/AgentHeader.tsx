@@ -7,7 +7,6 @@ import { t as translate, useLanguage } from '../../../i18n'
 import { Button } from '@/components/desktop-button'
 import { ShieldQuestion } from '@/icons'
 import { ProviderIcon } from '../../../models/ProviderIcon'
-import { SessionCheckpointButton } from '../../../chat/SessionCheckpoint'
 import { ThreadFollowersRow, ThreadOriginRow } from './StartedThreads'
 import { ThreadCostLine, useThreadCostLine } from '../../../settings/Usage'
 import { useModelChoiceName } from '../../../settings/ModelChoice'
@@ -16,7 +15,8 @@ import type { AgentEvent, AgentSettings, AgentTask } from '@ramu/shared/types'
 import { LoginBadge, useThreadLoginBadge } from '../../../models/LoginBadge'
 import { AGENT_HEADER_CLASS, GHOST_TEXT_BUTTON_CLASS } from '../styles'
 import { InSummary } from '../../../workspace/summarySlot'
-import { closeSummaryPopover, useChatCovered } from '../../../workspace/summaryPane'
+import { showProjectDetails } from '../../../workspace/ProjectPlace'
+import { useChatCovered, useSummaryActions } from '../../../workspace/summaryPane'
 import { Pill } from '@/components/tone'
 import { AgentRoster } from './AgentRoster'
 import { ThreadProgressRow, ThreadResults } from './SummaryRows'
@@ -93,13 +93,14 @@ export function AgentHeader({
   onMergeBack?: () => void
   /** The person's latest message, for suggesting a host whose platform it names. */
   latestRequest?: string
-  /** One of the person's chats: it has no project, so changes, commits and checkpoints are left out. */
+  /** One of the person's chats: it has no project, so changes and commits are left out. */
   chat?: boolean
   /** Whether this thread is the one on screen, so its controls go into the summary card while it is open. */
   summary?: boolean
 }) {
   useLanguage()
-  const covered = useChatCovered()
+  const covered = useChatCovered(taskId)
+  const { key, setOpen, closePopover } = useSummaryActions(taskId)
   const host = useHost()
   const login = useThreadLoginBadge(settings)
   const modelName = useModelChoiceName(settings ?? null)
@@ -127,6 +128,7 @@ export function AgentHeader({
   const bestHost = otherHosts[0]?.host.id
   useThreadScreen(screen, {
     find: onFind,
+    ...(chat ? { details: () => showProjectDetails(key, setOpen) } : {}),
     agents: () => onOpenAgent('*'),
     aside: onOpenAside,
     ...(canContinue && !readOnly ? { continue: onContinue } : {}),
@@ -142,7 +144,7 @@ export function AgentHeader({
           agentLine,
           costLine?.line,
           agentsRunning ? translate('Agents, {0} running', { 0: agentsRunning }) : '',
-          asideMark === 'unread' ? translate('Aside, new answer') : '',
+          asideMark === 'unread' ? translate('Side questions, new answer') : '',
         ]
           .filter(Boolean)
           .join(' · ')
@@ -152,7 +154,7 @@ export function AgentHeader({
     <div className={AGENT_HEADER_CLASS}>
       {history}
       {/* The thread's own controls live in the summary card, so this row stays calm. */}
-      <InSummary slot="agent" shown={summary}>
+      <InSummary taskId={taskId} slot="agent" shown={summary}>
         {settings && (
           <>
             <Row
@@ -168,19 +170,22 @@ export function AgentHeader({
           </>
         )}
       </InSummary>
-      <InSummary slot="goal" shown={summary}>
+      <InSummary taskId={taskId} slot="goal" shown={summary}>
         {goal}
       </InSummary>
-      <InSummary slot="progress" shown={summary && !!plan}>
+      <InSummary taskId={taskId} slot="progress" shown={summary && !!plan}>
         {plan && <ThreadProgressRow entries={plan} />}
       </InSummary>
-      <InSummary slot="agents" shown={summary && agentCount > 0}>
+      <InSummary taskId={taskId} slot="agents" shown={summary && agentCount > 0}>
         <AgentRoster
-          inline
           tasks={agentTasks}
+          onAll={() => {
+            closePopover()
+            onOpenAgent('*')
+          }}
           live={agentsLive}
           onOpen={(task) => {
-            closeSummaryPopover()
+            closePopover()
             onOpenAgent(task.agentId)
           }}
           onOpenNewTab={onOpenAgentInNewTab ? (task) => onOpenAgentInNewTab(task.agentId) : undefined}
@@ -188,15 +193,12 @@ export function AgentHeader({
           readOnly={readOnly}
         />
       </InSummary>
-      <InSummary slot="results" shown={summary && !!taskId && !chat}>
+      <InSummary taskId={taskId} slot="results" shown={summary && !!taskId && !chat}>
         {taskId && <ThreadResults sessionId={sessionId} taskId={taskId} />}
       </InSummary>
-      <InSummary slot="origin" shown={summary}>
+      <InSummary taskId={taskId} slot="origin" shown={summary}>
         <ThreadOriginRow taskId={taskId} />
         <ThreadFollowersRow taskId={taskId} />
-      </InSummary>
-      <InSummary slot="checkpoint" shown={summary && !chat && !!settings}>
-        <SessionCheckpointButton sessionId={sessionId} />
       </InSummary>
       <span className="grow flex-1 min-w-0 text-left" />
       {pendingQuestionCount > 0 && (

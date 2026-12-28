@@ -130,3 +130,56 @@ it('serializes stop and restart when a viewer returns during shutdown', async ()
   frame('returned')
   expect(await next).toMatchObject({ data: 'returned', sequence: 2 })
 })
+
+/** The start of a JPEG of this size, as far as its header says it. */
+const jpeg = (width: number, height: number) => {
+  const bytes = Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0, 17, 8, 0, 0, 0, 0])
+  bytes.writeUInt16BE(height, 7)
+  bytes.writeUInt16BE(width, 9)
+  return bytes.toString('base64')
+}
+const shot = (picture: [number, number], page: [number, number], sessionId = 1) =>
+  receive({ data: jpeg(...picture), sessionId, metadata: { deviceWidth: page[0], deviceHeight: page[1] } })
+
+it('gives out no picture of the old layout once the page is laid out again, and asks for a new one at once', async () => {
+  frames.close()
+  frames = new BrowserFrames(
+    {
+      send,
+      listen: (listener) => {
+        receive = listener
+        return off
+      },
+    },
+    { size: { width: 1024, height: 768 }, exact: true },
+  )
+  const first = frames.next(0)
+  await flush()
+  shot([1024, 768], [1024, 768])
+  expect(await first).toMatchObject({ page: { layout: 1, width: 1024, height: 768 } })
+  frames.relayout({ width: 390, height: 700 })
+  const next = frames.next(1)
+  send.mockClear()
+  frames.refresh()
+  expect(send).toHaveBeenCalledWith('Page.startScreencast', expect.anything())
+  // Still the old page, then the new page's size over a picture of the old one: neither is shown, both are let go.
+  shot([1024, 768], [1024, 768], 2)
+  shot([428, 768], [390, 700], 3)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(send).toHaveBeenCalledWith('Page.screencastFrameAck', { sessionId: 3 })
+  shot([390, 700], [390, 700], 4)
+  expect(await next).toMatchObject({ width: 390, page: { layout: 2, width: 390, height: 700 } })
+})
+
+it('shows what comes when the asked size never does, with the size it has', async () => {
+  const first = frames.next(0)
+  await flush()
+  frame('one')
+  await first
+  frames.relayout({ width: 390, height: 700 })
+  frames.refresh()
+  const next = frames.next(1)
+  await vi.advanceTimersByTimeAsync(450)
+  shot([500, 700], [500, 700], 2)
+  expect((await next)?.page).toEqual({ layout: 4, width: 500, height: 700 })
+})

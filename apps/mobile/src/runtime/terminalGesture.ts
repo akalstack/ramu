@@ -1,22 +1,27 @@
 export type Direction = 'left' | 'right' | 'up' | 'down'
 export interface TerminalGestureState {
-  active: boolean
   direction: Direction | null
   speed: number
   progress: number
   steps: number
-  x: number
-  y: number
 }
-export const HOLD_MS = 300
+
+/**
+ * How long a finger rests on the terminal before it selects: what the system waits for in the text of a chat, which is
+ * 500 ms on an iPhone and 400 ms on Android.
+ */
+export const textHoldMs = (userAgent: string) => (/Android/i.test(userAgent) ? 400 : 500)
+
 const DEAD_ZONE = 12
 const MAX_DRAG = 112
 const SLOWEST_REPEAT_MS = 450
 const FASTEST_REPEAT_MS = 70
 
-/** Hold-and-drag cursor control. A direction sends one key at once; distance then sets the repeat rate. */
+/**
+ * Steers the cursor from a held arrow key. A direction sends one key at once; distance then sets the repeat rate. It
+ * begins where the finger is when the hold takes.
+ */
 export class TerminalGesture {
-  private started: number | null = null
   private active = false
   private x = 0
   private y = 0
@@ -27,31 +32,25 @@ export class TerminalGesture {
 
   begin(x: number, y: number, now: number) {
     this.cancel()
-    this.started = now
+    this.active = true
     this.lastTick = now
     this.x = x
     this.y = y
   }
+  /** Whether the finger has picked a direction. */
+  get steering() {
+    return this.direction !== null
+  }
   cancel() {
-    this.started = null
     this.active = false
     this.direction = null
     this.speed = 0
     this.progress = 0
   }
   move(x: number, y: number, now: number) {
-    if (this.started === null) return
+    if (!this.active) return
     const dx = x - this.x,
       dy = y - this.y
-    if (!this.active) {
-      if (now - this.started < HOLD_MS) {
-        // Ordinary swipes remain normal terminal scrolling/selection.
-        if (Math.hypot(dx, dy) > 8) this.cancel()
-        return
-      }
-      this.active = true
-      this.lastTick = now
-    }
     const distance = Math.max(Math.abs(dx), Math.abs(dy))
     let direction: Direction | null = null
     if (distance > DEAD_ZONE) {
@@ -74,12 +73,8 @@ export class TerminalGesture {
     this.speed = direction ? Math.min(1, (distance - DEAD_ZONE) / (MAX_DRAG - DEAD_ZONE)) : 0
   }
   tick(now: number): TerminalGestureState {
-    if (this.started !== null && !this.active && now - this.started >= HOLD_MS) {
-      this.active = true
-      this.lastTick = now
-    }
     let steps = 0
-    if (this.active && this.direction) {
+    if (this.direction) {
       // Never catch up in a burst after a dropped frame or background pause.
       const elapsed = Math.max(0, Math.min(64, now - this.lastTick))
       const interval = SLOWEST_REPEAT_MS * Math.pow(FASTEST_REPEAT_MS / SLOWEST_REPEAT_MS, this.speed)
@@ -90,37 +85,8 @@ export class TerminalGesture {
       }
     }
     this.lastTick = now
-    return {
-      active: this.active,
-      direction: this.direction,
-      speed: this.speed,
-      progress: steps ? 1 : this.progress,
-      steps,
-      x: this.x,
-      y: this.y,
-    }
+    return { direction: this.direction, speed: this.speed, progress: steps ? 1 : this.progress, steps }
   }
-}
-
-export function arrowSequence(direction: Direction, applicationCursorKeys = false): string {
-  const suffix = { up: 'A', down: 'B', right: 'C', left: 'D' }[direction]
-  return '\x1b' + (applicationCursorKeys ? 'O' : '[') + suffix
-}
-
-/**
- * Where the cursor pad sits: at a fixed place on the right edge, centred on the terminal, so the eye always finds it in
- * the same spot. Only when the finger holds over that spot does it move above the finger (or below it, without room).
- */
-export function gestureOverlayPosition(x: number, y: number, width: number, height: number, size = 112) {
-  const margin = 12,
-    gap = 24
-  const clamp = (value: number, available: number) =>
-    Math.max(0, Math.min(value, Math.max(0, available - size - margin)))
-  const left = clamp(width - size - margin, width)
-  let top = clamp((height - size) / 2, height)
-  const underFinger = x >= left - gap && y >= top - gap && y <= top + size + gap
-  if (underFinger) top = y - gap - size >= margin ? y - gap - size : clamp(y + gap, height)
-  return { left, top: Math.max(0, top) }
 }
 
 /** The phone terminal's text sizes; pinching moves between them and the phone remembers the choice. */

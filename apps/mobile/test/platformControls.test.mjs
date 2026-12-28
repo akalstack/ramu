@@ -5,6 +5,7 @@ import * as toolActivity from '../../../packages/shared/src/chat/toolActivity.ts
 import * as toolPictures from '../../../packages/shared/src/chat/toolPictures.ts'
 import * as toolLog from '../../../packages/shared/src/chat/toolLog.ts'
 import * as openFolds from '../../../packages/shared/src/chat/openFolds.ts'
+import * as sharedReadText from '../../../packages/shared/src/chat/readText.ts'
 import * as questions from '../../../packages/shared/src/chat/questions.ts'
 import * as resolvedApprovals from '../../../packages/shared/src/chat/resolvedApprovals.ts'
 import * as resolvedRequests from '../../../packages/shared/src/chat/resolvedRequests.ts'
@@ -26,6 +27,7 @@ import * as terminalExit from '../../../packages/shared/src/terminalExit.ts'
 import * as asideMarks from '../../../packages/shared/src/chat/asideMark.ts'
 import * as threadDone from '../../../packages/shared/src/chat/threadDone.ts'
 import * as turnHeadline from '../../../packages/shared/src/chat/turnHeadline.ts'
+import * as turnPauses from '../../../packages/shared/src/chat/turnPauses.ts'
 import * as pickedFiles from '../src/runtime/pickedFiles.ts'
 import * as modelPick from '../src/runtime/modelPick.ts'
 import * as hostWatches from '../src/runtime/hostWatches.ts'
@@ -34,6 +36,7 @@ import * as threadsSync from '../src/runtime/threadsSync.ts'
 import * as sideChat from '../src/runtime/sideChat.ts'
 import * as scrollSurface from '../src/runtime/scrollSurface.ts'
 import * as revealOffset from '../src/runtime/revealOffset.ts'
+import * as fileFind from '../src/runtime/fileFind.ts'
 import * as mobileTranscript from '../src/runtime/transcript.ts'
 import * as chatViewport from '../src/runtime/chatViewport.ts'
 import * as transcriptChanges from '../src/runtime/transcriptChanges.ts'
@@ -61,7 +64,7 @@ import * as modelLabels from '../../../packages/shared/src/providers/modelLabel.
 import * as providerNames from '../../../packages/shared/src/providers/providers.ts'
 import * as matchWords from '../../../packages/shared/src/search/matchWords.ts'
 import { test } from 'node:test'
-import { messageActionEntries, hasMoreMessageActions } from '../src/runtime/messageActions.ts'
+import { messageActionEntries, hasMoreMessageActions } from '../../../packages/shared/src/chat/messageActions.ts'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -93,6 +96,7 @@ import * as formatSizes from '../../../packages/shared/src/formatSize.ts'
 import * as replyPreviews from '../../../packages/shared/src/chat/replyPreview.ts'
 import * as composerTriggers from '../../../packages/shared/src/chat/composerTrigger.ts'
 import * as agentDraftModel from '../../../packages/shared/src/workspace/agentDefaults.ts'
+import * as controlStatus from '../../../packages/shared/src/control/status.ts'
 import * as phoneScale from '../src/theme/scale.ts'
 import * as hostSubscription from '../src/runtime/hostSubscription.ts'
 // Done threads read the shared lifecycle rules, whose imports Node cannot resolve alone.
@@ -189,6 +193,7 @@ function load(file, os, given = {}, globals = {}) {
     ]),
   )
   const module = { exports: {} }
+  let startsOnTheirWay
   const native = {
     ...components,
     useWindowDimensions: () => ({ width: 400, height: 800 }),
@@ -218,10 +223,37 @@ function load(file, os, given = {}, globals = {}) {
     presentSurface: () => ({ closing() {}, dismissed() {} }),
     closeSurfaces() {},
   }
+  // A list's first rows, with no Show more; the hook has its own test below.
+  const firstRows = { usePaged: (items, size = 50) => ({ shown: items.slice(0, size), more: null }) }
+  // What a ⋯ button offers, readable from the button on iOS and from its sheet elsewhere.
+  const headerActions = {
+    menuOf: (actions) =>
+      Array.from(actions, ({ label, symbol, onPress, danger, disabled }) => ({
+        label,
+        icon: symbol,
+        onPress,
+        ...(danger ? { destructive: true } : {}),
+        ...(disabled ? { disabled } : {}),
+      })),
+    HeaderActionsSheet: 'HeaderActionsSheet',
+  }
+  const sourceKinds = {
+    SOURCE_KINDS: { connector: { icon: 'Plug', label: 'Connector' }, skill: { icon: 'Sparkles', label: 'Skill' } },
+  }
   const mocks = {
+    './HeaderActions': headerActions,
+    '../components/HeaderActions': headerActions,
+    '../../../components/HeaderActions': headerActions,
+    './ViewAll': { ViewAll: 'ViewAll' },
+    './sourceKinds': sourceKinds,
+    '../../../components/sourceKinds': sourceKinds,
+    '@ramu/shared/control/status': controlStatus,
+    // Drawn in test/browserViewerControl.test.mjs; a viewer hands it what to say.
+    './ControlBar': { ControlBar: 'ControlBar', useControlNudge: () => [false, () => {}] },
     '../runtime/useDelayedStatus': { useDelayedStatus: (_key, value) => value },
     // Rows here are in no list to measure them.
     './useRowResize': { useRowResize() {} },
+    './useAskOnScreen': { useAskOnScreen() {} },
     '../runtime/scrollSurface': scrollSurface,
     // What a closing sheet keeps is drawn by React in test/sheetSlot.test.mjs.
     './SheetSlot': {
@@ -234,9 +266,12 @@ function load(file, os, given = {}, globals = {}) {
     '../../../../runtime/presentation': presentation,
     '../runtime/usePresentation': { usePresentation: () => () => {} },
     '../runtime/revealOffset': revealOffset,
+    '../runtime/fileFind': fileFind,
     '../../../runtime/revealOffset': revealOffset,
     '../runtime/turns': turnsModule,
     '@ramu/shared/chat/helperPresentation': helperPresentation,
+    '@ramu/shared/workspace/fileLinks': realSharedModule('workspace/fileLinks'),
+    '@ramu/shared/identities': realSharedModule('identities'),
     '@ramu/shared/terminalExit': terminalExit,
     '@ramu/shared/chat/toolPictures': toolPictures,
     '@ramu/shared/chat/toolLog': toolLog,
@@ -254,11 +289,14 @@ function load(file, os, given = {}, globals = {}) {
     '@ramu/shared/offlineHosts': offlineHosts,
     // Screens with no command to move; the hook and the button have their own tests below.
     '../runtime/useMoveCommand': { useMoveCommand: () => undefined },
+    './usePaged': firstRows,
+    '../components/usePaged': firstRows,
     './QuietLink': { QuietLink: function QuietLink() {} },
     '@ramu/shared/chat/workRow': workRow,
     '@ramu/shared/chat/asideMark': asideMarks,
     '@ramu/shared/chat/threadDone': threadDone,
     '@ramu/shared/chat/turnHeadline': turnHeadline,
+    '@ramu/shared/chat/turnPauses': turnPauses,
     // A thread with no aside yet; the hook itself reads the host, which these screens' tests stand in for.
     '../../../runtime/useThreadAsides': { useThreadAsides: () => ({ asides: [], load: async () => [] }) },
     // These screens' tests look at what is drawn; test/sideSendScroll.test.mjs covers where a send takes the list.
@@ -275,6 +313,7 @@ function load(file, os, given = {}, globals = {}) {
     '../runtime/chipRow': appModule('runtime/chipRow'),
     '../runtime/threadProjects': appModule('runtime/threadProjects'),
     '../runtime/motionPhysics': appModule('runtime/motionPhysics'),
+    '../runtime/useRightSwipe': { BACK_EDGE: 24, useRightSwipe: () => 'row' },
     // A phone-width view: no gutter, content styles pass through.
     './ReadableColumn': {
       useReadableColumn: () => ({ gutter: 0, onLayout() {}, contentContainerStyle: (style) => style }),
@@ -357,7 +396,8 @@ function load(file, os, given = {}, globals = {}) {
     useRouter: () => ({ push() {}, canGoBack: () => true }),
     useFocusEffect() {},
     useRoute: () => ({ key: 'screen' }),
-    useNavigation: () => ({ getState: () => ({ routes: [{ key: 'screen' }] }) }),
+    useNavigation: () => ({ getState: () => ({ routes: [{ key: 'screen' }] }), isFocused: () => true }),
+    useIsFocused: () => true,
     usePreventRemove: () => () => {},
     ...mocks['expo-router'],
   }
@@ -391,6 +431,8 @@ function load(file, os, given = {}, globals = {}) {
         return load('runtime/useHostCard.ts', os, { react: overrides.react, './store': mocks['../runtime/store'] })
       // Re-reading on a host's events has its own tests (hostChanges.test.mjs).
       if (id.endsWith('/useHostChanges')) return { useHostChanges() {} }
+      // A list to pick from is the plain sheet or group until it is long; its search has a test of its own.
+      if (id.endsWith('/PickSheet')) return { PickSheet: 'Sheet', PickGroup: 'SheetGroup' }
       // No host in these tests has a sealing key, so requests go as they are.
       if (id === './sealedHosts') return { holdSealKey() {} }
       if (id === './phoneSealed') return { phoneSealed: { fetch: (plain) => plain } }
@@ -429,7 +471,32 @@ function load(file, os, given = {}, globals = {}) {
       if (id.endsWith('/runtime/places')) return places
       if (id === '@ramu/shared/workThreads') return workThreads
       if (id === '@ramu/shared/chat/threadFold') return sharedModule('chat/threadFold')
+      // A list of done threads the phone holds in full; paging them has its own test.
+      if (id.endsWith('/useDoneList'))
+        return {
+          useDoneList: ({ threads }) => ({
+            part: { rows: threads, total: threads.length, exact: true, line: null },
+            missing: [],
+            more() {},
+          }),
+        }
+      // Repeated reads have tests of their own; a screen here is read only when a test asks.
+      if (id === '@ramu/shared/repeat') return { repeat: () => () => {} }
+      // What a project's lists hold, and how they are searched, are rules both apps share, used as they are.
+      if (/^@ramu\/shared\/chat\/(workList|workPages|workViews|workContents|bulkModelChange)$/.test(id))
+        return sharedModule(id.slice(13))
+      if (id === '@ramu/shared/donePages' || id === '@ramu/shared/doneThreads') return sharedModule(id.slice(13))
       if (id === '@ramu/shared/chat/queueActions') return sharedModule('chat/queueActions')
+      if (id === '@ramu/shared/chat/toolFailure') return sharedModule('chat/toolFailure')
+      // An opened call's texts have tests of their own (toolLog.test.mjs); here they are stand-ins in its box.
+      if (id === './ToolLog')
+        return {
+          ToolBlock: 'ToolBlock',
+          ToolPart: 'ToolPart',
+          ShowAll: 'ShowAll',
+          ToolLogSheet: 'ToolLogSheet',
+          toolLogParts: ({ failed }) => [{ type: 'LogPart', props: { failed } }],
+        }
       if (id === '@ramu/shared/workGroups') return load('../../../packages/shared/src/workGroups.ts', os, {}, globals)
       // A chat row's preview line as the app builds it; the text it previews is taken as already plain.
       if (id === '@ramu/shared/chat/lastMessagePreview')
@@ -508,6 +575,16 @@ function load(file, os, given = {}, globals = {}) {
         }
       if (id === './hostWatches') return hostWatches
       if (id === './sendJournal') return sendJournal
+      if (id.endsWith('/messageUploads'))
+        return {
+          uploadsLeft: () => [],
+          uploadSources: () => undefined,
+          restoreUploads: (items) => items,
+          forgetUploads() {},
+          arrivedAs: () => undefined,
+          arrivedIds: async (ids) => ids ?? [],
+        }
+      if (id === './uploadFile') return {}
       if (id === './profileSave') return profileSave
       if (id === '@ramu/shared/outbox') return sharedOutbox
       if (id.endsWith('runtime/unsentDraft')) return unsentDrafts
@@ -523,8 +600,10 @@ function load(file, os, given = {}, globals = {}) {
         return load('../../../packages/shared/src/transcriptChanges.ts', os, {}, globals)
       if (id === '@ramu/shared/chat/pendingChanges')
         return load('../../../packages/shared/src/chat/pendingChanges.ts', os, {}, globals)
+      if (id === '@ramu/shared/chat/missedRows')
+        return load('../../../packages/shared/src/chat/missedRows.ts', os, { './readText': sharedReadText }, globals)
       if (id === '@ramu/shared/chat/earlierWork')
-        return load('../../../packages/shared/src/chat/earlierWork.ts', os, {}, globals)
+        return load('../../../packages/shared/src/chat/earlierWork.ts', os, { './readText': sharedReadText }, globals)
       if (id === '@ramu/shared/doneThreads') return load('../../../packages/shared/src/doneThreads.ts', os, {}, globals)
       if (id === '@ramu/shared/workspace/scratchpad')
         return load('../../../packages/shared/src/workspace/scratchpad.ts', os, {}, globals)
@@ -562,6 +641,16 @@ function load(file, os, given = {}, globals = {}) {
       if (id.endsWith('/runtime/threadGroups')) return threadGroups
       for (const plain of ['chatBoards', 'startedSummary', 'waitingOutbox'])
         if (id.endsWith(`/runtime/${plain}`)) return appModule(`runtime/${plain}`)
+      if (id === '@ramu/shared/chat/chatDates') return sharedModule('chat/chatDates')
+      if (id.endsWith('/startChat')) return appModule('runtime/startChat')
+      // The page or list a test draws reads it as it stands.
+      if (id.endsWith('/runtime/routingStarts'))
+        return (startsOnTheirWay ??= load(
+          'runtime/routingStarts.ts',
+          os,
+          { react: { useSyncExternalStore: (_subscribe, read) => read() }, './types': { STANDALONE: 'no-project' } },
+          globals,
+        ))
       if (id.endsWith('/runtime/eventRows')) return appModule('runtime/eventRows')
       if (id.endsWith('/runtime/threadSort')) return appModule('runtime/threadSort')
       if (id.endsWith('/runtime/rowGoal')) return appModule('runtime/rowGoal')
@@ -574,7 +663,14 @@ function load(file, os, given = {}, globals = {}) {
       if (id.endsWith('/browserPresented')) return load('runtime/browserPresented.ts', os, overrides, globals)
       if (id.endsWith('/remoteKeyboard')) return remoteKeyboard
       if (id.endsWith('/computerGestures')) return computerGestures
-      if (id.endsWith('/AgentPointer')) return { useAgentPointer: () => null, AgentPointerLayer: 'AgentPointerLayer' }
+      // A phone: no page stands beside a list.
+      if (id.endsWith('/components/paneContext')) return { useInDetailPane: () => false }
+      if (id.endsWith('/AgentPointer'))
+        return {
+          useAgentActs: () => ({ pointer: null, doing: null }),
+          AgentPointerLayer: 'AgentPointerLayer',
+          AgentOutline: 'AgentOutline',
+        }
       if (id.endsWith('/TapMarks')) return { useTapMarks: () => ({ mark() {}, marks: null }) }
       if (id.endsWith('/ViewerChrome'))
         return new Proxy(
@@ -583,6 +679,7 @@ function load(file, os, given = {}, globals = {}) {
         )
       if (id.endsWith('/viewerAccess')) return viewerAccess
       if (id.endsWith('/navigation')) return navigation
+      if (id.endsWith('/screenNames')) return appModule('runtime/screenNames')
       if (id.endsWith('/composerDrafts')) return explorerDrafts
       if (id.endsWith('/runtime/newChat')) return appModule('runtime/newChat')
       if (id === '../components/ChatsSection') return { useInAppChat: () => () => undefined }
@@ -611,6 +708,7 @@ function load(file, os, given = {}, globals = {}) {
       if (id.endsWith('/FileMedia')) return { FileMedia: 'FileMedia' }
       if (id === '@ramu/shared/routineDestination') return sharedModule('routineDestination')
       if (id === '@ramu/shared/routineKind') return sharedModule('routineKind')
+      if (id === '@ramu/shared/routinePlace') return sharedModule('routinePlace')
       if (id === '@ramu/shared/chat/chatTargets') return sharedModule('chat/chatTargets')
       if (id === '@ramu/shared/pullRequests') return sharedModule('pullRequests')
       if (id === '@ramu/shared/pullRequestThreadWrites') return sharedModule('pullRequestThreadWrites')
@@ -648,6 +746,7 @@ function load(file, os, given = {}, globals = {}) {
           ChatsHead: 'ChatsHead',
           ChatAppHead: 'ChatAppHead',
           chatAppFoldedKey: (group) => `pref-device:chat-app-folded:${group.key}`,
+          ownGroupFoldedKey: (group) => `pref-device:project-group-folded:${group.id}`,
           StartChatRow: 'StartChatRow',
           useInAppChat: () => () => undefined,
           useChannelKinds: () => () => undefined,
@@ -716,6 +815,7 @@ for (const os of ['ios', 'android']) {
       react: hooks.react,
       '../runtime/store': { useStore: () => store },
       '@ramu/shared/browserLinks': browserLinks,
+      '@ramu/shared/control/status': controlStatus,
       'react-native': {
         Linking: {
           openURL: async (url) => {
@@ -782,6 +882,7 @@ test('the phone opens its host browser directly inside the menu screen', async (
     react: hooks.react,
     '../runtime/store': { useStore: () => store },
     '@ramu/shared/browserLinks': browserLinks,
+    '@ramu/shared/control/status': controlStatus,
   })
   const render = () =>
     hooks.render(() =>
@@ -826,6 +927,7 @@ test('the Browser pill says a page is ready for the person until the browser vie
   const { BrowserActivity } = load('components/BrowserActivity.tsx', 'ios', {
     ...given,
     '@ramu/shared/browserLinks': browserLinks,
+    '@ramu/shared/control/status': controlStatus,
   })
   const call = (id, name, input = '') => ({ kind: 'tool', id, status: 'completed', source: { name }, input })
   const chat = {
@@ -1676,6 +1778,124 @@ test('Android top bars lay leading items in a row, and the main create action fl
   const floating = ios.FloatingActionButton({ ...action, everywhere: true, extended: true })
   assert.ok(find(floating, 'Pressable'))
   assert.ok(nodes(floating).some((node) => node.props?.children === 'New thread'))
+  // At work it says so with a spinner in the icon's place, and takes no second press.
+  const busy = ios.FloatingActionButton({
+    ...action,
+    label: 'Copying… 40%',
+    everywhere: true,
+    extended: true,
+    busy: true,
+  })
+  assert.equal(find(busy, 'Pressable').props.disabled, true)
+  assert.deepEqual({ ...find(busy, 'Pressable').props.accessibilityState }, { disabled: true, busy: true })
+  assert.ok(find(busy, 'Spinner'))
+  assert.ok(!nodes(busy).some((node) => node.type === 'SquarePen'))
+})
+
+/** The open file's hook on a host that streams, with the copy it makes for sharing under the test's control. */
+function openedMedia() {
+  const hooks = hookHarness()
+  const calls = { opened: [], shared: [], failed: [] }
+  const copy = {}
+  const { useOpenedMedia, shareLabel } = load(
+    'components/MediaViewer.tsx',
+    'ios',
+    {
+      react: hooks.react,
+      '../i18n': { useSay: () => english },
+      '../runtime/store': {
+        useStore: () => ({ computers: [{ id: 'a', address: 'mac' }], invoke: async () => null }),
+      },
+      '../runtime/feedback': { failed: (error) => calls.failed.push(error) },
+      '../runtime/mediaKeep': {
+        keepMedia: ({ onProgress, signal }) => {
+          Object.assign(copy, { onProgress, signal })
+          return new Promise((resolve, reject) => Object.assign(copy, { resolve, reject }))
+        },
+        stillKept: () => true,
+        shareMedia: async (uri, name) => calls.shared.push([uri, name]) > 0,
+      },
+      '../runtime/mediaSource': {
+        openMedia: async (host, _request, { copy: whole }) => {
+          calls.opened.push(whole)
+          return whole ? { uri: await host.keep(), streamed: false } : { uri: 'http://mac/clip', streamed: true }
+        },
+      },
+      './ModelViewer': {},
+      './SmoothImage': {},
+      './MediaPlayer': {},
+      './PdfView': {},
+      './ViewerChrome': {},
+      './ui': {},
+    },
+    { AbortController, Error },
+  )
+  const request = { from: 'file', name: 'clip.mp4' }
+  const render = () => hooks.render(() => useOpenedMedia('a', request, true))
+  return { hooks, calls, copy, render, label: () => shareLabel(render().sharing, english) }
+}
+
+test('sharing a video that plays copies it once, says how far, and leaves it playing', async () => {
+  const { hooks, calls, copy, render, label } = openedMedia()
+  render()
+  await settle()
+  assert.equal(render().state.phase, 'ready')
+  assert.equal(label(), 'Share or save')
+  const first = render().share()
+  await settle()
+  assert.equal(label(), 'Opening…')
+  copy.onProgress(40, 100)
+  assert.equal(label(), 'Copying to this device… 40%')
+  assert.equal(render().state.source.uri, 'http://mac/clip')
+  await render().share()
+  assert.deepEqual(calls.opened, [false, true])
+  copy.resolve('file:///clip.mp4')
+  await first
+  assert.deepEqual(calls.shared, [['file:///clip.mp4', 'clip.mp4']])
+  assert.equal(label(), 'Share or save')
+  // The phone has it now: sharing again copies nothing.
+  await render().share()
+  assert.deepEqual(calls.opened, [false, true])
+  assert.equal(calls.shared.length, 2)
+  hooks.dispose()
+})
+
+test('a copy for sharing that fails says so in one line and keeps the file on screen', async () => {
+  const { hooks, calls, copy, render, label } = openedMedia()
+  render()
+  await settle()
+  const sharing = render().share()
+  await settle()
+  copy.reject(new Error('The connection was lost.'))
+  await sharing
+  assert.deepEqual(calls.failed, ['The connection was lost.'])
+  assert.equal(render().state.phase, 'ready')
+  assert.equal(label(), 'Share or save')
+  hooks.dispose()
+})
+
+test('an opened file has one way to share it: floating over what plays or shows, else the button it already has', () => {
+  const buttons = (kind, os = 'ios') => {
+    const { FileMedia } = load('components/FileMedia.tsx', os, {
+      '../i18n': { useSay: () => english },
+      './FloatingActionButton': { FloatingActionButton: 'FloatingActionButton', FLOATING_ACTION_CLEARANCE: 80 },
+      './MediaViewer': {
+        MediaBody: 'MediaBody',
+        shareLabel: () => 'Share or save',
+        useOpenedMedia: () => ({ state: { phase: 'ready' }, sharing: null, retry() {}, share() {} }),
+      },
+    })
+    const tree = FileMedia({ computerId: 'a', request: { from: 'file', name: 'x' }, kind })
+    const floating = nodes(tree).filter((node) => node.type === 'FloatingActionButton')
+    // What it floats over keeps room beneath, so nothing ends behind the button.
+    assert.equal(find(tree, 'MediaBody').props.bottomRoom >= 80, floating.length > 0)
+    return floating.length
+  }
+  for (const kind of ['video', 'audio', 'image', 'pdf']) assert.equal(buttons(kind), 1, kind)
+  assert.equal(buttons('video', 'android'), 1)
+  // Android hands documents to another app from the middle of the screen; a file nothing shows has its button there too.
+  assert.equal(buttons('pdf', 'android'), 0)
+  assert.equal(buttons(null), 0)
 })
 
 test('iOS composite titles use a bounded leading item in the native bar', () => {
@@ -1729,6 +1949,7 @@ test('native chat toolbar actions receive taps and keep their supplied symbols',
         actions: [
           {
             label: 'Browser',
+            detail: 'Second line',
             onPress: () => {
               opened = true
             },
@@ -1744,6 +1965,7 @@ test('native chat toolbar actions receive taps and keep their supplied symbols',
   assert.equal(native[0].props.accessibilityLabel, 'Source Control')
   const menu = find(tree, 'ToolbarMenu')
   assert.equal(menu.props.icon, 'ellipsis')
+  assert.equal(find(menu, 'ToolbarMenuAction').props.subtitle, 'Second line')
   find(menu, 'ToolbarMenuAction').props.onPress()
   assert.equal(opened, true)
   const options = find(tree, 'StackScreen').props.options
@@ -1756,6 +1978,26 @@ test('native chat toolbar actions receive taps and keep their supplied symbols',
   assert.equal(options.scrollEdgeEffects.top, 'soft')
   // On a 400pt phone the title gets what the back button and both actions leave: 400 − 64 − 56 − 2 × 52.
   assert.ok(nodes(tree).some((node) => node.props?.style?.width === 176))
+})
+
+test('every header button names the icon the iOS bar draws, and the bar draws that one', () => {
+  const screen = load('components/Screen.tsx', 'ios')
+  const { jsx } = require('react/jsx-runtime')
+  let pressed = 0
+  const tree = screen.Header({
+    title: 'Threads',
+    right: jsx(screen.HeaderButton, {
+      icon: 'CirclePause',
+      systemIcon: 'pause.circle',
+      label: 'Pause project',
+      onPress: () => pressed++,
+    }),
+  })
+  const button = find(tree, 'ToolbarButton')
+  assert.equal(button.props.icon, 'pause.circle')
+  assert.equal(button.props.accessibilityLabel, 'Pause project')
+  button.props.onPress()
+  assert.equal(pressed, 1)
 })
 
 test('computer video does not evaluate WebRTC exports when its native module is absent', () => {
@@ -2020,6 +2262,13 @@ for (const os of ['android', 'ios']) {
           findSettings: () => [],
           findPlaces: (_places, query) =>
             query === 'usage' ? [{ key: 'usage', label: 'Usage and limits', pathname: '/usage' }] : [],
+        },
+        // Threads only the hosts hold are asked for by `useSearchPages`, tested on its own.
+        '../runtime/archivedThreads': { archivedRows: () => [], nextArchivedCursor: () => null },
+        '../runtime/searchPages': {
+          useSearchPages: () => ({ pages: {}, more: false, loading: false, loadMore() {} }),
+          doneRows: () => [],
+          nextDoneCursor: () => null,
         },
         '../runtime/places': { SEARCH_PLACES: [] },
         '../runtime/settingsModel': { settingsHref: () => '/settings' },
@@ -2362,6 +2611,8 @@ test('what a row or a tab opened stays open when it is drawn anew, apart for eac
 test('the find bar sits at the top of the transcript it searches, not a header height below it', async () => {
   const { ChatFindBar } = load('components/ChatFindBar.tsx', 'ios', {
     react: {
+      createContext: () => ({}),
+      useContext: () => null,
       useState: (value) => [value, () => {}],
       useEffect: () => {},
       useMemo: (make) => make(),
@@ -2563,6 +2814,11 @@ for (const os of ['ios', 'android']) {
 }
 
 /** Real: one copy for every component, as in the app. */
+const routineList = load('../../../packages/shared/src/routineList.ts', 'ios', {
+  './listView': load('../../../packages/shared/src/listView.ts', 'ios', {}),
+  './routineKind': load('../../../packages/shared/src/routineKind.ts', 'ios', {}),
+  './routineTriggers': routineTriggers,
+})
 const asideQuestion = load('runtime/asideQuestion.ts', 'ios', {})
 const unsentDrafts = load('runtime/unsentDraft.ts', 'ios', { '@ramu/shared/chat/fileContext': fileContextKeys })
 
@@ -3308,6 +3564,300 @@ for (const os of ['ios', 'android']) {
   })
 }
 
+test('a file’s header offers what applies to it: Find beside ⋯, and Edit only where the file can be edited', async () => {
+  const shown = async ({ mayUse = true, ...file }, props = {}) => {
+    const hooks = hookHarness()
+    const store = {
+      computers: [{ id: 'a', status: 'online', ...(mayUse ? {} : { access: 'viewer' }) }],
+      chats: [],
+      projects: [],
+      isOnline: () => true,
+      mayUse: () => mayUse,
+      watch: () => () => {},
+      subscribe: () => () => {},
+      invoke: async (_host, method) =>
+        method === 'files.explorerBindings'
+          ? [{ repoId: 'r', repoName: 'Repo', cwd: '/r', setupState: 'ready' }]
+          : file,
+    }
+    const { FileViewer } = load('components/FileViewer.tsx', 'ios', {
+      './FloatingActionButton': { FloatingActionButton: 'FloatingActionButton', FLOATING_ACTION_CLEARANCE: 0 },
+      './FindBar': { FindBar: 'FindBar' },
+      './Keyboard': { KeyboardPadding: 'KeyboardPadding' },
+      '../components/Screen': {
+        Header: 'Header',
+        HeaderButton: 'HeaderButton',
+        HeaderMenu: 'HeaderMenu',
+        PageLegendList: 'PageLegendList',
+        Screen: 'Screen',
+        ActionError: 'ActionError',
+      },
+      react: hooks.react,
+      '../runtime/store': { useStore: () => store },
+      '../i18n': { useT: () => ({ showInExplorer: 'Show in Explorer', copyPath: 'Copy path' }) },
+      '../runtime/useWorkspaces': { useWorkspaces: () => ({ rows: [] }) },
+      '../components/Code': { highlightLines: () => null, grammarFor: () => '' },
+    })
+    const render = () =>
+      hooks.render(() =>
+        FileViewer({ computerId: 'a', contextId: 'project:p', repoId: 'r', path: 'notes.txt', ...props }),
+      )
+    for (let turn = 0; turn < 3; turn++) {
+      render()
+      await settle()
+    }
+    const header = nodes(find(render(), 'Header').props.right)
+    hooks.dispose()
+    return {
+      buttons: header.filter((node) => node.type === 'HeaderButton').map((node) => node.props.label),
+      menu: Array.from(header.find((node) => node.type === 'HeaderMenu')?.props.actions ?? [], ({ label }) => label),
+    }
+  }
+  const rest = ['Show in Explorer', 'Copy path']
+  assert.deepEqual(await shown({ content: 'one', hash: 'h' }), { buttons: ['Find in file'], menu: ['Edit', ...rest] })
+  // Only shown: this device may not write, or the host sent no version to save against.
+  assert.deepEqual(await shown({ content: 'one', hash: 'h', mayUse: false }), { buttons: ['Find in file'], menu: rest })
+  assert.deepEqual(await shown({ content: 'one' }), {
+    buttons: ['Find in file'],
+    menu: rest,
+  })
+  // Neither words to find nor text to change.
+  assert.deepEqual(await shown({ content: 'x', hash: 'h' }, { path: 'clip.mp4' }), { buttons: [], menu: rest })
+})
+
+test('Find in an open file marks every match in it, and in an edit gives the text, cursor and keyboard back', async () => {
+  const hooks = hookHarness()
+  const calls = []
+  const store = {
+    computers: [{ id: 'a', status: 'online' }],
+    chats: [],
+    projects: [],
+    isOnline: () => true,
+    mayUse: () => true,
+    watch: () => () => {},
+    subscribe: () => () => {},
+    invoke: async (_host, method) =>
+      method === 'files.explorerBindings'
+        ? [{ repoId: 'r', repoName: 'Repo', cwd: '/r', setupState: 'ready' }]
+        : { content: '# One\none two\nthree One', hash: 'h' },
+  }
+  const { FileViewer } = load('components/FileViewer.tsx', 'ios', {
+    './FloatingActionButton': { FloatingActionButton: 'FloatingActionButton', FLOATING_ACTION_CLEARANCE: 0 },
+    './FindBar': { FindBar: 'FindBar' },
+    './Keyboard': { KeyboardPadding: 'KeyboardPadding' },
+    '../components/Screen': {
+      Header: 'Header',
+      HeaderButton: 'HeaderButton',
+      HeaderMenu: 'HeaderMenu',
+      PageLegendList: 'PageLegendList',
+      Screen: 'Screen',
+      ActionError: 'ActionError',
+    },
+    react: hooks.react,
+    '../runtime/store': { useStore: () => store },
+    '../i18n': { useT: () => ({ showInExplorer: 'Show in Explorer', copyPath: 'Copy path' }) },
+    '../runtime/useWorkspaces': { useWorkspaces: () => ({ rows: [] }) },
+    '../components/Code': { highlightLines: () => null, grammarFor: () => '' },
+  })
+  const render = () =>
+    hooks.render(() => FileViewer({ computerId: 'a', contextId: 'project:p', repoId: 'r', path: 'README.md' }))
+  const headerActions = () => nodes(find(render(), 'Header').props.right)
+  const press = (label) =>
+    headerActions()
+      .find((node) => node.type === 'HeaderButton' && node.props.label === label)
+      .props.onPress()
+  const pick = (label) =>
+    headerActions()
+      .find((node) => node.type === 'HeaderMenu')
+      .props.actions.find((action) => action.label === label)
+      .onPress()
+  const buttonNames = () =>
+    headerActions()
+      .filter((node) => node.type === 'HeaderButton')
+      .map((node) => node.props.label)
+  const bar = () => find(render(), 'FindBar')
+  /** The marks of each line, as the list draws them. */
+  const marks = () => {
+    const list = find(render(), 'PageLegendList')
+    return Array.from(list.props.data, (item, index) => {
+      const line = list.props.renderItem({ item, index }).props
+      return { columns: Array.from(line.matches ?? [], (match) => match.column), current: line.current }
+    })
+  }
+  render()
+  await settle()
+  render()
+  await settle()
+
+  assert.deepEqual(
+    Array.from(headerActions().find((node) => node.type === 'HeaderMenu').props.actions, (action) => action.label),
+    ['Edit', 'Show in Explorer', 'Copy path'],
+  )
+  assert.deepEqual(buttonNames(), ['Find in file'])
+  // A rendered document shows its source, where words can be marked.
+  assert.ok(!nodes(render()).some((node) => node.type === 'PageLegendList'))
+  press('Find in file')
+  bar().props.onQuery('one')
+  assert.equal(bar().props.count, 3)
+  assert.deepEqual(marks(), [
+    { columns: [2], current: 2 },
+    { columns: [0], current: undefined },
+    { columns: [6], current: undefined },
+  ])
+  bar().props.onStep(-1)
+  assert.equal(bar().props.current, 2, 'up from the first goes round to the last')
+  nodes(bar().props.children)
+    .find((node) => node.props?.label === 'Match case')
+    .props.onPress()
+  assert.equal(bar().props.count, 1)
+  assert.equal(bar().props.current, 0)
+  bar().props.onQuery('One')
+  assert.equal(bar().props.count, 2)
+  bar().props.onClose()
+  assert.ok(!nodes(render()).some((node) => node.type === 'FindBar'))
+  assert.deepEqual(
+    marks().map((line) => line.columns.length),
+    [0, 0, 0],
+  )
+
+  pick('Edit')
+  // While editing nothing hides behind a menu: Save is always one tap.
+  assert.deepEqual(buttonNames(), ['Find in file', 'Cancel', 'Save'])
+  assert.ok(!headerActions().some((node) => node.type === 'HeaderMenu'))
+  const field = () => nodes(render()).find((node) => node.type === 'TextInput')
+  field().props.ref.current = {
+    focus: () => calls.push('focus'),
+    setSelection: (start, end) => calls.push([start, end]),
+  }
+  assert.ok(!nodes(render()).some((node) => node.type === 'PageLegendList'))
+  field().props.onChangeText('# One\none One\nunsaved One')
+  field().props.onSelectionChange({ nativeEvent: { selection: { start: 7, end: 7 } } })
+  press('Find in file')
+  assert.equal(field().props.style.display, 'none', 'the field stays, with its undo')
+  assert.equal(bar().props.count, 3, 'the text as edited, capitals still matched')
+  assert.equal(bar().props.current, 1, 'from the cursor on')
+  assert.deepEqual(marks()[1], { columns: [4], current: 4 })
+  assert.ok(headerActions().some((node) => node.props?.label === 'Save'))
+  bar().props.onClose()
+  assert.equal(field().props.style.display, 'flex')
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), ['focus', [10, 13]])
+
+  // With nothing found, the cursor is left alone.
+  calls.length = 0
+  press('Find in file')
+  bar().props.onQuery('nowhere')
+  bar().props.onClose()
+  assert.equal(field().props.style.display, 'flex')
+  assert.deepEqual(calls, ['focus'])
+  hooks.dispose()
+})
+
+for (const host of ['new', 'older', 'viewer'])
+  test(`a run’s Changes on ${host === 'viewer' ? 'a device that only reads' : `${host === 'new' ? 'a new' : 'an older'} host`}: the run is under the title, and a general comment names no file`, async () => {
+    const hooks = hookHarness()
+    const calls = []
+    const file = { id: 'f1', repoId: 'r', repoName: 'Repo', path: 'CHANGELOG.md', status: 'modified' }
+    const run = (id, more = {}) => ({ id, createdAt: 1, state: 'ready', comments: [], files: [file], ...more })
+    const reviews = [run('two'), run('one', { state: 'failed' })]
+    const store = {
+      language: 'en',
+      computers: [{ id: 'a', status: 'online', ...(host === 'viewer' ? { access: 'viewer' } : {}) }],
+      chats: [],
+      invoke: async (_host, method, ...args) => {
+        if (method === 'reviews.list') return reviews
+        if (method === 'reviews.get')
+          return {
+            ...reviews.find((each) => each.id === args[0]),
+            files: [{ ...file, oldContent: 'a', newContent: 'b' }],
+          }
+        if (method === 'reviews.sendComments' && host === 'older' && !args[1].length)
+          throw new Error('Select unsent comments first')
+        calls.push([method, ...args])
+      },
+    }
+    const { default: Changes } = load('app/chat/[id]/changes.tsx', 'ios', {
+      react: hooks.react,
+      'expo-router': { useLocalSearchParams: () => ({ id: 'a:t' }), useRouter: () => ({}) },
+      '../../../runtime/store': {
+        useStore: () => store,
+        useChat: () => ({ id: 'a:t', taskId: 't', computerId: 'a', sessionId: 's', branch: 'main' }),
+      },
+      '../../../runtime/openFile': { useOpenFile: () => ({ open() {} }) },
+      '../../../runtime/useHostChanges': { useHostChanges() {} },
+      '../../../runtime/viewedFiles': { useViewedFiles: () => ({ viewedMarks: {}, markViewed() {} }) },
+      '@ramu/shared/review/viewed': { changeViewed: () => false, changeViewedKey: () => '' },
+      '@ramu/shared/review/runComment': sharedModule('review/runComment'),
+      '@ramu/shared/chat/chatDates': { formatChatDate: () => 'Today 00.18' },
+      '../../../runtime/diff': { changedFile: (path, repo) => ({ path, repo, additions: 1, deletions: 0, lines: [] }) },
+      '../../../components/ReviewFiles': {
+        reviewRows: (files) => files.map((each) => ({ file: each })),
+        ReviewProgress: 'ReviewProgress',
+        RunReviewBar: 'RunReviewBar',
+        ReviewComposer: 'ReviewComposer',
+        FileReview: 'FileReview',
+        ReviewListRow: 'ReviewListRow',
+        LineCounts: 'LineCounts',
+        sendCommentsLabel: (count) => `Send ${count}`,
+      },
+      '../../../components/Screen': {
+        Header: 'Header',
+        HeaderMenu: 'HeaderMenu',
+        PageLegendList: 'PageLegendList',
+        Screen: 'Screen',
+      },
+    })
+    const draw = async () => {
+      for (let turn = 0; turn < 3; turn++) {
+        hooks.render(() => Changes())
+        await settle()
+      }
+      return hooks.render(() => Changes())
+    }
+    let tree = await draw()
+    const header = () => find(tree, 'Header').props
+    const line = () => nodes(header().subtitle).find((node) => node.type === 'T').props.children
+    assert.match(String(line()), /2.* · Today 00\.18$/, 'a finished run says no state, and the branch is not here')
+    const bar = find(tree, 'RunReviewBar').props
+    assert.deepEqual([bar.files.length, bar.waiting], [1, 0])
+    if (host === 'viewer') {
+      assert.equal(header().right, undefined)
+      assert.deepEqual([bar.onSend, bar.onComment], [undefined, undefined])
+      hooks.dispose()
+      return
+    }
+    assert.deepEqual(
+      Array.from(header().right.props.actions, ({ label, destructive, disabled }) => [label, destructive, disabled]),
+      [['Undo run', true, undefined]],
+    )
+    bar.onComment()
+    tree = await draw()
+    const composer = () => nodes(tree).find((node) => node.type === 'ReviewComposer').props
+    composer().onChange('  Split this up ')
+    tree = await draw()
+    composer().onSubmit()
+    tree = await draw()
+    assert.equal(calls.length, 1)
+    const [method, ...args] = JSON.parse(JSON.stringify(calls[0]))
+    if (host === 'new') {
+      assert.equal(method, 'reviews.sendComments')
+      assert.deepEqual(args, ['two', [], 'Split this up'])
+    } else {
+      assert.equal(method, 'agent.submit')
+      assert.equal(args[0], 's')
+      assert.match(args[1], /^Split this up\n\n<ramu-context>\nThis is a general comment/)
+    }
+    assert.equal(composer().value, '')
+    // Another run is picked from the line under the title; one that failed says so.
+    header().onTitlePress()
+    tree = await draw()
+    nodes(tree)
+      .filter((node) => node.type === 'SheetOption')[1]
+      .props.onPress()
+    tree = await draw()
+    assert.match(String(line()), /failed$/)
+    hooks.dispose()
+  })
+
 test('file previews discard late host reads and an absent standalone binding never allocates a folder', async () => {
   const hooks = hookHarness()
   const reads = []
@@ -3498,8 +4048,9 @@ for (const os of ['ios', 'android']) {
     rowAt(0).props.onPress()
     await settle()
     nodes(find(render(), 'Header').props.right)
-      .find((node) => node.type === 'HeaderButton' && node.props.label === 'Refresh')
-      .props.onPress()
+      .find((node) => node.type === 'HeaderMenu')
+      .props.actions.find((action) => action.label === 'Refresh')
+      .onPress()
     for (let attempt = 0; attempt < 3; attempt++) {
       render()
       await settle()
@@ -4188,7 +4739,11 @@ test('each place’s eye toggle starts from Show account names, and changing tha
 })
 
 test('the account list carries the picker’s eye toggle and names each login as the picker does', () => {
+  const hooks = hookHarness()
   const { AccountRows } = load('components/AccountRows.tsx', 'ios', {
+    react: hooks.react,
+    './PickSheet': { PickGroup: 'PickGroup' },
+    './PlanUsage': { PlanUsageSheet: 'PlanUsageSheet' },
     '../runtime/store': { useStore: () => ({ appPreferences: { a: { providerBinaries: {} } }, language: 'en' }) },
     '../runtime/useAccountLogins': { useAccountLogins: () => ({}) },
     '../runtime/useAccountUsage': { useAccountUsage: () => [] },
@@ -4208,7 +4763,12 @@ test('the account list carries the picker’s eye toggle and names each login as
       loginBadge: (_config, _provider, id) => ({ letter: id[0].toUpperCase(), color: 0 }),
     },
   })
-  const group = AccountRows({ computerId: 'a', provider: 'claude-code', model: 'opus', onPick() {} })
+  let left = 0
+  const render = () =>
+    hooks.render(() =>
+      AccountRows({ computerId: 'a', provider: 'claude-code', model: 'opus', onPick() {}, onLeave: () => left++ }),
+    )
+  const group = find(render(), 'PickGroup')
   assert.equal(group.props.right.type, 'AccountNamesToggle')
   assert.equal(group.props.right.props.place, 'picker')
   assert.deepEqual(
@@ -4220,6 +4780,16 @@ test('the account list carries the picker’s eye toggle and names each login as
     group.props.children.map((option) => option.props.leading.props.badge.letter),
     ['D', 'W'],
   )
+  // The same Plan usage sheet as the ⋯ menu's, for the login in use; its links close the picker too.
+  const usage = () => find(render(), 'PlanUsageSheet').props
+  assert.equal(usage().open, false)
+  nodes(render())
+    .find((node) => node.props?.title === 'Plan usage')
+    .props.onPress()
+  assert.equal(usage().open, true)
+  assert.deepEqual({ ...usage().chosen }, { provider: 'claude-code', accountId: 'default' })
+  usage().onLeave()
+  assert.equal(left, 1)
 })
 
 test('/secret is offered where the phone can send, and choosing it opens the sheet in place of the typed command', async () => {
@@ -4251,6 +4821,44 @@ test('/secret is offered where the phone can send, and choosing it opens the she
     false,
   )
   hooks.dispose()
+})
+
+test('/new in a project starts another project on its host, and in a thread another thread', () => {
+  const started = (chat) => {
+    const hooks = hookHarness()
+    const opened = []
+    const { useComposerSuggest } = load('components/ComposerSuggest.tsx', 'ios', {
+      react: hooks.react,
+      'expo-router': { useRouter: () => ({ push: (to) => opened.push(to), navigate() {} }) },
+      '../runtime/store': {
+        useStore: () => ({
+          appPreferences: {},
+          chats: [chat],
+          drafts: {},
+          catalogs: {},
+          computers: [],
+          language: 'en',
+          isOnline: () => true,
+          mayUse: () => true,
+          invoke: async () => [],
+        }),
+      },
+    })
+    const { choices } = hooks.render(() =>
+      useComposerSuggest({ computerId: 'a', chatId: 'a:1', scope: 'a:1', text: '/new', caret: 4 }),
+    )
+    const choice = choices.find((entry) => entry.id === 'new')
+    choice.run()
+    hooks.dispose()
+    // Copied, since the screen's objects come from the loader's own realm.
+    return JSON.parse(JSON.stringify([choice.description, opened]))
+  }
+  const thread = { id: 'a:1', computerId: 'a', taskId: '1', projectId: 'a:p', title: 'Fix login' }
+  assert.deepEqual(started(thread), ['Start a new thread', ['/new']])
+  assert.deepEqual(
+    started({ ...thread, projectId: 'no-project', channel: { id: 'ramu', name: 'Chat', inApp: true } }),
+    ['Start a new project', [{ pathname: '/new-chat', params: { host: 'a' } }]],
+  )
 })
 
 test('@ and a few letters offer the host’s models, then its skills as helpers, then files', async () => {
@@ -5133,6 +5741,19 @@ for (const scenario of ['offline', 'missing', 'available', 'changed-owner']) {
     const field = find(tree, 'TextInput').props.style
     assert.deepEqual([field.paddingTop, field.paddingBottom, field.marginVertical], [0, 0, 6])
     assert.equal(field.maxHeight % field.lineHeight, 0)
+    // A field that can't scroll reports no more content than its own height, so what it draws decides: at its full
+    // height it scrolls, whatever put the text there, and below it the text stays at its first line.
+    const drawnAt = (height) => {
+      const input = find(render(), 'TextInput').props
+      input.onContentSizeChange?.({ nativeEvent: { contentSize: { height } } })
+      input.onLayout({ nativeEvent: { layout: { height } } })
+      return find(render(), 'TextInput').props.scrollEnabled
+    }
+    assert.equal(drawnAt(field.maxHeight), true, 'a full field scrolls')
+    assert.equal(drawnAt(field.maxHeight - field.lineHeight), false, 'a shorter one shows from its first line')
+    assert.equal(drawnAt(field.maxHeight - 0.33), true, 'a height rounded to the pixels is still full')
+    assert.equal(drawnAt(field.lineHeight), false)
+    tree = render()
     let nativeClears = 0
     find(tree, 'TextInput').props.ref.current = {
       clear() {
@@ -5334,7 +5955,7 @@ for (const os of ['ios', 'android']) {
     listeners.get('a')('workspace:changed', {})
     const oldRequest = requests.at(-1)
     nodes(find(tree, 'Composer').props.header)
-      .find((node) => node.props?.icon === 'FolderGit2' || node.props?.icon === 'Folder')
+      .find((node) => node.props?.icon === 'RepositoryGlyph' || node.props?.icon === 'Folder')
       .props.onPress()
     tree = render()
     nodes(tree)
@@ -6090,9 +6711,10 @@ for (const os of ['ios', 'android']) {
       0,
     )
     // Refresh, then switch hosts while the second page is outstanding.
-    // The label is optional in this fixture; use the refresh button's position.
-    const buttons = nodes(find(tree, 'Header').props.right).filter((node) => node.type === 'HeaderButton')
-    buttons.at(-1).props.onPress()
+    // Labels are left out in this fixture; it comes first behind ⋯.
+    nodes(find(tree, 'Header').props.right)
+      .find((node) => node.type === 'HeaderMenu')
+      .props.actions[0].onPress()
     render()
     await settle()
     tree = render()
@@ -6593,6 +7215,7 @@ for (const os of ['ios', 'android']) {
       destinations = [],
       calls = []
     let latest = modelRepository
+    let focused = true
     const copy = { ...projectModelCopy, newChat: 'New thread' }
     const store = {
       chats: [],
@@ -6638,6 +7261,7 @@ for (const os of ['ios', 'android']) {
       'expo-router': {
         useLocalSearchParams: () => ({ project: 'a:p' }),
         useRouter: () => ({ replace: (to) => destinations.push(to) }),
+        useIsFocused: () => focused,
       },
       '@ramu/shared/workspaceDefaults': workspaceDefaults,
       '@ramu/shared/workspace/explorer': explorerScopes,
@@ -6683,7 +7307,16 @@ for (const os of ['ios', 'android']) {
     await find(render(), 'Composer').props.onSend('Keep the full draft', 'send', [], [])
     assert.equal(submitted[1].model, 'manual-model')
     assert.equal(store.drafts['a:new:a:p:agent'], '')
+    render()
     assert.equal(destinations.length, 2)
+    // Left while it starts: the thread takes this page's place only once the person is back on it.
+    focused = false
+    await find(render(), 'Composer').props.onSend('Keep the full draft', 'send', [], [])
+    render()
+    assert.equal(destinations.length, 2)
+    focused = true
+    render()
+    assert.equal(destinations.length, 3)
     store.createChat = async (input) => {
       submitted.push(input)
       store.drafts['a:new:a:p'] = 'Newer unsent text'
@@ -6818,7 +7451,9 @@ function chatView() {
       useContext: () => openContext,
     },
     '../runtime/store': { useStore: () => store },
-    '../runtime/messageActions': { messageActionEntries, hasMoreMessageActions },
+    '../runtime/useMessageTime': { useMessageTime: () => '5m ago' },
+    '@ramu/shared/chat/deviceClock': { deviceClock: () => ({ full: () => 'Sunday, 27 December 2026 at 18:45:00' }) },
+    '@ramu/shared/chat/messageActions': { messageActionEntries, hasMoreMessageActions },
     '@ramu/shared/i18n': { translate: (_language, text) => text },
     '../i18n': { useT: () => ({}), fill: (text) => text },
     './ui': { ...components, tap() {}, T: 'T', Card: 'Card' },
@@ -6880,6 +7515,30 @@ test('mobile footer under a message keeps one line in every state', () => {
   const status = view.invoke({ type: draw, props: { ...footer.props, status: 'Sending…' } })
   assert.equal(status.props.style.minHeight, 28)
   assert.equal(find(status, 'T').props.numberOfLines, 1)
+})
+
+test('mobile footer tells when a message was sent on the open side of its buttons, and a tap gives the full date', () => {
+  const view = chatView()
+  const user = view.invoke({
+    type: view.message({ kind: 'user', id: 'u', text: 'Hi', at: 1, seq: 1 }, {}).props.children[2].type,
+    props: { at: 1, text: 'Hi', seq: 1 },
+  })
+  const draw = user.type.type ?? user.type
+  const parts = (props) => view.invoke({ type: draw, props }).props.children.props.children.filter(Boolean)
+  // The person's own row is held to the right and a reply's to the left, so a longer time never moves Copy or More.
+  assert.equal(parts(user.props)[0].type?.name, 'MessageTime')
+  const reply = parts({ at: 1, text: 'Done', copyLabel: 'Copy reply' })
+  assert.equal(reply.at(-1).type?.name, 'MessageTime')
+  assert.ok(!parts({ text: 'Done', copyLabel: 'Copy reply' }).some((part) => part.type?.name === 'MessageTime'))
+  const time = reply.at(-1)
+  let shown = view.invoke(time)
+  assert.equal(shown.props.children.props.children, '5m ago')
+  // A screen reader always reads the whole date, and the changing words are never announced.
+  assert.equal(shown.props.accessibilityLabel, 'Sunday, 27 December 2026 at 18:45:00')
+  assert.equal(shown.props.accessibilityLiveRegion, undefined)
+  shown.props.onPress()
+  shown = view.invoke(time)
+  assert.equal(shown.props.children.props.children, 'Sunday, 27 December 2026 at 18:45:00')
 })
 
 test('mobile answered questions keep the bold answer outside the collapsed original options', () => {
@@ -6967,7 +7626,7 @@ function questionView({ inline = false } = {}) {
     '../i18n': { useT: () => ({}), useSay: () => (text) => text, fill: (text) => text },
     './ui': { ...components, tap() {}, T: 'T', Card: 'Card', Button: 'Button', Sheet: 'Sheet', TextField: 'TextField' },
     './Motion': { Collapse: 'Collapse', Disclosure: 'Disclosure', Arrive: 'Arrive' },
-    './ChoiceOption': { Option: 'Option' },
+    './ChoiceOption': { Option: 'Option', OptionGroup: 'OptionGroup' },
   })
   const invoke = (node) => {
     states = componentStates.get(node.type) ?? []
@@ -7052,6 +7711,60 @@ test('questions the agent marked as separate each send their own answer from the
   assert.equal(sendButtons().length, 1)
   sendButtons()[0].props.onPress()
   assert.deepEqual(JSON.parse(JSON.stringify(view.sent)), [{ chat: 'chat', request: 'q', answers: { db: 'SQLite' } }])
+})
+
+test('a question’s choices are one list per heading, and its header shows only beside other questions', () => {
+  const view = questionView({ inline: true })
+  const layout = {
+    id: 'layout',
+    header: 'Layout',
+    question: 'Which layout?',
+    multiSelect: false,
+    options: [{ label: 'Compact' }, { label: 'Wide' }, { label: 'Custom', group: 'Advanced' }],
+  }
+  const formOf = (questions) =>
+    view.invoke(
+      nodes(view.invoke(view.card({ kind: 'question', id: 'q', questions }))).find(
+        (node) => node.type?.name === 'QuestionForm',
+      ),
+    )
+  const words = (tree) => nodes(tree).flatMap((node) => (node.type === 'T' ? [node.props.children] : []))
+  const alone = formOf([layout])
+  assert.ok(!words(alone).includes('Layout'))
+  const options = view.invoke(nodes(alone).find((node) => node.type?.name === 'QuestionOptions'))
+  const lists = nodes(options).filter((node) => node.type === 'OptionGroup')
+  assert.deepEqual(
+    lists.map((list) =>
+      nodes(list)
+        .filter((node) => node.type === 'Option')
+        .map((node) => node.props.label),
+    ),
+    [['Compact', 'Wide'], ['Custom']],
+  )
+  assert.ok(words(formOf([layout, { ...layout, id: 'size', header: 'Size' }])).includes('Layout'))
+})
+
+test('a choice is pressed across its whole row, tall enough for a finger, with its description under the radio', () => {
+  const { Option, OptionGroup } = load('components/ChoiceOption.tsx', 'ios', {
+    './ui': { T: 'T', Divider: 'Divider', tap() {} },
+  })
+  let picks = 0
+  const row = Option({
+    label: 'Compact',
+    description: 'One column',
+    selected: true,
+    multi: false,
+    onPress: () => picks++,
+  })
+  assert.equal(row.type, 'Pressable')
+  assert.deepEqual({ ...row.props.accessibilityState }, { checked: true, disabled: false })
+  row.props.onPress()
+  assert.equal(picks, 1)
+  assert.ok(row.props.style({ pressed: false }).minHeight >= 44)
+  // Beside neither the radio nor the label, so it takes the row's whole width.
+  assert.ok(row.props.children.some((child) => child?.props?.children === 'One column'))
+  const list = OptionGroup({ children: [row, row, row] })
+  assert.equal(nodes(list).filter((node) => node.type === 'Divider').length, 2)
 })
 
 test('the activity sheet and Needs you answer a waiting question in place, without opening another sheet', () => {
@@ -7641,7 +8354,8 @@ for (const os of ['ios', 'android']) {
     })
     const none = () => null
     const { ThreadChips } = load('components/ThreadChips.tsx', os, {
-      react: hooks.react,
+      // Its one state is whether the sheet is open, which these tests set.
+      react: { ...hooks.react, useState: () => [open, (next) => (open = next)] },
       '@ramu/shared/chat/runningWork': runningWork,
       '@ramu/shared/servers': servers,
       '../runtime/useThreadCommands': commandsHook,
@@ -7668,10 +8382,6 @@ for (const os of ['ios', 'android']) {
           },
           browserTabs: [],
           terminal: false,
-          runningOpen: open,
-          onRunning: (next) => {
-            open = next
-          },
           onOpenPage: (url) => pages.push(url),
         })
         return {
@@ -8042,9 +8752,13 @@ for (const os of ['ios', 'android']) {
   })
 }
 
-test('a terminal opened from a project offers its own folder first, then the repositories its threads work in', () => {
-  const { terminalTargets, terminalTargetGroups, repositoriesUsed } = load('components/TerminalScreen.tsx', 'ios', {
+test('a terminal opened from a project offers its own folder first, then its Context, then the other repositories', () => {
+  const { terminalTargets, terminalTargetGroups } = load('components/TerminalScreen.tsx', 'ios', {
     '../runtime/types': { STANDALONE: 'no-project' },
+    '@ramu/shared/workspace/repositoryGroups': {
+      CONTEXT_GROUP: 'Context',
+      OTHER_REPOSITORIES_GROUP: 'Other repositories',
+    },
   })
   const chat = (id, extra) => ({ id: `a:${id}`, taskId: id, computerId: 'a', title: id, status: 'idle', ...extra })
   const project = (id, name) => ({ id: `a:${id}`, computerId: 'a', name, repos: [] })
@@ -8058,19 +8772,120 @@ test('a terminal opened from a project offers its own folder first, then the rep
       chat('photos', { projectId: standalone }),
     ],
   }
-  const used = repositoriesUsed(store, 'a', 'trip')
-  const groups = terminalTargetGroups(terminalTargets(store, 'a'), 'trip', used)
+  const groups = terminalTargetGroups(terminalTargets(store, 'a'), 'trip', {
+    context: [
+      { kind: 'repository', repository: { id: 'web' } },
+      { kind: 'folder', id: 'folder:trip:x', path: '/home/me/notes', name: 'notes' },
+    ],
+    others: [{ id: 'app' }],
+    latest: 'web',
+  })
   assert.deepEqual(
     JSON.parse(JSON.stringify(groups.map((group) => [group.title, group.targets.map((target) => target.title)]))),
     [
       ['This project', ['trip']],
-      ['Repositories', ['Web', 'App']],
+      ['Context', ['Web', 'notes']],
+      ['Other repositories', ['App']],
       ['Threads', ['photos']],
     ],
   )
   assert.equal(groups[0].targets[0].subtitle, 'Project folder')
   // Elsewhere, such as from a repository, the project is one of the places rather than the default.
-  assert.equal(terminalTargetGroups(terminalTargets(store, 'a'), 'project:web', [])[0].title, 'Repositories')
+  assert.equal(terminalTargetGroups(terminalTargets(store, 'a'), 'project:web', null)[0].title, 'Repositories')
+})
+
+test('an arrow of the key bar sends one key on a tap, repeats while held and steers once dragged', () => {
+  const hooks = hookHarness(),
+    keys = [],
+    pad = []
+  let now = 0,
+    wait = null,
+    beat = null,
+    frame = null
+  const { TerminalDock } = load(
+    'components/TerminalDock.tsx',
+    'ios',
+    {
+      react: hooks.react,
+      '../runtime/terminalKeys': terminalKeys,
+      '../runtime/terminalGesture': load('runtime/terminalGesture.ts', 'ios'),
+    },
+    {
+      performance: { now: () => now },
+      setTimeout: (run) => ((wait = run), 1),
+      clearTimeout: () => (wait = null),
+      setInterval: (run) => ((beat = run), 1),
+      clearInterval: () => (beat = null),
+      requestAnimationFrame: (run) => ((frame = run), 1),
+      cancelAnimationFrame: () => (frame = null),
+    },
+  )
+  const render = () =>
+    hooks.render(() =>
+      TerminalDock({
+        part: 'keys',
+        workspace: 'App',
+        computer: 'Mac',
+        hasShell: true,
+        connected: true,
+        keyboardVisible: true,
+        latch: null,
+        rail: ['ctrl', 'left', 'up'],
+        onKey: (label) => keys.push(label),
+        onSteer: (state) => pad.push(state && state.direction),
+      }),
+    )
+  const key = (label) => nodes(render()).find((node) => node.props.accessibilityLabel === label).props
+  const rail = () => nodes(render()).find((node) => node.type === 'ScrollView').props
+  const at = (pageX, pageY) => ({ nativeEvent: { pageX, pageY } })
+  const steps = (count) => {
+    for (let i = 0; i < count; i++) {
+      now += 16
+      const run = frame
+      frame = null
+      run?.()
+    }
+  }
+  // A tap.
+  key('left').onTouchStart()
+  key('left').onPressIn(at(100, 500))
+  key('left').onPressOut()
+  key('left').onPress()
+  key('left').onTouchEnd()
+  assert.deepEqual(keys.splice(0), ['left'])
+  // A hold repeats, and the bar no longer scrolls under it.
+  key('left').onTouchStart()
+  key('left').onPressIn(at(100, 500))
+  assert.equal(rail().scrollEnabled, true)
+  wait()
+  beat()
+  assert.deepEqual(keys.splice(0), ['left', 'left'])
+  assert.equal(rail().scrollEnabled, false)
+  // Dragged up from there it sends up instead, and goes on once the finger is off the key.
+  key('left').onTouchMove(at(100, 440))
+  key('left').onPressOut()
+  assert.equal(beat, null)
+  steps(60)
+  assert.ok(keys.length > 2)
+  assert.ok(keys.every((sent) => sent === 'up'))
+  assert.equal(pad.at(-1), 'up')
+  key('left').onTouchEnd()
+  const sent = keys.length
+  steps(60)
+  assert.equal(keys.length, sent)
+  assert.equal(pad.at(-1), null)
+  assert.equal(rail().scrollEnabled, true)
+  // Before the hold takes, a drag is the bar's own scroll.
+  key('left').onTouchStart()
+  key('left').onPressIn(at(100, 500))
+  key('left').onTouchMove(at(160, 500))
+  key('left').onPressOut()
+  assert.equal(wait, null)
+  steps(5)
+  assert.equal(keys.length, sent)
+  // Other keys only tap.
+  assert.equal(key('ctrl').onPressIn, undefined)
+  hooks.dispose()
 })
 
 for (const os of ['ios', 'android']) {
@@ -8146,10 +8961,11 @@ for (const os of ['ios', 'android']) {
       threadOffline: 'Offline · last-known activity',
       offline: 'Offline',
     }
+    let commands = {}
     let hosts = []
     let threads = []
-    const { ChatRow } = load('components/ChatRow.tsx', os, {
-      react: { memo: (component) => component, useState: () => [false, () => {}] },
+    const rowMocks = {
+      react: { memo: (component) => component, useState: () => [false, () => {}], useEffect() {} },
       'expo-router': {
         useRouter: () => ({
           push: (route) => {
@@ -8177,9 +8993,10 @@ for (const os of ['ios', 'android']) {
           computers: [{ id: 'a', name: 'mac-mini', status: host }, ...hosts],
           projects: [{ id: 'p', computerId: 'a', name: 'ramu' }],
           notices: { a: [{ kind: 'done', sessionId: 's' }] },
+          outbox: [],
         }),
       },
-      './ChatActions': { useChatCommands: () => ({}), ChatActionsSheet: 'ChatActionsSheet' },
+      './ChatActions': { useChatCommands: () => commands, ChatActionsSheet: 'ChatActionsSheet' },
       './SwipeRow': { SwipeRow: 'SwipeRow' },
       './ui': { Row: 'Row', T: 'T', Divider: 'Divider', Pill: 'Pill', paletteTone: (tone) => tone },
       './StatusGlyph': { StatusGlyph: 'StatusGlyph' },
@@ -8193,7 +9010,20 @@ for (const os of ['ios', 'android']) {
           './goalHold': goalHold,
         }),
       }),
-    })
+    }
+    const state = load('components/ThreadRowState.tsx', os, rowMocks)
+    const parts = [state.ThreadRowMark, state.ThreadRowTime]
+    // The mark and the time are components of their own, drawn in place here.
+    const whole = (node) =>
+      Array.isArray(node)
+        ? node.map(whole)
+        : !node?.props
+          ? node
+          : parts.includes(node.type)
+            ? whole(node.type(node.props))
+            : { ...node, props: { ...node.props, children: whole(node.props.children) } }
+    const Drawn = load('components/ChatRow.tsx', os, { ...rowMocks, './ThreadRowState': state }).ChatRow
+    const ChatRow = (props) => whole(Drawn(props))
     const chat = {
       id: 'a:t',
       taskId: 't',
@@ -8205,6 +9035,40 @@ for (const os of ['ios', 'android']) {
       items: [],
       inputSummary: { count: 1, approvals: 1, requests: [] },
     }
+    // How its pull request's checks stand is one mark after the number, and words only for VoiceOver.
+    const checked = (checks, stage = 'review-required') =>
+      nodes(ChatRow({ chat: { ...chat, pullRequest: { number: 165, state: 'open', stage, checks, url: 'u' } } }))
+    for (const [checks, icon] of [
+      ['success', 'approved'],
+      ['failure', 'failed'],
+      ['pending', 'running'],
+    ]) {
+      const marks = checked(checks).filter((node) => node.props?.icon && node.props.size === 12 && node.props.tone)
+      assert.deepEqual(
+        marks.map((node) => node.props.icon),
+        [icon],
+      )
+    }
+    assert.ok(!checked('success').some((node) => node.type === 'Pill'))
+    // Swiping right pins what its menu pins: a thread, a project, a chat app's conversation.
+    let pins = 0
+    const swipe = (extra, access = {}) => {
+      commands = { togglePin: async () => void pins++, ...access }
+      const drawn = ChatRow({ chat: { ...chat, ...extra } })
+      const { leading } = find(drawn, 'SwipeRow').props
+      // A screen reader has it as an action of the row.
+      assert.equal(find(drawn, 'Row').props.accessibilityActions.length, leading ? 1 : 0)
+      return leading
+    }
+    swipe({}).onPress()
+    assert.equal(pins, 1)
+    assert.equal(swipe({}).label, 'Pin')
+    assert.equal(swipe({}, { pinned: true }).label, 'Unpin')
+    assert.equal(swipe({ channel: { id: 'tg', name: 'Telegram', kept: true } }).label, 'Pin')
+    assert.equal(swipe({ pending: true }), undefined)
+    assert.equal(swipe({}, { viewOnly: true }), undefined)
+    assert.equal(swipe({}, { archived: true }), undefined)
+    commands = {}
     let tree = ChatRow({ chat })
     // Read in the order it is drawn: what it is, what it needs, then where it runs.
     assert.equal(find(tree, 'Row').props.accessibilityLabel, 'Build, Approval needed, No repository')
@@ -8364,11 +9228,47 @@ for (const os of ['ios', 'android']) {
       assert.equal(height(), 60)
       assert.ok(!says('Telegram') && !says('Chat'))
       assert.ok(says('mac-mini'))
-      assert.ok(find(tree, 'MessagesSquare'))
+      // The board marks a project; a chat app's conversation shows that app's logo, once its app is known.
+      const { ProjectMark } = load('components/ProjectMark.tsx', os)
+      const mark = (appKind) => {
+        tree = ChatRow({ chat: conversation, inChats: true, appKind })
+        return ProjectMark(find(tree, 'ProjectMark').props).type
+      }
+      assert.equal(mark(), conversation === ownChat ? 'ProjectGlyph' : 'MessagesSquare')
+      assert.equal(mark('telegram'), conversation === ownChat ? 'ProjectGlyph' : 'BrandIcon')
       assert.equal(find(tree, 'Row').props.accessibilityLabel, 'Project, Build, mac-mini')
     }
-    // Only a chat leads with the mark, so it and a thread read apart.
-    assert.ok(!find(ChatRow({ chat: placed }), 'MessagesSquare'))
+    // A thread leads with its repository's icon in the same place, once; an offline host keeps its own mark below.
+    tree = ChatRow({ chat: placed })
+    assert.ok(!find(tree, 'ProjectMark'))
+    assert.equal(find(tree, 'ThreadMark').props.projectId, placed.projectId)
+    const { ThreadMark, RowMark } = load('components/ThreadMark.tsx', os, {
+      '../runtime/store': {
+        useStoreValue: (read) => read({ projects: [{ id: 'a:p', computerId: 'a', name: 'ramu' }] }),
+      },
+      '../runtime/projectIcons': { hostProjectId: (id, project) => project.replace(`${id}:`, '') },
+    })
+    // A thread read from its host names its repository without the host, as an archived one does.
+    for (const projectId of ['a:p', 'p']) {
+      const icon = ThreadMark({ computerId: 'a', projectId })
+      assert.equal(icon.type, 'ProjectIcon')
+      assert.equal(icon.props.project.name, 'ramu')
+    }
+    assert.equal(ThreadMark({ computerId: 'a', projectId: 'no-project' }).type, 'ThreadGlyph')
+    assert.equal(RowMark({ chat: ownChat, computerId: 'a' }).type, 'ProjectMark')
+    // While selecting, the circle takes the mark's place on both, at the same width, so no title moves.
+    const reading = threadSelectionStub.useThreadSelection
+    const markBox = () => nodes(tree).find((node) => node.props?.style?.width === 32)
+    assert.ok(markBox())
+    threadSelectionStub.useThreadSelection = () => ({ on: true, ids: new Set() })
+    for (const [row, mark] of [
+      [placed, 'ThreadMark'],
+      [ownChat, 'ProjectMark'],
+    ]) {
+      tree = ChatRow({ chat: row, selectable: true })
+      assert.ok(markBox() && !find(tree, mark))
+    }
+    threadSelectionStub.useThreadSelection = reading
     tree = ChatRow({ chat: telegram })
     assert.equal(height(), 60)
     assert.ok(says('Telegram'))
@@ -8457,7 +9357,8 @@ for (const os of ['ios', 'android']) {
     assert.equal(waitWords('Waiting on Plugins index'), undefined)
     assert.match(find(tree, 'Row').props.accessibilityLabel, /Waiting on Plugins index/)
     assert.ok(!says('Started two threads.') && !says('Waiting on another thread'))
-    assert.deepEqual([glyph().status, glyph().waiting, glyph().held], ['idle', true, true])
+    // The working mark, as on the desktop: three dots only ever mean a menu.
+    assert.deepEqual([glyph().status, glyph().held], ['running', false])
     tree = ChatRow({
       chat: {
         ...waiting,
@@ -8562,6 +9463,26 @@ test('the project picker uses the centered native title and menu actions preserv
   assert.equal(find(tree, 'ToolbarMenuAction').props.icon, 'chart.bar')
 })
 
+test('a submenu of the native menu is one row, with its parts set apart inside it', () => {
+  const screen = load('components/Screen.tsx', 'ios')
+  const submenu = { title: 'Open', icon: 'square.grid.2x2' }
+  const action = (label, part) => ({ label, part, submenu, section: 'submenus', onPress() {} })
+  const menu = (actions) =>
+    screen.Header({
+      title: 'Thread',
+      right: require('react/jsx-runtime').jsx(screen.HeaderMenu, { label: 'Actions', onPress() {}, actions }),
+    })
+  const inside = (tree) => {
+    const open = nodes(tree).find((node) => node.type === 'ToolbarMenu' && node.props.title === 'Open')
+    return nodes(open)
+      .filter((node) => node.type === 'ToolbarMenu' && node.props.inline)
+      .map((part) => nodes(part).filter((node) => node.type === 'ToolbarMenuAction').length)
+  }
+  assert.deepEqual(inside(menu([action('Sources', 'a'), action('Browser', 'b'), action('Computer', 'b')])), [1, 2])
+  // A single part needs no divider.
+  assert.deepEqual(inside(menu([action('Browser', 'b'), action('Computer', 'b')])), [])
+})
+
 for (const accepted of [true, false]) {
   test(`composer empties at once on send and puts the words back only if the send is held (accepted: ${accepted})`, async () => {
     const hooks = hookHarness()
@@ -8640,7 +9561,7 @@ for (const accepted of [true, false]) {
   })
 }
 
-test('a thread shows an Aside pill only while it has one, and says when an answer there is unread', () => {
+test('a thread shows a Side questions pill only while it has one, and says when an answer there is unread', () => {
   const pill = (asides, seen) => {
     let opened = 0
     const { useAsideChip } = load('components/AsideNotice.tsx', 'ios', {
@@ -8656,9 +9577,9 @@ test('a thread shows an Aside pill only while it has one, and says when an answe
   }
   const answered = [{ id: 'x', messages: [{ role: 'assistant', text: 'Yes', at: 100 }] }]
   assert.equal(pill([], 0), undefined)
-  assert.deepEqual([pill(answered, 50).label, pill(answered, 50).emphasis], ['Aside · new', true])
-  assert.equal(pill(answered, 50).accessibilityLabel, 'Aside, new answer')
-  assert.deepEqual([pill(answered, 150).label, pill(answered, 150).emphasis], ['Aside', false])
+  assert.deepEqual([pill(answered, 50).label, pill(answered, 50).emphasis], ['Side questions · new', true])
+  assert.equal(pill(answered, 50).accessibilityLabel, 'Side questions, new answer')
+  assert.deepEqual([pill(answered, 150).label, pill(answered, 150).emphasis], ['Side questions', false])
 })
 
 test('a steer is not counted as queued: it waits in the transcript, as on the desktop', () => {
@@ -8888,9 +9809,10 @@ test('the phone’s line at the end of a running chat says what the desktop’s 
     render()
     return find(render(), 'Shimmer')?.props.children
   }
-  assert.equal(line(running, true), 'Working')
+  // The top says so already: one working line, not two.
+  assert.equal(line(running, true), undefined)
   assert.equal(line(running, false), 'Working for 2h 05m')
-  assert.equal(line(goal, true), 'Working on goal')
+  assert.equal(line(goal, true), undefined)
   assert.equal(line(goal, false), 'Working on goal for 2h 05m')
   assert.equal(line({ ...goal, thinking: true }, true), 'Thinking')
   assert.equal(line({ ...running, compacting: true }, true), 'Compacting context…')
@@ -8898,7 +9820,7 @@ test('the phone’s line at the end of a running chat says what the desktop’s 
   assert.equal(line({ ...running, activityLabel: 'Starting…' }, true), 'Starting…')
   assert.equal(line({ ...running, status: 'idle' }, true, { sending: true }), 'Sending…')
   // The host has the message and has not reported the turn yet.
-  assert.equal(line({ ...running, status: 'idle' }, true, { starting: true }), 'Working')
+  assert.equal(line({ ...running, status: 'idle' }, true, { starting: true }), undefined)
   const hidden = { ...goal, call: { words: 'Run tests', icon: 'terminal' } }
   assert.equal(line(hidden, true, { callShown: true }), 'Run tests')
   assert.equal(line(hidden, false, { callShown: true }), 'Run tests · 2h 05m')
@@ -9009,39 +9931,61 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
   const page = (id, sessionId = 's') => ({ id, title: `Page ${id}`, icon: '📦', sessionId, changedAt: Number(id) })
   const newer = async (_host, method) =>
     method === 'artifacts.list' ? [page('1'), page('2', 'other'), page('3')] : { connectors: ['Linear'], skills: [] }
-  const draw = async (chat, invoke, { changes = null, led = { open: [], done: [] } } = {}) => {
+  const draw = async (chat, invoke, { changes = null, led = { threads: [], sections: [] } } = {}) => {
     const store = {
       drafts: {},
+      doneBases: {},
       projects: [],
       isOnline: () => true,
       subscribe: () => () => {},
       invoke: async (host, method, ...args) => {
+        // A host on 1.1.0, which reads no such page.
+        if (method.startsWith('work.')) throw new Error(`Unknown method ${method}`)
         const answer = await invoke(host, method, ...args)
         if (Array.isArray(answer) || answer.added) return answer
         return { 'routines.list': [], 'agent.files': { added: [], sessions: {} } }[method] ?? answer
       },
     }
-    const { ThreadSummaryGroups, StartedThreadsGroup } = load('components/ThreadSummaryGroups.tsx', 'ios', {
+    // One getter, as the real store's is.
+    const latest = () => store
+    const readSources = load('runtime/useThreadSources.ts', 'ios', {
+      react: summaryModules.react,
+      './store': { useLatestStore: () => latest, useStoreValue: (select) => select(store) },
+    })
+    const { ThreadSummaryGroups, SummaryThreadsGroup } = load('components/ThreadSummaryGroups.tsx', 'ios', {
       './SheetOptions': { SheetGroup: 'SheetGroup', FoldingGroup: 'FoldingGroup', SheetOption: 'SheetOption' },
       '../runtime/store': { useStore: () => store },
+      '../runtime/useThreadSources': readSources,
       '../runtime/threadChanges': { useThreadChanges: () => changes },
+      '../runtime/threadActivity': {
+        everyAgent: (thread) => thread.items.flatMap((item) => (item.kind === 'agents' ? item.agents : [])),
+      },
       './StartedCounts': { SummaryLine: 'SummaryLine', useLedThreads: () => led },
+      './ThreadRowState': {},
+      '@ramu/shared/chat/threadBoard': sharedModule('chat/threadBoard'),
+      '@ramu/shared/chat/threadDone': sharedModule('chat/threadDone'),
       '../runtime/types': { STANDALONE: 'no-project' },
       ...summaryModules,
     })
     const { WorkContentsGroups } = load('components/WorkContentsGroups.tsx', 'ios', {
       './SheetOptions': { SheetGroup: 'SheetGroup', FoldingGroup: 'FoldingGroup', SheetOption: 'SheetOption' },
-      './Transcript': { AttachmentTile: 'AttachmentTile' },
-      './PullRequestParts': { StateBadge: 'StateBadge' },
-      'expo-router': { useRouter: () => ({ push() {} }) },
+      './PullRequestParts': { PullRequestFoot: 'PullRequestFoot' },
+      'expo-router': { useRouter: () => ({ push: (to) => went.push(to) }) },
       '../runtime/store': {
-        useLatestStore: () => () => store,
+        useLatestStore: () => latest,
         useStoreFields: (select) => select({ ...store, chats: [chat, ...(chat.threads ?? [])], language: 'en' }),
       },
-      '../runtime/chatBoards': { chatBoard: () => ({ threads: chat.threads ?? [] }) },
+      '../runtime/useWorkContents': load('runtime/useWorkContents.ts', 'ios', {
+        react: summaryModules.react,
+        './store': {
+          useLatestStore: () => latest,
+          useStoreFields: (select) =>
+            select({ ...store, computers: [{ id: 'a', status: 'online' }], chats: [chat, ...(chat.threads ?? [])] }),
+        },
+        './chatBoards': { chatBoard: () => ({ threads: chat.threads ?? [] }) },
+      }),
       '../runtime/openPullRequest': { openPullRequestLink() {} },
       '../runtime/routineModel': { nextRunText: () => 'Tomorrow' },
-      '@ramu/shared/chat/workContents': sharedModule('chat/workContents'),
       '@ramu/shared/chat/conversations': { isConversation: (thread) => !!thread.channel },
       ...summaryModules,
     })
@@ -9051,8 +9995,12 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
       chat,
       project: 'desk',
       branch: 'labels',
-      threads: { type: StartedThreadsGroup, props: { chat } },
-      results: { type: WorkContentsGroups, props: { chat, onArtifact() {}, leave: (go) => go() } },
+      threads: { type: SummaryThreadsGroup, props: { chat, onAll: () => went.push('threads') } },
+      results: {
+        type: WorkContentsGroups,
+        props: { chat, onArtifact() {}, leave: (go) => go(), leaveToList: (go) => go() },
+      },
+      onSources: () => went.push('sources'),
     })
     for (const { props } of groups) {
       if (!props.children) continue
@@ -9067,12 +10015,14 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
       await settle()
       const tree = run()
       // What came of the work is several groups in one fragment.
-      if (element.type === WorkContentsGroups) shown.push(...tree.props.children.filter(Boolean))
+      if (element.type === WorkContentsGroups)
+        shown.push(...tree.props.children.filter(Boolean).map((group) => group.type(group.props)))
       else if (tree) shown.push(tree)
       hooks.dispose()
     }
     return shown
   }
+  const went = []
   const summaryReact = {}
   const summaryModules = {
     react: new Proxy(
@@ -9081,7 +10031,6 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
     ),
     '@ramu/shared/chat/threadSummary': sharedModule('chat/threadSummary'),
     '@ramu/shared/chat/planSteps': sharedModule('chat/planSteps'),
-    '@ramu/shared/chat/startedThreads': sharedModule('chat/startedThreads'),
     '@ramu/shared/pullRequestState': sharedModule('pullRequestState'),
   }
   const bare = { id: 'a:t', taskId: 't', computerId: 'a', sessionId: 's', items: [] }
@@ -9101,34 +10050,46 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
           { content: 'Run the tests', status: 'in_progress', priority: 'low' },
         ],
       },
+      { kind: 'agents', agents: [{ status: 'running' }, { status: 'completed' }] },
     ],
     pullRequest: { number: 241, title: 'Tidy', url: 'u', state: 'open', draft: false, stage: 'checks-failing' },
   }
+  const helper = { ...bare, id: 'a:c', taskId: 'c', title: 'Helper', projectId: 'p', status: 'running' }
+  const led = { threads: [helper], sections: [{ group: 'working', threads: [helper] }] }
   const shown = await draw(full, newer, {
     changes: { added: 3, removed: 1 },
-    led: { open: [{ chat: { ...bare, id: 'a:c', taskId: 'c', title: 'Helper' }, group: 'working' }], done: [] },
+    led,
   })
   assert.deepEqual(
     shown.map((tree) => tree.props.title ?? tree.type),
-    ['SheetGroup', 'Changes', 'Artifacts', 'Threads', 'Sources'],
+    ['SheetGroup', 'Changes', 'Artifacts', 'Threads', 'SheetGroup', 'SheetGroup'],
   )
-  const titles = shown.map((tree) =>
-    nodes(tree)
-      .filter((node) => node.type === 'SheetOption')
-      .map((node) => node.props.title),
-  )
+  // A thread's row is a component of its own.
+  const rowTitles = (tree) =>
+    nodes(tree).flatMap(({ type, props }) =>
+      type === 'ViewAll'
+        ? `View all ${props.total}`
+        : type === 'SheetOption'
+          ? props.title
+          : (props?.chat?.title ?? []),
+    )
+  const titles = shown.map(rowTitles)
   // The pull request sits with its changes, and only this thread's artifacts are listed, latest first.
   assert.deepEqual(titles, [
     ['Run the tests'],
     ['desk · labels', '#241 Tidy'],
     ['Page 3', 'Page 1'],
     ['Helper'],
+    ['View all 1 running · 2'],
     ['Linear'],
   ])
-  const { trailing } = nodes(shown[1]).find((node) => node.props?.title === '#241 Tidy').props
-  assert.equal(trailing.props.state.key, 'checks-failed')
+  // Its status goes under the title, which keeps the row's whole width.
+  const pullRow = nodes(shown[1]).find((node) => node.props?.title === '#241 Tidy').props
+  assert.equal(pullRow.trailing, undefined)
+  assert.equal(pullRow.foot.props.state.key, 'checks-failed')
 
-  // A chat lists what came of it and of its threads: pull requests, artifacts, the files added and routines.
+  // A chat lists what came of it and of its threads: pull requests, artifacts and routines. A host on 1.1.0 still
+  // names the files added, which are not listed.
   const chat = {
     ...bare,
     channel: 'app',
@@ -9149,7 +10110,7 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
   })
   assert.deepEqual(
     contents.map((group) => group.props.title).filter((title) => title && title !== 'Changes'),
-    ['Pull requests', 'Artifacts', 'Added by you', 'Routines'],
+    ['Pull requests', 'Artifacts', 'Routines'],
   )
   assert.equal(asked.find(([method]) => method === 'agent.files')[1].join(), 't,u')
   const names = contents
@@ -9157,6 +10118,342 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
     .filter((node) => node.type === 'SheetOption')
     .map((node) => node.props.title)
   assert.deepEqual(names, ['#241 Tidy', 'Page 2', 'Page 1', 'Nightly'])
+
+  // A project lists its pressing threads, three at most, how they all stand, and the way to every one.
+  const many = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => ({ ...helper, id: `a:${id}`, taskId: id, title: id }))
+  const rests = { ...helper, id: 'a:z', taskId: 'z', title: 'z', status: 'idle' }
+  const board = {
+    threads: [...many, rests],
+    sections: [
+      { group: 'working', threads: many },
+      { group: 'finished', threads: [rests] },
+    ],
+  }
+  const group = (await draw(chat, older, { led: board })).find((tree) => tree.props.title === 'Threads')
+  assert.deepEqual(rowTitles(group), ['a', 'b', 'c', 'View all 7'])
+  assert.equal(group.props.right.props.parts[0].text, '{0} working')
+  went.length = 0
+  nodes(group)
+    .find((node) => node.type === 'ViewAll')
+    .props.onPress()
+  assert.deepEqual(went, ['threads'])
+
+  // Each list shows three at most and never unfolds: past that, one row says how many there are and opens its page.
+  const groupOf = (trees, title) => trees.find((tree) => tree.props.title === title)
+  const limited = async (count) => {
+    const ids = Array.from({ length: count }, (_, index) => `${index + 1}`)
+    const made = {
+      ...bare,
+      channel: 'app',
+      projectId: 'no-project',
+      threads: ids.map((id) => ({
+        ...bare,
+        id: `a:t${id}`,
+        taskId: `t${id}`,
+        title: `Thread ${id}`,
+        pullRequest: { number: Number(id), title: 'Change', url: `u${id}`, state: 'open', draft: false },
+      })),
+    }
+    return draw(
+      made,
+      async (_host, method) =>
+        ({
+          'artifacts.list': ids.map((id) => page(id)),
+          'routines.list': ids.map((id) => ({ id, name: `Routine ${id}`, state: 'active', sourceTaskId: 't1' })),
+        })[method] ?? { connectors: ids.slice(1).map((id) => `Tool ${id}`), skills: ['review'] },
+      { changes: { added: 0, removed: 0 } },
+    )
+  }
+  for (const count of [2, 3, 4]) {
+    const trees = await limited(count)
+    assert.equal(groupOf(trees, 'Changes'), undefined, 'a project with no code folder has no changes to name')
+    for (const [title, to] of [
+      ['Pull requests', 'pulls'],
+      ['Artifacts', 'artifacts'],
+      ['Routines', 'routines'],
+    ]) {
+      const list = groupOf(trees, title)
+      const rows = nodes(list).filter((node) => node.type === 'SheetOption')
+      const all = nodes(list).find((node) => node.type === 'ViewAll')
+      assert.equal(rows.length, Math.min(count, 3), title)
+      assert.equal(all?.props.total, count > 3 ? '4' : undefined, title)
+      went.length = 0
+      all?.props.onPress()
+      if (all) assert.equal(went[0].params?.kind ?? went[0], to)
+    }
+    // What it drew on is one line, which opens its page.
+    const sources = trees.flatMap(nodes).find((node) => node.props?.help === 'Sources')
+    assert.equal(sources.props.title, ['Tool 2, Skills', 'Tool 2, Tool 3 +1', 'Tool 2, Tool 3 +2'][count - 2])
+    went.length = 0
+    sources.props.onPress()
+    assert.deepEqual(went, ['sources'])
+    // Every row is from another thread, so each says which.
+    const pulls = nodes(groupOf(trees, 'Pull requests')).filter((node) => node.props?.foot)
+    assert.equal(new Set(pulls.map((node) => node.props.foot.props.thread)).size, Math.min(count, 3))
+  }
+  // All of them from one thread: its name on every row would say nothing.
+  const one = await draw({ ...chat, threads: [chat.threads[0]] }, newer)
+  assert.equal(nodes(groupOf(one, 'Pull requests')).find((node) => node.props?.foot).props.foot.props.thread, undefined)
+})
+
+test('a project’s Context and a thread’s sources past the first few open on a page with a search', () => {
+  const entry = (name, more) => ({ kind: 'repository', repository: { id: name, name }, ...more })
+  const names = (count) => Array.from({ length: count }, (_, index) => entry(`repo-${index + 1}`))
+  const went = []
+  const chat = {
+    id: 'a:plan',
+    taskId: 'plan',
+    computerId: 'a',
+    sessionId: 's',
+    title: 'Plan',
+    channel: 'app',
+    projectId: 'no-project',
+    contextItems: 1,
+  }
+  const rowModule = (hooks) =>
+    load('components/ContextEntryRow.tsx', 'ios', {
+      react: hooks.react,
+      './SheetOptions': { SheetOption: 'SheetOption' },
+      '@ramu/shared/workspace/repositoryGroups': sharedModule('workspace/repositoryGroups'),
+    })
+  for (const count of [2, 3, 4]) {
+    const hooks = hookHarness()
+    const { ProjectPlaceGroups } = load('components/ProjectPlace.tsx', 'ios', {
+      react: hooks.react,
+      'expo-router': { useRouter: () => ({ push: (to) => went.push(to) }), useFocusEffect() {} },
+      '../runtime/store': { useLatestStore: () => () => ({}), useStoreValue: () => false, useStore: () => ({}) },
+      '../runtime/useProjectContext': {
+        useProjectContext: () => ({ entries: names(count), add: undefined, adding: false }),
+      },
+      './ContextEntryRow': { ...rowModule(hooks), ContextEntryRow: 'ContextEntryRow' },
+      './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
+      '@ramu/shared/chat/threadSummary': sharedModule('chat/threadSummary'),
+    })
+    const tree = hooks.render(() =>
+      ProjectPlaceGroups({
+        chat,
+        open: false,
+        onContext: () => went.push('edit'),
+        leave: (go) => go(),
+        leaveToList: (go) => (went.push('list'), go()),
+      }),
+    )
+    const list = nodes(tree).find((node) => node.props?.title === 'Context')
+    assert.equal(nodes(list).filter((node) => node.type === 'ContextEntryRow').length, Math.min(count, 3))
+    const all = nodes(list).find((node) => node.type === 'ViewAll')
+    assert.equal(all?.props.total, count > 3 ? '4' : undefined)
+    all?.props.onPress()
+    if (count === 2) {
+      nodes(list)
+        .find((node) => node.props?.title === 'Edit context')
+        .props.onPress()
+      assert.equal(went.pop(), 'edit')
+    }
+    hooks.dispose()
+  }
+  assert.deepEqual(JSON.parse(JSON.stringify(went)), [
+    'list',
+    { pathname: '/chat/[id]/work', params: { id: 'a:plan', kind: 'repositories' } },
+  ])
+
+  // One only the threads used says so and can be added; a viewer or an older host gets no button.
+  const added = []
+  const { ContextEntryRow } = rowModule(hookHarness())
+  const used = (add) => ContextEntryRow({ entry: entry('api', { used: true }), add, adding: false }).props
+  assert.equal(used().help, 'Used by threads')
+  assert.equal(used().trailing, undefined)
+  used((id) => added.push(id)).trailing.props.onPress()
+  assert.deepEqual(added, ['api'])
+  assert.equal(ContextEntryRow({ entry: entry('api'), add() {}, adding: false }).props.trailing, undefined)
+
+  went.length = 0
+  for (const [kind, title, drawn, query] of [
+    [
+      'repositories',
+      'Context',
+      ['repo-1', 'repo-2', 'repo-3', 'repo-4', 'repo-5', 'repo-6', 'repo-7', 'repo-8'],
+      'repo-4',
+    ],
+    ['sources', 'Sources', ['Linear', 'Slack', 'Sentry', 'Figma', 'Notion', 'review', 'deploy', 'design'], 'slack'],
+  ]) {
+    const hooks = hookHarness()
+    let view
+    const store = { chats: [chat], computers: [{ id: 'a', status: 'online' }], projects: [] }
+    const { default: ChatWorkScreen } = load('app/chat/[id]/work.tsx', 'ios', {
+      react: hooks.react,
+      'expo-router': {
+        useLocalSearchParams: () => ({ id: 'a:plan', kind }),
+        useRouter: () => ({ push: (to) => went.push(to) }),
+      },
+      '../../../runtime/store': {
+        useStoreFields: (select) => select(store),
+        useStoreValue: (select) => select(store),
+        useLatestStore: () => () => store,
+      },
+      '@ramu/shared/listView': sharedModule('listView'),
+      '../../../runtime/keptState': { useKeptState: (_key, initial) => [view ?? initial, (next) => (view = next)] },
+      '../../../runtime/useProjectContext': {
+        useProjectContext: () => ({ entries: drawn.map((name) => entry(name)), adding: false }),
+      },
+      '../../../components/ContextEntryRow': rowModule(hooks),
+      '@ramu/shared/workspace/repositoryGroups': sharedModule('workspace/repositoryGroups'),
+      '../../../runtime/useThreadSources': {
+        useThreadSources: () => drawn.map((name) => ({ kind: 'connector', name })),
+      },
+      '../../../components/SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
+      '../../../components/McpStatusSheet': { McpStatusSheet: 'McpStatusSheet' },
+      '../../../components/ListTools': { ListTools: 'ListTools' },
+      '../../../components/NeedsYouParts': { Nothing: 'Nothing' },
+    })
+    const render = () =>
+      hooks.render(() => {
+        const screen = ChatWorkScreen()
+        assert.equal(nodes(screen).find((node) => node.props?.title).props.title, title)
+        const { type, props } = nodes(screen).find((node) => node.props?.chat)
+        const list = type(props)
+        const named = list.type(list.props)
+        return nodes(named.type(named.props)).find((node) => node.props?.data)
+      })
+    const shown = () => {
+      const { data, renderItem } = render().props
+      return Array.from(data, (item) => {
+        const row = nodes(renderItem({ item })).find((node) => node.type === 'SheetOption' || node.props?.entry)
+        return row.type === 'SheetOption' ? row.props : row.type(row.props).props
+      })
+    }
+    assert.deepEqual(
+      shown().map((row) => row.title),
+      drawn,
+    )
+    // The MCP servers' status, sign in and Reconnect are above the sources, and nowhere on a repository list.
+    const connections = nodes(render().props.ListHeaderComponent).find((node) => node.props?.sessionId)
+    assert.equal(connections?.props.sessionId, kind === 'sources' ? 's' : undefined)
+    if (connections) {
+      const draw = () => hooks.render(() => connections.type(connections.props))
+      const sheet = () => nodes(draw()).find((node) => node.type === 'McpStatusSheet').props
+      assert.equal(sheet().open, false)
+      nodes(draw())
+        .find((node) => node.props?.title === 'MCP servers')
+        .props.onPress()
+      assert.equal(sheet().open, true)
+    }
+    if (kind === 'repositories') {
+      shown()[1].onPress()
+      assert.deepEqual(JSON.parse(JSON.stringify(went)), [
+        { pathname: '/explorer', params: { computer: 'a', ctx: 'project:repo-2' } },
+      ])
+    }
+    view = { query }
+    assert.deepEqual(
+      shown().map((row) => row.title.toLowerCase()),
+      [query],
+    )
+    view = { query: 'nowhere' }
+    assert.equal(shown().length, 0)
+    assert.equal(render().props.ListEmptyComponent.type, 'Nothing')
+    hooks.dispose()
+  }
+})
+
+test('a project’s pull requests, artifacts and routines open on a page of their own with search, filters and the next page', async () => {
+  const hooks = hookHarness()
+  const pushed = []
+  const asked = []
+  const pull = (number) => ({
+    pullRequest: {
+      url: `https://github.com/acme/api/pull/${number}`,
+      number,
+      title: `Change ${number}`,
+      state: 'merged',
+    },
+    threadId: `t${number}`,
+    threadTitle: `Thread ${number}`,
+    updatedAt: 100 - number,
+  })
+  const all = Array.from({ length: 9 }, (_, index) => pull(index))
+  const store = {
+    chats: [{ id: 'a:plan', taskId: 'plan', computerId: 'a', title: 'Plan', channel: { id: 'x' }, items: [] }],
+    projects: [],
+    computers: [{ id: 'a', name: 'A', status: 'online' }],
+    subscribe: () => () => {},
+    invoke: async (_host, method, _scope, filter, cursor) => {
+      if (method !== 'work.pullRequests')
+        return method.startsWith('routines') || method === 'work.routines'
+          ? []
+          : { items: [], next: null, total: 0, values: { pinned: false, kinds: [] } }
+      asked.push([filter.state ?? '', cursor])
+      const items = filter.state === 'open' ? [] : cursor ? all.slice(6) : all.slice(0, 6)
+      return {
+        items,
+        next: cursor || !items.length ? null : { at: 95, id: items.at(-1).pullRequest.url, cursor: 'c' },
+        total: 9,
+        values: { states: ['open', 'merged'], checks: [], repositories: ['acme/api'] },
+      }
+    },
+  }
+  // One getter, as the real store's is.
+  const latest = () => store
+  const kept = {}
+  const given = {
+    react: hooks.react,
+    'expo-router': {
+      useLocalSearchParams: () => ({ id: 'a:plan', kind: 'pulls' }),
+      useRouter: () => ({ push: (to) => pushed.push(to) }),
+    },
+    '../../../runtime/store': { useStoreFields: (select) => select(store), useLatestStore: () => latest },
+    '../../../runtime/useWorkContents': load('runtime/useWorkContents.ts', 'ios', {
+      react: hooks.react,
+      './store': { useStoreFields: (select) => select(store), useLatestStore: () => latest },
+      './chatBoards': { chatBoard: () => ({ threads: [] }) },
+    }),
+    '../../../runtime/keptState': {
+      useKeptState: (key, initial) => [kept[key] ?? initial, (next) => (kept[key] = next)],
+    },
+    '../../../runtime/openPullRequest': {
+      openPullRequestLink: (_store, _router, host, url) => pushed.push([host, url]),
+    },
+    '../../../components/ListTools': { ListTools: 'ListTools' },
+    '../../../components/LoadMoreRow': { LoadMoreRow: 'LoadMoreRow' },
+    '../../../components/NeedsYouParts': { Nothing: 'Nothing' },
+    '@ramu/shared/pullRequestState': sharedModule('pullRequestState'),
+  }
+  const { default: ChatWorkScreen } = load('app/chat/[id]/work.tsx', 'ios', given)
+  // The screen, then the one list it draws, as one component.
+  const draw = () =>
+    hooks.render(() => {
+      const screen = ChatWorkScreen()
+      const made = nodes(screen).find((node) => node.props?.kind)
+      const { type, props } = made.type(made.props)
+      const list = type(props)
+      return list.type(list.props)
+    })
+  draw()
+  for (let turn = 0; turn < 5; turn++) {
+    await new Promise((done) => setTimeout(done))
+    draw()
+  }
+  const shown = () => draw().props.data.map((row) => row.pullRequest.number)
+  assert.deepEqual([...shown()], [0, 1, 2, 3, 4, 5])
+  const tools = () => nodes(draw().props.ListHeaderComponent).find((node) => node.type === 'ListTools').props
+  assert.deepEqual([...tools().filters.map(({ key }) => key)], ['state'])
+  const more = () => draw().props.ListFooterComponent.props
+  assert.equal(more().label, 'Load more pull requests')
+  more().onLoadMore()
+  for (let turn = 0; turn < 5; turn++) await new Promise((done) => setTimeout(done))
+  assert.deepEqual([...shown()], [0, 1, 2, 3, 4, 5, 6, 7, 8])
+  assert.equal(more().more, false)
+  // Choosing a filter starts again from the first page on the host.
+  tools().onChange('state', 'open')
+  draw()
+  for (let turn = 0; turn < 5; turn++) await new Promise((done) => setTimeout(done))
+  assert.deepEqual(asked.at(-1), ['open', null])
+  assert.deepEqual([...shown()], [])
+  assert.equal(draw().props.ListEmptyComponent.props.title, 'No pull requests match these filters')
+  tools().onClear()
+  draw()
+  for (let turn = 0; turn < 5; turn++) await new Promise((done) => setTimeout(done))
+  assert.equal(shown().length, 6)
+  hooks.dispose()
 })
 
 test('the agents pill counts agents at work and its card lists a long history as the desktop does', () => {
@@ -9237,6 +10534,7 @@ test('several agents in the transcript start as one closed line, and a finished 
     react: { ...card.react, createContext: require('react').createContext, useContext: () => null },
     './TranscriptRow': { TranscriptRow: 'TranscriptRow', useFirstLine: () => ({ words: 20, beside: 20 }) },
     './ui': { Card: 'Card', Divider: 'Divider', T: 'T', tap() {}, iconRowDivider: () => ({}) },
+    '@ramu/shared/chat/threadCard': { helperRunsOn: () => null, sharedRunsOn: () => null },
     '../runtime/store': { useStore: () => store },
   })
   const agents = [
@@ -9332,6 +10630,75 @@ test('a transcript row opens in place, keeps that choice when the list reuses it
   hooks.dispose()
 })
 
+test('a card that asks leads its second line with its state and gives what it asks the whole width', () => {
+  const hooks = hookHarness()
+  const { TranscriptRow } = load('components/TranscriptRow.tsx', 'ios', {
+    react: { ...require('react'), ...hooks.react, useContext: () => new openFolds.OpenMemory() },
+    './Motion': { Collapse: 'Collapse', Disclosure: 'Disclosure' },
+    './ui': { T: 'T', tap() {}, paletteTone: (tone) => tone },
+  })
+  const draw = (props) =>
+    hooks.render(() =>
+      TranscriptRow({
+        label: 'Tidy up',
+        title: 'Tidy up',
+        state: { text: 'Needs you', tone: 'warn' },
+        meta: ['Thread', 'ramu'],
+        onPress() {},
+        ...props,
+      }),
+    )
+  const holder = (tree, child) => nodes(tree).find((node) => [node.props?.children].flat().includes(child))
+  const asks = draw({ asks: true, card: true, below: 'the form' })
+  assert.equal(holder(asks, 'the form').props.style.paddingLeft, undefined)
+  const line = holder(asks, ' · Thread · ramu')
+  assert.ok(nodes(line).some((node) => node.props?.children === 'Needs you'))
+  // A quiet card keeps its state beside a short title and what is under it under the title.
+  const quiet = draw({ card: true, below: 'a picture' })
+  assert.ok(holder(quiet, 'a picture').props.style.paddingLeft > 0)
+  assert.ok(holder(quiet, 'Thread · ramu'))
+  hooks.dispose()
+})
+
+test('the Threads button keeps one shape, and counts what needs the person in plain amber', () => {
+  let button
+  let led = []
+  const { ThreadsButton, SwitchThreadsButton } = load('components/StartedCounts.tsx', 'ios', {
+    '../i18n': { useSay: () => (text, values) => text.replace('{0}', values?.[0]) },
+    '../runtime/chatBoards': {
+      chatBoard: () => ({ status: [], threads: led }),
+      threadsButton: () => button,
+      projectOf: () => 'a:plan',
+    },
+    '../runtime/store': { useStoreValue: (read) => read({ chats: [], doneBases: {} }) },
+    '@ramu/shared/countBadges': realSharedModule('countBadges'),
+    './Screen': { BAR_TEXT_CAP: 1.2 },
+    './ui': { T: 'T' },
+  })
+  const draw = (state) => {
+    button = state
+    const pill = ThreadsButton({ chat: { id: 'chat', computerId: 'host' }, onPress() {} })
+    const tree = pill.type(pill.props)
+    const count = nodes(tree).filter((node) => node.type === 'T')[1].props
+    const { backgroundColor: _, ...shape } = tree.props.style({ pressed: false })
+    return { shape, count, label: tree.props.accessibilityLabel }
+  }
+  const open = draw({ open: 12, needsYou: 0 })
+  const asks = draw({ open: 12, needsYou: 10 })
+  assert.deepEqual({ ...asks.shape }, { ...open.shape })
+  assert.equal(asks.count.size, open.count.size)
+  assert.deepEqual([asks.count.children, asks.count.tone, asks.count.weight], ['10', 'need', '600'])
+  assert.deepEqual([open.count.children, open.count.tone, open.count.weight], ['12', 'text2', undefined])
+  assert.equal(open.label, 'Threads, 12 open')
+  // In a thread it always opens the list, and a project's only thread has none.
+  led = [1, 2]
+  button = { open: 1, needsYou: 0, only: { thread: { title: 'One' }, group: 'working' } }
+  const within = SwitchThreadsButton({ id: 'a', onPress() {} })
+  assert.equal(within.type(within.props).props.accessibilityLabel, 'Threads, 1 open')
+  led = [1]
+  assert.equal(SwitchThreadsButton({ id: 'a', onPress() {} }), null)
+})
+
 test('every kind of transcript row keeps one column of marks and words, inside one evenly padded fill', () => {
   const hooks = hookHarness()
   const { TranscriptRow } = load('components/TranscriptRow.tsx', 'ios', {
@@ -9363,6 +10730,27 @@ test('every kind of transcript row keeps one column of marks and words, inside o
     // A row of one line is as tall as a finger needs; one of more lines has the same room on every side.
     if (kind === 'done') assert.equal(2 * button.paddingTop + title.lineHeight, 44)
     else assert.equal(button.paddingTop, fill.paddingHorizontal, kind)
+  }
+  // A card's fill reaches its border on every side with the card's own corners, and its words keep their room.
+  for (const props of [
+    { ...press, card: true, meta: ['Thread'] },
+    { asks: true, children: 'more' },
+  ]) {
+    hooks.render(() => null)
+    const held = (tree) =>
+      nodes(tree)
+        .find((node) => node.props?.onPressIn)
+        .props.onPressIn()
+    held(draw(props))
+    const tree = draw(props)
+    const fill = nodes(tree).find((node) => node.props?.style?.backgroundColor && node !== tree).props.style
+    assert.equal(tree.props.style.paddingHorizontal, undefined)
+    assert.equal(fill.marginHorizontal, undefined)
+    assert.equal(fill.borderRadius, tree.props.style.borderRadius - tree.props.style.borderWidth)
+    assert.equal(fill.paddingHorizontal, 12)
+    nodes(tree)
+      .find((node) => node.props?.onPressOut)
+      .props.onPressOut()
   }
   // Opening a row leaves its first line where it was.
   for (const props of [{ children: 'more' }, kinds.message])
@@ -9483,6 +10871,8 @@ async function readCard(file, name, answer) {
     react: hooks.react,
     '../runtime/store': { useStore: () => store },
     '@ramu/shared/pullRequestWriteText': await shared('pullRequestWriteText'),
+    '@ramu/shared/mergeWait': await shared('mergeWait'),
+    './MergeHold': { MergeHoldLine: 'MergeHoldLine', MergeHoldActions: 'MergeHoldActions' },
     '@ramu/shared/settingsMenu': await shared('settingsMenu'),
     '@ramu/shared/settingsChanges': await shared('settingsChanges'),
   })
@@ -9572,27 +10962,55 @@ test('a proposed setting shows what Apply would change, and folds to one row wit
   )
 })
 
-test('a message from another thread is one row that opens only when its line cannot hold it', () => {
-  const { IncomingMessage } = load('components/IncomingMessage.tsx', 'ios', {
-    '@ramu/shared/chat/eventMarks': realSharedModule('chat/eventMarks'),
-    './TranscriptRow': {
-      ...load('components/TranscriptRow.tsx', 'ios'),
-      TranscriptRow: 'TranscriptRow',
-      RowAction: 'RowAction',
-    },
-  })
-  const row = (text) => IncomingMessage({ label: 'Message from Plan', lead: 'Message from', name: 'Plan', text, at: 1 })
-  const short = row('Rebased on main.')
-  assert.equal(short.props.line.text, 'Rebased on main.')
-  assert.equal(short.props.children, null)
-  // What it is comes before who sent it, and its line does not say who again.
-  assert.deepEqual([short.props.lead, short.props.title], ['Message from', 'Plan'])
-  assert.equal(row('From "Plan" (thread 1a2b3c4d): start now').props.line.text, 'start now')
-  const long = row('The build is red.\n\nPlease look before the release.')
-  assert.equal(long.props.line.text, 'The build is red.')
-  // The opened row says all of it, so its first line gives way.
-  assert.equal(long.props.line.preview, true)
-  assert.match(long.props.children.props.text, /before the release/)
+test('a message from another thread is an outlined bubble under its sender, folded past four lines', () => {
+  const draw = (props, rememberedOpen = false) => {
+    const { IncomingMessage } = load('components/IncomingMessage.tsx', 'ios', {
+      '@ramu/shared/chat/eventMarks': realSharedModule('chat/eventMarks'),
+      '@ramu/shared/chat/messagePreview': realSharedModule('chat/messagePreview'),
+      './openRows': { useRememberedOpen: () => [rememberedOpen, () => {}] },
+      './Markdown': { Markdown: 'Markdown' },
+      '../runtime/prose': { phoneProse: () => ({ lineHeight: 24 }) },
+      './TranscriptRow': { RowTime: 'RowTime' },
+      './ui': { T: 'T', tap: () => {} },
+      './NativeMarkdown': { TextMarkContext: {} },
+      react: {
+        ...hookHarness().react,
+        useContext: () => null,
+        useMemo: (make) => make(),
+        useState: (value) => [value, () => {}],
+      },
+    })
+    return IncomingMessage({ label: 'Message from Plan', name: 'Plan', text: 'Rebased on main.', at: 1, ...props })
+  }
+  const texts = (tree) => nodes(tree).map((node) => node.props?.children)
+  const words = (tree) => nodes(tree).find((node) => node.type === 'Markdown').props.text
+  let opened = 0
+  const short = draw({ onOpen: () => opened++, openHint: 'Open thread' })
+  const bubble = short.props.children[0]
+  assert.equal(short.props.style.alignSelf, 'flex-end')
+  assert.equal(bubble.props.style.backgroundColor, undefined)
+  assert.ok(bubble.props.style.borderWidth > 0)
+  // The header names the sender, opens it, and a screen reader hears that it is a message.
+  const sender = nodes(short).find((node) => node.props?.accessibilityLabel === 'Message from Plan')
+  sender.props.onPress()
+  assert.equal(opened, 1)
+  assert.ok(nodes(short).some((node) => node.type === 'RowTime'))
+  assert.ok(!texts(short).includes('Message from'))
+  assert.ok(!texts(short).includes('Show more'))
+  assert.equal(words(draw({ text: 'From "Plan" (thread 1a2b3c4d): start now' })), 'start now')
+  // Ramu's own notice says what happened and keeps what the agent read behind Show more.
+  const notice = draw({ text: 'Checks failed on main', read: 'Log…' })
+  assert.ok(texts(notice).includes('Show more'))
+  assert.ok(!nodes(notice).some((node) => node.props?.text === 'Log…'))
+  const all = draw({ text: 'Checks failed on main', read: 'Log…' }, true)
+  assert.ok(texts(all).includes('Show less'))
+  assert.ok(nodes(all).some((node) => node.props?.text === 'Log…'))
+  // How it came shows only when it changed a running turn.
+  assert.ok(texts(draw({ steered: true })).includes('· Steered'))
+  // Under another from the same sender only the words are left, and the sender is still said aloud.
+  const next = draw({ follows: true })
+  assert.ok(!nodes(next).some((node) => node.type === 'RowTime'))
+  assert.ok(nodes(next).some((node) => node.props?.accessibilityLabel === 'Message from Plan: Rebased on main.'))
 })
 
 test('an activity sheet closes by itself once its last item is gone, such as a cleared goal', () => {
@@ -9659,7 +11077,7 @@ test('compact thread titles use the available width, wrap, and reveal the comple
     subtitle: 'ramu',
     right: jsxs(require('react').Fragment, {
       children: [
-        jsx(screen.HeaderButton, { icon: 'GitBranch', label: 'Source Control' }),
+        jsx(screen.HeaderButton, { icon: 'GitBranch', systemIcon: 'arrow.triangle.branch', label: 'Source Control' }),
         jsx(screen.HeaderMenu, { label: 'Thread actions', actions: [], onPress() {} }),
       ],
     }),
@@ -10050,16 +11468,66 @@ test('a test device’s pill is named as the desktop’s chip, never as a comput
   hooks.dispose()
 })
 
-test('tab stacks have blank initial titles and no generated back labels', () => {
+test('every stack starts with a blank bar and names the screen under each one for the menu on Back', () => {
+  const stackMocks = {
+    '../theme': { useTheme: () => ({ c: { page: 'page', stage: 'stage' } }) },
+    '../i18n': { useSay: () => (text) => text, useT: () => ({ needsYouTab: 'Needs you' }) },
+    '../runtime/store': {
+      useStore: () => ({ chats: [{ id: 'pc:1', title: 'Fix login' }], computers: [], projects: [] }),
+    },
+  }
+  const { AppStack } = load('components/AppStack.tsx', 'ios', stackMocks)
   for (const layout of ['(tabs)/work', '(tabs)/needs-you', '(tabs)/pulls', '(tabs)/issues', '(tabs)/more']) {
     const { default: Layout } = load('app/' + layout + '/_layout.tsx', 'ios', {
       '../../../components/Screen': load('components/Screen.tsx', 'ios'),
+      '../../../components/AppStack': { AppStack },
     })
-    const options = Layout().props.screenOptions
-    assert.equal(options.title, '')
-    assert.equal(options.headerBackButtonDisplayMode, 'minimal')
-    assert.equal(options.headerStyle.backgroundColor, 'page')
+    assert.equal(Layout().type, AppStack)
   }
+  const tab = (name) => ({ key: 't', name: '(tabs)', state: { index: 0, routes: [{ key: name, name }] } })
+  const optionsOf = (routes, at) =>
+    AppStack({ children: null }).props.screenOptions({
+      navigation: { getState: () => ({ index: routes.length - 1, routes }) },
+      // As the navigator gives it: with no word of the tab showing inside.
+      route: { key: routes[at].key, name: routes[at].name },
+    })
+  const thread = { key: 'c', name: 'chat/[id]/index', params: { id: 'pc:1' } }
+  const changes = { key: 'd', name: 'chat/[id]/changes', params: { id: 'pc:1' } }
+  const first = optionsOf([tab('needs-you'), thread, changes], 1)
+  // The bar itself starts empty and the name is only in the menu, so nothing on screen changes as a title loads.
+  assert.equal(first.title, '')
+  assert.equal(first.headerBackButtonDisplayMode, 'minimal')
+  assert.equal(first.headerStyle.backgroundColor, 'page')
+  assert.equal(first.headerBackTitle, 'Needs you')
+  assert.equal(optionsOf([tab('pulls'), thread], 1).headerBackTitle, 'Pull requests')
+  assert.equal(optionsOf([tab('work'), thread, changes], 2).headerBackTitle, 'Fix login')
+  assert.equal(optionsOf([tab('pulls'), thread], 0).title, 'Pull requests')
+})
+
+test('a header names its screen for the back menus when its title is drawn, a notice, or beside a list', () => {
+  const { screenTitles } = appModule('runtime/screenNames')
+  const nameOf = (props, os = 'ios', given = {}) => {
+    screenTitles.clear()
+    const { Header } = load('components/Screen.tsx', os, given)
+    return { tree: Header(props), name: [...screenTitles.values()][0] }
+  }
+  for (const os of ['ios', 'android']) {
+    assert.equal(nameOf({ title: 'Fix login' }, os).name, 'Fix login')
+    assert.equal(nameOf({ title: { type: 'View', props: {} }, name: 'Fix login' }, os).name, 'Fix login')
+    assert.equal(nameOf({ title: '#12', name: '#12 Fix login' }, os).name, '#12 Fix login')
+    // Its kind of screen stands in for a notice.
+    assert.equal(nameOf({ title: 'This thread was deleted', name: '' }, os).name, undefined)
+  }
+  const { tree } = nameOf({ title: '#12', name: '#12 Fix login', subtitle: 'akalstack/ramu' })
+  assert.ok(nodes(tree).some((node) => node.props?.children === '#12'))
+  assert.ok(!nodes(tree).some((node) => node.props?.children === '#12 Fix login'))
+  // Beside a list the native bar is hidden, but UIKit still lists the screen by its title.
+  const pane = nameOf({ title: 'Fix login' }, 'ios', {
+    './paneContext': { useInDetailPane: () => true },
+  }).tree
+  const { options } = find(pane, 'StackScreen').props
+  assert.equal(options.headerShown, false)
+  assert.equal(options.title, 'Fix login')
 })
 
 test('each tab list starts under the same transparent large-title header it draws, not an opaque bar', () => {
@@ -10245,7 +11713,9 @@ for (const os of ['ios', 'android']) {
       react: hooks.react,
       '../runtime/store': { useStore: () => store },
       '../runtime/routineModel': routineModel,
-      '@ramu/shared/routineTriggers': routineTriggers,
+      '@ramu/shared/routineList': routineList,
+      './RoutineTools': { RoutineTools: 'RoutineTools' },
+      '../runtime/keptState': { useKeptState: (_key, initial) => [initial, () => {}] },
       '../runtime/backgroundWork': {
         useBackgroundWork: () => ({ of: () => ({ routines: [], runs: [], loaded: true }) }),
       },
@@ -10280,6 +11750,105 @@ for (const os of ['ios', 'android']) {
   })
 }
 
+test('the Routines tab searches and filters as the desktop does, and says when nothing matches', () => {
+  const hooks = hookHarness()
+  const sheet = hookHarness()
+  const routine = (id, extra) => ({
+    id,
+    name: id,
+    prompt: 'Work',
+    projectId: 'p1',
+    state: 'active',
+    rule: { kind: 'daily', time: '09:00' },
+    ...extra,
+  })
+  const routines = [routine('Triage'), routine('Backup', { state: 'paused' }), routine('Standup', { message: 'Hi' })]
+  const store = { selected: 'a', language: 'en', projects: [], computers: [{ id: 'a', status: 'online' }] }
+  const kept = {}
+  const tools = load('components/RoutineTools.tsx', 'ios', {
+    react: sheet.react,
+    '@ramu/shared/routineList': routineList,
+    '../i18n': { useSay: () => (text) => text },
+    './ListTools': load('components/ListTools.tsx', 'ios', {
+      react: sheet.react,
+      '../i18n': { useSay: () => (text) => text },
+      './ListSearch': { ListSearch: 'ListSearch' },
+      './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
+      './ui': { Chip: 'Chip', Sheet: 'Sheet' },
+    }),
+  })
+  const { WorkRoutines } = load('components/WorkRoutines.tsx', 'ios', {
+    react: hooks.react,
+    '../runtime/store': { useStore: () => store },
+    '../runtime/routineModel': routineModel,
+    '@ramu/shared/routineList': { ...routineList, showsRoutineTools: () => true },
+    '../runtime/keptState': {
+      useKeptState: (key, initial) => [kept[key] ?? initial, (value) => (kept[key] = value)],
+    },
+    './RoutineTools': { RoutineTools: 'RoutineTools' },
+    './RoutineRow': { RoutineRow: 'RoutineRow' },
+    '../runtime/backgroundWork': { useBackgroundWork: () => ({ of: () => ({ routines, runs: [], loaded: true }) }) },
+    './Overlays': { useTabActions: () => null },
+    './Screen': {
+      Screen: 'Screen',
+      Header: 'Header',
+      LargeTitle: 'LargeTitle',
+      PageScrollView: 'PageScrollView',
+      useScrolledUnderBar: () => ({ scrolled: false }),
+    },
+    '../runtime/useLoadState': { useLoadState: () => ({ state: 'ready', slow: false, refreshing: false }) },
+    '../i18n': { useT: () => ({ newRoutine: 'New routine' }), useSay: () => (text) => text },
+    'react-native': { RefreshControl: 'RefreshControl' },
+  })
+  const page = () => hooks.render(() => WorkRoutines())
+  const shown = (tree) =>
+    nodes(tree)
+      .filter((node) => node.type === 'RoutineRow')
+      .map((node) => node.props.routine.name)
+  let tree = page()
+  assert.deepEqual(shown(tree), ['Standup', 'Triage', 'Backup'])
+  const chips = () => find(tree, 'RoutineTools').props
+  chips().onChange({ ...chips().view, state: 'paused' })
+  tree = page()
+  assert.deepEqual(shown(tree), ['Backup'])
+  chips().onChange({ ...chips().view, query: 'nothing here' })
+  tree = page()
+  assert.deepEqual(shown(tree), [])
+  assert.ok(nodes(tree).some((node) => node.props.title === 'No routines match'))
+  const { entries } = chips()
+  hooks.dispose()
+
+  // The chips offer what the routines differ in; choosing in the sheet sets it and closes the sheet.
+  let view = { ...routineList.ROUTINE_VIEW }
+  const draw = () =>
+    sheet.render(() => {
+      const { type, props } = tools.RoutineTools({ entries, view, onChange: (next) => (view = next) })
+      return type(props)
+    })
+  const chipLabels = () =>
+    nodes(tree)
+      .filter((node) => node.type === 'Chip')
+      .map((node) => node.props.accessibilityLabel ?? node.props.label)
+  tree = draw()
+  assert.deepEqual(chipLabels(), ['State: All states', 'Kind: All kinds', 'Sort: Next run'])
+  nodes(tree)
+    .find((node) => node.props.accessibilityLabel === 'State: All states')
+    .props.onPress()
+  tree = draw()
+  assert.equal(find(tree, 'Sheet').props.open, true)
+  nodes(tree)
+    .find((node) => node.type === 'SheetOption' && node.props.title === 'Paused')
+    .props.onPress()
+  tree = draw()
+  assert.equal(find(tree, 'Sheet').props.open, false)
+  assert.equal(view.state, 'paused')
+  nodes(tree)
+    .find((node) => node.props.label === 'Clear filters')
+    .props.onPress()
+  assert.equal(view.state, '')
+  sheet.dispose()
+})
+
 test('the Issues tab says why it is empty: an older host, every host offline, or no tracker connected', () => {
   const list = (available, issues = []) => ({ available, trackers: [], projects: [], issues, total: 0, errors: [] })
   const cases = [
@@ -10305,21 +11874,19 @@ test('the Issues tab says why it is empty: an older host, every host offline, or
       },
       '../runtime/issues': {
         useHostIssues: () => ({
-          more: false,
-          loadingMore: false,
           capped: [],
           reading: [],
-          loadMore: async () => {},
           ...issues,
-          reload: async () => {},
+          reload: async () => new Map(),
         }),
+        useIssuePages: (lists) => ({ lists, more: false, loading: false, error: null, loadMore() {}, refresh() {} }),
         useIssueSearch: () => ({ answered: [], failed: [], searching: false, reload: async () => {} }),
       },
       './LoadMoreRow': { LoadMoreRow: 'LoadMoreRow' },
       './ListSearch': { ListSearch: 'ListSearch' },
       './Spinner': { Spinner: 'Spinner' },
       '../runtime/identities': {
-        useIdentityView: () => ({ choices: null, only: null, toggle() {}, shows: () => true }),
+        useIdentityView: () => ({ choices: [], only: null, toggle() {}, shows: () => true }),
       },
 
       '@ramu/shared/issues': load('../../../packages/shared/src/issues.ts', 'ios', {
@@ -10453,6 +12020,8 @@ function sharedModule(path) {
       module,
       exports: module.exports,
       URL,
+      setTimeout,
+      clearTimeout,
       require: (id) =>
         sharedModule(
           id.startsWith('@ramu/shared/')
@@ -10572,7 +12141,7 @@ for (const os of ['ios', 'android']) {
     const commonDeps = {
       './ui': { ...components, tap() {} },
       './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
-      '../runtime/messageActions': { messageActionEntries, hasMoreMessageActions },
+      '@ramu/shared/chat/messageActions': { messageActionEntries, hasMoreMessageActions },
       '../runtime/presentation': {
         afterDismissals: (run) => {
           run()
@@ -10620,8 +12189,8 @@ for (const os of ['ios', 'android']) {
     provider = renderProvider()
     const lockedSheet = provider.props.children[1]
     const lockedTree = sheetHooks.render(() => lockedSheet.type(lockedSheet.props))
-    assert.deepEqual(optionTitles(lockedTree), ['Copy', 'Quote in new thread'])
-    for (const label of ['Change message', 'Undo file changes from here', 'Ask aside about this message'])
+    assert.deepEqual(optionTitles(lockedTree), ['Copy', 'Select text', 'Quote in new thread'])
+    for (const label of ['Change message', 'Undo file changes from here', 'Ask a side question about this message'])
       pressOption(openTree, label)
     assert.deepEqual(calls, [])
     pressOption(lockedTree, 'Copy')
@@ -10685,7 +12254,7 @@ for (const os of ['ios', 'android']) {
     const commonDeps = {
       './ui': { ...components, tap() {} },
       './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
-      '../runtime/messageActions': { messageActionEntries, hasMoreMessageActions },
+      '@ramu/shared/chat/messageActions': { messageActionEntries, hasMoreMessageActions },
       './NativeMarkdown': {
         nativeMarkdown: true,
         MessageSelectionMenuContext: selectionMenu,
@@ -11245,7 +12814,11 @@ for (const os of ['ios', 'android']) {
           if (!method.startsWith('agent.')) throw new HostError('No lists in this test')
           calls.push([method, ...args])
           if (method === 'agent.get') return { settings }
-          if (['agent.configure', 'agent.sendQueuedNow', 'agent.sendAllQueuedNow'].includes(method))
+          if (
+            ['agent.configure', 'agent.sendQueuedNow', 'agent.sendAllQueuedNow', 'agent.steerAllQueued'].includes(
+              method,
+            )
+          )
             return answer.promise
         },
       },
@@ -11311,10 +12884,17 @@ for (const os of ['ios', 'android']) {
       queue: chat.id === 'a:one' ? [waitingRow('q'), waitingRow('r', { held: true }), waitingRow('s')] : chat.queue,
     }))
     store = render()
-    store.sendAllQueuedNow('a:one')
+    store.sendAllQueued('a:one', 'send')
     assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))), ['agent.sendAllQueuedNow', 'one', ['q', 's']])
     assert.deepEqual(JSON.parse(JSON.stringify(render().queueActions)), { q: 'send', s: 'send' })
     answer.reject(new HostError('The turn is still starting.'))
+    await later()
+    assert.deepEqual(JSON.parse(JSON.stringify(render().queueActions)), {})
+    answer = deferred()
+    render().sendAllQueued('a:one', 'steer')
+    assert.deepEqual(JSON.parse(JSON.stringify(calls.at(-1))), ['agent.steerAllQueued', 'one', ['q', 's']])
+    assert.deepEqual(JSON.parse(JSON.stringify(render().queueActions)), { q: 'steer', s: 'steer' })
+    answer.resolve()
     await later()
     assert.deepEqual(JSON.parse(JSON.stringify(render().queueActions)), {})
     hooks.dispose()
@@ -11703,6 +13283,7 @@ for (const os of ['ios', 'android']) {
         '@ramu/shared/computerControl': control,
         '@ramu/shared/computerBridge': { COMPUTER_FRAME_STALE_MS: 5000 },
         '@ramu/shared/computerStatus': await import('../../../packages/shared/src/computerStatus.ts'),
+        '@ramu/shared/control/status': controlStatus,
         './useComputerVideo': { useComputerVideo: () => ({ status: 'idle' }), webrtc: () => null },
         'react-native': {
           AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) },
@@ -11712,7 +13293,9 @@ for (const os of ['ios', 'android']) {
       { setTimeout: (run) => timers.push(run), clearTimeout() {}, setInterval: () => 1, clearInterval() {} },
     )
     const renderParent = () =>
-      parent.render(() => ComputerActivity({ chat: { computerId: 'a', taskId: 'task' }, open: true, onClose() {} }))
+      parent.render(() =>
+        ComputerActivity({ chat: { computerId: 'a', taskId: 'task', status: 'running' }, open: true, onClose() {} }),
+      )
     renderParent()
     await settle()
     const viewer = nodes(renderParent()).find((node) => node.type?.name === 'ComputerViewer')
@@ -11727,23 +13310,22 @@ for (const os of ['ios', 'android']) {
     for (const node of nodes(tree).filter((node) => node.props.onLayout))
       node.props.onLayout({ nativeEvent: { layout: { width: 200, height: 400 } } })
     tree = render()
-    // Control is a toggle in the toolbar, drawn as on while this phone has the screen.
-    const toggle = (tree, label) =>
-      nodes(tree).find((node) => node.type === 'ControlPill' && node.props.label === label)
-    const give = toggle(tree, 'Let the agent continue').props
-    assert.equal(give.selected, true)
+    // The bar is the viewer's one control.
+    const bar = find(tree, 'ControlBar').props
+    assert.equal(bar.bar.action, 'release')
     const type = find(tree, 'RemoteKeyboard').props.onKeys
     store = { ...store, computers: [{ id: 'a', name: 'Host', access: 'viewer' }] }
     tree = render()
     calls.length = 0
-    give.onPress()
+    bar.onRelease()
     type([{ kind: 'text', text: 'Kept text' }])
     await settle()
     assert.deepEqual(calls, [])
     assert.ok(find(tree, 'SmoothImage'))
     // A viewer has no control action, no keyboard and no Stop in the menu.
-    assert.equal(toggle(tree, 'Let the agent continue'), undefined)
-    assert.equal(toggle(tree, 'Take over'), undefined)
+    assert.equal(find(tree, 'ControlBar').props.bar.status, 'View only')
+    assert.equal(find(tree, 'ControlBar').props.bar.action, null)
+    assert.ok(!nodes(tree).some((node) => node.type === 'ControlPill' && node.props.label === 'Stop the agent'))
     assert.equal(find(tree, 'RemoteKeyboard'), undefined)
     assert.ok(!find(tree, 'ViewerMenu').props.items.some((item) => item.key === 'stop'))
     assert.deepEqual(calls, [])
@@ -11773,17 +13355,21 @@ for (const os of ['ios', 'android']) {
       [{ task: screen('local') }, true, undefined],
     ]) {
       const hooks = hookHarness()
+      const asked = []
+      const calls = []
       const store = {
         language: 'en',
         computers: [{ id: 'a', name: 'Host', access: 'owner' }],
         isOnline: () => true,
         mayUse: () => true,
-        invoke: async (_host, method, key) =>
-          method === 'computer.session'
+        invoke: async (_host, method, key) => {
+          calls.push(method)
+          return method === 'computer.session'
             ? (answers[key] ?? null)
             : method === 'computer.apps'
               ? []
-              : { runtime: { available: true } },
+              : { runtime: { available: true } }
+        },
       }
       const { ComputerActivity } = load(
         'components/ComputerActivity.tsx',
@@ -11797,13 +13383,26 @@ for (const os of ['ios', 'android']) {
       )
       const render = () =>
         hooks.render(() =>
-          ComputerActivity({ chat: { computerId: 'a', taskId: 'task' }, open: true, onClose() {}, device }),
+          ComputerActivity({
+            chat: { computerId: 'a', taskId: 'task' },
+            open: true,
+            onClose: () => asked.push('closed'),
+            onAsk: (text) => asked.push(text),
+            device,
+          }),
         )
       render()
       await settle()
       const tree = render()
       const viewer = nodes(tree).find((node) => node.type?.name === 'ComputerViewer')
       assert.equal(viewer?.props.session.runtime.id, expected)
+      // With no test device the agent can be asked for one, in words the person sends: the tap starts nothing.
+      const ask = nodes(tree).find((node) => node.props?.title === 'Ask the agent to open one')
+      assert.equal(!!ask, device && !viewer)
+      calls.length = 0
+      ask?.props.onPress()
+      assert.deepEqual(asked, ask ? ['closed', 'Open a test device and show me the app on it.'] : [])
+      assert.deepEqual(calls, [])
       // Only the computer is shared from here; a missing test device never offers the computer instead.
       if (!viewer)
         assert.equal(
@@ -11847,6 +13446,7 @@ for (const os of ['ios', 'android']) {
         '@ramu/shared/computerControl': await import('../../../packages/shared/src/computerControl.ts'),
         '@ramu/shared/computerBridge': { COMPUTER_FRAME_STALE_MS: 5000 },
         '@ramu/shared/computerStatus': await import('../../../packages/shared/src/computerStatus.ts'),
+        '@ramu/shared/control/status': controlStatus,
         './useComputerVideo': { useComputerVideo: () => ({ status: 'idle' }), webrtc: () => null },
         'react-native': {
           AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) },
@@ -11879,7 +13479,85 @@ for (const os of ['ios', 'android']) {
     child.dispose()
   })
 
-  test(`${os} a failed Take control stays in the computer viewer until it is closed, however often the screen is read`, async () => {
+  test(`${os} a tap on a test device lands on the picture shown, also after its video turned`, async () => {
+    const parent = hookHarness(),
+      react = { ...parent.react },
+      sent = []
+    let responder
+    const session = {
+      generation: 1,
+      target: { kind: 'display', id: 'test-device:task', name: 'iPhone' },
+      runtime: { id: 'test-device:task' },
+      controller: { kind: 'human' },
+      controlledHere: true,
+      touch: true,
+      inputReady: true,
+      paused: false,
+    }
+    const store = {
+      language: 'en',
+      computers: [{ id: 'a', name: 'Host', access: 'owner' }],
+      isOnline: () => true,
+      mayUse: () => true,
+      invoke: async (_host, method, ...args) => {
+        if (method === 'computer.input') sent.push(args[3])
+        if (method === 'computer.sessions' || method === 'computer.apps') return []
+        return session
+      },
+    }
+    const computerControl = await import('../../../packages/shared/src/computerControl.ts')
+    const { ComputerActivity } = load(
+      'components/ComputerActivity.tsx',
+      os,
+      {
+        react,
+        '../runtime/store': { useStore: () => store },
+        '../runtime/computerGestures': await import('../src/runtime/computerGestures.ts'),
+        '@ramu/shared/computerControl': computerControl,
+        '@ramu/shared/computerBridge': await import('../../../packages/shared/src/computerBridge.ts'),
+        '@ramu/shared/computerStatus': await import('../../../packages/shared/src/computerStatus.ts'),
+        '@ramu/shared/control/status': controlStatus,
+        './useComputerVideo': {
+          useComputerVideo: () => ({ status: 'live', streamURL: 'stream', width: 400, height: 800 }),
+          webrtc: () => ({ RTCView: 'RTCView' }),
+        },
+        'react-native': {
+          AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) },
+          PanResponder: { create: (handlers) => ((responder = handlers), { panHandlers: {} }) },
+        },
+      },
+      { setTimeout: () => 1, clearTimeout() {}, setInterval: () => 1, clearInterval() {} },
+    )
+    const renderParent = () =>
+      parent.render(() =>
+        ComputerActivity({ chat: { computerId: 'a', taskId: 'task' }, device: true, open: true, onClose() {} }),
+      )
+    renderParent()
+    await settle()
+    const viewer = nodes(renderParent()).find((node) => node.type?.name === 'ComputerViewer')
+    parent.dispose()
+    const child = hookHarness()
+    Object.assign(react, child.react)
+    const render = () => child.render(() => viewer.type(viewer.props))
+    render()
+    await settle()
+    for (const node of nodes(render())) node.props?.onLayout?.({ nativeEvent: { layout: { width: 400, height: 800 } } })
+    const tap = async (x, y) => {
+      responder.onPanResponderGrant({ nativeEvent: { locationX: x, locationY: y } })
+      responder.onPanResponderRelease()
+      await settle()
+      return JSON.parse(JSON.stringify(sent.at(-1)))
+    }
+    render()
+    assert.deepEqual(await tap(100, 200), { kind: 'click', x: 100, y: 200, picture: { width: 400, height: 800 } })
+    find(render(), 'RTCView').props.onDimensionsChange({ nativeEvent: { width: 800, height: 400 } })
+    render()
+    // Drawn 400 by 200 in the middle now, at half its size.
+    assert.deepEqual(await tap(100, 350), { kind: 'click', x: 200, y: 100, picture: { width: 800, height: 400 } })
+    child.dispose()
+  })
+
+  test(`${os} a failed Take over stays in the computer viewer until it is closed, however often the screen is read`, async () => {
     const control = await import('../../../packages/shared/src/computerControl.ts')
     const parent = hookHarness(),
       timers = [],
@@ -11912,6 +13590,7 @@ for (const os of ['ios', 'android']) {
         '@ramu/shared/computerControl': control,
         '@ramu/shared/computerBridge': { COMPUTER_FRAME_STALE_MS: 5000 },
         '@ramu/shared/computerStatus': await import('../../../packages/shared/src/computerStatus.ts'),
+        '@ramu/shared/control/status': controlStatus,
         './useComputerVideo': { useComputerVideo: () => ({ status: 'idle' }), webrtc: () => null },
         'react-native': {
           AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) },
@@ -11932,9 +13611,10 @@ for (const os of ['ios', 'android']) {
     render()
     await settle()
     let tree = render()
-    nodes(tree)
-      .find((node) => node.type === 'ControlPill' && node.props.label === 'Take over')
-      .props.onPress()
+    assert.equal(find(tree, 'ControlBar').props.bar.action, 'take')
+    // Stopping the agent on a real computer is one press, apart from taking over.
+    assert.ok(nodes(tree).some((node) => node.type === 'ControlPill' && node.props.label === 'Stop the agent'))
+    find(tree, 'ControlBar').props.onTake()
     await settle()
     const banner = () => nodes(render()).find((node) => node.type === 'ViewerBanner' && node.props.tone === 'bad')
     assert.ok(banner(), 'the refusal is shown')
@@ -12300,11 +13980,12 @@ for (const os of ['ios', 'android']) {
     for (const node of nodes(tree).filter((node) => node.props.onLayout))
       node.props.onLayout({ nativeEvent: { layout: { width: 200, height: 400 } } })
     tree = render()
-    // Control is a toggle in the toolbar, not a row of its own.
-    const takeOver = nodes(tree).find((node) => node.type === 'ControlPill' && node.props.label === 'Take over')
-    assert.ok(takeOver)
-    assert.equal(find(tree, 'ControlStrip'), undefined)
-    takeOver.props.onPress()
+    // The bar is the viewer's one control.
+    const bars = nodes(tree).filter((node) => node.type === 'ControlBar')
+    assert.equal(bars.length, 1)
+    assert.equal(bars[0].props.bar.action, 'take')
+    assert.ok(!nodes(tree).some((node) => [node.props.title, node.props.label].includes('Take over')))
+    bars[0].props.onTake()
     await settle()
     render()
     await settle()
@@ -13036,7 +14717,7 @@ test('native sharing waits for the asynchronous file write before opening the sy
   }
   const { shareDownloadedFile } = load('runtime/explorerShare.ts', 'ios', {
     'expo-file-system': { File, Paths: { cache: 'cache' } },
-    'expo-sharing': { isAvailableAsync: async () => true, shareAsync: async (uri) => shared.push(uri) },
+    './shareSheet': { openShareSheet: async (uri) => (shared.push(uri), true) },
   })
   const pending = shareDownloadedFile('file.txt', 'content')
   await settle()
@@ -13215,6 +14896,8 @@ function deliveryStoreHarness(client, missing = [], outbox = [], echo = false) {
           }
         : {}),
       './scrollBusy': load('runtime/scrollBusy.ts', 'ios'),
+      './screenSlide': load('runtime/screenSlide.ts', 'ios'),
+      './heldThreads': load('runtime/heldThreads.ts', 'ios'),
       './shareRows': load('runtime/shareRows.ts', 'ios'),
       './transcript': mobileTranscript,
       './transcriptBuild': appModule('runtime/transcriptBuild'),
@@ -13314,6 +14997,52 @@ function reconnectingStore(outbox = [], echo = false) {
   return { ...h, clients, fails, settled }
 }
 
+test('hours of opening threads and reconnecting leave the phone holding no more than the first round did', async () => {
+  const h = reconnectingStore()
+  let store = h.render()
+  store.retry('a')
+  await h.settled()
+  const [chat] = h.state.current.chats
+  const chats = Array.from({ length: 40 }, (_, index) => ({
+    ...chat,
+    id: `a:t${index}`,
+    taskId: `t${index}`,
+    sessionId: `s${index}`,
+    executionState: 'idle',
+    items: [],
+  }))
+  const round = async () => {
+    h.state.current = { ...h.state.current, chats }
+    store = h.render()
+    for (const { sessionId } of chats) {
+      const leave = store.watch('a', ['agent:event'], { 'agent:event': [sessionId] })
+      const off = store.subscribe('a', () => {})
+      await store.caughtUp('a', sessionId)
+      off()
+      leave()
+    }
+    await h.settled()
+    return store.threadsHeld()
+  }
+  const first = await round()
+  assert.equal(first.threads, 12)
+  for (let n = 0; n < 4; n++) {
+    // The phone was put away and taken out again.
+    store.retry('a')
+    await h.settled()
+    assert.deepEqual(await round(), first)
+  }
+  // Each thread left is no longer followed, and only the last connection is open.
+  for (const client of h.clients) assert.deepEqual(client.asked, [])
+  // One still on screen stays, however many are opened after it.
+  const stay = store.watch('a', ['agent:event'], { 'agent:event': ['s0'] })
+  await store.caughtUp('a', 's0')
+  await round()
+  assert.equal(store.transcriptRead('a', 's0'), true)
+  stay()
+  h.dispose()
+})
+
 test('messages an earlier phone build left waiting go out by themselves once the host is reached, each once and in order', async () => {
   // As build 99 saved them: plain waiting follow-ups, with no request id of their own yet.
   const waiting = [
@@ -13410,7 +15139,7 @@ test('a thread starting work for a sent message shows the message in the same up
   h.dispose()
 })
 
-test('a search first reads the work a long thread left on its host, and keeps what is live', async () => {
+test('a jump to a step’s words puts back only the earlier work that holds them, and keeps what is live', async () => {
   const h = reconnectingStore()
   const store = h.render()
   const close = store.watch('a', ['agent:event'], { 'agent:event': ['session'] })
@@ -13419,6 +15148,7 @@ test('a search first reads the work a long thread left on its host, and keeps wh
   const client = h.clients.at(-1)
   const tell = (seq, event) => client.receive('agent:event', { sessionId: 'session', seq, revision: 20 + seq, event })
   tell(10.5, { kind: 'earlier-work', from: 11, to: 13, steps: 1 })
+  tell(13.5, { kind: 'earlier-work', from: 13.6, to: 13.8, steps: 1 })
   tell(14, { kind: 'text', text: 'Live reply' })
   const asked = []
   const invoke = client.invoke.bind(client)
@@ -13427,20 +15157,19 @@ test('a search first reads the work a long thread left on its host, and keeps wh
     asked.push(args)
     return Promise.resolve([
       { seq: 11, event: { kind: 'thinking', text: 'Earlier thought' } },
+      { seq: 13.7, event: { kind: 'thinking', text: 'Another' } },
       { seq: 14, event: { kind: 'text', text: 'Older copy' } },
     ])
   }
-  await h.render().loadEarlierWork('a', 'session')
-  assert.deepEqual(asked, [['session', 11, 13]])
+  await h.render().openQuotedWork('a', 'session', 'earlier thought')
+  assert.deepEqual(asked, [['session', 11, 13.8]])
   const events = h.render().eventsOf('a', 'session')
   assert.ok(events.some((event) => event.text === 'Earlier thought'))
   assert.ok(events.some((event) => event.text === 'Live reply'))
-  assert.ok(!events.some((event) => event.kind === 'earlier-work' || event.text === 'Older copy'))
+  assert.ok(!events.some((event) => event.text === 'Older copy' || event.text === 'Another'))
+  assert.equal(events.filter((event) => event.kind === 'earlier-work').length, 1)
   await new Promise((resolve) => setTimeout(resolve, 120))
   assert.ok(h.state.current.chats[0].items.some((item) => item.text === 'Earlier thought'))
-  // Nothing is left out any more, so nothing is asked for again.
-  await h.render().loadEarlierWork('a', 'session')
-  assert.equal(asked.length, 1)
   close()
   h.state.current.computers = []
   for (const each of h.clients) each.close()
@@ -13746,6 +15475,42 @@ test('iOS dialogs use a native sheet, navigation stack, close action and scroll-
   )
 })
 
+test('an iPhone sheet that fits its content is as tall as it is, once measured', () => {
+  const hooks = hookHarness()
+  const { NativeSheet } = load('components/NativeSheet.ios.tsx', 'ios', {
+    react: { ...require('react'), ...hooks.react },
+    './hostedWidth': load('components/hostedWidth.ts', 'ios', { react: { ...require('react'), ...hooks.react } }),
+    '@expo/ui/swift-ui': {
+      NavigationStack: 'SwiftStack',
+      RNHostView: 'RNHost',
+      Toolbar: Object.assign(() => null, { Content: 'SwiftToolbarContent' }),
+    },
+    '@expo/ui/swift-ui/modifiers': new Proxy(
+      {},
+      {
+        get:
+          (_, name) =>
+          (...args) => ({ name, args }),
+      },
+    ),
+  })
+  const draw = () => hooks.render(() => NativeSheet({ open: true, fit: true, onClose() {}, children: 'Choices' }))
+  const detents = (tree) =>
+    JSON.parse(
+      JSON.stringify(find(tree, 'SwiftStack').props.modifiers.find((m) => m.name === 'presentationDetents').args[0]),
+    )
+  const measure = (height) =>
+    find(draw(), 'RNHost').props.children.props.onLayout({ nativeEvent: { layout: { width: 390, height } } })
+  assert.deepEqual(detents(draw()), ['medium', 'large'])
+  measure(120)
+  const [short] = detents(draw())
+  measure(200)
+  const [taller] = detents(draw())
+  assert.ok(short.height > 120)
+  assert.equal(taller.height - short.height, 80)
+  hooks.dispose()
+})
+
 test("an iPhone sheet's content keeps taking taps one level down, where its toolbar gains Back", () => {
   const native = {
     Host: 'SwiftHost',
@@ -13863,7 +15628,7 @@ test('Work → Threads uses native toolbar buttons for sorting, search and New t
     '../runtime/store': {
       useStore: () => ({
         chats: [],
-        doneRemaining: {},
+        doneBases: {},
         projects: [],
         selected: 'a',
         computers: [{ id: 'a', name: 'Host', status: 'online' }],
@@ -13910,13 +15675,18 @@ test('Work → Threads uses native toolbar buttons for sorting, search and New t
   assert.equal(header.props.left, undefined)
   const native = screen.Header(header.props)
   const buttons = nodes(native).filter((node) => node.type === 'ToolbarButton')
-  // Sort, Search and New thread sit in the header on iOS, so the list starts under the title; Settings lives under More.
+  // New thread sits in the header on iOS with ⋯ beside it, so the list starts under the title; Settings lives under More.
   assert.deepEqual(
     buttons.map((node) => node.props.accessibilityLabel),
-    ['Sort', 'Search threads', 'New thread'],
+    ['New thread'],
   )
-  buttons[2].props.onPress()
-  buttons[1].props.onPress()
+  const { actions } = nodes(header.props.right).find((node) => node.props?.actions).props
+  assert.deepEqual(
+    Array.from(actions, (action) => action.label),
+    ['Search threads', 'Sort'],
+  )
+  buttons[0].props.onPress()
+  actions[0].onPress()
   assert.deepEqual(pushed, ['/new', '/search'])
   // No search field or HostLine sits between the title and the list.
   const listHeader = nodes(find(tree, screen.PageLegendList).props.ListHeaderComponent)
@@ -13960,35 +15730,85 @@ test('a chat’s Threads list draws its groups through the virtual list, names o
     ],
     drafts,
     outbox: [],
+    projects: [{ id: 'p', computerId: 'a', name: 'api' }],
     computers: [
       { id: 'a', name: 'A', status: 'online' },
       { id: 'b', name: 'B', status: 'online' },
     ],
-    doneRemaining: { b: 3, c: 9 },
+    doneBases: { a: { floor: { doneAt: 5, id: 'old' }, top: null, gen: 0 }, b: { floor: 'end', top: null, gen: 0 } },
     setDraft: (key, value) => (drafts[key] = value),
-    loadOlderDone: async (host) => void older.push(host),
+    // Host `a` holds two older ones; the page arrives in the phone's list as it is read.
+    readDone: async (host, cursor, limit, filter) => {
+      older.push([host, cursor.id, limit, filter.list, filter.chat])
+      if (!limit) return { tasks: [], remaining: 2 }
+      const page = [3, 2].map((doneAt) => ({ id: `older${doneAt}`, doneAt }))
+      store.chats = [...store.chats, ...page.map(({ id, doneAt }) => thread(id, 'a', { reportsTo: 'plan', doneAt }))]
+      return { tasks: page, remaining: 0 }
+    },
   }
+  const current = () => store
   const hooks = hookHarness()
-  const { default: ChatThreadsScreen } = load('app/chat/[id]/threads.tsx', 'ios', {
+  const kept = {}
+  const went = []
+  const sheet = { id: 'a:plan', open: true, onClose: () => went.push('close') }
+  let picker
+  const toasts = []
+  const boards = appModule('runtime/chatBoards')
+  const { ThreadsSheet } = load('components/ThreadsSheet.tsx', 'ios', {
     react: hooks.react,
-    'expo-router': { useLocalSearchParams: () => ({ id: 'a:plan' }), useRouter: () => ({}) },
-    '../../../runtime/store': {
+    'expo-router': { useRouter: () => ({ push: (route) => went.push(route) }) },
+    'react-native-gesture-handler': { GestureHandlerRootView: 'GestureHandlerRootView' },
+    '@legendapp/list/react-native': { LegendList: 'LegendList' },
+    '../runtime/presentation': { afterDismissals: (run) => run() },
+    '../runtime/splitLayout': { threadRoute: (id) => ({ pathname: '/chat/[id]', params: { id } }) },
+    './Keyboard': { useKeyboardHeight: () => ({ height: 0 }) },
+    './paneContext': { ThreadPicker: 'ThreadPicker' },
+    './ui': { Button: 'Button', Sheet: 'Sheet', T: 'T' },
+    '../runtime/store': {
       useStoreFields: (select) => select(store),
       useLatestStore: () => () => store,
     },
     '@ramu/shared/chat/threadBoard': sharedModule('chat/threadBoard'),
-    '../../../components/WorkThreads': { PART_KEY: 'pref-device:fold:' },
-    '../../../components/ThreadGroupHead': { ThreadGroupHead: 'ThreadGroupHead' },
-    '../../../components/ThreadFoldLine': { MoreLine: 'MoreLine' },
-    '../../../components/ChatRow': { ChatRow: 'ChatRow' },
-    '../../../components/NeedsYouParts': { Nothing: 'Nothing' },
+    './WorkThreads': { PART_KEY: 'pref-device:fold:' },
+    '../runtime/pauseProject': load('runtime/pauseProject.ts', 'ios', {
+      '@ramu/shared/chat/chatPause': sharedModule('chat/chatPause'),
+      './toast': { showToast: (...toast) => toasts.push(toast), showError() {} },
+    }),
+    './ThreadGroupHead': { ThreadGroupHead: 'ThreadGroupHead' },
+    './ThreadFoldLine': { MoreDoneLine: 'MoreDoneLine', MissingDone: 'MissingDone' },
+    '../runtime/useDoneList': load('runtime/useDoneList.ts', 'ios', {
+      react: hooks.react,
+      './store': { useStoreFields: (select) => select(store), useLatestStore: () => current },
+    }),
+    '../runtime/useWorkContents': load('runtime/useWorkContents.ts', 'ios', {
+      react: hooks.react,
+      './store': { useStoreFields: (select) => select(store), useLatestStore: () => current },
+    }),
+    './StartedCounts': {
+      useLedThreads: () => boards.chatBoard(store.chats, plan.id),
+    },
+    '../runtime/keptState': {
+      useKeptState: (_key, initial) => [kept.view ?? initial, (view) => (kept.view = view)],
+    },
+    './ListTools': { ListTools: 'ListTools' },
+    './ChatRow': { ChatRow: 'ChatRow' },
+    './NeedsYouParts': { Nothing: 'Nothing' },
   })
+  const tree = () =>
+    nodes(
+      hooks.render(() => {
+        const inside = nodes(ThreadsSheet(sheet))
+        picker = inside.find((node) => node.type === 'ThreadPicker').props.value
+        const list = inside.find((node) => typeof node.type === 'function')
+        return list.type(list.props)
+      }),
+    )
   const draw = () => {
-    const list = nodes(hooks.render(() => ChatThreadsScreen())).find((node) => node.props?.data)
+    const list = tree().find((node) => node.props?.data)
     return { list, rows: [...list.props.data].map((item) => list.props.renderItem({ item }).props) }
   }
   const { list, rows } = draw()
-  assert.equal(list.type, 'PageLegendList')
+  assert.equal(list.type, 'LegendList')
   assert.deepEqual(
     rows.map((row) => row.title ?? [row.chat.taskId, row.oneHost]).map((row) => JSON.stringify(row)),
     ['"Working"', '["here",true]', '["away",false]', '"Done"'],
@@ -13996,31 +15816,153 @@ test('a chat’s Threads list draws its groups through the virtual list, names o
   assert.equal(rows[3].open, false)
   rows[3].onToggle()
   assert.deepEqual(drafts, { 'pref-device:fold:chat-done:a:plan': '1' })
+  // Opened with fewer than a step held, it reads on by itself from where this phone's list ends, and says how many wait.
   const open = draw().rows
+  assert.equal(open[3].count, 1)
   assert.equal(open[4].chat.taskId, 'old')
-  // Finished threads a host holds back are read from this chat's hosts only.
-  open[5].onPress()
-  assert.deepEqual(older, ['b'])
+  for (let turn = 0; turn < 5; turn++) {
+    await new Promise((done) => setTimeout(done))
+    draw()
+  }
+  assert.deepEqual(older[0], ['a', 'old', 0, 'chat', 'plan'])
+  assert.deepEqual(
+    older.filter(([, , limit]) => limit),
+    [['a', 'old', 25, 'chat', 'plan']],
+  )
+  const all = draw().rows
+  assert.equal(all[3].count, 3)
+  assert.deepEqual(
+    all.slice(4).map((row) => row.chat?.taskId ?? row),
+    ['old', 'older3', 'older2'],
+  )
   // The header pauses the chat with its threads, only where its host can.
-  const header = () => nodes(hooks.render(() => ChatThreadsScreen())).find((node) => node.type === 'Header').props.right
+  const top = () => nodes(draw().list.props.ListHeaderComponent)
+  const header = () => top().find((node) => node.type === 'Button')
   assert.equal(header(), undefined)
   const asked = []
   store.invoke = async (...call) => void asked.push(call)
   for (const paused of [false, true]) {
     store.chats = store.chats.map((chat) => (chat.id === plan.id ? { ...chat, paused } : chat))
-    assert.equal(header().props.label, paused ? 'Resume project' : 'Pause project')
+    assert.equal(header().props.title, paused ? 'Resume project' : 'Pause project')
     header().props.onPress()
     await new Promise((done) => setTimeout(done))
   }
   assert.deepEqual(asked, [
-    ['a', 'chats.pause', 'plan'],
+    ['a', 'chats.pauseFrom', 'plan', 'threads'],
     ['a', 'chats.resume', 'plan'],
   ])
+  // Pausing offers to take it back at once.
+  assert.equal(toasts.length, 1)
+  assert.equal(toasts[0][0], 'projectPaused')
+  asked.length = 0
+  toasts[0][1].run()
+  assert.deepEqual(asked, [['a', 'chats.resume', 'plan']])
+  const line = () => top().find((node) => node.type === 'T').props.children
+  assert.equal(line(), 'Paused · plan')
+  store.chats = store.chats.map((chat) => (chat.id === plan.id ? { ...chat, paused: false } : chat))
+  assert.equal(line(), 'plan')
+  assert.equal(header().props.disabled, false)
+  // Its host out of reach: nothing could happen, so it cannot be pressed.
+  store.computers[0].status = 'offline'
+  assert.equal(header().props.disabled, true)
+  store.computers[0].status = 'online'
+  // Nothing to pause: no button, unless the project is paused and can go on.
+  const chats = store.chats
+  for (const others of [[], [thread('old', 'a', { reportsTo: 'plan', doneAt: 5 })]]) {
+    store.chats = [{ ...plan, paused: false }, ...others]
+    assert.equal(header(), undefined)
+    store.chats = [{ ...plan, paused: true }, ...others]
+    assert.equal(header().props.title, 'Resume project')
+  }
+  store.chats = chats
+  // Long enough to look through: tools above the list, whose search opens the done threads that fit.
+  store.chats = [plan, ...['a1', 'a2', 'a3', 'a4', 'a5', 'gone'].map((id) => thread(id, 'a', { reportsTo: 'plan' }))]
+  store.chats.at(-1).doneAt = 4
+  drafts['pref-device:fold:chat-done:a:plan'] = '0'
+  const tools = () => top().find((node) => node.type === 'ListTools')
+  const titles = () =>
+    draw()
+      .rows.map((row) => row.title ?? row.chat?.taskId)
+      .filter(Boolean)
+  assert.equal(tools().type, 'ListTools')
+  assert.deepEqual(JSON.parse(JSON.stringify(tools().props.filters.map(({ key }) => key))), ['state'])
+  assert.ok(!titles().includes('gone'))
+  tools().props.onChange('query', 'gone')
+  assert.deepEqual(titles(), ['Done', 'gone'])
+  tools().props.onChange('query', 'nothing like it')
+  assert.equal(draw().list.props.ListEmptyComponent.props.title, 'No threads match these filters')
+  tools().props.onClear()
+  assert.equal(titles().length, 7)
   // A chat with no threads says so in one line.
   store.chats = [plan]
   const empty = draw()
   assert.equal(empty.rows.length, 0)
   assert.equal(empty.list.props.ListEmptyComponent.props.title, 'No threads yet')
+  // From the project a thread opens over it, once the sheet is gone.
+  picker.open('a:here')
+  assert.deepEqual(JSON.parse(JSON.stringify(went)), ['close', { pathname: '/chat/[id]', params: { id: 'a:here' } }])
+  hooks.dispose()
+})
+
+test('inside a thread the list marks it, opens at it, and puts the picked one in its place', () => {
+  const hooks = hookHarness()
+  const thread = (id, extra) => ({ id: `a:${id}`, taskId: id, computerId: 'a', title: id, status: 'idle', ...extra })
+  const plan = thread('plan', { channel: { id: 'ramu-chat', name: 'Ramu', inApp: true } })
+  const threads = ['one', 'two', 'three'].map((id) => thread(id))
+  const store = { chats: [plan, ...threads], drafts: {}, outbox: [], projects: [], computers: [] }
+  const went = []
+  const { ThreadsSheet } = load('components/ThreadsSheet.tsx', 'ios', {
+    react: hooks.react,
+    'expo-router': { useRouter: () => ({ push: () => went.push('push') }) },
+    'react-native-gesture-handler': { GestureHandlerRootView: 'GestureHandlerRootView' },
+    '@legendapp/list/react-native': { LegendList: 'LegendList' },
+    '@ramu/shared/chat/threadBoard': sharedModule('chat/threadBoard'),
+    '../runtime/store': { useStoreFields: (select) => select(store), useLatestStore: () => () => store },
+    '../runtime/presentation': { afterDismissals: (run) => run() },
+    '../runtime/pauseProject': {},
+    '../runtime/keptState': { useKeptState: (_key, initial) => [initial, () => {}] },
+    '../runtime/useDoneList': {
+      useDoneList: () => ({ part: { rows: [], total: 0, line: null }, missing: [], more() {} }),
+    },
+    '../runtime/useWorkContents': { useWorkHosts: () => [] },
+    './StartedCounts': { useLedThreads: () => ({ threads, sections: [{ group: 'working', threads }] }) },
+    './Keyboard': { useKeyboardHeight: () => ({ height: 0 }) },
+    './paneContext': { ThreadPicker: 'ThreadPicker' },
+    './WorkThreads': { PART_KEY: 'fold:' },
+    './ThreadGroupHead': { ThreadGroupHead: 'ThreadGroupHead' },
+    './ThreadFoldLine': { MoreDoneLine: 'MoreDoneLine', MissingDone: 'MissingDone' },
+    './ListTools': { ListTools: 'ListTools' },
+    './ChatRow': { ChatRow: 'ChatRow' },
+    './NeedsYouParts': { Nothing: 'Nothing' },
+    './ui': { Button: 'Button', Sheet: 'Sheet', T: 'T' },
+  })
+  let picker
+  const [list] = nodes(
+    hooks.render(() => {
+      const inside = nodes(
+        ThreadsSheet({
+          id: 'a:plan',
+          current: 'a:two',
+          open: true,
+          onClose: () => went.push('close'),
+          onSwitch: (id) => went.push(id),
+        }),
+      )
+      picker = inside.find((node) => node.type === 'ThreadPicker').props.value
+      const list = inside.find((node) => typeof node.type === 'function')
+      return list.type(list.props)
+    }),
+  ).filter((node) => node.props?.data)
+  assert.deepEqual(
+    Array.from(list.props.data, (row) => row.chat?.taskId ?? row.kind),
+    ['plan', 'head', 'one', 'two', 'three'],
+  )
+  assert.equal(picker.openId, 'a:two')
+  assert.deepEqual({ ...list.props.initialScrollIndex }, { index: 3, viewPosition: 0.5 })
+  picker.open('a:three')
+  picker.open('a:two')
+  // Never a push, and its own row only closes the list.
+  assert.deepEqual(went, ['close', 'a:three', 'close'])
   hooks.dispose()
 })
 
@@ -14052,7 +15994,7 @@ test('the status filters offer only statuses with threads listed, so a failed th
     '../runtime/store': {
       useStore: () => ({
         chats,
-        doneRemaining: {},
+        doneBases: {},
         projects: [],
         selected: 'a',
         computers: [{ id: 'a', name: 'Host', status: 'online' }],
@@ -14106,23 +16048,30 @@ test('Work → Threads lists open threads by what they need whatever their proje
   let chats = [
     thread('asked', 'a', 'a:work', { channel: { id: 'c1', name: 'Telegram @ramu_bot' } }),
     thread('mine', 'a', 'a:work', { status: 'needs-input' }),
+    thread('there', 'b', 'b:work'),
     thread('home', 'b', 'b:home'),
     thread('busy', 'b', 'b:home', { status: 'running', startedFrom: { groupId: 'g', taskId: 'home', title: null } }),
   ]
   const snapshot = (identities, projects) => ({
-    settings: { identities: identities.map(([id, name]) => ({ id, name })) },
+    settings: {
+      identities: identities.map(([id, name]) => ({ id, name, gitAuthor: { name, email: `${name}@ada.dev` } })),
+    },
     projects: projects.map(([projectId, identityId]) => ({ projectId, identityId })),
   })
+  // Set up by hand on each host, so Work has another id on each, yet it is offered once.
   const identities = new Map([
     ['a', snapshot([['w', 'Work']], [['work', 'w']])],
     [
       'b',
       snapshot(
         [
-          ['w', 'Work'],
+          ['w2', 'Work'],
           ['h', 'Home'],
         ],
-        [['home', 'h']],
+        [
+          ['home', 'h'],
+          ['work', 'w2'],
+        ],
       ),
     ],
   ])
@@ -14140,7 +16089,7 @@ test('Work → Threads lists open threads by what they need whatever their proje
     '../runtime/store': {
       useStore: () => ({
         chats,
-        doneRemaining: {},
+        doneBases: {},
         projects: [
           { id: 'a:work', computerId: 'a', name: 'work', kind: 'repo', repos: [] },
           { id: 'b:home', computerId: 'b', name: 'home', kind: 'repo', repos: [] },
@@ -14154,6 +16103,7 @@ test('Work → Threads lists open threads by what they need whatever their proje
         appPreferences: {},
         notices: {},
         drafts,
+        setDraft: (key, value) => (drafts = { [key]: value }),
         language: 'en',
         threadReads: { a: 'read', b: 'read' },
         invoke: async () => [],
@@ -14174,7 +16124,7 @@ test('Work → Threads lists open threads by what they need whatever their proje
   const tree = render()
   // Open threads are one flat list across projects and hosts, newest first, with no uneven nesting or section for each
   // state; projects are picked in New thread, as on the desktop.
-  assert.deepEqual(rows(tree), ['label:Threads', 'asked', 'mine', 'home', 'busy'])
+  assert.deepEqual(rows(tree), ['label:Threads', 'asked', 'mine', 'there', 'home', 'busy'])
   const threadRows = tree
     .find((node) => node.props?.data && node.props?.ListHeaderComponent)
     .props.data.filter((row) => row.kind === 'chat')
@@ -14185,10 +16135,16 @@ test('Work → Threads lists open threads by what they need whatever their proje
       .filter((node) => node.type === 'Chip')
       .map((node) => node.props.label)
       .filter((label) => label.startsWith('Only')),
-    ['Only Work', 'Only Home'],
+    ['Only Home', 'Only Work'],
   )
-  drafts = { 'pref-device:identityView': 'only:w' }
-  assert.deepEqual(rows(render()), ['label:Threads', 'asked', 'mine'])
+  // Narrowed, it lists that identity's threads on both hosts; a choice remembered by id before still holds.
+  nodes(header)
+    .find((node) => node.props?.label === 'Only Work')
+    .props.onPress()
+  for (const remembered of [drafts['pref-device:identityView'], 'only:w', 'only:w2']) {
+    drafts = { 'pref-device:identityView': remembered }
+    assert.deepEqual(rows(render()), ['label:Threads', 'asked', 'mine', 'there'])
+  }
   // A long list ends its open rows in one line that holds the rest and the done ones.
   drafts = {}
   const extra = (count, name, own) =>
@@ -14470,6 +16426,30 @@ test('page searches use the native bottom search slot and preserve query, clear 
   assert.equal(submitted, 1)
   hooks.dispose()
 })
+
+for (const os of ['ios', 'android'])
+  test(`${os} beside a list, search is a field of the page and never brings the system bar over its header`, () => {
+    const hooks = hookHarness()
+    const { BottomSearch } = load('components/BottomSearch.tsx', os, {
+      react: hooks.react,
+      './paneContext': { useInDetailPane: () => true },
+    })
+    const changes = []
+    const tree = hooks.render(() =>
+      BottomSearch({
+        placement: 'header',
+        value: '',
+        placeholder: 'Search comments',
+        onChangeText: (value) => changes.push(value),
+      }),
+    )
+    assert.equal(find(tree, 'NativeSearch'), undefined)
+    assert.equal(find(tree, 'NativeSearchSlot'), undefined)
+    const field = nodes(tree).find((node) => node.props.placeholder === 'Search comments')
+    field.props.onChangeText('api')
+    assert.deepEqual(changes, ['api'])
+    hooks.dispose()
+  })
 
 test('native dialog search sits under the title, above the results, and does not configure the page behind it', () => {
   const native = {
@@ -16014,6 +17994,26 @@ test('saved approvals list the host’s Always allow rules and remove one from t
   hooks.dispose()
 })
 
+test('a long list the phone holds shows its first rows, Show more adds the next, and a new search starts over', () => {
+  const hooks = hookHarness()
+  const { usePaged } = load('components/usePaged.tsx', 'ios', {
+    react: hooks.react,
+    '../i18n': { useSay: () => (text, values) => text.replace('{0}', values?.[0]) },
+    './ui': { Button: 'Button' },
+  })
+  const items = Array.from({ length: 120 }, (_, index) => index)
+  const draw = (search = '') => hooks.render(() => usePaged(items, 50, search))
+  assert.equal(draw().shown.length, 50)
+  assert.equal(draw().more.props.title, 'Show 50 more')
+  draw().more.props.onPress()
+  assert.equal(draw().more.props.title, 'Show 20 more')
+  draw().more.props.onPress()
+  assert.deepEqual(draw().shown, items)
+  assert.equal(draw().more, null)
+  assert.equal(draw('words').shown.length, 50)
+  hooks.dispose()
+})
+
 const memoryRowShared = {
   '@ramu/shared/learningReviews': await import('../../../packages/shared/src/learningReviews.ts'),
   '@ramu/shared/chat/memoryRow': await import('../../../packages/shared/src/chat/memoryRow.ts'),
@@ -16422,57 +18422,6 @@ test('searching file contents asks the host for the checkout, ignores a stale an
   assert.equal(line.props.accessibilityLabel, 'Line 9: x // TODO: three')
   line.props.onPress()
   assert.deepEqual(opened, [['r', 'src/a.ts', 9]])
-  hooks.dispose()
-})
-
-test('a thread offers its checkpoint only once the host has one, and the sheet shows the saved summary', async () => {
-  const checkpointMarkdown = await import('../../../packages/shared/src/chat/checkpointMarkdown.ts')
-  const hooks = hookHarness()
-  const calls = []
-  let saved = null
-  const store = {
-    language: 'en',
-    invoke: async (...args) => {
-      calls.push(args)
-      return saved
-    },
-  }
-  const copied = []
-  const { useSessionCheckpoint, SessionCheckpointSheet } = load('components/SessionCheckpoint.tsx', 'ios', {
-    react: hooks.react,
-    '../runtime/store': { useStore: () => store },
-    '../i18n': { useSay: sayWithValues },
-    '@ramu/shared/chat/checkpointMarkdown': checkpointMarkdown,
-    'expo-clipboard': { setStringAsync: async (text) => copied.push(text) },
-  })
-  let session = null
-  let turn = null
-  const read = () => hooks.render(() => useSessionCheckpoint('laptop', session, true, turn))
-  assert.equal(read(), null)
-  await settle()
-  assert.equal(calls.length, 0, 'a thread without a session has no checkpoint to read')
-  session = 's1'
-  read()
-  await settle()
-  assert.deepEqual(calls, [['laptop', 'agent.checkpoint', 's1']])
-  assert.equal(read(), null, 'no checkpoint yet, so nothing is offered')
-  saved = { sessionId: 's1', seq: 4, summary: '## Objective\n\nShip the bakery site.', updatedAt: Date.now() }
-  turn = 1
-  read()
-  await settle()
-  const checkpoint = read()
-  assert.equal(checkpoint?.summary, saved.summary, 'a finished turn reads the newer checkpoint')
-
-  const sheet = SessionCheckpointSheet({ checkpoint, open: true, onClose() {} })
-  assert.equal(sheet.props.title, 'Session checkpoint')
-  assert.equal(sheet.props.open, true)
-  assert.ok(nodes(sheet).some((node) => node.type === 'Markdown' && node.props.text === saved.summary))
-  nodes(sheet)
-    .find((node) => node.type === 'Button' && node.props.title === 'Copy')
-    .props.onPress()
-  await settle()
-  assert.deepEqual(copied, [saved.summary])
-  assert.equal(SessionCheckpointSheet({ checkpoint: null, open: true, onClose() {} }).props.open, false)
   hooks.dispose()
 })
 
@@ -17185,7 +19134,7 @@ test('every pull request row opens in full on the phone, a repository in no proj
       },
     },
     '../runtime/identities': {
-      useIdentityView: () => ({ choices: null, only: null, toggle() {}, shows: () => true }),
+      useIdentityView: () => ({ choices: [], only: null, toggle() {}, shows: () => true }),
     },
     '../runtime/store': {
       useStore: () => ({
@@ -17243,13 +19192,13 @@ test('every pull request row opens in full on the phone, a repository in no proj
   // The sign-in notice is one per host and service, handed to the notices above the list.
   const notices = find(header(render()), 'PullRequestListNotices')
   assert.deepEqual([...notices.props.repos.map((entry) => entry.repoName)], ['ai-brain-web'])
-  // All open lists the review asked of you under its own heading with its count, matching desktop.
+  // All open lists the review asked of you first, under Needs you with its count, matching desktop.
   assert.deepEqual(
     { ...listOf(render()).props.data[0] },
     {
       kind: 'section',
-      key: 'review',
-      label: 'To review',
+      key: 'needs-you',
+      label: 'Needs you',
       count: 1,
     },
   )
@@ -17264,8 +19213,8 @@ test('every pull request row opens in full on the phone, a repository in no proj
   const reset = nodes(render()).find((node) => node.type === 'Button' && node.props.title === 'Reset')
   assert.ok(reset, 'Customize sheet offers Reset when customized')
   reset.props.onPress()
-  assert.equal(listOf(render()).props.data[0].key, 'review')
-  // The filter offers the desktop's four tabs; one that holds a single section repeats no heading over it.
+  assert.equal(listOf(render()).props.data[0].key, 'needs-you')
+  // The filter offers the desktop's four tabs, each with what needs you first.
   const filterOptions = () => {
     const sheet = nodes(render()).find((node) => node.type === 'Sheet' && node.props.title === 'Filter')
     return nodes(sheet).filter((node) => node.type === 'SheetOption')
@@ -17279,7 +19228,7 @@ test('every pull request row opens in full on the phone, a repository in no proj
       .find((node) => node.props.title === title)
       .props.onPress()
   choose('To review')
-  assert.deepEqual([...listOf(render()).props.data.map((item) => item.kind)], ['row'])
+  assert.deepEqual([...listOf(render()).props.data.map((item) => item.key ?? item.kind)], ['needs-you', 'row'])
   choose('All open')
   // Full-screen PageLegendList uses automatic insets and omits flexGrow so short lists never overscroll on iOS.
   assert.equal(listOf(render()).props.contentContainerStyle.flexGrow, undefined)
@@ -17363,6 +19312,15 @@ async function pullRequestScreen(given = {}) {
       '@ramu/shared/pullRequests': pullRequests,
       '@ramu/shared/pullRequestRoles': roles,
       '@ramu/shared/pullRequestState': sharedModule('pullRequestState'),
+      '@ramu/shared/pullRequestOpening': await import('../../../packages/shared/src/pullRequestOpening.ts'),
+      '@ramu/shared/throughDrops': await import('../../../packages/shared/src/throughDrops.ts'),
+      '@ramu/shared/systemErrors': await import('../../../packages/shared/src/systemErrors.ts'),
+      '@ramu/shared/pullRequestAccess': await import('../../../packages/shared/src/pullRequestAccess.ts'),
+      '../../../runtime/readPullRequest': await import('../src/runtime/readPullRequest.ts'),
+      '../../../components/PullRequestOpening': {
+        PullRequestOpeningCard: 'PullRequestOpeningCard',
+        linkedTitle: () => undefined,
+      },
       '@ramu/shared/pullRequestAnswers': sharedModule('pullRequestAnswers'),
       '@ramu/shared/pullRequestReadiness': readiness,
       '@ramu/shared/pullRequestSupport': support,
@@ -17403,6 +19361,7 @@ async function pullRequestScreen(given = {}) {
           resolveChat: () => 'chat',
           invoke: async (_host, method, ...args) => {
             calls.push([method, ...args])
+            if (host.answers?.[method]) return host.answers[method]()
             if (method === 'forge.pullRequests')
               return { ...keptList, pullRequests: [{ ...prSummary, headCommit: host.headCommit }] }
             if (method === 'forge.reviewThreads') return host.threads ?? null
@@ -17457,8 +19416,72 @@ async function pullRequestScreen(given = {}) {
     },
     { setInterval: () => 0, clearInterval() {} },
   ).default
-  return { hooks, host, calls, drafts, draftRuntime, prSummary, render: () => hooks.render(() => PullRequestScreen()) }
+  return {
+    hooks,
+    host,
+    calls,
+    drafts,
+    draftRuntime,
+    prSummary,
+    keptList,
+    render: () => hooks.render(() => PullRequestScreen()),
+  }
 }
+
+test('Resolve conflicts on the phone runs once, then names the thread it went to and opens it', async () => {
+  const { hooks, calls, prSummary, keptList, render } = await pullRequestScreen()
+  Object.assign(prSummary, { mergeable: 'conflicts', group: 'mine', requestedReviewers: [] })
+  const primary = () => find(render(), 'PullRequestActionBar').props.primary
+  assert.equal(primary().title, 'Resolve conflicts')
+  primary().onPress()
+  assert.equal(primary().title, 'Merging main in…')
+  primary().onPress()
+  await new Promise((resolve) => setTimeout(resolve))
+  assert.equal(calls.filter(([method]) => method === 'forge.updateBranch').length, 1)
+  keptList.resolving = { [prSummary.url]: { taskId: 'lists', title: 'Lists' } }
+  hooks.dispose()
+
+  const after = await pullRequestScreen()
+  Object.assign(after.prSummary, { mergeable: 'conflicts', group: 'mine', requestedReviewers: [] })
+  after.keptList.resolving = keptList.resolving
+  const shown = find(after.render(), 'PullRequestActionBar').props.primary
+  assert.equal(shown.title, 'Resolving in Lists')
+  shown.onPress()
+  assert.equal(after.calls.filter(([method]) => method === 'forge.updateBranch').length, 0)
+  after.hooks.dispose()
+})
+
+test('the phone loads a pull request its old kept list lacks, and says not found only once the service has none', async () => {
+  const { hooks, host, prSummary, keptList, render } = await pullRequestScreen()
+  const row = { ...prSummary, state: 'merged' }
+  keptList.pullRequests = []
+  let answer
+  const settle = () => new Promise((resolve) => setTimeout(resolve))
+  host.answers = {
+    'forge.pullRequests': async () => ({ ...keptList, availability: 'ready' }),
+    'forge.pullRequestByUrl': () => new Promise((resolve) => (answer = resolve)),
+  }
+  const opening = () => find(render(), 'PullRequestOpeningCard')?.props.opening.kind
+  assert.equal(opening(), 'loading')
+  await settle()
+  assert.equal(opening(), 'loading')
+  answer({ ...keptList, availability: 'ready', pullRequests: [row] })
+  await settle()
+  assert.equal(opening(), undefined)
+  assert.equal(find(render(), 'PullRequestHeadline').props.row.pr.state, 'merged')
+  hooks.dispose()
+
+  const none = await pullRequestScreen()
+  none.keptList.pullRequests = []
+  none.host.answers = {
+    'forge.pullRequests': async () => ({ ...none.keptList, availability: 'ready' }),
+    'forge.pullRequestByUrl': async () => ({ ...none.keptList, availability: 'ready' }),
+  }
+  none.render()
+  await settle()
+  assert.equal(find(none.render(), 'PullRequestOpeningCard').props.opening.kind, 'missing')
+  none.hooks.dispose()
+})
 
 test('phone pull request screen exposes a one-tap Finish review shortcut from Overview and submits via forge.submitReview', async () => {
   const { hooks, host, calls, drafts, draftRuntime, prSummary, render } = await pullRequestScreen()
@@ -17695,6 +19718,85 @@ test('the offline line opens to each host, when it was last read and Try again, 
   floating.hooks.dispose()
 })
 
+test('a swipe to the right is the row’s on a first screen, and goes back from iOS 26 on a screen opened from another', () => {
+  const side = (os, version, key) =>
+    load('runtime/useRightSwipe.ts', os, {
+      'react-native': { Platform: { OS: os, Version: version } },
+      'expo-router': {
+        useRoute: () => ({ key }),
+        useNavigation: () => ({ getState: () => ({ routes: [{ key: 'list' }, { key: 'project' }] }) }),
+      },
+    }).useRightSwipe()
+  assert.equal(side('ios', '26.1', 'list'), 'row')
+  assert.equal(side('ios', '26.1', 'project'), 'back')
+  assert.equal(side('ios', '18.5', 'project'), 'row-past-edge')
+  assert.equal(side('android', 36, 'project'), 'row-past-edge')
+})
+
+test('a row offers its right-swipe action only where that swipe is not Back, and then lets the finger go', () => {
+  const offers = (rightSwipe, props) => {
+    const hooks = hookHarness()
+    const gesture = {}
+    const chain = new Proxy(gesture, { get: (_, name) => (value) => ((gesture[name] = value), chain) })
+    const { SwipeRow } = load('components/SwipeRow.tsx', 'ios', {
+      react: hooks.react,
+      './Motion': { useReducedMotion: () => false },
+      'react-native-reanimated': {
+        default: { View: 'Animated.View' },
+        useSharedValue: (value) => ({ value }),
+        useAnimatedStyle: () => ({}),
+      },
+      '../runtime/useRightSwipe': { BACK_EDGE: 24, useRightSwipe: () => rightSwipe },
+      'react-native-gesture-handler': { Gesture: { Pan: () => chain }, GestureDetector: 'GestureDetector' },
+    })
+    const tree = hooks.render(() => SwipeRow({ background: 'window', children: null, ...props }))
+    const labels = nodes(tree)
+      .filter((node) => node.props?.accessibilityRole === 'button')
+      .map((node) => node.props.accessibilityLabel)
+    hooks.dispose()
+    return { labels, set: { ...gesture } }
+  }
+  const action = (label) => ({ icon: 'Icon', label, color: 'primary', onPress() {} })
+  const both = { actions: [action('Archive')], leading: action('Pin') }
+  const first = offers('row', both)
+  assert.deepEqual(first.labels, ['Pin', 'Archive'])
+  assert.deepEqual([...first.set.activeOffsetX], [-10, 10])
+  assert.equal(first.set.hitSlop, 0)
+  // On an opened screen the edge still goes back.
+  assert.equal(offers('row-past-edge', both).set.hitSlop.left, -24)
+  const back = offers('back', both)
+  assert.deepEqual(back.labels, ['Archive'])
+  assert.equal(back.set.activeOffsetX, -10)
+  assert.equal(back.set.failOffsetX, 10)
+  // With nothing to do on either side the row takes no swipe at all.
+  assert.equal(offers('row', {}).set.enabled, false)
+  assert.equal(offers('row', { leading: action('Pin') }).set.enabled, true)
+})
+
+test('an artifact pins with a swipe to the right, and keeps Pin beside Delete where that swipe goes back', () => {
+  for (const [rightSwipe, access, left, right] of [
+    ['row', 'owner', ['Delete artifact…'], 'Pin'],
+    ['back', 'owner', ['Delete artifact…', 'Pin to top'], undefined],
+    ['row', 'viewer', [], undefined],
+  ]) {
+    const pinned = []
+    const { ArtifactRow } = load('components/WorkArtifacts.tsx', 'ios', {
+      '../runtime/store': { useStore: () => ({ computers: [{ id: 'a', access }] }) },
+      '../runtime/useRightSwipe': { useRightSwipe: () => rightSwipe },
+      './artifactCommands': { useArtifactCommands: () => ({ togglePin: async (page) => pinned.push(page.id) }) },
+      './SwipeRow': { SwipeRow: 'SwipeRow' },
+      './ui': { Row: 'Row', T: 'T', tap() {} },
+    })
+    const row = ArtifactRow({ computerId: 'a', page: { id: 'p', title: 'Budget' }, children: null })
+    assert.deepEqual([...row.props.actions.map((action) => action.label)], left)
+    if (rightSwipe === 'row') {
+      assert.equal(row.props.leading?.label, right)
+      row.props.leading?.onPress()
+      assert.equal(pinned.length, right ? 1 : 0)
+    }
+  }
+})
+
 test('Artifacts asks each host for its next page as the list nears its end, and the rows stay merged in order', async () => {
   const hooks = hookHarness()
   const asked = []
@@ -17752,14 +19854,16 @@ test('the phone goal sheet offers Resume to a stopped goal, Pause to a running o
     './ui': { Button: 'Button', T: 'T' },
   })
   const goal = { objective: 'Ship the release', status: 'active', turns: 3 }
-  const toggle = (status) =>
-    nodes(hooks.render(() => GoalSheet({ goal: { ...goal, status }, onToggle() {} }))).find(
+  const toggle = (status, more = {}) =>
+    nodes(hooks.render(() => GoalSheet({ goal: { ...goal, status, ...more }, onToggle() {} }))).find(
       (b) => b?.type === 'Button' && /goal$/.test(String(b.props.title)),
     )?.props.title
   // A goal an earlier release stopped at its turn limit still resumes.
   assert.equal(toggle('turn-limit'), 'Resume goal')
   assert.equal(toggle('blocked'), 'Resume goal')
   assert.equal(toggle('active'), 'Pause goal')
+  // A waiting goal goes on by itself, so there is nothing to resume.
+  assert.equal(toggle('active', { waiting: { on: 'checks' } }), 'Pause goal')
   assert.equal(toggle('completed'), undefined)
 })
 
@@ -17781,7 +19885,7 @@ test('a file attached to a message opens its text in a sheet, and a file that is
     // The viewer that offers a file with no text to be shared is drawn on its own.
     './MediaViewer': {
       MediaBody: 'MediaBody',
-      useOpenedMedia: () => ({ state: { phase: 'idle' }, retry() {}, share() {} }),
+      useOpenedMedia: () => ({ state: { phase: 'idle' }, sharing: null, retry() {}, share() {} }),
     },
   })
   const file = { id: 'att-1', name: 'build.log', mimeType: 'text/plain', size: 17 }
@@ -17791,7 +19895,7 @@ test('a file attached to a message opens its text in a sheet, and a file that is
   let tree = render()
   assert.equal(find(tree, 'Sheet').props.open, true)
   assert.equal(find(tree, 'Sheet').props.title, 'build.log')
-  assert.ok(nodes(tree).some((node) => node.type === 'T' && node.props.children === 'line one\nline two'))
+  assert.ok(nodes(tree).some((node) => node.type !== 'T' && node.props?.children === 'line one\nline two'))
   assert.deepEqual(JSON.parse(JSON.stringify(asked)), [['a', 'attachments.text', 'att-1']])
   // A PDF or an archive has no text to show.
   answer = null
@@ -17954,7 +20058,6 @@ test('the phone goal sheet shows the goal with its controls and no list of check
   const { ThreadGoal } = load('components/ThreadGoal.tsx', 'ios', {
     react: hooks.react,
     '@ramu/shared/types': { ...sharedTypes, DEFAULT_GOAL_PREFERENCES: { mode: 'auto', maxTurns: 10 } },
-    '@ramu/shared/workCards': { WORK_GOAL_LABELS: { active: 'Working toward it' } },
     '@ramu/shared/chat/goalHold': await import('../../../packages/shared/src/chat/goalHold.ts'),
     '../runtime/store': {
       useStore: () => ({
@@ -17966,7 +20069,7 @@ test('the phone goal sheet shows the goal with its controls and no list of check
         },
       }),
     },
-    './GoalSheet': { GoalSheet: 'GoalSheet' },
+    './GoalSheet': { GoalSheet: 'GoalSheet', GoalStateText: 'GoalStateText' },
     './confirmClearGoal': { confirmClearGoal() {} },
   })
   const goal = { id: 'g', objective: 'Ship the header', status: 'active', turns: 2, reason: '', updatedAt: 1 }
@@ -17992,7 +20095,7 @@ test('the phone goal sheet shows the goal with its controls and no list of check
   online = false
   const offline = nodes(hooks.render(() => ThreadGoal({ chat, open: true, onClose() {} })))
   assert.ok(!offline.some((node) => node.type === 'GoalSheet'))
-  assert.match(texts(offline), /Working toward it/)
+  assert.ok(offline.some((node) => node.type === 'GoalStateText' && node.props.goal === goal))
   assert.match(texts(offline), /Reconnect to use these controls\./)
 })
 
@@ -18123,7 +20226,7 @@ test('a split button rests as a primary Button while its menu half still opens t
   assert.equal(menu, 1)
 })
 
-test("a running command's Run in background tag sits beside the row's button, so pressing it never opens the row", () => {
+test("a running command's row is its button alone, and its opened block offers Run in background", () => {
   const view = chatView()
   const running = {
     kind: 'tool',
@@ -18135,17 +20238,23 @@ test("a running command's Run in background tag sits beside the row's button, so
     status: 'in_progress',
     detail: 'listening',
   }
-  const tree = view.block(running)
-  const presses = nodes(tree).filter((node) => node.type === 'Pressable' || node.type?.name === 'Pressable')
-  const row = presses.find((node) => node.props.accessibilityState?.expanded !== undefined)
-  // The tag is the quiet link component: a link beside the row's button that says it is moving while Claude answers.
-  const tag = nodes(tree).find((node) => node.type?.name === 'QuietLink' && node.props.label === 'Run in background')
-  assert.ok(row && tag)
-  assert.equal(tag.props.busyLabel, 'Moving to background…')
-  assert.equal(typeof tag.props.onPress, 'function')
-  // Not nested: the tag is nowhere inside the row's own button.
+  const row = () => find(view.block(running), 'Pressable')
+  const tag = () =>
+    nodes(view.block(running)).find(
+      (node) => node.type?.name === 'QuietLink' && node.props.label === 'Run in background',
+    )
+  // Running, done or failed, the row is as tall and laid out the same.
+  const layout = (item) => JSON.stringify(find(view.block(item), 'Pressable').props.style)
+  assert.equal(layout(running), layout({ ...running, status: 'completed' }))
+  assert.equal(layout(running), layout({ ...running, status: 'failed' }))
+  // Closed, nothing sits beside the title, so its chevron stays in the column every row's is in.
+  assert.equal(tag(), undefined)
+  row().props.onPress()
+  assert.equal(tag().props.busyLabel, 'Moving to background…')
+  assert.equal(typeof tag().props.onPress, 'function')
+  // Never inside the row's own button.
   assert.equal(
-    nodes(row).some((node) => node === tag),
+    nodes(row()).some((node) => node.type?.name === 'QuietLink'),
     false,
   )
 })
@@ -18201,7 +20310,7 @@ test('Work → Threads says it syncs once, on the Chats heading while it leads a
     '../runtime/store': {
       useStore: () => ({
         chats,
-        doneRemaining: {},
+        doneBases: {},
         projects: [],
         selected: 'a',
         computers: [{ id: 'a', name: 'Host', status: 'online' }],
@@ -18223,6 +20332,7 @@ test('Work → Threads says it syncs once, on the Chats heading while it leads a
       ChatsHead: 'ChatsHead',
       ChatAppHead: 'ChatAppHead',
       chatAppFoldedKey: (group) => `pref-device:chat-app-folded:${group.key}`,
+      ownGroupFoldedKey: (group) => `pref-device:project-group-folded:${group.id}`,
       StartChatRow: 'StartChatRow',
       useInAppChat: () => () => inAppChat,
       useChannelKinds: () => () => undefined,
@@ -18269,26 +20379,30 @@ test('Work → Threads says it syncs once, on the Chats heading while it leads a
 })
 
 test('the Chats heading keeps its fold, mark and + around a note, which is what shortens', () => {
+  let projects = []
   const { ChatsHead } = load('components/ChatsSection.tsx', 'ios', {
     react: { ...require('react'), useState: () => [false, () => {}], useCallback: (callback) => callback },
-    '../runtime/store': { useStore: () => ({ setDraft() {} }) },
+    '../runtime/store': { useStore: () => ({ setDraft() {}, chats: [] }) },
+    '../runtime/projectGroups': { tidiedProjects: () => projects },
+    '@ramu/shared/chat/tidyUp': realSharedModule('chat/tidyUp'),
     '../i18n': { useSay: () => (text) => text, useT: () => ({}) },
     './ui': { IconButton: 'IconButton', Row: 'Row', Sheet: 'Sheet', T: 'T' },
   })
-  const head = ChatsHead({
-    host: 'a',
-    folded: true,
-    attention: 'needs-you',
-    chatsWithThreads: [],
-    onStart() {},
-    right: 'note',
-  })
+  const draw = () =>
+    ChatsHead({ host: 'a', folded: true, attention: 'needs-you', chatsWithThreads: [], onStart() {}, right: 'note' })
+  const head = draw()
   const [fold, note, add] = head.props.children
   assert.equal(note, 'note')
   assert.equal(add.props.label, 'New project')
   const style = fold.props.style({ pressed: false })
   assert.deepEqual([style.flexGrow, style.flex, style.flexShrink], [1, undefined, undefined])
   assert.ok(nodes(fold).some((node) => node.props?.status === 'needs-you'))
+  // Its long press offers Tidy up once there are enough projects to sort.
+  const offered = () => nodes(draw()).some((node) => node.props?.title === 'Tidy up…')
+  projects = Array(5).fill({})
+  assert.equal(offered(), false)
+  projects = Array(6).fill({})
+  assert.equal(offered(), true)
 })
 
 test('Threads’ New offers chat or thread while chats are on, and opens New thread at once while they are off', () => {
@@ -18311,19 +20425,17 @@ test('Threads’ New offers chat or thread while chats are on, and opens New thr
       },
       './ui': { IconButton: 'IconButton', Row: 'Row', Sheet: 'Sheet', T: 'T' },
     }).useNewWork(hosts, 'a')
-  const groups = (work) => work.sheet.props.children.props.children.filter(Boolean)
+  const options = (work) =>
+    nodes(work.sheet).filter((node) => node.type?.name === 'SheetOption' || node.type === 'SheetOption')
+  const titles = (work) => options(work).map((option) => option.props.title)
   const on = newWork(true)
   assert.equal(on.label, 'New project or thread')
   assert.equal(on.chats, true)
-  // One host: nothing to choose, so only the two kinds of work.
-  assert.equal(groups(on).length, 1)
-  const options = groups(on)[0].props.children.map((option) => option.props.title)
-  assert.equal(options.join(' | '), 'New project | New thread')
-  // Several hosts: the sheet says where the chat runs, the preferred host that keeps chats, as New thread names its host.
+  assert.deepEqual(titles(on), ['New project', 'New thread'])
+  // Several hosts add nothing: New project's own screen says where it runs and picks another.
   const several = newWork(true, ['a', 'b', 'c'], { a: { inAppChat: true }, b: { inAppChat: false } })
-  const runsOn = groups(several)[1]
-  assert.equal(runsOn.props.title, 'Project runs on')
-  assert.equal(runsOn.props.children.props.title, 'Mac mini')
+  assert.deepEqual(titles(several), ['New project', 'New thread'])
+  assert.equal(several.sheet.props.fit, true)
   const off = newWork(false)
   assert.equal(off.label, 'New thread')
   assert.equal(off.sheet, null)
@@ -18348,10 +20460,73 @@ test('New chat opens its screen on the host picked, without making a chat there'
     },
     './ui': { IconButton: 'IconButton', Row: 'Row', Sheet: 'Sheet', T: 'T' },
   }).useNewWork(['a'], 'a')
-  const [newChat] = work.sheet.props.children.props.children.filter(Boolean)[0].props.children
+  const [newChat] = work.sheet.props.children.props.children
   newChat.props.onPress()
   assert.equal(JSON.stringify(pushed), JSON.stringify([{ pathname: '/new-chat', params: { host: 'a' } }]))
   assert.deepEqual(calls, [])
+})
+
+test('a long list to pick from has a search on the phone, which keeps headings and says when nothing matches', () => {
+  const hooks = hookHarness()
+  const SheetOption = 'SheetOption'
+  const SheetGroup = 'SheetGroup'
+  const { PickSheet, PickGroup } = load('components/PickSheet.tsx', 'ios', {
+    react: { ...require('react'), ...hooks.react },
+    '@ramu/shared/search/listSearch': realSharedModule('search/listSearch'),
+    '@ramu/shared/search/matchWords': realSharedModule('search/matchWords'),
+    '../i18n': { useSay: () => (text) => text },
+    './SheetOptions': { SheetGroup, SheetOption },
+    './ListSearch': { ListSearch: 'ListSearch' },
+    './ui': { Button: 'Button', Sheet: 'Sheet', T: 'T' },
+  })
+  const h = require('react').createElement
+  const groups = (count) => [
+    h(SheetGroup, { key: 'none' }, h(SheetOption, { title: 'No repository' })),
+    h(
+      SheetGroup,
+      { key: 'own', title: 'Repositories' },
+      Array.from({ length: count }, (_, index) => h(SheetOption, { key: index, title: `Repo-${index}` })),
+    ),
+  ]
+  const sheet = (count, props = {}) =>
+    hooks.render(() => PickSheet({ open: true, onClose() {}, title: 'Repository', children: groups(count), ...props }))
+  const titles = (tree) =>
+    nodes(tree)
+      .filter((node) => node.type === SheetOption)
+      .map((node) => node.props.title)
+  assert.equal(sheet(6).props.search, undefined)
+  assert.equal(sheet(20, { plain: true }).props.search, undefined)
+  assert.equal(titles(sheet(7)).length, 8)
+  sheet(7).props.search.onChangeText('PO-3')
+  assert.deepEqual(titles(sheet(7)), ['Repo-3'])
+  assert.ok(nodes(sheet(7)).some((node) => node.props?.title === 'Repositories'))
+  sheet(7).props.search.onChangeText('nothing')
+  assert.deepEqual(titles(sheet(7)), [])
+  assert.ok(nodes(sheet(7)).some((node) => node.type?.name === 'NoMatches'))
+  // Closing lets go of the search, so the next opening shows the whole list with the none choice first.
+  sheet(7, { open: false })
+  assert.equal(titles(sheet(7))[0], 'No repository')
+
+  // Thousands of branches draw by their first hundred, the chosen one with them, while the search reads all of them.
+  const long = (props) => sheet(2500, props)
+  assert.equal(titles(long()).length, 100)
+  find(long(), 'Button').props.onPress()
+  assert.equal(titles(long()).length, 200)
+  const chosen = groups(300)
+  chosen.push(h(SheetOption, { key: 'chosen', title: 'main', selected: true }))
+  assert.equal(titles(sheet(0, { children: chosen })).at(-1), 'main')
+  long().props.search.onChangeText('repo-2499')
+  assert.deepEqual(titles(long()), ['Repo-2499'])
+  assert.equal(find(long(), 'Button'), undefined)
+  long({ open: false })
+  assert.equal(titles(long()).length, 100)
+  hooks.dispose()
+
+  const group = (count) => hooks.render(() => PickGroup({ title: 'Login', children: groups(count)[1].props.children }))
+  assert.equal(find(group(7), 'ListSearch'), undefined)
+  find(group(8), 'ListSearch').props.onChangeText('repo-5')
+  assert.deepEqual(titles(group(8)), ['Repo-5'])
+  hooks.dispose()
 })
 
 test('the start screen of a chat draws its greeting and no shortcut buttons', () => {
@@ -18361,42 +20536,123 @@ test('the start screen of a chat draws its greeting and no shortcut buttons', ()
     './StartMark': { StartMark: 'StartMark' },
     './ui': { Button: 'Button', T: 'T' },
   })
-  const drawn = JSON.stringify(ChatStartView())
+  const drawn = JSON.stringify(ChatStartView({}))
   assert.match(drawn, /What do you want to get done\?/)
   assert.doesNotMatch(drawn, /onPress/)
 })
 
-test('New chat’s host list greys out away hosts and those with chats turned off', () => {
-  const states = [true, () => {}]
-  const work = load('components/ChatsSection.tsx', 'ios', {
-    // The sheet open on its host list.
-    react: { ...require('react'), useState: () => states, useCallback: (callback) => callback },
-    'expo-router': { useRouter: () => ({ push: () => {} }) },
-    '../runtime/store': {
-      useStore: () => ({
-        appPreferences: { a: { inAppChat: true }, b: { inAppChat: false }, c: { inAppChat: true } },
-        invoke: async () => ({}),
-        computers: [
-          { id: 'a', name: 'Mac mini', status: 'online' },
-          { id: 'b', name: 'Server', status: 'online' },
-          { id: 'c', name: 'Laptop', status: 'offline' },
-        ],
-        isOnline: (id) => id !== 'c',
-      }),
-    },
-    '../i18n': { useT: () => ({ online: 'Online', offline: 'Offline' }), useSay: () => (text) => text },
-    './ui': { IconButton: 'IconButton', Row: 'Row', Sheet: 'Sheet', T: 'T' },
-  }).useNewWork(['a', 'b', 'c'], 'a')
-  const hosts = work.sheet.props.children.props.children.map((option) => ({
-    title: option.props.title,
-    help: option.props.help,
-    disabled: option.props.disabled,
-  }))
-  assert.deepEqual(hosts, [
-    { title: 'Mac mini', help: 'Online', disabled: false },
-    { title: 'Server', help: 'Projects off', disabled: true },
-    { title: 'Laptop', help: 'Offline', disabled: true },
-  ])
+test('the greeting of a new project gives way when the message box leaves too little room', () => {
+  const hooks = hookHarness()
+  const { ChatStartView } = load('components/ChatStartView.tsx', 'ios', {
+    react: { ...require('react'), ...hooks.react },
+    '../i18n': { useSay: () => (text) => text },
+    './StartMark': { StartMark: 'StartMark' },
+    './ui': { Button: 'Button', T: 'T' },
+  })
+  const shown = (room) => {
+    const draw = () => hooks.render(() => ChatStartView({ room }))
+    // Each part is measured as it is drawn: 160 with the explanation, 110 without.
+    for (let pass = 0; pass < 3; pass++) {
+      const view = draw()
+      view?.props.onLayout({
+        nativeEvent: { layout: { height: JSON.stringify(view).includes('Ramu plans') ? 160 : 110 } },
+      })
+    }
+    const drawn = JSON.stringify(draw())
+    return [/What do you want/.test(drawn), /Ramu plans the work/.test(drawn)]
+  }
+  assert.deepEqual(shown(400), [true, true])
+  assert.deepEqual(shown(120), [true, false], 'the explanation goes first')
+  assert.deepEqual(shown(60), [false, false], 'nothing is cut off by the box')
+  assert.deepEqual(shown(400), [true, true], 'all of it is back with the room')
+  hooks.dispose()
+})
+
+test('New project names its host only with several, and its list greys out those that cannot take one', () => {
+  const paired = [
+    { id: 'a', name: 'Mac mini', status: 'online' },
+    { id: 'b', name: 'Server', status: 'online' },
+    { id: 'c', name: 'Laptop', status: 'offline' },
+  ]
+  const screen = (computers) => {
+    const hooks = hookHarness()
+    const picked = []
+    const store = {
+      computers,
+      selected: 'a',
+      drafts: {},
+      defaults: {},
+      projects: [],
+      language: 'en',
+      isOnline: (id) => id !== 'c',
+      setDraft() {},
+    }
+    const { default: NewChat } = load('app/new-chat.tsx', 'ios', {
+      react: { ...require('react'), ...hooks.react },
+      'expo-router': { useRouter: () => ({ push() {} }), useLocalSearchParams: () => ({ host: 'a' }) },
+      '../runtime/store': { useStore: () => store, useLatestStore: () => () => store, scoped: (_host, id) => id },
+      '../i18n': {
+        useT: () => ({ online: 'Online', offline: 'Offline', computers: 'Hosts' }),
+        useSay: () => (text) => text,
+      },
+      '@ramu/shared/chat/chatContext': realSharedModule('chat/chatContext'),
+      '../components/ChatsSection': { useInAppChat: () => (id) => id !== 'b' },
+      '../components/ChatStartView': { ChatStartView: 'ChatStartView' },
+      '../components/Composer': { Composer: 'Composer' },
+      '../components/IssueNotice': { IssueNotice: 'IssueNotice' },
+      '../components/Keyboard': { KeyboardPadding: 'KeyboardPadding' },
+      '../components/Motion': { SentArrive: 'SentArrive', Shimmer: 'Shimmer' },
+      '../components/Outbox': { SENT_ROW: {}, SentBubble: 'SentBubble' },
+      '../components/ReadableColumn': { ReadableColumn: 'ReadableColumn' },
+      '../components/Screen': { Header: 'Header', Screen: 'Screen' },
+      '../components/SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
+      '../components/Transcript': { ChatDateLabel: 'ChatDateLabel' },
+      '../components/TrayButton': { TrayButton: 'TrayButton' },
+      '../components/ui': { Sheet: 'Sheet', T: 'T' },
+      '../runtime/attachmentPreviews': { attachmentsOf: () => [] },
+      '../runtime/newChat': {
+        chatSentOn() {},
+        newChatDraftKey: (id) => `${id}:new-chat`,
+        noteOpenedChat() {},
+        openedChat: () => ({ host: 'a', missed: null, standIn: false }),
+        pickChatHost: (_store, id) => picked.push(id),
+        whereNewChat: () => null,
+      },
+      '../runtime/newChatContext': { newChatContext: () => [], setNewChatContext() {}, useNewChatContext: () => [] },
+      '../runtime/issueProject': {
+        hostRepositories: () => [],
+        issueHosts: () => [],
+        projectIssues: new Map(),
+        useIssueProjects: () => () => true,
+        issueFrom: () => ({}),
+        useProjectIssue: () => null,
+      },
+      '../runtime/startChat': { startChat: async () => 'chat' },
+      '../runtime/useAgentDraft': { useAgentDraft: () => ({ settings: {}, change() {} }) },
+    })
+    const draw = () => hooks.render(() => NewChat())
+    const chip = () => nodes(find(draw(), 'Composer').props.header).find((node) => node.props?.label === 'Mac mini')
+    return { draw, chip, picked, dispose: hooks.dispose }
+  }
+  const single = screen(paired.slice(0, 1))
+  assert.equal(single.chip(), undefined)
+  single.dispose()
+  const several = screen(paired)
+  several.chip().props.onPress()
+  const sheet = find(several.draw(), 'Sheet')
+  assert.equal(sheet.props.open, true)
+  const options = nodes(sheet).filter((node) => node.type === 'SheetOption')
+  assert.deepEqual(
+    options.map(({ props }) => [props.title, props.help, props.selected, props.disabled]),
+    [
+      ['Mac mini', 'Online', true, false],
+      ['Server', 'Projects off', false, true],
+      ['Laptop', 'Offline', false, true],
+    ],
+  )
+  options[0].props.onPress()
+  assert.deepEqual(several.picked, ['a'])
+  several.dispose()
 })
 
 /** The real reload hook over a host's event listeners, which the test fires. */
@@ -18663,7 +20919,7 @@ test('threads a chat has waiting at a limit are one line, with the way to set up
     react: hooks.react,
     'expo-router': { useRouter: () => ({ push: (href) => pushed.push(href) }) },
     './ui': new Proxy({}, { get: (_, key) => String(key) }),
-    './ChoiceOption': { Option: 'Option' },
+    './ChoiceOption': { Option: 'Option', OptionGroup: 'OptionGroup' },
     './BulkModelSheet': { BulkModelSheet: 'BulkModelSheet' },
     '../runtime/settingsModel': { settingsHref: (section, target) => `${section}/${target}` },
     '../runtime/toast': {},
@@ -18800,7 +21056,7 @@ test('a chat at its limit moves in one press, with the held threads that are tic
     './ui': new Proxy({}, { get: (_, key) => String(key) }),
     './StateNotice': { StateNotice: 'StateNotice' },
     './Composer': { ModelChip: 'ModelChip' },
-    './ChoiceOption': { Option: 'Option' },
+    './ChoiceOption': { Option: 'Option', OptionGroup: 'OptionGroup' },
     './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
     './LimitMoves': {
       useMoveItems: () => async (items) => void moved.push(items),
@@ -18969,6 +21225,8 @@ test('phone pull request card says what came of a re-run, and offers Try again o
       '@ramu/shared/pullRequests': { FORGE_NAMES: { github: 'GitHub' } },
       '@ramu/shared/pullRequestWriteText': writeText,
       '@ramu/shared/checksRerun': realSharedModule('checksRerun'),
+      '@ramu/shared/mergeWait': realSharedModule('mergeWait'),
+      './MergeHold': { MergeHoldLine: 'MergeHoldLine', MergeHoldActions: 'MergeHoldActions' },
       '../runtime/feedback': { openLink: async (url) => opened.push(url) },
       '../runtime/store': {
         useStore: () => store,
@@ -19032,6 +21290,13 @@ test('phone pull request card says what came of a re-run, and offers Try again o
     rerun: rerunOf({ state: 'failed', note: { text: '502' } }),
   })
   assert.deepEqual([labels(refused), refused.error], [['Dismiss', 'Try again'], true])
+
+  // A merge on hold keeps waiting: why and its steps come from the hold, with Cancel and no Try again.
+  const merge = { id: 'm', url: '', state: 'waiting', method: 'squash', note: { text: 'CI failed' } }
+  const onHold = await show({ merge: { ...merge, hold: { reason: 'checks', checks: [] } } })
+  assert.match(onHold.text, /On hold/)
+  assert.deepEqual([labels(onHold), onHold.error, onHold.tone], [['Cancel merge'], false, 'warn'])
+  assert.deepEqual([(await show({ merge: { ...merge, state: 'merged' } })).tone], ['good'])
 
   // A host from before this sends no re-run, only the state and the error.
   const older = await show({ state: 'failed', error: 'No run failed' })

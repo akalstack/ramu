@@ -31,7 +31,13 @@ import { NativeMarkdown, TextMarkContext, nativeMarkdown } from './NativeMarkdow
 import { markSource } from '../runtime/textMark'
 import { useFindLine, useFindTarget } from './FindTarget'
 import { partHolding, sourceThrough } from '../runtime/findPlace'
-import { QUOTE_SCHEME, markdownFileHrefs, nativeMarkdownSource, splitCodeFences } from '../runtime/nativeMarkdownSource'
+import {
+  QUOTE_SCHEME,
+  markdownFileHrefs,
+  holdPartial,
+  nativeMarkdownSource,
+  splitCodeFences,
+} from '../runtime/nativeMarkdownSource'
 import { SmoothImage } from './SmoothImage'
 
 // Markdown on the phone. The native Markdown view (NativeMarkdown) draws it in every app build, with native selection and
@@ -48,6 +54,8 @@ export interface ReferenceActions {
   linkMenu?(url: string): void
   /** Opens a thread a message names, on the host of the message; absent where there is no thread to go to. */
   openThread?(taskId: string): void
+  /** Whether a thread a message names is a project, whose chip shows a project's mark. */
+  isProject?(taskId: string): boolean
   /** Opens a pull request a message names in the app's own view, or on its service when the host does not list it. */
   openPullRequest?(url: string): void
   /** Opens the `index`th quote of the sent message being drawn in full; provided by that message. */
@@ -172,7 +180,13 @@ function inline(
           return (
             <ReferenceBadge
               key={k}
-              chip={{ kind: 'thread', label: label.replace(/\\(.)/g, '$1'), title: label, target: thread }}
+              chip={{
+                kind: 'thread',
+                label: label.replace(/\\(.)/g, '$1'),
+                title: label,
+                target: thread,
+                project: !!actions.isProject?.(thread),
+              }}
               onPress={() => actions.openThread?.(thread)}
             />
           )
@@ -219,7 +233,11 @@ function Inline({ text, style }: { text: string; style?: TextStyle }) {
   const prose = useProse()
   return (
     // iOS dims pressable text while a finger rests on it, which flickers the reply as it scrolls; it keeps its colour.
-    <Text style={[{ color: c.text, fontSize: prose.size, lineHeight: prose.lineHeight }, style]} suppressHighlighting>
+    <Text
+      selectable
+      style={[{ color: c.text, fontSize: prose.size, lineHeight: prose.lineHeight }, style]}
+      suppressHighlighting
+    >
       {inline(text, 'i', c, actions)}
     </Text>
   )
@@ -550,7 +568,7 @@ function FindProbe({
 }
 
 /**
- * A reply in the native text view, with its closed code fences drawn as code blocks and its images as tappable images
+ * A reply in the native text view, with its code fences drawn as code blocks and its images as tappable images
  * between the text, so a long code line scrolls sideways and an image opens larger. Highlights from a find mark each text part.
  */
 function NativeParts({
@@ -618,6 +636,7 @@ function NativeParts({
                 find={holding?.part === index ? { query: target!.query, nth: holding.nth } : undefined}
                 source={part.source}
                 hint={part.lang}
+                writing={part.open}
                 size={prose.code}
                 lineHeight={prose.codeLineHeight}
               />
@@ -678,7 +697,7 @@ export function Markdown({
           // The same views while the reply streams and once it has arrived, so finishing it draws nothing again (the
           // native view fades in what is new) and a selection runs across all of it.
           <NativeParts
-            source={streaming ? closePartial(source) : source}
+            source={streaming ? closePartial(holdPartial(source)) : source}
             streaming={reveal}
             marks={streaming ? null : marks}
             muted={muted}

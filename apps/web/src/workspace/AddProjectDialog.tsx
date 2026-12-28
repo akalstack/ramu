@@ -8,7 +8,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Folder,
-  FolderGit2,
   FolderPlus,
   HardDrive,
   House,
@@ -16,6 +15,7 @@ import {
   Lock,
   Monitor,
   PencilLine,
+  RepositoryGlyph,
   X,
 } from '@/icons'
 import type { ForgeRepositorySummary } from '@ramu/shared/types'
@@ -40,6 +40,7 @@ import { useClone } from './useClone'
 import { onFolderPick, type FolderPick } from './addProject'
 import { BrandIcon } from '@/components/brand-icon'
 import { SearchField } from '@/components/search-field'
+import { GrowingRows } from '@/components/growing-rows'
 
 /** A path under the host's home folder as `~/…`, shorter to read in a list. */
 function tildePath(path: string, places: HostPlace[] | null) {
@@ -192,7 +193,7 @@ export async function cloneUrlOf(host: string, repository: string, fallback?: st
   )
 }
 
-const PLACE_ICONS = { home: House, computer: Monitor, drive: HardDrive, project: FolderGit2 } as const
+const PLACE_ICONS = { home: House, computer: Monitor, drive: HardDrive, project: RepositoryGlyph } as const
 
 /** The host's places. */
 const placesOf = (host: string) => invokerFor(host)('folders.places')
@@ -585,7 +586,7 @@ export function AddProjectDialog() {
                   }}
                 >
                   {folder.repo ? (
-                    <FolderGit2 size={15} className="flex-none text-brand" />
+                    <RepositoryGlyph size={15} className="flex-none text-brand" />
                   ) : (
                     <Folder size={15} className="flex-none text-muted-foreground" />
                   )}
@@ -608,24 +609,25 @@ export function AddProjectDialog() {
               )}
             </>
           ) : listing ? (
-            listing.folders.map((folder) => (
-              <RowButton
-                key={folder.path}
-                size="sm"
-                title={folder.path}
-                disabled={busy}
-                aria-label={folder.repo ? `${folder.name}, ${t('Git repository')}` : folder.name}
-                onClick={() => void browse(folder.path)}
-              >
-                {folder.repo ? (
-                  <FolderGit2 size={15} className="flex-none text-brand" />
-                ) : (
-                  <Folder size={15} className="flex-none text-muted-foreground" />
-                )}
-                <span className="overflow-hidden text-ellipsis whitespace-nowrap">{folder.name}</span>
-                {rowStatus(folder.path)}
-              </RowButton>
-            ))
+            <GrowingRows key={listing.path} items={listing.folders} itemKey={(folder) => folder.path}>
+              {(folder) => (
+                <RowButton
+                  size="sm"
+                  title={folder.path}
+                  disabled={busy}
+                  aria-label={folder.repo ? `${folder.name}, ${t('Git repository')}` : folder.name}
+                  onClick={() => void browse(folder.path)}
+                >
+                  {folder.repo ? (
+                    <RepositoryGlyph size={15} className="flex-none text-brand" />
+                  ) : (
+                    <Folder size={15} className="flex-none text-muted-foreground" />
+                  )}
+                  <span className="overflow-hidden text-ellipsis whitespace-nowrap">{folder.name}</span>
+                  {rowStatus(folder.path)}
+                </RowButton>
+              )}
+            </GrowingRows>
           ) : (
             places?.map((place, index) => {
               const Icon = PLACE_ICONS[place.kind]

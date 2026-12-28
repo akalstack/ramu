@@ -6,7 +6,7 @@ import { Row } from '@/components/list-row'
 import { PageHeader } from '@/components/page-header'
 import { PageTabs } from '@/components/page-tabs'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
-import { Blocks, BookOpen, Globe, Plug, type LucideIcon } from '@/icons'
+import { Blocks, BookOpen, Brain, Globe, Plug, type LucideIcon } from '@/icons'
 import { t, useLanguage } from '../i18n'
 import { useHost, useHostConnection } from '../workspace/HostProvider'
 import { useHostSelection } from '../workspace/HostSelection'
@@ -19,6 +19,8 @@ import { useSectionActive } from '../navigation/SectionLayout'
 import { McpSection } from './McpSection'
 import { BuiltInConnectors } from './BuiltInConnectors'
 import { SkillsSection } from './SkillsSection'
+import { MemorySection } from '../memory/MemorySection'
+import { useComputers } from '../workspace/computers'
 import { ProviderFound } from './ProviderFound'
 import { BrowseSection } from '../plugins/BrowseSection'
 import { toolTabCounts } from './toolCounts'
@@ -27,13 +29,14 @@ import { useToolSettingsTarget, type ToolSettingsSection } from './openToolSetti
 
 /**
  * Its sections: Browse, the one catalogue to find and install from, then what is added: what agents sign in to first
- * (Connectors, then MCP servers as the other kind of connection), then Skills.
+ * (Connectors, then MCP servers as the other kind of connection), then what they carry with them: Skills and Memory.
  */
 const PAGES: { id: ToolSettingsSection; label: string; Icon: LucideIcon }[] = [
   { id: 'browse', label: 'Browse', Icon: Blocks },
   { id: 'connectors', label: 'Connectors', Icon: Plug },
   { id: 'mcp', label: 'MCP servers', Icon: Globe },
   { id: 'skills', label: 'Skills', Icon: BookOpen },
+  { id: 'memory', label: 'Memory', Icon: Brain },
 ]
 const ALL: readonly ToolSettingsSection[] = PAGES.map((page) => page.id)
 /** Below this page width the sections are tabs above the content instead of a column beside it. */
@@ -43,7 +46,7 @@ const COLUMN = listRange('sections')
 const FORMER_COLUMN_DEFAULT = 240
 
 /** The lists the counts are taken from. */
-const COUNTED = ['connectors.list', 'mcpConnectors.status', 'learning.get', 'plugins.installed'] as const
+const COUNTED = ['connectors.list', 'mcpConnectors.status', 'learning.get', 'plugins.installed', 'memory.get'] as const
 
 /**
  * Each section's count, from the lists the sections themselves read. They are read again when the host says connectors
@@ -70,6 +73,10 @@ function useTabCounts(page: ToolSettingsSection) {
     queryKey: ['ipc', hostId, 'plugins.installed'],
     queryFn: () => invokeUncachedOn(hostId, 'plugins.installed'),
   })
+  const memory = useQuery({
+    queryKey: ['ipc', hostId, 'memory.get'],
+    queryFn: () => invokeUncachedOn(hostId, 'memory.get'),
+  })
   const refresh = useCallback(() => {
     for (const method of COUNTED) void client.invalidateQueries({ queryKey: ['ipc', hostId, method] })
   }, [client, hostId])
@@ -95,6 +102,7 @@ function useTabCounts(page: ToolSettingsSection) {
     mcp: mcp.data,
     skills: learning.data?.skills,
     plugins: plugins.data,
+    memory: memory.data,
   })
 }
 
@@ -123,8 +131,8 @@ function usePageRoom() {
 }
 
 /**
- * Customize: what agents reach beyond their own model. Browse, Connectors, MCP servers and Skills stand in a column
- * beside the content, or as tabs above it in a narrow page, each with its count. The content is the chosen one's, with
+ * Customize: what agents reach beyond their own model. Browse, Connectors, MCP servers, Skills and Memory stand in a
+ * column beside the content, or as tabs above it in a narrow page, each with its count. The content is the chosen one's, with
  * its search and Add actions, opening on whatever a link asked for.
  */
 export function CustomizePage() {
@@ -135,10 +143,12 @@ export function CustomizePage() {
     if (target) setPage(target.section)
   }, [target])
   const counts = useTabCounts(page)
-  // Everything here is the host's own, so a host that is down leaves one notice and the other hosts to choose.
+  // Everything here is the host's own, so a host that is down leaves one notice and the other hosts to choose. Memory
+  // lists the connected hosts' notes too, and goes on with those.
   const { id: hostId } = useHost()
   const connection = useHostConnection()
-  const down = connection.offline && !connection.connecting
+  const others = useComputers()?.computers.some((host) => host.id !== hostId && host.status === 'connected')
+  const down = connection.offline && !connection.connecting && !(page === 'memory' && others)
   const { select } = useHostSelection()
   // A link still waiting on its lists is dropped on leaving, so it never opens over another place later.
   const active = useSectionActive()
@@ -148,6 +158,7 @@ export function CustomizePage() {
   // A link's target applies only on the section it named; choosing another from the list starts that one clean.
   const asked = target?.section === page ? target : null
   const item = useMemo(() => (asked?.item ? { id: asked.item } : null), [asked])
+  const note = useMemo(() => (asked?.item ? { id: asked.item, host: asked.host } : null), [asked])
   const add = useMemo(() => (asked?.addConnector ? { name: asked.addConnector } : null), [asked])
   const addServer = useMemo(() => (asked?.addServer ? { name: asked.addServer } : null), [asked])
   const choose = (id: ToolSettingsSection) => {
@@ -242,6 +253,7 @@ export function CustomizePage() {
                   <ProviderFound kind="skills" />
                 </>
               )}
+              {!down && page === 'memory' && <MemorySection open={note} onTaken={taken} />}
             </div>
           </div>
         </ResizablePanel>

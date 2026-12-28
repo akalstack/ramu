@@ -1,120 +1,171 @@
-import {
-  ChevronDown,
-  ChevronRight,
-  CircleCheck,
-  Ellipsis,
-  GitBranch,
-  GitFork,
-  Layers,
-  ListChecks,
-  MessagesSquare,
-  Plug,
-  Sparkles,
-  GitPullRequest,
-} from '../icons'
-import { Linking, View } from 'react-native'
+import { Bot, ChevronDown, ChevronUp, GitBranch, GitPullRequest, ListChecks, Plug, ThreadGlyph } from '../icons'
+import { View } from 'react-native'
+import { useRouter } from 'expo-router'
 import { useSay } from '../i18n'
-import { STARTED_WAIT_LABELS, startedCounts, startedWait } from '@ramu/shared/chat/startedThreads'
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { useLatestStore, useStore, useStoreValue } from '../runtime/store'
+import { summaryThreads, SUMMARY_THREADS, threadBoardTotals } from '@ramu/shared/chat/threadBoard'
+import { reasonText, threadAsks } from '@ramu/shared/needsYouReasons'
+import { shownDone } from '@ramu/shared/chat/threadDone'
+import { Fragment, useState, type ReactNode } from 'react'
+import { useStore, useStoreValue } from '../runtime/store'
 import { STANDALONE, type Chat } from '../runtime/types'
 import { control, font, space, useTheme } from '../theme'
-import { LifecycleChip } from './LifecycleChip'
 import { FoldingGroup, SheetGroup, SheetOption } from './SheetOptions'
+import { isConversation } from '@ramu/shared/chat/conversations'
+import { helperActive } from '@ramu/shared/chat/helperPresentation'
 import { planProgress } from '@ramu/shared/chat/planSteps'
-import { SUMMARY_GROUPS, SUMMARY_SHOWN, type SummaryRowName } from '@ramu/shared/chat/threadSummary'
+import { detailsGroups, namesLine, type SummaryRowName } from '@ramu/shared/chat/threadSummary'
 import { taskPullRequestState } from '@ramu/shared/pullRequestState'
 import { PlanSteps } from './PlanSteps'
-import { StateBadge } from './PullRequestParts'
-import type { ThreadSources } from '@ramu/shared/chat/threadSources'
+import { PullRequestFoot, PullRequestGlanceGroup, PullRequestGlyph } from './PullRequestParts'
+import { everyAgent } from '../runtime/threadActivity'
+import { openPullRequestLink } from '../runtime/openPullRequest'
+import { useThreadSources } from '../runtime/useThreadSources'
 import { useThreadChanges } from '../runtime/threadChanges'
-import { T } from './ui'
-import { boardSummary, startedSummary } from '../runtime/startedSummary'
-import { SummaryLine, useChatThreadsStatus, useLedThreads } from './StartedCounts'
+import { paletteTone, T } from './ui'
+import { rowGoal } from '../runtime/rowGoal'
+import { boardSummary } from '../runtime/startedSummary'
+import { SummaryLine, useLedThreads } from './StartedCounts'
+import { StatusGlyph } from './StatusGlyph'
+import { RowMark } from './ThreadMark'
+import { ViewAll } from './ViewAll'
+import { ThreadRowMark, ThreadRowTime, useThreadRowState } from './ThreadRowState'
 
 /**
- * The threads this one leads on its host that are not archived, each with its project and the same chip its own screen
- * shows, opening it on tap: those asking the person first, the rest of a long list behind View all, and those done
- * under Done (n). Read from the thread list the phone already keeps live, so rows update in place. A chat's own threads
- * have their Threads list instead (`ChatThreadsRow`).
+ * The threads a project or thread leads, by the desktop's rules: those that ask the person, failed, work, wait or have
+ * work to review, a few at most, under how they all stand in words. View all opens the list of them all. Read from the thread list the phone already keeps live, so rows update in place.
  */
-export function StartedThreadsGroup({ chat, onThread }: { chat: Chat; onThread?: (taskId: string) => void }) {
+export function SummaryThreadsGroup({
+  chat,
+  onThread,
+  onAll,
+}: {
+  chat: Chat
+  onThread?: (thread: Chat) => void
+  /** Opens the Threads list. */
+  onAll: () => void
+}) {
   const say = useSay()
-  const store = useStore()
-  const [showDone, setShowDone] = useState(false)
-  const [all, setAll] = useState(false)
-  const { open, done } = useLedThreads(chat)
-  const counts = useMemo(() => startedCounts(open), [open])
-  if (!open.length && !done.length) return null
-  const projectOf = (other: Chat) =>
-    other.projectId === STANDALONE
-      ? undefined
-      : store.projects.find((entry) => entry.computerId === other.computerId && entry.id === other.projectId)?.name
-  // A thread that is not at work says what it waits for: a free slot, another thread, its turn to land, or you.
-  const waitOf = (other: Chat, group: string) => {
-    if (group !== 'waiting' && group !== 'needs-you') return undefined
-    const wait = startedWait(other, other.goal ?? other.goalState)
-    return wait ? say(STARTED_WAIT_LABELS[wait]) : undefined
-  }
-  const threadRow = (other: Chat, group = 'done') => (
-    <SheetOption
+  const { threads, sections } = useLedThreads(chat)
+  // An older finished thread may still be only on its host.
+  const partly = useStoreValue(({ doneBases }) =>
+    threads.some((other) => {
+      const base = doneBases[other.computerId]
+      return !!base && base.floor !== 'end'
+    }),
+  )
+  if (!threads.length) return null
+  // A project names those that ask in a part of its own, with what they ask.
+  const asking = new Set(isConversation(chat) ? threadAsks(threads, itself).map(({ thread }) => thread) : [])
+  const pressing = summaryThreads(sections, rowGoal)
+    .filter((other) => !asking.has(other))
+    .slice(0, SUMMARY_THREADS)
+  const named = new Set(threads.map((other) => `${other.computerId}:${other.projectId}`)).size > 1
+  const row = (other: Chat) => (
+    <SummaryThreadRow
       key={other.id}
-      icon={GitFork}
-      title={other.title}
-      help={[waitOf(other, group), projectOf(other)].filter(Boolean).join(' · ') || undefined}
-      trailing={<LifecycleChip chat={other} />}
-      onPress={onThread ? () => onThread(other.taskId) : undefined}
+      chat={other}
+      named={named}
+      onPress={onThread ? () => onThread(other) : undefined}
     />
   )
-  const shown = all ? open : open.slice(0, SUMMARY_SHOWN)
   return (
-    <FoldingGroup foldKey="info-threads" title={say('Threads')} right={<SummaryLine parts={startedSummary(counts)} />}>
-      {shown.map((entry) => threadRow(entry.chat, entry.group))}
-      {open.length > shown.length ? <ViewAll key="all" onPress={() => setAll(true)} /> : null}
-      {done.length ? (
-        <SheetOption
-          key="done"
-          icon={CircleCheck}
-          title={say('Done ({0})', { 0: done.length })}
-          trailing={<FoldMark open={showDone} />}
-          onPress={() => setShowDone((shown) => !shown)}
-        />
+    <FoldingGroup
+      foldKey="info-threads"
+      title={say('Threads')}
+      right={<SummaryLine parts={boardSummary(threadBoardTotals(sections))} />}
+    >
+      {pressing.map(row)}
+      {/* A project's list also holds what is done, so its way there stands even when every row is here. */}
+      {isConversation(chat) || threads.length > pressing.length ? (
+        <ViewAll key="all" icon={ThreadGlyph} total={`${threads.length}${partly ? '+' : ''}`} onPress={onAll} />
       ) : null}
-      {showDone ? done.map((other) => threadRow(other)) : null}
     </FoldingGroup>
   )
 }
 
-/** A chat's way to its Threads list from its details, with how they stand. */
-export function ChatThreadsRow({ chat, onOpen }: { chat: Chat; onOpen: () => void }) {
+const itself = (chat: Chat) => chat
+
+/** The project's threads that ask a question, an approval or a sign-in, with what they ask; one opens where it waits. */
+export function ProjectAsksGroup({
+  chat,
+  onThread,
+  onAll,
+}: {
+  chat: Chat
+  onThread?: (thread: Chat) => void
+  /** Opens the Threads list. */
+  onAll: () => void
+}) {
   const say = useSay()
-  const status = useChatThreadsStatus(chat)
+  const asks = threadAsks(useLedThreads(chat).threads, itself)
+  if (!asks.length) return null
   return (
-    <SheetGroup>
-      <SheetOption
-        key="threads"
-        icon={MessagesSquare}
-        title={say('Threads')}
-        trailing={<SummaryLine parts={boardSummary(status)} />}
-        onPress={onOpen}
-      />
+    <SheetGroup title={say('Needs you')}>
+      {asks.slice(0, SUMMARY_THREADS).map(({ thread, reason }) => (
+        <SheetOption
+          key={thread.id}
+          leading={<RowMark chat={thread} computerId={thread.computerId} />}
+          title={thread.title}
+          help={reasonText(reason, say)}
+          trailing={<StatusGlyph status="needs-you" size={14} />}
+          onPress={onThread ? () => onThread(thread) : undefined}
+        />
+      ))}
+      {asks.length > SUMMARY_THREADS ? (
+        <ViewAll key="all" icon={ThreadGlyph} total={String(asks.length)} onPress={onAll} />
+      ) : null}
     </SheetGroup>
   )
 }
 
+/** One of those threads: its repository's icon, its title, the repository when there are several, then how it stands. */
+function SummaryThreadRow({ chat, named, onPress }: { chat: Chat; named: boolean; onPress?: () => void }) {
+  const { c } = useTheme()
+  const state = useThreadRowState(chat, { unread: false, done: shownDone(chat) })
+  const online = useStoreValue((store) => store.isOnline(chat.computerId))
+  const repository = useStoreValue(({ projects }) =>
+    named && chat.projectId !== STANDALONE
+      ? projects.find((entry) => entry.computerId === chat.computerId && entry.id === chat.projectId)?.name
+      : undefined,
+  )
+  // Work to review has no state of its own to mark: its pull request says it.
+  const pr = state.mark || chat.pending ? null : chat.pullRequest
+  const stage = pr && taskPullRequestState(pr)
+  return (
+    <SheetOption
+      leading={<RowMark chat={chat} computerId={chat.computerId} />}
+      title={chat.title}
+      help={repository}
+      trailing={
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          {pr && stage ? (
+            <PullRequestGlyph pr={pr} state={stage} size={13} color={c[paletteTone(stage.tone)]} />
+          ) : (
+            <ThreadRowMark chat={chat} state={state} />
+          )}
+          {state.word ? (
+            <T size={font.caption} weight="500" tone={state.tone} style={state.soft}>
+              {state.word}
+            </T>
+          ) : (
+            <ThreadRowTime chat={chat} state={state} online={online} />
+          )}
+        </View>
+      }
+      onPress={onPress}
+    />
+  )
+}
+
+/** The arrow of a row that opens something under itself; one that opens a page has its own (`ViewAll`). */
 function FoldMark({ open }: { open: boolean }) {
   const { c } = useTheme()
-  const Mark = open ? ChevronDown : ChevronRight
+  const Mark = open ? ChevronUp : ChevronDown
   return <Mark size={control.icon.default} color={c.text2} />
 }
 
-const ViewAll = ({ onPress }: { onPress: () => void }) => {
-  const say = useSay()
-  return <SheetOption icon={Ellipsis} title={say('View all')} trailing={<FoldMark open={false} />} onPress={onPress} />
-}
-
 /**
- * The thread as a whole, by the same rules and in the same order as the desktop's summary (`SUMMARY_GROUPS`), since a
+ * The thread as a whole, by the same rules and in the same order as the desktop's card (`detailsGroups`), since a
  * phone has no side panel for it: how far its plan is, what it changed with its pull request, the artifacts it made, the
  * threads it leads and what it drew on. What is live (its goal, agents, servers) is a chip on the thread's screen
  * instead. A part with nothing to say, or that an older host cannot tell, is left out.
@@ -123,49 +174,81 @@ export function ThreadSummaryGroups({
   chat,
   project,
   branch,
+  asks,
   threads,
   results,
+  place,
   onReview,
+  onPullRequests,
   onInstructions,
-  onContext,
+  onSources,
+  onAgents,
+  leave,
+  agent,
+  host,
+  origin,
 }: {
   chat: Chat
   project?: string
   branch?: string
+  /** A project's threads that ask the person (`ProjectAsksGroup`). */
+  asks?: ReactNode
   threads: ReactNode
   /** What it made and was given (`WorkContentsGroups`). */
   results: ReactNode
+  /** Where it works: a project's folder and repositories (`ProjectPlaceGroups`), a thread's repository and branch. */
+  place?: ReactNode
   onReview?: () => void
+  /** Opens the thread's list of pull requests. */
+  onPullRequests?: (() => void) | undefined
   onInstructions?: (() => void) | undefined
-  onContext?: (() => void) | undefined
+  /** Opens the list of everything the thread drew on. */
+  onSources: () => void
+  /** Opens the list of its sub-agents. */
+  onAgents: () => void
+  /** Closes the sheet, then goes on. */
+  leave: (go: () => void) => void
+  /** What it runs on and what that cost. */
+  agent?: ReactNode
+  host?: ReactNode
+  /** Where it came from and who it reports to. */
+  origin?: ReactNode
 }) {
+  const inProject = isConversation(chat)
   const groups: Partial<Record<SummaryRowName, ReactNode>> = {
     progress: <ProgressGroup chat={chat} />,
     // Its pull request is what came of the changes, so both are one group.
-    changes: <ChangesGroup chat={chat} place={[project, branch].filter(Boolean).join(' · ')} onReview={onReview} />,
+    changes: (
+      <ChangesGroup
+        chat={chat}
+        place={[project, branch].filter(Boolean).join(' · ')}
+        onReview={onReview}
+        onPullRequests={onPullRequests}
+        leave={leave}
+      />
+    ),
+    agents: <AgentsGroup chat={chat} onAll={onAgents} />,
     results,
     instructions:
       chat.instructions && onInstructions ? (
-        <InstructionsGroup chat={chat} kind={chat.instructions} onPress={onInstructions} onContext={onContext} />
+        <InstructionsGroup kind={chat.instructions} onPress={onInstructions} />
       ) : null,
+    'needs-you': asks,
     threads,
-    sources: <SourcesGroup chat={chat} />,
+    sources: <SourcesGroup chat={chat} onAll={onSources} />,
+    folder: inProject ? place : null,
+    place: inProject ? null : place,
+    agent,
+    host,
+    origin,
   }
-  return SUMMARY_GROUPS.flatMap((group) => group.rows).map((name) => <Fragment key={name}>{groups[name]}</Fragment>)
+  return detailsGroups(inProject)
+    .flatMap((group): readonly SummaryRowName[] => group.rows)
+    .map((name) => <Fragment key={name}>{groups[name]}</Fragment>)
 }
 
-/** A chat's standing instructions and its context, or the instructions this thread started with. */
-function InstructionsGroup({
-  chat,
-  kind,
-  onPress,
-  onContext,
-}: {
-  chat: Chat
-  kind: NonNullable<Chat['instructions']>
-  onPress: () => void
-  onContext: (() => void) | undefined
-}) {
+/** A chat's standing instructions, or the instructions this thread started with. */
+function InstructionsGroup({ kind, onPress }: { kind: NonNullable<Chat['instructions']>; onPress: () => void }) {
   const say = useSay()
   return (
     <SheetGroup>
@@ -175,14 +258,6 @@ function InstructionsGroup({
         title={kind === 'none' ? say('Add instructions') : say('Project instructions')}
         onPress={onPress}
       />
-      {chat.contextItems !== undefined && onContext ? (
-        <SheetOption
-          key="context"
-          icon={Layers}
-          title={chat.contextItems ? `${say('Project context')} · ${chat.contextItems}` : say('Add context')}
-          onPress={onContext}
-        />
-      ) : null}
     </SheetGroup>
   )
 }
@@ -214,84 +289,104 @@ function ProgressGroup({ chat }: { chat: Chat }) {
 }
 
 /** The lines the thread changed with its branch, and its pull request with its status. */
-function ChangesGroup({ chat, place, onReview }: { chat: Chat; place: string; onReview?: () => void }) {
+function ChangesGroup({
+  chat,
+  place,
+  onReview,
+  onPullRequests,
+  leave,
+}: {
+  chat: Chat
+  place: string
+  onReview?: () => void
+  onPullRequests?: (() => void) | undefined
+  leave: (go: () => void) => void
+}) {
   const say = useSay()
+  const router = useRouter()
   const store = useStore()
   const changes = useThreadChanges(store.invoke, store.isOnline(chat.computerId), chat)
-  const pr = chat.pullRequest
-  if (!changes && !pr) return null
-  return (
-    <FoldingGroup foldKey="info-changes" title={say('Changes')}>
-      {changes ? (
-        <SheetOption
-          key="changes"
-          icon={GitBranch}
-          title={place || say('Changes')}
-          onPress={onReview}
-          trailing={
-            changes.added > 0 || changes.removed > 0 ? (
-              <T
-                size={font.caption}
-                style={{ fontVariant: ['tabular-nums'] }}
-                accessibilityLabel={say('{0} lines added, {1} lines removed', {
-                  '0': changes.added,
-                  '1': changes.removed,
-                })}
-              >
-                <T size={font.caption} tone="ok">{`+${changes.added}`}</T>
-                <T size={font.caption} tone="bad">{` −${changes.removed}`}</T>
-              </T>
-            ) : undefined
-          }
-        />
-      ) : null}
-      {pr ? (
-        <SheetOption
-          key="pull-request"
-          icon={GitPullRequest}
-          title={`#${pr.number} ${pr.title}`}
-          trailing={<StateBadge state={taskPullRequestState(pr)} />}
-          onPress={() => void Linking.openURL(pr.url)}
-        />
-      ) : null}
-    </FoldingGroup>
+  // A project works in repositories through its threads: with no code folder of its own there is nothing to name here.
+  const shown = changes && (chat.projectId !== STANDALONE || changes.added || changes.removed) ? changes : null
+  // Several are a group of their own, which says how they stand.
+  const several = chat.pullRequest?.otherCount ? chat.pullRequest : null
+  const pr = several ? null : chat.pullRequest
+  const group =
+    shown || pr ? (
+      <FoldingGroup foldKey="info-changes" title={say('Changes')}>
+        {shown ? (
+          <SheetOption
+            key="changes"
+            icon={GitBranch}
+            title={(chat.projectId !== STANDALONE && place) || say('Changes')}
+            onPress={onReview}
+            trailing={
+              shown.added > 0 || shown.removed > 0 ? (
+                <T
+                  size={font.caption}
+                  style={{ fontVariant: ['tabular-nums'] }}
+                  accessibilityLabel={say('{0} lines added, {1} lines removed', {
+                    '0': shown.added,
+                    '1': shown.removed,
+                  })}
+                >
+                  <T size={font.caption} tone="ok">{`+${shown.added}`}</T>
+                  <T size={font.caption} tone="bad">{` −${shown.removed}`}</T>
+                </T>
+              ) : undefined
+            }
+          />
+        ) : null}
+        {pr ? (
+          <SheetOption
+            key="pull-request"
+            icon={GitPullRequest}
+            title={`#${pr.number} ${pr.title}`}
+            foot={<PullRequestFoot state={taskPullRequestState(pr)} />}
+            onPress={() => leave(() => openPullRequestLink(store, router, chat.computerId, pr.url, say))}
+          />
+        ) : null}
+      </FoldingGroup>
+    ) : null
+  return several ? (
+    <>
+      {group}
+      <PullRequestGlanceGroup pr={several} onAll={onPullRequests} />
+    </>
+  ) : (
+    group
   )
 }
 
-/** The connectors and skills the thread drew on. */
-function SourcesGroup({ chat }: { chat: Chat }) {
+/** Its sub-agents, and how many are at work; it opens the list of them all. */
+function AgentsGroup({ chat, onAll }: { chat: Chat; onAll: () => void }) {
+  const say = useSay()
+  const online = useStoreValue((store) => store.isOnline(chat.computerId))
+  const agents = everyAgent(chat)
+  if (!agents.length) return null
+  const running = agents.filter((agent) => online && helperActive(agent)).length
+  return (
+    <SheetGroup>
+      <ViewAll
+        key="agents"
+        icon={Bot}
+        title={say('Agents')}
+        total={[running && say('{0} running', { 0: running }), agents.length].filter(Boolean).join(' · ')}
+        onPress={onAll}
+      />
+    </SheetGroup>
+  )
+}
+
+/** What the thread drew on, as one line of names; it opens the list of them. */
+function SourcesGroup({ chat, onAll }: { chat: Chat; onAll: () => void }) {
   const say = useSay()
   const sources = useThreadSources(chat)
-  if (!sources || !(sources.connectors.length + sources.skills.length)) return null
+  if (!sources?.length) return null
+  const names = new Set(sources.map(({ kind, name }) => (kind === 'skill' ? say('Skills') : name)))
   return (
-    <FoldingGroup foldKey="info-sources" title={say('Sources')}>
-      {sources.connectors.map((name) => (
-        <SheetOption key={`connector:${name}`} icon={Plug} title={name} help={say('Connector')} />
-      ))}
-      {sources.skills.map((name) => (
-        <SheetOption key={`skill:${name}`} icon={Sparkles} title={name} help={say('Skill')} />
-      ))}
-    </FoldingGroup>
+    <SheetGroup>
+      <SheetOption key="sources" icon={Plug} title={namesLine([...names])} help={say('Sources')} onPress={onAll} />
+    </SheetGroup>
   )
-}
-
-/** The connectors and skills a thread's agents used, read when the sheet opens; null until read and on an older host. */
-function useThreadSources(chat: Chat): ThreadSources | null {
-  const latest = useLatestStore()
-  const [sources, setSources] = useState<ThreadSources | null>(null)
-  const online = useStoreValue((store) => store.isOnline(chat.computerId))
-  useEffect(() => {
-    if (!online) return
-    let current = true
-    latest()
-      .invoke(chat.computerId, 'agent.sources', chat.taskId)
-      .then(
-        (value) => current && setSources(value),
-        () => undefined,
-      )
-    return () => {
-      current = false
-    }
-  }, [online, chat.computerId, chat.taskId, latest])
-  return sources
 }

@@ -1,4 +1,6 @@
 import { foldEventRuns, foldUpdates, LOUD_GOALS, type EventFamily } from '@ramu/shared/chat/eventRuns'
+import { dividerShown, withoutOpeningChanges, type DividerEvent } from '@ramu/shared/chat/threadDivider'
+import { sameSender } from '@ramu/shared/chat/messageSender'
 import { userMessageShown } from '@ramu/shared/chat/messageShown'
 import { reportPlacesOf } from './reportPlaces'
 import type { TranscriptItem } from './types'
@@ -7,9 +9,19 @@ import type { TranscriptItem } from './types'
 export const itemMessageShown = (item: Extract<TranscriptItem, { kind: 'user' }>) =>
   userMessageShown({ text: item.raw ?? item.text, from: item.from, attachments: item.attachments })
 
+/** What happened to the thread, when the row is that and nothing else. */
+export function dividersOf(item: TranscriptItem): DividerEvent[] | null {
+  if (item.kind === 'note') return item.divider ? [item.divider] : null
+  return item.kind === 'events' && item.family === 'divider'
+    ? item.items.flatMap((each) => dividersOf(each) ?? [])
+    : null
+}
+
 /** Another place in the conversation or the screen already says it, so the row is empty. */
 function drawsNothing(item: TranscriptItem, places: ReturnType<typeof reportPlacesOf>): boolean {
   if (places.asked.has(item.id)) return true
+  const events = dividersOf(item)
+  if (events) return !dividerShown(events)
   if (item.kind === 'note') return !!item.wait && !!item.limit
   if (item.kind !== 'user') return item.kind === 'end'
   if (!itemMessageShown(item)) return true
@@ -19,6 +31,7 @@ function drawsNothing(item: TranscriptItem, places: ReturnType<typeof reportPlac
 function familyOf(item: TranscriptItem): EventFamily | null {
   if (item.kind === 'threads') return item.request ? null : 'started'
   if (item.kind !== 'note') return null
+  if (item.divider) return 'divider'
   return item.thread ? 'threads' : item.goalNote ? 'goal' : null
 }
 
@@ -43,9 +56,14 @@ export function withEventRuns(
 ): TranscriptItem[] {
   const places = reportPlacesOf(items)
   // A start its thread's own row already shows is left out whole; other empty rows keep their place for what points there.
-  const told = rows.filter((item) => item.kind !== 'note' || !places.asked.has(item.id))
+  const told = withoutOpeningChanges(
+    rows.filter((item) => item.kind !== 'note' || !places.asked.has(item.id)),
+    (item) => (item.kind === 'end' ? [] : dividersOf(item)),
+  )
   const hidden = (item: TranscriptItem) => drawsNothing(item, places)
-  const folded = foldEventRuns(told, familyOf, hidden).map((row): TranscriptItem => {
+  // A divider that comes to nothing still joins the ones beside it, which it may cancel out.
+  const apart = (item: TranscriptItem) => !dividersOf(item) && hidden(item)
+  const folded = foldEventRuns(told, familyOf, apart).map((row): TranscriptItem => {
     if (row.kind !== 'event-run') return row
     const [first] = row.items
     if (row.items.length === 1) return first
@@ -70,8 +88,8 @@ export function withEventRuns(
 
 /** Rows one line tall that bring their own room, being tall enough for a finger. */
 const compact = (item: TranscriptItem) =>
-  item.kind === 'note' ||
-  item.kind === 'events' ||
+  (item.kind === 'note' && !item.divider) ||
+  (item.kind === 'events' && item.family !== 'divider') ||
   item.kind === 'updates' ||
   item.kind === 'threads' ||
   item.kind === 'goal'
@@ -95,6 +113,19 @@ export function closeRows(rows: readonly TranscriptItem[], items: readonly Trans
   return close
 }
 
+/** The messages right under another from the same sender, whose header names both. */
+export function followingRows(rows: readonly TranscriptItem[], items: readonly TranscriptItem[]): ReadonlySet<string> {
+  const places = reportPlacesOf(items)
+  const following = new Set<string>()
+  let last: TranscriptItem | undefined
+  for (const row of rows) {
+    if (drawsNothing(row, places)) continue
+    if (row.kind === 'user' && last?.kind === 'user' && sameSender(last.from, row.from)) following.add(row.id)
+    last = row
+  }
+  return following
+}
+
 /** The agent's words and work, which sit close together while its turn is at work. */
 const step = (item: TranscriptItem) =>
   ['text', 'thinking', 'tool', 'tools', 'agents', 'earlier-work'].includes(item.kind) ||
@@ -102,7 +133,7 @@ const step = (item: TranscriptItem) =>
 
 /**
  * The rows with a small gap under them: a step of the turn at work with another right after it, so they read as one
- * block. The gap is the same whether a note is quiet yet, so nothing moves when it becomes one.
+ * block, and the line that folds the older steps, which stands closer to what follows than to the message above.
  */
 export function stepRows(rows: readonly TranscriptItem[]): string[] {
   const top = rows.findLastIndex((row) => row.kind === 'summary' && !!row.live)
@@ -112,6 +143,6 @@ export function stepRows(rows: readonly TranscriptItem[]): string[] {
   if (at < 0) return []
   return rows.flatMap((row, index) => {
     const next = rows[index + 1]
-    return index >= at && next && step(row) && step(next) ? [row.id] : []
+    return index >= at && next && step(row) && (step(next) || row.kind === 'summary') ? [row.id] : []
   })
 }

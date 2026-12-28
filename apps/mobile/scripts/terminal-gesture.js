@@ -1,8 +1,11 @@
 // Runs inside the bundled terminal surface; no host credentials or network calls.
-// A hold that lifts without dragging sent no arrow, so it selects the word under the finger instead (`selectAt`).
+// A finger held still selects what is under it at once, as in any text, and dragging on from there stretches the
+// selection until the finger lifts (terminal-select.js). A swipe scrolls and two fingers change the text size. All of it
+// works in a terminal that takes no input too.
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- injected into the terminal bundle as source text by gen-terminal.mjs
-function installTerminalGesture(term, post, TerminalGesture, arrowSequence, pinchFontSize, refit, selectAt) {
-  const gesture = new TerminalGesture()
+function installTerminalGesture(term, post, holdMs, pinchFontSize, refit, selecting) {
+  /** How far a finger may drift before it is a swipe rather than a hold. */
+  const DRIFT = 8
   const pointers = new Set()
   // Two fingers pinch the text size; the phone stores the size it ends at.
   const positions = new Map()
@@ -14,50 +17,40 @@ function installTerminalGesture(term, post, TerminalGesture, arrowSequence, pinc
   let enabled = true,
     pointer = null,
     frame = 0,
-    reported = false,
-    steered = false,
-    lastUi = 0,
-    suppressClickUntil = 0
+    held = false,
+    suppressClickUntil = 0,
+    byMouse = false
   const previousSelection = document.body.style.userSelect
   function cancel() {
     if (frame) cancelAnimationFrame(frame)
     frame = 0
-    if (reported) {
-      post({ kind: 'gesture', active: false })
+    if (held) {
+      selecting.drop()
       suppressClickUntil = performance.now() + 200
     }
-    reported = false
-    steered = false
+    held = false
     pointer = null
-    gesture.cancel()
     document.body.style.userSelect = previousSelection
   }
-  function tick(now) {
+  function wait(now) {
+    frame = 0
     if (!pointer) return
-    const state = gesture.tick(now)
-    if (state.active) {
-      if (!reported) {
-        document.body.style.userSelect = 'none'
-        term.clearSelection()
-        try {
-          pointer.target.setPointerCapture(pointer.id)
-        } catch {}
-      }
-      if (!reported || now - lastUi >= 32 || state.steps) {
-        post({ kind: 'gesture', ...state })
-        lastUi = now
-      }
-      reported = true
-      if (state.direction) steered = true
-      if (state.steps && state.direction)
-        post({ kind: 'input', data: arrowSequence(state.direction, term.modes.applicationCursorKeysMode) })
+    if (now - pointer.since < holdMs) {
+      frame = requestAnimationFrame(wait)
+      return
     }
-    frame = requestAnimationFrame(tick)
+    held = true
+    post({ kind: 'hold' })
+    document.body.style.userSelect = 'none'
+    try {
+      pointer.target.setPointerCapture(pointer.id)
+    } catch {}
+    term.clearSelection()
+    selecting.holdAt(pointer.x, pointer.y)
   }
   document.addEventListener(
     'pointerdown',
     (event) => {
-      if (!enabled) return
       if (event.pointerType === 'mouse' && event.button !== 0) return
       pointers.add(event.pointerId)
       positions.set(event.pointerId, { x: event.clientX, y: event.clientY })
@@ -66,9 +59,14 @@ function installTerminalGesture(term, post, TerminalGesture, arrowSequence, pinc
         cancel()
         return
       }
-      pointer = { id: event.pointerId, target: event.target }
-      gesture.begin(event.clientX, event.clientY, performance.now())
-      frame = requestAnimationFrame(tick)
+      pointer = {
+        id: event.pointerId,
+        target: event.target,
+        x: event.clientX,
+        y: event.clientY,
+        since: performance.now(),
+      }
+      frame = requestAnimationFrame(wait)
     },
     true,
   )
@@ -86,11 +84,13 @@ function installTerminalGesture(term, post, TerminalGesture, arrowSequence, pinc
         return
       }
       if (!pointer || pointer.id !== event.pointerId) return
-      gesture.move(event.clientX, event.clientY, performance.now())
-      if (reported) {
-        event.preventDefault()
-        event.stopImmediatePropagation()
+      if (!held) {
+        if (Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) > DRIFT) cancel()
+        return
       }
+      selecting.dragTo(event.clientX, event.clientY)
+      event.preventDefault()
+      event.stopImmediatePropagation()
     },
     { capture: true, passive: false },
   )
@@ -99,7 +99,7 @@ function installTerminalGesture(term, post, TerminalGesture, arrowSequence, pinc
   document.addEventListener(
     'touchmove',
     (event) => {
-      if (reported || pinch) {
+      if (held || pinch) {
         event.preventDefault()
         event.stopImmediatePropagation()
       }
@@ -114,13 +114,12 @@ function installTerminalGesture(term, post, TerminalGesture, arrowSequence, pinc
       pinch = null
     }
     if (pointer && pointer.id === event.pointerId) {
-      const held = reported && !steered && event.type === 'pointerup'
-      if (reported) {
+      if (held) {
         event.preventDefault()
         event.stopImmediatePropagation()
       }
       cancel()
-      if (held) selectAt(event.clientX, event.clientY)
+      byMouse = event.pointerType === 'mouse'
     }
   }
   document.addEventListener('pointerup', end, { capture: true, passive: false })
@@ -129,36 +128,40 @@ function installTerminalGesture(term, post, TerminalGesture, arrowSequence, pinc
   document.addEventListener(
     'contextmenu',
     (event) => {
-      if (pointer || reported) {
+      if (pointer || held) {
         event.preventDefault()
         event.stopImmediatePropagation()
       }
     },
     true,
   )
-  document.addEventListener(
-    'click',
-    (event) => {
-      if (performance.now() < suppressClickUntil) {
-        event.preventDefault()
-        event.stopImmediatePropagation()
-      }
-    },
-    true,
-  )
+  // What a web view makes of the lifted finger afterwards: a program that uses the mouse must not read it as a click, and
+  // the terminal must not drop the selection the hold just made. A real mouse button's own release still goes through.
+  for (const type of ['touchend', 'mousedown', 'mouseup', 'click'])
+    document.addEventListener(
+      type,
+      (event) => {
+        if (performance.now() < suppressClickUntil && (type === 'click' || !byMouse)) {
+          event.preventDefault()
+          event.stopImmediatePropagation()
+        }
+      },
+      { capture: true, passive: false },
+    )
   function control(event) {
     try {
       const value = JSON.parse(event.data)
       if (value.kind === 'gesture-control') {
-        enabled = value.enabled === true
-        if (term.options) term.options.disableStdin = !enabled
-        if (!enabled) {
-          term.blur?.()
+        const next = value.enabled === true
+        if (next !== enabled) {
           pointers.clear()
           positions.clear()
           pinch = null
           cancel()
         }
+        enabled = next
+        if (term.options) term.options.disableStdin = !enabled
+        if (!enabled) term.blur?.()
       }
     } catch {}
   }

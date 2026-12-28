@@ -5,17 +5,17 @@ import { t, useLanguage } from '../i18n'
 import { useHost } from '../workspace/HostProvider'
 import { useHostRuntime, useWorkspace } from '../workspace/workspace'
 import { FileProblem } from './FileProblem'
-import { notifyError } from '../chat/Notifications'
-import { errorText } from '../lib/errors'
 import { isModelPath, ModelViewer } from '../interactive/ModelViewer'
 import { ImageCanvas } from '../chat/ImageCanvas'
 import { copyImage } from '../chat/copyImage'
 import { ViewerAction } from '../chat/ViewerDialog'
 import { useContextMenu } from '../Menu'
-import { Copy, FolderOpen } from '@/icons'
+import { Copy } from '@/icons'
 import { isDocumentKind, isOldOfficeFile, mediaKind } from '@ramu/shared/mediaFile'
 import { DocumentProblem, DocumentView, type DocumentKind } from '../documents/DocumentView'
 import { readFileBytes } from '../documents/fileBytes'
+import { FileBarActions, FilePageActions, fileActionEntries, fileActions } from './fileActions'
+import { PlayableFileView } from './PlayableFileView'
 import { useFolderImages, useMedia } from './folderMedia'
 
 /**
@@ -60,7 +60,8 @@ export function MediaFileView({
         onViewSource={onViewSource}
       />
     )
-  return <MediaPreview taskId={taskId} view={view} binding={binding} onViewSource={onViewSource} />
+  if (media !== 'image') return <PlayableFileView taskId={taskId} view={view} binding={binding} />
+  return <PicturePreview taskId={taskId} view={view} binding={binding} onViewSource={onViewSource} />
 }
 
 const KIND_NAMES: Record<DocumentKind, string> = {
@@ -84,7 +85,8 @@ function DocumentFileView({
   kind: DocumentKind
   onViewSource?: () => void
 }) {
-  const { invoke, isLocal } = useHost()
+  const host = useHost()
+  const { invoke } = host
   const { on } = useHostRuntime()
   const [revision, setRevision] = useState(0)
   const [bytes, setBytes] = useState<number | null>(null)
@@ -99,9 +101,7 @@ function DocumentFileView({
     [on, binding.cwd, view.path],
   )
   const name = view.path.split('/').at(-1) ?? view.path
-  // Finder shows only this computer's disk; from there the file opens in its own app.
-  const reveal = isLocal ? () => invoke('files.reveal', taskId, binding.repoId, view.path) : null
-  const onReveal = reveal && (() => void reveal().catch((error) => notifyError(errorText(error), t('Show in folder'))))
+  const actions = fileActions(host, taskId, binding.repoId, view.path)
   if (problem)
     return (
       <FileProblem
@@ -125,7 +125,7 @@ function DocumentFileView({
           {[t(KIND_NAMES[kind]), bytes === null ? '' : size(bytes)].filter(Boolean).join(' · ')}
         </span>
         <span className="ml-auto flex flex-none items-center gap-1">
-          {reveal && <ViewerAction icon={<FolderOpen size={14} />} label={t('Show in folder')} run={reveal} />}
+          <FileBarActions actions={actions} />
           {onViewSource && (
             <Button variant="ghost" size="sm" onClick={onViewSource}>
               {t('View source')}
@@ -134,7 +134,7 @@ function DocumentFileView({
         </span>
       </div>
       {isOldOfficeFile(name) ? (
-        <DocumentProblem problem="old" onReveal={onReveal} />
+        <DocumentProblem problem="old" actions={<FilePageActions actions={actions} />} />
       ) : (
         <DocumentView
           id={view.path}
@@ -150,7 +150,7 @@ function DocumentFileView({
             return loaded
           }}
           onError={(error) => setProblem({ error })}
-          onReveal={onReveal}
+          actions={<FilePageActions actions={actions} />}
         />
       )}
     </div>
@@ -170,26 +170,45 @@ function ModelFileView({
   const { invoke } = useHost()
   const { on } = useHostRuntime()
   const [revision, setRevision] = useState(0)
+  const [problem, setProblem] = useState<{ error: unknown } | null>(null)
+  const reload = () => {
+    setProblem(null)
+    setRevision((value) => value + 1)
+  }
   useEffect(
     () =>
       on('fs:changed', ({ cwd, path }) => {
-        if (cwd === binding.cwd && path === view.path) setRevision((value) => value + 1)
+        if (cwd !== binding.cwd || path !== view.path) return
+        setProblem(null)
+        setRevision((value) => value + 1)
       }),
     [on, binding.cwd, view.path],
   )
   const name = view.path.split('/').at(-1) ?? view.path
+  if (problem)
+    return (
+      <FileProblem
+        error={problem.error}
+        taskId={taskId}
+        viewId={view.id}
+        binding={binding}
+        path={view.path}
+        onRetry={reload}
+      />
+    )
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col overflow-auto p-3">
       <ModelViewer
         source={`${binding.cwd}/${view.path}#${revision}`}
         title={name}
         load={(labels) => invoke('files.modelViewer', taskId, binding.repoId, view.path, labels)}
+        onProblem={(error) => setProblem({ error })}
       />
     </div>
   )
 }
 
-function MediaPreview({
+function PicturePreview({
   taskId,
   view,
   binding,
@@ -201,25 +220,24 @@ function MediaPreview({
   onViewSource?: () => void
 }) {
   const ws = useWorkspace()
-  const image = mediaKind(view.path) === 'image'
-  const images = useFolderImages(taskId, binding, view.path, image)
+  const host = useHost()
+  const images = useFolderImages(taskId, binding, view.path, true)
   const { media, problem, retry } = useMedia(taskId, binding, view.path, images)
   // The picture that could not be drawn, and the size of the one that was.
   const [broken, setBroken] = useState<string | null>(null)
   const [dimensions, setDimensions] = useState<{ url: string; text: string } | null>(null)
   const name = view.path.split('/').at(-1) ?? view.path
   const url = media?.url
+  const actions = fileActions(host, taskId, binding.repoId, view.path)
   // The same actions as the image viewer, on a right-click of the picture.
   const imageMenu = useContextMenu(t('Image actions'), [
     { key: 'copy', label: t('Copy image'), onSelect: () => void (url && copyImage(url).catch(() => {})) },
     ...(onViewSource ? [{ key: 'source', label: t('View source'), onSelect: onViewSource }] : []),
+    ...fileActionEntries(actions),
   ])
   const fileProblem = problem !== null && (
     <FileProblem error={problem} taskId={taskId} viewId={view.id} binding={binding} path={view.path} onRetry={retry} />
   )
-  if (!image && fileProblem) return fileProblem
-  if (!image && !media) return null
-  const kind = image ? 'image' : media!.mimeType.split('/')[0]
   const index = images.indexOf(view.path)
   return (
     <div className="media-view flex flex-col h-full min-h-0 min-w-0">
@@ -232,9 +250,10 @@ function MediaPreview({
               .join(' · ')}
         </span>
         <span className="ml-auto flex flex-none items-center gap-1">
-          {kind === 'image' && url && (
+          {url && (
             <ViewerAction key={url} icon={<Copy size={14} />} label={t('Copy image')} run={() => copyImage(url)} />
           )}
+          <FileBarActions actions={actions} />
           {onViewSource && (
             <Button variant="ghost" size="sm" onClick={onViewSource}>
               {t('View source')}
@@ -242,49 +261,39 @@ function MediaPreview({
           )}
         </span>
       </div>
-      {kind === 'image' ? (
-        // The image viewer's own canvas: fit, zoom with the bar or the wheel, rotate, and drag to move a zoomed picture.
-        <div className="relative flex min-h-0 flex-1 flex-col bg-surface" onContextMenu={imageMenu.onContextMenu}>
-          {imageMenu.menu}
-          <ImageCanvas
-            src={url && url !== broken ? url : null}
-            alt={name}
-            arrowsNeedFocus
-            notice={
-              fileProblem ||
-              (url && url === broken ? (
-                <p className="m-auto text-bad" role="alert">
-                  {t('This image could not be displayed.')}
-                </p>
-              ) : null)
-            }
-            onSize={(natural) => url && setDimensions({ url, text: `${natural.width}×${natural.height}` })}
-            onError={() => setBroken(url ?? null)}
-            navigation={
-              index < 0 || images.length < 2
-                ? undefined
-                : {
-                    index,
-                    count: images.length,
-                    previousLabel: t('Previous image'),
-                    nextLabel: t('Next image'),
-                    onStep: (by) => {
-                      const next = images[index + by]
-                      if (next) ws.showFileInView(view.id, next)
-                    },
-                  }
-            }
-          />
-        </div>
-      ) : (
-        <div className="flex-1 min-h-0 overflow-auto grid place-items-center p-3 bg-surface">
-          {kind === 'video' ? (
-            <video controls src={url} className="max-w-full max-h-full" aria-label={name} />
-          ) : (
-            <audio controls src={url} className="w-full max-w-xl" aria-label={name} />
-          )}
-        </div>
-      )}
+      {/* The image viewer's own canvas: fit, zoom with the bar or the wheel, rotate, and drag to move a zoomed picture. */}
+      <div className="relative flex min-h-0 flex-1 flex-col bg-surface" onContextMenu={imageMenu.onContextMenu}>
+        {imageMenu.menu}
+        <ImageCanvas
+          src={url && url !== broken ? url : null}
+          alt={name}
+          arrowsNeedFocus
+          notice={
+            fileProblem ||
+            (url && url === broken ? (
+              <p className="m-auto text-bad" role="alert">
+                {t('This image could not be displayed.')}
+              </p>
+            ) : null)
+          }
+          onSize={(natural) => url && setDimensions({ url, text: `${natural.width}×${natural.height}` })}
+          onError={() => setBroken(url ?? null)}
+          navigation={
+            index < 0 || images.length < 2
+              ? undefined
+              : {
+                  index,
+                  count: images.length,
+                  previousLabel: t('Previous image'),
+                  nextLabel: t('Next image'),
+                  onStep: (by) => {
+                    const next = images[index + by]
+                    if (next) ws.showFileInView(view.id, next)
+                  },
+                }
+          }
+        />
+      </div>
     </div>
   )
 }

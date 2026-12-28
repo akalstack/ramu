@@ -4,7 +4,8 @@ import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { cn } from 'cn'
 import { t, useLanguage } from './../i18n'
 import { Button } from '@/components/desktop-button'
-import { RotateCw, WrapText } from '@/icons'
+import { WrapText } from '@/icons'
+import { RefreshIcon } from '@/components/refresh-icon'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { MarkdownViewControl, initialMarkdownView } from '../editor/MarkdownViewControl'
 import type { AppPreferences } from '@ramu/shared/types'
@@ -20,9 +21,9 @@ import { monaco } from '../editor/monaco'
 import { applyEditorConfig, normalizeForSave } from '../editor/editorConfig'
 import { errorText } from '../workspace/TaskPane'
 import { useHostRuntime, useWorkspace } from '../workspace/workspace'
-import { useHost } from '../workspace/HostProvider'
+import { useHost, useHostConnection } from '../workspace/HostProvider'
 import { useOpenFileLink } from '../workspace/useOpenFileLink'
-import type { MarkdownLinkTarget } from '@ramu/shared/workspace/fileLinks'
+import { shownFilePath, type MarkdownLinkTarget } from '@ramu/shared/workspace/fileLinks'
 import { fileSource } from '@ramu/shared/workspace/explorer'
 import { MediaFileView, isMedia, isSvg, isTable } from './MediaFileView'
 import { deviceStorage } from '../deviceStorage'
@@ -31,6 +32,8 @@ import { editorThemeName } from '../editor/editorTheme'
 import { PaneBanner } from '../components/pane-banner'
 import { systemErrorKind } from '@ramu/shared/systemErrors'
 import { FileProblem } from './FileProblem'
+import { HostDownloadBar } from './HostDownloadBar'
+import { FileBarActions, fileActions } from './fileActions'
 import { onHostChanges } from '../workspace/hostChanges'
 
 /** Word wrap is one choice for every editor, kept across sessions. */
@@ -73,7 +76,8 @@ function TextFileView({
   const readOnly = !!view.readOnly
   const viewOnly = hostViewOnly || readOnly
   const ws = useWorkspace()
-  const { invoke, status: hostStatus } = useHost()
+  const fileHost = useHost()
+  const { invoke, status: hostStatus } = fileHost
   const { on: onHostEvent } = useHostRuntime()
   const { preferences } = useAppSettings()
   const openFileLink = useOpenFileLink(taskId)
@@ -438,7 +442,7 @@ function TextFileView({
           </span>
         )}
         <span className="path text-muted-foreground overflow-hidden text-ellipsis whitespace-nowrap min-w-0">
-          {view.path}
+          {shownFilePath(binding.repoId, view.path)}
         </span>
         {markdown && <MarkdownViewControl mode={mode} onChange={setMode} diagram={diagram} />}
         {viewer && (
@@ -446,10 +450,11 @@ function TextFileView({
             {viewer.label}
           </Button>
         )}
+        <FileBarActions actions={fileActions(fileHost, taskId, binding.repoId, view.path)} />
         <Button
           variant="ghost"
           size="icon-xs"
-          className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
+          className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
           aria-label={t('Reload from disk')}
           title={t('Reload from disk')}
           disabled={reloading}
@@ -461,13 +466,13 @@ function TextFileView({
             void reload().finally(() => setReloading(false))
           }}
         >
-          <RotateCw size={14} className={reloading ? 'spin [animation:spin_0.9s_linear_infinite]' : ''} />
+          <RefreshIcon busy={reloading} />
         </Button>
         {(!markdown || mode === 'source') && (
           <Button
             variant="ghost"
             size="icon-xs"
-            className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
+            className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
             aria-pressed={wrap}
             aria-label={t('Word wrap')}
             title={t('Word wrap: {0} (⌥Z)', { '0': wrap ? 'on' : 'off' })}
@@ -624,18 +629,35 @@ export function FileView(props: { taskId: string; view: FileViewDesc; binding: R
   // Jumping to a line (a finding, a search hit) means the person wants the code.
   useEffect(() => setSource(!!selection), [path, selection])
   const text = isSvg(path) || isTable(path)
+  const host = useHost()
+  const { name: hostName } = useHostConnection()
   return (
     <WorkspaceAccessBoundary>
-      {(isMedia(path) || isTable(path)) && !(text && source) ? (
-        <MediaFileView {...props} onViewSource={text ? () => setSource(true) : undefined} />
-      ) : (
-        <TextFileView
-          {...props}
-          viewer={
-            text ? { label: isSvg(path) ? t('View image') : t('View table'), open: () => setSource(false) } : undefined
-          }
-        />
-      )}
+      <div className="flex h-full min-h-0 min-w-0 flex-col">
+        {!host.isLocal && (
+          <HostDownloadBar
+            hostId={host.id}
+            hostName={hostName}
+            taskId={props.taskId}
+            repoId={props.binding.repoId}
+            path={path}
+          />
+        )}
+        <div className="min-h-0 flex-1">
+          {(isMedia(path) || isTable(path)) && !(text && source) ? (
+            <MediaFileView {...props} onViewSource={text ? () => setSource(true) : undefined} />
+          ) : (
+            <TextFileView
+              {...props}
+              viewer={
+                text
+                  ? { label: isSvg(path) ? t('View image') : t('View table'), open: () => setSource(false) }
+                  : undefined
+              }
+            />
+          )}
+        </div>
+      </div>
     </WorkspaceAccessBoundary>
   )
 }

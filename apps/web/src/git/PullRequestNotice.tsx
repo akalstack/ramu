@@ -87,17 +87,17 @@ export function PullRequestNotice({
       role={live ? 'status' : undefined}
       className={cn('rounded-(--radius-m) border', TONE_CARD[tone], className)}
     >
-      <div className="flex min-h-9 min-w-0 items-center gap-2 py-1 pr-1.5 pl-2.5">
+      <div
+        className={cn(
+          'flex min-h-9 min-w-0 items-center gap-2 rounded-[calc(var(--radius-m)-1px)] py-1 pr-1.5 pl-2.5',
+          onToggle && 'row-fill',
+        )}
+      >
         <span className={cn('flex size-4 flex-none items-center justify-center', TONE_ICON[tone])} aria-hidden="true">
           {icon}
         </span>
         {onToggle ? (
-          <RowButton
-            stacked
-            className="min-h-0 flex-1 p-0 hover:bg-transparent"
-            aria-expanded={expanded}
-            onClick={onToggle}
-          >
+          <RowButton stacked className="row-main min-h-0 flex-1 p-0" aria-expanded={expanded} onClick={onToggle}>
             {text}
           </RowButton>
         ) : (

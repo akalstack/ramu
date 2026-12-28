@@ -1,4 +1,5 @@
-import { BrowserFrames } from './browserFrames'
+import { BrowserFrames, pageAnswer } from './browserFrames'
+import { FramedPage, type GuestActResult, type GuestSession } from './framedPage'
 import { randomUUID } from 'node:crypto'
 import { mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -8,14 +9,14 @@ import type {
   BrowserDiagnostics,
   BrowserDialog,
   BrowserFieldFocus,
+  BrowserLayout,
   BrowserScreenshot,
   BrowserTabAdjust,
 } from '@ramu/shared/browserBridge'
-import type { PointerAim } from '@ramu/shared/agentPointer'
 import { BROWSER_INPUT_KEY } from '@ramu/shared/browserBridge'
 import type { ElectronCookie } from '@ramu/shared/browserImport'
 import type { BrowserViewport } from '@ramu/shared/types/browser'
-import { browserGuestScript } from '@ramu/shared/browserGuestScript'
+import { browserGuestScript, type GuestSpot } from '@ramu/shared/browserGuestScript'
 import { HostDownloads } from './hostDownloads'
 import { profileInUse, releaseProfileLock } from './profileLock'
 import { browserFaviconFrom } from '@ramu/shared/browserLinks'
@@ -36,6 +37,15 @@ const LAUNCH: LaunchOptions = {
   ignoreDefaultArgs: ['--enable-automation'],
   args: ['--disable-blink-features=AutomationControlled'],
 }
+
+/** The layout every page starts with, and has whenever no phone or agent chose another. */
+const DEFAULT_VIEWPORT = { width: 1024, height: 768 }
+/** How long a new layout waits for input that has not finished. */
+const LAYOUT_WAIT_MS = 1000
+/** About half a fingertip, in page pixels: how far beside a small control a tap still means it. */
+const FINGER_RADIUS = 12
+const sameSize = (a: { width: number; height: number }, b: { width: number; height: number }) =>
+  a.width === b.width && a.height === b.height
 
 /** Host-owned Chromium. No public debugging port, external executable arguments or page-supplied JS. */
 export class HostGuestFactory implements GuestFactory {
@@ -70,7 +80,7 @@ export class HostGuestFactory implements GuestFactory {
     })
     try {
       const context = await browser.newContext({
-        viewport: { width: 1024, height: 768 },
+        viewport: null,
         acceptDownloads: false,
         permissions: [],
       })
@@ -109,7 +119,7 @@ export class HostGuestFactory implements GuestFactory {
           chromium.launchPersistentContext(directory, {
             executablePath: this.executable,
             ...LAUNCH,
-            viewport: { width: 1024, height: 768 },
+            viewport: null,
             acceptDownloads: false,
             permissions: [],
           })
@@ -204,11 +214,9 @@ export class HostGuestFactory implements GuestFactory {
     let frameId: string | undefined
     let downloadFrameId: string | undefined
     let targetId: string | undefined
-    let frames: BrowserFrames | undefined
     let cdp: CDPSession | undefined
     let page: Page | undefined
     // The layout size the page currently has: the default, or the controlling phone's screen.
-    const DEFAULT_VIEWPORT = { width: 1024, height: 768 }
     let viewport = DEFAULT_VIEWPORT
     // Page zoom, as in a desktop browser: the page lays out in fewer CSS pixels, each drawn larger.
     let zoom = 1
@@ -218,9 +226,75 @@ export class HostGuestFactory implements GuestFactory {
       emulated
         ? { width: emulated.width, height: emulated.height }
         : { width: Math.round(viewport.width / zoom), height: Math.round(viewport.height / zoom) }
-    const applyZoom = async () => {
-      if (zoom === 1) return
-      await cdp!.send('Emulation.setDeviceMetricsOverride', { ...css(), deviceScaleFactor: zoom, mobile: false })
+    const frames = new BrowserFrames(
+      {
+        send: (method, params) => cdp!.send(method as Parameters<CDPSession['send']>[0], params),
+        listen: (receive) => {
+          cdp!.on('Page.screencastFrame', receive)
+          return () => cdp!.off('Page.screencastFrame', receive)
+        },
+      },
+      { size: DEFAULT_VIEWPORT, exact: true },
+    )
+    /**
+     * Only the page's own size is set, never through Playwright, which resizes the browser's window with it: a window
+     * never gets narrower than 500 pixels, so a phone's page was drawn at the left of a picture 500 wide. Taps then
+     * landed beside what was touched, and the picture was too low for the viewer.
+     */
+    const applyLayout = async () => {
+      const screen = emulated ?? viewport
+      await cdp!.send('Emulation.setDeviceMetricsOverride', {
+        ...css(),
+        deviceScaleFactor: emulated ? 1 : zoom,
+        mobile: emulated?.mobile ?? false,
+        screenWidth: screen.width,
+        screenHeight: screen.height,
+      })
+    }
+    /** Laying the page out and a person's input take turns, so no tap is placed on a page halfway between two sizes. */
+    let turn: Promise<unknown> = Promise.resolve()
+    const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
+      const run = turn.then(work)
+      turn = run.catch(() => {})
+      return run
+    }
+    /** A click whose website dialog waits for an answer must not hold the layout back with it. */
+    const afterInput = () =>
+      Promise.race([turn, new Promise((resolve) => setTimeout(resolve, LAYOUT_WAIT_MS).unref?.())])
+    /** The layout being applied; the agent reads and acts on the page once it is done. */
+    let laying: Promise<unknown> = Promise.resolve()
+    const layOut = async (change: () => void) => {
+      await ready
+      const work = async () => {
+        const before = css()
+        change()
+        const size = css()
+        // Where things are now, for a tap that is already on its way.
+        await pageAnswer(spotted('remember', { x: 0, y: 0, layout: frames.page.layout }))
+        frames.relayout(size)
+        try {
+          await applyLayout()
+        } finally {
+          // A keyboard took part of the page: the field being typed into comes into view before the page is shown.
+          if (size.width === before.width && size.height < before.height) await pageAnswer(isolated('focus'))
+          frames.refresh()
+        }
+      }
+      const done = afterInput().then(work)
+      laying = done
+      turn = done.catch(() => {})
+      await done
+      handlers.onChanged?.()
+    }
+    /** Where a point of the picture is on the page now; null when what was there has moved away or is not known. */
+    const placed = async (point: { x: number; y: number }, on?: BrowserLayout) => {
+      const now = frames.page
+      if (!on || on.layout === now.layout || sameSize(on, now))
+        return { x: point.x * now.width, y: point.y * now.height }
+      const found = await pageAnswer(
+        spotted('relocate', { layout: on.layout, x: point.x * on.width, y: point.y * on.height }),
+      )
+      return found?.points?.[0] ?? null
     }
     const ready = Promise.resolve()
       .then(() => this.context(partition))
@@ -288,6 +362,7 @@ export class HostGuestFactory implements GuestFactory {
             })
         })
         cdp = await context.newCDPSession(page)
+        await applyLayout()
         const agent = browserUserAgent(await page.evaluate(() => navigator.userAgent))
         await cdp.send('Emulation.setUserAgentOverride', {
           userAgent: agent,
@@ -320,8 +395,8 @@ export class HostGuestFactory implements GuestFactory {
       })
     ready.catch(() => {})
     const isolated = async <T>(
-      operation: 'inspect' | 'read' | 'act' | 'focus',
-      action?: Parameters<GuestPage['act']>[0],
+      operation: 'inspect' | 'read' | 'act' | 'focus' | 'probe' | 'remember' | 'relocate',
+      action?: Parameters<GuestPage['act']>[0] | GuestSpot,
     ): Promise<T> => {
       await ready
       const evaluate = async () => {
@@ -358,6 +433,44 @@ export class HostGuestFactory implements GuestFactory {
       }
       return result.result.value as T
     }
+    const spotted = (operation: 'remember' | 'relocate', spot: Omit<GuestSpot, 'kind'>) =>
+      isolated<GuestActResult>(operation, { kind: 'spot', ...spot })
+    const session = (of: CDPSession): GuestSession => ({
+      send: (method, params) => of.send(method as Parameters<CDPSession['send']>[0], params as never),
+    })
+    const apart = new Map<string, GuestSession>()
+    const framed = new FramedPage(
+      async () => {
+        await ready
+        return session(cdp!)
+      },
+      async (frameId) => {
+        const known = apart.get(frameId)
+        if (known) return known
+        const page = await ready
+        for (const frame of page.frames()) {
+          if (frame === page.mainFrame()) continue
+          // Refused for a frame that shares the page's process: the page's own connection reaches it.
+          const own = await page
+            .context()
+            .newCDPSession(frame)
+            .catch(() => null)
+          if (!own) continue
+          const { frameTree } = await own.send('Page.getFrameTree')
+          own.on('close', () => apart.delete(frameTree.frame.id))
+          if (apart.has(frameTree.frame.id)) await own.detach().catch(() => {})
+          else apart.set(frameTree.frame.id, session(own))
+          if (frameTree.frame.id === frameId) break
+        }
+        return apart.get(frameId) ?? null
+      },
+    )
+    /** A finger's tap. Chromium picks the control it meant when it lands just beside a small one. */
+    const tap = async (at: { x: number; y: number }) => {
+      const touchPoints = [{ ...at, radiusX: FINGER_RADIUS, radiusY: FINGER_RADIUS }]
+      await cdp!.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints })
+      await cdp!.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    }
     const history = async (kind: 'back' | 'forward' | 'reload') => {
       const page = await ready
       const options = { waitUntil: 'domcontentloaded' as const, timeout: 15_000 }
@@ -381,9 +494,22 @@ export class HostGuestFactory implements GuestFactory {
       back: () => history('back'),
       forward: () => history('forward'),
       reload: () => history('reload'),
-      inspect: () => isolated<PageSnapshot>('inspect'),
+      inspect: async () => {
+        await laying.catch(() => {})
+        framed.forget()
+        return isolated<PageSnapshot>('inspect')
+      },
+      outline: async (keep) => {
+        await laying.catch(() => {})
+        return framed.outline(keep)
+      },
       inspectReadOnly: () => isolated<PageSnapshot>('read'),
       focusedField: () => isolated<BrowserFieldFocus>('focus'),
+      fieldAt: async ({ on, ...point }) => {
+        const at = await placed(point, on)
+        if (!at) return { editable: false }
+        return isolated<BrowserFieldFocus>('probe', { kind: 'spot', layout: frames.page.layout, ...at })
+      },
       adjust: async (change: BrowserTabAdjust) => {
         const page = await ready
         if (change.hardReload) {
@@ -397,51 +523,21 @@ export class HostGuestFactory implements GuestFactory {
         // Only the HTTP cache: cookies, storage and sign-ins in the profile are kept.
         if (change.clearCache) await cdp!.send('Network.clearBrowserCache')
         if (change.zoom !== undefined && change.zoom !== zoom) {
-          zoom = change.zoom
-          if (zoom === 1)
-            await cdp!.send('Emulation.setDeviceMetricsOverride', { ...viewport, deviceScaleFactor: 1, mobile: false })
-          else await applyZoom()
-          handlers.onChanged?.()
+          const next = change.zoom
+          await layOut(() => (zoom = next))
         }
       },
-      emulate: async (next) => {
-        const page = await ready
-        emulated = next
-        if (next) {
-          await page.setViewportSize({ width: next.width, height: next.height })
-          await cdp!.send('Emulation.setDeviceMetricsOverride', {
-            width: next.width,
-            height: next.height,
-            deviceScaleFactor: 1,
-            mobile: next.mobile,
-          })
-        } else {
-          await page.setViewportSize(viewport)
-          if (zoom === 1)
-            await cdp!.send('Emulation.setDeviceMetricsOverride', { ...viewport, deviceScaleFactor: 1, mobile: false })
-          else await applyZoom()
-        }
-        handlers.onChanged?.()
-      },
+      emulate: (next) => layOut(() => (emulated = next)),
       fit: async (size) => {
-        const page = await ready
         const next = size ?? DEFAULT_VIEWPORT
-        if (next.width === viewport.width && next.height === viewport.height) return
-        await page.setViewportSize(next)
-        viewport = next
-        await applyZoom()
-        handlers.onChanged?.()
+        if (sameSize(next, viewport)) return
+        await layOut(() => (viewport = next))
       },
       act: async (action, aimed) => {
-        const result = await isolated<{
-          ok: boolean
-          reason?: string
-          points?: { x: number; y: number }[]
-          wheel?: { x: number; y: number; deltaX: number; deltaY: number }
-          insertText?: string
-          scroll?: PageSnapshot['scroll']
-          aim?: PointerAim
-        }>('act', action)
+        await laying.catch(() => {})
+        const result = await (framed.active
+          ? framed.act(action, async ({ x, y }) => (await ready).mouse.move(x, y))
+          : isolated<GuestActResult>('act', action))
         if (!result.ok) return result
         if (result.aim) aimed?.(result.aim)
         const page = await ready
@@ -486,54 +582,77 @@ export class HostGuestFactory implements GuestFactory {
       input: async (input) => {
         if (!human || destroyed) throw new Error('This device no longer controls the browser.')
         const page = await ready
-        if (!human || destroyed) throw new Error('This device no longer controls the browser.')
-        if (input.kind === 'click')
-          await page.mouse.click(input.x * css().width, input.y * css().height, {
-            button: input.button,
-            clickCount: input.clickCount,
-          })
-        else if (input.kind === 'drag') {
-          await page.mouse.move(input.x * css().width, input.y * css().height)
-          await page.mouse.down()
-          try {
-            await page.mouse.move(input.toX * css().width, input.toY * css().height, { steps: 5 })
-          } finally {
-            await page.mouse.up()
+        await inTurn(async () => {
+          if (!human || destroyed) throw new Error('This device no longer controls the browser.')
+          if (input.kind === 'click') {
+            const at = await placed(input, input.on)
+            // What was there is gone from the page the person now sees: pressing something else instead would be worse.
+            if (!at) return
+            if (input.touch && input.button === 'left') await tap(at)
+            else await page.mouse.click(at.x, at.y, { button: input.button, clickCount: input.clickCount })
+          } else if (input.kind === 'drag') {
+            const now = frames.page
+            if (input.on && input.on.layout !== now.layout && !sameSize(input.on, now)) return
+            await page.mouse.move(input.x * now.width, input.y * now.height)
+            await page.mouse.down()
+            try {
+              await page.mouse.move(input.toX * now.width, input.toY * now.height, { steps: 5 })
+            } finally {
+              await page.mouse.up()
+            }
+          } else if (input.kind === 'scroll') {
+            const now = frames.page
+            // In the page's own pixels, so a page that only got shorter still scrolls the part under the finger.
+            const on = input.on ?? now
+            const at = input.at && {
+              x: Math.min(now.width - 1, input.at.x * on.width),
+              y: Math.min(now.height - 1, input.at.y * on.height),
+            }
+            // Wheel where the finger is, so the scrollable area under it moves, not whatever the last pointer was over. A
+            // finger moves no pointer there, which would leave whatever it passed looking hovered.
+            if (at && input.touch)
+              await cdp!.send('Input.dispatchMouseEvent', {
+                type: 'mouseWheel',
+                ...at,
+                deltaX: input.x,
+                deltaY: input.y,
+              })
+            else {
+              if (at) await page.mouse.move(at.x, at.y)
+              await page.mouse.wheel(input.x, input.y)
+            }
+          } else if (input.kind === 'text') await page.keyboard.insertText(input.text)
+          else {
+            const modifiers = input.modifiers ?? []
+            if (!BROWSER_INPUT_KEY.test(input.key) || (input.key.length === 1 && !modifiers.some((m) => m !== 'Shift')))
+              throw new Error('Unsupported browser key.')
+            // Playwright resolves ControlOrMeta to this host's shortcut key and runs macOS editing commands for it.
+            const held = [...new Set(modifiers.map((m) => (m === 'Primary' ? 'ControlOrMeta' : m)))]
+            await page.keyboard.press([...held, input.key].join('+'))
           }
-        } else if (input.kind === 'scroll') {
-          // Wheel where the finger is, so the scrollable area under it moves, not whatever the last pointer was over.
-          if (input.at) await page.mouse.move(input.at.x * css().width, input.at.y * css().height)
-          await page.mouse.wheel(input.x, input.y)
-        } else if (input.kind === 'text') await page.keyboard.insertText(input.text)
-        else {
-          const modifiers = input.modifiers ?? []
-          if (!BROWSER_INPUT_KEY.test(input.key) || (input.key.length === 1 && !modifiers.some((m) => m !== 'Shift')))
-            throw new Error('Unsupported browser key.')
-          // Playwright resolves ControlOrMeta to this host's shortcut key and runs macOS editing commands for it.
-          const held = [...new Set(modifiers.map((m) => (m === 'Primary' ? 'ControlOrMeta' : m)))]
-          await page.keyboard.press([...held, input.key].join('+'))
-        }
+        })
       },
       nextFrame: async (after) => {
         await ready
-        frames ??= new BrowserFrames({
-          send: (method, params) => cdp!.send(method as Parameters<CDPSession['send']>[0], params),
-          listen: (receive) => {
-            cdp!.on('Page.screencastFrame', receive)
-            return () => cdp!.off('Page.screencastFrame', receive)
-          },
-        })
         return frames.next(after)
       },
       screenshot: async (): Promise<BrowserScreenshot> => {
         const page = await ready
+        await laying.catch(() => {})
         const size = css()
+        const shown = frames.page
         if (size.width <= 1920 && size.height <= 1920) {
           for (const quality of [60, 40, 20]) {
             // CSS pixels, so a zoomed page still matches the size reported to the agent.
             const bytes = await page.screenshot({ type: 'jpeg', quality, timeout: 5000, scale: 'css' })
             if (bytes.length <= 128000)
-              return { mimeType: 'image/jpeg', data: bytes.toString('base64'), width: size.width, height: size.height }
+              return {
+                mimeType: 'image/jpeg',
+                data: bytes.toString('base64'),
+                width: size.width,
+                height: size.height,
+                page: shown,
+              }
           }
         }
         const fitScale = Math.min(1, 1920 / Math.max(1, size.width), 1920 / Math.max(1, size.height))
@@ -546,7 +665,7 @@ export class HostGuestFactory implements GuestFactory {
             quality: 35,
             clip: { x: 0, y: 0, width: size.width, height: size.height, scale },
           })) as { data: string }
-          if (data.length <= 170668) return { mimeType: 'image/jpeg', data, width, height }
+          if (data.length <= 170668) return { mimeType: 'image/jpeg', data, width, height, page: shown }
         }
         throw new Error('This page image is too large. Use its text snapshot.')
       },
@@ -568,7 +687,7 @@ export class HostGuestFactory implements GuestFactory {
       destroy: () => {
         if (destroyed) return
         destroyed = true
-        frames?.close()
+        frames.close()
         if (downloadFrameId) this.downloadFrames.delete(downloadFrameId)
         if (targetId) this.titles.delete(targetId)
         human = false

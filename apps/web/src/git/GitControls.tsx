@@ -1,5 +1,5 @@
 import { t, useLanguage } from '../i18n'
-import { FolderGit2, GitBranch } from '@/icons'
+import { GitBranch, RepositoryGlyph } from '@/icons'
 import { useEffect } from 'react'
 import type { GitBranchInfo } from '@ramu/shared/types'
 import { branchSections, worktreePlaces } from '@ramu/shared/branchSections'
@@ -35,7 +35,7 @@ export function branchOptions(
       return {
         ...row(branch, t('In other worktrees')),
         detail,
-        icon: <FolderGit2 size={13} className="text-muted-foreground" aria-hidden />,
+        icon: <RepositoryGlyph size={13} className="text-muted-foreground" aria-hidden />,
         title: `${branch.name}\n${t('Checked out in {0}. Open that worktree to work on it.', { '0': branch.worktree })}`,
         ariaLabel: `${branch.name}, ${detail}`,
         disabled: true,

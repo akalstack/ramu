@@ -23,12 +23,13 @@ import { stackPlaces } from '@ramu/shared/pullRequestStacks'
 import {
   Check,
   Eye,
-  FolderGit2,
   GitPullRequest,
+  Inbox,
   Layers,
   MessageSquare,
-  MessagesSquare,
+  RepositoryGlyph,
   SlidersHorizontal,
+  ThreadGlyph,
   User,
   Users,
   type LucideIcon,
@@ -72,7 +73,7 @@ import {
   type PullRequestListPrefs,
   type PullRequestSort,
 } from '@ramu/shared/pullRequests'
-import { groupPullRequestRows, inPullRequestFilter, pullRequestNeedsYou } from '@ramu/shared/pullRequestCategories'
+import { groupPullRequestRows, inPullRequestFilter } from '@ramu/shared/pullRequestCategories'
 import { cn } from 'cn'
 import { t, useLanguage } from '../i18n'
 import { timeAgo, useContextMenu, type MenuEntry } from '../Menu'
@@ -98,7 +99,7 @@ import { CommentAvatar } from './CommentAvatar'
 import { PullRequestIcon, StateWord } from './PullRequestIcon'
 import { PULL_REQUEST_REFRESH, PullRequestView } from './PullRequestView'
 import { SectionHead } from '../sidebar/projects/SectionHead'
-import { identityChoices, threadIdentity } from '@ramu/shared/identities'
+import { chosenIdentity, identityChoices, threadIdentity } from '@ramu/shared/identities'
 import { useHostsIdentities } from '../workspace/identities'
 import { setFoldChoice, useFoldChoices } from '../lib/folds'
 import { closeOverlays } from '../workspace/navigateEvent'
@@ -107,7 +108,8 @@ const ALL = ''
 const SERVICE = 'service:'
 const SORT_KEY = 'ramu.pull-requests-sort'
 const PREFS_KEY = 'ramu.pull-requests-prefs'
-const GROUP_ICONS: Record<PullRequestGroup, LucideIcon> = {
+const GROUP_ICONS: Record<PullRequestGroup | 'needs-you', LucideIcon> = {
+  'needs-you': Inbox,
   mine: User,
   review: Eye,
   other: Users,
@@ -215,7 +217,7 @@ const typing = (target: EventTarget | null) =>
 /**
  * Every pull request across the listed hosts' projects in one list, as GitHub's own page shows them across
  * repositories, with what only Ramu knows: the thread working on each one, replies an agent drafted, and the next step
- * that is yours. Open ones are grouped by whose they are, so one stays in place while its row's status changes. A pull request whose repository several hosts have shows once. Choosing one shows it in full
+ * that is yours. Open ones that need you come first, the rest by whose they are. A pull request whose repository several hosts have shows once. Choosing one shows it in full
  * beside the list, read from and acted on at the host it is on.
  */
 export function PullRequestsPage() {
@@ -337,13 +339,15 @@ export function PullRequestsPage() {
 
   const identityHosts = lists.map(({ host }) => host.id)
   const identitySnapshots = useHostsIdentities(identityHosts)
-  const identityNames = identityChoices(identitySnapshots)
-  const shownIdentity = identityNames.includes(identity) ? identity : ALL
+  const identityList = identityChoices(identitySnapshots)
+  const onlyIdentity = chosenIdentity(identityList, identity)
   // A repository in no project was found through an account rather than a project, so it shows under every identity.
   const inIdentity = (entry: { host: string; projectId: string; outside?: boolean }) =>
-    shownIdentity === ALL ||
+    !onlyIdentity ||
     !!entry.outside ||
-    threadIdentity(identitySnapshots[identityHosts.indexOf(entry.host)] ?? null, entry.projectId) === shownIdentity
+    onlyIdentity.ids.includes(
+      threadIdentity(identitySnapshots[identityHosts.indexOf(entry.host)] ?? null, entry.projectId) ?? '',
+    )
   // The repository picker also narrows to one service: a value of `service:<id>`.
   const inScope = (entry: {
     host: string
@@ -374,7 +378,6 @@ export function PullRequestsPage() {
     ...new Set(repositories.filter((repo) => repo.reading && inScope(repo)).map((repo) => repo.repoName)),
   ]
   const loading = lists.some(({ query }) => query.isLoading)
-  const fetching = lists.some(({ query }) => query.isFetching)
   const settled = (lists.some(({ query }) => query.isSuccess) || rows.length > 0) && !loading
   const load = useLoadState({ hasData: rows.length > 0, loading: loading || reading.length > 0 })
   // A connected host that could not answer has a notice above the list; one that is offline is on the line under it.
@@ -400,14 +403,10 @@ export function PullRequestsPage() {
     t('Showing the first {0} pull requests of {1}', { '0': String(count), '1': repoName }),
   )
   const openCount = openMerged.length
-  const needsYouCount = openMerged.filter(pullRequestNeedsYou).length
   const customized = isCustomizedPullRequestListPrefs(prefs)
-  const filterCount = [
-    !!search.trim(),
-    repoKey !== ALL,
-    shownIdentity !== ALL,
-    state === 'open' && prefs.hideDrafts,
-  ].filter(Boolean).length
+  const filterCount = [!!search.trim(), repoKey !== ALL, !!onlyIdentity, state === 'open' && prefs.hideDrafts].filter(
+    Boolean,
+  ).length
   const clearFilters = () => {
     setSearch('')
     setRepoKey(ALL)
@@ -550,7 +549,7 @@ export function PullRequestsPage() {
                 aria-label={t('Linked thread')}
               >
                 <span aria-hidden="true">·</span>
-                <MessagesSquare size={11} className="ml-0.5" aria-hidden="true" />
+                <ThreadGlyph size={11} className="ml-0.5" aria-hidden="true" />
               </span>
             )}
             {waiting && !selected && (
@@ -726,7 +725,7 @@ export function PullRequestsPage() {
             tabs={PULL_REQUEST_FILTERS.map((value) => ({
               value,
               label: t(PULL_REQUEST_FILTER_LABEL[value]),
-              ...(value === 'open' ? { badge: needsYouCount || undefined, count: openCount } : {}),
+              ...(value === 'open' ? { count: openCount } : {}),
             }))}
           />
         }
@@ -754,8 +753,7 @@ export function PullRequestsPage() {
               label={t('Refresh pull requests')}
               title={`${t('Refresh')} (r)`}
               updatedAt={updatedAt}
-              busy={refreshing || fetching}
-              disabled={refreshing}
+              busy={refreshing}
               onClick={() => void refresh()}
             />
           </>
@@ -780,9 +778,9 @@ export function PullRequestsPage() {
                     shortcut="/"
                   />
                 </ToolbarSearch>
-                {identityNames.length > 0 && (
+                {identityList.length > 0 && (
                   <ToolbarFilter
-                    chosen={shownIdentity !== ALL}
+                    chosen={!!onlyIdentity}
                     clearLabel={t('Clear identity filter')}
                     onClear={() => {
                       setIdentity(ALL)
@@ -792,10 +790,10 @@ export function PullRequestsPage() {
                     <Combobox
                       bare
                       label={t('Identity')}
-                      value={shownIdentity}
+                      value={onlyIdentity?.key ?? ALL}
                       options={[
                         { value: ALL, label: t('All identities') },
-                        ...identityNames.map((name) => ({ value: name, label: name })),
+                        ...identityList.map((choice) => ({ value: choice.key, label: choice.label })),
                       ]}
                       className={TOOLBAR_CONTROL_CLASS}
                       onChange={(value) => {
@@ -868,7 +866,7 @@ export function PullRequestsPage() {
                     </div>
                   )
                 }
-                const Icon = entry.kind === 'repo' ? FolderGit2 : GROUP_ICONS[entry.kind]
+                const Icon = entry.kind === 'repo' ? RepositoryGlyph : GROUP_ICONS[entry.kind]
                 const label = entry.kind === 'repo' ? entry.label : t(entry.label)
                 const isOpen = groupOpen(entry.key)
                 const sectionId = `pr-group-${entry.key}`

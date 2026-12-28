@@ -2,12 +2,13 @@ import { useCallback, useEffect, useState } from 'react'
 import { Download } from '@/icons'
 import type { BackgroundStatus, Computer, HostUpdateResult } from '@ramu/shared/types'
 import {
+  followHostUpdate,
   hostNeedsUpdate,
   hostUpdateSummary,
   serviceBehindInstalledApp,
   type HostUpdateSummary,
 } from '@ramu/shared/updates'
-import { remoteUpdateBlockText } from '@ramu/shared/updateView'
+import { followedUpdateText, remoteUpdateBlockText, updateErrorText } from '@ramu/shared/updateView'
 import { providerName } from '@ramu/shared/providers/providers'
 import { Button } from '@/components/desktop-button'
 import { Dialog as ConfirmDialog } from '../Menu'
@@ -38,8 +39,22 @@ async function updateProviders(id: string, summary: HostUpdateSummary): Promise<
   return failed
 }
 
+/**
+ * Waits for an install that went on after the host's first answer, and returns how it ended; null when that answer was
+ * the end of it.
+ */
+export async function followRamu(id: string, host: string, { follow, version }: HostUpdateResult) {
+  if (!follow) return null
+  const end = await followHostUpdate({ status: () => invokeUncachedOn(id, 'updates.status'), version })
+  const { text, values } = followedUpdateText(end, host, version)
+  return { installed: end.installed, message: t(text, values) }
+}
+
 /** What updating Ramu on a host did, said once; an install the person does themselves gets the release page. */
-function reportRamu(host: string, result: HostUpdateResult) {
+async function reportRamu(id: string, host: string, result: HostUpdateResult) {
+  const end = await followRamu(id, host, result)
+  if (end && !end.installed) return notifyError(end.message, host)
+  if (end) return void notify.add({ type: 'success', title: host, description: end.message, timeout: TOAST_MS.success })
   if (result.outcome === 'unavailable') notifyError(`${host}: ${result.message}`, 'Ramu')
   else notify.add({ type: 'success', title: host, description: result.message, timeout: TOAST_MS.success })
   if (result.notesUrl) void ramu.invoke('app.openExternal', result.notesUrl).catch(() => {})
@@ -111,9 +126,10 @@ export function HostUpdateLine({
       if (part === 'providers') {
         const failed = await updateProviders(computer.id, summary)
         if (failed.length) notifyError(failed.join('\n'), computer.name)
-      } else reportRamu(computer.name, await invokeUncachedOn(computer.id, 'updates.apply', outdated))
+      } else
+        await reportRamu(computer.id, computer.name, await invokeUncachedOn(computer.id, 'updates.apply', outdated))
     } catch (reason) {
-      notifyError(errorText(reason), computer.name)
+      notifyError(t(updateErrorText(errorText(reason))), computer.name)
     } finally {
       setBusy(null)
       load()
@@ -196,16 +212,16 @@ export function UpdateAllHosts({ computers }: { computers: Computer[] }) {
         if (failed.length) notifyError(failed.join('\n'), computer.name)
         // This computer goes last: installing Ramu here restarts the app that is doing the updating.
         if (summary.nextVersion && !computer.local)
-          reportRamu(computer.name, await invokeUncachedOn(computer.id, 'updates.apply'))
+          await reportRamu(computer.id, computer.name, await invokeUncachedOn(computer.id, 'updates.apply'))
       } catch (reason) {
-        notifyError(errorText(reason), computer.name)
+        notifyError(t(updateErrorText(errorText(reason))), computer.name)
       }
     }
     const here = pending.find((row) => row.computer.local && row.summary.nextVersion)
     if (here)
       await invokeUncachedOn(here.computer.id, 'updates.apply')
-        .then((result) => reportRamu(here.computer.name, result))
-        .catch((reason) => notifyError(errorText(reason), here.computer.name))
+        .then((result) => reportRamu(here.computer.id, here.computer.name, result))
+        .catch((reason) => notifyError(t(updateErrorText(errorText(reason))), here.computer.name))
     setBusy(false)
     setPending([])
   }

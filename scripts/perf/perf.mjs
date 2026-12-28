@@ -6,7 +6,8 @@
 //   pnpm build && pnpm perf:check                        short run; fails above a budget times its headroom
 //   node scripts/perf/perf.mjs --baseline --visible       full-length run with the window on screen
 //   node scripts/perf/perf.mjs --baseline --out output/perf --label before
-//   node scripts/perf/perf.mjs --long                    days of use in about four minutes, against its own limits
+//   node scripts/perf/perf.mjs --long                    days of use in some ten minutes, against its own limits
+//   pnpm perf:growth                                     the same kind of use for a few minutes; fails when it adds up
 //   node scripts/perf/perf.mjs --startup 10              only starts the app, ten times, and reads how long each took
 //
 // It starts the app on a profile it creates and removes, never the installed one. Run it alone: other work on the
@@ -42,7 +43,9 @@ const value = (name, fallback) => {
   return index >= 0 && argv[index + 1] ? argv[index + 1] : fallback
 }
 const baseline = flag('baseline')
-const label = value('label', baseline ? 'baseline' : 'check')
+const short = flag('growth')
+const longRun = short || flag('long')
+const label = value('label', baseline ? 'baseline' : short ? 'growth' : 'check')
 const out = resolve(value('out', join(root, 'output/perf')))
 const budgets = JSON.parse(readFileSync(join(import.meta.dirname, 'budgets.json'), 'utf8'))
 // Seconds each load is read for: the baseline's are long enough to average out, the check's short enough to gate.
@@ -242,7 +245,7 @@ async function loads() {
   if (flag('profile') && !serviceInspector) log('the service opened no inspector; profiling the windows only')
   await serviceInspector?.send('Profiler.enable')
   const { project } = await host.invoke('projects.addFolder', repo)
-  if (flag('long')) {
+  if (longRun) {
     // The page starts over with its timers counted from its first line.
     await page.addInitScript(countTimers)
     await page.reload()
@@ -253,9 +256,12 @@ async function loads() {
       projectId: project.id,
       electronPid,
       servicePid,
-      count: Number(value('threads', 24)),
-      turns: Number(value('turns', 3)),
+      count: Number(value('threads', short ? 10 : 30)),
+      turns: Number(value('turns', short ? 1 : 3)),
       switches: Number(value('switches', 500)),
+      blocks: Number(value('blocks', short ? 4 : 6)),
+      rounds: Number(value('rounds', short ? 9 : 45)),
+      short,
       log,
     })
     return
@@ -268,7 +274,7 @@ async function loads() {
   const settled = async (limitSeconds = 60) => {
     for (let waited = 0; waited < limitSeconds * 2; waited += 1) {
       const now = await states()
-      if (threads.every((thread) => !['running', 'starting'].includes(now.get(thread.id)))) return
+      if ([...threads, ...longThreads].every((thread) => !['running', 'starting'].includes(now.get(thread.id)))) return
       await delay(500)
     }
     throw new Error('Threads were still running after the load ended')
@@ -277,13 +283,70 @@ async function loads() {
     Promise.all(
       threads
         .slice(0, count)
-        .map((thread) => host.invoke('agent.start', thread.id, `[stream secs=${seconds} rate=${rate}] perf load`)),
+        // A thread is named after its message, so each says which one it is.
+        .map((thread) =>
+          host.invoke('agent.start', thread.id, `${thread.title} [stream secs=${seconds} rate=${rate}]`),
+        ),
+    )
+  // Two very long conversations, some 5,000 events each. They are archived once read, so the loads below are five threads.
+  const longThreads = []
+  for (let n = 1; n <= 2; n += 1)
+    longThreads.push(
+      await host.invoke('tasks.create', { projectId: project.id, title: `Perf long ${n}`, mode: 'current' }),
     )
   // Each thread gets a transcript to open: a few minutes of a real reply's length, streamed fast.
   log('seeding transcripts')
-  await stream(5, span.seed, 200)
+  const [, ...longStarted] = await Promise.all([
+    stream(5, span.seed, 200),
+    ...longThreads.map((thread) => host.invoke('agent.start', thread.id, `${thread.title} [steps count=1600]`)),
+  ])
   await settled()
   await page.waitForSelector('nav.app-sidebar [data-task-row]', { timeout: 15_000 })
+
+  /** Clicks a thread's row and gives the time until its conversation is painted. */
+  const openThread = (thread) =>
+    page.evaluate(
+      ({ id, title }) =>
+        new Promise((done, fail) => {
+          const row = document.querySelector(`nav.app-sidebar [data-task-row][data-task-id="${id}"]`)
+          if (!row) return fail(new Error(`No sidebar row for ${id}`))
+          const clicked = performance.now()
+          row.click()
+          const check = () => {
+            const pane = document.querySelector('section.task-pane[data-panel-visible]')
+            const region = pane?.querySelector('[role="region"][aria-label="Conversation"]')
+            const shown =
+              row.classList.contains('active') &&
+              // The thread left behind stays on screen until the new one is ready, and does not count as shown.
+              pane?.querySelector('.task-header')?.textContent.includes(title) &&
+              region &&
+              !region.classList.contains('invisible') &&
+              region.querySelector('[data-transcript-row]')
+            if (shown) requestAnimationFrame(() => setTimeout(() => done(performance.now() - clicked)))
+            else if (performance.now() - clicked > 10_000) fail(new Error(`Thread ${id} did not paint`))
+            else requestAnimationFrame(check)
+          }
+          check()
+        }),
+      { id: thread.id, title: thread.title },
+    )
+
+  // The very first thread also loads the conversation view's own code, so a short one goes first.
+  log('opening very long conversations')
+  await openThread(threads[0])
+  await delay(500)
+  const longOpens = []
+  for (const thread of longThreads) {
+    longOpens.push(round(await openThread(thread)))
+    await delay(300)
+  }
+  result.longThreadOpen = {
+    events: (await host.invoke('agent.events', longStarted[0].id)).length,
+    coldMs: longOpens,
+  }
+  await openThread(threads[0])
+  for (const { id } of longThreads) await host.invoke('tasks.archive', id, true)
+
   log('settling')
   await delay(span.settle * 1000)
 
@@ -452,29 +515,7 @@ async function loads() {
     const ends = Date.now() + (span.stream - 2) * 1000
     for (let index = 0; Date.now() < ends || index < 5; index += 1) {
       const thread = threads[(index + 1) % threads.length]
-      const ms = await page.evaluate(
-        (id) =>
-          new Promise((done, fail) => {
-            const row = document.querySelector(`nav.app-sidebar [data-task-row][data-task-id="${id}"]`)
-            if (!row) return fail(new Error(`No sidebar row for ${id}`))
-            const clicked = performance.now()
-            row.click()
-            const check = () => {
-              const pane = document.querySelector('section.task-pane[data-panel-visible]')
-              const region = pane?.querySelector('[role="region"][aria-label="Conversation"]')
-              const shown =
-                row.classList.contains('active') &&
-                region &&
-                !region.classList.contains('invisible') &&
-                pane.querySelector('[data-transcript-row]')
-              if (shown) requestAnimationFrame(() => setTimeout(() => done(performance.now() - clicked)))
-              else if (performance.now() - clicked > 10_000) fail(new Error(`Thread ${id} did not paint`))
-              else requestAnimationFrame(check)
-            }
-            check()
-          }),
-        thread.id,
-      )
+      const ms = await openThread(thread)
       opens.push({ ms, cold: index < threads.length - 1 })
       await delay(150)
     }
@@ -527,22 +568,32 @@ try {
 
 const p = result.phases
 const long = result.long
-const measured = flag('long')
-  ? {
-      longHeapGrowthMb: long && round(long.steps.switched.heapMb - long.steps.settled.heapMb),
-      longHeapLateGrowthMb: long && round(long.steps.switched.heapMb - long.steps.halfway.heapMb),
-      longNodes: long?.steps.panels.nodes,
-      longListeners: long?.steps.panels.listeners,
-      longBlockMs: long?.longestBlockMs,
-      longIdleCpuPercent: long?.idle.cpuPercent,
-    }
-  : {
-      idleCpuPercent: p.idle?.cpuPercent,
-      rssMbFiveThreads: p.stream5Open?.rssMb,
-      threadOpenP95Ms: p.stream5Open?.threadOpen?.p95Ms,
-      typingInputToPaintP95Ms: p.stream3Typing?.typing?.inputToPaintP95Ms,
-      typingLongTaskMaxMs: p.stream3Typing?.typing?.longTaskMaxMs,
-    }
+const growth = {
+  growthHeapMb: long?.growth?.heapMb,
+  growthDetached: long?.growth?.detached,
+  growthListeners: long?.growth?.listeners,
+  growthKept: long?.growth?.kept,
+}
+const measured = short
+  ? growth
+  : longRun
+    ? {
+        ...growth,
+        longHeapGrowthMb: long && round(long.steps.switched.heapMb - long.steps.settled.heapMb),
+        longHeapLateGrowthMb: long && round(long.steps.switched.heapMb - long.steps.halfway.heapMb),
+        longNodes: long?.steps.panels.nodes,
+        longListeners: long?.steps.panels.listeners,
+        longBlockMs: long?.longestBlockMs,
+        longIdleCpuPercent: long?.idle.cpuPercent,
+      }
+    : {
+        idleCpuPercent: p.idle?.cpuPercent,
+        rssMbFiveThreads: p.stream5Open?.rssMb,
+        threadOpenP95Ms: p.stream5Open?.threadOpen?.p95Ms,
+        longThreadOpenMs: result.longThreadOpen && Math.max(...result.longThreadOpen.coldMs),
+        typingInputToPaintP95Ms: p.stream3Typing?.typing?.inputToPaintP95Ms,
+        typingLongTaskMaxMs: p.stream3Typing?.typing?.longTaskMaxMs,
+      }
 const { headroom, results: evaluated } = evaluateBudgets(measured, budgets, { baseline, runner })
 result.budgets = result.startup ? {} : evaluated
 result.rendererErrors = errors

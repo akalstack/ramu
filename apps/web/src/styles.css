@@ -31,6 +31,11 @@
   /* A list row under the pointer, and the open one: hover stays well below the open row, so only one reads as chosen. */
   --row-hover: rgb(var(--ink) / 0.035);
   --row-selected: rgb(var(--ink) / 0.1);
+  /* The chosen row under the pointer: one step up from chosen. */
+  --selected-hover: rgb(var(--ink) / 0.105);
+  --row-selected-hover: rgb(var(--ink) / 0.13);
+  /* A button under the pointer inside a row that is lit itself. It lies over the row's fill, so both are seen. */
+  --over-row: rgb(var(--ink) / 0.12);
   --line: rgb(var(--ink) / 0.07);
   --line-2: rgb(var(--ink) / 0.12);
   /* Only components/ui (upstream-owned) still reads these two names. */
@@ -175,6 +180,9 @@
   --pressed: rgb(var(--ink) / 0.09);
   --row-hover: rgb(var(--ink) / 0.04);
   --row-selected: rgb(var(--ink) / 0.1);
+  --selected-hover: rgb(var(--ink) / 0.09);
+  --row-selected-hover: rgb(var(--ink) / 0.13);
+  --over-row: rgb(var(--ink) / 0.11);
   --line: rgb(var(--ink) / 0.08);
   --line-2: rgb(var(--ink) / 0.13);
   --edge: rgb(var(--ink) / 0.1);
@@ -298,7 +306,8 @@ label input {
   input:focus-visible,
   textarea:focus-visible,
   [role='tab']:focus-visible,
-  summary:focus-visible {
+  summary:focus-visible,
+  [data-cut-reached]:focus-visible {
     @apply [outline:2px_solid_var(--line-2)];
     @apply [outline-offset:1px];
   }
@@ -511,7 +520,8 @@ kbd,
 /* Source control */
 
 /* Every scroll area shows the app's one scrollbar: native bars are hidden everywhere, and a thin thumb floats over the
-   container being scrolled or pointed at (lib/floatingScrollbars.ts), taking no layout width so content never shifts.
+   container while the person scrolls it or moves the pointer there (lib/floatingScrollbars.ts), taking no layout width
+   so content never shifts.
    The base layer lets a utility that sets its own scrollbar rule win. Monaco and xterm draw their own bars as elements,
    which this leaves alone, and OverlayScrollArea draws the same thumb for its viewport. */
 @layer base {
@@ -534,6 +544,31 @@ kbd,
 }
 :is(.scrollbar-thin, .scrollbar-gutter-stable, [data-slot='message-scroller-viewport'])::-webkit-scrollbar {
   display: none;
+}
+/* What floats over a conversation's ends, where its bar stops. A list or code block inside it does not inherit them. */
+@property --scrollbar-head {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --scrollbar-foot {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+/* An editor's or terminal's own bars hide themselves when idle like the rest. */
+:root:not([data-scrollbars='always'])
+  :is(.monaco-editor, .xterm):not([data-bars])
+  :is(.monaco-scrollable-element, .xterm-scrollable-element)
+  > .scrollbar {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+/* The system asks for scrollbars that never hide. */
+:root[data-scrollbars='always'] .overlay-scroll-area > [data-slot='scroll-area-scrollbar'] {
+  opacity: 1;
+  pointer-events: auto;
 }
 /* Above every dialog, menu, toast and tooltip, since any of them can scroll. */
 .floating-scrollbars {
@@ -696,7 +731,7 @@ kbd,
 
 /* shadcn primitives use the workspace tokens and compact desktop rhythm. */
 /* A button focused by a click keeps its own look; the ring is for the keyboard (lib/keyboardIntent.ts). */
-:root[data-pointer-action] [data-slot='button']:focus-visible {
+:root[data-pointer-action] :is([data-slot='button']:focus-visible, [data-row-block]) {
   --tw-ring-shadow: 0 0 #0000;
   @apply [outline:none];
 }
@@ -889,6 +924,55 @@ kbd,
 [data-slot='select-trigger'] {
   @apply w-full;
 }
+/* A row that a press opens, with buttons of its own (docs/contributing/ui.md "One fill for the whole row").
+   `row-fill` is the row and `row-main` the button that does what the row does; the row's other buttons stand beside it,
+   never inside. The fill covers the whole row, and so does what a press on `row-main` reaches, through its `::after`:
+   the room between two buttons acts as the row. Only add `row-fill` to a row that can be pressed. A row with
+   `data-selected` takes the chosen fill. Unlayered, so the button's own hover fill never draws a second box. */
+.row-fill {
+  position: relative;
+  isolation: isolate;
+  background: var(--row-rest, transparent);
+}
+.row-fill[data-selected] {
+  --row-rest: var(--selected);
+  --row-lit: var(--selected-hover);
+}
+.row-fill:is(:hover, :has(:focus-visible), :has([aria-haspopup][aria-expanded='true'])) {
+  background: var(--row-lit, var(--hover));
+}
+.row-fill:has(.row-main:active) {
+  background: var(--pressed);
+}
+/* Neither may hold the `::after` in: it is sized by the row, also while the button is pressed. */
+.row-fill .row-main,
+.row-fill .row-main:is(:hover, :active, [aria-expanded='true']) {
+  position: static;
+  translate: none;
+  background: transparent;
+}
+.row-fill .row-main::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+/* Above a dimmed `row-main` too, whose reach would otherwise lie over them. */
+.row-fill > :not(.row-main) {
+  z-index: 1;
+  pointer-events: none;
+}
+/* A disabled button takes its press too, so the press does not open the row instead. */
+.row-fill :is(button, a, input, label, [role='button'], [role='checkbox'], [tabindex]) {
+  pointer-events: auto;
+}
+/* `row-over`: a row that draws its own fill and holds buttons. Their hover fills are the stronger one, over the row's. */
+:is(.row-fill, .row-over) :is(button, a, label, [role='button']):not(.row-main) {
+  --hover: var(--over-row);
+  --row-hover: var(--over-row);
+  --fill-hover: var(--over-row);
+}
+
 /* Menus, selects and popovers open above dialogs (1000/1001). shadcn's positioners use z-50, so the layer is set here, not in components/ui. */
 :where(div):has(
   > :is(
@@ -964,17 +1048,6 @@ kbd,
    Chat follows current Apple conversation UI: neutral bubbles for you, open text for the agent. */
 body {
   @apply [background:var(--window)];
-}
-
-/* Floating surfaces share one material. */
-[data-slot='dropdown-menu-content'],
-[data-slot='dropdown-menu-sub-content'],
-[data-slot='select-content'] {
-  @apply [background:color-mix(in_srgb,_var(--raised)_92%,_transparent)];
-  @apply [-webkit-backdrop-filter:blur(30px)_saturate(1.6)];
-  @apply [backdrop-filter:blur(30px)_saturate(1.6)];
-  @apply [border-color:var(--line-2)];
-  @apply [box-shadow:0_22px_60px_rgba(0,_0,_0,_0.5),_0_2px_8px_rgba(0,_0,_0,_0.25),_inset_0_1px_0_rgb(var(--ink)_/_0.05)];
 }
 
 /* Optical centring. Labels are mostly lowercase, so text sits ~1px above the geometric centre:
@@ -1173,6 +1246,10 @@ body {
     transform: rotate(360deg);
   }
 }
+/* components/refresh-icon.tsx, which stops it at the end of a turn. */
+.refresh-turn {
+  animation: spin 0.8s linear infinite;
+}
 
 /* Pin and archive appear on hover, in place of the time or state, like Codex. */
 .task-actions button {
@@ -1220,16 +1297,6 @@ body {
   @apply [background:var(--switch-on-thumb)];
 }
 
-/* Floating menus: translucent so the blur behind them shows. On by default, no setting needed. */
-[data-slot='dropdown-menu-content'],
-[data-slot='dropdown-menu-sub-content'],
-[data-slot='select-content'],
-[data-slot='popover-content'] {
-  @apply [background:color-mix(in_srgb,_var(--raised)_74%,_transparent)];
-  @apply [-webkit-backdrop-filter:blur(28px)_saturate(1.7)];
-  @apply [backdrop-filter:blur(28px)_saturate(1.7)];
-}
-
 /* Working state: a live "Editing 3 files · 4s" rule above the steps and a quiet "Thinking" below. */
 
 /* Switch thumb: placed by coordinates, so nothing about flex or line height can shift it. */
@@ -1254,13 +1321,11 @@ body {
   margin-block: 2px;
 }
 
-/* Floating surfaces: translucent glass, so what is behind shows through blurred (menus, popovers, pickers, palette, dialogs, toasts, suggestions). */
+/* Floating surfaces (menus, popovers, pickers, palette, dialogs, toasts, suggestions) are solid: over a white picture in
+   the conversation even a slightly see-through menu took its secondary text under 4.5:1, in some themes at 95%. */
 :root {
-  --float-bg: color-mix(in srgb, var(--raised) 58%, transparent);
-  --float-blur: blur(34px) saturate(1.9);
-}
-:root[data-appearance='light'] {
-  --float-bg: color-mix(in srgb, var(--raised) 86%, transparent);
+  --float-bg: var(--raised);
+  --float-blur: none;
 }
 [data-slot='dropdown-menu-content'],
 [data-slot='dropdown-menu-sub-content'],
@@ -1934,7 +1999,8 @@ html[data-workspace-hidden] * {
 /* A loop in a view kept off screen (lib/keptView.ts) still makes the window produce a frame on every refresh of the
    display. Its loops stop there and start again, on the shared clock, when it is shown; what plays once is left alone,
    as it would play again. */
-[data-view-kept] :is(.status-glyph, .animate-pulse, .animate-spin, .spin, .loading-dots > i, .working-text > span) {
+[data-view-kept]
+  :is(.status-glyph, .animate-pulse, .animate-spin, .refresh-turn, .loading-dots > i, .working-text > span) {
   animation: none !important;
 }
 

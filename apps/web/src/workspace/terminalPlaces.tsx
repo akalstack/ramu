@@ -19,6 +19,7 @@ export function terminalPlacesOf(
     tasks: ws.tasks,
     projects: ws.projects,
     bindings: ws.bindings[taskId] ?? [],
+    context: task?.context,
   })
 }
 
@@ -51,17 +52,23 @@ export function PlaceText({ place }: { place: TerminalPlace }) {
 }
 
 const placeEntries = (places: readonly TerminalPlace[], onOpen: (place: TerminalPlace) => void): MenuEntry[] =>
-  places.map((place) => ({
-    key: place.key,
-    label: (
-      <span className="flex min-w-0 flex-1 items-baseline gap-3">
-        <PlaceText place={place} />
-      </span>
-    ),
-    title: place.path,
-    disabled: place.missing,
-    onSelect: () => onOpen(place),
-  }))
+  places.flatMap((place, index): MenuEntry[] => [
+    ...(place.group && place.group !== places[index - 1]?.group
+      ? [{ key: `group:${place.group}`, heading: t(place.group) }]
+      : []),
+    {
+      key: place.key,
+      label: (
+        <span className="flex min-w-0 flex-1 items-baseline gap-3">
+          <PlaceText place={place} />
+        </span>
+      ),
+      title: place.path,
+      disabled: place.missing,
+      pick: true,
+      onSelect: () => onOpen(place),
+    },
+  ])
 
 /** The arrow beside a Terminal button that lists where else one can open; nothing when there is only one place. */
 export function TerminalPlaceMenu({
@@ -112,7 +119,7 @@ export function NewTerminalButton({
       <TerminalPlaceMenu
         places={places}
         onOpen={onOpen}
-        className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon h-(--action-size) w-5 min-w-0 flex-none justify-center p-0"
+        className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover icon h-(--action-size) w-5 min-w-0 flex-none justify-center p-0"
       />
     </span>
   )

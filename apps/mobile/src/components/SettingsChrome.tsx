@@ -3,28 +3,28 @@ import { Platform, Pressable, View } from 'react-native'
 import {
   Bell,
   Brain,
-  Target,
-  Globe,
+  ChartColumn,
+  ChevronDown,
+  CircleUserRound,
+  Cpu,
   GitBranch,
   GitPullRequest,
-  FolderGit2,
+  Globe,
   Info,
   Laptop,
   Layers,
-  MessageSquare,
   MessagesSquare,
   MonitorCog,
   MonitorSmartphone,
   Palette,
-  UsersRound,
-  CircleUserRound,
-  Cpu,
+  RepositoryGlyph,
   ShieldCheck,
   Smartphone,
   Sparkles,
+  Target,
+  ThreadGlyph,
+  UsersRound,
   type LucideIcon,
-  ChartColumn,
-  ChevronDown,
 } from '../icons'
 import { font, space, useTheme } from '../theme'
 import { ramuGrants, settingsAttention } from '@ramu/shared/grants'
@@ -33,13 +33,14 @@ import { Header } from './Screen'
 import { HostSheet } from './HostChip'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { grantPreferences, useHostGrants } from './GrantSettings'
-import { ConnectionDot, Pill, Sheet, T } from './ui'
+import { ConnectionDot, Pill, T } from './ui'
 import { useSay, useT } from '../i18n'
 import { useStore, useStoreFields } from '../runtime/store'
 import { accountEndedAt, onAccountChanged } from '../runtime/account'
 import { useHostSettings } from '../runtime/useHostSettings'
 import type { SettingsSection } from '../runtime/settingsModel'
 import { sectionScope } from '../runtime/settingsPageHost'
+import { PickSheet } from './PickSheet'
 
 // The desktop's icons for the same sections.
 const icons: Record<SettingsSection, LucideIcon> = {
@@ -48,7 +49,7 @@ const icons: Record<SettingsSection, LucideIcon> = {
   browser: Globe,
   computer: MonitorCog,
   devices: Smartphone,
-  threads: MessageSquare,
+  threads: ThreadGlyph,
   goals: Target,
   models: Layers,
   usage: ChartColumn,
@@ -63,7 +64,7 @@ const icons: Record<SettingsSection, LucideIcon> = {
   remote: MonitorSmartphone,
   notifications: Bell,
   'chat-apps': MessagesSquare,
-  projects: FolderGit2,
+  projects: RepositoryGlyph,
   about: Info,
 }
 
@@ -234,7 +235,7 @@ function PageHostSheet({
     onClose()
   }
   return (
-    <Sheet open={open} onClose={onClose} title={say('Host these settings apply to')}>
+    <PickSheet open={open} onClose={onClose} title={say('Host these settings apply to')}>
       <SheetGroup>
         <SheetOption
           title={say('Every host')}
@@ -253,7 +254,7 @@ function PageHostSheet({
           />
         ))}
       </SheetGroup>
-    </Sheet>
+    </PickSheet>
   )
 }
 

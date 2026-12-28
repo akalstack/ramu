@@ -54,6 +54,26 @@ describe('GitHub pull request lists', () => {
     expect(parseListPullRequest(raw({ state: 'MERGED' }), 'me', new Set()).state).toBe('merged')
   })
 
+  it('tells a cancelled check from a failed one, and one still running from both', () => {
+    const checksOf = (counts: Record<string, number>, state = 'FAILURE') => {
+      const checkRunCountsByState = Object.entries(counts).map(([name, count]) => ({ state: name, count }))
+      const commit = {
+        statusCheckRollup: { state, contexts: { checkRunCountsByState, statusContextCountsByState: [] } },
+      }
+      const { checks, checksCancelled } = parseListPullRequest(
+        raw({ commits: { nodes: [{ commit }] } }),
+        'me',
+        new Set(),
+      )
+      return [checks, !!checksCancelled]
+    }
+    expect(checksOf({ CANCELLED: 1, FAILURE: 0, SUCCESS: 9 })).toEqual(['failure', true])
+    expect(checksOf({ CANCELLED: 1, FAILURE: 1 })).toEqual(['failure', false])
+    expect(checksOf({ CANCELLED: 1, TIMED_OUT: 1 })).toEqual(['failure', false])
+    expect(checksOf({ CANCELLED: 1, QUEUED: 1 })).toEqual(['pending', false])
+    expect(checksOf({ SUCCESS: 3 }, 'SUCCESS')).toEqual(['success', false])
+  })
+
   it('extracts viewer review time and post-review commits, replies and re-requests', () => {
     const reviewedAt = '2026-11-01T10:00:00Z'
     const commitAt = '2026-11-01T11:00:00Z'

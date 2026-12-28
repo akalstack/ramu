@@ -26,11 +26,19 @@ const LISTS = {
   settings: { min: 240, share: 20, max: 260, widest: 260 },
   /** The list beside an open pull request, issue or routine, of the page. */
   items: { min: 320, share: 40, max: 520, widest: 520 },
+  /** The threads or routines of a conversation beside the open one, of its panel. */
+  beside: { min: 260, share: 34, max: 360, widest: 360 },
 } as const
 export type ListPane = keyof typeof LISTS
 
 /** The least and most the person can drag a list to. */
 export const listRange = (pane: ListPane) => ({ min: LISTS[pane].min, max: LISTS[pane].widest })
+
+/**
+ * The least a conversation beside its project has for the summary's card, which then leaves at least half of it in
+ * view. In a narrower one the summary is a popover, so that it does not stay over the messages of every thread opened.
+ */
+export const SUMMARY_CARD_ROOM = LISTS.summary.min * 2
 
 /** A list's automatic width in `room`. */
 export const listWidth = (pane: ListPane, room: number) =>
@@ -56,6 +64,11 @@ const FILE_MIN = 420
 const NO_FILE_MIN = 340
 /** What an open pull request, issue or routine keeps beside its list. */
 export const BESIDE_ITEMS = 320
+/**
+ * What a thread keeps beside the list it was opened from: its conversation, and its own panel while that is open, so the
+ * list gives way before either does.
+ */
+export const besideThreadList = (panel: PanelContent | null) => (panel ? besideRoom(panel) : CHAT_MIN)
 /** What a page or a chat with no panel keeps beside the sidebar. */
 const PAGE_MIN = 560
 /** What the tab beside the file column keeps. With no room for both, one of the two takes the panel (`useListPlace`). */

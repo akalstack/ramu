@@ -1,6 +1,7 @@
 import { LoadingLine } from '@/components/loading-line'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { BookOpen, RefreshCw, Server } from '@/icons'
+import { BookOpen, Server } from '@/icons'
+import { LoadingIcon } from '@/components/loading-icon'
 import {
   connectorIsOn,
   connectorNeedsSetup,
@@ -267,9 +268,7 @@ export function BuiltInConnectors({
                           disabled={busy !== null}
                           onClick={() => signIn(listing.name)}
                         >
-                          {busy === `listing:${listing.name}` && (
-                            <RefreshCw size={13} className="animate-spin" aria-hidden />
-                          )}
+                          {busy === `listing:${listing.name}` && <LoadingIcon />}
                           {t('Sign in')}
                         </Button>
                       }

@@ -1,7 +1,8 @@
-import { useEffect, useRef, type RefObject } from 'react'
+import { useEffect, useRef, useSyncExternalStore, type RefObject } from 'react'
 import type { StyleProp, ViewStyle } from 'react-native'
 import { Pressable as NativePressable } from 'react-native-gesture-handler'
 import { useLocalSearchParams, useRouter } from 'expo-router'
+import { asksOnScreen, nextGivesWay, subscribeAsksOnScreen } from '@ramu/shared/asksOnScreen'
 import { nextWaiting, nextWaitingPhrase } from '@ramu/shared/needsYouOrder'
 import { nextReasonText } from '@ramu/shared/needsYouReasons'
 import { ArrowRight } from '../icons'
@@ -19,7 +20,8 @@ const HEIGHT = FLOATING_PILL_HEIGHT
 
 /**
  * Over the transcript, once the thread on screen no longer waits on the person and others do: opens the next thread
- * that needs them, across hosts, in Needs you's order, and says what waits there. It floats over the box and the
+ * that needs them, across hosts, in Needs you's order, and says what waits there. It gives way while that thread's card,
+ * or anything being answered, is on screen. It floats over the box and the
  * transcript's end makes room for it (`onShown`). `goRef` holds the step to the next one, so a hardware keyboard's Command-Enter can send and move on.
  */
 export function NextWaitingPill({
@@ -58,7 +60,8 @@ export function NextWaitingPill({
       }
     : null
   if (goRef) goRef.current = go
-  const shown = !waits && !!go
+  const asks = useSyncExternalStore(subscribeAsksOnScreen, asksOnScreen)
+  const shown = !waits && !!go && !nextGivesWay(asks, next)
   useEffect(() => {
     onShown?.(shown)
     return () => onShown?.(false)

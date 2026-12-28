@@ -17,8 +17,9 @@ export type FileMode = 'file' | 'changes' | 'staged' | 'all'
  * such as a word tapped in a terminal.
  */
 const checks = new Map<string, FileLinkChecks>()
+const KEPT_CHECKS = 30
 
-/** Which paths a thread's replies name open anything, kept per thread for as long as the app runs. */
+/** Which paths a thread's replies name open anything, kept for the threads read last. */
 export function fileLinkChecksFor(store: () => Store, computerId: string, taskId: string): FileLinkChecks {
   const key = `${computerId}\0${taskId}`
   let found = checks.get(key)
@@ -26,8 +27,10 @@ export function fileLinkChecksFor(store: () => Store, computerId: string, taskId
     found = new FileLinkChecks((hrefs) =>
       store().invoke(computerId, 'files.resolveLinks', taskId, hrefs, { folders: true }),
     )
-    checks.set(key, found)
   }
+  checks.delete(key)
+  checks.set(key, found)
+  if (checks.size > KEPT_CHECKS) checks.delete(checks.keys().next().value!)
   return found
 }
 

@@ -267,7 +267,7 @@ describe('Agents and Command tabs', () => {
       ],
       activeViewId: 'f',
     }
-    expect(persistentTaskUi(saved).views.map((v) => v.kind)).toEqual(['agent', 'agents', 'command', 'future'])
+    expect(persistentTaskUi(saved).views.map((v) => v.kind)).toEqual(['agent', 'agents', 'command'])
     const filtered = withoutUnknownViews(saved)
     expect(filtered.views.map((v) => v.kind)).toEqual(['agent', 'agents', 'command'])
     expect(filtered.activeViewId).toBe('chat')

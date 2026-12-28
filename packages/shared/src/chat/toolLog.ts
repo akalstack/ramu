@@ -88,6 +88,8 @@ export interface ToolAsk {
   command?: string
   fields: { name: string; value: string }[]
   text?: string
+  /** The text exactly as it was given, for copying, where `text` is laid out to read. */
+  source?: string
 }
 
 /** A field's name as words: "file_path" and "filePath" both read "File path". */
@@ -110,8 +112,11 @@ export function toolAsk(input: string | undefined, shell: boolean): ToolAsk | un
   try {
     parsed = JSON.parse(input)
   } catch {
-    return plain
+    // Half of an object, still arriving or cut short, is no command.
+    return /^\s*\{\s*"/.test(input) ? { fields: [], text: input } : plain
   }
+  if (Array.isArray(parsed) && parsed.length && !shell)
+    return { fields: [], text: JSON.stringify(parsed, null, 2), source: input }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return plain
   const { command, description: _title, ...rest } = parsed as Record<string, unknown>
   const ran = shell && typeof command === 'string' && command ? command : undefined
@@ -185,6 +190,82 @@ export function logRows(text: string): { line?: number; text: string }[] {
   })
 }
 
-/** Whether a text needs more than `lines` lines of a narrow phone at a large text size, so its preview is cut. */
-export const needsMoreThan = (text: string, lines: number): boolean =>
-  lineCount(text) > lines || text.length > lines * 24
+/** How many lines an opened call shows of what it was given and of what it printed, before Show all. */
+export const ASKED_LINES = 3
+export const PRINTED_LINES = 6
+/** The lines of an edit it shows. */
+export const DIFF_LINES = 12
+/** A preview draws no longer line than this, so one very long line cannot stall the row it opens in. */
+const PREVIEW_LINE = 300
+/** About what one line of a narrow phone holds, for text that wraps. */
+const WRAPPED_LINE = 48
+
+export interface ToolPreview {
+  text: string
+  /** There is more than `text`, so Show all is offered. */
+  cut: boolean
+  /** How many lines the whole has; null when that is not known. */
+  lines: number | null
+  /** Sentences, which wrap. Anything else keeps its lines and scrolls sideways. */
+  prose: boolean
+}
+
+/** `text` up to `end`, never between the two halves of one character, such as an emoji. */
+const cutAt = (text: string, end: number) => text.slice(0, /[\uD800-\uDBFF]/.test(text[end - 1] ?? '') ? end - 1 : end)
+
+/**
+ * Whether a text reads as sentences rather than code, a list or a table: most of its long lines are words, with no
+ * indentation and few of the signs code is made of.
+ */
+export function readsAsProse(text: string): boolean {
+  const long = splitLines(text.slice(0, 4_000)).filter((line) => line.length > WRAPPED_LINE)
+  if (!long.length) return false
+  const sentences = long.filter((line) => {
+    const signs = line.match(/[{}()<>[\]=;|\\/_$@#*`~^+]|\s{2,}|::|\d+:/g)?.length ?? 0
+    const words = line.match(/(?:^|\s)[\p{L}'’“"]+[,.:!?”"]?(?=\s|$)/gu)?.length ?? 0
+    return /^\S/.test(line) && signs <= line.length / 50 && words >= line.length / 12
+  })
+  return sentences.length * 2 > long.length
+}
+
+/** The start of a text as an opened call shows it. `total` is how many lines the whole has, when `text` is only its start. */
+export function toolPreview(
+  text: string,
+  limit: number,
+  total: number | null = lineCount(text),
+  prose = readsAsProse(text),
+): ToolPreview {
+  const all = splitLines(text)
+  let room = prose ? limit * WRAPPED_LINE : Infinity
+  const shown: string[] = []
+  let cut = false
+  for (const line of all.slice(0, limit)) {
+    if (room <= 0) break
+    const most = Math.min(room, prose ? Infinity : PREVIEW_LINE)
+    if (line.length > most) cut = true
+    shown.push(line.length > most ? `${cutAt(line, most).trimEnd()}…` : line)
+    room -= Math.max(line.length, 1)
+  }
+  return { text: shown.join('\n'), cut: cut || total === null || total > shown.length, lines: total, prose }
+}
+
+/** What Show all says: how many lines there are, when that is known and more than the preview has. */
+export function showAllLabel(
+  { text, lines }: Pick<ToolPreview, 'text' | 'lines'>,
+  say: (text: string, values?: Record<string, string>) => string,
+): string {
+  return lines && lines > lineCount(text) ? say('Show all {0} lines', { 0: String(lines) }) : say('Show all')
+}
+
+/**
+ * A failure's own words, within `limit` lines: how it ended (its exit code) first, then the end of what it printed,
+ * where the reason stands.
+ */
+export function failureText(text: string, limit = PRINTED_LINES): string {
+  const lines = splitLines(text).filter((line) => line.trim())
+  if (lines.length <= limit) return lines.join('\n')
+  const [first = ''] = lines
+  return /^(?:exit code|error)\b/i.test(first)
+    ? [first, ...lines.slice(1 - limit)].join('\n')
+    : lines.slice(-limit).join('\n')
+}

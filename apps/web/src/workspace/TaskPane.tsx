@@ -1,6 +1,9 @@
+import { shownFilePath } from '@ramu/shared/workspace/fileLinks'
 import { pickThen, useChosen } from '../lib/selection'
 import { ThreadProvider } from '../views/agent/lib/threadAgents'
+import { fileActionEntries, fileActions } from '../views/fileActions'
 import { ComposerStack } from '../composer/ComposerStack'
+import { useOnScreen } from '../needs-you/onScreen'
 import { UnstartedThreadStrip } from '../needs-you/ThreadStateStrip'
 import { ChatGreeting, START_COMPOSER_CLASS } from '../chat/ChatStart'
 import { isInAppChat } from '@ramu/shared/chat/conversations'
@@ -10,6 +13,7 @@ import { asksForHostStart, useHostStart } from './hostStart'
 import { StartingThreadView } from '../views/agent/components/StartingThread'
 import { ContinueButtons, lostText, useContinuable } from '../work/continueFromCheckpoint'
 import { cachedDataOn, ipcQueryKeyOn, queryClient } from '../dataQueries'
+import { uploadsSettled } from '../composer/uploads'
 import { errorText, isOfflineError } from '../lib/errors'
 import { visibleName } from '@ramu/shared/text'
 import { t, useLanguage, formatLocale } from '../i18n'
@@ -20,7 +24,7 @@ import { useTabScroll } from '../lib/useTabScroll'
 import { WorkspaceSplit } from './WorkspaceSplit'
 import { SummaryPane } from './ThreadSummary'
 import { setChatHeaderSlot } from './chatHeaderSlot'
-import { setChatCovered, useSummaryCard } from './summaryPane'
+import { useCoverChat, useSummaryActions, useSummaryOpen } from './summaryPane'
 import { QuietNote } from '@/components/quiet-note'
 import { Button } from '@/components/desktop-button'
 import { StatusGlyph } from '@/components/status-glyph'
@@ -31,28 +35,29 @@ import { useModelSets } from '../models/ModelSets'
 import {
   AppWindow,
   Bot,
+  CalendarClock,
   CircleAlert,
   FileDiff,
   FileText,
+  Files,
   GitBranch,
   GitMerge,
-  CalendarClock,
   GitPullRequest,
-  Paperclip,
   Globe,
   History,
-  Files,
-  Plug,
+  Layers,
   ListTree,
   Maximize2,
   MessageCircleDashed,
-  MessagesSquare,
   Minimize2,
   Monitor,
+  Pin,
+  Plug,
+  RepositoryGlyph,
   Smartphone,
   SquareTerminal,
+  ThreadGlyph,
   X,
-  FolderGit2,
 } from '@/icons'
 import {
   memo,
@@ -66,6 +71,7 @@ import {
   type ReactNode,
   useMemo,
 } from 'react'
+import { cn } from 'cn'
 import { ChangesTab, type BesideColumn } from '../changes/ChangesTab'
 import type { ChangesTarget } from '../changes/useCheckoutChanges'
 import { PageView } from '../pages/PageView'
@@ -95,10 +101,13 @@ import { TerminalPanel } from './TerminalPanel'
 import { NewThread } from '../NewThread'
 import { FILE_DRAG_TYPE } from '../composer/ComposerSuggestions'
 import { TAB_DRAG_TYPE } from '../lib/dragState'
+import { outsideRepository } from '@ramu/shared/pullRequests'
+import { RoutineBeside } from '../routines/RoutineBeside'
+import { droppedPin, endPinDrag, isPinDrag, PinLabel, PinnedTab, UnpinGone } from './pinned'
 import { settleThreadAsked, SHOW_FILE_COLUMN, useChatHidden, useThreadAsked, useTreeHidden } from './layoutPrefs'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { useListPlace } from '../lib/listDetail'
-import { besideColumn, besideRoom, listRange, panelContent } from './paneSizes'
+import { besideColumn, besideRoom, listRange, panelContent, SUMMARY_CARD_ROOM } from './paneSizes'
 import { useRoom } from './useRoom'
 import { isPreviewable, isWorkspaceCtx, tabOrder, useHostRuntime, useWorkspace } from './workspace'
 import { ColumnRail, FileColumn } from './WorkspaceTools'
@@ -106,27 +115,31 @@ import { useAppear } from '../lib/appear'
 import { keptView } from '../lib/keptView'
 import { keepChats, type ChatTab } from './keptChats'
 import {
+  canPin,
   chatTabs,
   columnFor,
   isContentView,
+  isPinned,
   needsCheckout,
   panelTabs,
   workspaceToolOf,
   type ContentView,
-  type PanelPlace,
 } from './workspaceModel'
 import { terminalGroups } from '@ramu/shared/workspace/terminalGroups'
 import { terminalPlaceName, type TerminalPlace } from '@ramu/shared/workspace/terminalPlaces'
 import { PanelPlusMenu } from './PanelPlusMenu'
 import { useTerminalPlaces } from './terminalPlaces'
-import { PLACE_META, usePlaces } from './panelPlaces'
+import { OPEN_PLACE_LABELS, type FilledPlace, type OpenPlace } from '@ramu/shared/chat/openPlaces'
+import { usePlaces } from './panelPlaces'
+import { heldPulls } from '@ramu/shared/chat/workList'
 import { useWorkContents } from './useWorkContents'
 import { OutputsTab, PullRequestsTab, RoutinesTab } from './WorkTabs'
 import { StartList } from './StartList'
 import { fileTabContextLabel, isDifferentTabSource, setSavedPanelTarget, useChatPanelTarget } from './panelTarget'
 import { openFiles, openSourceControl, openSources } from './panelOpen'
+import { ContextTab } from './ContextTab'
 import { SourcesTab } from './SourcesTab'
-import { ThreadsTab, ThreadsTabIcon } from './ThreadsTab'
+import { StartedTab, ThreadsTab, ThreadsTabIcon } from './ThreadsTab'
 import { BesideHeader, type BesideActions } from './ThreadTitle'
 import { onEscapeCover, takeOpenedBeside } from './besideThreads'
 import { useHandler } from '../lib/steadyProps'
@@ -161,7 +174,7 @@ export const TaskPane = memo(function TaskPane({
   visible: boolean
   /**
    * Set while the thread is open beside its chat, where its own header takes the title bar's place, its panel covers its
-   * conversation, and the window's title bar and summary stay the chat's.
+   * conversation, and the window's title bar stays the chat's.
    */
   side?: BesideActions
 }) {
@@ -173,7 +186,8 @@ export const TaskPane = memo(function TaskPane({
   const project = ws.projectOf(taskId)
   const composing = isWorkspaceCtx(taskId) && ws.composing === project?.id
   const workspaceId = ws.workspaceOf(taskId)
-  const summaryWanted = useSummaryCard()
+  const { card: summaryWanted } = useSummaryOpen(taskId)
+  const { closePopover } = useSummaryActions(taskId)
   useEffect(() => {
     void ws.refreshBindings(workspaceId)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [workspaceId, ws.refreshBindings] by design; the values it reads beyond these are current as of that run
@@ -205,12 +219,12 @@ export const TaskPane = memo(function TaskPane({
   const focusedSession = agentViews.find((v) => v.id === state.activeAgentViewId) ?? agentViews.at(-1)
   const contents = useWorkContents(taskId, started, focusedSession?.sessionId, visible && panelShown)
   const hasAgents = !!useAgentsTabMeta(focusedSession?.sessionId ?? '').status
-  const hasPulls = contents.pullRequests.length > 0
-  const hasOutputs = contents.artifacts.length > 0 || contents.added.length > 0
-  const hasRoutines = contents.routines.length > 0
+  const hasPulls = contents.pullRequests.total > 0
+  const hasOutputs = contents.artifacts.total > 0
+  const hasRoutines = contents.routines.routines.length > 0
   const filled = useMemo(
     () =>
-      new Set<ContentView | 'agents'>([
+      new Set<FilledPlace>([
         ...(hasPulls ? (['pulls'] as const) : []),
         ...(hasOutputs ? (['outputs'] as const) : []),
         ...(hasRoutines ? (['routines'] as const) : []),
@@ -257,6 +271,8 @@ export const TaskPane = memo(function TaskPane({
   const [chatHost] = useState(() => createPaneHost('chat-slot'))
   const [editorHost] = useState(() => createPaneHost('editor-slot'))
   const [chatHidden, setChatHidden] = useChatHidden(workspaceId)
+  /** A row is held over the strip, where it becomes a pinned tab. */
+  const [pinOver, setPinOver] = useState(false)
   const [treeHidden, setTreeHidden] = useTreeHidden()
   const runtime = useHostRuntime()
   const terminalPlaces = useTerminalPlaces(taskId)
@@ -404,6 +420,12 @@ export const TaskPane = memo(function TaskPane({
   const [bothFit, measureWorkArea] = useRoom(besideRoom(content))
   const coversChat = editorOpen && !bothFit
   const chatAway = chatHidden || coversChat || projectAlone
+  useOnScreen(visible && !chatAway && !isWorkspaceCtx(taskId), {
+    host,
+    taskId,
+    main: !side,
+    box: !!chatView,
+  })
   const toggleChat = () => {
     if (projectAlone) return ws.newTask(ws.projectOf(taskId)?.id)
     if (!chatAway) return setChatHidden(true)
@@ -484,12 +506,18 @@ export const TaskPane = memo(function TaskPane({
     ),
   ]
   // The summary lies over the chat's top right corner and takes no room from it, so nothing moves as it opens, or as the
-  // workspace panel opens beside it. Only where the panel covers the conversation does it wait (summaryPane.ts).
+  // workspace panel opens beside it. Only where the panel covers the conversation, or the conversation is a narrow one
+  // beside its project, does it wait (summaryPane.ts).
   const inWindow = visible && !side
-  const summaryOpen = summaryWanted && !side
-  useLayoutEffect(() => {
-    if (inWindow) setChatCovered(chatAway)
-  }, [inWindow, chatAway])
+  const [cardFits, measureChat] = useRoom(SUMMARY_CARD_ROOM)
+  const noCard = !!side && !cardFits
+  const summaryOpen = summaryWanted && !noCard
+  useCoverChat(taskId, chatAway || noCard, visible)
+  // Beside a project the summary's button is on the conversation, so a popover goes away with it.
+  const buttonAway = !!side && chatAway
+  useEffect(() => {
+    if (buttonAway) closePopover()
+  }, [buttonAway, closePopover])
   const conversation = ws.task(taskId)
   const backLabel = conversation && isConversation(conversation) ? t('Show project') : t('Show thread')
   const summary = useAppear<HTMLDivElement>(summaryOpen, visible && !chatAway)
@@ -513,6 +541,8 @@ export const TaskPane = memo(function TaskPane({
   const cover = useHandler(() => {
     const active = document.activeElement
     const inPanel = active === document.body || editorHost.contains(active)
+    // Esc in the project beside it is the project's.
+    if (side && active !== document.body && !body.current?.contains(active)) return false
     if (narrowPanel && column && inPanel && list.escape()) return true
     if (coversChat && !projectAlone) {
       ws.toggleRightPanel(taskId)
@@ -565,9 +595,10 @@ export const TaskPane = memo(function TaskPane({
     chat: isChat,
     has: filled,
   })
-  const openPlace = (place: PanelPlace, alreadyOpen = false) => {
-    const [only, ...others] = contents.pullRequests
-    if (place === 'pulls' && !isChat && only && !others.length) openThreadPullRequest(ws, taskId, only.pullRequest)
+  const openPlace = (place: OpenPlace, alreadyOpen = false) => {
+    const own = ws.task(taskId)
+    const [only, ...others] = place === 'pulls' && !isChat && own ? heldPulls([own]) : []
+    if (only && !others.length) openThreadPullRequest(ws, taskId, only.pullRequest)
     else if (place === 'threads' || isContentView(place)) ws.openView(taskId, { kind: place })
     else if (place === 'agents') {
       if (focusedChat) openAgentsTab(ws, taskId, focusedChat.sessionId, '*')
@@ -647,6 +678,7 @@ export const TaskPane = memo(function TaskPane({
         </div>
         {createPortal(
           <div
+            ref={side ? measureChat : undefined}
             data-beside-chat={side ? '' : undefined}
             className="main-chat relative isolate h-full w-full [&_>_.start-page]:flex-1 [&_>_.start-page]:min-h-0 flex-1 min-w-0 flex-col bg-surface"
             style={{ display: 'flex' }}
@@ -742,7 +774,7 @@ export const TaskPane = memo(function TaskPane({
                             <Menu
                               label={t('Earlier conversations')}
                               icon={<History size={14} />}
-                              className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
+                              className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
                               align="end"
                               items={[...sessions]
                                 .sort((a, b) => b.createdAt - a.createdAt)
@@ -784,13 +816,33 @@ export const TaskPane = memo(function TaskPane({
             >
               <div className="workspace-main flex flex-1 flex-col min-w-0 min-h-0 overflow-clip">
                 <div
-                  className="workspace-tab-toolbar flex items-center flex-none min-w-0 min-h-(--pane-bar-h,40px) gap-1 px-2 py-[calc((var(--pane-bar-h,40px)_-_27px)_/_2)]"
+                  className={cn(
+                    'workspace-tab-toolbar flex items-center flex-none min-w-0 min-h-(--pane-bar-h,40px) gap-1 px-2 py-[calc((var(--pane-bar-h,40px)_-_27px)_/_2)]',
+                    pinOver && 'bg-fill-hover',
+                  )}
                   style={{ display: drawn ? 'flex' : 'none' }}
+                  onDragOver={(event) => {
+                    if (!isPinDrag(event)) return
+                    event.preventDefault()
+                    event.dataTransfer.dropEffect = 'copy'
+                    setPinOver(true)
+                  }}
+                  onDragLeave={(event) => {
+                    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPinOver(false)
+                  }}
+                  onDrop={(event) => {
+                    setPinOver(false)
+                    const view = isPinDrag(event) && droppedPin()
+                    endPinDrag()
+                    if (!view) return
+                    event.preventDefault()
+                    ws.pinView(taskId, view)
+                  }}
                 >
                   {panelTabList.length > 0 && (
                     <OverlayScrollArea
                       horizontal
-                      className="flex-initial min-w-0 w-max max-w-full h-[27px] [&:focus-within_>_[data-slot='scroll-area-scrollbar']]:opacity-0 [&_>_[data-slot='scroll-area-scrollbar'][data-scrolling]]:opacity-0 [&:hover_>_[data-slot='scroll-area-scrollbar']]:opacity-100 [&_>_[data-slot='scroll-area-scrollbar'][data-dragging]]:opacity-100 [&_>_[data-slot='scroll-area-scrollbar']]:h-[9px] [&_>_[data-slot='scroll-area-scrollbar']]:p-0 [&_>_[data-slot='scroll-area-scrollbar']]:pt-[6px] [&_>_[data-slot='scroll-area-scrollbar']]:bottom-px [&_[data-slot='scroll-area-thumb']]:[background:color-mix(in_srgb,_var(--text)_22%,_transparent)] [&_[data-slot='scroll-area-thumb']:hover]:[background:color-mix(in_srgb,_var(--text)_38%,_transparent)]"
+                      className="flex-initial min-w-0 w-max max-w-full h-[27px] [&_>_[data-slot='scroll-area-scrollbar']]:h-[9px] [&_>_[data-slot='scroll-area-scrollbar']]:p-0 [&_>_[data-slot='scroll-area-scrollbar']]:pt-[6px] [&_>_[data-slot='scroll-area-scrollbar']]:bottom-px [&_[data-slot='scroll-area-thumb']]:[background:color-mix(in_srgb,_var(--text)_22%,_transparent)] [&_[data-slot='scroll-area-thumb']:hover]:[background:color-mix(in_srgb,_var(--text)_38%,_transparent)]"
                       viewportRef={tabScroll}
                       // Scrolling sideways would otherwise let the strip scroll a pixel or two up and down too, so focusing
                       // a tab with a taller label nudged the whole row; it only ever scrolls sideways.
@@ -849,6 +901,7 @@ export const TaskPane = memo(function TaskPane({
                           view={view}
                           tabs={panelTabList}
                           active={shownTab?.id === view.id}
+                          pinned={isPinned(state, view.id)}
                           fixed={
                             view.kind === 'threads' || (isChat && isContentView(view.kind) && filled.has(view.kind))
                           }
@@ -897,7 +950,7 @@ export const TaskPane = memo(function TaskPane({
                     <Button
                       variant="ghost"
                       size={chatAway ? 'sm' : 'icon-sm'}
-                      className="ghost relative bg-transparent border-transparent text-muted-foreground hover:bg-transparent hover:text-foreground aria-pressed:bg-transparent aria-expanded:bg-transparent gap-1.5 px-2 min-h-(--action-size) flex-none justify-center"
+                      className="ghost relative bg-transparent border-transparent text-muted-foreground hover:bg-transparent hover:text-foreground aria-pressed:bg-transparent gap-1.5 px-2 min-h-(--action-size) flex-none justify-center"
                       aria-label={chatAway ? backLabel : t('Maximize workspace')}
                       aria-pressed={chatAway}
                       title={`${chatAway ? backLabel : t('Maximize workspace')} (${formatKeys('mod+alt+c')})`}
@@ -952,7 +1005,12 @@ export const TaskPane = memo(function TaskPane({
                           const ownerId =
                             'repoId' in v && v.kind !== 'review' && 'taskId' in v && v.taskId ? v.taskId : workspaceId
                           const binding = repoId ? ws.binding(ownerId, repoId) : undefined
-                          const ready = !needsCheckout(v.kind) || binding?.setupState === 'ready'
+                          const ready =
+                            !needsCheckout(v.kind) ||
+                            binding?.setupState === 'ready' ||
+                            // One in a repository no project holds is read from its service.
+                            (v.kind === 'pull-request' && !!outsideRepository(v.repoId))
+                          const pinned = isPinned(state, v.id)
                           return (
                             <div
                               key={v.id}
@@ -960,75 +1018,89 @@ export const TaskPane = memo(function TaskPane({
                               data-shown={drawn?.id === v.id || undefined}
                               {...keptView(drawn?.id === v.id)}
                             >
-                              {!ready ? (
-                                <QuietNote icon={FolderGit2}>{t("This repository isn't ready yet.")}</QuietNote>
-                              ) : (
-                                <TabContents visible={shown}>
-                                  <ErrorBoundary resetKey={v.id}>
-                                    <BorrowedCheckout
-                                      owner={ownerId}
-                                      pane={taskId}
-                                      readOnly={v.kind === 'file' && !!v.readOnly}
-                                    >
-                                      {v.kind === 'file' && binding && (
-                                        <FileView taskId={ownerId} view={v} binding={binding} />
-                                      )}
-                                      {v.kind === 'diff' && binding && (
-                                        <DiffView taskId={ownerId} view={v} binding={binding} />
-                                      )}
-                                      {v.kind === 'explorer' && <NoFileOpen column={beside} />}
-                                      {v.kind === 'scm' && (
-                                        <ChangesTab taskId={taskId} visible={shown} column={beside} />
-                                      )}
-                                      {v.kind === 'threads' &&
-                                        (hasThreads ? <ThreadsTab taskId={taskId} visible={shown} /> : startList)}
-                                      {v.kind === 'start' && startList}
-                                      {v.kind === 'pulls' && (
-                                        <PullRequestsTab taskId={taskId} items={contents.pullRequests} />
-                                      )}
-                                      {v.kind === 'outputs' && (
-                                        <OutputsTab
-                                          taskId={taskId}
-                                          artifacts={contents.artifacts}
-                                          added={contents.added}
-                                        />
-                                      )}
-                                      {v.kind === 'routines' && (
-                                        <RoutinesTab taskId={taskId} routines={contents.routines} />
-                                      )}
-                                      {v.kind === 'sources' && <SourcesTab taskId={taskId} />}
-                                      {v.kind === 'aside' && <AsideTab view={v} />}
-                                      {v.kind === 'agents' && <AgentsTab view={v} />}
-                                      {v.kind === 'command' && <CommandTab view={v} />}
-                                      {(v.kind === 'review' || v.kind === 'checkout') && (
-                                        <ChangesTab
-                                          taskId={taskId}
-                                          visible={shown}
-                                          target={changesTarget(v)}
-                                          column={beside}
-                                        />
-                                      )}
-                                      {v.kind === 'browser' && <BrowserView taskId={taskId} view={v} visible={shown} />}
-                                      {v.kind === 'screen' && (
-                                        <ScreenView taskId={taskId} screen={v.screen} visible={shown} />
-                                      )}
-                                      {v.kind === 'git' && binding && (
-                                        <GitDetailsView taskId={ownerId} view={v} binding={binding} visible={shown} />
-                                      )}
-                                      {v.kind === 'pull-request' && <PullRequestView taskId={ownerId} view={v} inTab />}
-                                      {v.kind === 'artifact' && (
-                                        <PageView
-                                          artifactId={v.artifactId}
-                                          onBack={() => ws.closeView(workspaceId, v.id)}
-                                        />
-                                      )}
-                                      {v.kind === 'conflict' && binding && (
-                                        <ConflictView taskId={ownerId} view={v} binding={binding} />
-                                      )}
-                                    </BorrowedCheckout>
-                                  </ErrorBoundary>
-                                </TabContents>
-                              )}
+                              <PinnedTab.Provider value={pinned ? () => ws.closeView(workspaceId, v.id) : null}>
+                                {!ready ? (
+                                  <QuietNote icon={RepositoryGlyph} action={<UnpinGone />}>
+                                    {t("This repository isn't ready yet.")}
+                                  </QuietNote>
+                                ) : (
+                                  <TabContents visible={shown}>
+                                    <ErrorBoundary resetKey={v.id}>
+                                      <BorrowedCheckout
+                                        owner={ownerId}
+                                        pane={taskId}
+                                        readOnly={v.kind === 'file' && !!v.readOnly}
+                                      >
+                                        {v.kind === 'file' && binding && (
+                                          <FileView taskId={ownerId} view={v} binding={binding} />
+                                        )}
+                                        {v.kind === 'diff' && binding && (
+                                          <DiffView taskId={ownerId} view={v} binding={binding} />
+                                        )}
+                                        {v.kind === 'explorer' && <NoFileOpen column={beside} />}
+                                        {v.kind === 'scm' && (
+                                          <ChangesTab taskId={taskId} visible={shown} column={beside} />
+                                        )}
+                                        {v.kind === 'threads' &&
+                                          (hasThreads ? <ThreadsTab taskId={taskId} visible={shown} /> : startList)}
+                                        {v.kind === 'start' && startList}
+                                        {v.kind === 'pulls' && (
+                                          <PullRequestsTab taskId={taskId} items={contents.pullRequests} />
+                                        )}
+                                        {v.kind === 'outputs' && (
+                                          <OutputsTab taskId={taskId} items={contents.artifacts} />
+                                        )}
+                                        {v.kind === 'routines' && (
+                                          <RoutinesTab taskId={taskId} items={contents.routines} />
+                                        )}
+                                        {v.kind === 'sources' && <SourcesTab taskId={taskId} />}
+                                        {v.kind === 'started' && <StartedTab taskId={taskId} visible={shown} />}
+                                        {v.kind === 'repositories' && <ContextTab taskId={taskId} />}
+                                        {v.kind === 'aside' && <AsideTab view={v} />}
+                                        {v.kind === 'agents' && <AgentsTab view={v} />}
+                                        {v.kind === 'command' && <CommandTab view={v} />}
+                                        {(v.kind === 'review' || v.kind === 'checkout') && (
+                                          <ChangesTab
+                                            taskId={taskId}
+                                            visible={shown}
+                                            target={changesTarget(v)}
+                                            column={beside}
+                                          />
+                                        )}
+                                        {v.kind === 'browser' && (
+                                          <BrowserView taskId={taskId} view={v} visible={shown} />
+                                        )}
+                                        {v.kind === 'screen' && (
+                                          <ScreenView taskId={taskId} screen={v.screen} visible={shown} />
+                                        )}
+                                        {v.kind === 'git' && binding && (
+                                          <GitDetailsView taskId={ownerId} view={v} binding={binding} visible={shown} />
+                                        )}
+                                        {v.kind === 'pull-request' && (
+                                          <PullRequestView taskId={ownerId} view={v} inTab />
+                                        )}
+                                        {v.kind === 'artifact' && (
+                                          <PageView
+                                            artifactId={v.artifactId}
+                                            onBack={() => ws.closeView(workspaceId, v.id)}
+                                          />
+                                        )}
+                                        {v.kind === 'routine' && (
+                                          <div className="flex min-h-0 flex-1 flex-col overflow-auto">
+                                            <RoutineBeside
+                                              id={v.routineId}
+                                              onClose={() => ws.closeView(workspaceId, v.id)}
+                                            />
+                                          </div>
+                                        )}
+                                        {v.kind === 'conflict' && binding && (
+                                          <ConflictView taskId={ownerId} view={v} binding={binding} />
+                                        )}
+                                      </BorrowedCheckout>
+                                    </ErrorBoundary>
+                                  </TabContents>
+                                )}
+                              </PinnedTab.Provider>
                             </div>
                           )
                         })}
@@ -1137,11 +1209,11 @@ function NewChat({ taskId, onStarted }: { taskId: string; onStarted: (s: AgentSe
     (bindings.length > 0 && bindings.every((b) => b.setupState === 'ready'))
 
   const sending = useRef<string | null>(null)
-  const start = async (context: FileContext[] = []) => {
+  const start = async (context: FileContext[], sent: Attachment[]) => {
     setBusy(true)
     setError(null)
     try {
-      const files = attachments.map((file) => file.id)
+      const files = (await uploadsSettled(sent)).map((file) => file.id)
       // Kept until the start succeeds, so sending again after a lost answer starts no second agent.
       const messageId = (sending.current ??= crypto.randomUUID())
       onStarted(await invoke('agent.start', taskId, prompt, settings, files, context, undefined, messageId))
@@ -1205,6 +1277,7 @@ function FileTab({
   tabs,
   active: open,
   fixed,
+  pinned,
   repoName,
 }: {
   taskId: string
@@ -1213,19 +1286,35 @@ function FileTab({
   active: boolean
   /** One of a chat's own tabs: it leads the strip, and nothing closes or moves it. */
   fixed: boolean
+  /** It leads the tabs that can be closed, and stays until it is unpinned. */
+  pinned: boolean
   repoName: (repoId?: string) => string
 }) {
   useLanguage()
   const ws = useWorkspace()
-  const { id: hostId } = useHost()
+  const host = useHost()
+  const hostId = host.id
   const workspaceId = ws.workspaceOf(taskId)
-  const files = tabs.filter((tab) => tab.kind !== 'agent' && tab.kind !== 'threads' && tab.id !== tab.kind)
+  const files = tabs.filter(
+    (tab) =>
+      tab.kind !== 'agent' && tab.kind !== 'threads' && tab.id !== tab.kind && !isPinned(ws.taskUi[taskId], tab.id),
+  )
   const contextLabel = fileTabContextLabel(ws, view, workspaceId)
   const previewTip =
     isPreviewable(view) && view.preview
       ? t('Preview tab. Opening another file replaces it. Double-click or edit to keep it open.')
       : undefined
-  const tabTitle = [contextLabel, previewTip].filter(Boolean).join('\n') || undefined
+  // A pinned tab's name is kept short, so pointing at it gives all of it.
+  const wholeName = !pinned
+    ? undefined
+    : view.kind === 'pull-request'
+      ? `#${view.number} ${view.title}`
+      : view.kind === 'artifact' || view.kind === 'routine'
+        ? view.title
+        : view.kind === 'file'
+          ? shownFilePath(view.repoId, view.path)
+          : undefined
+  const tabTitle = [wholeName, contextLabel, previewTip].filter(Boolean).join('\n') || undefined
   const strip = `tabs:${taskId}`
   // Marked as chosen from the click on, while what it opens is still being drawn (lib/selection.ts).
   const active = useChosen(strip, view.id, open)
@@ -1246,9 +1335,18 @@ function FileTab({
     ...(isPreviewable(view) && view.preview
       ? [{ key: 'keep', label: t('Keep Open'), onSelect: () => ws.keepView(taskId, view.id) }]
       : []),
+    ...(canPin(view.kind)
+      ? [
+          {
+            key: 'pin-tab',
+            label: <PinLabel pinned={pinned} />,
+            onSelect: () => ws.setViewPinned(taskId, view.id, !pinned),
+          },
+        ]
+      : []),
     {
       key: 'close',
-      disabled: fixed,
+      disabled: fixed || pinned,
       label: (
         <span className="flex w-full items-center gap-2">
           {t('Close')}
@@ -1275,13 +1373,18 @@ function FileTab({
       onSelect: () => ws.reopenClosedView(taskId),
     },
     { key: 'reveal-separator', separator: true },
+    ...(view.kind === 'file'
+      ? fileActionEntries(fileActions(host, view.taskId ?? taskId, view.repoId, view.path))
+      : []),
     ...(view.kind === 'file' || view.kind === 'diff'
       ? [
           {
             key: 'copy-path',
             label: t('Copy Relative Path'),
             onSelect: () => {
-              void copyText(view.path).catch((reason) => notifyError(errorText(reason), 'Copy path'))
+              void copyText(shownFilePath(view.repoId, view.path)).catch((reason) =>
+                notifyError(errorText(reason), 'Copy path'),
+              )
             },
           },
         ]
@@ -1357,7 +1460,7 @@ function FileTab({
         data-view-id={view.id}
         tabIndex={active ? 0 : -1}
         aria-selected={active}
-        className={`view-tab bg-transparent [&:not(.active):active]:bg-accent [&:hover_.tab-close]:opacity-100 [&:not(.active)_.tab-close]:absolute [&:not(.active)_.tab-close]:right-[3px] [&_.tab-title]:max-w-[180px] [&_.tab-repo]:min-w-0 [&_.tab-repo]:max-w-[140px] [&_.tab-repo]:truncate [&:not(.active):hover]:bg-fill-hover [&:not(.active):hover]:text-muted-foreground relative [&.active]:text-foreground [&.active]:bg-(--selected) [&.active:hover]:bg-(--selected) [&.active]:[box-shadow:none] [&_.kind:not(.file-kind)]:text-muted-foreground [&_.kind]:flex-none [&.partner]:text-muted-foreground [&.partner]:[box-shadow:inset_0_-2px_0_var(--line-2)] [&.pinned]:font-medium [&.active_.kind:not(.file-kind)]:text-foreground [&.preview_.tab-label]:[font-style:italic] [&.preview_.view-label]:[font-style:italic] [&.preview]:[font-style:italic] [border-color:transparent] [&:hover:not(:disabled)]:[border-color:transparent] [&:focus-visible]:[outline-color:var(--line-2)] [&_.tab-close]:w-[18px] [&_.tab-close]:h-[18px] [&_.tab-close]:min-w-[18px] [&_.tab-close]:min-h-[18px] [&_.tab-close]:p-0 [&_.tab-close]:inline-grid [&_.tab-close]:place-items-center [&_.tab-close]:rounded-(--radius-xs) [&_.tab-close]:bg-transparent [&_.tab-close]:[border:0] [&_.tab-close]:[box-shadow:none] [&_.tab-close]:flex-none [&_.tab-close:hover:not(:disabled)]:bg-accent [&_.tab-close:hover:not(:disabled)]:text-foreground [&_.tab-close_svg]:w-3 [&_.tab-close_svg]:h-3 flex items-center gap-1.5 cursor-default whitespace-nowrap text-muted-foreground text-control h-[27px] rounded-(--radius-s) ${fixed || !active ? 'px-[9px]' : 'p-[0_5px_0_9px]'} ${fixed ? '' : NAME_UNDER_CLOSE} ${active ? ' active' : ''}${isPreviewable(view) && view.preview ? ' preview' : ''}`}
+        className={`view-tab row-over bg-transparent [&:not(.active):active]:bg-accent [&:hover_.tab-close]:opacity-100 [&:not(.active)_.tab-close]:absolute [&:not(.active)_.tab-close]:right-[3px] ${pinned ? '[&_.tab-face]:max-w-[140px] [&_.tab-face]:overflow-hidden' : ''} [&_.tab-title]:max-w-[180px] [&_.tab-repo]:min-w-0 [&_.tab-repo]:max-w-[140px] [&_.tab-repo]:truncate [&:not(.active):hover]:bg-fill-hover [&:not(.active):hover]:text-muted-foreground relative [&.active]:text-foreground [&.active]:bg-(--selected) [&.active:hover]:bg-(--selected-hover) [&.active]:[box-shadow:none] [&_.kind:not(.file-kind)]:text-muted-foreground [&_.kind]:flex-none [&.partner]:text-muted-foreground [&.partner]:[box-shadow:inset_0_-2px_0_var(--line-2)] [&.pinned]:font-medium [&.active_.kind:not(.file-kind)]:text-foreground [&.preview_.tab-label]:[font-style:italic] [&.preview_.view-label]:[font-style:italic] [&.preview]:[font-style:italic] [border-color:transparent] [&:hover:not(:disabled)]:[border-color:transparent] [&:focus-visible]:[outline-color:var(--line-2)] [&_.tab-close]:w-[18px] [&_.tab-close]:h-[18px] [&_.tab-close]:min-w-[18px] [&_.tab-close]:min-h-[18px] [&_.tab-close]:p-0 [&_.tab-close]:inline-grid [&_.tab-close]:place-items-center [&_.tab-close]:rounded-(--radius-xs) [&_.tab-close]:bg-transparent [&_.tab-close]:[border:0] [&_.tab-close]:[box-shadow:none] [&_.tab-close]:flex-none [&_.tab-close:hover:not(:disabled)]:bg-(--over-row) [&_.tab-close:hover:not(:disabled)]:text-foreground [&_.tab-close_svg]:w-3 [&_.tab-close_svg]:h-3 flex items-center gap-1.5 cursor-default whitespace-nowrap text-muted-foreground text-control h-[27px] rounded-(--radius-s) ${fixed || pinned || !active ? 'px-[9px]' : 'p-[0_5px_0_9px]'} ${fixed || pinned ? '' : NAME_UNDER_CLOSE} ${active ? ' active' : ''}${isPreviewable(view) && view.preview ? ' preview' : ''}`}
         title={tabTitle}
         onDoubleClick={() => ws.keepView(taskId, view.id)}
         onContextMenu={context.onContextMenu}
@@ -1369,7 +1472,7 @@ function FileTab({
           }
         }}
         onClick={activate}
-        onAuxClick={(event) => event.button === 1 && !fixed && close([view])}
+        onAuxClick={(event) => event.button === 1 && !fixed && !pinned && close([view])}
       >
         <span className="tab-face flex min-w-0 items-center gap-1.5">
           {view.kind === 'threads' ? (
@@ -1392,10 +1495,11 @@ function FileTab({
           )}
         </span>
         {/* Room for it only in the shown tab; on another it comes over the end of the name, so no tab moves. */}
-        {!fixed && (
+        {pinned && <Pin size={10} className="flex-none text-(--text-3)" aria-label={t('Pinned')} />}
+        {!fixed && !pinned && (
           <Button
             variant="secondary"
-            className="tab-close [&:hover:not(:disabled)]:bg-accent [&:hover:not(:disabled)]:[border:none] [&:hover:not(:disabled)]:text-foreground [.active_>_&]:opacity-100 focus-visible:opacity-100 bg-transparent [border:none] p-0.5 text-muted-foreground opacity-0"
+            className="tab-close [&:hover:not(:disabled)]:bg-(--over-row) [&:hover:not(:disabled)]:[border:none] [&:hover:not(:disabled)]:text-foreground [.active_>_&]:opacity-100 focus-visible:opacity-100 bg-transparent [border:none] p-0.5 text-muted-foreground opacity-0"
             aria-label={t('Close view')}
             onClick={(event) => {
               event.stopPropagation()
@@ -1415,19 +1519,19 @@ function ViewIcon({ kind, path }: { kind: ViewDescriptor['kind']; path?: string 
   useLanguage()
   if (kind === 'git') return <GitBranch size={13} className="kind" />
   if (kind === 'pulls') return <GitPullRequest size={13} className="kind" />
-  if (kind === 'outputs') return <Paperclip size={13} className="kind" />
-  if (kind === 'routines') return <CalendarClock size={13} className="kind" />
+  if (kind === 'routines' || kind === 'routine') return <CalendarClock size={13} className="kind" />
   if (kind === 'pull-request') return <GitPullRequest size={13} className="kind" />
-  if (kind === 'artifact') return <AppWindow size={13} className="kind" />
+  if (kind === 'outputs' || kind === 'artifact') return <AppWindow size={13} className="kind" />
   if (kind === 'conflict') return <GitMerge size={13} className="kind text-need" />
   if (kind === 'review' || kind === 'checkout') return <FileDiff size={13} className="kind" />
   if (kind === 'diff') return <FileDiff size={13} className={path ? `kind file-kind ${fileToneClass(path)}` : 'kind'} />
   if (kind === 'terminal') return <SquareTerminal size={13} className="kind" />
   if (kind === 'browser') return <Globe size={13} className="kind" />
-  if (kind === 'threads') return <MessagesSquare size={13} className="kind" />
+  if (kind === 'threads' || kind === 'started') return <ThreadGlyph size={13} className="kind" />
   if (kind === 'explorer') return <Files size={13} className="kind" />
   if (kind === 'scm') return <FileDiff size={13} className="kind" />
   if (kind === 'sources') return <Plug size={13} className="kind" />
+  if (kind === 'repositories') return <Layers size={13} className="kind" />
   if (kind === 'aside') return <MessageCircleDashed size={13} className="kind" />
   if (kind === 'agents') return <Bot size={13} className="kind" />
   if (kind === 'command') return <SquareTerminal size={13} className="kind" />
@@ -1532,20 +1636,21 @@ function ViewLabel({
   useLanguage()
   const ws = useWorkspace()
   if (v.kind === 'agent') return <>{t('Thread')}</>
-  if (v.kind === 'artifact') return <>{v.title}</>
+  if (v.kind === 'artifact' || v.kind === 'routine') return <span className="truncate">{v.title}</span>
   if (v.kind === 'terminal') return <>{terminalPlaceName(v, ws.bindings[taskId] ?? []) ?? t('Terminal')}</>
   if (v.kind === 'browser') return <>{t('Browser')}</>
-  if (v.kind === 'threads') return <>{t('Threads')}</>
+  if (v.kind === 'threads' || v.kind === 'started') return <>{t('Threads')}</>
   if (v.kind === 'explorer') return <>{t('Files')}</>
-  if (v.kind === 'pulls' || v.kind === 'outputs' || v.kind === 'routines') return <>{t(PLACE_META[v.kind].label)}</>
+  if (v.kind === 'pulls' || v.kind === 'outputs' || v.kind === 'routines') return <>{t(OPEN_PLACE_LABELS[v.kind])}</>
   if (v.kind === 'scm') return <>{t('Changes')}</>
   if (v.kind === 'sources') return <>{t('Sources')}</>
+  if (v.kind === 'repositories') return <>{t('Context')}</>
   if (v.kind === 'aside') {
     // With several chats' asides open, each says whose it is.
     const title = all.filter((other) => other.kind === 'aside').length > 1 ? ws.task(v.taskId ?? '')?.title : undefined
     return (
       <>
-        {t('Aside')}
+        {t('Side questions')}
         {title && (
           <span className="tab-repo text-muted-foreground text-caption" title={title}>
             {title}

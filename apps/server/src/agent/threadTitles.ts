@@ -2,10 +2,15 @@ import type { AgentEvent, AgentSessionInfo, AgentSettings, Task } from '@ramu/sh
 import type { AgentService } from '../agent'
 import type { Db } from '../db'
 import type { Workspace } from '../workspace/workspace'
-import { cleanTitle } from './text'
-
-const PLACEHOLDER =
-  /^(?:(?:new|child) (?:thread|chat|session|conversation)(?: - .*)?|untitled(?: thread| chat| session)?|chat title|conversation)$/i
+import {
+  isProject,
+  outgrew,
+  projectHoldings,
+  projectNamingKey,
+  projectSize,
+  type ProjectNaming,
+} from '../workspace/projectNaming'
+import { cleanTitle, isPlaceholderTitle } from './text'
 
 type Kind = 'automatic' | 'refinement' | 'manual'
 interface TitleJob {
@@ -139,7 +144,9 @@ export class ThreadTitles {
       if ([...raw].some((c) => (c.codePointAt(0)! < 32 && !'\t\n\r'.includes(c)) || c.codePointAt(0) === 127))
         return null
       const title = cleanTitle(raw)
-      if (!title || PLACEHOLDER.test(title)) return null
+      if (!title || isPlaceholderTitle(title)) return null
+      // A provider names one task; a project gets a name of its own (`projectNamePrompt`).
+      if (isProject(this.db, session.taskId)) return null
       const state = this.db
         .prepare('SELECT title_source AS source, title_needs_refinement AS refine FROM tasks WHERE id = ?')
         .get(session.taskId) as { source: string; refine: number } | undefined
@@ -161,18 +168,46 @@ export class ThreadTitles {
     try {
       const session = this.agents.get(sessionId)
       if (this.agents.list(session.taskId).at(-1)?.id !== sessionId) return
+      const project = isProject(this.db, session.taskId)
       if (event.kind === 'user') {
-        if (this.suppliesTitles(session)) {
+        // A thread at work is what its project has more of than its first request.
+        const origin = project ? null : this.workspace.getTask(session.taskId).startedFrom
+        if (origin?.taskId && !origin.host) this.look(origin.taskId)
+        if (!project && this.suppliesTitles(session)) {
           this.wait(session, this.turnLimitMs)
         } else void this.generate(session.taskId, session.settings).catch(() => {})
       } else if (event.kind === 'result') {
         // Failed or interrupted turns also end the wait so fallback is never blocked by a provider that stays silent.
         if (this.waits.has(session.taskId)) this.wait(session, this.graceMs)
         if (!event.isError) this.refine(session.taskId, session.settings)
+        if (project) this.look(session.taskId)
       }
     } catch {
       // A deleted session/task cannot authorize background work.
     }
+  }
+
+  /**
+   * Names a project once more, when it has its second thread or repository since Ramu named it: its name came from its
+   * first request, and it is only now clear what it is about. Once only, and never over a name someone chose.
+   */
+  look(taskId: string): void {
+    if (this.stopping || !this.automatic()) return
+    try {
+      if (!isProject(this.db, taskId) || this.pending.has(taskId) || this.workspace.titleSource(taskId) !== 'ai') return
+      const named = this.projectNaming(taskId)
+      if (!named || !outgrew(named, projectSize(this.db, taskId))) return
+      const settings = this.threadSettings(taskId)
+      if (!settings) return
+      this.workspace.setAppState(projectNamingKey(taskId), { ...named, looked: true } satisfies ProjectNaming)
+      void this.request(taskId, settings, 'refinement', true).catch(() => {})
+    } catch {
+      // A project deleted meanwhile has no name to look at.
+    }
+  }
+
+  private projectNaming(taskId: string): ProjectNaming | null {
+    return this.workspace.getAppState<ProjectNaming | null>(projectNamingKey(taskId), null)
   }
 
   rename(taskId: string, title: string): Task {
@@ -204,9 +239,10 @@ export class ThreadTitles {
       {
         previousTitle: this.workspace.getTask(taskId).title,
         timeoutMs: this.deadlineMs,
+        ...(isProject(this.db, taskId) ? { project: projectHoldings(this.db, taskId) } : {}),
       },
     )
-    if (!draft) throw new Error('Could not generate a useful title. Try again.')
+    if (!draft || isPlaceholderTitle(draft.title)) throw new Error('Could not generate a useful title. Try again.')
     return { title: draft.title }
   }
 
@@ -218,7 +254,7 @@ export class ThreadTitles {
     }
   }
 
-  private request(taskId: string, settings: AgentSettings, kind: Kind): Promise<Task> {
+  private request(taskId: string, settings: AgentSettings, kind: Kind, look = false): Promise<Task> {
     if (this.stopping) return Promise.reject(new Error('Title generation is stopping'))
     const current = this.workspace.getTask(taskId)
     const state = this.db
@@ -235,7 +271,7 @@ export class ThreadTitles {
       this.clearWait(taskId)
       return this.pending.get(taskId)?.promise ?? Promise.resolve(current)
     }
-    if (kind === 'refinement' && (state.source !== 'ai' || !state.refine || state.refined))
+    if (kind === 'refinement' && !look && (state.source !== 'ai' || !state.refine || state.refined))
       return Promise.resolve(current)
     this.db.exec('BEGIN')
     let revision: number
@@ -292,6 +328,8 @@ export class ThreadTitles {
         .finally(() => {
           --this.running
           if (this.pending.get(entry.job.taskId) === entry) this.pending.delete(entry.job.taskId)
+          // It may have grown while it was being named.
+          this.look(entry.job.taskId)
           this.drain()
         })
     }
@@ -313,7 +351,14 @@ export class ThreadTitles {
       this.fail(job)
       throw new Error('Title generation was interrupted. Try again.')
     }
-    const previousTitle = job.kind === 'manual' ? this.workspace.getTask(taskId).title : undefined
+    const title = this.workspace.getTask(taskId).title
+    const previousTitle = job.kind === 'manual' ? title : undefined
+    const project = isProject(this.db, taskId)
+    const named = project ? this.projectNaming(taskId) : null
+    // The later look is stored as a refinement, which is what it is; the project's own record tells them apart.
+    const look = job.kind === 'refinement' && !!named?.looked
+    // Counted before the name is written, so a thread started meanwhile still counts as new since.
+    const size = project ? projectSize(this.db, taskId) : null
     const timer = setTimeout(() => controller.abort(), this.deadlineMs)
     timer.unref()
     let onAbort!: () => void
@@ -327,6 +372,9 @@ export class ThreadTitles {
           previousTitle,
           signal: controller.signal,
           timeoutMs: this.deadlineMs,
+          ...(project
+            ? { project: { ...projectHoldings(this.db, taskId), ...(look ? { keepIfFits: title } : {}) } }
+            : {}),
         }),
         aborted,
       ])
@@ -334,11 +382,18 @@ export class ThreadTitles {
       if (!draft) throw new Error('Could not generate a useful title. Try again.')
       const task = this.workspace.setGeneratedTitle(
         taskId,
-        draft.title,
+        // Still unsure what the project is about, a later look has nothing better than the name it has.
+        look && draft.needsRefinement ? title : draft.title,
         job.kind === 'manual',
         revision,
         job.kind === 'automatic' && draft.needsRefinement,
       )
+      // A name the person asked for is theirs, so it gets no later look; nor does one that had it.
+      if (size)
+        this.workspace.setAppState(projectNamingKey(taskId), {
+          ...size,
+          ...(job.kind === 'manual' || named?.looked ? { looked: true as const } : {}),
+        } satisfies ProjectNaming)
       this.changed()
       // The main turn can finish before the title request. Refine once if its completed reply already supplied context.
       if (job.kind === 'automatic' && draft.needsRefinement)

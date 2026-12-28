@@ -1,8 +1,9 @@
+import { projectIcon } from './ProjectMark'
 import { useState } from 'react'
 import { Alert } from 'react-native'
 import { followTargets } from '@ramu/shared/workspace/followTargets'
 import { matchesWords } from '@ramu/shared/search/matchWords'
-import { MessageSquareShare } from '../icons'
+
 import { useStore } from '../runtime/store'
 import type { Chat } from '../runtime/types'
 import { useSay } from '../i18n'
@@ -54,7 +55,7 @@ export function FollowThreadSheet({ chat, open, onClose }: { chat: Chat; open: b
           {chats.map((entry) => (
             <SheetOption
               key={entry.id}
-              icon={MessageSquareShare}
+              icon={projectIcon(entry)}
               title={entry.title}
               help={entry.channel && !entry.channel.inApp ? entry.channel.name : undefined}
               onPress={() => pick(entry.id)}

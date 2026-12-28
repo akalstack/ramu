@@ -1,4 +1,14 @@
-import { existsSync, mkdirSync, realpathSync, renameSync, rmdirSync, statSync } from 'node:fs'
+import {
+  accessSync,
+  constants,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  realpathSync,
+  renameSync,
+  rmdirSync,
+  statSync,
+} from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { NO_PROJECT } from '@ramu/shared/types'
@@ -56,7 +66,7 @@ export const threadFolderKey = (taskId: string): string => `thread-folder:${task
 
 const MAX_NAME = 40
 // Names Windows refuses for a file or folder whatever the extension; a folder synced or copied there must still open.
-const RESERVED = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i
+export const RESERVED_NAME = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i
 
 /**
  * A thread title as a short folder name every desktop system accepts: no path separators or characters Windows and
@@ -77,7 +87,7 @@ export function threadFolderName(title: string): string {
     if (space >= MAX_NAME / 2) name = name.slice(0, space)
   }
   name = name.replace(/[\s.,;([{\-–—]+$/u, '')
-  return !name || RESERVED.test(name) ? `Thread${name ? ` ${name}` : ''}` : name
+  return !name || RESERVED_NAME.test(name) ? `Thread${name ? ` ${name}` : ''}` : name
 }
 
 /**
@@ -114,6 +124,8 @@ export interface FolderNaming {
   pending?: boolean
   /** Failed renames, so one that keeps failing is given up instead of tried forever. */
   attempts?: number
+  /** Ramu gave back the empty folder of a finished thread, so nobody misses it: it is made again when needed. */
+  emptied?: boolean
   /** Where the folder was before each rename, so paths written then still lead into it. */
   former?: string[]
 }
@@ -190,6 +202,44 @@ export function removeIfEmpty(folder: string): boolean {
   try {
     rmdirSync(folder)
     return true
+  } catch {
+    return false
+  }
+}
+
+/** Whether drives attach right under `path`, so a folder missing there is on a drive that is not connected. */
+const attachesDrives = (path: string) =>
+  ['/Volumes', '/mnt', '/media', '/run/media'].includes(path) || ['/media', '/run/media'].includes(dirname(path))
+
+/**
+ * Whether a folder that is not there cannot simply be made again, because the drive it is on is not connected: the
+ * nearest folder above it that does exist is where drives attach or takes no new folders, a link on the way leads
+ * nowhere, or (on Windows) the drive's letter is gone.
+ */
+export function driveAway(folder: string): boolean {
+  let at = resolve(folder)
+  while (!existsSync(at)) {
+    try {
+      if (lstatSync(at).isSymbolicLink()) return true
+    } catch {
+      // Nothing by that name, so the folder above it is looked at next.
+    }
+    if (dirname(at) === at) return true
+    at = dirname(at)
+  }
+  if (attachesDrives(at) && !isMounted(at)) return true
+  try {
+    accessSync(at, constants.W_OK)
+    return false
+  } catch {
+    return true
+  }
+}
+
+/** Whether something is attached at `path`: it is on another device than the folder it is in. */
+function isMounted(path: string): boolean {
+  try {
+    return statSync(path).dev !== statSync(dirname(path)).dev
   } catch {
     return false
   }

@@ -67,7 +67,11 @@ function loadImage(store: Store, computerId: string, projectId: string, key: str
   void store
     .invoke(computerId, 'projects.icon', projectId)
     .then(
-      (image) => images.set(id, image?.key === key ? image.src : null),
+      (image) => {
+        // A changed icon takes the place of the one before it.
+        for (const old of images.keys()) if (old.startsWith(`${computerId}\n${projectId}\n`)) images.delete(old)
+        images.set(id, image?.key === key ? image.src : null)
+      },
       () => images.set(id, null),
     )
     .finally(() => {

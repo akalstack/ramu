@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import {
   chosenCount,
+  chosenSize,
   foldRows,
   freeable,
   freeGroups,
@@ -10,16 +11,27 @@ import {
   itemName,
   keepRows,
   leftOut,
+  listed,
+  listedDisks,
+  looseState,
+  removeText,
+  rowDisks,
   setChecked,
+  staying,
   toggleGroup,
 } from '../src/freeSpace'
 import {
   checkedItems,
+  freedSummary,
+  fullestFirst,
+  lowDiskDetail,
   preselected,
   selectedBytes,
+  storageDisks,
   storageItemLine,
   type FreeChoice,
   type StorageItem,
+  type StorageSnapshot,
 } from '../src/storage'
 
 const MB = 1024 * 1024
@@ -221,4 +233,110 @@ it('shows a folder a thread left behind however small, says what it holds, and c
   expect(freeGroups([left]).flatMap((group) => group.rows)).toMatchObject([{ title: 'shop/old' }])
   expect(storageItemLine(left)).toBe('shop/old (Folder a thread left behind, 3 MB) — holds notes.md, shots')
   expect(freeRequest([left], [left.id], true)).toMatchObject({ confirmed: [left.id], asking: 1 })
+})
+
+const fill = (text: string, values: Record<string, string | number> = {}) =>
+  text.replace(/\{(\w+)\}/g, (_all, key: string) => String(values[key]))
+const loose = (name: string, bytes: number, over: Partial<StorageItem> = {}): StorageItem => ({
+  id: `worktree:/w/${name}`,
+  category: 'worktree',
+  label: `shop/${name}`,
+  path: `/w/${name}`,
+  bytes,
+  thread: 'none',
+  work: 'saved',
+  branch: name,
+  removable: true,
+  undo: 'on-remote',
+  ...over,
+})
+
+it('lists worktrees of no thread apart, never checked, with their state or why one stays', () => {
+  const items = [
+    tree('a', GB),
+    loose('merged', 3 * GB, { merged: true }),
+    loose('pushed', 2 * GB),
+    loose('used', GB, { removable: false, blocked: { text: 'A running program uses it' } }),
+    loose('dirty', GB, { removable: false, work: 'uncommitted' }),
+  ]
+  const group = freeGroups(items).find((entry) => entry.key === 'loose')!
+  expect(group.rows.map((row) => row.branch)).toEqual(['merged', 'pushed', 'used', 'dirty'])
+  expect(items.slice(1, 3).map((item) => looseState(item)?.text)).toEqual(['Merged', 'Pushed'])
+  expect(leftOut(items[3]!)?.text).toBe('A running program uses it')
+  expect(leftOut(items[4]!)).not.toBeNull()
+  expect(preselected(items)).toEqual(['worktree:a'])
+  // The group's checkbox takes the two that can go, and the person confirms them.
+  const members = group.rows.flatMap((row) => row.items)
+  const chosen = checkedItems(freeable(items), toggleGroup(freeable(items), NONE, members))
+  expect(chosen.sort()).toEqual(['worktree:/w/merged', 'worktree:/w/pushed', 'worktree:a'])
+  expect(freeRequest(freeable(items), chosen, true)).toMatchObject({
+    asking: 2,
+    confirmed: ['worktree:/w/merged', 'worktree:/w/pushed'],
+    safe: ['worktree:a'],
+  })
+})
+
+it('adds up to what Ramu holds, with what cannot go in named rows', () => {
+  const items = [
+    tree('done', 4 * GB),
+    cache('done', 'node_modules', GB),
+    tree('busy', 2 * GB, { thread: 'active', busy: true, removable: false }),
+    tree('open', 3 * GB, { thread: 'active', removable: false }),
+    cache('open', 'node_modules', GB, { thread: 'active' }),
+    loose('used', GB, { removable: false, blocked: { text: 'A running program uses it' } }),
+  ]
+  const held = 12 * GB
+  const rest = staying(items, held)
+  expect(rest.map((row) => [row.text, row.bytes / GB])).toEqual([
+    ['In use by working threads', 2],
+    ['Folders of open threads', 2],
+    ['Everything else Ramu keeps', 2],
+  ])
+  const groups = freeGroups(items).reduce((sum, group) => sum + group.bytes, 0)
+  expect(groups + rest.reduce((sum, row) => sum + row.bytes, 0)).toBe(held)
+  expect(listed(items)).toHaveLength(4)
+})
+
+it('says what is removed from which disk, and "up to" where files are shared', () => {
+  const disks = [{ id: 'd', name: 'Drive' }, { id: 's' }]
+  const items = [tree('a', 436 * MB, { disk: 'd' }), tree('b', GB, { disk: 's', shares: true })]
+  expect(removeText(items, ['worktree:a'], disks, fill)).toBe('Remove 436 MB from Drive')
+  expect(removeText(items, ['worktree:a', 'worktree:b'], disks, fill)).toBe(
+    'Remove 436 MB from Drive, up to 1.0 GB from the system disk',
+  )
+  expect(removeText(items, ['worktree:b'], [disks[1]!], fill)).toBe('Remove up to 1.0 GB')
+  expect(chosenSize(items, ['worktree:a'], fill)).toBe('436 MB')
+  expect(listedDisks(items, [...disks, { id: 'other' }])).toEqual(disks)
+  const [group] = freeGroups(items)
+  expect(group!.rows.map((row) => rowDisks(row, disks, fill))).toEqual(['System disk', 'Drive'])
+  expect(rowDisks(group!.rows[0]!, [disks[1]!], fill)).toBe('')
+  expect(freedSummary({ freedBytes: GB, removed: [], skipped: [], upTo: true }, fill)).toBe('Freed up to 1.0 GB')
+  const low = { freeBytes: 9 * GB, totalBytes: 466 * GB, safeBytes: GB, safeUpTo: true, critical: false, name: 'Drive' }
+  expect(lowDiskDetail(low).map(({ text, values }) => fill(text, values))).toEqual([
+    'Drive: 9.0 GB free of 466 GB',
+    'Up to 1.0 GB can be freed safely',
+  ])
+})
+
+it('reads an older host’s one disk, and puts the fullest first with a missing drive last', () => {
+  const space = { freeBytes: 14 * GB, totalBytes: 228 * GB }
+  const older: StorageSnapshot = {
+    disk: space,
+    low: true,
+    critical: false,
+    ramuBytes: 5 * GB,
+    totals: { logs: 5 * GB },
+    items: [],
+    measuredAt: 1,
+    measuring: false,
+  }
+  expect(storageDisks(older)).toEqual([
+    { id: '', space, low: true, critical: false, uses: [], ramuBytes: 5 * GB, totals: { logs: 5 * GB } },
+  ])
+  expect(storageDisks({ ...older, disk: null })).toEqual([])
+  const disk = (freeBytes: number | null) => ({
+    space: freeBytes === null ? null : { freeBytes, totalBytes: 100 * GB },
+  })
+  const sorted = [disk(null), disk(50 * GB), disk(4 * GB)].sort(fullestFirst)
+  expect(sorted.map((entry) => entry.space?.freeBytes ?? null)).toEqual([4 * GB, 50 * GB, null])
 })

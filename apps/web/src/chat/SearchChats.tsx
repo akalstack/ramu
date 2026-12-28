@@ -1,10 +1,14 @@
+import { RowMark } from '@/components/project-mark'
+import { threadProjectIcon } from '../sidebar/projects/threadLists'
 import { openThread } from '../navigation/openThread'
 import { searchableChats } from './chatSearch'
 import { t, useLanguage } from '../i18n'
 import { Dialog, DialogContent, DialogTitle } from '@/components/dialog'
-import { MessageSquare, Sparkles, User } from '@/icons'
+import { Sparkles, User } from '@/icons'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { ChatSearchHit, Task } from '@ramu/shared/types'
+import { threadMatches } from '@ramu/shared/donePages'
+import { threadListOptions, threadTime, type DoneCursor } from '@ramu/shared/doneThreads'
 import { appendPage } from '@ramu/shared/paging'
 import { useHost } from '../workspace/HostProvider'
 import { timeAgo } from '../Menu'
@@ -32,11 +36,17 @@ function marked(text: string, query: string): ReactNode {
   return parts
 }
 
+const named = (task: Task, needle: string) => task.title.toLowerCase().includes(needle)
+
 type Result = { key: string; task: Task; hit?: ChatSearchHit }
 
 /** Message hits read at a time, and how near the end of the list the next page starts loading. */
 const MESSAGE_PAGE = 40
 const LOAD_AHEAD = 200
+/** Matching threads shown first, and added by each Show more threads. */
+const THREADS = 20
+/** Before every finished thread, so a host's search starts at the newest. */
+const NEWEST: DoneCursor = { doneAt: Number.MAX_SAFE_INTEGER, id: '' }
 
 /**
  * Search chats, like Codex: chat titles match as you type, and from two characters on, the text of every
@@ -100,6 +110,24 @@ export function SearchChats({ onClose }: { onClose: () => void }) {
   }, [needle, invoke])
   const latestNeedle = useRef(needle)
   latestNeedle.current = needle
+  // Threads finished long ago stay on the host, which finds them by title and project; the ones it finds join
+  // this window's own and match like the rest. `next` is null once it has no more.
+  const [older, setOlder] = useState<{ needle: string; next: DoneCursor | null }>({ needle: '', next: null })
+  const [shown, setShown] = useState(THREADS)
+  const [loadingThreads, setLoadingThreads] = useState(false)
+  const findOlder = async (cursor: DoneCursor) => {
+    const found = await ws.readDone(cursor, THREADS, { list: 'all', query: needle })
+    if (needle !== latestNeedle.current) return
+    const last = found.tasks.at(-1)
+    setOlder({ needle, next: found.remaining !== 0 && last ? last : null })
+  }
+  useEffect(() => {
+    setShown(THREADS)
+    if (needle.length < 2) return
+    const timer = setTimeout(() => void findOlder(NEWEST).catch(() => {}), 150)
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per search; `findOlder` reads it
+  }, [needle, invoke])
   const loadMore = () => {
     if (!next || loadingMore.current) return
     const asked = needle
@@ -116,15 +144,48 @@ export function SearchChats({ onClose }: { onClose: () => void }) {
       })
   }
 
+  // A thread with a matching message that this window does not hold is read from the host, so its messages show too.
+  const asked = useRef(new Set<string>())
+  useEffect(() => {
+    const missing = [...new Set(hits.map((hit) => hit.taskId))].filter(
+      (id) => !asked.current.has(id) && !ws.tasks.some((task) => task.id === id),
+    )
+    if (!missing.length) return
+    for (const id of missing) asked.current.add(id)
+    const wanted = new Set(missing)
+    void invoke('tasks.list', { ...threadListOptions(missing), recentDone: 0 }).then(
+      (listed) => listed.filter((task) => wanted.has(task.id)).forEach((task) => ws.showTask(task)),
+      () => missing.forEach((id) => asked.current.delete(id)),
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs as hits arrive; the threads held then decide
+  }, [hits, invoke])
+
   const tasks = useMemo(() => new Map(ws.tasks.map((task) => [task.id, task])), [ws.tasks])
-  const chats: Result[] = useMemo(() => {
-    const found = needle
-      ? searchableChats(ws.tasks, includeArchived).filter((task) => task.title.toLowerCase().includes(needle))
-      : searchableChats(ws.tasks)
-          .sort((a, b) => b.lastActiveAt - a.lastActiveAt)
-          .slice(0, 8)
-    return found.slice(0, 20).map((task) => ({ key: `chat:${task.id}`, task }))
-  }, [ws.tasks, needle, includeArchived])
+  const projectName = (task: Task) => ws.projects.find((project) => project.id === task.projectId)?.name
+  const matching = useMemo(
+    () =>
+      needle
+        ? searchableChats(ws.tasks, includeArchived)
+            .filter((task) => threadMatches(task, projectName(task), needle))
+            // A thread named like this comes before the threads of a project named like it.
+            .sort((a, b) => Number(named(b, needle)) - Number(named(a, needle)) || threadTime(b) - threadTime(a))
+        : searchableChats(ws.tasks)
+            .sort((a, b) => b.lastActiveAt - a.lastActiveAt)
+            .slice(0, 8),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `projectName` reads the projects
+    [ws.tasks, ws.projects, needle, includeArchived],
+  )
+  const chats: Result[] = matching.slice(0, shown).map((task) => ({ key: `chat:${task.id}`, task }))
+  const moreThreads = !!needle && (matching.length > shown || (older.needle === needle && !!older.next))
+  const showMoreThreads = () => {
+    if (loadingThreads) return
+    const more = () => setShown((count) => count + THREADS)
+    if (matching.length >= shown + THREADS || older.needle !== needle || !older.next) return more()
+    setLoadingThreads(true)
+    void findOlder(older.next)
+      .then(more, () => {})
+      .finally(() => setLoadingThreads(false))
+  }
   // At most three matches per chat, so one long conversation doesn't bury the rest.
   const messages: Result[] = useMemo(() => {
     const perTask = new Map<string, number>()
@@ -155,7 +216,6 @@ export function SearchChats({ onClose }: { onClose: () => void }) {
     const query = needle
     setTimeout(() => window.dispatchEvent(new CustomEvent('ramu:find-in-chat', { detail: { query } })), 350)
   }
-  const projectName = (task: Task) => ws.projects.find((project) => project.id === task.projectId)?.name
 
   const row = (result: Result, index: number) => {
     const { task, hit } = result
@@ -175,7 +235,7 @@ export function SearchChats({ onClose }: { onClose: () => void }) {
       >
         <span className="palette-icon text-muted-foreground flex flex-none">
           {!hit ? (
-            <MessageSquare size={15} />
+            <RowMark task={task} repository={threadProjectIcon(ws.projects, task.projectId)} size={15} />
           ) : hit.role === 'user' ? (
             <User size={15} />
           ) : lead ? (
@@ -276,6 +336,13 @@ export function SearchChats({ onClose }: { onClose: () => void }) {
             </div>
           )}
           {chats.map((result, index) => row(result, index))}
+          {moreThreads && (
+            <div className="px-2.5 py-1.5">
+              <InlineAction tone="muted" disabled={loadingThreads} onClick={showMoreThreads}>
+                {t('Show more threads')}
+              </InlineAction>
+            </div>
+          )}
           {messages.length > 0 && (
             <div className="chat-search-heading p-[10px_10px_4px] text-muted-foreground text-caption font-medium">
               {t('Messages')}

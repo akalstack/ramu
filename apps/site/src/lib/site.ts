@@ -1,10 +1,12 @@
-// The desktop's own marks, bundled at build time so the site never keeps copies that drift. The site is dark, so it
-// takes each mark's version for dark surfaces.
+// The desktop's own marks, bundled at build time so the site never keeps copies that drift, for dark and light pages.
 import antigravityLogo from '../../../web/src/assets/providers/antigravity.svg?url'
 import claudeLogo from '../../../web/src/assets/providers/claude.svg?url'
 import grokBuildLogo from '../../../web/src/assets/providers/grok-build-dark.svg?url'
+import grokBuildLight from '../../../web/src/assets/providers/grok-build.svg?url'
 import openaiLogo from '../../../web/src/assets/providers/openai-dark.svg?url'
+import openaiLight from '../../../web/src/assets/providers/openai.svg?url'
 import opencodeLogo from '../../../web/src/assets/providers/opencode-dark.svg?url'
+import opencodeLight from '../../../web/src/assets/providers/opencode.svg?url'
 
 export const REPO = 'https://github.com/akalstack/ramu'
 export const AKALSTACK = 'https://akalstack.com'
@@ -34,13 +36,25 @@ export const ANDROID_TESTERS_GROUP = 'https://groups.google.com/g/akalstack-ramu
 export const ANDROID_TESTING_OPT_IN = `https://play.google.com/apps/testing/${PACKAGE}`
 export const ANDROID_STORE_PAGE = `https://play.google.com/store/apps/details?id=${PACKAGE}`
 
-export type Provider = { id: string; name: string; logo: string; signIn: string }
+export type Provider = { id: string; name: string; logo: string; logoLight?: string; signIn: string }
 
 export const PROVIDERS: Provider[] = [
   { id: 'claude', name: 'Claude Code', logo: claudeLogo, signIn: 'Install Claude Code and sign in' },
-  { id: 'codex', name: 'Codex', logo: openaiLogo, signIn: 'Install Codex and sign in' },
-  { id: 'opencode', name: 'OpenCode', logo: opencodeLogo, signIn: 'Connect your model provider' },
-  { id: 'cursor', name: 'Grok Build', logo: grokBuildLogo, signIn: 'Log in, or use a Grok Build API key' },
+  { id: 'codex', name: 'Codex', logo: openaiLogo, logoLight: openaiLight, signIn: 'Install Codex and sign in' },
+  {
+    id: 'opencode',
+    name: 'OpenCode',
+    logo: opencodeLogo,
+    logoLight: opencodeLight,
+    signIn: 'Connect your model provider',
+  },
+  {
+    id: 'cursor',
+    name: 'Grok Build',
+    logo: grokBuildLogo,
+    logoLight: grokBuildLight,
+    signIn: 'Log in, or use a Grok Build API key',
+  },
   {
     id: 'antigravity',
     name: 'Antigravity',

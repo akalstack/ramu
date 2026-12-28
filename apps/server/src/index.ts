@@ -38,6 +38,7 @@ import {
 import { diskOf } from './background/disks'
 import { RoomWatch } from './background/roomWatch'
 import { commandTrees, PressurePauser } from './background/pressurePause'
+import { resumeLeftSuspended } from './background/leftSuspended'
 import { eventWrites } from './agent/eventWrites'
 import { AdmissionQueue, threadsAtWork } from './background/admission'
 import { CLOSE_RESTED_MS, stopRestingAgents, type IdleStop } from './agent/idleAgents'
@@ -47,6 +48,8 @@ import { CommandWatch } from './background/commandWatch'
 import { processReader } from './background/processUse'
 import { commandsHeld, heavyCommand, longRunningCommand } from '@ramu/shared/heavyCommands'
 import { desktopAppOf } from './background/appUpdates'
+import type { InstallReport } from './background/hostUpdate'
+import { serviceIsIdle } from '@ramu/shared/serviceIdle'
 import {
   installedRuntime as installedAppRuntime,
   prepareRestart,
@@ -54,10 +57,12 @@ import {
 } from './background/serviceRestart'
 import { ServerService } from './background/servers'
 import { memorySize, type HostWaits, type ProcessRoot, type RunningWork } from '@ramu/shared/resources'
-import { isConversationThread, isInAppChat, threadChatApp } from './workspace/channelThreads'
+import { conversationPlace, isConversationThread, isInAppChat, threadChatApp } from './workspace/channelThreads'
 import { ChatContextService } from './workspace/chatContext'
+import { ProjectWork } from './workspace/projectWork'
 import { ChatInstructionsService } from './workspace/chatInstructions'
 import { ChatPause } from './background/chatPause'
+import { recoverRepositoryRename } from './workspace/repositoryFolder'
 import { ChatFolderNames } from './workspace/chatFolderNames'
 import { InAppChat } from './connectors/channels/inAppChat'
 import { AGENT_DAEMON_IDLE_MS, processRoots } from './agent/processOwners'
@@ -95,7 +100,6 @@ import { MobilePush } from './remote/mobilePush'
 import {
   DEFAULT_AGENT_SETTINGS,
   DEFAULT_APP_PREFERENCES,
-  DEFAULT_FALLBACK_PREFERENCES,
   type AppPreferences,
   type ModelPreferences,
 } from '@ramu/shared/types'
@@ -103,6 +107,7 @@ import { InteractiveStore } from './interactive/store'
 import { HeldFiles } from './agent/heldFiles'
 import { AttachmentStore } from './attachments'
 import { serveAttachmentStream } from './attachmentStream'
+import { serveFileStream } from './workspace/fileStreams'
 import { ARTIFACT_TOOL_GUIDE, registerInteractiveTools } from './interactive/tools'
 import { BROWSER_SUMMARY, COMPUTER_SUMMARY, registerToolGuides, TEST_DEVICE_SUMMARY } from './agent/toolGuides'
 import { RESOURCES_TOOL_GUIDE, THREADS_GUIDE } from './agent/threadGuide'
@@ -125,6 +130,7 @@ import type {
 import type { InstalledApp } from '@ramu/shared/updates'
 import { readPicture, registerThemeTools } from './themeTools'
 import { registerScriptTools } from './agent/scriptTools'
+import { RepositorySettings } from './settings/repositorySettings'
 import { SettingsChanges } from './settings/settingsChanges'
 import { registerSettingsTools } from './settings/settingsTools'
 import type { SettingsSnapshot } from '@ramu/shared/settingsCompatibility'
@@ -143,7 +149,7 @@ import { capToolResult, toolOutputFiles } from './agent/toolOutputCap'
 import { AutonomyActivity } from './agent/autonomyActivity'
 import { autonomyTier, overridesFor, stricterThanDefault } from '@ramu/shared/autonomy'
 import { ExternalSkills } from './memory/externalSkills'
-import { crossedSwitchAt, LearningService } from './memory/learning'
+import { LearningService } from './memory/learning'
 import { folderHelperSkill, helperFields } from './memory/skillFiles'
 import { discoverSkills } from './context'
 import { SettingsStore } from './settings/settingsStore'
@@ -171,7 +177,7 @@ import { NoticeClaims } from './background/noticeClaims'
 import { providerName } from '@ramu/shared/providers/providers'
 import { PullRequestAlerts } from './background/pullRequestAlerts'
 import { DEFAULT_NOTIFICATION_PREFERENCES, noticeSwitches } from '@ramu/shared/chat/noticeRouting'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { prewarm, query } from '@anthropic-ai/claude-agent-sdk'
@@ -270,6 +276,7 @@ import { AgentService } from './agent'
 import { ThreadTitles } from './agent/threadTitles'
 import { DesktopBrowserBroker } from './browser/desktopBroker'
 import { INTEGRATED_BROWSER_GUIDE, registerBrowserTools } from './browser/tools'
+import { AskedPages } from './browser/askedPages'
 import { HostBrowser } from './browser/hostBrowser'
 import { MacosComputerBackend } from './computer/macos'
 import { OcuBackend } from './computer/ocu'
@@ -293,7 +300,14 @@ import { RoutineService, routineMatches, routineSchema } from './background/rout
 import { signalKey } from './providers/modelSignals'
 import { tokenCost } from '@ramu/shared/usageCost'
 import { RoutineFailover } from './background/routineFailover'
-import { keptTarget, sendsHere, tellsHere, type ToolRoutine } from './background/routineToolTarget'
+import { inAgentWords } from './agent/agentWords'
+import {
+  createdRoutine,
+  routineOf,
+  routineToolInput,
+  updatedRoutine,
+  type ToolPlace,
+} from './background/routineToolTarget'
 import { ThreadCheckpoints } from './background/threadCheckpoints'
 import { ForgeTriggers } from './background/forgeTriggers'
 import { CheckTriggers, projectCheckRepositories } from './background/checkTriggers'
@@ -302,6 +316,8 @@ import { ISSUE_PAGE_MAX } from '@ramu/shared/issues'
 import { clipText } from '@ramu/shared/text'
 import { githubCheckouts } from './background/webhookSetup'
 import { WEBHOOK_PATH, WebhookReceiver, readWebhookBody } from './background/webhookReceiver'
+import { PullRequestWork } from './background/pullRequestWork'
+import { PullRequestReader } from './background/pullRequestReader'
 import { PullRequestWatchService } from './background/pullRequestWatches'
 import { checkoutTurnEnded, checkoutTurnStarted } from './background/checkoutWork'
 import { WorkSplits } from './background/workSplits'
@@ -320,7 +336,8 @@ import { isChoreThread, profileRamuFolder, profileWorktreesRoot, ramuFolder } fr
 import { StorageService } from './background/storage'
 import { attachmentsInUse } from './background/attachmentsInUse'
 import { scratchpadUses } from './background/scratchpadUses'
-import { registerStorageTools } from './background/storageTools'
+import { worktreeMakers, worktreeUses } from './background/worktreeOwners'
+import { describeDisks, registerStorageTools } from './background/storageTools'
 import { removalCommands } from '@ramu/shared/chat/taskRemoval'
 import { isHelperThread, isReadOnlyThread } from './agent/readOnlyThreads'
 import { LIVE_PULL_REQUEST_PATH, LivePullRequests } from './background/livePullRequests'
@@ -339,6 +356,7 @@ import { ChecksReruns } from './background/checksReruns'
 import { registerPullRequestTools } from './background/pullRequestTools'
 import { guardForge } from './ipc/identityGuard'
 import { ThreadService, hostThreadRequest } from './background/threads'
+import { queueRequest } from './background/threadQueue'
 import { ThreadForks } from './background/threadForks'
 import { Delegation, helpersAtWork } from './background/delegation'
 import { SubagentGate } from './background/subagentGate'
@@ -352,6 +370,7 @@ import { endTestService, watchParent } from './parentWatch'
 import { ownerIsLive } from './runtimeOwner'
 import { ReviewService } from './review/reviews'
 import { MemoryService, registerMemoryTools } from './memory/memory'
+import { repositoryReach } from './workspace/agentRepositories'
 import { RuleStore } from './rules/rules'
 import { RuleFiles } from './rules/ruleFiles'
 import { CONNECTOR_ACCOUNT_PREFIX, ConnectorService } from './connectors/service'
@@ -691,6 +710,13 @@ const hostClients = new Set<EventSink>()
 const desktopClients = new Map<string, EventSink>()
 /** The update service hears here what a desktop app on this computer reports about the installed app. */
 let installedAppReported: (app: InstalledApp) => void = () => {}
+/** And here how an install goes that the closed app was opened for. */
+let installReported: (report: InstallReport) => void = () => {}
+const installReportSchema = z.discriminatedUnion('outcome', [
+  z.object({ outcome: z.enum(['installing', 'busy']) }),
+  z.object({ outcome: z.literal('failed'), message: z.string().max(1000) }),
+])
+let installWhileClosed: (idle: () => Promise<boolean>) => Promise<boolean> = () => Promise.resolve(true)
 const installedAppSchema = z.object({
   version: z
     .string()
@@ -722,6 +748,11 @@ const browserBroker = new DesktopBrowserBroker(
   30000,
   hostBrowser,
   () => hostBrowser.announce(),
+)
+const askedPages = new AskedPages(
+  browserBroker,
+  (sessionId, requestId) => agents.questionStatus(sessionId, requestId),
+  (sessionId) => agents.get(sessionId).taskId,
 )
 hostBrowser.useNativeWhen(() => browserBroker.isReady())
 const nativeRequests = new Map<
@@ -756,6 +787,11 @@ const send = (channel: string, payload: unknown) => {
 const changed = () => send('background:changed', {})
 /** Something a thread's own row shows changed: clients read the thread list again, not every project and repository. */
 const threadRowsChanged = () => send('workspace:changed', { scope: 'threads' })
+/** What threads wait for on this host changed, which their rows show and their turns' clocks stand still for. */
+const holdsMoved = () => {
+  agents.holdsChanged()
+  threadRowsChanged()
+}
 const newInstall = !existsSync(join(userData, 'ramu.db'))
 const db = (() => {
   const failure = startFailurePath(userData)
@@ -767,6 +803,8 @@ const db = (() => {
     throw error
   }
 })()
+// Before anything reads where a repository is: a folder rename that was cut short is put back.
+recoverRepositoryRename(db)
 const ownRoot = profileWorktreesRoot(userData, process.env)
 const root = process.env.RAMU_WORKTREES ?? ownRoot ?? join(homedir(), '.ramu', 'worktrees')
 mkdirSync(root, { recursive: true })
@@ -892,6 +930,13 @@ const noticeRouter = new NoticeRouter({
 mobilePush.route = (notice) =>
   noticeRouter.notify({ ...notice, chat: !!notice.taskId && isConversationThread(db, notice.taskId) })
 mobilePush.reported = (taskId) => reportsToChat(taskId)
+mobilePush.titleOf = (taskId) => {
+  try {
+    return workspace.getTask(taskId).title
+  } catch {
+    return null
+  }
+}
 mobilePush.dealtWith = (matches) => {
   noticeRouter.settle(matches)
   void channels.handled(matches).catch(console.error)
@@ -935,10 +980,13 @@ const computerUpdates = new OcuUpdates({
 const computer = new ComputerService(new ComputerRouter(new SckDisplayBackend(new MacosComputerBackend()), ocuBackend))
 /** Threads' own test devices, apart from their computers: control, refusals and Stop on one never touch the other. */
 const testDeviceScreens = new ComputerService(computer.backend, Date.now, TEST_DEVICE_GENERATIONS)
+// With no app open here nobody can hand control back from this computer, so an idle hold ends by itself.
+computer.localViewer = testDeviceScreens.localViewer = () => hostClients.size > 0
 const screens = new ThreadScreens(computer, testDeviceScreens)
-computer.pointerChanged = (threadId, pointer) => send('agent:pointer', { id: computerScreen(threadId), pointer })
-testDeviceScreens.pointerChanged = (threadId, pointer) =>
-  send('agent:pointer', { id: testDeviceScreen(threadId), pointer })
+computer.pointerChanged = (threadId, pointer, doing) =>
+  send('agent:pointer', { id: computerScreen(threadId), pointer, doing })
+testDeviceScreens.pointerChanged = (threadId, pointer, doing) =>
+  send('agent:pointer', { id: testDeviceScreen(threadId), pointer, doing })
 const attachmentStore = new AttachmentStore(join(userData, 'attachments'))
 const finishedRecordings = new FinishedRecordings(
   (name, data) => attachmentStore.save(name, data),
@@ -1001,12 +1049,17 @@ function releaseDoneAgent(taskId: string) {
 let admissionReady = false
 /** Measures the commands agents run; made once the agents and terminals it reads exist. */
 const measuring: { commands?: CommandWatch } = {}
-/** The folder a thread's agent works in, or null while there is none. */
+/** The folder a thread's agent works in, or will once its worktree is made; null where there is none. */
 const folderOfThread = (taskId: string): string | null => {
   try {
     return workspace.agentScope(taskId).cwd
   } catch {
-    return null
+    // Its worktree is still to be made: the disk it goes to is the one that needs the room.
+    try {
+      return workspace.listBindings(taskId)[0]?.cwd ?? null
+    } catch {
+      return null
+    }
   }
 }
 /** Whether this host has room for one more start or heavy command; both lines below ask it. */
@@ -1026,7 +1079,7 @@ const roomWatch = new RoomWatch({
   busy: () => agents.atWork().length > 0 || admission.queued().length > 0 || commandQueue.waiting().length > 0,
   // What is safe to remove goes at once, so work held for a full disk may not need the person at all.
   diskFull: () =>
-    void storage.reclaim().catch((error: unknown) => console.error('Freeing space on a full disk:', error)),
+    void storage.reclaim(true).catch((error: unknown) => console.error('Freeing space on a full disk:', error)),
   changed: () => {
     commandQueue.pump()
     if (admissionReady) admission.pump()
@@ -1034,7 +1087,7 @@ const roomWatch = new RoomWatch({
   },
 })
 // Heavy commands agents start wait here while the host is short of something.
-const commandQueue = new CommandQueue(roomWatch, threadRowsChanged, Date.now, {
+const commandQueue = new CommandQueue(roomWatch, holdsMoved, Date.now, {
   isChat: (taskId) => isConversationThread(db, taskId),
   folderOf: folderOfThread,
 })
@@ -1114,6 +1167,7 @@ const agents = new AgentService(
         try {
           sessionWork.wake()
           threadWork.wake()
+          handledChanged(agents.get(sessionId).taskId)
         } catch {}
       })
     // A helper's answer goes back to the thread that asked as soon as its turn ends. Events during boot come before
@@ -1139,6 +1193,7 @@ const agents = new AgentService(
             workspace,
             session.taskId,
           )
+        if (!session.parentId && event.state === 'idle') learning.countUse(sessionId)
       } catch {}
     if (event.kind === 'state' && ['failed', 'stopped'].includes(event.state)) commandWakes.release(sessionId)
     // A turn that ended gives back the room its heavy calls held, except for background commands still running.
@@ -1153,6 +1208,22 @@ const agents = new AgentService(
       try {
         closeAppsSoon(agents.get(sessionId).taskId)
       } catch {}
+    // A turn that waits for the person leaves the pages and screens it was using free for them.
+    if (event.kind === 'question' || (event.kind === 'state' && event.state === 'needs-input'))
+      try {
+        const { taskId } = agents.get(sessionId)
+        browserBroker.rest(taskId, sessionId)
+        screens.rest(taskId, sessionId)
+      } catch (error) {
+        console.warn('[control] A page stays with its agent for a moment more:', error)
+      }
+    // A page the person was asked to act in is theirs until they answer, not only until they pause.
+    if (event.kind === 'question' || event.kind === 'question-state' || event.kind === 'request-resolved')
+      try {
+        askedPages.observe(sessionId, event)
+      } catch (error) {
+        console.warn('[control] Could not keep a page for the person who was asked to act in it:', error)
+      }
     if (event.kind === 'state' && ['idle', 'failed', 'stopped'].includes(event.state)) {
       browserAccessEpochs.set(sessionId, (browserAccessEpochs.get(sessionId) ?? 0) + 1)
       try {
@@ -1262,7 +1333,10 @@ const mobileLiveActivities = new MobileLiveActivities(
   join(userData, 'mobile-live-activities.json'),
   () => devices.list(),
   // A chat's reply is read in the chat: only the work it starts, or a question it waits on, shows on the Lock Screen.
-  () => agents.counts((taskId) => isConversationThread(db, taskId)),
+  () => {
+    const quiet = (taskId: string) => isConversationThread(db, taskId)
+    return { ...agents.counts(quiet), clocks: agents.workClocks(quiet) }
+  },
   ownApnsKey ? createLiveActivitySender() : createLinkLiveActivitySender(() => linkBearer()),
   async () => ownApnsKey || !!(await linkBearer()),
 )
@@ -1463,7 +1537,7 @@ const stopIdleAgents = async (taskIds: string[]): Promise<IdleStop> => {
   for (const taskId of taskIds) await servers.stopDaemons(taskId).catch(() => null)
   return result
 }
-/** The threads whose heavy commands stand still under pressure, for Resources. */
+/** The threads whose commands stand still while memory is short, for Resources. */
 const pausedThreads = () =>
   [...new Set((pauser?.all() ?? []).map((entry) => entry.taskId))].flatMap((taskId) => {
     const hold = pauser!.holdOf(taskId)
@@ -1474,7 +1548,7 @@ const pausedThreads = () =>
     } catch {
       // A thread deleted while its command stood still keeps its line until the command is gone.
     }
-    return [{ taskId, title, commands: hold.commands, why: hold.why }]
+    return [{ taskId, title, commands: hold.commands, why: hold.why, ...(hold.names ? { names: hold.names } : {}) }]
   })
 /** How long ago a thread last moved, in milliseconds; 0 for one that is gone. */
 const threadIdleFor = (taskId: string): number => {
@@ -1639,12 +1713,24 @@ const threadBusy = (taskId: string) =>
     .some((session) => ['starting', 'running', 'needs-input'].includes(session.state) || admission.waiting(taskId)) ||
   removalCommands(terminals.listBackground(taskId)).length > 0
 workspace.trash.keepDays = () => cleanupPreferences().trashDays
-/** What Ramu holds on this host's disk, measured in the background, and Free up space. */
+/** Which thread made a worktree, once looked up: a transcript of the past does not change. */
+const knownMakers = new Map<string, string | null>()
+const openThreadsNow = () =>
+  workspace
+    .listTasks()
+    .filter((task) => task.status !== 'archived' && task.doneAt == null)
+    .map((task) => ({ taskId: task.id, title: task.title }))
+/** What Ramu holds on this host's disks, measured in the background, and Free up space. */
 const storage = new StorageService({
   userData,
   worktreesRoot: root,
   worktreeRoots: () => workspace.worktreeRoots(),
-  fullDisk: () => roomWatch.fullDisk(),
+  repositories: () =>
+    workspace
+      .listProjects()
+      .flatMap((project) => workspace.listRepositories(project.id).map((repository) => repository.root)),
+  worktreeMakers: (folders) => worktreeMakers(db, folders, knownMakers),
+  worktreeUses: (paths) => worktreeUses(db, paths, openThreadsNow(), Date.now()),
   trashRoot: join(ramuFolder(), '.trash'),
   otherCaches: () => workspace.landerRoots(),
   threads: () => {
@@ -1713,16 +1799,7 @@ const storage = new StorageService({
       .some((command) => (command.state === 'running' || command.state === 'stopping') && usesScratchpad(command, path))
   },
   removeScratchpad: (taskId) => workspace.scratchpads.remove(taskId),
-  scratchpadUses: () =>
-    scratchpadUses(
-      db,
-      workspace.scratchpads.root,
-      workspace
-        .listTasks()
-        .filter((task) => task.status !== 'archived' && task.doneAt == null)
-        .map((task) => ({ taskId: task.id, title: task.title })),
-      Date.now(),
-    ),
+  scratchpadUses: () => scratchpadUses(db, workspace.scratchpads.root, openThreadsNow(), Date.now()),
   emptyTrash: () => workspace.trash.sweep(Date.now() + 10 * 365 * 86_400_000, 1),
   limits: () => {
     const { worktreeCleanupDays, cacheCleanupHours, appFilesCleanupDays, mediaCleanupDays } = cleanupPreferences()
@@ -1760,7 +1837,7 @@ const admission: AdmissionQueue = new AdmissionQueue(
     makeRoom: () => void resources.makeRoom(),
     working: workingThreads,
   },
-  threadRowsChanged,
+  holdsMoved,
 )
 commandQueue.setSlotFreed(() =>
   queueMicrotask(() => {
@@ -1801,14 +1878,14 @@ eventWrites(db).offScreen = {
 // When several threads' streams have more queued than one slice, a thread on some device's screen goes first.
 streamTurns.onScreen = (sessionId) => mobilePush.onScreen(sessionId)
 /**
- * Under pressure that holding starts and stopping idle agents did not end, the heavy commands of the least important
- * threads stand still until the host is calm. Windows has no way to suspend a process tree from here.
+ * While memory stays short although starts wait and idle agents were stopped, the heavy commands of the least important
+ * threads stand still until some is free. Windows has no way to suspend a process tree from here.
  */
 const pauser: PressurePauser | null =
   process.platform === 'win32'
     ? null
     : new PressurePauser({
-        pressure: () => resources.pausePressure(),
+        short: () => resources.memoryCritical(),
         work: async () => {
           const holding = commandQueue.runningTasks()
           if (!holding.size) return []
@@ -1834,8 +1911,16 @@ const pauser: PressurePauser | null =
             return false
           }
         },
-        changed: () => send('workspace:changed', {}),
+        commands: (taskId) => commandQueue.commandsOf(taskId),
+        changed: () => {
+          agents.holdsChanged()
+          send('workspace:changed', {})
+        },
       })
+if (pauser)
+  void resumeLeftSuspended((owner) => !!sessionTask(owner)).catch((error: unknown) =>
+    console.error('Resuming commands an earlier run left suspended:', error),
+  )
 measuring.commands = new CommandWatch({
   queue: commandQueue,
   recognition,
@@ -1855,7 +1940,7 @@ measuring.commands = new CommandWatch({
 })
 measuring.commands.start()
 admissionReady = true
-computer.waitingChanged = threadRowsChanged
+computer.waitingChanged = holdsMoved
 resources.checked = () => {
   commandQueue.reclaimIdle()
   commandQueue.pump()
@@ -1921,15 +2006,7 @@ const problems = new ProblemLog({
     disk: async () => {
       const snapshot = await storage.snapshot()
       return {
-        disk: snapshot.disk
-          ? { free: memorySize(snapshot.disk.freeBytes), total: memorySize(snapshot.disk.totalBytes) }
-          : null,
-        low: snapshot.low,
-        critical: snapshot.critical,
-        ramu: memorySize(snapshot.ramuBytes),
-        byKind: Object.fromEntries(
-          Object.entries(snapshot.totals).map(([kind, bytes]) => [kind, memorySize(bytes ?? 0)]),
-        ),
+        disks: describeDisks(snapshot),
         measuredAt: snapshot.measuredAt ? new Date(snapshot.measuredAt).toISOString() : null,
         biggest: snapshot.items.slice(0, 20).map((item) => ({
           kind: item.category,
@@ -2219,7 +2296,31 @@ const mergeWaits = new MergeWaits(workspace, threadRowsChanged, (taskId, cwd, ac
   guardForge({ identities, workspace, agents }, taskId, cwd, action),
 )
 pullRequestWrites.merges = mergeWaits
-pullRequestIndex.heldMerge = (url) => mergeWaits.current(url)?.state ?? null
+const conflictWork = new PullRequestWork(workspace, agents)
+const fixWork = new PullRequestWork(workspace, agents, Date.now, 'pull-request-fix-work')
+pullRequestIndex.resolvingConflicts = (url, pr) => conflictWork.of(url, pr)
+pullRequestIndex.heldMerge = (url) => mergeWaits.current(url)
+pullRequestIndex.handled = (pr) =>
+  conflictWork.handles(pr.url, pr) ||
+  fixWork.handles(pr.url, pr) ||
+  (pr.mergeable !== 'conflicts' && checksReruns.expected(pr.url))
+// The Pull requests page asks nobody to fix what a thread is at, so it is read again when one starts, stops or asks.
+const handledBefore = new Map<string, string>()
+const handledChanged = (taskId: string) => {
+  const now = [...conflictWork.handledBy(taskId), ...fixWork.handledBy(taskId)].join('\n')
+  if (now === (handledBefore.get(taskId) ?? '')) return
+  if (now) handledBefore.set(taskId, now)
+  else handledBefore.delete(taskId)
+  send('forge:changed', { cwd: '' })
+}
+conflictWork.changed = handledChanged
+fixWork.changed = handledChanged
+mergeWaits.worker = (url, hold, head, since) => {
+  const at = { ...(head ? { headCommit: head } : {}) }
+  if (hold.reason === 'conflicts') return conflictWork.of(url, at)
+  return fixWork.of(url, at) ?? (hold.reason === 'checks' ? pullRequestWatches.aboutToFix(url, since) : null)
+}
+mergeWaits.checksFailed = (url) => pullRequestWatches.lookAt(url)
 mergeWaits.updated = (wait) => pullRequestWrites.held(wait)
 const checksReruns = new ChecksReruns(
   workspace,
@@ -2227,7 +2328,9 @@ const checksReruns = new ChecksReruns(
   (taskId, cwd, action) => guardForge({ identities, workspace, agents }, taskId, cwd, action),
 )
 pullRequestWrites.reruns = checksReruns
+pullRequestWatches.reader = mergeWaits.reader = checksReruns.reader = new PullRequestReader()
 checksReruns.updated = (rerun) => pullRequestWrites.rerunChanged(rerun)
+checksReruns.asked = (url) => void mergeWaits.recheck(url).catch(console.error)
 checksReruns.restarted = (place) => {
   pullRequestIndex.invalidate(place.repoId)
   void pullRequestIndex.tick()
@@ -2236,20 +2339,20 @@ pullRequestWrites.followFailedReruns()
 mergeWaits.rerunning = (url) => checksReruns.expected(url)
 agents.awaitsMerge = (taskId) => mergeWaits.holdsFor(taskId) || checksReruns.holdsFor(taskId)
 pullRequestWatches.holdsMerge = (url) => mergeWaits.current(url)?.state === 'waiting'
-mergeWaits.gaveUp = (place, url, note) =>
-  pullRequestWatches.mergeGaveUp(
-    place.cwd,
-    url,
-    /(\d+)\/?$/.exec(url)?.[1] ?? '',
-    mergeNoteText(note).replace(/^./, (c) => c.toLowerCase()),
-  )
+mergeWaits.gaveUp = (place, url, note, hold) => {
+  const reason = mergeNoteText(note).replace(/^./, (c) => c.toLowerCase())
+  const number = /(\d+)\/?$/.exec(url)?.[1] ?? ''
+  pullRequestWatches.mergeGaveUp(place.cwd, url, number, reason.replace(/\.?$/, '.'), hold)
+}
 agents.awaitsWatchedChecks = (id) => pullRequestWatches.awaitsChecks(id)
+agents.checksToWaitFor = (id) => pullRequestWatches.checksToWaitFor(id)
+agents.readWatchedChecks = (id) => pullRequestWatches.readChecks(id)
 agents.deliversWatchedChecks = (id) => pullRequestWatches.deliversChecks(id)
 agents.feedbackStale = (message) => pullRequestWatches.isStale(message)
 agents.ownsCheckout = (id, cwd) =>
   workspace.listBindings(agents.get(id).taskId).some((binding) => binding.mode === 'worktree' && binding.cwd === cwd)
 mergeWaits.merged = (place, url, base) => {
-  pullRequestIndex.invalidate(place.repoId)
+  pullRequestIndex.announce(place.repoId)
   void pullRequestIndex.tick()
   // As a merge by hand does: the thread working on the pull request hears how the merge commit's CI went.
   const thread = pullRequestIndex.threadsFor(url).at(-1)
@@ -2276,7 +2379,17 @@ const settingsChanges = new SettingsChanges(
   },
   (taskId) => workspace.getTask(taskId).title,
   () => send('workspace:changed', {}),
+  new RepositorySettings(workspace),
 )
+let announcing: ReturnType<typeof setTimeout> | undefined
+pullRequestIndex.onAnnounced = () => {
+  // Opening one links it too, and a merge can end several; the apps read again once.
+  announcing ??= setTimeout(() => {
+    announcing = undefined
+    send('forge:changed', { cwd: '' })
+  }, 300)
+  announcing.unref?.()
+}
 pullRequestIndex.drafts = () => pullRequestDrafts.list()
 pullRequestIndex.watched = () => clients.size > 0
 pullRequestIndex.liveRoot = (root) => livePullRequests.isLive(root)
@@ -2284,6 +2397,8 @@ forgeTriggers.liveRoot = (root) => livePullRequests.isLive(root)
 pullRequestWatches.liveRoot = (root) => livePullRequests.isLive(root)
 pullRequestWatches.drafts = pullRequestDrafts
 pullRequestWatches.index = pullRequestIndex
+pullRequestWatches.conflictWork = conflictWork
+pullRequestWatches.fixWork = fixWork
 pullRequestWrites.linked = (taskId) =>
   pullRequestIndex
     .linksOf(workspace.getTask(taskId))
@@ -2325,27 +2440,18 @@ agents.reviewHooks = {
   followup: (sessionId) => reviews.beforeFollowup(sessionId),
   complete: (sessionId) => reviews.complete(sessionId),
   validateFeedback: (reviewId) => reviews.requireOriginalCheckout(reviewId),
-  observe: (sessionId, event) => reviews.observe(sessionId, event),
+  observe: (sessionId, event) => {
+    reviews.observe(sessionId, event)
+    projectWork.observe(sessionId, event)
+  },
 }
 const memory = new MemoryService(db, workspace, agents, () => send('memory:changed', {}), join(userData, 'memory'))
 // Once a second identity exists, notes also have an identity level between a project and everywhere.
 memory.identityOf = (projectId) =>
   identities.settings().identities.length >= 2 ? (identities.forProject(projectId)?.id ?? null) : null
 memory.start()
-const learning = new LearningService(
-  db,
-  workspace,
-  agents,
-  memory,
-  join(userData, 'skills'),
-  () => send('memory:changed', {}),
-  // A better checkpoint is written ahead of an early switch (an add-on: the handoff never waits for it).
-  (session) =>
-    crossedSwitchAt(
-      agents.usage?.list({ [session.provider]: session.settings.accountId ?? 'default' }) ?? [],
-      session.settings,
-      agents.preferences?.()?.fallback.switchAt ?? DEFAULT_FALLBACK_PREFERENCES.switchAt,
-    ),
+const learning = new LearningService(db, workspace, agents, memory, join(userData, 'skills'), () =>
+  send('memory:changed', {}),
 )
 learning.identityOf = memory.identityOf
 learning.sameIdentity = (projectId) => {
@@ -2366,6 +2472,17 @@ autonomyActivity.undoable('routine_update', ({ id, before }) => {
   if (typeof id !== 'string' || !before || typeof before !== 'object') return
   routines.save(routineSchema.parse(before), id)
   routines.pause(id, (before as Routine).state === 'paused')
+})
+autonomyActivity.undoable('repository_rename', async ({ projectId, name, before, folderName, folder }) => {
+  if (typeof projectId !== 'string' || typeof before !== 'string') return
+  const project = workspace.getProject(projectId)
+  if (project.name !== name || (typeof folder === 'string' && basename(project.root ?? '') !== folder))
+    throw new Error('The repository was renamed again since. Rename it from its menu.')
+  await dispatcher.invoke('projects.rename', [
+    projectId,
+    before,
+    ...(typeof folderName === 'string' ? [{ folder: true, folderName }] : []),
+  ])
 })
 /**
  * The autonomy policy around every Ramu tool call of one session: a group the person set to ask waits for the
@@ -2405,6 +2522,8 @@ function autonomyHooks(source: AgentSessionInfo): ToolCallHooks {
           'The browser tab was closed.',
           (place) => place.kind === 'browser' && place.tabId === closedTab,
         )
+      // It keeps its own entry once it has run, which may be after the person approved it.
+      if (name === 'repository_rename') return
       if (autonomyTier(name, args, overrides()) !== 'undo') return
       const text = result.content.find((part) => part.type === 'text')
       let value: Record<string, unknown> = {}
@@ -2443,14 +2562,13 @@ learning.sharedSkills = ({ projectId, provider, accountId, cwd }) => {
     projectId,
   })
 }
-agents.sessionCheckpoint = (id) => learning.checkpoint(id)
 agents.onRewound = (sessionId, seq) => {
   reviews.conversationCut(sessionId)
   learning.conversationCut(sessionId)
   threads.conversationCut(sessionId)
   send('agent:rewound', { sessionId, seq })
 }
-agents.learningInstructions = () => learning.instructions()
+agents.learningInstructions = (session) => learning.instructions(!isReadOnlyThread(db, session.taskId))
 const projectOf = (session: AgentSessionInfo) => {
   try {
     return workspace.getTask(session.taskId).projectId
@@ -2458,7 +2576,35 @@ const projectOf = (session: AgentSessionInfo) => {
     return null
   }
 }
-agents.memoryInstructions = (session) => memory.instructions(session, projectOf(session))
+/** The repositories a session's tools may name, and those they work on unasked. */
+const reachOf = (session: AgentSessionInfo) =>
+  repositoryReach(
+    db,
+    workspace,
+    {
+      identityOf: (projectId) =>
+        identities.settings().identities.length >= 2 ? identities.forProject(projectId) : null,
+      loginAllowed: (projectId, { provider, settings }) =>
+        identities.allowed(projectId, accountKey('provider', provider, settings.accountId ?? 'default')),
+    },
+    session,
+  )
+/** A project's Context, whose notes its agent has at hand; a thread has its own repository's instead. */
+const contextOf = (session: AgentSessionInfo) => {
+  try {
+    const { own, usual } = reachOf(session)
+    return own ? [] : usual
+  } catch {
+    return []
+  }
+}
+pullRequestWrites.reach = reachOf
+learning.reach = externalSkills.reach = (sessionId) => reachOf(agents.get(sessionId))
+memory.contextOf = (taskId) => {
+  const session = agents.list(taskId).at(-1)
+  return session ? contextOf(session) : []
+}
+agents.memoryInstructions = (session) => memory.instructions(session, projectOf(session), contextOf(session))
 const rules = new RuleStore(db)
 const ruleFiles = new RuleFiles({
   rules: () => rules.list(),
@@ -2983,8 +3129,25 @@ routines.reopen = (taskId) => {
 agents.continueNativeTask = (sessionId, work, settings) => threads.continueNative(sessionId, work, settings)
 agents.waitsOnOthers = (taskId) => threads.waitsOnOthers(taskId)
 agents.awaitsReports = (taskId) => threads.awaitsReports(taskId)
+agents.awaitedThread = (taskId) => threads.awaitedThread(taskId)
 threads.admission = admission
 agents.folderDue = (sessionId) => threads.folderDue(sessionId)
+threads.repositoryRenamed = (sessionId, { projectId, before, name, folder }) => {
+  const entry = autonomyActivity.record({
+    tool: 'repository_rename',
+    taskId: agents.get(sessionId).taskId,
+    projectId,
+    summary: `${before} → ${name}`,
+    data: {
+      projectId,
+      before,
+      name,
+      // Names, not paths: a later rename of the folder must not rewrite what this one did.
+      ...(folder ? { folderName: basename(folder.from), folder: basename(folder.to) } : {}),
+    },
+  })
+  agents.repositoryRenamed(sessionId, { activityId: entry.id, before, name, ...(folder ? { folder } : {}) })
+}
 threads.folderChanged = (taskId) => {
   dispatcher.releaseWatchers(taskId)
   send('workspace:changed', {})
@@ -3019,8 +3182,9 @@ pullRequestWatches.settlesMerged = (sessionId) => threads.idleAfterMerge(session
 pullRequestWatches.settleMerged = (sessionId, pr) => threads.doneAfterMerge(sessionId, pr)
 threads.mergedHeads = (taskId, repoId) =>
   pullRequestIndex.mergedOf(taskId, repoId).flatMap(({ headCommit }) => headCommit ?? [])
-threads.readPullRequest = async (taskId) => {
+threads.readPullRequest = async (taskId, fresh) => {
   try {
+    if (fresh) await pullRequestIndex.rereadOpen(taskId)
     const known = pullRequestIndex.forTask(workspace.getTask(taskId))
     if (known?.state === 'open') return 'open'
     // What the index read of a thread's own pull requests decides; a delivery noted before a merge says nothing then.
@@ -3059,7 +3223,7 @@ const threadForks = new ThreadForks({
   threads,
   invoke: async (method, args) => await origin.run({ network: false }, () => dispatcher.invoke(method, args)),
 })
-const delegation = new Delegation({ db, agents, workspace, threads, subagents: subagentGate })
+const delegation = new Delegation({ db, agents, workspace, threads, subagents: subagentGate, reach: reachOf })
 routines.admission = admission
 // A thread's checkout goes to a private ref on its remote at checkpoints, and linked hosts with the project learn of it,
 // so the thread can continue there when this host goes offline.
@@ -3093,6 +3257,7 @@ const workSplits = new WorkSplits({
     await pullRequestWrites.request(session.id, url, { kind: 'comment', body })
   },
   owns: (deviceId, taskId) => threads.ownedByHost(deviceId, taskId),
+  projectPlace: (...args) => projectWork.placeFor(...args),
   changed,
 })
 threads.useSplits(workSplits)
@@ -3112,7 +3277,42 @@ const threadClear = new ThreadClear(
   },
 )
 const chatInstructions = new ChatInstructionsService(db, () => send('workspace:changed', {}))
-const chatContext = new ChatContextService(db, () => send('workspace:changed', {}))
+const chatContext = new ChatContextService(db, (taskId) => {
+  send('workspace:changed', {})
+  threadTitles.look(taskId)
+})
+const projectWork = new ProjectWork({
+  db,
+  workspace,
+  session: (id) => agents.get(id),
+  context: chatContext,
+  reach: reachOf,
+  // After the event that caused it, so the line follows the call it is about.
+  record: (id, event) => queueMicrotask(() => agents.recordProjectContext(id, event)),
+  alsoWrites: (id, root) => reviews.alsoWrites(id, root),
+  ask: async (sessionId, question, signal) => {
+    const reply = await agents.askQuestion(
+      sessionId,
+      {
+        blocking: true,
+        questions: [
+          {
+            id: 'choice',
+            question,
+            header: 'Context',
+            multiSelect: false,
+            options: ['Use it', 'Cancel'].map((label) => ({ label, description: '' })),
+          },
+        ],
+      },
+      signal,
+    )
+    return reply.answers.choice === 'Use it'
+  },
+})
+threads.projectWork = projectWork
+threads.reach = (sessionId) => reachOf(agents.get(sessionId))
+agents.writesElsewhere = (id, cwd) => projectWork.writesAt(id, cwd)
 // Old tool details in every thread, and old messages in chats, are cleared in the hourly cleanup sweep.
 const historyTrim = new HistoryTrim(db, {
   isConversation: (taskId) => isConversationThread(db, taskId),
@@ -3124,7 +3324,6 @@ const historyTrim = new HistoryTrim(db, {
       return false
     }
   },
-  learningOff: () => learning.preferences().learning === 'off',
   removeAttachment: (id) => attachmentStore.remove(id),
   removingMessages: (sessionId) => agents.keepLoginRecord(sessionId),
   messagesRemoved: (sessionId, seq) => reviews.messagesCleared(sessionId, seq),
@@ -3136,6 +3335,7 @@ const historyTrim = new HistoryTrim(db, {
 // Each thread carries its agent's state, goal and wait for room, so one queued for a host slot never reads as finished.
 agents.scratchpad = (taskId) => workspace.scratchpads.ensure(taskId)
 agents.scratchpadFull = (taskId) => workspace.scratchpads.fullMessage(taskId)
+agents.threadHold = (taskId) => threadHolds({ computer, admission, agents, commandQueue, pauser })(taskId)
 agents.turnNote = (session) => {
   if (!isConversationThread(db, session.taskId)) return null
   const holdOf = threadHolds({ computer, admission, agents, commandQueue, pauser })
@@ -3152,7 +3352,12 @@ agents.turnNote = (session) => {
         hold: holdOf(task.id),
         goalState:
           goal && goal.status !== 'completed' && !goal.closed
-            ? { status: goal.status, objective: goal.objective, ...(goal.pausedBy ? { pausedBy: goal.pausedBy } : {}) }
+            ? {
+                status: goal.status,
+                objective: goal.objective,
+                ...(goal.pausedBy ? { pausedBy: goal.pausedBy } : {}),
+                ...(goal.waiting ? { waiting: goal.waiting } : {}),
+              }
             : null,
         pullRequest: pullRequestIndex.forTask(task),
       }
@@ -3199,7 +3404,14 @@ const channels = new ChannelService(
   (name, bytes) => attachmentStore.save(name, bytes),
 )
 // Work asked in a channel conversation gets its answer there, which is its notice.
-mobilePush.originOf = (sessionId) => channels.originOf(sessionId)
+mobilePush.originOf = (sessionId, kind) => {
+  const origin = channels.originOf(sessionId)
+  // A routine's run posts its result to the conversation that asked, which is the notice that it ended. A question in it
+  // still reaches the person the usual way, as nothing is said there until the end.
+  const asked = !origin && kind !== 'input' ? routines.answersTo(sessionId) : null
+  const place = asked ? conversationPlace(db, asked) : null
+  return origin ?? (place ? { channel: place.channelId, conversation: place.conversationId } : undefined)
+}
 // Every linked host that sees the same event agrees which of them tells the person.
 const noticeClaims = new NoticeClaims(
   {
@@ -3316,7 +3528,8 @@ threads.gitEmail = (place) =>
       })
 /** Asks this host's own desktop app to do something only it can: a native dialog, or installing an update. */
 function askDesktop(method: string, path?: string): Promise<unknown> {
-  if (!hostClients.size) return Promise.reject(new Error('Open Ramu on this host to use this desktop action'))
+  const closed = () => new Error(`This opens a window, so open the Ramu app on ${hostNames.display()} first.`)
+  if (!hostClients.size) return Promise.reject(closed())
   const requestId = randomUUID()
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
@@ -3335,7 +3548,7 @@ function askDesktop(method: string, path?: string): Promise<unknown> {
     ) {
       clearTimeout(timer)
       nativeRequests.delete(requestId)
-      reject(new Error('Open Ramu on this host to use this desktop action'))
+      reject(closed())
     }
   })
 }
@@ -3407,6 +3620,12 @@ const dispatcher = createDispatcher(
       onInstalled: (listener) => {
         installedAppReported = listener
       },
+      onInstallReport: (listener) => {
+        installReported = listener
+      },
+      whileClosed: (install) => {
+        installWhileClosed = install
+      },
     },
     // 75 (try again): a service manager set to restart only on failure still starts the new build.
     restartService: () => void stop('restart to run the new build', false, 75),
@@ -3449,6 +3668,8 @@ const dispatcher = createDispatcher(
     threadCheckpoints,
     connectorTriggers,
     pullRequestWatches,
+    conflictWork,
+    fixWork,
     livePullRequests,
     pullRequestIndex,
     lifecycleFacts,
@@ -3487,6 +3708,25 @@ const dispatcher = createDispatcher(
 )
 // After the dispatcher exists: a message that arrives at once goes through it.
 routines.post = (target, text) => channels.post(target, text)
+routines.chatAppOf = (taskId) => {
+  const place = conversationPlace(db, taskId)
+  return place && channels.kindOf(place.channelId)
+}
+routines.answer = async (taskId, answer) => {
+  const place = conversationPlace(db, taskId)
+  if (!place) throw new Error('The chat app conversation this routine answers in is gone.')
+  await channels.answerIn(place, taskId, answer)
+}
+routines.answerLost = ({ runId, name, sessionId, error }) =>
+  notices.raise({
+    id: `routine-answer:${runId}`,
+    taskId: sessionId ? agents.get(sessionId).taskId : '',
+    sessionId: sessionId ?? '',
+    kind: 'reminder',
+    title: name,
+    body: `Its result did not reach the chat app. ${error}`,
+    at: Date.now(),
+  })
 channels.start()
 const startedAt = Date.now()
 let stopping = false
@@ -3512,6 +3752,7 @@ async function stop(reason: string, intentional = false, exitCode = 0, restart?:
   sessionWork.stop()
   threadWork.stop()
   clearInterval(failoverTick)
+  clearInterval(closedInstallTick)
   clearInterval(checkpointTick)
   clearInterval(pauseTick)
   githubAppEvents.stop()
@@ -3727,6 +3968,10 @@ async function performInvoke(
     if (remote) throw new Error('Only the desktop app on this host reports which release is installed.')
     installedAppReported(installedAppSchema.parse(args?.[0]))
     value = undefined
+  } else if (method === 'updates.installReport') {
+    if (remote) throw new Error('Only the desktop app on this host reports how its install goes.')
+    installReported(installReportSchema.parse(args?.[0]))
+    value = undefined
   } else if (method === 'browser.bridge.ready') {
     if (remote || typeof args?.[0] !== 'string' || typeof args?.[1] !== 'string')
       throw new Error('Invalid local browser connection.')
@@ -3868,6 +4113,9 @@ async function performInvoke(
         .tuple([z.string().min(1).max(100), z.string().min(1).max(20_000), z.enum(['queue', 'steer'])])
         .parse(args)
       value = await threads.messageForHost(device, taskId, text, mode)
+    } else if (method === 'hostThreads.queue') {
+      const [taskId, request] = z.tuple([z.string().min(1).max(100), queueRequest]).parse(args)
+      value = await threads.queueForHost(device, taskId, request)
     }
     // A part of a request across projects that the paired host started here: how it stands, whether two of its parts
     // merge, and the comment linking its pull request to the others.
@@ -3972,7 +4220,9 @@ const handle = () => async (req: import('node:http').IncomingMessage, res: Serve
   try {
     // A player on a paired device streams a video attachment by its single-file address, which is its own permission.
     // From outside, whoever carries it could read the address and the file, so apps ask for files over their sealed connection.
-    if (!clientAddress(req, publicTunnel()).tunneled && serveAttachmentStream(req, res, attachmentStore)) return
+    if (!clientAddress(req, publicTunnel()).tunneled) {
+      if (serveAttachmentStream(req, res, attachmentStore) || serveFileStream(req, res)) return
+    }
     if (sendToBrowserPage(req, res, { page: config.browserPage, address: publicCandidates()[0]?.url })) return
     // A service's redirect after sign-in arrives from a browser with no device token; the transaction's state is the proof.
     if (req.method === 'GET' && (req.url ?? '').split('?')[0] === HOSTED_CALLBACK_PATH) {
@@ -4123,7 +4373,7 @@ const mcpHttp = createServer(async (req, res) => {
     projectNamed: (name) => {
       const wanted = name.trim().toLowerCase()
       const project = workspace.listProjects().find((entry) => entry.id === name || entry.name.toLowerCase() === wanted)
-      if (!project) throw new Error(`There is no repository named ${name}. Check the name with project_list.`)
+      if (!project) throw new Error(`There is no repository named ${name}. Check the name with repository_list.`)
       return project.id
     },
     folder: () => agents.get(source.id).cwd,
@@ -4136,10 +4386,19 @@ const mcpHttp = createServer(async (req, res) => {
     (detail, signal) => agents.requestPermission(source.id, 'Background command', detail, signal),
     {
       queue: commandQueue,
-      kindOf: (command) => recognition.kindOf({ command, taskId: source.taskId, root: agents.get(source.id).cwd }),
+      kindOf: (command, root) => recognition.kindOf({ command, taskId: source.taskId, root }),
     },
-    () => projectOwnCommands(agents.get(source.id).cwd),
+    (cwd) => projectOwnCommands(cwd),
     (ids) => commandWakes.watch(ids),
+    (repository) => {
+      const { id, name } = reachOf(source).named(repository)
+      // The thread's own repository is its checkout, which may be a worktree.
+      if (id === projectOf(source)) return { name, cwd: agents.get(source.id).cwd }
+      const project = workspace.listProjects().find((entry) => entry.id === id)
+      const cwd = project && workspace.projectFolder(project)
+      if (!cwd) throw new Error(`${name} has no folder on this host.`)
+      return { name, cwd }
+    },
   )
   if (tracksBackgroundCommands(source))
     registerBackgroundWaitTools(server, (taskIds, waiting) => agents.awaitCommands(source.id, taskIds, waiting))
@@ -4155,7 +4414,7 @@ const mcpHttp = createServer(async (req, res) => {
       return { ...read, attachment: (await attachmentStore.save(found.name, read.bytes)).id }
     },
   )
-  registerSettingsTools(server, source.id, settingsChanges)
+  registerSettingsTools(server, source.id, settingsChanges, () => reachOf(source))
   // Only where a script has something to call: MCP connector tools this chat may use, on a provider without its own scripts.
   if (usesRamuToolScripts(source) && hasExternalConnections(getMcpConnector(), externalSource(source)))
     registerScriptTools(server, (name, args, signal) =>
@@ -4303,15 +4562,10 @@ const mcpHttp = createServer(async (req, res) => {
   if (usesRamuQuestionTools(launched.asyncQuestions, source)) registerQuestionTools(server, agents, source.id)
   // A chat hands work to threads and their goals; it keeps its goal tools only while it still has a goal of its own.
   if (agents.offersGoals(source.id)) registerGoalTools(server, agents, source.id)
-  if (launched.memory) registerMemoryTools(server, memory, source, projectOf(source))
+  if (launched.memory) registerMemoryTools(server, memory, source, () => reachOf(source))
   const result = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] })
   const scope = workspace.getTask(source.taskId)
-  const input = routineSchema.omit({ sourceTaskId: true, targetTaskId: true }).extend({
-    projectId: routineSchema.shape.projectId.optional(),
-    workspaceId: routineSchema.shape.workspaceId,
-    inThisThread: z.boolean().optional(),
-  })
-  const createInput = input.extend({
+  const createInput = routineToolInput.extend({
     startPaused: z
       .boolean()
       .optional()
@@ -4319,31 +4573,19 @@ const mcpHttp = createServer(async (req, res) => {
         'true when Ramu noticed the need and the person did not ask: the routine waits, paused, for them to turn it on.',
       ),
   })
-  const resolve = ({ inThisThread: _, ...value }: ToolRoutine, here: boolean): RoutineInput =>
-    here
-      ? {
-          ...value,
-          // Each run is a message in this thread, from its own agent with its own settings.
-          projectId: scope.projectId,
-          workspaceId: scope.workspaceId,
-          settings: agents.get(source.id).settings,
-          sourceTaskId: scope.id,
-          targetTaskId: scope.id,
-        }
-      : {
-          ...value,
-          projectId: value.projectId ?? scope.projectId,
-          workspaceId:
-            value.workspaceId === undefined && (!value.projectId || value.projectId === scope.projectId)
-              ? scope.workspaceId
-              : value.workspaceId,
-          sourceTaskId: scope.id,
-        }
+  const place = (): ToolPlace => ({
+    taskId: scope.id,
+    projectId: scope.projectId,
+    workspaceId: scope.workspaceId,
+    settings: agents.get(source.id).settings,
+    conversation: isConversationThread(db, scope.id),
+    chatApp: !!conversationPlace(db, scope.id),
+  })
   const descriptions = {
     routine_create:
-      "Create a routine when the person asks for something standing: a reminder, a repeating job or one that starts on an event. 'Tell me when X' or 'remind me if not by Y' is one wait: routine_create with once and by, with the narrowest trigger. Call routine_list first for the current time and timezone, with context false unless you need project or workspace ids, or a chat to post in. A routine has a message for the person (sent as written at each time, with no model call), a prompt (work for a thread), or both. To post the message into a chat app's group or direct chat instead of reminding the person, add deliver {channel:'whatsapp'|'telegram'|'slack'|'discord', chatId, kind:'group'|'direct', name} copied from routine_list's chatTargets, with a message and no prompt. Telegram, Discord direct messages and WhatsApp contacts cannot all be listed: for one that is missing, ask the person for its id (WhatsApp: the number with country code as '<digits>@s.whatsapp.net'). For any timing the person says, use the rule {kind:'timing', every:{unit:'minute'|'hour'|'day'|'week'|'month'|'year', count}, start (ISO with offset), times ['HH:mm'], weekdays [{day 1-7 (Monday is 1), times?}], monthDays (-1 last), nthWeekdays [{nth 1-5 or -1, day}], lastWorkingDay, months, workingDays (skips weekends), exceptWeekdays, exceptDates ['yyyy-MM-dd'], limit (times in all), end, untilDone (repeats until Done, 24 hours at most), headsUp [minutes before]}. Repeating more often than hourly needs the person to confirm first. Ask once when the time is missing. Defaults to the current thread's repository: each run with a prompt starts a new thread there. Set inThisThread to send the prompt into this thread instead. In a project (this conversation has no repository), a routine with a prompt sends into this conversation, where its replies reach the person, unless you name a projectId or set inThisThread false for a new thread each run. To start a run for each new issue or pull request on its GitHub repositories, use the rule {kind:'forge', event:'issue-opened' or 'pull-request-opened'}, optionally with labels, skipOwn and skipDrafts. To start a run for each CI run that fails (GitHub Actions, GitLab, Bitbucket Pipelines or Azure Pipelines) on their default branches and the person's open pull requests, use {kind:'checks'}; targets [{repo:'owner/repo', branch}] (branch null for the default branch) keeps it to those branches, and myPullRequests false leaves pull requests out. A run the CI host never ran (no runner) does not count as a failure. To start one when an issue is assigned to the person in any connected tracker (Jira, Linear, GitHub or GitLab), use {kind:'connector', event:'issue-assigned'}, with tracker:'jira', 'linear', 'github' or 'gitlab' to keep it to one; when their review is requested on GitHub or GitLab, {kind:'connector', event:'review-requested'}; for new mail from a sender or with a subject, {kind:'connector', event:'mail-received', match}. The result says the timing back in words with the next times: confirm to the person in one line with them.",
+      "Create a routine when the person asks for something standing: a reminder, a repeating job or one that starts on an event. 'Tell me when X' or 'remind me if not by Y' is one wait: routine_create with once and by, with the narrowest trigger. Call routine_list first for the current time and timezone, with context false unless you need repository or workspace ids, or a chat to post in. A routine has a message for the person (sent as written at each time, with no model call), a prompt (work for a thread), or both. To post the message into a chat app's group or direct chat instead of reminding the person, add deliver {channel:'whatsapp'|'telegram'|'slack'|'discord', chatId, kind:'group'|'direct', name} copied from routine_list's chatTargets, with a message and no prompt. Telegram, Discord direct messages and WhatsApp contacts cannot all be listed: for one that is missing, ask the person for its id (WhatsApp: the number with country code as '<digits>@s.whatsapp.net'). For any timing the person says, use the rule {kind:'timing', every:{unit:'minute'|'hour'|'day'|'week'|'month'|'year', count}, start (ISO with offset), times ['HH:mm'], weekdays [{day 1-7 (Monday is 1), times?}], monthDays (-1 last), nthWeekdays [{nth 1-5 or -1, day}], lastWorkingDay, months, workingDays (skips weekends), exceptWeekdays, exceptDates ['yyyy-MM-dd'], limit (times in all), end, untilDone (repeats until Done, 24 hours at most), headsUp [minutes before]}. Repeating more often than hourly needs the person to confirm first. Ask once when the time is missing. Defaults to the current thread's repository: each run with a prompt starts a new thread there. Set inThisThread to send the prompt into this thread instead. In a project (this conversation has no repository), a routine with a prompt sends into this conversation, where its replies reach the person, unless you name a repositoryId or set inThisThread false for a new thread each run. In a chat app conversation everything asked for there comes back there: such a routine runs in the conversation, work in a repository or with inThisThread false (long work) runs in its own thread and its final answer is posted here, and a message is posted here instead of as a reminder; leave deliver out for this chat, and set replyHere false only when the person wants it kept in Ramu. To start a run for each new issue or pull request on its GitHub repositories, use the rule {kind:'forge', event:'issue-opened' or 'pull-request-opened'}, optionally with labels, skipOwn and skipDrafts. To start a run for each CI run that fails (GitHub Actions, GitLab, Bitbucket Pipelines or Azure Pipelines) on their default branches and the person's open pull requests, use {kind:'checks'}; targets [{repo:'owner/repo', branch}] (branch null for the default branch) keeps it to those branches, and myPullRequests false leaves pull requests out. A run the CI host never ran (no runner) does not count as a failure. To start one when an issue is assigned to the person in any connected tracker (Jira, Linear, GitHub or GitLab), use {kind:'connector', event:'issue-assigned'}, with tracker:'jira', 'linear', 'github' or 'gitlab' to keep it to one; when their review is requested on GitHub or GitLab, {kind:'connector', event:'review-requested'}; for new mail from a sender or with a subject, {kind:'connector', event:'mail-received', match}. The result says the timing back in words with the next times, and in arrives where it reaches the person: confirm both in one line, such as 'every Sat and Sun 18:00, here on WhatsApp', from the result and never from what you meant to save.",
     routine_update:
-      'Change a routine by its ID. Pass input for a full replacement ("all from now"; where it runs stays unless you set inThisThread or another projectId), skipNext to skip only its next time, moveNextTo (ISO) to move only its next time (routines with only a message), paused to pause or resume, done when the person marked a reminder done, or snoozeUntil (ISO) to send its message again later. When several routines match what the person said, list them numbered and let the person pick.',
+      'Change a routine by its ID. Pass input for a full replacement ("all from now"; where it runs and answers stays unless you set inThisThread, replyHere, deliver or another repositoryId; arrives in the result says where), skipNext to skip only its next time, moveNextTo (ISO) to move only its next time (routines with only a message), paused to pause or resume, done when the person marked a reminder done, or snoozeUntil (ISO) to send its message again later. When several routines match what the person said, list them numbered and let the person pick.',
   }
   const stepsHelp =
     ' steps (optional, at most 10) run in order after the prompt in the same thread, each once the one before has finished: {kind:"ask",prompt} sends another message, {kind:"check",command} runs a shell command in the thread\'s folder (a failure goes back to the agent to fix, twice at most, then the run fails), {kind:"approve",question} waits until the person approves; declining ends the run.'
@@ -4412,15 +4654,15 @@ const mcpHttp = createServer(async (req, res) => {
   server.registerTool(
     'routine_create',
     { description: descriptions.routine_create + stepsHelp, inputSchema: createInput.shape },
-    async ({ startPaused, ...value }) => {
+    async ({ startPaused, ...input }) => {
+      const value = routineOf(input)
       await approveChecks(value.steps)
-      let saved = routines.save(
-        await approvePost(resolve(value, sendsHere(value, isConversationThread(db, source.taskId)))),
-      )
+      // Where its results go was settled as it was made, so its page has nothing to ask.
+      let saved = routines.settleChatOffer(routines.save(await approvePost(createdRoutine(value, place()))).id)
       // Something Ramu noticed and the person did not ask for waits for them to turn it on.
       if (startPaused) saved = routines.pause(saved.id, true)
       agents.routineSaved(source.id, saved)
-      return result(routines.said(saved))
+      return result(inAgentWords(routines.said(saved, Date.now(), source.taskId)))
     },
   )
   server.registerTool(
@@ -4429,7 +4671,7 @@ const mcpHttp = createServer(async (req, res) => {
       description: descriptions.routine_update + stepsHelp,
       inputSchema: {
         id: z.string().max(100),
-        input: input.optional(),
+        input: routineToolInput.optional(),
         skipNext: z.boolean().optional(),
         moveNextTo: z.string().max(40).optional(),
         paused: z.boolean().optional(),
@@ -4437,28 +4679,26 @@ const mcpHttp = createServer(async (req, res) => {
         snoozeUntil: z.string().max(40).optional(),
       },
     },
-    async ({ id, input: replacement, skipNext, moveNextTo, paused, done, snoozeUntil }) => {
+    async ({ id, input, skipNext, moveNextTo, paused, done, snoozeUntil }) => {
       const at = (iso: string) => {
         const ms = Date.parse(iso)
         if (!Number.isFinite(ms)) throw new Error('Use an ISO time with an offset')
         return ms
       }
+      const replacement = input && routineOf(input)
       if (replacement) {
         await approveChecks(replacement.steps, routines.get(id).steps)
         const old = routines.get(id)
-        const target = keptTarget(replacement, old)
-        const value = target
-          ? { ...resolve(replacement, false), ...target }
-          : resolve(replacement, tellsHere(replacement))
-        const next = await approvePost(value, old)
-        agents.routineSaved(source.id, routines.save(next, id))
+        const value = updatedRoutine(replacement, old, place(), (taskId) => !!conversationPlace(db, taskId))
+        const next = routines.save(await approvePost(value, old), id)
+        agents.routineSaved(source.id, replacement.replyHere === undefined ? next : routines.settleChatOffer(next.id))
       }
       if (moveNextTo) routines.moveNext(id, at(moveNextTo))
       else if (skipNext) routines.skipNext(id)
       if (paused !== undefined) routines.pause(id, paused)
       if (done) routines.markDone(id)
       if (snoozeUntil) routines.snooze(id, at(snoozeUntil))
-      return result(routines.said(routines.get(id)))
+      return result(inAgentWords(routines.said(routines.get(id), Date.now(), source.taskId)))
     },
   )
   server.registerTool(
@@ -4490,7 +4730,7 @@ const mcpHttp = createServer(async (req, res) => {
         "List routines and reminders with their timing in words and next times, plus the current time, timezone, this thread's repository and settings, and the repositories, workspaces and chat app chats a routine can use.",
       inputSchema: {
         query: z.string().trim().min(1).max(200).optional().describe('Words in the name, prompt or message.'),
-        project: z.string().min(1).max(200).optional().describe('A repository id or name.'),
+        repository: z.string().min(1).max(200).optional().describe('A repository id or name.'),
         enabled: z.boolean().optional().describe('true for active routines only, false for paused or finished ones.'),
         context: z
           .boolean()
@@ -4498,30 +4738,30 @@ const mcpHttp = createServer(async (req, res) => {
           .describe('false leaves out the repositories, workspaces and settings: only routines, time and timezone.'),
       },
     },
-    async ({ query, project, enabled, context }) => {
-      const wanted = project?.toLowerCase()
-      const projectIds = project
+    async ({ query, repository, enabled, context }) => {
+      const wanted = repository?.toLowerCase()
+      const projectIds = repository
         ? new Set(
             workspace
               .listProjects()
-              .filter((entry) => entry.id === project || entry.name.toLowerCase() === wanted)
+              .filter((entry) => entry.id === repository || entry.name.toLowerCase() === wanted)
               .map((entry) => entry.id),
           )
         : undefined
       const listed = routines
         .list()
         .filter((routine) => routineMatches(routine, { query, projectIds, enabled }))
-        .map((routine) => routines.said(routine))
+        .map((routine) => inAgentWords(routines.said(routine, Date.now(), source.taskId)))
       const time = { now: new Date().toISOString(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }
       return result(
         context !== false
           ? {
               ...time,
-              currentProjectId: scope.projectId,
+              currentRepositoryId: scope.projectId,
               currentWorkspaceId: scope.workspaceId,
               currentSettings: source.settings,
-              projects: workspace.listProjects(),
-              workspaces: workspace.listWorkspaces(),
+              repositories: inAgentWords(workspace.listProjects()),
+              workspaces: inAgentWords(workspace.listWorkspaces()),
               chatTargets: await channels.chatTargets(),
               routines: listed,
             }
@@ -4789,7 +5029,6 @@ const socketOptions = {
 const responsiveness = watchResponsiveness(runningCalls, (message) => console.error(message))
 resources.responsiveness = () => responsiveness.summary()
 resources.memoryLevel = () => readMemoryPressure()
-resources.servicePaused = () => responsiveness.sustained()
 const localSockets = serveSockets(runtime, localSocketHost, socketOptions)
 /** Any way a device can reach this host right now, beyond this computer. */
 function reachable() {
@@ -5251,12 +5490,18 @@ const threadWork = new WakeSweep(
 )
 threadWake.changed = () => threadWork.wake()
 const sessionWork = new WakeSweep(async () => {
-  await Promise.all([
-    workSplits.tick().catch(console.error),
-    memory.tick().catch(console.error),
-    learning.tick().catch(console.error),
-  ])
+  learning.tick()
+  await Promise.all([workSplits.tick().catch(console.error), memory.tick().catch(console.error)])
 })
+// A downloaded update installs with the app closed too. Somebody using the computer, or a failure, puts it off a while.
+let closedInstallAfter = 0
+const closedInstallTick = setInterval(() => {
+  if (Date.now() < closedInstallAfter) return
+  const idle = () => serviceIsIdle({ counts: async () => agents.counts(), resources: async () => resources.snapshot() })
+  void installWhileClosed(idle).then((settled) => {
+    if (!settled) closedInstallAfter = Date.now() + 30 * 60_000
+  }, console.error)
+}, 5 * 60_000)
 // Each look asks every linked host who it is, so it runs once a minute rather than with the routine tick.
 const failoverTick = setInterval(() => void routineFailover.tick().catch(console.error), 60_000)
 const checkpointTick = setInterval(() => void threadCheckpoints.tick().catch(console.error), 60_000)

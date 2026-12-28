@@ -1,4 +1,6 @@
 import { REPLACE_CONTENT_LIMIT } from '@ramu/shared/search/searchLimits'
+import { mediaTypeOfName } from '@ramu/shared/mediaFile'
+import { opensInApp } from '@ramu/shared/openInApp'
 // File access scoped to a binding's working directory.
 import { isUtf8 } from 'node:buffer'
 import { createHash } from 'node:crypto'
@@ -539,9 +541,9 @@ export async function readImage(root: string, relPath: string): Promise<string> 
   const mime = types[extname(relPath).toLowerCase()]
   if (!mime) throw new Error('Unsupported image format.')
   const path = await resolveInRoot(root, relPath)
-  if ((await stat(path)).size > 10 * 1024 * 1024) throw new Error('Preview images must be smaller than 10 MB.')
+  if ((await stat(path)).size > MAX_MEDIA_BYTES) throw new Error('Preview images must be smaller than 25 MB.')
   const bytes = await readFile(path)
-  if (bytes.length > 10 * 1024 * 1024) throw new Error('Preview images must be smaller than 10 MB.')
+  if (bytes.length > MAX_MEDIA_BYTES) throw new Error('Preview images must be smaller than 25 MB.')
   return `data:${mime};base64,${bytes.toString('base64')}`
 }
 
@@ -579,6 +581,16 @@ export async function readMedia(
   if (size > MAX_MEDIA_BYTES) throw new Error('Files larger than 25 MB cannot be previewed.')
   const bytes = await readFile(path)
   return { mimeType, size: bytes.length, url: `data:${mimeType};base64,${bytes.toString('base64')}` }
+}
+
+/** The path of a file another app may open: never a program, a script or an installer, whatever a link to it is named. */
+export async function openableFile(root: string, relPath: string): Promise<string> {
+  const path = await realpath(await resolveInRoot(root, relPath))
+  const found = await stat(path)
+  const runs = (found.mode & 0o111) !== 0 && process.platform !== 'win32' && !mediaTypeOfName(path)
+  if (!found.isFile() || runs || !opensInApp(path) || !opensInApp(relPath))
+    throw new Error('Ramu doesn’t open programs, scripts or installers. Show the file in its folder instead.')
+  return path
 }
 
 /** A `.glb` or `.gltf` model's bytes, for the 3D viewer. */

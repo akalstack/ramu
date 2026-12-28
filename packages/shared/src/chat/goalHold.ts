@@ -1,4 +1,4 @@
-import type { ChatGoal, GoalPausedBy } from '../types'
+import type { ChatGoal, GoalPausedBy, GoalWait } from '../types'
 
 /**
  * A goal held back from continuing, and by whom. `paused` with `pausedBy: 'provider-limit'` is a provider's usage limit
@@ -49,29 +49,90 @@ export type GoalState = ChatGoal['status'] | 'limit'
 export const goalState = (goal: Pick<ChatGoal, 'status' | 'pausedBy'>): GoalState =>
   isLimitHold(goal) ? 'limit' : (goal.status as GoalState)
 
-/** What a thread's goal chip shows: its state, never how many turns it has taken. */
-export interface GoalRowView {
-  tone: 'run' | 'need' | 'ok' | 'idle'
+/** What an active goal waits for; null for one that runs, or is held some other way. */
+export const goalWait = (
+  goal: (Pick<ChatGoal, 'status'> & Partial<Pick<ChatGoal, 'waiting'>>) | null | undefined,
+): GoalWait | null => (goal?.status === 'active' && goal.waiting) || null
+
+/** A state in words: an English catalog key, with values for its `{0}`-style places. */
+interface GoalWords {
   label: string
+  values?: Record<string, string | number>
+}
+
+/** The time of day on this device, with the date when it is not today. */
+function clockTime(at: number): string {
+  const date = new Date(at)
+  const today = date.toDateString() === new Date().toDateString()
+  return date.toLocaleString(
+    [],
+    today
+      ? { hour: 'numeric', minute: '2-digit' }
+      : { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' },
+  )
+}
+
+/** What a goal waits for, in the words every surface uses. */
+export function goalWaitWords(wait: GoalWait): GoalWords {
+  switch (wait.on) {
+    case 'checks':
+      return { label: 'Waiting for checks' }
+    case 'command':
+      return (wait.count ?? 1) > 1
+        ? { label: 'Waiting for {0} commands', values: { 0: wait.count! } }
+        : { label: 'Waiting for a command' }
+    case 'thread':
+      return wait.title
+        ? { label: 'Waiting for {0}', values: { 0: wait.title } }
+        : { label: 'Waiting for another thread' }
+    case 'time':
+      return wait.until ? { label: 'Waiting until {0}', values: { 0: clockTime(wait.until) } } : { label: 'Waiting' }
+    default:
+      return { label: 'Waiting' }
+  }
+}
+
+/** What a thread's goal chip shows: its state, never how many turns it has taken. */
+export interface GoalRowView extends GoalWords {
+  tone: 'run' | 'need' | 'ok' | 'idle'
 }
 
 /**
- * A goal's chip on desktop and phone: running, waiting for new input, paused, done or waiting on the person. A goal stopped at its turn limit
- * waits on the person like a blocked one, since Resume or a higher limit is theirs to choose.
+ * A goal's state on the desktop and the phone, in the chip, the sheet, the row above the message box and the summary:
+ * running, waiting for something that ends by itself, blocked, paused, at a limit or done. Amber is for the two that stay
+ * put until the person does something, and for a limit.
  */
-export function goalRowStatus(goal: Pick<ChatGoal, 'status' | 'pausedBy' | 'stall'>): GoalRowView {
+export function goalRowStatus(
+  goal: Pick<ChatGoal, 'status' | 'pausedBy' | 'stall'> & Partial<Pick<ChatGoal, 'waiting' | 'retryAt'>>,
+): GoalRowView {
+  const wait = goalWait(goal)
+  if (wait) return { tone: 'idle', ...goalWaitWords(wait) }
   if (goalIdle(goal)) return { tone: 'idle', label: 'Waiting' }
   switch (goalState(goal)) {
     case 'completed':
       return { tone: 'ok', label: 'Done' }
     case 'blocked':
+      return { tone: 'need', label: 'Blocked' }
     case 'turn-limit':
-      return { tone: 'need', label: 'Needs you' }
+      return { tone: 'need', label: 'Turn limit reached' }
     case 'limit':
-      return { tone: 'need', label: 'Limit reached' }
+      return goal.retryAt
+        ? { tone: 'need', label: 'Limit reached · until {0}', values: { 0: clockTime(goal.retryAt) } }
+        : { tone: 'need', label: 'Limit reached' }
     case 'paused':
       return { tone: 'idle', label: 'Paused' }
     default:
       return { tone: 'run', label: 'Running' }
   }
+}
+
+/**
+ * Why a goal stands where it does, newest first: what the agent recorded and what the provider's own loop said, which
+ * often say the same. A surface shows the first and keeps the rest behind Show more.
+ */
+export function goalReasons(goal: Pick<ChatGoal, 'reason' | 'updatedAt' | 'native'>): string[] {
+  const agent = goalReason(goal.reason).trim()
+  const loop = goal.native?.reason?.trim() ?? ''
+  const newest = (goal.native?.reasonAt ?? 0) > goal.updatedAt ? [loop, agent] : [agent, loop]
+  return [...new Set(newest.filter(Boolean))]
 }

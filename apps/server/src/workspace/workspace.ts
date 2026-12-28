@@ -4,6 +4,7 @@ import { IN_APP_CHAT_ID } from '@ramu/shared/chat/conversations'
 import type { ArchivedBy } from '@ramu/shared/archivedThreads'
 import { stripMemoryMarks } from '@ramu/shared/chat/memoryUse'
 import { branchForTitle, validBranchName, type BranchChoice } from '@ramu/shared/workspaceDefaults'
+import { hostDisks } from '../background/disks'
 import { StaleRead } from '../background/staleRead'
 import { forgetReadOnly } from '../agent/readOnlyThreads'
 import { scopeKey } from '../background/threadScopes'
@@ -15,13 +16,15 @@ import {
   keptThreadKey,
 } from './channelThreads'
 import { heldTasks, pauseExemptKey, pauseKey } from './chatPause'
-import { chatContextKey } from './chatContext'
+import { chatContextKey, contextRemovedKey, contextSuggestedKey } from './chatContext'
+import { projectNamingKey } from './projectNaming'
 import { chatInstructionsKey, threadInstructionsKey, toldInstructionsKey } from './chatInstructions'
 import { ChoreTrash } from '../background/choreTrash'
 import { Scratchpads } from './scratchpad'
 import { DEFAULT_SCRATCHPAD_CAP_MB, SCRATCHPAD_REPO, scratchpadThreadOf } from '@ramu/shared/workspace/scratchpad'
 import {
   allocateFolder,
+  driveAway,
   folderIdentity,
   folderNamingKey,
   ramuFolder,
@@ -43,10 +46,13 @@ import { loadProjectConfig } from './projectConfig'
 import { skillExportRoot } from './threadFolder'
 import { claimOf, ownerName, writeOwner, type Claim } from './ownership'
 import { adminDir, removeWorktree } from './worktreeRemoval'
-import { WorktreeRoots } from './worktreeRoots'
+import { statDevice, WorktreeRoots } from './worktreeRoots'
 import * as gitCli from './git'
-import { NO_PROJECT, type ThreadFolder } from '@ramu/shared/types'
-import { isSystemFolder } from '@ramu/shared/workspace/hostFolders'
+import { NO_PROJECT, type ProjectGroup, type ThreadFolder } from '@ramu/shared/types'
+import type { ChatContextItem } from '@ramu/shared/chat/chatContext'
+import { folderCtx, folderCtxChat, isFolderCtx } from '@ramu/shared/workspace/folderContext'
+import { folderName, isSystemFolder } from '@ramu/shared/workspace/hostFolders'
+import type { OwnFolder } from '@ramu/shared/workspace/projectPlace'
 import { bodiesOf } from '../agent/eventBodies'
 import type {
   AgentScope,
@@ -59,6 +65,7 @@ import type {
   RepositoryBinding,
   Task,
   TaskChannel,
+  TaskContext,
   TaskStatus,
   TaskUiState,
   ThreadOrigin,
@@ -91,44 +98,18 @@ const takesReports = (state: string, taskId: string) => `(${state} NOT IN ('stop
  * from before manual sorting still opens the profile, and the order is there again on the way back.
  */
 const PLACE_KEY = 'thread-place:'
+/** The group the person put a project in, kept as its place is and for the same reason. */
+const GROUP_KEY = 'project-group:'
 
-const TASK_COLUMNS = `t.id, t.project_id AS projectId, t.title, t.title_generation_state AS titleGenerationState, t.title_source AS titleSource, t.mode, t.workspace_id AS workspaceId, t.status, t.created_at AS createdAt, t.pinned_at AS pinnedAt, t.done_at AS doneAt,
-  (SELECT CAST(p.value AS INTEGER) FROM app_state p WHERE p.key = '${PLACE_KEY}' || t.id) AS position,
-  t.archived_at AS archivedAt, t.archived_by AS archivedBy,
-  COALESCE((SELECT MAX((SELECT COALESCE(json_extract(e.event, '$.at'), s.created_at)
-      FROM agent_events e INDEXED BY agent_events_activity WHERE e.session_id = s.id
-      AND json_extract(e.event, '$.kind') IN ('user', 'result')
-      AND json_extract(e.event, '$.steered') IS NULL
-      AND json_extract(e.event, '$.agentId') IS NULL
-      ORDER BY json_extract(e.event, '$.at') DESC LIMIT 1))
-    FROM agent_sessions s WHERE s.task_id = t.id AND s.parent_session_id IS NULL), t.created_at) AS lastActiveAt,
-  (SELECT MIN(w.retryAt) FROM (SELECT (SELECT json_extract(e.event, '$.retryAt') FROM agent_events e
-      WHERE e.session_id = s.id AND json_extract(e.event, '$.kind') = 'provider-wait' ORDER BY e.seq DESC LIMIT 1) AS retryAt
-    FROM agent_sessions s WHERE s.task_id = t.id AND s.parent_session_id IS NULL) w) AS waitingUntil,
-  (SELECT json_extract(value, '$') FROM app_state WHERE key = 'branch-fallback:' || t.id) AS branchNamingFallback,
-  EXISTS (SELECT 1 FROM bindings b JOIN created_branches c ON c.repo_id = b.repo_id AND c.name = b.task_branch
-    WHERE b.task_id = t.workspace_id AND c.from_title = 1) AS branchFromTitle,
-  (SELECT r.routine_id FROM routine_runs r WHERE r.task_id = t.id LIMIT 1) AS routineId,
-  (SELECT value FROM app_state WHERE key = 'channel-thread:' || t.id) AS channel,
-  EXISTS (SELECT 1 FROM app_state WHERE key = 'channel-kept-thread:' || t.id) AS kept,
-  CASE
-    WHEN EXISTS (SELECT 1 FROM app_state WHERE key = 'thread-instructions:' || t.id) THEN 'started'
-    WHEN EXISTS (SELECT 1 FROM app_state WHERE key = 'channel-conversation-thread:' || t.id
-        AND json_extract(value, '$.channelId') = '${IN_APP_CHAT_ID}')
-      THEN CASE WHEN EXISTS (SELECT 1 FROM app_state WHERE key = 'chat-instructions:' || t.id) THEN 'set' ELSE 'none' END
-  END AS instructions,
-  CASE WHEN EXISTS (SELECT 1 FROM app_state WHERE key = 'channel-conversation-thread:' || t.id
-      AND json_extract(value, '$.channelId') = '${IN_APP_CHAT_ID}')
-    THEN COALESCE((SELECT json_array_length(value) FROM app_state WHERE key = 'chat-context:' || t.id), 0)
-  END AS contextItems,
-  (SELECT json_object('groupId', l.group_id, 'taskId', l.source_task_id, 'title', COALESCE(st.title, l.source_title),
+const CHANNEL = `(SELECT value FROM app_state WHERE key = 'channel-thread:' || t.id) AS channel`
+
+const STARTED_FROM = `(SELECT json_object('groupId', l.group_id, 'taskId', l.source_task_id, 'title', COALESCE(st.title, l.source_title),
       'host', l.source_host)
     FROM thread_links l LEFT JOIN tasks st ON st.id = l.source_task_id WHERE l.target_task_id = t.id
       -- A thread started with nothing to report back to (depth 0, no source) counts as the person's own.
-      AND (l.source_task_id IS NOT NULL OR l.source_title IS NOT NULL OR l.source_host IS NOT NULL OR l.depth > 0)) AS startedFrom,
-  (SELECT json_group_array(json_object('taskId', f.follower_task_id, 'title', ft.title))
-    FROM thread_followers f JOIN tasks ft ON ft.id = f.follower_task_id WHERE f.target_task_id = t.id) AS followedBy,
-  COALESCE(
+      AND (l.source_task_id IS NOT NULL OR l.source_title IS NOT NULL OR l.source_host IS NOT NULL OR l.depth > 0)) AS startedFrom`
+
+const REPORTS_AND_AWAY = `COALESCE(
     (SELECT l.source_task_id FROM thread_links l JOIN agent_sessions ls ON ls.id = l.source_session_id
       -- A thread parked until there is room or another thread lands reports once it starts, so it lists under its
       -- chat from the moment it is made rather than appearing there only when its agent begins.
@@ -144,6 +125,56 @@ const TASK_COLUMNS = `t.id, t.project_id AS projectId, t.title, t.title_generati
       ORDER BY f.created_at LIMIT 1)) AS reportsTo,
   (SELECT json_group_array(r.remote_task_id) FROM remote_threads r
     WHERE r.source_task_id = t.id AND r.state = 'started' AND r.remote_task_id IS NOT NULL) AS startedElsewhere`
+
+const TASK_COLUMNS = `t.id, t.project_id AS projectId, t.title, t.title_generation_state AS titleGenerationState, t.title_source AS titleSource, t.mode, t.workspace_id AS workspaceId, t.status, t.created_at AS createdAt, t.pinned_at AS pinnedAt, t.done_at AS doneAt,
+  (SELECT CAST(p.value AS INTEGER) FROM app_state p WHERE p.key = '${PLACE_KEY}' || t.id) AS position,
+  (SELECT p.value FROM app_state p WHERE p.key = '${GROUP_KEY}' || t.id) AS "group",
+  t.archived_at AS archivedAt, t.archived_by AS archivedBy,
+  COALESCE((SELECT MAX((SELECT COALESCE(json_extract(e.event, '$.at'), s.created_at)
+      FROM agent_events e INDEXED BY agent_events_activity WHERE e.session_id = s.id
+      AND json_extract(e.event, '$.kind') IN ('user', 'result')
+      AND json_extract(e.event, '$.steered') IS NULL
+      AND json_extract(e.event, '$.agentId') IS NULL
+      ORDER BY json_extract(e.event, '$.at') DESC LIMIT 1))
+    FROM agent_sessions s WHERE s.task_id = t.id AND s.parent_session_id IS NULL), t.created_at) AS lastActiveAt,
+  (SELECT MIN(w.retryAt) FROM (SELECT (SELECT json_extract(e.event, '$.retryAt') FROM agent_events e
+      WHERE e.session_id = s.id AND json_extract(e.event, '$.kind') = 'provider-wait' ORDER BY e.seq DESC LIMIT 1) AS retryAt
+    FROM agent_sessions s WHERE s.task_id = t.id AND s.parent_session_id IS NULL) w) AS waitingUntil,
+  (SELECT json_extract(value, '$') FROM app_state WHERE key = 'branch-fallback:' || t.id) AS branchNamingFallback,
+  EXISTS (SELECT 1 FROM bindings b JOIN created_branches c ON c.repo_id = b.repo_id AND c.name = b.task_branch
+    WHERE b.task_id = t.workspace_id AND c.from_title = 1) AS branchFromTitle,
+  (SELECT r.routine_id FROM routine_runs r WHERE r.task_id = t.id LIMIT 1) AS routineId,
+  ${CHANNEL},
+  EXISTS (SELECT 1 FROM app_state WHERE key = 'channel-kept-thread:' || t.id) AS kept,
+  CASE
+    WHEN EXISTS (SELECT 1 FROM app_state WHERE key = 'thread-instructions:' || t.id) THEN 'started'
+    WHEN EXISTS (SELECT 1 FROM app_state WHERE key = 'channel-conversation-thread:' || t.id
+        AND json_extract(value, '$.channelId') = '${IN_APP_CHAT_ID}')
+      THEN CASE WHEN EXISTS (SELECT 1 FROM app_state WHERE key = 'chat-instructions:' || t.id) THEN 'set' ELSE 'none' END
+  END AS instructions,
+  CASE WHEN EXISTS (SELECT 1 FROM app_state WHERE key = 'channel-conversation-thread:' || t.id
+      AND json_extract(value, '$.channelId') = '${IN_APP_CHAT_ID}')
+    THEN COALESCE((SELECT json_array_length(value) FROM app_state WHERE key = 'chat-context:' || t.id), 0)
+  END AS contextItems,
+  CASE WHEN EXISTS (SELECT 1 FROM app_state WHERE key = 'channel-conversation-thread:' || t.id
+      AND json_extract(value, '$.channelId') = '${IN_APP_CHAT_ID}')
+    THEN json_object(
+      'items', json(COALESCE((SELECT value FROM app_state WHERE key = 'chat-context:' || t.id), '[]')),
+      'removed', json(COALESCE((SELECT value FROM app_state WHERE key = 'chat-context-removed:' || t.id), '[]')))
+  END AS context,
+  ${STARTED_FROM},
+  (SELECT json_group_array(json_object('taskId', f.follower_task_id, 'title', ft.title))
+    FROM thread_followers f JOIN tasks ft ON ft.id = f.follower_task_id WHERE f.target_task_id = t.id) AS followedBy,
+  ${REPORTS_AND_AWAY}`
+
+/** A project's Context as its list row carries it, each folder with the name its views open it by. */
+function contextOf(taskId: string, text: string): TaskContext {
+  const { items, removed } = JSON.parse(text) as { items: ChatContextItem[]; removed: string[] }
+  return {
+    items: items.map((item) => (item.kind === 'folder' ? { ...item, ctx: folderCtx(taskId, item.path) } : item)),
+    removed,
+  }
+}
 
 /**
  * SQLite returns the origin and the channel as JSON text; a thread nobody else started has no origin, a local origin
@@ -161,7 +192,9 @@ function taskOf(
     archivedBy?: unknown
     instructions?: unknown
     contextItems?: unknown
+    context?: unknown
     branchFromTitle?: unknown
+    group?: unknown
   },
 ): Task {
   const {
@@ -174,6 +207,8 @@ function taskOf(
     archivedBy,
     instructions,
     contextItems,
+    context,
+    group,
     ...rest
   } = row
   const elsewhere = typeof startedElsewhere === 'string' ? (JSON.parse(startedElsewhere) as string[]) : []
@@ -181,10 +216,12 @@ function taskOf(
   const task: Task = {
     ...rest,
     branchFromTitle: !!row.branchFromTitle,
+    group: typeof group === 'string' ? (JSON.parse(group) as ProjectGroup) : null,
     // SQLite has no booleans, and an app refuses the whole thread list over a 1 in place of true.
     branchNamingFallback: !!row.branchNamingFallback,
     ...(typeof instructions === 'string' ? { instructions: instructions as Task['instructions'] } : {}),
     ...(typeof contextItems === 'number' ? { contextItems } : {}),
+    ...(typeof context === 'string' ? { context: contextOf(row.id, context) } : {}),
     // Only a chat in the app is paused as a whole, so only it says that it is not.
     ...(instructions === 'none' || instructions === 'set' ? { paused: false } : {}),
     ...(followers?.length ? { followedBy: followers } : {}),
@@ -319,7 +356,7 @@ export class Workspace {
   readonly scratchpads: Scratchpads
   private readonly roots: WorktreeRoots
   constructor(
-    private readonly db: Db,
+    readonly db: Db,
     /** Directory under which task-owned worktrees are created. */
     private readonly worktreesRoot: string,
     /** A project on another volume gets its worktrees on that volume, so dependencies link instead of copying. */
@@ -330,7 +367,10 @@ export class Workspace {
     this.owner = ownerName(userData)
     this.skillExports = userData ? skillExportRoot(userData) : undefined
     this.trash = new ChoreTrash(db)
-    this.roots = new WorktreeRoots(worktreesRoot, worktreesByVolume)
+    this.roots = new WorktreeRoots(worktreesRoot, worktreesByVolume, (path) =>
+      // A network drive whose server is gone would hold the whole service up.
+      hostDisks.away(path) ? null : statDevice(path),
+    )
     this.scratchpads = new Scratchpads(
       join(worktreesRoot, '..', 'scratch'),
       () =>
@@ -552,7 +592,7 @@ export class Workspace {
   agentScope(ctx: string): AgentScope {
     if (
       ctx === `${PROJECT_PREFIX}${NO_PROJECT}` ||
-      (!isProjectCtx(ctx) && !isWorktreeCtx(ctx) && this.getTask(ctx).projectId === NO_PROJECT)
+      (!isProjectCtx(ctx) && !isWorktreeCtx(ctx) && this.projectIdOf(ctx) === NO_PROJECT)
     ) {
       const cwd = realpathSync(this.noProjectFolder(ctx, true)!)
       return { cwd, additionalDirs: [], covers: [cwd] }
@@ -641,6 +681,21 @@ export class Workspace {
     return repo
   }
 
+  /**
+   * Connects a repository to an entry that has none, for the apps up to 1.1.0-rc.8 that still offer it. An entry holds
+   * one repository, so a second is refused; one that an older version gave several keeps them.
+   */
+  async connectRepository(projectId: string, dir: string): Promise<Repository> {
+    const held = this.listRepositories(projectId)
+    if (!held.length) return this.addRepository(projectId, dir)
+    const { root } = await this.inspectFolder(dir)
+    const same = held.find((repo) => repo.root === root)
+    if (same) return same
+    throw new Error(
+      `${this.getProject(projectId).name} already has its repository. Add ${root} as a repository of its own, and start a project for work across both.`,
+    )
+  }
+
   /** Registers a plain folder as the project's only repository entry; it works as files and terminals until initialized. */
   private addFolderRepository(projectId: string, root: string): Repository {
     const repo: Repository = { id: randomUUID(), projectId, name: basename(root), root }
@@ -650,7 +705,7 @@ export class Workspace {
     return repo
   }
 
-  private getProject(id: string): Project {
+  getProject(id: string): Project {
     const p = this.db
       .prepare('SELECT id, name, root, created_at AS createdAt, aliases, description FROM projects WHERE id = ?')
       .get(id) as unknown as ProjectRow | undefined
@@ -792,7 +847,7 @@ export class Workspace {
   workspaceIdOf(ctx: string): string | null {
     return isWorktreeCtx(ctx)
       ? this.getWorktreeWorkspace(ctx.slice(WORKTREE_PREFIX.length)).id
-      : isProjectCtx(ctx)
+      : isProjectCtx(ctx) || isFolderCtx(ctx)
         ? null
         : this.getTask(ctx).workspaceId
   }
@@ -803,6 +858,24 @@ export class Workspace {
     const sql = `SELECT ${TASK_COLUMNS} FROM tasks t ${projectId ? 'WHERE project_id = ?' : ''} ORDER BY created_at`
     const stmt = this.db.prepare(sql)
     return this.withPause(((projectId ? stmt.all(projectId) : stmt.all()) as unknown as Task[]).map(taskOf))
+  }
+
+  /** These threads as `listTasks` gives them, for a page of a long list. */
+  tasksById(ids: readonly string[]): Task[] {
+    const sql = `SELECT ${TASK_COLUMNS} FROM tasks t WHERE t.id IN (SELECT value FROM json_each(?)) ORDER BY created_at`
+    return this.withPause((this.db.prepare(sql).all(JSON.stringify(ids)) as unknown as Task[]).map(taskOf))
+  }
+
+  /** What decides which list each thread that is not archived is in, and when it was done: a fraction of `listTasks`. */
+  listPlaces() {
+    const sql = `SELECT t.id, t.project_id AS projectId, t.title, t.status, t.done_at AS doneAt, ${CHANNEL},
+      ${STARTED_FROM}, ${REPORTS_AND_AWAY}
+      FROM tasks t WHERE t.status != 'archived' ORDER BY created_at`
+    type Place = Pick<
+      Task,
+      'id' | 'projectId' | 'title' | 'status' | 'doneAt' | 'channel' | 'startedFrom' | 'reportsTo' | 'startedElsewhere'
+    >
+    return (this.db.prepare(sql).all() as unknown as Task[]).map((row): Place => taskOf(row))
   }
 
   /**
@@ -1016,6 +1089,24 @@ export class Workspace {
     }
   }
 
+  /** Saves which group each project is in; one deleted meanwhile is left out. */
+  groupTasks(groups: readonly (readonly [string, ProjectGroup | null])[]): void {
+    const save = this.db.prepare(
+      'INSERT OR REPLACE INTO app_state (key, value) SELECT ?, ? WHERE EXISTS (SELECT 1 FROM tasks WHERE id = ?)',
+    )
+    const drop = this.db.prepare('DELETE FROM app_state WHERE key = ?')
+    this.db.exec('BEGIN')
+    try {
+      for (const [id, group] of groups)
+        if (group) save.run(GROUP_KEY + id, JSON.stringify(group), id)
+        else drop.run(GROUP_KEY + id)
+      this.db.exec('COMMIT')
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
+  }
+
   setDone(id: string, done: boolean): Task {
     this.getTask(id)
     if (done) this.keepConversation(id)
@@ -1163,25 +1254,31 @@ export class Workspace {
         .run(id)
       this.db.prepare('DELETE FROM agent_sessions WHERE task_id = ?').run(id)
       this.db.prepare('DELETE FROM tasks WHERE id = ?').run(id)
-      this.db.prepare('DELETE FROM app_state WHERE key IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
-        `branch-fallback:${id}`,
-        `thread-subject:${id}`,
-        scopeKey(id),
-        `pull-request-review:${id}`,
-        threadFolderKey(id),
-        PLACE_KEY + id,
-        folderNamingKey(id),
-        channelThreadKey(id),
-        conversationThreadKey(id),
-        chatInstructionsKey(id),
-        chatContextKey(id),
-        threadInstructionsKey(id),
-        toldInstructionsKey(id),
-        pauseKey(id),
-        pauseExemptKey(id),
-        // Messages held for another thread's delivery.
-        `message-after:${id}`,
-      )
+      this.db
+        .prepare('DELETE FROM app_state WHERE key IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(
+          `branch-fallback:${id}`,
+          `thread-subject:${id}`,
+          scopeKey(id),
+          `pull-request-review:${id}`,
+          threadFolderKey(id),
+          PLACE_KEY + id,
+          GROUP_KEY + id,
+          folderNamingKey(id),
+          channelThreadKey(id),
+          conversationThreadKey(id),
+          chatInstructionsKey(id),
+          chatContextKey(id),
+          contextRemovedKey(id),
+          contextSuggestedKey(id),
+          projectNamingKey(id),
+          threadInstructionsKey(id),
+          toldInstructionsKey(id),
+          pauseKey(id),
+          pauseExemptKey(id),
+          // Messages held for another thread's delivery.
+          `message-after:${id}`,
+        )
       forgetReadOnly(this.db, id)
       // Threads it started keep their group; they only lose the link back to a thread that no longer exists.
       this.db.prepare('DELETE FROM thread_links WHERE target_task_id = ?').run(id)
@@ -1759,8 +1856,25 @@ export class Workspace {
     return false
   }
 
-  /** The project a context belongs to; a context is a task id or "project:<id>" (the workspace view). */
+  /**
+   * The plain folder of a project's Context that `ctx` names, or null when it names none. Taken out of Context it opens
+   * nothing any more, so a client can reach only folders the person gave the project.
+   */
+  private contextFolder(ctx: string): string | null {
+    if (!isFolderCtx(ctx)) return null
+    const chat = folderCtxChat(ctx)
+    const held = this.getAppState<ChatContextItem[]>(chatContextKey(chat), [])
+    const folder = held.find((item) => item.kind === 'folder' && folderCtx(chat, item.path) === ctx)
+    if (folder?.kind !== 'folder') throw new Error('That folder is no longer in this project’s Context.')
+    return folder.path
+  }
+
+  /**
+   * The project a context belongs to; a context is a task id, "project:<id>" (the workspace view), "worktree:<id>", or
+   * "folder:<task id>:<hash>" for a plain folder in a project's Context.
+   */
   projectIdOf(ctx: string): string {
+    if (this.contextFolder(ctx)) return NO_PROJECT
     if (isWorktreeCtx(ctx)) return this.getWorktreeWorkspace(ctx.slice(WORKTREE_PREFIX.length)).projectId
     return isProjectCtx(ctx) ? this.getProject(ctx.slice(PROJECT_PREFIX.length)).id : this.getTask(ctx).projectId
   }
@@ -1842,14 +1956,35 @@ export class Workspace {
     const existing = (folder: string) => {
       if (existsSync(folder)) return folder
       if (!allocate) return null
+      // Made anyway, it would hide what the drive holds, or fail in the system's own words.
+      if (driveAway(folder))
+        throw new Error(`The drive with this folder is not connected: ${folder}. Connect it first.`)
       mkdirSync(folder, { recursive: true })
       if (!isProjectCtx(ctx)) this.folderMade?.(ctx)
       return folder
     }
     if (isProjectCtx(ctx)) return existing(ramuFolder())
+    const given = this.contextFolder(ctx)
+    if (given) {
+      // The person's own folder: never made for them when it is gone.
+      if (existsSync(given)) return given
+      if (!allocate) return null
+      throw new Error(
+        driveAway(given)
+          ? `The drive with this folder is not connected: ${given}. Connect it first.`
+          : `This folder is not there any more: ${given}`,
+      )
+    }
     const task = this.getTask(ctx)
     const saved = this.getAppState<string | null>(threadFolderKey(task.id), null)
-    if (saved) return existing(saved)
+    if (saved) {
+      const folder = existing(saved)
+      const naming = folder ? this.getAppState<FolderNaming>(folderNamingKey(task.id), {}) : null
+      // Back in use, so one that goes missing from now on is missed.
+      if (naming?.emptied)
+        this.setAppState(folderNamingKey(task.id), { ...naming, emptied: false } satisfies FolderNaming)
+      return folder
+    }
     const legacy = join(this.worktreesRoot, '..', 'chats', task.id)
     if (existsSync(legacy)) return legacy
     if (!allocate) return null
@@ -1886,7 +2021,23 @@ export class Workspace {
    */
   removeEmptyThreadFolder(taskId: string): boolean {
     const saved = this.getAppState<string | null>(threadFolderKey(taskId), null)
-    return !!saved && removeIfEmpty(saved)
+    if (!saved || !removeIfEmpty(saved)) return false
+    this.setAppState(folderNamingKey(taskId), {
+      ...this.getAppState<FolderNaming>(folderNamingKey(taskId), {}),
+      emptied: true,
+    } satisfies FolderNaming)
+    return true
+  }
+
+  /** Where a project-free thread's own folder is and whether it is there. Only looks: it never makes one. */
+  ownFolder(taskId: string): OwnFolder {
+    const path = this.getTask(taskId).projectId === NO_PROJECT ? this.existingThreadFolder(taskId) : null
+    if (path) return { path, state: 'ready' }
+    const saved = this.getAppState<string | null>(threadFolderKey(taskId), null)
+    const place = saved ?? ramuFolder()
+    if (driveAway(place)) return { path: place, state: 'away' }
+    const emptied = this.getAppState<FolderNaming>(folderNamingKey(taskId), {}).emptied
+    return { path: saved, state: saved && !emptied ? 'missing' : 'unmade' }
   }
 
   /** A project-free thread's folder when it has one already; never makes one, so listing threads changes nothing. */
@@ -1901,7 +2052,7 @@ export class Workspace {
       {
         taskId: ctx,
         repoId: 'general',
-        repoName: 'Thread files',
+        repoName: isFolderCtx(ctx) ? folderName(this.contextFolder(ctx)!) : 'Thread files',
         folderOnly: true,
         cwd: this.agentScope(ctx).cwd,
         mode: 'current',
@@ -1921,7 +2072,7 @@ export class Workspace {
    */
   scratchpadBinding(ctx: string, repoId: string = SCRATCHPAD_REPO): RepositoryBinding | null {
     const thread = scratchpadThreadOf(repoId, ctx)
-    if (!thread || isProjectCtx(thread) || isWorktreeCtx(thread)) return null
+    if (!thread || isProjectCtx(thread) || isWorktreeCtx(thread) || isFolderCtx(thread)) return null
     const row = this.db
       .prepare('SELECT project_id AS projectId, workspace_id AS workspaceId FROM tasks WHERE id = ?')
       .get(thread) as { projectId: string; workspaceId: string | null } | undefined
@@ -1956,10 +2107,19 @@ export class Workspace {
     return binding
   }
 
+  /**
+   * The checkout an agent's tool works on for a repository: the thread's own, else the repository's own folder. Its
+   * `taskId` is the place that owns the checkout, as every Git and forge call takes it.
+   */
+  checkoutOf(ctx: string, repoId: string): RepositoryBinding {
+    if (this.listBindings(ctx).some((binding) => binding.repoId === repoId)) return this.getBinding(ctx, repoId)
+    return this.getBinding(`${PROJECT_PREFIX}${this.getRepository(repoId).projectId}`, repoId)
+  }
+
   // ---- UI state ----
 
   getTaskUi(ctx: string): TaskUiState {
-    if (isProjectCtx(ctx) || isWorktreeCtx(ctx))
+    if (isProjectCtx(ctx) || isWorktreeCtx(ctx) || isFolderCtx(ctx))
       return this.getAppState<TaskUiState>(`ui:${ctx}`, { views: [], activeViewId: null })
     const row = this.db.prepare('SELECT ui_state FROM tasks WHERE id = ?').get(ctx) as
       { ui_state: string | null } | undefined
@@ -1968,7 +2128,7 @@ export class Workspace {
   }
 
   setTaskUi(ctx: string, ui: TaskUiState): void {
-    if (isProjectCtx(ctx) || isWorktreeCtx(ctx)) return this.setAppState(`ui:${ctx}`, ui)
+    if (isProjectCtx(ctx) || isWorktreeCtx(ctx) || isFolderCtx(ctx)) return this.setAppState(`ui:${ctx}`, ui)
     this.db.prepare('UPDATE tasks SET ui_state = ? WHERE id = ?').run(JSON.stringify(ui), ctx)
   }
 

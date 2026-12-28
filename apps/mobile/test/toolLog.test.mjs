@@ -5,6 +5,8 @@ import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
 import * as terminalLinks from '../../../packages/shared/src/workspace/terminalLinks.ts'
 import * as toolLog from '../../../packages/shared/src/chat/toolLog.ts'
+import * as toolLanguage from '../../../packages/shared/src/chat/toolLanguage.ts'
+import * as highlight from '../src/runtime/highlight.ts'
 import { transcript } from '../src/runtime/transcript.ts'
 
 const compile = (path) =>
@@ -31,6 +33,7 @@ function load(saved = { wrap: false }) {
       const slot = slots[index]
       return [slot.value, (next) => (slot.value = typeof next === 'function' ? next(slot.value) : next)]
     },
+    Children: { toArray: (children) => [children].flat(Infinity).filter((child) => child && child !== true) },
     useMemo: (make, deps) => {
       const index = cursor++
       if (!same(slots[index]?.deps, deps)) slots[index] = { deps, value: make() }
@@ -73,7 +76,9 @@ function load(saved = { wrap: false }) {
         '../runtime/feedback': { copyText: async (text) => copied.push(text) },
         '../runtime/logWrap': logWrap,
         '../runtime/toolLog': reader,
-        './Code': { CodeTokens: 'CodeTokens', highlightLines: () => null },
+        '@ramu/shared/chat/toolLanguage': toolLanguage,
+        '../runtime/highlight': highlight,
+        './Code': { CodeTokens: 'CodeTokens' },
         '../theme': {
           font: numbers,
           radius: numbers,
@@ -244,50 +249,84 @@ test('a shortened copy says that it is one', () => {
   assert.ok(words(tree).includes('Only a shortened copy of this output was saved.'))
 })
 
-test('previews cut long text to 3 and 6 lines and open on their own tab, and show short text whole', () => {
-  const { ToolLogPreview, draw } = load()
-  const opened = []
-  const preview = (props) => {
-    const tree = draw(ToolLogPreview, { failed: false, running: false, onOpen: (tab) => opened.push(tab), ...props })
-    return all(tree, (node) => node.type?.name === 'LogPreview')
-  }
-  const [input, output] = preview({ ask: { command: 'a\nb\nc\nd', fields: [] }, output: brief, summary: 'line 1…' })
-  assert.deepEqual([input.props.lines, output.props.lines], [3, 6])
-  assert.deepEqual([input.props.long, output.props.long], [true, true])
-  assert.deepEqual([input.props.count, output.props.count], [4, 2000])
-  input.props.onOpen()
-  output.props.onOpen()
-  assert.deepEqual(opened, ['input', 'output'])
-  assert.equal(input.props.command, true)
-  const short = preview({ ask: { command: 'ls', fields: [] }, output: { parts: [{ text: 'a\nb' }] }, summary: 'a\nb' })
+/** An opened call's parts, each drawn, with what a tap opened and a long press copied. */
+function opened(props) {
+  const { ToolBlock, toolLogParts, draw } = load()
+  const calls = []
+  const say = (text, values = {}) => text.replace(/\{(\w+)\}/g, (_all, key) => values[key])
+  const parts = Array.from(
+    toolLogParts({
+      output: { parts: [] },
+      failed: false,
+      say,
+      onOpen: (tab) => calls.push(`open ${tab}`),
+      onCopy: (tab) => calls.push(`copy ${tab}`),
+      ...props,
+    }),
+  ).filter(Boolean)
+  const block = draw(ToolBlock, { empty: 'No output', children: parts })
+  return { block, calls, parts: parts.map((part) => ({ ...part.props, tree: draw(part.type, part.props) })) }
+}
+const showAll = (tree) => one(tree, 'ShowAll')
+
+test('an opened call shows the start of each part, with one control for the rest only where lines are hidden', () => {
+  const { parts, calls } = opened({ ask: { command: 'a\nb\nc\nd', fields: [] }, output: brief, summary: 'line 1…' })
   assert.deepEqual(
-    short.map((section) => section.props.long),
-    [false, false],
+    [...parts.map((part) => showAll(part.tree).props.label)],
+    ['Show all 4 lines', 'Show all 2000 lines'],
   )
-  // A failure shows its exit code and end; its whole output still opens.
-  const [failure] = preview({
+  assert.equal(parts[0].preview.text, 'a\nb\nc')
+  assert.equal(parts[1].preview.text.split('\n').length, 6)
+  for (const part of parts) showAll(part.tree).props.onPress()
+  // Copy has no button on screen: a long press, or a screen reader's action, copies the whole.
+  const text = all(parts[1].tree, (node) => node.props?.onLongPress)[0]
+  text.props.onLongPress()
+  text.props.onAccessibilityAction()
+  assert.deepEqual(calls, ['open input', 'open output', 'copy output', 'copy output'])
+  const short = opened({ ask: { command: 'ls', fields: [] }, output: { parts: [{ text: 'a\nb' }] } })
+  assert.deepEqual(
+    short.parts.map((part) => showAll(part.tree)),
+    [undefined, undefined],
+  )
+})
+
+test('code keeps its lines and scrolls sideways, sentences wrap, and a command never does', () => {
+  const sentence = 'The server it started is still running in the background, and it will stop by itself in a while.'
+  const { parts } = opened({
+    ask: { command: `echo ${sentence}`, fields: [] },
+    output: { parts: [{ text: sentence }] },
+  })
+  assert.ok(one(parts[0].tree, 'ScrollView')?.props.horizontal)
+  assert.equal(one(parts[1].tree, 'ScrollView'), undefined)
+  const code = opened({ output: { parts: [{ text: 'const a = 1' }] } }).parts[0]
+  assert.ok(one(code.tree, 'ScrollView').props.directionalLockEnabled)
+})
+
+test('a failure shows how it ended first, in the error colour, and its whole output still opens', () => {
+  const { parts } = opened({
     output: { parts: [{ text: 'start\nmiddle\nend' }] },
     summary: 'Exit code 1\nend',
     failed: true,
   })
-  assert.equal(failure.props.text, 'Exit code 1\nend')
-  assert.equal(failure.props.long, true)
-  // An object's fields are named on their own lines, and a tap on them opens the whole input.
-  const fields = all(
-    draw(ToolLogPreview, {
-      ask: { fields: [{ name: 'File path', value: 'a.ts' }] },
-      output: { parts: [] },
-      failed: false,
-      running: false,
-      onOpen: (tab) => opened.push(tab),
-    }),
-    (node) => node.type?.name === 'FieldsPreview',
-  )[0]
-  fields.props.onOpen()
-  assert.equal(opened.at(-1), 'input')
-  // Nothing to open yet.
-  assert.equal(preview({ output: { parts: [] }, running: true })[0].props.text, 'Running…')
-  assert.equal(preview({ output: { parts: [] } })[0].props.long, false)
+  assert.equal(parts[0].preview.text, 'Exit code 1\nend')
+  assert.equal(all(parts[0].tree, (node) => node.type === 'T' && node.props.tone === 'bad').length, 1)
+  assert.ok(showAll(parts[0].tree))
+})
+
+test('a call that printed nothing has no empty part; one with nothing at all says so', () => {
+  assert.equal(opened({ ask: { command: 'true', fields: [] } }).parts.length, 1)
+  const { parts, block } = opened({})
+  assert.equal(parts.length, 0)
+  assert.ok(words(block).includes('No output'))
+})
+
+test("a call's fields are named on their own lines, with Show all only when some are cut", () => {
+  const few = opened({ ask: { fields: [{ name: 'File path', value: 'a.ts' }] } }).parts[0]
+  assert.ok(words(few.tree).includes('File path'))
+  assert.equal(showAll(few.tree), undefined)
+  const many = opened({ ask: { fields: Array.from({ length: 9 }, (_, at) => ({ name: `F${at}`, value: 'x' })) } })
+  showAll(many.parts[0].tree).props.onPress()
+  assert.deepEqual(many.calls, ['open input'])
 })
 
 test('a thread row carries the command as it ran and everything the call saved', () => {
@@ -366,4 +405,78 @@ test('addresses and file paths in a command’s output open when tapped, and its
   assert.deepEqual(opened, [['url', 'http://localhost:3000/']])
   assert.ok(words(row).join('').includes('Local: '))
   assert.ok(one(tree, 'Stop'))
+})
+
+/** Each coloured row of a drawn tree, its text and whether any of it has a colour. */
+const colored = (tree) =>
+  all(tree, (node) => node.type === 'CodeTokens').map(({ props }) => ({
+    text: props.tokens.map((token) => token.text).join(''),
+    colored: props.tokens.some((token) => token.scope),
+  }))
+/** Draws the parts of a call and the components in them. */
+const drawParts = (component, props) => {
+  const expand = (node) => {
+    if (!node || typeof node !== 'object') return node
+    if (typeof node.type === 'function') return expand(node.type(node.props.children ? node.props : { ...node.props }))
+    if (Array.isArray(node)) return { type: 'list', props: {}, children: node.map(expand) }
+    return { ...node, children: (node.children ?? []).map(expand) }
+  }
+  const say = (text) => text
+  return component.draw(() => ({
+    type: 'parts',
+    props: {},
+    children: component
+      .toolLogParts({ output: { parts: [] }, failed: false, say, onCopy() {}, onOpen() {}, ...props })
+      .map(expand),
+  }))
+}
+
+test('an opened call colours a command, JSON, code its file names, a file it read and a diff, and leaves words plain', () => {
+  const parts = (props) => {
+    const component = load()
+    return colored(drawParts(component, props)).filter((row) => row.colored)
+  }
+  const output = (text) => ({ parts: [{ text }] })
+  assert.equal(parts({ ask: { command: 'echo "a"', fields: [] } })[0].text, 'echo "a"')
+  assert.ok(parts({ ask: toolLog.toolAsk('[{"a":1}]', false) }).length)
+  const write = toolLog.toolAsk('{"file_path":"a.py","content":"def a(): pass"}', false)
+  assert.equal(parts({ ask: write }).at(-1).text, 'def a(): pass')
+  // The path has its own line on the phone, so the field that names it is not among those drawn.
+  assert.equal(parts({ ask: { fields: write.fields.slice(1) }, file: 'a.py' }).length, 1)
+  assert.equal(parts({ output: output('12→const a = 1'), file: 'a.ts', read: true })[0].text, '12→const a = 1')
+  assert.ok(parts({ output: output('{"ok": true}') }).length)
+  assert.ok(parts({ output: output('@@ -1 +1 @@\n-old\n+new') }).length)
+  // Words, an output that only looks like JSON, a failure and a file of prose.
+  assert.equal(parts({ ask: toolLog.toolAsk('{"prompt":"const a = 1"}', false) }).length, 0)
+  assert.equal(parts({ output: output('{"ok": tr') }).length, 0)
+  assert.equal(parts({ output: output('{"ok": true}'), failed: true }).length, 0)
+  assert.equal(parts({ output: output('1→const a'), file: 'a.md', read: true }).length, 0)
+})
+
+test('the whole input is coloured line by line as it is laid out, and copied exactly as it was given', () => {
+  const { ToolLogSheet, draw, copied } = load()
+  const input = '[{"name":"a"},{"name":"b"}]'
+  const tree = draw(ToolLogSheet, sheet({ tab: 'input', input, ask: toolLog.toolAsk(input, false) }))
+  const list = one(tree, 'FlatList').props
+  const rows = list.data.map((item, index) => list.renderItem({ item, index }))
+  assert.equal(rows.length, 8)
+  assert.deepEqual(
+    colored({ type: 'rows', props: {}, children: rows }).map((row) => row.text),
+    list.data.map((item) => item.text),
+  )
+  action(tree, 'Copy').props.onPress()
+  assert.deepEqual(copied, [input])
+})
+
+test('a very long input stays plain, and so does a line cut over several rows', () => {
+  assert.equal(highlight.highlightSections([{ text: 'echo a\n'.repeat(2_000), language: 'sh' }]), null)
+  const { ToolLogSheet, draw } = load()
+  const input = `echo "${'x'.repeat(1_500)}"\necho "b"`
+  const tree = draw(ToolLogSheet, sheet({ tab: 'input', input, ask: { command: input, fields: [] } }))
+  const list = one(tree, 'FlatList').props
+  const rows = list.data.map((item, index) => list.renderItem({ item, index }))
+  assert.deepEqual(
+    colored({ type: 'rows', props: {}, children: rows }).map((row) => row.text),
+    ['echo "b"'],
+  )
 })

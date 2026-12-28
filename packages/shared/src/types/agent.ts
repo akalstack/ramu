@@ -123,8 +123,6 @@ export interface HandoffInfo {
   omitted?: number
   /** Events kept but cut short (old tool results, tool calls and assistant text). */
   shortened?: number
-  /** Older history represented by a saved summary rather than replayed verbatim. */
-  checkpointSeq?: number
   /** Destination capacity used for this transfer; persisted so launch uses the same budget as preflight. */
   contextWindow?: number
 }
@@ -536,8 +534,17 @@ export interface QueuedMessage {
   about?: string
   /** On a note an earlier version queued for the turn then running: dropped once that turn ends rather than starting one. */
   whileWorking?: true
+  /**
+   * Steered with Steer all: it goes into the turn as a message of its own, and if that turn ends first it starts the next
+   * one with the others steered that way.
+   */
+  together?: true
   /** The person is editing it; it is not sent until they save or remove it. */
   held?: boolean
+  /** When another thread's agent sent it (ms). */
+  sentAt?: number
+  /** The person rewrote what another thread sent: theirs from then on, which that thread no longer reads or changes. */
+  personEdited?: true
   /** Only on the device that just sent it now, until its host answers. */
   sending?: true
 }
@@ -553,6 +560,16 @@ export interface TurnTokens {
   output: number
   cacheRead?: number
   cacheWrite?: number
+}
+
+/** What a turn that stands still waits for: the person's answer, a usage limit, or room on its host. */
+export type PauseCause = 'person' | 'limit' | 'room'
+
+/** What a running turn has waited out so far, and since when and why it waits now. */
+export interface TurnPaused {
+  ms: number
+  since?: number
+  why?: PauseCause
 }
 
 export type AgentEvent = AgentEventBody & {
@@ -712,6 +729,14 @@ type AgentEventBody =
   | { kind: 'review-draft'; url: string; number: number; repoId: string; drafts: 'review' | 'replies' }
   /** Settings the agent asked to change in one call; the card itself is read from the host by id. */
   | { kind: 'settings-change'; cardId: string }
+  /** An agent renamed a repository; `folder` when its folder on the host went along. `activityId` is what Undo takes. */
+  | {
+      kind: 'repository-rename'
+      activityId: string
+      before: string
+      name: string
+      folder?: { from: string; to: string }
+    }
   /** A tool Ramu suggests from what the thread did; the card itself is read from the host by id. */
   | { kind: 'tool-suggestion'; cardId: string }
   /** A recording of the thread's test device or a browser tab, shown where it ended. */
@@ -729,9 +754,21 @@ type AgentEventBody =
       paused?: boolean
       /** When the person's Stop paused it; absent when something else did. */
       stoppedAt?: number
+      /**
+       * Whether the agent takes messages mid-turn without stopping. A host that says so also knows
+       * `agent.steerAllQueued`; an older one leaves it out.
+       */
+      steers?: boolean
     }
   /** The thread that started this one resumed its paused messages, when the person asked it to. */
   | { kind: 'queue-resumed'; by: { taskId: string; title: string } }
+  /**
+   * Another thread's agent sent waiting messages that were not all its own, or `stopped` the turn to send its message.
+   * One it only steers shows as from that thread already. No `taskId` when it runs on another host.
+   */
+  | { kind: 'queue-sent'; by: { taskId?: string; title: string }; stopped?: true }
+  /** Another thread's agent rewrote or took back a message of its own that still waited. */
+  | { kind: 'queue-changed'; by: { taskId?: string; title: string }; change: 'edited' | 'removed' }
   | {
       kind: 'user'
       text: string
@@ -752,6 +789,15 @@ type AgentEventBody =
   | { kind: 'file-restore'; userSeq: number; fileCount: number }
   /** Another thread (`taskId`) edited `path` in this checkout during the same turn; each keeps only what it wrote. */
   | { kind: 'checkout-clash'; path: string; taskId: string }
+  /**
+   * A project's Context gained these repositories, since a thread of it started there or it changed them itself; or,
+   * with `suggested`, its threads worked in them before and the person may add them.
+   */
+  | { kind: 'project-context'; repositories: { id: string; name: string }[]; suggested?: true }
+  /** Choose for me started this project, since the request needs changes in each of these repositories. */
+  | { kind: 'project-chosen'; repositories: { id: string; name: string }[] }
+  /** The agent started another of the person's projects, which stands on its own; `moved` threads report there now. */
+  | { kind: 'project-started'; taskId: string; title: string; moved?: number }
   /** Recorded by hosts up to 1.1.0-beta.10, which made commands wait for another thread's; no longer shown. */
   | { kind: 'command-wait'; taskId: string | null }
   /** This thread continues on another host. The original stays and links to it. */
@@ -904,6 +950,11 @@ type AgentEventBody =
    * an active goal or waited to try again. Its work continues by itself on waking; this keeps the gap on the record.
    */
   | { kind: 'host-slept'; from: number; to: number }
+  /**
+   * The turn could not move without the person or something outside it, and nothing else in it ran: its clock leaves
+   * this out. Recorded when the wait begins, without `to`, and given its end in place. Never shown as a row.
+   */
+  | { kind: 'turn-pause'; why: PauseCause; from: number; to?: number }
   | {
       kind: 'recovery'
       state: 'resumed'
@@ -951,6 +1002,8 @@ type AgentEventBody =
       previous?: AgentSettings
       /** The thread now works in this folder, which the person chose; its settings stayed as they were. */
       movedTo?: string
+      /** The branch that folder is on, when it is a worktree of its own. */
+      movedBranch?: string
       /** Moved here by usage-limit fallback, not by the person: the thread returns to where it was before once that has room. */
       limitMove?: boolean
       /** Why the conversation is handed over and, once the next launch has built it, what was carried. Present only with `handoff`. */

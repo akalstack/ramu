@@ -2,7 +2,9 @@ import { pastScrollEdge, returnHold, returnOffset } from '../runtime/scrollSurfa
 import { boundedRevealOffset, type ScrollMetrics } from '../runtime/revealOffset'
 import { LegendList, type LegendListProps, type LegendListRef } from '@legendapp/list/react-native'
 import { KeyboardAwareLegendList } from '@legendapp/list/keyboard'
-import { backHistory, goBackOrHome, screenTitles } from '../runtime/navigation'
+import { goBackOrHome } from '../runtime/navigation'
+import { backHistory, keepScreenTitle, type NavigationNode } from '../runtime/screenNames'
+import { useLatestStore } from '../runtime/store'
 import {
   Children,
   createContext,
@@ -46,7 +48,7 @@ import { TEXT_SCALE, control, font, radius, space, transcriptRow, useTheme } fro
 import { Glass, floatingChrome } from './Glass'
 import { Button, IconButton, T, tap, type Icon } from './ui'
 import { useReadableColumn } from './ReadableColumn'
-import { useSay } from '../i18n'
+import { useSay, useT } from '../i18n'
 import { useInDetailPane } from './paneContext'
 import { ScreenCovered, useScreenCovered } from './screenCovered'
 
@@ -415,7 +417,8 @@ type HeaderButtonProps = {
   icon: Icon
   label: string
   onPress?: () => void
-  systemIcon?: ComponentProps<typeof Stack.Toolbar.Button>['icon']
+  /** The iOS bar draws this one, never `icon`; without it every action there looked like a ••• menu. */
+  systemIcon: NonNullable<ComponentProps<typeof Stack.Toolbar.Button>['icon']>
   /** Stable native item identity, retained when an action changes between destinations. */
   actionId?: string
   /** Shown but not usable yet: an action that stays in the bar instead of popping in once it applies. */
@@ -443,6 +446,8 @@ export function HeaderButton({ icon: I, label, onPress, disabled }: HeaderButton
 
 export type HeaderMenuAction = {
   label: string
+  /** A second line under the label. */
+  detail?: string
   onPress(): void
   destructive?: boolean
   disabled?: boolean
@@ -451,10 +456,12 @@ export type HeaderMenuAction = {
   section?: string
   /** Consecutive actions sharing a submenu open from one row of their section, so a long list stays short. */
   submenu?: { title: string; icon?: ComponentProps<typeof Stack.Toolbar.Menu>['icon'] }
+  /** Consecutive actions of a submenu sharing a part are set apart from the next inside it. */
+  part?: string
 }
 /** A native menu anchored to the toolbar button; other platforms retain their existing action surface. */
 export function HeaderMenu({ label, onPress }: { label: string; actions: HeaderMenuAction[]; onPress(): void }) {
-  return <HeaderButton icon={MoreHorizontal} label={label} onPress={onPress} />
+  return <HeaderButton icon={MoreHorizontal} systemIcon="ellipsis" label={label} onPress={onPress} />
 }
 
 /** Groups bar buttons into one glass capsule, like the trailing items of an iOS 26 navigation bar. */
@@ -480,7 +487,12 @@ function AndroidBack() {
   const router = useRouter()
   const navigation = useNavigation()
   const menu = useRef<MenuComponentRef>(null)
-  const history = backHistory(navigation.getState() ?? { routes: [] })
+  const t = useT()
+  const latest = useLatestStore()
+  const read = () =>
+    backHistory((navigation.getState() as NavigationNode | undefined) ?? { routes: [] }, { say, t, store: latest() })
+  // Read again as the button is touched, so the menu says what each screen is called and which tab shows by then.
+  const [history, setHistory] = useState(read)
   return (
     <View>
       {/* The menu only anchors the list to the button; the button above it takes every touch. */}
@@ -499,6 +511,7 @@ function AndroidBack() {
         label={say('Back')}
         hint={history.length > 1 ? say('Hold to choose an earlier screen') : undefined}
         tone="text"
+        onPressIn={() => setHistory(read())}
         onPress={() => goBackOrHome(router)}
         onLongPress={
           history.length > 1
@@ -529,6 +542,7 @@ function countItems(children: ReactNode): number {
  */
 export function Header({
   title,
+  name,
   subtitle,
   left,
   right,
@@ -544,6 +558,11 @@ export function Header({
   solid = false,
 }: {
   title?: ReactNode
+  /**
+   * What the back menus call this screen when its title is drawn, or says less than they should. Empty while the title
+   * is a notice (loading, deleted), so the kind of screen stands in. Never shown on the screen itself.
+   */
+  name?: string
   subtitle?: ReactNode
   left?: ReactNode
   right?: ReactNode
@@ -575,8 +594,8 @@ export function Header({
   // Names this screen in the back menus of the screens opened after it. Route keys are unique, so writing on every render
   // is idempotent, and a closed screen's entry is never looked up again.
   const routeKey = useRoute().key
-  const label = typeof title === 'string' && title ? title : typeof subtitle === 'string' ? subtitle : ''
-  if (label) screenTitles.set(routeKey, label)
+  const label = typeof title === 'string' ? title : (name ?? '')
+  keepScreenTitle(routeKey, name ?? label)
   const close = () => goBackOrHome(router)
   const nativeItems = (children: ReactNode): ReactNode[] =>
     Children.toArray(children).flatMap<ReactNode>((child, index) => {
@@ -588,6 +607,7 @@ export function Header({
           <Stack.Toolbar.MenuAction
             key={action.label}
             icon={action.icon}
+            subtitle={action.detail}
             destructive={action.destructive}
             disabled={action.disabled}
             onPress={action.onPress}
@@ -595,6 +615,15 @@ export function Header({
             {action.label}
           </Stack.Toolbar.MenuAction>
         )
+        const parts = (actions: HeaderMenuAction[]) => {
+          const found: HeaderMenuAction[][] = []
+          for (const action of actions) {
+            const last = found.at(-1)
+            if (last && last[0]!.part === action.part) last.push(action)
+            else found.push([action])
+          }
+          return found
+        }
         // A submenu's actions in one row that opens them; the rest as they are.
         const items = (actions: HeaderMenuAction[]) => {
           const runs: HeaderMenuAction[][] = []
@@ -606,7 +635,15 @@ export function Header({
           return runs.flatMap((run) =>
             run[0]!.submenu ? (
               <Stack.Toolbar.Menu key={run[0]!.submenu.title} title={run[0]!.submenu.title} icon={run[0]!.submenu.icon}>
-                {run.map(item)}
+                {parts(run).map((part, index, all) =>
+                  all.length > 1 ? (
+                    <Stack.Toolbar.Menu key={`${part[0]!.part}:${index}`} inline>
+                      {part.map(item)}
+                    </Stack.Toolbar.Menu>
+                  ) : (
+                    part.map(item)
+                  ),
+                )}
               </Stack.Toolbar.Menu>
             ) : (
               run.map(item)
@@ -640,22 +677,13 @@ export function Header({
           </Stack.Toolbar.View>,
         ]
       const props = child.props as HeaderButtonProps
-      const symbols = {
-        Settings: 'gearshape',
-        Pengaturan: 'gearshape',
-        'Source Control': 'arrow.triangle.branch',
-        Changes: 'doc.text.magnifyingglass',
-        Terminal: 'terminal',
-        'Source control actions': 'ellipsis',
-      } as const
-      const icon = props.systemIcon ?? symbols[props.label as keyof typeof symbols] ?? 'ellipsis'
       return [
         <Stack.Toolbar.Button
           key={props.actionId ?? props.label}
-          {...{ identifier: props.actionId ?? props.systemIcon ?? props.label }}
+          {...{ identifier: props.actionId ?? props.systemIcon }}
           separateBackground={false}
           hidesSharedBackground={false}
-          icon={icon}
+          icon={props.systemIcon}
           accessibilityLabel={props.label}
           disabled={props.disabled}
           tintColor={c.text}
@@ -793,7 +821,7 @@ export function Header({
           headerTitleAlign: 'left',
           headerBackVisible: false,
           headerLeft: modal
-            ? () => <HeaderButton icon={X} label={say('Close')} onPress={close} />
+            ? () => <HeaderButton icon={X} systemIcon="xmark" label={say('Close')} onPress={close} />
             : (back && router.canGoBack()) || left
               ? () => (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, marginRight: space.s }}>
@@ -824,6 +852,8 @@ export function Header({
             headerTintColor: c.text,
             headerStyle: { backgroundColor: background },
             headerTransparent: barOver,
+            // A drawn title leaves UIKit without words for its list of earlier screens; a plain one is set below.
+            title: label,
             headerShadowVisible: false,
             scrollEdgeEffects: scrollEdges,
             headerBackVisible: back && !modal,
@@ -897,13 +927,14 @@ export function Header({
     (back && !inPane ? (
       <HeaderButton
         icon={modal ? X : ChevronLeft}
+        systemIcon={modal ? 'xmark' : 'chevron.left'}
         label={modal ? say('Close') : say('Back')}
         onPress={() => goBackOrHome(router)}
       />
     ) : null)
   return (
     <View style={{ paddingTop: insets.top + space.s, paddingBottom: space.s, backgroundColor: headerSurface }}>
-      {inPane ? <Stack.Screen options={{ headerShown: false }} /> : null}
+      {inPane ? <Stack.Screen options={{ headerShown: false, title: name ?? label }} /> : null}
       <View
         style={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.l, gap: space.s }}
       >

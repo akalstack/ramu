@@ -79,7 +79,7 @@ it('a row’s icon says state only: unread never draws one, and a blocked or wai
   expect(state({ kind: 'failed' })).toBe('failed')
   expect(state({ kind: 'waiting' })).toBe('held')
   expect(state(null, { waits: { tone: 'need' } })).toBe('needs-you')
-  expect(state(null, { waits: { tone: 'quiet' } })).toBe('waiting-threads')
+  expect(state(null, { waits: { tone: 'quiet' } })).toBe('running')
   // Only a thread marked done shows the check mark, whatever else is true of it, as only it is listed under Done.
   for (const status of [null, ...['working', 'failed', 'waiting', 'paused', 'finished'].map((kind) => ({ kind }))])
     expect(state(status, { done: true, waits: { tone: 'need' } })).toBe('done')
@@ -127,10 +127,10 @@ it('rows tell work under way from work that ended', () => {
 })
 
 it('a wait for room is said in short on a row', () => {
-  expect(rowStateWord({ short: 'Waiting: low on memory' })).toBe('Waiting · {2}')
-  expect(rowStateWord({ short: 'Waiting: {3} is almost full' })).toBe('Waiting · {2}')
+  expect(rowStateWord({ short: 'Waiting for memory' })).toBe('Waiting · {2}')
+  expect(rowStateWord({ short: 'Waiting for space on {3}' })).toBe('Waiting · {2}')
   expect(rowStateWord({ short: 'Waiting for room' })).toBe('Waiting')
-  expect(rowStateWord({ short: 'Paused · host busy' })).toBe('Paused · host busy')
+  expect(rowStateWord({ short: 'Paused to free memory' })).toBe('Paused to free memory')
   expect(rowStateWord({ short: 'Stopped' })).toBe('Stopped')
 })
 

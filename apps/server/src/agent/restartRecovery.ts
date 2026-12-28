@@ -20,7 +20,7 @@ import type { Db } from '../db'
 /** What RestartRecovery needs from the rest of the service. */
 export interface RestartRecoveryHost
   extends
-    Pick<GoalManagerHost, 'admitStart' | 'pauseHeld'>,
+    Pick<GoalManagerHost, 'admitStart' | 'pauseHeld' | 'pauseAnswers'>,
     Pick<MessageDispatcher, 'updateQueue' | 'workspaceBusy'>,
     Pick<SessionRecorder, 'record' | 'setState'>,
     Pick<SessionRegistry, 'live' | 'runners'>,
@@ -42,7 +42,6 @@ export interface RestartRecoveryHost
     Pick<AgentTasks, 'settleTasks' | 'updateTask'> {
   helperHistory(): AgentService['helperHistory']
   preferences(): AppPreferences | undefined
-  sessionCheckpoint(): AgentService['sessionCheckpoint']
   setupOmissions(): AgentService['setupOmissions']
   shutdown(): AgentService['shutdown']
 }
@@ -294,7 +293,9 @@ export class RestartRecovery {
         .all() as { id: string; paused: number }[]
       for (const { id, paused } of rows) {
         if (this.host.shutdown()) break
-        if (!this.host.isRecoveryPending(id) || this.host.pauseHeld?.(id)) continue
+        if (!this.host.isRecoveryPending(id)) continue
+        // An answer to the person in a paused project goes on; the rest waits for Resume.
+        if (this.host.pauseHeld?.(id) && !this.host.pauseAnswers?.(id)) continue
         const session = this.host.get(id)
         if (this.host.workspaceBusy(session.covers)) continue
         // Every interrupted chat at once is what a restart would otherwise start, whatever the limit.

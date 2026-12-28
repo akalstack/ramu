@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync } from 'node:fs'
+import { constants, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { defineAdapter, npmLatest, runCli, selfUpdate } from '../adapter'
@@ -61,7 +61,12 @@ export function claudeSessionFollow(sessionId: string, from: string, to: string,
   mkdirSync(join(projects, target), { recursive: true })
   for (const name of [`${sessionId}.jsonl`, sessionId])
     if (existsSync(join(projects, source, name)))
-      cpSync(join(projects, source, name), join(projects, target, name), { recursive: true, force: true })
+      cpSync(join(projects, source, name), join(projects, target, name), {
+        recursive: true,
+        force: true,
+        // Shares the blocks where the disk can: a renamed repository takes every session of its threads along.
+        mode: constants.COPYFILE_FICLONE,
+      })
   return true
 }
 

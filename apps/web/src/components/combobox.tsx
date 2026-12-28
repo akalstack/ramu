@@ -8,7 +8,9 @@ import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@
 import { t, useLanguage } from '../i18n'
 import { useSettingsField } from '../settings/settingsField'
 import { filterComboboxOptions, type ComboboxGroup, type ComboboxOption } from './combobox-options'
+import { useHoldScroll } from '../lib/holdScroll'
 import { MiddleCut } from './middle-cut'
+import { Pill } from './tone'
 
 export type { ComboboxOption }
 
@@ -33,6 +35,8 @@ export function Combobox({
   disabled = false,
   title,
   bare = false,
+  trigger,
+  settingNavigation = false,
   note,
 }: {
   label: string
@@ -49,12 +53,18 @@ export function Combobox({
   title?: string
   /** Skip the field-style trigger so `className` supplies the whole look, e.g. a composer chip. */
   bare?: boolean
+  /** The whole look of the trigger, for a `Dropdown` whose list grew long. */
+  trigger?: string
+  /** Moves within Settings instead of changing the setting whose row it is in. */
+  settingNavigation?: boolean
   /** A line under the options, such as that they are only the first ones the source gave. */
   note?: string
 }) {
   useLanguage()
-  const field = useSettingsField()
+  const inheritedField = useSettingsField()
+  const field = settingNavigation ? null : inheritedField
   const [open, setOpen] = useState(false)
+  useHoldScroll(open)
   const [query, setQuery] = useState('')
   const list = useRef<HTMLDivElement>(null)
   const selected = options.find((option) => option.value === value)
@@ -89,15 +99,17 @@ export function Combobox({
           title ?? selected?.title ?? (selected?.detail ? `${selected.label} · ${selected.detail}` : selected?.label)
         }
         className={
-          bare
+          trigger ??
+          (bare
             ? `flex items-center min-w-0 disabled:opacity-50 [&_>_svg]:flex-none [&_>_svg:last-child]:size-3 [&_>_svg:last-child]:ml-auto [&_>_svg:last-child]:text-muted-foreground ${className}`
-            : `dropdown-trigger [&_>_svg]:flex-none [&_>_svg]:w-3.5 [&_>_svg]:h-3.5 [&_>_svg]:text-muted-foreground [&_>_svg:last-child]:w-3 [&_>_svg:last-child]:h-3 [&_>_svg:last-child]:ml-auto [&_>_svg:last-child]:text-muted-foreground [&:hover]:bg-hover [&[aria-expanded=true]]:bg-hover flex items-center gap-2 min-h-[30px] min-w-0 p-[5px_10px] [border:1px_solid_transparent] rounded-(--radius-s) text-[length:var(--ui-font-size)] leading-[18px] text-left bg-fill disabled:opacity-50 ${className}`
+            : `dropdown-trigger [&_>_svg]:flex-none [&_>_svg]:w-3.5 [&_>_svg]:h-3.5 [&_>_svg]:text-muted-foreground [&_>_svg:last-child]:w-3 [&_>_svg:last-child]:h-3 [&_>_svg:last-child]:ml-auto [&_>_svg:last-child]:text-muted-foreground [&:hover]:bg-hover [&[aria-expanded=true]]:bg-hover flex items-center gap-2 min-h-[30px] min-w-0 p-[5px_10px] [border:1px_solid_transparent] rounded-(--radius-s) text-[length:var(--ui-font-size)] leading-[18px] text-left bg-fill disabled:opacity-50 ${className}`)
         }
       >
         {icon ?? (selected?.icon && <span className="flex flex-none items-center">{selected.icon}</span>)}
         <span className={`min-w-0 flex-1 truncate${bare ? ' chip-label' : ''}`}>
           {selected?.label ?? (value || placeholder)}
         </span>
+        {selected?.tag && <Pill>{selected.tag}</Pill>}
         <ChevronDown />
       </PopoverTrigger>
       <PopoverContent
@@ -134,7 +146,7 @@ export function ComboboxRows({
 }) {
   return groups.map((group) => {
     const rows = group.options.map((option) => (
-      <Row key={option.value} option={option} chosen={option.value === value} pick={pick} />
+      <ComboboxRow key={option.value} option={option} chosen={option.value === value} pick={pick} />
     ))
     return group.name === null ? (
       <div key="" className="pt-1">
@@ -148,14 +160,23 @@ export function ComboboxRows({
   })
 }
 
-function Row({ option, chosen, pick }: { option: ComboboxOption; chosen: boolean; pick: (value: string) => void }) {
+/** One row of a searchable list. */
+export function ComboboxRow({
+  option,
+  chosen,
+  pick,
+}: {
+  option: ComboboxOption
+  chosen: boolean
+  pick: (value: string) => void
+}) {
   return (
     <CommandItem
       value={itemValue(option.value)}
       disabled={option.disabled}
       data-checked={chosen}
       // Also what a cut row's card shows, without the icon's own letters; `tipText` keeps it quiet while all of it fits.
-      title={option.title ?? [option.label, option.detail].filter(Boolean).join('\n')}
+      title={option.title ?? [option.name ?? option.label, option.detail].filter(Boolean).join('\n')}
       aria-label={option.ariaLabel}
       className={cn(
         // A disabled row still shows its tooltip, which says why it cannot be chosen.
@@ -166,9 +187,11 @@ function Row({ option, chosen, pick }: { option: ComboboxOption; chosen: boolean
     >
       {option.icon && <span className="flex flex-none items-center">{option.icon}</span>}
       <span className="flex min-w-0 flex-1 flex-col">
-        <MiddleCut text={option.label} />
+        <MiddleCut text={option.name ?? option.label} />
         {option.detail && <span className="truncate text-caption text-muted-foreground">{option.detail}</span>}
       </span>
+      {option.tag && <Pill>{option.tag}</Pill>}
+      {option.end && <span className="flex flex-none items-center">{option.end}</span>}
     </CommandItem>
   )
 }

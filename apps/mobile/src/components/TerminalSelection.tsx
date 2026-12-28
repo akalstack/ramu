@@ -1,44 +1,65 @@
-import { useRef } from 'react'
-import { PanResponder, Pressable, View, type PanResponderInstance } from 'react-native'
+import * as Clipboard from 'expo-clipboard'
+import { useRef, useState } from 'react'
+import { PanResponder, Pressable, useWindowDimensions, View, type PanResponderInstance } from 'react-native'
+import { Ellipsis } from '../icons'
 import { Glass } from './Glass'
 import { T, tap } from './ui'
-import { font, space, useTheme } from '../theme'
+import { font, ROW_FONT_LIMIT, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
-import type { TerminalSelectionState } from '../runtime/terminalSelection'
+import {
+  entryWidth,
+  MENU_MARGIN,
+  MENU_ROW,
+  menuActions,
+  menuAnchor,
+  menuBar,
+  menuLabel,
+  menuPlace,
+  type TerminalMenuAction,
+  type TerminalPaste,
+} from '../runtime/terminalMenu'
+import type { TerminalHoldMenu, TerminalSelectionState } from '../runtime/terminalSelection'
 
 const HANDLE_HIT = 44
 const KNOB = 10
-const MENU_HEIGHT = 40
-const MENU_GAP = 8
+const PASTES: Clipboard.AcceptedContentType[] = ['plain-text', 'url']
 
 /**
- * Handles and a menu for text selected in the phone's terminal, drawn as chat's selection is: a knob above the start and
- * below the end to drag either way, and Copy, Select all and the command's own block in a bar over the selection.
+ * What a hold in the phone's terminal leaves on screen. Selected text has a knob above its start and below its end to
+ * drag either way, as chat's selection has, and a bar of actions over it; an empty place has the bar at the finger.
  */
 export function TerminalSelection({
   state,
+  menu,
   width,
   height,
+  paste,
+  addScreen,
   onGrab,
   onMove,
-  onCopy,
-  onSelectAll,
-  onSelectBlock,
+  onDrop,
+  onAction,
 }: {
   state: TerminalSelectionState | null
+  /** A hold on nothing; without a selection the bar stands there. */
+  menu: TerminalHoldMenu | null
   width: number
   height: number
+  paste: TerminalPaste
+  /** Whether the rows on screen can go into a thread's message. */
+  addScreen: boolean
   /** A handle is picked up, so the other end stays where it is while it moves. */
   onGrab(handle: 'start' | 'end'): void
   onMove(handle: 'start' | 'end', x: number, y: number): void
-  onCopy(text: string): void
-  onSelectAll(): void
-  onSelectBlock(): void
+  /** The handle is let go, which brings the menu back. */
+  onDrop(): void
+  /** `pasted` is what the system's Paste control read; without it the clipboard is still to be read. */
+  onAction(action: TerminalMenuAction, pasted?: string): void
 }) {
   const say = useSay()
   const { c } = useTheme()
-  const latest = useRef({ state, onGrab, onMove })
-  latest.current = { state, onGrab, onMove }
+  const latest = useRef({ state, onGrab, onMove, onDrop })
+  latest.current = { state, onGrab, onMove, onDrop }
   // Each handle remembers where its line's middle was when the finger landed, and follows the finger from there.
   const handle = (which: 'start' | 'end'): PanResponderInstance => {
     let origin = { x: 0, y: 0 }
@@ -54,12 +75,14 @@ export function TerminalSelection({
       },
       onPanResponderMove: (_event, gesture) =>
         latest.current.onMove(which, origin.x + gesture.dx, origin.y + gesture.dy),
+      onPanResponderRelease: () => latest.current.onDrop(),
+      onPanResponderTerminate: () => latest.current.onDrop(),
     })
   }
   const handles = useRef({ start: handle('start'), end: handle('end') }).current
-  if (!state) return null
+  if (!state && !menu) return null
   const knob = (which: 'start' | 'end') => {
-    const point = state[which]
+    const point = state?.[which]
     if (!point) return null
     const hitTop = point.y + state.lineHeight / 2 - HANDLE_HIT / 2
     return (
@@ -96,61 +119,145 @@ export function TerminalSelection({
       </View>
     )
   }
-  const actions: [string, () => void][] = [
-    [say('Copy'), () => onCopy(state.text)],
-    [say('Select all'), onSelectAll],
-    ...(state.block ? ([[say('Select command'), onSelectBlock]] as [string, () => void][]) : []),
-  ]
-  // Over the selection, or under it when there is no room above; centred on it and kept on screen.
-  const anchorTop = state.start?.y ?? state.end?.y ?? 0
-  const anchorBottom = (state.end?.y ?? state.start?.y ?? 0) + state.lineHeight
-  const above = anchorTop - MENU_GAP - MENU_HEIGHT - KNOB
-  const top = above >= 0 ? above : Math.min(height - MENU_HEIGHT, anchorBottom + MENU_GAP + KNOB)
-  const centre = ((state.start?.x ?? 0) + (state.end?.x ?? width)) / 2
-  const menuWidth = Math.min(width - space.l * 2, actions.length * 110)
-  const left = Math.max(space.l, Math.min(width - space.l - menuWidth, centre - menuWidth / 2))
+  const held = state ? { selection: state } : { menu: menu! }
+  // Text scrolled out of view keeps its selection; its bar comes back with it.
+  if (state && !state.visible) return null
   return (
     <>
-      {knob('start')}
-      {knob('end')}
-      <Glass
-        radius={MENU_HEIGHT / 2}
-        style={{
-          position: 'absolute',
-          top,
-          left,
-          width: menuWidth,
-          height: MENU_HEIGHT,
-          flexDirection: 'row',
-          borderWidth: 0.5,
-          borderColor: c.line2,
-          overflow: 'hidden',
-        }}
-      >
-        {actions.map(([label, run], index) => (
+      {state ? knob('start') : null}
+      {state ? knob('end') : null}
+      {state?.dragging ? null : (
+        <HoldMenu
+          // A bar over other text, or at another place, starts closed.
+          key={state ? `${state.link?.text ?? ''}:${state.text.length}` : `${menu!.x}:${menu!.y}`}
+          held={held}
+          area={{ width, height }}
+          paste={paste}
+          addScreen={addScreen}
+          onAction={onAction}
+        />
+      )}
+    </>
+  )
+}
+
+/** The bar at the selection or the finger: the most useful actions, and the rest as a list in its place behind ⋯. */
+function HoldMenu({
+  held,
+  area,
+  paste,
+  addScreen,
+  onAction,
+}: {
+  held: Parameters<typeof menuActions>[0]
+  area: { width: number; height: number }
+  paste: TerminalPaste
+  addScreen: boolean
+  onAction(action: TerminalMenuAction, pasted?: string): void
+}) {
+  const say = useSay()
+  const { c } = useTheme()
+  const { fontScale } = useWindowDimensions()
+  const [open, setOpen] = useState(false)
+  const size = font.control * Math.min(ROW_FONT_LIMIT, Math.max(1, fontScale))
+  const path = 'selection' in held && held.selection.link?.kind === 'path'
+  const room = area.width - MENU_MARGIN * 2
+  const { bar, more } = menuBar(
+    menuActions(held, { paste, addScreen }).map((action) => {
+      const label = say(menuLabel(action, path))
+      return { action, label, width: entryWidth(label, size) }
+    }),
+    room,
+  )
+  const shown = open ? more : bar
+  const menu = open
+    ? { width: Math.min(room, Math.max(...more.map((entry) => entry.width))), height: more.length * MENU_ROW }
+    : { width: bar.reduce((sum, entry) => sum + entry.width, more.length ? MENU_ROW : 0), height: MENU_ROW }
+  const place = menuPlace(menuAnchor(held, area, KNOB), menu, area)
+  const line = (index: number) =>
+    open
+      ? { borderTopWidth: index ? 0.5 : 0, borderTopColor: c.line2 }
+      : { borderLeftWidth: index ? 0.5 : 0, borderLeftColor: c.line2 }
+  const entry = (width: number, index: number) => ({
+    width,
+    height: MENU_ROW,
+    alignItems: open ? ('flex-start' as const) : ('center' as const),
+    justifyContent: 'center' as const,
+    paddingHorizontal: space.s,
+    ...line(index),
+  })
+  return (
+    <Glass
+      radius={MENU_ROW / 2}
+      style={{
+        position: 'absolute',
+        ...place,
+        ...menu,
+        flexDirection: open ? 'column' : 'row',
+        borderWidth: 0.5,
+        borderColor: c.line2,
+        overflow: 'hidden',
+      }}
+    >
+      {shown.map(({ action, label, width }, index) => {
+        const box = entry(open ? menu.width : width, index)
+        // iOS reads the clipboard without asking only for its own Paste control. It greys itself with nothing to paste.
+        if (action === 'paste' && paste === 'on' && Clipboard.isPasteButtonAvailable)
+          return (
+            <View key={action} style={{ ...box, paddingHorizontal: 0 }}>
+              <Clipboard.ClipboardPasteButton
+                acceptedContentTypes={PASTES}
+                displayMode="labelOnly"
+                cornerStyle="fixed"
+                backgroundColor={c.raised}
+                foregroundColor={c.text}
+                style={{ width: box.width, height: MENU_ROW }}
+                onPress={(data) => onAction('paste', data.type === 'text' ? data.text : '')}
+              />
+            </View>
+          )
+        const off = action === 'paste' && paste === 'off'
+        return (
           <Pressable
-            key={label}
+            key={action}
             accessibilityRole="button"
+            accessibilityState={{ disabled: off }}
+            disabled={off}
             onPress={() => {
               tap()
-              run()
+              onAction(action)
             }}
-            style={({ pressed }) => ({
-              flex: 1,
-              alignItems: 'center',
-              justifyContent: 'center',
-              paddingHorizontal: space.s,
-              backgroundColor: pressed ? c.pressed : 'transparent',
-              borderLeftWidth: index ? 0.5 : 0,
-              borderLeftColor: c.line2,
-            })}
+            style={({ pressed }) => ({ ...box, backgroundColor: pressed ? c.pressed : 'transparent' })}
           >
-            <T size={font.control} weight="500" numberOfLines={1}>
+            <T
+              size={font.control}
+              weight="500"
+              tone={off ? 'text3' : 'text'}
+              numberOfLines={1}
+              maxFontSizeMultiplier={ROW_FONT_LIMIT}
+            >
               {label}
             </T>
           </Pressable>
-        ))}
-      </Glass>
-    </>
+        )
+      })}
+      {!open && more.length ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={say('More actions')}
+          onPress={() => {
+            tap()
+            setOpen(true)
+          }}
+          style={({ pressed }) => ({
+            ...entry(MENU_ROW, bar.length),
+            paddingHorizontal: 0,
+            backgroundColor: pressed ? c.pressed : 'transparent',
+          })}
+        >
+          <Ellipsis size={18} color={c.text} />
+        </Pressable>
+      ) : null}
+    </Glass>
   )
 }

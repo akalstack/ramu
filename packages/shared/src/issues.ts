@@ -3,6 +3,7 @@
 // rules both apps and the host share.
 import type { PullRequestSummary } from './types/forge'
 import { withHiddenContext } from './chat/visibleMessage'
+import { byPlace, type PageEnd } from './cursorPager'
 
 export type IssueTrackerKind = 'github' | 'gitlab' | 'jira' | 'linear'
 
@@ -100,7 +101,7 @@ export interface IssueList {
   /** Whether any tracker is connected here; Work shows its Issues tab only then. */
   available: boolean
   trackers: IssueTracker[]
-  /** The projects issues here belong to, for the project filter. */
+  /** The host's projects, which an issue names by id and a page can be asked for. */
   projects: { id: string; name: string }[]
   issues: TrackedIssue[]
   /** Issues matching the filter before paging. */
@@ -109,6 +110,11 @@ export interface IssueList {
   errors: { tracker: string; message: string }[]
   /** More issues than this page: asking for a larger `limit` lists them, reading further into the trackers. */
   more?: boolean
+  /**
+   * Where `issues.page` carries on, null at the end of every tracker. The issues here after that place are not all
+   * there are, so an app that pages shows them once it reads on. Absent on a host that only takes a larger `limit`.
+   */
+  next?: PageEnd | null
   /** Trackers whose list shows only its first issues, because the service cannot page or the host holds no more. */
   capped?: string[]
   /** Trackers still being read: their issues here may be missing or incomplete. Absent once all have answered. */
@@ -132,14 +138,29 @@ export interface IssueFilter {
   page?: number
 }
 
+/** What Load more asks one host for: issues in `state`, from one tracker or in some projects when a filter is on. */
+export interface IssuePageFilter {
+  state: IssueState | 'all'
+  tracker?: string
+  /** Only issues in these projects of the host. */
+  projects?: string[]
+  /** With `projects`, issues in no project too. */
+  unfiled?: boolean
+}
+
+/** The next issues of a host, newest change first, continuing exactly after the cursor they were asked with. */
+export interface IssuePage {
+  issues: TrackedIssue[]
+  next: PageEnd | null
+}
+
+/** Projects one page may be asked for. */
+export const ISSUE_PAGE_PROJECTS = 1_000
+
 /** Issues one list asks for at most: Load more asks for a larger page, up to everything a host keeps. */
 export const ISSUE_PAGE_MAX = 1_000
 export const ISSUE_PAGE_DEFAULT = 50
-/** The page a list asks for after Load more was pressed `pages - 1` times, up to what one list may ask. */
-export const issueListLimit = (page: number, pages: number) => Math.min(ISSUE_PAGE_MAX, page * Math.max(1, pages))
 
-/** Issues a host keeps per tracker read, so one busy tracker cannot crowd out the rest or the answer. */
-export const ISSUES_PER_TRACKER = 200
 export const ISSUE_EXCERPT_CHARS = 1_000
 
 /** Comments read with an opened issue, and how much of a very long text is. */
@@ -208,7 +229,7 @@ export function filterIssues(
         (state === 'all' || issue.state === state) &&
         (!filter.mine || issue.assignedToMe),
     )
-    .sort((a, b) => b.updatedAt - a.updatedAt || a.key.localeCompare(b.key))
+    .sort((a, b) => byPlace({ at: a.updatedAt, id: a.id }, { at: b.updatedAt, id: b.id }))
   const limit = Math.min(ISSUE_PAGE_MAX, Math.max(1, filter.limit ?? ISSUE_PAGE_DEFAULT))
   const start = Math.max(0, filter.page ?? 0) * limit
   return { issues: kept.slice(start, start + limit), total: kept.length }

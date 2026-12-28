@@ -4,12 +4,12 @@ import { expect, it, vi } from 'vitest'
 import type { Task } from '@ramu/shared/types'
 import { TaskEnd } from '../src/sidebar/projects/TaskStateIcon'
 
-vi.mock('../src/i18n', () => ({ t: (text: string) => text, useLanguage: () => 'en' }))
+vi.mock('../src/i18n', () => ({ t: (text: string) => text, useLanguage: () => 'en', formatLocale: () => 'en' }))
 
 const task = (extra: Partial<Task> = {}) =>
   ({ id: 't', status: 'idle', lastActiveAt: Date.now(), pinnedAt: null, ...extra }) as Task
 const end = (thread: Task, { unread = false, done = false } = {}) =>
-  renderToStaticMarkup(createElement(TaskEnd, { task: thread, unread, done }, 'actions'))
+  renderToStaticMarkup(createElement(TaskEnd, { task: thread, unread, done, children: (tail: ReactNode) => tail }))
 const firstLine = (thread: Task, { unread = false, done = false } = {}) =>
   renderToStaticMarkup(
     createElement(TaskEnd, {
@@ -101,4 +101,18 @@ it('shows a done thread checked, with no Needs-you icon, even when its host stil
 it('does not read a blocked goal as Needs you', () => {
   const html = firstLine(task({ goalState: { status: 'blocked', objective: 'Ship' } }))
   expect(stateOf(html)).not.toBe('needs-you')
+})
+
+it('says a thread waiting on threads at work with the working mark, never with a menu’s three dots', () => {
+  const svg = (html: string) => html.slice(html.indexOf('<svg'), html.indexOf('</svg>'))
+  const waits = firstLine(
+    task({
+      waitsOn: { threadId: 'a' },
+      waitingOn: [{ threadId: 'a', title: 'Docs', state: 'working' }],
+    } as Partial<Task>),
+  )
+  expect(stateOf(waits)).toBe('running')
+  expect(svg(waits)).toBe(svg(firstLine(task({ status: 'running' }))))
+  // Only its name tells the two apart.
+  expect(waits).toMatch(/task-mark.*aria-label="Waiting on \{0\}"/)
 })

@@ -109,7 +109,14 @@ export interface TranscriptTool {
    */
   images?: { uri: string; alt?: string }[]
   /** One of Ramu's own tools: what it did in words, and the few facts that matter, never the raw JSON. */
-  ramu?: { done: string; running: string; subject?: string; facts: { label: string; value: string }[] }
+  ramu?: {
+    done: string
+    running: string
+    subject?: string
+    facts: { label: string; value: string }[]
+    /** The background command it started. */
+    terminal?: string
+  }
   /** A resolved approval belonging to this tool call, folded into this row so consecutive tools stay one group. */
   approval?: TranscriptToolApproval
 }
@@ -195,16 +202,25 @@ export type TranscriptItem = (
   /** A finished recording of the thread's test device or a browser tab. */
   | { kind: 'recording'; id: string; recording: import('@ramu/shared/recording').ThreadRecording }
   | { kind: 'settings-change'; id: string; cardId: string }
+  /** A repository an agent renamed. */
+  | {
+      kind: 'repository-rename'
+      id: string
+      event: Extract<import('@ramu/shared/types').AgentEvent, { kind: 'repository-rename' }>
+    }
   /** A tool Ramu suggests from what the thread did. */
   | { kind: 'tool-suggestion'; id: string; cardId: string }
   /** This thread continues on another host. */
   | { kind: 'continued'; id: string; event: import('@ramu/shared/continuation').ContinuedEvent }
   /** Another thread edited the same file in this checkout during the turn. */
   | { kind: 'checkout-clash'; id: string; path: string; taskId: string }
+  | { kind: 'project-started'; id: string; taskId: string; title: string; moved?: number }
+  | { kind: 'project-chosen'; id: string; repositories: { id: string; name: string }[] }
+  | { kind: 'project-context'; id: string; repositories: { id: string; name: string }[]; suggested?: true }
   /** What the turn changed, as one combined diff, folded under "Changes in this turn". */
   | { kind: 'turn-diff'; id: string; diff: string }
   /** `seq` is the host's event number of a main agent's reply, which Fork from here names. */
-  /** `quiet` marks a note the agent has moved on from, drawn in the quieter text colour (see `runningNotes`). */
+  /** `quiet` marks the note a turn was cut off on, drawn in the quieter text colour (see `turnNotes.ts`). */
   | { kind: 'text'; id: string; text: string; seq?: number; quiet?: true }
   /** Reasoning the provider shared: live while it streams, then folded to "Thought" as on the desktop. */
   | { kind: 'thinking'; id: string; text: string }
@@ -367,6 +383,10 @@ export type TranscriptItem = (
   | {
       kind: 'note'
       id: string
+      /** What happened to the thread, drawn as a divider with the ones beside it. */
+      divider?: import('@ramu/shared/chat/threadDivider').DividerEvent
+      /** The agent went on after it, so it folds with the turn's work. */
+      within?: true
       /** Something that happened and asks nothing, so it may fold among other small lines. */
       quiet?: true
       /** English, for search and previews. */
@@ -417,11 +437,20 @@ export type TranscriptItem = (
       label: string
       /**
        * The thread is still at work under this turn, so the row counts up from `since` instead of showing `label`.
-       * `text` is translated already, except its `{0}`, which takes the time.
+       * `text` is translated already, except its `{0}`, which takes the time. While the turn waits it stands at `worked`.
        */
-      running?: { since: number; text: string }
-      /** The top of a turn drawn at work: the first of its steps shown as they come, or none yet. */
-      live?: { from?: string }
+      running?: { since: number; text: string; worked?: number }
+      /** The turn stands still until the person answers. */
+      asks?: true
+      /** What a finished turn's time leaves out ("Waited for you 8h 3m"), told on press and hold. */
+      waited?: string
+      /**
+       * The top of a turn drawn at work: the first of its steps shown as they come, or none yet, and with tool calls
+       * hidden the first step left out of its older ones (see `earlier`).
+       */
+      live?: { from?: string; open?: string }
+      /** The line of a turn that would have none with tool calls shown, dropped when hiding them leaves it empty. */
+      bare?: true
       /** A running turn's older steps in one line ("8 earlier steps"), with the first step left open after them. */
       earlier?: { open: string }
       items: TranscriptItem[]
@@ -443,6 +472,8 @@ export interface Chat extends Task {
   stopping?: boolean
   /** When the running turn began, for its elapsed time. */
   turnStartedAt?: number | null
+  /** The thread's waits, which its turns' times leave out. */
+  pauses?: readonly import('@ramu/shared/chat/turnPauses').TurnPause[]
   /** What the agent is doing now, for the line above the composer. */
   step?: import('@ramu/shared/chat/agentActivity').AgentStep | null
   /** The agent is reasoning, or has shown nothing yet this turn. */
@@ -467,6 +498,8 @@ export interface Chat extends Task {
   queuePaused?: boolean
   /** The person's Stop is what paused it. */
   queueStopped?: boolean
+  /** Whether the agent takes messages mid-turn, as its host says; an older host does not. */
+  queueSteers?: boolean
   goal: ChatGoal | null
   /** How far its transcript was when the phone last read it (`transcriptMark`); absent until read, and from older hosts. */
   readMark?: string

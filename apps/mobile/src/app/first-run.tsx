@@ -14,7 +14,7 @@ import {
 import { connectedCount, providerName, type ProviderStatus } from '@ramu/shared/providers/providers'
 import type { RecentRepository } from '@ramu/shared/workspace/hostFolders'
 import { DEFAULT_AGENT_SETTINGS, type Project } from '@ramu/shared/types'
-import { Check, FolderGit2, FolderPlus, Plug } from '../icons'
+import { Check, FolderPlus, Plug, RepositoryGlyph } from '../icons'
 import { useLatestStore, useStore } from '../runtime/store'
 import { newComposerKey } from '../runtime/composerDrafts'
 import { draftChoice } from '../runtime/modelPick'
@@ -113,7 +113,7 @@ export default function FirstRun() {
     run(async () => {
       if (!chatPrompt.trim()) return
       const model = draftChoice(await agentDraft.verify())
-      const id = await startChat(latest, computerId, { text: chatPrompt.trim(), model })
+      const id = await startChat(latest(), computerId, { text: chatPrompt.trim(), model })
       chatSentOn(store, { host: computerId, standIn: false })
       agentDraft.consume()
       await store.invoke(computerId, 'firstRun.mark', 'thread')
@@ -224,7 +224,12 @@ export default function FirstRun() {
         {section('projects')}
         <InsetGroup>
           {projects.slice(0, 5).map((project) => (
-            <GroupRow key={project.id} icon={FolderGit2} title={project.name} meta={<Check size={16} color={c.ok} />} />
+            <GroupRow
+              key={project.id}
+              icon={RepositoryGlyph}
+              title={project.name}
+              meta={<Check size={16} color={c.ok} />}
+            />
           ))}
           {(recent ?? [])
             .filter((repo) => !roots.has(repo.path))
@@ -232,7 +237,7 @@ export default function FirstRun() {
             .map((repo) => (
               <GroupRow
                 key={repo.path}
-                icon={FolderGit2}
+                icon={RepositoryGlyph}
                 title={repo.name}
                 detail={repo.path}
                 action={
@@ -269,7 +274,7 @@ export default function FirstRun() {
             {projects.slice(0, 5).map((project) => (
               <GroupRow
                 key={project.id}
-                icon={FolderGit2}
+                icon={RepositoryGlyph}
                 title={project.name}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: project.id === projectId }}

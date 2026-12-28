@@ -312,29 +312,80 @@ export interface IdentitySnapshot {
 }
 
 /**
- * The identity a thread acts as, by name: its project's, else the default one. Null while the host has fewer than two
- * identities, where there is nothing to tell apart.
+ * The id of the identity a thread acts as on its host: its project's, else the default one. Null before the host's
+ * identities are read, and on a host without any.
  */
 export function threadIdentity(
   snapshot: Pick<IdentitySnapshot, 'settings' | 'projects'> | null,
   projectId: string | null | undefined,
 ): string | null {
-  if (!snapshot || snapshot.settings.identities.length < 2) return null
+  if (!snapshot) return null
   const own = projectId ? snapshot.projects.find((entry) => entry.projectId === projectId) : undefined
-  return own?.name ?? snapshot.settings.identities.find((identity) => identity.isDefault)?.name ?? null
+  return own?.identityId ?? snapshot.settings.identities.find((identity) => identity.isDefault)?.id ?? null
+}
+
+/** One identity to narrow a list to, however many hosts have it. */
+export interface IdentityChoice {
+  /** The same whichever hosts are shown, so a remembered choice holds. */
+  key: string
+  name: string
+  /** The name, with the Git email beside it when another choice has that name too. */
+  label: string
+  /** Its id on each host. */
+  ids: readonly string[]
+  /** The keys of every copy, which differ once one host renames its copy or changes its email. */
+  keys: readonly string[]
+}
+
+const sameWords = (value: string) => value.trim().toLowerCase()
+
+/**
+ * The identities a list across hosts can be narrowed to, each once. Copying settings keeps an identity's id, but one
+ * set up by hand on two hosts has two, so the same name with the same Git email is one identity as well. The same name
+ * with another email is another person or job and stays apart. Empty with fewer than two, where there is nothing to
+ * choose.
+ */
+export function identityChoices(
+  snapshots: Iterable<{ settings: Pick<IdentitySettings, 'identities'> } | null | undefined>,
+): IdentityChoice[] {
+  let groups: { name: string; email: string; ids: Set<string>; keys: Set<string> }[] = []
+  for (const snapshot of snapshots)
+    for (const { id, name, gitAuthor } of snapshot?.settings.identities ?? []) {
+      const key = `${sameWords(name)}\n${sameWords(gitAuthor.email)}`
+      const same = groups.filter((group) => group.ids.has(id) || group.keys.has(key))
+      const group = same[0] ?? { name, email: gitAuthor.email, ids: new Set(), keys: new Set() }
+      for (const other of same) {
+        other.ids.forEach((value) => group.ids.add(value))
+        other.keys.forEach((value) => group.keys.add(value))
+      }
+      group.ids.add(id)
+      group.keys.add(key)
+      groups = same.length ? groups.filter((entry) => entry === group || !same.includes(entry)) : [...groups, group]
+    }
+  if (groups.length < 2) return []
+  return groups
+    .map(({ name, email, ids, keys }) => ({
+      key: [...keys][0]!,
+      name,
+      label:
+        groups.filter((other) => sameWords(other.name) === sameWords(name)).length > 1 ? `${name} · ${email}` : name,
+      ids: [...ids],
+      keys: [...keys],
+    }))
+    .sort((a, b) => a.label.localeCompare(b.label))
 }
 
 /**
- * The identities a thread list can be narrowed to, by name across hosts as projects are: a "Work" on two hosts is one
- * choice. Empty unless some host has two or more.
+ * The choice a remembered value stands for: its key, or the id or name earlier versions remembered. Null once no shown
+ * host has that identity, so it cannot narrow the list.
  */
-export function identityChoices(snapshots: readonly (Pick<IdentitySnapshot, 'settings'> | null)[]): string[] {
-  const names = snapshots.flatMap((snapshot) =>
-    snapshot && snapshot.settings.identities.length > 1
-      ? snapshot.settings.identities.map((identity) => identity.name)
-      : [],
+export function chosenIdentity(choices: readonly IdentityChoice[], saved: string | null): IdentityChoice | null {
+  if (!saved) return null
+  return (
+    choices.find((choice) => choice.keys.includes(saved) || choice.ids.includes(saved)) ??
+    choices.find((choice) => choice.name === saved) ??
+    null
   )
-  return [...new Set(names)].sort((a, b) => a.localeCompare(b))
 }
 
 /** Identities show up once a second account of any kind exists, or once there are identities already. */

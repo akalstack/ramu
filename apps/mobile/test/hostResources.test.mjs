@@ -62,8 +62,6 @@ function draw({
     }).outputText,
     {
       exports: module.exports,
-      setInterval: () => 0,
-      clearInterval() {},
       require: (id) => {
         if (id === 'react/jsx-runtime') return require(id)
         if (id === 'react')
@@ -79,6 +77,7 @@ function draw({
           }
         if (id === 'react-native')
           return { Alert: { alert: (...args) => alerts.push(args) }, Pressable: 'Pressable', View: 'View' }
+        if (id === '@ramu/shared/repeat') return { repeat: () => () => {} }
         if (id.startsWith('@ramu/shared/')) return sharedModule(new URL(id.slice('@ramu/shared/'.length), shared))
         if (id === '../runtime/store') return { useStore: () => store }
         if (id === '../runtime/viewerAccess')
@@ -99,6 +98,8 @@ function draw({
         if (id === '../i18n') return { useSay: () => fill }
         if (id === './ui')
           return { Button: 'Button', IconButton: 'IconButton', Segmented: 'Segmented', T: 'T', tap() {} }
+        // Its words count as any text's do.
+        if (id === './CutText') return { CutText: 'T' }
         if (id === './paneContext') return { useOpenThread: () => (chatId) => calls.push(['open', chatId]) }
         return new Proxy({}, { get: (_, key) => key })
       },
@@ -281,7 +282,7 @@ test('what waits shows why, in line, and Start now runs threads.startNow; nothin
   })
   assert.ok(texts.includes('1 thread waits · disk almost full'))
   assert.ok(texts.includes('Write docs'))
-  assert.ok(texts.includes('Waiting: Drive is almost full · 5m'))
+  assert.ok(texts.includes('Waiting for space on Drive · 5m'))
   const startNow = flat.find(
     (node) => node.type === 'Button' && node.props?.accessibilityLabel === 'Start now, Write docs',
   )
