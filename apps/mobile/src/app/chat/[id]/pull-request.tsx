@@ -144,6 +144,7 @@ import {
 } from '../../../components/ui'
 import { SheetSlot } from '../../../components/SheetSlot'
 import { BottomSearch } from '../../../components/BottomSearch'
+import { useInDetailPane } from '../../../components/paneContext'
 import {
   ACTION_BAR_SPACE,
   PullRequestActionBar,
@@ -231,6 +232,7 @@ export default function PullRequestScreen() {
   const say = useSay()
   const insets = useSafeAreaInsets()
   const router = useRouter()
+  const inPane = useInDetailPane()
   const latestStore = useLatestStore()
   const { c } = useTheme()
   // Opened from a thread (`id`), or from the Pull requests page with the host and project it was listed under.
@@ -1261,6 +1263,14 @@ export default function PullRequestScreen() {
     .map((section) => menu.filter((entry) => entry.section === section))
     .filter((entries) => entries.length)
 
+  const searchBar = (
+    <BottomSearch
+      placement="header"
+      value={search}
+      onChangeText={setSearch}
+      placeholder={tab === 'files' ? say('Search files and changes') : say('Search comments, people or files')}
+    />
+  )
   return (
     <Screen bg="canvas">
       {/* Compact, as the services' phones lead: the number, then the repository and whether the host is in reach. */}
@@ -1284,6 +1294,8 @@ export default function PullRequestScreen() {
           ) : null
         }
       />
+      {/* Beside the list it is a field of the page, so it stands under the page's own header. */}
+      {inPane ? searchBar : null}
       <ReferenceContext.Provider value={references}>
         <ScrollView
           contentInsetAdjustmentBehavior="automatic"
@@ -2049,12 +2061,7 @@ export default function PullRequestScreen() {
           ))}
         </Sheet>
       ) : null}
-      <BottomSearch
-        placement="header"
-        value={search}
-        onChangeText={setSearch}
-        placeholder={tab === 'files' ? say('Search files and changes') : say('Search comments, people or files')}
-      />
+      {inPane ? null : searchBar}
     </Screen>
   )
 }

@@ -615,6 +615,8 @@ function load(file, os, given = {}, globals = {}) {
       if (id.endsWith('/browserPresented')) return load('runtime/browserPresented.ts', os, overrides, globals)
       if (id.endsWith('/remoteKeyboard')) return remoteKeyboard
       if (id.endsWith('/computerGestures')) return computerGestures
+      // A phone: no page stands beside a list.
+      if (id.endsWith('/components/paneContext')) return { useInDetailPane: () => false }
       if (id.endsWith('/AgentPointer'))
         return {
           useAgentActs: () => ({ pointer: null, doing: null }),
@@ -15222,6 +15224,30 @@ test('page searches use the native bottom search slot and preserve query, clear 
   assert.equal(submitted, 1)
   hooks.dispose()
 })
+
+for (const os of ['ios', 'android'])
+  test(`${os} beside a list, search is a field of the page and never brings the system bar over its header`, () => {
+    const hooks = hookHarness()
+    const { BottomSearch } = load('components/BottomSearch.tsx', os, {
+      react: hooks.react,
+      './paneContext': { useInDetailPane: () => true },
+    })
+    const changes = []
+    const tree = hooks.render(() =>
+      BottomSearch({
+        placement: 'header',
+        value: '',
+        placeholder: 'Search comments',
+        onChangeText: (value) => changes.push(value),
+      }),
+    )
+    assert.equal(find(tree, 'NativeSearch'), undefined)
+    assert.equal(find(tree, 'NativeSearchSlot'), undefined)
+    const field = nodes(tree).find((node) => node.props.placeholder === 'Search comments')
+    field.props.onChangeText('api')
+    assert.deepEqual(changes, ['api'])
+    hooks.dispose()
+  })
 
 test('native dialog search sits under the title, above the results, and does not configure the page behind it', () => {
   const native = {
