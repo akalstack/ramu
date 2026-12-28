@@ -1,6 +1,7 @@
 import { parentThreadId } from '../workThreads'
+import { projectGroups } from './projectGroups'
 import { listOrder, type ThreadSort } from './threadOrder'
-import { NO_PROJECT, type Task } from '../types/workspace'
+import { NO_PROJECT, type ProjectGroup, type Task } from '../types/workspace'
 
 /**
  * The channel id the host gives its chats inside the app (Chat in Ramu), beside linked chat apps' ids. Servers and
@@ -147,14 +148,25 @@ export interface ChatAppPart<T> {
   namesHost: boolean
 }
 
+/** One of the person's own groups, as a group that folds under its name and count. */
+export interface ProjectGroupPart<T> {
+  group: ProjectGroup
+  rows: ChatRow<T>[]
+  count: number
+}
+
 /**
  * The Chats section's parts, the same on the desktop and the phone. `own`: every host's chats in the app as one list
- * with no heading, the most recently active first. `apps`: each linked chat app's conversations as a group of its own,
+ * with no heading, the most recently active first, but those the person put in a group (`groups`, in their order). A
+ * pinned one stays on top of `own` whatever its group. `apps`: each linked chat app's conversations as a group of its own,
  * the most recently active first inside. Either way each chat has the threads that report to it right under it.
  */
 export function chatsParts<
-  T extends Pick<Task, 'id' | 'lastActiveAt'> & Partial<Pick<Task, 'pinnedAt' | 'position' | 'createdAt'>>,
->(groups: readonly ConversationGroup<T>[], sort: ThreadSort = 'auto'): { own: ChatRow<T>[]; apps: ChatAppPart<T>[] } {
+  T extends Pick<Task, 'id' | 'lastActiveAt'> & Partial<Pick<Task, 'pinnedAt' | 'position' | 'createdAt' | 'group'>>,
+>(
+  groups: readonly ConversationGroup<T>[],
+  sort: ThreadSort = 'auto',
+): { own: ChatRow<T>[]; groups: ProjectGroupPart<T>[]; apps: ChatAppPart<T>[] } {
   const byRecency = (list: readonly ConversationGroup<T>[]): ChatRow<T>[] => {
     const chats = list.flatMap((group) => group.tasks.map((task) => ({ task, work: group.work[task.id] ?? [] })))
     const work = new Map(chats.map((chat) => [chat.task, chat.work]))
@@ -165,8 +177,17 @@ export function chatsParts<
     ])
   }
   const apps = groups.filter((group) => group.kind === 'chat-app')
+  const inApp = groups.filter((group) => group.kind === 'in-app')
+  const inGroup = (task: T) => !!task.group && !task.pinnedAt
+  const only = (keep: (task: T) => boolean) =>
+    byRecency(inApp.map((group) => ({ ...group, tasks: group.tasks.filter(keep) })))
   return {
-    own: byRecency(groups.filter((group) => group.kind === 'in-app')),
+    own: only((task) => !inGroup(task)),
+    // Named and placed by every project in it, a pinned one too.
+    groups: projectGroups(inApp.flatMap((group) => group.tasks)).flatMap(({ group }) => {
+      const rows = only((task) => inGroup(task) && task.group!.id === group.id)
+      return rows.length ? [{ group, rows, count: rows.filter((row) => row.depth === 0).length }] : []
+    }),
     apps: apps.map((group) => ({
       group,
       rows: byRecency([group]),
@@ -178,6 +199,9 @@ export function chatsParts<
 
 /** The key a chat app's group keeps its fold under on a device: one per linked app and host. */
 export const chatAppFoldKey = (group: Pick<ConversationGroup<unknown>, 'key'>) => `chat-app-folded:${group.key}`
+
+/** The key one of the person's own groups keeps its fold under on a device. */
+export const projectGroupFoldKey = (group: Pick<ProjectGroup, 'id'>) => `project-group-folded:${group.id}`
 
 /** What a thread needs, as `workGroup` (`@ramu/shared/workGroups`) reads it. */
 type Need = 'needs-you' | 'running' | 'waiting' | 'landing' | 'idle'

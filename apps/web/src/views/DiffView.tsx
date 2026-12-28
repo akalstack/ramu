@@ -206,7 +206,7 @@ export function DiffView({
             key={direction}
             variant="ghost"
             size="icon-xs"
-            className="ghost bg-transparent border-transparent hover:bg-hover aria-expanded:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
+            className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover icon size-(--action-size) flex-none justify-center small-icon"
             aria-label={direction === 'next' ? t('Next change') : t('Previous change')}
             title={
               changeCount

@@ -228,6 +228,30 @@ describe('commits not pushed yet', () => {
   })
 })
 
+describe('history past the first page', () => {
+  it('gives every commit once in the order of the log, across a merge, while the branch moves on', async () => {
+    const tree = sh(repo, 'rev-parse', 'HEAD^{tree}').trim()
+    const commit = (subject: string, ...parents: string[]) =>
+      sh(repo, 'commit-tree', tree, '-m', subject, ...parents.flatMap((parent) => ['-p', parent])).trim()
+    let main = sh(repo, 'rev-parse', 'HEAD').trim()
+    let side = main
+    for (let index = 0; index < 40; index++) main = commit(`main ${index}`, main)
+    for (let index = 0; index < 20; index++) side = commit(`side ${index}`, side)
+    main = commit('merge', main, side)
+    sh(repo, 'reset', '-q', '--hard', main)
+    const all = sh(repo, 'log', '--format=%H').trim().split('\n')
+    const listed = (await git.history(repo)).map((entry) => entry.oid)
+    expect(listed).toHaveLength(30)
+    sh(repo, 'reset', '-q', '--hard', commit('later', main))
+    for (let more = true; more;) {
+      const page = await git.historyPage(repo, main, listed.length, 25)
+      listed.push(...page.commits.map((entry) => entry.oid))
+      more = page.more
+    }
+    expect(listed).toEqual(all)
+  })
+})
+
 describe('commits not pulled yet', () => {
   it('lists what the upstream has and this branch does not first, marked incoming, after a fetch', async () => {
     const remote = join(tmp, 'remote.git')

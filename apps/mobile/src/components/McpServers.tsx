@@ -45,6 +45,7 @@ import { Hint, RowLabel } from './SettingRows'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { Button, Card, Divider, Row, RowAction, SectionLabel, Sheet, T, TextField, Toggle } from './ui'
 import { saysChanged } from '../runtime/hostSubscription'
+import { usePaged } from './usePaged'
 
 type Status = McpConnectorManagement & { canAdminister: boolean; administerBlock?: AdministerBlock }
 type Entry = McpConnectorManagement['connections'][number]
@@ -570,6 +571,7 @@ function ServerDetail({
   const store = useStore()
   const { connection } = entry
   const [tools, setTools] = useState<McpConnectorInspection['tools'] | null>(null)
+  const paged = usePaged(tools ?? [], 100)
   const [checking, setChecking] = useState(false)
   const [checkError, setCheckError] = useState('')
   const [secret, setSecret] = useState<{ name: string; value: string; needed?: boolean } | null>(null)
@@ -824,16 +826,19 @@ function ServerDetail({
           {checkError}
         </T>
       ) : problem ? null : tools ? (
-        <Card style={{ marginHorizontal: space.l }}>
-          {tools.slice(0, 100).map((tool, index) => (
-            <View key={tool.name}>
-              {index ? <Divider inset={space.l} /> : null}
-              <Row style={{ paddingVertical: space.s }}>
-                <RowLabel title={tool.name} description={tool.description ?? ''} />
-              </Row>
-            </View>
-          ))}
-        </Card>
+        <>
+          <Card style={{ marginHorizontal: space.l }}>
+            {paged.shown.map((tool, index) => (
+              <View key={tool.name}>
+                {index ? <Divider inset={space.l} /> : null}
+                <Row style={{ paddingVertical: space.s }}>
+                  <RowLabel title={tool.name} description={tool.description ?? ''} />
+                </Row>
+              </View>
+            ))}
+          </Card>
+          {paged.more}
+        </>
       ) : (
         <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.l }}>
           {say('Check the connection to see its tools.')}

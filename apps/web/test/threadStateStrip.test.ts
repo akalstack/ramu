@@ -9,6 +9,7 @@ import type { Task, TaskPullRequest } from '@ramu/shared/types'
 const state = vi.hoisted(() => ({
   invoke: vi.fn(async (..._args: unknown[]) => ({})),
   openPr: vi.fn(),
+  resolve: vi.fn(async () => ({})),
   create: vi.fn(),
   openTask: vi.fn(),
   tasks: [] as unknown[],
@@ -41,7 +42,12 @@ vi.mock('../src/settings/accountNames', () => ({ useAccountLabel: () => () => nu
 vi.mock('../src/models/ModelSets', () => ({ useModelSets: () => ({ catalogs: [] }), modelDisplayName: String }))
 vi.mock('../src/chat/LazyBulkModelDialog', () => ({ BulkModelDialog: () => null }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
-vi.mock('../src/needs-you/reasonSteps', () => ({ continueGoal: vi.fn(), openReview: vi.fn(), retryFailed: vi.fn() }))
+vi.mock('../src/needs-you/reasonSteps', () => ({
+  continueGoal: vi.fn(),
+  openReview: vi.fn(),
+  retryFailed: vi.fn(),
+  resolveConflicts: state.resolve,
+}))
 
 const { ThreadStateStrip, ThreadStateWatch } = await import('../src/needs-you/ThreadStateStrip')
 const { markStatesSeen, useStateSeen } = await import('../src/needs-you/seenStates')
@@ -107,6 +113,20 @@ it('is one row for the state that matters most, with its action and how many mor
   fireEvent.click(screen.getByRole('button', { name: 'Open PR' }))
   expect(state.openPr).toHaveBeenCalledWith(expect.anything(), `t${taskNumber}`, expect.objectContaining({ number: 7 }))
   expect(screen.getByRole('button', { name: 'Show 1 more' }).textContent).toBe('+1')
+})
+
+it('offers to resolve conflicts beside the pull request, or opens the thread already on them', async () => {
+  const conflicted = (resolving?: TaskPullRequest['resolving']) =>
+    tree({ task: task({ pullRequest: pr({ stage: 'conflicts', resolving }) }) })
+  const { rerender } = render(conflicted())
+  fireEvent.click(screen.getByRole('button', { name: 'Resolve conflicts' }))
+  expect(state.resolve).toHaveBeenCalledWith('studio', `t${taskNumber}`, expect.objectContaining({ number: 7 }))
+  expect(screen.getByRole('button', { name: 'Open PR' })).toBeTruthy()
+  rerender(conflicted({ taskId: 'lists', title: 'Lists' }))
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Resolve conflicts' })).toBeNull())
+  expect(strip()!.textContent).toContain('Resolving in Lists')
+  await waitFor(() => fireEvent.click(screen.getByRole('button', { name: 'Open' })))
+  expect(state.openTask).toHaveBeenCalledWith('lists')
 })
 
 it('opens the rest as a list over the conversation, one row each, that Escape closes', async () => {

@@ -58,7 +58,14 @@ import * as git from '../../workspace/git'
 import { gitExclusive, withoutAgentCredits, writingSettings } from '../helpers'
 import { id, partId } from '../schemas'
 import { LIST_DEPTH } from '@ramu/shared/listPages'
+import type { UpdateBranchResult } from '@ramu/shared/pullRequestConflicts'
+import { fixChecks } from '../fixChecks'
+import { resolveConflicts, type ThreadHandover } from '../resolveConflicts'
 import type { HandlerContext, RegisterHandlers } from '../types'
+
+/** The ref a service keeps a pull request's head commit under, also from a fork; null where it has none. */
+const headRefOf = (service: string | null | undefined, number: number): string | null =>
+  service === 'github' ? `refs/pull/${number}/head` : service === 'gitlab' ? `refs/merge-requests/${number}/head` : null
 
 const issueNumber = z.number().int().positive()
 const issueLink = z.object({
@@ -457,6 +464,24 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
       )
     return root
   }
+  /** An open pull request, as its page read it moments ago, and the checkout to act from. */
+  const openPullRequest = async (taskId: string, repoId: string, url: string) => {
+    const cwd = await pullRequestCwd(taskId, repoId, url)
+    // The list the open view read moments ago says how the pull request stands; the whole list is read from the
+    // service again only when that copy is older, or no longer shows it open.
+    const read = async (force: boolean) =>
+      (ctx.pullRequestIndex
+        ? await ctx.pullRequestIndex.list(cwd, repoId, { includeClosed: false, force, maxAge: 30_000 })
+        : await forge.listPullRequests(cwd, { includeClosed: false })
+      ).pullRequests.find((entry) => entry.url === url)
+    let pr = await read(false)
+    if (!pr || pr.state !== 'open') pr = await read(true)
+    if (!pr || pr.state !== 'open') throw new Error('This pull request is not open.')
+    return { cwd, pr }
+  }
+  /** What was done may have cleared what holds a merge: it is looked at now, not on its next round. */
+  const recheckMerge = (url: string) =>
+    void ctx.mergeWaits?.recheck(url).catch((error: unknown) => console.error('Could not look at a held merge:', error))
 
   /**
    * The stack `url` belongs to, read from the repository's list (`force` reads the service again, as a rebase or merge
@@ -793,7 +818,13 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
               .map((task) => ({ taskId: task!.id, title: task!.title })),
           ]),
         )
-        return { ...list, threads }
+        const resolving = Object.fromEntries(
+          list.pullRequests.flatMap((pr) => {
+            const worker = pr.mergeable === 'conflicts' ? ctx.conflictWork?.of(pr.url, pr) : null
+            return worker ? [[pr.url, worker]] : []
+          }),
+        )
+        return { ...list, threads, resolving }
       },
     },
     'forge.pullRequestDescription': {
@@ -978,6 +1009,7 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
           return null
         })
         ctx.pullRequestIndex?.invalidate(repoId)
+        if (action.kind !== 'merge' && action.kind !== 'auto-merge') recheckMerge(url)
         void ctx.pullRequestIndex?.tick()
         // CI and the platform's production deploy run on the merge commit: the thread working on the pull request
         // hears how they went.
@@ -1008,7 +1040,7 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
       args: z.tuple([id, pullRequestRepo, prUrl]),
       run: async (taskId: string, repoId: string, url: string) => {
         await pullRequestCwd(taskId, repoId, url)
-        ctx.mergeWaits?.cancel(url)
+        await redacted(async () => ctx.mergeWaits?.stop(url))
       },
     },
     'forge.checksRerun': {
@@ -1135,48 +1167,48 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
     },
     'forge.updateBranch': {
       args: z.tuple([id, pullRequestRepo, prUrl]),
-      run: async (taskId: string, repoId: string, url: string) => {
-        const cwd = await pullRequestCwd(taskId, repoId, url)
-        // The list the open view read moments ago says how the pull request stands; the whole list is read from the
-        // service again only when that copy is older, or no longer shows it open.
-        const read = async (force: boolean) =>
-          (ctx.pullRequestIndex
-            ? await ctx.pullRequestIndex.list(cwd, repoId, { includeClosed: false, force, maxAge: 30_000 })
-            : await forge.listPullRequests(cwd, { includeClosed: false })
-          ).pullRequests.find((entry) => entry.url === url)
-        let pr = await read(false)
-        if (!pr || pr.state !== 'open') pr = await read(true)
-        if (!pr || pr.state !== 'open') throw new Error('This pull request is not open.')
+      run: async (
+        taskId: string,
+        repoId: string,
+        url: string,
+      ): Promise<UpdateBranchResult | { start: ThreadHandover }> => {
+        const { cwd, pr } = await openPullRequest(taskId, repoId, url)
         const service = await forge.serviceOf(cwd)
         // The service merges the base in for us when it can; conflicts it cannot merge come back here.
         if (pr.mergeable !== 'conflicts' && (service === 'github' || service === 'gitlab')) {
           await redacted(() => forge.pullRequestAction(cwd, url, { kind: 'update-branch' }))
           ctx.pullRequestIndex?.invalidate(repoId)
+          recheckMerge(url)
           return { where: 'service' as const, taskId: null, conflicts: 0, pushed: false }
         }
         if (pr.fork) throw new Error('This pull request comes from a fork. Its author has to update it.')
         if (outsideRepository(repoId)) throw new Error('Clone this repository to resolve the conflicts in a thread.')
-        // A checkout that has the branch: the linked thread's first, then the one this view belongs to.
-        const candidates = [
-          ...(ctx.pullRequestIndex?.threadsFor(url) ?? []).reverse(),
-          ...(workspace.hasTask(taskId) ? [taskId] : []),
-        ]
-        for (const candidate of candidates) {
-          let checkout: string
-          try {
-            checkout = gitCwdOf(candidate, repoId)
-          } catch {
-            continue
-          }
-          if ((await git.currentBranch(checkout)) !== pr.headBranch) continue
-          return gitExclusive(ctx, candidate, repoId, async (locked) => {
-            const { conflicts } = await git.mergeRemoteBase(locked, pr.baseBranch)
-            if (!conflicts) await git.push(locked, pr.headBranch)
-            ctx.pullRequestIndex?.invalidate(repoId)
-            return { where: 'checkout' as const, taskId: candidate, conflicts, pushed: !conflicts }
-          })
+        const working = ctx.conflictWork?.of(url, pr)
+        if (working) return { where: 'thread' as const, ...working, conflicts: 0, pushed: false }
+        try {
+          return await redacted(() =>
+            resolveConflicts(ctx, { taskId, repoId, cwd, pr, fetchRef: headRefOf(service, pr.number) }),
+          )
+        } finally {
+          ctx.pullRequestIndex?.invalidate(repoId)
+          recheckMerge(url)
         }
-        throw new Error('Open this pull request in a thread first, so its branch is checked out to update.')
+      },
+    },
+    'forge.fixChecks': {
+      args: z.tuple([id, pullRequestRepo, prUrl]),
+      run: async (
+        taskId: string,
+        repoId: string,
+        url: string,
+      ): Promise<UpdateBranchResult | { start: ThreadHandover }> => {
+        const { cwd, pr } = await openPullRequest(taskId, repoId, url)
+        if (pr.fork) throw new Error('This pull request comes from a fork. Its author has to fix its checks.')
+        if (outsideRepository(repoId)) throw new Error('Clone this repository to fix its checks in a thread.')
+        const working = ctx.fixWork?.of(url, pr)
+        if (working) return { where: 'thread' as const, ...working, conflicts: 0, pushed: false }
+        const fetchRef = headRefOf(await forge.serviceOf(cwd), pr.number)
+        return redacted(() => fixChecks(ctx, { taskId, repoId, cwd, pr, fetchRef }))
       },
     },
     'forge.avatar': {
@@ -1220,12 +1252,7 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
           .filter((task) => task && task.status !== 'archived')
           .at(-1)
         const service = await forge.serviceOf(cwd)
-        const fetchRef =
-          service === 'github'
-            ? `refs/pull/${pr.number}/head`
-            : service === 'gitlab'
-              ? `refs/merge-requests/${pr.number}/head`
-              : null
+        const fetchRef = headRefOf(service, pr.number)
         const checkout = !pr.fork
           ? { repoId, branch: pr.headBranch }
           : fetchRef
@@ -1375,7 +1402,7 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
     },
     'forge.writeCard': {
       args: z.tuple([id]),
-      run: (cardId: string) => ctx.pullRequestWrites?.get(cardId) ?? null,
+      run: (cardId: string) => ctx.pullRequestWrites?.shown(cardId) ?? null,
     },
     'forge.postWrites': {
       args: z.tuple([
@@ -1406,9 +1433,10 @@ export const registerForgeHandlers: RegisterHandlers = (ctx) => {
     },
     'forge.dismissWrites': {
       args: z.tuple([id, z.array(id).max(100).optional()]),
-      run: (cardId: string, itemIds?: string[]) => {
-        if (!ctx.pullRequestWrites) throw new Error('Pull request cards are unavailable on this host.')
-        return ctx.pullRequestWrites.dismiss(cardId, itemIds)
+      run: async (cardId: string, itemIds?: string[]) => {
+        const writes = ctx.pullRequestWrites
+        if (!writes) throw new Error('Pull request cards are unavailable on this host.')
+        return redacted(() => writes.dismiss(cardId, itemIds))
       },
     },
     'forge.pullRequestWrite': {

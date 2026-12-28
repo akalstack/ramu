@@ -1,5 +1,6 @@
 // What is true of a thread now, for the one strip above its message box on the desktop and the phone: which states
 // count, the one that comes first, and what each says. What happened stays in the transcript.
+import type { ConflictWorker } from '../pullRequestConflicts'
 import type { Ordinal } from '../i18n'
 import type { NeedsYouReason } from '../needsYouReasons'
 import { reasonLine } from '../needsYouReasons'
@@ -13,6 +14,7 @@ import {
 import type { PullRequestTone } from '../pullRequests'
 import type { ChatGoal, PullRequestCreation, Task, TaskPullRequest } from '../types'
 import { isInAppChat } from './conversations'
+import { MERGE_HOLD_REASONS } from '../mergeWait'
 import { goalReason, isLimitHold } from './goalHold'
 import { lifecycleChip, pullRequestRepo, threadLifecycle } from './threadLifecycle'
 import { holdStatus, roomAction, type RoomAction } from './threadStatus'
@@ -31,7 +33,8 @@ type Kinds =
   /** Threads it started wait at a usage limit, counted in one row. */
   | { kind: 'threads-at-limit' }
   | { kind: 'creation'; creation: PullRequestCreation }
-  | { kind: 'pull-request'; pullRequest: TaskPullRequest }
+  /** `resolver` is another thread at work on its conflicts. */
+  | { kind: 'pull-request'; pullRequest: TaskPullRequest; resolver?: ConflictWorker }
   /** Its messages wait until someone resumes them. */
   | { kind: 'queue-paused'; stopped: boolean }
   | { kind: 'goal'; goal: ChatGoal }
@@ -81,6 +84,7 @@ const samePullRequest = (reason: NeedsYouReason, pr: TaskPullRequest) =>
 function pullRequestTier(pr: TaskPullRequest): StateTier {
   if (pr.state !== 'open') return 'finished'
   if (pr.role === 'reviewer') return pr.reviewStage === 'updated-since-review' ? 'ready' : 'progress'
+  if (pr.onHold) return pr.onHold.worker ? 'progress' : 'failed'
   if (['conflicts', 'checks-failing', 'changes-requested'].includes(pr.stage) || pr.merging === 'refused')
     return 'failed'
   if (pr.merging) return 'progress'
@@ -142,6 +146,7 @@ export function threadStates(facts: ThreadStateFacts, seen: (key: string) => boo
     states.push({
       kind: 'pull-request',
       pullRequest: pr,
+      ...(pr.resolving && pr.resolving.taskId !== task.id ? { resolver: pr.resolving } : {}),
       key: 'pull-request',
       tier,
       ...(tier === 'finished' ? { seenKey: `pull-request:${pr.url}:${pr.state}` } : {}),
@@ -227,6 +232,7 @@ export function threadPullRequestMark(pr: TaskPullRequest): {
   tone: PullRequestTone
 } {
   const own = taskPullRequestState(pr)
+  if (pr.state === 'open' && pr.onHold) return { label: 'Merge on hold', icon: 'blocked', tone: 'warn' }
   if (pr.state !== 'open' || !pr.merging || ['conflicts', 'checks-failing', 'changes-requested'].includes(pr.stage))
     return own
   if (pr.merging === 'refused') return { label: 'Not merged', icon: 'failed', tone: 'bad' }
@@ -264,6 +270,18 @@ export function threadStateWords(state: ThreadState, t: Translate): { title: str
       return {
         title: `#${pr.number} · ${t(mark.label, mark.values)}`,
         detail: [
+          state.resolver
+            ? t('Resolving in {0}', { 0: state.resolver.title })
+            : pr.resolving
+              ? t('Resolving conflicts')
+              : pr.onHold
+                ? [
+                    t(MERGE_HOLD_REASONS[pr.onHold.reason]),
+                    pr.onHold.worker ? t('{0} is fixing it', { 0: pr.onHold.worker.title }) : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')
+                : '',
           others ? t('{0} pull requests', { 0: others + 1 }) : '',
           checks && checks.label !== mark.label ? t(checks.label) : '',
           pr.title,

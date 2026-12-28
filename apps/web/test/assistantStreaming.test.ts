@@ -18,7 +18,7 @@ vi.mock('../src/chat/ChatReferences', () => ({
 }))
 vi.mock('../src/views/agent/components/MessageTime', () => ({ MessageTime: () => null }))
 vi.mock('../src/views/agent/components/CopyButton', () => ({ CopyButton: () => null }))
-vi.mock('../src/views/agent/components/MessageQuoteActions', () => ({ MessageQuoteActions: () => null }))
+vi.mock('../src/views/agent/components/MessageMore', () => ({ MessageMore: () => null }))
 vi.mock('../src/views/agent/components/UserMessage', () => ({
   UserMessage: ({ event }: { event: { text: string } }) => createElement('div', {}, event.text),
 }))

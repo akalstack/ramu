@@ -99,6 +99,9 @@ export interface Services {
   /** Routines started by connected services' events, and which of those this host can watch. */
   connectorTriggers?: import('../background/connectorTriggers').ConnectorTriggers
   pullRequestWatches?: PullRequestWatchService
+  conflictWork?: import('../background/pullRequestWork').PullRequestWork
+  /** Who works on a pull request's failing checks, or on something else that holds its merge. */
+  fixWork?: import('../background/pullRequestWork').PullRequestWork
   /** Signed plugins from Ramu's index, and folders linked while building one. */
   plugins?: import('../plugins/service').PluginService
   /** Chat apps linked to this host, each conversation with a thread of its own. */
@@ -163,7 +166,10 @@ export interface RuntimeHost {
   /** The current call comes from a paired device with view-only access. */
   callerIsViewer?(): boolean
   send(channel: string, payload: unknown): void
-  native(method: 'pickExecutable' | 'pickDirectory' | 'pickAttachments' | 'reveal', path?: string): Promise<unknown>
+  native(
+    method: 'pickExecutable' | 'pickDirectory' | 'pickAttachments' | 'reveal' | 'open',
+    path?: string,
+  ): Promise<unknown>
   /** This host's own desktop app, when it is open: whether it is, and asking it to install a prepared update. */
   desktopApp?: {
     attached(): boolean

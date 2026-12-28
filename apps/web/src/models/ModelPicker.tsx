@@ -1,4 +1,4 @@
-import { withOwnLogin } from '@ramu/shared/providers/workModel'
+import { keptEffort, withOwnLogin, withStepLogin } from '@ramu/shared/providers/workModel'
 import { DragHandle } from '@/components/drag-handle'
 import { choosesSpeed } from '@ramu/shared/providers/routing'
 import { useShowLegacyModels, visiblePickerModels } from './modelVisibility'
@@ -39,14 +39,15 @@ import {
   useState,
   type ComponentProps,
   type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   type Ref,
 } from 'react'
 import { AGENT_PROVIDERS, providerName } from '@ramu/shared/providers/providers'
-import type { AgentProvider, AgentModel, AgentSettings } from '@ramu/shared/types'
+import type { AgentProvider, AgentModel, AgentSettings, ModelStep } from '@ramu/shared/types'
 import { useAppSettings } from '../settings/AppSettings'
 import { notifyError } from '../chat/Notifications'
-import { useModelSets } from './ModelSets'
+import { modelStepName, useModelSets } from './ModelSets'
 import { modelLabel, modelSearchText } from '@ramu/shared/providers/modelLabel'
 import { matchesWords } from '@ramu/shared/search/matchWords'
 import { ProviderIcon } from './ProviderIcon'
@@ -67,21 +68,30 @@ type ListItem =
   | { kind: 'model'; model: AgentModel; index: number }
 
 /**
- * The model picker: search, then a strip of All, Sets and providers over one compact list. Models are grouped under a
+ * The model picker, all in one view: search, then a strip of All, Sets and providers over one compact list. Models are grouped under a
  * heading that carries each provider's remaining usage once, so rows hold only what differs between them. ⌘1–⌘9 pick
- * the numbered row; only the row under the pointer or focus shows its shortcut and star, unless it is a favorite.
+ * the numbered row; only the row under the pointer or focus shows its shortcut and star, unless it is a favorite. The
+ * effort and the login stay in place under the list, so everything a thread runs on is chosen here.
  */
 export function ModelPicker({
   settings,
   onChange,
-  onDone,
-  onSet,
+  onStep,
+  onPresets,
+  presets = false,
+  effort,
   account,
 }: {
   settings: AgentSettings
   onChange: (settings: AgentSettings) => void
-  onDone: () => void
-  onSet: (id: string) => void
+  /** A step of a preset was picked, which names a model and its effort together. */
+  onStep: (settings: AgentSettings) => void
+  /** Opens where presets are made. */
+  onPresets: () => void
+  /** Opens on the presets rather than every model. */
+  presets?: boolean
+  /** The effort of the chosen model, always in sight under the list. */
+  effort: ReactNode
   /** The thread's login row, the same one the model panel shows, so a limited login can be switched from the list. */
   account?: ReactNode
 }) {
@@ -97,7 +107,7 @@ export function ModelPicker({
   const labels = useMemo(() => new Map(all.map((model) => [model, modelLabel(model)])), [all])
   const searchable = useMemo(() => new Map(all.map((model) => [model, modelSearchText(model)])), [all])
   const [showLegacy, setShowLegacy] = useShowLegacyModels()
-  const [tab, setTab] = useState<Tab>('all')
+  const [tab, setTab] = useState<Tab>(presets ? 'sets' : 'all')
   const [query, setQuery] = useState('')
   const [editingFavorites, setEditingFavorites] = useState(false)
   const [draggedFavorite, setDraggedFavorite] = useState<string | null>(null)
@@ -199,7 +209,8 @@ export function ModelPicker({
     return list
     // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on language too, for the Favorites heading
   }, [rows, favoriteRows, language])
-  const sets = tab === 'sets' ? preferences.sets.filter((set) => !q || set.name.toLowerCase().includes(q)) : []
+  // A search looks through every model, presets or not.
+  const sets = tab === 'sets' && !q ? preferences.sets : []
   const providerError =
     !q && tab !== 'all' && tab !== 'sets' ? catalogs.find((catalog) => catalog.provider === tab)?.error : undefined
 
@@ -224,6 +235,7 @@ export function ModelPicker({
   useLayoutEffect(() => {
     if (list.current) list.current.scrollTop = 0
     setScrollTop(0)
+    setFocused(null)
     pendingFocus.current = null
   }, [q, tab, showLegacy])
   useLayoutEffect(() => {
@@ -234,6 +246,14 @@ export function ModelPicker({
       pendingFocus.current = null
     }
   })
+  // One row is in the tab order, the one last focused or else the chosen one, so Tab leaves the list for the effort.
+  const [focused, setFocused] = useState<number | null>(null)
+  const chosenRow = rows.findIndex(
+    (model) =>
+      settings.provider === model.provider && (settings.model === model.id || (!settings.model && model.isDefault)),
+  )
+  const drawnRows = items.slice(start, end).flatMap((item) => (item.kind === 'model' ? [item.index] : []))
+  const tabRow = [focused, chosenRow].find((index) => index !== null && drawnRows.includes(index)) ?? drawnRows[0]
   const focusRow = (index: number) => {
     const el = list.current
     if (!el || index < 0 || index >= rows.length) return
@@ -249,7 +269,6 @@ export function ModelPicker({
     }
   }
 
-  // Changing the model starts from that model's own default effort, not the previous model's.
   const choose = (model: AgentModel) => {
     if (editingFavorites) return
     onChange(
@@ -257,11 +276,30 @@ export function ModelPicker({
         ...settings,
         provider: model.provider,
         model: model.id,
-        effort: model.defaultEffort,
+        effort: keptEffort(settings.effort, model),
         serviceTier: choosesSpeed(model.provider, model) ? settings.serviceTier : 'standard',
       }),
     )
-    onDone()
+  }
+  const stepModel = (step: ModelStep) =>
+    all.find(
+      (model) => model.provider === step.provider && (model.id === step.model || (!step.model && model.isDefault)),
+    )
+  const canStep = (step: ModelStep) => {
+    const model = stepModel(step)
+    return !!model && (!step.effort || model.efforts.includes(step.effort))
+  }
+  const chooseStep = (step: ModelStep) => {
+    const model = stepModel(step)
+    onStep(
+      withStepLogin(settings, step, {
+        ...settings,
+        provider: step.provider,
+        model: step.model,
+        effort: step.effort,
+        serviceTier: model && choosesSpeed(model.provider, model) ? settings.serviceTier : 'standard',
+      }),
+    )
   }
   const saving = useRef<Promise<unknown>>(Promise.resolve())
   const latestSave = useRef(0)
@@ -314,11 +352,25 @@ export function ModelPicker({
     return () => window.removeEventListener('keydown', onKey, true)
   }, [])
 
+  const onStepKey = (event: ReactKeyboardEvent<HTMLElement>) => {
+    const by = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
+    if (!by) return
+    event.preventDefault()
+    const steps = [...(list.current?.querySelectorAll<HTMLElement>('[data-step]') ?? [])]
+    steps[steps.indexOf(event.currentTarget) + by]?.focus()
+  }
   const selected = (model: AgentModel) =>
     settings.provider === model.provider && (settings.model === model.id || (!settings.model && model.isDefault))
+  const steps = sets.flatMap((set) => set.steps.map((step) => ({ step, key: `${set.id}:${step.id}` })))
+  const tabStep = (
+    steps.find(({ step }) => {
+      const model = stepModel(step)
+      return !!model && selected(model) && step.effort === settings.effort
+    }) ?? steps.find(({ step }) => canStep(step))
+  )?.key
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: 'all', label: t('All models'), icon: <List size={15} /> },
-    { id: 'sets', label: t('Model sets'), icon: <Layers size={15} /> },
+    { id: 'sets', label: t('Presets'), icon: <Layers size={15} /> },
     ...AGENT_PROVIDERS.filter((provider) => {
       const catalog = catalogs.find((entry) => entry.provider === provider)
       return catalog?.models.length || catalog?.error
@@ -330,7 +382,7 @@ export function ModelPicker({
   ]
   return (
     <div
-      className="embedded-model-picker model-picker flex h-[min(400px,var(--available-height,100vh))]"
+      className="embedded-model-picker model-picker flex h-[min(444px,var(--available-height,100vh))]"
       role="menu"
       aria-label={t('Select model')}
     >
@@ -341,6 +393,12 @@ export function ModelPicker({
             aria-label={t('Search models')}
             placeholder={t('Search models…')}
             value={query}
+            onKeyDown={(event) => {
+              if (event.key !== 'ArrowDown') return
+              event.preventDefault()
+              if (sets.length) list.current?.querySelector<HTMLElement>('[data-step][tabindex="0"]')?.focus()
+              else if (tabRow !== undefined) focusRow(tabRow)
+            }}
             onChange={(event) => {
               setQuery(event.target.value)
               setEditingFavorites(false)
@@ -411,27 +469,44 @@ export function ModelPicker({
               }}
             >
               {sets.map((set) => (
-                <Button
-                  variant="secondary"
-                  type="button"
-                  key={set.id}
-                  className="mp-row [&:hover:not(:disabled)]:bg-hover [&:hover:not(:disabled)]:[border:0] [&.selected]:bg-accent flex items-center gap-2 w-full min-h-[44px] p-[6px_8px] [border:0] bg-transparent text-left justify-start cursor-default text-foreground"
-                  onClick={() => {
-                    onSet(set.id)
-                    onDone()
-                  }}
-                >
-                  <span className="mp-text flex flex-col min-w-0 flex-1">
-                    <span className="mp-name text-control font-medium leading-[1.4] overflow-hidden text-ellipsis whitespace-nowrap">
-                      {set.name}
-                    </span>
-                    <span className="mp-sub flex items-center gap-[5px] text-caption text-muted-foreground leading-[1.4]">
-                      {set.id === 'recommended'
-                        ? t('Recommended set of models')
-                        : t('{0} configured steps', { '0': set.steps.length })}
-                    </span>
-                  </span>
-                </Button>
+                <div key={set.id} role="group" aria-label={set.name}>
+                  <div
+                    role="presentation"
+                    style={{ height: rowHeight }}
+                    className="flex items-end px-2 pb-1 text-caption font-medium text-muted-foreground"
+                  >
+                    <span className="truncate">{set.name}</span>
+                  </div>
+                  {set.steps.map((step) => {
+                    const model = stepModel(step)
+                    const on =
+                      !!model &&
+                      selected(model) &&
+                      (step.effort ?? model.defaultEffort) === (settings.effort ?? model.defaultEffort)
+                    const first = tabStep === `${set.id}:${step.id}`
+                    return (
+                      <Button
+                        variant="ghost"
+                        type="button"
+                        key={step.id}
+                        role="menuitemradio"
+                        aria-checked={on}
+                        data-step
+                        tabIndex={first ? 0 : -1}
+                        disabled={!canStep(step)}
+                        title={canStep(step) ? undefined : t('Unavailable')}
+                        style={{ height: rowHeight }}
+                        className={`w-full justify-start gap-2 rounded-(--radius-s) px-2 text-left text-control font-medium text-foreground ${on ? 'bg-accent' : ''}`}
+                        onKeyDown={onStepKey}
+                        onClick={() => chooseStep(step)}
+                      >
+                        <ProviderIcon provider={step.provider} size={14} />
+                        <span className="min-w-0 flex-1 truncate">{modelStepName(step, catalogs)}</span>
+                        {on && <Check size={15} className="flex-none text-brand" aria-hidden="true" />}
+                      </Button>
+                    )
+                  })}
+                </div>
               ))}
               {virtual && <div aria-hidden="true" style={{ height: start * rowHeight }} />}
               {items.slice(start, end).map((item) => {
@@ -457,7 +532,10 @@ export function ModelPicker({
                     aria-checked={selected(model)}
                     aria-posinset={index + 1}
                     aria-setsize={rows.length}
-                    tabIndex={0}
+                    tabIndex={index === tabRow ? 0 : -1}
+                    onFocus={(event) => {
+                      if (event.target === event.currentTarget) setFocused(index)
+                    }}
                     style={{ height: rowHeight, ...sortable?.style }}
                     className={`mp-row [&:hover:not(:disabled)]:bg-hover [&:hover:not(:disabled)]:[border:0] [&.selected]:bg-accent group flex items-center gap-2 w-full px-2 [border:0] rounded-(--radius-s) bg-transparent text-left justify-start cursor-default text-foreground mp-model-row [box-sizing:border-box] ${selected(model) ? ' selected' : ''}`}
                     onClick={() => choose(model)}
@@ -466,6 +544,9 @@ export function ModelPicker({
                       if (event.key === 'Enter' || event.key === ' ') {
                         event.preventDefault()
                         choose(model)
+                      } else if (event.key === 'ArrowRight') {
+                        event.preventDefault()
+                        event.currentTarget.querySelector<HTMLElement>('.mp-star')?.focus()
                       } else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
                         event.preventDefault()
                         focusRow(
@@ -560,6 +641,14 @@ export function ModelPicker({
                         <Button
                           variant="secondary"
                           type="button"
+                          // Reached with the right arrow from its row, so Tab passes the list in one press.
+                          tabIndex={-1}
+                          onKeyDown={(event) => {
+                            if (event.key !== 'ArrowLeft') return
+                            event.preventDefault()
+                            event.stopPropagation()
+                            focusRow(index)
+                          }}
                           className={
                             favorites.includes(keyOf(model))
                               ? 'mp-star [&:hover:not(:disabled)]:bg-accent [&:hover:not(:disabled)]:[border:0] [&:hover:not(:disabled)]:text-foreground [&.on]:[color:#f0a63c] w-[26px] h-[26px] min-h-[26px] p-0 justify-center bg-transparent [border:0] text-muted-foreground rounded-(--radius-s) flex-none on'
@@ -627,6 +716,7 @@ export function ModelPicker({
             document.body,
           )}
         </DndContext>
+        {effort}
         {account && <div className="flex-none border-t border-(--line) p-1">{account}</div>}
         <div className="flex flex-none items-center justify-between gap-2 border-t border-(--line) p-1">
           <Button
@@ -634,12 +724,12 @@ export function ModelPicker({
             size="sm"
             className="gap-1.5"
             onClick={() => {
-              onDone()
-              window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'providers' } }))
+              if (sets.length) onPresets()
+              else window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'providers' } }))
             }}
           >
             <SlidersHorizontal size={13} />
-            {t('Choose models')}
+            {sets.length ? t('Edit presets') : t('Choose models')}
           </Button>
           {!q && tab !== 'sets' && all.some((model) => model.isLegacy && (tab === 'all' || model.provider === tab)) && (
             <Button variant="ghost" size="sm" aria-pressed={showLegacy} onClick={() => setShowLegacy(!showLegacy)}>

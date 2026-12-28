@@ -55,6 +55,7 @@ const host = vi.hoisted(() => ({
   claude: null as unknown,
   /** The lists do not answer any more, as on a slow link. */
   slow: false,
+  failing: '',
   removals: [] as { answer: () => void; refuse: (reason: Error) => void }[],
 }))
 const invoke = vi.hoisted(() => async (method: string, ...args: unknown[]) => {
@@ -83,6 +84,7 @@ const invoke = vi.hoisted(() => async (method: string, ...args: unknown[]) => {
     return new Promise<void>((answer, refuse) => host.removals.push({ answer, refuse }))
   if (method === 'mcpConnectors.status') return { connections: [] }
   if (method === 'learning.get') return { skills: [] }
+  if (method === host.failing) throw new Error('It did not answer')
   return []
 })
 vi.mock('../src/workspace/HostProvider', () => ({
@@ -99,6 +101,7 @@ vi.mock('../src/i18n', () => ({
   t: (text: string, values?: Record<string, string | number>) =>
     text.replace(/\{(\w+)\}/g, (_, key: string) => String(values?.[key] ?? '')),
   useLanguage: () => 'en',
+  formatCount: String,
 }))
 
 const { BrowseSection } = await import('../src/plugins/BrowseSection')
@@ -125,6 +128,7 @@ beforeEach(() => {
   host.calls = []
   host.removals = []
   host.slow = false
+  host.failing = ''
   host.installed = []
   host.listed = ['acme']
   host.claude = { ...claudeState([]), available: false }
@@ -172,7 +176,7 @@ it('says when a project or an organisation keeps a plugin, and offers no removal
   const project = { path: '/work/site', command: `${command} --scope project` }
   host.claude = claudeState([claudePlugin({ command: null, projects: [project], managed: true })])
   open()
-  fireEvent.click((await list('Claude Code')).querySelector('button')!)
+  fireEvent.click((await list('Installed in Claude Code')).querySelector('button')!)
   fireEvent.click(button('Remove'))
   for (const text of ['Alpha cannot be removed here', 'Your organisation added it', project.path, project.command])
     expect(dialog().textContent).toContain(text)
@@ -184,7 +188,7 @@ it('says when a project or an organisation keeps a plugin, and offers no removal
 it('offers no Remove for Claude Code’s plugins on a host from before it could', async () => {
   host.claude = claudeState([claudePlugin(undefined)])
   open()
-  fireEvent.click((await list('Claude Code')).querySelector('button')!)
+  fireEvent.click((await list('Installed in Claude Code')).querySelector('button')!)
   expect(dialog().textContent).toContain('Where it works')
   expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull()
 })
@@ -212,4 +216,39 @@ it('removes what Claude Code has under a name only Ramu’s own entry shows', as
   await removeFromMenu('Acme')
   fireEvent.click(button('Remove'))
   expect(host.calls).toContainEqual(['claudePlugins.remove', 'alpha@other'])
+})
+
+it('counts on each chip the rows it lists, and gives no number while a list behind it cannot be read', async () => {
+  const offer = (name: string) => ({
+    id: `${name}@other`,
+    name,
+    description: '',
+    category: 'database',
+    installed: false,
+    command: '',
+  })
+  host.installed = [plugin('p1', 'acme')]
+  host.listed = ['acme', 'globex']
+  host.claude = {
+    ...claudeState([claudePlugin(undefined)]),
+    marketplaces: [{ name: 'other', source: 'someone/other', plugins: [offer('neon'), offer('turso')] }],
+  }
+  host.failing = 'connectors.available'
+  open()
+  const chip = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) }).textContent
+  const rows = () => screen.queryAllByRole('listitem').length
+  await waitFor(() => expect(chip('Plugins')).toBe('Plugins5'))
+  expect(chip('Connectors')).toBe('Connectors')
+  expect(chip('All')).toBe('All')
+  fireEvent.click(screen.getByRole('button', { name: /^Plugins/ }))
+  expect(rows()).toBe(5)
+  expect((await list('From Claude Code marketplaces')).children).toHaveLength(2)
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'neon' } })
+  expect(chip('Plugins')).toBe('Plugins1')
+  expect(rows()).toBe(1)
+  // Read at last, it is counted, and All with it.
+  host.failing = ''
+  fireEvent.click(button('Try again'))
+  await waitFor(() => expect(chip('Connectors')).toBe('Connectors0'))
+  expect(chip('All')).toBe('All1')
 })
