@@ -2,6 +2,14 @@ import type { AgentSessionInfo } from '@ramu/shared/types'
 import { MAX_COMPUTER_TEXT, type ComputerAction } from '@ramu/shared/computerBridge'
 import { z } from 'zod'
 import { imageFallback, showsImageResults } from './evidence'
+import {
+  outlineChanges,
+  renderOutline,
+  type OutlineNode,
+  type OutlineRequest,
+  type OutlineView,
+} from '@ramu/shared/screenOutline'
+import { relocate, tellsEnough } from './appTree'
 import type { ComputerService } from './service'
 import { ComputerRefusal, ComputerWaited, type ComputerObservation, type ComputerSession } from './session'
 
@@ -45,10 +53,46 @@ export const SCREEN_INPUT = {
     dy: z.number().int().min(-10000).max(10000).default(0),
   },
   drag: { observationId, fromX: coord, fromY: coord, toX: coord, toY: coord },
+  /** A control of an app's outline, or of a test device where these tools reach one. */
+  outlineRef: z
+    .union([z.number().int().min(0).max(999_999), z.string().regex(/^(?:\d{1,6}|@?e\d{1,6}(?:~s\d{1,6})?)$/)])
+    .transform(String)
+    .optional()
+    .describe('The [ref] of a control in the latest observation.'),
   ref: z
     .string()
     .regex(/^@?e\d{1,6}(?:~s\d{1,6})?$/)
     .optional(),
+}
+
+/** How the agent wants to see the screen. */
+export interface ObserveView extends OutlineRequest {
+  picture?: boolean
+  /** After an action: only what it changed, when that says enough. */
+  changes?: boolean
+}
+
+function read(
+  outline: OutlineNode[],
+  before: OutlineNode[] | null,
+  request: OutlineRequest,
+  changes?: boolean,
+): OutlineView & { changed?: string } {
+  if (changes && before) {
+    const lines = outlineChanges(before, outline)
+    if (lines)
+      return {
+        outline: lines.join('\n'),
+        changed: lines.length
+          ? 'only what changed; every other ref is as it was, for this observationId'
+          : 'nothing changed yet; every ref is as it was, for this observationId',
+      }
+  }
+  if (request.section === undefined || !before) return renderOutline(outline, { ...request, whole: true })
+  const section = relocate(before, request.section, outline)
+  if (section === null)
+    throw new ComputerRefusal(`What had ref ${request.section} is gone or changed. Observe without section.`)
+  return renderOutline(outline, { ...request, section, whole: true })
 }
 
 /**
@@ -57,10 +101,50 @@ export const SCREEN_INPUT = {
  */
 export function screenActions(pick: () => RunScreen) {
   const formatObservation = async (
-    { live, service }: RunScreen,
+    { live, found, service }: RunScreen,
     frame: ComputerObservation,
     extra: Record<string, unknown> = {},
+    { picture, changes, ...request }: ObserveView = {},
   ) => {
+    const { outline } = frame.capture
+    const before = found.lastRead(live.id)
+    const enough = !!outline && tellsEnough(outline)
+    // The first look shows the app as a person sees it. After that the outline stands in for it wherever it can.
+    const pictured = !outline || (picture ?? (!before || !enough))
+    found.shown(live.id, frame, pictured)
+    if (outline) {
+      const { outline: text, omitted = [], changed } = read(outline, before, request, changes)
+      if (frame.capture.outlineCut) omitted.push('some elements of a very large window')
+      const path =
+        pictured && !showsImageResults(live.provider)
+          ? await service.evidence.write(live.taskId, frame.capture).catch(() => null)
+          : null
+      return {
+        content: [
+          {
+            type: 'text' as const,
+            text: JSON.stringify({
+              ...extra,
+              app: found.target.name,
+              ...(pictured ? { picture: true } : {}),
+              observationId: frame.id,
+              ...(pictured ? { width: frame.width, height: frame.height } : {}),
+              ...(frame.capture.window ? { window: frame.capture.window } : {}),
+              ...(frame.capture.windows ? { windows: frame.capture.windows } : {}),
+              ...(frame.capture.selected ? { selected: frame.capture.selected } : {}),
+              ...(omitted.length ? { omitted } : {}),
+              ...(changed ? { outline: changed } : {}),
+              ...(enough
+                ? {}
+                : { outlineNote: 'This app says little about its controls. Use x and y from the picture.' }),
+              ...(pictured ? imageFallback(live.provider, frame.capture, path) : {}),
+            }),
+          },
+          ...(text ? [{ type: 'text' as const, text }] : []),
+          ...(pictured ? [{ type: 'image' as const, data: frame.capture.data, mimeType: frame.capture.mimeType }] : []),
+        ],
+      }
+    }
     const path = showsImageResults(live.provider)
       ? null
       : await service.evidence.write(live.taskId, frame.capture).catch(() => null)
@@ -85,31 +169,33 @@ export function screenActions(pick: () => RunScreen) {
       ],
     }
   }
-  /** A fresh capture for the run: its observationId, the screenshot and, when there is one, the accessibility text. */
+  /** A fresh capture for the run: its observationId, what the agent reads of it and, when it is wanted, the picture. */
   const capture = async (
     screen: RunScreen,
     extra: Record<string, unknown> = {},
     signal?: AbortSignal,
     window?: number,
+    view: ObserveView = {},
   ) => {
     const frame = await screen.found.observe(screen.live.id, signal, window)
-    return formatObservation(screen, frame, {
-      ...extra,
-      ...(window && frame.capture.window !== window
-        ? { note: 'That window is not open any more, so this is the app’s front window.' }
-        : {}),
-    })
+    const gone = window && frame.capture.window !== window
+    return formatObservation(
+      screen,
+      frame,
+      { ...extra, ...(gone ? { note: 'That window is not open any more, so this is the app’s front window.' } : {}) },
+      view,
+    )
   }
   return {
     /** Waits in line while another thread drives the target, honouring the tool call's cancellation. */
-    observe: async ({ window }: { window?: number }, extra?: { signal?: AbortSignal }) => {
+    observe: async ({ window, ...view }: { window?: number } & ObserveView, extra?: { signal?: AbortSignal }) => {
       const screen = pick()
       // Control ends with each run but the grant stays, and opening would take it up again without asking.
       if (screen.found.state.controller.kind === 'none') {
         screen.service.rememberAccessRun(screen.live.taskId, screen.live.id)
         screen.found.open(screen.live.id)
       }
-      return capture(screen, {}, extra?.signal, window)
+      return capture(screen, {}, extra?.signal, window, view)
     },
     /**
      * Runs one action, then returns the screen it left (reusing any capture returned by the backend), so the next action
@@ -122,16 +208,19 @@ export function screenActions(pick: () => RunScreen) {
       const resolvedId = id ?? screen.found.currentObservationId()
       if (!resolvedId) throw new ComputerRefusal('Observe the screen first before acting.')
       let returned: ComputerObservation | null
+      // Who points at the picture goes on from the picture; who names a control reads what came of it.
+      const aimed = 'x' in action ? action.x !== undefined : action.kind === 'drag'
+      const view: ObserveView = { changes: true, ...(aimed ? { picture: true } : {}) }
       try {
         returned = await screen.found.act(screen.live.id, resolvedId, action, signal)
       } catch (error) {
         if (!(error instanceof ComputerWaited)) throw error
         return capture(screen, { done: false, next: error.message }, signal)
       }
-      if (returned) return formatObservation(screen, returned, { done: true })
+      if (returned) return formatObservation(screen, returned, { done: true }, view)
       await new Promise((resolve) => setTimeout(resolve, ACTION_SETTLE_MS))
       try {
-        return await capture(screen, { done: true })
+        return await capture(screen, { done: true }, undefined, undefined, view)
       } catch {
         const next = { done: true, next: 'Observe the screen before the next action.' }
         return { content: [{ type: 'text' as const, text: JSON.stringify(next) }] }

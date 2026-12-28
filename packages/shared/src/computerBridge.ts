@@ -1,10 +1,9 @@
 import type { BrowserFieldFocus } from './browserBridge'
+import type { OutlineNode } from './screenOutline'
 // Contract between the execution server and the computer runtime owner's native broker. The server owns policy,
 // grants and leases; the broker owns OS capture/input. Coordinates are pixels in the most recent observation.
 
 export const MAX_COMPUTER_TEXT = 2000
-/** The most accessibility-tree text one observation carries to the agent. */
-export const MAX_COMPUTER_TREE_TEXT = 12_000
 /** A frame older than this while subscribed is shown as stale and no longer accepts remote input. */
 export const COMPUTER_FRAME_STALE_MS = 5000
 
@@ -35,7 +34,7 @@ export interface ComputerGrant {
 export type ComputerButton = 'left' | 'right' | 'middle'
 export type ComputerModifier = 'Alt' | 'Control' | 'Meta' | 'Shift'
 export type ComputerAction =
-  /** `ref` names an element from the latest observation on a test device, tapped wherever it is now; x and y stand in elsewhere. */
+  /** `ref` names an element from the latest observation, reached wherever it is now; x and y stand in for the rest. */
   | {
       kind: 'click'
       x?: number
@@ -47,7 +46,7 @@ export type ComputerAction =
     }
   | { kind: 'type'; text: string; ref?: string; clear?: boolean }
   | { kind: 'key'; key: string; modifiers?: ComputerModifier[] }
-  | { kind: 'scroll'; x?: number; y?: number; dx: number; dy: number }
+  | { kind: 'scroll'; x?: number; y?: number; dx: number; dy: number; ref?: string }
   | { kind: 'drag'; fromX: number; fromY: number; toX: number; toY: number }
   /** The person's pointer moving over the viewer, so the computer's pointer follows it. Clicks still carry a point. */
   | { kind: 'move'; x: number; y: number }
@@ -59,8 +58,14 @@ export interface ComputerCapture {
   width: number
   height: number
   scale: number
-  /** The app's accessibility tree as text, when the backend has one. For an agent only; viewers never receive it. */
+  /** What a test device says is on its screen, as text. For an agent only; viewers never receive it. */
   text?: string
+  /** What an app says is in its window, each control with the ref that names it. For an agent only, like `text`. */
+  outline?: OutlineNode[]
+  /** The app has more elements than one read returns. */
+  outlineCut?: true
+  /** Words selected in the app. For an agent only. */
+  selected?: string
   /** The chosen window this shows; absent for the front window, also when the chosen one has closed. */
   window?: number
   /** The app's windows, when it has more than one to choose from. For an agent only. */
@@ -89,6 +94,8 @@ export interface ComputerPerformOptions {
   byPerson?: boolean
   /** Told where an action that named an element landed, in the picture's pixels, when the runtime reports it. */
   landed?: (at: { x: number; y: number }) => void
+  /** The outline an action's `ref` was read from, to find that element again among what the app shows now. */
+  seen?: OutlineNode[]
 }
 
 /** The native side. The server never imports a platform runtime directly; a fake implements this in tests. */

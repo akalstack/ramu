@@ -9,10 +9,16 @@ export interface OutlineNode {
   ref?: number
   /** Such as `checked`, `disabled` or `expanded`. */
   states?: string[]
+  /** What a field or a slider holds. Websites leave it out: it is what a person filled in. */
+  value?: string
   /** A link's address, or the site a frame shows. */
   url?: string
   /** What a select offers. Which one is chosen is a form value, so it is not here. */
   options?: string[]
+  /** It holds many alike, so only the first are shown until it is read by itself. */
+  long?: true
+  /** What it is apart from its state, to find it again in a later read. Never shown. */
+  key?: string
 }
 
 export interface OutlineView {
@@ -29,6 +35,8 @@ export interface OutlineRequest {
   /** Only lines with these words, each under the parts it stands in. */
   find?: string
   budget?: number
+  /** Shorten nothing that fits: in an app the newest entry is often the last. */
+  whole?: boolean
 }
 
 /** About 4,000 tokens: enough for most pages in one read. */
@@ -41,9 +49,10 @@ const HEADING = /^heading (\d)$/
 
 export function outlineLine(node: OutlineNode, addresses = true): string {
   const indent = '  '.repeat(node.depth)
-  if (node.role === 'text') return `${indent}- ${node.name ?? ''}`
+  if (node.role === 'text' && node.ref === undefined) return `${indent}- ${node.name ?? ''}`
   const parts = [node.ref === undefined ? node.role : `[${node.ref}] ${node.role}`]
   if (node.name) parts.push(JSON.stringify(node.name))
+  if (node.value) parts.push(`= ${JSON.stringify(node.value)}`)
   if (node.states?.length) parts.push(`(${node.states.join(', ')})`)
   if (node.options?.length) parts.push(`{${node.options.join(' | ')}}`)
   if (node.url && (addresses || node.role === 'frame')) parts.push(`→ ${node.url}`)
@@ -86,7 +95,7 @@ function linesOf(nodes: OutlineNode[], start: number, end: number, entries: numb
       continue
     }
     lines.push({ index, text: outlineLine(node, addresses) })
-    if (index > start && LONG.has(node.role) && node.ref !== undefined) open.push({ node, shown: 0 })
+    if (index > start && (node.long || LONG.has(node.role)) && node.ref !== undefined) open.push({ node, shown: 0 })
   }
   return lines
 }
@@ -148,6 +157,7 @@ export function renderOutline(nodes: OutlineNode[], request: OutlineRequest = {}
   if (first > start && first >= end) return { outline: '', omitted: ['nothing: this is past the end'] }
   let lines: Line[] = []
   for (const [entries, addresses] of [
+    ...(request.whole ? [[Infinity, true] as const] : []),
     [ENTRIES[0]!, true],
     [ENTRIES[1]!, true],
     [ENTRIES[1]!, false],

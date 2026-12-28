@@ -32,6 +32,7 @@ import {
   type LeaseState,
 } from '@ramu/shared/control/lease'
 import { COMPUTER_INPUT_BUSY, COMPUTER_LOCAL_INPUT, COMPUTER_REFUSALS } from '@ramu/shared/computerControl'
+import type { OutlineNode } from '@ramu/shared/screenOutline'
 import { SCREEN_ERRORS } from '@ramu/shared/screenViewerProblem'
 import { agentPointer, aimAt, PointerHold, type AgentPointer } from '@ramu/shared/agentPointer'
 import { CLAIM_WAIT_MS, ClaimWaitEnded, claimKey, claimTimedOut, type TargetClaims } from './claims'
@@ -86,7 +87,17 @@ export class ComputerSession {
   private lapse: { timer: ReturnType<typeof setTimeout>; of: string } | null = null
   /** Captures the agent waits for: it is using the screen however long they take. */
   private looking = 0
-  private latest: { id: string; width: number; height: number; capturedAt: number } | null = null
+  private latest: {
+    id: string
+    width: number
+    height: number
+    capturedAt: number
+    outline?: OutlineNode[]
+    /** False when the agent got this observation as an outline alone, so it has no picture to take a point from. */
+    pictured?: boolean
+  } | null = null
+  /** The outline a run last read, which its next one is compared with. */
+  private read: { runId: string; nodes: OutlineNode[] } | null = null
   private sequence = 0
   private queue: Promise<unknown> = Promise.resolve()
   private closed = false
@@ -320,6 +331,17 @@ export class ComputerSession {
     return this.latest?.id ?? null
   }
 
+  /** The outline this run last read here. Null before its first look. */
+  lastRead(runId: string): OutlineNode[] | null {
+    return this.read?.runId === runId ? this.read.nodes : null
+  }
+
+  /** Told what the agent was given of an observation: its outline, and whether the picture came with it. */
+  shown(runId: string, frame: ComputerObservation, pictured: boolean) {
+    if (frame.capture.outline) this.read = { runId, nodes: frame.capture.outline }
+    if (this.latest?.id === frame.id) this.latest.pictured = pictured
+  }
+
   /**
    * The agent run takes the session. Control follows use: it takes a session nobody drives, and one a person has left
    * alone for HUMAN_IDLE_MS. While they are still using it, or their device may come back to it, it is refused with a
@@ -484,7 +506,13 @@ export class ComputerSession {
       generation,
     }
     if (runId) {
-      this.latest = { id: meta.id, width: capture.width, height: capture.height, capturedAt: meta.capturedAt }
+      this.latest = {
+        id: meta.id,
+        width: capture.width,
+        height: capture.height,
+        capturedAt: meta.capturedAt,
+        ...(capture.outline ? { outline: capture.outline } : {}),
+      }
       this.lease = observed(this.lease, runId)
     }
     return { ...meta, capture }
@@ -515,14 +543,23 @@ export class ComputerSession {
       const latest = this.latest
       if (!latest || latest.id !== observationId) refuse('That observation is out of date. Observe the screen again.')
       const resolved: ComputerAction =
-        action.kind === 'scroll'
+        action.kind === 'scroll' && !action.ref
           ? {
               ...action,
               x: action.x ?? Math.floor(latest!.width / 2),
               y: action.y ?? Math.floor(latest!.height / 2),
             }
           : action
-      validateAction(resolved, latest!.width, latest!.height, isDevice)
+      const byRef = 'ref' in resolved && resolved.ref !== undefined
+      const outline = isDevice ? undefined : latest!.outline
+      validateAction(resolved, latest!.width, latest!.height, isDevice || !!outline)
+      if (byRef && outline && !outline.some((node) => String(node.ref) === (resolved as { ref?: string }).ref))
+        refuse('That ref is not in the latest observation. Observe the app again.')
+      const aimed = 'x' in action ? action.x !== undefined : action.kind === 'drag'
+      if (aimed && !byRef && latest!.pictured === false)
+        refuse(
+          'That observation came without a picture to take a point from. Use a ref, or observe with picture first.',
+        )
       if (await this.waitForTarget(signal)) {
         this.latest = null
         throw new ComputerWaited(
@@ -537,13 +574,15 @@ export class ComputerSession {
       this.latest = null // every action consumes the observation, even if it fails
       try {
         this.pointFor(resolved, previous)
-        const named = (resolved.kind === 'click' || resolved.kind === 'type') && !!resolved.ref
         let landed: { x: number; y: number } | undefined
-        const after = named
-          ? await this.backend.perform(this.aim, resolved, { landed: (at) => void (landed = at) })
+        const after = byRef
+          ? await this.backend.perform(this.aim, resolved, {
+              landed: (at) => void (landed = at),
+              ...(outline ? { seen: outline } : {}),
+            })
           : await this.backend.perform(this.aim, resolved)
         // Without a reported place the pointer goes, rather than stay where the agent no longer acts.
-        if (named && !landed) this.pointer.clear()
+        if (byRef && !landed) this.pointer.clear()
         else if (landed && !this.closed && generation === this.lease.generation) this.pointAt([landed], previous, true)
         if (after && !this.closed && generation === this.lease.generation) {
           const frame = this.observation(after, generation, runId)
@@ -705,28 +744,31 @@ export class ComputerSession {
   }
 }
 
+const NO_REFS = 'This screen has no refs. Use x and y from the picture.'
+
 function validateAction(action: ComputerAction, width: number, height: number, allowRef = false) {
   const inside = (x: number, y: number) =>
     Number.isFinite(x) && Number.isFinite(y) && x >= 0 && y >= 0 && x < width && y < height
   if (action.kind === 'type') {
-    if (action.ref !== undefined && !allowRef) refuse('Element references are supported only on a test device.')
+    if (action.ref !== undefined && !allowRef) refuse(NO_REFS)
     const canClear = action.clear === true && action.ref !== undefined
     if ((!canClear && !action.text) || action.text.length > MAX_COMPUTER_TEXT)
       refuse(`Text must be ${canClear ? '0' : '1'}–${MAX_COMPUTER_TEXT} characters.`)
   }
   if (action.kind === 'key' && !action.key) refuse('A key is required.')
   if (action.kind === 'click') {
-    if (action.ref !== undefined && !allowRef) refuse('Element references are supported only on a test device.')
+    if (action.ref !== undefined && !allowRef) refuse(NO_REFS)
     if (action.x !== undefined || action.y !== undefined) {
       if (action.x === undefined || action.y === undefined || !inside(action.x, action.y))
         refuse(`Point (${action.x}, ${action.y}) is outside the ${width}×${height} observed screen.`)
     } else if (!action.ref) {
-      refuse('Provide coordinates (or an element ref on a test device).')
+      refuse('Give the ref of a control in the latest observation, or x and y.')
     }
   }
   if (action.kind === 'scroll') {
     if (Number.isFinite(width) && action.dx === 0 && action.dy === 0) refuse('Give a non-zero dx or dy to scroll.')
-    if (action.x === undefined || action.y === undefined || !inside(action.x, action.y))
+    if (action.ref !== undefined && !allowRef) refuse(NO_REFS)
+    if (!action.ref && (action.x === undefined || action.y === undefined || !inside(action.x, action.y)))
       refuse(`Point (${action.x}, ${action.y}) is outside the ${width}×${height} observed screen.`)
   }
   if (action.kind === 'move' && !inside(action.x, action.y))

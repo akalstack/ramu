@@ -11,11 +11,13 @@ import {
   type ComputerBackend,
   type ComputerCapture,
   type ComputerModifier,
+  type ComputerPerformOptions,
   type ComputerRuntimeStatus,
   type ComputerTarget,
   type ComputerWindow,
 } from '@ramu/shared/computerBridge'
-import { MAX_COMPUTER_TREE_TEXT } from '@ramu/shared/computerBridge'
+import type { OutlineNode } from '@ramu/shared/screenOutline'
+import { holdsFocus, parseAppTree, relocate, type AppTree } from './appTree'
 import { inDesktopSession, outsideDesktopSession } from './desktopSession'
 import { ensureToolsOnPath, findExecutable } from '../providers/providerBinaries'
 
@@ -184,6 +186,20 @@ const backgroundRefused = (error: unknown) =>
   /method 'sky_\w+' (requires|is unavailable|is not supported|only supports|supports click_count)|sky_\w+ target (app is hidden|window no longer)/i.test(
     String(error),
   )
+
+/** What Open Computer Use says when it refused an element before sending it anything. */
+const NOTHING_SENT =
+  /nothing was sent|unknown element_index|has no (clickable frame|backing accessibility object)|cannot set a value for an element/i
+
+/** A scroll in pixels as the direction and pages Open Computer Use takes. */
+function scrolling({ dx, dy }: { dx: number; dy: number }) {
+  const vertical = Math.abs(dy) >= Math.abs(dx)
+  return {
+    vertical,
+    direction: vertical ? (dy > 0 ? 'down' : 'up') : dx > 0 ? 'right' : 'left',
+    pages: Math.max(0.25, Math.min(10, Math.abs(vertical ? dy : dx) / 600)),
+  }
+}
 
 export function parseApps(text: string): string[] {
   return text
@@ -699,12 +715,33 @@ export class OcuBackend implements ComputerBackend {
     return parseApps(result.content?.find((part) => part.type === 'text')?.text ?? '')
   }
 
-  private views = new Map<string, { areas: string[]; web: boolean; picture?: string }>()
+  private views = new Map<string, { areas: string[]; web: boolean; picture?: string; tree: AppTree }>()
 
   /** The window Open Computer Use reads and acts on for each app; it is shared by every thread using that app. */
   private selected = new Map<string, number | undefined>()
 
-  async capture(target: ComputerTarget, options?: { forViewer?: boolean }): Promise<ComputerCapture> {
+  private turns = new Map<string, Promise<unknown>>()
+
+  /**
+   * One at a time for each app: every read numbers its elements anew, so none may come between finding an element's
+   * number and acting on it.
+   */
+  private async inTurn<T>(app: string, work: () => Promise<T>): Promise<T> {
+    const turn = (this.turns.get(app) ?? Promise.resolve()).then(work, work)
+    const settled = turn.catch(() => {})
+    this.turns.set(app, settled)
+    try {
+      return await turn
+    } finally {
+      if (this.turns.get(app) === settled) this.turns.delete(app)
+    }
+  }
+
+  capture(target: ComputerTarget, options?: { forViewer?: boolean }): Promise<ComputerCapture> {
+    return this.inTurn(target.name, () => this.look(target, options))
+  }
+
+  private async look(target: ComputerTarget, options?: { forViewer?: boolean }): Promise<ComputerCapture> {
     const read = async (window: number | undefined) => {
       const result = await this.call('get_app_state', {
         app: target.name,
@@ -748,7 +785,7 @@ export class OcuBackend implements ComputerBackend {
   /** Another thread's look at the same app, or a new helper, may have left Open Computer Use on a different window. */
   private async select(target: ComputerTarget): Promise<void> {
     if (this.selected.get(target.name) === target.window) return
-    const { window } = await this.capture(target, { forViewer: true })
+    const { window } = await this.look(target, { forViewer: true })
     if (window !== target.window)
       throw new ComputerNotRun('The chosen window was closed, so the action did not run. Observe the app again.')
   }
@@ -756,11 +793,15 @@ export class OcuBackend implements ComputerBackend {
   /** The app as a tool result shows it: Open Computer Use answers every action with the app's refreshed state. */
   private snapshot(target: ComputerTarget, result: ToolResult): ComputerCapture | undefined {
     const tree = result.content?.find((part) => part.type === 'text')?.text ?? ''
+    const parsed = parseAppTree(tree)
     const areas = scrollAreas(tree)
     const before = this.views.get(target.name)
     this.views.set(target.name, {
-      ...(areas.length || !before ? { areas, web: tree.split('\n').some((line) => WEB_PAGE.test(line)) } : before),
+      ...(areas.length || !before
+        ? { areas, web: tree.split('\n').some((line) => WEB_PAGE.test(line)) }
+        : { areas: before.areas, web: before.web }),
       picture: pictureOf(result),
+      tree: parsed,
     })
     const image = result.content?.find((part) => part.type === 'image' && part.data)
     if (!image?.data) return undefined
@@ -771,14 +812,86 @@ export class OcuBackend implements ComputerBackend {
       width,
       height,
       scale: 1,
-      ...(tree.trim() ? { text: tree.slice(0, MAX_COMPUTER_TREE_TEXT) } : {}),
+      ...(parsed.nodes.length ? { outline: parsed.nodes } : {}),
+      ...(parsed.truncated ? { outlineCut: true as const } : {}),
+      ...(parsed.selected ? { selected: parsed.selected } : {}),
     }
   }
 
   /** Resolves with the app as the action left it, so a viewer sees the result without waiting for another capture. */
-  async perform(target: ComputerTarget, action: ComputerAction): Promise<ComputerCapture | undefined> {
+  async perform(
+    target: ComputerTarget,
+    action: ComputerAction,
+    options?: ComputerPerformOptions,
+  ): Promise<ComputerCapture | undefined> {
+    if ('ref' in action && action.ref !== undefined) {
+      const ref = Number(action.ref)
+      return this.inTurn(target.name, async () =>
+        this.snapshot(target, await this.actOn(target, action, ref, options?.seen ?? [])),
+      )
+    }
     const result = await this.act(target, action)
     return result && this.snapshot(target, result)
+  }
+
+  /** The number the app gives an element now, looking again when the last read was a short one made for a viewer. */
+  private async find(target: ComputerTarget, seen: OutlineNode[], ref: number): Promise<string> {
+    const known = this.views.get(target.name)?.tree.nodes
+    let now = known ? relocate(seen, ref, known) : null
+    if (now === null) {
+      const { outline = [], window } = await this.look(target)
+      if (window !== target.window)
+        throw new ComputerNotRun('The chosen window was closed, so the action did not run. Observe the app again.')
+      now = relocate(seen, ref, outline)
+    }
+    if (now === null)
+      throw new ComputerNotRun(
+        `What had ref ${ref} is gone or changed, so the action did not run. Observe the app again.`,
+      )
+    return String(now)
+  }
+
+  /** An action on an element the agent named. Refused before anything was sent, it certainly did not run. */
+  private async actOn(
+    target: ComputerTarget,
+    action: Extract<ComputerAction, { ref?: string }>,
+    ref: number,
+    seen: OutlineNode[],
+  ): Promise<ToolResult> {
+    const app = target.name
+    await this.select(target)
+    const element = await this.find(target, seen, ref)
+    const sent = async (work: Promise<ToolResult>) => {
+      try {
+        return await work
+      } catch (error) {
+        if (NOTHING_SENT.test(String(error)))
+          throw new ComputerNotRun(`${error instanceof Error ? error.message : String(error)} Nothing was done.`)
+        throw error
+      }
+    }
+    if (action.kind === 'click')
+      return sent(
+        this.click(target, {
+          app,
+          element_index: element,
+          ...(action.button ? { mouse_button: action.button } : {}),
+          ...(action.clickCount ? { click_count: action.clickCount } : {}),
+        }),
+      )
+    if (action.kind === 'scroll') {
+      const { direction, pages } = scrolling(action)
+      return sent(this.call('scroll', { app, element_index: element, direction, pages }))
+    }
+    if (action.clear) return sent(this.call('set_value', { app, element_index: element, value: action.text }))
+    const clicked = await sent(this.click(target, { app, element_index: element }))
+    this.snapshot(target, clicked)
+    const now = this.views.get(app)!.tree.nodes
+    const field = relocate(seen, ref, now)
+    // Typing goes wherever the focus is, so it stops here rather than end up in another field.
+    if (field !== null && !holdsFocus(now, field))
+      throw new Error('it was clicked but did not take the focus, so nothing was typed')
+    return this.type(target, action.text)
   }
 
   private async act(target: ComputerTarget, action: ComputerAction): Promise<ToolResult | undefined> {
@@ -818,12 +931,10 @@ export class OcuBackend implements ComputerBackend {
         // Scroll the app's own scroll area, in either direction, when the last observation showed one.
         const { areas, picture } = this.views.get(app) ?? {}
         const area = areas?.[0]
-        const vertical = Math.abs(action.dy) >= Math.abs(action.dx)
-        const amount = Math.max(0.25, Math.min(10, Math.abs(vertical ? action.dy : action.dx) / 600))
-        const direction = vertical ? (action.dy > 0 ? 'down' : 'up') : action.dx > 0 ? 'right' : 'left'
+        const { vertical, direction, pages } = scrolling(action)
         if (area) {
           try {
-            const result = await this.call('scroll', { app, element_index: area, direction, pages: amount })
+            const result = await this.call('scroll', { app, element_index: area, direction, pages })
             // A web page behind another app can ignore the wheel without any error. Its page keys still work there.
             if (!vertical || !this.views.get(app)?.web || !picture || pictureOf(result) !== picture) return result
           } catch (error) {

@@ -6,7 +6,7 @@ import type { ComputerCapture } from '@ramu/shared/computerBridge'
 
 /**
  * Providers known to show an MCP image result to the model. The others get the same screenshot as a file the agent can
- * open, plus the accessibility text, because whether they show the inline image is only learned from a live run.
+ * open, plus what can be read as text, because whether they show the inline image is only learned from a live run.
  */
 const SHOWS_IMAGE_RESULTS: ReadonlySet<AgentProvider> = new Set(['claude-code'])
 
@@ -41,17 +41,18 @@ export class EvidenceFiles {
 /** What the observe result tells a model that may not see the inline screenshot. */
 export function imageFallback(
   provider: AgentProvider,
-  capture: Pick<ComputerCapture, 'text'>,
+  capture: Pick<ComputerCapture, 'text' | 'outline'>,
   path: string | null,
 ): { screenshotPath?: string; note?: string } {
   if (showsImageResults(provider)) return {}
-  const hasText = !!capture.text
   const parts = [
     'Your provider may not show the screenshot attached to this result.',
     path ? `The same screenshot is saved at screenshotPath; open that file if your tools can read images.` : '',
-    hasText
-      ? 'The accessibility field describes the app’s controls.'
-      : 'This target has no accessibility text, so rely on the screenshot file and report if you cannot read it.',
+    capture.outline
+      ? 'The outline describes the app’s controls.'
+      : capture.text
+        ? 'The accessibility field describes the app’s controls.'
+        : 'This target has no accessibility text, so rely on the screenshot file and report if you cannot read it.',
   ]
   return { ...(path ? { screenshotPath: path } : {}), note: parts.filter(Boolean).join(' ') }
 }

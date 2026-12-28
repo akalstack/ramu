@@ -1039,7 +1039,7 @@ const SURFACE_TOOLS: Record<string, [done: string, running: string, icon: RamuTo
   browser_diagnostics: ['Read browser diagnostics', 'Reading browser diagnostics', 'book'],
   computer_status: ['Checked computer status', 'Checking computer status', 'search'],
   computer_open: ['Opened computer screen', 'Opening computer screen', 'wrench'],
-  computer_observe: ['Observed computer screen', 'Observing computer screen', 'search'],
+  computer_observe: ['Looked at the screen', 'Looking at the screen', 'search'],
   computer_click: ['Clicked on computer', 'Clicking on computer', 'wrench'],
   computer_type: ['Typed on computer', 'Typing on computer', 'wrench'],
   computer_key: ['Pressed key on computer', 'Pressing key on computer', 'wrench'],
@@ -1062,6 +1062,16 @@ function describeSurfaceTool(
   if (!entry) return null
   // A read that also took a picture is one that looked.
   const [done, running, icon] = (args.picture === true && LOOKED[name]) || entry
+  // An app is named, and read unless its picture came with it.
+  if (name === 'computer_observe' && text(data.app)) {
+    const seen = data.picture === true
+    return {
+      done: seen ? 'Looked at' : 'Read',
+      running: seen ? 'Looking at' : 'Reading',
+      icon,
+      subject: text(data.app),
+    }
+  }
   const subject =
     text(args.url) ??
     text(args.bundleId) ??

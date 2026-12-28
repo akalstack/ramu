@@ -62,7 +62,8 @@ Computer use works on macOS hosts only.
 There is no switch to let agents use the computer: the thread's access mode decides. In Full access the agent opens the main display or an app at once; other modes, and helper threads, ask with an approval card first. Paired devices need the host's **Computer use** permission to watch or control it (**Settings → Hosts and phones**).
 
 - The agent opens the computer with `computer_open`, optionally naming one app, and looks again later with `computer_observe`, which never takes control from you.
-- Each click, keystroke, scroll or drag returns the resulting screen.
+- An agent reads an app as an outline: its windows, lists, tables and controls with their state, and uses a control by name instead of guessing where it is. It gets a picture with its first look, whenever the app says little about its controls (a game or a drawing canvas), and when the look matters. The main display has only pictures. What a password field holds is never read.
+- Each click, keystroke or scroll returns what it changed. In an app, dragging still goes by points on a picture.
 - When a shared app has several windows, the agent can choose one and keep working in it while you use another. Drags work only in the app’s front window.
 - On the desktop, **Computer** (⌘⌥M) opens the computer's tab or asks which screen or app to share. Click outside the screen to give the keyboard back to Ramu.
 - On the phone, tap, hold, drag and pinch work like a remote desktop.
