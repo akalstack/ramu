@@ -34,6 +34,16 @@
     "limit": 4,
     "note": "--long: the idle reading again over a minute, 25 seconds after the last click. Chromium is still tidying memory then, so it may read above the idle limit."
   },
+  "growthHeapMb": {
+    "limit": 4,
+    "note": "--growth and --long: memory the window's code gained from the second block of rounds to the last, doing the same things again."
+  },
+  "growthDetached": {
+    "limit": 200,
+    "note": "The same for page elements that left the page and are still held."
+  },
+  "growthListeners": { "limit": 600, "note": "The same for event listeners." },
+  "growthKept": { "limit": 12, "note": "The same for repeating timers, observers and cached reads together." },
   "checkHeadroom": {
     "limit": 1.5,
     "note": "perf:check fails only above limit x headroom, so machine noise does not trip it."

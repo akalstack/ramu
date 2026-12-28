@@ -6,7 +6,8 @@
 //   pnpm build && pnpm perf:check                        short run; fails above a budget times its headroom
 //   node scripts/perf/perf.mjs --baseline --visible       full-length run with the window on screen
 //   node scripts/perf/perf.mjs --baseline --out output/perf --label before
-//   node scripts/perf/perf.mjs --long                    days of use in about four minutes, against its own limits
+//   node scripts/perf/perf.mjs --long                    days of use in some ten minutes, against its own limits
+//   pnpm perf:growth                                     the same kind of use for a few minutes; fails when it adds up
 //   node scripts/perf/perf.mjs --startup 10              only starts the app, ten times, and reads how long each took
 //
 // It starts the app on a profile it creates and removes, never the installed one. Run it alone: other work on the
@@ -42,7 +43,9 @@ const value = (name, fallback) => {
   return index >= 0 && argv[index + 1] ? argv[index + 1] : fallback
 }
 const baseline = flag('baseline')
-const label = value('label', baseline ? 'baseline' : 'check')
+const short = flag('growth')
+const longRun = short || flag('long')
+const label = value('label', baseline ? 'baseline' : short ? 'growth' : 'check')
 const out = resolve(value('out', join(root, 'output/perf')))
 const budgets = JSON.parse(readFileSync(join(import.meta.dirname, 'budgets.json'), 'utf8'))
 // Seconds each load is read for: the baseline's are long enough to average out, the check's short enough to gate.
@@ -242,7 +245,7 @@ async function loads() {
   if (flag('profile') && !serviceInspector) log('the service opened no inspector; profiling the windows only')
   await serviceInspector?.send('Profiler.enable')
   const { project } = await host.invoke('projects.addFolder', repo)
-  if (flag('long')) {
+  if (longRun) {
     // The page starts over with its timers counted from its first line.
     await page.addInitScript(countTimers)
     await page.reload()
@@ -253,9 +256,12 @@ async function loads() {
       projectId: project.id,
       electronPid,
       servicePid,
-      count: Number(value('threads', 24)),
-      turns: Number(value('turns', 3)),
+      count: Number(value('threads', short ? 10 : 30)),
+      turns: Number(value('turns', short ? 1 : 3)),
       switches: Number(value('switches', 500)),
+      blocks: Number(value('blocks', short ? 4 : 6)),
+      rounds: Number(value('rounds', short ? 9 : 45)),
+      short,
       log,
     })
     return
@@ -527,22 +533,31 @@ try {
 
 const p = result.phases
 const long = result.long
-const measured = flag('long')
-  ? {
-      longHeapGrowthMb: long && round(long.steps.switched.heapMb - long.steps.settled.heapMb),
-      longHeapLateGrowthMb: long && round(long.steps.switched.heapMb - long.steps.halfway.heapMb),
-      longNodes: long?.steps.panels.nodes,
-      longListeners: long?.steps.panels.listeners,
-      longBlockMs: long?.longestBlockMs,
-      longIdleCpuPercent: long?.idle.cpuPercent,
-    }
-  : {
-      idleCpuPercent: p.idle?.cpuPercent,
-      rssMbFiveThreads: p.stream5Open?.rssMb,
-      threadOpenP95Ms: p.stream5Open?.threadOpen?.p95Ms,
-      typingInputToPaintP95Ms: p.stream3Typing?.typing?.inputToPaintP95Ms,
-      typingLongTaskMaxMs: p.stream3Typing?.typing?.longTaskMaxMs,
-    }
+const growth = {
+  growthHeapMb: long?.growth?.heapMb,
+  growthDetached: long?.growth?.detached,
+  growthListeners: long?.growth?.listeners,
+  growthKept: long?.growth?.kept,
+}
+const measured = short
+  ? growth
+  : longRun
+    ? {
+        ...growth,
+        longHeapGrowthMb: long && round(long.steps.switched.heapMb - long.steps.settled.heapMb),
+        longHeapLateGrowthMb: long && round(long.steps.switched.heapMb - long.steps.halfway.heapMb),
+        longNodes: long?.steps.panels.nodes,
+        longListeners: long?.steps.panels.listeners,
+        longBlockMs: long?.longestBlockMs,
+        longIdleCpuPercent: long?.idle.cpuPercent,
+      }
+    : {
+        idleCpuPercent: p.idle?.cpuPercent,
+        rssMbFiveThreads: p.stream5Open?.rssMb,
+        threadOpenP95Ms: p.stream5Open?.threadOpen?.p95Ms,
+        typingInputToPaintP95Ms: p.stream3Typing?.typing?.inputToPaintP95Ms,
+        typingLongTaskMaxMs: p.stream3Typing?.typing?.longTaskMaxMs,
+      }
 const { headroom, results: evaluated } = evaluateBudgets(measured, budgets, { baseline, runner })
 result.budgets = result.startup ? {} : evaluated
 result.rendererErrors = errors
