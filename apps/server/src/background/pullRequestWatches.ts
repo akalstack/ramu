@@ -130,8 +130,13 @@ interface Watch {
   /** The newest head a reviewer's watch has seen but not followed up yet, and since when, to wait for pushes to stop. */
   pushedHead?: string
   pushedAt?: number
-  /** Checks were seen running or failing since the thread was last told they passed; only then does a green read count. */
+  /**
+   * The thread is owed word that the checks passed: they were not all green when last read, or had not been reported yet.
+   * Checks that were green before the watch began are not news.
+   */
   unfinished?: boolean
+  /** The commit whose checks were last read finished, so a push whose checks pass between two reads is still told. */
+  checkedHead?: string
   /** The fix rounds of the current run of red checks; cleared once every check finishes green. */
   fix?: FixRun
   /** When the automatic review rounds of the last day were handed over. */
@@ -178,6 +183,14 @@ const linkOf = (pr: PullRequestInfo) => ({
 
 const isRateLimit = (error: unknown) =>
   /rate limit|HTTP 429|secondary rate/i.test(error instanceof Error ? error.message : '')
+
+/** Every check the service reports has finished without a failure; none reported yet says nothing. */
+const checksGreen = (pr: PullRequestInfo) =>
+  pr.checks.length > 0 && !pr.checks.some((check) => check.state === 'pending' || check.state === 'failure')
+
+/** A watch's start: checks that are not green yet are owed to the thread, however fast they pass. */
+const owedGreen = (pr: PullRequestInfo): Pick<Watch, 'unfinished' | 'checkedHead'> =>
+  checksGreen(pr) ? (pr.headCommit ? { checkedHead: pr.headCommit } : {}) : { unfinished: true }
 
 function checksSignature(pr: PullRequestInfo): string {
   return fingerprint({ head: pr.headCommit, checks: pr.checks.filter((check) => check.state === 'failure') })
@@ -458,6 +471,7 @@ export class PullRequestWatchService {
       account,
       delivered: {},
       since: Date.now(),
+      ...owedGreen(pr),
       ...(side === 'reviewer' ? { role: side, ...(pr.headCommit ? { head: pr.headCommit } : {}) } : {}),
     }
     this.save([...this.list().filter((w) => w.cwd !== cwd || w.url !== url), watch])
@@ -542,6 +556,7 @@ export class PullRequestWatchService {
       account: await resolvedAccountChoice(cwd),
       delivered: {},
       since: Date.now(),
+      ...owedGreen(pr),
     }
     if (!this.valid(watch)) return
     this.save([...this.list(), watch])
@@ -1138,23 +1153,35 @@ export class PullRequestWatchService {
     }
   }
 
-  /** Running or failing checks start a new cycle: the next all-green read is news, and may be told again. */
+  /**
+   * Checks that are not green start a new cycle: the next all-green read is news, and may be told again. So does a new
+   * commit already green when first read, whose checks passed between two reads.
+   */
   private armGreen(watch: Watch, pr: PullRequestInfo): void {
-    if (!pr.checks.some((check) => check.state === 'pending' || check.state === 'failure')) return
+    const current = this.find(watch.id)
+    if (!current) return
+    if (checksGreen(pr)) {
+      const head = pr.headCommit
+      if (!head || current.checkedHead === head) return
+      const pushed = current.checkedHead !== undefined && current.delivered.green !== head
+      this.update(watch.id, { checkedHead: head, ...(pushed ? { unfinished: true } : {}) })
+      return
+    }
+    // A service that lists no checks for a moment, on a commit already told green, starts nothing.
+    if (!pr.checks.length && current.checkedHead === (pr.headCommit ?? current.checkedHead)) return
     this.forget(watch.id, 'green')
-    if (this.find(watch.id)?.unfinished) return
-    this.update(watch.id, { unfinished: true })
+    if (!current.unfinished) this.update(watch.id, { unfinished: true })
   }
 
   /**
-   * Tells the thread once that its pull request's checks all passed, after they were seen running or failing. Not
-   * for a merge Ramu holds (it merges and the merge is told), nor for a goal, which resumes on the checks itself.
+   * Tells the thread once that its pull request's checks all passed, also while it works toward a goal: a turn that
+   * began before the pass may end believing they still run, and nothing would tell it later. Waiting in the queue, the
+   * message goes out when that turn ends. Not for a merge Ramu holds: it merges, and the merge is told.
    */
   private async pollGreen(watch: Watch, pr: PullRequestInfo): Promise<void> {
-    if ((watch.role ?? 'author') !== 'author') return
-    if (!pr.checks.length || pr.checks.some((check) => check.state === 'pending' || check.state === 'failure')) return
+    if ((watch.role ?? 'author') !== 'author' || !checksGreen(pr)) return
     if (!this.find(watch.id)?.unfinished) return
-    if (this.holdsMerge(watch.url) || this.agents.getGoal(watch.sessionId)?.status === 'active') {
+    if (this.holdsMerge(watch.url)) {
       this.update(watch.id, { unfinished: false })
       return
     }
