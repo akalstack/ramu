@@ -12,7 +12,7 @@ import { browserUserAgent } from '@ramu/shared/browserIdentity'
 import type { GuestFactory, GuestHandlers, GuestPage, PageSnapshot } from './browserRuntime'
 import { BrowserDebugger } from './browserDebugger'
 import { AgentPointerWindow } from './agentPointerWindow'
-import type { AgentPointer, PointerAim } from '@ramu/shared/agentPointer'
+import type { AgentPointer } from '@ramu/shared/agentPointer'
 import type {
   BrowserDiagnostics,
   BrowserFieldFocus,
