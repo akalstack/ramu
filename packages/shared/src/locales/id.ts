@@ -10306,7 +10306,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   Lookups: 'Pencarian',
   'Create and change routines': 'Membuat dan mengubah rutinitas',
   'Catalog skills': 'Skill dari katalog',
-  'New repositories': 'Repositori baru',
   'Messages and comments to people': 'Pesan dan komentar untuk orang lain',
   'Public publishing': 'Publikasi publik',
   'Deleting remote or lasting data': 'Menghapus data jarak jauh atau permanen',
@@ -10333,8 +10332,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Applies at once with Undo on its card. Access, security and accounts only the person changes.':
     'Langsung diterapkan dengan Undo di kartunya. Akses, keamanan, dan akun hanya diubah oleh orang itu.',
   'Installs from Ramu’s catalog; anything else asks.': 'Memasang dari katalog Ramu; selain itu tetap bertanya.',
-  'A new folder with the framework’s own generator, or an existing folder added to Ramu.':
-    'Folder baru dengan generator milik framework, atau folder yang sudah ada ditambahkan ke Ramu.',
   'Reaches someone other than the person: replies, reviews and comments on others’ pull requests, and deleting a comment.':
     'Menjangkau orang lain selain kamu: balasan, review, dan komentar di pull request milik orang lain, serta menghapus komentar.',
   'Anything anyone with the link can see.': 'Apa pun yang bisa dilihat siapa saja yang punya tautannya.',
@@ -13089,4 +13086,42 @@ export const indonesian: Readonly<Record<string, string>> = {
   "{0}'s memories could not be read: {1}": 'Memori {0} tidak dapat dibaca: {1}',
   'Search, edit, archive and import them in Customize.': 'Cari, ubah, arsipkan, dan impor di Kustomisasi.',
   'Notes agents save and read on every provider, so the next thread knows what this one learned.': 'Catatan yang disimpan dan dibaca agen di semua penyedia, sehingga thread berikutnya tahu apa yang dipelajari di sini.',
+  'Also rename the folder':
+    'Ganti nama foldernya juga',
+  'Threads, worktrees and terminals follow. The repository online and its remotes stay as they are. Editors and terminals outside Ramu need the new path.':
+    'Thread, worktree, dan terminal ikut berpindah. Repositori online dan remote-nya tetap. Editor dan terminal di luar Ramu perlu lokasi yang baru.',
+  'Renamed {0} to {1}':
+    '{0} diganti namanya menjadi {1}',
+  'Only the name in Ramu changed.':
+    'Hanya nama di Ramu yang berubah.',
+  'Create, add and rename repositories':
+    'Membuat, menambah, dan mengganti nama repositori',
+  'A new folder with the framework’s own generator, an existing folder added to Ramu, or a repository renamed with its folder on this host. Outside Full access, each one still asks on its own card.':
+    'Folder baru dengan generator milik framework, folder yang sudah ada ditambahkan ke Ramu, atau repositori yang diganti namanya bersama foldernya di host ini. Di luar Akses penuh, masing-masing tetap bertanya lewat kartunya sendiri.',
+  'Renamed a repository':
+    'Mengganti nama repositori',
+  'Renaming a repository':
+    'Sedang mengganti nama repositori',
+  '“{name}” is not a safe folder name. Leave out / \\ : * ? " < > | and a dot, dash or space at the start.':
+    '“{name}” bukan nama folder yang aman. Jangan pakai / \\ : * ? " < > | serta titik, tanda hubung, atau spasi di awal.',
+  'The folder {from} is not there.':
+    'Folder {from} tidak ada.',
+  '{from} is a link to another folder. Rename that folder itself.':
+    '{from} adalah tautan ke folder lain. Ganti nama folder itu sendiri.',
+  '{from} is a disk of its own, not a folder on one.':
+    '{from} adalah disk tersendiri, bukan folder di dalamnya.',
+  '{from} is a worktree or submodule of another repository, which would lose it.':
+    '{from} adalah worktree atau submodule dari repositori lain, yang akan kehilangannya.',
+  'Ramu itself runs from {from} or keeps its data there.':
+    'Ramu sendiri berjalan dari {from} atau menyimpan datanya di sana.',
+  '{from} also holds the repository “{name}”.':
+    '{from} juga memuat repositori “{name}”.',
+  '{from} lies inside the repository “{name}”.':
+    '{from} berada di dalam repositori “{name}”.',
+  'Ramu may not change {from}.':
+    'Ramu tidak boleh mengubah {from}.',
+  '{to} already exists.':
+    '{to} sudah ada.',
+  'It brings several folders together, so only the name can change.':
+    'Repositori ini menggabungkan beberapa folder, jadi hanya namanya yang bisa diganti.',
 }

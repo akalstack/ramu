@@ -719,6 +719,14 @@ type AgentEventBody =
   | { kind: 'review-draft'; url: string; number: number; repoId: string; drafts: 'review' | 'replies' }
   /** Settings the agent asked to change in one call; the card itself is read from the host by id. */
   | { kind: 'settings-change'; cardId: string }
+  /** An agent renamed a repository; `folder` when its folder on the host went along. `activityId` is what Undo takes. */
+  | {
+      kind: 'repository-rename'
+      activityId: string
+      before: string
+      name: string
+      folder?: { from: string; to: string }
+    }
   /** A tool Ramu suggests from what the thread did; the card itself is read from the host by id. */
   | { kind: 'tool-suggestion'; cardId: string }
   /** A recording of the thread's test device or a browser tab, shown where it ended. */

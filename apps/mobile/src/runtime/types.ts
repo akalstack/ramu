@@ -195,6 +195,12 @@ export type TranscriptItem = (
   /** A finished recording of the thread's test device or a browser tab. */
   | { kind: 'recording'; id: string; recording: import('@ramu/shared/recording').ThreadRecording }
   | { kind: 'settings-change'; id: string; cardId: string }
+  /** A repository an agent renamed. */
+  | {
+      kind: 'repository-rename'
+      id: string
+      event: Extract<import('@ramu/shared/types').AgentEvent, { kind: 'repository-rename' }>
+    }
   /** A tool Ramu suggests from what the thread did. */
   | { kind: 'tool-suggestion'; id: string; cardId: string }
   /** This thread continues on another host. */

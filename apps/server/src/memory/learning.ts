@@ -361,6 +361,17 @@ export class LearningService {
     if (reconcileSkillLinks(target, join(exportDir, 'skills'), join(this.root, 'export')).created.length)
       void excludeSkillLinks(target)
   }
+  /** A repository's folder was renamed, and the links placed in it went along. */
+  followFolder(moved: (path: string) => string) {
+    for (const [key, target] of this.exported) this.exported.set(key, { ...target, cwd: moved(target.cwd) })
+    for (const [dir, { target, export: exportDir }] of [...this.linked]) {
+      const now = moved(dir)
+      if (now === dir) continue
+      this.linked.delete(dir)
+      this.linked.set(now, { target: { ...target, dir: now, cwd: moved(target.cwd) }, export: exportDir })
+    }
+    this.saveLinks()
+  }
   /**
    * Ramu-owned and never inside a user's skill folders: a local plugin whose `skills/ramu-<name>/SKILL.md` entries are the
    * active skills of one scope (project skills win over global ones). Skills that left the scope are removed.

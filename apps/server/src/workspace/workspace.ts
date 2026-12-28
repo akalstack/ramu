@@ -355,7 +355,7 @@ export class Workspace {
   readonly scratchpads: Scratchpads
   private readonly roots: WorktreeRoots
   constructor(
-    private readonly db: Db,
+    readonly db: Db,
     /** Directory under which task-owned worktrees are created. */
     private readonly worktreesRoot: string,
     /** A project on another volume gets its worktrees on that volume, so dependencies link instead of copying. */
@@ -689,7 +689,7 @@ export class Workspace {
     return repo
   }
 
-  private getProject(id: string): Project {
+  getProject(id: string): Project {
     const p = this.db
       .prepare('SELECT id, name, root, created_at AS createdAt, aliases, description FROM projects WHERE id = ?')
       .get(id) as unknown as ProjectRow | undefined

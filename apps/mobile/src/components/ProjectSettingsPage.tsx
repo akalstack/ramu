@@ -35,7 +35,7 @@ import { VIEW_ONLY_WRITE_NOTICE } from '../runtime/viewerAccess'
 import { font, space } from '../theme'
 import { CutText } from './CutText'
 import { LoadingLine } from './LoadingLine'
-import { NameForm } from './NameForm'
+import { RenameRepositoryForm } from './RenameRepositoryForm'
 import { ProjectCommandSettings } from './ProjectCommandSettings'
 import { ProjectIcon } from './ProjectIcon'
 import { ProjectIconSheet } from './ProjectIconSheet'
@@ -315,17 +315,15 @@ export function ProjectSettingsPage({ project, onGone }: { project: MobileProjec
       <SheetSlot>
         {open === 'name' ? (
           <Sheet open title={say('Rename repository')} onClose={() => setOpen(null)}>
-            <NameForm
-              current={project.name}
-              label={say('Repository name')}
-              placeholder={say('Repository name')}
+            <RenameRepositoryForm
+              computerId={project.computerId}
+              projectId={raw}
+              name={project.name}
               disabled={block !== null}
-              onSave={async (next) => {
+              check={() => {
                 if (latest.current.block) throw new Error(say('Host is offline'))
-                await store.invoke(project.computerId, 'projects.rename', raw, next)
-                await store.refresh(project.computerId)
-                setOpen(null)
               }}
+              onDone={() => setOpen(null)}
               onCancel={() => setOpen(null)}
             />
           </Sheet>

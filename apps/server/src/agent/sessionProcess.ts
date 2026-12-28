@@ -63,6 +63,7 @@ import { providerAdapter } from '../providers/adapters'
 import { acpTerminalHostFor } from '../providers/acpTerminals'
 import { sameProviderIdentity } from '../providers/selectionTransition'
 import { accountEnvironment } from './projectSetup'
+import { renamedFoldersNote } from '../workspace/repositoryFolder'
 import type { AdvisorService } from './advisorService'
 import type { ContextUsageTracker } from './contextUsage'
 import type { MessageDispatcher } from './messageDispatcher'
@@ -721,11 +722,12 @@ export class SessionProcess {
     this.firstMessageGuidance.delete(id)
     this.guidanceLost.delete(id)
     this.lastCompaction.delete(id)
+    const renamedFolders = connection && renamedFoldersNote(this.db, [s.cwd, ...s.covers], s.createdAt)
     if (connection?.helper) {
       const noCredits = this.host.preferences()?.removeAgentCredits !== false
       // A helper works for its thread, so the instructions that thread follows are its rules too.
       const own = (rules: string | undefined) =>
-        [rules, instructionsBlock(this.db, s.taskId)].filter(Boolean).join('\n\n') || undefined
+        [rules, renamedFolders, instructionsBlock(this.db, s.taskId)].filter(Boolean).join('\n\n') || undefined
       connection.instructions = helperGuidance({ rules: own(rulesText), noCredits })
       if (s.provider !== 'codex' && s.provider !== 'claude-code')
         this.firstMessageGuidance.set(id, (_goal, rules) => helperGuidance({ rules: own(rules), noCredits }))
@@ -754,6 +756,7 @@ export class SessionProcess {
         noCredits: this.host.preferences()?.removeAgentCredits !== false,
         chores: !s.parentId && isChoreThread(this.db, s.taskId),
         ...(scratchpad ? { scratchpad } : {}),
+        ...(renamedFolders ? { renamedFolders } : {}),
         inAppChat: !s.parentId && isInAppChat(this.db, s.taskId),
         chatApp: !s.parentId && isConversationThread(this.db, s.taskId) && !isInAppChat(this.db, s.taskId),
         chatInstructions: instructionsBlock(this.db, s.taskId),

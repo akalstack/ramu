@@ -66,7 +66,7 @@ export const threadFolderKey = (taskId: string): string => `thread-folder:${task
 
 const MAX_NAME = 40
 // Names Windows refuses for a file or folder whatever the extension; a folder synced or copied there must still open.
-const RESERVED = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i
+export const RESERVED_NAME = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i
 
 /**
  * A thread title as a short folder name every desktop system accepts: no path separators or characters Windows and
@@ -87,7 +87,7 @@ export function threadFolderName(title: string): string {
     if (space >= MAX_NAME / 2) name = name.slice(0, space)
   }
   name = name.replace(/[\s.,;([{\-–—]+$/u, '')
-  return !name || RESERVED.test(name) ? `Thread${name ? ` ${name}` : ''}` : name
+  return !name || RESERVED_NAME.test(name) ? `Thread${name ? ` ${name}` : ''}` : name
 }
 
 /**

@@ -56,6 +56,7 @@ import { agentSettings, attachmentIds, id, workModel } from '../schemas'
 import { GROUP_NAME_MAX } from '@ramu/shared/chat/projectGroups'
 import type { RegisterHandlers } from '../types'
 import { repositoryRemoval } from '../repositoryRemoval'
+import { repositoryRename, type RenameRepositoryOptions } from '../repositoryRename'
 import { threadOps } from '../threadOps'
 import { WRITING_STATES } from '../../agent/constants'
 import { connectCheckout, findCheckouts } from '../../workspace/checkouts'
@@ -180,6 +181,7 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
   } = ctx
   const { deleteThread, threadSummaries, setDone, setArchived } = threadOps(ctx)
   const repositories = repositoryRemoval(ctx)
+  const renames = repositoryRename(ctx)
   const continuations = () => {
     if (!threads) throw new Error('Continuing threads is unavailable on this host.')
     return threads
@@ -880,8 +882,16 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
       run: (p: string, aliases: string[], description: string) => workspace.setProjectRouting(p, aliases, description),
     },
     'projects.rename': {
+      args: z.tuple([
+        id,
+        z.string().max(200),
+        z.object({ folder: z.boolean().optional(), folderName: z.string().max(200).optional() }).optional(),
+      ]),
+      run: (p: string, name: string, options?: RenameRepositoryOptions) => renames.rename(p, name, options),
+    },
+    'projects.folderRename': {
       args: z.tuple([id, z.string().max(200)]),
-      run: (p: string, name: string) => workspace.renameProject(p, name),
+      run: (p: string, name: string) => renames.plan(p, name),
     },
     'projects.remove': {
       args: z.tuple([id, z.object({ deleteThreads: z.literal(true) }).optional()]),

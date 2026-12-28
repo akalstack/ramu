@@ -273,6 +273,7 @@ export function WorkRowIcon({ icon, color, failedLabel }: { icon: WorkRowMark; c
 import { messagePreview } from '@ramu/shared/chat/messagePreview'
 import { RamuGlyph } from './AnimatedMark'
 import { PullRequestWritesCard } from './PullRequestWritesCard'
+import { RepositoryRenameCard } from './RepositoryRenameCard'
 import { SettingsChangeCard } from './SettingsChangeCard'
 import { ToolSuggestionCard } from './ToolSuggestionCard'
 import { AttachmentTextSheet } from './AttachmentTextSheet'
@@ -1272,6 +1273,8 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
       return <RecordingCard recording={item.recording} chat={chat} />
     case 'settings-change':
       return <SettingsChangeCard computerId={chat.computerId} cardId={item.cardId} />
+    case 'repository-rename':
+      return <RepositoryRenameCard computerId={chat.computerId} event={item.event} />
     case 'tool-suggestion':
       return <ToolSuggestionCard computerId={chat.computerId} cardId={item.cardId} />
     case 'continued':
