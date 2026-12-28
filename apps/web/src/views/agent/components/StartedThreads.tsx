@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useContext, useState, type ReactNode } from 'react'
 import { collapseReports, earlierReportLines, reportsHeadline } from '@ramu/shared/chat/threadReports'
 import { requestHeadline, requestProgress, requestSections } from '@ramu/shared/chat/requestReport'
 import {
@@ -61,6 +61,7 @@ import { MarkdownText } from '../../../chat/MarkdownText'
 import { ChatMarkdownImage } from '../../../chat/ChatImage'
 import { t, useLanguage } from '../../../i18n'
 import { useWorkspace } from '../../../workspace/workspace'
+import { BesideChat } from '../../../workspace/summaryPane'
 import { Row } from '../../../workspace/summaryParts'
 import { useHost } from '../../../workspace/HostProvider'
 import { useHostSelection } from '../../../workspace/HostSelection'
@@ -92,7 +93,10 @@ const ReportMergeDialog = lazy(() =>
   import('../../../git/ReportMergeDialog').then((module) => ({ default: module.ReportMergeDialog })),
 )
 
-/** Where a thread an agent started came from, in the summary; it opens that thread. */
+/**
+ * Where a thread an agent started came from, in the summary; it opens that thread. Left out while the thread stands
+ * beside the project that started it.
+ */
 export function ThreadOriginRow({ taskId }: { taskId: string | undefined }) {
   useLanguage()
   const ws = useWorkspace()
@@ -100,7 +104,8 @@ export function ThreadOriginRow({ taskId }: { taskId: string | undefined }) {
   const from = continuedFrom(origin)
   const computers = useComputers()?.computers
   const { select } = useHostSelection()
-  if (!origin) return null
+  const beside = useContext(BesideChat)
+  if (!origin || (beside && origin.taskId === beside.taskId)) return null
   const title = origin.title ?? t('another thread')
   // One the person continued here opens its original, on a host this device knows.
   const original = from && computers?.find((computer) => computer.id === from.hostId || computer.hostId === from.hostId)
