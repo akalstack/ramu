@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { ChevronRight, RefreshCw } from '@/icons'
+import { ChevronRight } from '@/icons'
+import { LoadingIcon } from '@/components/loading-icon'
 import { MEMORY_IMPORT_NAMES } from '@ramu/shared/memoryImport'
 import type { ImportableSkill } from '@ramu/shared/types'
 import { RowButton } from '@/components/row-button'
@@ -57,11 +58,7 @@ export function SkillsElsewhere({
                   {`${MEMORY_IMPORT_NAMES[skill.tool]} · ${skill.description}`}
                 </span>
               </span>
-              {busy === skill.path ? (
-                <RefreshCw size={13} className="animate-spin" aria-hidden />
-              ) : (
-                <ChevronRight size={14} aria-hidden />
-              )}
+              {busy === skill.path ? <LoadingIcon /> : <ChevronRight size={14} aria-hidden />}
             </RowButton>
           ))
         ) : (

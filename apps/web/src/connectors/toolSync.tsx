@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { RefreshCw, X } from '@/icons'
+import { X } from '@/icons'
+import { LoadingIcon } from '@/components/loading-icon'
 import {
   availableOn,
   keptOn,
@@ -101,7 +102,7 @@ export function WaitingTools({
                   disabled={busy !== null}
                   onClick={() => (entry.state === 'remove' ? onRemove(entry) : onReview(entry))}
                 >
-                  {busy === entry.key ? <RefreshCw size={13} className="animate-spin" /> : null}
+                  {busy === entry.key ? <LoadingIcon /> : null}
                   {entry.state === 'remove'
                     ? t('Remove here')
                     : entry.state === 'update'

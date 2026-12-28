@@ -7,7 +7,8 @@ import { t, useLanguage } from '../i18n'
 import { useContext, useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ownHostId } from '../hosts'
-import { Download, RefreshCw } from '@/icons'
+import { Download } from '@/icons'
+import { RefreshIcon } from '@/components/refresh-icon'
 import { repeat } from '@ramu/shared/repeat'
 import { pendingProviderUpdates } from '@ramu/shared/updates'
 import { Button } from '@/components/desktop-button'
@@ -421,7 +422,7 @@ export function ProviderSettings({
           </span>
           <span className="flex flex-none items-center gap-2.5">
             <Button variant="ghost" size="sm" disabled={busy} onClick={() => void refresh(true)}>
-              <RefreshCw size={14} className={busy ? 'spin [animation:spin_0.9s_linear_infinite]' : ''} />
+              <RefreshIcon busy={busy} />
               {busy ? t('Checking providers…') : t('Check now')}
             </Button>
             <Switch

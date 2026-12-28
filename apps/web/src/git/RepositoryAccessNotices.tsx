@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Eye, RefreshCw, Settings2, TriangleAlert } from '@/icons'
+import { RefreshIcon } from '@/components/refresh-icon'
 import {
   accessGroups,
   groupReadFailure,
@@ -13,7 +14,6 @@ import { forgeBrand } from '@ramu/shared/brands'
 import { FORGE_NAMES } from '@ramu/shared/pullRequests'
 import { BrandIcon } from '@/components/brand-icon'
 import { Button } from '@/components/desktop-button'
-import { cn } from 'cn'
 import { t } from '../i18n'
 import { HostProvider } from '../workspace/HostProvider'
 import { projectCtx } from '../workspace/workspace'
@@ -181,7 +181,7 @@ export function RepositoryAccessNotices({
                 </Button>
               ) : (
                 <Button variant="secondary" size="xs" disabled={retrying} onClick={onRetry}>
-                  <RefreshCw size={12} className={cn(retrying && 'animate-spin motion-reduce:animate-none')} />
+                  <RefreshIcon busy={retrying} />
                   {t('Retry')}
                 </Button>
               )

@@ -4,7 +4,8 @@ import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { cn } from 'cn'
 import { t, useLanguage } from './../i18n'
 import { Button } from '@/components/desktop-button'
-import { RotateCw, WrapText } from '@/icons'
+import { WrapText } from '@/icons'
+import { RefreshIcon } from '@/components/refresh-icon'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { MarkdownViewControl, initialMarkdownView } from '../editor/MarkdownViewControl'
 import type { AppPreferences } from '@ramu/shared/types'
@@ -465,7 +466,7 @@ function TextFileView({
             void reload().finally(() => setReloading(false))
           }}
         >
-          <RotateCw size={14} className={reloading ? 'spin [animation:spin_0.9s_linear_infinite]' : ''} />
+          <RefreshIcon busy={reloading} />
         </Button>
         {(!markdown || mode === 'source') && (
           <Button

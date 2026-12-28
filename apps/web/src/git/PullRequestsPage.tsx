@@ -378,7 +378,6 @@ export function PullRequestsPage() {
     ...new Set(repositories.filter((repo) => repo.reading && inScope(repo)).map((repo) => repo.repoName)),
   ]
   const loading = lists.some(({ query }) => query.isLoading)
-  const fetching = lists.some(({ query }) => query.isFetching)
   const settled = (lists.some(({ query }) => query.isSuccess) || rows.length > 0) && !loading
   const load = useLoadState({ hasData: rows.length > 0, loading: loading || reading.length > 0 })
   // A connected host that could not answer has a notice above the list; one that is offline is on the line under it.
@@ -754,8 +753,7 @@ export function PullRequestsPage() {
               label={t('Refresh pull requests')}
               title={`${t('Refresh')} (r)`}
               updatedAt={updatedAt}
-              busy={refreshing || fetching}
-              disabled={refreshing}
+              busy={refreshing}
               onClick={() => void refresh()}
             />
           </>
