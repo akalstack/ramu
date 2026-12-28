@@ -1,6 +1,7 @@
 import { memo, useContext, useMemo, type ComponentProps, type Ref } from 'react'
 import Markdown from 'react-markdown'
 import { markdownBlocks } from '@ramu/shared/chat/markdownBlocks'
+import { remarkLineBreaks } from '@ramu/shared/chat/lineBreaks'
 import remarkGfm from 'remark-gfm'
 import { cn } from 'cn'
 import type { ProseDensity } from '@ramu/shared/prose'
@@ -52,7 +53,7 @@ export function MarkdownText({
   const blocks = useMemo(() => (streaming === undefined ? null : markdownBlocks(children)), [children, streaming])
   const linked = useContext(MarkdownLinks)
   const shared = {
-    remarkPlugins,
+    remarkPlugins: [...(remarkPlugins ?? []), remarkLineBreaks],
     ...(components ? { components } : (linked ?? { components: chatMarkdownComponents })),
     ...markdown,
   }

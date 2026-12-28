@@ -14,6 +14,49 @@ const root = resolve(import.meta.dirname, '../..')
 const output = join(root, 'output/desktop-smoke')
 
 /**
+ * How Markdown tables sit in a frame of `width`, laid out by the built styles in the running window: a pull request's
+ * text, whose words may break anywhere, holding a table drawn as `ChatMarkdown` draws it.
+ */
+function tableLayout({ width, rows }) {
+  const text = document.createElement('div')
+  text.className = 'ramu-prose [overflow-wrap:anywhere]'
+  text.dataset.density = 'compact'
+  text.style.cssText = `position:fixed;left:0;top:0;width:${width}px`
+  text.innerHTML = `<div class="w-fit max-w-full"><div class="overflow-hidden"><div data-slot="table-container" class="relative w-full overflow-x-auto"><table data-slot="table" class="w-auto border-collapse text-control">${rows
+    .map(
+      (row) =>
+        `<tr>${row.map(([words, holds]) => `<td data-slot="table-cell" class="px-3 py-2 whitespace-normal"${holds ? ` data-holds="${holds}"` : ''}><span>${words}</span></td>`).join('')}</tr>`,
+    )
+    .join('')}</table></div></div></div>`
+  document.body.append(text)
+  const range = document.createRange()
+  // A word on one line has one box; one cut by its column has several.
+  const cut = [...text.querySelectorAll('td:not([data-holds="long-word"]) span')].flatMap((span) => {
+    const node = span.firstChild
+    return [...node.data.matchAll(/\S+/g)]
+      .filter((word) => {
+        range.setStart(node, word.index)
+        range.setEnd(node, word.index + word[0].length)
+        return new Set([...range.getClientRects()].map((box) => Math.round(box.top))).size > 1
+      })
+      .map((word) => word[0])
+  })
+  const frame = text.querySelector('[data-slot="table-container"]')
+  const layout = {
+    cut,
+    scrolls: frame.scrollWidth > frame.clientWidth,
+    pageScrolls: text.scrollWidth > text.clientWidth,
+    frame: frame.clientWidth,
+    table: frame.scrollWidth,
+    columns: [...text.querySelectorAll('tr:first-child td')].map((cell) =>
+      Math.round(cell.getBoundingClientRect().width),
+    ),
+  }
+  text.remove()
+  return layout
+}
+
+/**
  * The controls in the window's top rows, or in `bar` alone, that a mouse cannot press. Electron builds one drag
  * shape from every mounted element in document order, by place on screen: a later `drag` area takes a control's clicks
  * whatever its z-index, also from a view that is hidden but still mounted. Clicks sent by the test skip drag areas, so
@@ -203,6 +246,25 @@ test('desktop shell starts without fatal errors', async () => {
       await page.click('.sidebar-toggle')
       await page.waitForSelector('.shell:not(.no-sidebar)', { state: 'attached' })
     }
+    const checks = ['#412', 'Find closed', 'Merged', 'yesterday', 'Reconnects', 'passing', 'Documentation'].map(
+      (words) => [words],
+    )
+    for (const width of [400, 1100]) {
+      const table = await page.evaluate(tableLayout, { width, rows: [checks, checks] })
+      assert.deepEqual(table.cut, [], `no word of a table is cut in ${width} px`)
+      assert.ok(Math.min(...table.columns) >= 72, `columns in ${width} px: ${table.columns}`)
+      assert.equal(table.scrolls, width === 400, `a table scrolls inside ${width} px only when it does not fit`)
+      assert.equal(table.pageScrolls, false, `the text around a table stays ${width} px wide`)
+    }
+    const sentence = 'A longer explanation of what changed and why it matters to the person who reads it. '.repeat(3)
+    const pair = await page.evaluate(tableLayout, { width: 700, rows: [[['Cause'], [sentence, 'sentence']]] })
+    assert.deepEqual({ cut: pair.cut, table: pair.table }, { cut: [], table: pair.frame }, 'two columns fill the width')
+    assert.equal(pair.frame, 700)
+    const hash = await page.evaluate(tableLayout, {
+      width: 700,
+      rows: [[['Hash'], ['a1b2c3d4'.repeat(25), 'long-word']]],
+    })
+    assert.deepEqual([hash.scrolls, hash.pageScrolls], [false, false], 'a 200-character hash stays in its cell')
     await page.locator('[data-composer-input]:visible').first().fill('hello')
     await page.keyboard.press('Enter')
     await page.waitForSelector('.task-header', { timeout: 15_000 })
