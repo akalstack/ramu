@@ -37,7 +37,7 @@ it('orders the details by what it does now, what came of it, then where it works
     ...['state', 'goal', 'progress'],
     ...['changes', 'commit', 'pull-request', 'results', 'threads', 'agents'],
     ...['place', 'instructions'],
-    ...['agent', 'host', 'origin', 'sources', 'checkpoint'],
+    ...['agent', 'host', 'origin', 'sources'],
   ])
   expect([detailsName(true), detailsName(false)]).toEqual(['Project details', 'Thread details'])
 })

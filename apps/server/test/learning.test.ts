@@ -7,13 +7,12 @@ import {
   DEFAULT_INTELLIGENCE_PREFERENCES,
   type AgentEvent,
   type AgentSessionInfo,
-  type UsageReading,
 } from '@ramu/shared/types'
 import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import { MemoryService } from '../src/memory/memory'
 import type { AgentService } from '../src/agent'
-import { crossedSwitchAt, learnedScope, LearningService, procedure } from '../src/memory/learning'
+import { learnedScope, LearningService, procedure } from '../src/memory/learning'
 import { findSecret, redactSecrets } from '@ramu/shared/secrets'
 import { threadLink } from '@ramu/shared/chat/chatReferences'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
@@ -44,7 +43,6 @@ const session = {
   settings: DEFAULT_AGENT_SETTINGS,
 } as AgentSessionInfo
 const proposal = {
-  checkpoint: 'Fixed retries; the integration suite still needs to run.',
   memories: [
     {
       kind: 'feedback',
@@ -133,7 +131,6 @@ it('skips a connectivity test with an incidental status check without spending a
   await service.tick(true)
   expect(service.jobs()).toEqual([])
   expect(analyze).not.toHaveBeenCalled()
-  expect(service.checkpoint('s')).toBeNull()
 })
 
 it('does not reuse earlier tool calls to review a later acknowledgement', async () => {
@@ -146,26 +143,11 @@ it('does not reuse earlier tool calls to review a later acknowledgement', async 
   expect(analyze).not.toHaveBeenCalled()
 })
 
-it('allows a real testing workflow with a short request and leaves checkpoints thread-local', async () => {
+it('allows a real testing workflow with a short request', async () => {
   trace[0] = { kind: 'user', text: 'test' }
   trace.splice(1, 0, { kind: 'tool-use', toolUseId: 'inspect', name: 'shell', summary: 'Inspect retry implementation' })
   await service.tick(true)
-  service.apply(service.jobs()[0]!.id)
-  expect(service.checkpoint('s')?.summary).toContain('integration suite')
-  expect(service.checkpoint('other')).toBeNull()
-})
-
-it('can save durable learning without creating a checkpoint when there is no progress to preserve', async () => {
-  analyze.mockResolvedValue({
-    provider: 'codex',
-    model: 'test',
-    message: JSON.stringify({ ...proposal, checkpoint: '' }),
-  })
-  await service.tick(true)
-  expect(analyze.mock.calls[0]![0]).toContain('Return an empty checkpoint')
-  service.apply(service.jobs()[0]!.id)
-  expect(service.checkpoint('s')).toBeNull()
-  expect(memory.active('p')).toHaveLength(1)
+  expect(service.jobs()[0]?.status).toBe('pending')
 })
 
 it('stages durable learning, deduplicates a completed turn across restart and applies source-linked changes', async () => {
@@ -186,7 +168,6 @@ it('stages durable learning, deduplicates a completed turn across restart and ap
   expect(restarted.enqueue('s')).toBeNull()
   restarted.apply(job.id)
   expect(memory.active('p')[0]?.source).toMatchObject({ sessionId: 's', eventSeq: trace.length })
-  expect(restarted.checkpoint('s')?.summary).toContain('still needs to run')
   const skill = restarted.skills()[0]!
   expect(readFileSync(join(root, 'skills', skill.id, 'SKILL.md'), 'utf8')).toContain('bounded retries')
   expect(() => restarted.apply(job.id)).toThrow('No pending')
@@ -250,7 +231,7 @@ it('refuses cancelled turns and honors the daily review budget even after a prop
     { kind: 'result', isError: false, text: 'done', costUsd: null },
   )
   await service.tick(true)
-  // Out of reviews: the new turn waits for tomorrow's, with no model call for a checkpoint meanwhile.
+  // Out of reviews: the new turn waits for tomorrow's.
   expect(analyze).toHaveBeenCalledTimes(1)
   expect(service.jobs()[0]).toMatchObject({ seq: trace.length, status: 'queued' })
 })
@@ -593,7 +574,6 @@ it('cancels skill learning without applying a late proposal or retrying the dism
   expect(service.snapshot().running).toBe(false)
   expect(service.jobs()[0]).toMatchObject({ status: 'dismissed', error: null })
   expect(service.skills()).toHaveLength(0)
-  expect(service.checkpoint('s')).toBeNull()
   await service.tick(true)
   expect(analyze).toHaveBeenCalledTimes(1)
 })
@@ -703,204 +683,6 @@ it('refuses to apply a reviewed proposal that carries a credential', async () =>
   expect(memory.active('p')).toEqual([])
 })
 
-describe('refreshing the checkpoint when a provider crosses its early-switch threshold', () => {
-  const CHECKPOINT = 'Retries fixed; run the integration suite next.'
-  let near: boolean
-  let refresh: LearningService
-  const reply = (checkpoint: string) =>
-    analyze.mockResolvedValue({ provider: 'codex', model: 'test', message: JSON.stringify({ checkpoint }) })
-  /** The service under test: like the main one, but told whether the thread's provider is near its limit. */
-  const make = () =>
-    new LearningService(
-      db,
-      workspace,
-      { get: () => session, events: () => trace, rowsOfKinds, analyze, ...reads },
-      memory,
-      join(root, 'skills2'),
-      () => {},
-      () => near,
-    )
-  const seed = () => {
-    trace.forEach((event, i) =>
-      db
-        .prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, ?, ?)')
-        .run('s', i + 1, JSON.stringify(event)),
-    )
-  }
-  beforeEach(() => {
-    near = true
-    refresh = make()
-    seed()
-    reply(CHECKPOINT)
-  })
-  afterEach(async () => {
-    await refresh.settle()
-  })
-
-  it('writes the checkpoint at once, without the settle wait or a review, and proposes nothing', async () => {
-    await refresh.tick()
-    expect(analyze).toHaveBeenCalledTimes(1)
-    expect(analyze.mock.calls[0]![0]).toContain('ramu-checkpoint')
-    expect(analyze.mock.calls[0]![0]).not.toContain('"skills"')
-    // Review-first mode still gets the checkpoint: it is thread-local, so no memory or skill is written by it.
-    expect(refresh.checkpoint('s')).toMatchObject({ seq: 5, summary: CHECKPOINT })
-    expect(memory.active('p')).toEqual([])
-    expect(refresh.skills()).toEqual([])
-    // The regular review of the turn is still queued behind its settle wait and untouched.
-    expect(refresh.jobs().map((job) => job.status)).toEqual(['queued'])
-  })
-
-  it('does nothing while the provider is below the threshold', async () => {
-    near = false
-    await refresh.tick()
-    expect(analyze).not.toHaveBeenCalled()
-    expect(refresh.checkpoint('s')).toBeNull()
-  })
-
-  it('does nothing without a usage hook, and while learning is off', async () => {
-    const bare = new LearningService(
-      db,
-      workspace,
-      { get: () => session, events: () => trace, rowsOfKinds, analyze, ...reads },
-      memory,
-      join(root, 'skills3'),
-      () => {},
-    )
-    await bare.tick()
-    workspace.setAppState('app-preferences', { intelligence: { ...DEFAULT_INTELLIGENCE_PREFERENCES, learning: 'off' } })
-    await refresh.tick()
-    expect(analyze).not.toHaveBeenCalled()
-  })
-
-  it('skips a thread that will not be switched, and one whose checkpoint is already current', async () => {
-    const stays = { ...session, settings: { ...DEFAULT_AGENT_SETTINGS, autoFallback: false } } as AgentSessionInfo
-    const waits = new LearningService(
-      db,
-      workspace,
-      { get: () => stays, events: () => trace, rowsOfKinds, analyze, ...reads },
-      memory,
-      join(root, 'skills4'),
-      () => {},
-      () => true,
-    )
-    await waits.tick()
-    expect(analyze).not.toHaveBeenCalled()
-    db.prepare('INSERT INTO session_checkpoints VALUES (?, ?)').run(
-      's',
-      JSON.stringify({ sessionId: 's', seq: 5, summary: 'Current', updatedAt: 1 }),
-    )
-    await refresh.tick()
-    expect(analyze).not.toHaveBeenCalled()
-    expect(refresh.checkpoint('s')?.summary).toBe('Current')
-  })
-
-  it('stays off the foreground and inside the daily review budget', async () => {
-    db.exec(
-      "INSERT INTO agent_sessions(id,task_id,provider,cwd,state,created_at) VALUES ('busy','t','codex','/tmp','running',2)",
-    )
-    await refresh.tick()
-    expect(analyze).not.toHaveBeenCalled()
-    db.exec("UPDATE agent_sessions SET state='idle' WHERE id='busy'")
-    workspace.setAppState(
-      'learning-checkpoint-times',
-      Array.from({ length: 20 }, () => Date.now()),
-    )
-    await refresh.tick()
-    expect(analyze).not.toHaveBeenCalled()
-    workspace.setAppState('learning-checkpoint-times', [])
-    // Near the limit, spent reviews do not hold a checkpoint back: it has a budget of its own.
-    const { dailyReviews } = DEFAULT_INTELLIGENCE_PREFERENCES
-    workspace.setAppState(
-      'learning-review-times',
-      Array.from({ length: dailyReviews }, () => Date.now()),
-    )
-    await refresh.tick()
-    expect(analyze).toHaveBeenCalledTimes(1)
-    expect(workspace.getAppState<number[]>('learning-checkpoint-times', [])).toHaveLength(1)
-    expect(workspace.getAppState<number[]>('learning-review-times', [])).toHaveLength(dailyReviews)
-  })
-
-  it('refreshes a turn once, across ticks and across a restart, even when the model call failed', async () => {
-    await refresh.tick()
-    await refresh.tick()
-    expect(analyze).toHaveBeenCalledTimes(1)
-    const restarted = make()
-    db.prepare('DELETE FROM session_checkpoints').run()
-    await restarted.tick()
-    expect(analyze).toHaveBeenCalledTimes(1)
-    await restarted.settle()
-  })
-
-  it('leaves the older checkpoint alone when the call fails, a secret comes back, or the answer is empty', async () => {
-    db.prepare('INSERT INTO session_checkpoints VALUES (?, ?)').run(
-      's',
-      JSON.stringify({ sessionId: 's', seq: 2, summary: 'Older', updatedAt: 1 }),
-    )
-    analyze.mockRejectedValueOnce(new Error('usage limit'))
-    await refresh.tick()
-    expect(refresh.checkpoint('s')?.summary).toBe('Older')
-    // A new turn is a new chance; a credential in the answer is dropped, not stored.
-    trace.push(
-      { kind: 'user', text: 'Now the suite' },
-      { kind: 'tool-use', toolUseId: 'suite', name: 'shell', summary: 'run suite' },
-      { kind: 'result', isError: false, text: 'done', costUsd: null },
-    )
-    db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, ?, ?)').run(
-      's',
-      6,
-      JSON.stringify(trace[5]),
-    )
-    db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, ?, ?)').run(
-      's',
-      7,
-      JSON.stringify(trace[6]),
-    )
-    db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, ?, ?)').run(
-      's',
-      8,
-      JSON.stringify(trace[7]),
-    )
-    reply('Set AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMIK7MDENGbPxRfiCYEXAMPLEKEY first')
-    await refresh.tick()
-    expect(refresh.checkpoint('s')?.summary).toBe('Older')
-    expect(analyze).toHaveBeenCalledTimes(2)
-  })
-
-  it('runs the queued review itself in Automatic mode instead of making a second call for the same turn', async () => {
-    workspace.setAppState('app-preferences', {
-      intelligence: { ...DEFAULT_INTELLIGENCE_PREFERENCES, learning: 'auto' },
-    })
-    analyze.mockResolvedValue({ provider: 'codex', model: 'test', message: JSON.stringify(proposal) })
-    await refresh.tick()
-    expect(analyze).toHaveBeenCalledTimes(1)
-    expect(analyze.mock.calls[0]![0]).toContain('ramu-learning')
-    // Saved straight away, the new skill included.
-    expect(refresh.jobs()[0]).toMatchObject({ status: 'applied', changes: { memories: [{ action: 'added' }] } })
-    expect(memory.active('p')).toHaveLength(1)
-    expect(refresh.skills()).toHaveLength(1)
-    expect(refresh.checkpoint('s')?.summary).toBe(proposal.checkpoint)
-  })
-
-  it('never blocks or changes the deterministic path: an unreadable checkpoint is simply absent', async () => {
-    analyze.mockRejectedValue(new Error('offline'))
-    await refresh.tick()
-    expect(refresh.checkpoint('s')).toBeNull()
-  })
-})
-
-it('crosses the early-switch threshold only below the limit, with a threshold set', () => {
-  const reading = (usedPercent: number, status: UsageReading['status'] = 'ok'): UsageReading =>
-    ({ provider: 'codex', window: 'weekly', usedPercent, status, updatedAt: Date.now() }) as UsageReading
-  const settings = { provider: 'codex', model: 'any' } as const
-  expect(crossedSwitchAt([reading(85)], settings, 80)).toBe(true)
-  expect(crossedSwitchAt([reading(70)], settings, 80)).toBe(false)
-  // "Only at the limit" never refreshes early, and a provider already limited is held or switched, not refreshed.
-  expect(crossedSwitchAt([reading(99)], settings, null)).toBe(false)
-  expect(crossedSwitchAt([reading(100, 'limited')], settings, 80)).toBe(false)
-  expect(crossedSwitchAt([], settings, 80)).toBe(false)
-  expect(crossedSwitchAt([{ ...reading(95), provider: 'claude-code' }], settings, 80)).toBe(false)
-})
-
 describe('when a review runs and what it saves', () => {
   const auto = () =>
     workspace.setAppState('app-preferences', {
@@ -929,11 +711,16 @@ describe('when a review runs and what it saves', () => {
     expect(analyze).toHaveBeenCalledTimes(2)
   })
 
-  it('saves the checkpoint before the person approves the rest', async () => {
+  it('still loads and applies a review stored with a progress summary in its answer, from before those were gone', async () => {
     await service.tick(true)
-    expect(service.jobs()[0]?.status).toBe('pending')
-    expect(service.checkpoint('s')?.summary).toBe(proposal.checkpoint)
-    expect(memory.active('p')).toEqual([])
+    const job = service.jobs()[0]!
+    db.prepare('UPDATE learning_jobs SET data=? WHERE id=?').run(
+      JSON.stringify({ ...job, proposal: JSON.stringify({ checkpoint: '## Done\n- Retries', ...proposal }) }),
+      job.id,
+    )
+    service.apply(job.id)
+    expect(memory.active('p')).toHaveLength(1)
+    expect(analyze.mock.calls[0]![0]).not.toMatch(/checkpoint/i)
   })
 
   it('saves a new skill on its own in Save automatically, and Undo takes back everything the review saved', async () => {
@@ -973,12 +760,6 @@ describe('when a review runs and what it saves', () => {
     expect(service.jobs()[0]).toMatchObject({ status: 'failed', attempts: 1 })
     await service.tick(true)
     expect(analyze).toHaveBeenCalledTimes(2)
-  })
-
-  it('keeps a checkpoint correction and refuses a credential in it', () => {
-    expect(service.editCheckpoint('s', '## Next\n- Run the suite').summary).toBe('## Next\n- Run the suite')
-    expect(service.checkpoint('s')).toMatchObject({ seq: trace.length, summary: '## Next\n- Run the suite' })
-    expect(() => service.editCheckpoint('s', 'Use ghp_' + 'a1B2c3D4e5'.repeat(4))).toThrow(/credential/)
   })
 })
 
@@ -1099,14 +880,12 @@ describe('a cleared conversation', () => {
     await service.tick(true)
     const waiting = service.jobs()[0]!
     expect(waiting).toMatchObject({ status: 'pending', seq: trace.length })
-    // A clear removes the events and the summary of them, then tells the services.
-    db.exec('DELETE FROM agent_events; DELETE FROM session_checkpoints')
+    // A clear removes the events, then tells the services.
+    db.exec('DELETE FROM agent_events')
     service.conversationCut('s')
     expect(service.jobs()[0]!.seq).toBeLessThan(0)
-    // Applying it saves the notes, and no summary of the cleared conversation for the next session to be handed.
     service.apply(waiting.id)
     expect(service.jobs()[0]).toMatchObject({ status: 'applied', id: waiting.id })
-    expect(service.checkpoint('s')).toBeNull()
     // The next turn ends on the same event number, which was taken before.
     trace.forEach((entry, at) => event(at + 1, entry))
     await service.tick(true)

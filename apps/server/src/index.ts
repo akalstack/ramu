@@ -99,7 +99,6 @@ import { MobilePush } from './remote/mobilePush'
 import {
   DEFAULT_AGENT_SETTINGS,
   DEFAULT_APP_PREFERENCES,
-  DEFAULT_FALLBACK_PREFERENCES,
   type AppPreferences,
   type ModelPreferences,
 } from '@ramu/shared/types'
@@ -149,7 +148,7 @@ import { capToolResult, toolOutputFiles } from './agent/toolOutputCap'
 import { AutonomyActivity } from './agent/autonomyActivity'
 import { autonomyTier, overridesFor, stricterThanDefault } from '@ramu/shared/autonomy'
 import { ExternalSkills } from './memory/externalSkills'
-import { crossedSwitchAt, LearningService } from './memory/learning'
+import { LearningService } from './memory/learning'
 import { folderHelperSkill, helperFields } from './memory/skillFiles'
 import { discoverSkills } from './context'
 import { SettingsStore } from './settings/settingsStore'
@@ -2429,20 +2428,8 @@ const memory = new MemoryService(db, workspace, agents, () => send('memory:chang
 memory.identityOf = (projectId) =>
   identities.settings().identities.length >= 2 ? (identities.forProject(projectId)?.id ?? null) : null
 memory.start()
-const learning = new LearningService(
-  db,
-  workspace,
-  agents,
-  memory,
-  join(userData, 'skills'),
-  () => send('memory:changed', {}),
-  // A better checkpoint is written ahead of an early switch (an add-on: the handoff never waits for it).
-  (session) =>
-    crossedSwitchAt(
-      agents.usage?.list({ [session.provider]: session.settings.accountId ?? 'default' }) ?? [],
-      session.settings,
-      agents.preferences?.()?.fallback.switchAt ?? DEFAULT_FALLBACK_PREFERENCES.switchAt,
-    ),
+const learning = new LearningService(db, workspace, agents, memory, join(userData, 'skills'), () =>
+  send('memory:changed', {}),
 )
 learning.identityOf = memory.identityOf
 learning.sameIdentity = (projectId) => {
@@ -2540,7 +2527,6 @@ learning.sharedSkills = ({ projectId, provider, accountId, cwd }) => {
     projectId,
   })
 }
-agents.sessionCheckpoint = (id) => learning.checkpoint(id)
 agents.onRewound = (sessionId, seq) => {
   reviews.conversationCut(sessionId)
   learning.conversationCut(sessionId)

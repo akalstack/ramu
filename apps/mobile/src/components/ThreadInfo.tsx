@@ -73,7 +73,6 @@ export function ThreadInfoSheet({
   onThreads,
   onList,
   onArtifact,
-  onCheckpoint,
   viewOnly,
 }: {
   chat: Chat
@@ -97,8 +96,6 @@ export function ThreadInfoSheet({
   onList: () => void
   /** Opens an artifact the thread made. */
   onArtifact?: (id: string) => void
-  /** Opens the saved checkpoint, when there is one. */
-  onCheckpoint?: () => void
   viewOnly?: boolean
 }) {
   const say = useSay()
@@ -286,7 +283,6 @@ export function ThreadInfoSheet({
               onInstructions={viewOnly ? undefined : then(() => openInstructions(router, chat))}
               onSources={listPage('sources')}
               onAgents={listPage('agents')}
-              onCheckpoint={then(onCheckpoint)}
               leave={(go) => then(go)!()}
               host={
                 projectNamesHost(store.computers.length, store.isOnline(chat.computerId)) ? (

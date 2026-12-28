@@ -18099,57 +18099,6 @@ test('searching file contents asks the host for the checkout, ignores a stale an
   hooks.dispose()
 })
 
-test('a thread offers its checkpoint only once the host has one, and the sheet shows the saved summary', async () => {
-  const checkpointMarkdown = await import('../../../packages/shared/src/chat/checkpointMarkdown.ts')
-  const hooks = hookHarness()
-  const calls = []
-  let saved = null
-  const store = {
-    language: 'en',
-    invoke: async (...args) => {
-      calls.push(args)
-      return saved
-    },
-  }
-  const copied = []
-  const { useSessionCheckpoint, SessionCheckpointSheet } = load('components/SessionCheckpoint.tsx', 'ios', {
-    react: hooks.react,
-    '../runtime/store': { useStore: () => store },
-    '../i18n': { useSay: sayWithValues },
-    '@ramu/shared/chat/checkpointMarkdown': checkpointMarkdown,
-    'expo-clipboard': { setStringAsync: async (text) => copied.push(text) },
-  })
-  let session = null
-  let turn = null
-  const read = () => hooks.render(() => useSessionCheckpoint('laptop', session, true, turn))
-  assert.equal(read(), null)
-  await settle()
-  assert.equal(calls.length, 0, 'a thread without a session has no checkpoint to read')
-  session = 's1'
-  read()
-  await settle()
-  assert.deepEqual(calls, [['laptop', 'agent.checkpoint', 's1']])
-  assert.equal(read(), null, 'no checkpoint yet, so nothing is offered')
-  saved = { sessionId: 's1', seq: 4, summary: '## Objective\n\nShip the bakery site.', updatedAt: Date.now() }
-  turn = 1
-  read()
-  await settle()
-  const checkpoint = read()
-  assert.equal(checkpoint?.summary, saved.summary, 'a finished turn reads the newer checkpoint')
-
-  const sheet = SessionCheckpointSheet({ checkpoint, open: true, onClose() {} })
-  assert.equal(sheet.props.title, 'Session checkpoint')
-  assert.equal(sheet.props.open, true)
-  assert.ok(nodes(sheet).some((node) => node.type === 'Markdown' && node.props.text === saved.summary))
-  nodes(sheet)
-    .find((node) => node.type === 'Button' && node.props.title === 'Copy')
-    .props.onPress()
-  await settle()
-  assert.deepEqual(copied, [saved.summary])
-  assert.equal(SessionCheckpointSheet({ checkpoint: null, open: true, onClose() {} }).props.open, false)
-  hooks.dispose()
-})
-
 // Copy with its values filled in, so a test reads the words a person sees.
 const fillingSay = {
   useSay:

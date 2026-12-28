@@ -4746,7 +4746,7 @@ it('pins provider accounts for existing threads when the default account changes
   }
 })
 
-it('preserves original user constraints and recent results when using a checkpoint handoff', () => {
+it('preserves original user constraints and recent results when a handoff is compacted', () => {
   const trace: AgentEvent[] = [
     { kind: 'user', text: 'Keep the public API unchanged and use pnpm.' },
     { kind: 'tool-result', toolUseId: 'old', isError: false, summary: 'old output'.repeat(10000) },
@@ -4754,13 +4754,13 @@ it('preserves original user constraints and recent results when using a checkpoi
     { kind: 'user', text: 'Also preserve the error code.' },
     { kind: 'tool-result', toolUseId: 'recent', isError: true, summary: 'integration test failed' },
   ]
-  const handoff = conversationHandoff(trace, { seq: 3, summary: 'Implementation migrated; verification remains.' })
+  const handoff = conversationHandoff(trace)
   expect(handoff).toContain('Keep the public API unchanged and use pnpm.')
   expect(handoff).toContain('Also preserve the error code.')
   expect(handoff).toContain('integration test failed')
   expect(handoff).toContain('session_recall')
-  expect(handoff).toContain('Implementation migrated; verification remains.')
-  // Old output is cut to an excerpt that names its event, even when the checkpoint covers it.
+  expect(handoff).toContain('Migrated the implementation.')
+  // Old output is cut to an excerpt that names its event.
   expect(handoff).toContain('TOOL RESULT (event 2): old output')
   expect(handoff).not.toContain('old output'.repeat(20))
 })

@@ -61,7 +61,6 @@ import {
   MessageSquarePlus,
   MessagesSquare,
   Search,
-  BookmarkCheck,
   ArrowUpRight,
 } from '../../../icons'
 import { control, font, radius, slopFor, space, useTheme } from '../../../theme'
@@ -92,7 +91,6 @@ import {
 import { limitPlaceholderKey, limitTrayModel, limitWaitOf } from '../../../runtime/limitTray'
 import { fill, useT, useSay } from '../../../i18n'
 import { McpStatusSheet } from '../../../components/McpStatusSheet'
-import { SessionCheckpointSheet, useSessionCheckpoint } from '../../../components/SessionCheckpoint'
 import { editFromHere } from '../../../runtime/editFromHere'
 import { looseInvoke } from '../../../runtime/settingsModel'
 import { messageGroupLabel } from '@ramu/shared/chat/messageTime'
@@ -418,7 +416,6 @@ function ChatView({
     followLimitMove.current = take
   }, [])
   const [mcpOpen, setMcpOpen] = useState(false)
-  const [checkpointOpen, setCheckpointOpen] = useState(false)
   const failedAt = chat?.status === 'failed' ? chat.lastActiveAt : null
   useFocusEffect(
     useCallback(() => {
@@ -1436,12 +1433,6 @@ function ChatView({
       row
     )
   }
-  const checkpoint = useSessionCheckpoint(
-    chat?.computerId ?? '',
-    chat?.sessionId ?? null,
-    !!chat && store.isOnline(chat.computerId),
-    chat?.turnStartedAt ?? null,
-  )
   // What this phone holds shows at once; while the host catches it up, the end of the thread says so. A first load
   // has the opening cover, and a host that is away says so in the header and the message box.
   const syncShown =
@@ -2089,17 +2080,6 @@ function ChatView({
             symbol: 'powerplug' as const,
             group: 'more' as const,
             onPress: () => setMcpOpen(true),
-          },
-        ]
-      : []),
-    ...(checkpoint
-      ? [
-          {
-            icon: BookmarkCheck,
-            label: tr('Session checkpoint'),
-            symbol: 'bookmark' as const,
-            group: 'more' as const,
-            onPress: () => setCheckpointOpen(true),
           },
         ]
       : []),
@@ -3171,7 +3151,6 @@ function ChatView({
                   viewOnly={viewOnly}
                   onReview={openChanges}
                   onThreads={openThreads}
-                  onCheckpoint={checkpoint ? () => setCheckpointOpen(true) : undefined}
                   onList={() => {
                     infoAgain.current = true
                   }}
@@ -3200,15 +3179,6 @@ function ChatView({
               )}
             </OnceOpen>
           ) : null}
-          <OnceOpen open={checkpointOpen}>
-            {() => (
-              <SessionCheckpointSheet
-                checkpoint={checkpoint}
-                open={checkpointOpen}
-                onClose={() => setCheckpointOpen(false)}
-              />
-            )}
-          </OnceOpen>
           {sessionId ? (
             <OnceOpen open={mcpOpen}>
               {() => (

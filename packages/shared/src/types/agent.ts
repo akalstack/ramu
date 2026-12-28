@@ -123,8 +123,6 @@ export interface HandoffInfo {
   omitted?: number
   /** Events kept but cut short (old tool results, tool calls and assistant text). */
   shortened?: number
-  /** Older history represented by a saved summary rather than replayed verbatim. */
-  checkpointSeq?: number
   /** Destination capacity used for this transfer; persisted so launch uses the same budget as preflight. */
   contextWindow?: number
 }

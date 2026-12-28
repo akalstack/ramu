@@ -40,7 +40,6 @@ export const THREAD_DETAILS = [
   { name: 'Models used', rows: ['agent'] },
   { name: 'About', rows: ['host', 'origin'] },
   { name: 'Sources', rows: ['sources'] },
-  { name: 'Checkpoint', rows: ['checkpoint'] },
 ] as const
 
 type SummaryGroup = (typeof PROJECT_DETAILS)[number] | (typeof THREAD_DETAILS)[number]

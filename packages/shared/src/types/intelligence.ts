@@ -142,13 +142,6 @@ export interface LearningSnapshot {
   jobs: LearningJob[]
   running: boolean
 }
-export interface SessionCheckpoint {
-  sessionId: string
-  seq: number
-  summary: string
-  updatedAt: number
-}
-
 export interface SkillCopyUpdate {
   id: string
   revision: number

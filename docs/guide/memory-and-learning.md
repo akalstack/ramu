@@ -71,10 +71,6 @@ Each thread that follows a skill counts as a use, so a skill you rely on isn't a
 
 Reviews waiting for you are also listed under **Decide** in [Needs you](needs-you.md#needs-you), on the desktop and the phone. Reviews wait until no agent is working, share a daily limit (five by default) and skip tasks with nothing new. A review that fails is tried once more on its own.
 
-## Session checkpoint
-
-Each thread keeps a short checkpoint of its progress (objective, done, verified, open, next). When another model takes the thread over and the whole conversation doesn't fit, Ramu shortens the conversation and adds the checkpoint if there's room. It isn't sent when the whole conversation fits or the model resumes its own session. **Checkpoint** in the thread's summary shows it, and **Edit** corrects it. It's saved in both learning modes, without waiting for approval. Learning reviews write it. When a provider is close to its limit and the thread can switch automatically, Ramu can also refresh it without a review, up to 20 times a day across all threads.
-
 Every proposal is checked for credentials before it can be saved. Model-written learning can be wrong, so your own notes and current instructions always outrank it.
 
 ## Skills
@@ -94,4 +90,4 @@ Every proposal is checked for credentials before it can be saved. Model-written 
 
 ## Recalling past work
 
-**Recall past conversations** (on by default) lets agents search earlier threads in the repository and open the original messages. It searches locally, with no model call, and each thread it finds comes with that thread's saved checkpoint, so the agent knows what the thread was about before opening it.
+**Recall past conversations** (on by default) lets agents search earlier threads in the repository and open the original messages. It searches locally, with no model call, and each thread it finds comes with the request that thread started with and its latest report, so the agent knows what the thread was about before opening it.

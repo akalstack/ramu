@@ -339,6 +339,11 @@ DELETE FROM app_state WHERE key IN ('ship-runs', 'ship-activity', 'ship-delivery
         SELECT b.repo_id, b.task_branch, json_extract(a.value, '$'), b.task_branch GLOB 'ramu/*'
         FROM bindings b JOIN app_state a ON a.key = 'worktree-branch:' || b.task_id || ':' || b.repo_id
         WHERE b.mode = 'worktree' AND b.task_branch IS NOT NULL`),
+  // A thread's model-written progress summary is gone. It never reached further than the thread's learning reviews, so
+  // history cleanup, which also read it, goes by those alone.
+  (db) =>
+    db.exec(`DROP TABLE IF EXISTS session_checkpoints;
+      DELETE FROM app_state WHERE key IN ('learning-checkpoint-times', 'learning-limit-refresh')`),
 ]
 
 /** Overwrites the values rather than only unlinking them, so they do not stay readable in the file's free space. */
@@ -591,8 +596,6 @@ CREATE TABLE managed_skills (id TEXT PRIMARY KEY, data TEXT NOT NULL);
 CREATE TABLE skill_revisions (skill_id TEXT NOT NULL REFERENCES managed_skills(id) ON DELETE CASCADE, revision INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(skill_id, revision));
 
 CREATE TABLE learning_jobs (id TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE, seq INTEGER NOT NULL, data TEXT NOT NULL, UNIQUE(session_id, seq));
-
-CREATE TABLE session_checkpoints (session_id TEXT PRIMARY KEY REFERENCES agent_sessions(id) ON DELETE CASCADE, data TEXT NOT NULL);
 
 CREATE TABLE installed_skill_revisions (id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT NOT NULL, name TEXT NOT NULL, content TEXT NOT NULL, reason TEXT, session_id TEXT, at INTEGER NOT NULL);
 

@@ -1098,9 +1098,9 @@ export interface RamuMethods extends ArtifactMethods {
   'learning.history'(id: string): import('./types').ManagedSkill[]
   'learning.revert'(id: string, revision: number): void
   'learning.run'(): void
-  'agent.checkpoint'(id: string): import('./types').SessionCheckpoint | null
-  /** The person's correction of a thread's checkpoint, which the next handoff and model refresh build on. */
-  'agent.saveCheckpoint'(id: string, summary: string): import('./types').SessionCheckpoint
+  /** Threads had a saved progress summary; apps from then still ask for it. Always null, and saving one is refused. */
+  'agent.checkpoint'(id: string): null
+  'agent.saveCheckpoint'(id: string, summary: string): void
   'memory.revert'(id: string, index: number, updatedAt: number): Memory
 
   'app.systemLanguages': () => string[]

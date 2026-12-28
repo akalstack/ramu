@@ -79,11 +79,10 @@ test('a new project keeps its context behind the add menu until something is cho
   assert.match(start, /\{works\.length \? \(\s*<TrayButton\s+icon=\{Layers\}/)
 })
 
-test('the details open every sub-agent on a page, the checkpoint, and pull requests inside Ramu', () => {
+test('the details open every sub-agent on a page, and pull requests inside Ramu', () => {
   const read = (file) => readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8')
   const groups = read('components/ThreadSummaryGroups.tsx')
   assert.match(groups, /agents: <AgentsGroup chat=\{chat\} onAll=\{onAgents\} \/>/)
-  assert.match(groups, /checkpoint: onCheckpoint \? \(/)
   assert.match(read('app/chat/[id]/work.tsx'), /kind === 'agents' \? \(\s*<AgentList/)
   for (const source of [groups, read('components/ThreadInfo.tsx')]) {
     assert.match(source, /openPullRequestLink\(/)

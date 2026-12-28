@@ -1,5 +1,4 @@
 import {
-  BookmarkCheck,
   Bot,
   ChevronDown,
   ChevronUp,
@@ -190,7 +189,6 @@ export function ThreadSummaryGroups({
   onInstructions,
   onSources,
   onAgents,
-  onCheckpoint,
   leave,
   agent,
   host,
@@ -214,7 +212,6 @@ export function ThreadSummaryGroups({
   onSources: () => void
   /** Opens the list of its sub-agents. */
   onAgents: () => void
-  onCheckpoint?: (() => void) | undefined
   /** Closes the sheet, then goes on. */
   leave: (go: () => void) => void
   /** What it runs on and what that cost. */
@@ -223,7 +220,6 @@ export function ThreadSummaryGroups({
   /** Where it came from and who it reports to. */
   origin?: ReactNode
 }) {
-  const say = useSay()
   const inProject = isConversation(chat)
   const groups: Partial<Record<SummaryRowName, ReactNode>> = {
     progress: <ProgressGroup chat={chat} />,
@@ -238,11 +234,6 @@ export function ThreadSummaryGroups({
       />
     ),
     agents: <AgentsGroup chat={chat} onAll={onAgents} />,
-    checkpoint: onCheckpoint ? (
-      <SheetGroup>
-        <SheetOption key="checkpoint" icon={BookmarkCheck} title={say('Session checkpoint')} onPress={onCheckpoint} />
-      </SheetGroup>
-    ) : null,
     results,
     instructions:
       chat.instructions && onInstructions ? (
