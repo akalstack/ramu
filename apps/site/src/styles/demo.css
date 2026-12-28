@@ -47,7 +47,7 @@
   transition-delay: 0s, 0.2s, 0.2s;
 }
 
-/* A demo stays in place while the page scrolls past its steps. */
+/* The demo that follows the page stays in place while the page scrolls past its steps. */
 @media (prefers-reduced-motion: no-preference) {
   .js .holds > .demo {
     position: sticky;

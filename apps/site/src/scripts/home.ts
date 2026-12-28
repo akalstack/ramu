@@ -9,7 +9,7 @@ import {
   type Suggestion,
   type Visitor,
 } from '@/lib/downloads'
-import { startDemos } from '@/scripts/demos'
+import { startDemos, startPieces } from '@/scripts/demos'
 import { startFilm } from '@/scripts/film'
 
 type Hints = {
@@ -90,6 +90,7 @@ if (notes) {
 
 requestAnimationFrame(() => document.documentElement.classList.add('ready'))
 startDemos(document.querySelectorAll<HTMLElement>('[data-demo]'))
+startPieces(document.querySelectorAll<HTMLElement>('[data-piece]'))
 const looks = document.querySelectorAll<HTMLButtonElement>('button[data-look]')
 for (const look of looks)
   look.addEventListener('click', () => {

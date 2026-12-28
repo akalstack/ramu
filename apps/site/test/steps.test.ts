@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { covers, pinAt, stateAt, stepAt } from '../src/lib/steps.ts'
+import { arrived, covers, pinAt, stateAt, stepAt } from '../src/lib/steps.ts'
 
 test('a part of a demo shows during the steps it names', () => {
   const shown = (spec: string) => [0, 1, 2, 3, 4, 5, 6].filter((step) => covers(spec, step))
@@ -21,19 +21,25 @@ test('scrolling takes a demo through every step in order, and the last one comes
     [900, 350, 480, 540],
     [900, 3000, 520, 360],
     [664, 460, 740, 540],
-    [900, 6000, 1100, 0],
   ] as const) {
     const pin = pinAt(height, view)
-    const at = (scrolled: number) => stepAt({ onPage, height, hold, pin, scrolled, view }, 6)
+    const at = (scrolled: number) => stepAt({ onPage, hold, pin, scrolled, view }, 6)
     const down = Array.from({ length: onPage + height + hold }, (_, scrolled) => at(scrolled))
     assert.deepEqual([...new Set(down)], [0, 1, 2, 3, 4, 5])
     assert.ok(down.every((step, index) => index === 0 || step >= down[index - 1]!))
-    if (hold) assert.ok(down.indexOf(5) < onPage - pin + hold)
-    else assert.ok(onPage + height - down.indexOf(5) > view * 0.4)
+    assert.ok(down.indexOf(5) < onPage - pin + hold)
   }
 })
 
 test('a held demo stays below the header, or shows its end when it is taller than the window', () => {
   assert.equal(pinAt(500, 900), 236)
   assert.equal(pinAt(800, 700), -108)
+})
+
+test('a demo plays once most of it is in view, or half a window of a tall one', () => {
+  assert.equal(arrived(700, 500, 900), false)
+  assert.equal(arrived(500, 500, 900), true)
+  assert.equal(arrived(500, 1300, 900), false)
+  assert.equal(arrived(400, 1300, 900), true)
+  assert.equal(arrived(-300, 500, 900), false)
 })

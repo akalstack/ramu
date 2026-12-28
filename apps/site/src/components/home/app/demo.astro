@@ -1,32 +1,32 @@
 ---
-/* Holds one demo, which scrolling moves through its steps, and says beneath it what it is. */
+/* Holds one demo, which plays once when it comes into view, and says beneath it what it is. */
 interface Props {
   label: string
-  /** Milliseconds each step lasts after a press; `?` marks one that waits for the visitor. */
+  /** Milliseconds each step lasts; `?` marks one that waits for the visitor once they play along. */
   times: string
   still: number
-  start?: number
+  /** The step it plays up to, when the ones after it are for the visitor to start. */
+  end?: number
   /** Said aloud at each step once the visitor plays along, split by `|`. */
   says?: string
   note?: string
   class?: string
   /** The visitor's choice of computer before they make one. */
   'data-host'?: string
-  /** Scrolls past instead of staying in place while its steps go by. */
-  passes?: boolean
-  /** Goes straight to the step for the scroll position rather than through those before it. */
-  'data-jump'?: boolean
+  /** Stays in place while scrolling moves it through its steps, down and back up, instead of playing. */
+  follows?: boolean
 }
-const { label, times, still, start = still, says, note = 'A demo', class: name, passes, ...rest } = Astro.props
+const { label, times, still, end, says, note = 'A demo', class: name, follows, ...rest } = Astro.props
 ---
 
-<div class:list={['track', !passes && 'holds']} style={`--steps:${times.split(' ').length - 1}`}>
+<div class:list={['track', follows && 'holds']} style={follows && `--steps:${times.split(' ').length - 1}`}>
 <div
   class:list={['demo', name]}
   data-demo
   data-times={times}
   data-still={still}
-  data-start={start}
+  data-end={end}
+  data-follows={follows}
   data-says={says}
   role="group"
   aria-label={label}
@@ -36,19 +36,15 @@ const { label, times, still, start = still, says, note = 'A demo', class: name, 
   <slot />
   <p class="demo-note">{note}</p>
   <p class="sr-only" data-voice aria-live="polite"></p>
-  {
-    start !== still && (
-      <script is:inline>
-        // Before the first paint, so nobody sees the still step change.
-        if (matchMedia('(prefers-reduced-motion: no-preference)').matches) {
-          const demo = document.currentScript.parentElement
-          demo.dataset.step = demo.dataset.start
-          for (const part of demo.querySelectorAll('[data-first]'))
-            if (part.dataset.at) part.toggleAttribute('data-on', part.dataset.first === 'on')
-            else part.dataset.state = part.dataset.first
-        }
-      </script>
-    )
-  }
+  <script is:inline>
+    // Before the first paint, so nobody sees the still step change.
+    if (matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+      const demo = document.currentScript.parentElement
+      demo.dataset.step = '0'
+      for (const part of demo.querySelectorAll('[data-first]'))
+        if (part.dataset.at) part.toggleAttribute('data-on', part.dataset.first === 'on')
+        else part.dataset.state = part.dataset.first
+    }
+  </script>
 </div>
 </div>

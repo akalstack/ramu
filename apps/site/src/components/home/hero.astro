@@ -9,7 +9,7 @@ import { demo, REQUESTS, RUNS, when } from '@/lib/demo'
 import { PROVIDERS } from '@/lib/site'
 
 const STILL = 3
-const d = demo(STILL, 0)
+const d = demo(STILL)
 const STATES = ['0:idle 1:start 2:run 3:done', '0:idle 1:start 2:run 6:done', '0:idle 1:start 2:run 3:ask 4:run 5:done']
 const SAYS = [
   'Pick a request and send it.',
@@ -27,7 +27,7 @@ const TREES = [
 ]
 ---
 
-<Demo label="Try Ramu: send a request and see its threads work" times="2800? 1300 2300 4800? 1900 1500 6000?" still={STILL} start={0} says={SAYS} note="A demo. It follows a script and calls no agent." class="hero-page">
+<Demo label="Try Ramu: send a request and see its threads work" times="2800? 1300 2300 4800? 1900 1500 6000?" still={STILL} follows says={SAYS} note="A demo. It follows a script and calls no agent." class="hero-page">
   <div class="say">
     <span class="sent" {...d.at('1-')}></span>
     <p>{REQUESTS.map((request, index) => <span {...when('pick', index)}>{request.text}</span>)}</p>

@@ -1,22 +1,18 @@
 ---
-/* What else Ramu does, each shown doing it. They take turns as the page scrolls; a press picks one. */
-import { demo } from '@/lib/demo'
+/* What else Ramu does, each shown doing it once as it comes into view, and again when pressed. */
 import { REPO } from '@/lib/site'
-import Demo from './app/demo.astro'
 import Glyph from './app/glyph.astro'
 
 const GUIDE = `${REPO}/blob/main/docs/guide`
-const d = demo(0)
-const turn = (index: number) => ({ ...d.states(index ? `0:off ${index}:on ${index + 1}:off` : '0:on 1:off'), 'data-go': index })
 const HOURS = [38, 52, 44, 70, 61, 88, 100]
 ---
 
-<Demo label="More of what Ramu does" times="3400 3400 3400 3400 3400 3400" still={0} data-jump passes>
+<div class="demo">
   <div class="grid">
     <article class="routines">
       <h3><a href={`${GUIDE}/background-work.md#routines`}>Routines</a></h3>
       <p>Work that starts by itself, on a time or an event.</p>
-      <button type="button" class="piece app" aria-label="Show a routine running" {...turn(0)}>
+      <button type="button" class="piece app" aria-label="Show a routine running" data-piece>
         <b>Check the open pull requests</b>
         <span class="sub">Every weekday at 9:00</span>
         <span class="runs">{['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].map((day, index) => <i style={`--i:${index}`}><Glyph data-state="done" />{day}</i>)}</span>
@@ -25,7 +21,7 @@ const HOURS = [38, 52, 44, 70, 61, 88, 100]
     <article class="goals">
       <h3><a href={`${GUIDE}/goals.md`}>Goals</a></h3>
       <p>An agent keeps going, turn after turn, until it is met.</p>
-      <button type="button" class="piece app" aria-label="Show a goal being met" {...turn(1)}>
+      <button type="button" class="piece app" aria-label="Show a goal being met" data-piece>
         <b>Every page loads in under a second</b>
         <span class="turns">{['3.1 s', '1.9 s', '1.2 s', '0.8 s'].map((time, index) => <i style={`--i:${index}`}>{time}</i>)}</span>
         <span class="met"><Glyph data-state="done" />Goal completed</span>
@@ -34,7 +30,7 @@ const HOURS = [38, 52, 44, 70, 61, 88, 100]
     <article class="memory">
       <h3><a href={`${GUIDE}/memory-and-learning.md`}>Memory</a></h3>
       <p>Tell one agent. The others know.</p>
-      <button type="button" class="piece app" aria-label="Show a note being used" {...turn(2)}>
+      <button type="button" class="piece app" aria-label="Show a note being used" data-piece>
         <span class="told">Prices always show tax included.</span>
         <span class="note">Saved 1 note</span>
         <span class="note late">Used your note, two weeks later</span>
@@ -43,7 +39,7 @@ const HOURS = [38, 52, 44, 70, 61, 88, 100]
     <article class="artifacts">
       <h3><a href={`${GUIDE}/artifacts.md`}>Artifacts</a></h3>
       <p>Ask for a report and get a page you can use.</p>
-      <button type="button" class="piece app" aria-label="Show an artifact being drawn" {...turn(3)}>
+      <button type="button" class="piece app" aria-label="Show an artifact being drawn" data-piece>
         <b>Bookings this week</b>
         <span class="bars">{HOURS.map((height, index) => <i style={`--i:${index};--v:${height}%`}></i>)}</span>
       </button>
@@ -51,7 +47,7 @@ const HOURS = [38, 52, 44, 70, 61, 88, 100]
     <article class="browser">
       <h3><a href={`${GUIDE}/browser-and-computer.md`}>Browser and devices</a></h3>
       <p>Agents open what they built and try it.</p>
-      <button type="button" class="piece app" aria-label="Show an agent using a page" {...turn(4)}>
+      <button type="button" class="piece app" aria-label="Show an agent using a page" data-piece>
         <span class="address">localhost:3000/pricing</span>
         <span class="switch"><em>Monthly</em><em>Yearly</em><i></i></span>
         <span class="price"><strong>$20</strong><strong>$200</strong></span>
@@ -61,12 +57,13 @@ const HOURS = [38, 52, 44, 70, 61, 88, 100]
     <article class="plugins">
       <h3><a href="/plugins">Plugins</a></h3>
       <p>Add tools, skills and servers for every agent at once.</p>
-      <button type="button" class="piece app" aria-label="Show a plugin being installed" {...turn(5)}>
+      <button type="button" class="piece app" aria-label="Show a plugin being installed" data-piece>
         <span class="get"><b>GitHub</b><span class="put"><em>Install</em><em><Glyph data-state="done" />Installed</em></span></span>
       </button>
     </article>
   </div>
-</Demo>
+  <p class="demo-note">A demo</p>
+</div>
 
 <style>
   .grid {
@@ -294,7 +291,11 @@ const HOURS = [38, 52, 44, 70, 61, 88, 100]
     color: var(--app-ink, #fff);
   }
   @media (prefers-reduced-motion: no-preference) {
-    :global([data-live]) .piece[data-state='on'] {
+    /* Each waits at its start until the script finds it in view. */
+    :global(.ready) .piece:not([data-live]) * {
+      animation-play-state: paused !important;
+    }
+    :global(.ready) .piece {
       .runs i {
         animation: rise 0.5s var(--move) calc(0.2s + var(--i) * 0.28s) both;
       }
