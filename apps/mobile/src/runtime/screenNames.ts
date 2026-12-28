@@ -70,6 +70,7 @@ export const SCREEN_KINDS: Record<string, string> = {
   problems: 'Problems',
   'project-group': 'Move to group',
   'project-settings': 'Repository settings',
+  'tidy-up': 'Tidy up projects',
   'pull-request': 'Pull request',
   report: 'Report a problem',
   resources: 'Resources',
