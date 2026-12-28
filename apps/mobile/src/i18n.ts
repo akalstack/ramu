@@ -432,7 +432,7 @@ const en = {
   noAgentsRunning: 'No agents running',
   noAgentsRunningHint: 'Threads that are working, or waiting for a usage limit, show up here.',
   nothingToReview: 'Nothing to review',
-  nothingToReviewHint: 'When Ramu asks before saving what it learned from a thread, the review waits here.',
+  nothingToReviewHint: 'When an agent has a skill to save and you are asked first, it waits here.',
   nothingFinished: 'Nothing finished this week',
   nothingFinishedHint: 'Threads finished in the last 7 days are listed here. Older ones stay in Threads.',
   discuss: 'Ask about this…',
@@ -940,8 +940,7 @@ const id: typeof en = {
   noAgentsRunning: 'Tidak ada agent berjalan',
   noAgentsRunningHint: 'Thread yang sedang bekerja atau menunggu batas pemakaian muncul di sini.',
   nothingToReview: 'Tidak ada yang perlu ditinjau',
-  nothingToReviewHint:
-    'Saat Ramu bertanya sebelum menyimpan yang dipelajarinya dari thread, tinjauannya menunggu di sini.',
+  nothingToReviewHint: 'Saat agent punya skill untuk disimpan dan kamu ditanya dulu, skill itu menunggu di sini.',
   nothingFinished: 'Belum ada yang selesai minggu ini',
   nothingFinishedHint: 'Thread yang selesai dalam 7 hari terakhir ada di sini. Yang lebih lama tetap di Thread.',
   discuss: 'Tanya tentang ini…',

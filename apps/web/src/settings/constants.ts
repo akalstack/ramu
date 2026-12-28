@@ -88,7 +88,7 @@ export const RESET_KEYS: Partial<Record<SettingsSection, (keyof AppPreferences)[
 // Chats and Memory each own part of `intelligence`; reset only their own fields.
 export const THREADS_INTELLIGENCE_KEYS = ['toolSearch', 'archiveSkillDays'] as const
 export const MODELS_INTELLIGENCE_KEYS = ['maintenanceModel', 'upkeepModel'] as const
-export const MEMORY_INTELLIGENCE_KEYS = ['crossThreadRecall', 'learning', 'dailyReviews'] as const
+export const MEMORY_INTELLIGENCE_KEYS = ['crossThreadRecall', 'learning'] as const
 
 export const MAX_MODEL_SETS = 20
 export const MAX_SET_STEPS = 20

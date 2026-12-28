@@ -9,6 +9,7 @@ import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import type { TranscriptItem } from '../runtime/types'
 import { font, space, TOUCH_TARGET, useTheme } from '../theme'
+import { fixesSkill } from '@ramu/shared/learningReviews'
 import { LearnedActions } from './LearningReviews'
 import { useRememberedOpen } from './openRows'
 import { TranscriptRow } from './TranscriptRow'
@@ -119,7 +120,7 @@ function MemoryLine({
         {`${kind} · `}
       </T>
       {item.title}
-      {item.kind === 'learned' && item.job.inUse ? (
+      {item.kind === 'learned' && fixesSkill(item.job) ? (
         <T size={font.caption} tone="text3">
           {` · ${say('Fixed while in use')}`}
         </T>

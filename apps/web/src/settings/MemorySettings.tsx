@@ -68,9 +68,7 @@ export function MemorySettings({
       <SettingsRow setting="memory.enabled">
         <SettingsLabel
           title={t('Shared memory')}
-          help={t(
-            'Agents on every provider read and save the same notes, including during threads. Learning also saves lasting lessons after threads.',
-          )}
+          help={t('Agents on every provider read and save the same notes, including during threads.')}
         />
         <Switch
           aria-label={t('Shared memory')}

@@ -1123,7 +1123,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Checking app updates': 'Memeriksa pembaruan aplikasi',
   'Downloading app update': 'Mengunduh pembaruan aplikasi',
   'Maintaining memories': 'Merapikan memori',
-  'Learning skills': 'Mempelajari skill',
   'Fetching repositories': 'Mengambil pembaruan repositori',
   'Pulling repository updates': 'Menarik pembaruan repositori',
   'Pushing repository changes': 'Mengirim perubahan repositori',
@@ -1304,26 +1303,30 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Lanjutkan di thread baru. Pertanyaan sampingan tetap di sini, dan tidak ada yang dikirim sampai kamu mengirimnya.',
   'Same as thread': 'Sama dengan thread',
   'No limit': 'Tanpa batas',
-  'Writes learning reviews, memory cleanup, branch names and suggestions. Same as thread uses the thread’s model and account, and the default model for work without a thread.':
-    'Menulis tinjauan pembelajaran, pembersihan memori, nama branch, dan saran. Sama dengan thread memakai model dan akun thread, dan model bawaan untuk pekerjaan tanpa thread.',
   'Writes commit messages and pull request titles and descriptions. Same as thread uses the thread’s model and account.':
     'Menulis pesan commit serta judul dan deskripsi pull request. Sama dengan thread memakai model dan akun thread.',
   'Chosen once in Models, for every feature that uses it.':
     'Dipilih sekali di Model, untuk setiap fitur yang memakainya.',
+  'Skill learning': 'Pembelajaran skill',
+  'Agents save steps that worked as reusable skills, and fix a skill when a step is wrong.': 'Agent menyimpan langkah yang berhasil sebagai skill yang bisa dipakai lagi, dan memperbaiki skill saat ada langkah yang salah.',
+  'Agents on every provider read and save the same notes, including during threads.': 'Agent di setiap provider membaca dan menyimpan catatan yang sama, termasuk selama thread berjalan.',
+  'Clean up memory now, instead of waiting for idle time.': 'Rapikan memori sekarang, tanpa menunggu waktu senggang.',
+  'Turn on shared memory first.': 'Aktifkan memori bersama dulu.',
+  'Learned skills': 'Skill yang dipelajari',
+  'Names threads, writes commit messages, pull requests, branch names and suggestions, and answers side questions. Same as thread uses that thread’s model and account.': 'Menamai thread, menulis pesan commit, pull request, nama branch dan saran, serta menjawab pertanyaan sampingan. Sama dengan thread memakai model dan akun thread itu.',
+  'Proposed a new skill': 'Mengusulkan skill baru',
+  'Saving a learned skill': 'Menyimpan skill yang dipelajari',
   'Load tools on demand': 'Muat tool saat dibutuhkan',
   'Save something to shared memory': 'Simpan sesuatu ke memori bersama',
   'Ask the agent to forget a memory': 'Minta agent melupakan sebuah memori',
   'Open saved memories': 'Buka memori tersimpan',
-  'Review recent threads for lessons and skills now': 'Tinjau thread terbaru untuk pelajaran dan skill sekarang',
   'Background model': 'Model latar belakang',
   'No skills yet. Ramu adds them here when it learns a repeatable procedure.':
     'Belum ada skill. Ramu menambahkannya di sini saat mempelajari prosedur yang berulang.',
-  'Reviews per day': 'Tinjauan per hari',
   'Save automatically': 'Simpan otomatis',
   'Sending messages': 'Mengirim pesan',
   'Starting threads': 'Memulai thread',
   'Choosing a model': 'Memilih model',
-  'Caps background reviews to limit token use.': 'Membatasi tinjauan latar belakang agar pemakaian token terkendali.',
   'Review now': 'Tinjau sekarang',
   'Apply now': 'Terapkan sekarang',
   'Apply model change now': 'Terapkan perubahan model sekarang',
@@ -1332,7 +1335,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Proposed revision': 'Revisi yang diusulkan',
   Apply: 'Terapkan',
   'Archive unused skills after': 'Arsipkan skill yang tidak digunakan setelah',
-  'Automatic learning': 'Pembelajaran otomatis',
   'Compact large Ramu tool results before the model reads them. Full output stays available on demand.':
     'Ringkas hasil tool Ramu yang besar sebelum dibaca model. Hasil lengkap tetap bisa diambil saat dibutuhkan.',
   'Discover optional Ramu tools on demand. Changes apply to newly connected provider sessions.':
@@ -1344,7 +1346,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Saved memories': 'Memori tersimpan',
   'Maintenance model': 'Model pemeliharaan',
   'Managed skills': 'Skill terkelola',
-  'Maximum reviews per day': 'Maksimum tinjauan per hari',
   'Memory history': 'Riwayat memori',
   'No earlier text': 'Tidak ada teks sebelumnya',
   'No managed skills yet.': 'Belum ada skill terkelola.',
@@ -3870,8 +3871,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Threads and sub-agents that are working or waiting on a usage limit appear here.':
     'Thread dan sub-agent yang sedang bekerja atau menunggu batas pemakaian muncul di sini.',
   'Nothing to review': 'Tidak ada yang perlu ditinjau',
-  'When Ramu asks before saving what it learned from a thread, the review waits here.':
-    'Saat Ramu bertanya sebelum menyimpan yang dipelajarinya dari thread, tinjauannya menunggu di sini.',
   'or drop a folder here': 'atau seret folder ke sini',
   'Quit Ramu': 'Keluar dari Ramu',
   Today: 'Hari ini',
@@ -8242,9 +8241,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Attach up to ten files per message.': 'Lampirkan hingga sepuluh file per pesan.',
   'Could not send': 'Tidak bisa mengirim',
   '{0} Your message is kept in the new thread box.': '{0} Pesan kamu disimpan di kotak thread baru.',
-  'Learning started': 'Belajar dimulai',
-  'Ramu is reviewing recent threads on the host.': 'Ramu sedang meninjau thread terbaru di host.',
-  'Could not start learning': 'Tidak bisa mulai belajar',
   'Could not stop computer use': 'Tidak bisa menghentikan penggunaan komputer',
   'Could not stop': 'Tidak bisa menghentikan',
   'Cancel this new thread?': 'Batalkan thread baru ini?',
@@ -8310,11 +8306,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   Recall: 'Ingat kembali',
   'Let agents search and recall your earlier threads. Turning it off blocks new recalls at once and keeps your history.':
     'Izinkan agent mencari dan mengingat thread-mu sebelumnya. Mematikannya langsung memblokir pengingatan baru dan tetap menyimpan riwayatmu.',
-  'Let Ramu turn finished threads into skills and memories.':
-    'Izinkan Ramu mengubah thread yang selesai menjadi skill dan memori.',
   'Ask first': 'Tanya dulu',
-  'Maximum daily learning reviews. Each one uses model tokens.':
-    'Batas tinjauan pembelajaran harian. Tiap tinjauan memakai token model.',
   'Host alerts': 'Peringatan host',
   'Off by default. Keep sanitized service errors and local crash dumps on the host. Nothing is uploaded.':
     'Mati secara bawaan. Simpan error layanan yang sudah dibersihkan dan crash dump lokal di host. Tidak ada yang diunggah.',
@@ -9132,15 +9124,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Nothing to show.': 'Tidak ada yang ditampilkan.',
   'From finished threads. Ramu keeps them current unless you pin them.':
     'Dari thread yang selesai. Ramu terus memperbaruinya kecuali kamu menyematkannya.',
-  'Review finished threads and clean up memory now, instead of waiting for idle time.':
-    'Tinjau thread yang selesai dan rapikan memori sekarang, tanpa menunggu waktu senggang.',
   'Skills Ramu learned, with their history, are in Skills.':
     'Skill yang dipelajari Ramu, beserta riwayatnya, ada di Skill.',
   'Open Skills': 'Buka Skill',
   'Tidy up now': 'Rapikan sekarang',
   'Tidying up…': 'Merapikan…',
-  'When a thread’s task is finished, save lasting notes and reusable skills. Uses model tokens when idle.':
-    'Saat tugas thread selesai, simpan catatan yang bertahan lama dan skill yang dapat dipakai ulang. Memakai token model saat senggang.',
   'Undone. 1 item changed since, so it was kept.': 'Dibatalkan. 1 item sudah berubah sejak itu, jadi dibiarkan.',
   'Undone. {0} items changed since, so they were kept.':
     'Dibatalkan. {0} item sudah berubah sejak itu, jadi dibiarkan.',
@@ -9448,8 +9436,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Upkeep model': 'Model perawatan',
   'Cleans up memories, reviews tools and drafts themes, outside any thread. Default model is your model set’s default step and its login.':
     'Merapikan memori, meninjau alat, dan membuat draf tema, di luar thread mana pun. Model bawaan adalah langkah bawaan set model kamu beserta login-nya.',
-  'Names threads, writes commit messages, pull requests, branch names, learning reviews and suggestions, and answers side questions. Same as thread uses that thread’s model and account.':
-    'Menamai thread, menulis pesan commit, pull request, nama branch, tinjauan pembelajaran, dan saran, serta menjawab pertanyaan sampingan. Sama dengan thread memakai model dan akun thread itu.',
   'The model, effort and login a new thread starts on.': 'Model, effort, dan login yang dipakai thread baru.',
   'Pull requests…': 'Pull request…',
   'Linked pull requests': 'Pull request yang ditautkan',
@@ -9523,7 +9509,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'This file was deleted, so there is nothing to open.': 'File ini sudah dihapus, jadi tidak ada yang bisa dibuka.',
   'This is the only login turned on. Turn on another before removing it.':
     'Ini satu-satunya login yang aktif. Aktifkan login lain sebelum menghapusnya.',
-  'Turn on memory or automatic learning first.': 'Aktifkan memori atau pembelajaran otomatis dulu.',
   'Up to {0} fallbacks. Remove one to add another.': 'Paling banyak {0} fallback. Hapus satu untuk menambah yang lain.',
   'Up to {0} sets. Remove one to add another.': 'Paling banyak {0} set. Hapus satu untuk menambah yang lain.',
   'Write a branch name, or choose AI to name it.': 'Tulis nama branch, atau pilih AI untuk menamainya.',
@@ -10986,8 +10971,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Menambahkan alat tambahan Ramu hanya saat agent membutuhkannya. Menghemat token di Antigravity dan Grok Build.',
   'After a reply, suggests what you might send next. Enter sends, Tab edits.':
     'Setelah balasan, menyarankan pesan yang mungkin kamu kirim berikutnya. Enter mengirim, Tab mengedit.',
-  'Agents on every provider read and save the same notes, including during threads. Learning also saves lasting lessons after threads.':
-    'Agent di semua provider membaca dan menyimpan catatan yang sama, termasuk selama thread berjalan. Pembelajaran juga menyimpan pelajaran penting setelah thread.',
   'Agent’s own browser': 'Browser milik agent',
   'Archived threads older than {0} days are deleted, with their worktrees once everything in them is pushed. Deleted threads cannot be restored.':
     'Thread diarsipkan yang lebih lama dari {0} hari dihapus, beserta worktree-nya setelah semua isinya di-push. Thread yang dihapus tidak bisa dipulihkan.',

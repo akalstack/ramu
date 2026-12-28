@@ -173,7 +173,6 @@ export const registerMemoryHandlers: RegisterHandlers = ({
   },
   'learning.get': { args: z.tuple([]), run: () => need(learning).snapshot() },
   'learning.apply': { args: z.tuple([id]), run: (jobId: string) => need(learning).apply(jobId) },
-  'learning.retry': { args: z.tuple([id]), run: (jobId: string) => need(learning).retry(jobId) },
   'learning.dismiss': { args: z.tuple([id]), run: (jobId: string) => need(learning).dismiss(jobId) },
   'learning.undo': { args: z.tuple([id]), run: (jobId: string) => need(learning).undo(jobId) },
   'learning.control': {
@@ -186,7 +185,14 @@ export const registerMemoryHandlers: RegisterHandlers = ({
     args: z.tuple([id, z.number().int().positive()]),
     run: (skillId: string, revision: number) => need(learning).revert(skillId, revision),
   },
-  'learning.run': { args: z.tuple([]), run: () => need(learning).tick(true) },
+  // Ramu no longer reviews finished tasks; apps from before still offer to start or retry one.
+  'learning.run': { args: z.tuple([]), run: () => {} },
+  'learning.retry': {
+    args: z.tuple([id]),
+    run: () => {
+      throw new Error('Ramu no longer reviews finished tasks. Update Ramu on this device.')
+    },
+  },
   // Removed; apps from before still ask for a thread's saved summary, and find none.
   'agent.checkpoint': { args: z.tuple([id]), run: () => null },
   'agent.saveCheckpoint': {

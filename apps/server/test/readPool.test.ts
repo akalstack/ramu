@@ -196,8 +196,6 @@ describe('other reads', () => {
     { kind: 'costRows', since: 0 },
     { kind: 'costRows', since: 0, sessions: ['s'] },
     { kind: 'activity', since: 0 },
-    { kind: 'trace', sessionId: 's', start: 1, end: 4 },
-    { kind: 'trace', sessionId: 's', start: -1, end: 0 },
     { kind: 'conversation', sessionId: 's' },
   ]
 
@@ -205,11 +203,6 @@ describe('other reads', () => {
     const reads = pool()
     const answers = await Promise.all(jobs.map((job) => reads.run(job)))
     jobs.forEach((job, index) => expect(answers[index], JSON.stringify(job)).toEqual(runRead(db, job)))
-    expect(answers[3]).toEqual([
-      { seq: 2, kind: 'tool-use', text: 'npm test', tool: 'Bash' },
-      { seq: 3, kind: 'tool-result', text: 'passed', isError: false },
-      { seq: 4, kind: 'text', text: 'Fixed.' },
-    ])
   })
 
   it('answers a short read while another worker is busy with a long one', async () => {

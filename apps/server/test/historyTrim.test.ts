@@ -6,6 +6,7 @@ import type { AgentEvent } from '@ramu/shared/types'
 import { openDb, type Db } from '../src/db'
 import { INSERT_EVENT_SQL } from '../src/agent/eventRevision'
 import { bodiesOf } from '../src/agent/eventBodies'
+import { buildHandoff } from '../src/agent/handoff'
 import {
   deleteConversation,
   HistoryTrim,
@@ -29,7 +30,6 @@ let host: HistoryTrimHost & {
 }
 let conversations: Set<string>
 let openThreads: Set<string>
-let learningOff: boolean
 
 function thread(taskId: string, sessionId = `s-${taskId}`) {
   db.prepare(
@@ -89,11 +89,9 @@ beforeEach(() => {
   state = new Map()
   conversations = new Set()
   openThreads = new Set()
-  learningOff = true
   host = {
     isConversation: (taskId) => conversations.has(taskId),
     threadOpen: (taskId) => openThreads.has(taskId),
-    learningOff: () => learningOff,
     removeAttachment: vi.fn<(id: string) => void>(),
     removingMessages: () => {},
     messagesRemoved: vi.fn<(id: string, seq: number) => void>(),
@@ -176,49 +174,44 @@ describe('tool details in threads', () => {
     expect(thinking).toContain(after + 1)
   })
 
-  it('clears nothing learning has not read yet', async () => {
-    learningOff = false
-    const id = thread('t')
-    const first = turn(id, OLD)
-    const second = turn(id, OLD + DAY)
-    compacted(id)
-    turn(id, NOW)
-    await new HistoryTrim(db, host).run(LIMITS, NOW)
-    expect(kinds(id).filter((kind) => kind === 'thinking')).toHaveLength(3)
-
-    // Learning read the first turn; a review of the second still waits, so the second stays.
-    const job = (seq: number, status: string) =>
-      db
-        .prepare('INSERT INTO learning_jobs VALUES (?, ?, ?, ?)')
-        .run(`job-${seq}`, id, seq, JSON.stringify({ id: `job-${seq}`, sessionId: id, seq, status }))
-    job(first + 5, 'applied')
-    job(second + 5, 'queued')
-    state.clear()
-    await new HistoryTrim(db, host).run(LIMITS, NOW)
-    const thinking = rows(id)
-      .filter((row) => row.event.kind === 'thinking')
-      .map((row) => row.seq)
-    expect(thinking).toEqual([second + 1, expect.any(Number)])
-  })
-
-  it('goes as far as the reviews say, whatever came of them', async () => {
-    learningOff = false
-    for (const [task, status] of Object.entries({ applied: 'applied', nothing: 'dismissed', failed: 'failed' })) {
-      const id = thread(task)
-      const first = turn(id, OLD)
-      const second = turn(id, OLD + DAY)
+  it('waits for a thread that works or waits for the person, whatever its age', async () => {
+    const states = ['starting', 'running', 'needs-input', 'stopped']
+    for (const state of states) {
+      const id = thread(state)
+      turn(id, OLD)
       compacted(id)
       turn(id, NOW)
-      db.prepare('INSERT INTO learning_jobs VALUES (?, ?, ?, ?)').run(
-        `read-${task}`,
-        id,
-        first + 5,
-        JSON.stringify({ id: `read-${task}`, sessionId: id, seq: first + 5, status }),
-      )
-      await new HistoryTrim(db, host).run(LIMITS, NOW)
-      const thinking = rows(id).filter((row) => row.event.kind === 'thinking')
-      expect(thinking.map((row) => row.seq)).toEqual([second + 1, expect.any(Number)])
+      db.prepare('UPDATE agent_sessions SET state = ? WHERE id = ?').run(state, id)
     }
+    await new HistoryTrim(db, host).run(LIMITS, NOW)
+    const thinking = (state: string) => kinds(`s-${state}`).filter((kind) => kind === 'thinking').length
+    expect(states.map(thinking)).toEqual([2, 2, 2, 1])
+    db.exec("UPDATE agent_sessions SET state = 'idle'")
+    await new HistoryTrim(db, host).run(LIMITS, NOW)
+    expect(states.map(thinking)).toEqual([1, 1, 1, 1])
+  })
+
+  it('keeps what another login, host or a saved copy of the thread continues from', async () => {
+    const id = thread('t')
+    turn(id, OLD, 'first request')
+    compacted(id)
+    turn(id, NOW, 'latest request')
+    db.prepare('INSERT INTO thread_checkpoints VALUES (?, ?, ?, ?, ?)').run(
+      't',
+      'host',
+      'device',
+      '{"prompt":"p"}',
+      OLD,
+    )
+    const events = () => rows(id).map((row) => row.event)
+    const since = (list: AgentEvent[]) => list.slice(list.findIndex((event) => event.kind === 'compaction'))
+    const before = since(events())
+    await new HistoryTrim(db, host).run(LIMITS, NOW)
+    expect(since(events())).toEqual(before)
+    const handoff = buildHandoff(events()).prompt
+    for (const text of ['first request', 'reply to first request', 'latest request', 'reply to latest request'])
+      expect(handoff).toContain(text)
+    expect(db.prepare('SELECT data FROM thread_checkpoints').all()).toEqual([{ data: '{"prompt":"p"}' }])
   })
 
   it('keeps tool details while the setting says never', async () => {

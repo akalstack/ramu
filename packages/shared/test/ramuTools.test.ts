@@ -383,6 +383,13 @@ describe('Ramu tool calls', () => {
     expect(update({ fromSource: true }, { name: 'retry' })).toBe('Updated skill from source')
     expect(update({ fix: true, reason: 'r' }, { status: 'waiting', revision: 2 })).toBe('Proposed a skill fix')
     expect(update({ fix: true, reason: 'r' }, { status: 'applied', revision: 3 })).toBe('Fixed skill')
+    const learned = (status: string) =>
+      describeRamuTool(
+        { name: 'skill_update', args: { fix: true, name: 'release-app', reason: 'r' } },
+        JSON.stringify({ status, name: 'release-app' }),
+      )
+    expect(learned('applied')).toMatchObject({ done: 'Learned skill', subject: '“release-app”' })
+    expect(learned('waiting').done).toBe('Proposed a new skill')
     expect(update({ content: 'x' }, { copiedFrom: 'a' })).toBe('Saved skill as your copy')
     expect(describeRamuTool({ name: 'skill_remove', args: { id: 's', disable: true } }).done).toBe('Disabled skill')
   })

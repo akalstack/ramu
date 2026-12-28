@@ -1179,6 +1179,7 @@ const agents = new AgentService(
             workspace,
             session.taskId,
           )
+        if (!session.parentId && event.state === 'idle') learning.countUse(sessionId)
       } catch {}
     if (event.kind === 'state' && ['failed', 'stopped'].includes(event.state)) commandWakes.release(sessionId)
     // A turn that ended gives back the room its heavy calls held, except for background commands still running.
@@ -2534,7 +2535,7 @@ agents.onRewound = (sessionId, seq) => {
   threads.conversationCut(sessionId)
   send('agent:rewound', { sessionId, seq })
 }
-agents.learningInstructions = () => learning.instructions()
+agents.learningInstructions = (session) => learning.instructions(!isReadOnlyThread(db, session.taskId))
 const projectOf = (session: AgentSessionInfo) => {
   try {
     return workspace.getTask(session.taskId).projectId
@@ -3271,7 +3272,6 @@ const historyTrim = new HistoryTrim(db, {
       return false
     }
   },
-  learningOff: () => learning.preferences().learning === 'off',
   removeAttachment: (id) => attachmentStore.remove(id),
   removingMessages: (sessionId) => agents.keepLoginRecord(sessionId),
   messagesRemoved: (sessionId, seq) => reviews.messagesCleared(sessionId, seq),
@@ -5437,11 +5437,8 @@ const threadWork = new WakeSweep(
 )
 threadWake.changed = () => threadWork.wake()
 const sessionWork = new WakeSweep(async () => {
-  await Promise.all([
-    workSplits.tick().catch(console.error),
-    memory.tick().catch(console.error),
-    learning.tick().catch(console.error),
-  ])
+  learning.tick()
+  await Promise.all([workSplits.tick().catch(console.error), memory.tick().catch(console.error)])
 })
 // A downloaded update installs with the app closed too. Somebody using the computer, or a failure, puts it off a while.
 let closedInstallAfter = 0
