@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { moveInPage } from '../lib/moveInPage'
 import { forgetPaneHost, paneHost } from './besideThreads'
+import { PANE_MOVED } from './paneShown'
 
 /** Where each mounted pane stands in the window while no chat shows it at its side. */
 const homes = new Map<string, HTMLElement>()
@@ -44,6 +45,7 @@ export function BesideSlot({ pane, visible }: { pane: string; visible: boolean }
     const place = slot.current!
     const host = paneHost(pane)
     moveInPage(host, place)
+    window.dispatchEvent(new CustomEvent(PANE_MOVED, { detail: host }))
     return () => {
       const home = homes.get(pane)
       if (home && host.parentElement === place) moveInPage(host, home)

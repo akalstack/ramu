@@ -8,7 +8,7 @@ import { revealFound } from '../src/lib/revealFound'
 import { composerInset } from '../src/views/agent/lib/composerInset'
 import { COMPOSER_DOCK_CLASS, PANEL_TRANSCRIPT_CLASS, TRANSCRIPT_VIEWPORT_CLASS } from '../src/views/agent/styles'
 
-const list = vi.hoisted(() => ({ ready: () => {}, toEnd: vi.fn() }))
+const list = vi.hoisted(() => ({ ready: () => {} }))
 vi.mock('../src/i18n', () => ({ useLanguage: () => {}, t: (text: string) => text }))
 // The list's place in the page only: a scroller with its rows and the space after them.
 vi.mock('@legendapp/list/react', () => ({
@@ -26,7 +26,7 @@ vi.mock('@legendapp/list/react', () => ({
     useImperativeHandle(ref, () => ({
       getScrollableNode: () => scroller.current,
       getState: () => ({ listen: () => () => {}, isFollowingEnd: true }),
-      scrollToEnd: list.toEnd,
+      scrollToEnd: () => {},
     }))
     return createElement('div', { ref: scroller, 'data-scroller': '' }, ListFooterComponent)
   },
@@ -144,7 +144,7 @@ it('keeps the last line above a growing box while following, and leaves what is 
 
 it('is at the end again when it comes back into sight, having stood in a taller place meanwhile', async () => {
   const { TranscriptList } = await import('../src/views/agent/components/TranscriptList')
-  const { PaneShown } = await import('../src/workspace/paneShown')
+  const { PANE_MOVED, PaneShown } = await import('../src/workspace/paneShown')
   const rows = [{ key: 'turn:1', node: 'One' }]
   const drawn = (shown: boolean) =>
     createElement(
@@ -166,19 +166,21 @@ it('is at the end again when it comes back into sight, having stood in a taller 
   const back = async (scrollTop: number) => {
     sized(scroller, { clientHeight: 827, scrollHeight: 7417, scrollTop })
     rerender(drawn(false))
-    list.toEnd.mockClear()
     rerender(drawn(true))
     await frame()
+    return scroller.scrollTop
   }
   // 45 pixels lower beside the project than full size, and never told of a resize.
-  await back(6545)
-  expect(list.toEnd).toHaveBeenCalledWith({ animated: false })
-  await back(6590)
-  expect(list.toEnd).not.toHaveBeenCalled()
+  expect(await back(6545)).toBe(6590)
+  // Shown first, and only then moved to its lower place.
+  sized(scroller, { scrollTop: 6545 })
+  window.dispatchEvent(new CustomEvent(PANE_MOVED, { detail: document.createElement('div') }))
+  expect(scroller.scrollTop).toBe(6545)
+  window.dispatchEvent(new CustomEvent(PANE_MOVED, { detail: container }))
+  expect(scroller.scrollTop).toBe(6590)
   // The reader is further up, and stays there.
   act(() => void scroller.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: -400 })))
-  await back(3000)
-  expect(list.toEnd).not.toHaveBeenCalled()
+  expect(await back(3000)).toBe(3000)
 })
 
 it('counts what a scroller shows as the part nothing floats over', () => {
