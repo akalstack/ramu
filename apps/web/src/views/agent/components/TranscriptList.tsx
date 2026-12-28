@@ -18,6 +18,7 @@ import { attachNestedWheelLatch } from '../../../chat/wheelLatch'
 import { t as translate, useLanguage } from '../../../i18n'
 import { clearView } from '../../../lib/clearView'
 import { reducedMotion, scrollMotion } from '../../../workspace/panelMotion'
+import { PANE_MOVED, usePaneShown } from '../../../workspace/paneShown'
 import { NEAR_BOTTOM_PX } from '../constants'
 import { REVEAL_PAD_PX, revealShift } from '@ramu/shared/chat/disclosureReveal'
 import { endShift, glideStep, heightsAround, openedBottom } from '../lib/disclosureReveal'
@@ -450,6 +451,33 @@ export function TranscriptList({
     if (following && list.current && !list.current.getState().isFollowingEnd)
       void list.current.scrollToEnd({ animated: false })
   }, [following])
+
+  // While it was out of sight the view may have stood in a taller place (beside its project it is lower by the panel's
+  // bar), where the browser moves it to fit. Back at its old size, no resize says so. It is shown and moved in either
+  // order, so both put it right.
+  const shown = usePaneShown()
+  useLayoutEffect(() => {
+    if (!shown || !viewport) return
+    const keepEnd = () => {
+      const state = intent.current
+      if (!landed.current || state.released || state.headingToEnd || !viewport.clientHeight) return
+      // Set here as after a resize: the list, still at what it took for the end, would not move for some time.
+      const end = viewport.scrollHeight - viewport.clientHeight
+      if (end - viewport.scrollTop <= END_PX) return
+      state.lastTop = end
+      viewport.scrollTop = end
+    }
+    const onMoved = (event: Event) => {
+      if ((event as CustomEvent<HTMLElement>).detail.contains(viewport)) keepEnd()
+    }
+    // In this same frame, once the pane is laid out.
+    const frame = requestAnimationFrame(keepEnd)
+    window.addEventListener(PANE_MOVED, onMoved)
+    return () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener(PANE_MOVED, onMoved)
+    }
+  }, [shown, viewport])
 
   // Whatever moved the end without the list hearing of it (rows settling while the window was covered, say), a reader
   // who follows it sees the last row.

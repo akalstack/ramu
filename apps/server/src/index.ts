@@ -916,6 +916,13 @@ const noticeRouter = new NoticeRouter({
 mobilePush.route = (notice) =>
   noticeRouter.notify({ ...notice, chat: !!notice.taskId && isConversationThread(db, notice.taskId) })
 mobilePush.reported = (taskId) => reportsToChat(taskId)
+mobilePush.titleOf = (taskId) => {
+  try {
+    return workspace.getTask(taskId).title
+  } catch {
+    return null
+  }
+}
 mobilePush.dealtWith = (matches) => {
   noticeRouter.settle(matches)
   void channels.handled(matches).catch(console.error)
