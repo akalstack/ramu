@@ -7,7 +7,7 @@ import { mergeInputSummaries } from '@ramu/shared/chat/inputSummary'
 import { threadLifecycle, waitsForNoThread } from '@ramu/shared/chat/threadLifecycle'
 import { threadProviders, type ProviderUse } from '@ramu/shared/chat/threadProviders'
 import type { TaskRemovalReview } from '@ramu/shared/chat/taskRemoval'
-import type { AgentSessionInfo, PausedMessages, ThreadHold } from '@ramu/shared/types'
+import type { AgentSessionInfo, PausedMessages, ThreadHold, TurnPaused } from '@ramu/shared/types'
 import type { ListedSession } from '../agent/sessionStore'
 import type { Workspace } from '../workspace/workspace'
 import { WRITING_STATES } from '../agent/constants'
@@ -17,7 +17,8 @@ import type { HandlerContext } from './types'
 type HostTask = ReturnType<Workspace['listTasks']>[number]
 const WORKING_STATES = new Set(['starting', 'running', 'needs-input'])
 /** When the main agent's current turn began, for the list's timer. */
-const withTurnStart = (at: number | null) => (at === null ? {} : { turnStartedAt: at })
+const withTurnStart = (at: number | null, paused: (from: number) => TurnPaused | null) =>
+  at === null ? {} : { turnStartedAt: at, turnPaused: paused(at) }
 let lastSnapshotAt = 0
 /** Never moves backwards, even if the clock does, so clients can order two reads of one task. */
 const nextSnapshotAt = () => (lastSnapshotAt = Math.max(lastSnapshotAt + 1, Date.now()))
@@ -269,7 +270,9 @@ export function threadOps({
         waitingOn,
         // What it does now, for the board's live rows: read from the newest events of a working main agent only.
         step: main && WORKING_STATES.has(main.state) ? agents.currentStep(main.id, main.state) : null,
-        ...(main && WORKING_STATES.has(main.state) ? withTurnStart(agents.turnStartedAt(main.id)) : {}),
+        ...(main && WORKING_STATES.has(main.state)
+          ? withTurnStart(agents.turnStartedAt(main.id), (from) => agents.turnPaused(main.id, from))
+          : {}),
         pullRequest: pullRequestIndex?.forTask(task) ?? null,
         branch: branches.get(task.id) ?? null,
         ...(chat ? { lastMessagePreview: main ? agents.lastMessagePreview(main.id) : null } : {}),

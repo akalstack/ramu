@@ -4,6 +4,7 @@ import { translate, type Ordinal } from '@ramu/shared/i18n'
 import { elapsedText } from '@ramu/shared/chat/agentActivity'
 import { holdsTurn } from '@ramu/shared/chat/helperPresentation'
 import { statusLine } from '@ramu/shared/chat/turnHeadline'
+import { workClock } from '@ramu/shared/chat/turnPauses'
 import { useAppLanguage, useStoreValue } from '../runtime/store'
 import { useMoveCommand } from '../runtime/useMoveCommand'
 import { isMovableCall } from '@ramu/shared/chat/workRow'
@@ -62,7 +63,10 @@ export function WorkingLine({
   const online = useStoreValue((store) => store.isOnline(chat.computerId))
   const running = chat.status === 'running' && online
   // The time the row at the top counts from, so the two never differ as one takes over from the other.
-  const since = clock?.since ?? chat.turnStartedAt ?? null
+  const own = chat.turnStartedAt ? workClock(chat.turnStartedAt, chat.turnPaused) : null
+  const since = clock?.since ?? own?.since ?? null
+  // While the turn waits its time stands still, so nothing ticks.
+  const worked = own?.worked
   const clockSeen = useSyncExternalStore(clock?.rows.subscribe ?? never, () => !!clock?.id && clock.rows.has(clock.id))
   // A row just added is reported on screen a moment later, so only one that stays away counts as out of view.
   // Keyed by that row: a turn just sent never starts as out of view because the one before it was.
@@ -98,7 +102,7 @@ export function WorkingLine({
   // same words again.
   const counts = !inline || (!clockShown && (running || waitingOn.length > 0))
   const [now, setNow] = useState(Date.now)
-  const ticking = online && counts && !!since
+  const ticking = online && counts && !!since && worked === undefined
   useEffect(() => {
     if (!ticking) return
     // Reconnecting shows the real time at once, not the one it stopped at.
@@ -106,6 +110,7 @@ export function WorkingLine({
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [ticking, since])
+  const time = since ? elapsedText(worked ?? now - since) : null
   if (inline) {
     const offline = !online && chat.status === 'running'
     const holdStatusNow = hold ? holdStatus(hold) : null
@@ -123,9 +128,10 @@ export function WorkingLine({
               waitingOn,
               thinking: running && !ended && !!chat.thinking,
               goal: chat.goal?.status === 'active',
+              paused: own?.why,
               clockShown,
             },
-            counts && since ? elapsedText(now - since) : undefined,
+            counts && time ? time : undefined,
           )
         : null
     // The desktop's ChatStatus: what the agent is doing, shimmering at the end of the turn. One height from sending to
@@ -178,9 +184,7 @@ export function WorkingLine({
       outer={{ flexShrink: 0, maxWidth: 320 }}
       accessibilityLiveRegion="polite"
       accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityLabel={[t(step.label), step.detail, since ? elapsedText(now - since) : null]
-        .filter(Boolean)
-        .join(', ')}
+      accessibilityLabel={[t(step.label), step.detail, time].filter(Boolean).join(', ')}
       disabled={!onPress}
       onPress={() => {
         tap()
@@ -209,9 +213,9 @@ export function WorkingLine({
           {step.detail}
         </T>
       ) : null}
-      {running && since ? (
+      {running && time ? (
         <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
-          {elapsedText(now - since)}
+          {time}
         </T>
       ) : null}
     </TouchRow>

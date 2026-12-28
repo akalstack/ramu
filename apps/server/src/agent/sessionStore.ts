@@ -164,6 +164,15 @@ export class SessionStore {
     return { running, needsInput }
   }
 
+  /** Every thread's main session at work now. */
+  working(): { id: string; taskId: string }[] {
+    return this.db
+      .prepare(
+        "SELECT id, task_id AS taskId FROM agent_sessions WHERE parent_session_id IS NULL AND state IN ('starting', 'running')",
+      )
+      .all() as { id: string; taskId: string }[]
+  }
+
   list(taskId: string): AgentSessionInfo[] {
     const rows = this.db
       .prepare(

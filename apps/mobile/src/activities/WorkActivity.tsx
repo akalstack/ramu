@@ -141,17 +141,22 @@ function WorkActivity(props: MobileLiveActivityContent, environment: LiveActivit
     ) : null
   // A running timer's text takes all the width it is offered and centres in it, so it sat in the middle of the row.
   // A fixed width as wide as "1:23:45", right-aligned, keeps it at the trailing edge without the row moving as it counts.
-  const timer = (size: number) => (
-    <Text
-      date={new Date(props.startedAt)}
-      dateStyle="timer"
-      modifiers={[
-        font({ size, design: 'monospaced' }),
-        multilineTextAlignment('trailing'),
-        frame({ width: Math.round(size * 4.6), alignment: 'trailing' }),
-      ]}
-    />
-  )
+  // While all the work waits its time stands still, so nothing counts it on.
+  const stillText = props.still
+  const timer = (size: number) =>
+    stillText ? (
+      <Text modifiers={[font({ size, design: 'monospaced' }), lineLimit(1)]}>{stillText}</Text>
+    ) : (
+      <Text
+        date={new Date(props.startedAt)}
+        dateStyle="timer"
+        modifiers={[
+          font({ size, design: 'monospaced' }),
+          multilineTextAlignment('trailing'),
+          frame({ width: Math.round(size * 4.6), alignment: 'trailing' }),
+        ]}
+      />
+    )
   // As Duet's decision card: the one thread that matters most leads, with what it needs, and the rest is a quiet line
   // of counts under it. Without rows (an older host) the counts lead instead.
   const focus = rows[0]
@@ -216,7 +221,7 @@ function WorkActivity(props: MobileLiveActivityContent, environment: LiveActivit
               {Math.min(99, props.waiting)}
             </Text>
           </HStack>
-        ) : tone === 'working' && !stale && props.running > 0 ? (
+        ) : tone === 'working' && !stale && props.running > 0 && !stillText ? (
           // How long the work has gone on, counted by iOS itself; how many threads run is in the expanded view. A
           // running timer takes all the width it is offered, so it gets only what its digits need: "9:59", then
           // "59:59" from the first update near ten minutes. A time that outgrows its width shrinks instead of wrapping.

@@ -15,7 +15,7 @@ import { foldThreadQuestions } from '@ramu/shared/chat/threadQuestions'
 import { dividerEvent, withoutOpeningChanges } from '@ramu/shared/chat/threadDivider'
 import type { AgentTask } from '@ramu/shared/types'
 
-const SILENT = new Set<AgentEvent['kind']>(['provider-wait', 'init', 'usage', 'title', 'context'])
+const SILENT = new Set<AgentEvent['kind']>(['provider-wait', 'init', 'usage', 'title', 'context', 'turn-pause'])
 
 /** Visible tool-use ids in `events` (excluding calls represented by their own rendered card, such as started threads or sub-agents). */
 function visibleToolsOf(events: AgentEvent[]): {

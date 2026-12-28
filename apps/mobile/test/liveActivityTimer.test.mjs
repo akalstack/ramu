@@ -77,3 +77,13 @@ test('the Dynamic Island gives the timer no room once the work is waiting for yo
   const layout = draw('WorkActivity', { ...activities.WorkActivity(minutes(1)), tone: 'attention', waiting: 2 })
   assert.equal(timerWidth(layout), undefined)
 })
+
+test('the time stands still while all the work waits for room', () => {
+  const layout = draw('WorkActivity', { ...activities.WorkActivity(minutes(1)), still: '14m 37s' })
+  assert.equal(timerWidth(layout), undefined)
+  assert.equal(
+    find(layout, (node) => node.props?.dateStyle === 'timer'),
+    undefined,
+  )
+  assert.ok(find(layout.expandedTrailing, (node) => node.children?.includes('14m 37s')))
+})

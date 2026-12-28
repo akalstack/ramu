@@ -1319,6 +1319,8 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
           label={item.label}
           memoryKey={item.id}
           running={item.running}
+          asks={!!item.asks}
+          waited={item.waited}
           empty={!item.items.length}
           earlier={!!item.earlier}
           inside={openKeysOf(item).slice(1)}
@@ -1737,6 +1739,8 @@ function TurnSummary({
   label,
   memoryKey,
   running,
+  asks = false,
+  waited,
   empty = false,
   earlier = false,
   computerId,
@@ -1748,6 +1752,10 @@ function TurnSummary({
   memoryKey: string
   computerId: string
   running?: Extract<TranscriptItem, { kind: 'summary' }>['running']
+  /** The turn stands still until the person answers. */
+  asks?: boolean
+  /** What the turn's time leaves out, told on press and hold. */
+  waited?: string
   /** A turn still running: its steps show under this row instead of folding into it, so there is nothing to open. */
   empty?: boolean
   /** The older steps of a turn at work: a plain line among its steps, not a heading over them. */
@@ -1763,23 +1771,35 @@ function TurnSummary({
   // Unreachable, the host cannot say the turn still runs, so nothing counts; back online it reads the true time at once.
   const online = useStoreValue((store) => store.isOnline(computerId))
   const since = online ? running?.since : undefined
+  const still = running?.worked !== undefined
+  const [told, setTold] = useState(false)
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
-    if (since === undefined) return
+    if (since === undefined || still) return
     setNow(Date.now())
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
-  }, [since])
+  }, [since, still])
   return (
     <View style={{ gap: space.m }}>
       <Pressable
         accessibilityRole={empty ? 'text' : 'button'}
         accessibilityState={empty ? undefined : { expanded: open }}
-        disabled={empty}
+        disabled={empty && !waited}
+        accessibilityHint={waited}
         onPress={() => {
+          if (empty) return
           tap()
           setOpen(!open)
         }}
+        onLongPress={
+          waited
+            ? () => {
+                tap()
+                setTold((shown) => !shown)
+              }
+            : undefined
+        }
         style={{
           flexDirection: 'row',
           alignItems: 'center',
@@ -1795,12 +1815,14 @@ function TurnSummary({
         }}
       >
         {/* A section heading over the steps, so its chevron stays beside the label as on the desktop; the row is the target. */}
-        <T size={font.control} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
+        <T size={font.control} tone={asks ? 'need' : 'text2'} style={{ flexShrink: 1, fontVariant: ['tabular-nums'] }}>
           {!running
-            ? label
+            ? told && waited
+              ? `${label} · ${waited}`
+              : label
             : since !== undefined
               ? (() => {
-                  const time = elapsedText(Math.max(0, now - since))
+                  const time = elapsedText(running.worked ?? Math.max(0, now - since))
                   const at = running.text.lastIndexOf('{0}')
                   return at >= 0 ? `${running.text.slice(0, at)}${time}${running.text.slice(at + 3)}` : running.text
                 })()

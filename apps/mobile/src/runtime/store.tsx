@@ -46,6 +46,7 @@ import {
   turnStartedAt,
   turnSteps,
 } from '@ramu/shared/chat/agentActivity'
+import { keepPauses, NO_PAUSES, pausedSince, turnPauses } from '@ramu/shared/chat/turnPauses'
 import { awaitedCommands, runningCommands } from '@ramu/shared/chat/helperPresentation'
 import './socketTransport'
 import { holdSealKey } from './sealedHosts'
@@ -559,6 +560,19 @@ export interface Store extends State {
 }
 const Context = createContext<Store | null>(null)
 /** One entry per id, the latest kept: a saved profile from an interrupted write can hold the same host or send twice. */
+/** What a thread's rows and lines count its turn from: when it began, and what it waited out. */
+function clock(
+  events: AgentEvent[],
+  startedAt: number | null,
+  held: Chat['pauses'],
+): Pick<Chat, 'turnStartedAt' | 'turnPaused' | 'pauses'> {
+  const pauses = keepPauses(held ?? NO_PAUSES, turnPauses(events))
+  return {
+    turnStartedAt: startedAt,
+    turnPaused: startedAt === null ? null : pausedSince(pauses, startedAt),
+    pauses,
+  }
+}
 function uniqueById<T extends { id: string }>(items: T[]): T[] {
   const seen = new Set<string>()
   const kept: T[] = []
@@ -1008,7 +1022,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             ...chat,
             items,
             activityLabel: agentActivityLabel(chat.executionState),
-            turnStartedAt: facts.turnStartedAt,
+            ...clock(events, facts.turnStartedAt, chat.pauses),
             step: currentStep(chat.executionState, events),
             thinking: isTurnThinking(events),
             call: latestCall(events),
@@ -1401,7 +1415,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             : inputSummary(events, session?.id ?? ''),
           executionState: sessionState,
           activityLabel: agentActivityLabel(sessionState),
-          turnStartedAt: turnStartedAt(events),
+          ...clock(events, turnStartedAt(events), known?.pauses),
           step: currentStep(sessionState, events),
           thinking: isTurnThinking(events),
           call: latestCall(events),

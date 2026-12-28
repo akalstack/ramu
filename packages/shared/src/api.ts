@@ -245,6 +245,8 @@ export interface MobileLiveActivityContent {
   running: number
   waiting: number
   startedAt: number
+  /** How long the work has gone on ("14m 37s"), while all of it waits and its time stands still. */
+  still?: string
   updatedAt: number
   locale: 'en' | 'id'
   tone: LiveActivityTone

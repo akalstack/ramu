@@ -562,6 +562,16 @@ export interface TurnTokens {
   cacheWrite?: number
 }
 
+/** What a turn that stands still waits for: the person's answer, a usage limit, or room on its host. */
+export type PauseCause = 'person' | 'limit' | 'room'
+
+/** What a running turn has waited out so far, and since when and why it waits now. */
+export interface TurnPaused {
+  ms: number
+  since?: number
+  why?: PauseCause
+}
+
 export type AgentEvent = AgentEventBody & {
   at?: number
   agentId?: string
@@ -940,6 +950,11 @@ type AgentEventBody =
    * an active goal or waited to try again. Its work continues by itself on waking; this keeps the gap on the record.
    */
   | { kind: 'host-slept'; from: number; to: number }
+  /**
+   * The turn could not move without the person or something outside it, and nothing else in it ran: its clock leaves
+   * this out. Recorded when the wait begins, without `to`, and given its end in place. Never shown as a row.
+   */
+  | { kind: 'turn-pause'; why: PauseCause; from: number; to?: number }
   | {
       kind: 'recovery'
       state: 'resumed'

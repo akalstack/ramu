@@ -16,6 +16,7 @@ import {
   keepOneActivity,
   liveActivityStep,
   liveActivityThreads,
+  liveActivityTime,
 } from '../runtime/liveActivity'
 import { isThreadViewed, onThreadViewed } from '../runtime/threadViewing'
 
@@ -63,10 +64,12 @@ export function LiveActivityMonitor() {
   const enabled = store.drafts['live-activities-enabled'] !== 'no'
   const pc = store.computers.find((c) => c.id === store.selected)
   const chats = store.chats.filter((c) => c.computerId === store.selected && c.status !== 'archived')
-  // Changes whenever a thread of the stretch changes state or title, which is when the activity has something new.
-  const shown = liveActivityThreads(chats, followed.current)
-    .map((t) => `${t.id}:${t.status}:${t.title}`)
-    .join('\n')
+  // Changes whenever a thread of the stretch changes state, title or clock, which is when the activity has something new.
+  const stretch = liveActivityThreads(chats, followed.current)
+  const time = liveActivityTime(chats, stretch, 0)
+  const shown = [`${time.startedAt}:${time.still ?? ''}`, ...stretch.map((t) => `${t.id}:${t.status}:${t.title}`)].join(
+    '\n',
+  )
   // iOS reports point releases like "17.5.1", which Number() reads as NaN, so only major.minor is compared.
   const available =
     Platform.OS === 'ios' &&
@@ -252,7 +255,11 @@ export function LiveActivityMonitor() {
         foreground.current && finished.some((t) => !!t.sessionId && isThreadViewed(state.selected, t.sessionId)),
     })
     const content = (startedAt: number) =>
-      liveActivityContent(threads, { startedAt, updatedAt: Date.now(), locale: state.language })
+      liveActivityContent(threads, {
+        ...liveActivityTime(work, threads, startedAt),
+        updatedAt: Date.now(),
+        locale: state.language,
+      })
     // Tapping the activity opens the thread it puts first: the one that needs the person, failed or finished.
     const target = liveActivityOrder(threads)[0]?.id ?? ''
     if ((state.drafts['live-activity-target'] ?? '') !== target) state.setDraft('live-activity-target', target)

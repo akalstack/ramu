@@ -290,8 +290,8 @@ function StateRow({
             {' · '}
           </>
         )}
-        {task.turnStartedAt && working && !offline ? (
-          <RunTime since={task.turnStartedAt} goal={status.kind === 'goal'} />
+        {task.turnStartedAt && (working || task.turnPaused?.since !== undefined) && !offline ? (
+          <RunTime startedAt={task.turnStartedAt} paused={task.turnPaused} goal={status?.kind === 'goal'} />
         ) : (
           timeAgo(threadTime(task))
         )}

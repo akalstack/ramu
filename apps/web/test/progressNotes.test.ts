@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentEvent, AgentSessionState } from '@ramu/shared/types'
 import type { ToolCallDisplay } from '@ramu/shared/chat/toolCallDisplay'
+import { pausedSince, turnPauses } from '@ramu/shared/chat/turnPauses'
 import { NOTES_CASES } from '../../../packages/shared/test/fixtures/progressNotes'
 
 // The notes an agent writes between its calls, drawn on the desktop as the phone draws them.
@@ -32,14 +33,15 @@ vi.mock('../src/views/agent/components/ToolGroup', () => ({
     row(`#${tools.map((tool) => tool.toolUseId).join(',')}`),
 }))
 vi.mock('../src/views/agent/components/TurnSummary', () => ({
-  TurnSummary: ({ label, children }: { label: string; children: ReactNode | (() => ReactNode) }) =>
+  TurnSummary: ({ label, hint, children }: { label: string; hint?: string; children: ReactNode | (() => ReactNode) }) =>
     createElement(
       Fragment,
       {},
-      row(`[${label}]`),
+      row(`[${label}]`, hint ? { title: hint } : {}),
       typeof children === 'function' && createElement('div', { 'data-line': '' }, children()),
     ),
-  TurnRunning: ({ label }: { label: string }) => row(`[${label}]`),
+  TurnRunning: ({ label, asks }: { label: string; asks?: boolean }) =>
+    row(`[${label}]`, asks ? { 'data-asks': '' } : {}),
 }))
 vi.mock('../src/views/agent/components/EarlierSteps', () => ({
   EarlierSteps: ({ steps }: { steps: number }) => row(`[${steps} earlier steps]`),
@@ -78,6 +80,7 @@ function draw(
   toolCalls: ToolCallDisplay = 'shown',
   place = reader(),
   memory = new OpenMemory(),
+  more: Partial<Context> = {},
 ): HTMLElement[] {
   const model = reduceTranscript(null, events)
   const working = state === 'running'
@@ -113,6 +116,7 @@ function draw(
     onStopTask: () => {},
     onOpenQuestion: () => {},
     onReviewAccess: () => {},
+    ...more,
   }
   act(() =>
     root.render(
@@ -203,4 +207,38 @@ it('gives only an answer its action buttons, never the note a turn stopped on', 
   expect(box.querySelector('[data-actions]')).toBeNull()
   draw(events('finished turn'), 'idle')
   expect(box.querySelector<HTMLElement>('[data-actions]')?.dataset.row).toBe('Done.')
+})
+
+it('stands still while the turn waits, and leaves the wait out of the finished time', () => {
+  const HOUR = 3_600_000
+  const asked: AgentEvent[] = [
+    { kind: 'user', text: 'Go', at: 1_000 },
+    { kind: 'text', text: 'Looking.', at: 2_000 },
+    { kind: 'turn-pause', why: 'person', from: 878_000, at: 878_000 },
+  ]
+  const waiting = draw(asked, 'needs-input', 'shown', reader(), new OpenMemory(), {
+    pauses: turnPauses(asked),
+    turnPaused: pausedSince(turnPauses(asked), 1_000),
+  })
+  expect(words(waiting)[1]).toBe('[Waiting for you · worked 14m 37s]')
+  expect(waiting[1]!.dataset.asks).toBe('')
+  const over: AgentEvent[] = [
+    ...asked.slice(0, 2),
+    {
+      kind: 'tool-use',
+      toolUseId: 'a',
+      name: 'Bash',
+      title: 'run a',
+      summary: 'a',
+      toolKind: 'execute',
+      at: 3_000,
+    } as AgentEvent,
+    { kind: 'tool-result', toolUseId: 'a', summary: 'ok', isError: false, at: 3_000 },
+    { kind: 'turn-pause', why: 'person', from: 878_000, to: 878_000 + 8 * HOUR, at: 878_000 },
+    { kind: 'text', text: 'Done.', at: 1_321_000 + 8 * HOUR },
+    { kind: 'result', isError: false, text: '', costUsd: null, at: 1_321_000 + 8 * HOUR },
+  ]
+  const finished = draw(over, 'idle', 'shown', reader(), new OpenMemory(), { pauses: turnPauses(over) })
+  expect(words(finished)[1]).toBe('[Worked for 22m]')
+  expect(finished[1]!.title).toBe('Waited for you 8h')
 })

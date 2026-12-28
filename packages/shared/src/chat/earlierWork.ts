@@ -49,6 +49,7 @@ const UNSEEN: ReadonlySet<AgentEvent['kind']> = new Set([
   'queue',
   'request-resolved',
   'question-state',
+  'turn-pause',
 ])
 
 /** Artifact rows are read from their calls' own input and results, by name even when the catalog made the call. */

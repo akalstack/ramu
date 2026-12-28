@@ -7943,6 +7943,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'What should change, or what would you like to ask? Markdown works.':
     'Apa yang perlu diubah, atau apa yang ingin kamu tanyakan? Markdown bisa dipakai.',
   'Waiting for you': 'Menunggu kamu',
+  'Waiting for you · worked {0}': 'Menunggu kamu · dikerjakan {0}',
+  'Paused · worked {0}': 'Dijeda · dikerjakan {0}',
+  'Waited for you {0}': 'Menunggu kamu {0}',
+  'Paused for {0}': 'Dijeda {0}',
   'Save all': 'Simpan semua',
   'Adding files…': 'Menambahkan file…',
   'Saved, some kept for later threads': 'Tersimpan, sebagian disimpan untuk thread berikutnya',

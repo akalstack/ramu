@@ -4,6 +4,7 @@ import { View } from 'react-native'
 import { Check, ChevronRight, RefreshCw, Square, WifiOff } from '../icons'
 import { translate } from '@ramu/shared/i18n'
 import { elapsedText } from '@ramu/shared/chat/agentActivity'
+import { workClock, workedFor } from '@ramu/shared/chat/turnPauses'
 import { useStore } from '../runtime/store'
 import type { Chat } from '../runtime/types'
 import { font, radius, space, useTheme } from '../theme'
@@ -169,18 +170,20 @@ export function WorkingSheet({ chat, onDone }: { chat: Chat; onDone(): void }) {
   const { c } = useTheme()
   const t = (text: string) => translate(store.language, text)
   const online = store.isOnline(chat.computerId)
-  const since = online ? (chat.turnStartedAt ?? null) : null
+  const clock = online && chat.turnStartedAt ? workClock(chat.turnStartedAt, chat.turnPaused) : null
+  const since = clock?.since
+  const still = clock?.worked !== undefined
   const working = chat.status === 'running'
   // Only a reachable host can say the turn still runs, or stop it.
   const running = working && online
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
-    if (!running || !since) return
+    if (!running || !since || still) return
     // Reconnecting shows the real time at once, not the one it stopped at.
     setNow(Date.now())
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
-  }, [running, since])
+  }, [running, since, still])
   const step = chat.compacting ? { label: 'Compacting context…' } : (chat.step ?? { label: 'Working' })
   const steps = chat.steps ?? []
   return (
@@ -191,9 +194,9 @@ export function WorkingSheet({ chat, onDone }: { chat: Chat; onDone(): void }) {
           <T size={font.cardTitle} weight="600" style={{ flex: 1 }}>
             {running ? t(step.label) : working ? `${t('Last known')} · ${t(step.label)}` : t('Finished')}
           </T>
-          {since ? (
+          {clock ? (
             <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
-              {elapsedText(now - since)}
+              {elapsedText(workedFor(clock, now))}
             </T>
           ) : null}
         </View>

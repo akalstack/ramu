@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { transcript } from '../src/runtime/transcript.ts'
+import { turnPauses } from '@ramu/shared/chat/turnPauses'
 import { RESUME_PROMPT } from '@ramu/shared/chat/visibleMessage'
 import { endingError, foldTurns, formatDuration, groupTools } from '../src/runtime/turns.ts'
 
@@ -1230,4 +1231,75 @@ test('a compaction in the middle of the work folds with it, and a model change t
   assert.equal(rows.filter((row) => row.kind === 'summary').length, 1)
   assert.deepEqual(events(rows.find((row) => row.kind === 'summary').items), ['compaction'])
   assert.deepEqual(events(rows), ['settings', 'compaction'])
+})
+
+const EIGHT_HOURS = 8 * 3_600_000
+const asked = [
+  { kind: 'user', text: 'go', at: 1_000 },
+  { kind: 'text', text: 'looking', at: 2_000 },
+  { kind: 'turn-pause', why: 'person', from: 878_000, at: 878_000 },
+]
+const foldPaused = (events, live, waiting, awaited = []) =>
+  foldTurns(
+    transcript(events),
+    live,
+    waiting,
+    undefined,
+    awaited,
+    false,
+    undefined,
+    [],
+    false,
+    false,
+    turnPauses(events),
+  )
+
+test('a turn that waits for the person stands still at what it worked, then counts on from there', () => {
+  const waiting = foldPaused(asked, false, true)[1]
+  assert.equal(waiting.label, 'Waiting for you · worked 14m 37s')
+  assert.equal(waiting.asks, true)
+  assert.equal(waiting.running, undefined)
+  const answered = [...asked.slice(0, 2), { ...asked[2], to: 878_000 + EIGHT_HOURS }]
+  assert.deepEqual(foldPaused(answered, true, false)[1].running, {
+    since: 1_000 + EIGHT_HOURS,
+    text: 'Working for {0}',
+  })
+})
+
+test('a finished turn leaves its waits out of its time and tells them on press and hold', () => {
+  const end = 1_321_000 + EIGHT_HOURS
+  const events = [
+    ...asked.slice(0, 2),
+    ...tool('a', 3_000),
+    { ...asked[2], to: 878_000 + EIGHT_HOURS },
+    { kind: 'text', text: 'done!', at: end },
+    { kind: 'result', isError: false, text: '', costUsd: null, at: end },
+  ]
+  const [, summary] = foldPaused(events, false, false)
+  assert.equal(summary.label, 'Worked for 22m')
+  assert.equal(summary.waited, 'Waited for you 8h')
+  // A turn its host recorded no waits for keeps its whole time, with nothing more to tell.
+  const old = foldPaused(
+    events.filter((event) => event.kind !== 'turn-pause'),
+    false,
+    false,
+  )[1]
+  assert.equal(old.label, 'Worked for 8h 22m')
+  assert.equal(old.waited, undefined)
+})
+
+test('a turn held by its host reads Paused, and stands still too', () => {
+  const held = [...asked.slice(0, 2), { ...asked[2], why: 'room' }]
+  assert.deepEqual(foldPaused(held, true, false)[1].running, {
+    since: 1_000,
+    worked: 877_000,
+    text: 'Paused · worked {0}',
+  })
+})
+
+test('a question beside a sub-agent still at work does not stop the clock', () => {
+  const helper = { id: 'h', taskType: 'local_agent', name: 'Helper', status: 'running', startedAt: 2_500 }
+  const [, row] = foldPaused(asked.slice(0, 2), false, true, [helper])
+  assert.equal(row.running?.text, 'Working for {0}')
+  assert.equal(row.asks, undefined)
 })
