@@ -328,7 +328,8 @@ import { isChoreThread, profileRamuFolder, profileWorktreesRoot, ramuFolder } fr
 import { StorageService } from './background/storage'
 import { attachmentsInUse } from './background/attachmentsInUse'
 import { scratchpadUses } from './background/scratchpadUses'
-import { registerStorageTools } from './background/storageTools'
+import { worktreeMakers, worktreeUses } from './background/worktreeOwners'
+import { describeDisks, registerStorageTools } from './background/storageTools'
 import { removalCommands } from '@ramu/shared/chat/taskRemoval'
 import { isHelperThread, isReadOnlyThread } from './agent/readOnlyThreads'
 import { LIVE_PULL_REQUEST_PATH, LivePullRequests } from './background/livePullRequests'
@@ -1026,12 +1027,17 @@ function releaseDoneAgent(taskId: string) {
 let admissionReady = false
 /** Measures the commands agents run; made once the agents and terminals it reads exist. */
 const measuring: { commands?: CommandWatch } = {}
-/** The folder a thread's agent works in, or null while there is none. */
+/** The folder a thread's agent works in, or will once its worktree is made; null where there is none. */
 const folderOfThread = (taskId: string): string | null => {
   try {
     return workspace.agentScope(taskId).cwd
   } catch {
-    return null
+    // Its worktree is still to be made: the disk it goes to is the one that needs the room.
+    try {
+      return workspace.listBindings(taskId)[0]?.cwd ?? null
+    } catch {
+      return null
+    }
   }
 }
 /** Whether this host has room for one more start or heavy command; both lines below ask it. */
@@ -1051,7 +1057,7 @@ const roomWatch = new RoomWatch({
   busy: () => agents.atWork().length > 0 || admission.queued().length > 0 || commandQueue.waiting().length > 0,
   // What is safe to remove goes at once, so work held for a full disk may not need the person at all.
   diskFull: () =>
-    void storage.reclaim().catch((error: unknown) => console.error('Freeing space on a full disk:', error)),
+    void storage.reclaim(true).catch((error: unknown) => console.error('Freeing space on a full disk:', error)),
   changed: () => {
     commandQueue.pump()
     if (admissionReady) admission.pump()
@@ -1680,12 +1686,24 @@ const threadBusy = (taskId: string) =>
     .some((session) => ['starting', 'running', 'needs-input'].includes(session.state) || admission.waiting(taskId)) ||
   removalCommands(terminals.listBackground(taskId)).length > 0
 workspace.trash.keepDays = () => cleanupPreferences().trashDays
-/** What Ramu holds on this host's disk, measured in the background, and Free up space. */
+/** Which thread made a worktree, once looked up: a transcript of the past does not change. */
+const knownMakers = new Map<string, string | null>()
+const openThreadsNow = () =>
+  workspace
+    .listTasks()
+    .filter((task) => task.status !== 'archived' && task.doneAt == null)
+    .map((task) => ({ taskId: task.id, title: task.title }))
+/** What Ramu holds on this host's disks, measured in the background, and Free up space. */
 const storage = new StorageService({
   userData,
   worktreesRoot: root,
   worktreeRoots: () => workspace.worktreeRoots(),
-  fullDisk: () => roomWatch.fullDisk(),
+  repositories: () =>
+    workspace
+      .listProjects()
+      .flatMap((project) => workspace.listRepositories(project.id).map((repository) => repository.root)),
+  worktreeMakers: (folders) => worktreeMakers(db, folders, knownMakers),
+  worktreeUses: (paths) => worktreeUses(db, paths, openThreadsNow(), Date.now()),
   trashRoot: join(ramuFolder(), '.trash'),
   otherCaches: () => workspace.landerRoots(),
   threads: () => {
@@ -1754,16 +1772,7 @@ const storage = new StorageService({
       .some((command) => (command.state === 'running' || command.state === 'stopping') && usesScratchpad(command, path))
   },
   removeScratchpad: (taskId) => workspace.scratchpads.remove(taskId),
-  scratchpadUses: () =>
-    scratchpadUses(
-      db,
-      workspace.scratchpads.root,
-      workspace
-        .listTasks()
-        .filter((task) => task.status !== 'archived' && task.doneAt == null)
-        .map((task) => ({ taskId: task.id, title: task.title })),
-      Date.now(),
-    ),
+  scratchpadUses: () => scratchpadUses(db, workspace.scratchpads.root, openThreadsNow(), Date.now()),
   emptyTrash: () => workspace.trash.sweep(Date.now() + 10 * 365 * 86_400_000, 1),
   limits: () => {
     const { worktreeCleanupDays, cacheCleanupHours, appFilesCleanupDays, mediaCleanupDays } = cleanupPreferences()
@@ -1967,15 +1976,7 @@ const problems = new ProblemLog({
     disk: async () => {
       const snapshot = await storage.snapshot()
       return {
-        disk: snapshot.disk
-          ? { free: memorySize(snapshot.disk.freeBytes), total: memorySize(snapshot.disk.totalBytes) }
-          : null,
-        low: snapshot.low,
-        critical: snapshot.critical,
-        ramu: memorySize(snapshot.ramuBytes),
-        byKind: Object.fromEntries(
-          Object.entries(snapshot.totals).map(([kind, bytes]) => [kind, memorySize(bytes ?? 0)]),
-        ),
+        disks: describeDisks(snapshot),
         measuredAt: snapshot.measuredAt ? new Date(snapshot.measuredAt).toISOString() : null,
         biggest: snapshot.items.slice(0, 20).map((item) => ({
           kind: item.category,
