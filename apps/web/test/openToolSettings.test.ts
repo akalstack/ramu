@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { openToolSettings, toolPageOf, useToolSettingsTarget } from '../src/connectors/openToolSettings'
+import { openMemoryNote, openToolSettings, toolPageOf, useToolSettingsTarget } from '../src/connectors/openToolSettings'
 
 let events: { type: string; detail: unknown }[]
 
@@ -21,6 +21,10 @@ it('sends the old Settings sections for connectors, MCP servers and skills to Cu
   expect(toolPageOf('connectors', 'MCP servers')).toBe('mcp')
   expect(toolPageOf('mcp')).toBe('mcp')
   expect(toolPageOf('skills')).toBe('skills')
+  // The memory list was a part of the Memory and learning section, whose switches stay in Settings.
+  expect(toolPageOf('memory', 'Saved memories')).toBe('memory')
+  expect(toolPageOf('memory')).toBeNull()
+  expect(toolPageOf('memory', 'Memory cleanup')).toBeNull()
   for (const other of ['git', 'appearance', 'customize', undefined]) expect(toolPageOf(other)).toBeNull()
 })
 
@@ -37,4 +41,12 @@ it('hands a target asked before Customize was shown to the place as it first ope
   openToolSettings('skills')
   const Probe = () => createElement('span', null, useToolSettingsTarget(['connectors', 'mcp', 'skills'])[0]?.section)
   expect(renderToStaticMarkup(createElement(Probe))).toBe('<span>skills</span>')
+})
+
+it('opens Memory on the exact note of the host it was saved on', () => {
+  openMemoryNote('linux', 'm1')
+  expect(events.at(-1)).toEqual({
+    type: 'ramu:tool-settings-target',
+    detail: { section: 'memory', item: 'm1', host: 'linux' },
+  })
 })

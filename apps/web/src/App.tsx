@@ -427,7 +427,7 @@ function Shell() {
   useEffect(() => {
     const open = (event: Event) => {
       const detail = (event as CustomEvent<{ section?: SettingsSection; target?: string; host?: string }>).detail
-      // Connectors, MCP servers and Skills are the Customize place; links and commands naming them as Settings land there.
+      // Connectors, MCP servers, Skills and saved memories are the Customize place; links and commands naming them as Settings land there.
       const toolPage = toolPageOf(detail?.section, detail?.target)
       if (toolPage) return openToolSettings(toolPage)
       setSettingsSection(detail?.section ?? 'appearance')

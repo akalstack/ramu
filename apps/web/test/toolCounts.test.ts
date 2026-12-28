@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import type { InstalledConnector } from '@ramu/shared/builtInConnectors'
 import type { McpConnectorManagement } from '@ramu/shared/mcp'
-import type { ManagedSkill } from '@ramu/shared/types'
+import type { ManagedSkill, Memory } from '@ramu/shared/types'
 import { toolTabCounts } from '../src/connectors/toolCounts'
 
 const connector = (name: string) => ({ name }) as unknown as InstalledConnector
@@ -22,8 +22,9 @@ it('counts each tab as its own list does', () => {
         // A learned skill turned off is not in use.
         skill({ changedBy: 'learning', status: 'archived' }),
       ],
+      memory: { memories: [{ status: 'active' }, { status: 'archived' }] as Memory[] },
     }),
-  ).toEqual({ connectors: 2, mcp: 2, skills: 3 })
+  ).toEqual({ connectors: 2, mcp: 2, skills: 3, memory: 1 })
 })
 
 it('leaves out a tab whose list has not loaded', () => {

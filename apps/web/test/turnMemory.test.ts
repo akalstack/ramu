@@ -21,7 +21,7 @@ vi.mock('../src/ipc', () => ({
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'local' }) }))
 vi.mock('../src/workspace/workspace', () => ({ onHostEvent: () => () => {} }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
-vi.mock('../src/settings/memoryFocus', () => ({ openMemoryNote: host.open }))
+vi.mock('../src/connectors/openToolSettings', () => ({ openMemoryNote: host.open }))
 vi.mock('../src/learning/LearningDetails', () => ({
   LearningDetailsDialog: ({ onApply }: { onApply?: () => void }) =>
     createElement('div', { role: 'dialog' }, onApply && createElement('a', { onClick: onApply }, 'Apply it')),
