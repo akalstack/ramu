@@ -1,4 +1,5 @@
-import { ChevronRight } from '../icons'
+import { useState } from 'react'
+import { ChevronRight, Gauge } from '../icons'
 import { providerAccountOrder, providerName } from '@ramu/shared/providers/providers'
 import type { AgentProvider } from '@ramu/shared/types'
 import { useSay } from '../i18n'
@@ -11,9 +12,10 @@ import { AccountNamesToggle } from './AccountNamesToggle'
 import { useAccountUsage } from '../runtime/useAccountUsage'
 import { loginUsage, loginUsageLine } from '@ramu/shared/providers/loginUsage'
 import { useTheme } from '../theme'
-import { SheetOption } from './SheetOptions'
+import { SheetGroup, SheetOption } from './SheetOptions'
 import { Row, T } from './ui'
 import { PickGroup } from './PickSheet'
+import { PlanUsageSheet } from './PlanUsage'
 
 /**
  * Which login of the provider the thread runs on, as on the desktop: in the model sheet, each with how much room it has
@@ -26,6 +28,7 @@ export function AccountRows({
   model,
   accountId,
   onPick,
+  onLeave,
 }: {
   computerId: string
   provider: AgentProvider
@@ -33,6 +36,8 @@ export function AccountRows({
   model: string
   accountId?: string
   onPick: (accountId: string) => void
+  /** Plan usage led to another page, so the picker closes. */
+  onLeave: () => void
 }) {
   const store = useStore()
   const say = useSay()
@@ -43,6 +48,7 @@ export function AccountRows({
   const readings = useAccountUsage(computerId, several)
   const label = useAccountLabel(computerId, 'picker')
   const shown = useAccountNamesShown('picker')
+  const [usageOpen, setUsageOpen] = useState(false)
   const selected = threadLogin(config, provider, accountId)
   if (!selected) return null
   // Several logins are on, so each has a name here: the label, the email or its place.
@@ -66,13 +72,25 @@ export function AccountRows({
       />
     ))
   return (
-    <PickGroup
-      title={say('{0} account', { '0': providerName(provider) })}
-      right={<AccountNamesToggle place="picker" />}
-      footer={say('At a usage limit, Ramu switches only to a login with an API key, never to another subscription.')}
-    >
-      {options}
-    </PickGroup>
+    <>
+      <PickGroup
+        title={say('{0} account', { '0': providerName(provider) })}
+        right={<AccountNamesToggle place="picker" />}
+        footer={say('At a usage limit, Ramu switches only to a login with an API key, never to another subscription.')}
+      >
+        {options}
+      </PickGroup>
+      <SheetGroup>
+        <SheetOption icon={Gauge} title={say('Plan usage')} onPress={() => setUsageOpen(true)} />
+      </SheetGroup>
+      <PlanUsageSheet
+        hosts={[computerId]}
+        open={usageOpen}
+        onClose={() => setUsageOpen(false)}
+        onLeave={onLeave}
+        chosen={{ provider, accountId: selected }}
+      />
+    </>
   )
 }
 

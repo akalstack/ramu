@@ -403,6 +403,7 @@ export function PlanUsageSheet({
   hosts,
   open,
   onClose,
+  onLeave,
   chosen,
   context,
 }: {
@@ -410,6 +411,8 @@ export function PlanUsageSheet({
   hosts: string[]
   open: boolean
   onClose: () => void
+  /** A link goes to another page: a sheet this one opened over closes too. */
+  onLeave?: () => void
   /** The plan it was opened for, listed first and marked, with every other plan after it. */
   chosen?: ChosenPlan
 }) {
@@ -427,6 +430,7 @@ export function PlanUsageSheet({
             title={say('Cost & tokens')}
             onPress={() => {
               onClose()
+              onLeave?.()
               afterDismissals(() => router.push({ pathname: '/usage', params: { tab: 'cost' } }))
             }}
           />
@@ -436,6 +440,7 @@ export function PlanUsageSheet({
             onPress={() => {
               if (hosts.length === 1) store.select(hosts[0]!)
               onClose()
+              onLeave?.()
               afterDismissals(() => router.push('/settings/providers'))
             }}
           />

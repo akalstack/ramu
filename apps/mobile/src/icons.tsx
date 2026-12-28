@@ -5,7 +5,6 @@
  * Each comes from its own file: Metro keeps whatever a module exports, so the library's index would put every icon it
  * has in the app.
  */
-import BaseActivity from 'lucide-react-native/icons/activity'
 import BaseAppWindow from 'lucide-react-native/icons/app-window'
 import BaseArchive from 'lucide-react-native/icons/archive'
 import BaseArchiveRestore from 'lucide-react-native/icons/archive-arrow-up'
@@ -252,7 +251,6 @@ import { themed } from './theme/ThemedIcon'
 
 export type { LucideIcon, LucideProps } from 'lucide-react-native'
 
-export const Activity = themed('Activity', BaseActivity)
 export const AppWindow = themed('AppWindow', BaseAppWindow)
 export const Archive = themed('Archive', BaseArchive)
 export const ArchiveRestore = themed('ArchiveRestore', BaseArchiveRestore)

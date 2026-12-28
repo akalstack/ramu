@@ -1947,6 +1947,7 @@ test('native chat toolbar actions receive taps and keep their supplied symbols',
         actions: [
           {
             label: 'Browser',
+            detail: 'Second line',
             onPress: () => {
               opened = true
             },
@@ -1962,6 +1963,7 @@ test('native chat toolbar actions receive taps and keep their supplied symbols',
   assert.equal(native[0].props.accessibilityLabel, 'Source Control')
   const menu = find(tree, 'ToolbarMenu')
   assert.equal(menu.props.icon, 'ellipsis')
+  assert.equal(find(menu, 'ToolbarMenuAction').props.subtitle, 'Second line')
   find(menu, 'ToolbarMenuAction').props.onPress()
   assert.equal(opened, true)
   const options = find(tree, 'StackScreen').props.options
@@ -4735,7 +4737,11 @@ test('each place’s eye toggle starts from Show account names, and changing tha
 })
 
 test('the account list carries the picker’s eye toggle and names each login as the picker does', () => {
+  const hooks = hookHarness()
   const { AccountRows } = load('components/AccountRows.tsx', 'ios', {
+    react: hooks.react,
+    './PickSheet': { PickGroup: 'PickGroup' },
+    './PlanUsage': { PlanUsageSheet: 'PlanUsageSheet' },
     '../runtime/store': { useStore: () => ({ appPreferences: { a: { providerBinaries: {} } }, language: 'en' }) },
     '../runtime/useAccountLogins': { useAccountLogins: () => ({}) },
     '../runtime/useAccountUsage': { useAccountUsage: () => [] },
@@ -4755,7 +4761,12 @@ test('the account list carries the picker’s eye toggle and names each login as
       loginBadge: (_config, _provider, id) => ({ letter: id[0].toUpperCase(), color: 0 }),
     },
   })
-  const group = AccountRows({ computerId: 'a', provider: 'claude-code', model: 'opus', onPick() {} })
+  let left = 0
+  const render = () =>
+    hooks.render(() =>
+      AccountRows({ computerId: 'a', provider: 'claude-code', model: 'opus', onPick() {}, onLeave: () => left++ }),
+    )
+  const group = find(render(), 'PickGroup')
   assert.equal(group.props.right.type, 'AccountNamesToggle')
   assert.equal(group.props.right.props.place, 'picker')
   assert.deepEqual(
@@ -4767,6 +4778,16 @@ test('the account list carries the picker’s eye toggle and names each login as
     group.props.children.map((option) => option.props.leading.props.badge.letter),
     ['D', 'W'],
   )
+  // The same Plan usage sheet as the ⋯ menu's, for the login in use; its links close the picker too.
+  const usage = () => find(render(), 'PlanUsageSheet').props
+  assert.equal(usage().open, false)
+  nodes(render())
+    .find((node) => node.props?.title === 'Plan usage')
+    .props.onPress()
+  assert.equal(usage().open, true)
+  assert.deepEqual({ ...usage().chosen }, { provider: 'claude-code', accountId: 'default' })
+  usage().onLeave()
+  assert.equal(left, 1)
 })
 
 test('/secret is offered where the phone can send, and choosing it opens the sheet in place of the typed command', async () => {

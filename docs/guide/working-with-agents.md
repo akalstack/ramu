@@ -323,6 +323,12 @@ A project's or thread's menu is the same wherever you open it: on the desktop, r
 
 An entry that doesn't apply is left out. An archived project or thread offers **Unarchive** and **Delete…**, with what only reads it on the desktop. A chat app's conversation stays while the app is linked, so it can be cleared but not archived or deleted. A view-only device can copy, find and read. On the phone, continuing, finding and tool calls are on the thread's own screen.
 
+In an open project or thread on the phone, **⋯** starts with what belongs to that screen, and the entries above follow, with **Delete…** last:
+
+- **Find in conversation**, **Threads**, **Browse files**, **Terminal**, **Plan usage** and **Hide tool calls** or **Show tool calls**. An entry the header already has a button for is left out, such as **Threads** in a project with threads. On an iPhone, **Plan usage** says how much is left of the limit closest to running out.
+- **Continue**: in a new project or thread, in a new worktree, on another host, and **Merge back into ‹title›** for a fork.
+- **Tools**: **Browser**, **Computer**, **Test device**, **MCP servers** and **Side questions**. What the agent runs in the background is behind **Running**, above the message box.
+
 On the phone, swipe a thread or project left to finish or archive it, and right to pin or unpin it. A short swipe opens the button and a long one runs it. On an iPhone with iOS 26 or later, a swipe to the right goes back on a screen you opened from another, so there, and in a project's **Threads**, you pin from the row's menu.
 
 On the phone, long-press a thread and choose **Select**, then tap more threads. The header marks them done, archives or deletes them, and **×** cancels. Deleting several at once keeps any thread with a background command for its own review.
@@ -444,7 +450,7 @@ The row under a thread's message box says where it works: its folder, its host a
 
 The fork nests under its thread in the list and its header says **From ‹title›**. Its turns never report back by themselves.
 
-**Merge back into ‹title›** (the fork's **More actions** menu; on the phone, the thread's menu) sends the original thread one message with the fork's latest reply and a link to it; that thread's agent reads it and continues from it. **Mark this fork done** is on by default. A fork shares its thread's checkout, so its file changes are already there. When a fork works in a worktree of its own instead, the message names the fork's branch, and the agent there can merge it or combine it with its other threads' branches when you ask.
+**Merge back into ‹title›** (the fork's **More actions** menu; on the phone, **⋯ → Continue**) sends the original thread one message with the fork's latest reply and a link to it; that thread's agent reads it and continues from it. **Mark this fork done** is on by default. A fork shares its thread's checkout, so its file changes are already there. When a fork works in a worktree of its own instead, the message names the fork's branch, and the agent there can merge it or combine it with its other threads' branches when you ask.
 
 ## Folder, host and branch
 
