@@ -175,11 +175,11 @@ it('finds and writes the skills of the repositories in Context, or of one it nam
 
   const text = { description: 'Use when checking a release', content: 'Look.' }
   answers = ['Only api', 'Add']
-  expect(await call('skill_create', { name: 'check-api', ...text })).toMatchObject({ projectId: api })
+  expect(await call('skill_create', { name: 'check-api', ...text })).toMatchObject({ repositoryId: api })
   expect(asked[0]).toEqual(['Only api', 'All repositories', 'Cancel'])
   answers = ['Add']
   expect(await call('skill_create', { name: 'check-web', ...text, repository: 'web' })).toMatchObject({
-    projectId: web,
+    repositoryId: web,
   })
   await context(api, web)
   expect((await call('skill_create', { name: 'check', ...text, scope: 'repository' })).error).toMatch(/api, web/)

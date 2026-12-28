@@ -11,7 +11,13 @@ const json = { type: 'boolean', description: 'Print JSON' } as const
 const start = leaf('thread start', {
   meta: { name: 'start', description: 'Start a thread here, labelled Started from a terminal' },
   args: {
-    repository: { type: 'string', alias: 'project', required: true, valueHint: 'name', description: 'The repository to start it in' },
+    repository: {
+      type: 'string',
+      alias: 'project',
+      required: true,
+      valueHint: 'name',
+      description: 'The repository to start it in',
+    },
     access: {
       type: 'enum',
       options: ['edits', 'auto', 'full'] as ['edits', 'auto', 'full'],

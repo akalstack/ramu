@@ -209,14 +209,20 @@ it('answers a tool by its old name and inputs without listing them, through ever
       asked.push(args)
       return { content: [{ type: 'text' as const, text: 'done' }] }
     }
-    registry.server.registerTool('repository_add', { description: 'Add a repository', inputSchema: { path: z.string() } }, answer)
+    registry.server.registerTool(
+      'repository_add',
+      { description: 'Add a repository', inputSchema: { path: z.string() } },
+      answer,
+    )
     registry.server.registerTool('thread_list', { inputSchema: { repository: z.string().optional() } }, answer)
     registry.expose()
     const client = new Client({ name: 'test', version: '1' })
     const [left, right] = InMemoryTransport.createLinkedPair()
     await Promise.all([server.connect(left), client.connect(right)])
     const call = (name: string, args: Record<string, unknown>) =>
-      client.callTool(deferred ? { name: 'tool_invoke', arguments: { name, arguments: args } } : { name, arguments: args })
+      client.callTool(
+        deferred ? { name: 'tool_invoke', arguments: { name, arguments: args } } : { name, arguments: args },
+      )
     try {
       expect((await client.listTools()).tools.map((tool) => tool.name)).toEqual(
         deferred ? ['tool_search', 'tool_invoke'] : ['repository_add', 'thread_list'],
@@ -230,7 +236,10 @@ it('answers a tool by its old name and inputs without listing them, through ever
         ['thread_list', { repository: 'shop' }],
       ])
       const both = await call('thread_list', { project: 'shop', repository: 'api' })
-      expect(both).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('different repositories') }] })
+      expect(both).toMatchObject({
+        isError: true,
+        content: [{ text: expect.stringContaining('different repositories') }],
+      })
       expect(asked).toHaveLength(2)
     } finally {
       await client.close()

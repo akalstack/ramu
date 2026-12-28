@@ -1,4 +1,4 @@
-import { currentToolName } from './toolNames'
+import { currentToolName } from '@ramu/shared/toolNames'
 
 /**
  * Ramu's autonomy policy: one risk-based table of what agents do by themselves, what they do with an Undo afterwards,

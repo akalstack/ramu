@@ -24,9 +24,9 @@ describe('tools called by an old name', () => {
 
   it('take their old inputs and scope, wherever those sit in the call', () => {
     expect(currentToolCall('thread_list', { project: 'shop', limit: 5 }).args).toEqual({ repository: 'shop', limit: 5 })
-    expect(currentToolCall('thread_start', { threads: [{ prompt: 'a', project: 'shop' }, { prompt: 'b' }] }).args).toEqual(
-      { threads: [{ prompt: 'a', repository: 'shop' }, { prompt: 'b' }] },
-    )
+    expect(
+      currentToolCall('thread_start', { threads: [{ prompt: 'a', project: 'shop' }, { prompt: 'b' }] }).args,
+    ).toEqual({ threads: [{ prompt: 'a', repository: 'shop' }, { prompt: 'b' }] })
     expect(currentToolCall('routine_update', { id: 'r', input: { projectId: 'p' } }).args).toEqual({
       id: 'r',
       input: { repositoryId: 'p' },

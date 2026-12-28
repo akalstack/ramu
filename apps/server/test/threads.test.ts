@@ -3821,7 +3821,12 @@ describe('threads this host’s agents start on another host', () => {
       }),
     ).rejects.toThrow(/never leave it/)
     const projects = await tools('caller').call('repository_list', { host: 'vps' })
-    expect(projects).toEqual({ host: 'vps', platform: 'linux', arch: 'x64', repositories: [{ id: 'jobs', name: 'jobs' }] })
+    expect(projects).toEqual({
+      host: 'vps',
+      platform: 'linux',
+      arch: 'x64',
+      repositories: [{ id: 'jobs', name: 'jobs' }],
+    })
     // Filtered here, so a host that takes no arguments still answers.
     expect(await tools('caller').call('repository_list', { host: 'vps', query: 'nothing' })).toMatchObject({
       repositories: [],
@@ -4746,9 +4751,9 @@ describe('thread_start parts', () => {
         ],
       }),
     ).rejects.toThrow(/do not work on this host/)
-    await expect(call('thread_start', { threads: [{ prompt: 'A', repository: 'api', host: 'other' }] })).rejects.toThrow(
-      /only for parts with ids/,
-    )
+    await expect(
+      call('thread_start', { threads: [{ prompt: 'A', repository: 'api', host: 'other' }] }),
+    ).rejects.toThrow(/only for parts with ids/)
   })
 })
 
@@ -5928,7 +5933,9 @@ describe('starting another project', () => {
 
   it('hands over the threads the person chose, and none that is not this project’s', async () => {
     await project()
-    const started = await tools('chat').call('thread_start', { threads: [{ prompt: 'Add the field', repository: 'api' }] })
+    const started = await tools('chat').call('thread_start', {
+      threads: [{ prompt: 'Add the field', repository: 'api' }],
+    })
     const moving = started.started[0].threadId as string
     personTurn = { seq: 4, first: false }
     const other = await ws.createTask({ projectId: api.id, title: 'Someone else’s', mode: 'current' })

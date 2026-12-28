@@ -2587,7 +2587,8 @@ With continue (the default), a thread with no repository moves into this reposit
             requestId: REQUEST_ID,
           },
         },
-        (input) => this.once(sessionId, 'repository_create', input.requestId, () => this.createProject(sessionId, input)),
+        (input) =>
+          this.once(sessionId, 'repository_create', input.requestId, () => this.createProject(sessionId, input)),
       )
     if (!helper)
       server.registerTool(

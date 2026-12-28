@@ -37,7 +37,13 @@ it('finds a rule saved for a tool under the name it had, for the exact call only
       .digest('hex')
   for (const behavior of ['allow', 'ask'] as const) {
     const saved = { label: 'Add a repository', behavior }
-    approvals.remember('claude-code', before('mcp__ramu__project_add', { path: '/work/shop' }), 'user', undefined, saved)
+    approvals.remember(
+      'claude-code',
+      before('mcp__ramu__project_add', { path: '/work/shop' }),
+      'user',
+      undefined,
+      saved,
+    )
     for (const name of ['repository_add', 'project_add']) {
       const found = (path: string) =>
         approvals.find('claude-code', permissionKey(`mcp__ramu__${name}`, { path }), undefined)?.behavior

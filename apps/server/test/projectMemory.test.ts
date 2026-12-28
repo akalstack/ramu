@@ -95,7 +95,7 @@ it('finds the notes of the repositories in a project’s Context, each with its 
   await context(api)
   const found = await call('memory_search', { query: 'deploy', tags: undefined })
   expect(titles(found)).toEqual(['Deploy only when asked', 'Deploy the api with make'])
-  expect(found.find((hit: { scope: string }) => hit.scope === 'project').repository).toBe('api')
+  expect(found.find((hit: { scope: string }) => hit.scope === 'repository').repository).toBe('api')
   expect(titles(await call('memory_search', { query: 'deploy', tags: undefined, repositories: ['Web'] }))).toEqual([
     'Deploy only when asked',
     'Deploy the site by hand',
@@ -106,10 +106,10 @@ it('finds the notes of the repositories in a project’s Context, each with its 
 it('saves to the one repository in Context, asks which among several, and takes a name or an alias', async () => {
   const call = tools()
   const fact = { kind: 'project', title: 'Tests need the database', content: 'Start it first' }
-  expect((await call('memory_save', { ...fact, scope: 'project' })).error).toMatch(/no repository of its own/)
+  expect((await call('memory_save', { ...fact, scope: 'repository' })).error).toMatch(/no repository of its own/)
   await context(api)
-  const saved = await call('memory_save', { ...fact, scope: 'project' })
-  expect(saved.memory).toMatchObject({ scope: 'project', repository: 'api' })
+  const saved = await call('memory_save', { ...fact, scope: 'repository' })
+  expect(saved.memory).toMatchObject({ scope: 'repository', repository: 'api' })
   await context(api, web)
   expect((await call('memory_save', { ...fact, title: 'Another fact', content: 'Else' })).error).toMatch(/api, web/)
   ws.setProjectRouting(web, ['shop'], '')

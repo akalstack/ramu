@@ -271,14 +271,14 @@ it('lets an agent write a skill only after the person has read and approved its 
 
   answers = ['Add']
   const made = await call({ ...input, scope: 'user' })
-  expect(made).toMatchObject({ name: 'review-checklist', projectId: null, status: 'active' })
+  expect(made).toMatchObject({ name: 'review-checklist', repositoryId: null, status: 'active' })
   expect(learning.skills().find((s) => s.id === made.id)).toMatchObject({ pinned: true, changedBy: 'user' })
   expect(learning.skills().find((s) => s.id === made.id)!.installation).toBeUndefined()
 
   // A taken name, a project skill outside a project and a credential are refused before the person is asked.
   const before = asked.length
   expect((await call({ ...input, scope: 'user' })).error).toContain('already exists')
-  expect((await call({ ...input, name: 'other', scope: 'project' })).error).toContain('No repository')
+  expect((await call({ ...input, name: 'other', scope: 'repository' })).error).toContain('No repository')
   expect(
     (await call({ ...input, name: 'other', scope: 'user', content: 'Use ghp_abcdefghijklmnopqrstuvwxyz0123456789' }))
       .error,
@@ -391,7 +391,7 @@ it("lets an agent change a skill after approval, saving an installed one as the 
   expect(learning.skills().find((s) => s.id === copy.id)!.content).toBe('Mine.')
   expect(learning.skills().find((s) => s.id === installed.id)!.content).not.toBe('Mine.')
 
-  expect(await call('skill_update', { id: installed.id, scope: 'project' })).toEqual({
+  expect(await call('skill_update', { id: installed.id, scope: 'repository' })).toEqual({
     error: 'No repository',
   })
   expect(await call('skill_update', { id: copy.id, scope: 'user' })).toEqual({ error: 'Unknown installed skill.' })

@@ -15,7 +15,7 @@ const SOURCE = join(import.meta.dirname, '../src')
 const CONVERSATION = [
   /\b(?:in|from|of|this|another|new|a|to) (?:a )?project(?:'s|’s)?\b(?! (?:name|id|folder|root|directory|path|scope)\b)/gi,
   /\bperson(?:'s|’s) projects\b|\bone of the person(?:'s|’s) (?:long )?projects\b/gi,
-  /\bthe Project folder\b/g,
+  /\bthe Project folder\b|\bthe project's details\b/g,
   // A kind of note, a page made of several files, and Asana's own word.
   /\bproject: ongoing work\b|\bmulti-file projects\b/g,
 ]
@@ -36,12 +36,38 @@ function listedTools(): ListedTool[] {
   const files = readdirSync(SOURCE, { recursive: true, encoding: 'utf8' })
     .filter((file) => file.endsWith('.ts') && !file.includes('assets'))
     .map((file) => ts.createSourceFile(file, readFileSync(join(SOURCE, file), 'utf8'), ts.ScriptTarget.Latest, true))
-  const constants = new Map<string, ts.Expression>()
+  const own = new Map(files.map((file) => [file, new Map<string, ts.Expression>()]))
+  const exported = new Map<string, ts.Expression>()
   for (const file of files)
     for (const statement of file.statements)
       if (ts.isVariableStatement(statement))
         for (const { name, initializer } of statement.declarationList.declarations)
-          if (ts.isIdentifier(name) && initializer) constants.set(name.text, initializer)
+          if (ts.isIdentifier(name) && initializer) {
+            own.get(file)!.set(name.text, initializer)
+            if (statement.modifiers?.some(({ kind }) => kind === ts.SyntaxKind.ExportKeyword))
+              exported.set(name.text, initializer)
+          }
+  // The value an identifier stands for, where it is one of the constants a tool's text and inputs are made of.
+  const constant = (node: ts.Identifier) => {
+    const { parent } = node
+    if (ts.isPropertyAccessExpression(parent) && parent.name === node) return undefined
+    if (ts.isPropertyAssignment(parent) && parent.name === node) return undefined
+    return own.get(node.getSourceFile())!.get(node.text) ?? exported.get(node.text)
+  }
+
+  // `input.shape.source` takes one input of another schema, not all of them.
+  const pickedInput = (node: ts.Node) => {
+    if (!ts.isPropertyAccessExpression(node) || !ts.isPropertyAccessExpression(node.expression)) return undefined
+    const { expression, name } = node.expression
+    const from = name.text === 'shape' && ts.isIdentifier(expression) ? constant(expression) : undefined
+    let found: ts.Expression | undefined
+    const find = (part: ts.Node): void => {
+      if (ts.isPropertyAssignment(part) && part.name.getText() === node.name.text) found ??= part.initializer
+      else ts.forEachChild(part, find)
+    }
+    if (from) find(from)
+    return found
+  }
 
   const tools: ListedTool[] = []
   for (const file of files) {
@@ -49,22 +75,34 @@ function listedTools(): ListedTool[] {
       if (ts.isCallExpression(node) && /(?:\.registerTool|^tool)$/.test(node.expression.getText(file))) {
         const [name, ...rest] = node.arguments
         if (name && ts.isStringLiteralLike(name)) {
-          const tool: ListedTool = { name: name.text, file: relative(SOURCE, join(SOURCE, file.fileName)), texts: [], inputs: [] }
-          const seen = new Set<string>()
+          const tool: ListedTool = {
+            name: name.text,
+            file: relative(SOURCE, join(SOURCE, file.fileName)),
+            texts: [],
+            inputs: [],
+          }
+          const seen = new Set<ts.Expression>()
+          const omitted = new Set<string>()
           const read = (part: ts.Node): void => {
             // The handler is code, not something an agent reads; `z` helpers inside an input stay.
             if (ts.isArrowFunction(part) || ts.isFunctionExpression(part)) return
             if (ts.isStringLiteralLike(part) || ts.isTemplateHead(part) || ts.isTemplateMiddleOrTemplateTail(part))
               tool.texts.push(part.text)
-            if (ts.isPropertyAssignment(part)) tool.inputs.push(part.name.getText())
-            if (ts.isIdentifier(part) && constants.has(part.text) && !seen.has(part.text)) {
-              seen.add(part.text)
-              read(constants.get(part.text)!)
+            if (ts.isPropertyAssignment(part))
+              // `.omit({ x: true })` takes an input away.
+              if (part.initializer.kind === ts.SyntaxKind.TrueKeyword) omitted.add(part.name.getText())
+              else tool.inputs.push(part.name.getText())
+            const schema = pickedInput(part)
+            if (schema) return read(schema)
+            const value = ts.isIdentifier(part) ? constant(part) : undefined
+            if (value && !seen.has(value)) {
+              seen.add(value)
+              read(value)
             }
             ts.forEachChild(part, read)
           }
           rest.filter((argument) => !ts.isArrowFunction(argument)).forEach(read)
-          tools.push(tool)
+          tools.push({ ...tool, inputs: tool.inputs.filter((input) => !omitted.has(input)) })
         }
       }
       ts.forEachChild(node, visit)

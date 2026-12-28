@@ -170,7 +170,12 @@ const serve = leaf('mcp serve', {
       options: ACCESS_LEVELS,
       description: 'The most access its threads get: edits (default), auto or full',
     },
-    repository: { type: 'string', alias: 'project', valueHint: 'name', description: 'The default repository (default: the one here)' },
+    repository: {
+      type: 'string',
+      alias: 'project',
+      valueHint: 'name',
+      description: 'The default repository (default: the one here)',
+    },
     ...CHOICE_ARGS,
   },
   run: async ({ args }) => {

@@ -1,4 +1,4 @@
-import { currentToolCall, currentToolName } from '../toolNames'
+import { currentToolCall, currentToolName } from '@ramu/shared/toolNames'
 import type { AgentContent, AgentEvent } from '../types'
 
 type ToolUse = Extract<AgentEvent, { kind: 'tool-use' }>

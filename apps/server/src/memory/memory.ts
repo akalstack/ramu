@@ -194,7 +194,7 @@ export const KEEP_RULE = `One fact per note, in under ${NOTE_AIM} characters; sa
  * agents to work goes to every project unless it is about one repository.
  */
 export const SCOPE_RULE =
-  "How the person wants agents to work (their role and expertise, how to reply, when to commit, push or release, how to review) is kind user, or feedback when it corrects an agent, with scope global, unless it is about one repository. A correction about this repository's code, tools or conventions is project."
+  "How the person wants agents to work (their role and expertise, how to reply, when to commit, push or release, how to review) is kind user, or feedback when it corrects an agent, with scope global, unless it is about one repository. A correction about this repository's code, tools or conventions is kind project."
 
 /** What a note may rest on, so a guess or a wish for one task never becomes a rule for every later one. */
 export const GROUNDING_RULE = `Save only what the person said, in their own words, or what a tool result showed; never guess their traits, skill level or preferences. A request for one time is not a lasting preference: "skip the tests this time" is not "never run tests". Save a preference only when they marked it as general ("always", "from now on", "remember"), stated a standing like or dislike, or corrected how agents should work. When unsure, do not save it.`
@@ -205,7 +205,7 @@ export const memoryProtocol = (dir: string | null | undefined): string =>
 - Pinned memories below apply to every task; follow them without searching. Before substantial work, check the index below and memory_search for the task's topic. A message may list memories that match it; memory_read the ones that apply.
 - When your reply or work follows a memory, cite it once in your reply as [memory:<id>] right after the sentence it shaped. Ramu removes the marker and shows the person which of their notes you used. Cite only notes you actually followed, never ones you merely saw.
 - Save what will matter in a future conversation: the user's role and preferences (user), corrections and confirmed approaches with the reason why (feedback), ongoing work, decisions and deadlines (project), and where to find outside resources (reference). ${KEEP_RULE}
-- ${SCOPE_RULE} Use scope project for this repository, global for what applies everywhere.
+- ${SCOPE_RULE} Use scope repository for this repository, global for what applies everywhere.
 - ${GROUNDING_RULE}
 - Before you finish a task, save the lasting lessons, corrections and preferences from it that are not saved yet, by the same rules. Often there are none.
 - ${TITLE_RULE} Write absolute dates, never relative ones. Do not save secrets. Before saving, check the index and memory_search: when a note on the topic exists, correct or extend it with memory_update instead of saving another.
@@ -1690,7 +1690,7 @@ ${JSON.stringify(data)}
     if (!this.enabled()) return { protocol: '', index: '' }
     const protocol = memoryProtocol(this.dir)
     const identity = this.identityOf(projectId)
-      ? "For memory, use scope identity for what holds across every repository of this employer, client or account, such as where its tickets live or its conventions; the person's own preferences are global, and a note about one repository uses scope project."
+      ? "For memory, use scope identity for what holds across every repository of this employer, client or account, such as where its tickets live or its conventions; the person's own preferences are global, and a note about one repository uses scope repository."
       : ''
     if (session.parentId) return { protocol, index: identity }
     const { pinned: pins, index } = memoryIndex(this.active(projectId, context), Date.now(), byId(context))
@@ -1737,7 +1737,7 @@ function actorName(a: Actor): string {
   return a.actor === 'agent' ? `agent:${a.provider ?? 'unknown'}` : a.actor
 }
 
-type Scope = 'project' | 'identity' | 'global'
+type Scope = 'repository' | 'identity' | 'global'
 
 export function registerMemoryTools(
   server: McpServer,
@@ -1754,7 +1754,7 @@ export function registerMemoryTools(
   const brief = (m: Memory) => ({
     id: m.id,
     kind: m.kind,
-    scope: !m.projectId ? 'global' : m.projectId.startsWith(IDENTITY_PREFIX) ? 'identity' : 'project',
+    scope: !m.projectId ? 'global' : m.projectId.startsWith(IDENTITY_PREFIX) ? 'identity' : 'repository',
     ...from(m),
     title: m.title,
     content: m.content,
@@ -1798,14 +1798,14 @@ export function registerMemoryTools(
   const scope = (
     identity
       ? z
-          .enum(['project', 'identity', 'global'])
+          .enum(['repository', 'identity', 'global'])
           .describe(
-            "project: only this repository. identity: every repository of this employer, client or account (its tickets, conventions, people). global: everywhere, every identity (the person's own preferences about how agents work).",
+            "repository: only this one. identity: every repository of this employer, client or account (its tickets, conventions, people). global: everywhere, every identity (the person's own preferences about how agents work).",
           )
       : z
-          .enum(['project', 'global'])
+          .enum(['repository', 'global'])
           .describe(
-            "project: only this repository. global: every repository and thread (the person's own preferences about how agents work).",
+            "repository: only this one. global: every repository and thread (the person's own preferences about how agents work).",
           )
   ) as z.ZodType<Scope>
   /** Where a note goes: preferences everywhere, references with the identity, unless a scope or repository is named. */
@@ -1814,15 +1814,15 @@ export function registerMemoryTools(
     const level =
       chosen ??
       (about
-        ? 'project'
+        ? 'repository'
         : kind === 'user' || kind === 'feedback'
           ? 'global'
           : kind === 'reference' && identity
             ? 'identity'
-            : 'project')
+            : 'repository')
     if (level === 'global') return null
     const { usual, one } = reach()
-    if (level === 'project') {
+    if (level === 'repository') {
       // A thread with no repository has nowhere closer for a note it did not place itself.
       if (!chosen && !about && !usual.length) return null
       return one(repository).id

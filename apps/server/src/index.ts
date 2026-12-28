@@ -300,7 +300,13 @@ import { signalKey } from './providers/modelSignals'
 import { tokenCost } from '@ramu/shared/usageCost'
 import { RoutineFailover } from './background/routineFailover'
 import { inAgentWords } from './agent/agentWords'
-import { createdRoutine, routineOf, routineToolInput, updatedRoutine, type ToolPlace } from './background/routineToolTarget'
+import {
+  createdRoutine,
+  routineOf,
+  routineToolInput,
+  updatedRoutine,
+  type ToolPlace,
+} from './background/routineToolTarget'
 import { ThreadCheckpoints } from './background/threadCheckpoints'
 import { ForgeTriggers } from './background/forgeTriggers'
 import { CheckTriggers, projectCheckRepositories } from './background/checkTriggers'

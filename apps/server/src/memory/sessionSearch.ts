@@ -151,14 +151,7 @@ export class SessionSearch {
     return sessions.length ? { sessionId: sessions.at(-1)!, sessions } : { sessionId: reference }
   }
 
-  search(
-    sourceId: string,
-    query: string,
-    wanted: HistoryScope,
-    limit: number,
-    offset: number,
-    repository?: string,
-  ) {
+  search(sourceId: string, query: string, wanted: HistoryScope, limit: number, offset: number, repository?: string) {
     this.checkEnabled()
     const source = this.source(sourceId)
     if (!source) throw new Error('The source thread is unavailable.')
@@ -215,13 +208,7 @@ export class SessionSearch {
    * Threads deleted since, whose title, project, last result or links hold every term: cleanup deletes old threads,
    * and "what did I fix in checkout last month?" should still find the pull request.
    */
-  private deletedMatches(
-    terms: string[],
-    scope: HistoryScope,
-    projectId: string,
-    readable: string,
-    limit: number,
-  ) {
+  private deletedMatches(terms: string[], scope: HistoryScope, projectId: string, readable: string, limit: number) {
     const like = (term: string) => `%${term.replace(/[\\%_]/g, (char) => `\\${char}`)}%`
     const text = "(title || ' ' || COALESCE(project_name, '') || ' ' || COALESCE(result, '') || ' ' || links)"
     const rows = this.db

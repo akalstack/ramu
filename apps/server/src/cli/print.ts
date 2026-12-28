@@ -251,7 +251,12 @@ export const printCommand = leaf('-p', {
     description: 'Run one turn and print the answer. Text piped in is added to the prompt.',
   },
   args: {
-    repository: { type: 'string', alias: 'project', valueHint: 'name', description: 'The repository (default: the one --cwd is in)' },
+    repository: {
+      type: 'string',
+      alias: 'project',
+      valueHint: 'name',
+      description: 'The repository (default: the one --cwd is in)',
+    },
     cwd: { type: 'string', valueHint: 'dir', description: 'Find the repository by this folder (default: here)' },
     ...CHOICE_ARGS,
     access: {
