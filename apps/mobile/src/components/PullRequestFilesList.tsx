@@ -6,7 +6,7 @@ import { patchRows } from '@ramu/shared/pullRequests'
 import { font, radius, slopFor, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { Button, T, tap } from './ui'
-import { FileReview, ReviewListRow, ReviewProgress, reviewRows, type ReviewFile } from './ReviewFiles'
+import { FileReview, LineCounts, ReviewListRow, ReviewProgress, reviewRows, type ReviewFile } from './ReviewFiles'
 import { DiffLines } from './DiffLines'
 import { PullRequestMarkdown } from './PullRequestMarkdown'
 import { patchDiffLines } from '../runtime/diff'
@@ -218,8 +218,6 @@ export function PullRequestFilesList({
   const { c } = useTheme()
   const store = useStore()
   const wrap = store.drafts[WRAP_KEY] === '1'
-  const added = files.reduce((sum, file) => sum + file.additions, 0)
-  const removed = files.reduce((sum, file) => sum + file.deletions, 0)
   const [current, setCurrent] = useState<string | null>(null)
   const lastFocusKey = useRef<number | null>(null)
   useEffect(() => {
@@ -261,12 +259,7 @@ export function PullRequestFilesList({
     return (
       <View style={{ gap: space.s }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, paddingHorizontal: space.s }}>
-          <T size={font.control} mono tone="ok">
-            +{file.additions}
-          </T>
-          <T size={font.control} mono tone="bad">
-            −{file.deletions}
-          </T>
+          <LineCounts size={font.control} added={file.additions} removed={file.deletions} />
           <T size={font.caption} tone="text2" numberOfLines={1} ellipsizeMode="head" style={{ flex: 1 }}>
             {file.previousPath && file.previousPath !== file.path ? `${file.previousPath} →` : ''}
           </T>
@@ -303,20 +296,7 @@ export function PullRequestFilesList({
   }
   return (
     <View style={{ gap: space.s }}>
-      <T size={font.control} tone="text2">
-        {`${say('{0} files', { 0: `${files.length}${more ? '+' : ''}` })} · `}
-        <T size={font.control} tone="ok">{`+${added}`}</T> <T size={font.control} tone="bad">{`−${removed}`}</T>
-      </T>
-      {setViewed ? (
-        <ReviewProgress files={listed} onOpen={open} />
-      ) : (
-        <Button
-          kind="secondary"
-          size="lg"
-          title={say('Review files')}
-          onPress={() => open(reviewRows(listed).find((row) => row.file)?.file?.key ?? null)}
-        />
-      )}
+      <ReviewProgress files={listed} more={more} viewable={!!setViewed} onOpen={open} />
       <View style={{ marginHorizontal: -space.s }}>
         {reviewRows(listed).map((row) => (
           <ReviewListRow key={row.file?.key ?? `folder:${row.folder}`} row={row} onOpen={open} onViewed={setViewed} />
