@@ -30,7 +30,7 @@ import type {
   PullRequestCandidates,
   PullRequestPerson,
 } from '@ramu/shared/types'
-import { REVIEW_REFUSED } from '@ramu/shared/mergeWait'
+import { MERGE_WAIT, REVIEW_REFUSED, RULE_BLOCKERS } from '@ramu/shared/mergeWait'
 import { unsupportedPullRequestText, unsupportedVerdictText } from '@ramu/shared/pullRequestSupport'
 import { withPullRequestWaiting } from '@ramu/shared/pullRequests'
 import { LIST_PAGE, advanceCursor, firstCursor, type ListCursor, type ListState } from '@ramu/shared/listPages'
@@ -801,8 +801,15 @@ export function mergeOptionsOf(raw: Omit<RawOne['repository'], 'pullRequest'>, p
   if (merge === 'conflicts') blockers.push('It has conflicts with its base branch.')
   if (merge === 'behind')
     blockers.push('It is behind its base branch, and this repository requires it to be up to date.')
-  if (merge === 'blocked') blockers.push('Branch protection is blocking it. Required reviews or checks are missing.')
-  if (rollupState(pr.commits?.nodes[0]?.commit.statusCheckRollup?.state) === 'failure' && merge !== 'blocked')
+  const review = merge === 'blocked' && pr.reviewDecision
+  if (review === 'REVIEW_REQUIRED') blockers.push(MERGE_WAIT.reviewRequired)
+  else if (review === 'CHANGES_REQUESTED') blockers.push(MERGE_WAIT.changes)
+  else if (merge === 'blocked')
+    blockers.push('Required checks are missing, or another rule of the branch is not met yet.')
+  if (
+    rollupState(pr.commits?.nodes[0]?.commit.statusCheckRollup?.state) === 'failure' &&
+    (merge !== 'blocked' || review === 'REVIEW_REQUIRED' || review === 'CHANGES_REQUESTED')
+  )
     blockers.push('Some checks are failing.')
   if (raw.viewerPermission && !['ADMIN', 'MAINTAIN', 'WRITE'].includes(raw.viewerPermission))
     blockers.push('This account cannot merge into this repository.')
@@ -812,6 +819,32 @@ export function mergeOptionsOf(raw: Omit<RawOne['repository'], 'pullRequest'>, p
     blockers,
     canDeleteBranch: !pr.isCrossRepository && !raw.deleteBranchOnMerge,
     ...(merge === 'unknown' && !pr.isDraft ? { undecided: true } : {}),
+  }
+}
+
+const requestedFrom = (pr: RawListPullRequest) =>
+  (pr.reviewRequests?.nodes ?? [])
+    .map(({ requestedReviewer }) => requestedReviewer?.login ?? requestedReviewer?.slug)
+    .filter((name): name is string => !!name)
+
+/** Who was asked and has not answered where no rule wants them, and the merge without them once nothing else is left. */
+export function optionalReviewOf(
+  pr: RawListPullRequest,
+  options: Pick<MergeOptions, 'blockers'>,
+  queue: boolean,
+): Pick<MergeOptions, 'asked' | 'missingReview'> {
+  const from = requestedFrom(pr)
+  // Without a rule GitHub may give no decision at all, so the reviews themselves say whether anyone gave a verdict.
+  const answered = (pr.latestOpinionatedReviews?.nodes ?? []).some(({ state }) =>
+    ['APPROVED', 'CHANGES_REQUESTED'].includes(state),
+  )
+  if (!from.length || pr.reviewDecision || answered || pr.state.toUpperCase() !== 'OPEN') return {}
+  const checks = rollupState(pr.commits?.nodes[0]?.commit.statusCheckRollup?.state)
+  const alone =
+    !options.blockers.length && mergeability(pr) === 'clean' && checks !== 'failure' && checks !== 'pending' && !queue
+  return {
+    asked: from,
+    ...(alone && pr.headRefOid ? { missingReview: { from, base: pr.baseRefName, head: pr.headRefOid } } : {}),
   }
 }
 
@@ -914,9 +947,7 @@ export function missingReviewOf(
             : null
   return {
     missing: {
-      from: (pr.reviewRequests?.nodes ?? [])
-        .map(({ requestedReviewer }) => requestedReviewer?.login ?? requestedReviewer?.slug)
-        .filter((name): name is string => !!name),
+      from: requestedFrom(pr),
       required: true,
       ...(refused ? { refused } : {}),
       base: pr.baseRefName,
@@ -973,7 +1004,12 @@ export async function mergeOptions(cwd: string, url: string): Promise<MergeOptio
   const [{ repository: raw, pr }, queue] = await Promise.all([readOne(cwd, url), mergesThroughQueue(cwd, url)])
   const review = await readMissingReview(cwd, url, pr, queue)
   const all = mergeOptionsOf(raw, pr)
-  const options = review ? { ...all, methods: all.methods.filter(review.allows), missingReview: review.missing } : all
+  // The review is not all that is missing, though no check failed: one never reported, or another rule holds it.
+  if (!review && all.blockers.length === 1 && all.blockers[0] === MERGE_WAIT.reviewRequired)
+    all.blockers.push(RULE_BLOCKERS.other)
+  const options = review
+    ? { ...all, methods: all.methods.filter(review.allows), missingReview: review.missing }
+    : { ...all, ...optionalReviewOf(pr, all, queue) }
   // The queue picks the method and removes the branch, and takes a pull request whose checks have not finished.
   return queue ? { ...options, methods: [], canDeleteBranch: false, queue: true } : options
 }

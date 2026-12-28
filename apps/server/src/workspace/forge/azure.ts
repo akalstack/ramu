@@ -39,7 +39,7 @@ import type {
   PullRequestCandidates,
   PullRequestPerson,
 } from '@ramu/shared/types'
-import { REVIEW_REFUSED } from '@ramu/shared/mergeWait'
+import { MERGE_WAIT, REVIEW_REFUSED, RULE_BLOCKERS } from '@ramu/shared/mergeWait'
 import { ISSUE_CHOICES } from '@ramu/shared/types'
 import { unsupportedPullRequestText } from '@ramu/shared/pullRequestSupport'
 import { redactSecrets } from '@ramu/shared/forgeRemote'
@@ -68,7 +68,7 @@ import { enrichOpen } from './enrich'
 import { LIST_PAGE, advanceCursor, firstCursor, type ListCursor } from '@ramu/shared/listPages'
 import { ReviewActivityCache } from './reviewActivityCache'
 import { checksRollup, withPullRequestWaiting } from '@ramu/shared/pullRequests'
-import { ForgeError, pullRequestDraft, forgetForgeRemote, publishRemoteUrl } from './github'
+import { ForgeError, throwRefusal, pullRequestDraft, forgetForgeRemote, publishRemoteUrl } from './github'
 import { matchesWords } from '@ramu/shared/search/matchWords'
 import {
   attempt,
@@ -149,7 +149,14 @@ export async function azureRepositoryOf(cwd: string): Promise<AzureRepository | 
 
 type Target = AzureCredential & { fetch?: typeof fetch }
 
-type Init = { method?: string; body?: unknown; text?: boolean; preview?: boolean }
+type Init = {
+  method?: string
+  body?: unknown
+  text?: boolean
+  preview?: boolean
+  /** A refusal is thrown in the service's own words. */
+  refusal?: boolean
+}
 
 /** One API request below `https://dev.azure.com/`. Bounded in time and size; errors never echo the token or body. */
 export async function azureApi<T>(target: Target, path: string, init: Init = {}): Promise<T> {
@@ -174,6 +181,7 @@ export async function azureApi<T>(target: Target, path: string, init: Init = {})
       'signed-out',
       401,
     )
+  if (init.refusal) await throwRefusal(response)
   if (response.status === 403)
     throw new ForgeError('This Azure DevOps token does not have permission for that. Check its scopes.', null, 403)
   if (response.status === 404)
@@ -348,12 +356,22 @@ async function findPullRequest(a: Access, url?: string): Promise<RawPullRequest 
 async function checksOf(
   a: Access,
   raw: RawPullRequest,
-): Promise<{ checks: ForgeCheck[]; builds: number[]; evaluations: RawEvaluation[] }> {
+): Promise<{
+  checks: ForgeCheck[]
+  builds: number[]
+  evaluations: RawEvaluation[]
+  /** The policies or statuses could not be read, so nothing here says that none is left. */
+  unread: boolean
+}> {
   const projectId = raw.repository?.project?.id
+  let unread = !projectId
   const [statuses, evaluations] = await Promise.all([
     repoApi<{ value: RawStatus[] }>(a, `/pullrequests/${raw.pullRequestId}/statuses`)
       .then((page) => page.value)
-      .catch((): RawStatus[] => []),
+      .catch((): RawStatus[] => {
+        unread = true
+        return []
+      }),
     projectId
       ? projectApi<{ value: RawEvaluation[] }>(
           a,
@@ -361,7 +379,10 @@ async function checksOf(
           { preview: true },
         )
           .then((page) => page.value)
-          .catch((): RawEvaluation[] => [])
+          .catch((): RawEvaluation[] => {
+            unread = true
+            return []
+          })
       : [],
   ])
   const builds = evaluations
@@ -372,7 +393,7 @@ async function checksOf(
         evaluation.context?.buildId,
     )
     .map((evaluation) => evaluation.context!.buildId!)
-  return { checks: parseChecks(statuses, evaluations, a.repo), builds, evaluations }
+  return { checks: parseChecks(statuses, evaluations, a.repo), builds, evaluations, unread }
 }
 
 /** One list holds a repository's newest active pull requests; one that is not on it is read by itself. */
@@ -957,7 +978,8 @@ interface RawListPullRequest extends RawPullRequest {
   forkSource?: unknown
   creationDate?: string
   closedDate?: string
-  completionOptions?: { deleteSourceBranch?: boolean }
+  completionOptions?: { deleteSourceBranch?: boolean; bypassPolicy?: boolean; bypassReason?: string }
+  mergeFailureMessage?: string
 }
 
 const nameOf = (identity: RawIdentity | undefined) => identity?.displayName ?? identity?.uniqueName ?? null
@@ -1375,6 +1397,8 @@ const MERGE_TYPE_POLICY = 'fa4e907d-c16b-4a4c-9dfa-4916e5d171ab'
 /** The branch policies a review settles: a number of reviewers, and reviewers required for some files. */
 const REVIEW_POLICIES = ['fa4e907d-c16b-4a4c-9dfa-4906e5d171dd', 'fd2167ab-b0be-447a-8ec8-39368250530e']
 
+const COMMENT_POLICY = 'c6a1889d-b943-4856-b76f-9e46bb6b0df2'
+
 /** The Git permission "Bypass policies when completing pull requests", in the Git repositories namespace. */
 const GIT_NAMESPACE = '2e9eb7ed-3c0a-47d4-87c1-0ffdd275fd87'
 const BYPASS_POLICIES = 32768
@@ -1412,7 +1436,14 @@ export function azureMergeOptions(
       ![MERGE_TYPE_POLICY, BUILD_POLICY].includes(typeOf(evaluation)) &&
       !['approved', 'notApplicable'].includes(evaluation.status),
   )
-  if (pending.length) blockers.push('Branch policies are blocking it: required reviewers or comments are missing.')
+  const waitingOn = (pr.reviewers ?? []).filter((reviewer) => reviewer.vote <= 0)
+  // Azure DevOps holds a pull request for a reviewer marked required by hand too, without a policy that says so.
+  const required = waitingOn.filter((reviewer) => reviewer.isRequired)
+  const reviewPending = pending.filter((evaluation) => REVIEW_POLICIES.includes(typeOf(evaluation)))
+  const commentsPending = pending.filter((evaluation) => typeOf(evaluation) === COMMENT_POLICY)
+  if (reviewPending.length || required.length) blockers.push(MERGE_WAIT.reviewRequired)
+  if (commentsPending.length) blockers.push(RULE_BLOCKERS.comments)
+  if (pending.length > reviewPending.length + commentsPending.length) blockers.push(RULE_BLOCKERS.other)
   const building = evaluations.some(
     (evaluation) =>
       evaluation.configuration.isBlocking &&
@@ -1421,28 +1452,28 @@ export function azureMergeOptions(
   )
   if (building) blockers.push('Required builds are still running.')
   if (!methods.length) blockers.push('This repository allows no merge type Ramu can use.')
+  const options = { methods, blockers, canDeleteBranch: pr.forkSource == null }
   const head = pr.lastMergeSourceCommit?.commitId
+  if (pr.status !== 'active' || reviewDecision(pr.reviewers) === 'changes-requested') return options
+  const names = (reviewers: RawReviewer[]) => reviewers.map(nameOf).filter((name): name is string => !!name)
+  const settled = !checks.some((check) => check.state === 'pending') && pr.mergeStatus === 'succeeded' && !!head
+  const base = branchOf(pr.targetRefName)
+  if (!blockers.includes(MERGE_WAIT.reviewRequired)) {
+    // Nothing requires a review: whoever was asked and has not voted is only waited for.
+    const from = reviewDecision(pr.reviewers) === 'review-required' ? names(waitingOn) : []
+    if (!from.length) return options
+    return { ...options, asked: from, ...(settled && !blockers.length ? { missingReview: { from, base, head } } : {}) }
+  }
   // Bypassing skips every policy at once, so it is offered only when none but the review is left.
-  const reviewOnly =
-    blockers.length === 1 &&
-    pending.length > 0 &&
-    pending.every((evaluation) => REVIEW_POLICIES.includes(typeOf(evaluation))) &&
-    reviewDecision(pr.reviewers) !== 'changes-requested' &&
-    !checks.some((check) => check.state === 'pending') &&
-    pr.mergeStatus === 'succeeded'
-  if (!reviewOnly || !head) return { methods, blockers, canDeleteBranch: pr.forkSource == null }
-  const waitingOn = (pr.reviewers ?? []).filter((reviewer) => reviewer.vote <= 0)
-  const required = waitingOn.filter((reviewer) => reviewer.isRequired)
+  if (!settled || blockers.length > 1) return options
   const refused = mayBypass ? null : mayBypass === false ? REVIEW_REFUSED.permission : REVIEW_REFUSED.unknown
   return {
-    methods,
-    blockers,
-    canDeleteBranch: pr.forkSource == null,
+    ...options,
     missingReview: {
-      from: (required.length ? required : waitingOn).map(nameOf).filter((name): name is string => !!name),
+      from: names(required.length ? required : waitingOn),
       required: true,
       ...(refused ? { refused } : {}),
-      base: branchOf(pr.targetRefName),
+      base,
       head,
     },
   }
@@ -1470,12 +1501,64 @@ async function mayBypassPolicies(a: Access, pr: RawPullRequest): Promise<boolean
   )
 }
 
+async function readMergeOptions(a: Access, pr: RawListPullRequest): Promise<MergeOptions> {
+  const { checks, evaluations, unread } = await checksOf(a, pr)
+  const { missingReview: missing, ...options } = azureMergeOptions(pr, checks, evaluations)
+  // What could not be read may be failing, so a review is not known to be all that is missing.
+  if (!missing || unread) return options
+  return missing.required
+    ? azureMergeOptions(pr, checks, evaluations, await mayBypassPolicies(a, pr))
+    : { ...options, missingReview: missing }
+}
+
 export async function mergeOptions(cwd: string, url: string): Promise<MergeOptions> {
   const a = await access(cwd)
-  const pr = await readPullRequest(a, url)
-  const { checks, evaluations } = await checksOf(a, pr)
-  const options = azureMergeOptions(pr, checks, evaluations)
-  return options.missingReview ? azureMergeOptions(pr, checks, evaluations, await mayBypassPolicies(a, pr)) : options
+  return readMergeOptions(a, await readPullRequest(a, url))
+}
+
+/** Read again right before completing: whether this has to skip the branch's policies, or why it may not. */
+async function bypassFor(a: Access, pr: RawListPullRequest, head: string | undefined): Promise<boolean> {
+  const missing = (await readMergeOptions(a, pr)).missingReview
+  if (!missing) throw new Error(MERGE_WAIT.notOnlyReview)
+  if (missing.head !== head) throw new Error(MERGE_WAIT.moved)
+  if (missing.refused) throw new Error(missing.refused)
+  return !!missing.required
+}
+
+/** How long a completion that skips the policies is followed, since Azure DevOps answers before it is done. */
+const COMPLETION_READS = 15
+const COMPLETION_PAUSE = 1000
+
+/**
+ * Whether a completion past the policies went through. Where it did not, the bypass is taken off the pull request
+ * again: Azure DevOps keeps the options it was given, and an auto-complete still set would later use them.
+ */
+async function bypassed(a: Access, url: string, before: RawListPullRequest, refusal?: unknown): Promise<void> {
+  let after: RawListPullRequest | null = null
+  for (let read = 0; read < (refusal ? 1 : COMPLETION_READS); read++) {
+    if (read) await new Promise((done) => setTimeout(done, COMPLETION_PAUSE))
+    after = await readPullRequest(a, url).catch(() => null)
+    if (after?.status === 'completed') return
+    if (after && ['conflicts', 'rejectedByPolicy', 'failure'].includes(after.mergeStatus ?? '')) break
+  }
+  if (!refusal && after?.mergeStatus === 'queued')
+    throw new Error('Azure DevOps is still completing it. Look at it again in a moment.')
+  const stays = await repoApi(a, `/pullrequests/${before.pullRequestId}`, {
+    method: 'PATCH',
+    body: { completionOptions: { ...before.completionOptions, bypassPolicy: false, bypassReason: '' } },
+  }).then(
+    () => false,
+    () => true,
+  )
+  const last = await readPullRequest(a, url).catch(() => null)
+  if (last?.status === 'completed') return
+  const reason =
+    refusal instanceof Error ? refusal.message : after?.mergeFailureMessage || 'Azure DevOps did not complete it.'
+  throw new Error(
+    stays && before.autoCompleteSetBy?.id && before.autoCompleteSetBy.id !== NOBODY
+      ? `${reason} Turn off auto-complete on Azure DevOps: it may still skip the branch’s policies.`
+      : reason,
+  )
 }
 
 const unsupported = (capability: Parameters<typeof unsupportedPullRequestText>[1]) =>
@@ -1507,27 +1590,30 @@ export async function pullRequestAction(cwd: string, url: string, action: PullRe
   const pr = await readPullRequest(a, url)
   const path = `/pullrequests/${pr.pullRequestId}`
   switch (action.kind) {
-    case 'merge':
+    case 'merge': {
+      const bypass = !!action.withoutReview && (await bypassFor(a, pr, action.head))
       try {
         await repoApi(a, path, {
           method: 'PATCH',
+          refusal: action.withoutReview,
           body: {
             status: 'completed',
             lastMergeSourceCommit: action.head ? { commitId: action.head } : pr.lastMergeSourceCommit,
             completionOptions: {
               mergeStrategy: STRATEGY[action.method],
               deleteSourceBranch: action.deleteBranch && pr.forkSource == null,
-              ...(action.withoutReview
-                ? { bypassPolicy: true, bypassReason: 'Merged without the missing review.' }
-                : {}),
+              ...(bypass ? { bypassPolicy: true, bypassReason: 'Merged without review from Ramu.' } : {}),
             },
           },
         })
       } catch (error) {
+        if (bypass) return bypassed(a, url, pr, error)
         const after = await readPullRequest(a, url).catch(() => null)
         if (after?.status !== 'completed') throw error
       }
+      if (bypass) await bypassed(a, url, pr)
       return
+    }
     case 'close':
       await repoApi(a, path, { method: 'PATCH', body: { status: 'abandoned' } })
       return

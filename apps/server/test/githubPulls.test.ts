@@ -275,6 +275,25 @@ describe('GitHub merge options', () => {
     ])
     expect(blocked.canDeleteBranch).toBe(false)
   })
+
+  it('tells a missing review from requested changes and from a missing check', () => {
+    const held = (reviewDecision: string | null, state = 'SUCCESS') =>
+      mergeOptionsOf(
+        repository,
+        raw({
+          mergeStateStatus: 'BLOCKED',
+          reviewDecision,
+          commits: { nodes: [{ commit: { statusCheckRollup: { state } } }] },
+        } as never),
+      ).blockers
+    expect(held('REVIEW_REQUIRED')).toEqual(['The branch’s rules require a review.'])
+    expect(held('REVIEW_REQUIRED', 'FAILURE')).toEqual([
+      'The branch’s rules require a review.',
+      'Some checks are failing.',
+    ])
+    expect(held('CHANGES_REQUESTED')).toEqual(['A reviewer requested changes.'])
+    expect(held('APPROVED')).toEqual(['Required checks are missing, or another rule of the branch is not met yet.'])
+  })
 })
 
 describe('GitHub review threads', () => {

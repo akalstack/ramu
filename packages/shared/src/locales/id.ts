@@ -12205,8 +12205,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'This account may not merge past the branch’s rules.': 'Akun ini tidak boleh me-merge dengan melewati aturan branch.',
   'The service did not say whether this account may merge past the branch’s rules.':
     'Layanan tidak memberi tahu apakah akun ini boleh me-merge dengan melewati aturan branch.',
-  'GitLab has no way to merge past a required approval.':
-    'GitLab tidak punya cara untuk me-merge tanpa persetujuan yang diwajibkan.',
+  'A required approval can be bypassed only on GitLab’s own page, where a security policy allows it.':
+    'Persetujuan wajib hanya bisa dilewati di halaman GitLab sendiri, kalau kebijakan keamanan mengizinkannya.',
+  'Another rule of the branch is not met yet.': 'Aturan branch yang lain belum terpenuhi.',
+  'Its comments must be resolved first.': 'Komentarnya harus diselesaikan dulu.',
+  'Required checks are missing, or another rule of the branch is not met yet.':
+    'Check wajib belum ada, atau aturan branch yang lain belum terpenuhi.',
   'Bitbucket does not let an account merge past a required approval.':
     'Bitbucket tidak mengizinkan akun me-merge tanpa persetujuan yang diwajibkan.',
   'This branch merges through a queue, which asks for the review too.':

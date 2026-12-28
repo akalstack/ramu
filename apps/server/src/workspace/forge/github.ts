@@ -72,6 +72,26 @@ export class ForgeError extends Error {
   }
 }
 
+/**
+ * Why a service refused a request, in its own words: one short line from the message its error carries. Errors leave the
+ * body out otherwise, so only a request whose refusal the person has to read asks for this.
+ */
+export async function throwRefusal(response: Response): Promise<void> {
+  if (response.ok) return
+  let said: unknown
+  try {
+    const body = JSON.parse((await response.text()).slice(0, 100_000)) as {
+      message?: unknown
+      error?: { message?: unknown }
+    } | null
+    said = body?.error?.message ?? body?.message
+  } catch {
+    return
+  }
+  const line = typeof said === 'string' ? redactSecrets(said.replace(/\s+/g, ' ').trim()) : ''
+  if (line) throw new ForgeError(line.length > 300 ? `${line.slice(0, 299)}…` : line, null, response.status)
+}
+
 /** Packaged apps may start without the shell's PATH, so look in the usual install locations too. */
 let ghFound: { at: number; path: string | null } | null = null
 

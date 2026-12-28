@@ -212,6 +212,7 @@ it('treats a merge whose reply was lost as done when Bitbucket shows it merged, 
   vi.stubEnv('BITBUCKET_ACCESS_TOKEN', 'workspace-token')
   let mergedAfter = true
   let reads = 0
+  let refusal = ''
   const merges: unknown[] = []
   vi.stubGlobal(
     'fetch',
@@ -219,6 +220,7 @@ it('treats a merge whose reply was lost as done when Bitbucket shows it merged, 
       const path = url.replace('https://api.bitbucket.org/2.0/repositories/acme/app', '')
       if (path === '/pullrequests/3/merge') {
         merges.push(JSON.parse(String(init?.body)))
+        if (refusal) return new Response(refusal, { status: 400 })
         return new Response('', { status: 502 })
       }
       if (path === '/pullrequests/3') {
@@ -239,6 +241,14 @@ it('treats a merge whose reply was lost as done when Bitbucket shows it merged, 
     await expect(pullRequestAction(dir, url, { kind: 'merge', method: 'merge', deleteBranch: false })).rejects.toThrow(
       'Bitbucket answered 502',
     )
+    const sent = merges.length
+    await expect(
+      pullRequestAction(dir, url, { kind: 'merge', method: 'merge', deleteBranch: false, head: 'fff0000' }),
+    ).rejects.toThrow('New commits arrived')
+    expect(merges).toHaveLength(sent)
+    refusal = '{"type":"error","error":{"message":"2 approvals\\nare needed on main"}}'
+    const now = { kind: 'merge', method: 'merge', deleteBranch: false, withoutReview: true } as const
+    await expect(pullRequestAction(dir, url, now)).rejects.toThrow('2 approvals are needed on main')
     await expect(pullRequestAction(dir, url, { kind: 'reopen' })).rejects.toThrow('cannot reopen')
     await expect(pullRequestAction(dir, url, { kind: 'update-branch' })).rejects.toThrow('cannot update')
   } finally {

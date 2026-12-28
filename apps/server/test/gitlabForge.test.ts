@@ -272,12 +272,14 @@ it('treats a merge whose reply was lost as done when GitLab shows it merged, and
   vi.stubEnv('GITLAB_TOKEN', 'glpat-test')
   let mergedAfter = true
   let reads = 0
+  let refusal = ''
   const merges: unknown[] = []
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
       if (url === 'https://gitlab.com/api/v4/projects/a%2Fb/merge_requests/4/merge') {
         merges.push(JSON.parse(String(init?.body)))
+        if (refusal) return new Response(refusal, { status: 405 })
         return new Response('', { status: 502 })
       }
       if (url === 'https://gitlab.com/api/v4/projects/a%2Fb/merge_requests/4') {
@@ -316,6 +318,9 @@ it('treats a merge whose reply was lost as done when GitLab shows it merged, and
     await expect(pullRequestAction(dir, url, { kind: 'merge', method: 'merge', deleteBranch: false })).rejects.toThrow(
       'GitLab answered 502',
     )
+    refusal = '{"message":"405 Method Not Allowed"}'
+    const now = { kind: 'merge', method: 'merge', deleteBranch: false, head: 'abc', withoutReview: true } as const
+    await expect(pullRequestAction(dir, url, now)).rejects.toThrow('405 Method Not Allowed')
   } finally {
     vi.unstubAllGlobals()
     vi.unstubAllEnvs()

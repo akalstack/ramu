@@ -6,7 +6,7 @@ import { MergeWaits } from '../src/background/mergeWaits'
 import * as forge from '../src/workspace/forge'
 import { azureMergeOptions, branchToken } from '../src/workspace/forge/azure'
 import { bitbucketMergeOptions, type RawMergeabilityCheck } from '../src/workspace/forge/bitbucket'
-import { missingReviewOf, type RawBlockedBy } from '../src/workspace/forge/githubPulls'
+import { missingReviewOf, optionalReviewOf, type RawBlockedBy } from '../src/workspace/forge/githubPulls'
 import { gitlabMergeOptions } from '../src/workspace/forge/gitlab'
 
 vi.mock('../src/workspace/forge', () => ({
@@ -137,6 +137,64 @@ describe('GitHub', () => {
     const only = [{ type: 'pull_request', parameters: { allowed_merge_methods: ['merge'] } }]
     expect(missingReviewOf(pr, admin, only, facts)!.allows('squash')).toBe(false)
   })
+
+  it('merges at once past a reviewer no rule requires, and only while nobody has answered', () => {
+    const open = { ...pr, reviewDecision: null, mergeStateStatus: 'CLEAN' }
+    const none = { blockers: [] }
+    const read = (over: object = {}, queue = false, options = none as { blockers: string[] }) =>
+      optionalReviewOf({ ...open, ...over } as unknown as typeof pr, options, queue)
+    const from = ['noah', 'web']
+    expect(read()).toEqual({ asked: from, missingReview: { from, base: 'main', head: 'abc1234' } })
+    // Still waited for, but not all that is missing.
+    const rollup = (state: string) => ({ commits: { nodes: [{ commit: { statusCheckRollup: { state } } }] } })
+    expect(read(rollup('PENDING'))).toEqual({ asked: from })
+    expect(read(rollup('FAILURE'))).toEqual({ asked: from })
+    expect(read({}, false, { blockers: ['This account cannot merge into this repository.'] })).toEqual({ asked: from })
+    expect(read({}, true)).toEqual({ asked: from })
+    const gave = (state: string) => ({
+      latestOpinionatedReviews: { nodes: [{ state, submittedAt: '', author: null }] },
+    })
+    expect(read(gave('APPROVED'))).toEqual({})
+    expect(read(gave('CHANGES_REQUESTED'))).toEqual({})
+    expect(read({ reviewRequests: { nodes: [] } })).toEqual({})
+  })
+})
+
+it('GitLab merges past a reviewer who has not answered where the project requires no approval', () => {
+  const mr = {
+    iid: 4,
+    title: 'Add search',
+    web_url: 'u',
+    state: 'opened' as const,
+    target_branch: 'main',
+    source_branch: 's',
+    sha: 'abc1234',
+    detailed_merge_status: 'mergeable',
+    head_pipeline: { status: 'success' },
+  }
+  const reviewer = (username: string, state: string) => ({ user: { username }, state })
+  const noah = reviewer('noah', 'unreviewed')
+  const read = (
+    over: object = {},
+    reviewers = [noah],
+    approvals: object | null = { approved: true, approved_by: [] },
+  ) => {
+    const { asked, missingReview } = gitlabMergeOptions({}, { ...mr, ...over } as never, approvals, reviewers)
+    return { asked, missingReview }
+  }
+  const nothing = { asked: undefined, missingReview: undefined }
+  expect(read({}, [noah, reviewer('ana', 'reviewed')])).toEqual({
+    asked: ['noah'],
+    missingReview: { from: ['noah'], base: 'main', head: 'abc1234' },
+  })
+  const waits = { asked: ['noah'], missingReview: undefined }
+  expect(read({ head_pipeline: { status: 'running' } })).toEqual(waits)
+  expect(read({ detailed_merge_status: 'discussions_not_resolved' })).toEqual(waits)
+  expect(read({ user: { can_merge: false } })).toEqual(waits)
+  expect(read({}, [noah, reviewer('ana', 'requested_changes')])).toEqual(nothing)
+  expect(read({}, [noah], { approved: true, approved_by: [{ user: { username: 'ana' } }] })).toEqual(nothing)
+  expect(read({}, [noah], { approved: false, approved_by: [] })).toEqual(nothing)
+  expect(read({}, [noah], null)).toEqual(nothing)
 })
 
 it('GitLab requires the approval and has no way past it', () => {
@@ -326,5 +384,77 @@ describe('a merge that only lacks a review', () => {
     pr = { ...pr, reviewDecision: 'approved' }
     await waits.act(place, url, plain, { agent: true })
     expect(merges()).toEqual([plain])
+  })
+
+  describe.each(['github', 'gitlab', 'azure'] as const)('on %s, where nothing requires it', (service) => {
+    async function optional() {
+      const { waits } = await waiting()
+      await waits.stop(url)
+      vi.mocked(forge.serviceOf).mockResolvedValue(service)
+      vi.mocked(forge.pullRequestAction).mockClear().mockResolvedValue(undefined)
+      pr = { ...pr, reviewDecision: service === 'azure' ? 'review-required' : null }
+      options = { ...options, asked: ['noah'] }
+      return waits
+    }
+
+    it('waits for the reviewer when asked to, and merges without them on the person’s word', async () => {
+      const waits = await optional()
+      expect(await waits.act(place, url, later)).toMatchObject({
+        state: 'waiting',
+        note: { text: MERGE_WAIT.reviewFrom, values: { '0': 'noah' } },
+        missingReview: { from: ['noah'] },
+      })
+      expect(forge.pullRequestAction).not.toHaveBeenCalled()
+      await waits.act(place, url, now)
+      expect(merges()).toEqual([now])
+    })
+
+    it('leaves a merge the person asked for before the checks passed to the service', async () => {
+      const waits = await optional()
+      pr = { ...pr, checks: running, autoMerge: true }
+      options = { ...options, missingReview: undefined }
+      expect(await waits.act(place, url, later)).toMatchObject({ by: 'service' })
+      expect(forge.pullRequestAction).toHaveBeenCalledWith(place.cwd, url, later)
+      pr = { ...pr, checks: passed }
+      options = { ...options, missingReview: { from: ['noah'], base: 'main', head: 'aaa1111' } }
+      await waits.recheck(url)
+      expect(waits.current(url)).toMatchObject({ note: { text: MERGE_WAIT.service } })
+    })
+
+    it('never lets an agent’s merge pass the reviewer by itself, now or once the checks pass', async () => {
+      const waits = await optional()
+      pr = { ...pr, checks: running }
+      options = { ...options, missingReview: undefined }
+      const plain = { kind: 'merge', method: 'squash', deleteBranch: true } as const
+      await expect(waits.act(place, url, plain, { agent: true })).rejects.toThrow('review from noah')
+      const held = await waits.act(place, url, later, { agent: true })
+      expect(held).toMatchObject({ state: 'waiting', note: { text: MERGE_WAIT.checks } })
+      expect(held).not.toHaveProperty('by')
+      pr = { ...pr, checks: passed }
+      await waits.recheck(url)
+      expect(waits.current(url)).toMatchObject({ note: { text: MERGE_WAIT.reviewFrom } })
+      expect(forge.pullRequestAction).not.toHaveBeenCalled()
+      options = { ...options, asked: undefined }
+      await waits.recheck(url)
+      expect(merges()).toHaveLength(1)
+    })
+  })
+
+  it.each([
+    ['github', 'At least 1 approving review is required by reviewers with write access.'],
+    ['gitlab', '405 Method Not Allowed: approval is required'],
+    ['azure', 'TF401027: You need the bypass permission'],
+  ] as const)('keeps the merge %s holds itself when it refuses, and shows its reason', async (service, reason) => {
+    const { waits } = await waiting()
+    await waits.stop(url)
+    vi.mocked(forge.serviceOf).mockResolvedValue(service)
+    vi.mocked(forge.pullRequestAction).mockResolvedValue(undefined)
+    pr = { ...pr, autoMerge: true, mergeable: 'blocked' }
+    options = { ...options, missingReview: { from: ['noah'], required: true, base: 'main', head: 'aaa1111' } }
+    expect(await waits.act(place, url, later)).toMatchObject({ by: 'service', missingReview: { required: true } })
+    vi.mocked(forge.pullRequestAction).mockRejectedValue(new Error(reason))
+    await expect(waits.act(place, url, now)).rejects.toThrow(reason)
+    expect(forge.cancelAutoMerge).not.toHaveBeenCalled()
+    expect(waits.current(url)).toMatchObject({ state: 'waiting', by: 'service' })
   })
 })

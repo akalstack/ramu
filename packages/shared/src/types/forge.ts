@@ -516,6 +516,11 @@ export interface MergeOptions {
   problems?: ForgeProblem[]
   /** Set when a missing review is all that holds the merge. Absent from older hosts. */
   missingReview?: MissingReview
+  /**
+   * Reviewers who were asked and have not answered, while nobody approved and no rule requires them: the service would
+   * merge without them. Read also while checks run. Absent for Bitbucket, where Ramu holds the merge for them itself.
+   */
+  asked?: string[]
 }
 
 /** A review nobody gave yet, where everything else a merge needs is in place. */
