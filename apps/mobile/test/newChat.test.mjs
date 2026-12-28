@@ -4,8 +4,6 @@ import { appModule } from './tsModule.mjs'
 
 const { choiceSettings, draftChoice } = appModule('runtime/modelPick')
 
-const model = { provider: 'codex', model: 'gpt', effort: 'high', settings: { access: 'ask' } }
-
 test('picking another provider drops the login and speed of the old one', () => {
   const settings = {
     provider: 'claude-code',
