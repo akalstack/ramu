@@ -1,7 +1,7 @@
 import { expect, it, vi, type Mock } from 'vitest'
 import { executeBrowserBridge } from '../src/browser/browserBridge'
 import type { BrowserRuntime } from '../src/browser/browserRuntime'
-import type { BrowserViewerOperation } from '@ramu/shared/browserBridge'
+import type { BrowserBridgeRequest, BrowserViewerOperation } from '@ramu/shared/browserBridge'
 import { DesktopBrowserViewer } from '../src/browser/desktopViewer'
 import type { DesktopBrowserBroker } from '../src/browser/desktopBroker'
 
@@ -15,6 +15,8 @@ type Mocked = Record<
   | 'closeForViewer'
   | 'inspectForViewer'
   | 'controllerDisconnected'
+  | 'controllerReturned'
+  | 'claimForHuman'
   | 'wake'
   | 'fitToViewer',
   Mock
@@ -29,6 +31,9 @@ const runtime = () =>
     navigate: vi.fn(async () => ({ id: TAB })),
     inputAsHuman: vi.fn(async () => {}),
     controllerDisconnected: vi.fn(),
+    controllerReturned: vi.fn(),
+    claimForHuman: vi.fn(() => null),
+    agentRests: vi.fn(),
     captureForViewer: vi.fn(async () => ({ data: 'x' })),
     inspectForViewer: vi.fn(async () => ({
       url: 'https://a.test',
@@ -117,4 +122,38 @@ it('reports no phone layout from a desktop app that does not know the request', 
   const viewer = new DesktopBrowserViewer({ view: async () => undefined } as unknown as DesktopBrowserBroker)
   await expect(viewer.fit('phone', 'thread', TAB, { width: 390, height: 700 })).resolves.toEqual({ fitted: false })
   viewer.disconnect('phone')
+})
+
+const asAgent = (r: BrowserRuntime, command: BrowserBridgeRequest['command']) =>
+  executeBrowserBridge(r, 'desktop', {
+    requestId: 'r',
+    clientId: 'c',
+    threadId: 'thread',
+    runId: 'run',
+    expiresAt: Date.now() + 1000,
+    command,
+  })
+
+it('leaves a page the agent shows or only asks about with the person', async () => {
+  const r = runtime()
+  await asAgent(r, { kind: 'present', tabId: TAB })
+  await asAgent(r, { kind: 'rest' })
+  expect(r.adoptReleased).not.toHaveBeenCalled()
+  const owner = { hostId: 'desktop', threadId: 'thread' }
+  expect(vi.mocked(r.agentRests).mock.calls).toEqual([
+    [owner, 'run', TAB],
+    [owner, 'run'],
+  ])
+})
+
+it('takes a page nobody uses for the device that uses it, not for one that only looks', async () => {
+  const r = runtime()
+  r.claimForHuman.mockReturnValue(9)
+  await run(r, { op: 'frame', tabId: TAB })
+  expect(r.claimForHuman).not.toHaveBeenCalled()
+  // Seeing the page again is what brings a device that lost its connection back.
+  expect(r.controllerReturned).toHaveBeenCalledWith('phone')
+  const input = { kind: 'text', text: 'a' } as const
+  await run(r, { op: 'input', tabId: TAB, generation: 3, input })
+  expect(r.inputAsHuman).toHaveBeenCalledWith(TAB, 'phone', 9, { hostId: 'desktop', threadId: 'thread' }, input)
 })
