@@ -53,6 +53,8 @@ export default function InteractiveFrame({
   return (
     <View style={{ height, backgroundColor }}>
       <WebView<object>
+        // Private mode only takes effect when the view is made, so a page of another origin gets a new view.
+        key={baseUrl}
         ref={view}
         onLoadStart={() => setPainted(null)}
         onLoadEnd={sendTheme}
