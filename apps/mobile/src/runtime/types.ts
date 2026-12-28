@@ -201,6 +201,8 @@ export type TranscriptItem = (
   | { kind: 'continued'; id: string; event: import('@ramu/shared/continuation').ContinuedEvent }
   /** Another thread edited the same file in this checkout during the turn. */
   | { kind: 'checkout-clash'; id: string; path: string; taskId: string }
+  | { kind: 'project-started'; id: string; taskId: string; title: string; moved?: number }
+  | { kind: 'project-context'; id: string; repositories: { id: string; name: string }[]; suggested?: true }
   /** What the turn changed, as one combined diff, folded under "Changes in this turn". */
   | { kind: 'turn-diff'; id: string; diff: string }
   /** `seq` is the host's event number of a main agent's reply, which Fork from here names. */

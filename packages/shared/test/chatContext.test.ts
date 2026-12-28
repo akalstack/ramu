@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { contextLabel, contextRows, toggleContext, type ChatContextItem } from '../src/chat/chatContext'
+import { contextLabel, contextRows, toggleContext, type ChatContextItem, contextLine } from '../src/chat/chatContext'
 
 const ramu: ChatContextItem = { kind: 'repository', id: 'r1' }
 const notes: ChatContextItem = { kind: 'folder', path: '/Users/a/Notes' }
@@ -29,4 +29,12 @@ it('lists what is in use first and finds a repository by its name or its folder'
   expect(names('ACME')).toEqual(['api'])
   expect(names('web garden')).toEqual(['web'])
   expect(names('nothing')).toEqual([])
+})
+
+it('says whether Context holds the repositories of a line, and gives the list with and without them', () => {
+  const folder = { kind: 'folder' as const, path: '/notes' }
+  const api = { kind: 'repository' as const, id: 'api' }
+  expect(contextLine([folder, api], [{ id: 'api' }])).toEqual({ held: true, without: [folder], with: [folder, api] })
+  expect(contextLine([folder, api], [{ id: 'api' }, { id: 'web' }]).held).toBe(false)
+  expect(contextLine([], [{ id: 'api' }])).toEqual({ held: false, without: [], with: [api] })
 })
