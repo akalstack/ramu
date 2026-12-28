@@ -4,7 +4,6 @@ import {
   checkedItems,
   isScratchpadItem,
   preselected,
-  selectedBytes,
   type FreeChoice,
   type StorageFreeResult,
   type StorageDiskUse,
