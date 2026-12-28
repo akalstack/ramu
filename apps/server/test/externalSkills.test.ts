@@ -341,7 +341,32 @@ it("lets an agent change a skill after approval, saving an installed one as the 
   expect((await call('skill_update', { id: own.id, content: 'New.', fromSource: true })).error).toContain(
     'one change per call',
   )
-  expect((await call('skill_update', { id: own.id, fix: true, content: 'New.' })).error).toContain('A fix needs')
+  expect((await call('skill_update', { id: own.id, fix: true, content: 'New.' })).error).toContain(
+    'whole content and the reason',
+  )
+
+  // What the agent learned itself is saved without a question, and only through fix.
+  db.exec(`INSERT INTO tasks(id,project_id,title,mode,status,created_at) VALUES ('task','no-project','Release','current','idle',1);
+    INSERT INTO agent_sessions(id,task_id,provider,cwd,state,created_at) VALUES ('session','task','codex','/tmp','idle',1)`)
+  Object.assign((learning as unknown as { agents: object }).agents, {
+    get: () => ({ taskId: 'task', title: 'Release' }),
+  })
+  const learned = {
+    fix: true,
+    name: 'release-app',
+    description: 'Use when cutting a release of the app',
+    content: '1. Build the app.\n2. Upload the bundle.',
+    reason: 'The release went out this way.',
+  }
+  expect((await call('skill_update', { ...learned, fix: undefined })).error).toContain('name is only for')
+  expect((await call('skill_update', { ...learned, name: undefined })).error).toContain('give a name')
+  expect((await call('skill_update', { ...learned, description: 'Releases the app' })).error).toContain('Use when')
+  expect((await call('skill_update', { content: 'New.' })).error).toContain('by id')
+  expect(await call('skill_update', learned)).toMatchObject({ status: 'applied', name: 'release-app', revision: 1 })
+  expect((await call('skill_find', { query: 'release-app', catalog: false })).skills[0]).toMatchObject({
+    kind: 'learned',
+  })
+  expect(asked).toEqual([])
 
   answers = ['Cancel']
   expect(await call('skill_update', { id: own.id, content: 'New.' })).toEqual({ cancelled: true })

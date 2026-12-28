@@ -8,7 +8,6 @@ import { storedActivity, storedCostRows, type StoredCostRow } from './costReport
 import { transcriptOf } from './handoff'
 import { threadFiles } from './threadFiles'
 import type { ThreadFiles } from '@ramu/shared/chat/workContents'
-import { readTrace, type TraceEntry } from '../memory/trace'
 
 export type ReadJob =
   | { kind: 'transcript'; job: TranscriptJob }
@@ -17,7 +16,6 @@ export type ReadJob =
   /** Every finished turn of one thread, its helpers' included. */
   | { kind: 'threadCostRows'; taskId: string }
   /** Learning's excerpts of events `start`..`end`. */
-  | { kind: 'trace'; sessionId: string; start: number; end: number }
   /** The conversations of these threads. */
   | { kind: 'files'; taskIds: readonly string[] }
   /** The visible conversation as `transcriptOf` writes it. */
@@ -28,7 +26,6 @@ interface ReadAnswers {
   costRows: StoredCostRow[]
   threadCostRows: StoredCostRow[]
   activity: ActivityRow[]
-  trace: TraceEntry[]
   conversation: string
   files: ThreadFiles
 }
@@ -57,8 +54,6 @@ function answer(db: DatabaseSync, job: ReadJob): ReadAnswers[ReadJob['kind']] {
           )
         : []
     }
-    case 'trace':
-      return readTrace(db, job.sessionId, job.start, job.end)
     case 'files':
       return threadFiles(db, job.taskIds)
     case 'conversation': {

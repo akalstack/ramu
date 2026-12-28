@@ -94,7 +94,7 @@ Work started from an issue stays linked: a thread's pull request closes a GitHub
 
 Items are grouped most urgent first:
 
-- **Decide:** questions, approvals, connector sign-ins and secrets, threads held by cleanup, [learning reviews](memory-and-learning.md) waiting for **Apply**, hosts low on memory or [disk space](working-with-agents.md#disk-space) or overloaded, hosts [the Ramu account signed out](account.md#when-the-account-signs-a-device-out), and due reminders.
+- **Decide:** questions, approvals, connector sign-ins and secrets, threads held by cleanup, [learned skills](memory-and-learning.md#learning) waiting for **Apply**, hosts low on memory or [disk space](working-with-agents.md#disk-space) or overloaded, hosts [the Ramu account signed out](account.md#when-the-account-signs-a-device-out), and due reminders.
 - **Failed:** failed threads you haven't opened, and threads stuck on an offline host.
 - **Ready for review:** pull requests waiting on you.
 
@@ -156,7 +156,7 @@ A row goes as soon as its state changes on any device.
 | Pull request | The thread's pull request has replies to send, is ready to merge, has conflicts or has no reviewer | Its next step isn't yours, it's merged or closed, or the thread is archived, done or deleted |
 | Host low on memory or disk | The host reports too little | It has room again |
 | Host overloaded | The processor stays busy. The row says what uses it, measured over every process on the host: a thread by name, with **Stop**, when it uses at least half of the CPU in use and more than any other app; the other apps by name when Ramu's part is under a quarter; otherwise both parts in percent. Helper processes count as their app | The processor has room again |
-| **Learning reviews** | A thread's lessons wait for **Apply** | You apply or dismiss them |
+| **Learned skills** | A skill an agent learned waits for **Apply** | You apply or dismiss them |
 | **Held by cleanup** | Cleanup finds a thread past its time with unpushed work | The work is pushed, or the thread is kept, archived, reopened, done or deleted |
 | **Stuck on an offline host** | A working thread's host went offline | The host is back, or you continue elsewhere |
 | **Reminders** | A routine's reminder is due | **Done** or **Snooze** |

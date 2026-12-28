@@ -8,7 +8,6 @@ export const intelligenceSchema = z.object({
   learning: z.enum(['off', 'review', 'auto']).default(DEFAULT_INTELLIGENCE_PREFERENCES.learning),
   maintenanceModel: workModelChoice.default(null),
   upkeepModel: workModelChoice.default(null),
-  dailyReviews: z.number().int().min(1).max(50).default(5),
   archiveSkillDays: z.number().int().min(7).max(3650).default(90),
 })
 

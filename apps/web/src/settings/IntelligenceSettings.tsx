@@ -1,8 +1,8 @@
 import { upkeepChoice } from '@ramu/shared/providers/workModel'
 import { openToolSettings } from '../connectors/openToolSettings'
 import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
-import { SettingsScopeContext, useSettingsEvents, useSettingsInvoke } from './SettingsScope'
-import { useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { SettingsScopeContext, useSettingsInvoke } from './SettingsScope'
+import { useContext, useState } from 'react'
 import { SettingsGroupTitle, SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { Button } from '@/components/desktop-button'
 import { Switch } from '@/components/ui/switch'
@@ -11,11 +11,9 @@ import { t } from '../i18n'
 import { notifyError } from '../chat/Notifications'
 import { errorText } from '../lib/errors'
 import { WorkModelNote } from './WorkModels'
-import { type IntelligencePreferences, type LearningSnapshot } from '@ramu/shared/types'
-import { onHostChanges } from '../workspace/hostChanges'
+import type { IntelligencePreferences } from '@ramu/shared/types'
 
 type Props = { value: IntelligencePreferences; onChange: (value: IntelligencePreferences) => void }
-const withCurrent = (values: number[], current: number) => [...new Set([...values, current])].sort((a, b) => a - b)
 
 export function EfficiencySettings({ value, onChange }: Props) {
   return (
@@ -37,101 +35,29 @@ export function EfficiencySettings({ value, onChange }: Props) {
   )
 }
 
-/** The Memory page says which model its background work runs on, while cleanup or learning reviews are on. */
+/** The Memory page says which model its background work runs on, while cleanup is on. */
 export function MaintenanceModelSettings({
   value,
   cleanup,
   onOpenModels,
 }: Pick<Props, 'value'> & { cleanup: boolean; onOpenModels: () => void }) {
-  if (value.learning === 'off' && !cleanup) return null
+  if (!cleanup) return null
   return (
     <div className="settings-form flex flex-col gap-0 mt-6">
       <WorkModelNote title="Background model" value={value.maintenanceModel} onOpen={onOpenModels} />
-      {cleanup && <WorkModelNote title="Upkeep model" value={upkeepChoice(value)} onOpen={onOpenModels} />}
+      <WorkModelNote title="Upkeep model" value={upkeepChoice(value)} onOpen={onOpenModels} />
     </div>
   )
-}
-
-/** The Memory page's tuning: how many learning reviews run a day. */
-export function MemoryReviewSettings({ value, onChange }: Props) {
-  if (value.learning === 'off') return null
-  return (
-    <div className="settings-form flex flex-col gap-0">
-      <SettingsRow setting="intelligence.dailyReviews">
-        <SettingsLabel title={t('Reviews per day')} help={t('Caps background reviews to limit token use.')} />
-        <Dropdown
-          label={t('Reviews per day')}
-          value={String(value.dailyReviews)}
-          options={withCurrent([1, 3, 5, 10, 20], value.dailyReviews).map((n) => ({
-            value: String(n),
-            label: String(n),
-          }))}
-          onChange={(n) => onChange({ ...value, dailyReviews: Number(n) })}
-        />
-      </SettingsRow>
-    </div>
-  )
-}
-
-/** The learning snapshot, refreshed whenever memory changes, with one guarded way to change it. */
-function useLearning() {
-  const invoke = useSettingsInvoke()
-  const on = useSettingsEvents()
-  const scope = useContext(SettingsScopeContext)
-  const host = scope?.primaryId ?? ''
-  const viewOnly = scope?.targets?.some((target) => target.viewOnly) ?? false
-  const access = useRef({ host, viewOnly, version: 0 })
-  if (access.current.host !== host || access.current.viewOnly !== viewOnly)
-    access.current = { host, viewOnly, version: access.current.version + 1 }
-  const reads = useRef(0)
-  const [snapshot, setSnapshot] = useState<{ host: string; value: LearningSnapshot } | null>(null)
-  const [busy, setBusy] = useState(false)
-  const reload = useCallback(async () => {
-    if (viewOnly || access.current.host !== host || access.current.viewOnly) return
-    const version = access.current.version
-    const request = ++reads.current
-    try {
-      const value = await invoke('learning.get')
-      if (
-        access.current.host === host &&
-        access.current.version === version &&
-        request === reads.current &&
-        !access.current.viewOnly
-      )
-        setSnapshot({ host, value })
-    } catch (reason) {
-      if (access.current.host === host && access.current.version === version && request === reads.current) throw reason
-    }
-  }, [invoke, host, viewOnly])
-  useEffect(() => {
-    setBusy(false)
-    if (viewOnly) return
-    void reload().catch((e) => notifyError(errorText(e), 'Learning'))
-    return onHostChanges(on, ['memory:changed'], () => void reload().catch(() => {}))
-  }, [reload, on, viewOnly])
-  const act = async (fn: () => Promise<unknown>) => {
-    if (access.current.host !== host || access.current.viewOnly) return
-    const version = access.current.version
-    setBusy(true)
-    try {
-      await fn()
-      if (access.current.version === version) await reload()
-    } catch (e) {
-      if (access.current.version === version) notifyError(errorText(e), 'Learning')
-    } finally {
-      if (access.current.version === version) setBusy(false)
-    }
-  }
-  return { invoke, snapshot: snapshot?.host === host ? snapshot.value : null, busy, act, viewOnly }
 }
 
 /**
- * How Ramu learns: recall, automatic learning and one way to tidy up now. Reviews waiting for the person are in Needs you →
- * Learned and under the turn they learned from; the skills it learned are in Customize → Skills.
+ * How Ramu learns: recall, whether agents save skills while they work, and one way to clean up memory now. What waits for
+ * the person is in Needs you and under the turn it was learned in; the skills themselves are in Customize → Skills.
  */
 export function LearningSettings({ value, onChange, memory }: Props & { memory: boolean }) {
-  const { invoke, snapshot, busy, act, viewOnly } = useLearning()
-  const learning = value.learning !== 'off'
+  const invoke = useSettingsInvoke()
+  const viewOnly = useContext(SettingsScopeContext)?.targets?.some((target) => target.viewOnly) ?? false
+  const [busy, setBusy] = useState(false)
   return (
     <div className="settings-form [&_p]:m-[0_0_8px] [&_>_p.muted]:m-[12px_0] [&_>_p.muted]:leading-[1.55] flex flex-col gap-0 mt-6">
       <SettingsGroupTitle>{t('Learning & skills')}</SettingsGroupTitle>
@@ -151,13 +77,11 @@ export function LearningSettings({ value, onChange, memory }: Props & { memory: 
       </SettingsRow>
       <SettingsRow setting="intelligence.learning">
         <SettingsLabel
-          title={t('Automatic learning')}
-          help={t(
-            'When a thread’s task is finished, save lasting notes and reusable skills. Uses model tokens when idle.',
-          )}
+          title={t('Skill learning')}
+          help={t('Agents save steps that worked as reusable skills, and fix a skill when a step is wrong.')}
         />
         <Dropdown
-          label={t('Automatic learning')}
+          label={t('Skill learning')}
           value={value.learning}
           options={[
             { value: 'off', label: t('Off') },
@@ -169,27 +93,20 @@ export function LearningSettings({ value, onChange, memory }: Props & { memory: 
       </SettingsRow>
       <div className="mt-3 mb-1 flex flex-wrap items-center gap-3">
         <Button
-          disabled={viewOnly || busy || snapshot?.running || (!learning && !memory)}
-          title={
-            viewOnly
-              ? t(VIEW_ONLY_WRITE_NOTICE)
-              : !learning && !memory
-                ? t('Turn on memory or automatic learning first.')
-                : undefined
-          }
+          disabled={viewOnly || busy || !memory}
+          title={viewOnly ? t(VIEW_ONLY_WRITE_NOTICE) : !memory ? t('Turn on shared memory first.') : undefined}
           variant="secondary"
-          onClick={() =>
-            // Learning first, so memory cleanup also sees the notes the reviews just saved.
-            void act(async () => {
-              if (learning) await invoke('learning.run')
-              if (memory) await invoke('memory.dream')
-            })
-          }
+          onClick={() => {
+            setBusy(true)
+            void invoke('memory.dream')
+              .catch((e) => notifyError(errorText(e), 'Memory'))
+              .finally(() => setBusy(false))
+          }}
         >
-          {busy || snapshot?.running ? t('Tidying up…') : t('Tidy up now')}
+          {busy ? t('Tidying up…') : t('Tidy up now')}
         </Button>
         <span className="text-caption text-muted-foreground">
-          {t('Review finished threads and clean up memory now, instead of waiting for idle time.')}
+          {t('Clean up memory now, instead of waiting for idle time.')}
         </span>
       </div>
       <div className="mt-5 flex items-center justify-between gap-3 rounded-(--radius-m) bg-fill px-3 py-2.5">

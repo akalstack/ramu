@@ -2,7 +2,13 @@ import { useState, type ReactNode } from 'react'
 import { AccessibilityInfo, View } from 'react-native'
 import { Sparkles } from '../icons'
 import type { LearningJob } from '@ramu/shared/types'
-import { readLearningProposal, suggestionText, undoneText, writesScripts } from '@ramu/shared/learningReviews'
+import {
+  fixesSkill,
+  readLearningProposal,
+  suggestionText,
+  undoneText,
+  writesScripts,
+} from '@ramu/shared/learningReviews'
 import { codeFence } from '@ramu/shared/review/lineDiff'
 import { font, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
@@ -297,7 +303,7 @@ export function LearningSuggestion({
     .learning?.jobs.find((entry) => entry.id === jobId)
   const scripts = writesScripts(job?.proposal ?? null)
   const suggestion = suggestionText(line, say)
-  const words = job?.inUse ? say('Skill fixed while in use: {0}', { 0: suggestion }) : suggestion
+  const words = job && fixesSkill(job) ? say('Skill fixed while in use: {0}', { 0: suggestion }) : suggestion
   return (
     <TranscriptRow
       label={words}

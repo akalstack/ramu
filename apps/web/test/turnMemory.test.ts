@@ -152,8 +152,16 @@ it('says how many items Undo kept because they changed since', async () => {
   expect(button('Details: Rerun a check')).toBeTruthy()
 })
 
+it('says a skill an agent saved itself was learned, not fixed', async () => {
+  host.jobs = [job({ inUse: true, skillVersions: {} })]
+  await draw({ work: undefined })
+  expect(button('Learned: Rerun a check')).toBeTruthy()
+  open()
+  expect(screen.getByRole('listitem').textContent).not.toContain('Fixed while in use')
+})
+
 it('says when a skill was fixed while in use', async () => {
-  host.jobs = [job({ inUse: true })]
+  host.jobs = [job({ inUse: true, skillVersions: { rerun: 1 } })]
   await draw({ work: undefined })
   expect(button('Skill fixed while in use: Rerun a check')).toBeTruthy()
   open()

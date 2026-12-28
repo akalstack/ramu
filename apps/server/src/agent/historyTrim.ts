@@ -1,8 +1,8 @@
 // A long-lived thread or chat keeps every tool call, its output and the model's thinking for as long as it lives, and
 // a chat keeps every message. Most of that is never read again, so the cleanup sweep thins it out: tool details and
 // thinking after `toolDetailsDays` in every thread, and whole older turns after `chatHistoryDays` in chats. Only what
-// the agent already summarized (before its latest compaction) and learning already read is ever touched, so neither
-// the agent nor learning loses anything it has not taken in, and what the person may still act on always stays.
+// the agent already summarized (before its latest compaction) is ever touched, and only while the thread neither works
+// nor waits, so the agent loses nothing it has not taken in, and what the person may still act on always stays.
 import type { DatabaseSync } from 'node:sqlite'
 import { TRIM_MARKER_TITLE } from '@ramu/shared/chat/messageJump'
 import type { AgentEvent } from '@ramu/shared/types'
@@ -15,6 +15,9 @@ export const TRIM_BATCH = 500
 export const KEPT_MESSAGES = 50
 const DAY = 86_400_000
 const STATE_KEY = 'history-trimmed'
+
+/** A thread that works or waits for the person keeps everything until it is done. */
+const BUSY_STATES = ['starting', 'running', 'needs-input']
 
 /** The kinds whose details go first. */
 const DETAIL_KINDS = ['tool-use', 'tool-result', 'thinking']
@@ -41,8 +44,6 @@ export interface HistoryTrimHost {
   isConversation(taskId: string): boolean
   /** A thread a card started is still open, so its card keeps showing how it goes. */
   threadOpen(taskId: string): boolean
-  /** Learning is turned off, so nothing waits to be learned from. */
-  learningOff(): boolean
   /** Deletes an attachment no message uses any more. */
   removeAttachment(id: string): void
   /** Called before a chat's old messages are deleted, to keep what only they record. */
@@ -118,13 +119,17 @@ export class HistoryTrim {
       id: string
       task_id: string
     }[]
+    // Asked at each thread's turn: a pass over many threads pauses between them, and one may have started meanwhile.
+    const busy = this.prepare(
+      `SELECT 1 AS busy FROM agent_sessions WHERE id = ? AND state IN (${BUSY_STATES.map(() => '?').join(', ')})`,
+    )
     const done = this.host.getState<Record<string, number>>(STATE_KEY, {})
     const kept: Record<string, number> = {}
     for (const { id, task_id: taskId } of sessions) {
       const limit = this.limit(id)
       // A cleared or rewound conversation numbers its events from lower again, so what was looked at is not these rows.
       if (done[id] !== undefined && done[id] <= this.last(id)) kept[id] = done[id]
-      if (limit <= 1) continue
+      if (limit <= 1 || busy.get(id, ...BUSY_STATES)) continue
       let changed = false
       if (limits.toolDetailsDays) {
         const before = Math.min(limit, this.olderThan(id, now - limits.toolDetailsDays * DAY))
@@ -154,8 +159,8 @@ export class HistoryTrim {
   }
 
   /**
-   * The first row that has to stay: rows before it were summarized by the agent's latest compaction and read by
-   * learning, and none belongs to the current turn. 0 when nothing may be cleared yet.
+   * The first row that has to stay: rows before it were summarized by the agent's latest compaction, and none
+   * belongs to the current turn. 0 when nothing may be cleared yet.
    */
   private limit(sessionId: string): number {
     const latest = (kind: string, where = '') =>
@@ -166,20 +171,7 @@ export class HistoryTrim {
       ).seq ?? 0
     const compacted = latest('compaction', "AND json_extract(event, '$.state') = 'completed'")
     const turn = latest('user', "AND json_extract(event, '$.steered') IS NULL")
-    return Math.min(compacted, turn, this.learned(sessionId))
-  }
-
-  /** How far learning has read the thread; everything when learning is off. */
-  private learned(sessionId: string): number {
-    if (this.host.learningOff()) return Number.MAX_SAFE_INTEGER
-    const jobs = this.prepare(
-      "SELECT seq, json_extract(data, '$.status') AS status FROM learning_jobs WHERE session_id = ? ORDER BY seq",
-    ).all(sessionId) as { seq: number; status: string }[]
-    const waiting = jobs.find((job) => job.status === 'queued' || job.status === 'running')
-    const read = Math.max(0, ...jobs.filter((job) => job !== waiting).map((job) => job.seq))
-    // A review still to run reads from the review before it, so nothing after that goes yet.
-    if (!waiting) return read
-    return Math.min(read, Math.max(0, ...jobs.filter((job) => job.seq < waiting.seq).map((job) => job.seq)))
+    return Math.min(compacted, turn)
   }
 
   /** The first turn that began at or after `time`: every row before it is older. */

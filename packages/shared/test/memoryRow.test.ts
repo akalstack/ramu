@@ -63,12 +63,13 @@ it('says what was used when nothing changed, and has no row for nothing', () => 
 it('names a lone item, and counts one beside others', () => {
   expect(draw({ saved: saved('a') })!.title).toBe('Saved to memory: Note a')
   expect(draw({}, [review('j', [], [['Release', null]])])!.title).toBe('Learned: Release')
-  expect(draw({}, [review('j', [], [['Release', 1]], { inUse: true })])!.title).toBe(
+  expect(draw({}, [review('j', [], [['Release', 1]], { inUse: true, skillVersions: { release: 1 } })])!.title).toBe(
     'Skill fixed while in use: Release',
   )
-  expect(draw({ saved: saved('a') }, [review('j', [], [['Release', 1]], { inUse: true })])!.title).toBe(
-    'Saved 1 note · Learned 1 updated skill',
-  )
+  expect(
+    draw({ saved: saved('a') }, [review('j', [], [['Release', 1]], { inUse: true, skillVersions: { release: 1 } })])!
+      .title,
+  ).toBe('Saved 1 note · Learned 1 updated skill')
 })
 
 it('keeps one line for a review of several items, which Undo takes back together', () => {

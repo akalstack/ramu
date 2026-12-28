@@ -966,12 +966,20 @@ function describeSkillUpdate(args: Record<string, unknown>, data: Record<string,
       'sparkles',
       name,
     )
+  if (args.fix && !args.id)
+    return reply(
+      data.status === 'waiting' ? 'Proposed a new skill' : 'Learned skill',
+      'Saving a learned skill',
+      'sparkles',
+      name,
+      why,
+    )
   if (args.fix)
     return reply(
       data.status === 'waiting' ? 'Proposed a skill fix' : 'Fixed skill',
       'Fixing skill',
       'sparkles',
-      undefined,
+      name,
       why,
     )
   if (args.revision !== undefined) return reply('Restored skill', 'Restoring skill', 'sparkles', name, why)

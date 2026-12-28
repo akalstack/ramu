@@ -31,7 +31,6 @@ export const SETTING_SCOPES = {
   'intelligence.upkeepModel': 'everywhere',
   'intelligence.toolSearch': 'everywhere',
   'intelligence.learning': 'everywhere',
-  'intelligence.dailyReviews': 'everywhere',
   'intelligence.archiveSkillDays': 'everywhere',
   'intelligence.crossThreadRecall': 'everywhere',
   modelCatalogLookups: 'everywhere',

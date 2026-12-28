@@ -15,7 +15,7 @@ import {
 } from '@ramu/shared/types'
 import { AGENT_PROVIDERS } from '@ramu/shared/providers/providers'
 import type { ToolAuditFile, ToolCleanup } from '@ramu/shared/toolAudit'
-import type { LearningService } from './learning'
+import { SKILL_LEARNING_RULE, type LearningService } from './learning'
 import { REPOSITORY_INPUT, type RepositoryReach } from '../workspace/agentRepositories'
 import type { Workspace } from '../workspace/workspace'
 import type { AgentService } from '../agent'
@@ -702,9 +702,15 @@ export class ExternalSkills {
 
   register(server: McpServer, agents: AgentService, sessionId: string) {
     const reach = () => this.reach(sessionId)
-    /** Whose repository skills a call sees: the one it names, else this thread's own or the project's Context's. */
+    /**
+     * Whose repository skills a call sees: the one it names, else this thread's own or the project's Context's. A skill
+     * learned in a repository of an identity is kept for all of that identity's, so it comes with them.
+     */
     const homes = (repository?: string) =>
-      (repository ? [reach().named(repository)] : reach().usual).map(({ id }) => id)
+      (repository ? [reach().named(repository)] : reach().usual).flatMap(({ id }) => {
+        const identity = this.learning.identityOf(id)
+        return identity ? [id, `identity:${identity}`] : [id]
+      })
     const reached = (skill: ManagedSkill, repository?: string) => {
       if (skill.projectId && !homes(repository).includes(skill.projectId))
         throw new Error('Skill belongs to another repository. Name that repository with repository.')
@@ -842,7 +848,7 @@ export class ExternalSkills {
       kind: kind(s),
       description: s.description,
       projectId: s.projectId,
-      ...(s.projectId ? { repository: nameOf(s.projectId) } : {}),
+      ...(s.projectId && !s.projectId.startsWith('identity:') ? { repository: nameOf(s.projectId) } : {}),
       status: s.status,
       revision: s.revision,
       ...(s.installation ? { source: s.installation.source } : {}),
@@ -971,7 +977,7 @@ export class ExternalSkills {
       'skill_create',
       {
         description:
-          'Write a new skill of the person\'s own, when they asked for one ("save this as a skill"): a name, when to use it, and the instructions. A skill is a procedure of several steps that will recur; a single fact or preference belongs in memory (memory_save). Check skill_find first: when a skill covers the same task, change it with skill_update instead of writing a near-duplicate. Ask the user scope when omitted, then show the text and wait for user approval. Learning never changes it; change it later with skill_update. For a skill that exists elsewhere use skill_install. A message or brief line starting with @ and the skill\'s name runs it as a helper: model, effort and readOnly say how (as the person asked, such as "a reviewer on Opus that only reads"); left out, the helper follows the asking thread.',
+          'Write a new skill of the person\'s own, when they asked for one ("save this as a skill"): a name, when to use it, and the instructions. A skill is a procedure of several steps that will recur; a single fact or preference belongs in memory (memory_save). Check skill_find first: when a skill covers the same task, change it with skill_update instead of writing a near-duplicate. Ask the user scope when omitted, then show the text and wait for user approval. Agents never change it on their own; change it later with skill_update. What you learned yourself goes through skill_update with fix instead. For a skill that exists elsewhere use skill_install. A message or brief line starting with @ and the skill\'s name runs it as a helper: model, effort and readOnly say how (as the person asked, such as "a reviewer on Opus that only reads"); left out, the helper follows the asking thread.',
         inputSchema: {
           name: z
             .string()
@@ -1025,10 +1031,22 @@ export class ExternalSkills {
     server.registerTool(
       'skill_update',
       {
-        description:
-          "Change a Ramu skill by ID (from skill_find), one way per call. New instructions or when-to-use description, when the person asked for the change: shows the new text and waits for their approval; a skill of their own is changed in place, an installed or learned skill is saved as their own copy, so its source or learning never overwrites the change. fix: you followed a skill Ramu learned (kind learned) in this thread and one of its steps turned out wrong, outdated or missing, and you found what works here: pass its revision, the whole corrected procedure keeping everything in it that still holds, and the reason; it is saved as the person set Automatic learning, at once (they can undo it) or after they apply it. Fix after the step works, not for guesses or this task's one-off details. fromSource: bring an installed skill up to date from its source, showing the changed files for approval. scope: move an installed skill between one repository and all repositories, after the person confirms. model, effort and readOnly change how the skill runs as a helper when a message names it with @ and its name, on the skill itself, after the person approves; they may come with new text. Never edit SKILL.md files in Ramu's data folder directly.",
+        description: `Change a Ramu skill by ID (from skill_find), one way per call. New instructions or when-to-use description, when the person asked for the change: shows the new text and waits for their approval; a skill of their own is changed in place, an installed or learned skill is saved as their own copy, so its source or a later fix never overwrites the change. ${SKILL_LEARNING_RULE} fromSource: bring an installed skill up to date from its source, showing the changed files for approval. scope: move an installed skill between one repository and all repositories, after the person confirms. model, effort and readOnly change how the skill runs as a helper when a message names it with @ and its name, on the skill itself, after the person approves; they may come with new text. Never edit SKILL.md files in Ramu's data folder directly.`,
         inputSchema: {
-          id: z.string().min(1).max(200),
+          id: z
+            .string()
+            .min(1)
+            .max(200)
+            .optional()
+            .describe('The skill to change. Left out only to save a new learned skill.'),
+          name: z
+            .string()
+            .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+            .max(64)
+            .optional()
+            .describe(
+              'With fix and no id: the new learned skill, named for the kind of task, such as release-desktop-app.',
+            ),
           description: z.string().trim().min(1).max(1000).optional().describe(SKILL_TRIGGER_RULE),
           content: z
             .string()
@@ -1051,7 +1069,7 @@ export class ExternalSkills {
             .boolean()
             .optional()
             .describe(
-              'true to fix a learned skill you followed in this thread, with content, reason and expectedRevision.',
+              'true to save what you learned: with id, content, reason and expectedRevision to correct a learned skill; with name, description, content and reason for a new one.',
             ),
           reason: z
             .string()
@@ -1059,7 +1077,9 @@ export class ExternalSkills {
             .min(1)
             .max(500)
             .optional()
-            .describe('With fix: what went wrong with the old step in this thread and what worked instead.'),
+            .describe(
+              'With fix: what in this thread shows it, such as the step that went wrong and what worked instead.',
+            ),
           fromSource: z.boolean().optional().describe('true to update an installed skill from its source.'),
           scope: z
             .enum(['user', 'project'])
@@ -1072,6 +1092,7 @@ export class ExternalSkills {
       (
         {
           id,
+          name,
           description,
           content,
           files,
@@ -1100,6 +1121,35 @@ export class ExternalSkills {
           ]
           if (ways.filter(Boolean).length !== 1 || (helperAsked && (fix || fromSource)) || (filesAsked && fromSource))
             throw new Error('Make one change per call: new text or how it runs as a helper, fix, fromSource or scope.')
+          if (name !== undefined && (id !== undefined || !fix))
+            throw new Error('name is only for a new learned skill, with fix and no id.')
+          if (fix) {
+            if (!content || !reason) throw new Error('Saving a learned skill needs its whole content and the reason.')
+            if (content.length > 12_000) throw new Error('Learned skills hold at most 12000 characters.')
+            if (description && description.length > 500)
+              throw new Error('Keep the when-to-use description within 500 characters.')
+            if (id === undefined) {
+              if (!name || !description)
+                throw new Error(
+                  'Name the learned skill to correct by id, or give a name and description for a new one.',
+                )
+              if (removeFiles?.length) throw new Error('A new skill has no files to remove.')
+              return this.learning.learnSkill(sessionId, { name, description, content, reason, files })
+            }
+            if (expectedRevision === undefined)
+              throw new Error('Pass the revision you read with skill_find as expectedRevision.')
+            visible(id, repository)
+            return this.learning.improveInUse(sessionId, {
+              id,
+              expectedRevision,
+              content,
+              description,
+              reason,
+              files,
+              removeFiles,
+            })
+          }
+          if (id === undefined) throw new Error('Name the skill to change by id (from skill_find).')
           if (fromSource) {
             accessible(id, repository)
             return approve(await this.update(id, sessionId), extra.signal)
@@ -1117,23 +1167,6 @@ export class ExternalSkills {
               )) === 'Move'
             if (approved) this.move(id, target?.id ?? null)
             return { moved: approved }
-          }
-          if (fix) {
-            if (!content || !reason || expectedRevision === undefined)
-              throw new Error('A fix needs the whole corrected content, the reason and expectedRevision.')
-            if (content.length > 12_000) throw new Error('Learned skills hold at most 12000 characters.')
-            if (description && description.length > 500)
-              throw new Error('Keep the when-to-use description within 500 characters.')
-            visible(id, repository)
-            return this.learning.improveInUse(sessionId, {
-              id,
-              expectedRevision,
-              content,
-              description,
-              reason,
-              files,
-              removeFiles,
-            })
           }
           if (containsSecret(`${description ?? ''}\n${content ?? ''}`))
             throw new Error('This looks like a credential; never store secrets in a skill.')

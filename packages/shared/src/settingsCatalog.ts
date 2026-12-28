@@ -337,10 +337,10 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'memory',
-    title: 'Automatic learning',
+    title: 'Skill learning',
     path: 'intelligence.learning',
-    help: 'When a thread’s task is finished, save lasting notes and reusable skills. Uses model tokens when idle.',
-    words: 'self improve skills consolidate review maintenance ask first',
+    help: 'Agents save steps that worked as reusable skills, and fix a skill when a step is wrong.',
+    words: 'automatic learning self improve skills consolidate review maintenance ask first',
     options: [
       { value: 'off', label: 'Off' },
       { value: 'review', label: 'Ask me first' },
@@ -424,17 +424,9 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'memory',
-    title: 'Reviews per day',
-    path: 'intelligence.dailyReviews',
-    help: 'Caps background reviews to limit token use.',
-    words: 'maximum daily limit tokens learning',
-    options: counts([1, 3, 5, 10, 20]),
-  },
-  {
-    section: 'memory',
     title: 'Shared memory',
     path: 'memory.enabled',
-    help: 'Agents on every provider read and save the same notes, including during threads. Learning also saves lasting lessons after threads.',
+    help: 'Agents on every provider read and save the same notes, including during threads.',
     words: 'memory remember recall learn preferences claude codex opencode providers',
     newThreads: true,
   },
