@@ -3,6 +3,7 @@ import type { AgentEvent, AppPreferences, GoalEvidence, ProviderCatalog } from '
 import { DEFAULT_AGENT_SETTINGS, DEFAULT_APP_PREFERENCES } from '@ramu/shared/types'
 import { AgentService, type QueryFn } from '../src/agent'
 import type { AgentRunnerFactory, NativeGoalReport } from '../src/agent/agentRunner'
+import { threadOutcome } from '../src/background/threadOutcome'
 import { openDb, type Db } from '../src/db'
 import { claudeGoalSignal, claudeHasGoals, codexGoalReport, openCodeGoalReport } from '../src/agent/nativeGoals'
 
@@ -207,6 +208,8 @@ describe("goals driven by the provider's own /goal", () => {
           native: { armed: false },
         })
         done()
+        // The thread that started this one hears that it still runs, not that it needs the person.
+        expect(threadOutcome(db, service, id)).toEqual({ status: 'running', error: null })
         await tick(10 * 60_000)
         expect(handedOver()).toBe(handed)
         expect(prompts).toHaveLength(1)
