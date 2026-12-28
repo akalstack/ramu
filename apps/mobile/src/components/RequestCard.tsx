@@ -3,6 +3,7 @@ import { Pressable, ScrollView, View } from 'react-native'
 import { ChevronRight } from '../icons'
 import { font, radius, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
+import { CutText } from './CutText'
 import { Card, T, tap, type Icon } from './ui'
 import { GalleryItem } from './ImageGallery'
 import { useRememberedOpen } from './openRows'
@@ -42,9 +43,9 @@ export function RequestCard({
             {question}
           </T>
           {subject ? (
-            <T size={font.body} weight="600" numberOfLines={3}>
+            <CutText size={font.body} weight="600" lines={3}>
               {subject}
-            </T>
+            </CutText>
           ) : null}
         </View>
       </View>

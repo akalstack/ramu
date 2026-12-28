@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, it, vi } from 'vitest'
-import type { WorkspaceUiState } from '@ramu/shared/types'
+import { NO_PROJECT, type Task, type WorkspaceUiState } from '@ramu/shared/types'
 
 vi.mock('../src/ipc', () => ({
   invoke: vi.fn(),
@@ -14,13 +14,13 @@ import type { WorkspaceApi } from '../src/workspace/workspace'
 
 const order: string[] = []
 const note = (name: string) => vi.fn((...args: unknown[]) => void order.push([name, ...args.map(String)].join(' ')))
-const commands = (ui: Partial<WorkspaceUiState>) => {
+const commands = (ui: Partial<WorkspaceUiState>, task?: Partial<Task>) => {
   const active = ui.activeTaskId
   const ws = {
     ui: { openTaskIds: [], activeTaskId: null, sidebar: 'projects', ...ui },
     taskUi: active ? { [active]: { views: [{ kind: 'explorer', id: 'v' }], activeViewId: 'v' } } : {},
     bindings: {},
-    task: () => undefined,
+    task: () => task,
     tasks: [],
     projects: [],
     dirty: {},
@@ -85,4 +85,12 @@ it('names the panel places by the keys their commands really have', () => {
   const at = commands({ activeTaskId: 't' })
   for (const { label, command, keys } of Object.values(PLACE_META))
     if (command) expect(at(command).keys, label).toBe(keys)
+})
+
+it('offers a new thread in this repository in a thread, and not in a project, which is in none', () => {
+  const thread = { id: 't', projectId: 'garden' }
+  const project = { id: 't', projectId: NO_PROJECT, channel: { id: 'ramu', name: 'Chat', inApp: true } }
+  expect(commands({ activeTaskId: 't' }, thread)('chat.new').offered).toBe(true)
+  expect(commands({ activeTaskId: 't' }, project as Partial<Task>)('chat.new').offered).toBe(false)
+  expect(commands({})('chat.new').offered).toBe(false)
 })

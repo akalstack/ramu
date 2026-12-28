@@ -1,5 +1,12 @@
 import { expect, it } from 'vitest'
-import { badgeText, needsYouThreadKeys, pullRequestCounts, pullRequestsWaitingElsewhere } from '../src/countBadges'
+import {
+  badgeText,
+  needsYouThreadKeys,
+  pullRequestCounts,
+  pullRequestsWaiting,
+  pullRequestsWaitingText,
+} from '../src/countBadges'
+import { groupPullRequestRows } from '../src/pullRequestCategories'
 import type { MergedPullRequestRow } from '../src/pullRequests'
 import type { NeedsYouChat } from '../src/needsYou'
 
@@ -54,7 +61,7 @@ it('splits open pull requests into those waiting on the person and the rest, lea
   expect(pullRequestCounts(rows)).toEqual({ waiting: 4, other: 2 })
 })
 
-it('leaves out of Work’s count a pull request whose thread Needs you already counts', () => {
+it('counts every pull request that needs the person, as the page’s group does, and how many Needs you lists too', () => {
   const chat = (computerId: string, taskId: string) => ({ computerId, taskId }) as NeedsYouChat
   const counted = needsYouThreadKeys({ waiting: [chat('mac', 'a')], failed: [], pullRequests: [chat('mini', 'b')] })
   const rows = [
@@ -64,5 +71,13 @@ it('leaves out of Work’s count a pull request whose thread Needs you already c
     row(4, { stage: 'ready' }),
     row(5, { stage: 'checks-pending', taskId: 'z' }),
   ]
-  expect(pullRequestsWaitingElsewhere(rows, counted)).toBe(2)
+  const waiting = pullRequestsWaiting(rows, counted)
+  expect(waiting).toEqual({ count: 4, alsoInNeedsYou: 2 })
+  const group = groupPullRequestRows(rows, 'needs', 'open')[0]!
+  expect([group.kind, group.rows.length]).toEqual(['needs-you', waiting.count])
+
+  const t = (text: string, values: Record<string, string | number> = {}) =>
+    text.replace(/\{(\w+)\}/g, (_all, key: string) => String(values[key]))
+  expect(pullRequestsWaitingText(waiting, t)).toBe('4 need you, 2 of them in Needs you')
+  expect(pullRequestsWaitingText({ count: 3, alsoInNeedsYou: 0 }, t)).toBe('3 need you')
 })

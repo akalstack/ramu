@@ -10,7 +10,9 @@ import {
   type GroupChange,
   type ProjectGroupList,
 } from '@ramu/shared/chat/projectGroups'
-import { isInAppChat } from '@ramu/shared/chat/conversations'
+import { isArchivedThread } from '@ramu/shared/archivedThreads'
+import { isInAppChat, isUnwrittenChat } from '@ramu/shared/chat/conversations'
+import { askHosts } from '@ramu/shared/chat/tidyUp'
 import type { Store } from './store'
 import { showError, showToast } from './toast'
 import type { Chat } from './types'
@@ -56,11 +58,11 @@ export function moveToGroup(store: () => GroupStore, project: Chat, groupId: str
   if (group !== undefined && (project.group?.id ?? null) !== groupId) saveGroups(store, [{ project, group }])
 }
 
-const groupId = () => `group-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+export const newGroupId = () => `group-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 
 /** Puts a project in a group by this name, made now unless there is one. */
 export function moveToNewGroup(store: () => GroupStore, project: Chat, name: string) {
-  const group = groupNamed(groupsOf(store().chats), name, { id: groupId(), at: Date.now() })
+  const group = groupNamed(groupsOf(store().chats), name, { id: newGroupId(), at: Date.now() })
   if (group) saveGroups(store, [{ project, group }])
 }
 
@@ -89,4 +91,64 @@ export function groupBeside(groups: readonly ProjectGroupList<unknown>[], id: st
 
 export function swapGroups(store: () => GroupStore, from: string, to: string) {
   saveGroups(store, reorderedGroups(groupsOf(store().chats), from, to, Date.now()))
+}
+
+/** The projects Tidy up sorts, over every host this phone knows. */
+export const tidiedProjects = (chats: readonly Chat[]): Chat[] =>
+  chats.filter((chat) => isInAppChat(chat) && !isArchivedThread(chat) && !isUnwrittenChat(chat))
+
+export interface TidyAnswer {
+  /** The projects as they were when they were sent, which the preview and Undo go by. */
+  projects: Chat[]
+  suggested: Awaited<ReturnType<typeof askHosts<Chat>>>['suggested']
+  /** Hosts left out, with why. */
+  notes: { host: string; text: string }[]
+}
+
+/** Asks every host that can group about its own projects. */
+export async function askTidyUp(store: () => GroupStore): Promise<TidyAnswer> {
+  const say = (text: string) => translate(store().language, text)
+  const projects = tidiedProjects(store().chats)
+  const old = say('Update Ramu on that computer to group its projects.')
+  const hosts = new Map<string, Map<string, Chat>>()
+  const notes = new Map<string, string>()
+  for (const project of projects) {
+    const host = project.computerId
+    if (!store().isOnline(host)) notes.set(host, say('This host is offline, so its projects stay as they are.'))
+    else if (!keepsGroups(project)) notes.set(host, old)
+    else hosts.set(host, (hosts.get(host) ?? new Map<string, Chat>()).set(project.taskId, project))
+  }
+  const { suggested, failed } = await askHosts(hosts, (host) => store().invoke(host, 'projects.suggestGroups'))
+  for (const [host, error] of failed) {
+    const message = error instanceof Error ? error.message : String(error)
+    notes.set(host, message.includes('Unknown method') ? old : say(message))
+  }
+  return { projects, suggested, notes: [...notes].map(([host, text]) => ({ host, text })) }
+}
+
+/** What Tidy up's preview was left at: the groups it changes and the projects it archives, with one Undo for both. */
+export function applyTidyUp(store: () => GroupStore, changes: readonly GroupChange<Chat>[], archive: readonly Chat[]) {
+  const before = changes.map(({ project }) => ({ project, group: project.group ?? null }))
+  const setArchived = (archived: boolean) =>
+    Promise.all(
+      archive.map((chat) =>
+        store()
+          .changeChat(
+            chat.id,
+            { status: archived ? 'archived' : 'idle' },
+            () => store().invoke(chat.computerId, 'tasks.archive', chat.taskId, archived),
+            'archive',
+          )
+          .catch((error: unknown) => showError(error instanceof Error ? error.message : String(error))),
+      ),
+    )
+  if (changes.length) saveGroups(store, changes)
+  const archived = setArchived(true)
+  showToast(translate(store().language, 'Projects tidied up'), {
+    label: 'undo',
+    run: () => {
+      if (before.length) saveGroups(store, before)
+      void archived.then(() => setArchived(false))
+    },
+  })
 }

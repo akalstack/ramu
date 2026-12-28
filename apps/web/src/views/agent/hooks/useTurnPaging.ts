@@ -51,7 +51,7 @@ export function useTurnPaging({
   stick,
   reach,
   readHistory,
-  readEarlierWork,
+  openQuotedWork,
   hostName,
 }: {
   view: AgentViewDesc
@@ -67,7 +67,8 @@ export function useTurnPaging({
   reach: TranscriptReach
   /** Reads what this client does not yet hold of the thread; rejects when its host cannot be read. */
   readHistory: () => Promise<void>
-  readEarlierWork: () => Promise<void>
+  /** Puts back the earlier work that holds these words. */
+  openQuotedWork: (quote: string) => Promise<void>
   hostName: string
 }) {
   const ws = useWorkspaceActions()
@@ -192,7 +193,7 @@ export function useTurnPaging({
     if (step === 'read' || step === 'read-work') {
       setProgress({ request, stage: at?.stage ?? 'held', reading: true })
       const stage = step === 'read' ? 'read' : 'work'
-      void (step === 'read' ? readHistory() : readEarlierWork()).then(
+      void (step === 'read' ? readHistory() : openQuotedWork(asked?.quote ?? '')).then(
         () => setProgress((current) => (current?.request === request ? { request, stage } : current)),
         unreadable,
       )
@@ -266,10 +267,13 @@ export function useTurnPaging({
     stick.current = false
     showTurns(pageTurns.length + TURN_PAGE)
   }
+  /** Every turn, for a match of Find in one that is not on the page. */
+  const showAllTurns = () => showTurns(Number.MAX_SAFE_INTEGER)
   return {
     hiddenTurns,
     pageTurns,
     showEarlierTurns,
+    showAllTurns,
     showQuote,
     jumpNeedle,
     jumping: !!progress?.reading && progress.request === request,

@@ -1,4 +1,5 @@
 import { BrowserFrames } from './browserFrames'
+import { FramedPage, type GuestActResult, type GuestSession } from './framedPage'
 import { randomUUID } from 'node:crypto'
 import { mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -11,7 +12,6 @@ import type {
   BrowserScreenshot,
   BrowserTabAdjust,
 } from '@ramu/shared/browserBridge'
-import type { PointerAim } from '@ramu/shared/agentPointer'
 import { BROWSER_INPUT_KEY } from '@ramu/shared/browserBridge'
 import type { ElectronCookie } from '@ramu/shared/browserImport'
 import type { BrowserViewport } from '@ramu/shared/types/browser'
@@ -358,6 +358,36 @@ export class HostGuestFactory implements GuestFactory {
       }
       return result.result.value as T
     }
+    const session = (of: CDPSession): GuestSession => ({
+      send: (method, params) => of.send(method as Parameters<CDPSession['send']>[0], params as never),
+    })
+    const apart = new Map<string, GuestSession>()
+    const framed = new FramedPage(
+      async () => {
+        await ready
+        return session(cdp!)
+      },
+      async (frameId) => {
+        const known = apart.get(frameId)
+        if (known) return known
+        const page = await ready
+        for (const frame of page.frames()) {
+          if (frame === page.mainFrame()) continue
+          // Refused for a frame that shares the page's process: the page's own connection reaches it.
+          const own = await page
+            .context()
+            .newCDPSession(frame)
+            .catch(() => null)
+          if (!own) continue
+          const { frameTree } = await own.send('Page.getFrameTree')
+          own.on('close', () => apart.delete(frameTree.frame.id))
+          if (apart.has(frameTree.frame.id)) await own.detach().catch(() => {})
+          else apart.set(frameTree.frame.id, session(own))
+          if (frameTree.frame.id === frameId) break
+        }
+        return apart.get(frameId) ?? null
+      },
+    )
     const history = async (kind: 'back' | 'forward' | 'reload') => {
       const page = await ready
       const options = { waitUntil: 'domcontentloaded' as const, timeout: 15_000 }
@@ -381,7 +411,11 @@ export class HostGuestFactory implements GuestFactory {
       back: () => history('back'),
       forward: () => history('forward'),
       reload: () => history('reload'),
-      inspect: () => isolated<PageSnapshot>('inspect'),
+      inspect: () => {
+        framed.forget()
+        return isolated<PageSnapshot>('inspect')
+      },
+      outline: (keep) => framed.outline(keep),
       inspectReadOnly: () => isolated<PageSnapshot>('read'),
       focusedField: () => isolated<BrowserFieldFocus>('focus'),
       adjust: async (change: BrowserTabAdjust) => {
@@ -433,15 +467,9 @@ export class HostGuestFactory implements GuestFactory {
         handlers.onChanged?.()
       },
       act: async (action, aimed) => {
-        const result = await isolated<{
-          ok: boolean
-          reason?: string
-          points?: { x: number; y: number }[]
-          wheel?: { x: number; y: number; deltaX: number; deltaY: number }
-          insertText?: string
-          scroll?: PageSnapshot['scroll']
-          aim?: PointerAim
-        }>('act', action)
+        const result = await (framed.active
+          ? framed.act(action, async ({ x, y }) => (await ready).mouse.move(x, y))
+          : isolated<GuestActResult>('act', action))
         if (!result.ok) return result
         if (result.aim) aimed?.(result.aim)
         const page = await ready

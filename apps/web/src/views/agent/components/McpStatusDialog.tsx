@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { repeat } from '@ramu/shared/repeat'
 import { mcpSignInOutcome, mcpStatusLabel } from '@ramu/shared/mcp'
 import type { AgentMcpStatus } from '@ramu/shared/types'
 import { Dialog } from '../../../Menu'
@@ -120,10 +121,10 @@ export function McpStatusDialog({ sessionId, onClose }: { sessionId: string; onC
   const signingName = signingIn?.name
   useEffect(() => {
     if (!signingName) return
-    const timer = setInterval(() => void load(), 3000)
+    const stop = repeat(load, 3000)
     const give = setTimeout(() => setSigningIn(null), 5 * 60_000)
     return () => {
-      clearInterval(timer)
+      stop()
       clearTimeout(give)
     }
   }, [signingName, load])

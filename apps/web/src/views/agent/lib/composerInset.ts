@@ -1,3 +1,5 @@
+import { refreshScrollbars } from '../../../lib/floatingScrollbars'
+
 /**
  * Keeps the height of a message box that lies over the foot of its conversation (`COMPOSER_OVER_CLASS`) in
  * `--composer-inset` on the column that holds both. Everything that has to clear the box reads that one length: the
@@ -18,6 +20,7 @@ export function composerInset(dock: HTMLElement | null) {
     if (height === inset) return
     inset = height
     column.style.setProperty('--composer-inset', `${height}px`)
+    refreshScrollbars()
   }
   measure()
   const observer = new ResizeObserver(measure)

@@ -304,3 +304,16 @@ it('has no arrows for one open thread, and nothing at all when it is the only on
   expect(element.childElementCount).toBe(0)
   element.remove()
 })
+
+it('lets go of a pane’s element once the pane closes, and not while it is only drawn again', async () => {
+  const pane = paneKey('mac', 'z')
+  const home = (key: string) => createElement(PaneHome, { key, pane, away: false, children: null })
+  const { rerender, unmount } = render(home('first'))
+  const element = paneHost(pane)
+  rerender(home('second'))
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(paneHost(pane)).toBe(element)
+  unmount()
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(paneHost(pane)).not.toBe(element)
+})

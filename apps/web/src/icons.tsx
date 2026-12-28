@@ -119,7 +119,6 @@ import {
   GitPullRequestDraft as BaseGitPullRequestDraft,
   Globe as BaseGlobe,
   GripVertical as BaseGripVertical,
-  Hand as BaseHand,
   HardDrive as BaseHardDrive,
   Heading as BaseHeading,
   Heart as BaseHeart,
@@ -410,7 +409,6 @@ export const GitPullRequestClosed = themed('GitPullRequestClosed', BaseGitPullRe
 export const GitPullRequestDraft = themed('GitPullRequestDraft', BaseGitPullRequestDraft)
 export const Globe = themed('Globe', BaseGlobe)
 export const GripVertical = themed('GripVertical', BaseGripVertical)
-export const Hand = themed('Hand', BaseHand)
 export const HardDrive = themed('HardDrive', BaseHardDrive)
 export const Heading = themed('Heading', BaseHeading)
 export const Heart = themed('Heart', BaseHeart)

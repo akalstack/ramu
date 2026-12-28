@@ -60,7 +60,7 @@ const FIX = [
   .line b {
     display: block;
     padding-top: 6px;
-    color: #fff;
+    color: var(--text);
     font-size: 18px;
   }
   /* A stem from dot to dot, as thick as the mark's. */
@@ -69,7 +69,7 @@ const FIX = [
     position: absolute;
     inset: 0 auto 0 0;
     width: 40px;
-    background: #7d6cff;
+    background: var(--stem);
   }
   .line li:first-child::before {
     border-radius: 20px 20px 0 0;
@@ -84,7 +84,7 @@ const FIX = [
   .line li:last-child::before {
     height: 40px;
     border-radius: 20px;
-    background: #2c2c33;
+    background: var(--rail);
   }
   .line li::after {
     content: '';
@@ -98,14 +98,14 @@ const FIX = [
   }
   .line [data-status='bad']::after {
     background: #ff8a82;
-    box-shadow: 0 0 0 4px #17171a;
+    box-shadow: 0 0 0 4px var(--window);
   }
   .line [data-status='run']::after {
     background: #fff;
   }
   .line [data-status='ok']::after {
     background: #62e394;
-    box-shadow: 0 0 0 4px #17171a;
+    box-shadow: 0 0 0 4px var(--window);
   }
 
   .review pre {
@@ -119,10 +119,10 @@ const FIX = [
     white-space: pre;
   }
   .was {
-    color: #ff8a82;
+    color: var(--bad);
   }
   .now {
-    color: #62e394;
+    color: var(--ok);
   }
   blockquote {
     margin: 28px 0 0;
@@ -144,7 +144,7 @@ const FIX = [
     margin-left: clamp(20px, 5vw, 64px);
   }
   .draft p {
-    color: #c3baff;
+    color: var(--accent);
   }
   @media (max-width: 760px) {
     .care {

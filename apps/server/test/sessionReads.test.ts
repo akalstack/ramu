@@ -1,4 +1,4 @@
-import { beforeEach, expect, it } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { turnStartedAt } from '@ramu/shared/chat/agentActivity'
 import { NEXT_MESSAGE_KINDS, nextMessagePoint } from '@ramu/shared/chat/nextMessage'
 import { requestOutcomes } from '@ramu/shared/chat/questions'
@@ -21,6 +21,8 @@ const save = (id: string, events: AgentEvent[]) => {
   const insert = db.prepare('INSERT INTO agent_events (session_id, seq, event) VALUES (?, ?, ?)')
   events.forEach((event, index) => insert.run(id, index + 1, JSON.stringify(event)))
 }
+
+const append = (id: string, event: AgentEvent) => db.prepare(INSERT_EVENT_SQL).run(id, id, id, JSON.stringify(event))
 
 /** A small repeatable generator, so a failure names a conversation that fails again. */
 const random = (seed: number) => () => {
@@ -65,6 +67,47 @@ it('finds where a turn began exactly as reading the whole transcript does', () =
     save(`s${seed}`, events)
     expect(svc.turnStartedAt(`s${seed}`), `conversation ${seed}: ${JSON.stringify(events)}`).toBe(turnStartedAt(events))
   }
+})
+
+it('keeps where a turn began while it runs, and finds it again as soon as a row can move it', () => {
+  for (let seed = 1; seed <= 600; seed++) {
+    const id = `grown${seed}`
+    const events: AgentEvent[] = []
+    for (const [index, event] of conversation(seed).entries()) {
+      events.push(event)
+      append(id, event)
+      expect(svc.turnStartedAt(id), `conversation ${seed} at ${index}: ${JSON.stringify(events)}`).toBe(
+        turnStartedAt(events),
+      )
+    }
+  }
+})
+
+it('does not walk back through a long goal’s turns again for each line its turn puts out', () => {
+  const id = 'long-goal'
+  const events = [
+    { kind: 'user', text: 'x', at: 1 },
+    ...Array.from({ length: 40 }, (_, turn) => [
+      { kind: 'goal', goal: { id: 'g', status: 'active', turns: turn + 1 }, at: 10 * turn + 2 },
+      { kind: 'text', text: 'x', at: 10 * turn + 3 },
+      { kind: 'result', isError: false, text: '', costUsd: null, at: 10 * turn + 4 },
+    ]).flat(),
+    { kind: 'text', text: 'x', at: 1000 },
+  ] as AgentEvent[]
+  const add = (event: AgentEvent) => {
+    events.push(event)
+    append(id, event)
+  }
+  for (const event of events.splice(0)) add(event)
+  const started = svc.turnStartedAt(id)
+  expect(started).toBe(turnStartedAt(events))
+  add({ kind: 'text', text: 'more', at: 1001 } as AgentEvent)
+  const prepare = vi.spyOn(db, 'prepare')
+  expect(svc.turnStartedAt(id)).toBe(started)
+  expect(prepare.mock.calls.length).toBeLessThan(5)
+  prepare.mockRestore()
+  add({ kind: 'user', text: 'new', at: 2000 } as AgentEvent)
+  expect(svc.turnStartedAt(id)).toBe(2000)
 })
 
 it('starts a held thread’s clock at what woke it, as reading the whole transcript does', () => {
@@ -219,7 +262,6 @@ it('a transcript stamp changes when a row is added, edited in place or removed, 
 })
 
 /** Writes as the service does, so every row moves the session's revision. */
-const append = (id: string, event: AgentEvent) => db.prepare(INSERT_EVENT_SQL).run(id, id, id, JSON.stringify(event))
 const edit = (id: string, seq: number, event: AgentEvent) =>
   db.prepare(UPDATE_EVENT_SQL).run(JSON.stringify(event), id, id, seq)
 

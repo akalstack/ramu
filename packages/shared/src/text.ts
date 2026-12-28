@@ -80,3 +80,6 @@ export function firstSentenceTitle(text: string): string {
   const space = cut.lastIndexOf(' ')
   return `${(space > TITLE_MAX / 2 ? cut.slice(0, space) : cut).trimEnd()}…`
 }
+
+/** Text to match as it is inside a regular expression. */
+export const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')

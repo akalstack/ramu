@@ -8,11 +8,15 @@ describe('screenshot fallback for providers that do not show MCP images', () => 
     expect(imageFallback('claude-code', {}, null)).toEqual({})
   })
 
-  it('points other providers at a private file and the accessibility text', () => {
-    const withText = imageFallback('codex', { text: '1 button' }, '/tmp/x/observation.jpg')
+  it('points other providers at a private file and the outline', () => {
+    const withText = imageFallback(
+      'codex',
+      { outline: [{ depth: 0, role: 'button', ref: 1 }] },
+      '/tmp/x/observation.jpg',
+    )
     expect(withText.screenshotPath).toBe('/tmp/x/observation.jpg')
-    expect(withText.note).toMatch(/accessibility/)
-    expect(imageFallback('cursor', {}, null).note).toMatch(/no accessibility text/)
+    expect(withText.note).toMatch(/The outline describes/)
+    expect(imageFallback('cursor', {}, null).note).toMatch(/no outline/)
   })
 
   it('keeps one file per thread and removes it when asked', async () => {

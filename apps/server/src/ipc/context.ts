@@ -82,6 +82,8 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
     ({ removedId, disabledId }) => {
       const id = removedId ?? disabledId
       if (id) services.pullRequestWatches?.stopForConnection(id)
+      // Another account can see other pull requests.
+      services.pullRequestIndex?.announce()
     },
   )
   const identities = services.identities
