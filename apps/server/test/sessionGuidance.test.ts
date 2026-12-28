@@ -181,9 +181,11 @@ it('tells chats to look at project_list, pass the project and say which one was 
   }
   expect(IN_APP_CHAT_GUIDANCE).toContain('ask_user')
   expect(IN_APP_CHAT_GUIDANCE).toContain('scratch thread')
+  // A project may make a small change itself, after reading the repository's rules and seeing nobody works there.
+  expect(IN_APP_CHAT_GUIDANCE).toMatch(/AGENTS\.md or CLAUDE\.md and its notes.*workingHere: start a thread instead/)
   expect(IN_APP_CHAT_GUIDANCE).toMatch(/artifact; other files go in your working directory/)
   expect(CHAT_APP_GUIDANCE.length).toBeLessThanOrEqual(1_700)
-  expect(IN_APP_CHAT_GUIDANCE.length).toBeLessThanOrEqual(2_000)
+  expect(IN_APP_CHAT_GUIDANCE.length).toBeLessThanOrEqual(2_500)
   expect(threadStartDescription(8)).toContain('conversations have none: name it')
   expect(THREADS_GUIDE).toContain('project_list first')
   expect(THREADS_GUIDE).toContain('scratch true')

@@ -152,6 +152,15 @@ export interface ParkedThread {
     | { kind: 'stopped'; reason?: string; after?: { taskId: string; title: string } }
 }
 
+/** A thread's commands the host suspended while it was short of memory. A host still on 1.1 also does for the processor. */
+export interface PausedCommands {
+  commands: number
+  why: 'memory' | 'processor'
+  since: number
+  /** The commands themselves, without credentials, where the host can tell which they are. */
+  names?: string[]
+}
+
 /**
  * What a thread waits for on its host before it goes on by itself: its turn on the main display or one app, with its
  * place in line (the thread using it is number 1), or room on a host under pressure to start or take its next turn.
@@ -177,7 +186,7 @@ export type ThreadHold =
        * Its turn goes on, but the host stayed under pressure and suspended this many of its heavy commands; they resume
        * by themselves once the host is calm. Set only then, and never with a place in line.
        */
-      paused?: { commands: number; why: 'memory' | 'processor'; since: number }
+      paused?: PausedCommands
     }
   /**
    * Heavy commands of this thread (installs, test suites, builds) waiting for room on the host, first in line first.
@@ -212,6 +221,16 @@ export interface QueuedCommand {
 export interface ThreadFolder {
   projectId: string
   workspaceId?: string
+}
+
+/** A group the person made for their projects. Each project in it carries it whole, so it spans hosts. */
+export interface ProjectGroup {
+  id: string
+  name: string
+  /** Its place among the groups. */
+  place: number
+  /** When its name or place was last changed: where two projects disagree, the newest counts. */
+  at: number
 }
 
 export interface Task {
@@ -299,6 +318,8 @@ export interface Task {
   snapshotAt?: number
   /** Where the person dragged it in their own order; null or absent until they have. Older hosts send none. */
   position?: number | null
+  /** The group the person put this project in; null in none. Older hosts, which keep no groups, send none. */
+  group?: ProjectGroup | null
   /** Messages wait in a paused queue, so nothing continues until the person says. */
   queueHeld?: boolean
   /**

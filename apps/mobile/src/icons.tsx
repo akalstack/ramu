@@ -128,6 +128,7 @@ import BaseKeyRound from 'lucide-react-native/icons/key-round'
 import BaseKeyboard from 'lucide-react-native/icons/keyboard'
 import BaseKeyboardOff from 'lucide-react-native/icons/keyboard-off'
 import BaseLaptop from 'lucide-react-native/icons/laptop'
+import BaseLayoutList from 'lucide-react-native/icons/layout-list'
 import BaseLayers from 'lucide-react-native/icons/layers'
 import BaseLightbulb from 'lucide-react-native/icons/lightbulb'
 import BaseLink2 from 'lucide-react-native/icons/link-2'
@@ -375,6 +376,7 @@ export const KeyRound = themed('KeyRound', BaseKeyRound)
 export const Keyboard = themed('Keyboard', BaseKeyboard)
 export const KeyboardOff = themed('KeyboardOff', BaseKeyboardOff)
 export const Laptop = themed('Laptop', BaseLaptop)
+export const LayoutList = themed('LayoutList', BaseLayoutList)
 export const Layers = themed('Layers', BaseLayers)
 export const Lightbulb = themed('Lightbulb', BaseLightbulb)
 export const Link2 = themed('Link2', BaseLink2)

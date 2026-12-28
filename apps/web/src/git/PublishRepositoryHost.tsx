@@ -5,7 +5,7 @@ type Request = { taskId: string; repoId: string; repoName: string; resolve: (pub
 let active: Request | null = null
 let listener: ((request: Request | null) => void) | null = null
 
-/** Opens the Publish to GitHub dialog from anywhere (status bar, Source Control). */
+/** Opens the Publish to GitHub dialog from anywhere (Source Control). */
 export function openPublishRepository(taskId: string, repoId: string, repoName: string): Promise<boolean> {
   if (active || !listener) return Promise.resolve(false)
   return new Promise((resolve) => {

@@ -2,7 +2,7 @@ import type { AgentSettings } from './agent'
 import type { ForgeProblem, ForgeService } from './forge'
 import type { WebhookTrigger } from '../webhooks'
 import type { TimingRule } from './timing'
-import type { ChatTarget } from './channels'
+import type { ChannelKind, ChatTarget } from './channels'
 
 export type RoutineRule =
   | { kind: 'once'; at: string }
@@ -138,6 +138,11 @@ export interface RoutineInput {
    * Without it each run starts a new thread with `settings`.
    */
   targetTaskId?: string | null
+  /**
+   * The chat app conversation, by its own thread, that asked for the routine: each run's final answer is posted there,
+   * or the message itself when there is no prompt. Not used with `targetTaskId` or `deliver`, which say where it goes.
+   */
+  answerTaskId?: string | null
   timezone: string
   rule: RoutineRule
   missedPolicy: 'latest' | 'skip'
@@ -181,10 +186,19 @@ export interface RoutineDestination {
   /** Null once it is deleted and the host no longer remembers it. */
   title: string | null
   state: 'open' | 'done' | 'archived' | 'deleted'
+  /** The linked chat app whose conversation this is, where each run's answer goes. */
+  app?: ChannelKind
 }
 export interface Routine extends RoutineInput {
   /** Set by the host on a routine with a `targetTaskId`; never stored. */
   destination?: RoutineDestination
+  /** The conversation of `answerTaskId`, set by the host; never stored. */
+  answers?: RoutineDestination
+  /**
+   * Set by the host on a routine asked for in a chat app before its results went back there: the app it can send them
+   * to. Answered once with `routines.answerChatOffer`; never stored.
+   */
+  chatOffer?: ChannelKind
   id: string
   state: 'active' | 'paused' | 'completed'
   nextRunAt: number | null
