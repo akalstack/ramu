@@ -199,3 +199,19 @@ export function BrowserTabChip({
     </BrowserTabFrame>
   )
 }
+
+/** The tab a person just asked for: it has no page, so nothing runs for it until there is an address. */
+export function BlankTabChip({ onClose }: { onClose(): void }) {
+  useLanguage()
+  return (
+    <BrowserTabFrame active>
+      <BrowserTabButton aria-selected title={t('New tab')}>
+        <Globe size={14} className="flex-none" aria-hidden="true" />
+        <span className="min-w-0 truncate">{t('New tab')}</span>
+      </BrowserTabButton>
+      <BrowserTabCloseButton aria-label={t('Close tab')} onClick={onClose}>
+        <X size={12} />
+      </BrowserTabCloseButton>
+    </BrowserTabFrame>
+  )
+}

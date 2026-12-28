@@ -1,14 +1,17 @@
 import type { TaskUiState } from '../types'
+import { isSavedKind } from './savedViews'
 
-/** Message jump targets are navigation requests, never saved chat state. */
+/** Message jump targets are navigation requests, never saved chat state; tabs drawn by themselves are not saved. */
 export function persistentTaskUi(state: TaskUiState): TaskUiState {
   return {
     ...state,
-    views: state.views.map((view) => {
-      if (view.kind !== 'agent') return view
-      const { sourceSeq: _seq, sourceRequestId: _request, ...rest } = view
-      return rest
-    }),
+    views: state.views
+      .filter((view) => isSavedKind(view.kind))
+      .map((view) => {
+        if (view.kind !== 'agent') return view
+        const { sourceSeq: _seq, sourceRequestId: _request, ...rest } = view
+        return rest
+      }),
   }
 }
 

@@ -14,6 +14,7 @@ import { errorText } from './workspace/TaskPane'
 import { clearFiltersOnScreen } from './lib/clearFilters'
 import { isCancelled } from './lib/errors'
 import type { RamuBridge } from '@ramu/shared/api'
+import { isConversation } from '@ramu/shared/chat/conversations'
 import { newActionOf, SECTIONS, sectionOf, showsThread, type Section } from '@ramu/shared/sections'
 import { invoke } from './ipc'
 import { withGitBusy } from './git/gitBusy'
@@ -247,7 +248,11 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       category: t('Thread'),
       keys: 'ctrl+mod+i',
       run: () => taskId && ws.newTask(ws.projectOf(taskId)?.id),
-      when: () => !!taskId,
+      // A project is in no repository; New project above is its own.
+      when: () => {
+        const task = taskId ? ws.task(taskId) : undefined
+        return !!taskId && !(task && isConversation(task))
+      },
     },
     // ⌘F finds in the visible chat, unless the editor or a terminal has focus and wants its own find.
     {

@@ -61,6 +61,7 @@ export class DesktopBrowserViewer implements BrowserViewerBackend {
   private readonly frameTimes = new Map<string, number>()
   private captures = 0
   private readonly liveRequests = new Set<string>()
+  private readonly lists = new Map<string, Promise<BrowserTabInfo[]>>()
   constructor(private readonly broker: DesktopBrowserBroker) {}
 
   private async run<T>(device: string, thread: string, operation: BrowserViewerOperation): Promise<T> {
@@ -81,8 +82,14 @@ export class DesktopBrowserViewer implements BrowserViewerBackend {
     for (const thread of threads)
       void this.broker.view(thread, { kind: 'viewer', device, operation: { op: 'disconnect' } }).catch(() => {})
   }
+  /** The same list asked for by several places at once (the pane, the thread's activity, a chat) is read once. */
   list(device: string, thread: string) {
-    return this.run<BrowserTabInfo[]>(device, thread, { op: 'list' })
+    const key = JSON.stringify([device, thread])
+    const reading = this.lists.get(key)
+    if (reading) return reading
+    const list = this.run<BrowserTabInfo[]>(device, thread, { op: 'list' }).finally(() => this.lists.delete(key))
+    this.lists.set(key, list)
+    return list
   }
   open(device: string, thread: string, url: string, profileId?: string) {
     return this.run<{ tab: BrowserTabInfo; profileFellBack: boolean }>(device, thread, { op: 'open', url, profileId })

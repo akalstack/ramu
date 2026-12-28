@@ -13,6 +13,7 @@ export function FindBar({
   query,
   count,
   current,
+  searching = false,
   onQuery,
   onStep,
   onClose,
@@ -25,6 +26,8 @@ export function FindBar({
   count: number
   /** The match shown, counted from 0. */
   current: number
+  /** Still looking, with nothing found so far. */
+  searching?: boolean
   onQuery: (query: string) => void
   onStep: (direction: 1 | -1) => void
   onClose: () => void
@@ -64,7 +67,13 @@ export function FindBar({
         className="chat-find-count min-w-[44px] text-right whitespace-nowrap muted text-muted-foreground small text-caption"
         aria-live="polite"
       >
-        {query.trim() ? (count ? t('{0} of {1}', { '0': current + 1, '1': count }) : t('No results')) : ''}
+        {query.trim()
+          ? count
+            ? t('{0} of {1}', { '0': current + 1, '1': count })
+            : searching
+              ? t('Searching…')
+              : t('No results')
+          : ''}
       </span>
       <Button
         variant="ghost"

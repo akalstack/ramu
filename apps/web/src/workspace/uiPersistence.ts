@@ -3,6 +3,8 @@
 import type { RamuBridge } from '@ramu/shared/api'
 import type { TaskUiState, WorkspaceUiState } from '@ramu/shared/types'
 import { persistentTaskUi } from '@ramu/shared/workspace/sourceNavigation'
+import { olderHostTaskUi } from '@ramu/shared/workspace/savedViews'
+import { errorText, isOfflineError } from '../lib/errors'
 import { EMPTY_TASK_UI } from './workspaceModel'
 
 type Schedule = (run: () => void, ms: number) => () => void
@@ -41,6 +43,20 @@ export function createUiPersistence(
     cancel?.()
     cancel = null
   }
+  /**
+   * Saves one layout. A host that could not be reached or was too busy is sent it with the next save. One that refused it is not, until
+   * the layout changes: sending the same again with every later change only fails again. A host older than some tabs
+   * refuses the whole layout for them, so it is sent once without those.
+   */
+  const save = async (id: string, layout: TaskUiState) => {
+    try {
+      await invoke('ui.setTask', id, layout)
+    } catch (error) {
+      if (isOfflineError(error) || /^Too many pending/.test(errorText(error))) return void tasks.add(id)
+      const older = olderHostTaskUi(layout)
+      if (older && !tasks.has(id)) await save(id, older)
+    }
+  }
   const flush = () => {
     stop()
     if (!loaded || !active || !state) return
@@ -51,9 +67,7 @@ export function createUiPersistence(
     }
     for (const id of [...tasks]) {
       tasks.delete(id)
-      void invoke('ui.setTask', id, persistentTaskUi(current.taskUi[id] ?? EMPTY_TASK_UI)).catch(() => {
-        tasks.add(id)
-      })
+      void save(id, persistentTaskUi(current.taskUi[id] ?? EMPTY_TASK_UI))
     }
   }
   const arm = () => {

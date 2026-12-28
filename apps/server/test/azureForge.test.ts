@@ -1130,3 +1130,26 @@ it('lists whose turn a pull request is, and when a reviewer last voted to wait',
     fake.done()
   }
 })
+
+it('reads one by its link, and tells none with that number from a repository it cannot see', async () => {
+  let found = true
+  let visible = true
+  const fake = fakeAzure((_method, path) => {
+    if (path === '/_apis/connectionData') return new Response(JSON.stringify({ authenticatedUser: { id: 'u-ana' } }))
+    if (path === '/git/repositories/site/pullrequests/7')
+      return new Response(JSON.stringify(listRow), { status: found ? 200 : 404 })
+    if (path === '/git/repositories/site') return new Response('{}', { status: visible ? 200 : 404 })
+    return new Response('{"value":[]}')
+  })
+  try {
+    const read = () =>
+      forgeAdapter('azure').onePullRequest(fake.dir, 'https://dev.azure.com/acme/Web%20App/_git/site/pullrequest/7')
+    expect(await read()).toMatchObject({ availability: 'ready', pullRequests: [{ number: 7 }] })
+    found = false
+    expect(await read()).toMatchObject({ availability: 'ready', pullRequests: [] })
+    visible = false
+    await expect(read()).rejects.toThrow()
+  } finally {
+    fake.done()
+  }
+})

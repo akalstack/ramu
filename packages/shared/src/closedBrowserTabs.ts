@@ -4,6 +4,8 @@ import type { BrowserTabInfo } from '@ramu/shared/types/browser'
 export interface ClosedBrowserTab {
   url: string
   profileId: string
+  title?: string
+  faviconUrl?: string
 }
 
 const PER_THREAD = 10
@@ -16,7 +18,12 @@ const key = (hostId: string, threadId: string) => JSON.stringify([hostId, thread
 export function rememberClosedTabs(hostId: string, threadId: string, tabs: readonly BrowserTabInfo[]) {
   const pages = tabs
     .filter((tab) => /^https?:/i.test(tab.url))
-    .map((tab): ClosedBrowserTab => ({ url: tab.url, profileId: tab.profileId }))
+    .map((tab): ClosedBrowserTab => ({
+      url: tab.url,
+      profileId: tab.profileId,
+      ...(tab.title ? { title: tab.title } : {}),
+      ...(tab.faviconUrl ? { faviconUrl: tab.faviconUrl } : {}),
+    }))
   if (!pages.length) return
   const id = key(hostId, threadId)
   const stack = [...(closed.get(id) ?? []), ...pages].slice(-PER_THREAD)
@@ -37,6 +44,10 @@ export function takeClosedTab(hostId: string, threadId: string): ClosedBrowserTa
   if (stack && !stack.length) closed.delete(id)
   return page
 }
+
+/** The tabs closed in this thread, newest last. */
+export const closedTabs = (hostId: string, threadId: string): readonly ClosedBrowserTab[] =>
+  closed.get(key(hostId, threadId)) ?? []
 
 export function hasClosedTab(hostId: string, threadId: string): boolean {
   return !!closed.get(key(hostId, threadId))?.length

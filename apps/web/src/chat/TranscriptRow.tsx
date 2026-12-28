@@ -1,4 +1,5 @@
 import type { MouseEvent, ReactNode } from 'react'
+import { runsOnText, type RunsOn } from '@ramu/shared/chat/threadCard'
 import type { ReportTone } from '@ramu/shared/chat/threadReport'
 import type { StatusKind } from '@ramu/shared/tokens'
 import { cn } from 'cn'
@@ -8,6 +9,7 @@ import { Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { ChevronRight } from '@/icons'
 import { useRememberedOpen } from '../views/agent/lib/openRows'
 import { FoldPanel } from './FoldPanel'
+import { ModelPart } from './ModelMark'
 import { t } from '../i18n'
 import { TOOL_DISCLOSURE_PANEL_CLASS } from '../views/agent/styles'
 
@@ -86,6 +88,7 @@ export function TranscriptRow({
   asks = false,
   card = false,
   meta,
+  runs,
   beside,
   line,
   aside,
@@ -122,6 +125,8 @@ export function TranscriptRow({
   card?: boolean
   /** A card's second line, beginning with what it is: "Thread", "ramu", "52m". Empty parts are left out. */
   meta?: readonly ReactNode[]
+  /** What it runs on, at the end of that line (a line's own, without a card): the first thing left out without room. */
+  runs?: RunsOn | null
   /** Counts that belong to a card's title and stay whole beside it, such as changed lines. */
   beside?: ReactNode
   /** One quiet line under the title. A `preview` says the start of what the row opens to, so it gives way to it. */
@@ -215,6 +220,7 @@ export function TranscriptRow({
           {note}
         </span>
       )}
+      {!boxed && runs && <ModelPart runs={runs} dot={!!note} />}
     </>
   )
   const details = foldable && boxed && opens && (
@@ -274,9 +280,10 @@ export function TranscriptRow({
           {menu}
           {details}
         </div>
-        {boxed && (parts.length > 0 || aside) && (
+        {boxed && (parts.length > 0 || runs || aside) && (
           <div
             className={cn('flex min-w-0 items-center gap-2 pb-1.5 text-caption text-muted-foreground', UNDER)}
+            title={runs ? runsOnText(runs) : undefined}
             data-row-meta=""
           >
             <span className="flex min-w-0 items-center">
@@ -290,6 +297,7 @@ export function TranscriptRow({
                   <span className="min-w-0 truncate">{part}</span>
                 </span>
               ))}
+              {runs && <ModelPart runs={runs} dot={parts.length > 0} />}
             </span>
             {aside && <span className="flex flex-none items-center gap-2">{aside}</span>}
           </div>
@@ -331,6 +339,7 @@ export function TranscriptRowGroup({
   icon,
   title = label,
   note,
+  runs,
   aside,
   asks = false,
   cards = false,
@@ -343,6 +352,8 @@ export function TranscriptRowGroup({
   icon?: ReactNode
   title?: ReactNode
   note?: ReactNode
+  /** What every row runs on, said here instead of on each. */
+  runs?: RunsOn | null
   /** What a closed group must still say, at the right. */
   aside?: ReactNode
   /** Something in it waits on the person, so the group sits on one card. */
@@ -350,8 +361,8 @@ export function TranscriptRowGroup({
   /** Its rows are cards of their own. */
   cards?: boolean
   actions?: ReactNode
-  /** The name its open state is kept under in the conversation, and the data its rows show, for Find. */
-  folds?: { memoryKey: string; holds: unknown }
+  /** The name its open state is kept under in the conversation, the data its rows show and their events (see `FoldPanel`). */
+  folds?: { memoryKey: string; holds: unknown; events?: unknown }
   children: ReactNode
 } & Record<`data-${string}`, string | undefined>) {
   const [open, setOpen] = useRememberedOpen(folds?.memoryKey)
@@ -369,11 +380,9 @@ export function TranscriptRowGroup({
         {title}
       </span>
       {folds && <Caret />}
-      {note ? (
-        <span className="min-w-0 flex-1 truncate text-caption text-(--text-3)">{note}</span>
-      ) : (
-        <span className="flex-1" />
-      )}
+      {note && <span className={cn('min-w-0 truncate text-caption text-(--text-3)', !runs && 'flex-1')}>{note}</span>}
+      {runs && <ModelPart runs={runs} dot={!!note} />}
+      {(runs || !note) && <span className="flex-1" />}
       {aside && <span className="flex flex-none items-center gap-2 text-caption">{aside}</span>}
     </>
   )
@@ -407,7 +416,7 @@ export function TranscriptRowGroup({
         {actions && <span className="flex flex-none items-center gap-1">{actions}</span>}
       </div>
       {folds ? (
-        <FoldPanel className={TOOL_DISCLOSURE_PANEL_CLASS} holds={folds.holds}>
+        <FoldPanel className={TOOL_DISCLOSURE_PANEL_CLASS} holds={folds.holds} events={folds.events}>
           {rows}
         </FoldPanel>
       ) : (
