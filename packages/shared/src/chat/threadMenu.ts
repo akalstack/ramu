@@ -1,6 +1,7 @@
 import { NO_PROJECT, type Task } from '../types/workspace'
 import { parentThreadId } from '../workThreads'
 import { isConversation, isInAppChat } from './conversations'
+import { keepsGroups } from './projectGroups'
 import { shownDone } from './threadDone'
 
 /**
@@ -16,6 +17,7 @@ export type ThreadAction =
   | 'rename'
   | 'rename-workspace'
   | 'pin'
+  | 'group'
   | 'copy-link'
   | 'copy'
   | 'pull-requests'
@@ -76,6 +78,8 @@ export interface ThreadMenuFacts {
   context?: boolean
   /** Whether a chat is paused; absent from a host that cannot pause, which keeps Stop all started threads. */
   paused?: boolean | undefined
+  /** A project whose host keeps the person's groups, so it can go into one. */
+  groups?: boolean
   /** False when the chat's host cannot serve bulk model changes (offline or outdated), so the action stays hidden. */
   changeModel?: boolean
 }
@@ -106,6 +110,7 @@ export type ThreadActionIcon =
   | 'workspace'
   | 'pin'
   | 'unpin'
+  | 'group'
   | 'link'
   | 'copy'
   | 'pull-request'
@@ -154,7 +159,7 @@ export const threadMenuKind = (task: Pick<Task, 'projectId' | 'channel'>): Threa
 /** The facts the menu reads from a task, the same on every device; `device` adds what only the surface knows. */
 export function threadMenuFacts(
   task: Pick<Task, 'projectId' | 'channel' | 'status' | 'doneAt' | 'pinnedAt' | 'pullRequest'> &
-    Partial<Pick<Task, 'instructions' | 'contextItems' | 'paused'>>,
+    Partial<Pick<Task, 'instructions' | 'contextItems' | 'paused' | 'group'>>,
   device: Pick<
     ThreadMenuFacts,
     'viewOnly' | 'list' | 'workspace' | 'tabOpen' | 'stoppable' | 'startedRunning' | 'changeModel'
@@ -170,6 +175,7 @@ export function threadMenuFacts(
     ...(task.instructions ? { instructions: task.instructions } : {}),
     ...(task.contextItems !== undefined ? { context: true } : {}),
     ...(task.paused !== undefined ? { paused: task.paused } : {}),
+    ...(isInAppChat(task) && keepsGroups(task) ? { groups: true } : {}),
     kept: !!task.channel?.kept && !archived && !done,
     repo: task.projectId !== NO_PROJECT || !!task.pullRequest,
     ...device,
@@ -186,6 +192,8 @@ function item(action: ThreadAction, facts: ThreadMenuFacts): ThreadMenuItem<Thre
       return { action, label: 'Rename workspace…', icon: 'workspace' }
     case 'pin':
       return facts.pinned ? { action, label: 'Unpin', icon: 'unpin' } : { action, label: 'Pin', icon: 'pin' }
+    case 'group':
+      return { action, label: 'Move to group', icon: 'group' }
     case 'copy-link':
       return { action, label: 'Copy link', icon: 'link', folder: 'copy' }
     case 'copy':
@@ -284,6 +292,7 @@ function groups(facts: ThreadMenuFacts, conversation?: ConversationFacts): Threa
       ...when(act, 'rename' as const),
       ...when(act && thread && facts.workspace, 'rename-workspace' as const),
       ...when(act, 'pin' as const),
+      ...when(act && facts.groups, 'group' as const),
       // Folding is this device's own choice, so a viewer and an archived chat have it too.
       // A link needs nothing from the host, so every menu has it, before the copy of the whole conversation.
       'copy-link',

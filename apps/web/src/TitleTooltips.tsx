@@ -191,7 +191,7 @@ export function TitleTooltips() {
           sideOffset={tip.row ? 10 : OFFSET}
           data-row-tip={tip.row || undefined}
           className={cn(
-            'ramu-tooltip [background:var(--float-bg)] [-webkit-backdrop-filter:var(--float-blur)] [backdrop-filter:var(--float-blur)] [&_>_svg]:hidden relative z-1300 max-w-[320px] p-[5px_9px] [border:0] rounded-(--radius-s) [background:color-mix(in_srgb,_var(--raised)_80%,_transparent)] [-webkit-backdrop-filter:blur(24px)_saturate(1.6)] [backdrop-filter:blur(24px)_saturate(1.6)] [box-shadow:var(--shadow-tip),_var(--float-highlight)] text-foreground text-caption leading-[16px] whitespace-pre-line pointer-events-none',
+            'ramu-tooltip [background:var(--float-bg)] [&_>_svg]:hidden relative z-1300 max-w-[320px] p-[5px_9px] [border:0] rounded-(--radius-s) [background:var(--float-bg)] [box-shadow:var(--shadow-tip),_var(--float-highlight)] text-foreground text-caption leading-[16px] whitespace-pre-line pointer-events-none',
             tip.instant ? '[animation:none]' : '[animation:tip-in_125ms_var(--ease)]',
           )}
         >

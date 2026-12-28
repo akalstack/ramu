@@ -616,7 +616,7 @@ export async function checkAccess(
 // ---- Pull requests ----
 
 const PR_FIELDS =
-  'number,title,url,state,isDraft,baseRefName,headRefName,headRefOid,mergeable,reviewDecision,statusCheckRollup,author,updatedAt'
+  'number,title,url,state,isDraft,baseRefName,headRefName,headRefOid,mergeable,reviewDecision,statusCheckRollup,author,updatedAt,autoMergeRequest'
 
 interface RawCheck {
   __typename?: string
@@ -646,6 +646,7 @@ interface RawPullRequest {
   mergeable?: string
   reviewDecision?: string | null
   statusCheckRollup?: RawCheck[] | null
+  autoMergeRequest?: object | null
 }
 
 const MERGEABLE: Record<string, PullRequestMergeability> = {
@@ -716,6 +717,7 @@ export function parsePullRequest(raw: RawPullRequest): PullRequestInfo {
     ...(raw.updatedAt ? { updatedAt: Date.parse(raw.updatedAt) || 0 } : {}),
     ...(raw.author?.login ? { author: raw.author.login } : {}),
     ...(raw.mergeable && MERGEABLE[raw.mergeable] ? { mergeable: MERGEABLE[raw.mergeable] } : {}),
+    ...(raw.autoMergeRequest === undefined ? {} : { autoMerge: !!raw.autoMergeRequest }),
     reviewDecision: REVIEW_DECISION[raw.reviewDecision ?? ''] ?? null,
     checks: parseChecks(raw.statusCheckRollup ?? []),
   }
