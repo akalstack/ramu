@@ -595,6 +595,8 @@ function load(file, os, given = {}, globals = {}) {
         return load('../../../packages/shared/src/transcriptChanges.ts', os, {}, globals)
       if (id === '@ramu/shared/chat/pendingChanges')
         return load('../../../packages/shared/src/chat/pendingChanges.ts', os, {}, globals)
+      if (id === '@ramu/shared/chat/missedRows')
+        return load('../../../packages/shared/src/chat/missedRows.ts', os, { './readText': sharedReadText }, globals)
       if (id === '@ramu/shared/chat/earlierWork')
         return load('../../../packages/shared/src/chat/earlierWork.ts', os, { './readText': sharedReadText }, globals)
       if (id === '@ramu/shared/doneThreads') return load('../../../packages/shared/src/doneThreads.ts', os, {}, globals)
