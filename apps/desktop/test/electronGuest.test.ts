@@ -155,10 +155,15 @@ it('reports a press in the page, so a tab nobody drives becomes the person’s, 
   mock.listeners.get('before-mouse-event')!(event, { type: 'mouseDown' })
   mock.listeners.get('before-input-event')!(event, { type: 'keyDown', key: 'a' })
   expect(onHumanInput).toHaveBeenCalledTimes(2)
+  // Scrolling and moving into the page keep it, without taking one nobody drives.
+  mock.listeners.get('before-mouse-event')!(event, { type: 'mouseWheel' })
+  mock.listeners.get('focus')!()
+  expect(onHumanInput.mock.calls.map(([kind]) => kind)).toEqual(['press', 'press', 'look', 'look'])
   // Kept out of the page, a press reports nothing.
   page.setHumanInput(false)
   mock.listeners.get('before-mouse-event')!(event, { type: 'mouseDown' })
-  expect(onHumanInput).toHaveBeenCalledTimes(2)
+  mock.listeners.get('focus')!()
+  expect(onHumanInput).toHaveBeenCalledTimes(4)
 })
 
 it('executes fixed inspection/action code in a separate world with caller text encoded as data', async () => {

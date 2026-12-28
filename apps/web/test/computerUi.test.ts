@@ -1,23 +1,5 @@
 import { expect, it } from 'vitest'
-import { controllerLabel } from '../src/chat/computerLabels'
 import { appControlHelp, runtimeHelp } from '@ramu/shared/computerStatus'
-
-const runtime = { id: 'local', name: 'Mac' }
-const target = { id: 'display:main', kind: 'display' as const, name: 'Main display' }
-const base = { screen: 'thread-1', target, generation: 1, runtime }
-
-it('names who controls the computer', () => {
-  expect(controllerLabel({ ...base, controller: { kind: 'human', deviceId: 'a' }, paused: false })).toBe(
-    'You are using it. The agent picks it up again when it needs it and you have stopped.',
-  )
-  expect(controllerLabel({ ...base, controller: { kind: 'agent', runId: 'r' }, paused: false })).toBe(
-    'The agent is using it',
-  )
-  expect(controllerLabel({ ...base, controller: { kind: 'human', deviceId: 'a' }, paused: true })).toBe(
-    'Control paused',
-  )
-  expect(controllerLabel({ ...base, controller: { kind: 'none' }, paused: false })).toBe('Free to use')
-})
 
 it('explains why computer use is unavailable', () => {
   expect(

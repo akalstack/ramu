@@ -94,6 +94,7 @@ import * as formatSizes from '../../../packages/shared/src/formatSize.ts'
 import * as replyPreviews from '../../../packages/shared/src/chat/replyPreview.ts'
 import * as composerTriggers from '../../../packages/shared/src/chat/composerTrigger.ts'
 import * as agentDraftModel from '../../../packages/shared/src/workspace/agentDefaults.ts'
+import * as controlStatus from '../../../packages/shared/src/control/status.ts'
 import * as phoneScale from '../src/theme/scale.ts'
 import * as hostSubscription from '../src/runtime/hostSubscription.ts'
 // Done threads read the shared lifecycle rules, whose imports Node cannot resolve alone.
@@ -222,6 +223,9 @@ function load(file, os, given = {}, globals = {}) {
   // A list's first rows, with no Show more; the hook has its own test below.
   const firstRows = { usePaged: (items, size = 50) => ({ shown: items.slice(0, size), more: null }) }
   const mocks = {
+    '@ramu/shared/control/status': controlStatus,
+    // Drawn in test/browserViewerControl.test.mjs; a viewer hands it what to say.
+    './ControlBar': { ControlBar: 'ControlBar', useControlNudge: () => [false, () => {}] },
     '../runtime/useDelayedStatus': { useDelayedStatus: (_key, value) => value },
     // Rows here are in no list to measure them.
     './useRowResize': { useRowResize() {} },
@@ -752,6 +756,7 @@ for (const os of ['ios', 'android']) {
       react: hooks.react,
       '../runtime/store': { useStore: () => store },
       '@ramu/shared/browserLinks': browserLinks,
+      '@ramu/shared/control/status': controlStatus,
       'react-native': {
         Linking: {
           openURL: async (url) => {
@@ -818,6 +823,7 @@ test('the phone opens its host browser directly inside the menu screen', async (
     react: hooks.react,
     '../runtime/store': { useStore: () => store },
     '@ramu/shared/browserLinks': browserLinks,
+    '@ramu/shared/control/status': controlStatus,
   })
   const render = () =>
     hooks.render(() =>
@@ -862,6 +868,7 @@ test('the Browser pill says a page is ready for the person until the browser vie
   const { BrowserActivity } = load('components/BrowserActivity.tsx', 'ios', {
     ...given,
     '@ramu/shared/browserLinks': browserLinks,
+    '@ramu/shared/control/status': controlStatus,
   })
   const call = (id, name, input = '') => ({ kind: 'tool', id, status: 'completed', source: { name }, input })
   const chat = {
@@ -12428,6 +12435,7 @@ for (const os of ['ios', 'android']) {
         '@ramu/shared/computerControl': control,
         '@ramu/shared/computerBridge': { COMPUTER_FRAME_STALE_MS: 5000 },
         '@ramu/shared/computerStatus': await import('../../../packages/shared/src/computerStatus.ts'),
+        '@ramu/shared/control/status': controlStatus,
         './useComputerVideo': { useComputerVideo: () => ({ status: 'idle' }), webrtc: () => null },
         'react-native': {
           AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) },
@@ -12437,7 +12445,9 @@ for (const os of ['ios', 'android']) {
       { setTimeout: (run) => timers.push(run), clearTimeout() {}, setInterval: () => 1, clearInterval() {} },
     )
     const renderParent = () =>
-      parent.render(() => ComputerActivity({ chat: { computerId: 'a', taskId: 'task' }, open: true, onClose() {} }))
+      parent.render(() =>
+        ComputerActivity({ chat: { computerId: 'a', taskId: 'task', status: 'running' }, open: true, onClose() {} }),
+      )
     renderParent()
     await settle()
     const viewer = nodes(renderParent()).find((node) => node.type?.name === 'ComputerViewer')
@@ -12452,23 +12462,22 @@ for (const os of ['ios', 'android']) {
     for (const node of nodes(tree).filter((node) => node.props.onLayout))
       node.props.onLayout({ nativeEvent: { layout: { width: 200, height: 400 } } })
     tree = render()
-    // Control is a toggle in the toolbar, drawn as on while this phone has the screen.
-    const toggle = (tree, label) =>
-      nodes(tree).find((node) => node.type === 'ControlPill' && node.props.label === label)
-    const give = toggle(tree, 'Let the agent continue').props
-    assert.equal(give.selected, true)
+    // The bar is the viewer's one control.
+    const bar = find(tree, 'ControlBar').props
+    assert.equal(bar.bar.action, 'release')
     const type = find(tree, 'RemoteKeyboard').props.onKeys
     store = { ...store, computers: [{ id: 'a', name: 'Host', access: 'viewer' }] }
     tree = render()
     calls.length = 0
-    give.onPress()
+    bar.onRelease()
     type([{ kind: 'text', text: 'Kept text' }])
     await settle()
     assert.deepEqual(calls, [])
     assert.ok(find(tree, 'SmoothImage'))
     // A viewer has no control action, no keyboard and no Stop in the menu.
-    assert.equal(toggle(tree, 'Let the agent continue'), undefined)
-    assert.equal(toggle(tree, 'Take over'), undefined)
+    assert.equal(find(tree, 'ControlBar').props.bar.status, 'View only')
+    assert.equal(find(tree, 'ControlBar').props.bar.action, null)
+    assert.ok(!nodes(tree).some((node) => node.type === 'ControlPill' && node.props.label === 'Stop the agent'))
     assert.equal(find(tree, 'RemoteKeyboard'), undefined)
     assert.ok(!find(tree, 'ViewerMenu').props.items.some((item) => item.key === 'stop'))
     assert.deepEqual(calls, [])
@@ -12572,6 +12581,7 @@ for (const os of ['ios', 'android']) {
         '@ramu/shared/computerControl': await import('../../../packages/shared/src/computerControl.ts'),
         '@ramu/shared/computerBridge': { COMPUTER_FRAME_STALE_MS: 5000 },
         '@ramu/shared/computerStatus': await import('../../../packages/shared/src/computerStatus.ts'),
+        '@ramu/shared/control/status': controlStatus,
         './useComputerVideo': { useComputerVideo: () => ({ status: 'idle' }), webrtc: () => null },
         'react-native': {
           AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) },
@@ -12604,7 +12614,7 @@ for (const os of ['ios', 'android']) {
     child.dispose()
   })
 
-  test(`${os} a failed Take control stays in the computer viewer until it is closed, however often the screen is read`, async () => {
+  test(`${os} a failed Take over stays in the computer viewer until it is closed, however often the screen is read`, async () => {
     const control = await import('../../../packages/shared/src/computerControl.ts')
     const parent = hookHarness(),
       timers = [],
@@ -12637,6 +12647,7 @@ for (const os of ['ios', 'android']) {
         '@ramu/shared/computerControl': control,
         '@ramu/shared/computerBridge': { COMPUTER_FRAME_STALE_MS: 5000 },
         '@ramu/shared/computerStatus': await import('../../../packages/shared/src/computerStatus.ts'),
+        '@ramu/shared/control/status': controlStatus,
         './useComputerVideo': { useComputerVideo: () => ({ status: 'idle' }), webrtc: () => null },
         'react-native': {
           AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) },
@@ -12657,9 +12668,10 @@ for (const os of ['ios', 'android']) {
     render()
     await settle()
     let tree = render()
-    nodes(tree)
-      .find((node) => node.type === 'ControlPill' && node.props.label === 'Take over')
-      .props.onPress()
+    assert.equal(find(tree, 'ControlBar').props.bar.action, 'take')
+    // Stopping the agent on a real computer is one press, apart from taking over.
+    assert.ok(nodes(tree).some((node) => node.type === 'ControlPill' && node.props.label === 'Stop the agent'))
+    find(tree, 'ControlBar').props.onTake()
     await settle()
     const banner = () => nodes(render()).find((node) => node.type === 'ViewerBanner' && node.props.tone === 'bad')
     assert.ok(banner(), 'the refusal is shown')
@@ -13025,11 +13037,12 @@ for (const os of ['ios', 'android']) {
     for (const node of nodes(tree).filter((node) => node.props.onLayout))
       node.props.onLayout({ nativeEvent: { layout: { width: 200, height: 400 } } })
     tree = render()
-    // Control is a toggle in the toolbar, not a row of its own.
-    const takeOver = nodes(tree).find((node) => node.type === 'ControlPill' && node.props.label === 'Take over')
-    assert.ok(takeOver)
-    assert.equal(find(tree, 'ControlStrip'), undefined)
-    takeOver.props.onPress()
+    // The bar is the viewer's one control.
+    const bars = nodes(tree).filter((node) => node.type === 'ControlBar')
+    assert.equal(bars.length, 1)
+    assert.equal(bars[0].props.bar.action, 'take')
+    assert.ok(!nodes(tree).some((node) => [node.props.title, node.props.label].includes('Take over')))
+    bars[0].props.onTake()
     await settle()
     render()
     await settle()
@@ -19362,7 +19375,7 @@ test('a long list to pick from has a search on the phone, which keeps headings a
     '../i18n': { useSay: () => (text) => text },
     './SheetOptions': { SheetGroup, SheetOption },
     './ListSearch': { ListSearch: 'ListSearch' },
-    './ui': { Sheet: 'Sheet', T: 'T' },
+    './ui': { Button: 'Button', Sheet: 'Sheet', T: 'T' },
   })
   const h = require('react').createElement
   const groups = (count) => [
@@ -19391,6 +19404,20 @@ test('a long list to pick from has a search on the phone, which keeps headings a
   // Closing lets go of the search, so the next opening shows the whole list with the none choice first.
   sheet(7, { open: false })
   assert.equal(titles(sheet(7))[0], 'No repository')
+
+  // Thousands of branches draw by their first hundred, the chosen one with them, while the search reads all of them.
+  const long = (props) => sheet(2500, props)
+  assert.equal(titles(long()).length, 100)
+  find(long(), 'Button').props.onPress()
+  assert.equal(titles(long()).length, 200)
+  const chosen = groups(300)
+  chosen.push(h(SheetOption, { key: 'chosen', title: 'main', selected: true }))
+  assert.equal(titles(sheet(0, { children: chosen })).at(-1), 'main')
+  long().props.search.onChangeText('repo-2499')
+  assert.deepEqual(titles(long()), ['Repo-2499'])
+  assert.equal(find(long(), 'Button'), undefined)
+  long({ open: false })
+  assert.equal(titles(long()).length, 100)
   hooks.dispose()
 
   const group = (count) => hooks.render(() => PickGroup({ title: 'Login', children: groups(count)[1].props.children }))

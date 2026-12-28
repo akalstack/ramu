@@ -638,7 +638,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   Browser: 'Browser',
   'Choose a tab or enter an address to open a page.': 'Pilih tab atau masukkan alamat untuk membuka halaman.',
   'Open browser': 'Buka browser',
-  'Take control': 'Ambil kendali',
   Forward: 'Maju',
   'Close tab': 'Tutup tab',
   'Web address': 'Alamat web',
@@ -646,7 +645,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Search or enter a web address': 'Cari atau masukkan alamat web',
   'The page returns when this dialog closes.': 'Halaman kembali saat dialog ini ditutup.',
   'Enter a web address.': 'Masukkan alamat web.',
-  'You are in control': 'Kamu yang mengendalikan',
   'This page stopped working. Reload it.': 'Halaman ini berhenti bekerja. Muat ulang.',
   'Enter an address to open a page. It opens in a profile of its own, separate from your threads.':
     'Masukkan alamat untuk membuka halaman. Halaman terbuka di profil tersendiri, terpisah dari thread-mu.',
@@ -2632,8 +2630,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   "Don't tell me about this": 'Jangan beri tahu soal ini',
   'Review requested: {0}': 'Diminta review: {0}',
   'Continue threads after restart': 'Lanjutkan thread setelah mulai ulang',
-  'Allow this thread to see and control your main display. You can revoke it any time. Ramu cannot tell when you use your own mouse or keyboard, so choose Take control first.':
-    'Izinkan thread ini melihat dan mengendalikan layar utamamu. Bisa dicabut kapan saja. Ramu tidak tahu kapan kamu memakai mouse atau keyboard sendiri, jadi pilih Ambil kendali dulu.',
+  'Allow this thread to see and control your main display. You can revoke it any time. Ramu cannot tell when you use your own mouse or keyboard, so choose Take over first.':
+    'Izinkan thread ini melihat dan mengendalikan layar utamamu. Bisa dicabut kapan saja. Ramu tidak tahu kapan kamu memakai mouse atau keyboard sendiri, jadi pilih Ambil alih dulu.',
   'Computer use': 'Penggunaan komputer',
   '{0} now uses this address.': '{0} sekarang memakai alamat ini.',
   'That address did not prove it is {0}, so nothing changed. Pair it again to add it as a new host.':
@@ -2765,7 +2763,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Finish the {0} in progress first': 'Selesaikan {0} yang sedang berjalan dulu',
   'Force stop this command?': 'Hentikan paksa perintah ini?',
   'From {0}': 'Dari {0}',
-  'Handed back. The agent takes over on its next run.': 'Dikembalikan. Agent mengambil alih di proses berikutnya.',
   'Hide browser': 'Sembunyikan browser',
   Host: 'Host',
   'Host browser': 'Browser host',
@@ -2802,6 +2799,15 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Named from your changes when you commit. Staged and unstaged files are kept.':
     'Diberi nama dari perubahanmu saat commit. File yang di-stage dan belum di-stage tetap ada.',
   'Names for Choose for me…': 'Nama untuk Pilihkan untukku…',
+  'Other names': 'Nama lain',
+  'Added {0} to this project’s Context': '{0} ditambahkan ke Konteks proyek ini',
+  'This project’s threads worked in {0}. Add to Context to use it by default.':
+    'Thread proyek ini bekerja di {0}. Tambahkan ke Konteks agar dipakai secara default.',
+  'Add to Context': 'Tambahkan ke Konteks',
+  'Started the project “{0}”': 'Memulai proyek “{0}”',
+  'Started the project “{0}”. {1} threads report there now.':
+    'Memulai proyek “{0}”. {1} thread kini melapor ke sana.',
+  'What it is for': 'Kegunaannya',
   'New branch (you are on {0})': 'Branch baru (kamu di {0})',
   'No branch': 'Tanpa branch',
   'No changes': 'Tidak ada perubahan',
@@ -2990,8 +2996,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'You are on {0}. Continue on this branch or create a feature branch before you commit and push.':
     'Kamu di {0}. Lanjutkan di branch ini atau buat branch fitur sebelum commit dan push.',
   'feature/my-change': 'feature/perubahan-saya',
-  'macOS asks for Screen Recording and Accessibility the first time. Where supported, display control pauses when you use the mouse or keyboard. Choose Take control to step in.':
-    'macOS meminta izin Perekaman Layar dan Aksesibilitas saat pertama kali. Jika didukung, kendali layar berhenti sementara saat kamu memakai mouse atau keyboard. Pilih Ambil kendali untuk mengambil alih.',
+  'macOS asks for Screen Recording and Accessibility the first time. Where supported, display control pauses when you use the mouse or keyboard. Choose Take over to step in.':
+    'macOS meminta izin Perekaman Layar dan Aksesibilitas saat pertama kali. Jika didukung, kendali layar berhenti sementara saat kamu memakai mouse atau keyboard. Pilih Ambil alih untuk memakainya sendiri.',
   'pushed to': 'di-push ke',
   synced: 'disinkronkan',
   '{0} files were left as they are': '{0} file dibiarkan apa adanya',
@@ -5111,13 +5117,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Cancel {0}': 'Batalkan {0}',
   'Rebase on another part of the request': 'Rebase ke bagian lain dari permintaan',
   'Schedule a message…': 'Jadwalkan pesan…',
-  'Waiting for the current browser action to finish': 'Menunggu tindakan browser saat ini selesai',
   'Agent browser': 'Browser agent',
   'Provider browser setup': 'Pengaturan browser provider',
   'Ramu integrated browser': 'Browser terintegrasi Ramu',
   'Default integrated profile': 'Profil terintegrasi bawaan',
   Temporary: 'Sementara',
-  'Give control to agent': 'Berikan kendali ke agent',
   'Open in system browser': 'Buka di browser sistem',
   'Integrated browser ready on this computer': 'Browser terintegrasi siap di komputer ini',
   'Integrated browser unavailable': 'Browser terintegrasi tidak tersedia',
@@ -5158,7 +5162,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'When first used in the active thread': 'Saat pertama dipakai di thread aktif',
   Manually: 'Secara manual',
   '{0} browser tabs': '{0} tab browser',
-  'Agent control': 'Kendali agent',
   'Last-known activity': 'Aktivitas terakhir yang diketahui',
   'Website sign-ins stay on this computer. Profiles share sign-ins across their tabs, and Temporary stays separate for each run.':
     'Sesi login situs web tetap di komputer ini. Profil berbagi sesi login antar tab, dan Sementara terpisah untuk setiap proses.',
@@ -5195,7 +5198,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'The original page changed. Review the profile change again.':
     'Halaman asal berubah. Tinjau kembali perubahan profilnya.',
   'That website dialog is no longer open.': 'Dialog situs web itu tidak lagi terbuka.',
-  'Take control before answering the website dialog.': 'Ambil kendali sebelum menjawab dialog situs web.',
+  'Take over before answering the website dialog.': 'Ambil alih sebelum menjawab dialog situs web.',
   'This dialog is already being answered.': 'Dialog ini sedang dijawab.',
   'Text is only supported for a website prompt.': 'Teks hanya didukung untuk permintaan input situs web.',
   'Enter an http or https website address.': 'Masukkan alamat situs web http atau https.',
@@ -5470,7 +5473,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Izinkan satu unduhan, lalu klik tautannya. File kedaluwarsa setelah satu jam dan tidak pernah dibuka otomatis.',
   'Allow next download': 'Izinkan unduhan berikutnya',
   'Next download allowed for 60 seconds.': 'Unduhan berikutnya diizinkan selama 60 detik.',
-  'Take control to allow a download yourself.': 'Ambil kendali untuk mengizinkan unduhan sendiri.',
   progressing: 'Sedang mengunduh',
   'Open in Ramu browser': 'Buka di browser Ramu',
   'Uses this provider’s external setup. Ramu cannot inspect its browser sessions.':
@@ -5483,9 +5485,9 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Alat terintegrasi memakai desktop host ini. Alat bawaan provider mungkin tetap tersedia. Dukungan MCP diperiksa saat runtime terhubung.',
   'Browser page on the execution host': 'Halaman browser di host eksekusi',
   'The browser connection is slow. Waiting for a fresh frame…': 'Koneksi browser lambat. Menunggu gambar terbaru…',
-  'Browser control changed. Take control again to continue.':
-    'Kendali browser berubah. Ambil kendali lagi untuk melanjutkan.',
-  'Take control again to continue.': 'Ambil kendali lagi untuk melanjutkan.',
+  'Browser control changed. Take over to continue.':
+    'Kendali browser berubah. Ambil alih untuk melanjutkan.',
+  'Take over to continue.': 'Ambil alih untuk melanjutkan.',
   'Wait for the browser to catch up.': 'Tunggu hingga browser selesai memproses masukan.',
   'Browser runs on the selected execution host. Sign-ins stay there.':
     'Browser berjalan di host eksekusi yang dipilih. Sesi masuk tetap di sana.',
@@ -5534,8 +5536,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Pemasangan Chromium belum selesai. Periksa penyimpanan dan akses jaringan host, lalu ulangi penyiapan.',
   'Could not clean up browser download staging. Restart Ramu to try again. Unsaved files are never opened automatically.':
     'Penyimpanan sementara unduhan browser tidak bisa dibersihkan. Mulai ulang Ramu untuk mencoba lagi. File yang belum disimpan tidak pernah dibuka otomatis.',
-  'Paused while you use this computer’s mouse or keyboard':
-    'Dijeda selama kamu memakai mouse atau keyboard komputer ini',
   'Another device is asking for control': 'Perangkat lain meminta kendali',
   'Allow control': 'Izinkan kendali',
   Decline: 'Tolak',
@@ -5585,8 +5585,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'No providers are installed on this computer.': 'Tidak ada provider yang terpasang di komputer ini.',
   'Checks run on the host and never start a conversation or use model credit.':
     'Pemeriksaan berjalan di host dan tidak pernah memulai percakapan atau memakai kuota model.',
-  'Ramu cannot tell when you use this computer’s mouse or keyboard. Take control before using it yourself.':
-    'Ramu tidak bisa mendeteksi saat kamu memakai mouse atau keyboard komputer ini. Ambil kendali sebelum memakainya sendiri.',
+  'Ramu cannot tell when you use this computer’s mouse or keyboard. Take over before using it yourself.':
+    'Ramu tidak bisa mendeteksi saat kamu memakai mouse atau keyboard komputer ini. Ambil alih sebelum memakainya sendiri.',
   'This device': 'Perangkat ini',
   'Set on this phone': 'Diatur di ponsel ini',
   'Set on this tablet': 'Diatur di tablet ini',
@@ -5845,8 +5845,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Izinkan Perekaman Layar dan Aksesibilitas di komputer ini, lalu periksa lagi.',
   Backspace: 'Backspace',
   'Browser options': 'Opsi browser',
-  'Choose what this thread can view and control. You can take control or stop computer use at any time.':
-    'Pilih apa yang bisa dilihat dan dikendalikan thread ini. Kamu bisa mengambil kendali atau menghentikan penggunaan komputer kapan saja.',
+  'Choose what this thread can view and control. You can take over or stop computer use at any time.':
+    'Pilih apa yang bisa dilihat dan dikendalikan thread ini. Kamu bisa mengambil alih atau menghentikan penggunaan komputer kapan saja.',
   'Close browser': 'Tutup browser',
   'Close computer': 'Tutup komputer',
   'Close menu': 'Tutup menu',
@@ -6246,9 +6246,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Check that this phone can reach the address, or go back to the host browser.':
     'Pastikan ponsel ini dapat menjangkau alamat tersebut, atau kembali ke browser host.',
   'Open in the host browser': 'Buka di browser host',
-  'Another of your devices has control': 'Perangkatmu yang lain sedang mengendalikan',
-  'Another of your devices has control. Take control to use it here.':
-    'Perangkatmu yang lain sedang mengendalikan. Ambil kendali untuk memakainya di sini.',
   'A device': 'Sebuah perangkat',
   '{0} wants to pair': '{0} ingin dipasangkan',
   'Allow it only if it shows this number. From {0}.':
@@ -8533,7 +8530,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'That host is no longer online.': 'Host itu sudah tidak online.',
   'Open Ramu on the execution host to use its integrated browser.':
     'Buka Ramu di host eksekusi untuk memakai browser bawaannya.',
-  'Control disconnected': 'Kendali terputus',
   "{0}'s model default can't be used. Choose a model, then send again.":
     'Model bawaan {0} tidak bisa dipakai. Pilih model, lalu kirim lagi.',
   'Nothing to paste.': 'Tidak ada yang bisa ditempel.',
@@ -9296,42 +9292,20 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Next image': 'Gambar berikutnya',
   'Copy image address': 'Salin alamat gambar',
   'Image actions': 'Tindakan gambar',
-  'Another of your devices has control. Take over to use it here.':
-    'Perangkatmu yang lain sedang mengendalikan. Ambil alih untuk memakainya di sini.',
-  'Control disconnected. Use the page to continue.': 'Kendali terputus. Pakai halamannya untuk melanjutkan.',
-  'Free to use. The agent picks it up again when it needs it.':
-    'Bebas dipakai. Agent mengambilnya lagi saat membutuhkannya.',
-  'Let the agent continue': 'Biarkan agent melanjutkan',
+  'Agent is using this screen': 'Agent sedang memakai layar ini',
+  "You're using this screen": 'Kamu sedang memakai layar ini',
+  'Agent is using this device': 'Agent sedang memakai perangkat ini',
+  "You're using this device": 'Kamu sedang memakai perangkat ini',
+  'Other device': 'Perangkat lain',
+  'Waiting…': 'Menunggu…',
+  'Waiting for the agent’s last action': 'Menunggu tindakan terakhir agent',
+  'To answer it yourself, take over in the toolbar first.': 'Untuk menjawabnya sendiri, ambil alih dulu di bilah alat.',
+  'To allow a download yourself, take over in the toolbar first.': 'Untuk mengizinkan unduhan sendiri, ambil alih dulu di bilah alat.',
+  'Let agent continue': 'Biarkan agent melanjutkan',
+  'Agent is using this page': 'Agent sedang memakai halaman ini',
+  "You're using this page": 'Kamu sedang memakai halaman ini',
+  'In use on another device': 'Dipakai di perangkat lain',
   'Take over': 'Ambil alih',
-  'Take over to respond.': 'Ambil alih untuk menjawab.',
-  'The agent is using this page. Take over to use it now.':
-    'Agent sedang memakai halaman ini. Ambil alih untuk memakainya sekarang.',
-  'The agent is using this page. Take over to use it yourself.':
-    'Agent sedang memakai halaman ini. Ambil alih untuk memakainya sendiri.',
-  'Another of your devices is using this page. Take over to use it here.':
-    'Perangkatmu yang lain sedang memakai halaman ini. Ambil alih untuk memakainya di sini.',
-  'The agent is using this computer. Take over to use it yourself.':
-    'Agent sedang memakai komputer ini. Ambil alih untuk memakainya sendiri.',
-  'Another of your devices is using this computer. Take over to use it here.':
-    'Perangkatmu yang lain sedang memakai komputer ini. Ambil alih untuk memakainya di sini.',
-  'The agent is using this test device. Take over to use it yourself.':
-    'Agent sedang memakai perangkat uji ini. Ambil alih untuk memakainya sendiri.',
-  'Another of your devices is using this test device. Take over to use it here.':
-    'Perangkatmu yang lain sedang memakai perangkat uji ini. Ambil alih untuk memakainya di sini.',
-  'You are using this page. The agent picks it up again when it needs it and you have stopped.':
-    'Kamu sedang memakai halaman ini. Agent mengambilnya lagi saat membutuhkannya dan kamu sudah berhenti.',
-  'The agent is using this page': 'Agent sedang memakai halaman ini',
-  'Free to use': 'Bebas dipakai',
-  'You are using it. The agent picks it up again when it needs it and you have stopped.':
-    'Kamu sedang memakainya. Agent mengambilnya lagi saat membutuhkannya dan kamu sudah berhenti.',
-  'The agent is using it': 'Agent sedang memakainya',
-  'You handed this page back. Take over to use it yourself.':
-    'Kamu sudah menyerahkan kembali halaman ini. Ambil alih untuk memakainya sendiri.',
-  'You handed this computer back. Take over to use it yourself.':
-    'Kamu sudah menyerahkan kembali komputer ini. Ambil alih untuk memakainya sendiri.',
-  'You handed this test device back. Take over to use it yourself.':
-    'Kamu sudah menyerahkan kembali perangkat uji ini. Ambil alih untuk memakainya sendiri.',
-  'Handed back. Take over to use it again.': 'Sudah diserahkan kembali. Ambil alih untuk memakainya lagi.',
   'Pinch to zoom': 'Cubit untuk memperbesar',
   'Tap to click, hold to right-click, drag to scroll, pinch to zoom':
     'Ketuk untuk klik, tahan untuk klik kanan, geser untuk menggulir, cubit untuk memperbesar',
@@ -10695,8 +10669,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Open this thread to continue.': 'Buka thread ini untuk melanjutkan.',
   'Could not open {0}': 'Tidak bisa membuka {0}',
   'This tab was closed.': 'Tab ini sudah ditutup.',
-  'Your control of this page ended. Take over to keep using it.':
-    'Kendalimu atas halaman ini berakhir. Ambil alih untuk terus memakainya.',
   'Lost the connection to the browser. Reconnect to see the page again.':
     'Koneksi ke browser terputus. Sambungkan lagi untuk melihat halamannya.',
   'This page was set aside to save memory.': 'Halaman ini disisihkan untuk menghemat memori.',

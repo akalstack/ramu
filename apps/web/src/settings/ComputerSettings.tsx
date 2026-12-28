@@ -85,7 +85,7 @@ export function ComputerSettings({ hostId, readOnly = false }: { hostId: string;
       {!unsupported && (
         <p className="m-[0_0_12px] text-caption text-muted-foreground">
           {t(
-            'macOS asks for Screen Recording and Accessibility the first time. Where supported, display control pauses when you use the mouse or keyboard. Choose Take control to step in.',
+            'macOS asks for Screen Recording and Accessibility the first time. Where supported, display control pauses when you use the mouse or keyboard. Choose Take over to step in.',
           )}
         </p>
       )}

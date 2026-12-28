@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import { LearningService } from '../src/memory/learning'
+import type { RepositoryReach } from '../src/workspace/agentRepositories'
 import { ExternalSkills } from '../src/memory/externalSkills'
 import { copySharedSkill, textSkillFiles, withSkillFiles } from '../src/memory/skillFiles'
 import { skillFilesKey, supportingFiles } from '@ramu/shared/skillBundle'
@@ -13,12 +14,24 @@ import type { AgentService } from '../src/agent'
 import type { MemoryService } from '../src/memory/memory'
 
 let db: Db, root: string, learning: LearningService, service: ExternalSkills
+const noRepository: RepositoryReach = {
+  own: null,
+  usual: [],
+  apart: () => null,
+  named: () => {
+    throw new Error('No repository')
+  },
+  one: () => {
+    throw new Error('No repository')
+  },
+}
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'ramu-skill-bundle-'))
   db = openDb(':memory:')
   const ws = new Workspace(db, join(root, 'worktrees'))
   learning = new LearningService(db, ws, {} as AgentService, {} as MemoryService, join(root, 'managed'), () => {})
   service = new ExternalSkills(learning, ws)
+  service.reach = () => noRepository
   vi.spyOn(ws, 'projectIdOf').mockReturnValue('no-project')
 })
 afterEach(async () => {

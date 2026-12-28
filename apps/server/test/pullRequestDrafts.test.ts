@@ -54,7 +54,7 @@ beforeEach(() => {
   order.length = 0
   db = openDb(':memory:')
   ws = new Workspace(db, '/tmp/ramu-pr-drafts-test')
-  vi.spyOn(ws, 'getBinding').mockReturnValue({ cwd: '/repo' } as ReturnType<Workspace['getBinding']>)
+  vi.spyOn(ws, 'checkoutOf').mockReturnValue({ cwd: '/repo' } as ReturnType<Workspace['checkoutOf']>)
   const session = { id: 'session', taskId: 'task', state: 'idle', covers: ['/repo'] } as AgentSessionInfo
   reviewDrafted = vi.fn()
   const agents = { get: () => session, list: () => [session], reviewDrafted } as unknown as AgentService
@@ -66,8 +66,10 @@ beforeEach(() => {
   )
   threads = [thread('t1'), thread('t2', 'bo')]
   place = {
+    taskId: 'task',
     cwd: '/repo',
     repoId: 'repo',
+    repoName: 'web',
     url: URL,
     number: 7,
     title: 'Fix',

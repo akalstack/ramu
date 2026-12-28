@@ -42,7 +42,10 @@ vi.mock('react', async () => ({
   },
 }))
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ ...state.host, invoke: state.invoke }) }))
-vi.mock('../src/workspace/workspace', () => ({ onHostEvent: () => () => {} }))
+vi.mock('../src/workspace/workspace', () => ({
+  onHostEvent: () => () => {},
+  useWorkspaceTask: () => ({ status: 'running' }),
+}))
 vi.mock('../src/composer/useHostWriteAccess', () => {
   const canWrite = () => !state.viewer
   return { useHostWriteAccess: () => ({ viewOnly: state.viewer, canWrite }) }
@@ -64,6 +67,7 @@ vi.mock('../src/views/BrowserDownloadsPopover', () => ({ BrowserDownloadsPopover
 vi.mock('@/components/desktop-button', () => ({ Button: 'Button' }))
 vi.mock('@/components/desktop-input', () => ({ Input: 'Input' }))
 vi.mock('../src/i18n', () => ({ t: (text: string) => text }))
+import { ControlBar } from '../src/views/ControlBar'
 import { HostBrowserView } from '../src/views/HostBrowserView'
 import { HostBrowserDownloads } from '../src/views/HostBrowserDownloads'
 type Node = { type?: unknown; props: Record<string, any> }
@@ -257,7 +261,7 @@ it('keeps wheel gestures responsive while earlier input is in flight and preserv
   RenderBrowser()
   await flush()
   let tree = nodes(RenderBrowser())
-  tree.find((node) => node.props.title === 'Take control' && node.props.onClick)!.props.onClick()
+  tree.find((node) => node.type === ControlBar)!.props.onTake()
   await flush()
   RenderBrowser()
   await flush()
@@ -285,7 +289,7 @@ it('keeps wheel gestures responsive while earlier input is in flight and preserv
   await flush()
 })
 
-it('offers a permission request instead of Take control when this computer lacks the Browser permission', async () => {
+it('offers a permission request instead of Take over when this computer lacks the Browser permission', async () => {
   const tab = { id: 'tab', generation: 1, controller: 'agent', url: 'https://site.example', inputReady: true }
   state.mayUse = false
   state.invoke.mockImplementation(async (method: string) => (method === 'hostBrowser.list' ? [tab] : null))
@@ -294,7 +298,7 @@ it('offers a permission request instead of Take control when this computer lacks
   RenderBrowser()
   await flush()
   const tree = nodes(RenderBrowser())
-  expect(tree.some((node) => node.props.title === 'Take control' && node.props.onClick)).toBe(false)
+  expect(tree.find((node) => node.type === ControlBar)!.props.bar.action).toBeNull()
   expect(tree.find((node) => node.type === 'permission')!.props.permission).toBe('browser')
 })
 
@@ -342,7 +346,7 @@ it('sends a press that moves as a drag, the other buttons as their clicks, and w
   RenderBrowser()
   await flush()
   let tree = nodes(RenderBrowser())
-  tree.find((node) => node.props.title === 'Take control' && node.props.onClick)!.props.onClick()
+  tree.find((node) => node.type === ControlBar)!.props.onTake()
   await flush()
   RenderBrowser()
   await flush()
@@ -372,4 +376,65 @@ it('sends a press that moves as a drag, the other buttons as their clicks, and w
     { kind: 'drag', x: 0.1, y: 0.5, toX: 0.6, toY: 0.5 },
     { kind: 'click', x: 0.5, y: 0.25, button: 'right', clickCount: 1 },
   ])
+})
+
+it('sends the first click on a page nobody uses straight to it, with nothing to take over first', async () => {
+  const tab = {
+    id: 'tab',
+    generation: 4,
+    controller: 'none',
+    free: true,
+    url: 'https://site.example',
+    inputReady: false,
+  }
+  state.invoke.mockImplementation(async (method: string) => {
+    if (method === 'hostBrowser.list') return [tab]
+    if (method === 'hostBrowser.nextFrame')
+      return { mimeType: 'image/jpeg', data: 'image', width: 100, height: 100, sequence: 1 }
+    return null
+  })
+  for (let i = 0; i < 3; i++) {
+    RenderBrowser()
+    await flush()
+  }
+  const page = nodes(RenderBrowser()).find((node) => node.props['aria-label'] === 'Page')!
+  const element = { addEventListener: vi.fn(), removeEventListener: vi.fn() }
+  page.props.ref(element)
+  const wheel = element.addEventListener.mock.calls[0]![1] as (event: unknown) => void
+  wheel({ preventDefault: vi.fn(), deltaX: 0, deltaY: 10 })
+  await flush()
+  const methods = state.invoke.mock.calls.map(([method]) => method)
+  expect(methods).toContain('hostBrowser.input')
+  expect(methods).not.toContain('hostBrowser.take')
+})
+
+it('has one Take over, in the toolbar, with a page dialog, an error, a download and a refused click at once', async () => {
+  const tab = { id: 'tab', generation: 4, controller: 'agent', url: 'https://site.example', inputReady: false }
+  state.invoke.mockImplementation(async (method: string) => {
+    if (method === 'hostBrowser.list') return [tab]
+    if (method === 'hostBrowser.dialog') return { id: 'd', type: 'confirm', message: 'Leave this page?' }
+    if (method === 'hostBrowser.nextFrame') throw new Error('Browser operation failed.')
+    if (method === 'hostBrowser.frame') throw new Error('Browser operation failed.')
+    return null
+  })
+  for (let i = 0; i < 4; i++) {
+    RenderBrowser()
+    await flush()
+  }
+  const page = nodes(RenderBrowser()).find((node) => node.props['aria-label'] === 'Page')!
+  // Typed on, as a keyboard user would: it is reachable, and it answers in the bar.
+  expect(page.props.tabIndex).toBe(0)
+  const event = { key: 'a', nativeEvent: {}, target: page, currentTarget: page, preventDefault: vi.fn() }
+  page.props.onKeyDown(event)
+  const tree = nodes(RenderBrowser())
+  const bars = tree.filter((node) => node.type === ControlBar)
+  expect(bars).toHaveLength(1)
+  expect(bars[0]!.props).toMatchObject({ nudged: true, bar: { status: 'Agent is using this page', action: 'take' } })
+  const buttons = tree.filter((node) => node.type === 'Button').map((node) => node.props.children)
+  expect(buttons).not.toContain('Take over')
+  const said = tree.filter((node) => typeof node.props.children === 'string').map((node) => node.props.children)
+  expect(said).toContain('To answer it yourself, take over in the toolbar first.')
+  expect(buttons).not.toContain('OK')
+  expect(tree.find((node) => node.type === HostBrowserDownloads)!.props.held).toBe(true)
+  expect(state.invoke.mock.calls.map(([method]) => method)).not.toContain('hostBrowser.input')
 })
