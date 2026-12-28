@@ -104,7 +104,12 @@ export function waitedThreadsLine(
   const live = threads.filter(isLive)
   if (!live.length) return null
   return live.length === 1
-    ? { text: 'Waiting on {0}', values: { 0: shortTitle(live[0]!.title) }, tone: 'quiet', threads }
+    ? {
+        text: wait.goal ? 'Waiting for {0}' : 'Waiting on {0}',
+        values: { 0: shortTitle(live[0]!.title) },
+        tone: 'quiet',
+        threads,
+      }
     : { text: '{0} threads working', values: { 0: live.length }, tone: 'quiet', threads }
 }
 

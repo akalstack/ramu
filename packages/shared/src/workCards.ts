@@ -150,15 +150,6 @@ export const THREAD_CARD_LABELS: Record<Exclude<ThreadCardAction, 'start' | 'wai
   review: 'Ready for review',
 }
 
-/** A goal's state on the card, as English translation keys, the same on the desktop and the phone. */
-export const WORK_GOAL_LABELS: Record<ChatGoal['status'], string> = {
-  active: 'Working toward it',
-  completed: 'Reached',
-  blocked: 'Blocked',
-  paused: 'Paused',
-  'turn-limit': 'Stopped at the turn limit',
-}
-
 /** A production deploy's state on the card, as an English translation key. */
 export const WORK_DEPLOY_LABELS: Record<NonNullable<WorkCard['deploy']>, string> = {
   asked: 'Production deploy waits for you',

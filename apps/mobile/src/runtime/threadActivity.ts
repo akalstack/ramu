@@ -1,6 +1,6 @@
 import { helperActive } from '@ramu/shared/chat/helperPresentation'
 import { threadActivity } from '@ramu/shared/chat/threadActivity'
-import { isLimitHold } from '@ramu/shared/chat/goalHold'
+import { goalRowStatus, isLimitHold } from '@ramu/shared/chat/goalHold'
 import { isDeviceTool } from '@ramu/shared/chat/deviceTools'
 import type { Chat, TranscriptItem } from './types'
 /**
@@ -40,7 +40,9 @@ export function mobileThreadActivity(chat: Chat, connected: boolean) {
       : isLimitHold(chat.goal)
         ? 'provider'
         : chat.goal.status === 'active'
-          ? 'active'
+          ? goalRowStatus(chat.goal).tone === 'idle'
+            ? 'waiting'
+            : 'active'
           : chat.goal.status === 'paused'
             ? 'paused'
             : chat.goal.status === 'turn-limit'

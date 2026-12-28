@@ -108,7 +108,7 @@ export function ThreadActivity({
                 : activity.model.primary === 'provider' || activity.model.secondary.includes('provider')
   const primary = activity.model.primary
   // The goal is a compact chip: its status glyph, "Goal" and one word for a state that is not running.
-  const goalChip = activity.model.goalState ? goalChipView(activity.model.goalState) : null
+  const goalChip = activity.model.goalState && chat.goal ? goalChipView(activity.model.goalState, chat.goal) : null
   const label = (kind: ActivityKind | 'more'): string =>
     ({
       connection: connecting ? say('Connecting…') : say('Offline'),
@@ -119,7 +119,7 @@ export function ThreadActivity({
       // Fixed names, as the desktop's chips, so the row above the message box holds still as work starts and ends; a
       // count, the live dot or the amber badge beside them (see ActivityPill), and the sheet each opens says the rest.
       helpers: say('Agents'),
-      goal: goalChip?.word ? `${say('Goal')} · ${say(goalChip.word)}` : say('Goal'),
+      goal: goalChip?.word ? `${say('Goal')} · ${say(goalChip.word, goalChip.values)}` : say('Goal'),
       queue: say('Queued'),
       more: say('More activity'),
     })[kind]

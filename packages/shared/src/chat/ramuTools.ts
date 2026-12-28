@@ -818,7 +818,7 @@ export function describeRamuTool(call: RamuToolCall, result?: RamuToolResult): R
     case 'update_goal': {
       // Only a refusal or an error means the status it asked for did not happen; an unreadable result does not.
       if (failed) return reply('Goal not updated', 'Updating the goal', 'sparkles')
-      const status = text(data.status) ?? text(args.status)
+      const status = data.waiting ? 'waiting' : (text(data.status) ?? text(args.status))
       const reason = text(args.reason) ?? text(data.reason)
       const objective = text(data.objective)
       const facts = [
@@ -829,6 +829,8 @@ export function describeRamuTool(call: RamuToolCall, result?: RamuToolResult): R
         return reply('Completed the goal', 'Completing the goal', 'sparkles', quote(objective ?? reason), facts)
       if (status === 'paused')
         return reply('Paused the goal', 'Pausing the goal', 'sparkles', quote(reason ?? objective), facts)
+      if (status === 'waiting')
+        return reply('Left the goal waiting', 'Updating the goal', 'sparkles', quote(reason ?? objective), facts)
       if (status === 'blocked')
         return reply('Blocked the goal', 'Updating the goal', 'sparkles', quote(reason ?? objective), facts)
       return reply('Updated the goal', 'Updating the goal', 'sparkles', quote(reason) ?? status, facts)

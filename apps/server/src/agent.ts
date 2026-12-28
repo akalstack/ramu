@@ -1,7 +1,7 @@
 // Structured agent service: the façade over the collaborators in ./agent/. Each owns one slice of the state (sessions,
 // queue, goals, routing, sub-agents, ...); this class builds them, wires their hosts and exposes the public API.
 import { randomUUID } from 'node:crypto'
-import type { MessageOrigin } from '@ramu/shared/types'
+import type { GoalWait, MessageOrigin } from '@ramu/shared/types'
 import { answersWhilePaused, exemptFromPause, heldByPause } from './workspace/chatPause'
 import { recordOwnWork, storedCostRows, type OwnWorkUse, type StoredCostRow } from './agent/costReport'
 import type { ReadJob } from './agent/readQueries'
@@ -226,6 +226,12 @@ export class AgentService {
   awaitsMerge?: (taskId: string) => boolean
   /** Set by the server: a pull request this session follows still has checks running. */
   awaitsWatchedChecks?: (sessionId: string) => boolean
+  /** Set by the server: the pull request whose check results are still to reach this session, listed yet or not. */
+  checksToWaitFor?: (sessionId: string) => { number?: number } | null
+  /** Set by the server: reads this session's pull requests now, so `checksToWaitFor` is not a poll old. */
+  readWatchedChecks?: (sessionId: string) => Promise<void>
+  /** Set by the host once threads exist: a thread whose report this one waits for. */
+  awaitedThread?: (taskId: string) => { threadId: string; title?: string } | null
   /** Set by the server: this session follows an open pull request whose checks Ramu delivers to it. */
   deliversWatchedChecks?: (sessionId: string) => boolean
   /** Set by the server: queued pull request feedback that no longer applies. */
@@ -385,6 +391,14 @@ export class AgentService {
         this.all().some(
           (session) => session.id !== id && WRITING_STATES.includes(session.state) && session.covers.includes(cwd),
         ),
+      goalWait: (id) => this.goalWait(id),
+      lookAtWaits: async (id) => {
+        await this.readWatchedChecks?.(id)
+      },
+      holdCommands: (id) => {
+        parts.tasks.holdAnnouncedWaits(id, true)
+        this.commandWakes?.turnEnded(id, this.get(id).taskId, true)
+      },
       awaitsChecks: (id) => {
         // A provider loop never lets the turn end, so what the agent says it waits on is held while the turn runs.
         const taskId = this.get(id).taskId
@@ -447,6 +461,7 @@ export class AgentService {
         return parts.registry.runners
       },
       saveGoal: (...a) => parts.goals.saveGoal(...a),
+      turnStarting: (...a) => parts.goals.turnStarting(...a),
       scheduleGoal: (...a) => parts.goals.scheduleGoal(...a),
       turnEnded: (...a) => parts.goals.turnEnded(...a),
       scheduleProvider: (...a) => parts.providerWaits.scheduleProvider(...a),
@@ -884,6 +899,21 @@ export class AgentService {
   sessionHelperSummary(id: string): ThreadHelperSummary {
     const base = this.parts.store.helperSummary(id)
     return withHeld(base, this.commandWakes?.summary({ sessionId: id }) ?? null) ?? base
+  }
+
+  /**
+   * What a session could leave its goal waiting for: work Ramu follows that ends by itself, and on whose end the thread
+   * hears of it. A command counts only once the agent said it waits on it, so a development server holds no goal.
+   */
+  private goalWait(id: string): GoalWait | null {
+    const { taskId } = this.get(id)
+    const checks = this.checksToWaitFor?.(id)
+    if (checks) return { on: 'checks', ...(checks.number ? { pullRequest: checks.number } : {}) }
+    if (this.awaitsMerge?.(taskId)) return { on: 'checks' }
+    const { active, commands = 0 } = this.sessionHelperSummary(id)
+    if (commands) return { on: 'command', ...(commands > 1 ? { count: commands } : {}) }
+    if (this.awaitsReports?.(taskId)) return { on: 'thread', ...(this.awaitedThread?.(taskId) ?? {}) }
+    return active ? { on: 'other' } : null
   }
 
   /** The latest goal of a session for list views; cheap to call for every thread. */

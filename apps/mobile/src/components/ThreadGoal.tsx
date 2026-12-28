@@ -1,11 +1,9 @@
 import { View } from 'react-native'
-import { goalRowStatus } from '@ramu/shared/chat/goalHold'
-import { WORK_GOAL_LABELS } from '@ramu/shared/workCards'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import type { Chat } from '../runtime/types'
 import { font, space } from '../theme'
-import { GoalSheet } from './GoalSheet'
+import { GoalSheet, GoalStateText } from './GoalSheet'
 import { confirmClearGoal } from './confirmClearGoal'
 import { ClampedText, Sheet, T } from './ui'
 
@@ -32,12 +30,7 @@ export function ThreadGoal({ chat, open, onClose }: { chat: Chat; open: boolean;
         ) : goal ? (
           <View style={{ gap: space.xs, paddingTop: space.m }}>
             <ClampedText text={goal.objective} size={font.control} />
-            <T
-              size={font.caption}
-              tone={goalRowStatus(goal).tone === 'need' ? 'need' : goal.status === 'completed' ? 'ok' : 'text2'}
-            >
-              {say(WORK_GOAL_LABELS[goal.status])}
-            </T>
+            <GoalStateText goal={goal} />
             <T size={font.caption} tone="text2">
               {say('Reconnect to use these controls.')}
             </T>

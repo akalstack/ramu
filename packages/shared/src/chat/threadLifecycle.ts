@@ -1,8 +1,8 @@
 import { PAUSED_REASONS, waitReason } from '../resources'
-import type { ChatGoal } from '../types/goal'
+import type { ChatGoal, GoalWait } from '../types/goal'
 import type { Task, ThreadHold } from '../types/workspace'
 import type { Ordinal } from '../i18n'
-import { goalHold } from './goalHold'
+import { goalHold, goalWait, goalWaitWords } from './goalHold'
 
 /**
  * Where a thread is in its run, the one state every list, card, report and the phone reads:
@@ -17,13 +17,14 @@ export type LifecycleWait =
   | { on: 'person'; why: 'approval' | 'input' | 'goal-paused' | 'goal-blocked' | 'turn-limit'; requests?: number }
   /** Its messages are held until someone resumes them; `stopped` when the person's Stop holds them. */
   | { on: 'person'; why: 'queue-paused'; stopped?: true }
-  /** Another thread, by its id here. */
-  | { on: 'thread'; threadId: string; title?: string }
+  /** Another thread, by its id here; `goal` when a goal waits for it. */
+  | { on: 'thread'; threadId: string; title?: string; goal?: GoalWait }
   /**
    * Commands the agent said it waits on (tests, a build); it continues by itself when they end. With no commands, the
-   * checks of its pull request (`pullRequest`, its number) still run.
+   * checks of its pull request (`pullRequest`, its number) still run. `goal` is what a goal waits for: also a time, which
+   * an app that does not know it reads as checks.
    */
-  | { on: 'checks'; commands: number; names?: string[]; pullRequest?: number }
+  | { on: 'checks'; commands: number; names?: string[]; pullRequest?: number; goal?: GoalWait }
   /** Its turn on the host: room to run, the screen, or an app, with its place in line. */
   | { on: 'room'; hold: ThreadHold }
   /** A pause of its chat holds it until Resume. */
@@ -63,7 +64,8 @@ export function threadUiState(lifecycle: ThreadLifecycle): ThreadUiState {
     if (asksPerson(wait)) return 'needs-you'
     if (wait.on === 'person') return wait.why === 'goal-blocked' ? 'blocked' : 'paused'
     if (wait.on === 'paused') return 'paused'
-    if (wait.on === 'checks') return 'waiting-checks'
+    if (wait.on === 'checks')
+      return wait.goal && !['checks', 'command'].includes(wait.goal.on) ? 'waiting' : 'waiting-checks'
     if (wait.on === 'limit') return 'waiting-limit'
     return 'waiting'
   }
@@ -134,7 +136,8 @@ export type LifecycleTask = Pick<
 >
 
 /** The part of a goal that decides the state and says why; a `ChatGoal` and a list summary both fit. */
-export type LifecycleGoal = Pick<ChatGoal, 'status' | 'pausedBy'> & Partial<Pick<ChatGoal, 'closed' | 'reason'>>
+export type LifecycleGoal = Pick<ChatGoal, 'status' | 'pausedBy'> &
+  Partial<Pick<ChatGoal, 'closed' | 'reason' | 'waiting'>>
 
 /** What only the host can observe: the checks it saw pass after the last change, and work pushed to the remote. */
 export type LifecycleFacts = Pick<ThreadLifecycle, 'verified' | 'delivered' | 'ahead'>
@@ -151,6 +154,17 @@ function pullRequestDelivery(pr: LifecycleTask['pullRequest']): LifecycleDeliver
   if (!pr || pr.state === 'closed') return undefined
   return { via: pr.state === 'merged' ? 'merged' : 'pull-request', url: pr.url, number: pr.number }
 }
+
+/** A goal's own wait as a thread's. */
+const heldWait = (goal: GoalWait): LifecycleWait =>
+  goal.on === 'thread'
+    ? { on: 'thread', threadId: goal.threadId ?? '', ...(goal.title ? { title: goal.title } : {}), goal }
+    : {
+        on: 'checks',
+        commands: goal.on === 'command' ? (goal.count ?? 1) : 0,
+        ...(goal.pullRequest ? { pullRequest: goal.pullRequest } : {}),
+        goal,
+      }
 
 /** The number of an open pull request of the thread's own whose checks still run. */
 function pendingPullRequest(pr: LifecycleTask['pullRequest']): number | undefined {
@@ -192,6 +206,7 @@ export function threadLifecycle(
   // A done thread's goal is closed: it neither runs nor waits on the person, even as a host that closed none reports it.
   const unfinished = goal && goal.status !== 'completed' && !goal.closed && !task.doneAt ? goal : null
   const limitHold = goalHold(unfinished) === 'provider-limit'
+  const held = goalWait(unfinished)
   const limit = () => waiting({ on: 'limit', ...(task.waitingUntil ? { until: task.waitingUntil } : {}) })
   if (task.inputSummary?.count)
     return waiting({
@@ -237,6 +252,7 @@ export function threadLifecycle(
         on: 'checks',
         commands: helpers.commands,
         ...(helpers.commandNames?.length ? { names: helpers.commandNames } : {}),
+        ...(held ? { goal: held } : {}),
       })
     return unfinished?.status === 'active' ? with_('running', { goal: 'active' }) : with_('running')
   }
@@ -250,6 +266,8 @@ export function threadLifecycle(
     })
   if (task.waitingUntil || limitHold) return limit()
   if (task.status === 'failed') return with_('running', { outcome: 'failed' })
+  // A goal its agent left waiting goes on by itself, whatever it waits for.
+  if (held && task.executionState !== 'stopped') return waiting(heldWait(held))
   // A goal at rest while its pull request's checks run has nothing for the person to do, whatever it recorded.
   const checking =
     (unfinished?.status === 'active' || unfinished?.status === 'blocked') && task.executionState !== 'stopped'
@@ -286,8 +304,8 @@ export interface LifecycleChip {
 const PERSON_LABELS: Record<Extract<LifecycleWait, { on: 'person' }>['why'], string> = {
   approval: 'Approval needed',
   input: 'Waiting on you',
-  'goal-paused': 'Goal paused',
-  'goal-blocked': 'Goal blocked',
+  'goal-paused': 'Paused',
+  'goal-blocked': 'Blocked',
   'turn-limit': 'Goal turn limit reached',
   'queue-paused': 'Messages paused',
 }
@@ -330,8 +348,10 @@ export function lifecycleChip(lifecycle: ThreadLifecycle): LifecycleChip {
           wait.why === 'queue-paused' && wait.stopped
             ? 'Messages paused: you stopped this thread'
             : PERSON_LABELS[wait.why]
-        return { label, tone: asksPerson(wait) ? 'person' : 'quiet' }
+        // Blocked is amber too: it needs nothing answered, but stays put until the person writes or resumes it.
+        return { label, tone: asksPerson(wait) || wait.why === 'goal-blocked' ? 'person' : 'quiet' }
       }
+      if ('goal' in wait && wait.goal) return { ...goalWaitWords(wait.goal), tone: 'quiet' }
       if (wait.on === 'thread')
         return wait.title
           ? { label: 'Waiting on "{0}"', values: { 0: wait.title }, tone: 'quiet' }

@@ -8,9 +8,10 @@ import {
   DEFAULT_GOAL_PREFERENCES,
   type ChatGoal,
   type GoalEvidence,
+  type GoalWait,
 } from '@ramu/shared/types'
 import { isOver, peakFor } from '@ramu/shared/providers/routing'
-import { goalContinues, goalReason, isLimitHold, isUserPaused } from '@ramu/shared/chat/goalHold'
+import { goalContinues, goalReason, goalWait, isLimitHold, isUserPaused } from '@ramu/shared/chat/goalHold'
 import { goalStart, nativeObjective, openGoal } from './goals'
 import type { AdmissionClass } from '../background/admission'
 import { isConversationThread } from '../workspace/channelThreads'
@@ -35,6 +36,10 @@ export function takesGoals(session: { parentId?: string | null }): boolean {
 
 /** How often a goal that waits for other threads' reports is looked at again. */
 const AWAIT_REPORTS_MS = 5000
+
+/** What an agent is told when it would leave its goal waiting for nothing, which would never end. */
+const NOTHING_TO_WAIT_FOR =
+  'The goal does not wait: nothing Ramu follows is still running here, neither checks of a pull request of this thread, nor a command you said you wait on, nor a thread you started. If what you waited for has finished, read its result and carry on. For a command you started earlier, call background_wait with its id first. For something Ramu cannot follow (a run elsewhere, a deploy), pass minutes to look again after that long. Use blocked only for something the person must give or do.'
 
 /** What a chat is told when it or the person asks it for a goal. */
 export const CHAT_GOAL_REFUSAL =
@@ -66,6 +71,12 @@ export interface GoalManagerHost
   awaitsReports(taskId: string): boolean
   /** Whether commands the session said it waits on still run, or Ramu holds a merge for the thread until checks pass. */
   awaitsChecks(id: string): boolean
+  /** What the session's goal could wait for now: work Ramu follows that ends by itself. */
+  goalWait(id: string): GoalWait | null
+  /** Reads what `goalWait` says of checks again now. */
+  lookAtWaits(id: string): Promise<void>
+  /** Counts the commands the session launched this turn, and which still run, as ones it waits on. */
+  holdCommands(id: string): void
   preferences(): AppPreferences | undefined
   shutdown(): AgentService['shutdown']
   usage(): AgentService['usage']
@@ -199,6 +210,8 @@ export class GoalManager {
     // Only an active goal runs in a provider's loop: any other state takes it back, and a new goal starts unhanded.
     if (goal?.native?.armed && (goal.status !== 'active' || goal.id !== before?.id))
       goal = { ...goal, native: { ...goal.native, armed: false } }
+    // Only an active goal waits; one that is held or over is not also waiting.
+    if (goal?.waiting && goal.status !== 'active') goal = { ...goal, waiting: undefined }
     if (before?.native?.armed && (!goal?.native?.armed || goal.id !== before.id)) this.releaseNative(id)
     this.host.record(id, { kind: 'goal', goal })
     this.latestGoals.set(id, goal)
@@ -351,7 +364,9 @@ export class GoalManager {
       ...(report.rounds !== undefined ? { rounds: report.rounds } : {}),
       ...(report.tokens !== undefined ? { tokens: report.tokens } : {}),
       ...(report.seconds !== undefined ? { seconds: report.seconds } : {}),
-      ...(report.reason ? { reason: report.reason } : {}),
+      ...(report.reason && report.reason !== goal!.native?.reason
+        ? { reason: report.reason, reasonAt: Date.now() }
+        : {}),
     }
     const current = goal!
     if (report.status === 'active') {
@@ -401,7 +416,7 @@ export class GoalManager {
     const own = !!goal && ownCopy(goal, report.objective)
     // Held paused for the turn that set it, or met and over: it starts no turns, and the next hand-over replaces it.
     if (own && report.status !== 'active') return
-    if (own && (goal.status !== 'active' || this.mustWait(id))) void driver.stop?.().catch(() => {})
+    if (own && (goal.status !== 'active' || goal.waiting || this.mustWait(id))) void driver.stop?.().catch(() => {})
     void driver.control.clear().catch(() => {})
     if (own || report.status !== 'active' || !goal || goal.status !== 'active') return
     // Blocked rather than paused: the person did not stop it, so it waits in Needs you until they reply or resume it.
@@ -439,7 +454,24 @@ export class GoalManager {
    */
   private takeBack(id: string, goal: ChatGoal, stop = false): void {
     this.releaseNative(id, stop)
-    this.saveGoal(id, { ...goal, native: { ...goal.native!, armed: false }, updatedAt: Date.now() })
+    const waiting = this.host.goalWait(id) ?? undefined
+    this.saveGoal(id, { ...goal, waiting, native: { ...goal.native!, armed: false }, updatedAt: Date.now() })
+  }
+
+  /** Whether what a goal was left waiting for is still to come. */
+  private stillWaits(id: string, wait: GoalWait): boolean {
+    return wait.on === 'time' ? (wait.until ?? 0) > Date.now() : !!this.host.goalWait(id)
+  }
+
+  /**
+   * A message starts a turn in a thread whose goal waits: the goal is active again when what it waited for has come. A
+   * wait for a time ends with any message, since the agent looks again now.
+   */
+  turnStarting(id: string): void {
+    const goal = this.getGoal(id)
+    const wait = goalWait(goal)
+    if (wait && (wait.on === 'time' || !this.stillWaits(id, wait)))
+      this.saveGoal(id, { ...goal!, waiting: undefined, updatedAt: Date.now() })
   }
 
   /** A turn ended: a provider loop that runs each round as its own turn is taken back here when the thread waits. */
@@ -459,28 +491,56 @@ export class GoalManager {
 
   /**
    * What the agent says about its goal. Progress and a completion claim are kept on the goal; only the provider's own
-   * loop says the goal is met. A blocker stops the goal for the person.
+   * loop says the goal is met. A wait keeps the goal active without turns until what it waits for has come; it is
+   * refused when nothing Ramu follows would end it. A blocker stops the goal for the person, unless its checks or the
+   * commands it waits on still run: those end by themselves, so it waits for them.
    */
   async updateGoal(
     id: string,
-    status: 'active' | 'completed' | 'blocked',
+    status: 'active' | 'completed' | 'blocked' | 'waiting',
     reason: string,
     evidence?: GoalEvidence,
+    minutes?: number,
   ): Promise<ChatGoal> {
-    const goal = this.getGoal(id)
-    if (!goal || !['active', 'blocked'].includes(goal.status))
-      throw new Error('No active goal. Only the user can resume a paused goal.')
+    const open = () => {
+      const goal = this.getGoal(id)
+      return goal && ['active', 'blocked'].includes(goal.status) ? goal : null
+    }
+    if (!open()) throw new Error('No active goal. Only the user can resume a paused goal.')
     if (!reason.trim() || reason.length > 8000)
       throw new Error('Include unfinished work, completion evidence, or the blocker.')
+    const waiting = await this.waitFor(id, status, minutes)
+    // Read again: the person may have paused or cleared it while the checks were read.
+    const goal = open()
+    if (!goal) throw new Error('The goal was paused or cleared meanwhile. Only the user can resume it.')
     // Only the files are kept: the checks are the provider loop's to read in the conversation.
     const { checks: _checks, ...files } = evidence ?? { checks: [], changedFiles: [] }
     return this.saveGoal(id, {
       ...goal,
-      status: status === 'blocked' ? 'blocked' : 'active',
+      status: status === 'blocked' && !waiting ? 'blocked' : 'active',
+      waiting,
+      // Its loop starts no turn while the goal waits.
+      ...(waiting && goal.native ? { native: { ...goal.native, armed: false } } : {}),
       reason: reason.trim(),
       ...(evidence ? { evidence: files } : {}),
       updatedAt: Date.now(),
     })!
+  }
+
+  /** What an agent's word about its goal leaves it waiting for; throws for a wait nothing would end. */
+  private async waitFor(id: string, status: string, minutes?: number): Promise<GoalWait | undefined> {
+    if (status !== 'waiting' && status !== 'blocked') return undefined
+    if (status === 'waiting' && minutes) return { on: 'time', until: Date.now() + minutes * 60_000 }
+    await this.host.lookAtWaits(id)
+    const found = this.host.goalWait(id)
+    if (status === 'blocked') return found?.on === 'checks' || found?.on === 'command' ? found : undefined
+    if (found) return found
+    // Its result is already in the queue and goes out as this turn ends.
+    if (this.queuedToGo(id)) return { on: 'other' }
+    this.host.holdCommands(id)
+    const held = this.host.goalWait(id)
+    if (held) return held
+    throw new Error(NOTHING_TO_WAIT_FOR)
   }
 
   controlGoal(id: string, action: 'pause' | 'resume' | 'clear', by?: ChatGoal['resumedBy']): ChatGoal | null {
@@ -499,6 +559,7 @@ export class GoalManager {
       pausedBy: action === 'pause' ? 'user' : undefined,
       pausedAt: action === 'pause' ? heldSince(goal) : undefined,
       resumedBy: action === 'resume' ? by : undefined,
+      waiting: undefined,
       turns: action === 'resume' ? 0 : goal.turns,
       retryAt: undefined,
       retryDelay: undefined,
@@ -606,6 +667,15 @@ export class GoalManager {
     ) {
       this.scheduleGoal(id, 1000)
       return
+    }
+    if (goal.waiting) {
+      if (this.stillWaits(id, goal.waiting)) {
+        const left = goal.waiting.until ? goal.waiting.until - Date.now() : AWAIT_REPORTS_MS
+        // At most a minute at a time: a computer that slept through the time notices soon after it wakes.
+        this.scheduleGoal(id, Math.min(60_000, Math.max(0, left)))
+        return
+      }
+      goal = this.saveGoal(id, { ...goal, waiting: undefined, updatedAt: Date.now() })!
     }
     // Looked at again rather than left to what it waits for: a thread the person stops or takes over sends no report.
     if (this.mustWait(id)) {

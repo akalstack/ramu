@@ -43,7 +43,7 @@ export interface SessionStarterHost
       | 'workspaceQueue'
       | 'workspaceReservations'
     >,
-    Pick<GoalManager, 'controlGoal' | 'getGoal' | 'goalPreferences'>,
+    Pick<GoalManager, 'controlGoal' | 'getGoal' | 'goalPreferences' | 'turnStarting'>,
     Pick<
       SessionProcess,
       | 'fail'
@@ -298,6 +298,7 @@ export class SessionStarter {
     if (!recordUser && !this.host.isRecoveryPending(id) && !internalGoal && !providerRetry) return
     if (recordUser) this.db.prepare('DELETE FROM agent_recovery WHERE session_id = ?').run(id)
     if (recordUser && this.host.getGoal(id)?.status === 'blocked') this.host.controlGoal(id, 'resume')
+    if (recordUser) this.host.turnStarting(id)
     // Follow-ups carry only the changing goal state, plus the policy once if the launch instructions left it out.
     const goal = !s.parentId ? openGoal(this.host.getGoal(id)) : null
     const sendPolicy = !!goal && !this.host.goalPolicySent.has(id)

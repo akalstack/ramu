@@ -10,6 +10,7 @@ import type { AgentEvent } from '../types'
 import type { AgentStep } from './agentActivity'
 import { heavyPart, type RemoteKind } from '../heavyCommands'
 import { threadLifecycle, type LifecycleGoal, type LifecycleTask, type LifecycleWait } from './threadLifecycle'
+import { goalWaitWords } from './goalHold'
 import { threadWaitOver } from './waitedThreads'
 
 /** What a thread list shows for one thread. `short` and `full` are catalog keys, translated where they are shown. */
@@ -271,7 +272,7 @@ const PERSON_STATUS: Record<Extract<LifecycleWait, { on: 'person' }>['why'], Thr
     full: 'Waiting for your input',
     next: 'Answer to let the agent continue.',
   },
-  'goal-paused': { kind: 'paused', short: 'Paused', full: 'Goal paused', next: 'Resume the goal to continue.' },
+  'goal-paused': { kind: 'paused', short: 'Paused', full: 'Paused', next: 'Resume the goal to continue.' },
   'queue-paused': {
     kind: 'paused',
     short: 'Paused',
@@ -281,7 +282,7 @@ const PERSON_STATUS: Record<Extract<LifecycleWait, { on: 'person' }>['why'], Thr
   'goal-blocked': {
     kind: 'blocked',
     short: 'Blocked',
-    full: 'Goal blocked',
+    full: 'Blocked',
     next: 'Resume the goal, or send a message with what it needs.',
   },
   'turn-limit': {
@@ -294,6 +295,16 @@ const PERSON_STATUS: Record<Extract<LifecycleWait, { on: 'person' }>['why'], Thr
 
 /** What a lifecycle wait reads as in a list; null for a wait the list says nothing about. */
 function waitStatus(wait: LifecycleWait, reason?: string): ThreadStatus | null {
+  if ('goal' in wait && wait.goal) {
+    const { label, values } = goalWaitWords(wait.goal)
+    return {
+      kind: 'waiting',
+      short: label,
+      full: label,
+      ...(values ? { values } : {}),
+      next: 'It continues by itself.',
+    }
+  }
   switch (wait.on) {
     case 'person':
       if (wait.why === 'queue-paused' && wait.stopped)
