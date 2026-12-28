@@ -69,6 +69,26 @@ export interface ProblemOutboxEntry {
   visible: boolean
 }
 
+/**
+ * How long one screen of the phone took to open, in milliseconds from the tap. Numbers and the kind of screen only,
+ * never a title.
+ */
+export interface ProblemOpening {
+  screen: string
+  at: number
+  /** When it began to slide in, and when it stood still. */
+  slide?: number
+  settled?: number
+  /** When a conversation's rows showed. */
+  shown?: number
+  /** The longest the app's code held everything up meanwhile. */
+  held: number
+  /** How many items the phone held of the conversation as it opened. */
+  items?: number
+}
+/** The most openings a report takes. */
+export const PROBLEM_OPENINGS_MAX = 40
+
 export interface ProblemReportInput {
   note: string
   category: ProblemCategory
@@ -78,6 +98,8 @@ export interface ProblemReportInput {
   client: ProblemClient
   /** The reporting phone's outbox; a host that predates it ignores it. */
   outbox?: ProblemOutboxEntry[]
+  /** How long its latest screens took to open; a host that predates it ignores it. */
+  openings?: ProblemOpening[]
 }
 
 export interface ProblemCrashInput {
@@ -134,6 +156,8 @@ export interface ProblemDiagnostics {
   queuedCommands?: unknown
   /** The messages still waiting on the reporting phone, without their words. */
   outbox?: ProblemOutboxEntry[]
+  /** How long the reporting phone's latest screens took to open. */
+  openings?: ProblemOpening[]
 }
 
 export interface Problem extends ProblemSummary {
@@ -235,6 +259,7 @@ export function problemBrief(problem: Problem): string {
   if (d.disk !== undefined) section('Disk', json(d.disk, 3000), 'json')
   if (d.runningThreads !== undefined) section('Running threads', json(d.runningThreads, 3000), 'json')
   if (d.outbox?.length) section('Phone outbox', json(d.outbox, 3000), 'json')
+  if (d.openings?.length) section('Phone screen openings (ms from the tap)', json(d.openings, 4000), 'json')
   if (d.log.length) section('Service log (last 80 lines)', d.log.slice(-80).join('\n'))
   return lines.join('\n')
 }

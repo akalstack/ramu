@@ -3,7 +3,6 @@ import { StartingBrief, useHostStart } from '../../../components/StartingThread'
 import { shownChat } from '../../../runtime/chatSettings'
 import { chosenLogin } from '@ramu/shared/chat/threadSettings'
 import { projectIdentity, useHostIdentities } from '../../../runtime/identities'
-import { ProjectIcon } from '../../../components/ProjectIcon'
 import { noteThreadHost } from '@ramu/shared/resources'
 import { messageIds } from '@ramu/shared/chat/messageIds'
 import { summaryAliases, turnClockRow, turnTopRow } from '../../../runtime/turnTop'
@@ -19,6 +18,7 @@ import { coverMarkBox, missingThread, threadView } from '../../../runtime/conver
 import { useThreadLookup } from '../../../runtime/useThreadLookup'
 import { archivedByText } from '../../../runtime/archivedThreads'
 import { shareRows } from '../../../runtime/shareRows'
+import { latestTurnsStart } from '../../../runtime/latestTurns'
 import { quoteRow, turnsToReach } from '../../../runtime/quoteRow'
 import { threadChoice } from '../../../runtime/modelPick'
 import { VIEW_ONLY_WRITE_NOTICE } from '../../../runtime/viewerAccess'
@@ -100,14 +100,7 @@ import { handOverAside } from '../../../runtime/asideQuestion'
 import { commitAndPush, pushBranch } from '../../../runtime/gitQuick'
 import { chooseCommitBranch } from '../../../runtime/commitBranchPrompt'
 import { STANDALONE, providerNames } from '../../../runtime/types'
-import {
-  BAR_TEXT_CAP,
-  Header,
-  HeaderButton,
-  HeaderMenu,
-  Screen,
-  PageKeyboardLegendList,
-} from '../../../components/Screen'
+import { Header, HeaderButton, HeaderMenu, Screen, PageKeyboardLegendList } from '../../../components/Screen'
 import type { LegendListRef } from '@legendapp/list/react-native'
 import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
@@ -146,7 +139,6 @@ import { ContinueOnHostSheet } from '../../../components/ContinueOnHost'
 import type { Chat, TranscriptItem } from '../../../runtime/types'
 import { sameAgentSettings } from '@ramu/shared/chat/settingsChanges'
 import { firstSentenceTitle } from '@ramu/shared/text'
-import { projectNamesHost } from '@ramu/shared/workspace/projectPlace'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { StartThreadSheet } from '../../../components/StartThreadSheet'
 import type { AgentSettings, QueuedMessage } from '@ramu/shared/types'
@@ -172,15 +164,14 @@ import {
 import { ApprovalSheet } from '../../../components/ApprovalSheet'
 import { pendingApproval } from '../../../runtime/approvals'
 import { ThreadGoal } from '../../../components/ThreadGoal'
-import { StatusGlyph } from '../../../components/StatusGlyph'
-import { statusKind, threadStatus } from '@ramu/shared/chat/threadStatus'
-import { threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
-import { waitedThreadsLine } from '@ramu/shared/chat/waitedThreads'
-import { ThreadsButton } from '../../../components/StartedCounts'
-import { rowEmphasis, rowStateWord } from '@ramu/shared/chat/threadRowFact'
+import { hostStatusText, ThreadSubtitle } from '../../../components/ThreadSubtitle'
+import { OpeningThread } from '../../../components/OpeningThread'
+import { OnceOpen } from '../../../components/OnceOpen'
+import { useOpening } from '../../../runtime/useOpening'
+import { openingTimes } from '../../../runtime/openingTimes'
 import { ImageGalleryProvider } from '../../../components/ImageGallery'
 import { RunCommandProvider } from '../../../runtime/runCommand'
-import { Button, ConnectionDot, SHEET_SETTLE_MS, Sheet, T, tap } from '../../../components/ui'
+import { Button, SHEET_SETTLE_MS, Sheet, T, tap } from '../../../components/ui'
 import { BottomFade, Glass } from '../../../components/Glass'
 import { ComposerDock, KeyboardLift, useKeyboardHeight } from '../../../components/Keyboard'
 import { FOLLOW_END_THRESHOLD, useSendScroll } from '../../../components/sendScroll'
@@ -293,6 +284,16 @@ const OPENED_SETTLE_MS = 250
 /** How long after a letter a find moves to its match, so typing does not move the list each time. */
 const TYPING_MS = 220
 
+/**
+ * How long an opening list stands still before its rows show (a few frames: it follows its own end from then on), and
+ * the longest they wait for that.
+ */
+const REST_MS = 50
+const REST_LIMIT_MS = 250
+
+/** Rows that came this soon simply show; a wait long enough to be seen fades into them. */
+const FADE_AFTER_MS = 600
+
 /** How long a screen takes to slide away before a sheet can open over the one behind it. */
 const PAGE_LEAVES_MS = 450
 
@@ -313,17 +314,24 @@ export default function ChatScreen() {
     details?: string
   }>()
   const viewer = threadViewerParam(view)
+  // A thread this phone does not hold only says that it loads, and one just started takes over from New thread as it is.
+  const chat = useChat(id)
+  const drawn = useOpening(!!started || !chat)
   return (
     <ThreadSplit id={id} from={from}>
-      <ChatView
-        key={id}
-        id={id}
-        started={started}
-        approve={approve === '1'}
-        asks={asks === '1'}
-        details={details === '1'}
-        view={viewer ? { viewer, ...(tab ? { tabId: tab } : {}) } : undefined}
-      />
+      {!drawn && chat ? (
+        <OpeningThread chat={chat} />
+      ) : (
+        <ChatView
+          key={id}
+          id={id}
+          started={started}
+          approve={approve === '1'}
+          asks={asks === '1'}
+          details={details === '1'}
+          view={viewer ? { viewer, ...(tab ? { tabId: tab } : {}) } : undefined}
+        />
+      )}
     </ThreadSplit>
   )
 }
@@ -498,15 +506,23 @@ function ChatView({
   const settleReveal = () => {
     if (atRest || !listReady) return
     // A thread being written keeps moving its end, so the wait for it to rest has a limit.
-    restCap.current ??= setTimeout(() => setAtRest(true), 1000)
+    restCap.current ??= setTimeout(() => setAtRest(true), REST_LIMIT_MS)
     if (restTimer.current) clearTimeout(restTimer.current)
-    restTimer.current = setTimeout(() => setAtRest(true), 100)
+    restTimer.current = setTimeout(() => setAtRest(true), REST_MS)
   }
   useEffect(() => {
     if (listReady) settleReveal()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs as the list becomes ready; settleReveal reads the screen as it is then
   }, [listReady])
   useEffect(() => clearRest, [])
+  const rowsVisible = listReady && atRest
+  useEffect(() => {
+    openingTimes.conversation(chat?.items.length ?? 0)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [mount only] by design: what the phone held as it opened
+  }, [])
+  useEffect(() => {
+    if (rowsVisible) openingTimes.shown()
+  }, [rowsVisible])
   // The thread has been loading too long (see OPEN_LIMIT_MS). Any progress starts that wait again.
   const [late, setLate] = useState(false)
   useEffect(() => setLate(false), [id, openReady, listReady, listedOn.read])
@@ -900,6 +916,8 @@ function ChatView({
   // New chat blocks animate in; first loads, history pagination and recycled rows do not.
   const openedAt = useRef(Date.now())
   const seen = useRef(new Set<string>())
+  /** Where the rows began when `seen` was last filled. */
+  const seenFrom = useRef(0)
   // Finished turns fold into their summary row; the running turn renders block by block, and only its newest reply animates.
   // The host streams the open thread's transcript in full and every other thread in brief, so a thread on screen asks for it.
   useEffect(() => {
@@ -1005,13 +1023,26 @@ function ChatView({
     () => workLine !== undefined && openRows.get(`summary:${workLine}`) === true,
   )
   const openedLine = workOpen ? workLine : undefined
+  // A long chat draws its latest turns; "Earlier turns" brings back the previous page without moving what you are reading.
+  const [turnsShown, setTurnsShown] = useState(TURN_PAGE)
+  // Rows are built for those turns only, until something further up is asked for (a quote's source).
+  const [allTurns, setAllTurns] = useState(false)
+  const builtFrom = useRef<string>(undefined)
+  const builtAt = useMemo(() => {
+    const items = chat?.items ?? []
+    const start = allTurns ? 0 : latestTurnsStart(items, turnsShown, builtFrom.current)
+    builtFrom.current = start ? items[start]!.id : undefined
+    return start
+  }, [chat?.items, turnsShown, allTurns])
   const rows = useMemo(() => {
+    const all = chat?.items ?? []
+    const items = builtAt ? all.slice(builtAt) : all
     if (!away || heldTurns.current.chat !== id) heldTurns.current = { chat: id, turns: [] }
     const next = shareRows(
       previousRows.current,
       threadRows(
         {
-          items: chat?.items ?? [],
+          items,
           status: chat?.status,
           executionState: chat?.executionState,
           awaited: chat?.awaited,
@@ -1025,6 +1056,7 @@ function ChatView({
         foldSay,
         heldTurns.current.turns,
         openedLine,
+        all,
       ),
     )
     previousRows.current = next
@@ -1034,6 +1066,7 @@ function ChatView({
     return next
   }, [
     chat?.items,
+    builtAt,
     chat?.goal,
     chat?.status,
     chat?.executionState,
@@ -1069,12 +1102,13 @@ function ChatView({
     setListReady(false)
   }
   const initialItems = chat?.items
-  if ((settling || !arrivalReady.current) && initialItems?.length) {
+  // Earlier turns brought back are not new either.
+  const reachesBack = builtAt < seenFrom.current
+  seenFrom.current = builtAt
+  if ((settling || reachesBack || !arrivalReady.current) && initialItems?.length) {
     for (const row of rows) seen.current.add(rowKey(row))
     arrivalReady.current = true
   }
-  // A long chat draws its latest turns; "Earlier turns" brings back the previous page without moving what you are reading.
-  const [turnsShown, setTurnsShown] = useState(TURN_PAGE)
   const firstTurn = useRef<string>(undefined)
   const { pageRows, hiddenTurns, turnStarts } = useMemo(() => {
     const users = rows.flatMap((row, index) => (row.kind === 'user' ? [{ id: row.id, index }] : []))
@@ -1172,6 +1206,8 @@ function ChatView({
     if (!jump || jump.reading || jump.chat !== id || !chat) return
     const say = (text: string, values?: Record<string, string>) => translate(shown.language, text, values)
     const source = quoteRow(rows, jump.quote, jump.before)
+    // Not in the turns drawn: the earlier ones are built and looked through before the host is asked.
+    if (!source && builtAt) return setAllTurns(true)
     const step = jumpStep(!!source, jump.stage, !!chat.items?.some((item) => item.kind === 'earlier-work'))
     if (source && step === 'show') {
       const index = source.index - (hiddenTurns ? turnStarts[hiddenTurns]! : 0)
@@ -1214,7 +1250,7 @@ function ChatView({
       unreadable,
     )
     // eslint-disable-next-line react-hooks/exhaustive-deps -- steps on when the request or the rows change; the rest is read as it is then
-  }, [jump, rows, hiddenTurns])
+  }, [jump, rows, hiddenTurns, builtAt])
   // Find in the loaded turns: a match scrolls into view and lights up, as a quote's source does.
   // Its folds open first, outermost first, as the person would open them; they can fold them again.
   const jumpToMatch = (match: FindMatch, query: string) => {
@@ -1459,54 +1495,11 @@ function ChatView({
       </Screen>
     )
   }
+  const sessionId = chat.sessionId
   const live = git?.chatId === chat.id ? git : undefined
   const branch = live?.branch ?? chat.branch
-  // The thread's state in the one status language, first in the header's line, read from the same live rule as its
-  // row: a wait on threads says how many still work and clears once they ended, or when the chat itself works.
-  const headerGoal = chat.goal
-  const headerStatus = chat.pending ? null : threadStatus(chat, false, headerGoal)
-  const headerWaits = headerStatus ? waitedThreadsLine(threadLifecycle(chat, headerGoal).waiting, chat.waitingOn) : null
-  // A running thread already shows it works at the end of the chat, so the header marks only what needs a look.
-  const headerKind = headerStatus ? statusKind(headerStatus) : null
-  const headerEmphasis = rowEmphasis(headerStatus, headerWaits)
-  const headerTone = (
-    { ongoing: 'accent', held: 'accent', 'needs-you': 'need', failed: 'bad', quiet: 'text2' } as const
-  )[headerEmphasis]
-  // The mark always comes with its word: a glyph alone under the title read as a stray red dot.
-  const headerGlyph = headerWaits ? (
-    <>
-      <StatusGlyph
-        status={headerWaits.tone === 'need' ? 'needs-you' : headerWaits.tone === 'bad' ? 'failed' : 'running'}
-        size={11}
-        label={null}
-      />
-      <T
-        maxFontSizeMultiplier={BAR_TEXT_CAP}
-        size={font.caption}
-        tone={headerTone}
-        numberOfLines={1}
-        style={{ flexShrink: 1, minWidth: 0 }}
-      >
-        {`${tr(headerWaits.text, headerWaits.values)} ·`}
-      </T>
-    </>
-  ) : headerStatus && headerKind && headerKind !== 'running' ? (
-    <>
-      <StatusGlyph status={headerKind} held={headerEmphasis === 'held'} size={11} />
-      <T
-        maxFontSizeMultiplier={BAR_TEXT_CAP}
-        size={font.caption}
-        tone={headerTone}
-        numberOfLines={1}
-        style={[{ flexShrink: 1, minWidth: 0 }, headerEmphasis === 'held' ? { opacity: 0.7 } : null]}
-      >
-        {`${tr(rowStateWord(headerStatus), headerStatus.values)} ·`}
-      </T>
-    </>
-  ) : null
   const identity = projectIdentity(hostIdentities, chat?.projectId)
   const projectEntry = chat.projectId === STANDALONE ? undefined : shown.projects.find((p) => p.id === chat.projectId)
-  const project = chat.projectId === STANDALONE ? tr('Standalone') : projectEntry?.name
   const running = chat.status === 'running'
   const turnCounts = rows.some((row) => row.kind === 'summary' && !!row.running)
   // Stopped by you or failed since the last message: the empty send button becomes Continue.
@@ -1677,7 +1670,7 @@ function ChatView({
   // is away. Never an empty page.
   const body = threadView({
     rows: listRows.length > 0,
-    rowsVisible: listReady && atRest,
+    rowsVisible,
     start: !!parked.data || !!hostStart.data,
     starting: !!chat.startSettings,
     sessionId: chat.sessionId,
@@ -1903,16 +1896,7 @@ function ChatView({
   // never lengthen the menu.
   const say_ = (text: string) => translate(shown.language, text)
   const hostName = computer?.name ?? tr('Host unavailable')
-  const hostBusy = computer?.status === 'online' && !!computer.busy
-  const hostStatus = hostBusy
-    ? tr('Host busy · catching up')
-    : computer?.status === 'online'
-      ? tr('Online')
-      : computer?.status === 'connecting'
-        ? tr('Connecting…')
-        : tr('Offline')
-  // A busy host is named in the header like one that is not reachable, since work waits on it either way.
-  const hostOnline = computer?.status === 'online' && !hostBusy
+  const hostStatus = hostStatusText(computer, tr)
   const submenus: Record<string, import('../../../components/Screen').HeaderMenuAction['submenu']> = {
     continue: { title: tr('Continue'), icon: 'arrow.triangle.branch' },
     more: { title: tr('Tools'), icon: 'wrench.and.screwdriver' },
@@ -2120,76 +2104,7 @@ function ChatView({
             back
             solid
             title={chat.title}
-            subtitle={
-              chat.projectId !== STANDALONE ? (
-                // One short line: the thread's state and its project. Branch, host, checkout, model and origin are in the
-                // details the title opens; the host is named here only while it is not reachable, since that blocks work.
-                <View
-                  accessible
-                  accessibilityLabel={
-                    hostOnline
-                      ? tr('Repository {0}', { 0: project ?? '' })
-                      : tr('Repository {0} on {1}', { 0: project ?? '', 1: `${hostName} · ${hostStatus}` })
-                  }
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%' }}
-                >
-                  {headerGlyph}
-                  {projectEntry ? <ProjectIcon project={projectEntry} size={14} /> : null}
-                  <T
-                    maxFontSizeMultiplier={BAR_TEXT_CAP}
-                    size={font.caption}
-                    tone="text2"
-                    numberOfLines={1}
-                    style={{ flexShrink: 1 }}
-                  >
-                    {project}
-                  </T>
-                  {hostOnline ? null : (
-                    <>
-                      <ConnectionDot status={hostBusy ? 'connecting' : (computer?.status ?? 'offline')} size={5} />
-                      <T
-                        maxFontSizeMultiplier={BAR_TEXT_CAP}
-                        size={font.caption}
-                        tone="text2"
-                        numberOfLines={1}
-                        style={{ flexShrink: 1 }}
-                      >
-                        {hostBusy ? hostStatus : hostName}
-                      </T>
-                    </>
-                  )}
-                </View>
-              ) : (
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%' }}>
-                  {inChat ? <ThreadsButton chat={chat} onPress={openThreads} /> : null}
-                  {/* A chat waiting on its threads says so with the button's count, never twice. */}
-                  {inChat && headerWaits ? null : headerGlyph}
-                  {/* A project names its host only with several to tell apart, or while it is not reachable. */}
-                  {!inChat || projectNamesHost(shown.computers.length, hostOnline) ? (
-                    <View
-                      accessible
-                      accessibilityLabel={`${hostName} · ${hostStatus}`}
-                      style={{ flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1, minWidth: 0 }}
-                    >
-                      {/* The host's dot belongs to its icon, so a long line never pushes it into the actions. */}
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 0 }}>
-                        <Monitor size={11} color={c.text2} />
-                        <ConnectionDot status={computer?.status ?? 'offline'} size={5} />
-                      </View>
-                      <T
-                        maxFontSizeMultiplier={BAR_TEXT_CAP}
-                        size={font.caption}
-                        tone="text2"
-                        numberOfLines={1}
-                        style={{ flexShrink: 1, minWidth: 0 }}
-                      >
-                        {hostName}
-                      </T>
-                    </View>
-                  ) : null}
-                </View>
-              )
-            }
+            subtitle={<ThreadSubtitle chat={chat} onThreads={openThreads} />}
             onTitlePress={chat.pending ? undefined : () => setInfoOpen(true)}
             right={
               !chat.pending && !emptyChat ? (
@@ -2245,24 +2160,34 @@ function ChatView({
               ) : null
             }
           />
-          <ThreadGoal chat={chat} open={goalOpen} onClose={() => setGoalOpen(false)} />
-          <ApprovalSheet
-            chat={chat}
-            open={approving}
-            onClose={() => setApproving(false)}
-            onOpenThread={() => setApproving(false)}
-          />
-          <PlanUsageSheet
-            hosts={[chat.computerId]}
-            open={usageOpen}
-            onClose={() => setUsageOpen(false)}
-            chosen={chat.settings ? chosenLogin(chat.settings, !!chat.sessionId) : undefined}
-            context={
-              <View style={{ padding: space.m }}>
-                <ContextMeter computerId={chat.computerId} sessionId={chat.sessionId} />
-              </View>
-            }
-          />
+          <OnceOpen open={goalOpen}>
+            {() => <ThreadGoal chat={chat} open={goalOpen} onClose={() => setGoalOpen(false)} />}
+          </OnceOpen>
+          <OnceOpen open={approving}>
+            {() => (
+              <ApprovalSheet
+                chat={chat}
+                open={approving}
+                onClose={() => setApproving(false)}
+                onOpenThread={() => setApproving(false)}
+              />
+            )}
+          </OnceOpen>
+          <OnceOpen open={usageOpen}>
+            {() => (
+              <PlanUsageSheet
+                hosts={[chat.computerId]}
+                open={usageOpen}
+                onClose={() => setUsageOpen(false)}
+                chosen={chat.settings ? chosenLogin(chat.settings, !!chat.sessionId) : undefined}
+                context={
+                  <View style={{ padding: space.m }}>
+                    <ContextMeter computerId={chat.computerId} sessionId={chat.sessionId} />
+                  </View>
+                }
+              />
+            )}
+          </OnceOpen>
           <MessageMenuProvider
             actions={{
               readOnly: viewOnly,
@@ -3084,161 +3009,199 @@ function ChatView({
             </OpenThreadViewer.Provider>
           </MessageMenuProvider>
           {!chat.pending ? (
-            <ChatActionsSheet
-              chat={chat}
-              extras={chatExtras.map((extra) => ({ ...extra, heading: submenus[extra.group]?.title }))}
-              onGone={() => goBackOrHome(router)}
-              open={actions === 'menu' || actions === 'rename'}
-              rename={actions === 'rename'}
-              follow={actions === 'follow'}
-              changeModel={actions === 'change-model'}
-              onClose={() => setActions('closed')}
-            />
+            <OnceOpen open={actions !== 'closed'}>
+              {() => (
+                <ChatActionsSheet
+                  chat={chat}
+                  extras={chatExtras.map((extra) => ({ ...extra, heading: submenus[extra.group]?.title }))}
+                  onGone={() => goBackOrHome(router)}
+                  open={actions === 'menu' || actions === 'rename'}
+                  rename={actions === 'rename'}
+                  follow={actions === 'follow'}
+                  changeModel={actions === 'change-model'}
+                  onClose={() => setActions('closed')}
+                />
+              )}
+            </OnceOpen>
           ) : null}
-          <BrowserActivity
-            key={`browser:${chat.computerId}:${chat.taskId}`}
-            chat={chat}
-            open={tool === 'browser'}
-            onClose={() => {
-              setTool(null)
-              setPageToOpen(null)
-              setTabToShow(null)
-            }}
-            openUrl={pageToOpen}
-            openTabId={tabToShow}
-            onOpened={() => setPageToOpen(null)}
-          />
-          <ComputerActivity
-            key={`computer:${chat.computerId}:${chat.taskId}`}
-            chat={chat}
-            open={tool === 'computer'}
-            onClose={() => setTool(null)}
-          />
-          <ComputerActivity
-            key={`device:${chat.computerId}:${chat.taskId}`}
-            chat={chat}
-            open={tool === 'device'}
-            onClose={() => setTool(null)}
-            device
-          />
-          <StartThreadSheet
-            open={startFrom !== null}
-            sections={
-              startFrom === null ? [] : repositorySections(projectRepositories(store, chat.computerId, chat.taskId))
-            }
-            onClose={() => setStartFrom(null)}
-            onPick={(projectId) => void startThreadFrom(projectId)}
-          />
-          <Sheet open={sheet} onClose={() => setSheet(false)} title={branch || tr('Source control')}>
-            {(
-              [
-                [
-                  {
-                    icon: CircleArrowUp,
-                    title: tr('Commit & push'),
-                    sub:
-                      live && !live.remote
-                        ? tr('This repository has no remote to push to')
-                        : !changed
-                          ? tr('No changes to commit')
-                          : live && live.repos > 1
-                            ? tr('Several repositories: choose one in Source Control')
-                            : changed === 1
-                              ? tr('Commit 1 file with an AI message, then push')
-                              : tr('Commit {count} files with an AI message, then push', { count: changed }),
-                    run: quickCommit,
-                    off: !changed || busy || (live ? !live.remote : false),
-                  },
-                  { icon: CircleArrowUp, title: tr('Push'), sub: pushReason, run: push, off: !canPush || busy },
-                ],
-                // Commit, branches, stashes and history all live on the one Source Control page, so it is one row.
-                [
-                  {
-                    icon: GitBranch,
-                    title: tr('Source Control'),
-                    sub: tr('Commit, switch branches, stash and see history'),
-                    run: openScm,
-                  },
-                  {
-                    icon: GitCompareArrows,
-                    title: tr('Review changes'),
-                    sub: tr('See what each run changed, comment or undo it'),
-                    run: openChanges,
-                  },
-                ],
-              ] as const
-            ).map((group) => (
-              <SheetGroup key={group[0].title}>
-                {group.map((item) => (
-                  <SheetOption
-                    key={item.title}
-                    icon={item.icon}
-                    title={item.title}
-                    help={item.sub}
-                    disabled={'off' in item && item.off}
-                    onPress={() => {
-                      setSheet(false)
-                      setTimeout(item.run, 300)
-                    }}
-                  />
+          <OnceOpen open={tool === 'browser'}>
+            {() => (
+              <BrowserActivity
+                key={`browser:${chat.computerId}:${chat.taskId}`}
+                chat={chat}
+                open={tool === 'browser'}
+                onClose={() => {
+                  setTool(null)
+                  setPageToOpen(null)
+                  setTabToShow(null)
+                }}
+                openUrl={pageToOpen}
+                openTabId={tabToShow}
+                onOpened={() => setPageToOpen(null)}
+              />
+            )}
+          </OnceOpen>
+          <OnceOpen open={tool === 'computer'}>
+            {() => (
+              <ComputerActivity
+                key={`computer:${chat.computerId}:${chat.taskId}`}
+                chat={chat}
+                open={tool === 'computer'}
+                onClose={() => setTool(null)}
+              />
+            )}
+          </OnceOpen>
+          <OnceOpen open={tool === 'device'}>
+            {() => (
+              <ComputerActivity
+                key={`device:${chat.computerId}:${chat.taskId}`}
+                chat={chat}
+                open={tool === 'device'}
+                onClose={() => setTool(null)}
+                device
+              />
+            )}
+          </OnceOpen>
+          <OnceOpen open={startFrom !== null}>
+            {() => (
+              <StartThreadSheet
+                open={startFrom !== null}
+                sections={
+                  startFrom === null ? [] : repositorySections(projectRepositories(store, chat.computerId, chat.taskId))
+                }
+                onClose={() => setStartFrom(null)}
+                onPick={(projectId) => void startThreadFrom(projectId)}
+              />
+            )}
+          </OnceOpen>
+          <OnceOpen open={sheet}>
+            {() => (
+              <Sheet open={sheet} onClose={() => setSheet(false)} title={branch || tr('Source control')}>
+                {(
+                  [
+                    [
+                      {
+                        icon: CircleArrowUp,
+                        title: tr('Commit & push'),
+                        sub:
+                          live && !live.remote
+                            ? tr('This repository has no remote to push to')
+                            : !changed
+                              ? tr('No changes to commit')
+                              : live && live.repos > 1
+                                ? tr('Several repositories: choose one in Source Control')
+                                : changed === 1
+                                  ? tr('Commit 1 file with an AI message, then push')
+                                  : tr('Commit {count} files with an AI message, then push', { count: changed }),
+                        run: quickCommit,
+                        off: !changed || busy || (live ? !live.remote : false),
+                      },
+                      { icon: CircleArrowUp, title: tr('Push'), sub: pushReason, run: push, off: !canPush || busy },
+                    ],
+                    // Commit, branches, stashes and history all live on the one Source Control page, so it is one row.
+                    [
+                      {
+                        icon: GitBranch,
+                        title: tr('Source Control'),
+                        sub: tr('Commit, switch branches, stash and see history'),
+                        run: openScm,
+                      },
+                      {
+                        icon: GitCompareArrows,
+                        title: tr('Review changes'),
+                        sub: tr('See what each run changed, comment or undo it'),
+                        run: openChanges,
+                      },
+                    ],
+                  ] as const
+                ).map((group) => (
+                  <SheetGroup key={group[0].title}>
+                    {group.map((item) => (
+                      <SheetOption
+                        key={item.title}
+                        icon={item.icon}
+                        title={item.title}
+                        help={item.sub}
+                        disabled={'off' in item && item.off}
+                        onPress={() => {
+                          setSheet(false)
+                          setTimeout(item.run, 300)
+                        }}
+                      />
+                    ))}
+                  </SheetGroup>
                 ))}
-              </SheetGroup>
-            ))}
-          </Sheet>
-          <ContinueOnHostSheet chat={chat} targetId={continueHost} onClose={() => setContinueHost(null)} />
+              </Sheet>
+            )}
+          </OnceOpen>
+          <OnceOpen open={continueHost !== null}>
+            {() => <ContinueOnHostSheet chat={chat} targetId={continueHost} onClose={() => setContinueHost(null)} />}
+          </OnceOpen>
           {!chat.pending ? (
-            <ThreadInfoSheet
-              chat={chat}
-              open={infoOpen}
-              onClose={() => setInfoOpen(false)}
-              host={{ name: hostName, status: hostStatus }}
-              project={projectEntry?.name}
-              identity={identity?.name}
-              branch={branch}
-              worktree={!!live?.isolated}
-              viewOnly={viewOnly}
-              onReview={openChanges}
-              onThreads={openThreads}
-              onCheckpoint={checkpoint ? () => setCheckpointOpen(true) : undefined}
-              onList={() => {
-                infoAgain.current = true
-              }}
-              onThread={(taskId, computerId = chat.computerId) =>
-                router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(computerId, taskId) } })
-              }
-              onArtifact={(id) =>
-                router.push({ pathname: '/artifact/[computer]/[id]', params: { computer: chat.computerId, id } })
-              }
-              onOrigin={
-                continuedOn && continuedFromThread
-                  ? () =>
-                      router.push({
-                        pathname: '/chat/[id]',
-                        params: { id: store.resolveChat(continuedOn, continuedFromThread.taskId) },
-                      })
-                  : chat.startedFrom?.taskId
-                    ? () =>
-                        router.push({
-                          pathname: '/chat/[id]',
-                          params: { id: store.resolveChat(chat.computerId, chat.startedFrom!.taskId!) },
-                        })
-                    : undefined
-              }
-            />
+            <OnceOpen open={infoOpen}>
+              {() => (
+                <ThreadInfoSheet
+                  chat={chat}
+                  open={infoOpen}
+                  onClose={() => setInfoOpen(false)}
+                  host={{ name: hostName, status: hostStatus }}
+                  project={projectEntry?.name}
+                  identity={identity?.name}
+                  branch={branch}
+                  worktree={!!live?.isolated}
+                  viewOnly={viewOnly}
+                  onReview={openChanges}
+                  onThreads={openThreads}
+                  onCheckpoint={checkpoint ? () => setCheckpointOpen(true) : undefined}
+                  onList={() => {
+                    infoAgain.current = true
+                  }}
+                  onThread={(taskId, computerId = chat.computerId) =>
+                    router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(computerId, taskId) } })
+                  }
+                  onArtifact={(id) =>
+                    router.push({ pathname: '/artifact/[computer]/[id]', params: { computer: chat.computerId, id } })
+                  }
+                  onOrigin={
+                    continuedOn && continuedFromThread
+                      ? () =>
+                          router.push({
+                            pathname: '/chat/[id]',
+                            params: { id: store.resolveChat(continuedOn, continuedFromThread.taskId) },
+                          })
+                      : chat.startedFrom?.taskId
+                        ? () =>
+                            router.push({
+                              pathname: '/chat/[id]',
+                              params: { id: store.resolveChat(chat.computerId, chat.startedFrom!.taskId!) },
+                            })
+                        : undefined
+                  }
+                />
+              )}
+            </OnceOpen>
           ) : null}
-          <SessionCheckpointSheet
-            checkpoint={checkpoint}
-            open={checkpointOpen}
-            onClose={() => setCheckpointOpen(false)}
-          />
-          {chat.sessionId ? (
-            <McpStatusSheet
-              open={mcpOpen}
-              onClose={() => setMcpOpen(false)}
-              computerId={chat.computerId}
-              sessionId={chat.sessionId}
-              readOnly={computer?.access === 'viewer'}
-            />
+          <OnceOpen open={checkpointOpen}>
+            {() => (
+              <SessionCheckpointSheet
+                checkpoint={checkpoint}
+                open={checkpointOpen}
+                onClose={() => setCheckpointOpen(false)}
+              />
+            )}
+          </OnceOpen>
+          {sessionId ? (
+            <OnceOpen open={mcpOpen}>
+              {() => (
+                <McpStatusSheet
+                  open={mcpOpen}
+                  onClose={() => setMcpOpen(false)}
+                  computerId={chat.computerId}
+                  sessionId={sessionId}
+                  readOnly={computer?.access === 'viewer'}
+                />
+              )}
+            </OnceOpen>
           ) : null}
         </Screen>
       </ConversationScope>
@@ -3274,6 +3237,10 @@ function OpeningCover({
   const reduced = useReducedMotion()
   const opacity = useSharedValue(visible ? 1 : 0)
   const [mounted, setMounted] = useState(visible)
+  const since = useRef(0)
+  useLayoutEffect(() => {
+    since.current = Date.now()
+  }, [])
   const hide = () => setMounted(false)
   // Before the frame is drawn: a cover that comes back starts out see-through from its last fade.
   useLayoutEffect(() => {
@@ -3282,7 +3249,7 @@ function OpeningCover({
       setMounted(true)
       return
     }
-    if (!fades) return hide()
+    if (!fades || Date.now() - since.current < FADE_AFTER_MS) return hide()
     opacity.value = withTiming(0, { duration: motionMs(EXIT_MS, reduced), easing: ENTER_EASING }, (finished) => {
       if (finished) scheduleOnRN(hide)
     })
