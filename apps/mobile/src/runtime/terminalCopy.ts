@@ -36,3 +36,12 @@ export function terminalBlockSummary(block: string): { command: string; output: 
     .find((line) => line.trim())
   return { command: lines[0]!.trim(), output: output ? output.trim() : null }
 }
+
+/**
+ * The command a block starts with, without the prompt before it: everything up to the first prompt sign (`$`, `%`, `❯`…).
+ * Oh My Zsh's own prompt puts its sign first, with the folder and branch after it.
+ */
+export function terminalBlockCommand(block: string): string {
+  const { command } = terminalBlockSummary(block)
+  return command.replace(/^➜\s+\S+\s+(?:git:\(\S*\)\s+(?:✗\s+)?)?(?=\S)|^[^\n]*?[$%#>❯λ»]\s+(?=\S)/u, '').trim()
+}

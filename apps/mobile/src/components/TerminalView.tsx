@@ -7,6 +7,7 @@ import { terminalHtml } from '../assets/terminal'
 import { useSay } from '../i18n'
 import type { TerminalLinkKind } from '@ramu/shared/workspace/terminalLinks'
 import { terminalLinkMessage } from '../runtime/terminalLinkMessage'
+import type { TerminalPaste } from '../runtime/terminalMenu'
 import { terminalCopyMessage, type TerminalCopyChoices } from '../runtime/terminalCopy'
 export interface TerminalViewProps {
   /** Which shell `output` belongs to; a different one always starts the screen over. */ session?: string
@@ -27,6 +28,12 @@ export interface TerminalViewProps {
   onCapture?(choices: TerminalCopyChoices): void
   /** Text pasted through the terminal, which brackets it only for a program that asked for bracketed paste. */
   pasteAction?: { sequence: number; text: string }
+  /** Whether the menu of a hold offers Paste. */
+  paste?: TerminalPaste
+  /** Paste was chosen there, with the text when the system already read it. */
+  onPaste?(text?: string): void
+  /** Puts the rows on screen into the thread's message box; only a thread's own terminal offers it. */
+  onAddScreen?(): void
 }
 
 export default function TerminalView({

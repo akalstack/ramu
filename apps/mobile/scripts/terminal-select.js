@@ -1,12 +1,17 @@
 // Runs inside the bundled terminal surface; no host credentials or network calls.
-// Selecting text the way chat does: a long press picks the word under the finger, the phone draws handles at both ends
-// to stretch it, and a tap anywhere else lets it go. xterm draws the text itself, so the system's own selection cannot
+// Selecting text the way chat does: a long press picks the word or link under the finger, the phone draws handles at both
+// ends to stretch it, and a tap anywhere else lets it go. On an empty place or the prompt it asks for a menu there. xterm draws the text itself, so the system's own selection cannot
 // reach it; this keeps the selection in xterm and tells the phone where its ends are on screen.
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- injected into the terminal bundle as source text by gen-terminal.mjs
-function installTerminalSelect(term, post, blocks, terminalBlockAt) {
+function installTerminalSelect(term, post, blocks, terminalBlockAt, terminalLinkAt) {
   const LIMIT = 200000
   // Ends are buffer cells, inclusive; `start` always comes first.
   let selection = null
+  /** The link the hold picked, while it is exactly what is selected. */
+  let link = null
+  /** The text and rows the selection stands on, to tell when output has replaced or pushed it out. */
+  let pinned = null
+  let menuOpen = false
   let applying = false
   let frame = 0
   const buffer = () => term.buffer.active
@@ -26,12 +31,53 @@ function installTerminalSelect(term, post, blocks, terminalBlockAt) {
     return { col, row: buffer().viewportY + row }
   }
   const before = (a, b) => a.row < b.row || (a.row === b.row && a.col <= b.col)
-  function apply() {
+  function closeMenu() {
+    if (!menuOpen) return
+    menuOpen = false
+    post({ kind: 'hold-menu', active: false })
+  }
+  /** The first words selected, without the room around them. */
+  const lead = () =>
+    (
+      term
+        .getSelection()
+        .split('\n')
+        .find((line) => line.trim()) || ''
+    ).trim()
+  function unpin() {
+    if (pinned) for (const mark of [pinned.start, pinned.end]) if (mark) mark.dispose()
+    pinned = null
+  }
+  function pin() {
+    unpin()
+    const { baseY = 0, cursorY = 0 } = buffer()
+    const mark = (row) => (term.registerMarker ? term.registerMarker(row - baseY - cursorY) : undefined)
+    pinned = { start: mark(selection.start.row), end: mark(selection.end.row), lead: lead() }
+  }
+  /** Follows the selected text as old rows leave the buffer; false once that text is gone. */
+  function follows() {
+    if (!pinned) return true
+    const { start, end } = pinned
+    if (end && end.isDisposed) return false
+    if (end) selection = { ...selection, end: { ...selection.end, row: end.line } }
+    if (start && start.isDisposed) {
+      // Its first rows are gone; what is left of it stays selected.
+      if (selection.start.row || selection.start.col) selection = { ...selection, start: { col: 0, row: 0 } }
+      pinned.lead = lead()
+      return !!pinned.lead
+    }
+    if (start) selection = { ...selection, start: { ...selection.start, row: start.line } }
+    return lead() === pinned.lead
+  }
+  function apply(held = null) {
     if (!selection) return
+    closeMenu()
+    link = held
     const { start, end } = selection
     applying = true
     term.select(start.col, start.row, (end.row - start.row) * term.cols + end.col - start.col + 1)
     applying = false
+    pin()
     report()
   }
   /** Where the ends sit on screen, for the phone's handles and menu; an end scrolled out of view has no point. */
@@ -58,32 +104,65 @@ function installTerminalSelect(term, post, blocks, terminalBlockAt) {
       start: point(selection.start, false),
       end: point(selection.end, true),
       lineHeight: size.height,
+      visible: selection.end.row >= top && selection.start.row < top + term.rows,
+      link: link ? { kind: link.kind, text: link.text } : null,
       // Offered only when picking the command would select more than what is already selected.
       block:
         !!block && (block.start !== selection.start.row || block.end !== selection.end.row || selection.start.col > 0),
     })
   }
   function clear() {
+    closeMenu()
     if (!selection) return
     selection = null
+    unpin()
     anchor = null
     term.clearSelection()
     report()
   }
-  /** A long press: the run of non-blank characters under the finger, as a terminal word holds paths and links whole. */
-  function selectWordAt(x, y) {
+  /**
+   * Whether a cell is on the prompt the shell waits at: the cursor's line up to its prompt sign. What is typed after it
+   * is a word like any other.
+   */
+  function onPrompt(cell) {
+    const { type, baseY = 0, cursorY = 0 } = buffer()
+    if (type === 'alternate' || cell.row !== baseY + cursorY) return false
+    const line = buffer().getLine(cell.row)
+    const sign = line && /^.*?[$%#>❯➜λ»](?=\s|$)/u.exec(line.translateToString(true))
+    return !!sign && cell.col < sign[0].length
+  }
+  /** A hold that was lifted: the link or word there is selected, and anywhere else the phone shows its menu. */
+  function holdAt(x, y) {
     const cell = cellAt(x, y)
     if (!cell) return
+    const found = terminalLinkAt({ row: cell.row, column: cell.col }, (row) => buffer().getLine(row))
+    if (found) {
+      selection = {
+        start: { col: found.start.column, row: found.start.row },
+        end: { col: found.end.column, row: found.end.row },
+      }
+      return apply(found)
+    }
+    if (!onPrompt(cell) && selectWordAt(x, y)) return
+    clear()
+    menuOpen = true
+    post({ kind: 'hold-menu', active: true, x, y, command: blocks.blocks().length > 0 })
+  }
+  /** The run of non-blank characters under the finger, as a terminal word holds paths whole; false on a blank. */
+  function selectWordAt(x, y) {
+    const cell = cellAt(x, y)
+    if (!cell) return false
     const line = buffer().getLine(cell.row)
     const text = line ? line.translateToString(false) : ''
     const blank = (col) => !text[col] || /\s/.test(text[col])
-    if (blank(cell.col)) return clear()
+    if (blank(cell.col)) return false
     let start = cell.col,
       end = cell.col
     while (start > 0 && !blank(start - 1)) start--
     while (end < term.cols - 1 && !blank(end + 1)) end++
     selection = { start: { col: start, row: cell.row }, end: { col: end, row: cell.row } }
     apply()
+    return true
   }
   // The end that stays put while a handle is dragged, fixed when the drag begins: past it the two swap, as the
   // system's handles do, and the finger keeps the handle it holds.
@@ -118,7 +197,9 @@ function installTerminalSelect(term, post, blocks, terminalBlockAt) {
     if (!selection || frame) return
     frame = requestAnimationFrame(() => {
       frame = 0
-      report()
+      if (!selection) return
+      if (follows()) report()
+      else clear()
     })
   }
   term.onRender(follow)
@@ -128,11 +209,14 @@ function installTerminalSelect(term, post, blocks, terminalBlockAt) {
     // xterm let it go itself (a click, the cursor gesture taking over), so the handles go too.
     if (!applying && selection && !term.hasSelection()) {
       selection = null
+      unpin()
       report()
     }
   })
   // A touch anywhere on the terminal lets the selection go; a long press there then picks a new word.
   document.addEventListener('pointerdown', () => clear(), true)
+  // Typing ends both, whether the keyboard sends keys or only text.
+  for (const type of ['keydown', 'beforeinput', 'input']) document.addEventListener(type, () => clear(), true)
   function receive(event) {
     let value
     try {
@@ -144,11 +228,11 @@ function installTerminalSelect(term, post, blocks, terminalBlockAt) {
     if (value.kind === 'selection-move' && (value.handle === 'start' || value.handle === 'end')) {
       if (Number.isFinite(value.x) && Number.isFinite(value.y)) moveHandle(value.handle, value.x, value.y)
     }
-    if (value.kind === 'selection-clear') clear()
+    if (value.kind === 'selection-clear' || value.kind === 'key' || value.kind === 'paste') clear()
     if (value.kind === 'selection-all') selectAll()
     if (value.kind === 'selection-block') selectBlock()
   }
   window.addEventListener('message', receive)
   document.addEventListener('message', receive)
-  return { selectWordAt }
+  return { holdAt }
 }

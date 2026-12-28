@@ -37,8 +37,8 @@ const linksModule = (()=>{const exports={};${linkModule};return exports})();
 ${links};installTerminalLinks(term,post,linksModule.terminalLinkAt);
 const blocksModule = (()=>{const exports={};${blockModule};return exports})();const blocks = blocksModule.trackTerminalBlocks(term);
 ${copy};installTerminalCopy(term,post,blocksModule.terminalRowsText,blocks);
-${select};const selecting = installTerminalSelect(term,post,blocks,blocksModule.terminalBlockAt);
-const gestureModule = (()=>{const exports={};${gesture};return exports})();${driver};installTerminalGesture(term,post,gestureModule.TerminalGesture,gestureModule.arrowSequence,gestureModule.pinchFontSize,()=>fit.fit(),selecting.selectWordAt);
+${select};const selecting = installTerminalSelect(term,post,blocks,blocksModule.terminalBlockAt,linksModule.terminalLinkAt);
+const gestureModule = (()=>{const exports={};${gesture};return exports})();${driver};installTerminalGesture(term,post,gestureModule.TerminalGesture,gestureModule.arrowSequence,gestureModule.pinchFontSize,()=>fit.fit(),selecting.holdAt);
 term.onData(data=>{blocks.input(data);post({kind:'input',data})});term.onResize(size=>post({kind:'resize',...size}));
 ${remove};(()=>{const field=document.querySelector('.xterm-helper-textarea');if(field)installTerminalDelete(field,()=>{blocks.input('\\x7f');post({kind:'input',data:'\\x7f'})})})();
 function receive(event){try{const value=JSON.parse(event.data);if(value.kind==='output')term.write(value.data);if(value.kind==='reset'){term.reset();term.write(value.data)}if(value.kind==='focus')term.focus();if(value.kind==='blur')term.blur();if(value.kind==='key'&&typeof value.key==='string'&&value.key.length<32){const data=keysModule.terminalKeySequence(value.key,term.modes.applicationCursorKeysMode);blocks.input(data);post({kind:'input',data})}if(value.kind==='font'&&Number.isInteger(value.size)&&value.size>=9&&value.size<=22){term.options.fontSize=value.size;fit.fit()}}catch{}}

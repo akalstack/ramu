@@ -193,7 +193,7 @@ test('disconnect and native background control cancel; re-enabling requires a ne
   assert.equal(view.messages.filter((message) => message.kind === 'input').length, count)
   view.event('pointerdown')
   view.advance(12000 + HOLD_MS)
-  assert.equal(view.messages.at(-1).active, true)
+  assert.equal(view.messages.at(-1).kind, 'hold')
 })
 
 test('touch scrolling is prevented only after the hold has activated', () => {
@@ -223,6 +223,57 @@ test('a hold lifted without dragging selects where it was, as a long press in ch
   view.event('pointerup', 212)
   assert.equal(view.selected.length, 1)
   assert.equal(view.messages.filter((message) => message.kind === 'input').length > 0, true)
+})
+
+test('a hold draws nothing until the finger moves past the dead zone, and then only sends arrows', () => {
+  const view = surface()
+  view.event('pointerdown', 100)
+  view.advance(HOLD_MS)
+  view.event('pointermove', 108)
+  for (let t = HOLD_MS + 16; t < 900; t += 16) view.advance(t)
+  // One word for the tick, however long it is held.
+  assert.deepEqual(
+    view.messages.map((message) => message.kind),
+    ['hold'],
+  )
+  view.event('pointermove', 114)
+  view.advance(916)
+  const [, pad, arrow] = view.messages
+  assert.equal(pad.kind, 'gesture')
+  assert.equal(pad.direction, 'right')
+  assert.equal(arrow.data, '\x1bOC')
+  // Back in the middle it still was a drag, so lifting opens no menu.
+  view.event('pointermove', 100)
+  view.advance(932)
+  view.event('pointerup', 100)
+  assert.deepEqual(view.selected, [])
+  assert.deepEqual(JSON.parse(JSON.stringify(view.messages.at(-1))), { kind: 'gesture', active: false })
+})
+
+test('a terminal that takes no input still opens the menu, and never sends an arrow', () => {
+  const view = surface()
+  view.control(false)
+  view.event('pointerdown', 140)
+  view.advance(HOLD_MS)
+  view.event('pointerup', 140)
+  assert.deepEqual(view.selected, [[140, 100]])
+  view.event('pointerdown', 100)
+  view.advance(1000)
+  view.event('pointermove', 212)
+  view.advance(1100)
+  view.event('pointerup', 212)
+  assert.equal(view.selected.length, 1)
+  assert.ok(view.messages.every((message) => message.kind === 'hold'))
+})
+
+test('what a web view makes of the lifted finger never reaches a program that uses the mouse', () => {
+  const view = surface()
+  view.event('pointerdown', 140)
+  view.advance(HOLD_MS)
+  view.event('pointerup', 140)
+  for (const type of ['touchend', 'mousedown', 'mouseup', 'click']) assert.equal(view.event(type, 140), true, type)
+  view.advance(HOLD_MS + 250)
+  assert.equal(view.event('mousedown', 140), false)
 })
 
 test('a hold cancelled by the system selects nothing', () => {
