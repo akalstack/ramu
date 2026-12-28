@@ -5,7 +5,7 @@ import { useSay } from '../i18n'
 import { font, space } from '../theme'
 import { ListSearch } from './ListSearch'
 import { SheetGroup, SheetOption } from './SheetOptions'
-import { Sheet, T } from './ui'
+import { Button, Sheet, T } from './ui'
 
 type Parent = { children?: ReactNode }
 
@@ -30,6 +30,61 @@ function optionsFound(children: ReactNode, query: string): ReactNode[] {
     const rows = optionsFound(child.props.children, query)
     return rows.length ? [cloneElement(child, undefined, rows)] : []
   })
+}
+
+/** Options drawn at first, and added by each Show more: a repository can have thousands of branches. */
+const STEP = 100
+
+/** The first `limit` options, still under their groups' headings, and the chosen one wherever it is. */
+function firstOptions(children: ReactNode, limit: number): ReactNode[] {
+  let left = limit
+  const take = (nodes: ReactNode): ReactNode[] =>
+    Children.toArray(nodes).flatMap<ReactNode>((child) => {
+      if (!isValidElement<Parent>(child)) return [child]
+      if (child.type === SheetOption)
+        return left-- > 0 || (child.props as ComponentProps<typeof SheetOption>).selected ? [child] : []
+      if (child.type === Fragment) return take(child.props.children)
+      if (child.type !== SheetGroup) return [child]
+      const rows = take(child.props.children)
+      return rows.length ? [cloneElement(child, undefined, rows)] : []
+    })
+  return take(children)
+}
+
+/** What a pick list draws for its search: what it finds, else the list, a long one by its first options. */
+function usePickList(children: ReactNode, searched: boolean) {
+  const say = useSay()
+  const [query, setQuery] = useState('')
+  const [count, setCount] = useState(STEP)
+  const listed = searched && query.trim() ? optionsFound(children, query) : children
+  const options = optionsIn(listed)
+  const shut = () => {
+    if (query) setQuery('')
+    if (count !== STEP) setCount(STEP)
+  }
+  return {
+    query,
+    shut,
+    search: (text: string) => {
+      setQuery(text)
+      setCount(STEP)
+    },
+    list:
+      options === 0 && searched && query.trim() ? (
+        <NoMatches />
+      ) : options > count ? (
+        <>
+          {firstOptions(listed, count)}
+          <Button
+            kind="ghost"
+            title={say('Show {0} more', { 0: Math.min(STEP, options - count) })}
+            onPress={() => setCount(count + STEP)}
+          />
+        </>
+      ) : (
+        listed
+      ),
+  }
 }
 
 function NoMatches() {
@@ -59,13 +114,12 @@ export function PickSheet({
   plain?: boolean
 }) {
   const say = useSay()
-  const [query, setQuery] = useState('')
-  if (!sheet.open && query) setQuery('')
   const long = !plain && listHasSearch(optionsIn(children))
-  const found = long && query.trim() ? optionsFound(children, query) : null
+  const { query, search, shut, list } = usePickList(children, long)
+  if (!sheet.open) shut()
   return (
-    <Sheet {...sheet} search={long ? { value: query, onChangeText: setQuery, placeholder: say('Search…') } : undefined}>
-      {found ? found.length ? found : <NoMatches /> : children}
+    <Sheet {...sheet} search={long ? { value: query, onChangeText: search, placeholder: say('Search…') } : undefined}>
+      {list}
     </Sheet>
   )
 }
@@ -73,20 +127,19 @@ export function PickSheet({
 /** One group of such a list where more than the list is on the sheet or page: its search field sits on the group. */
 export function PickGroup({ children, title, right, footer }: ComponentProps<typeof SheetGroup>) {
   const say = useSay()
-  const [query, setQuery] = useState('')
   const long = listHasSearch(optionsIn(children))
-  const found = long && query.trim() ? optionsFound(children, query) : null
+  const { query, search, list } = usePickList(children, long)
   return (
     <SheetGroup title={title} right={right} footer={footer}>
       {long ? (
         <ListSearch
           value={query}
-          onChangeText={setQuery}
+          onChangeText={search}
           label={say('Search…')}
           style={{ marginHorizontal: space.s, marginTop: space.s, marginBottom: space.s }}
         />
       ) : null}
-      {found ? found.length ? found : <NoMatches /> : children}
+      {list}
     </SheetGroup>
   )
 }
