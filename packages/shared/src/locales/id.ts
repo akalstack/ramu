@@ -6887,8 +6887,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Minta agent membuat sesuatu untuk disimpan, misalnya “pelacak untuk …”, atau pilih Simpan sebagai artefak di halaman yang ditampilkan dalam thread.',
   'Notifications from artifacts you allowed to notify, in their own words.':
     'Notifikasi dari artefak yang kamu izinkan memberi notifikasi, dengan kata-katanya sendiri.',
-  'This artifact was deleted or is on a host that is not connected.':
-    'Artefak ini dihapus atau ada di host yang tidak terhubung.',
+  'This artifact was deleted.': 'Artefak ini sudah dihapus.',
+  'This artifact could not be read.': 'Artefak ini tidak bisa dibaca.',
   'Previewed an artifact': 'Meninjau artefak',
   'Previewing an artifact': 'Meninjau artefak',
   'Published an artifact': 'Menerbitkan artefak',
@@ -7443,6 +7443,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Host tidak bisa menjangkau {0}. Periksa koneksi jaringannya, lalu coba lagi.',
   '{0} did not answer as expected. Try again, or open the details below.':
     '{0} tidak menjawab seperti biasa. Coba lagi, atau buka detail di bawah.',
+  'This may be out of date': 'Ini mungkin sudah tidak terbaru',
   'This pull request could not be read': 'Pull request ini tidak bisa dibaca',
   'Pull request not found': 'Pull request tidak ditemukan',
   'wants to merge': 'ingin menggabungkan',
@@ -12844,6 +12845,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Search repositories and folders…': 'Cari repositori dan folder…',
   'Ramu looks here first. Optional, and you can change it any time.': 'Ramu mencari di sini lebih dulu. Opsional, dan bisa kamu ubah kapan saja.',
   'No repositories yet. Add a folder.': 'Belum ada repositori. Tambahkan folder.',
+  'This routine could not be read.': 'Rutinitas ini tidak bisa dibaca.',
   'This routine no longer exists.': 'Rutinitas ini sudah tidak ada.',
   'Suggested work': 'Menyarankan pekerjaan',
   'Suggesting work': 'Sedang menyarankan pekerjaan',

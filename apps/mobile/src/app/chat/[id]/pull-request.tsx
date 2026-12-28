@@ -12,6 +12,12 @@ import {
   writePlace,
 } from '@ramu/shared/shownWrites'
 import { shownWrites, useShownWrites } from '../../../runtime/shownWrites'
+import { pullRequestOpening, readOnePullRequest, type OneRead } from '@ramu/shared/pullRequestOpening'
+import { throughDrops } from '@ramu/shared/throughDrops'
+import { readErrorKey } from '@ramu/shared/pullRequestAccess'
+import { systemErrorKind } from '@ramu/shared/systemErrors'
+import { readPullRequest, UNREAD } from '../../../runtime/readPullRequest'
+import { linkedTitle, PullRequestOpeningCard } from '../../../components/PullRequestOpening'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { copyText, openLink as openOutside, shareContent } from '../../../runtime/feedback'
 import { openLinkMenu, PULL_REQUEST_LINKS_DRAFT } from '../../../runtime/linkMenu'
@@ -276,7 +282,7 @@ export default function PullRequestScreen() {
     const read = pullRequestCopy.read
     const open = read(computerId, 'forge.pullRequests', taskId, repoId, false, false)
     const inOpen = open?.pullRequests.find((entry) => entry.url === url)
-    const own = inOpen ? open : read(computerId, 'forge.pullRequests', taskId, repoId, true, false)
+    const own = inOpen ? open : read(computerId, 'forge.pullRequestByUrl', taskId, repoId, url)
     const lists = [
       own,
       // The list it was opened from already has it, so its header is here while its repository's own list is read.
@@ -286,6 +292,7 @@ export default function PullRequestScreen() {
     ]
     const list = lists.find((entry) => entry?.pullRequests.some((pull) => pull.url === url)) ?? null
     return {
+      listed: !!inOpen,
       list,
       pr: list?.pullRequests.find((entry) => entry.url === url) ?? null,
       batch: read(computerId, 'forge.drafts', url) ?? null,
@@ -317,8 +324,10 @@ export default function PullRequestScreen() {
     if (tab !== 'files') setFocusFile(null)
   }, [tab])
   const [timeline, setTimeline] = useState<PullRequestTimelineEvent[] | null>(kept?.timeline ?? null)
-  // Kept data shows at once; only a pull request this phone never read waits on the spinner.
-  const [loaded, setLoaded] = useState(!!kept?.pr)
+  // Kept data shows at once; a pull request this phone never read is loading until the host has answered about it.
+  const [one, setOne] = useState<OneRead>(UNREAD)
+  const opening = pullRequestOpening(pr ?? undefined, one)
+  const inList = useRef(!!kept?.listed)
   const [refreshing, setRefreshing] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -374,9 +383,9 @@ export default function PullRequestScreen() {
 
   // Only the newest read shows; one it replaced may answer later with what was true before.
   const turn = useRef(0)
-  /** Reads every part of the pull request at once, each shown when it arrives; gives back its repository's open list. */
+  /** Reads every part of the pull request at once, each shown when it arrives; gives back its row (see `readPullRequest`). */
   const read = useCallback(
-    async (force: boolean): Promise<PullRequestList | null> => {
+    async (force: boolean): Promise<PullRequestSummary | undefined | null> => {
       if (!computerId || !taskId) return null
       const mine = ++turn.current
       const now = () => mine === turn.current
@@ -411,33 +420,47 @@ export default function PullRequestScreen() {
         }),
       ]
       void reads.offer().catch(() => {})
-      const listed = async (closed: boolean) => {
-        const ask = (skipCache: boolean) =>
-          store.invoke(computerId, 'forge.pullRequests', taskId, repoId, closed, skipCache)
-        // When the service cannot answer a forced read, the host's kept list still shows.
-        const next = force ? await ask(true).catch(() => ask(false)) : await ask(false)
-        keep(computerId, 'forge.pullRequests', next, taskId, repoId, closed, false)
-        return next
-      }
-      const has = (list: PullRequestList) => list.pullRequests.find((entry) => entry.url === url)
-      try {
-        const open = await listed(false)
-        // Merged and closed ones are only in the longer list.
-        const next = has(open) ? open : await listed(true)
-        if (now()) {
-          setList(next)
-          setPr(has(next) ?? null)
-          setError(null)
-          setLoaded(true)
-        }
-        await Promise.all(parts)
-        return open
-      } catch (e) {
-        if (now()) setError(message(e))
-        return null
-      } finally {
-        if (now()) setLoaded(true)
-      }
+      // The phone slept or the network changed: the page stays as it is while the host is asked again.
+      const online = () => latestStore().isOnline(computerId)
+      const steady = <T,>(ask: () => Promise<T>) =>
+        throughDrops(ask, { live: now, dropped: (e) => !online() || systemErrorKind(e) === 'offline' })
+      const whole = (closed: boolean, skipCache: boolean) =>
+        store.invoke(computerId, 'forge.pullRequests', taskId, repoId, closed, skipCache)
+      setOne((current) => ({ ...current, reading: true }))
+      const row = await readPullRequest(
+        url,
+        inList.current,
+        () =>
+          steady(async () => {
+            // When the service cannot answer a forced read, the host's kept list still shows.
+            const next = force ? await whole(false, true).catch(() => whole(false, false)) : await whole(false, false)
+            keep(computerId, 'forge.pullRequests', next, taskId, repoId, false, false)
+            return next
+          }),
+        () =>
+          steady(async () => {
+            const next = await readOnePullRequest(
+              url,
+              () => store.invoke(computerId, 'forge.pullRequestByUrl', taskId, repoId, url),
+              () => whole(true, true),
+            )
+            keep(computerId, 'forge.pullRequestByUrl', next, taskId, repoId, url)
+            return next
+          }),
+        (answer) => {
+          if (!now()) return
+          // Read alone, it is in no list: the next read asks for it by its link at once.
+          inList.current = !!answer.pr && !answer.one.data
+          if (answer.list) setList(answer.list)
+          if (answer.pr) {
+            setPr(answer.pr)
+            setError(null)
+          } else if (pullRequestOpening(undefined, answer.one).kind === 'missing') setPr(null)
+          setOne(answer.one)
+        },
+      )
+      await Promise.all(parts)
+      return row
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the store's invoke is stable for a host
     [computerId, taskId, repoId, url],
@@ -471,6 +494,12 @@ export default function PullRequestScreen() {
   }, [read, computerId])
 
   useHostChanges(computerId, ['forge:changed'], () => void read(false))
+  // The host is back after a read that could not reach it.
+  const unread = !!one.error
+  useEffect(() => {
+    if (online && unread) void read(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only coming back online reads again, not each failure
+  }, [online, read])
   const held = useMergeWait(computerId, taskId, repoId, url)
   const { rerun, cancel: cancelRerun } = useChecksRerun(computerId, taskId, repoId, url)
 
@@ -582,9 +611,8 @@ export default function PullRequestScreen() {
       // It stays shown until the service's list has it, which can take some seconds longer than the write itself.
       else if (typeof changes === 'object')
         void untilListed(async (again) => {
-          const next = await read(again)
-          const row = next?.pullRequests.find((entry) => entry.url === url)
-          return !!next && readHasWrite(row, changes)
+          const row = await read(again)
+          return row !== null && readHasWrite(row, changes)
         }).finally(() => hide?.())
       setRevision((value) => value + 1)
       return true
@@ -761,6 +789,7 @@ export default function PullRequestScreen() {
   const linked = list?.threads?.[url] ?? []
   // A list without a service is GitHub's.
   const service = list?.service ?? 'github'
+  const number = pr?.number ?? (Number(/\/(\d+)\/?$/.exec(url)?.[1]) || null)
   const thread = linked.at(-1)
   const open = pr?.state === 'open'
   const mine = pr?.group === 'mine'
@@ -1236,7 +1265,7 @@ export default function PullRequestScreen() {
     <Screen bg="canvas">
       {/* Compact, as the services' phones lead: the number, then the repository and whether the host is in reach. */}
       <Header
-        title={pr ? pullRequestRef(service, pr.number) : say('Pull request')}
+        title={number ? pullRequestRef(service, number) : say('Pull request')}
         search
         subtitle={[outside ?? forgeRepoOf(url)?.repo, online ? null : say('Offline')].filter(Boolean).join(' · ')}
         right={
@@ -1267,12 +1296,14 @@ export default function PullRequestScreen() {
           }}
           refreshControl={<PullRefresh refreshing={refreshing} onRefresh={() => void pullToRefresh()} />}
         >
-          {!loaded ? <LoadingLine style={{ marginVertical: space.xl }} /> : null}
-          {loaded && !pr ? (
-            <View style={{ gap: space.m }}>
-              <T tone={error ? 'bad' : 'text2'}>{error ?? say('This pull request was not found with this account.')}</T>
-              <Button kind="secondary" title={say('Try again')} onPress={() => void pullToRefresh()} />
-            </View>
+          {opening.kind !== 'shown' ? (
+            <PullRequestOpeningCard
+              opening={opening}
+              title={linkedTitle(chat?.pullRequest, url)}
+              service={service}
+              online={online}
+              onRetry={pullToRefresh}
+            />
           ) : null}
           {pr && row ? (
             <>
@@ -1331,6 +1362,10 @@ export default function PullRequestScreen() {
               ) : null}
               {!online ? (
                 <PullRequestNote>{say('Showing what this device last read of this pull request.')}</PullRequestNote>
+              ) : opening.kind === 'shown' && opening.failure !== null ? (
+                <PullRequestNote icon={CircleAlert}>
+                  {`${say('This may be out of date')}. ${say(readErrorKey(opening.failure), { 0: FORGE_NAMES[service] })}`}
+                </PullRequestNote>
               ) : null}
               {outside && open ? (
                 <PullRequestNote icon={FolderGit2}>

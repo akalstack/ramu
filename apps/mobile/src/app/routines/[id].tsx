@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from 'react'
+import { LoadingLine } from '../../components/LoadingLine'
 import { goBackOrHome } from '../../runtime/navigation'
 import { View } from 'react-native'
 import type { Routine } from '@ramu/shared/types'
@@ -56,19 +58,65 @@ function Fact({ label, children }: { label: string; children: string }) {
 
 /** One routine: what it does, when it runs, controls, and how its recent runs went. */
 export default function RoutineDetail() {
-  const t = useT()
   const auto = useBackgroundWork()
   const { computer, id } = useLocalSearchParams<{ computer: string; id: string }>()
   const data = auto.of(computer)
   const routine = data.routines.find((s) => s.id === id)
-  if (!routine)
-    return (
-      <Screen>
-        <Header title={t.routines} />
-        <Nothing icon={CalendarClock} title={data.loaded ? t.noRoutines : '…'} detail="" />
-      </Screen>
-    )
+  if (!routine) return <MissingRoutine computer={computer} error={data.error} reload={auto.reload} />
   return <Detail computer={computer} routine={routine} runs={runsOf(data.runs, routine.id)} changed={data.runs} />
+}
+
+/**
+ * A routine its host's list lacks. That list may be from before the routine was made, so the host is asked first, and
+ * only a new answer without it says it is gone.
+ */
+function MissingRoutine({
+  computer,
+  error,
+  reload,
+}: {
+  computer: string
+  error: string | null
+  reload: (computerId: string) => Promise<void>
+}) {
+  const t = useT()
+  const say = useSay()
+  const online = useStore().isOnline(computer)
+  const latest = useRef(reload)
+  useEffect(() => {
+    latest.current = reload
+  }, [reload])
+  const [attempt, setAttempt] = useState(1)
+  const [answered, setAnswered] = useState(0)
+  useEffect(() => {
+    if (!online) return
+    let live = true
+    void latest.current(computer).finally(() => live && setAnswered(attempt))
+    return () => {
+      live = false
+    }
+  }, [computer, online, attempt])
+  const gone = online && !error
+  const unreachable = say('Can’t reach the host. Check that it’s online, then try again.')
+  return (
+    <Screen>
+      <Header title={t.routines} />
+      {online && answered !== attempt ? (
+        <LoadingLine style={{ marginVertical: space.xl }} />
+      ) : (
+        <Nothing
+          icon={CalendarClock}
+          title={gone ? say('This routine no longer exists.') : say('This routine could not be read.')}
+          detail={online ? (error ?? '') : unreachable}
+          action={
+            online && error ? (
+              <Button kind="secondary" title={say('Try again')} onPress={() => setAttempt((value) => value + 1)} />
+            ) : undefined
+          }
+        />
+      )}
+    </Screen>
+  )
 }
 
 /** Runs shown at a time; Show earlier runs reads the next page from the host. */

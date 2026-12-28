@@ -18135,6 +18135,15 @@ async function pullRequestScreen(given = {}) {
       '@ramu/shared/pullRequests': pullRequests,
       '@ramu/shared/pullRequestRoles': roles,
       '@ramu/shared/pullRequestState': sharedModule('pullRequestState'),
+      '@ramu/shared/pullRequestOpening': await import('../../../packages/shared/src/pullRequestOpening.ts'),
+      '@ramu/shared/throughDrops': await import('../../../packages/shared/src/throughDrops.ts'),
+      '@ramu/shared/systemErrors': await import('../../../packages/shared/src/systemErrors.ts'),
+      '@ramu/shared/pullRequestAccess': await import('../../../packages/shared/src/pullRequestAccess.ts'),
+      '../../../runtime/readPullRequest': await import('../src/runtime/readPullRequest.ts'),
+      '../../../components/PullRequestOpening': {
+        PullRequestOpeningCard: 'PullRequestOpeningCard',
+        linkedTitle: () => undefined,
+      },
       '@ramu/shared/pullRequestAnswers': sharedModule('pullRequestAnswers'),
       '@ramu/shared/pullRequestReadiness': readiness,
       '@ramu/shared/pullRequestSupport': support,
@@ -18175,6 +18184,7 @@ async function pullRequestScreen(given = {}) {
           resolveChat: () => 'chat',
           invoke: async (_host, method, ...args) => {
             calls.push([method, ...args])
+            if (host.answers?.[method]) return host.answers[method]()
             if (method === 'forge.pullRequests')
               return { ...keptList, pullRequests: [{ ...prSummary, headCommit: host.headCommit }] }
             if (method === 'forge.reviewThreads') return host.threads ?? null
@@ -18262,6 +18272,38 @@ test('Resolve conflicts on the phone runs once, then names the thread it went to
   shown.onPress()
   assert.equal(after.calls.filter(([method]) => method === 'forge.updateBranch').length, 0)
   after.hooks.dispose()
+})
+
+test('the phone loads a pull request its old kept list lacks, and says not found only once the service has none', async () => {
+  const { hooks, host, prSummary, keptList, render } = await pullRequestScreen()
+  const row = { ...prSummary, state: 'merged' }
+  keptList.pullRequests = []
+  let answer
+  const settle = () => new Promise((resolve) => setTimeout(resolve))
+  host.answers = {
+    'forge.pullRequests': async () => ({ ...keptList, availability: 'ready' }),
+    'forge.pullRequestByUrl': () => new Promise((resolve) => (answer = resolve)),
+  }
+  const opening = () => find(render(), 'PullRequestOpeningCard')?.props.opening.kind
+  assert.equal(opening(), 'loading')
+  await settle()
+  assert.equal(opening(), 'loading')
+  answer({ ...keptList, availability: 'ready', pullRequests: [row] })
+  await settle()
+  assert.equal(opening(), undefined)
+  assert.equal(find(render(), 'PullRequestHeadline').props.row.pr.state, 'merged')
+  hooks.dispose()
+
+  const none = await pullRequestScreen()
+  none.keptList.pullRequests = []
+  none.host.answers = {
+    'forge.pullRequests': async () => ({ ...none.keptList, availability: 'ready' }),
+    'forge.pullRequestByUrl': async () => ({ ...none.keptList, availability: 'ready' }),
+  }
+  none.render()
+  await settle()
+  assert.equal(find(none.render(), 'PullRequestOpeningCard').props.opening.kind, 'missing')
+  none.hooks.dispose()
 })
 
 test('phone pull request screen exposes a one-tap Finish review shortcut from Overview and submits via forge.submitReview', async () => {
