@@ -8,6 +8,7 @@ import type {
   AgentProvider,
   AgentSettings,
   ReasoningEffort,
+  Routine,
   StartedThread,
   Task,
   ThreadHold,
@@ -19,6 +20,8 @@ import { DONE_REASON_LINES } from '../threadCleanup'
 import { shownDone } from './threadDone'
 import { lifecycleChip, asksPerson, threadLifecycle, type LifecycleGoal, type LifecycleTask } from './threadLifecycle'
 import type { ReportTone } from './threadReport'
+import { routineAgent } from './threadProviders'
+import { routineKind } from '../routineKind'
 import { holdWaitText, statusKind, threadStatus } from './threadStatus'
 
 type Say = (text: string, values?: Record<string, string>) => string
@@ -31,17 +34,26 @@ export function leadProvider(
   return task?.providers?.at(-1) ?? task?.provider ?? started
 }
 
+/** What a card reads of its thread to say what it runs on. */
+export type CardAgentTask = {
+  providers?: AgentProvider[]
+  provider?: AgentProvider
+  startSettings?: AgentSettings
+  /** Its main session with the settings it has now; null before its agent starts, absent from older hosts. */
+  mainSession?: { settings: AgentSettings } | null
+}
+
+type CardAgent = { provider?: AgentProvider; model?: string; effort?: ReasoningEffort | null }
+
 /**
  * What a started thread's card names it running on. Before its agent starts, what it starts on now (the parked start
- * changes when the person picks another model); after, the provider leading it, with the model the card recorded only
- * while that is still the provider, so a mark and a model of two providers never show together.
+ * changes when the person picks another model); after, what its agent runs on now, so it follows a fallback or a change.
+ * An older host doesn't say that: there it is the provider leading it, with the model the card recorded only while that
+ * is still the provider, so a mark and a model of two providers never show together.
  */
-export function cardAgent(
-  task: { providers?: AgentProvider[]; provider?: AgentProvider; startSettings?: AgentSettings } | undefined,
-  started: { provider?: AgentProvider; model?: string; effort?: ReasoningEffort | null },
-): { provider?: AgentProvider; model?: string; effort?: ReasoningEffort | null } {
-  const start = task?.startSettings
-  if (start) return { provider: start.provider, model: start.model, effort: start.effort }
+export function cardAgent(task: CardAgentTask | undefined, started: CardAgent): CardAgent {
+  const now = task?.startSettings ?? task?.mainSession?.settings
+  if (now) return { provider: now.provider, model: now.model, effort: now.effort }
   const provider = leadProvider(task, started.provider)
   return provider === started.provider ? { ...started, provider } : { provider }
 }
@@ -58,6 +70,76 @@ export function threadModelWords(
   if (thread.model) return model
   const name = thread.provider ? providerName(thread.provider) : ''
   return [name, model].filter(Boolean).join(' · ')
+}
+
+/** What a card says it runs on: the provider, for its mark, and the model and effort as the message box names them. */
+export interface RunsOn {
+  provider?: AgentProvider
+  words: string
+}
+
+/** A provider, model and effort as a card says them; null when neither a provider nor a model is known. */
+export function runsOn(agent: { provider?: AgentProvider; model?: string; effort?: string | null }, say: Say) {
+  const words = threadModelWords({ ...agent, name: '' }, say)
+  return agent.provider || agent.model ? { ...(agent.provider ? { provider: agent.provider } : {}), words } : null
+}
+
+/** What a thread runs on now, for its card. Before it starts, only a model someone chose. */
+export function threadRunsOn(task: CardAgentTask | undefined, started: CardAgent, say: Say): RunsOn | null {
+  const agent = cardAgent(task, started)
+  const begun = !!task && !task.startSettings && task.mainSession !== null
+  return agent.model || begun ? runsOn(agent, say) : null
+}
+
+/** What a helper runs on, for the line above several of them; null while its provider has not said a model or effort. */
+export function helperRunsOn(
+  helper: { provider?: AgentProvider; model?: string; effort?: ReasoningEffort | null },
+  threadProvider: AgentProvider | undefined,
+  say: Say,
+): RunsOn | null {
+  if (!helper.model && !helper.effort) return null
+  const provider = helper.provider ?? threadProvider
+  return { ...(provider ? { provider } : {}), words: helperModelLabel({ ...helper, name: '' }, say) }
+}
+
+/** "Switched from Opus 5.6 · High", for a card's details once its thread runs on something else than it started on. */
+export function switchedFrom(task: CardAgentTask | undefined, started: CardAgent, say: Say): string {
+  const now = task?.startSettings ? undefined : task?.mainSession?.settings
+  if (!now || !started.model) return ''
+  // An effort its card never recorded says nothing about a change.
+  const same = started.provider === now.provider && started.model === now.model
+  if (same && (!started.effort || started.effort === now.effort)) return ''
+  return say('Switched from {0}', { 0: threadModelWords({ ...started, name: '' }, say) })
+}
+
+/** What one part of a split request runs on: its thread's now, else the model its agent named for it. */
+export const partRunsOn = (
+  part: { model: string | null; effort: string | null },
+  task: CardAgentTask | undefined,
+  say: Say,
+): RunsOn | null =>
+  threadRunsOn(task, {}, say) ?? (part.model ? runsOn({ model: part.model, effort: part.effort }, say) : null)
+
+/** What a routine's runs start on; null for one that only sends a message or runs in an existing thread. */
+export function routineRunsOn(
+  routine: Pick<Routine, 'prompt' | 'targetTaskId'> & { settings?: AgentSettings },
+  say: Say,
+): RunsOn | null {
+  return routineKind(routine) === 'agent' && routineAgent(routine) ? runsOn(routine.settings!, say) : null
+}
+
+/** What every row of a group runs on, to say once above them; null when they differ, or one of them says nothing. */
+export function sharedRunsOn(rows: readonly (RunsOn | null)[]): RunsOn | null {
+  const [first] = rows
+  return first && rows.length > 1 && rows.every((row) => row?.words === first.words && row.provider === first.provider)
+    ? first
+    : null
+}
+
+/** The whole of it, for the pointer and a screen reader, where the mark alone names the provider. */
+export function runsOnText({ provider, words }: RunsOn): string {
+  const name = provider ? providerName(provider) : ''
+  return name && !words.startsWith(name) ? `${name} · ${words}` : words
 }
 
 export interface CardState {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { repeat } from '@ramu/shared/repeat'
 import type { PullRequestCreation } from '@ramu/shared/types'
 import { useHostChanges } from './useHostChanges'
 import { useStore } from './store'
@@ -16,20 +17,19 @@ export function usePullRequestCreations(computerId: string): [PullRequestCreatio
   const [read, setRead] = useState<{ computerId: string; creations: PullRequestCreation[] }>()
   const invoke = store.invoke
   const load = useCallback(() => {
-    if (!computerId) return
-    invoke(computerId, 'forge.pullRequestCreations').then(
+    if (!computerId) return Promise.resolve()
+    return invoke(computerId, 'forge.pullRequestCreations').then(
       (creations) => setRead({ computerId, creations }),
       () => {},
     )
   }, [invoke, computerId])
-  useEffect(load, [load])
-  useHostChanges(computerId, ['pullRequestCreations:changed'], load)
+  useEffect(() => void load(), [load])
+  useHostChanges(computerId, ['pullRequestCreations:changed'], () => void load())
   const creations = read?.computerId === computerId ? read.creations : NONE
   const running = creations.some((entry) => entry.state === 'running')
   useEffect(() => {
     if (!running) return
-    const timer = setInterval(load, RUNNING_MS)
-    return () => clearInterval(timer)
+    return repeat(load, RUNNING_MS)
   }, [running, load])
   return [creations, load]
 }

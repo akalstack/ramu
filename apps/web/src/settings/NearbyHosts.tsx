@@ -1,6 +1,7 @@
 import { RowButton } from '@/components/row-button'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Monitor, RefreshCw } from '@/icons'
+import { repeat } from '@ramu/shared/repeat'
 import { reviewSelection, type NearbyHost, type NearbyHostsState } from '@ramu/shared/discovery/tracker'
 import { Button } from '@/components/desktop-button'
 import { Dropdown } from '../Menu'
@@ -50,32 +51,28 @@ export function NearbyHosts({
 
   useEffect(() => {
     live.current = true
-    let timer: ReturnType<typeof setInterval> | undefined
-    const poll = () =>
-      invoke('computers.discovery.state').then(
-        (next) => live.current && setState(next),
-        () => {},
-      )
+    let stop: (() => void) | undefined
+    const poll = () => invoke('computers.discovery.state').then((next) => live.current && setState(next))
     const run = () => {
       start()
-      timer = setInterval(() => void poll(), POLL_MS)
+      stop = repeat(poll, POLL_MS)
     }
     const halt = () => {
-      clearInterval(timer)
-      timer = undefined
+      stop?.()
+      stop = undefined
       void invoke('computers.discovery.stop').then(
         (next) => live.current && setState(next),
         () => {},
       )
     }
     // A hidden window stops listening; coming back searches again.
-    const visibility = () => (document.hidden ? halt() : timer === undefined && run())
+    const visibility = () => (document.hidden ? halt() : !stop && run())
     if (!document.hidden) run()
     document.addEventListener('visibilitychange', visibility)
     return () => {
       live.current = false
       document.removeEventListener('visibilitychange', visibility)
-      clearInterval(timer)
+      stop?.()
       void invoke('computers.discovery.stop').catch(() => {})
     }
   }, [start])

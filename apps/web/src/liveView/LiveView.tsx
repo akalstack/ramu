@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useState, type HTMLAttributes, type ReactNode } from 'react'
 import { Ellipsis, ExternalLink, Globe, Monitor, PictureInPicture2, Smartphone, X } from '@/icons'
+import { repeat } from '@ramu/shared/repeat'
 import { readThreadScreens, screenWords } from '@ramu/shared/computerStatus'
 import { livePlacement, livePosition, liveState, liveSurface, type LiveSurface } from '@ramu/shared/liveView'
 import type { BrowserTabInfo } from '@ramu/shared/types/browser'
@@ -12,7 +13,7 @@ import { useViewOnly } from '../composer/useViewOnly'
 import { t, useLanguage } from '../i18n'
 import { ramu } from '../ipc'
 import { useAppear } from '../lib/appear'
-import { AgentPointerLayer, useAgentPointer } from '../chat/AgentPointer'
+import { AgentPointerLayer, useAgentActs } from '../chat/AgentPointer'
 import { errorText } from '../lib/errors'
 import { useComputers } from '../workspace/computers'
 import { useHostOverviews } from '../workspace/hostOverview'
@@ -47,7 +48,7 @@ function useSurfaces(taskId: string) {
       setTabs(browser.tabs.map((tab) => ({ ...tab, host: browser.hostBrowser })))
     }
     void read()
-    const timer = setInterval(() => void read(), 3000)
+    const stop = repeat(read, 3000)
     const offs = [
       onHostEvent(hostId, 'hostBrowser:changed', () => void read()),
       ramu.on('browser:changed', () => void read()),
@@ -55,7 +56,7 @@ function useSurfaces(taskId: string) {
     return () => {
       live = false
       for (const off of offs) off()
-      clearInterval(timer)
+      stop()
     }
   }, [hostId, invoke, taskId])
   return { ...screens, tabs }
@@ -134,7 +135,7 @@ function Body({
   // The screen on show, named exactly, so its picture is never the thread's other one.
   const session = surface?.kind === 'computer' ? computer : surface?.kind === 'device' ? device : null
   const image = useFrame(taskId, surface, session?.screen ?? taskId)
-  const screenPointer = useAgentPointer(session?.screen ?? null)
+  const { pointer: screenPointer } = useAgentActs(session?.screen ?? null)
   const pointer =
     surface?.kind === 'browser' ? (tabs.find((tab) => tab.id === surface.tabId)?.pointer ?? null) : screenPointer
   const online = host.status === 'connected'

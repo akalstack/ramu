@@ -100,6 +100,8 @@ export function paneHost(key: string): HTMLDivElement {
   paneHosts.set(key, element)
   return element
 }
+/** Lets go of a closed pane's element. React listens for every event on it, so one kept per thread ever opened adds up. */
+export const forgetPaneHost = (key: string) => void paneHosts.delete(key)
 
 /** Where each mounted header of a thread beside its chat leaves room for the chat's list to put its switcher. */
 const switchSlots = new Map<string, HTMLElement>()

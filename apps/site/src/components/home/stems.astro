@@ -1,7 +1,7 @@
 ---
 /*
- * Ramu's mark, blown up and repeated: one stem and one dot for each thread in the demo. The dots show the demo threads'
- * status (src/scripts/demo.ts). Same proportions as the mark in brand.astro.
+ * Ramu's mark, blown up and repeated: one stem and one dot for each of three threads, two done and one at work. Same
+ * proportions as the mark in brand.astro.
  */
 const STEMS = [
   { path: 'M70 1500V420C70 190 220 70 440 70', dot: [576, 70] },
@@ -34,13 +34,6 @@ const REST = ['done', 'done', 'running']
     fill: #cbc4ff;
     transform-box: fill-box;
     transform-origin: center;
-    transition: fill 0.3s;
-  }
-  [data-thread-dot='idle'] {
-    fill: #4a4a55;
-  }
-  [data-thread-dot='needs-you'] {
-    fill: #ffc15c;
   }
   [data-thread-dot='done'] {
     fill: #62e394;

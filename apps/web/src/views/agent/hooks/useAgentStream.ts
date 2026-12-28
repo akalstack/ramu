@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { AgentEvent, AgentSessionInfo, AgentSessionState, QueuedMessage } from '@ramu/shared/types'
-import { openWork, workSpans } from '@ramu/shared/chat/earlierWork'
+import { openWork, readWork, workHolds, workKey, type EarlierWork } from '@ramu/shared/chat/earlierWork'
 import { withoutToolPictures } from '@ramu/shared/chat/toolPictures'
 import { readTranscriptChanges } from '@ramu/shared/transcriptChanges'
 import { cachedDataOn, ipcQueryKeyOn, queryClient } from '../../../dataQueries'
@@ -112,7 +112,7 @@ export function useAgentStream(sessionId: string, visible = true) {
 
   const catchUp = useRef<() => void>(() => {})
   const retryLoad = useRef<() => void>(() => {})
-  const readEarlier = useRef<() => Promise<void>>(() => Promise.resolve())
+  const readEarlier = useRef<(quote: string) => Promise<void>>(() => Promise.resolve())
   const readAll = useRef<() => Promise<void>>(() => Promise.resolve())
   // Another host streams a thread in full only while it is on screen. What a hidden chat missed is read when it returns,
   // after the host has been told, so nothing falls between that read and the stream.
@@ -260,20 +260,34 @@ export function useAgentStream(sessionId: string, visible = true) {
       setCatchingUp(true)
       caughtUp(hydrate())
     }
-    readEarlier.current = async () => {
-      for (const span of workSpans(eventsOf(stored))) {
-        const read = await invoke('agent.work', sessionId, span.from, span.to)
-        if (cancelled) return
-        openWork(
-          stored,
-          span,
-          read,
-          (item) => item.event,
-          (row) => ({ event: row.event, revision: 0 }),
-        )
-        rowsChanged()
-        refreshEvents()
-      }
+    readEarlier.current = async (quote) => {
+      if (!quote.trim()) return
+      const markers = eventsOf(stored).filter((event): event is EarlierWork => event.kind === 'earlier-work')
+      await readWork(
+        markers,
+        (from, to) => invoke('agent.work', sessionId, from, to),
+        (part) => {
+          if (cancelled) return false
+          let opened = false
+          for (const marker of markers) {
+            const work = part.get(workKey(marker))
+            if (!work || !workHolds(work, quote)) continue
+            opened = true
+            openWork(
+              stored,
+              marker,
+              work,
+              (item) => item.event,
+              (row) => ({ event: row.event, revision: 0 }),
+            )
+          }
+          if (opened) {
+            rowsChanged()
+            refreshEvents()
+          }
+          return true
+        },
+      )
     }
     const firstRead = () =>
       readHydrated().catch((e) => {
@@ -353,15 +367,15 @@ export function useAgentStream(sessionId: string, visible = true) {
     kept.keep(host, sessionId, { session })
   }, [session, sessionId, host])
 
-  /** Reads the earlier work a long thread leaves on its host, for a search that must see all of it. */
-  const loadEarlierWork = useCallback(() => readEarlier.current(), [])
+  /** Puts back the earlier work that holds `quote`, for a jump to a step's words; the rest stays on its host. */
+  const openQuotedWork = useCallback((quote: string) => readEarlier.current(quote), [])
   /** Brings the whole history up to date, for a jump to a message not held yet; rejects when the host cannot be read. */
   const readHistory = useCallback(() => readAll.current(), [])
   /** Reads the chat again after its first read failed. */
   const retry = useCallback(() => retryLoad.current(), [])
 
   return {
-    loadEarlierWork,
+    openQuotedWork,
     readHistory,
     session,
     setSession,

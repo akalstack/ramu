@@ -20,7 +20,7 @@ import { clipText } from '@ramu/shared/text'
 import { settingsNames, useModelSets } from './models/ModelSets'
 import { useUsage } from './settings/Usage'
 import { providerName } from '@ramu/shared/providers/providers'
-import { ChevronRight, CircleDot, FolderClosed, GitBranch, Laptop, Network, Plus, Settings, X } from '@/icons'
+import { ChevronRight, CircleDot, FolderClosed, GitBranch, Laptop, Plus, Settings, X } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { START_CHIP_CLASS } from '@/components/button-classes'
 import { Spinner } from '@/components/ui/spinner'
@@ -66,7 +66,8 @@ import { errorText } from './workspace/TaskPane'
 import { useHostRuntime, useWorkspace, useWorkspacesOf } from './workspace/workspace'
 import { sameProjectOn } from '@ramu/shared/repositoryIdentity'
 import type { Computer } from '@ramu/shared/types'
-import { bringProjectTo, connectSshHost, useSshAliases } from './workspace/runOnHost'
+import { bringProjectTo } from './workspace/runOnHost'
+import { AddHostDialog } from './settings/access/LazyAddHostDialog'
 import { hostStorageFor } from './hostStorage'
 import {
   draftKey,
@@ -390,6 +391,7 @@ export function NewThread({
   const [routeNote, setRouteNote] = useState<string | null>(null)
   /** The host New thread is getting the project ready on (connecting, checking, cloning); one at a time. */
   const [preparingHost, setPreparingHost] = useState<string | null>(null)
+  const [addingHost, setAddingHost] = useState(false)
   const routeRevision = useRef(0)
   // Auto also weighs projects on the other connected hosts; a request that belongs to one of them starts there.
   const otherHosts = useOtherHostTargets(host.id, auto)
@@ -1109,24 +1111,6 @@ export function NewThread({
     carryMessage()
     select(c.id, { kind: 'new', ...(there ? { projectId: there } : {}) })
   }
-  const sshAliases = useSshAliases(computers?.computers)
-  const sshItems = sshAliases.map((alias) => ({
-    key: `ssh:${alias}`,
-    disabled: !!preparingHost,
-    label: (
-      <span className="flex min-w-0 grow items-center gap-2">
-        <Network size={13} />
-        <span className="truncate">{alias}</span>
-        <span className="muted text-muted-foreground shrink-0">{t('SSH')}</span>
-      </span>
-    ),
-    onSelect: () =>
-      void (async () => {
-        setPreparingHost(alias)
-        const id = await connectSshHost(alias).finally(() => setPreparingHost(null))
-        if (id) await runOn({ id, name: alias, status: 'connected' })
-      })(),
-  }))
   const current = existingWorkspace
     ? { label: existingWorkspace.folder ?? existingWorkspace.name, Icon: GitBranch }
     : workspaceId
@@ -1424,7 +1408,7 @@ export function NewThread({
                   unavailable={(c) =>
                     !c.local && c.status !== 'connected' && !canOpenOffline(c.status) ? t('Offline') : null
                   }
-                  extra={sshItems}
+                  onAdd={() => setAddingHost(true)}
                 />
                 <Combobox
                   label={t('Repository')}
@@ -1588,6 +1572,13 @@ export function NewThread({
             submitLabel={t('Start thread')}
           />
         </ComposerStack>
+        {addingHost && (
+          <AddHostDialog
+            // It answered while it was added, so the project can be made ready on it before its connection is listed.
+            onAdded={(added) => void runOn({ ...added, status: 'connected' })}
+            onClose={() => setAddingHost(false)}
+          />
+        )}
         {renamingWorkspace?.host === host.id &&
           renamingWorkspace.project === projectId &&
           renamingWorkspace.openedOn === activeHost && (

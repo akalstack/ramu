@@ -7,6 +7,7 @@ import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import type { Chat } from '../runtime/types'
 import { font, radius, space, useTheme } from '../theme'
+import { CutText } from './CutText'
 import { Button, T } from './ui'
 import { TouchRow } from './TouchRow'
 
@@ -88,9 +89,9 @@ export function ElsewhereChanges({
             </TouchRow>
             {expanded
               ? group.files.map((file) => (
-                  <T key={file.id} size={font.caption} mono numberOfLines={1} style={{ paddingLeft: space.l }}>
+                  <CutText key={file.id} size={font.caption} mono style={{ paddingLeft: space.l }}>
                     {file.path}
-                  </T>
+                  </CutText>
                 ))
               : null}
             {onClaim && !group.taskId ? (

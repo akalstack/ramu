@@ -1,4 +1,5 @@
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
+import { repeat } from '@ramu/shared/repeat'
 import { isDeviceTool } from '@ramu/shared/chat/deviceTools'
 import { useHostRuntime, useHostTask, useWorkspaceActions } from '../workspace/workspace'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -35,7 +36,7 @@ import {
   TEST_DEVICE_NAVIGATION,
   type ComputerOs,
 } from '@ramu/shared/computerControl'
-import { screenView, screenViewerProblem, type ScreenNextStep } from '@ramu/shared/screenViewerProblem'
+import { screenStatus, screenView, screenViewerProblem, type ScreenNextStep } from '@ramu/shared/screenViewerProblem'
 import { t, useLanguage } from '../i18n'
 import { errorText, isOfflineError } from '../lib/errors'
 import { useHost, useHostConnection } from '../workspace/HostProvider'
@@ -45,10 +46,10 @@ import { Dropdown, Menu } from '../Menu'
 import { cn } from 'cn'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/dialog'
 import { controlBar, controlRowText, turnOpen } from '@ramu/shared/control/status'
-import { ControlBar, useControlNudge } from '../views/ControlBar'
+import { ControlButton, ScreenHeader, useControlNudge } from '../views/ControlBar'
 import { useComputerVideo } from './useComputerVideo'
 import { useScreenZoom, useTapMarks } from './screenZoom'
-import { AgentPointerLayer, useAgentPointer } from './AgentPointer'
+import { AgentOutline, AgentPointerLayer, useAgentActs } from './AgentPointer'
 import { ComposerTraySection } from '../composer/ComposerTraySection'
 import { PermissionNeeded } from '../settings/DevicePermissions'
 import { refusedPermission } from '@ramu/shared/devicePermissions'
@@ -56,7 +57,9 @@ import {
   readThreadScreens,
   isTestDevice,
   screenHolder,
+  screenApp,
   screenTakenByUse,
+  screenTitle,
   screenThing,
   LOCAL_INPUT_LIMIT,
   screenWords,
@@ -187,13 +190,6 @@ function Viewer({
   // A click on a screen that isn't the person's to use makes the control bar stand out, instead of doing nothing.
   const [nudged, nudge] = useControlNudge()
   const turn = turnOpen(useHostTask(thread)?.status)
-  const bar = controlBar({
-    holder,
-    thing: screenThing(current.runtime.id),
-    turn,
-    mayUse: !viewOnly,
-    note: viewOnly ? 'View only' : asked ? ASKED_NOTICE : null,
-  })
   // Whoever is at the real computer can always stop the agent in one step, beside and apart from taking over.
   const mayStop = !viewOnly && !device && (holder === 'agent' || turn)
   // With video there is no image to carry the control generation, so read it from the session once a second.
@@ -201,15 +197,14 @@ function Viewer({
     if (!live) return
     let active = true
     const read = () =>
-      void invoke('computer.session', taskId).then(
-        (next) => active && next && setLiveSession(next),
-        () => {},
-      )
-    read()
-    const timer = setInterval(read, 1000)
+      invoke('computer.session', taskId).then((next) => {
+        if (active && next) setLiveSession(next)
+      })
+    void read().catch(() => {})
+    const stop = repeat(read, 1000)
     return () => {
       active = false
-      clearInterval(timer)
+      stop()
     }
   }, [invoke, taskId, live, canWrite])
   // Leaving the screen (closing its tab or showing another) hands control back to the thread's agent, so nobody has to
@@ -287,6 +282,19 @@ function Viewer({
     waitedMs: now - attempt.at,
     device,
   })
+  const { pointer: agentPointer, doing } = useAgentActs(session.screen)
+  const bar = controlBar({
+    holder,
+    thing: screenThing(current.runtime.id),
+    name: screenApp(current),
+    turn,
+    mayUse: !viewOnly,
+    picture: live || !!frame,
+    ...screenStatus(view.state),
+    doing,
+    note: viewOnly ? 'View only' : asked ? ASKED_NOTICE : null,
+  })
+  const title = screenTitle(session)
   const retry = () => {
     setFrameFailure(null)
     setAttempt((previous) => ({ count: previous.count + 1, at: Date.now() }))
@@ -373,7 +381,6 @@ function Viewer({
   const layer = useRef<HTMLDivElement>(null)
   const zoom = useScreenZoom(!human)
   const taps = useTapMarks()
-  const agentPointer = useAgentPointer(session.screen)
   /** The computer pixel under the pointer; the picture is letterboxed inside the screen area. */
   const point = (event: { clientX: number; clientY: number }) => {
     const box = (layer.current ?? screen.current)?.getBoundingClientRect()
@@ -396,8 +403,6 @@ function Viewer({
     pending.dy = 0
     if (dx || dy) send({ kind: 'scroll', ...pending.at, dx, dy })
   }
-  // The notice on the screen explains a problem; the line under the name only says where the picture stands.
-  const status = t(view.label)
   const shortcuts = device ? testDeviceShortcuts() : computerShortcuts(current.os)
   const words = screenWords(session.runtime.id)
   const takeControl = () =>
@@ -411,57 +416,48 @@ function Viewer({
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 p-3">
       {/* Wraps in a narrow pane, so the controls stay reachable beside the thread. */}
-      <div className="@container/bar flex flex-wrap items-center gap-x-3 gap-y-2">
-        <div className="flex min-w-0 flex-col">
-          <span className="truncate text-control font-medium">{session.target.name}</span>
-          <span className="truncate text-caption text-muted-foreground">
-            {session.runtime.name} · {status}
-          </span>
-        </div>
-        <div className="flex flex-1 flex-wrap items-center justify-end gap-2">
-          {human && (
-            <Menu
-              standard
-              label={t('Keys')}
-              icon={<Keyboard />}
-              align="end"
-              items={[
-                { key: 'keys-heading', heading: t('Keys') },
-                ...shortcuts.keys.map((entry) => ({
-                  key: entry.id,
-                  label: t(entry.label),
-                  onSelect: () => send(entry.action),
-                })),
-                { key: 'shortcuts-heading', heading: device ? t('Device') : t('Shortcuts') },
-                ...shortcuts.shortcuts.map((entry) => ({
-                  key: entry.id,
-                  label: t(entry.label),
-                  onSelect: () => send(entry.action),
-                })),
-              ]}
-            />
-          )}
-          <ControlBar
-            bar={bar}
-            nudged={nudged}
-            busy={false}
-            onTake={takeControl}
-            onRelease={() => void run(() => invoke('computer.giveToAgent', taskId))}
+      <ScreenHeader name={title.name} detail={title.detail} bar={bar} nudged={nudged}>
+        {human && (
+          <Menu
+            standard
+            label={t('Keys')}
+            icon={<Keyboard />}
+            align="end"
+            items={[
+              { key: 'keys-heading', heading: t('Keys') },
+              ...shortcuts.keys.map((entry) => ({
+                key: entry.id,
+                label: t(entry.label),
+                onSelect: () => send(entry.action),
+              })),
+              { key: 'shortcuts-heading', heading: device ? t('Device') : t('Shortcuts') },
+              ...shortcuts.shortcuts.map((entry) => ({
+                key: entry.id,
+                label: t(entry.label),
+                onSelect: () => send(entry.action),
+              })),
+            ]}
           />
-          {mayStop && (
-            <Button
-              size="sm"
-              variant="secondary"
-              title={t(words.stopAgentHelp)}
-              onClick={() => void run(() => invoke('computer.stop', taskId))}
-            >
-              <Square size={14} aria-hidden />
-              {t('Stop the agent')}
-            </Button>
-          )}
-          {!viewOnly && <StopMenu screen={taskId} words={words} run={run} stopShown={mayStop} />}
-        </div>
-      </div>
+        )}
+        <ControlButton
+          bar={bar}
+          busy={false}
+          onTake={takeControl}
+          onRelease={() => void run(() => invoke('computer.giveToAgent', taskId))}
+        />
+        {mayStop && (
+          <Button
+            size="sm"
+            variant="secondary"
+            title={t(words.stopAgentHelp)}
+            onClick={() => void run(() => invoke('computer.stop', taskId))}
+          >
+            <Square size={14} aria-hidden />
+            {t('Stop the agent')}
+          </Button>
+        )}
+        {!viewOnly && <StopMenu screen={taskId} words={words} run={run} stopShown={mayStop} />}
+      </ScreenHeader>
       {!viewOnly && <HandoffNotice taskId={taskId} session={current} run={run} />}
       <div
         ref={screen}
@@ -573,7 +569,8 @@ function Viewer({
               />
             ) : (
               <div className="flex h-full items-center justify-center p-6">
-                {/* A card of its own, so the words read on the dark screen in either theme. */}
+                {/* A card of its own, so the words read on the dark screen in either theme. The header alone says that
+                    the picture is on its way. */}
                 <div
                   className="flex max-w-sm flex-col items-center gap-3 rounded-lg bg-popover px-5 py-4 text-center text-control text-popover-foreground shadow-sm ring-1 ring-border"
                   onPointerDown={(event) => event.stopPropagation()}
@@ -583,14 +580,11 @@ function Viewer({
                   ) : (
                     <Monitor aria-hidden className="size-6 text-muted-foreground" />
                   )}
-                  {view.problem ? (
-                    <ScreenProblem layout="center" problem={view.problem} onNext={nextStep} />
-                  ) : (
-                    <span role="status">{status}</span>
-                  )}
+                  {view.problem && <ScreenProblem layout="center" problem={view.problem} onNext={nextStep} />}
                 </div>
               </div>
             )}
+            {holder === 'agent' && view.state !== 'offline' && (live || frame) && <AgentOutline picture={surface} />}
             <AgentPointerLayer pointer={agentPointer} picture={surface} />
           </div>
         </div>
@@ -628,7 +622,11 @@ function Viewer({
       {device && !viewOnly && (
         <DeviceKeys
           disabledReason={
-            !surface ? t('The device’s screen is not showing yet.') : !human && bar.status ? t(bar.status) : undefined
+            !surface
+              ? t('The device’s screen is not showing yet.')
+              : !human && bar.status
+                ? t(bar.status, bar.values)
+                : undefined
           }
           onKey={(action) => send(action)}
           onRotate={
@@ -638,11 +636,7 @@ function Viewer({
           }
         />
       )}
-      {viewOnly && (
-        <p role="status" className="text-caption text-muted-foreground">
-          {t(VIEW_ONLY_COMPUTER_NOTICE)}
-        </p>
-      )}
+      {viewOnly && <p className="text-caption text-muted-foreground">{t(VIEW_ONLY_COMPUTER_NOTICE)}</p>}
       {!viewOnly && showsLocalInputLimit(current) && (
         <span className="text-caption text-muted-foreground">{t(LOCAL_INPUT_LIMIT)}</span>
       )}

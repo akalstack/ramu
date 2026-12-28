@@ -94,6 +94,7 @@ const KNOWN = new Set([
   'browser_type',
   'browser_upload',
   'browser_wait',
+  'computer_action',
   'computer_click',
   'computer_close',
   'computer_drag',
@@ -101,6 +102,7 @@ const KNOWN = new Set([
   'computer_observe',
   'computer_open',
   'computer_scroll',
+  'computer_select',
   'computer_status',
   'computer_type',
   'draft_review',
@@ -167,6 +169,7 @@ const KNOWN = new Set([
   'test_device_stop',
   'test_device_tap',
   'test_device_type',
+  'test_device_wait',
   'delegate',
   'delegate_cancel',
   'chat_instructions',
@@ -1000,7 +1003,8 @@ const SURFACE_TOOLS: Record<string, [done: string, running: string, icon: RamuTo
   test_device_install: ['Installed app on test device', 'Installing app on test device', 'wrench'],
   test_device_launch: ['Launched app on test device', 'Launching app on test device', 'wrench'],
   test_device_open_link: ['Opened link on test device', 'Opening link on test device', 'wrench'],
-  test_device_observe: ['Observed test device', 'Observing test device', 'search'],
+  test_device_observe: ['Looked at the screen', 'Looking at the screen', 'search'],
+  test_device_wait: ['Waited on test device', 'Waiting on test device', 'search'],
   test_device_tap: ['Tapped on test device', 'Tapping on test device', 'wrench'],
   test_device_type: ['Typed on test device', 'Typing on test device', 'wrench'],
   test_device_key: ['Pressed key on test device', 'Pressing key on test device', 'wrench'],
@@ -1014,8 +1018,8 @@ const SURFACE_TOOLS: Record<string, [done: string, running: string, icon: RamuTo
   browser_open: ['Opened browser tab', 'Opening browser tab', 'wrench'],
   browser_navigate: ['Navigated browser', 'Navigating browser', 'wrench'],
   browser_list: ['Listed browser tabs', 'Listing browser tabs', 'search'],
-  browser_snapshot: ['Read browser page', 'Reading browser page', 'search'],
-  browser_screenshot: ['Captured browser screen', 'Capturing browser screen', 'search'],
+  browser_snapshot: ['Read the page', 'Reading the page', 'search'],
+  browser_screenshot: ['Looked at the page', 'Looking at the page', 'search'],
   browser_pick: ['Got the element you picked', 'Waiting for you to pick an element', 'search'],
   browser_click: ['Clicked in browser', 'Clicking in browser', 'wrench'],
   browser_type: ['Typed in browser', 'Typing in browser', 'wrench'],
@@ -1041,13 +1045,20 @@ const SURFACE_TOOLS: Record<string, [done: string, running: string, icon: RamuTo
   browser_diagnostics: ['Read browser diagnostics', 'Reading browser diagnostics', 'book'],
   computer_status: ['Checked computer status', 'Checking computer status', 'search'],
   computer_open: ['Opened computer screen', 'Opening computer screen', 'wrench'],
-  computer_observe: ['Observed computer screen', 'Observing computer screen', 'search'],
+  computer_observe: ['Looked at the screen', 'Looking at the screen', 'search'],
   computer_click: ['Clicked on computer', 'Clicking on computer', 'wrench'],
   computer_type: ['Typed on computer', 'Typing on computer', 'wrench'],
   computer_key: ['Pressed key on computer', 'Pressing key on computer', 'wrench'],
   computer_scroll: ['Scrolled on computer', 'Scrolling on computer', 'wrench'],
   computer_drag: ['Dragged on computer', 'Dragging on computer', 'wrench'],
+  computer_action: ['Used a control on computer', 'Using a control on computer', 'wrench'],
+  computer_select: ['Selected text on computer', 'Selecting text on computer', 'wrench'],
   computer_close: ['Closed computer control', 'Closing computer control', 'wrench'],
+}
+
+/** What a read says when the agent asked for a picture with it. */
+const LOOKED: Partial<typeof SURFACE_TOOLS> = {
+  browser_snapshot: ['Looked at the page', 'Looking at the page', 'search'],
 }
 
 function describeSurfaceTool(
@@ -1057,7 +1068,18 @@ function describeSurfaceTool(
 ): { done: string; running: string; icon: RamuToolIcon; subject?: string; facts?: RamuToolRow['facts'] } | null {
   const entry = SURFACE_TOOLS[name]
   if (!entry) return null
-  const [done, running, icon] = entry
+  // A read that also took a picture is one that looked.
+  const [done, running, icon] = (args.picture === true && LOOKED[name]) || entry
+  // An app is named, and read unless its picture came with it.
+  if ((name === 'computer_observe' || name === 'test_device_observe') && text(data.app)) {
+    const seen = data.picture === true
+    return {
+      done: seen ? 'Looked at' : 'Read',
+      running: seen ? 'Looking at' : 'Reading',
+      icon,
+      subject: text(data.app),
+    }
+  }
   const subject =
     text(args.url) ??
     text(args.bundleId) ??

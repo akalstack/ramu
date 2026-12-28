@@ -11,6 +11,7 @@ import {
   type WebhookFilterOp,
   type WebhookTrigger,
 } from '@ramu/shared/webhooks'
+import { repeat } from '@ramu/shared/repeat'
 import type { Routine, RoutineRun, WebhookDelivery } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { BrandIcon } from '@/components/brand-icon'
@@ -261,20 +262,21 @@ export function WebhookPanel({
   }, [invoke, routine.id, readOnly, rule.source])
   const load = useCallback(() => {
     if (readOnly) return
-    void invoke('routines.webhook', routine.id).then(setAddress, () => {})
-    void invoke('routines.deliveries', routine.id).then(setDeliveries, () => {})
+    return Promise.all([
+      invoke('routines.webhook', routine.id).then(setAddress, () => {}),
+      invoke('routines.deliveries', routine.id).then(setDeliveries, () => {}),
+    ])
   }, [invoke, routine.id, readOnly])
   // Requests arrive on their own; while the panel is open, keep the log current.
   useEffect(() => {
-    load()
-    const timer = window.setInterval(load, 5000)
-    return () => window.clearInterval(timer)
+    void load()
+    return repeat(load, 5000)
   }, [load])
   const act = async (work: () => Promise<unknown>) => {
     setBusy(true)
     try {
       await work()
-      load()
+      void load()
     } catch (error) {
       notifyError(errorText(error), t('Webhook'))
     } finally {

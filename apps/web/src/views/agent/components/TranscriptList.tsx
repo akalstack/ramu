@@ -76,7 +76,7 @@ const EARLIER_WITHIN = 1
 const LAYOUT = {
   // The chat's title bar floats over the view's top, as the message box does over its foot.
   thread: {
-    viewport: `${TRANSCRIPT_VIEWPORT_CLASS} scroll-pt-(--pane-bar-h)`,
+    viewport: `${TRANSCRIPT_VIEWPORT_CLASS} scroll-pt-(--pane-bar-h) [--scrollbar-head:var(--chat-find-foot,var(--pane-bar-h,0px))]`,
     column: TRANSCRIPT_COLUMN_CLASS,
     head: 'pt-[calc(var(--pane-bar-h,0px)+16px)]',
     gap: 'pt-5',
@@ -112,7 +112,7 @@ function LatestRow({ row }: { row: TranscriptRow }) {
  * while the reader is at the end and lets go only when they move away themselves (see followIntent), and rows added
  * above, such as earlier turns, leave what is being read where it is.
  *
- * Rows that are kept in the page while off screen: every row while `everything` is set (Find searches the page),
+ * Rows that are kept in the page while off screen: every row while `everything` is set (a jump looks for its target),
  * `pinned`, rows the reader has touched (what they opened or typed into stays as they left it) and rows a text
  * selection spans.
  */
