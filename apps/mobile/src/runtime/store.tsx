@@ -129,6 +129,8 @@ import {
   writeSendJournal,
 } from '../storage'
 import { DELIVERY_DEADLINE_MS, remainingJournal, restoreOutbox, UNANSWERED_SEND, withDeadline } from './sendJournal'
+import { isAtWork, KEPT_THREADS, rowsLeft, threadsToLetGo } from './heldThreads'
+import { noteMemory } from './appMemory'
 import { profileSaveDelay, rowsToSave, savedOutbox, savedParts } from './profileSave'
 import { hostWatches } from './hostWatches'
 import { nextToSendAcross } from '@ramu/shared/outbox'
@@ -465,6 +467,8 @@ export interface Store extends State {
   isOnline(id: string): boolean
   /** The thread's events as received, oldest first; a screen of one sub-agent reads its own conversation from them. */
   eventsOf(computerId: string, sessionId: string): AgentEvent[]
+  /** How many threads this phone holds whole in memory, and their rows, for Diagnostics. */
+  heldThreads(): { threads: number; rows: number }
   /** Reads the earlier work a long thread leaves on its host, for a search that must see all of it. */
   loadEarlierWork(computerId: string, sessionId: string): Promise<void>
   setDraft(key: string, text: string): void
@@ -619,6 +623,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const changeCursors = useRef(new Map<string, number>())
   // Threads on screen, by scoped session id: they always read in full.
   const shownSessions = useRef(new Set<string>())
+  // Threads opened since the app started whose transcript is held, by scoped session id, the last opened at the end.
+  const openedSessions = useRef(new Set<string>())
   const catchUps = useRef(new Map<string, Promise<string | null>>())
   // Each thread being read by itself (`readThread`), with what arrives for it meanwhile.
   const threadsReading = useRef(new Map<string, { live: PushEvents['agent:event'][]; done: Promise<void> }>())
@@ -1496,6 +1502,42 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     })
     threadsReading.current.set(key, reading)
     return reading.done
+  }
+  /** Forgets everything built from a transcript; the thread reads it again when it is next opened. */
+  const forgetTranscript = (key: string) => {
+    clearTimeout(rebuilds.current.get(key)?.timer)
+    rebuilds.current.delete(key)
+    for (const held of [eventRows, builds, written, changeCursors, rebuildCosts]) held.current.delete(key)
+    for (const connection of connections.current.values()) connection.read.delete(key)
+    openedSessions.current.delete(key)
+  }
+  /**
+   * Lets go of the threads opened longest ago. Without it the app held every thread opened since it started, whole and
+   * twice over (its events and the rows drawn from them), and slowed down with each one.
+   */
+  const letThreadsGo = (limit = KEPT_THREADS) => {
+    const chatOf = (key: string) =>
+      ref.current.chats.find((chat) => !!chat.sessionId && scoped(chat.computerId, chat.sessionId) === key)
+    const left = threadsToLetGo(
+      openedSessions.current,
+      (key) =>
+        shownSessions.current.has(key) || threadsReading.current.has(key) || isAtWork(chatOf(key)?.executionState),
+      limit,
+    )
+    if (!left.length) return
+    for (const key of left) forgetTranscript(key)
+    const gone = new Set(left)
+    const shorter = (chat: Chat) => {
+      if (!chat.sessionId || !gone.has(scoped(chat.computerId, chat.sessionId))) return chat
+      const items = rowsLeft(chat.items)
+      return items === chat.items ? chat : { ...chat, items: [...items] }
+    }
+    if (ref.current.chats.some((chat) => shorter(chat) !== chat)) change((s) => ({ ...s, chats: s.chats.map(shorter) }))
+  }
+  const heldThreads = () => {
+    let rows = 0
+    for (const held of eventRows.current.values()) rows += held.size
+    return { threads: openedSessions.current.size, rows }
   }
   const readRequests = async (chatId: string): Promise<boolean> => {
     const chat = ref.current.chats.find((c) => c.id === chatId)
@@ -2436,6 +2478,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         for (const computer of ref.current.computers) routeTimes.current.delete(`upgrade:${computer.id}`)
       }
     })
+    // The system is short of memory: only what is on screen or at work stays whole.
+    const lowMemory = AppState.addEventListener('memoryWarning', () => letThreadsGo(0))
     // Joining or leaving a Wi-Fi or VPN changes which route answers; check them now, not at the next minute's poll.
     let network: string | null = null
     let networkRequest = 0
@@ -2474,6 +2518,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
     })
     const poll = setInterval(() => {
+      if (active.current) noteMemory(heldThreads())
       if (active.current)
         for (const computer of ref.current.computers)
           if (computer.status === 'online') {
@@ -2486,6 +2531,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => {
       otherTab()
       app.remove()
+      lowMemory.remove()
       networkChange.remove()
       clearInterval(poll)
       // eslint-disable-next-line react-hooks/exhaustive-deps -- cleanup must see the latest value, not the one from mount
@@ -2983,9 +3029,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       connection?.controller.abort()
       connection?.client.close()
       connections.current.delete(id)
-      for (const key of eventRows.current.keys()) if (key.startsWith(`${id}:`)) eventRows.current.delete(key)
-      for (const key of builds.current.keys()) if (key.startsWith(`${id}:`)) builds.current.delete(key)
-      for (const key of changeCursors.current.keys()) if (key.startsWith(`${id}:`)) changeCursors.current.delete(key)
+      for (const key of [...eventRows.current.keys()]) if (key.startsWith(`${id}:`)) forgetTranscript(key)
       listeners.current.delete(id)
       buffers.current.delete(id)
       setNotifications((n) => n.filter((x) => x.computerId !== id))
@@ -3023,6 +3067,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       for (const sessionId of shown) {
         const key = scoped(id, sessionId)
         shownSessions.current.add(key)
+        openedSessions.current.delete(key)
+        openedSessions.current.add(key)
         // A rebuild put off while the thread was not open is due now.
         if (rebuilds.current.has(key)) rebuild(id, sessionId)
       }
@@ -3034,6 +3080,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return () => {
         off()
         for (const sessionId of shown) shownSessions.current.delete(scoped(id, sessionId))
+        if (shown.length) letThreadsGo()
       }
     },
     changeChat: (id, patch, call, key) => changeRow(pending, id, patch, call, key),
@@ -3043,6 +3090,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     loadRequests: (chatId) => latestCalls.current.readRequests(chatId),
     subscribe: stableCalls.subscribe,
     isOnline: (id) => ref.current.computers.find((c) => c.id === id)?.status === 'online',
+    heldThreads,
     eventsOf: (computerId, sessionId) =>
       [...(eventRows.current.get(scoped(computerId, sessionId))?.entries() ?? [])]
         .sort((a, b) => a[0] - b[0])

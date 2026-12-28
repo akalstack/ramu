@@ -13003,4 +13003,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'That host has been out of reach for a while.': 'Host itu sudah lama tidak bisa dihubungi.',
   'The file changed while it was being read. Try again.': 'File berubah saat sedang dibaca. Coba lagi.',
   'Too many files of that name are in Downloads.': 'Terlalu banyak file dengan nama itu di Unduhan.',
+  'App memory': 'Memori aplikasi',
+  '{0} MB now': '{0} MB sekarang',
+  '{0} MB when it started': '{0} MB saat dibuka',
+  'Copies the readings since the app started': 'Menyalin catatan sejak aplikasi dibuka',
 }

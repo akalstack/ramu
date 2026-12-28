@@ -13925,6 +13925,52 @@ function reconnectingStore(outbox = [], echo = false) {
   return { ...h, clients, fails, settled }
 }
 
+test('hours of opening threads and reconnecting leave the phone holding no more than the first round did', async () => {
+  const h = reconnectingStore()
+  let store = h.render()
+  store.retry('a')
+  await h.settled()
+  const [chat] = h.state.current.chats
+  const chats = Array.from({ length: 40 }, (_, index) => ({
+    ...chat,
+    id: `a:t${index}`,
+    taskId: `t${index}`,
+    sessionId: `s${index}`,
+    executionState: 'idle',
+    items: [],
+  }))
+  const round = async () => {
+    h.state.current = { ...h.state.current, chats }
+    store = h.render()
+    for (const { sessionId } of chats) {
+      const leave = store.watch('a', ['agent:event'], { 'agent:event': [sessionId] })
+      const off = store.subscribe('a', () => {})
+      await store.caughtUp('a', sessionId)
+      off()
+      leave()
+    }
+    await h.settled()
+    return store.heldThreads()
+  }
+  const first = await round()
+  assert.equal(first.threads, 12)
+  for (let n = 0; n < 4; n++) {
+    // The phone was put away and taken out again.
+    store.retry('a')
+    await h.settled()
+    assert.deepEqual(await round(), first)
+  }
+  // Each thread left is no longer followed, and only the last connection is open.
+  for (const client of h.clients) assert.deepEqual(client.asked, [])
+  // One still on screen stays, however many are opened after it.
+  const stay = store.watch('a', ['agent:event'], { 'agent:event': ['s0'] })
+  await store.caughtUp('a', 's0')
+  await round()
+  assert.equal(store.transcriptRead('a', 's0'), true)
+  stay()
+  h.dispose()
+})
+
 test('messages an earlier phone build left waiting go out by themselves once the host is reached, each once and in order', async () => {
   // As build 99 saved them: plain waiting follow-ups, with no request id of their own yet.
   const waiting = [
