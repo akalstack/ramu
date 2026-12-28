@@ -69,7 +69,6 @@ test('a project’s details hold its folder and its Context, and its menu leads 
 })
 
 test('a project’s header names its host only with several, or while it is not reachable', () => {
-  const screen = readFileSync(new URL('../src/app/chat/[id]/index.tsx', import.meta.url), 'utf8')
   const line = readFileSync(new URL('../src/components/ThreadSubtitle.tsx', import.meta.url), 'utf8')
   assert.match(line, /!inChat \|\| projectNamesHost\(shown\.hosts, hostOnline\)/)
 })
