@@ -2,6 +2,8 @@ import { t as translate, useLanguage, currentLanguage, formatLocale } from '../.
 import { foldEventRuns, foldUpdates, quietLine, type EventFamily, type EventRun } from '@ramu/shared/chat/eventRuns'
 import { threadNoteOf } from '@ramu/shared/chat/threadNotes'
 import { changedLogin, chosenByPerson } from '@ramu/shared/chat/settingsChanges'
+import { sameSender } from '@ramu/shared/chat/messageSender'
+import { userMessageShown } from '@ramu/shared/chat/messageShown'
 import { dividerEvent } from '@ramu/shared/chat/threadDivider'
 import { foldSteps, workCompactions, type ChatBlock as Block } from '@ramu/shared/chat/chatFolding'
 import { hiddenTurnSteps } from '@ramu/shared/chat/hiddenTurnFold'
@@ -19,6 +21,7 @@ import { isLiveText } from '../lib/liveText'
 import type { Turn, TranscriptContext } from '../types'
 import { AgentGroup } from './AgentGroup'
 import { AgentTaskRow } from './AgentTaskRow'
+import { CARD_SURFACE } from '../../../chat/TranscriptRow'
 import { DividerLine } from './DividerLine'
 import { EventRow } from './EventRow'
 import { EarlierSteps } from './EarlierSteps'
@@ -83,6 +86,7 @@ function TranscriptBlock({
   events,
   step = false,
   quiet = false,
+  follows = false,
   children,
 }: {
   block: Block
@@ -101,6 +105,8 @@ function TranscriptBlock({
   step?: boolean
   /** The note a turn was cut off on: the same words in the quieter text colour (`chat.css`). */
   quiet?: boolean
+  /** The message right above is from the same sender. */
+  follows?: boolean
   children?: React.ReactNode
 }) {
   const index = blockIndex(b, ctx.blocks)
@@ -159,20 +165,22 @@ function TranscriptBlock({
               <GoalNote change={ctx.goalNotes.get(b.event)!} onOpenGoal={ctx.onOpenGoal} />
             ) : null
           ) : b.event.kind === 'agent' ? (
-            <AgentTaskRow
-              task={b.event}
-              live={ctx.live}
-              onOpen={() => ctx.onOpenAgent(b.event.kind === 'agent' ? b.event.agentId : null)}
-              onOpenNewTab={
-                ctx.onOpenAgentInNewTab
-                  ? () => {
-                      if (b.event.kind === 'agent') ctx.onOpenAgentInNewTab?.(b.event.agentId)
-                    }
-                  : undefined
-              }
-              onStop={ctx.onStopTask}
-              readOnly={ctx.readOnly}
-            />
+            <div className={`${CARD_SURFACE} p-1`} data-card="">
+              <AgentTaskRow
+                task={b.event}
+                live={ctx.live}
+                onOpen={() => ctx.onOpenAgent(b.event.kind === 'agent' ? b.event.agentId : null)}
+                onOpenNewTab={
+                  ctx.onOpenAgentInNewTab
+                    ? () => {
+                        if (b.event.kind === 'agent') ctx.onOpenAgentInNewTab?.(b.event.agentId)
+                      }
+                    : undefined
+                }
+                onStop={ctx.onStopTask}
+                readOnly={ctx.readOnly}
+              />
+            </div>
           ) : (
             <EventRow
               event={
@@ -201,6 +209,7 @@ function TranscriptBlock({
               news={ctx.reports.rows.get(b)}
               reports={ctx.reports.left.get(b)}
               later={ctx.reports.later.get(b)}
+              follows={follows}
               forkSeq={ctx.canFork && b.event.kind === 'text' ? ctx.eventSequences.get(b.event) : undefined}
               inChat={ctx.chat}
               onEdit={
@@ -331,6 +340,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
     toolEntries?: ToolEntry[],
     first: Block = b,
     thoughts?: { text: string; blocks: Block[] },
+    follows = false,
   ) => (
     <TranscriptBlock
       key={blockIndex(first, blocks)}
@@ -344,6 +354,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
       latest={latest}
       step={live.has(first) && stepBlock(b)}
       quiet={quiet.has(b)}
+      follows={follows}
     />
   )
   const eventOf = (block: Block) => (block.kind === 'event' ? block.event : null)
@@ -611,6 +622,19 @@ export const TranscriptTurn = memo(function TranscriptTurn({
     if (ctx.offline) return `${translate('Last known')} · ${workingHeadline(translate, workingOpts)}`
     return workingHeadline(translate, { ...workingOpts, ...(clock !== null ? { elapsed: elapsedText(clock) } : {}) })
   })()
+  /** Nothing stands between a message steered in and the one before it, and one sender wrote both. */
+  const follows = (index: number) => {
+    for (let at = index - 1; at >= 0; at--) {
+      if (parts[at]!.items.length || partChanges(at + 1)) return false
+      const above = parts[at]!.steer ?? (topLine === null ? turn.user : null)
+      if (!above) return false
+      const event = eventOf(above)
+      if (event?.kind !== 'user') return false
+      const own = eventOf(parts[index]!.steer!)
+      if (userMessageShown(event)) return own?.kind === 'user' && sameSender(event.from, own.from)
+    }
+    return false
+  }
   return (
     <div className="turn [&_>_[data-block-index]:has(.msg.user)]:flex [&_>_[data-block-index]:has(.msg.user)]:justify-end flex flex-col gap-4 min-w-0">
       {dateSeparator !== undefined && <TurnDate at={dateSeparator} now={dateNow} />}
@@ -663,7 +687,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
             >
               {part.steer && partMemory(index)}
               {partChanges(index)}
-              {part.steer && renderBlock(part.steer)}
+              {part.steer && renderBlock(part.steer, false, undefined, part.steer, undefined, follows(index))}
               {!workHidden && part.folded.length > 0 && (
                 <TurnSummary
                   clockRef={first ? clockRef : undefined}

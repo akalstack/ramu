@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { messagePreview } from '@ramu/shared/chat/messagePreview'
 import { Button } from '@/components/desktop-button'
 import { ChevronDown } from '@/icons'
@@ -7,31 +7,58 @@ import { useRememberedOpen } from '../views/agent/lib/openRows'
 import { UNFOLD_EVENT } from './unfold'
 import { t as translate, useLanguage } from '../i18n'
 
+/** The control under folded words: it opens and closes them in place. */
+export function ShowMore({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  return (
+    <Button
+      variant="ghost"
+      size="xs"
+      className="-ml-2 gap-1 self-start font-normal text-muted-foreground"
+      aria-expanded={open}
+      onClick={onToggle}
+    >
+      {open ? translate('Show less') : translate('Show more')}
+      <ChevronDown size={12} className={`transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />
+    </Button>
+  )
+}
+
 /**
- * A message you sent, folded to its first lines when it is long, the phone's rule, with Show more under it. All of it stays
- * on the page, so finding words or a quote inside opens it; it opens only when asked, so nothing moves on its own.
+ * `children`, folded to their first lines when long, with Show more under them. All of it stays on the page, so finding
+ * words or a quote inside opens it; it opens only when asked, so nothing moves on its own.
  */
-export function FoldedText({
+export function Folded({
   text,
-  taskId,
-  className,
+  lines,
   memoryKey,
+  children,
 }: {
+  /** The words `children` draw. */
   text: string
-  taskId?: string
-  className?: string
+  /** How many lines stay in view; left out, only a long message folds, by the phone's rule. */
+  lines?: 4
   /** Names it in the conversation, so it stays as the person left it. */
   memoryKey?: string
+  children: ReactNode
 }) {
   useLanguage()
-  const long = messagePreview(text) !== null
+  const long = lines !== undefined || messagePreview(text) !== null
   const [open, setOpen] = useRememberedOpen(memoryKey)
   const [hides, setHides] = useState(false)
   const box = useRef<HTMLDivElement>(null)
-  // Measured while folded, before paint, so a long message that still fits shows whole with no control under it.
+  // Measured while folded, before paint, so words that fit show whole with no control under them, and again as the pane
+  // changes width.
   useLayoutEffect(() => {
     const el = box.current
-    if (el && long && !open) setHides(el.scrollHeight > el.clientHeight + 1)
+    if (!el || !long || open) return
+    const measure = () => setHides(el.scrollHeight > el.clientHeight + 1)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    // The words can need another line without the box, already at its limit, changing size.
+    if (el.firstElementChild) observer.observe(el.firstElementChild)
+    return () => observer.disconnect()
   }, [text, long, open])
   useEffect(() => {
     const el = box.current
@@ -48,24 +75,32 @@ export function FoldedText({
         data-folded={folded && hides}
         className={
           folded
-            ? `max-h-[12lh] overflow-hidden ${hides ? '[mask-image:linear-gradient(to_bottom,black_70%,transparent)]' : ''}`
+            ? `${lines ? 'max-h-[4lh]' : 'max-h-[12lh]'} overflow-hidden ${hides ? '[mask-image:linear-gradient(to_bottom,black_70%,transparent)]' : ''}`
             : undefined
         }
       >
-        <ReferenceText text={text} taskId={taskId} className={className} />
+        {children}
       </div>
-      {long && (hides || open) && (
-        <Button
-          variant="ghost"
-          size="xs"
-          className="-ml-2 gap-1 self-start font-normal text-muted-foreground"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-        >
-          {open ? translate('Show less') : translate('Show more')}
-          <ChevronDown size={12} className={`transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />
-        </Button>
-      )}
+      {long && (hides || open) && <ShowMore open={open} onToggle={() => setOpen(!open)} />}
     </>
+  )
+}
+
+/** A message you sent, folded when it is long. */
+export function FoldedText({
+  text,
+  taskId,
+  className,
+  memoryKey,
+}: {
+  text: string
+  taskId?: string
+  className?: string
+  memoryKey?: string
+}) {
+  return (
+    <Folded text={text} memoryKey={memoryKey}>
+      <ReferenceText text={text} taskId={taskId} className={className} />
+    </Folded>
   )
 }

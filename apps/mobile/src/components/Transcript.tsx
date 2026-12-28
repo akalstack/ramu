@@ -122,7 +122,9 @@ import {
   CalendarClock,
   Send,
   MousePointerClick,
+  MessageSquare,
   MessageSquareReply,
+  MessagesSquare,
   MessageSquarePlus,
   Plus,
   FileText,
@@ -212,7 +214,7 @@ import {
 } from './ui'
 import type { ElicitationField } from '@ramu/shared/types'
 import { ActivityText, Arrive, Collapse, Disclosure } from './Motion'
-import { EventIcon } from './EventIcon'
+import { isConversation } from '@ramu/shared/chat/conversations'
 import { IncomingMessage } from './IncomingMessage'
 import type { Inside } from '@ramu/shared/chat/openFolds'
 import { OpenRows, RowsConversation, useFold, useRememberedOpen } from './openRows'
@@ -220,7 +222,7 @@ import { threadNote } from '@ramu/shared/chat/threadCard'
 import { ThreadNotes, useNotedThreads } from './ThreadNotes'
 import { ThreadPlaceLine, useThreadPlace } from './ThreadPlaceLine'
 import { StartedThreadsCard, ThreadQuestionRow, ThreadReports, type ThreadQuestionItem } from './StartedThreads'
-import { messageSender, senderLabel, senderLine } from '@ramu/shared/chat/messageSender'
+import { copiedMessage, messageSender, senderLabel, senderName } from '@ramu/shared/chat/messageSender'
 import { Glow } from './Glow'
 import { InteractiveVisibility } from './InteractiveVisibility'
 import type { RowVisibility } from '../runtime/rowVisibility'
@@ -759,9 +761,12 @@ export interface ItemMeta {
    * nothing but this one fixed-height line.
    */
   userFooter?: ReactNode
+  /** The message right above is from the same sender, whose header names both. */
+  follows?: boolean
 }
 
 interface RowProps {
+  follows?: boolean
   item: TranscriptItem
   chat: Chat
   date?: string
@@ -793,6 +798,7 @@ export const TranscriptListRow = memo(function TranscriptListRow({
   fresh,
   waiting,
   userFooter,
+  follows,
   visibility,
   found,
   mark,
@@ -801,8 +807,8 @@ export const TranscriptListRow = memo(function TranscriptListRow({
 }: RowProps) {
   const visible = useSyncExternalStore(visibility.subscribe, () => visibility.has(item.id))
   const meta = useMemo(
-    () => ({ date, footer, streaming, fresh, waiting, userFooter }),
-    [date, footer, streaming, fresh, waiting, userFooter],
+    () => ({ date, footer, streaming, fresh, waiting, userFooter, follows }),
+    [date, footer, streaming, fresh, waiting, userFooter, follows],
   )
   const inText = useMemo(() => {
     if (!mark?.length || !nativeMarkdown) return false
@@ -835,6 +841,7 @@ function sameRow(previous: RowProps, next: RowProps): boolean {
     previous.fresh === next.fresh &&
     previous.waiting === next.waiting &&
     previous.userFooter === next.userFooter &&
+    previous.follows === next.follows &&
     previous.visibility === next.visibility &&
     previous.found === next.found &&
     previous.mark === next.mark &&
@@ -1105,9 +1112,26 @@ function ErrorCard({ message, last, chat, repeats }: { message: string; last: bo
  * Under another sender's message that joined a running turn: it waited with a status line there, so it keeps a line of
  * that height once delivered.
  */
-function DeliveredFooter({ text }: { text: string | undefined }) {
+function DeliveredFooter({
+  from,
+  at,
+}: {
+  from: import('@ramu/shared/types').MessageOrigin
+  /** Said here where the header that says it stands on the message above. */
+  at?: number
+}) {
   const say = useSay()
-  return <MessageFooter end text={text ?? ''} copyLabel={say('Copy message')} {...(text ? {} : { status: <View /> })} />
+  // Ramu's own notice is worded for the agent, so there is nothing to copy.
+  const text = from.kind === 'ramu' && messageSender(from).kind !== 'routine' ? '' : (from.detail ?? '')
+  return (
+    <MessageFooter
+      end
+      at={at}
+      text={text && copiedMessage(from, text, say)}
+      copyLabel={say('Copy message')}
+      {...(text ? {} : { status: <View /> })}
+    />
+  )
 }
 
 /** Above the person's bubble, the chat app they wrote it in. */
@@ -1132,22 +1156,24 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
       if (item.from && (item.from.kind === 'ramu' || messageSender(item.from).kind !== 'person')) {
         // One still waiting has no time yet.
         const at = item.at || undefined
+        // Under a day's label it stands on its own, so it names its sender again.
+        const follows = !!meta?.follows && !meta.date
         if (item.from.kind === 'thread-report')
           return (
             <ThreadReports from={item.from} chat={chat} at={at} itemId={item.id}>
-              {meta?.userFooter ?? (item.steered ? <DeliveredFooter text={item.from.detail} /> : null)}
+              {meta?.userFooter ?? (item.steered ? <DeliveredFooter from={item.from} /> : null)}
             </ThreadReports>
           )
         return (
           <>
             {item.from.kind === 'ramu' ? (
-              <RamuEventRow from={item.from} at={at} />
+              <RamuEventRow from={item.from} chat={chat} at={at} steered={item.steered} follows={follows} />
             ) : (
-              <MessageCard from={item.from} chat={chat} at={at} />
+              <MessageCard from={item.from} chat={chat} at={at} steered={item.steered} follows={follows} />
             )}
             {meta?.userFooter ??
-              (item.steered ? (
-                <DeliveredFooter text={item.from.kind === 'ramu' ? undefined : item.from.detail} />
+              (item.steered || item.from.kind !== 'ramu' || item.from.routine ? (
+                <DeliveredFooter from={item.from} at={follows ? at : undefined} />
               ) : null)}
           </>
         )
@@ -1374,7 +1400,7 @@ export function IncomingRow({
   status?: ReactNode
 }) {
   if (!from || messageSender(from).kind === 'person') return null
-  if (from.kind === 'ramu') return <RamuEventRow from={from} at={at} status={status} />
+  if (from.kind === 'ramu') return <RamuEventRow from={from} chat={chat} at={at} status={status} />
   return from.kind === 'thread-report' ? (
     <ThreadReports from={from} chat={chat} at={at}>
       {status}
@@ -1390,7 +1416,12 @@ function MessageCard({
   chat,
   at,
   status,
+  steered,
+  follows,
 }: {
+  steered?: boolean
+  /** The message right above is from the same sender, whose header names both. */
+  follows?: boolean
   from: Exclude<import('@ramu/shared/types').MessageOrigin, { kind: 'ramu' | 'thread-report' }>
   chat: Chat
   at?: number
@@ -1404,7 +1435,7 @@ function MessageCard({
   const detail = from.detail ?? ''
   const thread = from.kind === 'channel-message' ? null : from
   const sender = messageSender(from) as Extract<ReturnType<typeof messageSender>, { kind: 'thread' | 'channel' }>
-  const { lead, name } = senderLine(sender, say)
+  const name = senderName(sender, say)
   const taskId = thread?.taskId
   const go =
     taskId && !thread.host && !thread.ramuChat
@@ -1430,14 +1461,31 @@ function MessageCard({
     <IncomingMessage
       label={senderLabel(sender, say)}
       icon={
-        from.kind === 'channel-message' ? <MessageCircle size={14} color={c.text2} /> : <EventIcon mark="received" />
+        from.kind === 'channel-message' ? (
+          <MessageCircle size={14} color={c.text2} />
+        ) : from.ramuChat || (live && isConversation(live)) ? (
+          <MessageSquare size={14} color={c.text2} />
+        ) : (
+          <MessagesSquare size={14} color={c.text2} />
+        )
       }
-      lead={lead}
       name={name}
-      meta={from.kind === 'channel-message' ? from.conversation : undefined}
-      aside={place.project || place.host ? <ThreadPlaceLine place={place} project={project} /> : undefined}
+      aside={
+        from.kind === 'channel-message' ? (
+          from.conversation ? (
+            <T size={font.caption} tone="text2" numberOfLines={1}>
+              {from.conversation}
+            </T>
+          ) : undefined
+        ) : place.project || place.host ? (
+          <ThreadPlaceLine place={place} project={project} />
+        ) : undefined
+      }
       at={at}
+      steered={steered}
+      follows={follows}
       onOpen={go}
+      openHint={say('Open thread')}
       text={detail}
       status={status}
     />
@@ -2241,6 +2289,7 @@ function PlanCard({ item }: { item: Extract<TranscriptItem, { kind: 'plan' }> })
       title={say('Plan')}
       ongoing={done < all}
       memoryKey={`plan:${item.id}`}
+      card
       startsOpen
     >
       <PlanSteps entries={item.entries} />
@@ -2652,6 +2701,7 @@ function QuestionHistory({ item, chatId }: { item: QuestionItem; chatId: string 
       note={count}
       line={item.reason ? { text: item.reason, tone: 'muted' } : undefined}
       memoryKey={`question:${item.id}`}
+      card
     >
       <Card style={{ padding: space.m, gap: space.m, backgroundColor: c.fill }}>
         <QuestionFiles chatId={chatId}>
@@ -4039,6 +4089,7 @@ function ResolvedElicitation({ item }: { item: Extract<TranscriptItem, { kind: '
       title={item.request.serverName}
       note={item.request.message}
       memoryKey={`elicitation:${item.id}`}
+      card
     >
       <ResolvedBox>
         <ResolvedPart label={item.request.serverName}>
@@ -4087,6 +4138,7 @@ function ResolvedSecret({ item }: { item: Extract<TranscriptItem, { kind: 'secre
       state={{ text: say(ended.text, ended.values), tone: ended.done ? 'good' : 'muted' }}
       title={item.request.label}
       memoryKey={`secret:${item.id}`}
+      card
     >
       <ResolvedBox>
         <ResolvedPart label={say('Reason')}>
@@ -4244,50 +4296,60 @@ function InteractiveVersionRow({
 }
 
 /**
- * A message Ramu sent the thread by itself (a check failed, a review came, a routine ran). A routine's words are the
- * person's own for it, so they show as an incoming message; anything else is one quiet row saying what happened, which
- * opens to the instructions the agent read, since they are written for the agent.
+ * A message Ramu sent the thread by itself. A routine's words are the person's own for it, so they show whole under the
+ * routine's name; Ramu's own notice (a check failed, a review came) says to the person what happened and keeps the
+ * instructions the agent read behind Show more, since they are written for the agent.
  */
 function RamuEventRow({
   from,
+  chat,
   at,
   status,
+  steered,
+  follows,
 }: {
   from: Extract<import('@ramu/shared/types').MessageOrigin, { kind: 'ramu' }>
+  chat: Chat
   at?: number
   /** Where the message stands while it waits, with its actions. */
   status?: ReactNode
+  steered?: boolean
+  follows?: boolean
 }) {
   const { c } = useTheme()
   const say = useSay()
-  const sender = messageSender(from)
-  const label = senderLabel(sender as Exclude<typeof sender, { kind: 'person' }>, say)
-  const detail = from.detail ?? ''
+  const router = useRouter()
+  const sender = messageSender(from) as Extract<ReturnType<typeof messageSender>, { kind: 'ramu' | 'routine' }>
   // Written for the agent: only news the person sees nowhere else shows.
   if (!ramuMessageShown(from)) return null
-  if (sender.kind === 'routine')
+  const shared = { name: senderName(sender, say), at, status, steered, follows }
+  const detail = from.detail ?? ''
+  if (sender.kind === 'routine') {
+    const { routineId } = sender
     return (
       <IncomingMessage
-        label={label}
+        {...shared}
+        label={senderLabel(sender, say)}
         icon={<CalendarClock size={14} color={c.text2} />}
-        {...senderLine(sender, say)}
-        at={at}
         text={detail}
-        status={status}
+        onOpen={
+          routineId
+            ? () => router.push({ pathname: '/routines/[id]', params: { id: routineId, computer: chat.computerId } })
+            : undefined
+        }
+        openHint={say('Open routine')}
       />
     )
+  }
   const summary = say(from.title, from.values)
   return (
-    <TranscriptRow
-      label={`${label}: ${summary}`}
+    <IncomingMessage
+      {...shared}
+      label={`${senderLabel(sender, say)}: ${summary}`}
       icon={<BellRing size={14} color={c.text2} />}
-      title={summary}
-      at={at}
-      status={status}
-      memoryKey={at === undefined ? undefined : `ramu:${summary}:${at}`}
-    >
-      {detail ? <Markdown text={detail} density="compact" muted /> : null}
-    </TranscriptRow>
+      text={summary}
+      read={detail}
+    />
   )
 }
 
