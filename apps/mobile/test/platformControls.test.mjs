@@ -454,6 +454,8 @@ function load(file, os, given = {}, globals = {}) {
             more() {},
           }),
         }
+      // Repeated reads have tests of their own; a screen here is read only when a test asks.
+      if (id === '@ramu/shared/repeat') return { repeat: () => () => {} }
       // What a project's lists hold, and how they are searched, are rules both apps share, used as they are.
       if (/^@ramu\/shared\/chat\/(workList|workPages|workViews|workContents|bulkModelChange)$/.test(id))
         return sharedModule(id.slice(13))

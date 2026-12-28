@@ -8,6 +8,7 @@ import {
   type AccountStatus,
   type RestoreChoice,
 } from '@ramu/shared/account'
+import { repeat } from '@ramu/shared/repeat'
 import type { SettingsExport, TransferChange } from '@ramu/shared/settingsTransfer'
 import { defaultGroups } from '@ramu/shared/settingsTransfer'
 import { Button } from '@/components/desktop-button'
@@ -230,10 +231,9 @@ function RestoreDialog({
   // While a key request is open, follow it; once the key is here the backups are read.
   useEffect(() => {
     if (hasKey || !signedIn) return
-    const read = () => void invoke('account.keyRequestState').then(setAsking, () => {})
-    read()
-    const timer = setInterval(read, 3000)
-    return () => clearInterval(timer)
+    const read = () => invoke('account.keyRequestState').then(setAsking)
+    void read().catch(() => {})
+    return repeat(read, 3000)
   }, [invoke, hasKey, signedIn])
   useEffect(() => {
     if (hasKey) void invoke('account.restoreChoices').then(setChoices, () => setChoices([]))
@@ -390,8 +390,7 @@ export function AccountSettings() {
   const client = useQueryClient()
   useEffect(() => {
     if (!waiting) return
-    const timer = setInterval(() => void reload(), 2000)
-    return () => clearInterval(timer)
+    return repeat(reload, 2000)
   }, [waiting, reload])
   useEffect(() => {
     void client.invalidateQueries({ queryKey: ['ipc', ownHostId(), 'account.status'] })
@@ -399,10 +398,9 @@ export function AccountSettings() {
   // While the page is open: new devices asking for the backup key.
   useEffect(() => {
     if (!signedIn || !hasKey) return
-    const read = () => void invoke('account.keyRequests').then(setRequests, () => {})
-    read()
-    const timer = setInterval(read, 3000)
-    return () => clearInterval(timer)
+    const read = () => invoke('account.keyRequests').then(setRequests)
+    void read().catch(() => {})
+    return repeat(read, 3000)
   }, [invoke, signedIn, hasKey])
   const act = async (run: () => Promise<unknown>) => {
     setBusy(true)

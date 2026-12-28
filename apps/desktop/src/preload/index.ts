@@ -25,12 +25,20 @@ const deviceState = (() => {
 })()
 
 // Electron wraps handler failures as "Error invoking remote method '...': Error: <message>"; people should only see the message.
-const call = (method: string, args: unknown[], host?: string, operationKey?: string): Promise<unknown> =>
-  (operationKey !== undefined
-    ? ipcRenderer.invoke('ramu:invoke', method, args, host, operationKey)
-    : host === undefined
-      ? ipcRenderer.invoke('ramu:invoke', method, args)
-      : ipcRenderer.invoke('ramu:invoke', method, args, host)
+const call = (
+  method: string,
+  args: unknown[],
+  host?: string,
+  operationKey?: string,
+  readId?: number,
+): Promise<unknown> =>
+  (readId !== undefined
+    ? ipcRenderer.invoke('ramu:invoke', method, args, host, undefined, readId)
+    : operationKey !== undefined
+      ? ipcRenderer.invoke('ramu:invoke', method, args, host, operationKey)
+      : host === undefined
+        ? ipcRenderer.invoke('ramu:invoke', method, args)
+        : ipcRenderer.invoke('ramu:invoke', method, args, host)
   ).catch((error: unknown) => {
     throw new Error(
       (error instanceof Error ? error.message : String(error)).replace(
@@ -49,6 +57,9 @@ const bridge: RamuBridge = {
   invoke: (method, ...args) => typed(method, args),
   invokeOn: (host, method, ...args) => typed(method, args, host),
   invokeOnce: (operationKey, host, method, ...args) => typed(method, args, host, operationKey),
+  readOn: (readId, host, method, ...args) =>
+    call(method, args, host, undefined, readId) as Promise<Awaited<ReturnType<RamuMethods[typeof method]>>>,
+  dropRead: (readId) => ipcRenderer.send('ramu:invoke:drop', readId),
   on(event, listener) {
     if (!PUSH_EVENTS.has(event)) throw new Error(`Unknown event ${event}`)
     // The host follows the payload so one shell can route every host independently.
