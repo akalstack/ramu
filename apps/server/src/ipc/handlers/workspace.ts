@@ -488,7 +488,7 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
     'repos.add': {
       args: z.tuple([id, z.string().max(4096)]),
       run: async (projectId: string, dir: string) => {
-        const repo = await workspace.addRepository(projectId, dir)
+        const repo = await workspace.connectRepository(projectId, dir)
         ruleFiles?.sync()
         return repo
       },

@@ -1617,7 +1617,7 @@ export interface RamuMethods extends ArtifactMethods {
   /** Adds the Git repository a folder is in, or the plain folder itself; repositories inside it are not added with it. */
   'projects.addFolder'(dir: string): { project: Project; repositories: Repository[] }
   'repos.list'(projectId: string): Repository[]
-  /** Only older apps call this: one entry now holds one repository, and a project works across several. */
+  /** Only older apps call this. One entry holds one repository, so a second is refused; a project works across several. */
   'repos.add'(projectId: string, dir: string): Repository
   'repos.pick'(purpose?: 'project' | 'repository'): string | null
   'workspaces.list'(): WorktreeWorkspace[]
