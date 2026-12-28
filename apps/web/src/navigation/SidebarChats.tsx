@@ -104,6 +104,8 @@ export function SidebarChats({
   sort = 'auto',
   selected,
   onDrop,
+  starting,
+  startingShown = null,
   rows,
 }: {
   groups: ConversationGroup<Task>[]
@@ -117,6 +119,10 @@ export function SidebarChats({
   selected: string | null
   /** A project or a group's heading was dropped on another row or heading; absent while nothing can be dragged. */
   onDrop?: (from: string, to: string) => void
+  /** The rows of projects just sent, which lead the section until they are listed. */
+  starting?: ReactNode
+  /** The one of them whose page is on screen. */
+  startingShown?: string | null
   /**
    * Draws a list's chats, given with the threads each started after it. The projects' own list and their groups are
    * dragged between, so those are `shared`: they are drawn inside one drag area.
@@ -132,6 +138,7 @@ export function SidebarChats({
   const listed = layout.shown ? layout.groups.flatMap((group) => groupRows(group).map((row) => row.task)) : []
   const current = closed && listed.some((task) => task.id === selected)
   useRevealOnArrival(selected, current, () => setFolded(false))
+  useRevealOnArrival(startingShown, closed && !!startingShown, () => setFolded(false))
   if (!layout.shown) return null
   const attention = chatsAttention(listed, (task) => workGroup(task, task.goalState))
   const parts = chatsParts(layout.groups, sort)
@@ -175,6 +182,7 @@ export function SidebarChats({
       )}
       {!closed && (
         <div id={body} className="flex flex-col gap-0.5">
+          {starting}
           <SortableArea onMove={(from, to) => onDrop?.(from, to)}>
             {rows(parts.own, 'own', true)}
             {parts.own.length === 0 && parts.groups.length > 0 && !quiet && <NoGroupDrop />}

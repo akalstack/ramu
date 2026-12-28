@@ -1,3 +1,5 @@
+import { useRouter } from 'expo-router'
+import { isRoutingStart } from '../runtime/routingStarts'
 import { knownProvider } from '../runtime/chatSettings'
 import { memo, useState, type ReactNode } from 'react'
 import { View, useWindowDimensions } from 'react-native'
@@ -115,6 +117,7 @@ export const ChatRow = memo(function ChatRow({
   const window = useWindowDimensions()
   const stacked = window.fontScale * TEXT_SCALE[textSize] >= 1.3
   const openThread = useOpenThread()
+  const router = useRouter()
   const [menu, setMenu] = useState(false)
   const commands = useChatCommands(chat)
   const strings = useT()
@@ -151,8 +154,18 @@ export const ChatRow = memo(function ChatRow({
   // A thread waiting its turn, or on threads it started, says it with its mark alone (whose label gives its place in
   // line or what it waits on), so a list of waiting threads does not repeat one word; one asking you or failed says it.
   const stateWord = inBoard || !(waits ? waits.tone === 'quiet' : status?.kind === 'waiting') ? state.word : null
-  const word = chat.pending ? say(hostState === 'online' ? 'Starting…' : 'Waiting to send') : stateWord
-  const wordTone = chat.pending ? (hostState === 'online' ? 'run' : 'text2') : working ? 'run' : tone
+  // One its host refused is not starting any more: its message waits inside.
+  const refused = useStoreValue(
+    ({ outbox }) =>
+      !!chat.pending &&
+      outbox.some((item) => item.chatId === chat.id && (item.state === 'refused' || item.state === 'review')),
+  )
+  const word = refused
+    ? say('Not sent')
+    : chat.pending
+      ? say(hostState === 'online' ? 'Starting…' : 'Waiting to send')
+      : stateWord
+  const wordTone = refused ? 'bad' : chat.pending ? (hostState === 'online' ? 'run' : 'text2') : working ? 'run' : tone
   // The one fact after the project, the same rule as the desktop's rows: its pull request, else a branch whose name
   // says more than the title.
   const fact = threadRowFact({
@@ -335,6 +348,8 @@ export const ChatRow = memo(function ChatRow({
                 }
           }
           onPress={() => {
+            if (isRoutingStart(chat.id))
+              return router.push({ pathname: '/new', params: { computer: chat.computerId, start: chat.id } })
             if (!selecting) return openThread(chat.id)
             tap()
             threadSelection.toggle(chat.id)

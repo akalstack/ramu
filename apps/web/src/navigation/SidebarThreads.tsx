@@ -26,6 +26,7 @@ import { moveToGroup, reorderGroups, setGroupedProjects } from './projectGroups'
 import { SidebarChats, useInAppChatHosts } from './SidebarChats'
 import { useHost } from '../workspace/HostProvider'
 import { useHostSelection } from '../workspace/HostSelection'
+import { useSendingThreads, useSendOnScreen } from '../workspace/startingThreads'
 import { HostScope, useWorkspace } from '../workspace/workspace'
 import { useHostThreads, type HostThreads } from '../work/hostThreads'
 import { ownHostId } from '../hosts'
@@ -54,7 +55,7 @@ import { invokerFor } from '../ipc'
 import { threadBoard, threadBoardStatus, type ThreadBoardCount } from '@ramu/shared/chat/threadBoard'
 import { SidebarThreadsSection } from './SidebarThreadsSection'
 import { clearThreadFilters, setThreadFilters, useThreadFilters, type ThreadShow } from '../sidebar/threadFilters'
-import { PendingThreadsSection, SendingThreadRow } from '../composer/WaitingThreads'
+import { PendingThreadsSection, SendingRows } from '../composer/WaitingThreads'
 import { chosenIdentity, identityChoices, threadIdentity, type IdentityChoice } from '@ramu/shared/identities'
 import { useHostsIdentities } from '../workspace/identities'
 import { useGrowingRows } from '@/components/growing-rows'
@@ -265,10 +266,6 @@ export function SidebarThreads({ onNewThread, onNewChat }: { onNewThread: () => 
           onNewChat={onNewChat}
           waiting={
             <>
-              {/* Threads sent from New thread that their host is still making. */}
-              {sources.map((source) => (
-                <SendingThreadRow key={source.host} hostId={source.host} />
-              ))}
               {/* Threads started here while a host was away; each starts there once it is back. */}
               {sources.map((source) => (
                 <PendingThreadsSection key={source.host} hostId={source.host} />
@@ -365,7 +362,16 @@ function ThreadList({
   for (const source of sources) for (const task of source.tasks) sourceOf.set(task.id, source)
   const quiet = show !== 'all' || !!query.trim() || !!project || !!identity
   // Archived threads list nowhere here; the Archived page holds them.
-  const every = sources.flatMap((source) => source.tasks.filter((task) => !isArchivedThread(task)))
+  // One that is still starting keeps the row it was sent with, whichever comes first: the host's list or its answer.
+  const sends = useSendingThreads().filter(
+    (send) => sources.some((source) => source.host === send.hostId) && !(send.done && sourceOf.has(send.taskId!)),
+  )
+  const projectSends = sends.filter((send) => send.kind === 'project')
+  const sentOnScreen = useSendOnScreen()
+  const starting = new Set(sends.map((send) => send.taskId))
+  const every = sources.flatMap((source) =>
+    source.tasks.filter((task) => !isArchivedThread(task) && !starting.has(task.id)),
+  )
   const listed = quiet
     ? every.filter((task) => {
         const source = sourceOf.get(task.id)!
@@ -502,6 +508,8 @@ function ThreadList({
         sort={sort}
         selected={onScreen}
         onDrop={onDrop}
+        starting={<SendingRows sends={projectSends} namesHost={many} />}
+        startingShown={projectSends.some((send) => send.id === sentOnScreen) ? sentOnScreen : null}
         rows={(rows, part, shared) => (
           <ChatRows part={part} rows={rows} shared={shared} work={work} filtering={!!query.trim()} {...props} />
         )}
@@ -513,6 +521,7 @@ function ThreadList({
         newThreadLabel={`${t('New thread')} (${formatKeys('mod+n')})`}
         onNewThread={onNewThread}
       >
+        <SendingRows sends={sends.filter((send) => send.kind === 'thread')} namesHost={many} />
         {waiting}
         <ThreadRows
           tasks={rest}

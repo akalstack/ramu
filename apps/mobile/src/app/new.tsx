@@ -25,6 +25,7 @@ import {
 } from '@ramu/shared/workspace/startAcrossRepositories'
 import { arrivedIds } from '../runtime/messageUploads'
 import { startChat } from '../runtime/startChat'
+import { routingStartId, routingStarts, useRoutingStart } from '../runtime/routingStarts'
 import type { RamuMethods } from '@ramu/shared/api'
 import {
   checkoutBusyForDefault,
@@ -61,7 +62,7 @@ import {
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Keyboard, Platform, Pressable, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useLocalSearchParams, useRouter } from 'expo-router'
+import { useIsFocused, useLocalSearchParams, useNavigation, useRouter } from 'expo-router'
 import { AGENT_PROVIDERS, providerName } from '@ramu/shared/providers/providers'
 import { prepareRunOn } from '@ramu/shared/runOnHost'
 import {
@@ -138,6 +139,8 @@ export default function NewChat() {
     plan?: string
     /** A `ramu://new` link's prompt: it goes into the box and is never sent by itself. */
     prompt?: string
+    /** A message on its way that this page shows (`routingStarts`), opened from its row. */
+    start?: string
   }>()
   const [selected, setHost] = useState(() => openingHost(params, projects, store.selected))
   // Inside the app a project is handed over by this app's own id (No project, or the host's id before the project's,
@@ -205,13 +208,23 @@ export default function NewChat() {
   const pending = useRef<PendingRouteChoice | null>(null)
   const routeRevision = useRef(0)
   const routingStart = useRef(false)
-  // The message being routed, drawn as the thread it starts while a project is chosen.
-  const [routing, setRouting] = useState<{
-    text: string
-    status: string
-    sentAt: number
-    attachments?: string[]
-  } | null>(null)
+  // The message on its way, drawn as the thread it starts. Held outside this page, so its row in the list brings it back.
+  const [ownStart, setOwnStart] = useState<string | null>(null)
+  const startId = ownStart ?? params.start
+  const start = useRoutingStart(startId)
+  const routing = start ?? null
+  const navigation = useNavigation()
+  const focused = useIsFocused()
+  const setStatus = (id: string, status: string) => routingStarts.update(id, { status })
+  // The thread takes this page's place, now or when the person comes back to it; whatever they opened since stays.
+  const opened = start?.opened
+  useEffect(() => {
+    if (!opened || !focused || !startId) return
+    router.replace({ pathname: '/chat/[id]', params: { id: opened.chatId, started: opened.arrival } })
+    const gone = setTimeout(() => routingStarts.delete(startId), 1000)
+    return () => clearTimeout(gone)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when it is there and this page is in front
+  }, [opened, focused])
   // Auto also weighs projects on the other online hosts; a prompt that needs several projects is reviewed as a list,
   // kept on the phone until it is started or cancelled.
   const others = otherHostTargets(selected, computers, projects)
@@ -617,31 +630,47 @@ export default function NewChat() {
    * its Context and this message as its first, on the host that has them.
    */
   const startTogether = async (
+    from: string,
     places: readonly ChosenRepository[],
     message: OutgoingMessage,
     settings: AgentSettings,
   ) => {
-    setRouting((current) => current && { ...current, status: say('Starting a project…') })
+    setStatus(from, say('Starting a project…'))
     const at = places[0]!.host
     const moved = await messageOn(at, message)
-    const id = await startChat(() => storeRef.current, at, {
+    const id = await startChat(storeRef.current, at, {
       ...moved,
       works: places.map((place) => ({ kind: 'repository', id: place.id })),
       chosen: places.map((place) => ({ id: place.id, name: place.name })),
       model: draftChoice(settings),
+      ...(trackedIssue ? { trackedIssue, issueToLink: issueToLink ?? undefined } : {}),
     })
-    if (trackedIssue) {
-      const { taskId } = storeRef.current.chats.find((chat) => chat.id === id) ?? {}
-      const link = [taskId ?? '', trackedIssue, ...(issueToLink ? [issueToLink] : [])] as const
-      if (taskId) void storeRef.current.invoke(at, 'issues.attach', ...link).catch(() => {})
-    }
     setPicker(null)
     startedAuto(message.text)
-    openThread(id, 'rise')
+    openThread(from, id, 'rise')
   }
-  /** Opens the thread just started, in this screen's place: it draws the first message where this screen left it. */
-  const openThread = (id: string, started: ThreadArrival) => {
-    router.replace({ pathname: '/chat/[id]', params: { id, started } })
+  /** Opens the thread just started in the place of the page showing it; with none in front its row stands for it. */
+  const openThread = (from: string, id: string, arrival: ThreadArrival) =>
+    routingStarts.update(from, { opened: { chatId: id, arrival } })
+  /** Shows the message as the thread it starts and lists it, from the tap on. */
+  const beginStart = (text: string, attachments: Send[2], status: string) => {
+    const id = routingStartId()
+    routingStarts.add({
+      id,
+      computerId: selected,
+      text,
+      status,
+      sentAt: Date.now(),
+      attachments,
+      fallbackTitle: say('Discuss attachments'),
+    })
+    setOwnStart(id)
+    return id
+  }
+  /** Ends a start that opened nothing; one that did goes once its page, or nobody, needs it. */
+  const endStart = (id: string) => {
+    if (!routingStarts.get(id)?.opened) return routingStarts.delete(id)
+    setTimeout(() => routingStarts.delete(id), 60_000)
   }
   /** Routes the first message, then starts the thread in the chosen project, or asks when no single project fits. */
   const startInAuto = async (
@@ -654,6 +683,7 @@ export default function NewChat() {
   ): Promise<void | false> => {
     if (routingStart.current) return false
     routingStart.current = true
+    const from = beginStart(text, attachments, say('Choosing a repository…'))
     try {
       // Away, the host chooses once it is back, as a thread waiting on the desktop does. A project picked since is kept.
       if (offline && !destination) {
@@ -670,17 +700,16 @@ export default function NewChat() {
           ...draftChoice(verified),
         })
         if (storeRef.current.drafts[composerKey] === text) agentDraft.consume()
-        openThread(id, 'rise')
+        openThread(from, id, 'shown')
         return
       }
-      setRouting({ text, status: say('Choosing a repository…'), sentAt: Date.now(), attachments })
       const revision = ++routeRevision.current
       const verified = await agentDraft.verify()
       if (revision !== routeRevision.current)
         throw new Error(say('The message changed while choosing a repository. Send again.'))
       const message = { text, attachments, context }
       if (destination && typeof destination !== 'string') {
-        await startTogether(placesOf(destination), message, verified)
+        await startTogether(from, placesOf(destination), message, verified)
         return
       }
       const ask = (candidates: PendingRouteChoice['candidates'], why: NotTogether | null = null, asNew = false) => {
@@ -692,6 +721,15 @@ export default function NewChat() {
         setChoices(candidates)
         storeRef.current.setDraft(routeChoiceKey, encodeRouteChoice(pending.current))
         setPicker('choice')
+        // Its message is back in the box, which the person may have left.
+        if (!navigation.isFocused())
+          Alert.alert(say('Choose a repository'), text.split('\n')[0]!.slice(0, 120), [
+            { text: say('Not now'), style: 'cancel' },
+            {
+              text: say('Show message'),
+              onPress: () => router.push({ pathname: '/new', params: { computer: selected } }),
+            },
+          ])
       }
       let raw = destination
       if (!raw) {
@@ -705,7 +743,7 @@ export default function NewChat() {
           const places = placesOf(outcome.parts.map((part) => part.projectId))
           const why = await whyApart(places)
           if (!why) {
-            await startTogether(places, message, verified)
+            await startTogether(from, places, message, verified)
             return
           }
           // One project with repositories of several identities is the person's to choose, never Ramu's.
@@ -721,7 +759,7 @@ export default function NewChat() {
         } else if (outcome.kind === 'resolved') {
           raw = outcome.projectId
           const name = placeOf(raw)?.name ?? ''
-          setRouting((current) => current && { ...current, status: say('Starting in {0}…', { 0: name }) })
+          setStatus(from, say('Starting in {0}…', { 0: name }))
         } else {
           if (outcome.kind === 'ambiguous') {
             const together = outcome.together ?? []
@@ -757,7 +795,7 @@ export default function NewChat() {
           ...draftChoice(verified),
         })
         startedAuto(text)
-        openThread(id, 'shown')
+        openThread(from, id, 'shown')
         return
       }
       const place = placeOf(raw)
@@ -805,10 +843,10 @@ export default function NewChat() {
         ...sendModel,
       })
       startedAuto(text)
-      openThread(id, 'shown')
+      openThread(from, id, 'shown')
     } finally {
       routingStart.current = false
-      setRouting(null)
+      endStart(from)
     }
   }
   const pc = computers.find((x) => x.id === selected)
@@ -954,7 +992,13 @@ export default function NewChat() {
         }
         scrollEdge={picker === 'project'}
         align="center"
-        title={picker === 'project' ? say('Choose a repository') : t.newChat}
+        title={
+          picker === 'project'
+            ? say('Choose a repository')
+            : routing
+              ? routing.text.split('\n')[0]!.slice(0, 60) || say('Starting…')
+              : t.newChat
+        }
       />
       {picker === 'project' ? (
         <PageScrollView
@@ -1120,40 +1164,45 @@ export default function NewChat() {
                 setPicker('mode')
                 throw new Error(t.branchNameInvalid)
               }
-              const sendModel = draftChoice(await agentDraft.verify())
-              const id = await createChat({
-                computerId: selected,
-                projectId,
-                ...(defaultUnknown ? { later: 'checkout' as const } : {}),
-                // The agent reads this as the request to make a project; the person sees the same words in the thread.
-                text,
-                mode,
-                workspaceId,
-                branchNaming: sendIntent,
-                branchChoice: sendChoice,
-                reviewedPlan:
-                  reviewed?.key ===
-                  JSON.stringify([
-                    selected,
-                    projectId,
-                    text.split('\n')[0]!.slice(0, 60) || 'Discuss attachments',
-                    sendIntent,
-                    branchPrefix,
-                    sendChoice,
-                  ])
-                    ? reviewed.plan
-                    : undefined,
-                branchPrefix,
-                attachments,
-                context,
-                ...issueLinks,
-                ...sendModel,
-              })
-              // The compose tab keeps this screen: the issue belongs to the thread just started, not the next one.
-              setIssue(null)
-              setTrackedIssue(null)
-              if (storeRef.current.drafts[composerKey] === text) agentDraft.consume()
-              openThread(id, 'rise')
+              const from = beginStart(text, attachments, say('Starting the agent…'))
+              try {
+                const sendModel = draftChoice(await agentDraft.verify())
+                const id = await createChat({
+                  computerId: selected,
+                  projectId,
+                  ...(defaultUnknown ? { later: 'checkout' as const } : {}),
+                  // The agent reads this as the request to make a project; the person sees the same words in the thread.
+                  text,
+                  mode,
+                  workspaceId,
+                  branchNaming: sendIntent,
+                  branchChoice: sendChoice,
+                  reviewedPlan:
+                    reviewed?.key ===
+                    JSON.stringify([
+                      selected,
+                      projectId,
+                      text.split('\n')[0]!.slice(0, 60) || 'Discuss attachments',
+                      sendIntent,
+                      branchPrefix,
+                      sendChoice,
+                    ])
+                      ? reviewed.plan
+                      : undefined,
+                  branchPrefix,
+                  attachments,
+                  context,
+                  ...issueLinks,
+                  ...sendModel,
+                })
+                // The compose tab keeps this screen: the issue belongs to the thread just started, not the next one.
+                setIssue(null)
+                setTrackedIssue(null)
+                if (storeRef.current.drafts[composerKey] === text) agentDraft.consume()
+                openThread(from, id, 'shown')
+              } finally {
+                endStart(from)
+              }
             }}
           />
         </ReadableColumn>

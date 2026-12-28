@@ -113,7 +113,7 @@ export default function FirstRun() {
     run(async () => {
       if (!chatPrompt.trim()) return
       const model = draftChoice(await agentDraft.verify())
-      const id = await startChat(latest, computerId, { text: chatPrompt.trim(), model })
+      const id = await startChat(latest(), computerId, { text: chatPrompt.trim(), model })
       chatSentOn(store, { host: computerId, standIn: false })
       agentDraft.consume()
       await store.invoke(computerId, 'firstRun.mark', 'thread')

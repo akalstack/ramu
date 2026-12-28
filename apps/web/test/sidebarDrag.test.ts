@@ -81,7 +81,12 @@ vi.mock('../src/composer/useHostWriteAccess', () => ({
   useHostWriteAccess: () => ({ viewOnly: false, canWrite: () => true }),
 }))
 vi.mock('../src/composer/outbox', () => ({ useWaitingMessages: () => null }))
-vi.mock('../src/composer/WaitingThreads', () => ({ PendingThreadsSection: () => null, SendingThreadRow: () => null }))
+vi.mock('../src/composer/WaitingThreads', () => ({
+  SendingRows: () => null,
+  noteStartFailed: () => {},
+  PendingThreadsSection: () => null,
+  SendingThreadRow: () => null,
+}))
 vi.mock('../src/git/hostQuery', () => ({
   queryInvokerFor: () => async () => ({ channels: [], canAdminister: true, inAppChat: true }),
 }))

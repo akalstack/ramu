@@ -4,6 +4,7 @@ import { Clock, MoreHorizontal, RotateCcw } from '@/icons'
 import { AUTO_PROJECT } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { LocalInlineAction } from '@/components/inline-action'
+import { Row } from '@/components/list-row'
 import { RowButton } from '@/components/row-button'
 import { StatusGlyph } from '@/components/status-glyph'
 import { Message, MessageContent } from '@/components/ui/message'
@@ -18,7 +19,7 @@ import { useComputers } from '../workspace/computers'
 import { useHostSelection } from '../workspace/HostSelection'
 import { outbox } from './outbox'
 import { deliverPendingThread, pendingThreads, usePendingThreads, type PendingThread } from './pendingThreads'
-import { useSendingThread } from '../workspace/startingThreads'
+import { sendingThreads, useSendOnScreen, type SendingThread } from '../workspace/startingThreads'
 
 /**
  * Delivers what this device holds for each host once it is connected. Threads waiting for a host start one at a time,
@@ -91,38 +92,69 @@ function pendingStatus(item: PendingThread, hostName: string) {
       : t('Starts when {0} is back', { '0': hostName })
 }
 
+type Select = ReturnType<typeof useHostSelection>['select']
+
+/** Opens the start page a send went out from, showing it: as it starts, or with its message back in the box. */
+function openSend(select: Select, { id, hostId, page, taskId, done }: SendingThread) {
+  if (done && taskId) return select(hostId, { kind: 'task', taskId })
+  sendingThreads.comeBack(id)
+  select(hostId, { kind: 'new', projectId: page })
+}
+
+/** Says that a start failed after the person had left its page, with the way back to the message. */
+export function noteStartFailed(select: Select, id: string, reason: string) {
+  const send = sendingThreads.get(id)
+  if (!send) return
+  const open = () => {
+    const now = sendingThreads.get(id)
+    if (now) openSend(select, now)
+  }
+  notify.add<AppToastData>({
+    id: `start:${id}`,
+    type: 'error',
+    title: t('Could not start “{0}”', { 0: send.title }),
+    description: reason,
+    timeout: TOAST_MS.error,
+    data: { open },
+    actionProps: { children: t('Show message'), onClick: open },
+  })
+}
+
+/**
+ * What was sent from New thread or New project and its host is still making, at the top of the list it will stand in:
+ * there from the moment it is sent, selected while its page is in front, and opening that page. One that failed after the person left
+ * keeps its message until they come back for it.
+ */
+export function SendingRows({ sends, namesHost }: { sends: readonly SendingThread[]; namesHost: boolean }) {
+  useLanguage()
+  const computers = useComputers()?.computers ?? []
+  const onScreen = useSendOnScreen()
+  const { select } = useHostSelection()
+  return sends.map((send) => {
+    const host = namesHost && computers.find((computer) => computer.id === send.hostId)?.name
+    const state = send.returned ? (send.returned.reason ?? t('Could not start')) : send.status
+    return (
+      <Row
+        key={send.id}
+        height="nav"
+        lines={2}
+        lead={<StatusGlyph status={send.returned ? 'failed' : 'running'} size={14} label={null} />}
+        title={send.title}
+        reason={host ? `${host} · ${state}` : state}
+        tooltip={send.returned ? state : undefined}
+        selected={send.id === onScreen}
+        aria-current={send.id === onScreen || undefined}
+        onClick={() => openSend(select, send)}
+      />
+    )
+  })
+}
+
 /**
  * The threads started here while this host was away, at the top of its thread list: what each says, that it waits
  * for the host, and Retry, Move to another connected host or Remove. A row opens New thread on its project, where its
  * first message shows and can be edited.
  */
-/**
- * A thread sent from New thread that the host has not made yet (a project is being chosen, or the thread made): listed
- * from the moment it is sent, with how its start is going, and opening the box that holds it.
- */
-export function SendingThreadRow({ hostId }: { hostId: string }) {
-  useLanguage()
-  const thread = useSendingThread(hostId)
-  const { select } = useHostSelection()
-  if (!thread) return null
-  return (
-    <div className="pb-2">
-      <RowButton
-        size="sm"
-        onClick={() => select(hostId, { kind: 'new', projectId: thread.projectId ?? AUTO_PROJECT })}
-        title={thread.text}
-        className="w-full"
-      >
-        <StatusGlyph status="running" size={14} label={null} />
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-foreground">{thread.title}</span>
-          <span className="truncate text-caption text-muted-foreground">{thread.status}</span>
-        </span>
-      </RowButton>
-    </div>
-  )
-}
-
 export function PendingThreadsSection({ hostId }: { hostId: string }) {
   useLanguage()
   const items = usePendingThreads(hostId)

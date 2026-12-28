@@ -127,6 +127,10 @@ export function deliverAttachments(
   saveJsonDraft(draft.key, draft.host, next, (list) => list.length === 0)
 }
 
+/** The same files, in the same order: what a sent message took is cleared from the saved box only while it is still that. */
+export const sameFiles = (a: readonly Attachment[], b: readonly Attachment[]) =>
+  a.length === b.length && a.every((file, index) => file.id === b[index]!.id)
+
 export const isAttachmentList = (value: unknown): value is Attachment[] =>
   Array.isArray(value) && value.every((file) => typeof (file as { id?: unknown } | null)?.id === 'string')
 

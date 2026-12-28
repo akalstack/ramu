@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Alert, ScrollView, View } from 'react-native'
+import { Alert, ScrollView } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { contextLabel } from '@ramu/shared/chat/chatContext'
-import { formatChatDay } from '@ramu/shared/chat/chatDates'
 import { chatHostBlock } from '@ramu/shared/chat/conversations'
 import { prefillPrompt } from '@ramu/shared/promptLink'
 import { DEFAULT_AGENT_SETTINGS } from '@ramu/shared/types'
@@ -13,17 +12,13 @@ import { useInAppChat } from '../components/ChatsSection'
 import { Composer } from '../components/Composer'
 import { IssueNotice } from '../components/IssueNotice'
 import { KeyboardPadding } from '../components/Keyboard'
-import { SentArrive, Shimmer } from '../components/Motion'
-import { SENT_ROW, SentBubble } from '../components/Outbox'
 import { ReadableColumn } from '../components/ReadableColumn'
 import { Header, Screen } from '../components/Screen'
 import { SheetGroup, SheetOption } from '../components/SheetOptions'
-import { ChatDateLabel } from '../components/Transcript'
 import { TrayButton } from '../components/TrayButton'
 import { T } from '../components/ui'
 import { useSay, useT } from '../i18n'
 import { CircleDot, Layers, Monitor } from '../icons'
-import { attachmentsOf } from '../runtime/attachmentPreviews'
 import { choiceSettings, draftChoice } from '../runtime/modelPick'
 import { chatSentOn, newChatDraftKey, noteOpenedChat, openedChat, pickChatHost, whereNewChat } from '../runtime/newChat'
 import { newChatContext, setNewChatContext, useNewChatContext } from '../runtime/newChatContext'
@@ -95,7 +90,6 @@ export default function NewChatScreen() {
   const works = useNewChatContext(host)
   const addContext = () => router.push({ pathname: '/chat-context', params: { host } })
   const [picking, setPicking] = useState(false)
-  const [sent, setSent] = useState<{ text: string; attachments?: string[]; sentAt: number } | null>(null)
   // Leaving while the message goes keeps the person where they went.
   const shown = useRef(true)
   useEffect(() => () => void (shown.current = false), [])
@@ -146,40 +140,17 @@ export default function NewChatScreen() {
     <Screen>
       <Header align="center" title={say('New project')} />
       <KeyboardPadding style={{ flex: 1 }}>
-        {sent ? (
-          // Laid out as the thread draws its first message, so the chat that opens in this screen's place shows it there.
-          <ScrollView
-            style={{ flex: 1 }}
-            contentInsetAdjustmentBehavior="automatic"
-            contentContainerStyle={{ padding: space.l }}
-          >
-            <SentArrive identity={`new-chat:${sent.sentAt}`} start>
-              <ChatDateLabel date={formatChatDay(sent.sentAt, Date.now(), store.language).day} />
-              <View style={SENT_ROW}>
-                <SentBubble text={sent.text} files={attachmentsOf(sent.attachments)} computerId={host} />
-              </View>
-            </SentArrive>
-            <View
-              accessibilityRole="text"
-              accessibilityLiveRegion="polite"
-              style={{ paddingTop: space.m, minHeight: 24 }}
-            >
-              <Shimmer size={font.control}>{say('Starting the agent…')}</Shimmer>
-            </View>
-          </ScrollView>
-        ) : (
-          // Scrolls only when the keyboard leaves too little room, so the greeting stays reachable.
-          <ScrollView
-            style={{ flex: 1 }}
-            contentInsetAdjustmentBehavior="automatic"
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: space.l }}
-          >
-            <ChatStartView />
-          </ScrollView>
-        )}
+        {/* Scrolls only when the keyboard leaves too little room, so the greeting stays reachable. */}
+        <ScrollView
+          style={{ flex: 1 }}
+          contentInsetAdjustmentBehavior="automatic"
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: space.l }}
+        >
+          <ChatStartView />
+        </ScrollView>
         <ReadableColumn style={{ paddingBottom: Math.max(insets.bottom, space.s) }}>
-          {issue && home && !sent && !issue.placed && (home.kind !== 'unknown' || !works.length) ? (
+          {issue && home && !issue.placed && (home.kind !== 'unknown' || !works.length) ? (
             <IssueNotice
               issue={issue}
               home={home}
@@ -250,29 +221,20 @@ export default function NewChatScreen() {
             onModel={(next) => agentDraft.change(choiceSettings(agentDraft.settings, next))}
             onSend={async (text, _mode, attachments, context) => {
               if (offline) throw new Error(say('{0} is not reachable', { 0: computer?.name ?? say('the host') }))
-              const chosen = draftChoice(await agentDraft.verify())
-              setSent({ text, attachments, sentAt: Date.now() })
-              try {
-                const id = await startChat(latest, host, {
-                  text,
-                  attachments,
-                  context,
-                  works: newChatContext(host),
-                  issue: projectIssues.get(host),
-                  model: chosen,
-                })
-                setNewChatContext(host, [])
-                projectIssues.set(host, null)
-                agentDraft.consume()
-                chatSentOn(latest(), { host, standIn })
-                if (shown.current) router.replace({ pathname: '/chat/[id]', params: { id, started: 'rise' } })
-              } catch (error) {
-                setSent(null)
-                throw new Error(
-                  `${say('Could not start a project')}: ${error instanceof Error ? error.message : String(error)}`,
-                  { cause: error },
-                )
-              }
+              // Its conversation opens in this page's place at once and starts from there. One the host refuses comes
+              // back here with everything it was sent with.
+              const id = await startChat(latest(), host, {
+                text,
+                attachments,
+                context,
+                works: newChatContext(host),
+                issue: projectIssues.get(host),
+                model: draftChoice(await agentDraft.verify()),
+              })
+              setNewChatContext(host, [])
+              projectIssues.set(host, null)
+              chatSentOn(latest(), { host, standIn })
+              if (shown.current) router.replace({ pathname: '/chat/[id]', params: { id, started: 'rise' } })
             }}
           />
         </ReadableColumn>

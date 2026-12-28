@@ -72,6 +72,8 @@ import { useFindPlacement } from '../../../components/useFindPlacement'
 import type { FindMatch } from '../../../runtime/chatFind'
 import { quoteNeedles } from '../../../runtime/textMark'
 import { useBackgroundWork } from '../../../runtime/backgroundWork'
+import { takeBackProject } from '../../../runtime/startChat'
+import { uploadsLeft } from '../../../runtime/messageUploads'
 import { useChat, useLatestStore, useStoreFields, useStoreValue, type OutboxItem } from '../../../runtime/store'
 import { scrollBusy } from '../../../runtime/scrollBusy'
 import { FindWork, useFindWork, type FoundWork } from '../../../runtime/useFindWork'
@@ -480,6 +482,17 @@ function ChatView({
       }
     }, [rowVisibility]),
   )
+  // A project its host refused does not exist: its message goes back to New project, with everything it was sent with.
+  const refusedProject = shown.outbox.find(
+    (item) => item.chatId === id && item.project && item.state === 'refused' && !uploadsLeft(item).length,
+  )
+  useEffect(() => {
+    if (!refusedProject?.project || !contentScreenFocused) return
+    Alert.alert(tr('Could not start a project'), refusedProject.error)
+    router.replace({ pathname: '/new-chat', params: { host: refusedProject.computerId } })
+    takeBackProject(latest(), { ...refusedProject, project: refusedProject.project })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for the refusal, while this screen is in front
+  }, [refusedProject?.id, contentScreenFocused])
   // How this screen opened, kept past the route parameter, which is cleared so Back and later visits use the usual
   // transition. A thread just started from New thread holds only its first message, so it is drawn at once, as that
   // screen left it.
