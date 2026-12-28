@@ -250,6 +250,7 @@ describe('reportPullRequests', () => {
     expect(rows.map((row) => [row.number, row.status, row.merge, row.whenReady])).toEqual([
       [1, ['Checks passed', 'Ready to merge'], true, false],
       [2, ['Checks running'], false, true],
+      [4, ['Merged'], false, false],
       [5, ['Draft'], false, false],
     ])
   })

@@ -1,9 +1,14 @@
 // What a started or reported thread's one compact row says, the same on the desktop and the phone: its state, the words
-// that must be read without opening the row, and the pull request beside it.
+// that must be read without opening the row, what the person can do, and where its pull requests stand in one phrase.
 import type { StatusKind } from '../tokens'
-import type { StartedThread, ThreadReportOrigin } from '../types'
+import type {
+  StartedThread,
+  TaskPullRequest,
+  TaskPullRequestOther,
+  ThreadInputRequest,
+  ThreadReportOrigin,
+} from '../types'
 import type { ThreadQuestionEvent } from './threadQuestions'
-import { PULL_REQUEST_STAGE_LABEL } from '../pullRequests'
 import { questionPreview } from './questions'
 import { startedView } from './threadCard'
 import { asksPerson, threadLifecycle } from './threadLifecycle'
@@ -17,8 +22,6 @@ import {
   reportStateLabel,
   reportWords,
   waitAsk,
-  type reportDelivery,
-  type reportPullRequests,
   type ReportAsk,
   type ReportTone,
 } from './threadReport'
@@ -40,8 +43,16 @@ export interface ThreadRowView {
   ongoing: boolean
   /** What the person is asked for, which the row's action answers. */
   ask: ReportAsk | null
-  /** Under the title without opening the row: what it asks, or why it failed. */
-  line?: { text: string; tone: 'warn' | 'bad' }
+  /**
+   * The request `ask` is about, read from the thread itself, so it is gone everywhere the moment it is answered
+   * anywhere. Absent for a thread this host does not have and from older hosts.
+   */
+  request?: ThreadInputRequest
+  /**
+   * Under the title without opening the row: what it asks, why it failed, or what it came back with. That last is the
+   * start of the report the row opens to.
+   */
+  line?: { text: string; tone: 'warn' | 'bad' | 'muted'; preview?: true }
   /** Quiet words after the state: what a waiting thread waits for. */
   note?: string
   /** The rest of the story behind `note`, for the opened row. */
@@ -71,16 +82,29 @@ export function threadRowView(
   const { thread, report, task, goal } = input
   const live = task ? { lifecycle: threadLifecycle(task, goal, task.lifecycle) } : null
   const question = input.question?.open ? input.question : undefined
-  const asked =
-    question && (!live || asksPerson(live.lifecycle.waiting))
-      ? firstLine(question.request.dependsOn || question.request.questions[0]?.question)
+  const waits = !live || asksPerson(live.lifecycle.waiting)
+  // Approvals come first in the summary, as they do for `waitAsk`.
+  const request = waits ? task?.inputSummary?.requests?.[0] : undefined
+  const asked = request
+    ? request.kind === 'approval'
+      ? ''
+      : firstLine(request.title)
+    : question && waits
+      ? firstLine(question.request.questions[0]?.question || question.request.dependsOn)
       : ''
+  const about = request ? { request } : {}
   const words = report ? reportWords(report) : {}
   const why = firstLine(words.reason ?? words.message)
+  // What a thread waits for is its question, never the last thing its agent happened to say.
+  const wants = asked || firstLine(request?.title) || firstLine(words.reason)
+  const result = (settled: boolean) =>
+    settled && report?.outcome === 'completed' && why
+      ? { line: { text: why, tone: 'muted' as const, preview: true as const } }
+      : {}
   if (report && (!thread || !task)) {
     const key = asked ? 'needs-you' : reportState(report, live)
     const ongoing = reportOngoing(key, live)
-    const line = key === 'needs-you' ? asked || why : key === 'failed' ? why : ''
+    const line = key === 'needs-you' ? wants : key === 'failed' ? why : ''
     // A run that ended without finishing says how, never that it waits.
     const ended = key === 'waiting' && !ongoing
     const state = !ended
@@ -97,13 +121,14 @@ export function threadRowView(
       tone: state.tone,
       ongoing,
       ask: asked ? 'input' : reportAsk(report, live),
-      ...(line ? { line: { text: line, tone: key === 'failed' ? 'bad' : 'warn' } } : {}),
+      ...about,
+      ...(line ? { line: { text: line, tone: key === 'failed' ? 'bad' : 'warn' } } : result(!ongoing && !live)),
     }
   }
   const view = startedView(thread ?? {}, task, goal, say, now)
   const needsYou = !!asked || view.phase === 'needs-you'
   const failed = view.phase === 'failed'
-  const line = needsYou ? asked || view.reason || why : failed ? firstLine(view.reason) || why : ''
+  const line = needsYou ? wants || view.reason : failed ? firstLine(view.reason) || why : ''
   return {
     glyph: asked ? 'needs-you' : view.glyph,
     ...(!asked && (view.phase === 'waiting' || view.phase === 'archived') ? { mark: view.phase } : {}),
@@ -112,45 +137,99 @@ export function threadRowView(
     tone: asked ? 'warn' : view.tone,
     ongoing: needsYou || view.ongoing,
     ask: asked ? 'input' : waitAsk(live?.lifecycle.waiting),
-    ...(line ? { line: { text: line, tone: failed ? 'bad' : 'warn' } } : {}),
+    ...about,
+    ...(line ? { line: { text: line, tone: failed ? 'bad' : 'warn' } } : result(view.phase === 'finished')),
     ...(view.reason && !needsYou && !failed ? { note: view.reason } : {}),
     ...(view.detail ? { detail: view.detail } : {}),
   }
 }
 
-/** The pull request beside a thread's title: its number, and one phrase on its checks or where it stands. */
-export interface ThreadRowPullRequest {
-  text: string
-  url: string
-  status: string
-  tone: ReportTone
-  /** Set when `status` is about its checks, which a row draws as the checks chip instead. */
-  checks?: ReturnType<typeof reportPullRequests>[number]['checks']
-  /** Everything known of it, for a hover and a screen reader. */
-  label: string
+/** What a `request_action` row offers in place of Answer: where to go, then its own answers. */
+export interface RowActionRequest {
+  sessionId: string
+  requestId: string
+  place: NonNullable<ThreadInputRequest['open']>
+  /** The answer's key, and the answers as the agent reads them ("Done", "I can't"). */
+  key: string
+  answers: string[]
 }
 
-/** Each open pull request with its checks, else the one the work was delivered in. */
-export function threadRowPullRequests(
-  delivery: ReturnType<typeof reportDelivery>,
-  prs: ReturnType<typeof reportPullRequests>,
+export function rowActionRequest(request: ThreadInputRequest | undefined): RowActionRequest | null {
+  if (!request?.open || !request.choices) return null
+  return {
+    sessionId: request.sessionId,
+    requestId: request.requestId,
+    place: request.open,
+    key: request.choices.key,
+    answers: request.choices.options,
+  }
+}
+
+type PullRequest = TaskPullRequest | TaskPullRequestOther
+
+/** The thread's pull requests in one phrase, for a thread that has settled. */
+export interface ThreadRowWork {
+  text: string
+  tone: ReportTone
+  /** Its one pull request, which the phrase opens; with several the phrase opens the list in the row. */
+  url?: string
+  /** What waits on the person: the one pull request to merge, or how many there are to look at. */
+  act?:
+    | { kind: 'merge'; url: string }
+    | { kind: 'review'; count: number }
+    | { kind: 'fix'; why: 'checks' | 'conflicts'; pr: PullRequest }
+}
+
+/**
+ * Where a settled thread's own pull requests stand, said once. A thread still at work or waiting for an answer says
+ * nothing of them: its agent handles its own checks, and what the person has to do comes first. Checks that failed are
+ * said only here, when the agent has stopped and no thread is fixing them.
+ */
+export function threadRowWork(
+  thread: { pullRequest?: TaskPullRequest | null } | undefined,
+  view: Pick<ThreadRowView, 'ongoing' | 'ask'>,
   say: Say,
-): ThreadRowPullRequest[] {
-  if (prs.length)
-    return prs.map((pr) => {
-      const words = pr.status.map((key) => say(key))
-      const blocked = pr.status.at(-1) === PULL_REQUEST_STAGE_LABEL.conflicts
-      return {
-        text: `#${pr.number}`,
-        url: pr.url,
-        // Conflicts block it whatever its checks say.
-        status: (blocked ? words.at(-1) : words[0]) ?? '',
-        ...(pr.checks && !blocked ? { checks: pr.checks } : {}),
-        tone: pr.tone,
-        label: [`#${pr.number}`, ...words].join(' · '),
-      }
-    })
-  if (delivery?.link?.kind !== 'url') return []
-  const { text, url } = delivery.link
-  return [{ text, url, status: delivery.text, tone: delivery.tone, label: `${text} · ${delivery.text}` }]
+): ThreadRowWork | null {
+  const first = thread?.pullRequest
+  if (!first || view.ongoing || view.ask) return null
+  const listed: PullRequest[] = [first, ...(first.others ?? [])]
+  const own = listed.filter((pr) => pr.role !== 'reviewer' && pr.state !== 'closed')
+  if (!own.length) return null
+  const open = own.filter((pr) => pr.state === 'open')
+  const broken = open.filter((pr) => !pr.resolving && (pr.checks === 'failure' || pr.stage === 'conflicts'))
+  const ready = open.filter((pr) => pr.stage === 'ready' && pr.merging !== 'queued' && pr.merging !== 'auto')
+  const one = own.length === 1 && !(first.otherCount && first.otherCount > listed.length - 1) ? own[0]! : null
+  const waiting = broken.length + ready.length
+  const act: ThreadRowWork['act'] =
+    waiting > 1
+      ? { kind: 'review', count: waiting }
+      : broken.length
+        ? { kind: 'fix', why: broken[0]!.stage === 'conflicts' ? 'conflicts' : 'checks', pr: broken[0]! }
+        : ready.length
+          ? { kind: 'merge', url: ready[0]!.url }
+          : undefined
+  const tone: ReportTone = broken.length ? 'bad' : open.length ? 'muted' : 'good'
+  const more = act ? { act } : {}
+  if (one) {
+    const words =
+      one.state === 'merged'
+        ? 'Pull request #{0} merged'
+        : one.stage === 'conflicts' && broken.length
+          ? 'Pull request #{0} has conflicts'
+          : broken.length
+            ? 'Checks failed on pull request #{0}'
+            : ready.length
+              ? 'Pull request #{0} is ready to merge'
+              : 'Pull request #{0} is open'
+    return { text: say(words, { 0: one.number }), tone, url: one.url, ...more }
+  }
+  const count = Math.max(own.length, own.length + (first.otherCount ?? 0) - (listed.length - 1))
+  const rest = broken.length
+    ? say(broken.length === 1 ? '1 needs a fix' : '{0} need a fix', { 0: broken.length })
+    : ready.length
+      ? say(ready.length === 1 ? '1 is ready to merge' : '{0} are ready to merge', { 0: ready.length })
+      : open.length
+        ? say('{0} open', { 0: open.length })
+        : say('All merged')
+  return { text: `${say('{0} pull requests', { 0: count })} · ${rest}`, tone, ...more }
 }

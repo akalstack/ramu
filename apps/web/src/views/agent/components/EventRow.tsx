@@ -196,7 +196,7 @@ export function EventRow({
       )
     }
     case 'thread-question':
-      return <ThreadQuestionCard event={e} here={taskId} />
+      return <ThreadQuestionCard event={e} here={taskId} news={news} later={later} />
     case 'work-split':
       return <WorkSplitEvent splitId={e.splitId} />
     case 'pull-request-writes':
