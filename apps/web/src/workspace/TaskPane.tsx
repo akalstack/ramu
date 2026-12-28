@@ -3,6 +3,7 @@ import { pickThen, useChosen } from '../lib/selection'
 import { ThreadProvider } from '../views/agent/lib/threadAgents'
 import { fileActionEntries, fileActions } from '../views/fileActions'
 import { ComposerStack } from '../composer/ComposerStack'
+import { useOnScreen } from '../needs-you/onScreen'
 import { UnstartedThreadStrip } from '../needs-you/ThreadStateStrip'
 import { ChatGreeting, START_COMPOSER_CLASS } from '../chat/ChatStart'
 import { isInAppChat } from '@ramu/shared/chat/conversations'
@@ -407,6 +408,12 @@ export const TaskPane = memo(function TaskPane({
   const [bothFit, measureWorkArea] = useRoom(besideRoom(content))
   const coversChat = editorOpen && !bothFit
   const chatAway = chatHidden || coversChat || projectAlone
+  useOnScreen(visible && !chatAway && !isWorkspaceCtx(taskId), {
+    host,
+    taskId,
+    main: !side,
+    box: !!chatView,
+  })
   const toggleChat = () => {
     if (projectAlone) return ws.newTask(ws.projectOf(taskId)?.id)
     if (!chatAway) return setChatHidden(true)

@@ -185,7 +185,8 @@ import { useQueuedEdit } from './agent/hooks/useQueuedEdit'
 import { MESSAGE_ACTION_EVENT, type MessageActionDetail } from './agent/components/MessageMore'
 import { PendingSettingsChange } from './agent/components/PendingSettingsChange'
 import { PendingSubmission } from './agent/components/PendingSubmission'
-import { NextWaitingPill, sendThenNext, useNextWaiting } from '../needs-you/NextWaiting'
+import { NextWaitingPill, sendThenNext, useGoToNextWaiting } from '../needs-you/NextWaiting'
+import { useSpeaksForHost } from '../needs-you/onScreen'
 import { markStatesSeen, useStateSeen } from '../needs-you/seenStates'
 import { ThreadStateStrip, ThreadStateWatch, type LimitActions } from '../needs-you/ThreadStateStrip'
 import { useLineReasons, type OpenCard } from '../needs-you/useLineReasons'
@@ -759,7 +760,8 @@ export const AgentView = memo(function AgentView({
   const action = supportsSteering ? preferences.busyMessageAction : 'queue'
   const opposite = action === 'queue' ? 'steer' : 'queue'
   // ⌘Enter steers or queues against a busy agent; ⌘⇧Enter sends and moves to the next thread that needs you.
-  const nextWaiting = useNextWaiting(session && !session.parentId ? session.taskId : null)
+  const goToNextWaiting = useGoToNextWaiting()
+  const speaksForHost = useSpeaksForHost(host.id, session?.taskId)
   const { pendingSettings, setPendingSettings, changeSettings } = useModelChange({
     sessionId: view.sessionId,
     setSession,
@@ -1846,7 +1848,7 @@ export const AgentView = memo(function AgentView({
                         ) : (
                           syncShown && <ChatSyncStatus label={translate('Catching up on messages…')} />
                         )}
-                        {reconnectShown && (
+                        {reconnectShown && speaksForHost && (
                           <ChatSyncStatus label={translate('Reconnecting to {host}…', { host: hostName })} />
                         )}
                       </div>
@@ -1937,7 +1939,7 @@ export const AgentView = memo(function AgentView({
                             focus={questionFocus}
                           />
                         )}
-                        {hostOffline && <HostWaitNote name={hostName} hostId={host.id} />}
+                        {hostOffline && speaksForHost && <HostWaitNote name={hostName} hostId={host.id} />}
                         {folderNotice}
                         {recording && session && (
                           <RecordingNote taskId={session.taskId} recording={recording} readOnly={viewOnly} />
@@ -2169,7 +2171,7 @@ export const AgentView = memo(function AgentView({
                           onSendAndNext={
                             queuedEdit.edit
                               ? undefined
-                              : sendThenNext(nextWaiting.go, (context: FileContext[]) => send(action, context))
+                              : sendThenNext(goToNextWaiting, (context: FileContext[]) => send(action, context))
                           }
                           sendAndNextLabel="Send and go to next thread that needs you"
                           placeholder={
