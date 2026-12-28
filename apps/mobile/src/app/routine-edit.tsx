@@ -20,6 +20,7 @@ import { scoped, useStore } from '../runtime/store'
 import { STANDALONE } from '../runtime/types'
 import { useBackgroundWork } from '../runtime/backgroundWork'
 import { destinationLost, destinationNote, routineDestination, withDestination } from '@ramu/shared/routineDestination'
+import { askedConversation } from '@ramu/shared/routinePlace'
 import { RoutineDestinationField } from '../components/RoutineDestinationField'
 import {
   applyStart,
@@ -139,6 +140,8 @@ export default function RoutineEdit() {
     input,
     store.chats.find((chat) => chat.computerId === computerId && chat.taskId === input.targetTaskId),
   )
+  // The chat app conversation that asked for it, which its results can go to while it runs in threads of its own.
+  const asked = existing ? askedConversation(existing) : null
   // What a thread of its own had, so switching there and back loses nothing.
   const ownThread = useRef<Partial<RoutineInput>>({})
   const rule = input.rule
@@ -236,8 +239,8 @@ export default function RoutineEdit() {
     if (next === existingThread) return
     setExistingThread(next)
     if (next) {
-      const { projectId, workspaceId, readOnly, thread, deliver } = input
-      ownThread.current = { projectId, workspaceId, readOnly, thread, deliver }
+      const { projectId, workspaceId, readOnly, thread, deliver, answerTaskId } = input
+      ownThread.current = { projectId, workspaceId, readOnly, thread, deliver, answerTaskId }
     } else patch({ ...ownThread.current, targetTaskId: null })
   }
   // What is missing is said beside its field once the person asks to save, not while they are still writing.
@@ -492,6 +495,13 @@ export default function RoutineEdit() {
                 </Revealed>
               ) : null}
             </Field>
+            {asked && !existingThread ? (
+              <ToggleLine
+                label={say('Send the result to {0}', { 0: asked.title })}
+                value={!!input.answerTaskId}
+                onChange={(on) => patch({ answerTaskId: on ? asked.taskId : null })}
+              />
+            ) : null}
             {existingThread ? null : (
               <Field label={say('Repository')}>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
@@ -557,8 +567,15 @@ export default function RoutineEdit() {
               online={online && !viewOnly}
               value={input.deliver}
               onChange={(deliver) =>
-                setInput(({ deliver: _old, ...rest }) => ({ ...rest, ...(deliver ? { deliver } : {}) }))
+                setInput(({ deliver: _old, ...rest }) => ({
+                  ...rest,
+                  ...(deliver ? { deliver } : {}),
+                  answerTaskId: null,
+                }))
               }
+              asked={asked}
+              toAsked={!input.deliver && !!input.answerTaskId}
+              onAsked={() => setInput(({ deliver: _old, ...rest }) => ({ ...rest, answerTaskId: asked!.taskId }))}
             />
           </>
         )}

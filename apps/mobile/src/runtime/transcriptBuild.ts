@@ -60,6 +60,8 @@ const TURN_LOCAL: ReadonlySet<AgentEvent['kind']> = new Set<AgentEvent['kind']>(
   'settings-change',
   'tool-suggestion',
   'checkout-clash',
+  'project-context',
+  'project-started',
   'earlier-work',
   'background-terminal-stop',
   'continued',

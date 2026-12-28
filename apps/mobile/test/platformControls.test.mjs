@@ -645,6 +645,7 @@ function load(file, os, given = {}, globals = {}) {
       if (id.endsWith('/FileMedia')) return { FileMedia: 'FileMedia' }
       if (id === '@ramu/shared/routineDestination') return sharedModule('routineDestination')
       if (id === '@ramu/shared/routineKind') return sharedModule('routineKind')
+      if (id === '@ramu/shared/routinePlace') return sharedModule('routinePlace')
       if (id === '@ramu/shared/chat/chatTargets') return sharedModule('chat/chatTargets')
       if (id === '@ramu/shared/pullRequests') return sharedModule('pullRequests')
       if (id === '@ramu/shared/pullRequestThreadWrites') return sharedModule('pullRequestThreadWrites')
@@ -19257,7 +19258,7 @@ test('a long list to pick from has a search on the phone, which keeps headings a
     '../i18n': { useSay: () => (text) => text },
     './SheetOptions': { SheetGroup, SheetOption },
     './ListSearch': { ListSearch: 'ListSearch' },
-    './ui': { Sheet: 'Sheet', T: 'T' },
+    './ui': { Button: 'Button', Sheet: 'Sheet', T: 'T' },
   })
   const h = require('react').createElement
   const groups = (count) => [
@@ -19286,6 +19287,20 @@ test('a long list to pick from has a search on the phone, which keeps headings a
   // Closing lets go of the search, so the next opening shows the whole list with the none choice first.
   sheet(7, { open: false })
   assert.equal(titles(sheet(7))[0], 'No repository')
+
+  // Thousands of branches draw by their first hundred, the chosen one with them, while the search reads all of them.
+  const long = (props) => sheet(2500, props)
+  assert.equal(titles(long()).length, 100)
+  find(long(), 'Button').props.onPress()
+  assert.equal(titles(long()).length, 200)
+  const chosen = groups(300)
+  chosen.push(h(SheetOption, { key: 'chosen', title: 'main', selected: true }))
+  assert.equal(titles(sheet(0, { children: chosen })).at(-1), 'main')
+  long().props.search.onChangeText('repo-2499')
+  assert.deepEqual(titles(long()), ['Repo-2499'])
+  assert.equal(find(long(), 'Button'), undefined)
+  long({ open: false })
+  assert.equal(titles(long()).length, 100)
   hooks.dispose()
 
   const group = (count) => hooks.render(() => PickGroup({ title: 'Login', children: groups(count)[1].props.children }))

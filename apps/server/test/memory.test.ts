@@ -39,6 +39,7 @@ const memoryText = (who: AgentSessionInfo, projectId: string | null) => {
 const inRepository = (id: string) => () => ({
   own: { id, name: id },
   usual: [{ id, name: id }],
+  apart: () => null,
   named: () => {
     throw new Error('unused')
   },
