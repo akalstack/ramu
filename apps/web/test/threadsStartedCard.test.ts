@@ -169,7 +169,7 @@ it('says why a thread waits in plain words, with no count of what else runs', ()
     }),
   )
   expect(html).toMatch(/data-row-state[^>]*>Waiting</)
-  expect(html).toContain('Waiting for free memory')
+  expect(html).toContain('Waiting for memory')
   expect(html).not.toContain('agents working')
 })
 

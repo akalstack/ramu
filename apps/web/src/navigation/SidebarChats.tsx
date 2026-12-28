@@ -1,4 +1,4 @@
-import { useEffect, useId, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ChannelKind } from '@ramu/shared/types/channels'
 import type { Task } from '@ramu/shared/types'
@@ -7,8 +7,10 @@ import {
   chatsLayout,
   chatAppFoldKey,
   chatsParts,
+  projectGroupFoldKey,
   groupRows,
   type ChatAppPart,
+  type ProjectGroupPart,
   type ConversationGroup,
 } from '@ramu/shared/chat/conversations'
 import type { ThreadSort } from '@ramu/shared/chat/threadOrder'
@@ -18,7 +20,7 @@ import { Button } from '@/components/desktop-button'
 import { Row } from '@/components/list-row'
 import { StatusGlyph } from '@/components/status-glyph'
 import { SidebarDisclosureButton } from '@/components/sidebar-disclosure-button'
-import { ChevronDown, MessagesSquare, Plus } from '@/icons'
+import { ChevronDown, Ellipsis, LayoutList, MessagesSquare, Plus } from '@/icons'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { queryInvokerFor } from '../git/hostQuery'
 import { formatCount, t, useLanguage } from '../i18n'
@@ -27,7 +29,11 @@ import { SectionHead } from '../sidebar/projects/SectionHead'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import { useComputers } from '../workspace/computers'
 import { onHostEvent } from '../workspace/workspace'
+import { afterMenuCloses, Menu, useContextMenu, type MenuEntry } from '../Menu'
 import { useRevealOnArrival } from './folds'
+import { GroupNameDialog } from './GroupNameDialog'
+import { removeGroup, renameGroup } from './projectGroups'
+import { groupDragId, NoGroupDrop, SortableArea, SortableItem, SortableRows } from './SortableList'
 import { useSectionFolded } from './SidebarThreadsSection'
 
 /** Whether the Chats section is folded, remembered on this device across windows and restarts. */
@@ -83,7 +89,7 @@ function useChannelSummaries(hosts: readonly string[]) {
 
 /**
  * The Chats section that leads the sidebar, above Threads: the person's chats inside the app in one list with no
- * heading, then each linked chat app's conversations as a group that folds under the app's name, mark and count; the
+ * heading, then those the person put in groups of their own, then each linked chat app's conversations as a group that folds under the app's name, mark and count; the
  * most recently active first. A conversation stays here whatever it is doing; the folded heading carries its status mark
  * when one, or a thread it started, needs the person or runs.
  */
@@ -94,6 +100,7 @@ export function SidebarChats({
   quiet,
   sort = 'auto',
   selected,
+  onDrop,
   rows,
 }: {
   groups: ConversationGroup<Task>[]
@@ -105,8 +112,13 @@ export function SidebarChats({
   sort?: ThreadSort
   /** The thread on screen. */
   selected: string | null
-  /** Draws a list's chats, given with the threads each started after it. */
-  rows: (rows: { task: Task; depth: number }[], part: string) => ReactNode
+  /** A project or a group's heading was dropped on another row or heading; absent while nothing can be dragged. */
+  onDrop?: (from: string, to: string) => void
+  /**
+   * Draws a list's chats, given with the threads each started after it. The projects' own list and their groups are
+   * dragged between, so those are `shared`: they are drawn inside one drag area.
+   */
+  rows: (rows: { task: Task; depth: number }[], part: string, shared: boolean) => ReactNode
 }) {
   useLanguage()
   const inAppOn = useInAppChatHosts(hosts)
@@ -150,7 +162,23 @@ export function SidebarChats({
       )}
       {!closed && (
         <div id={body} className="flex flex-col gap-0.5">
-          {rows(parts.own, 'own')}
+          <SortableArea onMove={(from, to) => onDrop?.(from, to)}>
+            {rows(parts.own, 'own', true)}
+            {parts.own.length === 0 && parts.groups.length > 0 && !quiet && <NoGroupDrop />}
+            <SortableRows headings ids={parts.groups.map((part) => groupDragId(part.group.id))}>
+              {parts.groups.map((part) => (
+                <OwnGroup
+                  key={part.group.id}
+                  part={part}
+                  quiet={quiet}
+                  selected={selected}
+                  draggable={!!onDrop && parts.groups.length > 0}
+                >
+                  {rows(part.rows, `group:${part.group.id}`, true)}
+                </OwnGroup>
+              ))}
+            </SortableRows>
+          </SortableArea>
           {/* Where the chats in the app list, above the chat apps' groups. */}
           {layout.startRow && !quiet && (
             <Row
@@ -163,7 +191,7 @@ export function SidebarChats({
           )}
           {parts.apps.map((part) => (
             <AppGroup key={part.group.key} part={part} quiet={quiet} selected={selected}>
-              {rows(part.rows, part.group.key)}
+              {rows(part.rows, part.group.key, false)}
             </AppGroup>
           ))}
           {quiet && layout.heading && layout.groups.length === 0 && (
@@ -176,13 +204,88 @@ export function SidebarChats({
 }
 
 /**
- * One linked chat app's conversations under its name, mark and count ("Telegram · 4"), which fold away, remembered per
- * group on this device across windows and restarts. Folded, the heading carries a status mark while a chat inside
- * needs the person or runs, and stays folded until the person opens it or goes to a chat inside. A filter shows its
- * matches whatever the fold says. Two hosts linking the same app each name their host.
+ * A group in the section, under its name, mark and count ("Telegram · 4"), which folds away, remembered per group on
+ * this device across windows and restarts. Folded, the heading carries a status mark while a chat inside needs the
+ * person or runs, and stays folded until the person opens it or goes to a chat inside. A filter shows its matches
+ * whatever the fold says.
  */
+function FoldingGroup({
+  name,
+  icon,
+  count,
+  foldKey,
+  tasks,
+  quiet,
+  selected,
+  heading = (row) => row,
+  actions,
+  children,
+}: {
+  name: string
+  icon: ReactNode
+  count: number
+  foldKey: string
+  tasks: readonly Task[]
+  quiet: boolean
+  selected: string | null
+  /** Wraps the heading, where it can be dragged. */
+  heading?: (row: ReactNode) => ReactNode
+  /** Its menu, at the end of the heading. */
+  actions?: ReactNode
+  children: ReactNode
+}) {
+  useLanguage()
+  const [folded, setFolded] = useSectionFolded(foldKey)
+  const body = useId()
+  const attention = chatsAttention(tasks, (task) => workGroup(task, task.goalState))
+  const current = folded && !quiet && tasks.some((task) => task.id === selected)
+  useRevealOnArrival(selected, current, () => setFolded(false))
+  const open = !folded || quiet
+  return (
+    <div role="group" aria-label={name}>
+      {heading(
+        <div className="group/head flex h-7 items-center gap-1.5 px-2 text-caption text-muted-foreground">
+          <SidebarDisclosureButton
+            className="-ml-1 h-6 w-auto min-w-0 shrink gap-1.5 overflow-hidden px-1 py-0 text-[length:var(--font-caption)] font-normal aria-[current=true]:text-foreground"
+            aria-expanded={open}
+            aria-current={current || undefined}
+            aria-controls={body}
+            data-group-heading
+            onClick={() => setFolded(!folded)}
+          >
+            {icon}
+            <span className="truncate" title={name}>
+              {name}
+            </span>
+            <span className="flex-none tabular-nums">· {formatCount(count)}</span>
+            <ChevronDown
+              size={12}
+              aria-hidden="true"
+              className={`flex-none transition-transform ${open ? '' : '-rotate-90'}`}
+            />
+          </SidebarDisclosureButton>
+          {!open && attention && (
+            <StatusGlyph
+              status={attention}
+              size={12}
+              label={attention === 'needs-you' ? t('A conversation needs you') : t('A conversation is working')}
+            />
+          )}
+          {actions}
+        </div>,
+      )}
+      {open && (
+        <div id={body} className="flex flex-col gap-0.5">
+          {children}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** One linked chat app's conversations. Two hosts linking the same app each name their host. */
 function AppGroup({
-  part,
+  part: { group, rows, count, namesHost },
   quiet,
   selected,
   children,
@@ -192,57 +295,85 @@ function AppGroup({
   selected: string | null
   children: ReactNode
 }) {
-  useLanguage()
-  const { group, rows } = part
   const computers = useComputers()?.computers ?? []
   const host = computers.find((entry) => entry.id === group.host)
   const kind = useChannelKind(group.host, group.channelId, host?.status !== 'offline')
-  const [folded, setFolded] = useSectionFolded(`ramu.${chatAppFoldKey(group)}`)
-  const body = useId()
-  const need = (task: Task) => workGroup(task, task.goalState)
-  const attention = chatsAttention(
-    rows.map((row) => row.task),
-    need,
-  )
-  const current = folded && !quiet && rows.some((row) => row.task.id === selected)
-  useRevealOnArrival(selected, current, () => setFolded(false))
-  const open = !folded || quiet
-  const name = part.namesHost && host ? `${group.name} · ${shortHostName(host.name)}` : group.name
   return (
-    <div role="group" aria-label={name}>
-      <div className="flex h-7 items-center gap-1.5 px-2 text-caption text-muted-foreground">
-        <SidebarDisclosureButton
-          className="-ml-1 h-6 w-auto min-w-0 shrink gap-1.5 overflow-hidden px-1 py-0 text-[length:var(--font-caption)] font-normal aria-[current=true]:text-foreground"
-          aria-expanded={open}
-          aria-current={current || undefined}
-          aria-controls={body}
-          onClick={() => setFolded(!folded)}
-        >
-          {kind ? <BrandIcon brand={kind} size={12} /> : <MessagesSquare size={12} aria-hidden />}
-          <span className="truncate" title={name}>
-            {name}
-          </span>
-          <span className="flex-none tabular-nums">· {formatCount(part.count)}</span>
-          <ChevronDown
-            size={12}
-            aria-hidden="true"
-            className={`flex-none transition-transform ${open ? '' : '-rotate-90'}`}
-          />
-        </SidebarDisclosureButton>
-        {!open && attention && (
-          <StatusGlyph
-            status={attention}
-            size={12}
-            label={attention === 'needs-you' ? t('A conversation needs you') : t('A conversation is working')}
-          />
+    <FoldingGroup
+      name={namesHost && host ? `${group.name} · ${shortHostName(host.name)}` : group.name}
+      icon={kind ? <BrandIcon brand={kind} size={12} /> : <MessagesSquare size={12} aria-hidden />}
+      count={count}
+      foldKey={`ramu.${chatAppFoldKey(group)}`}
+      tasks={rows.map((row) => row.task)}
+      quiet={quiet}
+      selected={selected}
+    >
+      {children}
+    </FoldingGroup>
+  )
+}
+
+/** A group the person made: dragged by its heading, with its menu there and on a right-click. */
+function OwnGroup({
+  part: { group, rows, count },
+  quiet,
+  selected,
+  draggable,
+  children,
+}: {
+  part: ProjectGroupPart<Task>
+  quiet: boolean
+  selected: string | null
+  draggable: boolean
+  children: ReactNode
+}) {
+  useLanguage()
+  const [renaming, setRenaming] = useState(false)
+  const items: MenuEntry[] = [
+    { key: 'rename', label: t('Rename…'), onSelect: () => afterMenuCloses(() => setRenaming(true)) },
+    { key: 'ungroup', label: t('Ungroup'), onSelect: () => removeGroup(group.id) },
+  ]
+  const label = t('{0} actions', { 0: group.name })
+  const context = useContextMenu(label, items)
+  return (
+    <>
+      <FoldingGroup
+        name={group.name}
+        icon={<LayoutList size={12} aria-hidden />}
+        count={count}
+        foldKey={`ramu.${projectGroupFoldKey(group)}`}
+        tasks={rows.map((row) => row.task)}
+        quiet={quiet}
+        selected={selected}
+        heading={(row) => (
+          <SortableItem id={groupDragId(group.id)} title={group.name} disabled={!draggable} byKeyboard={draggable}>
+            <div onContextMenu={context.onContextMenu}>{row}</div>
+          </SortableItem>
         )}
-      </div>
-      {open && (
-        <div id={body} className="flex flex-col gap-0.5">
-          {children}
-        </div>
+        actions={
+          <span className="-mr-2 ml-auto flex flex-none opacity-0 group-hover/head:opacity-100 group-has-focus-visible/head:opacity-100 has-aria-expanded:opacity-100">
+            <Menu
+              standard
+              label={label}
+              icon={<Ellipsis size={14} />}
+              items={items}
+              align="end"
+              className={ICON_BUTTON_CLASS}
+            />
+          </span>
+        }
+      >
+        {children}
+      </FoldingGroup>
+      {context.menu}
+      {renaming && (
+        <GroupNameDialog
+          name={group.name}
+          onSave={(name) => renameGroup(group.id, name)}
+          onClose={() => setRenaming(false)}
+        />
       )}
-    </div>
+    </>
   )
 }
 

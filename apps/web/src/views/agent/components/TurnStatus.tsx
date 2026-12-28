@@ -2,6 +2,7 @@ import { useSyncExternalStore, type ReactNode } from 'react'
 import { statusLine, type StatusLineState } from '@ramu/shared/chat/turnHeadline'
 import { ChatStatus } from '../../../chat/ChatMotion'
 import { t as translate } from '../../../i18n'
+import { useRememberedOpen } from '../lib/openRows'
 import type { TurnClock } from '../lib/turnClock'
 import { WORKING_CLASS } from '../styles'
 
@@ -13,6 +14,7 @@ export function TurnStatus({
   icon,
   action,
   enter,
+  stepsKey,
 }: {
   state: StatusLineState
   clock: TurnClock
@@ -20,7 +22,10 @@ export function TurnStatus({
   icon?: ReactNode
   action?: ReactNode
   enter?: boolean
+  /** The turn's line that holds its hidden steps (`hiddenTurnKey`), which pressing this one opens too. */
+  stepsKey?: string
 }) {
+  const [open, setOpen] = useRememberedOpen(stepsKey)
   const clockShown = useSyncExternalStore(clock.subscribe, clock.shown, clock.shown)
   const line = (elapsed?: string) => statusLine(translate, { ...state, clockShown }, elapsed)
   const label = line()
@@ -36,6 +41,7 @@ export function TurnStatus({
       icon={icon}
       action={action}
       enter={enter}
+      steps={stepsKey === undefined ? undefined : { open, toggle: () => setOpen(!open) }}
     />
   )
 }

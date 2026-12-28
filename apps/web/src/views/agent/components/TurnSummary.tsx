@@ -17,6 +17,7 @@ export function TurnSummary({
   memoryKey,
   inside = NOTHING,
   clockRef,
+  holds,
   children,
 }: {
   label: string
@@ -28,7 +29,10 @@ export function TurnSummary({
   inside?: readonly Inside[]
   /** Set while this line counts the running turn's time. */
   clockRef?: (element: Element | null) => void
-  children: React.ReactNode
+  /** What Find looks through to know whether to open it (see `FoldPanel`). */
+  holds?: () => unknown
+  /** Its steps; as a function they are made only once it opens. */
+  children: React.ReactNode | (() => React.ReactNode)
   sourceIndex?: number
 }) {
   useLanguage()
@@ -41,7 +45,7 @@ export function TurnSummary({
       className={open ? 'turn-summary flex flex-col open' : 'turn-summary flex flex-col'}
     >
       <CollapsibleTrigger render={<Marker render={<SummaryDisclosureButton />} />}>
-        <MarkerContent className="flex-none text-muted-foreground">{label}</MarkerContent>
+        <MarkerContent className="flex-none text-muted-foreground tabular-nums">{label}</MarkerContent>
         {detail ? (
           <MarkerContent className="min-w-0 truncate text-muted-foreground/70 before:mr-1.5 before:content-['·']">
             {detail}
@@ -55,11 +59,18 @@ export function TurnSummary({
           )}
         </MarkerIcon>
       </CollapsibleTrigger>
-      <FoldPanel className={`turn-summary-panel ${TOOL_DISCLOSURE_PANEL_CLASS}`}>
-        <div className="turn-summary-body flex flex-col gap-2 pt-3">{children}</div>
+      <FoldPanel holds={holds} className={`turn-summary-panel ${TOOL_DISCLOSURE_PANEL_CLASS}`}>
+        <div className="turn-summary-body flex flex-col gap-2 pt-3">
+          {typeof children === 'function' ? <Drawn draw={children} /> : children}
+        </div>
       </FoldPanel>
     </Collapsible>
   )
+}
+
+/** Runs `draw` when it is itself drawn, which inside a closed fold is not until it opens. */
+function Drawn({ draw }: { draw: () => React.ReactNode }) {
+  return draw()
 }
 
 /**

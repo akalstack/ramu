@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
 import { translate, type Ordinal } from '@ramu/shared/i18n'
 import { elapsedText } from '@ramu/shared/chat/agentActivity'
 import { holdsTurn } from '@ramu/shared/chat/helperPresentation'
@@ -15,7 +15,7 @@ import type { Chat } from '../runtime/types'
 import { font, radius, space, useTheme } from '../theme'
 import { T, tap } from './ui'
 import { TouchRow } from './TouchRow'
-import { Shimmer } from './Motion'
+import { Disclosure, Shimmer } from './Motion'
 import { WorkRowIcon } from './Transcript'
 import { mobileThreadActivity } from '../runtime/threadActivity'
 import { StatusGlyph } from './StatusGlyph'
@@ -38,6 +38,7 @@ export function WorkingLine({
   inline,
   clock,
   callShown,
+  steps,
   onPress,
 }: {
   chat: Chat
@@ -49,6 +50,8 @@ export function WorkingLine({
   clock?: { rows: RowVisibility; id: string | undefined; since?: number }
   /** Inline only: tool calls are hidden, so the line says the latest one. */
   callShown?: boolean
+  /** Inline only: tool calls are hidden, so pressing the line opens the turn's steps so far. */
+  steps?: { open: boolean; toggle(): void }
   onPress?(): void
 }) {
   // The language and whether the host is reachable, not the whole store: a keystroke or another thread leaves it alone.
@@ -130,15 +133,26 @@ export function WorkingLine({
     if (line === null) return <View style={{ height: WORKING_LINE_HEIGHT }} />
     return (
       <View style={{ height: WORKING_LINE_HEIGHT, flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-        {call ? <WorkRowIcon icon={call.icon} color={c.text2} /> : null}
-        <View
-          accessibilityRole="text"
+        <Pressable
+          disabled={!steps}
+          accessibilityRole={steps ? 'button' : 'text'}
+          accessibilityState={steps ? { expanded: steps.open } : undefined}
+          accessibilityHint={steps ? t(steps.open ? 'Hide the steps' : 'Show the steps so far') : undefined}
           // A count read out every second would drown everything else.
           accessibilityLiveRegion={counts && since ? 'none' : 'polite'}
-          style={{ flexShrink: 1 }}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 4 }}
+          onPress={() => {
+            tap()
+            steps?.toggle()
+          }}
+          style={{ flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: space.s }}
         >
-          <Shimmer size={font.control}>{line}</Shimmer>
-        </View>
+          {call ? <WorkRowIcon icon={call.icon} color={c.text2} /> : null}
+          <View style={{ flexShrink: 1 }}>
+            <Shimmer size={font.control}>{line}</Shimmer>
+          </View>
+          {steps ? <Disclosure open={steps.open} color={c.text2} /> : null}
+        </Pressable>
         {movableId && move ? (
           <QuietLink
             key={movableId}

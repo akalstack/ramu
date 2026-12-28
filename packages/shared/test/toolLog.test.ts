@@ -105,7 +105,7 @@ it('reads what a call was given as its command with options, or as named fields'
     ],
   })
   expect(toolAsk('*** Begin Patch', false)).toEqual({ fields: [], text: '*** Begin Patch' })
-  expect(toolAsk('[1,2]', false)).toEqual({ fields: [], text: '[1,2]' })
+  expect(toolAsk('[1,2]', false)).toEqual({ fields: [], text: '[\n  1,\n  2\n]', source: '[1,2]' })
   expect(toolAsk(undefined, true)).toBeUndefined()
 })
 

@@ -69,6 +69,7 @@ import { WebhookFields, WebhookPanel } from './WebhookTrigger'
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { DateTime, Info } from 'luxon'
 import {
+  CHANNEL_APP_NAMES,
   NO_PROJECT,
   type Routine,
   type RoutineCopy,
@@ -120,7 +121,7 @@ import {
   type Carried,
   type RoutineKind,
 } from '@ramu/shared/routineKind'
-import { FormBlock, FormCard, FormRow } from './FormCard'
+import { FormBlock, FormCard, FormRow, FormSwitch } from './FormCard'
 import { describeTiming } from '@ramu/shared/timingWords'
 import { DestinationField } from './DestinationField'
 import { isConversation } from '@ramu/shared/chat/conversations'
@@ -132,6 +133,7 @@ import {
   routineDestination,
   withDestination,
 } from '@ramu/shared/routineDestination'
+import { answersTitle, askedConversation, placeText, rowPlaceText } from '@ramu/shared/routinePlace'
 import { ForgeTriggerFields } from './ForgeTriggerFields'
 import { CheckTriggerFields, checkStatusLine } from './CheckTriggerFields'
 import { ConnectorFields, ReminderTiming, RoutineScope, useTriggerStates } from './RoutineOptions'
@@ -547,6 +549,7 @@ export function RoutineRow({
   const lead = routineLead(s, lastRun)
   const destination = s.destination ?? null
   const flag = destinationFlag(destination)
+  const place = rowPlaceText(s, t)
   // A message is sent as written, so no agent stands beside it.
   const agent = routineKind(s) === 'agent' ? routineAgent(s) : null
   const state = lastRun ? (
@@ -583,10 +586,7 @@ export function RoutineRow({
           <ProviderIcon provider={agent.provider} size={12} />
         </span>
       )}
-      {t(KIND_TAGS[routineKind(s)])} ·{' '}
-      {destination?.title && (
-        <>{t(destination.kind === 'chat' ? 'In project {0}' : 'In thread {0}', { 0: destination.title })} · </>
-      )}
+      {t(KIND_TAGS[routineKind(s)])} · {place && <>{place} · </>}
       {state}
     </>
   )
@@ -715,6 +715,7 @@ export function RoutineDetail({
   const destination = routineDestination(s, targetTask)
   const note = destinationNote(destination)
   const kind = routineKind(s)
+  const messageApp = s.deliver?.channel ?? s.answers?.app
   const eachRun = [
     s.steps?.length ? t('steps: {0}', { 0: s.steps.length + 1 }) : null,
     // A chat or thread it sends into keeps its own access.
@@ -864,6 +865,35 @@ export function RoutineDetail({
           })}
         </InlineNote>
       )}
+      {s.chatOffer && (
+        <InlineNote
+          icon={<BrandIcon brand={s.chatOffer} />}
+          actions={
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={busy}
+                onClick={() => void onAct(() => invoke('routines.answerChatOffer', s.id, true))}
+              >
+                {t('Send to {0}', { 0: CHANNEL_APP_NAMES[s.chatOffer] })}
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t('Dismiss')}
+                title={t('Dismiss')}
+                disabled={busy}
+                onClick={() => void onAct(() => invoke('routines.answerChatOffer', s.id, false))}
+              >
+                <X />
+              </Button>
+            </>
+          }
+        >
+          {t('Its results stay in Ramu. Send them to {0}?', { 0: CHANNEL_APP_NAMES[s.chatOffer] })}
+        </InlineNote>
+      )}
       {s.state === 'paused' && s.pausedReason && (
         <p className="routine-paused m-0 text-caption text-bad" role="status">
           {s.pausedReason}
@@ -914,8 +944,11 @@ export function RoutineDetail({
           )}
           {kind === 'message' ? (
             <Fact label={t('Sends to')}>
-              <span className="text-muted-foreground [overflow-wrap:anywhere]">
-                {s.deliver ? chatTargetTitle(s.deliver) : t('You, as a notification and in Needs you')}
+              <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground [overflow-wrap:anywhere]">
+                {messageApp && <BrandIcon brand={messageApp} size={13} className="shrink-0" />}
+                {s.deliver
+                  ? chatTargetTitle(s.deliver)
+                  : (answersTitle(s) ?? t('You, as a notification and in Needs you'))}
               </span>
             </Fact>
           ) : (
@@ -927,10 +960,22 @@ export function RoutineDetail({
                       variant="ghost"
                       size="sm"
                       className="-ml-2 max-w-full"
-                      title={destination.kind === 'chat' ? t('Open project') : t('Open thread')}
+                      title={
+                        destination.app
+                          ? t('Open conversation')
+                          : destination.kind === 'chat'
+                            ? t('Open project')
+                            : t('Open thread')
+                      }
                       onClick={() => ws.openTask(targetTask.id)}
                     >
-                      {destination.kind === 'chat' ? <MessageSquare size={13} /> : <MessagesSquare size={13} />}
+                      {destination.app ? (
+                        <BrandIcon brand={destination.app} size={13} />
+                      ) : destination.kind === 'chat' ? (
+                        <MessageSquare size={13} />
+                      ) : (
+                        <MessagesSquare size={13} />
+                      )}
                       <span className="truncate">{destination.title}</span>
                     </Button>
                   ) : (
@@ -939,7 +984,9 @@ export function RoutineDetail({
                     </span>
                   )}
                   <span className="text-caption text-muted-foreground">
-                    {[destination.kind === 'chat' ? t('Project') : t('Thread'), project].filter(Boolean).join(' · ')}
+                    {destination.app
+                      ? t('Each run answers in this conversation.')
+                      : [destination.kind === 'chat' ? t('Project') : t('Thread'), project].filter(Boolean).join(' · ')}
                   </span>
                   {note && (
                     <span
@@ -951,8 +998,9 @@ export function RoutineDetail({
                   )}
                 </span>
               ) : (
-                <span className="text-muted-foreground [overflow-wrap:anywhere]">
-                  {[ownThreadText(s, project, t), isolated].filter(Boolean).join(' · ')}
+                <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground [overflow-wrap:anywhere]">
+                  {s.answers?.app && <BrandIcon brand={s.answers.app} size={13} className="shrink-0" />}
+                  <span>{[ownThreadText(s, project, t), isolated].filter(Boolean).join(' · ')}</span>
                 </span>
               )}
             </Fact>
@@ -1288,14 +1336,16 @@ export function RoutineEditor({
     input,
     ws.tasks.find((task) => task.id === input.targetTaskId),
   )
+  // The chat app conversation that asked for it, which its results can go to while it runs in threads of its own.
+  const [asked] = useState(() => askedConversation(input))
   // What a thread of its own had, so switching there and back loses nothing.
   const ownThread = useRef<Partial<RoutineInput>>({})
   const setWhere = (next: boolean) => {
     setExisting(next)
     setInput((i) => {
       if (next) {
-        const { projectId, workspaceId, readOnly, thread, deliver } = i
-        ownThread.current = { projectId, workspaceId, readOnly, thread, deliver }
+        const { projectId, workspaceId, readOnly, thread, deliver, answerTaskId } = i
+        ownThread.current = { projectId, workspaceId, readOnly, thread, deliver, answerTaskId }
         return i
       }
       return { ...i, ...ownThread.current, targetTaskId: null }
@@ -1690,6 +1740,13 @@ export function RoutineEditor({
                       />
                     </FormRow>
                   )}
+                  {asked && (
+                    <FormSwitch
+                      label={t('Send the result to {0}', { 0: asked.title })}
+                      checked={!!input.answerTaskId}
+                      onChange={(on) => setInput({ ...input, answerTaskId: on ? asked.taskId : null })}
+                    />
+                  )}
                   <FormBlock className="px-1.5 py-1.5">
                     <AgentControls
                       settings={input.settings}
@@ -1720,8 +1777,15 @@ export function RoutineEditor({
               hostId={runsOn}
               value={input.deliver}
               onChange={(deliver) =>
-                setInput(({ deliver: _old, ...rest }) => ({ ...rest, ...(deliver ? { deliver } : {}) }))
+                setInput(({ deliver: _old, ...rest }) => ({
+                  ...rest,
+                  ...(deliver ? { deliver } : {}),
+                  answerTaskId: null,
+                }))
               }
+              asked={asked}
+              toAsked={!input.deliver && !!input.answerTaskId}
+              onAsked={() => setInput(({ deliver: _old, ...rest }) => ({ ...rest, answerTaskId: asked!.taskId }))}
             />
           )}
         </FormCard>
@@ -2016,6 +2080,8 @@ export function RoutineChatCard({ routine, taskId }: { routine: Routine; taskId:
   useLanguage()
   const ws = useWorkspace()
   // Beside the conversation when it has a panel, so reading a routine does not leave it.
+  const place = placeText(routine, t)
+  const app = routine.answers?.app ?? routine.destination?.app
   const open = () => (taskId ? openRoutineBeside(ws, taskId, routine.id) : showRoutine(ws, routine.id))
   return (
     <TranscriptRow
@@ -2044,11 +2110,10 @@ export function RoutineChatCard({ routine, taskId }: { routine: Routine; taskId:
               : `${routine.rule.kind === 'once' ? t('Runs once') : t(routine.rule.kind)} · ${routine.timezone}`}
         </span>
         <span>{t(KIND_TAGS[routineKind(routine)])}</span>
-        {routine.destination?.title && (
-          <span className="truncate">
-            {t(routine.destination.kind === 'chat' ? 'Runs in project {0}' : 'Runs in thread {0}', {
-              0: routine.destination.title,
-            })}
+        {place && (
+          <span className="flex min-w-0 items-center gap-1.5">
+            {app && <BrandIcon brand={app} size={12} className="shrink-0" />}
+            <span className="truncate">{place}</span>
           </span>
         )}
       </div>

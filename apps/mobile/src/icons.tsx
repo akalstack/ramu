@@ -34,6 +34,7 @@ import BaseCamera from 'lucide-react-native/icons/camera'
 import BaseCameraOff from 'lucide-react-native/icons/camera-off'
 import BaseCar from 'lucide-react-native/icons/car'
 import BaseChartColumn from 'lucide-react-native/icons/chart-column'
+import BaseCaseSensitive from 'lucide-react-native/icons/case-sensitive'
 import BaseCheck from 'lucide-react-native/icons/check'
 import BaseCheckCheck from 'lucide-react-native/icons/check-check'
 import BaseChevronDown from 'lucide-react-native/icons/chevron-down'
@@ -127,6 +128,7 @@ import BaseKeyRound from 'lucide-react-native/icons/key-round'
 import BaseKeyboard from 'lucide-react-native/icons/keyboard'
 import BaseKeyboardOff from 'lucide-react-native/icons/keyboard-off'
 import BaseLaptop from 'lucide-react-native/icons/laptop'
+import BaseLayoutList from 'lucide-react-native/icons/layout-list'
 import BaseLayers from 'lucide-react-native/icons/layers'
 import BaseLightbulb from 'lucide-react-native/icons/lightbulb'
 import BaseLink2 from 'lucide-react-native/icons/link-2'
@@ -281,6 +283,7 @@ export const Camera = themed('Camera', BaseCamera)
 export const CameraOff = themed('CameraOff', BaseCameraOff)
 export const Car = themed('Car', BaseCar)
 export const ChartColumn = themed('ChartColumn', BaseChartColumn)
+export const CaseSensitive = themed('CaseSensitive', BaseCaseSensitive)
 export const Check = themed('Check', BaseCheck)
 export const CheckCheck = themed('CheckCheck', BaseCheckCheck)
 export const ChevronDown = themed('ChevronDown', BaseChevronDown)
@@ -373,6 +376,7 @@ export const KeyRound = themed('KeyRound', BaseKeyRound)
 export const Keyboard = themed('Keyboard', BaseKeyboard)
 export const KeyboardOff = themed('KeyboardOff', BaseKeyboardOff)
 export const Laptop = themed('Laptop', BaseLaptop)
+export const LayoutList = themed('LayoutList', BaseLayoutList)
 export const Layers = themed('Layers', BaseLayers)
 export const Lightbulb = themed('Lightbulb', BaseLightbulb)
 export const Link2 = themed('Link2', BaseLink2)

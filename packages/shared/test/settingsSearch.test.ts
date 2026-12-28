@@ -70,13 +70,14 @@ it('finds renamed rows by the names on screen, and old names still lead to them'
   expect(first('provider binaries')).toMatchObject({ section: 'providers', label: 'Providers' })
   expect(first('provider logins')).toMatchObject({ section: 'providers', label: 'Providers' })
   expect(first('recovery code')).toMatchObject({ section: 'account', title: 'Ramu account' })
-  expect(first('heavy commands')).toMatchObject({ section: 'system', label: 'Running in background' })
   expect(first('old ramu 1 data')).toMatchObject({ section: 'about', title: 'Data from an earlier Ramu beta' })
 })
 
 it('leaves removed rows out of search', () => {
   const titles = (query: string) => searchSettings(query, (text) => text, label).map((result) => result.title)
   expect(titles('keep this computer awake')).not.toContain('Keep this computer awake')
+  expect(titles('agents running at once')).not.toContain('Agents running at once')
+  expect(titles('heavy commands at once')).not.toContain('Heavy commands at once')
   expect(titles('model dates')).not.toContain('Look up model dates online')
   expect(titles('helper ready')).not.toContain('Keep a helper ready')
   expect(titles('writing model')).not.toContain('Writing model')

@@ -1,5 +1,6 @@
 // What a thread's card in a conversation says, the same on the desktop and the phone: its status, the provider and
 // model it runs, and the line a thread's done, archived or late start leaves.
+import { PAUSED_REASONS } from '../resources'
 import { providerName } from '../providers/providers'
 import type { StatusKind } from '../tokens'
 import type {
@@ -238,8 +239,8 @@ function holdReason(hold: ThreadHold, say: Translate): string {
   if (hold.kind === 'command') return say('Waiting to run a command')
   if (hold.kind === 'app') return say('Waiting for {0}', { 0: hold.app })
   if (hold.kind !== 'room') return say('Waiting for the screen')
-  if (hold.paused) return say('Paused while the computer is busy')
-  if (hold.why === 'memory') return say('Waiting for free memory')
+  if (hold.paused) return say(PAUSED_REASONS[hold.paused.why])
+  if (hold.why === 'memory') return say('Waiting for memory')
   if (hold.why === 'processor') return say('Waiting for the processor')
   if (hold.why === 'disk') return say('Waiting for disk space')
   return say('Waiting for room')

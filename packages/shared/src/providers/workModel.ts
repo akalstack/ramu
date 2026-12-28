@@ -157,3 +157,9 @@ export function upkeepChoice(
   const background = intelligence?.maintenanceModel
   return background && !('use' in background) ? background : { use: 'default' }
 }
+
+/** The effort a newly picked model runs at: the one chosen before where it has it, else its own default. */
+export const keptEffort = <T extends string>(
+  chosen: T | null | undefined,
+  model: { efforts: readonly T[]; defaultEffort: T | null },
+): T | null => (chosen && model.efforts.includes(chosen) ? chosen : model.defaultEffort)

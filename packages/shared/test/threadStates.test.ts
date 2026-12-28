@@ -87,6 +87,9 @@ it('places a pull request by what it waits on', () => {
   expect(tier({ stage: 'conflicts', merging: 'queued' })).toBe('failed')
   expect(tier({ stage: 'ready', merging: 'refused' })).toBe('failed')
   expect(tier({ stage: 'ready' })).toBe('ready')
+  expect(tier({ stage: 'checks-failing', merging: 'auto', onHold: { reason: 'checks' } })).toBe('failed')
+  const worker = { taskId: 'w', title: 'Fix' }
+  expect(tier({ stage: 'checks-failing', merging: 'auto', onHold: { reason: 'checks', worker } })).toBe('progress')
   expect(tier({ stage: 'ready', merging: 'auto' })).toBe('progress')
   expect(tier({ stage: 'checks-pending' })).toBe('progress')
   expect(tier({ state: 'merged' })).toBe('finished')
@@ -97,6 +100,13 @@ it('says a merge that is queued, waiting for its checks or given up on', () => {
   expect(title({ merging: 'queued' })).toBe('#7 · In the merge queue')
   expect(title({ merging: 'auto' })).toBe('#7 · Auto-merge on')
   expect(title({ stage: 'ready', merging: 'refused' })).toBe('#7 · Not merged')
+  const held = task({
+    pullRequest: pr({ merging: 'auto', onHold: { reason: 'checks', worker: { taskId: 'w', title: 'Login' } } }),
+  })
+  expect(words({ task: held })[0]).toMatchObject({
+    title: '#7 · Merge on hold',
+    detail: expect.stringMatching(/^Checks failed · Login is fixing it · /),
+  })
   // What stops the merge is said before that one was asked for.
   expect(title({ stage: 'conflicts', merging: 'auto' })).not.toContain('Auto-merge')
 })

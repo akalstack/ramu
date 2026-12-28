@@ -14,6 +14,7 @@ import {
 import type { PullRequestTone } from '../pullRequests'
 import type { ChatGoal, PullRequestCreation, Task, TaskPullRequest } from '../types'
 import { isInAppChat } from './conversations'
+import { MERGE_HOLD_REASONS } from '../mergeWait'
 import { goalReason, isLimitHold } from './goalHold'
 import { lifecycleChip, pullRequestRepo, threadLifecycle } from './threadLifecycle'
 import { holdStatus, roomAction, type RoomAction } from './threadStatus'
@@ -83,6 +84,7 @@ const samePullRequest = (reason: NeedsYouReason, pr: TaskPullRequest) =>
 function pullRequestTier(pr: TaskPullRequest): StateTier {
   if (pr.state !== 'open') return 'finished'
   if (pr.role === 'reviewer') return pr.reviewStage === 'updated-since-review' ? 'ready' : 'progress'
+  if (pr.onHold) return pr.onHold.worker ? 'progress' : 'failed'
   if (['conflicts', 'checks-failing', 'changes-requested'].includes(pr.stage) || pr.merging === 'refused')
     return 'failed'
   if (pr.merging) return 'progress'
@@ -230,6 +232,7 @@ export function threadPullRequestMark(pr: TaskPullRequest): {
   tone: PullRequestTone
 } {
   const own = taskPullRequestState(pr)
+  if (pr.state === 'open' && pr.onHold) return { label: 'Merge on hold', icon: 'blocked', tone: 'warn' }
   if (pr.state !== 'open' || !pr.merging || ['conflicts', 'checks-failing', 'changes-requested'].includes(pr.stage))
     return own
   if (pr.merging === 'refused') return { label: 'Not merged', icon: 'failed', tone: 'bad' }
@@ -271,7 +274,14 @@ export function threadStateWords(state: ThreadState, t: Translate): { title: str
             ? t('Resolving in {0}', { 0: state.resolver.title })
             : pr.resolving
               ? t('Resolving conflicts')
-              : '',
+              : pr.onHold
+                ? [
+                    t(MERGE_HOLD_REASONS[pr.onHold.reason]),
+                    pr.onHold.worker ? t('{0} is fixing it', { 0: pr.onHold.worker.title }) : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')
+                : '',
           others ? t('{0} pull requests', { 0: others + 1 }) : '',
           checks && checks.label !== mark.label ? t(checks.label) : '',
           pr.title,

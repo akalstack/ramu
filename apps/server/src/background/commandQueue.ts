@@ -308,6 +308,13 @@ export class CommandQueue {
     return new Set([...this.running.values()].map((slot) => slot.taskId))
   }
 
+  /** The thread's commands at work that were asked to wait, which are those the host may pause, oldest first. */
+  commandsOf(taskId: string): string[] {
+    return [...this.running.values()]
+      .filter((slot) => slot.taskId === taskId && slot.until.kind !== 'measured')
+      .map((slot) => slot.command)
+  }
+
   /** The command ended (or never ran): its room goes to the next in line. */
   release(id: string): void {
     if (!this.running.delete(id)) return
@@ -488,8 +495,8 @@ export function waitedNote(room: CommandRoom): string | null {
   const minutes = Math.round(room.waitedMs / 60_000)
   const waited = minutes >= 1 ? `${minutes} min` : `${Math.max(1, Math.round(room.waitedMs / 1000))} s`
   return room.how === 'start-now'
-    ? `Ramu held this heavy command for ${waited} until the person chose Start now (${room.aheadAtStart} ahead when it joined the line).`
-    : `Ramu held this heavy command for ${waited} until there was room on the host (${room.aheadAtStart} ahead when it joined the line).`
+    ? `Ramu held this command for ${waited} until the person chose Start now (${room.aheadAtStart} ahead when it joined the line).`
+    : `Ramu held this command for ${waited} until there was room on the host (${room.aheadAtStart} ahead when it joined the line).`
 }
 
 /** Under the hour providers give one of Ramu's tool calls, so a long wait still ends in a launch, not a timeout. */
@@ -531,6 +538,6 @@ export async function launchWhenRoom<T extends { id: string; startedAt: number; 
     info,
     note: room
       ? waitedNote(room)
-      : 'This heavy command waited the longest Ramu holds one and was launched without room on the host.',
+      : 'This command waited the longest Ramu holds one and was launched without room on the host.',
   }
 }

@@ -27,7 +27,8 @@ export const THREAD_BOARD_LABELS: Record<ThreadBoardGroup, string> = {
 type BoardTask = LifecycleTask & Partial<Pick<Task, 'goalState' | 'lifecycle'>>
 
 /** Whether the pull request's service, or Ramu, merges it without the person doing anything more. */
-const mergesItself = (pr: Pick<TaskPullRequest, 'merging'>) => pr.merging === 'queued' || pr.merging === 'auto'
+const mergesItself = (pr: Pick<TaskPullRequest, 'merging' | 'onHold'>) =>
+  (pr.merging === 'queued' || pr.merging === 'auto') && (!pr.onHold || !!pr.onHold.worker)
 
 /** Where the thread's own open pull requests stand; one it only reviews counts while its review waits to be sent. */
 function pullRequestGroup(pr: TaskPullRequest | null | undefined): 'review' | 'merging' | null {

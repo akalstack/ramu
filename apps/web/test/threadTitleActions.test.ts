@@ -25,6 +25,7 @@ vi.mock('../src/workspace/workspace', () => {
     tasks: [],
     workspaces: [],
     bindings: {},
+    projectOf: () => undefined,
     ui: { openTaskIds: [], activeTaskId: null },
     unread: new Set(),
     refresh: async () => {},
