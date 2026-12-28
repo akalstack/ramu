@@ -5,7 +5,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { axisOf } from '../src/lib/floatingScrollbars'
 import { clearView } from '../src/lib/clearView'
 import { revealFound } from '../src/lib/revealFound'
-import { composerInset } from '../src/views/agent/lib/composerInset'
+import { composerInset, nextPillRoom } from '../src/views/agent/lib/composerInset'
+import { TRANSCRIPT_END_SPACE_CLASS } from '../src/views/agent/components/ScrollToLatestButton'
 import { COMPOSER_DOCK_CLASS, PANEL_TRANSCRIPT_CLASS, TRANSCRIPT_VIEWPORT_CLASS } from '../src/views/agent/styles'
 
 const list = vi.hoisted(() => ({ ready: () => {} }))
@@ -94,6 +95,17 @@ it('keeps the room for the message box equal to its height as it grows and shrin
   detach?.()
   expect(inset()).toBe('')
   expect(observers.has(dock)).toBe(false)
+})
+
+it('keeps room after the last row for the Next pill only while it floats there', () => {
+  const column = document.createElement('div')
+  column.innerHTML = '<div class="composer-dock"><div><button></button></div></div>'
+  const room = () => column.style.getPropertyValue('--next-pill-room')
+  const away = nextPillRoom(column.querySelector('button'))
+  expect(room()).toBe('28px')
+  expect(TRANSCRIPT_END_SPACE_CLASS).toContain('var(--next-pill-room,0px)')
+  away?.()
+  expect(room()).toBe('')
 })
 
 it('reads that one length for the fade and the scroll padding of a conversation, and lets presses through beside the box', () => {

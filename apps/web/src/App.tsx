@@ -19,6 +19,7 @@ import { resetPanelLayouts, usePanelWidth, useSidebarWidth } from './workspace/p
 import { createPortal, flushSync } from 'react-dom'
 import { useChatHeaderSlot } from './workspace/chatHeaderSlot'
 import { sendingThreads, startPageInFront, useSendOnScreen } from './workspace/startingThreads'
+import { headerNamesHost } from './workspace/headerHost'
 import { t, useLanguage } from './i18n'
 import { ProviderSetupTerminal } from './models/ProviderSetupTerminal'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
@@ -1306,7 +1307,7 @@ function TaskHeader({ starting, tools }: { starting: boolean | 'chat'; tools?: R
               title and branch keep the room. */}
             {task && <ThreadProgress task={task} readOnly={viewOnly} />}
             {task && identity && <IdentityChip identity={identity} className="no-drag [-webkit-app-region:no-drag]" />}
-            {computers && computers.computers.length > 1 && host && (
+            {computers && computers.computers.length > 1 && host && headerNamesHost({ starting, task, viewOnly }) && (
               <span
                 className="flex h-(--action-size) max-w-40 flex-none items-center gap-1.5 text-body text-muted-foreground"
                 title={host.name}
