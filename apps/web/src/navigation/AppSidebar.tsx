@@ -151,7 +151,7 @@ export function AppSidebar({
             lead={onNewChat ? <Plus size={16} strokeWidth={1.6} /> : <MessagesSquarePlus size={15} strokeWidth={1.6} />}
             title={onNewChat ? t('New project') : t('New thread')}
             selected={onNewChat ? starting === 'chat' : !!starting}
-            choice={{ group: 'sidebar', key: 'new', className: 'bg-(--row-selected) hover:bg-(--row-selected)' }}
+            choice={{ group: 'sidebar', key: 'new', className: 'bg-(--row-selected) hover:bg-(--row-selected-hover)' }}
             tooltip={
               onNewChat
                 ? `${t('New project')} (${formatKeys(NEW_CHAT_KEYS)})`
@@ -296,7 +296,11 @@ function PlaceRow({
       tooltip={`${t(label)} (${placeKeys(place)})${description ? ` · ${description}` : ''}`}
       meta={meta || undefined}
       selected={current === place}
-      choice={{ group: 'sidebar', key: `place:${place}`, className: 'bg-(--row-selected) hover:bg-(--row-selected)' }}
+      choice={{
+        group: 'sidebar',
+        key: `place:${place}`,
+        className: 'bg-(--row-selected) hover:bg-(--row-selected-hover)',
+      }}
       aria-description={description}
       data-place={place}
       onClick={() => onPlace(place)}
@@ -363,7 +367,7 @@ function MorePlaces({
       className={cn(
         'sidebar-more flex h-(--row-nav) min-h-(--row-nav) w-full flex-none items-center justify-start gap-2 rounded-(--radius-row) border-transparent bg-transparent px-2 text-[length:var(--font-control)] font-normal text-(--text-2) hover:text-foreground',
         ROW_CLASS,
-        active && 'bg-(--row-selected) text-foreground hover:bg-(--row-selected)',
+        active && 'bg-(--row-selected) text-foreground hover:bg-(--row-selected-hover)',
       )}
     />
   )

@@ -132,7 +132,7 @@ function CustomizeRow({
       onPointerDown={listeners?.onPointerDown as PointerEventHandler<HTMLLIElement> | undefined}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       className={cn(
-        'relative flex h-11 items-center gap-1 rounded-(--radius-row) hover:bg-(--row-hover) motion-reduce:transition-none',
+        'row-over relative flex h-11 items-center gap-1 rounded-(--radius-row) hover:bg-(--row-hover) motion-reduce:transition-none',
         isDragging && 'z-10 bg-(--row-hover) shadow-md',
       )}
     >

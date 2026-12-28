@@ -266,11 +266,11 @@ export function PullRequestSection({
         </>
       ) : (
         <>
-          <div className="flex min-w-0 items-center gap-1">
+          <div className="row-fill flex min-w-0 items-center gap-1 rounded-(--radius-s)">
             <Button
               variant="ghost"
               size="sm"
-              className="h-6 min-h-0 min-w-0 flex-1 justify-start gap-1.5 rounded-(--radius-s) px-1 text-left text-control font-normal text-foreground"
+              className="row-main h-6 min-h-0 min-w-0 flex-1 justify-start gap-1.5 rounded-(--radius-s) px-1 text-left text-control font-normal text-foreground"
               aria-expanded={open}
               title={open ? t('Hide pull request details') : t('Show pull request details')}
               onClick={() => toggle(!open)}

@@ -73,13 +73,13 @@ export function ThreadPullRequestsDialog({
         ) : linked.length ? (
           <ul className="m-0 flex min-w-0 list-none flex-col gap-1 p-0" aria-label={t('Linked pull requests')}>
             {[...linked].reverse().map((pr) => (
-              <li key={pr.url} className="flex min-w-0 items-center gap-2 rounded-(--radius-s) px-1 py-1">
+              <li key={pr.url} className="row-fill flex min-w-0 items-center gap-2 rounded-(--radius-s) px-1 py-1">
                 <span className="flex-none">
                   <PullRequestIcon pr={pr} state={taskPullRequestState(pr)} size={14} />
                 </span>
                 <Button
                   variant="link"
-                  className="h-auto min-w-0 flex-1 justify-start px-0 py-0.5 text-left whitespace-normal leading-snug text-foreground [overflow-wrap:anywhere]"
+                  className="row-main h-auto min-w-0 flex-1 justify-start px-0 py-0.5 text-left whitespace-normal leading-snug text-foreground [overflow-wrap:anywhere]"
                   title={pr.url}
                   onClick={() => onOpenPullRequest(pr)}
                 >

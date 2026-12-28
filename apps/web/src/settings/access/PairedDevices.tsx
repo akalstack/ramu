@@ -341,10 +341,14 @@ function PairedDeviceRow({
     )
   return (
     <Collapsible open={open} onOpenChange={setOpen} render={<SettingsRow className="settings-stack gap-0 p-1.5" />}>
-      <div className="flex items-center gap-1">
+      <div className="row-fill flex items-center gap-1 rounded-(--radius-s) pr-1">
         <CollapsibleTrigger
           render={
-            <RowButton size="lg" className="min-w-0 flex-1 rounded-(--radius-s) px-2.5 py-2.5" aria-label={label} />
+            <RowButton
+              size="lg"
+              className="row-main min-w-0 flex-1 rounded-(--radius-s) px-2.5 py-2.5"
+              aria-label={label}
+            />
           }
         >
           {summary}
