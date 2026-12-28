@@ -299,6 +299,11 @@ describe('the one mark in a thread row', () => {
       ['failed', 'bad', false],
       ['running', 'muted', true],
     ])
+    expect(pullRequestRowMark(row({ checks: 'failure', checksCancelled: true }))).toMatchObject({
+      label: 'Checks cancelled',
+      icon: 'blocked',
+      tone: 'muted',
+    })
     expect(pullRequestRowText(row({ checks: 'success' }), say)).toMatch(/ · Checks passed$/)
     // Said once where the stage already says it.
     expect(pullRequestRowText(row({ checks: 'failure', stage: 'checks-failing' }), say)).toBe('Checks failed')

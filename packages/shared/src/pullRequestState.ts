@@ -609,10 +609,12 @@ export function pullRequestChecksChip(
   return null
 }
 
-const CHECKS_ICON = { success: 'approved', failure: 'failed', pending: 'running' } as const satisfies Record<
-  PullRequestChecksChip['state'],
-  PullRequestStateIcon
->
+const CHECKS_ICON = {
+  success: 'approved',
+  failure: 'failed',
+  cancelled: PULL_REQUEST_BADGE['checks-cancelled'].icon,
+  pending: 'running',
+} as const satisfies Record<PullRequestChecksChip['state'], PullRequestStateIcon>
 
 /**
  * The one mark after a pull request's number in a list of threads, where words would take the room of the project's
@@ -620,7 +622,7 @@ const CHECKS_ICON = { success: 'approved', failure: 'failed', pending: 'running'
  * pull request's own shape says it all, as for a merged one.
  */
 export function pullRequestRowMark(
-  pr: Parameters<typeof taskPullRequestState>[0] & Pick<TaskPullRequest, 'state' | 'checks'>,
+  pr: Parameters<typeof taskPullRequestState>[0] & Pick<TaskPullRequest, 'state' | 'checks' | 'checksCancelled'>,
 ): Pick<PullRequestBadge, 'label' | 'values' | 'icon' | 'tone' | 'running'> | null {
   if (pr.state !== 'open') return null
   const status = taskPullRequestState(pr)
