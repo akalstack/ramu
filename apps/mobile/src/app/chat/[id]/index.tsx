@@ -2613,6 +2613,7 @@ function ChatView({
                     {finding ? (
                       <ChatFindBar
                         rows={pageRows}
+                        lastSeen={() => scroll.current?.getState().end ?? pageRows.length - 1}
                         top={space.s}
                         onJump={jumpToMatch}
                         onHeight={(height) => (findBarHeight.current = height)}

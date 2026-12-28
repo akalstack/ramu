@@ -266,10 +266,13 @@ export function useTurnPaging({
     stick.current = false
     showTurns(pageTurns.length + TURN_PAGE)
   }
+  /** Every turn, for a match of Find in one that is not on the page. */
+  const showAllTurns = () => showTurns(Number.MAX_SAFE_INTEGER)
   return {
     hiddenTurns,
     pageTurns,
     showEarlierTurns,
+    showAllTurns,
     showQuote,
     jumpNeedle,
     jumping: !!progress?.reading && progress.request === request,

@@ -75,8 +75,8 @@ test('the message is cut after the word of the current match, wherever it is', (
   assert.equal(sourceThrough(list, 'Deploy', 1), '- first item\n- deploy the site\n- last deploy')
   assert.equal(sourceThrough('| a | b |\n|---|---|\n| deploys| c |', 'deploy', 0), '| a | b |\n|---|---|\n| deploys')
   assert.equal(
-    sourceThrough('see [the log](ramu-file:deploy.log) now', 'deploy', 0),
-    'see [the log](ramu-file:deploy.log)',
+    sourceThrough('see [the deploy log](ramu-file:today.log) now', 'deploy', 0),
+    'see [the deploy log](ramu-file:today.log)',
   )
 })
 

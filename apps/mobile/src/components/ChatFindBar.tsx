@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { View } from 'react-native'
-import { findInRows, type FindMatch } from '../runtime/chatFind'
+import { findInRows, nearestMatch, type FindMatch } from '../runtime/chatFind'
+import { settledGroupRow } from '../runtime/toolGroupLine'
 import type { TranscriptItem } from '../runtime/types'
 import { space } from '../theme'
 import { useSay } from '../i18n'
@@ -8,10 +9,11 @@ import { FindBar } from './FindBar'
 
 /**
  * Find in the loaded turns of a thread, as the desktop's thread header does: how many matches there are, and up and
- * down between them. It starts on the newest match, nearest where a chat is read, and Up goes back in time.
+ * down between them. It starts on the match nearest what is on screen, and Up goes back in time.
  */
 export function ChatFindBar({
   rows,
+  lastSeen,
   top,
   onJump,
   onClose,
@@ -22,6 +24,8 @@ export function ChatFindBar({
    * thread's header: never from the screen's edge, which counted the header twice.
    */
   top: number
+  /** The last row on screen now, by its place in `rows`. */
+  lastSeen: () => number
   rows: readonly (TranscriptItem | { kind: string; id: string })[]
   onJump: (match: FindMatch, query: string) => void
   onClose: () => void
@@ -31,22 +35,34 @@ export function ChatFindBar({
   const say = useSay()
   const [query, setQuery] = useState('')
   const [current, setCurrent] = useState(0)
-  const matches = useMemo(() => findInRows(rows, query), [rows, query])
-  // A new query lands on its newest match; new output arriving keeps the one being read.
-  useEffect(() => setCurrent(Math.max(0, matches.length - 1)), [query]) // eslint-disable-line react-hooks/exhaustive-deps -- a new query only
+  const matches = useMemo(
+    () => findInRows(rows, query, (tools) => settledGroupRow(tools, say).title),
+    [rows, query, say],
+  )
+  // More letters go on from where the person was reading, not from where an earlier letter brought the list; a step or
+  // no words left starts afresh. New output arriving keeps the match being read.
+  const reading = useRef<number | null>(null)
+  useEffect(() => {
+    if (!query.trim()) reading.current = null
+    else reading.current ??= lastSeen()
+    setCurrent(nearestMatch(matches, reading.current ?? 0))
+  }, [query]) // eslint-disable-line react-hooks/exhaustive-deps -- a new query only
   const shown = Math.min(current, Math.max(0, matches.length - 1))
   const target = matches[shown]
   // The folds around a match open once, as the person comes to it: one they close then stays closed as rows arrive.
   const opened = useRef<string | null>(null)
   useEffect(() => {
     if (!target) return
-    const reading = `${shown}:${query}`
-    onJump(opened.current === reading ? { ...target, folds: [] } : target, query.trim())
-    opened.current = reading
+    const showing = `${shown}:${query}`
+    onJump(opened.current === showing ? { ...target, folds: [] } : target, query.trim())
+    opened.current = showing
     // eslint-disable-next-line react-hooks/exhaustive-deps -- jumps when the match being read changes, not when the callback does
   }, [target?.id, target?.index, shown, query])
   const step = (delta: number) => {
-    if (matches.length) setCurrent((shown + delta + matches.length) % matches.length)
+    if (!matches.length) return
+    const next = (shown + delta + matches.length) % matches.length
+    reading.current = matches[next]!.index
+    setCurrent(next)
   }
   return (
     <View

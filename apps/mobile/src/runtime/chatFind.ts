@@ -1,18 +1,30 @@
+import { occurrencesIn, readMarkdown, readNeedle } from '@ramu/shared/chat/readText'
+import { questionKey } from '@ramu/shared/chat/questions'
 import type { TranscriptItem } from './types'
 
 type Row = TranscriptItem | { kind: string; id: string }
+/** The line several calls fold to, as the transcript draws it. */
+type GroupLine = (tools: Extract<TranscriptItem, { kind: 'tools' }>['tools']) => string
 
 /** Words a row shows, and the row inside it that draws them; `aside` words are beside its message, not in it. */
 type Part = { item: string; text: string; folds: string[]; aside?: boolean }
 
-/** The words a row shows, folded steps included, each with the folds that hide them (outermost first). */
-function rowParts(row: Row): Part[] {
+/**
+ * The words a row shows, folded steps included, each with the folds that hide them (outermost first). What a call was
+ * given and printed is left out, as are Ramu's own messages to the agent.
+ */
+function rowParts(row: Row, groupLine: GroupLine): Part[] {
   const item = row as TranscriptItem
   const shown = (text: string): Part[] => [{ item: item.id, text, folds: [] }]
+  /** Words on a card, or beside a message: the row shows them, no message in it does. */
+  const beside = (...words: (string | undefined)[]): Part[] =>
+    words.flatMap((text) => (text ? [{ item: item.id, text, folds: [], aside: true }] : []))
   const inside = (fold: string, rows: readonly Row[]) =>
-    rows.flatMap(rowParts).map((part) => ({ ...part, folds: [fold, ...part.folds] }))
+    rows.flatMap((child) => rowParts(child, groupLine)).map((part) => ({ ...part, folds: [fold, ...part.folds] }))
   switch (item.kind) {
     case 'user':
+      if (item.from?.kind === 'ramu') return []
+      return [...beside(...(item.attachments ?? []).map((file) => file.name)), ...shown(item.text)]
     case 'text':
       return shown(item.text)
     case 'thinking':
@@ -29,13 +41,32 @@ function rowParts(row: Row): Part[] {
     case 'tool':
       return shown(`${item.verb} ${item.subject}`)
     case 'tools':
-      return inside(`tools:${item.tools[0]?.id ?? item.id}`, item.entries as Row[])
+      return [
+        ...(item.tools.length > 1 ? beside(groupLine(item.tools)) : []),
+        ...inside(`tools:${item.tools[0]?.id ?? item.id}`, item.entries as Row[]),
+      ]
     case 'summary':
       return inside(`summary:${item.id}`, item.items)
     case 'events':
       return inside(`events:${item.id}`, item.items)
     case 'updates':
       return inside(item.id, item.items)
+    case 'threads':
+      return beside(item.request?.text, ...item.threads.map((thread) => thread.title))
+    case 'agents':
+      return beside(...item.agents.map((agent) => agent.name))
+    case 'question':
+    case 'thread-question': {
+      const answers = item.kind === 'question' ? (item.answers ?? item.submitted) : undefined
+      return beside(
+        ...item.questions.flatMap((question) => [
+          question.question,
+          question.detail,
+          ...question.options.flatMap((option) => [option.label, option.description]),
+          answers?.[questionKey(question)],
+        ]),
+      )
+    }
     case 'plan':
       return shown(item.entries.map((entry) => entry.content).join('\n'))
     case 'note':
@@ -47,6 +78,18 @@ function rowParts(row: Row): Part[] {
     default:
       return []
   }
+}
+
+/** Messages as they read on screen, without Markdown's marks: read once, since a reply being written asks again. */
+const read = new Map<string, string>()
+const READ_KEPT = 4000
+function readOnce(source: string): string {
+  const known = read.get(source)
+  if (known !== undefined) return known
+  const { text } = readMarkdown(source)
+  if (read.size >= READ_KEPT) read.clear()
+  read.set(source, text)
+  return text
 }
 
 export type FindMatch = {
@@ -64,15 +107,14 @@ export type FindMatch = {
  * Every occurrence of the query in the rows, in order, each naming its row and the folds to open to show it; case is
  * ignored.
  */
-export function findInRows(rows: readonly Row[], query: string): FindMatch[] {
-  const needle = query.trim().toLowerCase()
+export function findInRows(rows: readonly Row[], query: string, groupLine: GroupLine = () => ''): FindMatch[] {
+  const needle = readNeedle(query)
   if (!needle) return []
   const matches: FindMatch[] = []
   rows.forEach((row, index) => {
     const counted = new Map<string, number>()
-    for (const part of rowParts(row)) {
-      const text = part.text.toLowerCase()
-      for (let at = text.indexOf(needle); at >= 0; at = text.indexOf(needle, at + needle.length)) {
+    for (const part of rowParts(row, groupLine)) {
+      for (const _ of occurrencesIn(readOnce(part.text), needle)) {
         const nth = part.aside ? -1 : (counted.get(part.item) ?? 0)
         if (!part.aside) counted.set(part.item, nth + 1)
         matches.push({ id: row.id, index, folds: part.folds, item: part.item, nth })
@@ -81,3 +123,10 @@ export function findInRows(rows: readonly Row[], query: string): FindMatch[] {
   })
   return matches
 }
+
+/** The match a new search starts at: the last one at or above the last row on screen, else the first below it. */
+export const nearestMatch = (matches: readonly FindMatch[], lastSeen: number): number =>
+  Math.max(
+    0,
+    matches.findLastIndex((match) => match.index <= lastSeen),
+  )

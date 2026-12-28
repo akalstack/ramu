@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { findInRows } from '../src/runtime/chatFind.ts'
+import { findInRows, nearestMatch } from '../src/runtime/chatFind.ts'
 
 const rows = [
   { kind: 'user', id: 'u', text: 'Deploy the bakery site' },
@@ -47,5 +47,36 @@ test('a match inside folded steps names the folds to open, outermost first', () 
   assert.deepEqual(
     findInRows(folded, 'deploy').map((match) => match.folds),
     [['summary:s', 'tools:x1'], ['summary:s', 'tools:x1', 'thinking:t2'], [], []],
+  )
+})
+
+test('find reads a message as it is drawn: across bold and link words, never a link’s target', () => {
+  const messages = [{ kind: 'text', id: 'm', text: 'The **send** [button](https://x.test/walnut) works' }]
+  assert.equal(findInRows(messages, 'send button').length, 1)
+  assert.deepEqual(findInRows(messages, 'walnut'), [])
+})
+
+test('a new search starts at the match nearest what is on screen', () => {
+  const matches = findInRows(rows, 'deploy')
+  assert.equal(nearestMatch(matches, 1), 2)
+  assert.equal(nearestMatch(matches, 9), 4)
+  assert.equal(nearestMatch(findInRows(rows.slice(1), 'live'), 0), 0)
+})
+
+test('find reads the words on cards and a file’s name, not what Ramu told the agent', () => {
+  const cards = [
+    { kind: 'user', id: 'w', text: 'walnut', from: { kind: 'ramu', title: 'walnut' } },
+    { kind: 'user', id: 'f', text: 'Here', attachments: [{ name: 'walnut.pdf' }] },
+    { kind: 'threads', id: 't', threads: [{ title: 'Buy walnuts' }] },
+    {
+      kind: 'question',
+      id: 'q',
+      questions: [{ question: 'Which?', options: [{ label: 'Walnut', description: 'fresh' }] }],
+      answers: { 'Which?': 'Walnut' },
+    },
+  ]
+  assert.deepEqual(
+    findInRows(cards, 'walnut').map((match) => match.id),
+    ['f', 't', 'q', 'q'],
   )
 })

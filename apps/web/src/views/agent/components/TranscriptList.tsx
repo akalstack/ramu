@@ -112,7 +112,7 @@ function LatestRow({ row }: { row: TranscriptRow }) {
  * while the reader is at the end and lets go only when they move away themselves (see followIntent), and rows added
  * above, such as earlier turns, leave what is being read where it is.
  *
- * Rows that are kept in the page while off screen: every row while `everything` is set (Find searches the page),
+ * Rows that are kept in the page while off screen: every row while `everything` is set (a jump looks for its target),
  * `pinned`, rows the reader has touched (what they opened or typed into stays as they left it) and rows a text
  * selection spans.
  */
