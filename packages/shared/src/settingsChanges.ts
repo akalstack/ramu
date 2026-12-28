@@ -6,6 +6,8 @@ export interface SettingsChangeRow {
   /** The row's title, an English copy key. */
   title: string
   section: SettingsMenuId
+  /** The repository whose setting it is; absent for the host's own settings. */
+  repository?: string
   before: unknown
   value: unknown
 }

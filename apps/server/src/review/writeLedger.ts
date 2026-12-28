@@ -87,6 +87,9 @@ export function writtenPaths(event: ToolUse, cwd: string): string[] {
 
 const isShell = (event: ToolUse) => event.toolKind === 'execute' || SHELL_TOOLS.has(event.name)
 
+/** Whether a tool call runs a command that may write. */
+export const writesShell = (event: ToolUse) => isShell(event) && !readsShell(event)
+
 /** A command that only reads writes nothing, so nothing it overlaps is put down to it. */
 function readsShell(event: ToolUse): boolean {
   try {
@@ -139,6 +142,17 @@ export class WriteLedger {
   begin(reviewId: string, sessionId: string, roots: string[], from = this.now()): void {
     this.recordings.set(reviewId, { sessionId, roots: roots.map((root) => resolve(root)), from, to: null })
     this.watchOverlaps()
+  }
+
+  /** A turn also writes in this checkout, which it did not start in: threads at work there hear of files both edit. */
+  widen(sessionId: string, root: string): void {
+    const recording = this.open(sessionId)
+    const at = resolve(root)
+    if (!recording || recording.roots.includes(at)) return
+    recording.roots.push(at)
+    this.watchOverlaps()
+    for (const claim of this.claims)
+      if (claim.sessionId === sessionId && claim.at >= recording.from) this.clash(sessionId, recording, claim.path)
   }
 
   /** The turn's changes are being compared now: what happens after this belongs to the next turn. */

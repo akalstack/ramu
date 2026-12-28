@@ -3,7 +3,7 @@ import { systemTimezone } from '@ramu/shared/workspace/timezone'
 import { withUsableLogin } from '../providers/providerBinaries'
 import { cleanLabel, clipText } from '@ramu/shared/text'
 import { randomBytes, randomUUID } from 'node:crypto'
-import { isChatId } from '@ramu/shared/chat/chatTargets'
+import { chatTargetTitle, isChatId } from '@ramu/shared/chat/chatTargets'
 import { ChannelNotReady } from '../connectors/channels/transport'
 import { DateTime } from 'luxon'
 import { nextTiming, nextTimingEvent, timingRuleSchema, upcomingTimings } from './timing'
@@ -12,7 +12,7 @@ import { asTiming, untimedRule } from '@ramu/shared/routineTriggers'
 import { CHECK_HOST_NAMES, MAX_CHECK_TARGETS } from '@ramu/shared/checkTriggers'
 import { waitDay, waitDeadline, waitDeadlineProblem, waitLabel } from '@ramu/shared/routineWaits'
 import { markReadOnly } from '../agent/readOnlyThreads'
-import { isConversationThread } from '../workspace/channelThreads'
+import { conversationPlace, isConversationThread } from '../workspace/channelThreads'
 import { chooseThread } from '@ramu/shared/threadReuse'
 import { threadCandidate } from './threadCandidate'
 import { z } from 'zod'
@@ -27,6 +27,8 @@ import type { OpenedItem } from '../workspace/forge/github'
 import type { Page } from '@ramu/shared/paging'
 import { pageOf, readCursor } from '../paging'
 import {
+  CHANNEL_APP_NAMES,
+  type ChannelKind,
   MAX_ROUTINE_STEPS,
   NO_PROJECT,
   type CheckTriggerStatus,
@@ -170,6 +172,7 @@ const stepSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('check'), command: z.string().trim().min(1).max(2000) }),
   z.object({ kind: z.literal('approve'), question: z.string().trim().min(1).max(2000) }),
 ])
+export const routineProjectId = z.string().min(1).max(100)
 export const routineSchema = z.object({
   name: z.string().trim().min(1).max(200),
   prompt: z.string().trim().max(100000).default(''),
@@ -183,10 +186,11 @@ export const routineSchema = z.object({
     })
     .refine(isChatId, { path: ['chatId'], message: 'That is not a chat id of this app. routine_list names them.' })
     .optional(),
-  projectId: z.string().min(1).max(100).default(NO_PROJECT),
+  projectId: routineProjectId.default(NO_PROJECT),
   workspaceId: z.string().max(100).nullable().optional(),
   sourceTaskId: z.string().max(100).nullable().optional(),
   targetTaskId: z.string().max(100).nullable().optional(),
+  answerTaskId: z.string().max(100).nullable().optional(),
   timezone: z
     .string()
     .refine((zone) => DateTime.now().setZone(zone).isValid, 'Unknown timezone')
@@ -244,7 +248,13 @@ export const routineTransferSchema = z.object({
   state: z.enum(['active', 'paused', 'completed']),
   nextRunAt: z.number().int().nullable(),
   createdAt: z.number().int(),
-  routine: routineSchema.omit({ projectId: true, workspaceId: true, sourceTaskId: true, targetTaskId: true }),
+  routine: routineSchema.omit({
+    projectId: true,
+    workspaceId: true,
+    sourceTaskId: true,
+    targetTaskId: true,
+    answerTaskId: true,
+  }),
   projectName: z.string().min(1).max(200).nullable(),
   /** The due time of the newest run that started, so the host taking over neither repeats nor drops it. */
   lastStartedDueAt: z.number().int().nullable(),
@@ -369,6 +379,8 @@ interface StoredWebhook {
   connectorSeen?: ConnectorSeen
   /** A "Check failed" routine's place; see `ChecksSeen`. */
   checksSeen?: ChecksSeen
+  /** The person chose where the results go, so the offer to send them to a chat app is not made again. */
+  chatOfferAnswered?: true
   /** How its last look at CI went, shown on its page. */
   checkStatus?: CheckTriggerStatus
 }
@@ -571,6 +583,27 @@ interface RunSteps {
 export const MAX_CHECK_FIXES = 2
 /** What of a check's output the agent and the run's error keep: its end, where test runners put the summary. */
 const CHECK_OUTPUT = 4000
+/** A run in a thread of its own whose final answer goes to the chat app conversation that asked, kept until it is sent. */
+interface PendingAnswer {
+  taskId: string
+  name: string
+  /** Null until the run's thread has started. */
+  sessionId: string | null
+  /** The thread's latest event as the run's prompt went in: only what it says after that answers the run. */
+  after: number
+  attempts: number
+  retryAt: number
+  /** When it was first ready to send, once its chat app could not take it. */
+  since?: number
+}
+const answerKey = (runId: string) => `routine-run-answer:${runId}`
+/** How long an answer waits for its chat app to connect before it is left to be read in Ramu. */
+const ANSWER_WAIT_MS = 24 * 60 * 60_000
+/** What a run has for the conversation that asked: a message as written, a thread's last words, or why it failed. */
+export type RoutineAnswer =
+  { text: string } | { sessionId: string; after: number } | { failed: string; error: string | null }
+/** A message for a chat: no thread, no model call, and nothing in Needs you. */
+const postsMessage = (s: Routine) => !!s.deliver || (!!s.answerTaskId && !s.prompt && !s.once)
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 const clipTail = (text: string, max: number) => (text.length <= max ? text : `…${text.slice(-max)}`)
 
@@ -697,7 +730,11 @@ export class RoutineService {
    * A routine as an agent says it back: its timing in plain words and its next three times in its own timezone, so a
    * misheard rule is caught at once.
    */
-  said(s: Routine, now = Date.now()): Routine & { timing?: string; nextTimes: string[]; spent: RoutineSpend } {
+  said(
+    s: Routine,
+    now = Date.now(),
+    here?: string,
+  ): Routine & { timing?: string; nextTimes: string[]; arrives: string; spent: RoutineSpend } {
     const times =
       s.rule.kind === 'timing'
         ? upcomingTimings(s.rule, s.timezone, now, 3)
@@ -710,6 +747,7 @@ export class RoutineService {
           ? { timing: waitLabel(s, english, 'en-US', now) }
           : {}),
       nextTimes: times.map((at) => DateTime.fromMillis(at, { zone: s.timezone }).toFormat('ccc d LLL yyyy HH:mm')),
+      arrives: this.arrives(s, here),
       spent: this.spent(s, now),
     }
   }
@@ -878,7 +916,8 @@ export class RoutineService {
       .run(attempts, run.id)
     this.changed()
     try {
-      await this.post(s.deliver!, text)
+      if (s.deliver) await this.post(s.deliver, text)
+      else await this.answer(s.answerTaskId!, { text })
       this.setRun(run.id, 'completed')
     } catch (error) {
       const wait = error instanceof ChannelNotReady ? POST_RETRY_MS[attempts - 1] : undefined
@@ -896,13 +935,104 @@ export class RoutineService {
     }
     this.db.prepare('DELETE FROM app_state WHERE key=?').run(postKey(run.id))
   }
+  /** Posts what a run has to say in the chat app conversation whose thread is `taskId`, set by the server. */
+  answer: (taskId: string, answer: RoutineAnswer) => Promise<void> = () =>
+    Promise.reject(new ChannelNotReady('Chat apps are not running.'))
+  /** A run's answer could not reach the conversation that asked, so it is only in Ramu. */
+  answerLost: (lost: { runId: string; name: string; sessionId: string | null; error: string }) => void = () => {}
+  private pendingAnswers(): { runId: string; answer: PendingAnswer }[] {
+    const prefix = answerKey('')
+    const rows = this.db
+      .prepare('SELECT key, value FROM app_state WHERE substr(key, 1, ?) = ?')
+      .all(prefix.length, prefix) as { key: string; value: string }[]
+    return rows.map((row) => ({
+      runId: row.key.slice(prefix.length),
+      answer: JSON.parse(row.value) as PendingAnswer,
+    }))
+  }
+  /** The conversation a run in this thread still owes its answer, whose reply there is the notice that it finished. */
+  answersTo(sessionId: string): string | null {
+    return this.pendingAnswers().find(({ answer }) => answer.sessionId === sessionId)?.answer.taskId ?? null
+  }
+  private expectAnswer(runId: string, s: Routine): void {
+    if (this.workspace.getAppState<PendingAnswer | null>(answerKey(runId), null)) return
+    this.workspace.setAppState(answerKey(runId), {
+      taskId: s.answerTaskId!,
+      name: s.name,
+      sessionId: null,
+      after: 0,
+      attempts: 0,
+      retryAt: 0,
+    } satisfies PendingAnswer)
+  }
+  private answerFrom(runId: string, sessionId: string, after: number): void {
+    const expected = this.workspace.getAppState<PendingAnswer | null>(answerKey(runId), null)
+    if (expected) this.workspace.setAppState(answerKey(runId), { ...expected, sessionId, after })
+  }
+  private lastSeq(sessionId: string): number {
+    const row = this.db
+      .prepare('SELECT COALESCE(MAX(seq), 0) AS seq FROM agent_events WHERE session_id=?')
+      .get(sessionId) as { seq: number }
+    return row.seq
+  }
+  /**
+   * How a run whose answer is owed came out. A wait deletes itself, and its run with it, once it has started, so that
+   * run is read from its thread.
+   */
+  private answeredRun(runId: string, sessionId: string | null): Pick<RoutineRun, 'status' | 'error'> | null {
+    const run = this.db.prepare('SELECT status, error FROM routine_runs WHERE id=?').get(runId) as
+      Pick<RoutineRun, 'status' | 'error'> | undefined
+    if (run) return run
+    if (!sessionId) return null
+    try {
+      return threadOutcome(this.db, this.agents, sessionId)
+    } catch {
+      // Its thread was deleted.
+      return null
+    }
+  }
+  /** Posts each finished run's final answer once, to the conversation that asked for the routine. */
+  private async sendAnswers(now: number): Promise<void> {
+    for (const { runId, answer } of this.pendingAnswers()) {
+      if (this.stopping) return
+      if (now < answer.retryAt) continue
+      const run = this.answeredRun(runId, answer.sessionId)
+      if (run && ['queued', 'running', 'needs-input'].includes(run.status)) continue
+      // Removed first: a host that stops mid-send must not post it again.
+      this.db.prepare('DELETE FROM app_state WHERE key=?').run(answerKey(runId))
+      const failed = run?.status === 'failed' || (run?.status === 'interrupted' && !!run.error)
+      const said: RoutineAnswer | null = failed
+        ? { failed: answer.name, error: run.error }
+        : run?.status === 'completed' && answer.sessionId
+          ? { sessionId: answer.sessionId, after: answer.after }
+          : null
+      // Skipped, stopped by the person or deleted: there is nothing to tell.
+      if (!said) continue
+      try {
+        await this.answer(answer.taskId, said)
+      } catch (error) {
+        const since = answer.since ?? now
+        if (error instanceof ChannelNotReady && now - since < ANSWER_WAIT_MS)
+          this.workspace.setAppState(answerKey(runId), {
+            ...answer,
+            attempts: answer.attempts + 1,
+            retryAt: now + (POST_RETRY_MS[answer.attempts] ?? POST_RETRY_MS.at(-1)!),
+            since,
+          } satisfies PendingAnswer)
+        else
+          try {
+            this.answerLost({ runId, name: answer.name, sessionId: answer.sessionId, error: messageOf(error) })
+          } catch {}
+      }
+    }
+  }
   /** Called when a routine paused itself because nobody opened its results. */
   unreadPaused: (routine: Routine) => void = () => {}
   /** Pauses active routines whose runs have gone unopened for `UNREAD_PAUSE_MS`; a new or resumed one starts counting afresh. */
   private pauseUnread(now: number): void {
     for (const s of this.list()) {
       // A chat reads what is posted to it, so nobody needs to open these results.
-      if (s.state !== 'active' || s.deliver) continue
+      if (s.state !== 'active' || s.deliver || s.answerTaskId || s.destination?.app) continue
       const seen = s.seenAt ?? s.createdAt
       if (now - seen < UNREAD_PAUSE_MS) continue
       const ran = this.db
@@ -936,16 +1066,63 @@ export class RoutineService {
     return row ? this.described(mapRoutine(row)) : null
   }
   private described(routine: Routine): Routine {
-    return routine.targetTaskId ? { ...routine, destination: this.destination(routine.targetTaskId) } : routine
+    const { chatOfferAnswered, ...shown } = routine as Routine & StoredWebhook
+    const offer = chatOfferAnswered ? null : this.offeredChat(shown)
+    return {
+      ...shown,
+      ...(shown.targetTaskId ? { destination: this.destination(shown.targetTaskId) } : {}),
+      ...(shown.answerTaskId ? { answers: this.destination(shown.answerTaskId) } : {}),
+      ...(offer ? { chatOffer: offer } : {}),
+    }
+  }
+  /** Which linked chat app a conversation's own thread belongs to; null for any other thread. */
+  chatAppOf: (taskId: string) => ChannelKind | null = () => null
+  /** The app of the conversation that asked for work whose results it never got, from before they were sent there. */
+  private offeredChat(s: Routine): ChannelKind | null {
+    if (s.state !== 'active' || !s.prompt || s.once || !s.sourceTaskId) return null
+    if (s.targetTaskId || s.answerTaskId || s.deliver || s.projectId !== NO_PROJECT || s.workspaceId) return null
+    return conversationPlace(this.db, s.sourceTaskId) ? this.chatAppOf(s.sourceTaskId) : null
+  }
+  /** The person's answer to that offer, asked once: from the next run the results go to the conversation, or stay here. */
+  answerChatOffer(id: string, accept: boolean): Routine {
+    const s = this.get(id)
+    if (accept && !s.chatOffer) throw new Error('This routine has no chat to send its results to any more.')
+    this.patchData(id, {
+      chatOfferAnswered: true,
+      // A read-only run needs a thread of its own, so only its answer goes there.
+      ...(accept ? (s.readOnly ? { answerTaskId: s.sourceTaskId } : { targetTaskId: s.sourceTaskId }) : {}),
+    })
+    this.changed()
+    return this.get(id)
+  }
+  /** An agent asked where the results go as it saved the routine, so the person is not asked again. */
+  settleChatOffer(id: string): Routine {
+    this.patchData(id, { chatOfferAnswered: true })
+    return this.get(id)
+  }
+  /** Where the person finds what a run says, in words for the agent to pass on. `here` is the agent's own thread. */
+  private arrives(s: Routine, here?: string): string {
+    const conversation = (place: RoutineDestination, taskId: string) =>
+      `${place.app ? CHANNEL_APP_NAMES[place.app] : 'a chat app'}, ${taskId === here ? 'in this conversation' : `in the conversation “${place.title ?? 'deleted'}”`}`
+    if (s.deliver) return `on ${chatTargetTitle(s.deliver)}`
+    if (s.answers)
+      return s.prompt
+        ? `each run works in its own thread, and its final answer is sent to ${conversation(s.answers, s.answerTaskId!)}`
+        : `on ${conversation(s.answers, s.answerTaskId!)}`
+    if (s.destination?.app) return `on ${conversation(s.destination, s.targetTaskId!)}`
+    if (s.destination) return s.targetTaskId === here ? 'in this thread' : `in “${s.destination.title ?? 'deleted'}”`
+    return s.prompt ? 'only in Ramu, in a thread of its own' : 'only in Ramu: a notification and Needs you'
   }
   private destination(taskId: string): RoutineDestination {
     const chat = isConversationThread(this.db, taskId)
+    const app = chat ? this.chatAppOf(taskId) : null
     try {
       const task = this.workspace.getTask(taskId)
       return {
         kind: chat ? 'chat' : 'thread',
         title: task.title,
         state: task.status === 'archived' ? 'archived' : task.doneAt ? 'done' : 'open',
+        ...(app ? { app } : {}),
       }
     } catch {
       const gone = this.db.prepare('SELECT title FROM deleted_threads WHERE task_id=?').get(taskId) as
@@ -955,7 +1132,9 @@ export class RoutineService {
   }
   /** Tells clients when a destination was renamed, finished, archived or deleted, which no routine change says. */
   private watchDestinations(routines: Routine[]): void {
-    const now = JSON.stringify(routines.flatMap((s) => (s.destination ? [[s.id, s.destination]] : [])))
+    const now = JSON.stringify(
+      routines.flatMap((s) => (s.destination || s.answers ? [[s.id, s.destination, s.answers]] : [])),
+    )
     const changed = this.destinations !== null && this.destinations !== now
     this.destinations = now
     if (changed) this.changed()
@@ -998,7 +1177,9 @@ export class RoutineService {
   /** Whether a routine that can still run sends into this thread. */
   sendsInto(taskId: string): boolean {
     return !!this.db
-      .prepare("SELECT 1 FROM routines WHERE state!='completed' AND json_extract(data,'$.targetTaskId')=? LIMIT 1")
+      .prepare(
+        "SELECT 1 FROM routines WHERE state!='completed' AND ? IN (json_extract(data,'$.targetTaskId'), json_extract(data,'$.answerTaskId')) LIMIT 1",
+      )
       .get(taskId)
   }
   /** The names of the routines that can still run and send into this thread. */
@@ -1082,6 +1263,15 @@ export class RoutineService {
       throw new Error('Workspace belongs to another repository')
     // Where it was asked for is only a link back: a routine outlives that chat, and stays editable.
     if (value.sourceTaskId && !this.threadExists(value.sourceTaskId)) delete value.sourceTaskId
+    // Results go to one place, and only to a conversation that is still in a linked chat app.
+    if (
+      value.answerTaskId &&
+      (value.targetTaskId ||
+        value.deliver ||
+        (value.once && !value.prompt) ||
+        !conversationPlace(this.db, value.answerTaskId))
+    )
+      delete value.answerTaskId
     if (value.targetTaskId && this.workspace.getTask(value.targetTaskId).projectId !== value.projectId)
       throw new Error('The thread belongs to another repository')
     if (value.rule.kind === 'forge' && value.projectId === NO_PROJECT)
@@ -1145,6 +1335,10 @@ export class RoutineService {
       // Which host runs the routine is not the editor's to change; a move or takeover does that.
       ...(old?.term ? { term: old.term } : {}),
       ...(old?.movedFrom ? { movedFrom: old.movedFrom } : {}),
+      // The offer is made once, and choosing where the results go answers it.
+      ...(stored.chatOfferAnswered || value.targetTaskId || value.answerTaskId || value.deliver
+        ? { chatOfferAnswered: true }
+        : {}),
     }
     const routine: Routine = {
       ...value,
@@ -1224,6 +1418,7 @@ export class RoutineService {
     if (!session) throw new Error('The thread this routine sends to has no agent yet.')
     this.db.prepare('UPDATE routine_runs SET task_id=? WHERE id=?').run(taskId, run.id)
     if (this.workspace.getTask(taskId).doneAt) this.reopen(taskId)
+    this.answerFrom(run.id, session.id, this.lastSeq(session.id))
     await this.agents.submit(session.id, prompt, 'queue', [], undefined, true, {
       kind: 'ramu',
       ...card,
@@ -1299,7 +1494,18 @@ export class RoutineService {
   private patchData(
     id: string,
     patch: Partial<
-      Pick<Routine, 'pausedReason' | 'failuresAfter' | 'snoozedUntil' | 'seenAt' | 'term' | 'movedFrom'> & StoredWebhook
+      Pick<
+        Routine,
+        | 'pausedReason'
+        | 'failuresAfter'
+        | 'snoozedUntil'
+        | 'seenAt'
+        | 'term'
+        | 'movedFrom'
+        | 'targetTaskId'
+        | 'answerTaskId'
+      > &
+        StoredWebhook
     >,
   ): void {
     const row = this.db.prepare('SELECT data FROM routines WHERE id = ?').get(id) as { data: string } | undefined
@@ -1346,7 +1552,14 @@ export class RoutineService {
   transferable(id: string): RoutineTransfer | null {
     const routine = this.get(id)
     if (routine.rule.kind === 'webhook') return null
-    const { projectId, workspaceId: _w, sourceTaskId: _s, targetTaskId: _t, ...input } = routineSchema.parse(routine)
+    const {
+      projectId,
+      workspaceId: _w,
+      sourceTaskId: _s,
+      targetTaskId: _t,
+      answerTaskId: _a,
+      ...input
+    } = routineSchema.parse(routine)
     const started = this.db
       .prepare("SELECT MAX(due_at) AS due FROM routine_runs WHERE routine_id=? AND status NOT IN ('queued','missed')")
       .get(id) as { due: number | null }
@@ -2111,7 +2324,7 @@ export class RoutineService {
           if (due.kind === 'snooze') this.patchData(s.id, { snoozedUntil: undefined })
           // A heads-up that a downtime pushed past its time is dropped; the time itself still fires.
           if (due.kind === 'snooze' || occurrence > now) {
-            if (s.deliver) this.queuePost(s, s.nextRunAt, due.kind === 'heads-up' ? occurrence : null)
+            if (postsMessage(s)) this.queuePost(s, s.nextRunAt, due.kind === 'heads-up' ? occurrence : null)
             else this.sendMessage(s, occurrence, due.kind === 'heads-up' ? due.minutes : null)
           }
           const next = this.nextDue(
@@ -2151,10 +2364,10 @@ export class RoutineService {
               .prepare("UPDATE routine_runs SET status='missed', error='Skipped missed occurrence' WHERE id=?")
               .run(run.id)
           // A message alone is the whole run: it is sent as written, with no thread and no model call.
-          else if (!s.prompt && !s.deliver)
+          else if (!s.prompt && !postsMessage(s))
             this.db.prepare("UPDATE routine_runs SET status='completed', attempts=1 WHERE id=?").run(run.id)
           // A group post goes out with the queued runs below, which record whether it arrived.
-          if (!skipped && !s.deliver) this.sendMessage(s, latest, null)
+          if (!skipped && !postsMessage(s)) this.sendMessage(s, latest, null)
           const next = this.nextDue(s, now)
           this.db
             .prepare('UPDATE routines SET next_run_at=?, state=? WHERE id=?')
@@ -2203,7 +2416,7 @@ export class RoutineService {
           this.pauseAtLimit(s)
           continue
         }
-        if (s.deliver) {
+        if (postsMessage(s)) {
           await this.postRun(s, run, now)
           continue
         }
@@ -2221,6 +2434,7 @@ export class RoutineService {
           this.changed()
           continue
         }
+        if (s.answerTaskId) this.expectAnswer(run.id, s)
         try {
           const fromWebhook = this.workspace.getAppState<RunPrompt | null>(promptKey(run.id), null)
           const subject = fromWebhook ? (fromWebhook.coalesceKey ?? fromWebhook.title) : null
@@ -2283,6 +2497,7 @@ export class RoutineService {
               "UPDATE routine_runs SET session_id=?, status='running', attempts=attempts+1, retry_at=NULL, error=NULL WHERE id=?",
             )
             .run(session.id, run.id)
+          this.answerFrom(run.id, session.id, 0)
           this.startPlanUse(run.id, s)
           this.beginSteps(run.id, s)
           if (s.once) this.delete(s.id)
@@ -2343,6 +2558,7 @@ export class RoutineService {
           this.changed()
         }
       }
+      await this.sendAnswers(now)
     } finally {
       this.ticking = false
     }

@@ -12,6 +12,7 @@ const state = vi.hoisted(() => ({
   invoked: [] as string[],
   onNewChat: vi.fn(),
 }))
+vi.mock('../src/navigation/projectGroups', () => ({ removeGroup() {}, renameGroup() {} }))
 vi.mock('../src/git/hostQuery', () => ({
   queryInvokerFor: () => async (method: string) => {
     state.invoked.push(method)

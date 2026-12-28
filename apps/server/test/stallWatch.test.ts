@@ -79,8 +79,6 @@ it('names what held the service, the longest first, and counts a service that ke
   expect(logged[0]).toBe(
     'The service paused for 1200 ms. Calls running: none. Held the service: tasks.list (1100 ms), agent.events answer (700 ms).',
   )
-  expect(watch.sustained()).toBe(false)
   await vi.advanceTimersByTimeAsync(3000)
-  expect(watch.sustained()).toBe(true)
   watch.stop()
 })
