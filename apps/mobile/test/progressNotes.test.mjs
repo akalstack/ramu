@@ -28,14 +28,32 @@ const words = (rows) =>
     return []
   })
 const seqs = (events) => events.map((_, index) => index + 1)
-const rowsOf = (events, state, held) =>
-  foldTurns(transcript(events, seqs(events)), state === 'running', false, undefined, undefined, false, state, held)
+const rowsOf = (events, state, held, hidden) =>
+  foldTurns(
+    transcript(events, seqs(events)),
+    state === 'running',
+    false,
+    undefined,
+    undefined,
+    false,
+    state,
+    held,
+    false,
+    hidden,
+  )
 
-for (const { name, events, state, shown, hidden } of NOTES_CASES)
+for (const { name, events, state, shown, hidden, opened } of NOTES_CASES)
   test(name, () => {
     const rows = rowsOf(events, state)
+    const source = transcript(events, seqs(events))
     assert.deepEqual(words(rows), shown)
-    assert.deepEqual(words(conversationRows(rows, 'hidden')), hidden)
+    const folded = rowsOf(events, state, undefined, true)
+    assert.deepEqual(words(conversationRows(folded, 'hidden', source)), hidden)
+    if (!opened) return
+    const line = (row) => row.kind === 'summary'
+    const open = conversationRows(folded, 'hidden', source, folded.find(line).id)
+    assert.deepEqual(words(open), opened.beside)
+    assert.deepEqual(words(open.find(line).items), opened.line)
   })
 
 const events = (name) => NOTES_CASES.find((entry) => entry.name.includes(name)).events

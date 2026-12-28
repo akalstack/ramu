@@ -4,6 +4,7 @@ import { GitPullRequest, Undo2 } from '@/icons'
 import type { PullRequestWriteCard, PullRequestWriteItem } from '@ramu/shared/types'
 import { FORGE_NAMES } from '@ramu/shared/pullRequests'
 import { checksRerunLabel } from '@ramu/shared/checksRerun'
+import { mergeWaitLabel, mergeWaitLead, onHold } from '@ramu/shared/mergeWait'
 import {
   editableWrite,
   pullRequestWriteBody,
@@ -18,6 +19,7 @@ import { errorText } from '../workspace/TaskPane'
 import { useHost } from '../workspace/HostProvider'
 import { useHostRuntime } from '../workspace/workspace'
 import { queryInvokerFor } from './hostQuery'
+import { MergeHoldActions, MergeHoldLine } from './MergeHold'
 import { PullRequestMarkdown } from './PullRequestMarkdown'
 import { TranscriptRow, TranscriptRowGroup } from '../chat/TranscriptRow'
 
@@ -99,11 +101,15 @@ function WritesCard({ card, onChange }: { card: PullRequestWriteCard; onChange: 
       key={item.id}
       memoryKey={`pull-request-write:${card.id}:${item.id}`}
       item={item}
+      repoId={card.repoId}
       on={only && `#${card.number} ${card.title}`}
       about={
         only && (
           <>
-            {link} · {account}
+            <a className="text-foreground hover:underline" href={card.url} target="_blank" rel="noreferrer">
+              {t('Open on {0}', { '0': FORGE_NAMES[card.service] })}
+            </a>{' '}
+            · {account}
           </>
         )
       }
@@ -115,6 +121,8 @@ function WritesCard({ card, onChange }: { card: PullRequestWriteCard; onChange: 
       onPost={() => void post([item.id])}
       onDismiss={() => void run(() => invoke('forge.dismissWrites', card.id, [item.id]))}
       onUndo={() => void run(() => invoke('forge.undoWrite', card.id, item.id))}
+      onChanged={onChange}
+      onError={setError}
     />
   ))
   const problem = error && (
@@ -168,6 +176,7 @@ function WritesCard({ card, onChange }: { card: PullRequestWriteCard; onChange: 
 /** One write: its state and what it is, its buttons on the right, and the exact words it posts open until it is settled. */
 function WriteRow({
   item,
+  repoId,
   on,
   about,
   memoryKey,
@@ -179,8 +188,11 @@ function WriteRow({
   onPost,
   onDismiss,
   onUndo,
+  onChanged,
+  onError,
 }: {
   item: PullRequestWriteItem
+  repoId: string
   /** The pull request, when no group header above names it. */
   on: string | false
   /** Its link and the account it posts as, likewise. */
@@ -194,6 +206,8 @@ function WriteRow({
   onPost: () => void
   onDismiss: () => void
   onUndo: () => void
+  onChanged: () => void
+  onError: (message: string | null) => void
 }) {
   const title = pullRequestWriteTitle(item.write)
   const words = t(title.text, title.values)
@@ -203,6 +217,8 @@ function WriteRow({
   const lineComments = item.write.kind === 'review' ? item.write.comments : []
   const merge = item.merge
   const merging = merge?.state === 'waiting'
+  const hold = onHold(merge)
+  const mergeLabel = merge && (merging || merge.state === 'merged') ? mergeWaitLabel(merge) : null
   const rerun = item.rerun
   const rerunLabel = rerun && item.state !== 'dismissed' ? checksRerunLabel(rerun) : null
   const rerunWaits = item.state === 'posted' && rerun?.state === 'waiting'
@@ -212,7 +228,7 @@ function WriteRow({
   const editor = editing && open && body !== null
   const mergeNote = merge && t(merge.note.text, merge.note.values)
   const heldNote = merging
-    ? `${mergeNote} ${t('Ramu merges when the checks pass')}.`
+    ? `${mergeNote} ${t(mergeWaitLead(merge))}.`
     : rerunWaits
       ? `${rerunNote} ${t('Keep this computer on until then.')}`
       : ''
@@ -229,26 +245,34 @@ function WriteRow({
           ? t(rerunLabel.text)
           : item.state === 'waiting' && item.decision
             ? t('Needs your decision')
-            : held
-              ? t('Waiting for checks')
-              : merge?.state === 'merged'
-                ? t('Merged')
+            : mergeLabel
+              ? t(mergeLabel.text)
+              : held
+                ? t('Waiting for checks')
                 : STATE_LABEL[item.state](),
         tone: rerunLabel
           ? RERUN_TONE[rerunLabel.tone]
-          : item.state === 'failed'
-            ? 'bad'
-            : item.state === 'waiting'
-              ? 'warn'
-              : item.state === 'posted' && !held
-                ? 'good'
-                : 'muted',
+          : mergeLabel
+            ? mergeLabel.tone
+            : item.state === 'failed'
+              ? 'bad'
+              : item.state === 'waiting'
+                ? 'warn'
+                : item.state === 'posted' && !held
+                  ? 'good'
+                  : 'muted',
       }}
       title={words}
       note={[detail, on].filter(Boolean).join(' · ')}
       ongoing={open || held}
       asks={!!on && item.state === 'waiting'}
-      line={held && !problem ? { text: heldNote, tone: 'muted', preview: true } : undefined}
+      line={
+        hold
+          ? { text: <MergeHoldLine hold={hold} />, tone: 'muted' }
+          : held && !problem
+            ? { text: heldNote, tone: 'muted', preview: true }
+            : undefined
+      }
       memoryKey={memoryKey}
       startsOpen={open}
       actions={
@@ -270,7 +294,19 @@ function WriteRow({
               )}
             </>
           )}
-          {held && (
+          {hold && merge && (
+            <MergeHoldActions
+              wait={merge}
+              hold={hold}
+              repoId={repoId}
+              size="xs"
+              disabled={busy}
+              onCancel={onDismiss}
+              onChanged={onChanged}
+              onError={onError}
+            />
+          )}
+          {held && !hold && (
             <Button variant="ghost" size="xs" disabled={busy} onClick={onDismiss}>
               {rerunWaits ? t('Cancel re-run') : t('Cancel merge')}
             </Button>
@@ -318,10 +354,10 @@ function WriteRow({
         )
       }
     >
-      {(about || (body && !editor) || lineComments.length > 0 || heldNote) && (
+      {(about || (body && !editor) || lineComments.length > 0 || (heldNote && !hold)) && (
         <>
           {about && <p className="m-0 text-caption text-muted-foreground [overflow-wrap:anywhere]">{about}</p>}
-          {heldNote && !problem && (
+          {heldNote && !hold && !problem && (
             <p className="m-0 text-caption text-muted-foreground [overflow-wrap:anywhere]">{heldNote}</p>
           )}
           {body && !editor && <PullRequestMarkdown>{body}</PullRequestMarkdown>}

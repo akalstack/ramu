@@ -31,6 +31,8 @@ export interface PullRequestInfo {
   author?: string | null
   /** Whether it merges cleanly, where the status read says; absent where the service reports it elsewhere. */
   mergeable?: PullRequestMergeability
+  /** The service merges it by itself once it can, where the status read says. */
+  autoMerge?: boolean
   reviewDecision: PullRequestReviewDecision
   /** The latest run of each check; re-runs replace earlier results. */
   checks: ForgeCheck[]
@@ -469,6 +471,8 @@ export interface TaskPullRequest {
    * `refused` once Ramu gave up on a merge it held. Absent otherwise and from older hosts.
    */
   merging?: 'queued' | 'auto' | 'refused'
+  /** Why the merge that waits is on hold, and who is at it. Absent otherwise and from older hosts. */
+  onHold?: Pick<MergeHold, 'reason' | 'worker' | 'others'>
   /** The thread resolving its conflicts now; it may be this one. Absent otherwise and from older hosts. */
   resolving?: import('../pullRequestConflicts').ConflictWorker
   /**
@@ -511,10 +515,39 @@ export interface MergeWaitNote {
   values?: Record<string, string>
 }
 
-/** A merge Ramu itself holds until the checks pass, because the hosting service will not. */
+/** What keeps a merge on hold. It goes ahead by itself once that is over; nobody asks for it again. */
+export type MergeHoldReason =
+  | 'checks'
+  /** A check was cancelled or never ran, so nothing judged the commit. */
+  | 'no-result'
+  | 'conflicts'
+  | 'behind'
+  | 'draft'
+  | 'account'
+  | 'permission'
+  /** Someone else's pull request got commits the person has not seen: merging those needs a new yes. */
+  | 'moved'
+
+export interface MergeHold {
+  reason: MergeHoldReason
+  /** The checks it is about, each with the page of its log where the service gave one. */
+  checks?: { name: string; url: string | null }[]
+  /** The thread at work on it now; absent when it waits for the person. */
+  worker?: import('../pullRequestConflicts').ConflictWorker
+  /** Someone else's pull request, which Ramu offers no changes to. */
+  others?: boolean
+}
+
+/** A merge waiting until the checks pass, held by Ramu where the hosting service will not. */
 export interface MergeWait {
   id: string
   url: string
+  /** The thread or project it was asked from, whose account acts. Absent from older hosts. */
+  taskId?: string
+  /** Set while something has to change before it can merge; it still waits. Absent from older hosts. */
+  hold?: MergeHold
+  /** The hosting service merges it, so this computer may be off. Absent where Ramu does. */
+  by?: 'service'
   state: 'waiting' | 'merged' | 'failed' | 'cancelled'
   method: MergeMethod
   deleteBranch: boolean

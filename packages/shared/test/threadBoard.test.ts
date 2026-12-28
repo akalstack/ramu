@@ -53,6 +53,10 @@ describe('threadBoardGroup', () => {
     expect(group({ pullRequest: pr() })).toBe('review')
     expect(group({ pullRequest: pr({ merging: 'refused' }) })).toBe('review')
     expect(group({ pullRequest: pr({ merging: 'queued' }) })).toBe('merging')
+    // On hold it waits for the person, unless a thread puts it right.
+    expect(group({ pullRequest: pr({ merging: 'auto', onHold: { reason: 'checks' } }) })).toBe('review')
+    const worker = { taskId: 'w', title: 'Fix' }
+    expect(group({ pullRequest: pr({ merging: 'auto', onHold: { reason: 'checks', worker } }) })).toBe('merging')
     expect(group({ pullRequest: pr({ merging: 'auto', checks: 'pending' }) })).toBe('merging')
     expect(group({ pullRequest: pr({ merging: 'auto', others: [pr({ number: 5 })] }) })).toBe('review')
   })

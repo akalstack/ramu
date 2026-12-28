@@ -446,6 +446,42 @@ export function useThreadMenu(input: ThreadMenuInput): {
     ...(disabled[item.action] ? { disabled: true, title: t('Host is offline') } : {}),
     onSelect: actions[item.action],
   })
+  /**
+   * Where the thread works, for the ones without the row under a message box that says it: a device that only reads, a
+   * thread still being set up, an archived one.
+   */
+  const placeEntries = (): MenuEntry[] => {
+    if (!viewOnly && !archived && task.executionState) return []
+    const current = store()
+    const project = current?.projectOf(task.id)
+    if (!current || !project) return []
+    const worktree = ownWorkspace()
+    const checkout = worktree ? t('Isolated worktree') : t('Current checkout')
+    const path = worktree?.path ?? project.root
+    const repositories = (current.bindings[task.id] ?? []).filter((binding) => !binding.folderOnly && !binding.notGit)
+    const lines =
+      repositories.length > 1
+        ? repositories.map((binding) => [binding.repoName, checkout, binding.checkedOut ?? binding.taskBranch])
+        : [[project.name, checkout, worktree?.branch ?? task.branch]]
+    return [
+      ...lines.map((line, index) => ({ key: `place-${index}`, heading: line.filter(Boolean).join(' · ') })),
+      ...(path
+        ? [
+            {
+              key: 'copy-path',
+              title: path,
+              label: (
+                <>
+                  <Copy size={14} className="flex-none" /> {t('Copy path')}
+                </>
+              ),
+              onSelect: () => copied(path),
+            },
+          ]
+        : []),
+      { key: 'sep-place', separator: true },
+    ]
+  }
   /** The person's groups to choose from, a new one, and the way out of the one it is in. */
   const groupEntries = (): MenuEntry[] => {
     const known = allGroups()
@@ -492,18 +528,21 @@ export function useThreadMenu(input: ThreadMenuInput): {
         placeRow: !!task.executionState,
       },
     )
-    return groups.flatMap((group, index) => [
-      ...(index ? [{ key: `sep-${group[0]!.action}`, separator: true as const }] : []),
-      ...foldThreadMenu(group).flatMap((item): MenuEntry[] => {
-        if ('items' in item)
-          return [{ key: item.folder, label: labelled(item), submenu: item.items.map((each) => entry(each)) }]
-        // Following lists the chats to report to, and stopping reports, as its own entries.
-        if (item.action === 'follow') return follow.entries().filter((each) => !each.separator)
-        if (item.action === 'group')
-          return [{ key: 'group', label: labelled(item), disabled: offline, submenu: groupEntries() }]
-        return item.action === 'details' ? [entry(item), ...projectEntries()] : [entry(item)]
-      }),
-    ])
+    return [
+      ...placeEntries(),
+      ...groups.flatMap((group, index) => [
+        ...(index ? [{ key: `sep-${group[0]!.action}`, separator: true as const }] : []),
+        ...foldThreadMenu(group).flatMap((item): MenuEntry[] => {
+          if ('items' in item)
+            return [{ key: item.folder, label: labelled(item), submenu: item.items.map((each) => entry(each)) }]
+          // Following lists the chats to report to, and stopping reports, as its own entries.
+          if (item.action === 'follow') return follow.entries().filter((each) => !each.separator)
+          if (item.action === 'group')
+            return [{ key: 'group', label: labelled(item), disabled: offline, submenu: groupEntries() }]
+          return item.action === 'details' ? [entry(item), ...projectEntries()] : [entry(item)]
+        }),
+      ]),
+    ]
   }
 
   const dialogs = (

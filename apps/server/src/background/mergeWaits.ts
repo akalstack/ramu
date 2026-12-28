@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto'
-import { MERGE_WAIT, mergeNoteText, plainMergeRefusal } from '@ramu/shared/mergeWait'
+import { MERGE_WAIT, mergeHoldNote, mergeNoteText, plainMergeRefusal } from '@ramu/shared/mergeWait'
+import type { ConflictWorker } from '@ramu/shared/pullRequestConflicts'
 import type {
   ForgeCheck,
   ForgeService,
+  MergeHold,
+  MergeHoldReason,
   MergeMethod,
   MergeWait,
   MergeWaitNote,
@@ -18,9 +21,15 @@ const CHECKS_GRACE = 2 * 60_000
 const MAX_MERGE_FAILURES = 3
 /** How long a check without a verdict waits for a new result before the wait says that none has come. */
 const NO_RESULT_AFTER = 30 * 60_000
+const SERVICE_INTERVAL = 2 * 60_000
+const OLD_SERVICE_INTERVAL = 30 * 60_000
+/** The most checks a merge on hold names. */
+const MAX_NAMED = 20
+/** What a thread can put right, so one that follows the pull request is told. The rest is the person's. */
+const THREAD_FIXES = new Set<MergeHoldReason>(['conflicts', 'behind', 'draft'])
 const SERVICE_NAMES: Partial<Record<ForgeService, string>> = { github: 'GitHub', bitbucket: 'Bitbucket' }
 
-interface Kept extends MergeWait, PullRequestWaitPlace {
+interface Kept extends Omit<MergeWait, 'taskId'>, PullRequestWaitPlace {
   account: string | null
   /** The person's own pull request. Someone else's is never merged with commits they have not seen. */
   mine: boolean
@@ -32,12 +41,24 @@ interface Kept extends MergeWait, PullRequestWaitPlace {
   owed?: string[]
   /** Since when a check has been without a verdict. */
   noVerdictSince?: number
+  /** Since when it has been on hold for the same reason. */
+  holdSince?: number
+  /** The service let go of a merge it held for what stands in its way, so it is asked again once that is over. */
+  dropped?: boolean
+}
+
+interface Waiting {
+  state: 'waiting'
+  note: MergeWaitNote
+  hold?: MergeHold
+  noVerdict?: string[]
 }
 
 type Verdict =
-  | { state: 'waiting'; note: MergeWaitNote; noVerdict?: string[] }
+  | Waiting
   | { state: 'failed'; note: MergeWaitNote; retry: boolean }
   | { state: 'merged' }
+  | { state: 'cancelled'; note: MergeWaitNote }
   | { state: 'ready'; method: MergeMethod; head: string | undefined }
 
 /** A merge that could not be made or held, in plain words. */
@@ -65,10 +86,24 @@ const needsRamu = (service: ForgeService, error: unknown) =>
       errorText(error),
     ))
 
-const waiting = (text: string): Verdict => ({ state: 'waiting', note: { text } })
-const failed = (text: string, retry = true, values?: Record<string, string>): Verdict => ({
+const waiting = (text: string): Waiting => ({ state: 'waiting', note: { text } })
+/** What is in the way can be put right, so the merge stays and goes ahead once it is. */
+const onHold = (reason: MergeHoldReason, checks?: ForgeCheck[]): Waiting => {
+  const hold: MergeHold = {
+    reason,
+    ...(checks ? { checks: checks.slice(0, MAX_NAMED).map(({ name, url }) => ({ name, url: url ?? null })) } : {}),
+  }
+  return { state: 'waiting', note: mergeHoldNote(hold), hold }
+}
+/** Refusals of the merge itself that only mean something came in its way since the last read. */
+const REFUSED_ON_HOLD = new Map<string, Waiting>([
+  [MERGE_WAIT.conflicts, onHold('conflicts')],
+  [MERGE_WAIT.draft, onHold('draft')],
+  [MERGE_WAIT.permission, onHold('permission')],
+])
+const failed = (text: string, retry = true): Verdict => ({
   state: 'failed',
-  note: { text, ...(values ? { values } : {}) },
+  note: { text },
   retry,
 })
 
@@ -79,20 +114,11 @@ const checkNames = (checks: ForgeCheck[]) =>
     .map((check) => check.name)
     .join(', ')
 
-const publicWait = ({ id, url, state, method, deleteBranch, note, retry }: Kept): MergeWait => ({
-  id,
-  url,
-  state,
-  method,
-  deleteBranch,
-  note,
-  ...(retry === undefined ? {} : { retry }),
-})
-
 /**
  * Merge when checks pass, for every surface and agent. The hosting service does it where it can; where it will not
  * (GitHub with auto merge off, Bitbucket), Ramu reads the pull request until its checks pass and then merges it.
- * It never merges with a check failing or unfinished, nor past what the service's branch rules still ask for.
+ * It never merges with a check failing or unfinished, nor past what the service's branch rules still ask for. What can
+ * be put right (a failing check, conflicts, a branch behind its base) puts the merge on hold instead of ending it.
  */
 export class MergeWaits extends PullRequestWaits<Kept> {
   constructor(
@@ -109,8 +135,15 @@ export class MergeWaits extends PullRequestWaits<Kept> {
   updated: (wait: MergeWait) => void = () => {}
   /** Set by the server: Ramu merged, so the lists are read again and the merge commit's CI is followed. */
   merged: (place: PullRequestWaitPlace, url: string, baseBranch: string) => void = () => {}
-  /** Set by the server: a held merge stopped for a reason other than failing checks, so the thread is told why. */
-  gaveUp: (place: PullRequestWaitPlace, url: string, note: MergeWaitNote) => void = () => {}
+  /**
+   * Set by the server: a held merge stopped, or is on hold for something other than failing checks that a thread can
+   * put right, so the thread is told why.
+   */
+  gaveUp: (place: PullRequestWaitPlace, url: string, note: MergeWaitNote, hold?: MergeHoldReason) => void = () => {}
+  /** Set by the server: checks failed, so whoever follows the pull request looks at it now. */
+  checksFailed: (url: string) => void = () => {}
+  /** Set by the server: the thread at work on what keeps a merge on hold. */
+  worker: (url: string, hold: MergeHold, head: string | null, since: number) => ConflictWorker | null = () => null
 
   /** Set by the server: whether the pull request's failed checks are about to run again. */
   rerunning: (url: string) => boolean = () => false
@@ -118,16 +151,68 @@ export class MergeWaits extends PullRequestWaits<Kept> {
   /** The merge Ramu holds for a pull request, or why it stopped holding it; null when it holds none. */
   current(url: string): MergeWait | null {
     const found = this.find(url)
-    return found ? publicWait(found) : null
+    return found ? this.shown(found) : null
   }
 
-  /** Stops holding a pull request's merge, or clears why it stopped. */
-  cancel(url: string): void {
+  /** When each merge was last looked at. */
+  private readonly looked = new Map<string, number>()
+
+  private shown(kept: Kept): MergeWait {
+    const { id, url, state, method, deleteBranch, note, retry, by, taskId, hold, mine, head, holdSince } = kept
+    const worker = hold && this.worker(url, hold, head, holdSince ?? 0)
+    return {
+      id,
+      url,
+      state,
+      method,
+      deleteBranch,
+      note,
+      taskId,
+      ...(by ? { by } : {}),
+      ...(retry === undefined ? {} : { retry }),
+      ...(hold
+        ? { hold: { ...hold, ...(worker ? { worker } : {}), ...(mine === false ? { others: true } : {}) } }
+        : {}),
+    }
+  }
+
+  /** A merge on hold waits for someone, not for its checks, so its thread does not count as waiting on them. */
+  override holdsFor(taskId: string): boolean {
+    return this.list().some((entry) => entry.taskId === taskId && entry.state === 'waiting' && !entry.hold)
+  }
+
+  /** Following a merge the service makes only keeps its state fresh, so it is read less often, and rarely once old. */
+  protected override due(kept: Kept): boolean {
+    if (!super.due(kept)) return false
+    if (kept.by !== 'service' || kept.dropped) return true
+    const every = this.now() - kept.armedAt > WAIT_EXPIRY ? OLD_SERVICE_INTERVAL : SERVICE_INTERVAL
+    return this.now() - (this.looked.get(kept.id) ?? -Infinity) >= every
+  }
+
+  /** Something was done about a pull request: looks at its merge now rather than on the next round. */
+  async recheck(url: string): Promise<void> {
+    const found = this.find(url)
+    if (found?.state === 'waiting') await this.check(found, true)
+  }
+
+  /** Stops holding a pull request's merge, or clears why it stopped. A merge the service holds is called off there. */
+  async stop(url: string): Promise<void> {
+    const found = this.find(url)
+    const cwd = found && this.checkout(found)
+    if (found?.by === 'service' && found.state === 'waiting' && !found.dropped && cwd) {
+      await this.guard(found.taskId, cwd, 'Cancelling this merge')
+      await forge.cancelAutoMerge(cwd, url)
+    }
+    this.cancel(url)
+  }
+
+  private cancel(url: string): void {
     const found = this.find(url)
     if (!found) return
     this.keep(url, null)
+    this.looked.delete(found.id)
     if (found.state === 'waiting')
-      this.updated({ ...publicWait(found), state: 'cancelled', note: { text: MERGE_WAIT.cancelled } })
+      this.updated({ ...this.shown(found), state: 'cancelled', note: { text: MERGE_WAIT.cancelled } })
   }
 
   /**
@@ -136,7 +221,8 @@ export class MergeWaits extends PullRequestWaits<Kept> {
    */
   async act(place: PullRequestWaitPlace, url: string, action: PullRequestAction): Promise<MergeWait | null> {
     const merging = action.kind === 'merge' || action.kind === 'auto-merge'
-    if (action.kind === 'auto-merge') await this.refuseFailedPipeline(place.cwd, url)
+    if (action.kind === 'auto-merge' && (await this.pipelineFailed(place.cwd, url)))
+      return this.hold(place, url, action, { by: 'service', dropped: true })
     try {
       await forge.pullRequestAction(place.cwd, url, action)
     } catch (error) {
@@ -144,26 +230,28 @@ export class MergeWaits extends PullRequestWaits<Kept> {
         return this.hold(place, url, action)
       throw merging ? refusedBy(error) : error
     }
-    // Merged, closed or turned back into a draft by hand, or left to the service: Ramu has nothing to hold.
+    // The service holds this one. Ramu follows it, so what stands in its way shows and can be put right here too.
+    if (action.kind === 'auto-merge') return this.hold(place, url, action, { by: 'service' }).catch(() => null)
+    // Merged, closed or turned back into a draft by hand: there is nothing left to hold.
     if (merging || action.kind === 'close' || action.kind === 'draft') this.cancel(url)
     return null
   }
 
   /**
-   * GitLab merges at once when a pipeline has already failed and the project does not require one, so asking it to
-   * merge when checks pass would merge a failing change.
+   * GitLab merges at once when a pipeline has already failed and the project does not require one, so it is asked to
+   * merge when checks pass only once none fails.
    */
-  private async refuseFailedPipeline(cwd: string, url: string): Promise<void> {
-    if ((await forge.serviceOf(cwd)) !== 'gitlab') return
+  private async pipelineFailed(cwd: string, url: string): Promise<boolean> {
+    if ((await forge.serviceOf(cwd)) !== 'gitlab') return false
     const checks = (await forge.pullRequestStatus(cwd, url, true)).pullRequest?.checks ?? []
-    const failing = checkNames(checks.filter((check) => check.state === 'failure'))
-    if (failing) throw new MergeRefused({ text: MERGE_WAIT.failing, values: { '0': failing } }, true)
+    return checks.some((check) => check.state === 'failure')
   }
 
   private async hold(
     place: PullRequestWaitPlace,
     url: string,
     action: { method: MergeMethod; deleteBranch: boolean },
+    held: Pick<Kept, 'by' | 'dropped'> = {},
   ): Promise<MergeWait> {
     const [{ pullRequest: pr }, account] = await Promise.all([
       forge.pullRequestStatus(place.cwd, url, true),
@@ -171,8 +259,11 @@ export class MergeWaits extends PullRequestWaits<Kept> {
     ])
     if (!pr) throw new MergeRefused({ text: MERGE_WAIT.unreachable }, true)
     const login = account?.login ?? null
+    // The new yes that someone else's new commits needed goes on with the same wait, so its card does too.
+    const before = this.find(url)
+    const again = before?.state === 'waiting' && before.hold?.reason === 'moved'
     const kept: Kept = {
-      id: randomUUID(),
+      id: again ? before.id : randomUUID(),
       url,
       state: 'waiting',
       method: action.method,
@@ -185,14 +276,16 @@ export class MergeWaits extends PullRequestWaits<Kept> {
       armedAt: this.now(),
       headAt: this.now(),
       failures: 0,
+      ...held,
     }
     // Asked again for the same pull request: the newer ask replaces the older one.
-    this.cancel(url)
+    if (!again) this.cancel(url)
     this.keep(url, kept)
     const after = await this.check(kept)
-    if (after.state === 'failed') {
+    const refused = after.state === 'failed' || after.hold?.reason === 'permission'
+    if (refused) {
       this.keep(url, null)
-      throw new MergeRefused(after.note, after.retry !== false)
+      throw new MergeRefused(after.note, after.state === 'failed' && after.retry !== false)
     }
     return after
   }
@@ -203,14 +296,19 @@ export class MergeWaits extends PullRequestWaits<Kept> {
 
   /** Reads the pull request once and merges, keeps waiting or stops. */
   private async check(kept: Kept, wake = false): Promise<MergeWait> {
+    this.looked.set(kept.id, this.now())
     const cwd = this.checkout(kept)
     // A read that fails says nothing about the pull request: keep waiting.
     const read = cwd ? await forge.pullRequestStatus(cwd, kept.url, true).catch(() => null) : null
     const pr = read?.pullRequest ?? null
-    const head = pr?.headCommit ?? kept.head
+    // Commits the person has not seen never become the ones they said yes to.
+    // Where the service holds the merge, its own rules say what new commits do to it.
+    const seen = kept.mine || (kept.by === 'service' && !kept.dropped && pr?.autoMerge !== false)
+    const moved = !seen && !!kept.head && !!pr?.headCommit && pr.headCommit !== kept.head
+    const head = moved ? kept.head : (pr?.headCommit ?? kept.head)
     const headAt = head === kept.head ? kept.headAt : this.now()
     let verdict = cwd
-      ? await this.judge(kept, cwd, pr, headAt).catch(() => waiting(MERGE_WAIT.unreadable))
+      ? await this.judge({ ...kept, mine: seen }, cwd, pr, headAt).catch(() => waiting(MERGE_WAIT.unreadable))
       : failed(MERGE_WAIT.checkout, false)
     let failures = kept.failures
     const noVerdict = verdict.state === 'waiting' ? verdict.noVerdict : undefined
@@ -223,8 +321,14 @@ export class MergeWaits extends PullRequestWaits<Kept> {
     // An unreadable round says nothing about when the check gets its result.
     const unread = verdict.state === 'waiting' && verdict.note.text === MERGE_WAIT.unreadable
     // Cancelled or replaced while the service was being read.
-    if (this.find(kept.url)?.id !== kept.id) return publicWait(kept)
-    if (verdict.state === 'ready' && cwd && pr) {
+    if (this.find(kept.url)?.id !== kept.id) return this.shown(kept)
+    let { dropped } = kept
+    if (kept.by === 'service' && pr && cwd) {
+      const followed = await this.followService(kept, cwd, pr, verdict)
+      verdict = followed.verdict
+      dropped = followed.dropped
+      if (this.find(kept.url)?.id !== kept.id) return this.shown(kept)
+    } else if (verdict.state === 'ready' && cwd && pr) {
       try {
         await this.guard(kept.taskId, cwd, 'Merging this pull request')
         await forge.pullRequestAction(cwd, kept.url, {
@@ -238,16 +342,21 @@ export class MergeWaits extends PullRequestWaits<Kept> {
       } catch (error) {
         failures += 1
         const refusal = plainMergeRefusal(errorText(error))
-        const moved = /(head|base) branch was modified/i.test(errorText(error))
+        const changed = /(head|base) branch was modified/i.test(errorText(error))
         verdict =
-          moved || (refusal.retry && failures < MAX_MERGE_FAILURES)
+          changed || (refusal.retry && failures < MAX_MERGE_FAILURES)
             ? waiting(MERGE_WAIT.service)
-            : { state: 'failed', note: refusal.note, retry: refusal.retry }
+            : (REFUSED_ON_HOLD.get(refusal.note.text) ?? { state: 'failed', note: refusal.note, retry: refusal.retry })
       }
     }
+    const hold = verdict.state === 'waiting' ? verdict.hold : undefined
+    const sameHold = hold?.reason === kept.hold?.reason
     const next: Kept = {
       ...kept,
       head,
+      dropped,
+      hold,
+      holdSince: hold ? (sameHold ? kept.holdSince : this.now()) : undefined,
       headAt,
       failures,
       owed,
@@ -258,13 +367,53 @@ export class MergeWaits extends PullRequestWaits<Kept> {
       ...(verdict.state === 'failed' ? { retry: verdict.retry } : {}),
     }
     if (this.find(kept.url)?.id === kept.id) {
-      this.keep(kept.url, next.state === 'merged' ? null : next)
-      this.updated(publicWait(next))
+      this.keep(kept.url, next.state === 'merged' || next.state === 'cancelled' ? null : next)
+      this.updated(this.shown(next))
       // Failing checks reach the thread through the watch; a wait that gave up when asked is told to its caller.
-      if (wake && next.state === 'failed' && next.note.text !== MERGE_WAIT.failing)
-        this.gaveUp(kept, kept.url, next.note)
+      if (hold?.reason === 'checks' && !sameHold) this.checksFailed(kept.url)
+      if (wake && next.state === 'failed') this.gaveUp(kept, kept.url, next.note)
+      if (wake && hold && !sameHold && kept.mine && THREAD_FIXES.has(hold.reason))
+        this.gaveUp(kept, kept.url, next.note, hold.reason)
     }
-    return publicWait(next)
+    return this.shown(next)
+  }
+
+  /**
+   * A merge the service holds: Ramu never makes it, only says how it stands. GitLab lets go of one when its pipeline
+   * fails or new commits arrive, so the person's yes is given to it again once nothing is in the way. Turned off on the
+   * service's own page, it is over.
+   */
+  private async followService(
+    kept: Kept,
+    cwd: string,
+    pr: PullRequestInfo,
+    verdict: Verdict,
+  ): Promise<{ verdict: Verdict; dropped: boolean | undefined }> {
+    if (pr.state !== 'open' || (verdict.state !== 'waiting' && verdict.state !== 'ready'))
+      return { verdict, dropped: kept.dropped }
+    // Once nothing is in the way the service merges it when it gets to it.
+    const settled = verdict.state === 'ready' ? waiting(MERGE_WAIT.service) : verdict
+    // Right after asking, a read can still show it as it was.
+    const asking = !kept.dropped && this.now() - kept.armedAt < CHECKS_GRACE
+    if (pr.autoMerge || asking || (pr.autoMerge === undefined && !kept.dropped))
+      return { verdict: settled, dropped: undefined }
+    const letGo =
+      kept.dropped ||
+      ((await forge.serviceOf(cwd)) === 'gitlab' && (settled.hold?.reason === 'checks' || pr.headCommit !== kept.head))
+    if (!letGo) return { verdict: { state: 'cancelled', note: { text: MERGE_WAIT.turnedOff } }, dropped: undefined }
+    if (settled.hold) return { verdict: settled, dropped: true }
+    try {
+      await this.guard(kept.taskId, cwd, 'Merging this pull request')
+      await forge.pullRequestAction(cwd, kept.url, {
+        kind: 'auto-merge',
+        method: kept.method,
+        deleteBranch: kept.deleteBranch,
+      })
+      return { verdict: settled, dropped: undefined }
+    } catch {
+      // Refused for now, such as while the new pipeline is being made: asked again on the next round.
+      return { verdict: settled, dropped: true }
+    }
   }
 
   private noVerdict(
@@ -281,26 +430,27 @@ export class MergeWaits extends PullRequestWaits<Kept> {
         : unjudged.every(({ why }) => why === 'no-runner')
           ? MERGE_WAIT.noRunner
           : MERGE_WAIT.cancelledCheck
-    const values = { '0': SERVICE_NAMES[service] ?? service, '1': checkNames(unjudged.map(({ check }) => check)) }
-    return { state: 'waiting', note: { text, values }, noVerdict: names }
+    const checks = unjudged.map(({ check }) => check)
+    const values = { '0': SERVICE_NAMES[service] ?? service, '1': checkNames(checks) }
+    return { ...onHold('no-result', checks), note: { text, values }, noVerdict: names }
   }
 
   private async judge(kept: Kept, cwd: string, pr: PullRequestInfo | null, headAt: number): Promise<Verdict> {
     if (pr?.state === 'merged') return { state: 'merged' }
     if (pr?.state === 'closed') return failed(MERGE_WAIT.closed, false)
     // A merge waiting on a check nothing has judged stays until the person cancels it.
-    if (!kept.owed?.length && this.now() - kept.armedAt > WAIT_EXPIRY) return failed(MERGE_WAIT.expired)
+    if (kept.by !== 'service' && !kept.owed?.length && this.now() - kept.armedAt > WAIT_EXPIRY)
+      return failed(MERGE_WAIT.expired)
     if (!pr) return waiting(MERGE_WAIT.unreadable)
-    if (pr.draft) return failed(MERGE_WAIT.draft)
-    if (!kept.mine && kept.head && pr.headCommit !== kept.head) return failed(MERGE_WAIT.moved)
-    if (pr.mergeable === 'conflicts') return failed(MERGE_WAIT.conflicts)
+    if (!kept.mine && kept.head && pr.headCommit !== kept.head) return onHold('moved')
+    if (pr.draft) return onHold('draft')
+    if (pr.mergeable === 'conflicts') return onHold('conflicts')
     const unjudged = pr.checks.some((check) => check.state === 'failure' || check.cancelled)
       ? await forge.noVerdictChecks(cwd, pr.checks)
       : []
     const without = new Set(unjudged.map(({ check }) => check))
-    const failing = checkNames(pr.checks.filter((check) => check.state === 'failure' && !without.has(check)))
-    if (failing)
-      return this.rerunning(kept.url) ? waiting(MERGE_WAIT.checks) : failed(MERGE_WAIT.failing, true, { '0': failing })
+    const failing = pr.checks.filter((check) => check.state === 'failure' && !without.has(check))
+    if (failing.length) return this.rerunning(kept.url) ? waiting(MERGE_WAIT.checks) : onHold('checks', failing)
     if (pr.problems?.some((problem) => problem.what === 'checks')) return waiting(MERGE_WAIT.unreadable)
     if (unjudged.length) return this.noVerdict(kept, await forge.serviceOf(cwd), unjudged)
     if (pr.checks.some((check) => check.state === 'pending')) return waiting(MERGE_WAIT.checks)
@@ -308,7 +458,7 @@ export class MergeWaits extends PullRequestWaits<Kept> {
     if (pr.headCommit === kept.head && kept.owed?.some((name) => !pr.checks.some((check) => check.name === name)))
       return waiting(MERGE_WAIT.checks)
     if (!pr.checks.length && this.now() - headAt < CHECKS_GRACE) return waiting(MERGE_WAIT.starting)
-    if (pr.mergeable === 'behind') return failed(MERGE_WAIT.behind)
+    if (pr.mergeable === 'behind') return onHold('behind')
     // Bitbucket takes a merge its own review rules would hold, so the review is read here.
     const bitbucket = (await forge.serviceOf(cwd)) === 'bitbucket'
     if (
@@ -317,16 +467,17 @@ export class MergeWaits extends PullRequestWaits<Kept> {
       (bitbucket && pr.reviewDecision === 'review-required')
     )
       return waiting(MERGE_WAIT.review)
+    if (kept.by === 'service') return { state: 'ready', method: kept.method, head: pr.headCommit }
     const account = await forge.repositoryAccount(cwd)
-    if (kept.account && account.login !== kept.account) return failed(MERGE_WAIT.account)
+    if (kept.account && account.login !== kept.account) return onHold('account')
     const options = await forge.mergeOptions(cwd, kept.url)
     if (options.problems?.length || options.undecided) return waiting(MERGE_WAIT.service)
     if (options.blockers.length) {
       const text = options.blockers.join(' ')
-      if (/cannot merge into this/.test(text)) return failed(MERGE_WAIT.permission, false)
+      if (/cannot merge into this/.test(text)) return onHold('permission')
       if (/allows no merge method/.test(text)) return failed(MERGE_WAIT.method, false)
-      if (/conflicts/.test(text)) return failed(MERGE_WAIT.conflicts)
-      if (/is behind|must be rebased/.test(text)) return failed(MERGE_WAIT.behind)
+      if (/conflicts/.test(text)) return onHold('conflicts')
+      if (/is behind|must be rebased/.test(text)) return onHold('behind')
       return waiting(MERGE_WAIT.review)
     }
     // A queue picks the method itself.
