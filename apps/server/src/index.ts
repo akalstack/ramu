@@ -957,9 +957,10 @@ const testDeviceScreens = new ComputerService(computer.backend, Date.now, TEST_D
 // With no app open here nobody can hand control back from this computer, so an idle hold ends by itself.
 computer.localViewer = testDeviceScreens.localViewer = () => hostClients.size > 0
 const screens = new ThreadScreens(computer, testDeviceScreens)
-computer.pointerChanged = (threadId, pointer) => send('agent:pointer', { id: computerScreen(threadId), pointer })
-testDeviceScreens.pointerChanged = (threadId, pointer) =>
-  send('agent:pointer', { id: testDeviceScreen(threadId), pointer })
+computer.pointerChanged = (threadId, pointer, doing) =>
+  send('agent:pointer', { id: computerScreen(threadId), pointer, doing })
+testDeviceScreens.pointerChanged = (threadId, pointer, doing) =>
+  send('agent:pointer', { id: testDeviceScreen(threadId), pointer, doing })
 const attachmentStore = new AttachmentStore(join(userData, 'attachments'))
 const finishedRecordings = new FinishedRecordings(
   (name, data) => attachmentStore.save(name, data),

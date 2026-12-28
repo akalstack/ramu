@@ -36,6 +36,7 @@ import { COMPUTER_INPUT_BUSY, COMPUTER_LOCAL_INPUT, COMPUTER_REFUSALS } from '@r
 import { refNumber, type OutlineNode } from '@ramu/shared/screenOutline'
 import { SCREEN_ERRORS } from '@ramu/shared/screenViewerProblem'
 import { agentPointer, aimAt, PointerHold, type AgentPointer } from '@ramu/shared/agentPointer'
+import { DoingHold, pressedName, type AgentDoing } from '@ramu/shared/control/doing'
 import { CLAIM_WAIT_MS, ClaimWaitEnded, claimKey, claimTimedOut, type TargetClaims } from './claims'
 
 /** Viewers refresh at most about four times a second however many are watching. */
@@ -142,7 +143,7 @@ export class ComputerSession {
       if (!next) return
       if (next.generation !== this.held.generation) this.latest = null
       this.lease = next
-      if (next.quiet || next.controller.kind === 'none') this.pointer.clear()
+      if (next.quiet || next.controller.kind === 'none') this.agentGone()
     }, due.ms)
     timer.unref?.()
     this.lapse = { timer, of }
@@ -163,7 +164,7 @@ export class ComputerSession {
     const next = agentQuiet(this.held, runId)
     if (next === this.held) return
     this.lease = next
-    this.pointer.clear()
+    this.agentGone()
   }
 
   /**
@@ -197,9 +198,10 @@ export class ComputerSession {
     return this.window === undefined ? this.grant.target : { ...this.grant.target, window: this.window }
   }
 
-  /** Told where the agent acts, for the views that show it, and null once its pointer goes away. */
-  pointerChanged: (pointer: AgentPointer | null) => void = () => {}
-  private readonly pointer = new PointerHold((pointer) => this.pointerChanged(pointer))
+  /** Told where the agent acts and what it does there, for the views that show it, and null once that goes away. */
+  pointerChanged: (pointer: AgentPointer | null, doing: AgentDoing | null) => void = () => {}
+  private readonly pointer: PointerHold = new PointerHold((pointer) => this.pointerChanged(pointer, this.doing.current))
+  private readonly doing: DoingHold = new DoingHold((doing) => this.pointerChanged(this.pointer.current, doing))
   /** The size of the picture the pointer was placed on: another size is another window, page or orientation. */
   private pointerOn = { width: 0, height: 0 }
 
@@ -210,6 +212,20 @@ export class ComputerSession {
     // Use leaves the real pointer alone, and draws its own in a window of its own.
     const inPicture = this.runtime.id === 'local' && this.grant.target.kind === 'display'
     this.pointer.show(aim && agentPointer(aim, inPicture))
+  }
+
+  /** The agent no longer has the screen, so it is neither pointed at nor said to be used. */
+  private agentGone() {
+    this.pointer.clear()
+    this.doing.clear()
+  }
+
+  /** Says what an action does as it is sent. `pressed` is the outline's element for one named by ref. */
+  private sayDoing(action: ComputerAction, pressed?: OutlineNode) {
+    if (action.kind === 'move') return
+    const kind = action.kind === 'click' || action.kind === 'action' ? 'press' : action.kind
+    const name = kind === 'press' ? pressedName(pressed) : undefined
+    this.doing.show({ kind, ...(name ? { name } : {}) })
   }
 
   /** Shows where an action goes as it is sent. Typing and keys stay at the last place. */
@@ -292,7 +308,7 @@ export class ComputerSession {
     this.humanAt = this.now()
     this.latest = null
     this.backend.releaseInput(this.grant.target)
-    this.pointer.clear()
+    this.agentGone()
     this.interrupted = { generation: this.lease.generation }
     refuse(COMPUTER_LOCAL_INPUT)
   }
@@ -575,11 +591,13 @@ export class ComputerSession {
           : action
       const byRef = 'ref' in resolved && resolved.ref !== undefined
       const outline = latest!.outline
+      let pressed: OutlineNode | undefined
       validateAction(resolved, latest!.width, latest!.height, isDevice || !!outline)
       if (byRef && outline) {
         const ref = refNumber((resolved as { ref: string }).ref)
         const node = [...outline, ...(latest!.found ?? [])].find((entry) => entry.ref === ref)
         if (!node) return refuse('That ref is not in the latest observation. Observe again.')
+        pressed = node
         if (resolved.kind === 'action' && !node.actions?.includes(resolved.name))
           refuse(
             node.actions?.length
@@ -605,6 +623,7 @@ export class ComputerSession {
       const previous = latest!
       this.latest = null // every action consumes the observation, even if it fails
       try {
+        this.sayDoing(resolved, pressed)
         this.pointFor(resolved, previous)
         let landed: { x: number; y: number } | undefined
         const after = byRef
@@ -626,7 +645,7 @@ export class ComputerSession {
         return null
       } catch (error) {
         if (error instanceof ComputerNotRun) {
-          this.pointer.clear()
+          this.agentGone()
           if (!this.closed && generation === this.lease.generation) this.latest = previous
           throw new ComputerRefusal(error.message)
         }
@@ -651,7 +670,7 @@ export class ComputerSession {
       this.humanAt = this.now()
       this.lease = result.state
       this.latest = null
-      this.pointer.clear()
+      this.agentGone()
       this.backend.releaseInput(this.grant.target)
     }
   }
@@ -755,7 +774,7 @@ export class ComputerSession {
     this.lease = revokeAgent(this.lease, runId)
     this.latest = null
     if (this.lease !== before) {
-      this.pointer.clear()
+      this.agentGone()
       this.backend.releaseInput(this.grant.target)
       this.claims?.release(this)
     }
@@ -766,7 +785,7 @@ export class ComputerSession {
     this.closed = true
     clearTimeout(this.lapse?.timer)
     this.latest = null
-    this.pointer.clear()
+    this.agentGone()
     this.claims?.release(this)
     this.backend.releaseInput(this.grant.target)
   }

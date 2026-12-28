@@ -11,6 +11,7 @@ import {
 import { browserUserAgent } from '@ramu/shared/browserIdentity'
 import type { GuestFactory, GuestHandlers, GuestPage, PageSnapshot } from './browserRuntime'
 import { BrowserDebugger } from './browserDebugger'
+import { DEFAULT_STARTUP_COLORS } from '@ramu/shared/startupColors'
 import { AgentPointerWindow } from './agentPointerWindow'
 import type { AgentPointer } from '@ramu/shared/agentPointer'
 import type {
@@ -49,7 +50,10 @@ export class ElectronGuestFactory implements GuestFactory {
   private static readonly closing = new Map<string, Set<Promise<void>>>()
   private static readonly guarded = new WeakSet<Session>()
   private static readonly downloadHandlers = new WeakMap<WebContents, GuestHandlers>()
-  constructor(private readonly window: () => BrowserWindow | null) {}
+  constructor(
+    private readonly window: () => BrowserWindow | null,
+    private readonly accent: () => string = () => DEFAULT_STARTUP_COLORS.dark.accent,
+  ) {}
 
   private guard(partition: string) {
     const guest = session.fromPartition(partition)
@@ -203,7 +207,7 @@ export class ElectronGuestFactory implements GuestFactory {
     let attached = false
     let shown = false
     let pointer: AgentPointer | null = null
-    const pointerWindow = new AgentPointerWindow(window)
+    const pointerWindow = new AgentPointerWindow(window, this.accent)
     // A layout the agent or a phone chose is not the pane's own size, so a place on it has no known place in the pane.
     const placePointer = () =>
       pointerWindow.show(shown && !debuggerForPage().layoutSize ? pointer : null, view.getBounds())

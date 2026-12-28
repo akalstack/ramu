@@ -40,6 +40,7 @@ import type { BrowserTabInfo, BrowserViewport } from '@ramu/shared/types/browser
 import type { BrowserPickAnswer, BrowserPickResult, PickPoll, PickedElement } from '@ramu/shared/browserPick'
 import { BrowserUploads } from './browserUploads'
 import { BrowserDownloads, type GuestDownload } from './browserDownloads'
+import { DoingHold, pressedName, type AgentDoing } from '@ramu/shared/control/doing'
 import { agentPointer, PointerHold, type AgentPointer, type PointerAim } from '@ramu/shared/agentPointer'
 import { TEMPORARY_PROFILE_ID, resolveProfile, validProfileId } from '@ramu/shared/browser'
 
@@ -118,6 +119,32 @@ export interface GuestPage {
 export type PageSnapshot = Omit<BrowserPageSnapshot, 'tab' | 'snapshot'>
 
 export type PageAction = BrowserPageAction
+
+/** The names of what an agent can press, by ref. A read that goes on from the last one adds to its names. */
+function pressedNames(page: PageSnapshot, before?: Map<number, string>): Map<number, string> {
+  const names = new Map(before)
+  for (const entry of page.nodes ?? page.elements) {
+    const name = entry.ref === undefined ? undefined : pressedName(entry)
+    if (name) names.set(entry.ref!, name)
+  }
+  return names
+}
+
+/** An action as the person watching is told it: never what is typed, which key, or which choice. */
+function doingOf(action: PageAction, names?: Map<number, string>): AgentDoing | null {
+  switch (action.kind) {
+    case 'hover':
+      return null
+    case 'click': {
+      const name = action.ref === undefined ? undefined : names?.get(action.ref)
+      return { kind: 'press', ...(name ? { name } : {}) }
+    }
+    case 'press':
+      return { kind: 'key' }
+    default:
+      return { kind: action.kind }
+  }
+}
 
 export interface GuestHandlers {
   onDownload?(download: GuestDownload): boolean
@@ -228,6 +255,9 @@ interface Tab {
   page: GuestPage
   /** Where this run's agent last acted on the page, for people watching it. */
   pointer: PointerHold
+  /** What it does there, and the names of what the last read offered to press. */
+  doing: DoingHold
+  names?: Map<number, string>
   lease: LeaseState
   /** What time alone changes about the lease next, and the state it is counted for. */
   lapse?: { timer: ReturnType<typeof setTimeout>; of: string }
@@ -354,6 +384,7 @@ export class BrowserRuntime {
       generation: tab.lease.generation,
       crashed: tab.crashed,
       ...(tab.pointer.current ? { pointer: tab.pointer.current } : {}),
+      ...(tab.doing.current ? { doing: tab.doing.current } : {}),
       inputReady: humanInputReady(tab.lease) && !tab.replacing && !tab.respondingDialog,
       paused: tab.lease.paused,
       ...(this.isFree(tab) ? { free: true } : {}),
@@ -444,6 +475,7 @@ export class BrowserRuntime {
         this.tabs.get(id)?.page.point?.(pointer)
         this.changed()
       }),
+      doing: new DoingHold(() => this.changed()),
       lease,
       crashed: false,
       snapshot: 0,
@@ -547,6 +579,7 @@ export class BrowserRuntime {
           this.downloads?.revoke(id)
           tab.crashed = true
           tab.pointer.clear()
+          tab.doing.clear()
           this.invalidate(tab)
           tab.page.setHumanInput(false)
           this.changed()
@@ -829,7 +862,10 @@ export class BrowserRuntime {
     this.followLease(tab)
     const ready = !tab.crashed && !tab.replacing && !tab.respondingDialog && humanInputReady(tab.lease)
     const controller = tab.lease.controller
-    if (controller.kind !== 'agent' || tab.lease.quiet || tab.crashed) tab.pointer.clear()
+    if (controller.kind !== 'agent' || tab.lease.quiet || tab.crashed) {
+      tab.pointer.clear()
+      tab.doing.clear()
+    }
     // A tab nobody drives takes this computer's own mouse and keyboard, and the first press makes it the person's.
     const free = this.isFreeHere(tab)
     tab.page.setHumanInput(
@@ -1002,6 +1038,7 @@ export class BrowserRuntime {
     if (tab.picking) tab.picking.cancelled = true
     this.endPickRequest(tab, { status: 'cancelled' })
     tab.pointer.clear()
+    tab.doing.clear()
     this.downloads?.revoke(tab.id)
     this.uploads.closeTab(tab.id)
     try {
@@ -1238,6 +1275,7 @@ export class BrowserRuntime {
       if (tab.lease.generation !== generation || tab.snapshot !== revision)
         throw new BrowserError('stale-snapshot', 'The page or its controller changed. Take a new snapshot first.')
       if (!page.kept) tab.snapshot += 1
+      tab.names = pressedNames(page, page.kept ? tab.names : undefined)
       tab.lease = observed(tab.lease, runId)
       return { ...page, snapshot: tab.snapshot, tab: this.info(tab) }
     } finally {
@@ -1331,6 +1369,7 @@ export class BrowserRuntime {
     return this.agentAction(id, runId, tab.lease.generation, owner, (page) => {
       const file = this.uploads.consume(uploadId, this.uploadOwner(id, runId, owner))
       this.invalidate(tab)
+      tab.doing.show({ kind: 'upload' })
       return page.act({ kind: 'upload', snapshot, ref, ...file })
     })
   }
@@ -1378,6 +1417,8 @@ export class BrowserRuntime {
     try {
       return await this.agentAction(id, runId, generation, owner, async (page) => {
         let aimed = false
+        const doing = doingOf(action, tab.names)
+        if (doing) tab.doing.show(doing)
         const result = await page.act(action, (aim) => {
           aimed = true
           const live = tab.lease.controller

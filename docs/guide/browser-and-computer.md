@@ -4,22 +4,25 @@ Agents can work in a browser, on your computer's screen and apps, and on iOS Sim
 
 Nothing opens over the conversation by itself. While an agent uses a browser, computer or test device, a chip above the message box says so (with a green dot while it acts). Open it from the chip when you want to see it.
 
-On the desktop each opens as a workspace tab beside the thread: **Browser**, **Computer** or **Test device**. The tab has the live screen, one line in its toolbar that says who is using it with the one step that changes that, **Keys** while you use it, and **Stop** under ⋯. While the agent works on the real computer, **Stop the agent** stays beside it. Closing the tab leaves it free for the agent.
+On the desktop each opens as a workspace tab beside the thread: **Browser**, **Computer** or **Test device**. The tab has the live screen under its name, one status that says who is using it with the one step that changes that beside it, **Keys** while you use it, and **Stop** under ⋯. While the agent works on the real computer, **Stop the agent** stays beside it. Closing the tab leaves it free for the agent.
 
 **Whoever uses it has it**, on the desktop and the phone:
 
-| The toolbar says | What it means | The step |
+| The status says | What it means | The step |
 | --- | --- | --- |
+| **Connecting…** | There is no picture yet. | None |
 | **Agent is using this page** | The agent acts now, or did in the last 10 seconds or so. | **Take over** |
 | **In use on another device** | Your phone or another computer has it. | **Take over** brings it here |
 | **You're using this page** | You have it while an agent's turn is open, and the agent waits. | **Let agent continue** |
 | **Reconnecting…** | This device lost its connection. The page is kept for it for about 10 seconds. | None |
 | Nothing | It is free: click, type or tap as usual. | None |
 
-It says **this screen** for the computer and **this device** for a test device.
+It says **this screen** for the computer, **this device** for a test device, and an app's name when only that app is shared: **Agent is using Notes**. In a browser it stands in the toolbar beside **Take over**; in a narrow pane only its dot is left, with the words in its tooltip.
+
+While the agent acts, the status says what it does for a moment, such as **Agent is tapping Sign in** or **Agent is typing**. It names a button or link, never a field, and never says what is typed. The picture then also has a thin outline in the accent color, which goes when the page or screen is free.
 
 - A page is free most of the time, even in the middle of a long turn. It is free at once when the turn ends, fails or is stopped, and when the agent waits for you or shows you the page. Opening it, or moving the pointer over it, takes nothing.
-- A click or a key on a page the agent has does nothing to it. The line in the toolbar stands out for a moment instead.
+- A click or a key on a page the agent has does nothing to it. The status stands out for a moment instead.
 - **Take over** works at once: the action that is running finishes first, and the ones still waiting are dropped.
 - The agent takes the page back by itself once you have left it alone for 15 seconds, and looks at it again before acting. **Let agent continue** skips the wait. A click or scroll in the next three seconds is taken for a late one and does nothing.
 - A page the agent asked you to act in, such as a sign-in, is yours until you answer **Done** or **I can't**, however long you take. The agent neither takes it nor reads it meanwhile, and **Done** gives it back in that one step.
@@ -27,7 +30,7 @@ It says **this screen** for the computer and **this device** for a test device.
 - When a page asks something or offers a download while the agent has it, take over in the toolbar first to answer it yourself.
 - Someone at the computer itself always wins: using its mouse or keyboard pauses the agent. A screen you use from the app on that same computer stays yours until you choose **Let agent continue** or close its tab.
 
-A violet dot shows where the agent clicks, drags, scrolls or types, with a brief ring when it presses. It goes away after five seconds without an action and as soon as you take over. When a whole display is shared, the display's own pointer is already in the picture, so only the ring is added. The agent's screenshots and recordings leave the dot out.
+A dot in the accent color shows where the agent clicks, drags, scrolls or types, with a brief ring when it presses. It goes away after five seconds without an action and as soon as you take over. When a whole display is shared, the display's own pointer is already in the picture, so only the ring is added. The agent's screenshots and recordings leave the dot out.
 
 ## Browser
 
