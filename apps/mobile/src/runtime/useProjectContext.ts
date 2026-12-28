@@ -27,17 +27,13 @@ export function useProjectContext(chat: Chat | undefined, viewOnly: boolean | un
   )
   const add = async (id: string) => {
     if (!taskId || !computerId) return
+    const { invoke } = latest()
     setAdding(true)
-    try {
-      const { invoke } = latest()
-      // Read first: another device may have changed the list.
-      const line = contextLine(await invoke(computerId, 'chats.context', taskId), [{ id }])
-      await invoke(computerId, 'chats.setContext', taskId, line.with)
-    } catch (error) {
-      showError(error as string, { again: true })
-    } finally {
-      setAdding(false)
-    }
+    // Read first: another device may have changed the list.
+    await invoke(computerId, 'chats.context', taskId)
+      .then((held) => invoke(computerId, 'chats.setContext', taskId, contextLine(held, [{ id }]).with))
+      .catch((error: unknown) => showError(error as string, { again: true }))
+    setAdding(false)
   }
   return {
     entries,
