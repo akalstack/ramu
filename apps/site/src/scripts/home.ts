@@ -91,4 +91,4 @@ if (notes) {
 const demo = document.querySelector<HTMLElement>('[data-demo]')
 if (demo) startDemo(demo)
 const film = document.querySelector<HTMLElement>('[data-film]')
-if (film) startFilm(film)
+if (film) void startFilm(film)
