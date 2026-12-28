@@ -199,7 +199,7 @@ it('sends and then moves on; with nothing else waiting returns undefined', async
   expect(calls).toEqual(['send:ctx', 'next'])
 
   calls.length = 0
-  const failing = sendThenNext(go, () => Promise.reject(new Error('offline')))
+  const failing = sendThenNext(go, (_context: string) => Promise.reject(new Error('offline')))
   await expect(failing!('ctx')).rejects.toThrow('offline')
   expect(calls).toEqual([])
 

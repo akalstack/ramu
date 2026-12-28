@@ -1,3 +1,4 @@
+import { isUploading, uploadStep } from '@ramu/shared/outbox'
 import { messageIds } from '@ramu/shared/chat/messageIds'
 import type { AgentEvent, Attachment, FileContext, QueuedMessage } from '@ramu/shared/types'
 
@@ -25,7 +26,26 @@ export interface PendingSubmission {
   error?: string
   /** The message id it goes out under, once an edit gave it its own; otherwise its id. */
   key?: string
+  /** How many of its files had yet to reach the host when it was sent, to say which one is on its way. */
+  uploads?: number
+  /** Its thread, whose row counts it. */
+  taskId?: string
   payload: SubmissionPayload
+}
+
+/**
+ * What a message being sent waits for: its own files, or an earlier message that waits for its. Null once nothing
+ * holds it, when it is on its way to the agent.
+ */
+export function sendWaitsFor(
+  item: PendingSubmission,
+  all: readonly PendingSubmission[],
+): { at: number; total: number } | 'earlier' | null {
+  if (item.state !== 'sending') return null
+  const step = uploadStep(item.attachments, item.uploads)
+  if (step) return step
+  const before = all.slice(0, Math.max(0, all.indexOf(item)))
+  return before.some((other) => other.state === 'sending' && other.attachments.some(isUploading)) ? 'earlier' : null
 }
 
 /** The id a send's message goes to the host under. */

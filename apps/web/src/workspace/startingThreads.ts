@@ -15,6 +15,8 @@ export interface StartingThread {
   settings: AgentSettings
   /** The id the message is sent under, which names its row once the host has it. */
   messageId?: string
+  /** While its files are on their way: stops the start, to change the message or to drop it. */
+  back?: { edit: () => void; cancel: () => void }
 }
 
 const starting = new Map<string, StartingThread>()

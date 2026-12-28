@@ -13,6 +13,7 @@ import { asksForHostStart, useHostStart } from './hostStart'
 import { StartingThreadView } from '../views/agent/components/StartingThread'
 import { ContinueButtons, lostText, useContinuable } from '../work/continueFromCheckpoint'
 import { cachedDataOn, ipcQueryKeyOn, queryClient } from '../dataQueries'
+import { uploadsSettled } from '../composer/uploads'
 import { errorText, isOfflineError } from '../lib/errors'
 import { visibleName } from '@ramu/shared/text'
 import { t, useLanguage, formatLocale } from '../i18n'
@@ -1208,11 +1209,11 @@ function NewChat({ taskId, onStarted }: { taskId: string; onStarted: (s: AgentSe
     (bindings.length > 0 && bindings.every((b) => b.setupState === 'ready'))
 
   const sending = useRef<string | null>(null)
-  const start = async (context: FileContext[] = []) => {
+  const start = async (context: FileContext[], sent: Attachment[]) => {
     setBusy(true)
     setError(null)
     try {
-      const files = attachments.map((file) => file.id)
+      const files = (await uploadsSettled(sent)).map((file) => file.id)
       // Kept until the start succeeds, so sending again after a lost answer starts no second agent.
       const messageId = (sending.current ??= crypto.randomUUID())
       onStarted(await invoke('agent.start', taskId, prompt, settings, files, context, undefined, messageId))

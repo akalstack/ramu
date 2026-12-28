@@ -9,8 +9,8 @@ import {
   type Suggestion,
   type Visitor,
 } from '@/lib/downloads'
-import { startDemo } from '@/scripts/demo'
 import { startFilm } from '@/scripts/film'
+import { startScene } from '@/scripts/scene'
 
 type Hints = {
   platform?: string
@@ -88,7 +88,7 @@ if (notes) {
   near.observe(notes)
 }
 
-const demo = document.querySelector<HTMLElement>('[data-demo]')
-if (demo) startDemo(demo)
-const film = document.querySelector<HTMLElement>('[data-film]')
+const scene = document.querySelector<HTMLElement>('[data-scene]')
+if (scene) startScene(scene)
+const film = document.querySelector<HTMLAnchorElement>('[data-film]')
 if (film) startFilm(film)
