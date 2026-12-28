@@ -62,3 +62,6 @@ const PickedContext = createContext<() => void>(() => {})
 /** Tells the list above, from any row in it, that a row was picked: also the one already shown. */
 export const ListPicked = PickedContext.Provider
 export const useListPicked = () => useContext(PickedContext)
+
+/** Whether a list in `ListDetail` is on screen, rather than behind the item that has its place. */
+export const ListShown = createContext(true)

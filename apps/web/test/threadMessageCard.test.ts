@@ -266,7 +266,10 @@ it('shows a message from Ramu’s chat as an incoming message, not a bubble the 
     detail: 'Fix the card.',
   })
   expect(short).toContain('data-message-from')
-  expect(short).toContain('From a project in Ramu')
+  expect(short).toContain('aria-label="Message from a project in Ramu"')
+  // The bubble has an outline and no fill, and is not marked as the person's.
+  expect(short).toContain('bg-transparent!')
+  expect(short).not.toContain('msg user')
   expect(short).toContain('Fix the card.')
   expect(short).not.toContain('aria-expanded')
 
@@ -277,12 +280,14 @@ it('shows a message from Ramu’s chat as an incoming message, not a bubble the 
     ramuChat: true,
     detail: 'x'.repeat(900),
   })
-  expect(long).toContain('aria-expanded="false"')
+  // Four lines stay in view and the rest stays on the page, so Find still reaches it.
+  expect(long).toContain('max-h-[4lh]')
 })
 
 it('names the sending thread as a link to it', () => {
   const html = render({ kind: 'thread-message', taskId: 'sidebar', title: 'Group the sidebar', detail: 'Rebased.' })
-  expect(html).toContain('From')
+  expect(html).toContain('aria-label="Message from Group the sidebar"')
+  expect(html).not.toContain('>Message from')
   expect(html).toContain('title="Open thread"')
   expect(html).toContain('Group the sidebar')
 })
@@ -307,7 +312,7 @@ it('draws every sender the person is not as the same incoming message, with its 
   const notice = ramu({ kind: 'ramu', title: 'Checks failed on {0}', values: { '0': 'main' }, detail: 'Log…' })
   expect(notice).toContain('data-incoming-kind="ramu"')
   expect(notice).toContain('aria-label="Ramu: Checks failed on main"')
-  // One quiet line: what the agent read is written for the agent, so the row stays closed.
+  // What the agent read is written for the agent, so it stays behind Show more.
   expect(notice).not.toContain('Log…')
   expect(notice).toContain('aria-expanded="false"')
   ui.open = true

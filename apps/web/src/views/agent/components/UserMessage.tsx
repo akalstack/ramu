@@ -420,7 +420,7 @@ function TaskReport({
     if (el && !expanded) setLong(el.scrollHeight > el.clientHeight + 1)
   }, [report.body, expanded])
   return (
-    <div className="task-report m-[8px_0] flex flex-col rounded-(--radius-m) bg-raised">
+    <div className="task-report my-1 flex flex-col rounded-(--radius-m) border border-(--line)">
       <Button
         variant="ghost"
         type="button"

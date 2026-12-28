@@ -21,4 +21,13 @@ describe('threadMarkdown', () => {
     expect(text).toContain('- Tool: pnpm test')
     expect(text).not.toContain('SECRET')
   })
+  it('puts a message from another thread under its sender, not under the person', () => {
+    const from = { kind: 'thread-message', title: 'Plan', detail: 'Start now' }
+    const text = threadMarkdown([{ kind: 'user', text: 'Start now', from }] as AgentEvent[], {
+      title: 'Bug',
+      toolCalls: 'hidden',
+    })
+    expect(text).toContain('**Message from Plan**\n\nStart now')
+    expect(text).not.toContain('**You**')
+  })
 })

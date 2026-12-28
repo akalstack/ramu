@@ -78,8 +78,10 @@ vi.mock('../src/workspace/TaskPane', () => ({ errorText: String }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
 vi.mock('../src/sidebar/projects/TaskStateIcon', () => ({
   useStateIconIsPullRequest: () => false,
-  TaskEnd: ({ children }: { children: (end: ReactNode) => ReactNode }) =>
-    children(createElement('span', { key: 'time', className: 'task-time' }, 'time')),
+  TaskEnd: ({ children }: { children: (end: ReactNode, parts: { mark: ReactNode; time: ReactNode }) => ReactNode }) => {
+    const time = createElement('span', { key: 'time', className: 'task-time' }, 'time')
+    return children(time, { mark: null, time })
+  },
 }))
 vi.mock('../src/composer/useHostWriteAccess', () => ({
   useHostWriteAccess: () => ({ viewOnly: state.viewOnly, canWrite: () => !state.viewOnly }),
@@ -287,6 +289,16 @@ it('names no provider on a project’s or a thread’s row, whose card does when
     { projectName: 'Shop' },
   ])
     expect(renderToStaticMarkup(TaskRow({ task, wide: true, chat, ...props }))).not.toContain('agent-icon')
+})
+
+it('keeps the summary’s row to one line: its title, its repository when given, and its actions', () => {
+  const chat = { selected: false, open: vi.fn() }
+  const row = (props: { projectName?: string }) =>
+    renderToStaticMarkup(TaskRow({ task: { ...task, branch: 'feat/x' }, oneLine: true, chat, ...props }))
+  expect(row({ projectName: 'Shop' })).toMatch(/Remote thread.*Shop.*aria-label="Thread actions"/)
+  expect(row({})).not.toContain('task-place')
+  // The branch, the agents and a second line are the tab's.
+  expect(row({})).not.toMatch(/feat\/x|agent-icon|task-detail|task-context/)
 })
 
 it('counts the messages waiting for its host, and marks them when one needs attention', () => {

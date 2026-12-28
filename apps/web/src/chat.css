@@ -713,6 +713,10 @@ button.chat-activity-row:hover {
 .turn > [data-step] + [data-step] {
   margin-top: -8px;
 }
+/* The line that folds the older ones stands close to them, further from the message above. */
+.turn > [data-step][data-earlier-steps] + * {
+  margin-top: -12px;
+}
 /* The note a turn was cut off on: the quieter text colour, so it is not taken for an answer. */
 [data-quiet] .ramu-prose {
   --text: var(--text-2);

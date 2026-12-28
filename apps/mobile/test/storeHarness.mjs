@@ -73,7 +73,7 @@ export async function phoneStore(test, { answer, profile = {}, within = () => nu
       Alert: { alert() {} },
       AppState: {
         currentState: 'active',
-        addEventListener: (_, listener) => ((appState = listener), { remove() {} }),
+        addEventListener: (event, listener) => (event === 'change' && (appState = listener), { remove() {} }),
       },
       NativeModules: {},
       Platform: { OS: 'ios' },

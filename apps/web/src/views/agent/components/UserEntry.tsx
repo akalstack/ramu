@@ -1,4 +1,4 @@
-import { messageSender } from '@ramu/shared/chat/messageSender'
+import { copiedMessage, messageSender } from '@ramu/shared/chat/messageSender'
 import { userMessageShown } from '@ramu/shared/chat/messageShown'
 import type { ThreadReportOrigin } from '@ramu/shared/types'
 import { RamuEventRow } from './RamuEventRow'
@@ -6,6 +6,8 @@ import { ThreadMessageCard, type ThreadNews } from './StartedThreads'
 import { UserMessage } from './UserMessage'
 import { CopyButton } from './CopyButton'
 import { MessageActions } from './MessageActions'
+import { MessageTime } from './MessageTime'
+import { t } from '../../../i18n'
 
 type Props = React.ComponentProps<typeof UserMessage> & {
   /** The reports of this message still to draw here, when a started thread's own row shows the others. */
@@ -13,13 +15,15 @@ type Props = React.ComponentProps<typeof UserMessage> & {
   /** What has come since for the threads it reports, and which of them have their card further up. */
   news?: ThreadNews
   later?: ReadonlySet<string>
+  /** The message right above is from the same sender, whose header names both. */
+  follows?: boolean
 }
 
 /**
  * A message the thread received, from whoever sent it. Waiting and delivered messages are both drawn here, so one takes
  * its final layout as it appears, and only the row under it (`actions`) changes when the agent takes it.
  */
-export function UserEntry({ reports, news, later, ...props }: Props) {
+export function UserEntry({ reports, news, later, follows, ...props }: Props) {
   const { event: e, actions } = props
   const sender = messageSender(e.from)
   // Written for the agent, or nothing but Ramu's own words: nothing is drawn, so nothing goes under it either.
@@ -27,17 +31,20 @@ export function UserEntry({ reports, news, later, ...props }: Props) {
   // Every report in it is on the row of the thread that sent it.
   if (reports && !reports.length) return null
   if (e.from && (e.from.kind === 'ramu' || sender.kind !== 'person')) {
-    // One that joined a running turn waited with a status row under it; it keeps a row of that height once delivered.
+    // Waiting, its place in line stands here; delivered, a row of the same height takes over.
+    const words = e.from.kind === 'ramu' && sender.kind !== 'routine' ? undefined : e.from.detail
     const row =
       actions ??
-      (e.steered ? (
+      (e.steered || (words && e.from.kind !== 'thread-report') ? (
         <MessageActions>
-          {e.from.kind !== 'ramu' && e.from.detail && <CopyButton text={e.from.detail} />}
+          {/* The header that says when stands on the message above. */}
+          {follows && <MessageTime at={e.at} />}
+          {words && <CopyButton text={copiedMessage(e.from, words, t)} />}
         </MessageActions>
       ) : null)
     const card =
       e.from.kind === 'ramu' ? (
-        <RamuEventRow from={e.from} at={e.at} status={row} />
+        <RamuEventRow from={e.from} at={e.at} status={row} steered={e.steered} follows={follows} here={props.taskId} />
       ) : (
         <ThreadMessageCard
           from={e.from}
@@ -47,6 +54,8 @@ export function UserEntry({ reports, news, later, ...props }: Props) {
           later={later}
           here={props.taskId}
           status={row}
+          steered={e.steered}
+          follows={follows}
         />
       )
     return row ? <div className="group/message min-w-0">{card}</div> : card
