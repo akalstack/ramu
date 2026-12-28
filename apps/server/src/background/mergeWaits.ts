@@ -71,6 +71,14 @@ export class MergeRefused extends Error {
   }
 }
 
+/** How long what was read beside an unchanged pull request is used again. */
+const KNOWN_FOR = 5 * 60_000
+interface Known {
+  at: number
+  unjudged?: Awaited<ReturnType<typeof forge.noVerdictChecks>>
+  options?: Awaited<ReturnType<typeof forge.mergeOptions>>
+}
+
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 const refusedBy = (error: unknown) => {
@@ -153,6 +161,8 @@ export class MergeWaits extends PullRequestWaits<Kept> {
     const found = this.find(url)
     return found ? this.shown(found) : null
   }
+
+  private readonly further = new WeakMap<PullRequestInfo, Known>()
 
   /** When each merge was last looked at. */
   private readonly looked = new Map<string, number>()
@@ -291,15 +301,17 @@ export class MergeWaits extends PullRequestWaits<Kept> {
   }
 
   protected look(kept: Kept): Promise<MergeWait> {
-    return this.check(kept, true)
+    return this.check(kept, true, true)
   }
 
   /** Reads the pull request once and merges, keeps waiting or stops. */
-  private async check(kept: Kept, wake = false): Promise<MergeWait> {
+  private async check(kept: Kept, wake = false, onClock = false): Promise<MergeWait> {
     this.looked.set(kept.id, this.now())
     const cwd = this.checkout(kept)
     // A read that fails says nothing about the pull request: keep waiting.
-    const read = cwd ? await forge.pullRequestStatus(cwd, kept.url, true).catch(() => null) : null
+    const read = cwd
+      ? await (onClock ? this.followed(cwd, kept.url) : forge.pullRequestStatus(cwd, kept.url, true)).catch(() => null)
+      : null
     const pr = read?.pullRequest ?? null
     // Commits the person has not seen never become the ones they said yes to.
     // Where the service holds the merge, its own rules say what new commits do to it.
@@ -310,6 +322,15 @@ export class MergeWaits extends PullRequestWaits<Kept> {
     let verdict = cwd
       ? await this.judge({ ...kept, mine: seen }, cwd, pr, headAt).catch(() => waiting(MERGE_WAIT.unreadable))
       : failed(MERGE_WAIT.checkout, false)
+    // What the clock went by may be as it was last read: nothing is merged on that, so it is read again first.
+    if (
+      onClock &&
+      this.reader &&
+      verdict.state === 'ready' &&
+      (kept.by !== 'service' || kept.dropped) &&
+      this.find(kept.url)?.id === kept.id
+    )
+      return this.check(kept, wake)
     let failures = kept.failures
     const noVerdict = verdict.state === 'waiting' ? verdict.noVerdict : undefined
     // What the last commit owed says nothing about a new one.
@@ -435,6 +456,18 @@ export class MergeWaits extends PullRequestWaits<Kept> {
     return { ...onHold('no-result', checks), note: { text, values }, noVerdict: names }
   }
 
+  /**
+   * What else was read about a pull request that has not changed since, for a few minutes: the branch's rules can change
+   * without it. A fresh read of the pull request is a new object, so nothing is merged on what is kept here.
+   */
+  private known(pr: PullRequestInfo): Known {
+    const kept = this.reader && this.further.get(pr)
+    if (kept && this.now() - kept.at < KNOWN_FOR) return kept
+    const known: Known = { at: this.now() }
+    this.further.set(pr, known)
+    return known
+  }
+
   private async judge(kept: Kept, cwd: string, pr: PullRequestInfo | null, headAt: number): Promise<Verdict> {
     if (pr?.state === 'merged') return { state: 'merged' }
     if (pr?.state === 'closed') return failed(MERGE_WAIT.closed, false)
@@ -445,8 +478,9 @@ export class MergeWaits extends PullRequestWaits<Kept> {
     if (!kept.mine && kept.head && pr.headCommit !== kept.head) return onHold('moved')
     if (pr.draft) return onHold('draft')
     if (pr.mergeable === 'conflicts') return onHold('conflicts')
+    const known = this.known(pr)
     const unjudged = pr.checks.some((check) => check.state === 'failure' || check.cancelled)
-      ? await forge.noVerdictChecks(cwd, pr.checks)
+      ? (known.unjudged ??= await forge.noVerdictChecks(cwd, pr.checks))
       : []
     const without = new Set(unjudged.map(({ check }) => check))
     const failing = pr.checks.filter((check) => check.state === 'failure' && !without.has(check))
@@ -470,8 +504,9 @@ export class MergeWaits extends PullRequestWaits<Kept> {
     if (kept.by === 'service') return { state: 'ready', method: kept.method, head: pr.headCommit }
     const account = await forge.repositoryAccount(cwd)
     if (kept.account && account.login !== kept.account) return onHold('account')
-    const options = await forge.mergeOptions(cwd, kept.url)
+    const options = known.options ?? (await forge.mergeOptions(cwd, kept.url))
     if (options.problems?.length || options.undecided) return waiting(MERGE_WAIT.service)
+    known.options = options
     if (options.blockers.length) {
       const text = options.blockers.join(' ')
       if (/cannot merge into this/.test(text)) return onHold('permission')

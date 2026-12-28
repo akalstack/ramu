@@ -310,6 +310,7 @@ import { clipText } from '@ramu/shared/text'
 import { githubCheckouts } from './background/webhookSetup'
 import { WEBHOOK_PATH, WebhookReceiver, readWebhookBody } from './background/webhookReceiver'
 import { PullRequestWork } from './background/pullRequestWork'
+import { PullRequestReader } from './background/pullRequestReader'
 import { PullRequestWatchService } from './background/pullRequestWatches'
 import { checkoutTurnEnded, checkoutTurnStarted } from './background/checkoutWork'
 import { WorkSplits } from './background/workSplits'
@@ -2299,6 +2300,7 @@ const checksReruns = new ChecksReruns(
   (taskId, cwd, action) => guardForge({ identities, workspace, agents }, taskId, cwd, action),
 )
 pullRequestWrites.reruns = checksReruns
+pullRequestWatches.reader = mergeWaits.reader = checksReruns.reader = new PullRequestReader()
 checksReruns.updated = (rerun) => pullRequestWrites.rerunChanged(rerun)
 checksReruns.asked = (url) => void mergeWaits.recheck(url).catch(console.error)
 checksReruns.restarted = (place) => {

@@ -246,8 +246,10 @@ export class ChecksReruns extends PullRequestWaits<Kept> {
       if (kept.state === 'waiting') this.settle(kept, { ...outcome('failed', CHECKS_RERUN.checkout), retry: false })
       return
     }
+    // What is about to be restarted is read by itself; a row that only says it failed goes by the shared read.
+    const read = kept.state === 'waiting' ? forge.pullRequestStatus(cwd, kept.url, true) : this.followed(cwd, kept.url)
     // A read that fails says nothing about the pull request: look again later.
-    const pr = (await forge.pullRequestStatus(cwd, kept.url, true).catch(() => null))?.pullRequest ?? null
+    const pr = (await read.catch(() => null))?.pullRequest ?? null
     if (!this.still(kept)) return
     if (pr && pr.state !== 'open') return this.settle(kept, outcome('cancelled', CHECKS_RERUN.closed))
     if (pr?.headCommit && kept.head && pr.headCommit !== kept.head)

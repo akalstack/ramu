@@ -34,11 +34,14 @@ import type {
 } from '@ramu/shared/types'
 import {
   forgeAdapter,
+  type ForgeAdapter,
   type CiRun,
   type InvolvedPullRequest,
   type ListOptions,
   type OpenedPullRequest,
   type PullRequestCreateInput,
+  type PullRequestMarks,
+  type PullRequestTarget,
 } from './forge/adapter'
 import { gitlabInvolvedPullRequests } from './forge/gitlab'
 import { bitbucketInvolvedPullRequests } from './forge/bitbucket'
@@ -65,6 +68,22 @@ export const pullRequestStatus = async (cwd: string, url?: string, fresh = false
     async () => (await adapterFor(cwd)).pullRequestStatus(cwd, url),
     fresh,
   )
+/** Which of these pull requests changed, asked of each service in as few requests as it allows. */
+export async function pullRequestMarks(targets: PullRequestTarget[]): Promise<PullRequestMarks> {
+  const byService = new Map<ForgeAdapter, PullRequestTarget[]>()
+  for (const target of targets) {
+    const adapter = await adapterFor(target.cwd).catch(() => null)
+    if (adapter?.pullRequestMarks) byService.set(adapter, [...(byService.get(adapter) ?? []), target])
+  }
+  const marks: PullRequestMarks = new Map()
+  await Promise.all(
+    [...byService].map(async ([adapter, own]) => {
+      const found = await adapter.pullRequestMarks!(own).catch(() => null)
+      for (const [target, mark] of found ?? []) marks.set(target, mark)
+    }),
+  )
+  return marks
+}
 /** Drops the kept status of a checkout's pull requests, after anything that may have changed them. */
 export const forgetPullRequestStatus = (cwd?: string) => statuses.forget(cwd)
 /** Runs a change to a checkout's pull request; the next status read asks the service again. */

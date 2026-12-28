@@ -374,12 +374,16 @@ async function cliAccess(cwd: string): Promise<ApiAccess | null> {
   return { origin: remote.origin, token, owner: remote.owner, repo: remote.repo }
 }
 
+/** The checkout's repository and the token that reads it; null when there is none. */
+export const readAccess = async (cwd: string): Promise<ApiAccess | null> =>
+  (await directAccess(cwd).catch(() => null)) ?? (await cliAccess(cwd).catch(() => null))
+
 /**
  * A token that reads the checkout's GitHub repository: its saved account's, or its `gh` sign-in's. Only ever sent to
  * GitHub, or to Ramu Link to prove access to the repository's live events; never kept there.
  */
 export async function githubReadToken(cwd: string): Promise<string | null> {
-  return ((await directAccess(cwd).catch(() => null)) ?? (await cliAccess(cwd).catch(() => null)))?.token ?? null
+  return (await readAccess(cwd))?.token ?? null
 }
 
 /** A rejected saved token reads like a signed-out CLI: the availability tells the person what to fix. */

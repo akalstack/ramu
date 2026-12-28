@@ -56,6 +56,9 @@ import {
   type ListOptions,
   type OpenedPullRequest,
   type PullRequestCreateInput,
+  type PullRequestMarks,
+  type PullRequestTarget,
+  targetGroups,
   restartEach,
   type RerunReport,
 } from './adapter'
@@ -369,6 +372,50 @@ async function checksOf(
     )
     .map((evaluation) => evaluation.context!.buildId!)
   return { checks: parseChecks(statuses, evaluations, a.repo), builds, evaluations }
+}
+
+/** One list holds a repository's newest active pull requests; one that is not on it is read by itself. */
+const MARKS_LISTED = 200
+
+/** Azure DevOps' marks: one list request for each repository. Builds change without the pull request changing. */
+export async function pullRequestMarks(targets: PullRequestTarget[]): Promise<PullRequestMarks> {
+  const marks: PullRequestMarks = new Map()
+  const found: { target: PullRequestTarget; access: Access; id: number }[] = []
+  for (const target of targets) {
+    const a = await access(target.cwd).catch(() => null)
+    const id = Number(/\/pullrequest\/(\d+)/i.exec(target.url)?.[1])
+    if (a && id) found.push({ target, access: a, id })
+  }
+  const groups = targetGroups(
+    found,
+    (a) => [a.credential.token, a.repo.organization, a.repo.project, a.repo.repo].join('\0'),
+    MARKS_LISTED,
+  )
+  await Promise.all(
+    groups.map(async ({ access: a, targets: own }) => {
+      const page = await repoApi<{ value?: RawPullRequest[] }>(
+        a,
+        `/pullrequests?searchCriteria.status=active&$top=${MARKS_LISTED}`,
+      ).catch(() => null)
+      for (const raw of page?.value ?? []) {
+        const same = own.get(raw.pullRequestId)
+        if (!same) continue
+        const mark = JSON.stringify([
+          raw.title,
+          raw.status,
+          raw.isDraft,
+          raw.sourceRefName,
+          raw.targetRefName,
+          raw.lastMergeSourceCommit?.commitId,
+          raw.mergeStatus,
+          raw.autoCompleteSetBy?.id,
+          raw.reviewers?.map((reviewer) => [reviewer.vote, reviewer.isRequired]),
+        ])
+        for (const target of same) marks.set(target, { mark, checks: false })
+      }
+    }),
+  )
+  return marks
 }
 
 export async function pullRequestStatus(cwd: string, url?: string): Promise<ForgeStatus> {
@@ -2155,6 +2202,7 @@ registerForgeAdapter({
   repositoryAccount,
   checkAccess,
   pullRequestStatus,
+  pullRequestMarks,
   pullRequestDraft,
   createPullRequest,
   findOpenPullRequest,

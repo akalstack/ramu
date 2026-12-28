@@ -1,10 +1,15 @@
 import { existsSync } from 'node:fs'
+import type { ForgeStatus } from '@ramu/shared/types'
 import type { Workspace } from '../workspace/workspace'
+import * as forge from '../workspace/forge'
+import type { PullRequestReader } from './pullRequestReader'
 
 const MAX_KEPT = 100
 const INTERVAL = 30_000
 /** How long Ramu waits on a pull request before it stops and says so. */
 export const WAIT_EXPIRY = 7 * 24 * 60 * 60_000
+/** One that stopped says why for a week after it could have waited, then goes. */
+const GONE_AFTER = 2 * WAIT_EXPIRY
 
 /** Who asked, and the checkout whose account acts. */
 export interface PullRequestWaitPlace {
@@ -17,7 +22,11 @@ export interface PullRequestWaitPlace {
  * Something Ramu does to a pull request once its checks get there, one per pull request: kept in the app state, so it
  * survives a restart, and looked at on the server's clock.
  */
-export abstract class PullRequestWaits<Kept extends PullRequestWaitPlace & { id: string; url: string; state: string }> {
+export abstract class PullRequestWaits<
+  Kept extends PullRequestWaitPlace & { id: string; url: string; state: string; armedAt: number },
+> {
+  /** Set by the server: reads what every background caller follows together. */
+  reader: Pick<PullRequestReader, 'look' | 'status'> | null = null
   private running: Promise<void> | null = null
   private nextPoll = 0
 
@@ -62,12 +71,27 @@ export abstract class PullRequestWaits<Kept extends PullRequestWaitPlace & { id:
     if (this.running || this.now() < this.nextPoll) return this.running ?? Promise.resolve()
     this.nextPoll = this.now() + INTERVAL
     this.running = (async () => {
-      for (const kept of this.list().filter((entry) => this.due(entry)))
+      for (const old of this.list())
+        if (old.state !== 'waiting' && this.now() - old.armedAt > GONE_AFTER) this.keep(old.url, null)
+      const due = this.list().filter((entry) => this.due(entry))
+      if (this.reader && due.length)
+        await this.reader.look(
+          due.flatMap((kept) => {
+            const cwd = this.checkout(kept)
+            return cwd ? [{ cwd, url: kept.url }] : []
+          }),
+        )
+      for (const kept of due)
         await this.look(kept).catch((error: unknown) => console.error(`${this.what}:`, kept.url, error))
     })().finally(() => {
       this.running = null
     })
     return this.running
+  }
+
+  /** How a pull request stands, for a look on the clock: unread where nothing about it changed. */
+  protected followed(cwd: string, url: string): Promise<ForgeStatus> {
+    return this.reader ? this.reader.status(cwd, url, true) : forge.pullRequestStatus(cwd, url, true)
   }
 
   /** The checkout to act from: the thread's, or the project's own once that is gone. */
