@@ -1121,7 +1121,10 @@ export interface RamuMethods extends ArtifactMethods {
   'reviews.removeReply'(id: string, commentId: string, replyId: string): ChangeReview
   'reviews.removeComment'(id: string, commentId: string): ChangeReview
   'reviews.resolveComment'(id: string, commentId: string): ChangeReview
-  /** `messageId` is the sending device's own id for the message, as for `agent.submit`. */
+  /**
+   * With no comments, `note` goes to the agent as a comment on the run as a whole. `messageId` is the sending device's
+   * own id for the message, as for `agent.submit`.
+   */
   'reviews.sendComments'(
     id: string,
     commentIds: string[],

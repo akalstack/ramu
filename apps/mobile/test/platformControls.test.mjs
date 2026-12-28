@@ -224,11 +224,12 @@ function load(file, os, given = {}, globals = {}) {
   // What a ⋯ button offers, readable from the button on iOS and from its sheet elsewhere.
   const headerActions = {
     menuOf: (actions) =>
-      Array.from(actions, ({ label, symbol, onPress, danger }) => ({
+      Array.from(actions, ({ label, symbol, onPress, danger, disabled }) => ({
         label,
         icon: symbol,
         onPress,
         ...(danger ? { destructive: true } : {}),
+        ...(disabled ? { disabled } : {}),
       })),
     HeaderActionsSheet: 'HeaderActionsSheet',
   }
@@ -238,6 +239,7 @@ function load(file, os, given = {}, globals = {}) {
   const mocks = {
     './HeaderActions': headerActions,
     '../components/HeaderActions': headerActions,
+    '../../../components/HeaderActions': headerActions,
     './ViewAll': { ViewAll: 'ViewAll' },
     './sourceKinds': sourceKinds,
     '../../../components/sourceKinds': sourceKinds,
@@ -3700,6 +3702,112 @@ test('Find in an open file marks every match in it, and in an edit gives the tex
   assert.deepEqual(calls, ['focus'])
   hooks.dispose()
 })
+
+for (const host of ['new', 'older', 'viewer'])
+  test(`a run’s Changes on ${host === 'viewer' ? 'a device that only reads' : `${host === 'new' ? 'a new' : 'an older'} host`}: the run is under the title, and a general comment names no file`, async () => {
+    const hooks = hookHarness()
+    const calls = []
+    const file = { id: 'f1', repoId: 'r', repoName: 'Repo', path: 'CHANGELOG.md', status: 'modified' }
+    const run = (id, more = {}) => ({ id, createdAt: 1, state: 'ready', comments: [], files: [file], ...more })
+    const reviews = [run('two'), run('one', { state: 'failed' })]
+    const store = {
+      language: 'en',
+      computers: [{ id: 'a', status: 'online', ...(host === 'viewer' ? { access: 'viewer' } : {}) }],
+      chats: [],
+      invoke: async (_host, method, ...args) => {
+        if (method === 'reviews.list') return reviews
+        if (method === 'reviews.get')
+          return {
+            ...reviews.find((each) => each.id === args[0]),
+            files: [{ ...file, oldContent: 'a', newContent: 'b' }],
+          }
+        if (method === 'reviews.sendComments' && host === 'older' && !args[1].length)
+          throw new Error('Select unsent comments first')
+        calls.push([method, ...args])
+      },
+    }
+    const { default: Changes } = load('app/chat/[id]/changes.tsx', 'ios', {
+      react: hooks.react,
+      'expo-router': { useLocalSearchParams: () => ({ id: 'a:t' }), useRouter: () => ({}) },
+      '../../../runtime/store': {
+        useStore: () => store,
+        useChat: () => ({ id: 'a:t', taskId: 't', computerId: 'a', sessionId: 's', branch: 'main' }),
+      },
+      '../../../runtime/openFile': { useOpenFile: () => ({ open() {} }) },
+      '../../../runtime/useHostChanges': { useHostChanges() {} },
+      '../../../runtime/viewedFiles': { useViewedFiles: () => ({ viewedMarks: {}, markViewed() {} }) },
+      '@ramu/shared/review/viewed': { changeViewed: () => false, changeViewedKey: () => '' },
+      '@ramu/shared/review/runComment': sharedModule('review/runComment'),
+      '@ramu/shared/chat/chatDates': { formatChatDate: () => 'Today 00.18' },
+      '../../../runtime/diff': { changedFile: (path, repo) => ({ path, repo, additions: 1, deletions: 0, lines: [] }) },
+      '../../../components/ReviewFiles': {
+        reviewRows: (files) => files.map((each) => ({ file: each })),
+        ReviewProgress: 'ReviewProgress',
+        RunReviewBar: 'RunReviewBar',
+        ReviewComposer: 'ReviewComposer',
+        FileReview: 'FileReview',
+        ReviewListRow: 'ReviewListRow',
+        LineCounts: 'LineCounts',
+        sendCommentsLabel: (count) => `Send ${count}`,
+      },
+      '../../../components/Screen': {
+        Header: 'Header',
+        HeaderMenu: 'HeaderMenu',
+        PageLegendList: 'PageLegendList',
+        Screen: 'Screen',
+      },
+    })
+    const draw = async () => {
+      for (let turn = 0; turn < 3; turn++) {
+        hooks.render(() => Changes())
+        await settle()
+      }
+      return hooks.render(() => Changes())
+    }
+    let tree = await draw()
+    const header = () => find(tree, 'Header').props
+    const line = () => nodes(header().subtitle).find((node) => node.type === 'T').props.children
+    assert.match(String(line()), /2.* · Today 00\.18$/, 'a finished run says no state, and the branch is not here')
+    const bar = find(tree, 'RunReviewBar').props
+    assert.deepEqual([bar.files.length, bar.waiting], [1, 0])
+    if (host === 'viewer') {
+      assert.equal(header().right, undefined)
+      assert.deepEqual([bar.onSend, bar.onComment], [undefined, undefined])
+      hooks.dispose()
+      return
+    }
+    assert.deepEqual(
+      Array.from(header().right.props.actions, ({ label, destructive, disabled }) => [label, destructive, disabled]),
+      [['Undo run', true, undefined]],
+    )
+    bar.onComment()
+    tree = await draw()
+    const composer = () => nodes(tree).find((node) => node.type === 'ReviewComposer').props
+    composer().onChange('  Split this up ')
+    tree = await draw()
+    composer().onSubmit()
+    tree = await draw()
+    assert.equal(calls.length, 1)
+    const [method, ...args] = JSON.parse(JSON.stringify(calls[0]))
+    if (host === 'new') {
+      assert.equal(method, 'reviews.sendComments')
+      assert.deepEqual(args, ['two', [], 'Split this up'])
+    } else {
+      assert.equal(method, 'agent.submit')
+      assert.equal(args[0], 's')
+      assert.match(args[1], /^Split this up\n\n<ramu-context>\nThis is a general comment/)
+    }
+    assert.equal(composer().value, '')
+    // Another run is picked from the line under the title; one that failed says so.
+    header().onTitlePress()
+    tree = await draw()
+    nodes(tree)
+      .filter((node) => node.type === 'SheetOption')[1]
+      .props.onPress()
+    tree = await draw()
+    assert.match(String(line()), /failed$/)
+    hooks.dispose()
+  })
 
 test('file previews discard late host reads and an absent standalone binding never allocates a folder', async () => {
   const hooks = hookHarness()

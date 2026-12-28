@@ -150,7 +150,7 @@ export function ReviewFileTree({
         {viewedFiles.has(row.file.id) && <Check size={13} className="review-tree-viewed" aria-label={t('Viewed')} />}
         {!row.file.binary && row.file.addedLines !== undefined && (
           <span className="review-tree-stat inline-flex flex-none gap-1.5 font-mono text-[length:11px]">
-            <span className="lines-added text-ok">+{row.file.addedLines}</span>
+            {!!row.file.addedLines && <span className="lines-added text-ok">+{row.file.addedLines}</span>}
             {!!row.file.removedLines && <span className="lines-removed text-bad">−{row.file.removedLines}</span>}
           </span>
         )}

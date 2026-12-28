@@ -23,6 +23,7 @@ import {
   reviewText,
   type ReviewCheckout,
 } from './reviewLive'
+import { NEEDS_LINE_COMMENTS, runCommentMessage } from '@ramu/shared/review/runComment'
 import { reviewCommentOutdated } from '@ramu/shared/review/reviewOutdated'
 import { reviewLineStats } from './reviewStats'
 import { turnIntegration } from './turnIntegrations'
@@ -1474,10 +1475,27 @@ export class ReviewService {
     if (this.sending.has(id)) throw new Error('Feedback is already being sent')
     this.sending.add(id)
     try {
+      // Words about the run as a whole, which name no line, so they need neither its contents nor its checkout.
+      if (!commentIds.length && note.trim()) {
+        const whole = this.get(id)
+        if (!whole.sessionId) throw new Error('No agent is linked to this review')
+        await this.agents.submit(
+          whole.sessionId,
+          runCommentMessage(note.trim(), whole.files),
+          'queue',
+          attachments,
+          whole.id,
+          false,
+          undefined,
+          false,
+          messageId,
+        )
+        return this.get(id)
+      }
       const review = this.withContents(id)
       if (!review.sessionId) throw new Error('No agent is linked to this review')
       const comments = review.comments.filter((c) => commentIds.includes(c.id) && c.state === 'draft')
-      if (!comments.length) throw new Error('Select unsent comments first')
+      if (!comments.length) throw new Error(NEEDS_LINE_COMMENTS)
       const live = await this.inspect(id)
       await this.requireOriginalCheckout(id)
       const data = comments.map((c) => {

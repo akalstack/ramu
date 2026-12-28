@@ -3,7 +3,7 @@ import { FlatList, KeyboardAvoidingView, Modal, Pressable, ScrollView, View } fr
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { folderOfPath, folderRows } from '@ramu/shared/review/folderList'
 import { nextUnviewed } from '@ramu/shared/review/nextUnviewed'
-import { ChevronLeft, ChevronRight, Circle, CircleCheck, ListTree, MessageSquare, X } from '../icons'
+import { ChevronLeft, ChevronRight, Circle, CircleCheck, ListTree, MessageSquare, MessageSquarePlus, X } from '../icons'
 import { TOUCH_TARGET, font, radius, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { Button, IconButton, T, TextField, tap } from './ui'
@@ -27,9 +27,36 @@ export interface ReviewFile {
 const folderOf = (file: ReviewFile) => [file.repo, folderOfPath(file.path)].filter(Boolean).join('/')
 const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 
+/** The counts of a file already viewed, so what is left to read stands out. */
+const VIEWED_OPACITY = 0.55
+
 /** The files as they are listed and stepped through: by folder. */
 export const reviewRows = (files: readonly ReviewFile[]) => folderRows(files, folderOf)
 export type ReviewRow = ReturnType<typeof reviewRows>[number]
+
+/** How a file changed, for its row: only what is not the usual edit gets a letter, and a screen reader hears each one. */
+const STATUS: Record<ReviewFile['status'], { label: string; tone: 'ok' | 'bad' | 'text2'; shown: boolean }> = {
+  A: { label: 'Added', tone: 'ok', shown: true },
+  D: { label: 'Deleted', tone: 'bad', shown: true },
+  R: { label: 'Renamed', tone: 'text2', shown: true },
+  M: { label: 'Modified', tone: 'text2', shown: false },
+}
+
+/** Lines added and removed; a count of none is left out. */
+export function LineCounts({ added, removed, size = font.caption }: { added: number; removed: number; size?: number }) {
+  if (!added && !removed) return null
+  return (
+    <T size={size} mono numberOfLines={1}>
+      {added ? <T size={size} mono tone="ok">{`+${added}`}</T> : null}
+      {added && removed ? ' ' : ''}
+      {removed ? <T size={size} mono tone="bad">{`−${removed}`}</T> : null}
+    </T>
+  )
+}
+
+/** Where a review goes on: the first file not viewed yet, in the order they are listed. Null once each one is. */
+export const nextToReview = (files: readonly ReviewFile[]): ReviewFile | null =>
+  reviewRows(files).flatMap((row) => (row.file && !row.file.viewed ? [row.file] : []))[0] ?? null
 
 /** A folder's heading, or one file with its counts and its Viewed mark. */
 export function ReviewListRow({
@@ -53,17 +80,18 @@ export function ReviewListRow({
         numberOfLines={1}
         ellipsizeMode="head"
         accessibilityRole="header"
-        style={{ paddingHorizontal: space.l, paddingTop: space.m, paddingBottom: space.xs }}
+        style={{ paddingHorizontal: space.l, paddingTop: space.m }}
       >
         {row.folder || say('Top level')}
       </T>
     )
   const file = row.file
+  const status = STATUS[file.status]
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: space.s, paddingRight: space.s }}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${file.path}, +${file.additions} −${file.deletions}`}
+        accessibilityLabel={`${file.path}, ${say(status.label)}, +${file.additions} −${file.deletions}`}
         accessibilityState={{ selected: file.key === current }}
         onPress={() => {
           tap()
@@ -80,9 +108,11 @@ export function ReviewListRow({
           backgroundColor: pressed ? c.pressed : file.key === current ? c.fill : 'transparent',
         })}
       >
-        <T size={font.caption} mono tone={file.status === 'A' ? 'ok' : file.status === 'D' ? 'bad' : 'text2'}>
-          {file.status}
-        </T>
+        {status.shown ? (
+          <T size={font.caption} mono tone={status.tone}>
+            {file.status}
+          </T>
+        ) : null}
         <T style={{ flex: 1 }} numberOfLines={1} ellipsizeMode="middle" tone={file.viewed ? 'text2' : 'text'}>
           {nameOf(file.path)}
         </T>
@@ -99,9 +129,9 @@ export function ReviewListRow({
             {say('Binary')}
           </T>
         ) : (
-          <T size={font.caption} mono tone="ok">
-            +{file.additions} <T size={font.caption} mono tone="bad">{`−${file.deletions}`}</T>
-          </T>
+          <View style={{ opacity: file.viewed ? VIEWED_OPACITY : 1 }}>
+            <LineCounts added={file.additions} removed={file.deletions} />
+          </View>
         )}
       </Pressable>
       {onViewed ? (
@@ -122,29 +152,53 @@ export function ReviewListRow({
   )
 }
 
-/** "N of M viewed" with its bar, and the way into the review. */
-export function ReviewProgress({ files, onOpen }: { files: readonly ReviewFile[]; onOpen?: (key: string) => void }) {
+/**
+ * One line over a review's files: how many there are with their lines, and how many of them are viewed, with a thin bar.
+ * `onOpen` adds the way into the review, for a page without a bar at its foot to hold it.
+ */
+export function ReviewProgress({
+  files,
+  more = false,
+  viewable = true,
+  onOpen,
+}: {
+  files: readonly ReviewFile[]
+  /** The service has more files than these. */
+  more?: boolean
+  /** The files can be marked as viewed. */
+  viewable?: boolean
+  onOpen?: (key: string) => void
+}) {
   const { c } = useTheme()
   const say = useSay()
   const viewed = files.filter((file) => file.viewed).length
-  const rows = useMemo(() => reviewRows(files), [files])
-  const ordered = rows.flatMap((row) => (row.file ? [row.file] : []))
-  const next = ordered.find((file) => !file.viewed) ?? ordered[0]
+  const next = nextToReview(files) ?? reviewRows(files).find((row) => row.file)?.file
+  const count = (of: 'additions' | 'deletions') => files.reduce((sum, file) => sum + file[of], 0)
   return (
     <View style={{ gap: space.s }}>
-      <T size={font.control} tone="text2">
-        {say('{0} of {1} viewed', { 0: viewed, 1: files.length })}
-      </T>
-      <View style={{ height: 3, borderRadius: radius.full, backgroundColor: c.fill }}>
-        <View
-          style={{
-            height: 3,
-            borderRadius: radius.full,
-            width: `${files.length ? (viewed / files.length) * 100 : 0}%`,
-            backgroundColor: c.accent,
-          }}
-        />
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.s }}>
+        <T size={font.control} tone="text2">
+          {files.length === 1 && !more ? say('1 file') : say('{0} files', { 0: `${files.length}${more ? '+' : ''}` })}
+        </T>
+        <LineCounts size={font.control} added={count('additions')} removed={count('deletions')} />
+        {viewable ? (
+          <T size={font.control} tone="text2" style={{ marginLeft: 'auto', fontVariant: ['tabular-nums'] }}>
+            {say('{0} of {1} viewed', { 0: viewed, 1: files.length })}
+          </T>
+        ) : null}
       </View>
+      {viewable ? (
+        <View style={{ height: 3, borderRadius: radius.full, backgroundColor: c.fill }}>
+          <View
+            style={{
+              height: 3,
+              borderRadius: radius.full,
+              width: `${files.length ? (viewed / files.length) * 100 : 0}%`,
+              backgroundColor: c.accent,
+            }}
+          />
+        </View>
+      ) : null}
       {onOpen && next ? (
         <Button
           kind="secondary"
@@ -157,7 +211,64 @@ export function ReviewProgress({ files, onOpen }: { files: readonly ReviewFile[]
   )
 }
 
-/** The line comment being written, in place of the file's bottom bar so the line it is on stays in view. */
+/**
+ * The foot of a run's changes, with one main action: send the line comments that wait, or else open the next file to
+ * read. The comment on the run as a whole is beside it, and alone once there is nothing left to do.
+ */
+export function RunReviewBar({
+  files,
+  waiting,
+  busy,
+  onOpen,
+  onSend,
+  onComment,
+}: {
+  files: readonly ReviewFile[]
+  /** Line comments not sent yet. */
+  waiting: number
+  busy: boolean
+  onOpen: (key: string) => void
+  /** Absent for a device that may only read. */
+  onSend?: () => void
+  onComment?: () => void
+}) {
+  const say = useSay()
+  const next = nextToReview(files)
+  const sends = waiting > 0 && !!onSend
+  const main = sends ? (
+    <Button size="lg" title={sendCommentsLabel(waiting, say)} disabled={busy} onPress={onSend} style={{ flex: 1 }} />
+  ) : next ? (
+    <Button
+      size="lg"
+      title={say(files.some((file) => file.viewed) ? 'Continue review' : 'Review files')}
+      onPress={() => onOpen(next.key)}
+      style={{ flex: 1 }}
+    />
+  ) : null
+  if (!main && !onComment) return null
+  return (
+    <ReadableColumn style={{ flexDirection: 'row', gap: space.s, paddingHorizontal: space.l }}>
+      {main}
+      {onComment ? (
+        <Button
+          kind="secondary"
+          size="lg"
+          icon={MessageSquarePlus}
+          title={say('Comment')}
+          accessibilityLabel={say('Comment on the whole run')}
+          disabled={busy}
+          onPress={onComment}
+          {...(main ? {} : { style: { flex: 1 } })}
+        />
+      ) : null}
+    </ReadableColumn>
+  )
+}
+
+export const sendCommentsLabel = (count: number, say: ReturnType<typeof useSay>) =>
+  count === 1 ? say('Send 1 comment') : say('Send {count} comments', { count })
+
+/** A comment being written: one on a line takes the place of the file's bottom bar, so the line stays in view. */
 export function ReviewComposer({
   title,
   quote,
@@ -171,7 +282,8 @@ export function ReviewComposer({
   placeholder,
   maxLength,
 }: {
-  title: string
+  /** What the comment is on, unless what holds the composer says it. */
+  title?: string
   placeholder?: string
   maxLength?: number
   quote?: string
@@ -186,9 +298,11 @@ export function ReviewComposer({
   const say = useSay()
   return (
     <View style={{ gap: space.s }}>
-      <T size={font.caption} weight="600" numberOfLines={1}>
-        {title}
-      </T>
+      {title ? (
+        <T size={font.caption} weight="600" numberOfLines={1}>
+          {title}
+        </T>
+      ) : null}
       {quote ? (
         <T size={font.caption} mono tone="text2" numberOfLines={3}>
           {quote}
