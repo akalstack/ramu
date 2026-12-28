@@ -123,7 +123,9 @@ describe('looking at an app', () => {
 
 describe('acting on a control by its ref', () => {
   it('presses it and answers with what changed, without a picture', async () => {
-    const { use, calls } = await setup(SETTINGS, () => SETTINGS.replace('Firewall_Toggle, Value: 1', 'Firewall_Toggle, Value: 0'))
+    const { use, calls } = await setup(SETTINGS, () =>
+      SETTINGS.replace('Firewall_Toggle, Value: 1', 'Firewall_Toggle, Value: 0'),
+    )
     await use('observe')
     const after = await use('click', { ref: 11 })
     expect(calls).toEqual([{ name: 'click', arguments: { app: 'App', element_index: '11' } }])
