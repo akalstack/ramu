@@ -15,7 +15,11 @@ const store = {
     { id: 'p1', name: 'api' },
     { id: 'p2', name: 'web' },
   ],
-  task: (id: string) => ({ id, paused: false, ...(id.startsWith('chat') ? { channel: 'app', projectId: 'no-project' } : {}) }),
+  task: (id: string) => ({
+    id,
+    paused: false,
+    ...(id.startsWith('chat') ? { channel: 'app', projectId: 'no-project' } : {}),
+  }),
   tasks: [] as Partial<Task>[],
 }
 vi.mock('../src/workspace/workspace', () => ({
