@@ -285,7 +285,7 @@ function Notifications({
           help={say(
             blocked
               ? 'Your phone is not letting Ramu notify you. Turn this on to open its settings.'
-              : 'From every host paired with this phone, while you are not using Ramu.',
+              : 'From every host paired with this phone, while you are not using Ramu. They name the thread or project, also on the lock screen, and pass through Expo and Apple or Google.',
           )}
           value={pushOn && !blocked}
           onChange={(on) => {

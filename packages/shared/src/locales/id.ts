@@ -2663,10 +2663,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   'What reaches you on your computer, phone and chat apps': 'Apa yang sampai kepadamu di komputer, ponsel, dan aplikasi chat',
   'Notifications on this phone': 'Notifikasi di ponsel ini',
   'Your phone is not letting Ramu notify you. Turn this on to open its settings.': 'Ponselmu belum mengizinkan notifikasi Ramu. Aktifkan ini untuk membuka pengaturannya.',
-  'From every host paired with this phone, while you are not using Ramu.': 'Dari setiap host yang dipasangkan dengan ponsel ini, saat kamu tidak sedang memakai Ramu.',
+  'From every host paired with this phone, while you are not using Ramu. They name the thread or project, also on the lock screen, and pass through Expo and Apple or Google.': 'Dari setiap host yang dipasangkan dengan ponsel ini, saat kamu tidak sedang memakai Ramu. Pemberitahuan menyebut nama utas atau proyeknya, juga di layar kunci, dan melewati Expo dan Apple atau Google.',
   'Reach me on': 'Hubungi saya lewat',
-  'Where a notice goes when you are not using Ramu on the desktop or phone: the phone, or your direct messages on a linked channel. Work you ask for in a channel is answered there.':
-    'Ke mana pemberitahuan dikirim saat kamu tidak sedang memakai Ramu di desktop atau ponsel: ponsel, atau pesan langsungmu di kanal yang tertaut. Pekerjaan yang kamu minta di kanal dijawab di sana.',
+  'Where a notice goes when you are not using Ramu on the desktop or phone: the phone, or your direct messages on a linked channel. Work you ask for in a channel is answered there. A notice names its thread or project, also on the phone’s lock screen; it passes through Expo and Apple or Google, or the channel’s service.':
+    'Ke mana pemberitahuan dikirim saat kamu tidak sedang memakai Ramu di desktop atau ponsel: ponsel, atau pesan langsungmu di kanal yang tertaut. Pekerjaan yang kamu minta di kanal dijawab di sana. Pemberitahuan menyebut nama utas atau proyeknya, juga di layar kunci ponsel; pesannya melewati Expo dan Apple atau Google, atau layanan kanalnya.',
   'Quiet hours': 'Jam tenang',
   'Quiet hours start': 'Jam tenang mulai',
   'Quiet hours end': 'Jam tenang berakhir',

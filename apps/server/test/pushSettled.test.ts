@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentEvent, AgentSessionInfo } from '@ramu/shared/types'
 import { NeedsYouNotices } from '../src/background/notices'
 import { MobilePush } from '../src/remote/mobilePush'
@@ -174,4 +174,58 @@ it('says whether a thread stopped on an approval or a question, and that a run t
   await push.deliverRoutineFailure('run')
   await push.deliverDevice('pairing:1', 'A device is asking to pair.')
   expect(events).toEqual(['approvals', 'questions', 'questions', 'approvals', 'routines', 'device'])
+})
+
+describe('what a push about one thread says', () => {
+  const says = async (kind: 'done' | 'input' | 'failed', title: string | null) => {
+    const push = registered()
+    push.titleOf = () => title
+    await push.deliver(session('s'), kind)
+    const { title: named, body } = JSON.parse(String(request.mock.lastCall?.[1]?.body)) as Record<string, string>
+    return [named, body]
+  }
+
+  it('names the thread or project, with the words of the app’s banner', async () => {
+    expect(await says('done', 'Fix the login page')).toEqual(['Fix the login page', 'Finished'])
+    expect(await says('input', 'Fix the login page')).toEqual(['Fix the login page', 'Needs your input'])
+    expect(await says('failed', 'Website relaunch')).toEqual(['Website relaunch', 'Stopped with an error'])
+  })
+
+  it('says Ramu for one without a name yet, or gone', async () => {
+    for (const title of ['', 'New thread', 'Untitled', null]) expect((await says('done', title))[0]).toBe('Ramu')
+  })
+
+  it('cuts a very long name between whole characters', async () => {
+    const [title] = await says('done', '👨‍👩‍👧‍👦'.repeat(40))
+    expect(title!.length).toBeLessThanOrEqual(120)
+    expect(title).toBe(`${'👨‍👩‍👧‍👦'.repeat(10)}…`)
+    expect((await says('done', `${'a'.repeat(118)} bcd`))[0]).toBe(`${'a'.repeat(118)}…`)
+  })
+
+  it('sends no secret that is in the name', async () => {
+    const [title] = await says('done', `Use ghp_${'a1B2c3D4e5'.repeat(4)} for the release`)
+    expect(title).toContain('[redacted]')
+    expect(title).not.toContain('ghp_')
+  })
+
+  it('keeps the words of a push that is not about a thread, and the counts of several', async () => {
+    const push = registered()
+    push.titleOf = () => 'Fix the login page'
+    const body = () => JSON.parse(String(request.mock.lastCall?.[1]?.body)) as Record<string, string>
+    await push.deliverReminder({ id: 'r', title: 'Water the plants', body: 'Now' })
+    expect(body()).toMatchObject({ title: 'Water the plants', body: 'Now' })
+    await push.deliverAlert({ id: 'review:u:2', kind: 'review', body: 'A review is waiting on you.' })
+    expect(body()).toMatchObject({ title: 'Ramu', body: 'A review is waiting on you.' })
+    const done = (id: string) => ({
+      id,
+      kind: 'done' as const,
+      key: id,
+      taskId: id,
+      body: 'Agent work finished.',
+      data: {},
+      present: false,
+    })
+    await push.push([done('a'), done('b')])
+    expect(body()).toMatchObject({ title: 'Ramu', body: '2 threads finished' })
+  })
 })
