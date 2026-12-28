@@ -152,7 +152,7 @@ import {
 } from '@ramu/shared/chat/resolvedApprovals'
 import { elicitationAnswers, elicitationOutcome, secretFields, secretOutcome } from '@ramu/shared/chat/resolvedRequests'
 import type { ApprovalFact } from '@ramu/shared/types'
-import { FactChip, RequestCard, RequestCode, RequestDetails } from './RequestCard'
+import { AskActions, AskCard, FactChip, RequestCard, RequestCode, RequestDetails } from './RequestCard'
 import { ResolvedBox, ResolvedPart } from './ResolvedDetail'
 import {
   ROW_FILL,
@@ -227,7 +227,7 @@ import { Glow } from './Glow'
 import { InteractiveVisibility } from './InteractiveVisibility'
 import type { RowVisibility } from '../runtime/rowVisibility'
 import { ThemeProposal } from './ThemeProposal'
-import { Option } from './ChoiceOption'
+import { Option, OptionGroup } from './ChoiceOption'
 import { InlineUiCard } from './InlineUiCard'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import {
@@ -2861,7 +2861,8 @@ function ThreadQuestionForm({ item, asking }: { item: ThreadQuestionItem; asking
     <InlineRequests.Provider value>
       {/* A place it asks the person to go is the asking thread's browser or screen, not this thread's. */}
       <OpenThreadViewer.Provider value={(viewer, tabId) => openThread(asking.id, { viewer, tabId })}>
-        <QuestionCard
+        <QuestionInline
+          framed={false}
           item={{
             kind: 'question',
             id: item.requestId,
@@ -3044,7 +3045,7 @@ function QuestionPrompt({ item, chatId }: { item: QuestionItem; chatId: string }
         <SheetScrollView ref={form} style={{ flexGrow: 0 }}>
           <View style={{ paddingHorizontal: space.l, gap: space.l }}>
             <QuestionFiles chatId={chatId}>
-              <QuestionForm item={item} state={state} headers={many} onLeave={close} />
+              <QuestionForm item={item} state={state} onLeave={close} />
             </QuestionFiles>
             <QuestionActions state={state} onDone={close} />
           </View>
@@ -3054,18 +3055,18 @@ function QuestionPrompt({ item, chatId }: { item: QuestionItem; chatId: string }
   )
 }
 
-/** The whole form in place, where nothing else on screen takes typing. */
-function QuestionInline({ item, chatId }: { item: QuestionItem; chatId: string }) {
-  const { c } = useTheme()
+/** The whole form in place, where nothing else on screen takes typing: on a card of its own, or `framed` by another. */
+function QuestionInline({ item, chatId, framed = true }: { item: QuestionItem; chatId: string; framed?: boolean }) {
   const state = useQuestionAnswer(item, chatId)
-  return (
-    <Card style={{ padding: space.m, gap: space.m, backgroundColor: c.raised2 }}>
+  const form = (
+    <>
       <QuestionFiles chatId={chatId}>
-        <QuestionForm item={item} state={state} headers />
+        <QuestionForm item={item} state={state} />
       </QuestionFiles>
       <QuestionActions state={state} />
-    </Card>
+    </>
   )
+  return framed ? <AskCard gap={space.m}>{form}</AskCard> : <View style={{ gap: space.m }}>{form}</View>
 }
 
 /**
@@ -3085,23 +3086,34 @@ function QuestionOptions({
   const [expanded, setExpanded] = useRememberedOpen(`more:${questionKey(q)}`)
   useRowResize(expanded)
   const { rows, hidden } = questionOptionRows(q.options, { expanded, picked: new Set(picked) })
+  // A heading starts a list of its own, so the choices under it stay together.
+  const groups: { heading?: string; options: AgentQuestion['options'] }[] = []
+  for (const { option, heading } of rows) {
+    if (heading || !groups.length) groups.push({ heading, options: [] })
+    groups.at(-1)!.options.push(option)
+  }
   return (
     <>
-      {rows.map(({ option, heading }) => (
-        <Fragment key={option.label}>
+      {groups.map(({ heading, options }) => (
+        <Fragment key={options[0]!.label}>
           {heading ? (
             <T size={font.caption} weight="600" tone="text2" style={{ marginTop: space.xs }}>
               {heading}
             </T>
           ) : null}
-          <Option
-            label={q.open ? actionAnswerLabel(option.label, say) : option.label}
-            {...(q.recommended === option.label ? { tag: say('Recommended') } : {})}
-            description={optionDescription(option.description)}
-            multi={q.multiSelect}
-            selected={picked.includes(option.label)}
-            onPress={() => onPick(option.label)}
-          />
+          <OptionGroup radio={!q.multiSelect}>
+            {options.map((option) => (
+              <Option
+                key={option.label}
+                label={q.open ? actionAnswerLabel(option.label, say) : option.label}
+                {...(q.recommended === option.label ? { tag: say('Recommended') } : {})}
+                description={optionDescription(option.description)}
+                multi={q.multiSelect}
+                selected={picked.includes(option.label)}
+                onPress={() => onPick(option.label)}
+              />
+            ))}
+          </OptionGroup>
         </Fragment>
       ))}
       {hidden > 0 || expanded ? (
@@ -3118,12 +3130,10 @@ function QuestionOptions({
 function QuestionForm({
   item,
   state,
-  headers,
   onLeave,
 }: {
   item: QuestionItem
   state: QuestionAnswer
-  headers: boolean
   /** Closes the sheet the form is in, so a place a question names can open over the thread. */
   onLeave?: () => void
 }) {
@@ -3142,13 +3152,8 @@ function QuestionForm({
         const key = q.id ?? q.question
         return (
           <View key={key} style={{ gap: space.s }}>
-            {headers && q.header ? (
-              <T
-                size={font.caption}
-                weight="600"
-                tone="need"
-                style={{ textTransform: 'uppercase', letterSpacing: 0.4 }}
-              >
+            {item.questions.length > 1 && q.header ? (
+              <T size={font.caption} tone="text2">
                 {q.header}
               </T>
             ) : null}
@@ -3187,7 +3192,7 @@ function QuestionForm({
 function QuestionActions({ state, onDone }: { state: QuestionAnswer; onDone?: () => void }) {
   const say = useSay()
   return (
-    <View style={{ flexDirection: 'row', gap: space.s, justifyContent: 'flex-end' }}>
+    <AskActions>
       <Button
         kind="ghost"
         title={say('Dismiss')}
@@ -3204,7 +3209,7 @@ function QuestionActions({ state, onDone }: { state: QuestionAnswer; onDone?: ()
           onDone?.()
         }}
       />
-    </View>
+    </AskActions>
   )
 }
 
@@ -3979,7 +3984,7 @@ function ElicitationCard({ item, chatId }: { item: Extract<TranscriptItem, { kin
               />
             </View>
           ))}
-          <View style={{ flexDirection: 'row', gap: space.s }}>
+          <AskActions>
             <Button
               kind="secondary"
               title={say('Decline')}
@@ -3990,7 +3995,7 @@ function ElicitationCard({ item, chatId }: { item: Extract<TranscriptItem, { kin
               disabled={item.request.fields.some((f) => f.required && !elicitationAnswered(f, answers[f.id] ?? ''))}
               onPress={() => elicitation(chatId, item.id, 'accept', answers)}
             />
-          </View>
+          </AskActions>
         </View>
       }
     />
@@ -4054,7 +4059,7 @@ function SecretCard({ item, chatId }: { item: Extract<TranscriptItem, { kind: 's
               'The agent gets a private file with the value, never the value itself. The file is deleted after a day.',
             )}
           </T>
-          <View style={{ flexDirection: 'row', gap: space.s }}>
+          <AskActions>
             <Button
               kind="secondary"
               title={say('Decline')}
@@ -4071,7 +4076,7 @@ function SecretCard({ item, chatId }: { item: Extract<TranscriptItem, { kind: 's
                 }).then((saved) => saved && setSecrets(fields.map(() => '')))
               }}
             />
-          </View>
+          </AskActions>
         </View>
       }
     />
@@ -4215,13 +4220,14 @@ function ElicitationInput({
   if (choices.length) {
     const selected = field.type === 'array' ? selectedChoices(value) : []
     return (
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
+      <OptionGroup radio={field.type !== 'array'}>
         {choices.map((choice) => {
           const on = field.type === 'array' ? selected.includes(choice.value) : value === choice.value
           return (
-            <Chip
+            <Option
               key={choice.value}
               label={choice.label}
+              multi={field.type === 'array'}
               selected={on}
               onPress={() =>
                 onChange(
@@ -4237,7 +4243,7 @@ function ElicitationInput({
             />
           )
         })}
-      </View>
+      </OptionGroup>
     )
   }
   const numeric = field.type === 'number' || field.type === 'integer'

@@ -2,6 +2,7 @@
 import { act, cleanup, render } from '@testing-library/react'
 import { createElement as el, type ComponentProps } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { askKey, putAskOnScreen } from '@ramu/shared/asksOnScreen'
 import { NEEDS_YOU_ORDER } from '@ramu/shared/needsYouOrder'
 
 const state = vi.hoisted(() => ({ select: vi.fn(), go: { current: () => {} } }))
@@ -106,4 +107,24 @@ it('opens the same thread from the shortcut and from either message box', () => 
   render(window_(waiting('thread', 'a', 'b'), [project, thread]))
   for (const go of [state.go.current, nexts.project!, nexts.thread!]) act(() => go())
   expect(state.select.mock.calls.map(([, { taskId }]) => taskId)).toEqual(['a', 'a', 'a'])
+})
+
+it('gives way while the card it leads to, or anything being answered, is on screen', () => {
+  render(window_(waiting('a', 'b'), [project]))
+  const during = (ask: Parameters<typeof putAskOnScreen>[0]) => {
+    let gone = () => {}
+    act(() => void (gone = putAskOnScreen(ask)))
+    const shown = pills().length
+    act(() => gone())
+    return shown
+  }
+  const card = (taskId: string) => ({ thread: askKey({ host: 'mac', taskId }), form: false })
+  expect(during(card('a'))).toBe(0)
+  // Another waiting thread's card leaves Next where it leads.
+  expect(during(card('b'))).toBe(1)
+  expect(during({ form: true })).toBe(0)
+  expect(pills()).toHaveLength(1)
+  // The shortcut still goes on.
+  act(() => state.go.current())
+  expect(state.select).toHaveBeenCalled()
 })

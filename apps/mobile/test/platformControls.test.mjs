@@ -252,6 +252,7 @@ function load(file, os, given = {}, globals = {}) {
     '../runtime/useDelayedStatus': { useDelayedStatus: (_key, value) => value },
     // Rows here are in no list to measure them.
     './useRowResize': { useRowResize() {} },
+    './useAskOnScreen': { useAskOnScreen() {} },
     '../runtime/scrollSurface': scrollSurface,
     // What a closing sheet keeps is drawn by React in test/sheetSlot.test.mjs.
     './SheetSlot': {
@@ -7589,7 +7590,7 @@ function questionView({ inline = false } = {}) {
     '../i18n': { useT: () => ({}), useSay: () => (text) => text, fill: (text) => text },
     './ui': { ...components, tap() {}, T: 'T', Card: 'Card', Button: 'Button', Sheet: 'Sheet', TextField: 'TextField' },
     './Motion': { Collapse: 'Collapse', Disclosure: 'Disclosure', Arrive: 'Arrive' },
-    './ChoiceOption': { Option: 'Option' },
+    './ChoiceOption': { Option: 'Option', OptionGroup: 'OptionGroup' },
   })
   const invoke = (node) => {
     states = componentStates.get(node.type) ?? []
@@ -7674,6 +7675,60 @@ test('questions the agent marked as separate each send their own answer from the
   assert.equal(sendButtons().length, 1)
   sendButtons()[0].props.onPress()
   assert.deepEqual(JSON.parse(JSON.stringify(view.sent)), [{ chat: 'chat', request: 'q', answers: { db: 'SQLite' } }])
+})
+
+test('a question’s choices are one list per heading, and its header shows only beside other questions', () => {
+  const view = questionView({ inline: true })
+  const layout = {
+    id: 'layout',
+    header: 'Layout',
+    question: 'Which layout?',
+    multiSelect: false,
+    options: [{ label: 'Compact' }, { label: 'Wide' }, { label: 'Custom', group: 'Advanced' }],
+  }
+  const formOf = (questions) =>
+    view.invoke(
+      nodes(view.invoke(view.card({ kind: 'question', id: 'q', questions }))).find(
+        (node) => node.type?.name === 'QuestionForm',
+      ),
+    )
+  const words = (tree) => nodes(tree).flatMap((node) => (node.type === 'T' ? [node.props.children] : []))
+  const alone = formOf([layout])
+  assert.ok(!words(alone).includes('Layout'))
+  const options = view.invoke(nodes(alone).find((node) => node.type?.name === 'QuestionOptions'))
+  const lists = nodes(options).filter((node) => node.type === 'OptionGroup')
+  assert.deepEqual(
+    lists.map((list) =>
+      nodes(list)
+        .filter((node) => node.type === 'Option')
+        .map((node) => node.props.label),
+    ),
+    [['Compact', 'Wide'], ['Custom']],
+  )
+  assert.ok(words(formOf([layout, { ...layout, id: 'size', header: 'Size' }])).includes('Layout'))
+})
+
+test('a choice is pressed across its whole row, tall enough for a finger, with its description under the radio', () => {
+  const { Option, OptionGroup } = load('components/ChoiceOption.tsx', 'ios', {
+    './ui': { T: 'T', Divider: 'Divider', tap() {} },
+  })
+  let picks = 0
+  const row = Option({
+    label: 'Compact',
+    description: 'One column',
+    selected: true,
+    multi: false,
+    onPress: () => picks++,
+  })
+  assert.equal(row.type, 'Pressable')
+  assert.deepEqual({ ...row.props.accessibilityState }, { checked: true, disabled: false })
+  row.props.onPress()
+  assert.equal(picks, 1)
+  assert.ok(row.props.style({ pressed: false }).minHeight >= 44)
+  // Beside neither the radio nor the label, so it takes the row's whole width.
+  assert.ok(row.props.children.some((child) => child?.props?.children === 'One column'))
+  const list = OptionGroup({ children: [row, row, row] })
+  assert.equal(nodes(list).filter((node) => node.type === 'Divider').length, 2)
 })
 
 test('the activity sheet and Needs you answer a waiting question in place, without opening another sheet', () => {
@@ -10469,6 +10524,36 @@ test('a transcript row opens in place, keeps that choice when the list reuses it
   row(quiet).props.onLongPress()
   row(quiet).props.onAccessibilityAction({ nativeEvent: { actionName: 'hold' } })
   assert.equal(holds, 2)
+  hooks.dispose()
+})
+
+test('a card that asks leads its second line with its state and gives what it asks the whole width', () => {
+  const hooks = hookHarness()
+  const { TranscriptRow } = load('components/TranscriptRow.tsx', 'ios', {
+    react: { ...require('react'), ...hooks.react, useContext: () => new openFolds.OpenMemory() },
+    './Motion': { Collapse: 'Collapse', Disclosure: 'Disclosure' },
+    './ui': { T: 'T', tap() {}, paletteTone: (tone) => tone },
+  })
+  const draw = (props) =>
+    hooks.render(() =>
+      TranscriptRow({
+        label: 'Tidy up',
+        title: 'Tidy up',
+        state: { text: 'Needs you', tone: 'warn' },
+        meta: ['Thread', 'ramu'],
+        onPress() {},
+        ...props,
+      }),
+    )
+  const holder = (tree, child) => nodes(tree).find((node) => [node.props?.children].flat().includes(child))
+  const asks = draw({ asks: true, card: true, below: 'the form' })
+  assert.equal(holder(asks, 'the form').props.style.paddingLeft, undefined)
+  const line = holder(asks, ' · Thread · ramu')
+  assert.ok(nodes(line).some((node) => node.props?.children === 'Needs you'))
+  // A quiet card keeps its state beside a short title and what is under it under the title.
+  const quiet = draw({ card: true, below: 'a picture' })
+  assert.ok(holder(quiet, 'a picture').props.style.paddingLeft > 0)
+  assert.ok(holder(quiet, 'Thread · ramu'))
   hooks.dispose()
 })
 
@@ -20566,7 +20651,7 @@ test('threads a chat has waiting at a limit are one line, with the way to set up
     react: hooks.react,
     'expo-router': { useRouter: () => ({ push: (href) => pushed.push(href) }) },
     './ui': new Proxy({}, { get: (_, key) => String(key) }),
-    './ChoiceOption': { Option: 'Option' },
+    './ChoiceOption': { Option: 'Option', OptionGroup: 'OptionGroup' },
     './BulkModelSheet': { BulkModelSheet: 'BulkModelSheet' },
     '../runtime/settingsModel': { settingsHref: (section, target) => `${section}/${target}` },
     '../runtime/toast': {},
@@ -20703,7 +20788,7 @@ test('a chat at its limit moves in one press, with the held threads that are tic
     './ui': new Proxy({}, { get: (_, key) => String(key) }),
     './StateNotice': { StateNotice: 'StateNotice' },
     './Composer': { ModelChip: 'ModelChip' },
-    './ChoiceOption': { Option: 'Option' },
+    './ChoiceOption': { Option: 'Option', OptionGroup: 'OptionGroup' },
     './SheetOptions': { SheetGroup: 'SheetGroup', SheetOption: 'SheetOption' },
     './LimitMoves': {
       useMoveItems: () => async (items) => void moved.push(items),

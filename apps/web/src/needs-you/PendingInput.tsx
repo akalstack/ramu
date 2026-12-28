@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import type { ApprovalKeys } from '@/components/approval-card'
 import { Button } from '@/components/desktop-button'
 import { LoadingLine } from '@/components/loading-line'
@@ -21,7 +21,6 @@ export function PendingInput({ sessionId, taskId }: { sessionId: string; taskId?
       (event.kind === 'question' || event.kind === 'permission-request' || event.kind === 'elicitation') &&
       !outcomes.has(event.requestId),
   )
-  const [open, setOpen] = useState(true)
   const questions = events.filter(
     (event): event is Extract<typeof event, { kind: 'question' }> =>
       event.kind === 'question' && !outcomes.has(event.requestId),
@@ -66,9 +65,10 @@ export function PendingInput({ sessionId, taskId }: { sessionId: string; taskId?
         taskId={taskId}
         requests={questions}
         states={states}
-        open={open}
-        onOpenChange={setOpen}
+        open
+        onOpenChange={() => {}}
         focus={null}
+        inCard
       />
       {events
         .filter(

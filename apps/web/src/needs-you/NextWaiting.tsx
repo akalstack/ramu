@@ -18,6 +18,7 @@ import { t, useLanguage } from '../i18n'
 import { useHost } from '../workspace/HostProvider'
 import { useHostSelection } from '../workspace/HostSelection'
 import { nextPillRoom } from '../views/agent/lib/composerInset'
+import { useNextGivesWay } from './asksOnScreen'
 import { leadOnScreen, useConversationsOnScreen, type OnScreen } from './onScreen'
 import type { useNeedsYouItems } from './useNeedsYouItems'
 
@@ -197,7 +198,8 @@ export function sendThenNext<Message extends unknown[]>(
 /**
  * Floating pill just above the composer (right side) when a thread that is not on screen needs you: what comes next and
  * where, or only how many wait while the conversation is narrow. It is about the whole window, so of the conversations
- * on screen only the lead one draws it. Floats in the same
+ * on screen only the lead one draws it, and it gives way while a started thread's card already shows what it leads to or
+ * something being answered is in view. Floats in the same
  * zero-height slot as ScrollToLatestButton so it never collides with trays, banners or the scroll-to-latest button, and
  * keeps room for itself after the last row (`nextPillRoom`).
  */
@@ -206,7 +208,8 @@ export function NextWaitingPill({ taskId }: { taskId: string }) {
   const { id: host } = useHost()
   const { lead, others, next, go } = useContext(NextCtx)
   const [overrides] = useShortcutOverrides()
-  if (!go || !next || others <= 0 || lead?.taskId !== taskId || lead.host !== host) return null
+  const givesWay = useNextGivesWay(next)
+  if (givesWay || !go || !next || others <= 0 || lead?.taskId !== taskId || lead.host !== host) return null
   const short = nextWaitingCompactPhrase(others)
   const count = t(short.text, short.values)
   const reason = next.reasons?.[0]

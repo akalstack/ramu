@@ -19,6 +19,7 @@ import {
 } from '@/icons'
 import { messageSender, senderLabel, senderName } from '@ramu/shared/chat/messageSender'
 import type { ChatBlock } from '@ramu/shared/chat/chatFolding'
+import { askKey } from '@ramu/shared/asksOnScreen'
 import { threadKey, type RowNews } from '@ramu/shared/chat/reportPlaces'
 import { rowActionRequest, threadRowView, threadRowWork, type ThreadRowWork } from '@ramu/shared/chat/threadRowView'
 import type { ThreadQuestionEvent } from '@ramu/shared/chat/threadQuestions'
@@ -316,6 +317,7 @@ export function ThreadRow({
   useLanguage()
   const ws = useWorkspace()
   const { viewOnly } = useHostWriteAccess()
+  const { id: hostId } = useHost()
   const labelAccount = useAccountLabel('mention')
   /** The request whose form is open, so the thread's next question starts closed. */
   const [answering, setAnswering] = useState<string | null>(null)
@@ -395,6 +397,9 @@ export function ThreadRow({
   const mark = begun ? 'started' : view.mark
   const asks = !viewOnly && !!view.ask && !!(form || openRequest)
   const line = later && !asks
+  const answersHere = !!form && !action && answering === form.requestId
+  // A place to go to has no form, so its whole question stands on the card.
+  const actionAsks = asks && action ? asked!.title : ''
   const runs = runsAbove ? null : threadRunsOn(task, thread ?? {}, t)
   const switched = switchedFrom(task, thread ?? {}, t)
   const noted = news?.note?.kind === 'event' ? threadNoteOf(news.note.event) : null
@@ -407,11 +412,13 @@ export function ThreadRow({
         glyph={mark ? undefined : view.glyph}
         icon={mark && <EventIcon mark={mark} />}
         asks={asks}
+        asksFor={task && asks ? askKey({ host: hostId, taskId: task.id }) : undefined}
         card
         onPress={open}
         meta={[
           t('Thread'),
           place.project && <ThreadPlaceLine key="project" place={{ project: place.project }} project={project} />,
+          asks && prs.length > 0 && `#${prs[0]!.number}`,
           host && t('on {0}', { 0: host }),
           at !== undefined && <CardTime key="at" at={at} />,
           note,
@@ -420,7 +427,8 @@ export function ThreadRow({
         state={{ text: view.state, tone: view.tone }}
         title={name}
         ongoing={view.ongoing}
-        line={view.line}
+        // The question itself is below, so a cut copy of it would only repeat it.
+        line={answersHere || actionAsks ? undefined : view.line}
         aside={work && <RowWork work={work} />}
         actions={
           <>
@@ -441,16 +449,14 @@ export function ThreadRow({
             ) : (
               asks && (
                 <Button
-                  variant="default"
+                  variant={answersHere ? 'ghost' : 'default'}
                   size="xs"
                   className="mr-1"
-                  aria-expanded={form ? answering === form.requestId : undefined}
-                  onClick={
-                    form ? () => setAnswering(answering === form.requestId ? null : form.requestId) : openRequest
-                  }
+                  aria-expanded={form ? answersHere : undefined}
+                  onClick={form ? () => setAnswering(answersHere ? null : form.requestId) : openRequest}
                   data-row-ask={view.ask!}
                 >
-                  {t(REPORT_ASK_LABELS[view.ask!])}
+                  {answersHere ? t('Hide question') : t(REPORT_ASK_LABELS[view.ask!])}
                 </Button>
               )
             )}
@@ -459,7 +465,7 @@ export function ThreadRow({
         }
         menu={reporting && <ReportingMenu taskId={task.id} name={name} />}
         below={
-          form && !action && answering === form.requestId ? (
+          answersHere ? (
             <RowQuestion
               key={form.requestId}
               request={form}
@@ -467,6 +473,8 @@ export function ThreadRow({
               text={asked?.title ?? question?.request.questions.map((one) => one.question).join('\n\n') ?? ''}
               onOpenThread={openRequest}
             />
+          ) : actionAsks ? (
+            <p className="m-0 wrap-anywhere">{actionAsks}</p>
           ) : undefined
         }
         holds={report?.detail ?? ''}

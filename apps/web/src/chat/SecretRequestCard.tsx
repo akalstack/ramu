@@ -140,12 +140,12 @@ export function SecretRequestCard({
                   {error}
                 </p>
               )}
-              <div className="flex gap-1.5">
-                <Button type="submit" variant="default" disabled={busy || !filled}>
-                  {several ? t('Save all') : t('Save')}
-                </Button>
+              <div className="flex flex-wrap justify-end gap-1.5">
                 <Button type="button" variant="secondary" disabled={busy} onClick={() => void answer(false)}>
                   {t('Decline')}
+                </Button>
+                <Button type="submit" variant="default" disabled={busy || !filled}>
+                  {several ? t('Save all') : t('Save')}
                 </Button>
               </div>
             </form>

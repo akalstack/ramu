@@ -494,6 +494,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'The thread did not start.': 'Thread tidak dimulai.',
   'Upgrade plan': 'Tingkatkan paket',
   'Hide details': 'Sembunyikan detail',
+  'Hide question': 'Sembunyikan pertanyaan',
   'Coming soon': 'Segera hadir',
   'Update this host to manage rules.': 'Perbarui host ini untuk mengelola aturan.',
   'Search rules': 'Cari aturan',

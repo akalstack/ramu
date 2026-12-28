@@ -238,7 +238,9 @@ it('tags the recommended option, heads each group and keeps the rest under More 
   // A folded option that is picked, such as with its number key, shows, and keeps its number.
   const picked = dock({ delivery: 'Land on main (no PR)' })
   expect(picked).toMatch(/question-option-group[^>]*>Straight to main</)
-  expect(picked).toMatch(/>4<\/kbd><div[^>]*>Land on main \(no PR\)/)
+  expect(picked).toMatch(/>Land on main \(no PR\)<\/span><kbd[^>]*>4<\/kbd>/)
+  // Each heading's choices are a list of their own.
+  expect(picked.match(/data-option-list/g)).toHaveLength(3)
   expect(picked).not.toContain('More options')
 })
 
