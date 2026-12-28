@@ -178,3 +178,20 @@ test('a host that does not name each session in its list is read as before', asy
   assert.equal(await phone.store.caughtUp('h', 's-t0'), null)
   close()
 })
+
+test('an open thread whose reply was left out reads it when the row after it arrives', async (t) => {
+  const threads = threadsOf(2)
+  const phone = await phoneStore(t, { answer: hostOf(threads) })
+  await listed(phone)
+  const close = open(phone, 't1')
+  await phone.store.caughtUp('h', 's-t1')
+  const from = phone.calls.length
+  add(threads[1], reply('Never sent to the phone'))
+  phone.push('agent:event', add(threads[1], reply('Sent after it')))
+  await until(() => said(phone, 't1').includes('Never sent to the phone'), 'the missing reply')
+  assert.match(said(phone, 't1'), /Sent after it/)
+  phone.push('agent:event', add(threads[1], reply('In turn')))
+  await wait(700)
+  assert.equal(phone.asked(from)['agent.changes'].times, 1, 'a row in turn reads nothing')
+  close()
+})

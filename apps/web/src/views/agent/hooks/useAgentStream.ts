@@ -3,10 +3,12 @@ import { useQuery } from '@tanstack/react-query'
 import type { AgentEvent, AgentSessionInfo, AgentSessionState, QueuedMessage } from '@ramu/shared/types'
 import { openWork, readWork, workHolds, workKey, type EarlierWork } from '@ramu/shared/chat/earlierWork'
 import { withoutToolPictures } from '@ramu/shared/chat/toolPictures'
+import { behindHost, createMissedRows, type NewestRows } from '@ramu/shared/chat/missedRows'
 import { readTranscriptChanges } from '@ramu/shared/transcriptChanges'
 import { cachedDataOn, ipcQueryKeyOn, queryClient } from '../../../dataQueries'
-import { ramu } from '../../../ipc'
+import { bridge, ramu } from '../../../ipc'
 import { ownHostId } from '../../../hosts'
+import { isUnknownMethodError } from '@ramu/shared/unknownMethod'
 import { errorText } from '../../../workspace/TaskPane'
 import { useHost } from '../../../workspace/HostProvider'
 import { useHostRuntime } from '../../../workspace/workspace'
@@ -105,9 +107,12 @@ export function useAgentStream(sessionId: string, visible = true) {
   // A hidden thread's streamed rows wait longer; they are put in before it is drawn again.
   const shown = useRef(visible)
   const showPending = useRef<() => void>(() => {})
+  const returned = useRef<() => void>(() => {})
   useLayoutEffect(() => {
     shown.current = visible
-    if (visible) showPending.current()
+    if (!visible) return
+    showPending.current()
+    returned.current()
   }, [visible])
 
   const catchUp = useRef<() => void>(() => {})
@@ -118,12 +123,10 @@ export function useAgentStream(sessionId: string, visible = true) {
   // after the host has been told, so nothing falls between that read and the stream.
   useEffect(() => {
     if (own || !visible) return
-    const follow = followThread(host, sessionId)
+    // A host that could not be told yet still answers a read, and what it left out until it was is read after that.
+    const follow = followThread(host, sessionId, () => catchUp.current())
     setCatchingUp(true)
-    void follow.ready.then(
-      () => catchUp.current(),
-      () => setCatchingUp(false),
-    )
+    void follow.ready.catch(() => {}).then(() => catchUp.current())
     return follow.stop
   }, [own, visible, host, sessionId])
 
@@ -177,13 +180,17 @@ export function useAgentStream(sessionId: string, visible = true) {
     showPending.current = () => {
       if (refresh.pending()) refreshEvents()
     }
-    const read = async (requestedAt: number) => {
+    // The newest row held, so a live one that does not follow it is noticed.
+    let newest = lastSeqOf(stored)
+    /** Reads what changed; with `count`, answers how many rows that added or changed. */
+    const read = async (requestedAt: number, count = false) => {
       const known = lastSeqOf(stored)
+      let brought = 0
       const result = await readTranscriptChanges(
         (from, after) => invoke('agent.changes', sessionId, from, known, true, after, 'later'),
         cursor,
       )
-      if (cancelled) return false
+      if (cancelled) return 0
       if (result.reset) {
         const kept = new Set(result.events.map((row) => row.seq))
         for (const [seq, item] of [...stored]) if (!kept.has(seq) && item.revision <= requestedAt) stored.delete(seq)
@@ -191,12 +198,15 @@ export function useAgentStream(sessionId: string, visible = true) {
       for (const row of result.events)
         // The same row keeps its object, so the turns already on screen do not render again.
         if (tailShown && JSON.stringify(stored.get(row.seq)?.event) === JSON.stringify(row.event)) continue
-        else if ((stored.get(row.seq)?.revision ?? -1) <= requestedAt)
+        else if ((stored.get(row.seq)?.revision ?? -1) <= requestedAt) {
+          if (count && JSON.stringify(stored.get(row.seq)?.event) !== JSON.stringify(row.event)) brought++
           stored.set(row.seq, { event: row.event, revision: requestedAt })
+        }
       if (result.reset || result.events.length) rowsChanged()
       cursor = result.cursor
+      newest = lastSeqOf(stored)
       tailShown = false
-      return result.reset || result.events.length > 0
+      return count ? brought : result.reset || result.events.length > 0
     }
     // A long thread shows its last turns first; the full read below completes it and carries the cursor.
     let tailShown = false
@@ -205,12 +215,13 @@ export function useAgentStream(sessionId: string, visible = true) {
       if (cancelled || !tail || tail.complete || cursor || stored.size) return
       for (const row of tail.events) stored.set(row.seq, { event: row.event, revision: 0 })
       rowsChanged()
+      newest = lastSeqOf(stored)
       tailShown = true
       refreshEvents()
       setHydrating(false)
     }
     let reads = 0
-    const hydrate = async (announce = false) => {
+    const hydrate = async (announce = false, count = false): Promise<number> => {
       const requestedAt = revision
       if (announce) {
         reads++
@@ -223,19 +234,23 @@ export function useAgentStream(sessionId: string, visible = true) {
           setSession({ ...s, state: latestState ?? s.state })
           setSessionError(null)
         })
-        const [, changed] = await Promise.all([info, read(requestedAt)])
-        if (cancelled) return
+        const [, changed] = await Promise.all([info, read(requestedAt, count)])
+        if (cancelled) return 0
         // Nothing new: the rows on screen stay the same objects, so a reopened chat renders nothing twice.
         if (changed || !cached) refreshEvents()
         setHydrating(false)
         setLoadError(null)
+        return Number(changed)
       } finally {
         if (announce && --reads === 0 && !cancelled) setSyncing(false)
       }
     }
     // One read at a time: the first one and a jump's share it.
     let reading: Promise<void> | null = null
-    const readHydrated = () => (reading ??= hydrate().finally(() => (reading = null)))
+    const readHydrated = () =>
+      (reading ??= hydrate()
+        .then(() => {})
+        .finally(() => (reading = null)))
     readAll.current = () => (away.current ? Promise.reject(new Error('Host is away')) : readHydrated())
     // A thread opened from what is held here was already drawn with these rows: the same ones are not drawn twice.
     const seeded = new Map([...stored].map(([seq, item]) => [item.event, seq]))
@@ -250,9 +265,38 @@ export function useAgentStream(sessionId: string, visible = true) {
     setQueueStopped(queue?.stoppedAt !== undefined)
     setQueueSteers(queue?.steers)
     setLiveText(null)
+    // An older host has no such question, and is read from the cursor instead.
+    let asksNewest = true
+    const missed = createMissedRows({
+      idle: () => cancelled || !shown.current || away.current,
+      behind: async () => {
+        if (!asksNewest) return true
+        try {
+          const host = (await invoke('agent.newest', sessionId)) as NewestRows
+          return behindHost(stored, newest, host)
+        } catch (error) {
+          if (!isUnknownMethodError(error)) throw error
+          asksNewest = false
+          return true
+        }
+      },
+      read: async (why) => {
+        if (why === 'failed') return hydrate(false, true)
+        const rows = await read(revision, true)
+        if (rows && !cancelled) refreshEvents()
+        return Number(rows)
+      },
+      found: (why, rows) => void bridge.invoke('computers.missedRows', host, sessionId, why, rows).catch(() => {}),
+    })
+    returned.current = missed.returned
+    const onReturn = () => {
+      if (!document.hidden) missed.returned()
+    }
+    globalThis.addEventListener?.('focus', onReturn)
+    globalThis.document?.addEventListener?.('visibilitychange', onReturn)
     const caughtUp = (read: Promise<unknown>) =>
       void read
-        .catch(() => {})
+        .catch(() => missed.failed())
         .finally(() => {
           if (!cancelled) setCatchingUp(false)
         })
@@ -292,6 +336,7 @@ export function useAgentStream(sessionId: string, visible = true) {
     const firstRead = () =>
       readHydrated().catch((e) => {
         if (cancelled) return
+        missed.failed()
         const told = failedFirstRead({ away: away.current, held: stored.size > 0 })
         if (told !== 'wait') setSessionError(errorText(e))
         if (told === 'notice') setError(errorText(e))
@@ -315,11 +360,12 @@ export function useAgentStream(sessionId: string, visible = true) {
       if (eventSessionId !== sessionId) return
       revision++
       for (const key of [...stored.keys()]) if (key >= seq) stored.delete(key)
+      newest = lastSeqOf(stored)
       rowsChanged()
       live = null
       refreshEvents()
       // A cleared chat's Undo puts its conversation back under the same numbers, so it is read again.
-      void hydrate().catch(() => {})
+      void hydrate().catch(() => missed.failed())
     })
     const off = on('agent:event', ({ sessionId: eventSessionId, event: received, seq }) => {
       if (eventSessionId !== sessionId) return
@@ -328,6 +374,7 @@ export function useAgentStream(sessionId: string, visible = true) {
       revision++
       if (event.kind === 'state') {
         latestState = event.state
+        if (event.state === 'idle' || event.state === 'failed' || event.state === 'stopped') missed.turnEnded()
         setSession((s) => (s ? { ...s, state: event.state } : s))
         if (event.at === undefined) return
       }
@@ -340,6 +387,10 @@ export function useAgentStream(sessionId: string, visible = true) {
           ? [...stored].find(([, i]) => i.event.kind === 'text' && i.event.messageId === event.messageId)?.[0]
           : undefined
       const row = seq ?? sameMessage ?? lastSeqOf(stored) + 1
+      // Rows the host left out, or sent while the connection was down. The first read brings its own.
+      if (cursor && seq !== undefined && seq > newest + 1) missed.gap()
+      newest = Math.max(newest, row)
+      if (event.kind === 'result' && !event.agentId) missed.turnEnded()
       stored.set(row, { event, revision })
       rows.set(row)
       if (event.kind === 'queue') queueChanged = true
@@ -352,6 +403,9 @@ export function useAgentStream(sessionId: string, visible = true) {
     })
     return () => {
       cancelled = true
+      missed.stop()
+      globalThis.removeEventListener?.('focus', onReturn)
+      globalThis.document?.removeEventListener?.('visibilitychange', onReturn)
       // Rows that arrived in the last frame still belong to what this client holds.
       if (refresh.pending()) refreshEvents()
       else if (stored.size) holdTranscript(host, sessionId, { rows: stored, cursor })

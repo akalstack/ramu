@@ -21,6 +21,7 @@ import {
 import { typedCodeKey } from '@ramu/client-runtime/sealed'
 import type { ThreadListRead } from './threadsSync'
 import { withoutToolPictures as withoutPictureData } from '@ramu/shared/chat/toolPictures'
+import { GAP_MS } from '@ramu/shared/chat/missedRows'
 import { readTranscriptChanges } from '@ramu/shared/transcriptChanges'
 import {
   changeRow,
@@ -661,6 +662,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const openedSessions = useRef(new Set<string>())
   const catchUps = useRef(new Map<string, Promise<string | null>>())
   // Each thread being read by itself (`readThread`), with what arrives for it meanwhile.
+  const gapReads = useRef(new Map<string, ReturnType<typeof setTimeout>>())
   const threadsReading = useRef(new Map<string, { live: PushEvents['agent:event'][]; done: Promise<void> }>())
   const listeners = useRef(new Map<string, Set<(...args: PushArgs) => void>>())
   /** What each session last asked for, which says what its `needs-input` state is about. */
@@ -1051,6 +1053,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!previous || !['text', 'thinking'].includes(payload.event.kind))
       rebuild(computerId, payload.sessionId, payload.event.kind, startsWorking)
   }
+  /** Reads the rows missing from the thread on screen, once those only late have come. The poll tries again if it fails. */
+  const readGap = (id: string, sessionId: string) => {
+    const key = scoped(id, sessionId)
+    if (gapReads.current.has(key) || threadsReading.current.has(key)) return
+    gapReads.current.set(
+      key,
+      setTimeout(() => {
+        gapReads.current.delete(key)
+        const chat = ref.current.chats.find((c) => c.computerId === id && c.sessionId === sessionId)
+        if (chat?.taskId && shownSessions.current.has(key)) void readThread(id, chat.taskId, sessionId).catch(() => {})
+      }, GAP_MS),
+    )
+  }
   const receive = (id: string, ...[channel, payload]: PushArgs) => {
     if (channel === 'agent:event') {
       const key = scoped(id, payload.sessionId)
@@ -1060,6 +1075,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // too, which may have been answered before it changed.
       const onScreen = shownSessions.current.has(key) && eventRows.current.has(key)
       if (held && (!onScreen || payload.event.kind === 'state')) held.push(payload)
+      // A row that does not follow the ones held: the host left some out, or they were sent while the phone was away.
+      const rows = onScreen && changeCursors.current.has(key) ? eventRows.current.get(key) : undefined
+      if (rows && payload.seq != null && payload.seq > 1 && !rows.has(payload.seq) && !rows.has(payload.seq - 1))
+        readGap(id, payload.sessionId)
       if (!held || onScreen) {
         applyEvent(id, payload)
         if (!eventRows.current.has(key) && !threadsReading.current.has(key)) void refresh(id).catch(report)
@@ -2616,6 +2635,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // eslint-disable-next-line react-hooks/exhaustive-deps -- cleanup must see the latest value, not the one from mount
       for (const timer of reconnectTimers.current.values()) clearTimeout(timer)
       reconnectTimers.current.clear()
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- cleanup must see the latest value, not the one from mount
+      for (const timer of gapReads.current.values()) clearTimeout(timer)
       // eslint-disable-next-line react-hooks/exhaustive-deps -- cleanup must see the latest value, not the one from mount
       for (const timer of changeTimers.current.values()) clearTimeout(timer)
       // eslint-disable-next-line react-hooks/exhaustive-deps -- cleanup must see the latest value, not the one from mount
