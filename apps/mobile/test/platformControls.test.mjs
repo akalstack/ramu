@@ -9238,8 +9238,37 @@ for (const os of ['ios', 'android']) {
       assert.equal(mark('telegram'), conversation === ownChat ? 'ProjectGlyph' : 'BrandIcon')
       assert.equal(find(tree, 'Row').props.accessibilityLabel, 'Project, Build, mac-mini')
     }
-    // Only a chat leads with the mark, so it and a thread read apart.
-    assert.ok(!find(ChatRow({ chat: placed }), 'ProjectMark'))
+    // A thread leads with its repository's icon in the same place, once; an offline host keeps its own mark below.
+    tree = ChatRow({ chat: placed })
+    assert.ok(!find(tree, 'ProjectMark'))
+    assert.equal(find(tree, 'ThreadMark').props.projectId, placed.projectId)
+    const { ThreadMark, RowMark } = load('components/ThreadMark.tsx', os, {
+      '../runtime/store': {
+        useStoreValue: (read) => read({ projects: [{ id: 'a:p', computerId: 'a', name: 'ramu' }] }),
+      },
+      '../runtime/projectIcons': { hostProjectId: (id, project) => project.replace(`${id}:`, '') },
+    })
+    // A thread read from its host names its repository without the host, as an archived one does.
+    for (const projectId of ['a:p', 'p']) {
+      const icon = ThreadMark({ computerId: 'a', projectId })
+      assert.equal(icon.type, 'ProjectIcon')
+      assert.equal(icon.props.project.name, 'ramu')
+    }
+    assert.equal(ThreadMark({ computerId: 'a', projectId: 'no-project' }).type, 'ThreadGlyph')
+    assert.equal(RowMark({ chat: ownChat, computerId: 'a' }).type, 'ProjectMark')
+    // While selecting, the circle takes the mark's place on both, at the same width, so no title moves.
+    const reading = threadSelectionStub.useThreadSelection
+    const markBox = () => nodes(tree).find((node) => node.props?.style?.width === 32)
+    assert.ok(markBox())
+    threadSelectionStub.useThreadSelection = () => ({ on: true, ids: new Set() })
+    for (const [row, mark] of [
+      [placed, 'ThreadMark'],
+      [ownChat, 'ProjectMark'],
+    ]) {
+      tree = ChatRow({ chat: row, selectable: true })
+      assert.ok(markBox() && !find(tree, mark))
+    }
+    threadSelectionStub.useThreadSelection = reading
     tree = ChatRow({ chat: telegram })
     assert.equal(height(), 60)
     assert.ok(says('Telegram'))

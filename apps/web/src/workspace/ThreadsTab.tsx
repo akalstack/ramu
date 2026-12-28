@@ -242,7 +242,7 @@ function ThreadsList({
               end={pausable && item === items[0] ? <PauseChat chatId={chatId} paused={!!chat.paused} /> : null}
             />
           ) : 'line' in item ? (
-            <MoreDoneLine next={item.line} missing={item.missing} place="threads" onMore={done.more} />
+            <MoreDoneLine next={item.line} missing={item.missing} onMore={done.more} />
           ) : (
             <ThreadLine thread={item.thread} chatHost={host} selected={item.key === openKey} open={open} />
           )

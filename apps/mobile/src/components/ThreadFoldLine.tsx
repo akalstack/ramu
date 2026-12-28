@@ -3,15 +3,8 @@ import { foldText, type DoneLine, type FoldText, type ThreadsFold } from '@ramu/
 import { useSay } from '../i18n'
 import { useAppLanguage } from '../runtime/store'
 import { font, space, TOUCH_TARGET } from '../theme'
-import { CHAT_TITLE_INDENT } from './ChatRow'
+import { ROW_TITLE_INDENT } from './ChatRow'
 import { T } from './ui'
-
-/** Whose rows the line ends, which says where its text starts: with their titles. */
-export type FoldPlace = 'threads' | 'chats'
-const INSET: Record<FoldPlace, number> = {
-  threads: 0,
-  chats: CHAT_TITLE_INDENT,
-}
 
 /** Room at the sides of each half, for the finger. */
 const SIDE = space.s
@@ -29,7 +22,7 @@ function useCount(): Count {
  * Up to two quiet buttons on one line of small text, parted by a dot. The line takes a whole finger's height itself:
  * room borrowed from the rows around it would go to whichever is drawn last. Text too large for one line wraps.
  */
-function QuietLine({ halves, place, of }: { halves: Half[]; place: FoldPlace; of: string }) {
+function QuietLine({ halves, of }: { halves: Half[]; of: string }) {
   const say = useSay()
   return (
     <View
@@ -37,7 +30,8 @@ function QuietLine({ halves, place, of }: { halves: Half[]; place: FoldPlace; of
         flexDirection: 'row',
         flexWrap: 'wrap',
         alignItems: 'center',
-        paddingLeft: space.l + INSET[place] - SIDE,
+        // Its words start where the rows' titles do, past their marks.
+        paddingLeft: space.l + ROW_TITLE_INDENT - SIDE,
         paddingRight: space.l,
       }}
     >
@@ -83,13 +77,11 @@ function QuietLine({ halves, place, of }: { halves: Half[]; place: FoldPlace; of
  */
 export function ThreadFoldLine({
   fold: { more, done },
-  place,
   of,
   onMore,
   onDone,
 }: {
   fold: ThreadsFold
-  place: FoldPlace
   of: string
   onMore: () => void
   onDone: () => void
@@ -97,7 +89,6 @@ export function ThreadFoldLine({
   const count = useCount()
   return (
     <QuietLine
-      place={place}
       of={of}
       halves={[
         ...(more ? [{ key: 'more', words: foldText.more(more, count), open: more.open, onPress: onMore }] : []),
@@ -110,24 +101,22 @@ export function ThreadFoldLine({
 /** The next step of a long list, after the rows that show. */
 export function MoreLine({
   words,
-  place,
   of,
   onPress,
 }: {
   words: (count: Count) => FoldText
-  place: FoldPlace
   of: string
   onPress: () => void
 }) {
   const count = useCount()
-  return <QuietLine place={place} of={of} halves={[{ key: 'more', words: words(count), onPress }]} />
+  return <QuietLine of={of} halves={[{ key: 'more', words: words(count), onPress }]} />
 }
 
 /** After the done threads that show: how many are to come, read in place, or that reading them failed, to try again. */
 export function MoreDoneLine({ line, of, onPress }: { line: DoneLine; of: string; onPress: () => void }) {
   const count = useCount()
   const half = { key: 'more', words: foldText.moreDone(line, count), busy: line.state === 'loading', onPress }
-  return <QuietLine place="threads" of={of} halves={[half]} />
+  return <QuietLine of={of} halves={[half]} />
 }
 
 /** Which hosts' older done threads the list is missing for now. */
@@ -135,7 +124,11 @@ export function MissingDone({ hosts }: { hosts: readonly string[] }) {
   const say = useSay()
   const words = foldText.missingDone(hosts)
   return (
-    <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.l, paddingBottom: space.s }}>
+    <T
+      size={font.caption}
+      tone="text2"
+      style={{ paddingLeft: space.l + ROW_TITLE_INDENT, paddingRight: space.l, paddingBottom: space.s }}
+    >
       {say(words.text, words.values)}
     </T>
   )

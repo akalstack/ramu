@@ -687,7 +687,7 @@ function ThreadRows({
       onDone={() => setDoneOpen(!doneOpen)}
     />,
     ...list.done.map((task) => thread(task, true)),
-    <MoreDoneLine key="more-done" next={list.doneLine} missing={older.missing} place="threads" onMore={older.more} />,
+    <MoreDoneLine key="more-done" next={list.doneLine} missing={older.missing} onMore={older.more} />,
   ]
   return (
     <SortableList

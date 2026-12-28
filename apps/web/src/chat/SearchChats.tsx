@@ -1,10 +1,10 @@
-import { isConversation } from '@ramu/shared/chat/conversations'
-import { ProjectMark } from '@/components/project-mark'
+import { RowMark } from '@/components/project-mark'
+import { threadProjectIcon } from '../sidebar/projects/threadLists'
 import { openThread } from '../navigation/openThread'
 import { searchableChats } from './chatSearch'
 import { t, useLanguage } from '../i18n'
 import { Dialog, DialogContent, DialogTitle } from '@/components/dialog'
-import { Sparkles, ThreadGlyph, User } from '@/icons'
+import { Sparkles, User } from '@/icons'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { ChatSearchHit, Task } from '@ramu/shared/types'
 import { threadMatches } from '@ramu/shared/donePages'
@@ -235,11 +235,7 @@ export function SearchChats({ onClose }: { onClose: () => void }) {
       >
         <span className="palette-icon text-muted-foreground flex flex-none">
           {!hit ? (
-            isConversation(task) ? (
-              <ProjectMark task={task} size={15} />
-            ) : (
-              <ThreadGlyph size={15} />
-            )
+            <RowMark task={task} repository={threadProjectIcon(ws.projects, task.projectId)} size={15} />
           ) : hit.role === 'user' ? (
             <User size={15} />
           ) : lead ? (

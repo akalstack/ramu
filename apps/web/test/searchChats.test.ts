@@ -24,6 +24,9 @@ const invoke = vi.fn(async (method: string, ...args: unknown[]) => {
   throw new Error(method)
 })
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ invoke }) }))
+vi.mock('../src/components/project-icon', () => ({
+  ProjectIcon: ({ project }: { project: { id: string } }) => createElement('i', { 'data-project-icon': project.id }),
+}))
 vi.mock('../src/navigation/openThread', () => ({ openThread: (_ws: unknown, id: string) => opened(id) }))
 vi.mock('../src/work/showArchivedThreads', () => ({ showArchivedThreads: vi.fn() }))
 vi.mock('../src/workspace/workspace', () => ({

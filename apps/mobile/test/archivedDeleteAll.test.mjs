@@ -95,6 +95,7 @@ function screen(hosts) {
     },
     '../components/LoadingLine': { LoadingLine: 'LoadingLine' },
     '../components/ListRow': { GroupRow: 'GroupRow' },
+    '../components/ThreadMark': { RowMark: 'RowMark' },
     '../components/ui': { Button: 'Button', IconButton: 'IconButton', InsetGroup: 'InsetGroup', T: 'T' },
     '../icons': {},
     '../components/PullRefresh': { PullRefresh: 'PullRefresh' },

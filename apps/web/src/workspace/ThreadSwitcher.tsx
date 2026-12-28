@@ -8,6 +8,8 @@ import type { ListSteps } from '@ramu/shared/listSteps'
 import type { Task } from '@ramu/shared/types'
 import { ItemSwitcher, SwitchList, useItemSteps, type SwitchRow } from '../components/item-switcher'
 import { formatCount, t, useLanguage } from '../i18n'
+import { RowMark } from '@/components/project-mark'
+import { threadProjectIcon } from '../sidebar/projects/threadLists'
 import { TaskEnd } from '../sidebar/projects/TaskStateIcon'
 import { threadKey, useThreadGroups } from './threadGroups'
 import { setBesideThread, takeOpenedBeside, useSwitchSlot } from './besideThreads'
@@ -163,12 +165,23 @@ function ThreadChoices({
 const rowOf = (thread: Placed): SwitchRow => ({
   value: threadKey(thread),
   label: thread.task.title,
+  icon: (
+    <HostScope host={thread.host}>
+      <RowLead thread={thread} />
+    </HostScope>
+  ),
   end: (
     <HostScope host={thread.host}>
       <RowEnd thread={thread} />
     </HostScope>
   ),
 })
+
+/** The thread's repository icon, as its row in the list starts. */
+function RowLead({ thread: { host, task } }: { thread: Placed }) {
+  const projects = useWorkspaceOf(host)?.projects ?? []
+  return <RowMark task={task} repository={threadProjectIcon(projects, task.projectId)} />
+}
 
 /** A thread's state mark and its time, as its row in the list ends. */
 function RowEnd({ thread: { host, task } }: { thread: Placed }) {

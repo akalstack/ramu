@@ -44,6 +44,7 @@ vi.mock('../src/needs-you/Brief', () => ({
     lastSeen: [],
     content: () => ({ title: 'This host is almost out of disk space', detail: '15 GB free of 228 GB' }),
     where: () => 'repo',
+    mark: () => 'repo icon',
     keyOf: (row: { kind: string }) => row.kind,
   }),
 }))
@@ -137,6 +138,9 @@ describe('Needs you triage', () => {
     expect(byId.get('row:low-memory')?.open).toBeUndefined()
     expect(byId.get('row:overloaded')?.open).toBeUndefined()
     expect(typeof byId.get('row:failure')?.open).toBe('function')
+    // A thread leads with its repository and says how it stands at its end; a host's row leads with what it reports.
+    expect(byId.get('row:failure')).toMatchObject({ lead: 'repo icon', state: expect.anything() })
+    expect(byId.get('row:low-disk')?.state).toBeUndefined()
 
     const diskPane = renderToStaticMarkup(
       createElement(ItemPane, {

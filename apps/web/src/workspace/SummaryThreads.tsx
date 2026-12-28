@@ -11,7 +11,9 @@ import type { NeedsYouChat } from '@ramu/shared/needsYou'
 import { reasonDestination, reasonText, threadAsks, type ThreadAsk } from '@ramu/shared/needsYouReasons'
 import type { Task } from '@ramu/shared/types'
 import { Row as ListRow } from '@/components/list-row'
+import { RowMark } from '@/components/project-mark'
 import { StatusGlyph } from '@/components/status-glyph'
+import { threadProjectIcon } from '../sidebar/projects/threadLists'
 import { ThreadGlyph } from '@/icons'
 import { formatCount, t, useLanguage } from '../i18n'
 import { useHandler } from '../lib/steadyProps'
@@ -23,7 +25,7 @@ import { useSummaryActions } from './summaryPane'
 import { threadListShown, watchThreadList } from './threadListShown'
 import { useLedThreads } from './threadGroups'
 import { ThreadLine, useOpenFromChat, useOpenStarted } from './ThreadsTab'
-import { useWorkspace, useWorkspacesOf } from './workspace'
+import { HostScope, useWorkspace, useWorkspaceOf, useWorkspacesOf } from './workspace'
 
 /** How long a thread that no longer asks, works or waits keeps its row, so its end is seen where it was. */
 const LINGER_MS = 5000
@@ -112,6 +114,16 @@ function useLed(taskId: string) {
   }, [host, project, threads])
 }
 
+/** The asking thread's repository icon, as its row in every list starts. */
+function AskMark({ thread: { host, task } }: { thread: PlacedThread<Task> }) {
+  const projects = useWorkspaceOf(host)?.projects ?? []
+  return (
+    <HostScope host={host}>
+      <RowMark task={task} repository={threadProjectIcon(projects, task.projectId)} />
+    </HostScope>
+  )
+}
+
 /** The threads that ask the person a question, an approval or a sign-in, with what they ask; one opens at that. */
 export function ProjectAskRows({ taskId }: { taskId: string }) {
   useLanguage()
@@ -125,7 +137,8 @@ export function ProjectAskRows({ taskId }: { taskId: string }) {
         <ListRow
           key={keyOf(thread)}
           lines={2}
-          lead={<StatusGlyph status="needs-you" size={14} label={null} />}
+          lead={<AskMark thread={thread} />}
+          meta={<StatusGlyph status="needs-you" size={14} label={null} />}
           title={thread.task.title}
           reason={reasonText(reason, t)}
           onClick={() => {

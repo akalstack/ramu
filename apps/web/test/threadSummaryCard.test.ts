@@ -24,6 +24,9 @@ const NO_CONTENTS = {
   artifacts: { total: 0, rows: [] },
   routines: { routines: [], runs: [] },
 }
+vi.mock('../src/components/project-icon', () => ({
+  ProjectIcon: ({ project }: { project: { id: string } }) => createElement('i', { 'data-project-icon': project.id }),
+}))
 vi.mock('../src/ipc', () => ({ bridge: {}, invoke: vi.fn(), invokeOn: vi.fn(), ramu: { on: () => () => {} } }))
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'h', invoke: vi.fn() }) }))
 vi.mock('../src/workspace/HostSelection', () => ({ useHostSelection: () => ({ select: state.select }) }))

@@ -170,7 +170,7 @@ export function ItemSwitcher({
   )
 }
 
-export type SwitchRow = Pick<ComboboxOption, 'value' | 'label' | 'end'>
+export type SwitchRow = Pick<ComboboxOption, 'value' | 'label' | 'icon' | 'end'>
 
 /** What a switcher's place opens: the list's open items, its finished ones under their fold, and the way to all. */
 export function SwitchList({

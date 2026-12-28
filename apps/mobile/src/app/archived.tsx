@@ -29,8 +29,9 @@ import {
 import { Header, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from '../components/Screen'
 import { LoadingLine } from '../components/LoadingLine'
 import { GroupRow } from '../components/ListRow'
+import { RowMark } from '../components/ThreadMark'
 import { Button, IconButton, InsetGroup, T } from '../components/ui'
-import { Archive, ArchiveRestore, Trash2 } from '../icons'
+import { ArchiveRestore, Trash2 } from '../icons'
 import { PullRefresh } from '../components/PullRefresh'
 import { useHostChanges } from '../runtime/useHostChanges'
 
@@ -329,7 +330,7 @@ export default function ArchivedThreadsScreen() {
               {rows.map((row) => (
                 <GroupRow
                   key={row.key}
-                  icon={Archive}
+                  leading={<RowMark chat={row.task} computerId={row.hostId} />}
                   title={row.task.title}
                   detail={[
                     projectName(row.hostId, row.task),

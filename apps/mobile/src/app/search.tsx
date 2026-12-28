@@ -23,7 +23,8 @@ import { scoped, useStore } from '../runtime/store'
 import { STANDALONE, type Chat } from '../runtime/types'
 import { ago, useSay, useT } from '../i18n'
 import { Header, PageLegendList, Screen } from '../components/Screen'
-import { ChatRow } from '../components/ChatRow'
+import { ChatRow, ROW_MARK } from '../components/ChatRow'
+import { RowMark } from '../components/ThreadMark'
 import { Nothing, Section } from '../components/NeedsYouParts'
 import { Button, Row, T, Toggle } from '../components/ui'
 import { ROW_HEIGHT, ROW_LINE_GAP } from '@ramu/shared/tokens'
@@ -375,7 +376,8 @@ export default function SearchScreen() {
     if (row.kind === 'done' || row.kind === 'archived')
       return (
         <FoundRow
-          icon={row.kind === 'done' ? <Check size={18} color={c.ok} /> : <Archive size={18} color={c.text2} />}
+          icon={<RowMark chat={row.task} computerId={row.hostId} />}
+          mark={row.kind === 'done' ? <Check size={14} color={c.ok} /> : <Archive size={14} color={c.text2} />}
           title={row.task.title}
           detail={[
             label(row.hostId, row.task.projectId),
@@ -534,11 +536,14 @@ export default function SearchScreen() {
 /** A file, pull request, setting or place Search found: its mark, name and where it is. */
 function FoundRow({
   icon,
+  mark,
   title,
   detail,
   onPress,
 }: {
   icon: ReactNode
+  /** How a thread stands, at the row's end. */
+  mark?: ReactNode
   title: ReactNode
   detail?: string
   onPress: () => void
@@ -546,7 +551,8 @@ function FoundRow({
   return (
     <View>
       <Row onPress={onPress} style={{ paddingVertical: 11, gap: space.m, minHeight: ROW_HEIGHT.phone }}>
-        {icon}
+        {/* As wide as a thread row's mark, so every title in the list starts at one edge. */}
+        <View style={{ width: ROW_MARK, alignItems: 'center' }}>{icon}</View>
         <View style={{ flex: 1, gap: ROW_LINE_GAP }}>
           <T weight="500" numberOfLines={1}>
             {title}
@@ -557,6 +563,7 @@ function FoundRow({
             </T>
           ) : null}
         </View>
+        {mark}
       </Row>
     </View>
   )

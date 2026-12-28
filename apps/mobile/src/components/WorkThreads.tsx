@@ -52,7 +52,7 @@ import { Header, HeaderButton, HeaderMenu, LargeTitle, Screen, useScrolledUnderB
 import { WorkPinned } from './WorkPinned'
 import { FloatingActionButton } from './FloatingActionButton'
 import { ChatRow } from './ChatRow'
-import { MissingDone, MoreDoneLine, MoreLine, ThreadFoldLine, type FoldPlace } from './ThreadFoldLine'
+import { MissingDone, MoreDoneLine, MoreLine, ThreadFoldLine } from './ThreadFoldLine'
 import { Button, Chip, SectionLabel, Sheet, T } from './ui'
 import { FirstRunCard } from './FirstRunCard'
 import { HeaderActionsSheet, menuOf, type HeaderAction } from './HeaderActions'
@@ -97,7 +97,7 @@ type HomeRow = { key: string } & Position &
         inChats?: boolean
       }
     // What a list keeps back, on one line after its open rows; the keys name its halves for `partOpen`.
-    | { kind: 'fold'; fold: ThreadsFold; place: FoldPlace; moreKey: string; doneKey: string }
+    | { kind: 'fold'; fold: ThreadsFold; place: 'threads' | 'chats'; moreKey: string; doneKey: string }
     // The next done threads of a long list, and the hosts whose older ones are missing for now.
     | { kind: 'done-more'; line: DoneLine }
     | { kind: 'done-missing'; hosts: string[] }
@@ -562,7 +562,6 @@ export function WorkThreads() {
       ) : row.kind === 'fold' ? (
         <ThreadFoldLine
           fold={row.fold}
-          place={row.place}
           of={say(row.place === 'chats' ? 'Projects' : 'Threads')}
           onMore={() => toggle(row.moreKey)}
           onDone={() => toggle(row.doneKey)}
@@ -596,7 +595,6 @@ export function WorkThreads() {
       ) : row.kind === 'more' ? (
         <MoreLine
           words={(count) => foldText.more({ count: row.count, working: 0, open: false }, count)}
-          place="threads"
           of={say('Threads')}
           onPress={() => setHistoryLimit((limit) => limit + 20)}
         />
