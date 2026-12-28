@@ -54,8 +54,8 @@ import { reviewsByTurn } from '@ramu/shared/review/reviewGroups'
 import { useReviews } from '../git/reviews'
 import { useChatDrop } from '../composer/useChatDrop'
 import { takeParkedDraft } from '../composer/parkedDraft'
-import { ChatFind } from '../chat/ChatFind'
-import { FindingText } from '../chat/unfold'
+import { TranscriptFind } from './agent/components/TranscriptFind'
+import { FindingText, includesEvent } from '../chat/unfold'
 import { EventSequences, hiddenTurnKey, useSteadySequences } from './agent/lib/openRows'
 import { effectiveStatus, parseTaskMessage, parseTaskStop } from '@ramu/shared/chat/agentTasks'
 import type { AgentTask } from '@ramu/shared/types'
@@ -94,6 +94,8 @@ import { useAgentStream } from './agent/hooks/useAgentStream'
 import { useTranscriptScroll } from './agent/hooks/useTranscriptScroll'
 import { useTranscriptReach } from './agent/hooks/useTranscriptReach'
 import { useChatFind } from './agent/hooks/useChatFind'
+import { FindScope, useEarlierWork } from './agent/hooks/useEarlierWork'
+import { useFindSource } from './agent/hooks/useFindSource'
 import { useTurnFolds } from './agent/hooks/useTurnFolds'
 import { useAgentsTab } from './agent/hooks/useAgentsTab'
 import { registerAgentsHost, updateAgentsHost, type AgentsHost } from '../chat/agentTabs'
@@ -249,7 +251,7 @@ export const AgentView = memo(function AgentView({
   const { preferences } = useAppSettings()
   const { reviews } = useReviews()
   const {
-    loadEarlierWork,
+    openQuotedWork,
     readHistory,
     session,
     setSession,
@@ -357,15 +359,11 @@ export const AgentView = memo(function AgentView({
   const scrollToEnd = useRef<(() => void) | null>(null)
   const { reach, everything: reaching, pinned } = useTranscriptReach(scroller)
   useChatPresentation({ sessionId: view.sessionId, session, events, draft: draft.get, attachments, stick, anchor })
-  const { finding, findRequest, findQuery, findNeedle, setFindNeedle, openFind, closeFind } = useChatFind(root)
-  // Find searches what is drawn, so the earlier work a long thread leaves on its host is read first, whenever it arrives.
-  const searchesAll = finding && sourceEvents.some((event) => event.kind === 'earlier-work')
-  useEffect(() => {
-    if (searchesAll)
-      void loadEarlierWork().catch(() =>
-        setError(translate('Earlier steps could not be loaded, so Find may miss some.')),
-      )
-  }, [searchesAll, loadEarlierWork, setError])
+  const { finding, findRequest, findQuery, found, setFound, searching, setSearching, openFind, closeFind } =
+    useChatFind(root)
+  const earlier = useEarlierWork(view.sessionId, sourceEvents, searching, () =>
+    setError(translate('Earlier steps could not be loaded, so Find may miss some.')),
+  )
 
   // Every row's lookups, read on from the last update: a reply streaming rebuilds only the newest turn.
   const model = useTranscriptModel(events)
@@ -632,7 +630,7 @@ export const AgentView = memo(function AgentView({
   // Hidden, loading or behind its host: what gets drawn now was written while the reader was away.
   const settling = useSettling(!visible || !pageShown || hydrating || catchingUp || hostConnecting || hostOffline)
   const { claim: claimArrival, fresh: freshArrival } = useTranscriptArrival(eventSequences, settling)
-  const { hiddenTurns, pageTurns, showEarlierTurns, showQuote, jumpNeedle, jumping } = useTurnPaging({
+  const { hiddenTurns, pageTurns, showEarlierTurns, showAllTurns, showQuote, jumpNeedle, jumping } = useTurnPaging({
     view,
     visible,
     taskId: session?.taskId,
@@ -648,13 +646,20 @@ export const AgentView = memo(function AgentView({
     stick,
     reach,
     readHistory,
-    readEarlierWork: loadEarlierWork,
+    openQuotedWork,
     hostName,
   })
-  const lookingFor = useMemo(
-    () => ({ needle: jumpNeedle || findNeedle, atOnce: !!jumpNeedle }),
-    [jumpNeedle, findNeedle],
+  // The turn that holds Find's current match is on the page and drawn, wherever the reader is.
+  const foundTurn = useMemo(
+    () => (found ? turns.find((turn) => includesEvent([turn.user, turn.items], found)) : undefined),
+    [found, turns],
   )
+  const foundHidden = !!foundTurn && !pageTurns.includes(foundTurn)
+  useEffect(() => {
+    if (foundHidden) showAllTurns()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the match is in a turn not on the page; the rest is read as it is then
+  }, [foundHidden])
+  const foundRow = foundTurn && turnRowKey(foundTurn, eventSequences)
   const statusGroup =
     working && !turns.at(-1)?.ended ? turns.at(-1)?.items.findLast((block) => block.kind === 'tools') : undefined
   const toolCalls = useToolCallDisplay(thread && isConversation(thread) ? 'chats' : 'threads')
@@ -677,6 +682,16 @@ export const AgentView = memo(function AgentView({
   const turnDates = useMemo(() => turnDatesOf(turns), [turns])
 
   const busyAgent = working || session?.state === 'needs-input'
+  const findSource = useFindSource({
+    blocks,
+    sequences: steadySequences,
+    reports,
+    questionStates,
+    results,
+    cwd: session?.cwd ?? '',
+    active: busyAgent,
+    work: earlier.work,
+  })
   // At a usage limit the thread is idle but not stopped: the composer queues messages and offers Try again.
   const limitView =
     providerWait && !busyAgent
@@ -1725,14 +1740,18 @@ export const AgentView = memo(function AgentView({
                   />
                 )}
                 {finding && (
-                  <ChatFind
+                  <TranscriptFind
                     ref={visible ? findInset : undefined}
                     // The title bar floats over the conversation.
                     className="top-[calc(var(--pane-bar-h,0px)+8px)]"
-                    root={scroller}
+                    scroller={scroller}
+                    source={findSource}
+                    found={found}
+                    loading={earlier.loading}
                     focusRequest={findRequest}
                     initialQuery={findQuery}
-                    onQuery={setFindNeedle}
+                    onSearch={setSearching}
+                    onFound={setFound}
                     onClose={closeFind}
                   />
                 )}
@@ -1797,41 +1816,43 @@ export const AgentView = memo(function AgentView({
                         className={`transcript relative flex size-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${hydrating && !turns.length && !openingShown ? 'chat-loading' : ''}`}
                       >
                         {rowsDue && transcriptRows.length > 0 ? (
-                          <FindingText.Provider value={lookingFor}>
-                            <EventSequences.Provider value={steadySequences}>
-                              <TranscriptList
-                                key={chatKey}
-                                rows={transcriptRows}
-                                header={
-                                  hiddenTurns > 0 && (
-                                    <div className="pb-2">
-                                      <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        className="mx-auto flex text-muted-foreground"
-                                        onClick={showEarlierTurns}
-                                      >
-                                        {hiddenTurns === 1
-                                          ? translate('Show 1 earlier turn')
-                                          : translate('Show {0} earlier turns', { '0': hiddenTurns })}
-                                      </Button>
-                                    </div>
-                                  )
-                                }
-                                initial={savedPosition}
-                                stick={stick}
-                                anchor={anchor}
-                                everything={finding || reaching}
-                                pinned={pinned}
-                                working={working}
-                                scrollToEnd={scrollToEnd}
-                                behind={seeded && catchingUp}
-                                onViewport={attach}
-                                jumpSlot={scrollButtonSlot}
-                                conversation={chatKey}
-                                onEarlier={hiddenTurns > 0 ? showEarlierTurns : undefined}
-                              />
-                            </EventSequences.Provider>
+                          <FindingText.Provider value={jumpNeedle}>
+                            <FindScope found={found} work={earlier.work}>
+                              <EventSequences.Provider value={steadySequences}>
+                                <TranscriptList
+                                  key={chatKey}
+                                  rows={transcriptRows}
+                                  header={
+                                    hiddenTurns > 0 && (
+                                      <div className="pb-2">
+                                        <Button
+                                          variant="ghost"
+                                          size="sm"
+                                          className="mx-auto flex text-muted-foreground"
+                                          onClick={showEarlierTurns}
+                                        >
+                                          {hiddenTurns === 1
+                                            ? translate('Show 1 earlier turn')
+                                            : translate('Show {0} earlier turns', { '0': hiddenTurns })}
+                                        </Button>
+                                      </div>
+                                    )
+                                  }
+                                  initial={savedPosition}
+                                  stick={stick}
+                                  anchor={anchor}
+                                  everything={reaching}
+                                  pinned={foundRow ?? pinned}
+                                  working={working}
+                                  scrollToEnd={scrollToEnd}
+                                  behind={seeded && catchingUp}
+                                  onViewport={attach}
+                                  jumpSlot={scrollButtonSlot}
+                                  conversation={chatKey}
+                                  onEarlier={hiddenTurns > 0 ? showEarlierTurns : undefined}
+                                />
+                              </EventSequences.Provider>
+                            </FindScope>
                           </FindingText.Provider>
                         ) : (
                           <div className="flex min-h-0 flex-1 flex-col pb-(--composer-inset)">

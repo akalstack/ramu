@@ -15,7 +15,7 @@ import { readToolLog } from '../runtime/toolLog'
 import { openKeysOf, openRowsOf, runNames } from '../runtime/openFolds'
 import { parseToolPicture } from '@ramu/shared/chat/toolPictures'
 import { copyText, openLink } from '../runtime/feedback'
-import { hasScheme, transcript } from '../runtime/transcript'
+import { hasScheme } from '../runtime/transcript'
 import { knownRatio, rememberRatio } from '../runtime/imageRatio'
 import { commandLine } from '@ramu/shared/chat/commandLine'
 import { ImagePreview } from './ImagePreview'
@@ -167,7 +167,9 @@ import { useSay } from '../i18n'
 import { agentErrorView } from '@ramu/shared/chat/agentErrorView'
 import { knownToolFailure } from '@ramu/shared/chat/toolFailure'
 import { settledGroupRow, toolMark } from '../runtime/toolGroupLine'
-import { earlierWorkRow } from '@ramu/shared/chat/earlierWork'
+import { thoughtsIn } from '../runtime/chatFind'
+import { FindWork, workSteps } from '../runtime/useFindWork'
+import { earlierWorkRow, workKey } from '@ramu/shared/chat/earlierWork'
 import { LoadingLine } from './LoadingLine'
 import { endingError } from '../runtime/turns'
 import { sameRowChat } from '../runtime/rowRedraw'
@@ -4299,22 +4301,22 @@ function EarlierWork({ item, chat }: { item: Extract<TranscriptItem, { kind: 'ea
   // Once read, it goes by the names its steps will have when the turn is loaded in full, so it is still open then.
   const [steps, setSteps] = useState<readonly string[]>([])
   const [open, setOpen] = useFold([`work:${item.from}`, ...steps], [])
-  const [work, setWork] = useState<TranscriptItem[] | 'loading' | 'failed' | null>(null)
+  const [work, setWork] = useState<readonly TranscriptItem[] | 'loading' | 'failed' | null>(null)
   const reading = useRef(false)
+  // Read by Find already, when a match of it is what opens this row.
+  const readByFind = useContext(FindWork).get(workKey(item))
+  const take = (items: readonly TranscriptItem[]) => {
+    const tools = items.flatMap((each) => (each.kind === 'tools' ? each.tools : each.kind === 'tool' ? [each] : []))
+    const thought = items.find((each) => each.kind === 'thinking')
+    setWork(items)
+    setSteps(tools.length ? runNames({ id: item.id, tools }) : thought ? [`thinking:${thought.id}`] : [])
+  }
   const read = async () => {
     if (reading.current || !chat.sessionId) return
     reading.current = true
     setWork('loading')
     try {
-      const rows = await store().invoke(chat.computerId, 'agent.work', chat.sessionId, item.from, item.to)
-      const items = transcript(
-        rows.map((row) => row.event),
-        rows.map((row) => row.seq),
-      )
-      const tools = items.flatMap((each) => (each.kind === 'tools' ? each.tools : each.kind === 'tool' ? [each] : []))
-      const thought = items.find((each) => each.kind === 'thinking')
-      setWork(items)
-      setSteps(tools.length ? runNames({ id: item.id, tools }) : thought ? [`thinking:${thought.id}`] : [])
+      take(workSteps(await store().invoke(chat.computerId, 'agent.work', chat.sessionId, item.from, item.to)))
     } catch {
       setWork('failed')
     } finally {
@@ -4323,7 +4325,9 @@ function EarlierWork({ item, chat }: { item: Extract<TranscriptItem, { kind: 'ea
   }
   // Opened, or left open when the row was drawn again: what it holds is read then.
   useEffect(() => {
-    if (open && work === null) void read()
+    if (!open || work !== null) return
+    if (readByFind) take(readByFind)
+    else void read()
   })
   const row = earlierWorkRow(item, say)
   // A group of Ramu's own tools wears its mark, as a settled group of them does.
@@ -4356,19 +4360,21 @@ function EarlierWork({ item, chat }: { item: Extract<TranscriptItem, { kind: 'ea
         {loaded ? (
           row.thought ? (
             <View style={THOUGHT_BODY}>
-              <Markdown
-                text={loaded.flatMap((step) => (step.kind === 'thinking' ? [step.text.trim()] : [])).join('\n\n')}
-                density="compact"
-                muted
-              />
+              <FindStep item={loaded[0]?.id ?? ''}>
+                <Markdown text={thoughtsIn(loaded)} density="compact" muted />
+              </FindStep>
             </View>
           ) : (
             <View style={{ gap: space.xs }}>
               {loaded.map((step) =>
                 step.kind === 'tool' ? (
-                  <ToolRow key={step.id} item={step} chatId={chat.id} />
+                  <FindStep key={step.id} item={step.id}>
+                    <ToolRow item={step} chatId={chat.id} />
+                  </FindStep>
                 ) : step.kind === 'thinking' ? (
-                  <ThinkingRow key={step.id} id={step.id} text={step.text} live={false} />
+                  <FindStep key={step.id} item={step.id}>
+                    <ThinkingRow id={step.id} text={step.text} live={false} />
+                  </FindStep>
                 ) : null,
               )}
             </View>

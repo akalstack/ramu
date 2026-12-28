@@ -67,7 +67,7 @@ function Paged({
       if (fail) throw new Error('offline')
       setEvents(all)
     },
-    readEarlierWork: async () => {},
+    openQuotedWork: async () => {},
     hostName: 'Studio',
   })
   return null
