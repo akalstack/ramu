@@ -179,8 +179,11 @@ export function AgentHeader({
       </InSummary>
       <InSummary taskId={taskId} slot="agents" shown={summary && agentCount > 0}>
         <AgentRoster
-          inline
           tasks={agentTasks}
+          onAll={() => {
+            closePopover()
+            onOpenAgent('*')
+          }}
           live={agentsLive}
           onOpen={(task) => {
             closePopover()

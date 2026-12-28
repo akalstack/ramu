@@ -40,6 +40,7 @@ import { fileProblemView, systemErrorKind, type FileProblemKind } from '@ramu/sh
 import { Nothing } from './NeedsYouParts'
 import { mediaKind, type MediaKind } from '@ramu/shared/mediaFile'
 import { FileMedia } from './FileMedia'
+import { HeaderActionsSheet, menuOf, type HeaderAction } from './HeaderActions'
 import { Stack, useFocusEffect, useRouter } from 'expo-router'
 import { copyText, failed } from '../runtime/feedback'
 import { useT, useSay } from '../i18n'
@@ -61,12 +62,11 @@ import { Markdown, ReferenceContext, type ReferenceActions } from '../components
 import { markdownLinkTarget, previewImagePath } from '@ramu/shared/workspace/fileLinks'
 import { useOpenLink } from '../runtime/openFile'
 import { diffMethod, type Revision } from '../runtime/gitRevision'
-import { Button, IconButton, Segmented, Sheet, T } from '../components/ui'
+import { Button, IconButton, Segmented, T } from '../components/ui'
 import { ImagePager } from './ImageViewer'
 import { findInLines, markTokens, matchFrom, matchOffset, matchesByLine, type FileMatch } from '../runtime/fileFind'
 import { FindBar } from './FindBar'
 import { KeyboardPadding } from './Keyboard'
-import { SheetGroup, SheetOption } from './SheetOptions'
 import { useFolderPictures } from '../runtime/useFolderPictures'
 import { FLOATING_ACTION_CLEARANCE, FloatingActionButton } from './FloatingActionButton'
 
@@ -830,6 +830,24 @@ export function FileViewer({
   )
 
   const copyPath = () => void copyText(shownFilePath(repoId, path))
+  // Finding is what a reader does most, so it keeps its button; everything else a file offers is behind ⋯.
+  const actions: HeaderAction[] = [
+    ...(editable && state.kind === 'text'
+      ? [
+          {
+            label: say('Edit'),
+            icon: Pencil,
+            symbol: 'pencil',
+            onPress: () => {
+              caret.current = 0
+              setDraft(state.raw)
+            },
+          } as const,
+        ]
+      : []),
+    { label: t.showInExplorer, icon: FolderSearch, symbol: 'folder', onPress: reveal },
+    { label: t.copyPath, icon: Copy, symbol: 'doc.on.doc', onPress: copyPath },
+  ]
   const findButton = (
     <HeaderButton icon={Search} label={say('Find in file')} systemIcon="magnifyingglass" onPress={openFind} />
   )
@@ -861,17 +879,6 @@ export function FileViewer({
             </>
           ) : (
             <>
-              {editable && state.kind === 'text' ? (
-                <HeaderButton
-                  icon={Pencil}
-                  label={say('Edit')}
-                  systemIcon="pencil"
-                  onPress={() => {
-                    caret.current = 0
-                    setDraft(state.raw)
-                  }}
-                />
-              ) : null}
               {!searching && mode === 'file' && (state.kind === 'text' || (svg && picture)) ? findButton : null}
               {changes.length ? (
                 <>
@@ -894,14 +901,7 @@ export function FileViewer({
               {revision ? (
                 <HeaderButton icon={Copy} label={t.copyPath} systemIcon="doc.on.doc" onPress={copyPath} />
               ) : (
-                <HeaderMenu
-                  label={say('More')}
-                  actions={[
-                    { label: t.showInExplorer, icon: 'folder', onPress: reveal },
-                    { label: t.copyPath, icon: 'doc.on.doc', onPress: copyPath },
-                  ]}
-                  onPress={() => setMenuOpen(true)}
-                />
+                <HeaderMenu label={say('More')} actions={menuOf(actions)} onPress={() => setMenuOpen(true)} />
               )}
             </>
           )
@@ -1190,26 +1190,7 @@ export function FileViewer({
           onPress={addFile}
         />
       ) : null}
-      <Sheet open={menuOpen} onClose={() => setMenuOpen(false)} title={name}>
-        <SheetGroup>
-          <SheetOption
-            icon={FolderSearch}
-            title={t.showInExplorer}
-            onPress={() => {
-              setMenuOpen(false)
-              reveal()
-            }}
-          />
-          <SheetOption
-            icon={Copy}
-            title={t.copyPath}
-            onPress={() => {
-              setMenuOpen(false)
-              copyPath()
-            }}
-          />
-        </SheetGroup>
-      </Sheet>
+      <HeaderActionsSheet open={menuOpen} onClose={() => setMenuOpen(false)} title={name} actions={actions} />
     </Screen>
   )
 }

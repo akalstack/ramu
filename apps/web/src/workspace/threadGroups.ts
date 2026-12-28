@@ -1,18 +1,35 @@
 import { useMemo } from 'react'
+import { isConversation } from '@ramu/shared/chat/conversations'
 import { threadBoard, type PlacedThread } from '@ramu/shared/chat/threadBoard'
+import { threadsOf } from '@ramu/shared/chat/threadSummary'
 import { boardDoneFilter, viewBoard, type BoardView } from '@ramu/shared/chat/workViews'
 import type { Project, Task } from '@ramu/shared/types'
 import { useDoneList } from '../work/doneList'
 import { useChatWork } from '../work/useChatWork'
+import { useHost } from './HostProvider'
 import { useWorkHosts } from './useWorkContents'
-import { useWorkspacesOf } from './workspace'
+import { useWorkspace, useWorkspacesOf } from './workspace'
 
 const NO_PROJECTS: Project[] = []
 const NO_HOSTS: string[] = []
 
+/** The threads a project leads on every host, or a thread on its own, from what this window already holds. */
+export function useLedThreads(taskId: string): readonly PlacedThread<Task>[] {
+  const { id: host } = useHost()
+  const ws = useWorkspace()
+  const work = useChatWork()
+  const task = ws.task(taskId)
+  const project = !!task && isConversation(task)
+  const own = useMemo(
+    () => (project ? null : threadsOf(taskId, ws.tasks).map((led) => ({ host, task: led }))),
+    [host, project, taskId, ws.tasks],
+  )
+  return own ?? work.of(host, taskId)
+}
+
 /** A chat's threads as `view` narrows them, with its done ones read a step at a time while `reads` or a search asks. */
 export function useThreadGroups(host: string, chatId: string, view: BoardView, reads: boolean) {
-  const threads = useChatWork().of(host, chatId)
+  const threads = useLedThreads(chatId)
   const sections = useMemo(() => {
     const hostOf = new Map(threads.map((thread) => [thread.task, thread.host]))
     return threadBoard(threads.map((thread) => thread.task)).map(({ group, threads: tasks }) => ({

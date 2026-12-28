@@ -30,6 +30,8 @@ const SAVED_KINDS: Record<SavedViewKind, 'every-host' | 'newer-hosts'> = {
   pulls: 'newer-hosts',
   outputs: 'newer-hosts',
   routines: 'newer-hosts',
+  repositories: 'newer-hosts',
+  started: 'newer-hosts',
 }
 
 /** Whether a tab of this kind, which a newer build may have saved, comes back with its thread. */

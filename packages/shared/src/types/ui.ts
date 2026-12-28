@@ -112,6 +112,13 @@ export type ViewDescriptor =
    * thread whose chat is open. A build that does not know this kind leaves it out of its tab strip's content.
    */
   | { kind: 'sources'; id: string }
+  /** The repositories a project's threads have used, each opening on its own page. One per workspace. */
+  | { kind: 'repositories'; id: string }
+  /**
+   * The threads an ordinary thread started, listed as a project's Threads tab lists its own. A project always has that
+   * tab (`threads`); a thread's is opened from its summary, and closes like any other.
+   */
+  | { kind: 'started'; id: string }
   /**
    * The side chat of one conversation (its Aside), beside it. One per conversation, so opening it again shows the open
    * tab; `taskId` is the thread it belongs to, which names the tab when several are open. A build that does not know this

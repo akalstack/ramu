@@ -81,6 +81,8 @@ export function viewKey(v: ViewInput | ViewDescriptor): string {
     case 'explorer':
     case 'scm':
     case 'sources':
+    case 'repositories':
+    case 'started':
     case 'threads':
     case 'start':
     case 'pulls':

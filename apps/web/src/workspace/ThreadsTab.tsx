@@ -1,6 +1,7 @@
 import { cn } from 'cn'
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 import { THREAD_BOARD_LABELS, type PlacedThread, type ThreadBoardGroup } from '@ramu/shared/chat/threadBoard'
+import { isConversation } from '@ramu/shared/chat/conversations'
 import { BOARD_VIEW, boardChoices, narrowing } from '@ramu/shared/chat/workViews'
 import { listSteps, type ListSteps } from '@ramu/shared/listSteps'
 import { isArchivedThread } from '@ramu/shared/archivedThreads'
@@ -68,6 +69,7 @@ export function useBesideShown(host: string, chatId: string | null): (ThreadPlac
 export function ThreadsTab({ taskId, visible }: { taskId: string; visible: boolean }) {
   const { id: host } = useHost()
   const beside = useBesideShown(host, taskId)
+  const show = useOpenFromChat(host, taskId)
   const store = useWorkspaceOf(beside?.host ?? host)
   const panel =
     beside && store?.workspaceVisible(beside.taskId)
@@ -85,12 +87,29 @@ export function ThreadsTab({ taskId, visible }: { taskId: string; visible: boole
           host={host}
           chatId={taskId}
           visible={visible}
+          show={show}
           shown={beside && `${beside.host}:${beside.taskId}`}
         />
       }
       detail={beside && <BesideSlot pane={paneKey(beside.host, beside.workspace)} visible={visible} />}
     />
   )
+}
+
+/** The threads an ordinary thread started, in the same list; each opens on its own, as from its summary. */
+export function StartedTab({ taskId, visible }: { taskId: string; visible: boolean }) {
+  const { id: host } = useHost()
+  const show = useOpenStarted(host, taskId)
+  return <ThreadsList host={host} chatId={taskId} visible={visible} show={show} shown={null} />
+}
+
+/** Opens a thread another one started, and remembers its row for the way back. */
+export function useOpenStarted(host: string, taskId: string) {
+  const ws = useWorkspace()
+  return useHandler((thread: PlacedThread<Task>) => {
+    lastOpened.set(`${host}:${taskId}`, threadKey(thread))
+    ws.openTask(thread.task.id)
+  })
 }
 
 /** Opens a thread from one of a project's lists of them: beside the project, or on its own host when it runs elsewhere. */
@@ -109,11 +128,13 @@ function ThreadsList({
   host,
   chatId,
   visible,
+  show,
   shown: openKey,
 }: {
   host: string
   chatId: string
   visible: boolean
+  show: (thread: PlacedThread<Task>) => void
   shown: string | null
 }) {
   useLanguage()
@@ -154,7 +175,6 @@ function ThreadsList({
     if (openKey) lastOpened.set(`${host}:${chatId}`, openKey)
     if (revealing) setRevealed(reveal)
   }, [host, chatId, openKey, revealing, reveal])
-  const show = useOpenFromChat(host, chatId)
   // Opened from the list, a thread's previous and next are the list's as it stands.
   const open = useHandler((thread: PlacedThread<Task>) => {
     setSteps(null)
@@ -177,7 +197,9 @@ function ThreadsList({
   // Nothing is left to pause once every thread is finished or done; a host that cannot pause says nothing about it.
   const pausable =
     !viewOnly &&
-    chat?.paused !== undefined &&
+    !!chat &&
+    isConversation(chat) &&
+    chat.paused !== undefined &&
     (chat.paused || sections.some(({ group }) => group !== 'done' && group !== 'finished'))
   const openCount = sections.reduce((sum, { group, threads }) => sum + (group === 'done' ? 0 : threads.length), 0)
   const offered: typeof sections =

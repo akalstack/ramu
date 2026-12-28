@@ -18,7 +18,13 @@ const store = {
     { id: 'p1', name: 'api' },
     { id: 'p2', name: 'web' },
   ],
-  task: (id: string) => ({ id, paused: false, ...(id.startsWith('old') && { doneAt: 1 }) }),
+  task: (id: string) => ({
+    id,
+    paused: false,
+    ...(id.startsWith('chat') && { channel: 'app', projectId: 'no-project' }),
+    ...(id.startsWith('old') && { doneAt: 1 }),
+  }),
+  tasks: [] as Partial<Task>[],
   unread: new Set<string>(),
   taskUi: { a: { views: [{ id: 'v', kind: 'terminal' }], activeViewId: 'v' } },
   workspaceOf: (id: string) => id,
@@ -56,7 +62,7 @@ vi.mock('../src/sidebar/projects/TaskRow', () => ({
       task.title,
     ),
 }))
-import { ThreadsTab } from '../src/workspace/ThreadsTab'
+import { StartedTab, ThreadsTab } from '../src/workspace/ThreadsTab'
 import { paneHost, paneKey, setBesideThread, setSwitchSlot } from '../src/workspace/besideThreads'
 import { PaneHome } from '../src/workspace/PaneSlots'
 import { besideThreadList, listRange } from '../src/workspace/paneSizes'
@@ -135,6 +141,18 @@ it('searches threads and opens the done ones that fit, then says so when none do
   expect(screen.getByText('No threads match these filters')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
   expect(rows()).toHaveLength(6)
+})
+
+it('lists what an ordinary thread started, with the same search and nothing to pause', () => {
+  store.tasks = ['a', 'b', 'c', 'd', 'e', 'f', 'other'].map((id) => ({
+    ...placed(id, 'p1').task,
+    ...(id === 'other' ? {} : { startedFrom: { taskId: 'lead', groupId: 'g', title: '' } }),
+  }))
+  render(createElement(StartedTab, { taskId: 'lead', visible: true }))
+  expect(rows()).toHaveLength(6)
+  expect(screen.queryByRole('button', { name: 'Pause project' })).toBeNull()
+  search('fix b')
+  expect(rows()).toEqual(['Fix b'])
 })
 
 it('narrows by repository on the host too, and leaves the done ones out under another state', async () => {

@@ -3,17 +3,18 @@ import { useRouter } from 'expo-router'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { SUMMARY_SHOWN } from '@ramu/shared/chat/threadSummary'
 import { taskPullRequestState } from '@ramu/shared/pullRequestState'
-import { CalendarClock, ChevronRight, Ellipsis, GitPullRequest } from '../icons'
+import { CalendarClock, GitPullRequest } from '../icons'
 import { useSay } from '../i18n'
 import { openPullRequestLink } from '../runtime/openPullRequest'
 import { nextRunText } from '../runtime/routineModel'
 import { useLatestStore, useStoreFields } from '../runtime/store'
 import type { Chat } from '../runtime/types'
 import { useWorkContents } from '../runtime/useWorkContents'
-import { control, font, useTheme } from '../theme'
-import { StateBadge } from './PullRequestParts'
+import { font } from '../theme'
+import { PullRequestFoot } from './PullRequestParts'
 import { FoldingGroup, SheetOption } from './SheetOptions'
 import { T } from './ui'
+import { ViewAll } from './ViewAll'
 
 /**
  * What came of a chat and the threads it started, or of one thread, as the desktop's panel lists it beside the
@@ -25,11 +26,14 @@ export function WorkContentsGroups({
   chat,
   onArtifact,
   leave,
+  leaveToList,
 }: {
   chat: Chat
   onArtifact?: (id: string) => void
   /** Closes the sheet, then goes where a row leads. */
   leave: (go: () => void) => void
+  /** The same for the page of a whole list, whose Back comes here again. */
+  leaveToList: (go: () => void) => void
 }) {
   const say = useSay()
   const latest = useLatestStore()
@@ -38,22 +42,31 @@ export function WorkContentsGroups({
   const contents = useWorkContents(chat)
   const { list: pullList, hosts: pullHosts, total: pullTotal } = contents.pullRequests
   const pulls = isConversation(chat) ? pullList.view(pullHosts, {}).rows : []
+  const pullsShown = pulls.slice(0, SUMMARY_SHOWN)
+  // One thread's name on every row would say nothing.
+  const severalThreads = new Set(pullsShown.map(({ host, threadId }) => `${host}:${threadId}`)).size > 1
   const { list: artifactList, hosts: artifactHosts, total: artifactTotal } = contents.artifacts
   const artifacts = artifactList.view(artifactHosts, {}).rows
   const { routines } = contents.routines
   const all = (kind: 'pulls' | 'artifacts' | 'routines') => () =>
-    leave(() => router.push({ pathname: '/chat/[id]/work', params: { id: chat.id, kind } }))
+    leaveToList(() => router.push({ pathname: '/chat/[id]/work', params: { id: chat.id, kind } }))
   return (
     <>
       {pulls.length ? (
         <Group foldKey="info-pulls" title={say('Pull requests')} total={pullTotal} onAll={all('pulls')}>
-          {pulls.slice(0, SUMMARY_SHOWN).map(({ host, pullRequest, threadId, threadTitle }) => (
+          {pullsShown.map(({ host, pullRequest, threadId, threadTitle }) => (
             <SheetOption
               key={pullRequest.url}
               icon={GitPullRequest}
               title={`#${pullRequest.number} ${pullRequest.title}`}
-              help={host === chat.computerId && threadId === chat.taskId ? undefined : threadTitle}
-              trailing={<StateBadge state={taskPullRequestState(pullRequest)} />}
+              foot={
+                <PullRequestFoot
+                  state={taskPullRequestState(pullRequest)}
+                  {...(severalThreads && !(host === chat.computerId && threadId === chat.taskId)
+                    ? { thread: threadTitle }
+                    : {})}
+                />
+              }
               onPress={() => leave(() => openPullRequestLink(latest(), router, host, pullRequest.url, say))}
             />
           ))}
@@ -117,20 +130,10 @@ function Group({
   onAll: () => void
   children: ReactNode[]
 }) {
-  const say = useSay()
-  const { c } = useTheme()
   return (
     <FoldingGroup foldKey={foldKey} title={title}>
       {children}
-      {total > children.length ? (
-        <SheetOption
-          key="all"
-          icon={Ellipsis}
-          title={say('View all')}
-          trailing={<ChevronRight size={control.icon.default} color={c.text2} />}
-          onPress={onAll}
-        />
-      ) : null}
+      {total > children.length ? <ViewAll key="all" total={String(total)} onPress={onAll} /> : null}
     </FoldingGroup>
   )
 }

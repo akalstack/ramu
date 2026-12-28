@@ -51,6 +51,7 @@ import { LoginBadge, useThreadLoginBadge } from './LoginBadge'
 import { useCurrency } from '../runtime/useCurrency'
 import { THREAD_COST_KEY, threadCostShown, threadCostWords, type ThreadCost } from '@ramu/shared/usageCost'
 import { afterDismissals } from '../runtime/presentation'
+import type { WorkKind } from '../app/chat/[id]/work'
 import { WorkContentsGroups } from './WorkContentsGroups'
 import { ProjectPlaceGroups } from './ProjectPlace'
 import { SummaryThreadsGroup, ThreadSummaryGroups } from './ThreadSummaryGroups'
@@ -72,6 +73,7 @@ export function ThreadInfoSheet({
   onReview,
   onThread,
   onThreads,
+  onList,
   onArtifact,
   viewOnly,
 }: {
@@ -90,8 +92,10 @@ export function ThreadInfoSheet({
   onReview?: () => void
   /** Opens another thread, on this host unless another is named, such as one in the line to deliver. */
   onThread?: (taskId: string, computerId?: string) => void
-  /** Opens a chat's Threads list. */
+  /** Opens the Threads list. */
   onThreads: () => void
+  /** The sheet closes for a page that lists more of what it shows. */
+  onList: () => void
   /** Opens an artifact the thread made. */
   onArtifact?: (id: string) => void
   viewOnly?: boolean
@@ -125,6 +129,14 @@ export function ThreadInfoSheet({
           afterDismissals(act)
         }
       : undefined
+  // Back from a page that lists more of what is here comes to this sheet again.
+  const toList = (go: () => void) =>
+    then(() => {
+      onList()
+      go()
+    })!
+  const listPage = (kind: WorkKind) =>
+    toList(() => router.push({ pathname: '/chat/[id]/work', params: { id: chat.id, kind } }))
   const commands = useChatCommands(chat)
   const reportsTo = reportsBackTo(chat)
   const lifecycle = chatLifecycle(chat)
@@ -173,7 +185,7 @@ export function ThreadInfoSheet({
     <SummaryThreadsGroup
       chat={chat}
       onThread={onThread && ((thread) => then(() => onThread(thread.taskId, thread.computerId))!())}
-      onAll={conversation ? then(onThreads) : undefined}
+      onAll={toList(onThreads)}
     />
   )
   return (
@@ -184,7 +196,8 @@ export function ThreadInfoSheet({
             {chat.title}
           </T>
           <View style={{ flexDirection: 'row' }}>
-            <LifecycleChip chat={chat} />
+            {/* The one place with room to name what it waits for in full. */}
+            <LifecycleChip chat={chat} lines={2} />
           </View>
           {notes.length ? (
             <CutText size={font.caption} tone="text2" lines={4}>
@@ -209,22 +222,30 @@ export function ThreadInfoSheet({
           threads={started}
           place={
             conversation ? (
-              <ProjectPlaceGroups chat={chat} open={open} viewOnly={viewOnly} leave={(go) => then(go)!()} />
+              <ProjectPlaceGroups
+                chat={chat}
+                open={open}
+                viewOnly={viewOnly}
+                leave={(go) => then(go)!()}
+                leaveToList={(go) => toList(go)()}
+              />
             ) : null
           }
           onReview={then(onReview)}
           onPullRequests={
             viewOnly || !store.isOnline(chat.computerId)
               ? undefined
-              : then(() => router.push({ pathname: '/chat/[id]/pull-requests', params: { id: chat.id } }))
+              : toList(() => router.push({ pathname: '/chat/[id]/pull-requests', params: { id: chat.id } }))
           }
           onInstructions={viewOnly ? undefined : then(() => openInstructions(router, chat))}
           onContext={viewOnly ? undefined : then(() => openChatContext(router, chat))}
+          onSources={listPage('sources')}
           results={
             <WorkContentsGroups
               chat={chat}
               onArtifact={onArtifact && ((id) => then(() => onArtifact(id))!())}
               leave={(go) => then(go)!()}
+              leaveToList={(go) => toList(go)()}
             />
           }
         />

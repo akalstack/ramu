@@ -1,41 +1,32 @@
-import {
-  ChevronDown,
-  ChevronRight,
-  Ellipsis,
-  GitBranch,
-  Layers,
-  ListChecks,
-  MessagesSquare,
-  Plug,
-  Sparkles,
-  GitPullRequest,
-} from '../icons'
+import { ChevronDown, ChevronUp, GitBranch, Layers, ListChecks, MessagesSquare, GitPullRequest } from '../icons'
 import { Linking, View } from 'react-native'
 import { useSay } from '../i18n'
 import { summaryThreads, SUMMARY_THREADS, threadBoardTotals } from '@ramu/shared/chat/threadBoard'
 import { shownDone } from '@ramu/shared/chat/threadDone'
-import { Fragment, useEffect, useState, type ReactNode } from 'react'
-import { useLatestStore, useStore, useStoreValue } from '../runtime/store'
+import { Fragment, useState, type ReactNode } from 'react'
+import { useStore, useStoreValue } from '../runtime/store'
 import { STANDALONE, type Chat } from '../runtime/types'
 import { control, font, space, useTheme } from '../theme'
 import { FoldingGroup, SheetGroup, SheetOption } from './SheetOptions'
+import { isConversation } from '@ramu/shared/chat/conversations'
 import { planProgress } from '@ramu/shared/chat/planSteps'
-import { SUMMARY_GROUPS, type SummaryRowName } from '@ramu/shared/chat/threadSummary'
+import { SUMMARY_GROUPS, SUMMARY_SHOWN, type SummaryRowName } from '@ramu/shared/chat/threadSummary'
 import { taskPullRequestState } from '@ramu/shared/pullRequestState'
 import { PlanSteps } from './PlanSteps'
-import { PullRequestGlanceGroup, PullRequestGlyph, StateBadge } from './PullRequestParts'
-import type { ThreadSources } from '@ramu/shared/chat/threadSources'
+import { PullRequestFoot, PullRequestGlanceGroup, PullRequestGlyph } from './PullRequestParts'
+import { useThreadSources } from '../runtime/useThreadSources'
+import { SOURCE_KINDS } from './sourceKinds'
 import { useThreadChanges } from '../runtime/threadChanges'
 import { paletteTone, T } from './ui'
 import { rowGoal } from '../runtime/rowGoal'
 import { boardSummary } from '../runtime/startedSummary'
 import { SummaryLine, useLedThreads } from './StartedCounts'
+import { ViewAll } from './ViewAll'
 import { ThreadRowMark, ThreadRowTime, useThreadRowState } from './ThreadRowState'
 
 /**
  * The threads a project or thread leads, by the desktop's rules: those that ask the person, failed, work, wait or have
- * work to review, a few at most, under how they all stand in words. View all opens a project's Threads list and unfolds
- * a thread's own here. Read from the thread list the phone already keeps live, so rows update in place.
+ * work to review, a few at most, under how they all stand in words. View all opens the list of them all. Read from the thread list the phone already keeps live, so rows update in place.
  */
 export function SummaryThreadsGroup({
   chat,
@@ -44,11 +35,10 @@ export function SummaryThreadsGroup({
 }: {
   chat: Chat
   onThread?: (thread: Chat) => void
-  /** Opens a project's Threads list; a thread has none. */
-  onAll?: () => void
+  /** Opens the Threads list. */
+  onAll: () => void
 }) {
   const say = useSay()
-  const [unfolded, setUnfolded] = useState(false)
   const { threads, sections } = useLedThreads(chat)
   // An older finished thread may still be only on its host.
   const partly = useStoreValue(({ doneBases }) =>
@@ -59,9 +49,6 @@ export function SummaryThreadsGroup({
   )
   if (!threads.length) return null
   const pressing = summaryThreads(sections, rowGoal).slice(0, SUMMARY_THREADS)
-  const rest = unfolded
-    ? sections.flatMap((section) => section.threads).filter((other) => !pressing.includes(other))
-    : []
   const named = new Set(threads.map((other) => `${other.computerId}:${other.projectId}`)).size > 1
   const row = (other: Chat) => (
     <SummaryThreadRow
@@ -78,19 +65,9 @@ export function SummaryThreadsGroup({
       right={<SummaryLine parts={boardSummary(threadBoardTotals(sections))} />}
     >
       {pressing.map(row)}
-      {rest.map(row)}
-      {!unfolded && (onAll || threads.length > pressing.length) ? (
-        <SheetOption
-          key="all"
-          icon={onAll ? MessagesSquare : Ellipsis}
-          title={say('View all')}
-          trailing={
-            <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
-              {`${threads.length}${onAll && partly ? '+' : ''}`}
-            </T>
-          }
-          onPress={onAll ?? (() => setUnfolded(true))}
-        />
+      {/* A project's list also holds what is done, so its way there stands even when every row is here. */}
+      {isConversation(chat) || threads.length > pressing.length ? (
+        <ViewAll key="all" icon={MessagesSquare} total={`${threads.length}${partly ? '+' : ''}`} onPress={onAll} />
       ) : null}
     </FoldingGroup>
   )
@@ -134,15 +111,11 @@ function SummaryThreadRow({ chat, named, onPress }: { chat: Chat; named: boolean
   )
 }
 
+/** The arrow of a row that opens something under itself; one that opens a page has its own (`ViewAll`). */
 function FoldMark({ open }: { open: boolean }) {
   const { c } = useTheme()
-  const Mark = open ? ChevronDown : ChevronRight
+  const Mark = open ? ChevronUp : ChevronDown
   return <Mark size={control.icon.default} color={c.text2} />
-}
-
-export const ViewAll = ({ onPress }: { onPress: () => void }) => {
-  const say = useSay()
-  return <SheetOption icon={Ellipsis} title={say('View all')} trailing={<FoldMark open={false} />} onPress={onPress} />
 }
 
 /**
@@ -162,6 +135,7 @@ export function ThreadSummaryGroups({
   onPullRequests,
   onInstructions,
   onContext,
+  onSources,
 }: {
   chat: Chat
   project?: string
@@ -176,6 +150,8 @@ export function ThreadSummaryGroups({
   onPullRequests?: (() => void) | undefined
   onInstructions?: (() => void) | undefined
   onContext?: (() => void) | undefined
+  /** Opens the list of everything the thread drew on. */
+  onSources: () => void
 }) {
   const groups: Partial<Record<SummaryRowName, ReactNode>> = {
     progress: <ProgressGroup chat={chat} />,
@@ -194,7 +170,7 @@ export function ThreadSummaryGroups({
         <InstructionsGroup chat={chat} kind={chat.instructions} onPress={onInstructions} onContext={onContext} />
       ) : null,
     threads,
-    sources: <SourcesGroup chat={chat} />,
+    sources: <SourcesGroup chat={chat} onAll={onSources} />,
     folder: place,
   }
   return SUMMARY_GROUPS.flatMap((group) => group.rows).map((name) => <Fragment key={name}>{groups[name]}</Fragment>)
@@ -274,30 +250,32 @@ function ChangesGroup({
   const say = useSay()
   const store = useStore()
   const changes = useThreadChanges(store.invoke, store.isOnline(chat.computerId), chat)
+  // A project works in repositories through its threads: with no code folder of its own there is nothing to name here.
+  const shown = changes && (chat.projectId !== STANDALONE || changes.added || changes.removed) ? changes : null
   // Several are a group of their own, which says how they stand.
   const several = chat.pullRequest?.otherCount ? chat.pullRequest : null
   const pr = several ? null : chat.pullRequest
   const group =
-    changes || pr ? (
+    shown || pr ? (
       <FoldingGroup foldKey="info-changes" title={say('Changes')}>
-        {changes ? (
+        {shown ? (
           <SheetOption
             key="changes"
             icon={GitBranch}
-            title={place || say('Changes')}
+            title={(chat.projectId !== STANDALONE && place) || say('Changes')}
             onPress={onReview}
             trailing={
-              changes.added > 0 || changes.removed > 0 ? (
+              shown.added > 0 || shown.removed > 0 ? (
                 <T
                   size={font.caption}
                   style={{ fontVariant: ['tabular-nums'] }}
                   accessibilityLabel={say('{0} lines added, {1} lines removed', {
-                    '0': changes.added,
-                    '1': changes.removed,
+                    '0': shown.added,
+                    '1': shown.removed,
                   })}
                 >
-                  <T size={font.caption} tone="ok">{`+${changes.added}`}</T>
-                  <T size={font.caption} tone="bad">{` −${changes.removed}`}</T>
+                  <T size={font.caption} tone="ok">{`+${shown.added}`}</T>
+                  <T size={font.caption} tone="bad">{` −${shown.removed}`}</T>
                 </T>
               ) : undefined
             }
@@ -308,7 +286,7 @@ function ChangesGroup({
             key="pull-request"
             icon={GitPullRequest}
             title={`#${pr.number} ${pr.title}`}
-            trailing={<StateBadge state={taskPullRequestState(pr)} />}
+            foot={<PullRequestFoot state={taskPullRequestState(pr)} />}
             onPress={() => void Linking.openURL(pr.url)}
           />
         ) : null}
@@ -324,40 +302,22 @@ function ChangesGroup({
   )
 }
 
-/** The connectors and skills the thread drew on. */
-function SourcesGroup({ chat }: { chat: Chat }) {
+/** The connectors and skills the thread drew on, the first few of them. */
+function SourcesGroup({ chat, onAll }: { chat: Chat; onAll: () => void }) {
   const say = useSay()
   const sources = useThreadSources(chat)
-  if (!sources || !(sources.connectors.length + sources.skills.length)) return null
+  if (!sources?.length) return null
   return (
     <FoldingGroup foldKey="info-sources" title={say('Sources')}>
-      {sources.connectors.map((name) => (
-        <SheetOption key={`connector:${name}`} icon={Plug} title={name} help={say('Connector')} />
+      {sources.slice(0, SUMMARY_SHOWN).map(({ kind, name }) => (
+        <SheetOption
+          key={`${kind}:${name}`}
+          icon={SOURCE_KINDS[kind].icon}
+          title={name}
+          help={say(SOURCE_KINDS[kind].label)}
+        />
       ))}
-      {sources.skills.map((name) => (
-        <SheetOption key={`skill:${name}`} icon={Sparkles} title={name} help={say('Skill')} />
-      ))}
+      {sources.length > SUMMARY_SHOWN ? <ViewAll key="all" total={String(sources.length)} onPress={onAll} /> : null}
     </FoldingGroup>
   )
-}
-
-/** The connectors and skills a thread's agents used, read when the sheet opens; null until read and on an older host. */
-function useThreadSources(chat: Chat): ThreadSources | null {
-  const latest = useLatestStore()
-  const [sources, setSources] = useState<ThreadSources | null>(null)
-  const online = useStoreValue((store) => store.isOnline(chat.computerId))
-  useEffect(() => {
-    if (!online) return
-    let current = true
-    latest()
-      .invoke(chat.computerId, 'agent.sources', chat.taskId)
-      .then(
-        (value) => current && setSources(value),
-        () => undefined,
-      )
-    return () => {
-      current = false
-    }
-  }, [online, chat.computerId, chat.taskId, latest])
-  return sources
 }

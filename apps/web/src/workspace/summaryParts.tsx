@@ -1,8 +1,7 @@
-import { useId, useState, type ComponentProps, type ReactNode } from 'react'
+import { useId, type ComponentProps, type ReactNode } from 'react'
 import { cn } from 'cn'
-import { SUMMARY_SHOWN } from '@ramu/shared/chat/threadSummary'
 import { Button } from '@/components/desktop-button'
-import { ChevronDown } from '@/icons'
+import { ChevronDown, ChevronRight } from '@/icons'
 import { t, useLanguage } from '../i18n'
 import { Menu, type MenuEntry } from '../Menu'
 
@@ -124,40 +123,34 @@ export function RowArrow({ open }: { open?: boolean }) {
   return <ChevronDown className={cn('transition-transform', open && 'rotate-180')} aria-hidden="true" />
 }
 
-/** A quiet row that folds the rows under it. */
-export function FoldRow({
-  open,
-  onToggle,
-  ...row
-}: { open: boolean; onToggle: () => void } & Pick<ComponentProps<typeof Row>, 'icon' | 'title' | 'children'>) {
-  return <Row {...row} quiet aria-expanded={open} value={<RowArrow open={open} />} onClick={onToggle} />
-}
-
-/** The first few of a list, and the rest behind View all, which `counts` sums up. */
-export function ShortList({ rows, counts, icon }: { rows: ReactNode[]; counts: string; icon: ReactNode }) {
+/** The end of a short list: how many there are in all, and the way to the tab that lists them with its search. */
+export function ViewAllRow({
+  icon,
+  total,
+  label,
+  onClick,
+}: {
+  icon: ReactNode
+  /** How many there are; left out where the label already counts them. */
+  total?: string
+  label?: string
+  onClick: () => void
+}) {
   useLanguage()
-  const [all, setAll] = useState(false)
   return (
-    <>
-      {rows.slice(0, SUMMARY_SHOWN)}
-      {all && (
-        <div data-unfolded="" className="flex flex-col gap-0.5">
-          {rows.slice(SUMMARY_SHOWN)}
-        </div>
-      )}
-      {rows.length > SUMMARY_SHOWN && (
-        <FoldRow icon={icon} open={all} title={counts} onToggle={() => setAll((open) => !open)}>
-          {all ? (
-            t('Show less')
-          ) : (
-            <>
-              <span className="flex-none">{t('View all')}</span>
-              <span className="min-w-0 truncate text-caption">{counts}</span>
-            </>
-          )}
-        </FoldRow>
-      )}
-    </>
+    <Row
+      quiet
+      icon={icon}
+      value={
+        <>
+          {total}
+          <ChevronRight aria-hidden="true" />
+        </>
+      }
+      onClick={onClick}
+    >
+      {label ?? t('View all')}
+    </Row>
   )
 }
 

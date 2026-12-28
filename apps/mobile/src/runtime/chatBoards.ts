@@ -81,7 +81,7 @@ export type BoardRow =
   | { kind: 'missing'; key: string; hosts: readonly string[] }
 
 /** The chat's done threads this phone holds. */
-export const boardDone = ({ sections }: ChatBoard): readonly Chat[] =>
+export const boardDone = ({ sections }: Pick<ChatBoard, 'sections'>): readonly Chat[] =>
   sections.find(({ group }) => group === 'done')?.threads ?? NONE.threads
 
 /**
@@ -89,7 +89,7 @@ export const boardDone = ({ sections }: ChatBoard): readonly Chat[] =>
  * `useDoneList`) and closes to its heading.
  */
 export function boardRows(
-  { sections }: ChatBoard,
+  { sections }: Pick<ChatBoard, 'sections'>,
   doneOpen: boolean,
   done: DonePart<Chat>,
   missing: readonly string[],

@@ -20,9 +20,14 @@ export function openSourceControl(ws: PanelApi, taskId: string) {
   ws.openView(taskId, { kind: 'scm' })
 }
 
-/** Threads: a project's list of them. */
-export function openThreads(ws: PanelApi, taskId: string) {
-  ws.openView(taskId, THREADS_VIEW)
+/** Threads: a project's list of them, which it always has, or a thread's own, a tab like the others. */
+export function openThreads(ws: PanelApi, taskId: string, project: boolean) {
+  ws.openView(taskId, project ? THREADS_VIEW : { kind: 'started' })
+}
+
+/** Repositories: those a project's threads have used. */
+export function openRepositories(ws: PanelApi, taskId: string) {
+  ws.openView(taskId, { kind: 'repositories' })
 }
 
 /** Sources: its tab, which is added once per workspace and shown again when it is already there. */

@@ -126,7 +126,7 @@ import { useThreadToolActivity } from '../../../runtime/useThreadToolActivity'
 import { ComputerActivity } from '../../../components/ComputerActivity'
 import { OpenThreadViewer } from '../../../components/ActionPlaceButton'
 import { OpenHostPage } from '../../../components/LinkMenu'
-import { presentSurface } from '../../../runtime/presentation'
+import { presentSurface, whenUncovered } from '../../../runtime/presentation'
 import { threadViewerParam, type ThreadViewer } from '../../../runtime/actionPlace'
 import { translate, type TranslationValues } from '@ramu/shared/i18n'
 import { commentSends, pendingComments } from '@ramu/shared/review/pendingComments'
@@ -293,6 +293,9 @@ const OPENED_SETTLE_MS = 250
 /** How long after a letter a find moves to its match, so typing does not move the list each time. */
 const TYPING_MS = 220
 
+/** How long a screen takes to slide away before a sheet can open over the one behind it. */
+const PAGE_LEAVES_MS = 450
+
 export default function ChatScreen() {
   const { id, from, started, approve, asks, view, tab, details } = useLocalSearchParams<{
     id: string
@@ -383,6 +386,16 @@ function ChatView({
   const [startFrom, setStartFrom] = useState<string | null>(null)
   // The thread's details, opened from its title.
   const [infoOpen, setInfoOpen] = useState(details)
+  // A list opened from the details covers this screen; back from it, the details are open again.
+  const infoAgain = useRef(false)
+  useFocusEffect(
+    useCallback(() => {
+      if (!infoAgain.current) return
+      infoAgain.current = false
+      // Once the page has slid away: iOS shows nothing for a sheet asked for while another screen is leaving.
+      return whenUncovered(() => setInfoOpen(true), PAGE_LEAVES_MS)
+    }, []),
+  )
   const [goalOpen, setGoalOpen] = useState(false)
   // What the strip above the message box is told: a message went out, or a model was picked, which at a limit takes
   // along the held threads ticked there.
@@ -3185,6 +3198,9 @@ function ChatView({
               viewOnly={viewOnly}
               onReview={openChanges}
               onThreads={openThreads}
+              onList={() => {
+                infoAgain.current = true
+              }}
               onThread={(taskId, computerId = chat.computerId) =>
                 router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(computerId, taskId) } })
               }

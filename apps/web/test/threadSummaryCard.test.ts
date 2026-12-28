@@ -273,7 +273,7 @@ it('leaves a chat’s threads to its panel, and says where a project works only 
   expect(rows().slice(-3)).toEqual(['folder', 'repositories', 'host'])
 })
 
-it('lists the started threads that are at work or ask something, and unfolds the rest', async () => {
+it('lists the started threads that are at work or ask something, and opens the list of them all', async () => {
   everything()
   await show()
   expect(text('threads')).toBe('AsksWorkingView all3')
@@ -281,7 +281,8 @@ it('lists the started threads that are at work or ask something, and unfolds the
   fireEvent.click(screen.getByRole('button', { name: 'Asks' }))
   expect(state.openTask).toHaveBeenCalledWith('b')
   fireEvent.click(screen.getByRole('button', { name: /^View all/ }))
-  expect(text('threads')).toBe('AsksWorkingFinishedShow less')
+  expect(state.openView).toHaveBeenCalledWith('t', { kind: 'started' })
+  expect(text('threads')).toBe('AsksWorkingView all3')
 })
 
 const led = (id: string, more: Record<string, unknown> = {}) => ({

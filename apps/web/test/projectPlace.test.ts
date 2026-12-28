@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
   folder: null as unknown,
   events: [] as string[],
   viewOnly: false,
+  repositories: 1,
   changed: new Set<() => void>(),
 }))
 const project = {
@@ -44,18 +45,21 @@ vi.mock('../src/workspace/computers', () => ({
 }))
 vi.mock('../src/workspace/panelOpen', () => ({
   openFiles: (_: unknown, id: string) => state.events.push(`files ${id}`),
+  openRepositories: (_: unknown, id: string) => state.events.push(`repositories ${id}`),
 }))
 vi.mock('../src/workspace/panelTarget', () => ({ setSavedPanelTarget: () => {} }))
 vi.mock('../src/workspace/workspace', () => ({
   useHostRuntime: () => ({ on: runtimeOn }),
   useWorkspace: () => ({
     bindings: {},
-    tasks: [project, thread],
-    projects: [{ id: 'app', name: 'app', root: '/code/app' }],
+    task: (id: string) => (id === 'p' ? project : undefined),
+    tasks: [project, ...names().map((name) => ({ ...thread, id: `t-${name}`, projectId: name }))],
+    projects: names().map((name) => ({ id: name, name, root: `/code/${name}` })),
     openProject: (id: string) => state.events.push(`repository ${id}`),
     openView: (id: string, view: { kind: string }) => state.events.push(`${view.kind} ${id}`),
   }),
 }))
+const names = () => ['app', 'api', 'site', 'docs', 'infra', 'tools', 'ios', 'cli'].slice(0, state.repositories)
 const runtimeOn = (_: string, listener: () => void) => {
   state.changed.add(listener)
   return () => void state.changed.delete(listener)
@@ -64,6 +68,8 @@ const runtimeOn = (_: string, listener: () => void) => {
 const { queryClient } = await import('../src/dataQueries')
 const { ProjectFolderRow, ProjectHostRow, ProjectRepositoryRows, useFolderNotice } =
   await import('../src/workspace/ProjectPlace')
+
+const { RepositoriesTab } = await import('../src/workspace/RepositoriesTab')
 
 const Notice = ({ task }: { task: Task }) => useFolderNotice(task) ?? createElement('i', null, 'quiet')
 const draw = (...children: Parameters<typeof createElement>[]) =>
@@ -76,6 +82,7 @@ beforeEach(() => {
   queryClient.clear()
   state.events = []
   state.viewOnly = false
+  state.repositories = 1
   folder({ path: '/Users/me/Ramu/Garden', state: 'ready' })
 })
 afterEach(cleanup)
@@ -91,6 +98,31 @@ it('opens the project folder in Files, its repositories and its host from the de
   fireEvent.click(screen.getByRole('button', { name: 'app' }))
   expect(state.events.filter((event) => event !== 'tasks.folder')).toEqual(['files p', 'repository app'])
   expect(screen.getByText('Mac mini')).toBeTruthy()
+})
+
+it.each([2, 3, 4])('shows three of %i repositories at most, and the way to a tab of them all past that', (count) => {
+  state.repositories = count
+  draw([ProjectRepositoryRows, { task: project }] as never)
+  const shown = names().filter((name) => screen.queryByRole('button', { name }))
+  expect(shown).toHaveLength(Math.min(count, 3))
+  const all = screen.queryByRole('button', { name: /^View all/ })
+  expect(all?.textContent).toBe(count > 3 ? 'View all4' : undefined)
+  if (all) fireEvent.click(all)
+  expect(state.events).toEqual(count > 3 ? ['repositories p'] : [])
+})
+
+it('lists every repository in its tab, with a search once there are several', () => {
+  state.repositories = 8
+  draw([RepositoriesTab, { taskId: 'p' }] as never)
+  const rows = () => names().filter((name) => screen.queryByText(name))
+  expect(rows()).toHaveLength(8)
+  const search = screen.getByRole('textbox', { name: 'Search repositories' })
+  fireEvent.change(search, { target: { value: 'code/ap' } })
+  expect(rows()).toEqual(['app', 'api'])
+  fireEvent.click(screen.getByText('api'))
+  expect(state.events).toEqual(['repository api'])
+  fireEvent.change(search, { target: { value: 'nothing' } })
+  expect(screen.getByText('No matches')).toBeTruthy()
 })
 
 it('gives a device that only reads the folder’s place, with nothing to press', async () => {
