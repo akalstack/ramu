@@ -85,7 +85,7 @@ import { SentArrive, Shimmer } from '../components/Motion'
 import { SENT_ROW, SentBubble } from '../components/Outbox'
 import { attachmentsOf } from '../runtime/attachmentPreviews'
 import { ChatDateLabel } from '../components/Transcript'
-import { formatChatDate } from '@ramu/shared/chat/chatDates'
+import { formatChatDay } from '@ramu/shared/chat/chatDates'
 import { Composer, type ModelChoice } from '../components/Composer'
 import { IconButton, Row, Sheet, T, tap } from '../components/ui'
 import { SheetSlot } from '../components/SheetSlot'
@@ -954,7 +954,7 @@ export default function NewChat() {
           >
             <View style={{ paddingBottom: space.m }} />
             <SentArrive identity={`routing:${routing.sentAt}`} start>
-              <ChatDateLabel date={formatChatDate(routing.sentAt, Date.now(), store.language)} />
+              <ChatDateLabel date={formatChatDay(routing.sentAt, Date.now(), store.language).day} />
               {routing.text || routing.attachments?.length ? (
                 <View style={SENT_ROW}>
                   <SentBubble text={routing.text} files={attachmentsOf(routing.attachments)} computerId={pc?.id} />

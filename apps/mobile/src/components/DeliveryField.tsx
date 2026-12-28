@@ -23,11 +23,18 @@ export function DeliveryField({
   online,
   value,
   onChange,
+  asked,
+  toAsked,
+  onAsked,
 }: {
   computerId: string
   online: boolean
   value: ChatTarget | undefined
   onChange: (value: ChatTarget | undefined) => void
+  /** The chat app conversation that asked for the routine, offered beside the listed chats. */
+  asked: { title: string } | null
+  toAsked: boolean
+  onAsked: () => void
 }) {
   const say = useSay()
   const store = useStore()
@@ -54,7 +61,7 @@ export function DeliveryField({
   }, [computerId, online])
   const groups = targetsByApp(targets, typing ? undefined : value)
   const typable = apps.filter((app) => canEnterChatId(app, 'direct'))
-  if (!groups.length && !typable.length && !value)
+  if (!groups.length && !typable.length && !value && !asked)
     return (
       <T size={font.control} tone="text2">
         {say('Sent to you, as a notification and in Needs you. Link a chat app to post into a group.')}
@@ -75,7 +82,15 @@ export function DeliveryField({
     <Field label={say('Send to')}>
       <Button
         kind="link"
-        title={typing ? `${CHANNEL_APP_NAMES[typing]} · ${say('Chat id')}` : value ? chatTargetTitle(value) : say('Me')}
+        title={
+          typing
+            ? `${CHANNEL_APP_NAMES[typing]} · ${say('Chat id')}`
+            : value
+              ? chatTargetTitle(value)
+              : toAsked && asked
+                ? asked.title
+                : say('Me')
+        }
         onPress={() => setOpen(true)}
         style={{ alignSelf: 'flex-start' }}
       />
@@ -92,7 +107,20 @@ export function DeliveryField({
       ) : null}
       <PickSheet open={open} onClose={() => setOpen(false)} title={say('Send to')}>
         <SheetGroup>
-          <SheetOption icon={MessagesSquare} title={say('Me')} selected={!value} onPress={() => pick()} />
+          <SheetOption icon={MessagesSquare} title={say('Me')} selected={!value && !toAsked} onPress={() => pick()} />
+          {asked ? (
+            <SheetOption
+              icon={MessagesSquare}
+              title={asked.title}
+              help={say('Asked for here')}
+              selected={toAsked}
+              onPress={() => {
+                setTyping(null)
+                onAsked()
+                setOpen(false)
+              }}
+            />
+          ) : null}
         </SheetGroup>
         {sections.map((app) => (
           <SheetGroup key={app} title={CHANNEL_APP_NAMES[app]}>

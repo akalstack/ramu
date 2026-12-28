@@ -95,6 +95,11 @@ export interface GitCommit {
   /** Its page on the hosting service, for a commit that is there. */
   url?: string
 }
+/** Commits of a branch's history after some already listed. */
+export interface GitCommitPage {
+  commits: GitCommit[]
+  more: boolean
+}
 export interface GitBranchInfo {
   name: string
   current: boolean

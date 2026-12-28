@@ -1,6 +1,6 @@
 /** Shared look of the small ghost icon buttons in the panel header. */
 export const ICON_BUTTON_CLASS =
-  'ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)'
+  'ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)'
 
 /** A list of the file column: its scrollbar stands in the 8px beside the rows, so they end at one line in every list. */
 export const COLUMN_SCROLL = "[&_>_[data-slot='scroll-area-viewport']]:pr-0!"

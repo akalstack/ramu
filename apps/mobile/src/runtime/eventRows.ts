@@ -102,7 +102,7 @@ const step = (item: TranscriptItem) =>
 
 /**
  * The rows with a small gap under them: a step of the turn at work with another right after it, so they read as one
- * block. The gap is the same whether a note is quiet yet, so nothing moves when it becomes one.
+ * block.
  */
 export function stepRows(rows: readonly TranscriptItem[]): string[] {
   const top = rows.findLastIndex((row) => row.kind === 'summary' && !!row.live)

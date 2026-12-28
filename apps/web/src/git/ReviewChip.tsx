@@ -66,7 +66,7 @@ export function CommentsChip({ groups, onRemove }: { groups: PendingComments[]; 
           side="top"
           align="start"
           sideOffset={6}
-          className="comments-popover relative z-30 max-h-[260px] overflow-y-auto [border:0] p-1.5 w-[min(380px,_90vw)] rounded-(--radius-m) [background:color-mix(in_srgb,_var(--raised)_94%,_transparent)] [backdrop-filter:blur(14px)] [box-shadow:var(--shadow-float),_var(--float-highlight)]"
+          className="comments-popover relative z-30 max-h-[260px] overflow-y-auto [border:0] p-1.5 w-[min(380px,_90vw)] rounded-(--radius-m) [background:var(--float-bg)] [box-shadow:var(--shadow-float),_var(--float-highlight)]"
         >
           {items.map((item) => (
             <div

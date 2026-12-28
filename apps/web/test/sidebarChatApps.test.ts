@@ -1,4 +1,4 @@
-import { createElement } from 'react'
+import { createElement, type ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, expect, it, vi } from 'vitest'
 import { IN_APP_CHAT_ID, chatsSection } from '@ramu/shared/chat/conversations'
@@ -23,6 +23,7 @@ vi.mock('../src/deviceStorage', () => {
     },
   }
 })
+vi.mock('../src/navigation/projectGroups', () => ({ removeGroup() {}, renameGroup() {} }))
 vi.mock('../src/git/hostQuery', () => ({ queryInvokerFor: () => async () => ({}) }))
 vi.mock('../src/workspace/workspace', () => ({ onHostEvent: () => () => {} }))
 vi.mock('../src/workspace/computers', () => ({
@@ -35,6 +36,11 @@ vi.mock('../src/workspace/computers', () => ({
 }))
 vi.mock('@/components/status-glyph', () => ({
   StatusGlyph: ({ label }: { label: string }) => createElement('span', null, `[${label}]`),
+}))
+// The drag's own words for a screen reader, which the list does not show.
+vi.mock('@dnd-kit/core', async (original) => ({
+  ...(await original<typeof import('@dnd-kit/core')>()),
+  DndContext: ({ children }: { children: ReactNode }) => children,
 }))
 vi.mock('../src/i18n', async (original) => ({
   ...(await original<typeof import('../src/i18n')>()),
@@ -152,4 +158,21 @@ it('keeps a folded group folded when a chat inside starts needing the person, an
   list.render(section([telegram('tg', 2, { status: 'needs-input' }), telegram('tg-2', 1)]))
   expect(list.text()).toContain('Telegram· 2[A conversation needs you]')
   expect(list.text()).not.toContain('<tg:0>')
+})
+
+it('lists the person’s groups between the projects in none and the chat apps, with their fold and what waits inside', () => {
+  const work = { id: 'g', name: 'Work', place: 0, at: 1 }
+  const tasks = [
+    chat('free', 9, { group: null }),
+    chat('one', 5, { group: work, status: 'running' }),
+    chat('two', 4, { group: work }),
+    telegram('tg', 1),
+  ]
+  expect(mount(tasks).text()).toBe('Projects<free:0>Work· 2<one:0><two:0>Telegram· 1<tg:0>')
+  dom!.unmount()
+  device.kept.set('ramu.project-group-folded:g', '1')
+  expect(mount(tasks).text()).toBe('Projects<free:0>Work· 2[A conversation is working]Telegram· 1<tg:0>')
+  dom!.unmount()
+  // A filter shows its matches whatever the fold says.
+  expect(mount(tasks, { quiet: true }).text()).toBe('Projects<free:0>Work· 2<one:0><two:0>Telegram· 1<tg:0>')
 })

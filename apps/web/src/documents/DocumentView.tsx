@@ -1,7 +1,6 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { FileCode, FileLock, File as FileIcon } from '@/icons'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
-import { Button } from '@/components/desktop-button'
 import { PaneBanner } from '../components/pane-banner'
 import type { ImageNavigation } from '../chat/ImageCanvas'
 import { t, useLanguage } from '../i18n'
@@ -28,8 +27,8 @@ const PROBLEMS: Record<OfficeProblem | 'old', { icon: typeof FileIcon; title: st
   },
   large: {
     icon: FileIcon,
-    title: 'This file is too large to show here',
-    body: 'Open it in an app made for it.',
+    title: 'This file can’t be shown here',
+    body: 'It’s too large to open in Ramu.',
   },
   old: {
     icon: FileIcon,
@@ -39,13 +38,7 @@ const PROBLEMS: Record<OfficeProblem | 'old', { icon: typeof FileIcon; title: st
 }
 
 /** Why a document is not shown, with the way to open it elsewhere when there is one. */
-export function DocumentProblem({
-  problem,
-  onReveal,
-}: {
-  problem: OfficeProblem | 'old'
-  onReveal?: (() => void) | null
-}) {
+export function DocumentProblem({ problem, actions }: { problem: OfficeProblem | 'old'; actions?: ReactNode }) {
   useLanguage()
   const { icon: Icon, title, body } = PROBLEMS[problem]
   return (
@@ -57,9 +50,9 @@ export function DocumentProblem({
         <EmptyTitle>{t(title)}</EmptyTitle>
         <EmptyDescription>{t(body)}</EmptyDescription>
       </EmptyHeader>
-      {onReveal && (
+      {actions && (
         <EmptyContent>
-          <Button onClick={onReveal}>{t('Show in folder')}</Button>
+          <div className="flex flex-wrap items-center justify-center gap-2">{actions}</div>
         </EmptyContent>
       )}
     </Empty>
@@ -78,7 +71,7 @@ export function DocumentView({
   navigation,
   load,
   onError,
-  onReveal,
+  actions,
 }: {
   /** Names the file: another one starts afresh. */
   id: string
@@ -89,9 +82,9 @@ export function DocumentView({
   load: (signal: AbortSignal, onProgress: (share: number) => void) => Promise<Uint8Array>
   /** The host could not give the file. */
   onError: (error: unknown) => void
-  onReveal?: (() => void) | null
+  actions?: ReactNode
 }) {
-  return <OpenDocument key={id} {...{ kind, name, revision, navigation, load, onError, onReveal }} />
+  return <OpenDocument key={id} {...{ kind, name, revision, navigation, load, onError, actions }} />
 }
 
 function OpenDocument({
@@ -101,7 +94,7 @@ function OpenDocument({
   navigation,
   load,
   onError,
-  onReveal,
+  actions,
 }: {
   kind: DocumentKind
   name: string
@@ -109,7 +102,7 @@ function OpenDocument({
   navigation?: ImageNavigation
   load: (signal: AbortSignal, onProgress: (share: number) => void) => Promise<Uint8Array>
   onError: (error: unknown) => void
-  onReveal?: (() => void) | null
+  actions?: ReactNode
 }) {
   useLanguage()
   const [bytes, setBytes] = useState<Uint8Array | null>(null)
@@ -149,7 +142,7 @@ function OpenDocument({
           {t('This file changed and can’t be read right now. This is how it was before.')}
         </PaneBanner>
       )}
-      {failed && <DocumentProblem problem={problem} onReveal={onReveal} />}
+      {failed && <DocumentProblem problem={problem} actions={actions} />}
       {props && (
         // A viewer that could not show its file stays, out of sight, to try again when the file changes.
         <div className={failed ? 'hidden' : 'flex min-h-0 min-w-0 flex-1 flex-col'}>

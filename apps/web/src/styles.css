@@ -966,17 +966,6 @@ body {
   @apply [background:var(--window)];
 }
 
-/* Floating surfaces share one material. */
-[data-slot='dropdown-menu-content'],
-[data-slot='dropdown-menu-sub-content'],
-[data-slot='select-content'] {
-  @apply [background:color-mix(in_srgb,_var(--raised)_92%,_transparent)];
-  @apply [-webkit-backdrop-filter:blur(30px)_saturate(1.6)];
-  @apply [backdrop-filter:blur(30px)_saturate(1.6)];
-  @apply [border-color:var(--line-2)];
-  @apply [box-shadow:0_22px_60px_rgba(0,_0,_0,_0.5),_0_2px_8px_rgba(0,_0,_0,_0.25),_inset_0_1px_0_rgb(var(--ink)_/_0.05)];
-}
-
 /* Optical centring. Labels are mostly lowercase, so text sits ~1px above the geometric centre:
    each row trades 1px of top padding for bottom padding, and dots/icons are nudged back to centre. */
 
@@ -1220,16 +1209,6 @@ body {
   @apply [background:var(--switch-on-thumb)];
 }
 
-/* Floating menus: translucent so the blur behind them shows. On by default, no setting needed. */
-[data-slot='dropdown-menu-content'],
-[data-slot='dropdown-menu-sub-content'],
-[data-slot='select-content'],
-[data-slot='popover-content'] {
-  @apply [background:color-mix(in_srgb,_var(--raised)_74%,_transparent)];
-  @apply [-webkit-backdrop-filter:blur(28px)_saturate(1.7)];
-  @apply [backdrop-filter:blur(28px)_saturate(1.7)];
-}
-
 /* Working state: a live "Editing 3 files · 4s" rule above the steps and a quiet "Thinking" below. */
 
 /* Switch thumb: placed by coordinates, so nothing about flex or line height can shift it. */
@@ -1254,13 +1233,11 @@ body {
   margin-block: 2px;
 }
 
-/* Floating surfaces: translucent glass, so what is behind shows through blurred (menus, popovers, pickers, palette, dialogs, toasts, suggestions). */
+/* Floating surfaces (menus, popovers, pickers, palette, dialogs, toasts, suggestions) are solid: over a white picture in
+   the conversation even a slightly see-through menu took its secondary text under 4.5:1, in some themes at 95%. */
 :root {
-  --float-bg: color-mix(in srgb, var(--raised) 58%, transparent);
-  --float-blur: blur(34px) saturate(1.9);
-}
-:root[data-appearance='light'] {
-  --float-bg: color-mix(in srgb, var(--raised) 86%, transparent);
+  --float-bg: var(--raised);
+  --float-blur: none;
 }
 [data-slot='dropdown-menu-content'],
 [data-slot='dropdown-menu-sub-content'],

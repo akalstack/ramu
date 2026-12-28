@@ -64,7 +64,11 @@ export function rpcResultShapes(): { methods: Record<string, number>; shapes: Rp
       const members = [...new Set(type.types.map((member) => shapeOf(member, depth + 1)))]
       return members.includes(any) ? any : members.length === 1 ? members[0]! : add({ k: 'union', of: members.sort() })
     }
-    if (type.isIntersection()) return objectShape(type, depth)
+    if (type.isIntersection()) {
+      // `'jira' | (string & {})` lists known names and allows any other, so such a member is a plain string.
+      const base = type.types.find((member) => member.flags & (ts.TypeFlags.String | ts.TypeFlags.Number))
+      return base ? shapeOf(base, depth + 1) : objectShape(type, depth)
+    }
     if (flags & ts.TypeFlags.Object) {
       if (checker.isTupleType(type)) {
         const items = checker.getTypeArguments(type as ts.TypeReference).map((item) => shapeOf(item, depth + 1))

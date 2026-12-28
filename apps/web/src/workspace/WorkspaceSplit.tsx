@@ -2,7 +2,7 @@ import { cn } from 'cn'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { formerSize, readPaneSize, useLayoutEpoch, useSizeClass, writePaneSize } from './panelLayout'
-import { DIVIDER, panelLimits, panelWidth, type PanelContent } from './paneSizes'
+import { CHAT_MIN, DIVIDER, panelLimits, panelWidth, type PanelContent } from './paneSizes'
 import { useHost } from './HostProvider'
 import { useHandler } from '../lib/steadyProps'
 
@@ -101,6 +101,8 @@ export function WorkspaceSplit({
     if (moved?.moved && open) save(moved.share)
   }
   const collapsed = open && primaryCollapsed
+  // What the primary pane comes back to: its track, or the whole room when the two do not fit beside each other.
+  const back = room - width < CHAT_MIN ? room : room - width
   const first = collapsed ? 0 : open ? 100 - actual : 100
   const gap = open && !collapsed ? `${DIVIDER}px` : '0px'
 
@@ -126,7 +128,11 @@ export function WorkspaceSplit({
         aria-hidden={collapsed || undefined}
         style={{ visibility: collapsed ? 'hidden' : 'visible' }}
       >
-        {primary}
+        {/* Out of sight it keeps the width it comes back to and draws nothing: squeezed into its empty track, a
+            conversation was laid out a word a line and came back at its top. */}
+        <div className="h-full" style={collapsed ? { width: back, contentVisibility: 'hidden' } : { width: '100%' }}>
+          {primary}
+        </div>
       </div>
       <div
         ref={sash}

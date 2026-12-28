@@ -70,8 +70,9 @@ it('renders a legacy reveal control and labels older models when revealed or sel
       createElement(ModelPicker, {
         settings: { ...DEFAULT_AGENT_SETTINGS, provider: 'codex', model },
         onChange() {},
-        onDone() {},
-        onSet() {},
+        onStep() {},
+        onPresets() {},
+        effort: null,
       }),
     )
   const hidden = render()

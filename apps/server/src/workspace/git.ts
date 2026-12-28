@@ -1,6 +1,7 @@
 // Git CLI wrapper. Every call uses an argument array (never a shell string)
 // and an explicit, canonical working directory.
 import { createHash } from 'node:crypto'
+import { COMMIT_PAGE } from '@ramu/shared/commitPages'
 import { parseConflicts } from '@ramu/shared/conflicts'
 import { isProtectedBranch, syncConfirmationMessage, type SyncApproval } from '@ramu/shared/protectedBranch'
 import { existsSync } from 'node:fs'
@@ -16,6 +17,7 @@ import type {
   GitWorkingFile,
   GitBranchInfo,
   GitCommit,
+  GitCommitPage,
   GitFileState,
   GitStatus,
   GitStatusEntry,
@@ -839,42 +841,63 @@ export async function switchObstacle(cwd: string, branch: string): Promise<'chan
   return trees.split('\0').includes(`branch refs/heads/${branch}`) ? 'elsewhere' : null
 }
 
+const COMMIT_FORMAT = '--format=%H%x00%h%x00%an%x00%at%x00%s%x00%D'
+
+const parseCommits = (text: string, mark: (oid: string) => Partial<GitCommit>): GitCommit[] =>
+  text
+    .trimEnd()
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => {
+      const [oid, shortOid, author, timestamp, subject, refs] = line.split('\0')
+      return {
+        oid: oid!,
+        shortOid: shortOid!,
+        author: author!,
+        timestamp: Number(timestamp) * 1000,
+        subject: subject!,
+        refs: refs ?? '',
+        ...mark(oid!),
+      }
+    })
+
+/**
+ * The newest `count` commits not yet on the upstream. A branch without one is compared with every remote branch
+ * instead, so a never-published branch is marked; a repository with no remote has nothing to push to and marks nothing.
+ */
+async function outgoingCommits(cwd: string, count: number): Promise<Set<string>> {
+  const ahead = await git(cwd, ['rev-list', `--max-count=${count}`, '@{upstream}..HEAD']).catch(async () =>
+    (await git(cwd, ['remote'])).trim()
+      ? git(cwd, ['rev-list', `--max-count=${count}`, 'HEAD', '--not', '--remotes']).catch(() => '')
+      : '',
+  )
+  return new Set(ahead.split('\n').filter(Boolean))
+}
+
 export async function history(cwd: string): Promise<GitCommit[]> {
   if (!(await headOid(cwd))) return []
-  // Commits not yet on the upstream. A branch without one is compared with every remote branch instead, so a
-  // never-published branch is marked; a repository with no remote has nothing to push to and marks nothing.
-  const format = '--format=%H%x00%h%x00%an%x00%at%x00%s%x00%D'
-  const [raw, ahead, behind] = await Promise.all([
-    git(cwd, ['log', '--max-count=30', format]),
-    git(cwd, ['rev-list', '--max-count=30', '@{upstream}..HEAD']).catch(async () =>
-      (await git(cwd, ['remote'])).trim()
-        ? git(cwd, ['rev-list', '--max-count=30', 'HEAD', '--not', '--remotes']).catch(() => '')
-        : '',
-    ),
+  const [raw, outgoing, behind] = await Promise.all([
+    git(cwd, ['log', `--max-count=${COMMIT_PAGE}`, COMMIT_FORMAT]),
+    outgoingCommits(cwd, COMMIT_PAGE),
     // What the upstream has that this branch does not, as of the last fetch: listed first, as a pull would add them.
-    git(cwd, ['log', '--max-count=30', format, 'HEAD..@{upstream}']).catch(() => ''),
+    git(cwd, ['log', `--max-count=${COMMIT_PAGE}`, COMMIT_FORMAT, 'HEAD..@{upstream}']).catch(() => ''),
   ])
-  const outgoing = new Set(ahead.split('\n').filter(Boolean))
-  const parse = (text: string, incoming: boolean): GitCommit[] =>
-    text
-      .trimEnd()
-      .split('\n')
-      .filter(Boolean)
-      .map((line) => {
-        const [oid, shortOid, author, timestamp, subject, refs] = line.split('\0')
-        return {
-          oid: oid!,
-          shortOid: shortOid!,
-          author: author!,
-          timestamp: Number(timestamp) * 1000,
-          subject: subject!,
-          refs: refs ?? '',
-          outgoing: !incoming && outgoing.has(oid!),
-          ...(incoming ? { incoming } : {}),
-        }
-      })
-  return [...parse(behind, true), ...parse(raw, false)]
+  return [
+    ...parseCommits(behind, () => ({ outgoing: false, incoming: true })),
+    ...parseCommits(raw, (oid) => ({ outgoing: outgoing.has(oid) })),
+  ]
 }
+
+/** What `head` leads to after its first `skip` commits, in the order `history` lists them. */
+export async function historyPage(cwd: string, head: string, skip: number, limit: number): Promise<GitCommitPage> {
+  const [raw, outgoing] = await Promise.all([
+    git(cwd, ['log', `--skip=${skip}`, `--max-count=${limit + 1}`, COMMIT_FORMAT, head, '--']),
+    outgoingCommits(cwd, skip + limit),
+  ])
+  const commits = parseCommits(raw, (oid) => ({ outgoing: outgoing.has(oid) }))
+  return { commits: commits.slice(0, limit), more: commits.length > limit }
+}
+
 export async function branches(cwd: string): Promise<GitBranchInfo[]> {
   const raw = await git(cwd, [
     'for-each-ref',
@@ -944,24 +967,6 @@ export async function mergeBranch(cwd: string, name: string): Promise<void> {
       'Merge stopped on conflicts. Resolve and stage them in Changes, then Continue, or Abort the merge.',
       { cause: error },
     )
-  }
-}
-/**
- * Brings a branch up to date with its base from the remote by merging it in, as a hosting service's "Update branch"
- * does. Conflicts leave the merge in progress for Changes and are counted, not thrown.
- */
-export async function mergeRemoteBase(cwd: string, base: string): Promise<{ conflicts: number }> {
-  await requireClean(cwd, false, 'updating the branch')
-  await git(cwd, ['check-ref-format', '--branch', base])
-  const { remote } = await publishRemote(cwd, await currentBranch(cwd))
-  if (!remote) throw new Error('This repository has no remote to update from.')
-  await git(cwd, ['fetch', '--no-tags', remote, `+refs/heads/${base}:refs/remotes/${remote}/${base}`])
-  try {
-    await git(cwd, ['merge', '--no-edit', '--no-autostash', `refs/remotes/${remote}/${base}`])
-    return { conflicts: 0 }
-  } catch (error) {
-    if (!(await operation(cwd))) throw error
-    return { conflicts: (await status(cwd)).entries.filter((entry) => entry.staged === 'unmerged').length }
   }
 }
 /** Starts a branch at HEAD and switches to it, keeping uncommitted changes. The branch we leave is not touched. */

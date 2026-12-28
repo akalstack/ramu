@@ -6,9 +6,9 @@ import { AppWindow, Pin, PinOff, Search, Trash2, Upload } from '../icons'
 import { ARTIFACT_KINDS, type ArtifactInfo, type ArtifactKind } from '@ramu/shared/artifacts'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import { appendPage, mergedPages, PAGE_LIMIT_MAX } from '@ramu/shared/paging'
-import { font, space, useTheme } from '../theme'
+import { space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
-import { ago, useSay } from '../i18n'
+import { useSay } from '../i18n'
 import { Header, HeaderButton, LargeTitle, PageLegendList, Screen, useScrolledUnderBar } from './Screen'
 import { ArtifactMenu } from './ArtifactActions'
 import { useArtifactCommands } from './artifactCommands'
@@ -17,18 +17,17 @@ import { SwipeRow } from './SwipeRow'
 import { SheetSlot } from './SheetSlot'
 import { Nothing } from './NeedsYouParts'
 import { HostChip } from './HostChip'
-import { Chip, Row, Sheet, T, tap } from './ui'
+import { Chip, Row, Sheet, tap } from './ui'
 import { ListSearch } from './ListSearch'
-import { OfflineHostsLine, OfflineMark, useOfflineEmpty } from './OfflineHosts'
+import { OfflineHostsLine, useOfflineEmpty } from './OfflineHosts'
 import { useAwayHosts } from '../runtime/awayHosts'
 import { SheetGroup, SheetOption } from './SheetOptions'
-import { ArtifactKindMark, kindIcon, kindLabel } from './ArtifactKindMark'
+import { ArtifactLines } from './ArtifactLines'
+import { kindIcon, kindLabel } from './ArtifactKindMark'
+import { ROW_HEIGHT } from '@ramu/shared/tokens'
 import { useRightSwipe } from '../runtime/useRightSwipe'
-import { ROW_HEIGHT, ROW_LINE_GAP } from '@ramu/shared/tokens'
 import { PullRefresh } from './PullRefresh'
 
-/** The column an artifact's emoji sits in, and where the row's text and divider start after it. */
-const ARTIFACT_ICON = 28
 /** Artifacts each host sends at a time. */
 const ARTIFACT_PAGE = 50
 
@@ -47,7 +46,6 @@ const byListOrder = (a: ArtifactInfo, b: ArtifactInfo) =>
 
 /** More → Artifacts: every artifact on the paired hosts, newest first with pinned ones on top, as on the desktop. */
 export function WorkArtifacts() {
-  const { c } = useTheme()
   const say = useSay()
   const router = useRouter()
   const store = useStore()
@@ -215,32 +213,11 @@ export function WorkArtifacts() {
             onMenu={() => setMenu({ host: host.id, page, open: true })}
             onDeleted={() => forget(host.id, page.id)}
           >
-            <View style={{ width: ARTIFACT_ICON, alignItems: 'center' }}>
-              <T size={font.title}>{page.icon}</T>
-            </View>
-            <View style={{ flex: 1, minWidth: 0, gap: ROW_LINE_GAP }}>
-              <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.s }}>
-                <T weight="500" tone={away.has(host.id) ? 'text2' : 'text'} numberOfLines={1} style={{ flex: 1 }}>
-                  {page.title}
-                </T>
-                {page.pinned ? <Pin size={11} color={c.text2} /> : null}
-                <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
-                  {ago(page.changedAt)}
-                </T>
-              </View>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                <ArtifactKindMark kind={page.kind} size={12} color={c.text2} />
-                <T size={font.control} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
-                  {[say(kindLabel(page.kind)), multi ? shortHostName(host.name) : null].filter(Boolean).join(' · ')}
-                </T>
-                {away.has(host.id) ? <OfflineMark /> : null}
-                {page.lastError ? (
-                  <T size={font.control} tone="bad" numberOfLines={1}>
-                    {`· ${say('Has an error')}`}
-                  </T>
-                ) : null}
-              </View>
-            </View>
+            <ArtifactLines
+              page={page}
+              host={multi ? shortHostName(host.name) : undefined}
+              offline={away.has(host.id)}
+            />
           </ArtifactRow>
         )}
         estimatedItemSize={60}

@@ -12,6 +12,10 @@ it('renders the desktop Threads section as a flat list without project folder gr
 
 it('draws the shared project menu everywhere a project has one', () => {
   expect(source('settings/ProjectSettings.tsx')).toContain('useProjectMenu(project, { leave })')
-  // The title bar's ⋯ draws `useProjectMenu(project)`, with nothing added.
-  expect(source('workspace/ProjectActions.tsx').match(/= useProjectMenu\(project\)/g)).toHaveLength(1)
+  // The title bar's ⋯ adds nothing; it only lists the worktrees in the window's own dialog.
+  expect(
+    source('workspace/ProjectActions.tsx').match(
+      /= useProjectMenu\(project, \{ manageWorktrees: openWorktreeManager \}\)/g,
+    ),
+  ).toHaveLength(1)
 })

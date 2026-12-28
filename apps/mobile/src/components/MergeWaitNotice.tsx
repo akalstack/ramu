@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { View } from 'react-native'
 import type { ChecksRerun, MergeWait } from '@ramu/shared/types'
+import { mergeWaitLead, onHold } from '@ramu/shared/mergeWait'
 import { font, space } from '../theme'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { useHostChanges } from '../runtime/useHostChanges'
+import { MergeHoldActions, MergeHoldLine } from './MergeHold'
 import { ActionError } from './Screen'
 import { Button, Card, T } from './ui'
 
@@ -26,6 +28,7 @@ export function useMergeWait(computerId: string, taskId: string, repoId: string,
   useHostChanges(computerId, ['workspace:changed'], read)
   return {
     ...found,
+    refresh: read,
     cancel: async () => {
       await invoke(computerId, 'forge.cancelMergeWait', taskId, repoId, url)
       read()
@@ -64,12 +67,17 @@ export function useChecksRerun(computerId: string, taskId: string, repoId: strin
 
 export function MergeWaitNotice({
   wait,
+  place,
   disabled,
+  onChanged,
   onCancel,
   onRetry,
 }: {
   wait: MergeWait
+  place: { computerId: string; taskId: string; repoId: string }
   disabled: boolean
+  /** A step was taken about what holds it. */
+  onChanged: () => void
   onCancel: () => Promise<void>
   onRetry: () => Promise<void>
 }) {
@@ -88,14 +96,48 @@ export function MergeWaitNotice({
     }
   }
   const waiting = wait.state === 'waiting'
+  const hold = onHold(wait)
+  if (hold)
+    return (
+      <Card style={{ padding: space.m, gap: space.s }}>
+        <T size={font.cardTitle} weight="600" tone="need">
+          {say('Merge on hold')}
+        </T>
+        <MergeHoldLine hold={hold} />
+        {error ? <ActionError size={font.caption}>{say(error)}</ActionError> : null}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
+          <Button
+            size="sm"
+            kind="ghost"
+            title={say('Cancel merge')}
+            disabled={busy || disabled}
+            onPress={() => void run(onCancel)}
+          />
+          <MergeHoldActions wait={wait} hold={hold} {...place} onChanged={onChanged} onError={setError}>
+            {(actions) =>
+              actions.map((action) => (
+                <Button
+                  key={action.label}
+                  size="sm"
+                  kind={action.primary ? undefined : 'ghost'}
+                  title={action.label}
+                  disabled={busy || disabled || action.busy}
+                  onPress={action.onPress}
+                />
+              ))
+            }
+          </MergeHoldActions>
+        </View>
+      </Card>
+    )
   return (
     <Card style={{ padding: space.m, gap: space.s }}>
       <T size={font.cardTitle} weight="600">
-        {waiting ? say('Ramu merges when the checks pass') : say('Not merged')}
+        {waiting ? say(mergeWaitLead(wait)) : say('Not merged')}
       </T>
       <T size={font.caption} tone="text2">
         {say(wait.note.text, wait.note.values)}
-        {waiting ? ` ${say('Keep this computer on until then.')}` : ''}
+        {waiting && !wait.by ? ` ${say('Keep this computer on until then.')}` : ''}
       </T>
       {error ? <ActionError size={font.caption}>{say(error)}</ActionError> : null}
       <View style={{ flexDirection: 'row', gap: space.s }}>
