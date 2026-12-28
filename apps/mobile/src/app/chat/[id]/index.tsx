@@ -34,11 +34,12 @@ import {
   useSyncExternalStore,
   type ComponentRef,
   type ReactNode,
+  type RefObject,
 } from 'react'
 import { Alert, AppState, Platform, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Pressable as NativePressable } from 'react-native-gesture-handler'
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
+import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router'
 import { useThreadViewing } from '../../../runtime/threadViewing'
 import {
   Activity,
@@ -168,6 +169,11 @@ import { hostStatusText, ThreadSubtitle } from '../../../components/ThreadSubtit
 import { OpeningThread } from '../../../components/OpeningThread'
 import { OnceOpen } from '../../../components/OnceOpen'
 import { useOpening } from '../../../runtime/useOpening'
+import { projectOf } from '../../../runtime/chatBoards'
+import { screensAbove, showInPlace } from '../../../runtime/navigation'
+import { afterDismissals } from '../../../runtime/presentation'
+import { readingPlaces, type ReadingPlace } from '../../../runtime/readingPlaces'
+import { ThreadsSheet } from '../../../components/ThreadsSheet'
 import { openingTimes } from '../../../runtime/openingTimes'
 import { ImageGalleryProvider } from '../../../components/ImageGallery'
 import { RunCommandProvider } from '../../../runtime/runCommand'
@@ -298,7 +304,7 @@ const FADE_AFTER_MS = 600
 const PAGE_LEAVES_MS = 450
 
 export default function ChatScreen() {
-  const { id, from, started, approve, asks, view, tab, details } = useLocalSearchParams<{
+  const { id, from, started, approve, asks, view, tab, details, threads } = useLocalSearchParams<{
     id: string
     from?: string
     started?: ThreadArrival
@@ -312,11 +318,44 @@ export default function ChatScreen() {
     tab?: string
     /** Opened from a project's menu in a list, on its details. */
     details?: string
+    /** Opened by a link to its threads: their list comes up over it. */
+    threads?: string
   }>()
   const viewer = threadViewerParam(view)
   // A thread this phone does not hold only says that it loads, and one just started takes over from New thread as it is.
   const chat = useChat(id)
   const drawn = useOpening(!!started || !chat)
+  const router = useRouter()
+  const navigation = useNavigation()
+  const latest = useLatestStore()
+  // The project or thread whose threads show over this one. The sheet is this screen's, not the thread's, so it slides
+  // away while another thread takes the place of the one it was opened in.
+  const [listOf, setListOf] = useState<string | null>(null)
+  const [listOpen, setListOpen] = useState(false)
+  const openList = (own: boolean) => {
+    setListOf((!own && projectOf(latest().chats, id)) || id)
+    setListOpen(true)
+  }
+  useEffect(() => {
+    if (threads !== '1') return
+    router.setParams({ threads: undefined })
+    // iOS presents nothing while a screen is still arriving.
+    const timer = setTimeout(() => openList(true), SHEET_SETTLE_MS)
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- opens once for the link the thread was opened with
+  }, [])
+  // A row's menu can lead to another screen, which the list must not cover.
+  useFocusEffect(useCallback(() => () => setListOpen(false), []))
+  const place = useRef<(() => ReadingPlace | null) | null>(null)
+  const [resumed, setResumed] = useState<string | null>(null)
+  const switchTo = (next: string) => {
+    const back = next === listOf ? screensAbove(navigation.getState(), next) : 0
+    // The project is under its thread: going to it is going back, never a second copy of it.
+    if (back) return afterDismissals(() => router.dismiss(back))
+    readingPlaces.leave(id, place.current?.() ?? null)
+    setResumed(next)
+    showInPlace(router, next)
+  }
   return (
     <ThreadSplit id={id} from={from}>
       {!drawn && chat ? (
@@ -330,8 +369,22 @@ export default function ChatScreen() {
           asks={asks === '1'}
           details={details === '1'}
           view={viewer ? { viewer, ...(tab ? { tabId: tab } : {}) } : undefined}
+          onThreads={openList}
+          place={place}
+          resume={resumed === id}
         />
       )}
+      <OnceOpen open={listOpen}>
+        {() => (
+          <ThreadsSheet
+            key={listOf}
+            id={listOf ?? id}
+            open={listOpen}
+            onClose={() => setListOpen(false)}
+            {...(listOf === id ? null : { current: id, onSwitch: switchTo })}
+          />
+        )}
+      </OnceOpen>
     </ThreadSplit>
   )
 }
@@ -352,6 +405,9 @@ function ChatView({
   asks = false,
   details = false,
   view,
+  onThreads,
+  place,
+  resume = false,
 }: {
   id: string
   started?: ThreadArrival
@@ -359,6 +415,12 @@ function ChatView({
   asks?: boolean
   details?: boolean
   view?: { viewer: ThreadViewer; tabId?: string }
+  /** Opens the list of threads: its `own`, or those of the project it is one of. */
+  onThreads: (own: boolean) => void
+  /** Filled with where the reader is, for when another thread takes this one's place. */
+  place: RefObject<(() => ReadingPlace | null) | null>
+  /** Come back to from another thread of the project: it opens where the reader left it. */
+  resume?: boolean
 }) {
   const [approving, setApproving] = useState(approve)
   const tr = useSay()
@@ -1034,7 +1096,8 @@ function ChatView({
   )
   const openedLine = workOpen ? workLine : undefined
   // A long chat draws its latest turns; "Earlier turns" brings back the previous page without moving what you are reading.
-  const [turnsShown, setTurnsShown] = useState(TURN_PAGE)
+  const [left] = useState(() => (resume ? readingPlaces.take(id) : null))
+  const [turnsShown, setTurnsShown] = useState(left?.turns ?? TURN_PAGE)
   // Rows are built for those turns only, until something further up is asked for (a quote's source).
   const [allTurns, setAllTurns] = useState(false)
   const builtFrom = useRef<string>(undefined)
@@ -1668,6 +1731,7 @@ function ChatView({
   // The rows on their way are built anew on every render; the same list while none of them changed keeps the list from
   // taking each store update (another thread streaming) as new data and drawing those rows again.
   const listRows: ListRow[] = tail.length ? shareRows(shownRows.current, [...pageRows, ...tail]) : pageRows
+  const leftAt = left ? listRows.findIndex((row) => row.id === left.row) : -1
   const clockRow = turnClockRow(listRows)
   shownRows.current = listRows
   // With no rows to draw, the screen says why in their place: that it loads, why it failed with Retry, or that its host
@@ -1702,6 +1766,12 @@ function ChatView({
     return true
   }
   shownKeys.current = listRows.map(rowKey)
+  place.current = () => {
+    const list = scroll.current?.getState()
+    const row = list && listRows[list.start]
+    if (!list || !row || !holdsReadingRow(endGap.current)) return null
+    return { row: row.id, into: list.scroll - list.positionAtIndex(list.start), turns: turnsShown }
+  }
   // A message on its way carries the day label its own row will have (the rule `itemMeta` follows), so the host's copy
   // lands where it was drawn instead of a label appearing above it and pushing it down.
   const firstPending = pending[0]
@@ -1720,9 +1790,10 @@ function ChatView({
     open: queuedEdit.open,
     editingId: queuedEdit.edit?.id ?? null,
   }
-  const openThreads = () => router.push({ pathname: '/chat/[id]/threads', params: { id: chat.id } })
+  const openThreads = () => onThreads(true)
   // The header's button stands for one thread at times: that one opens, or the list once it is gone.
   const openLed = (only: Chat | null) => {
+    if (!isConversation(chat)) return onThreads(false)
     const held = only && latest().chats.find((other) => other.id === only.id && other.status !== 'archived')
     if (held) router.push({ pathname: '/chat/[id]', params: { id: held.id } })
     else openThreads()
@@ -2445,7 +2516,9 @@ function ChatView({
                               estimatedItemSize={260}
                               drawDistance={400}
                               // Lays out the newest rows first, and a chat shorter than the screen sits just above the message box.
-                              initialScrollAtEnd
+                              {...(left && leftAt >= 0
+                                ? { initialScrollIndex: { index: leftAt, viewOffset: -left.into } }
+                                : { initialScrollAtEnd: true })}
                               alignItemsAtEnd
                               // Stuck to the end without motion while the reader is there: a new row, a row
                               // growing (a reply streaming, a turn folding), the status line coming or going below them and a change of
@@ -2462,7 +2535,10 @@ function ChatView({
                                     }
                               }
                               maintainScrollAtEndThreshold={FOLLOW_END_THRESHOLD}
-                              onReady={() => setListReady(true)}
+                              onReady={() => {
+                                if (left && leftAt >= 0) pillEvent({ type: 'move' })
+                                setListReady(true)
+                              }}
                               ItemSeparatorComponent={RowSeparator}
                               refreshControl={
                                 chat?.taskId ? (

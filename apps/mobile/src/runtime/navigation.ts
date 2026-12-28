@@ -16,3 +16,34 @@ export type ThreadArrival = 'rise' | 'shown'
 /** The chat screen takes over from New thread in place, with no transition, since it draws what was already there. */
 export const arrivalAnimation = (arrival: unknown): 'none' | 'default' =>
   arrival === 'rise' || arrival === 'shown' ? 'none' : 'default'
+
+type Router = ReturnType<typeof useRouter>
+
+/** Puts another thread in the place of the one on screen, so Back goes where it went before. */
+export const showInPlace = (router: Pick<Router, 'setParams'>, id: string): void =>
+  // What the thread before was opened with is not this one's.
+  router.setParams({
+    id,
+    started: undefined,
+    approve: undefined,
+    asks: undefined,
+    view: undefined,
+    tab: undefined,
+    details: undefined,
+    threads: undefined,
+  })
+
+/** How many screens up the thread `id` is from the one on top; 0 when it is not under it. */
+export function screensAbove(
+  state: { index: number; routes: readonly { name: string; params?: object }[] } | undefined,
+  id: string,
+): number {
+  if (!state) return 0
+  const at = state.routes.findLastIndex(
+    (route, index) =>
+      index < state.index &&
+      route.name === 'chat/[id]/index' &&
+      (route.params as { id?: string } | undefined)?.id === id,
+  )
+  return at < 0 ? 0 : state.index - at
+}

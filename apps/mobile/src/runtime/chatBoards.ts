@@ -64,6 +64,20 @@ function chatBoards(chats: readonly Chat[]): ReadonlyMap<string, ChatBoard> {
 /** One chat's threads, by the chat's id on this phone; an empty board for a chat without any, or for a thread. */
 export const chatBoard = (chats: readonly Chat[], id: string): ChatBoard => chatBoards(chats).get(id) ?? NONE
 
+/** By list, the project each thread belongs to. */
+const projects = new WeakMap<ReadonlyMap<string, ChatBoard>, ReadonlyMap<string, string>>()
+
+/** The project whose threads the thread `id` is one of, by its id on this phone; undefined outside any. */
+export function projectOf(chats: readonly Chat[], id: string): string | undefined {
+  const boards = chatBoards(chats)
+  let owners = projects.get(boards)
+  if (!owners) {
+    owners = new Map([...boards].flatMap(([project, { threads }]) => threads.map((thread) => [thread.id, project])))
+    projects.set(boards, owners)
+  }
+  return owners.get(id)
+}
+
 const countOf = ({ sections }: ChatBoard, group: ThreadBoardGroup) =>
   sections.find((section) => section.group === group)?.threads.length ?? 0
 

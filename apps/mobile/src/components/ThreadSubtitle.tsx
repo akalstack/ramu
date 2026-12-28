@@ -13,7 +13,7 @@ import { STANDALONE, type Chat, type Computer } from '../runtime/types'
 import { font, useTheme } from '../theme'
 import { ProjectIcon } from './ProjectIcon'
 import { BAR_TEXT_CAP } from './Screen'
-import { ThreadsButton } from './StartedCounts'
+import { SwitchThreadsButton, ThreadsButton } from './StartedCounts'
 import { StatusGlyph } from './StatusGlyph'
 import { ConnectionDot, T } from './ui'
 
@@ -99,44 +99,51 @@ export function ThreadSubtitle({
   return chat.projectId !== STANDALONE ? (
     // One short line: the thread's state and its project. Branch, host, checkout, model and origin are in the
     // details the title opens; the host is named here only while it is not reachable, since that blocks work.
-    <View
-      accessible
-      accessibilityLabel={
-        hostOnline
-          ? tr('Repository {0}', { 0: project ?? '' })
-          : tr('Repository {0} on {1}', { 0: project ?? '', 1: `${hostName} · ${hostStatus}` })
-      }
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%' }}
-    >
-      {headerGlyph}
-      {projectEntry ? <ProjectIcon project={projectEntry} size={14} /> : null}
-      <T
-        maxFontSizeMultiplier={BAR_TEXT_CAP}
-        size={font.caption}
-        tone="text2"
-        numberOfLines={1}
-        style={{ flexShrink: 1 }}
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%' }}>
+      {chat.pending ? null : <SwitchThreadsButton id={chat.id} onPress={() => onThreads(null)} />}
+      <View
+        accessible
+        accessibilityLabel={
+          hostOnline
+            ? tr('Repository {0}', { 0: project ?? '' })
+            : tr('Repository {0} on {1}', { 0: project ?? '', 1: `${hostName} · ${hostStatus}` })
+        }
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1, minWidth: 0 }}
       >
-        {project}
-      </T>
-      {hostOnline ? null : (
-        <>
-          <ConnectionDot status={hostBusy ? 'connecting' : (computer?.status ?? 'offline')} size={5} />
-          <T
-            maxFontSizeMultiplier={BAR_TEXT_CAP}
-            size={font.caption}
-            tone="text2"
-            numberOfLines={1}
-            style={{ flexShrink: 1 }}
-          >
-            {hostBusy ? hostStatus : hostName}
-          </T>
-        </>
-      )}
+        {headerGlyph}
+        {projectEntry ? <ProjectIcon project={projectEntry} size={14} /> : null}
+        <T
+          maxFontSizeMultiplier={BAR_TEXT_CAP}
+          size={font.caption}
+          tone="text2"
+          numberOfLines={1}
+          style={{ flexShrink: 1 }}
+        >
+          {project}
+        </T>
+        {hostOnline ? null : (
+          <>
+            <ConnectionDot status={hostBusy ? 'connecting' : (computer?.status ?? 'offline')} size={5} />
+            <T
+              maxFontSizeMultiplier={BAR_TEXT_CAP}
+              size={font.caption}
+              tone="text2"
+              numberOfLines={1}
+              style={{ flexShrink: 1 }}
+            >
+              {hostBusy ? hostStatus : hostName}
+            </T>
+          </>
+        )}
+      </View>
     </View>
   ) : (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%' }}>
-      {inChat ? <ThreadsButton chat={chat} onPress={onThreads} /> : null}
+      {inChat ? (
+        <ThreadsButton chat={chat} onPress={onThreads} />
+      ) : chat.pending ? null : (
+        <SwitchThreadsButton id={chat.id} onPress={() => onThreads(null)} />
+      )}
       {/* A chat waiting on its threads says so with the button's count, never twice. */}
       {inChat && headerWaits ? null : headerGlyph}
       {/* A project names its host only with several to tell apart, or while it is not reachable. */}

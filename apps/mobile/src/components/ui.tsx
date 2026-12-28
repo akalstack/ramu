@@ -1155,6 +1155,8 @@ type SheetProps = {
   scroll?: boolean
   /** A few short choices: the iOS sheet is as tall as they are, as on Android, rather than half the screen. */
   fit?: boolean
+  /** A long list: it opens at half the screen and is dragged up to its full height, as every iOS sheet is. */
+  half?: boolean
   /** Complex workflows use a full-screen layout with room for keyboard input. */
   presentation?: 'sheet' | 'screen'
   search?: SheetSearchProps
@@ -1269,7 +1271,7 @@ export function Sheet(given: SheetProps) {
   if (props.presentation === 'screen') return <ScreenSheet {...props} />
   if (Platform.OS === 'android')
     return (
-      <MaterialSheet open={props.open} onClose={props.onClose}>
+      <MaterialSheet open={props.open} onClose={props.onClose} half={props.half}>
         <SheetBody {...props} handle={false} />
       </MaterialSheet>
     )

@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { appModule } from './tsModule.mjs'
 
-const { boardDone, boardRows, chatBoard, threadsButton } = appModule('runtime/chatBoards')
+const { boardDone, boardRows, chatBoard, projectOf, threadsButton } = appModule('runtime/chatBoards')
 const { queuedByThread, waitingOutbox } = appModule('runtime/waitingOutbox')
 
 // As the phone holds a thread: `id` names the host too, while the host's links (`reportsTo`, `startedFrom`) do not.
@@ -139,4 +139,12 @@ test('only messages that are stuck count on a thread’s row', () => {
       ['b:1', { count: 2, attention: false }],
     ],
   )
+})
+
+test('a thread names the project it is one of, on another host too', () => {
+  const chats = [chat('chat', { startedElsewhere: ['two'] }), helper('one'), thread('two', 'b'), thread('alone')]
+  assert.equal(projectOf(chats, 'a:one'), 'a:chat')
+  assert.equal(projectOf(chats, 'b:two'), 'a:chat')
+  assert.equal(projectOf(chats, 'a:alone'), undefined)
+  assert.equal(projectOf(chats, 'a:chat'), undefined)
 })
