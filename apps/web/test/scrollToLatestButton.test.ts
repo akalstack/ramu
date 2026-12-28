@@ -68,7 +68,11 @@ it('ends the transcript with the message box’s height and the fade above it, s
   const list = read('components/TranscriptList.tsx')
   expect(list).not.toMatch(/className=\{`w-full flex-1 [^`]*\bmb-/)
   expect(list).toContain('ListFooterComponent={<div ref={endSpace} className={TRANSCRIPT_END_SPACE_CLASS} />}')
-  const space = Number(TRANSCRIPT_END_SPACE_CLASS.match(/^h-\[calc\(var\(--composer-inset,0px\)\+(\d+)px\)\]$/)?.[1])
+  const space = Number(
+    TRANSCRIPT_END_SPACE_CLASS.match(
+      /^h-\[calc\(var\(--composer-inset,0px\)\+var\(--next-pill-room,0px\)\+(\d+)px\)\]$/,
+    )?.[1],
+  )
   const styles = read('styles.ts')
   const fades = [/--composer-inset,_0px\)_-_(\d+)px\)/, /\[--scroll-fade-b-size:(\d+)px\]/].map((fade) =>
     Number(styles.match(fade)?.[1]),

@@ -182,6 +182,53 @@ export function BrowserSettings({ draft, onChange, busy }: DraftProps) {
   ]
   return (
     <div className="settings-form flex flex-col gap-0">
+      <SettingsGroupTitle>{t('Links & viewing')}</SettingsGroupTitle>
+      <SettingsRow>
+        <SettingsLabel
+          title={t('Open clicked links in')}
+          help={t(
+            'Applies to this device only. Links always open in your own browser when no thread is open. Right-click stays the same.',
+          )}
+        />
+        <Dropdown
+          label={t('Open clicked links in')}
+          value={stagedTarget}
+          options={[
+            { value: 'system', label: t('System browser') },
+            { value: 'integrated', label: t('Ramu browser (in the thread)') },
+          ]}
+          onChange={(value) => stageTarget(linkTargetFrom(value))}
+        />
+      </SettingsRow>
+      <SettingsRow>
+        <SettingsLabel
+          title={t('Pull request links')}
+          help={t(
+            'Applies to this device only. In Ramu shows a pull request this host lists in the Pull requests page; any other opens as links do. Right-click a link for the other way.',
+          )}
+        />
+        <Dropdown
+          label={t('Open pull request links')}
+          value={stagedPulls}
+          options={[
+            { value: 'app', label: t('In Ramu') },
+            { value: 'service', label: t('On the service (GitHub, GitLab…)') },
+          ]}
+          onChange={(value) => stagePulls(pullRequestLinksFrom(value))}
+        />
+      </SettingsRow>
+      <SettingsRow>
+        <SettingsLabel
+          title={t('Search engine')}
+          help={t(
+            'Applies to this device only. The address box searches with it when you type words instead of an address.',
+          )}
+        />
+        <SearchEnginePicker label={t('Search engine')} />
+      </SettingsRow>
+      <p className="m-[0_0_20px] text-caption text-muted-foreground">
+        {t('The Ramu browser keeps its own sign-ins, separate from your system browser and from your threads.')}
+      </p>
       <fieldset disabled={viewOnly} className="contents">
         <SettingsGroupTitle>{t('Agent browser')}</SettingsGroupTitle>
         <p role="status" className="m-[0_0_12px] text-caption text-muted-foreground">
@@ -299,54 +346,6 @@ export function BrowserSettings({ draft, onChange, busy }: DraftProps) {
             changeHost({ ...current, agentBrowser: { ...current.agentBrowser, defaultProfileId: 'default' } })
         }}
       />
-      <SettingsGroupTitle>{t('Links & viewing')}</SettingsGroupTitle>
-
-      <SettingsRow>
-        <SettingsLabel
-          title={t('Open clicked links in')}
-          help={t(
-            'Applies to this device only. Links always open in your own browser when no thread is open. Right-click stays the same.',
-          )}
-        />
-        <Dropdown
-          label={t('Open clicked links in')}
-          value={stagedTarget}
-          options={[
-            { value: 'system', label: t('System browser') },
-            { value: 'integrated', label: t('Ramu browser (in the thread)') },
-          ]}
-          onChange={(value) => stageTarget(linkTargetFrom(value))}
-        />
-      </SettingsRow>
-      <SettingsRow>
-        <SettingsLabel
-          title={t('Pull request links')}
-          help={t(
-            'Applies to this device only. In Ramu shows a pull request this host lists in the Pull requests page; any other opens as links do. Right-click a link for the other way.',
-          )}
-        />
-        <Dropdown
-          label={t('Open pull request links')}
-          value={stagedPulls}
-          options={[
-            { value: 'app', label: t('In Ramu') },
-            { value: 'service', label: t('On the service (GitHub, GitLab…)') },
-          ]}
-          onChange={(value) => stagePulls(pullRequestLinksFrom(value))}
-        />
-      </SettingsRow>
-      <SettingsRow>
-        <SettingsLabel
-          title={t('Search engine')}
-          help={t(
-            'Applies to this device only. The address box searches with it when you type words instead of an address.',
-          )}
-        />
-        <SearchEnginePicker label={t('Search engine')} />
-      </SettingsRow>
-      <p className="m-[0_0_8px] text-caption text-muted-foreground">
-        {t('The Ramu browser keeps its own sign-ins, separate from your system browser and from your threads.')}
-      </p>
     </div>
   )
 }

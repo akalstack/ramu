@@ -2,7 +2,8 @@ import { useSettingsEvents, useSettingsInvoke } from './SettingsScope'
 import { SettingsRow, SettingsTitle } from '@/components/settings-row'
 import { errorText } from '../lib/errors'
 import { useEffect, useState, type ReactNode } from 'react'
-import { CheckCircle2, CircleAlert, Clock, Download, LoaderCircle, RefreshCw } from '@/icons'
+import { CheckCircle2, CircleAlert, Clock, Download, RefreshCw } from '@/icons'
+import { LoadingIcon } from '@/components/loading-icon'
 import { Button } from '@/components/desktop-button'
 import { STATUS_BUTTON_CLASS } from '@/components/button-classes'
 import { Switch } from '@/components/ui/switch'
@@ -216,13 +217,7 @@ const PACKAGE_SETUP_URL = 'https://github.com/akalstack/ramu#get-started'
 
 const TONE_ICON = {
   current: <CheckCircle2 size={16} className="text-(--ok)" aria-hidden="true" />,
-  busy: (
-    <LoaderCircle
-      size={16}
-      className="text-muted-foreground [animation:spin_0.9s_linear_infinite]"
-      aria-hidden="true"
-    />
-  ),
+  busy: <LoadingIcon className="size-4 text-muted-foreground" />,
   offer: <Download size={16} className="text-primary" aria-hidden="true" />,
   ready: <RefreshCw size={16} className="text-primary" aria-hidden="true" />,
   problem: <CircleAlert size={16} className="text-bad" aria-hidden="true" />,

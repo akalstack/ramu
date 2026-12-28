@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { Globe, Plug, RefreshCw, SquareTerminal, X } from '@/icons'
+import { Globe, Plug, SquareTerminal, X } from '@/icons'
+import { LoadingIcon } from '@/components/loading-icon'
+import { RefreshIcon } from '@/components/refresh-icon'
 import {
   defaultToolChoice,
   mcpServerIsOn,
@@ -458,7 +460,7 @@ export function McpServerDetail({
         {tools && <span className="text-micro font-medium text-(--text-3) tabular-nums">{tools.length}</span>}
         <span className="min-w-0 flex-1" />
         <Button size="sm" variant="outline" disabled={checking || !connection.enabled} onClick={() => void check()}>
-          <RefreshCw size={13} className={checking ? 'animate-spin' : undefined} />
+          <RefreshIcon busy={checking} />
           {t('Check connection')}
         </Button>
       </div>
@@ -537,7 +539,7 @@ export function McpServerDetail({
             onApply(Object.fromEntries((tools ?? []).map((tool) => [tool.name, current(tool.name, tool)])))
           }
         >
-          {working && <RefreshCw size={13} className="animate-spin" aria-hidden />}
+          {working && <LoadingIcon />}
           {granted ? t('Save') : t('Turn on')}
         </Button>
       </div>

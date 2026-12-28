@@ -1246,6 +1246,10 @@ body {
     transform: rotate(360deg);
   }
 }
+/* components/refresh-icon.tsx, which stops it at the end of a turn. */
+.refresh-turn {
+  animation: spin 0.8s linear infinite;
+}
 
 /* Pin and archive appear on hover, in place of the time or state, like Codex. */
 .task-actions button {
@@ -1995,7 +1999,8 @@ html[data-workspace-hidden] * {
 /* A loop in a view kept off screen (lib/keptView.ts) still makes the window produce a frame on every refresh of the
    display. Its loops stop there and start again, on the shared clock, when it is shown; what plays once is left alone,
    as it would play again. */
-[data-view-kept] :is(.status-glyph, .animate-pulse, .animate-spin, .spin, .loading-dots > i, .working-text > span) {
+[data-view-kept]
+  :is(.status-glyph, .animate-pulse, .animate-spin, .refresh-turn, .loading-dots > i, .working-text > span) {
   animation: none !important;
 }
 

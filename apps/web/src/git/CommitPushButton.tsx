@@ -1,6 +1,7 @@
 import { errorText } from '../lib/errors'
 import { notifyError } from '../chat/Notifications'
-import { ChevronDown, CloudUpload, GitPullRequest, LoaderCircle } from '@/icons'
+import { ChevronDown, CloudUpload, GitPullRequest } from '@/icons'
+import { LoadingIcon } from '@/components/loading-icon'
 import { Button } from '@/components/desktop-button'
 import { formatKeys } from '../commands'
 import { Menu } from '../Menu'
@@ -53,9 +54,7 @@ export function CommitPushButton({ taskId, summary = false }: { taskId: string; 
     return (
       <div data-git-action="commit-push">
         <SplitRow
-          icon={
-            busy ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <CloudUpload aria-hidden="true" />
-          }
+          icon={busy ? <LoadingIcon /> : <CloudUpload aria-hidden="true" />}
           busy={busy}
           title={title}
           onClick={() => run(false)}
@@ -96,11 +95,7 @@ export function CommitPushButton({ taskId, summary = false }: { taskId: string; 
         title={title}
         onClick={() => run(false)}
       >
-        {busy ? (
-          <LoaderCircle size={13} className="spin [animation:spin_0.9s_linear_infinite]" />
-        ) : (
-          <CloudUpload size={13} />
-        )}
+        {busy ? <LoadingIcon /> : <CloudUpload size={13} />}
         <span className="header-label">{t('Commit & Push')}</span>
       </Button>
       {items.length > 0 && (

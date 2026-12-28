@@ -3,7 +3,7 @@ import { LoadingLine } from './LoadingLine'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ProviderIcon } from './Logos'
 import { Pressable, View } from 'react-native'
-import { ChartColumn, RefreshCw, Settings } from '../icons'
+import { ChartColumn, Settings } from '../icons'
 import { useRouter } from 'expo-router'
 import type { UsageReading } from '@ramu/shared/types'
 import { AGENT_PROVIDERS, planName, providerEnabled, type AccountLogin } from '@ramu/shared/providers/providers'
@@ -33,6 +33,7 @@ import { AccountNamesToggle } from './AccountNamesToggle'
 import { useSay } from '../i18n'
 import { providerNames } from '../runtime/types'
 import { font, space, useTheme } from '../theme'
+import { RefreshIcon } from './RefreshIcon'
 import { Card, Chip, MarkedBar, Pill, SectionLabel, Sheet, T } from './ui'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { afterDismissals } from '../runtime/presentation'
@@ -193,6 +194,7 @@ export function PlanLimits({
   const [busy, setBusy] = useState(false)
   const label = useAccountLabel(undefined, 'usage')
   const say = useSay()
+  const { c } = useTheme()
   const hostKey = hostList.join('\n')
   // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by the ids, so a caller's new array of the same hosts keeps it
   const hosts = useMemo(() => Array.from(new Set(hostList)), [hostKey])
@@ -322,7 +324,7 @@ export function PlanLimits({
           {canRefresh ? (
             <Chip
               small
-              icon={RefreshCw}
+              lead={<RefreshIcon busy={busy} size={12} color={c.text2} strokeWidth={1.9} />}
               label={busy ? say('Refreshing…') : say('Refresh usage')}
               onPress={() => void refresh()}
             />

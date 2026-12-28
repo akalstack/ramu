@@ -5,9 +5,10 @@ import { t, useLanguage } from '../../../i18n'
 
 /**
  * The space after the transcript's last row: the height of the message box over the transcript's foot, and the 16px fade
- * above it (see UNDER_COMPOSER_CLASS), so the latest line rests clear above the box.
+ * above it (see UNDER_COMPOSER_CLASS), so the latest line rests clear above the box, and above the Next pill while one
+ * floats there (see `nextPillRoom`).
  */
-export const TRANSCRIPT_END_SPACE_CLASS = 'h-[calc(var(--composer-inset,0px)+16px)]'
+export const TRANSCRIPT_END_SPACE_CLASS = 'h-[calc(var(--composer-inset,0px)+var(--next-pill-room,0px)+16px)]'
 
 /**
  * Floats over the transcript just above the message box while the reader is away from the latest output, and slides

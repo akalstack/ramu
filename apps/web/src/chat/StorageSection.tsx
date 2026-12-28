@@ -13,7 +13,8 @@ import {
   type StorageSnapshot,
 } from '@ramu/shared/storage'
 import { diskLabel, WORTH_FREEING } from '@ramu/shared/freeSpace'
-import { Check, ChevronDown, ChevronRight, RefreshCw } from '@/icons'
+import { Check, ChevronDown, ChevronRight } from '@/icons'
+import { RefreshIcon, useAskedFor } from '@/components/refresh-icon'
 import { Button } from '@/components/desktop-button'
 import { LoadingLine } from '@/components/loading-line'
 import { MeterTrack } from '@/components/meter'
@@ -137,6 +138,7 @@ export function StorageSection({ hostId, focus }: { hostId: string; focus?: numb
     if (focus) ref.current?.scrollIntoView({ block: 'nearest' })
   }, [focus])
   const data = query.data
+  const [busy, ask] = useAskedFor(!!data?.measuring)
   const measure = () =>
     void (invokeOn(hostId, 'storage.measure') as Promise<StorageSnapshot>).then(
       (snapshot) => client.setQueryData(options.queryKey, snapshot),
@@ -168,9 +170,12 @@ export function StorageSection({ hostId, focus }: { hostId: string; focus?: numb
               title={`${data.measuring ? t('Measuring…') : t('Measure again')} · ${t('Measured at {0}', {
                 0: new Date(data.measuredAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
               })}`}
-              onClick={measure}
+              onClick={() => {
+                ask()
+                measure()
+              }}
             >
-              <RefreshCw size={14} className={cn(data.measuring && 'animate-spin motion-reduce:animate-none')} />
+              <RefreshIcon busy={busy} />
             </Button>
           ) : null}
         </div>

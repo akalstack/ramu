@@ -244,7 +244,7 @@ function MemoryItem({
           <Button
             variant="link"
             size="xs"
-            className="min-w-0 justify-start p-0 text-control font-normal text-foreground"
+            className="min-w-0 shrink justify-start p-0 text-control font-normal text-foreground"
             title={item.title}
             onClick={() => openMemoryNote(host, item.id)}
           >

@@ -161,6 +161,8 @@ export function Button({ className, size, variant: asked = 'secondary', round = 
         variant === 'ghost' && fillHover(className),
         explained &&
           cn('data-disabled:opacity-40 data-disabled:cursor-default', variant && EXPLAINED_DISABLED[variant]),
+        // A refresh is over in a blink: dimming the button for it would flash. Its icon says that it is busy.
+        '[&:has([data-turning])]:opacity-100!',
       )}
       {...props}
       onClick={
