@@ -179,7 +179,7 @@ export function SuggestedCardView({
           </>
         )
       }
-      line={part.error ? { text: part.error, tone: 'bad' } : undefined}
+      line={suggestionLine(part)}
       below={
         part.why && (
           <p className="m-0 line-clamp-3 text-caption text-muted-foreground [overflow-wrap:anywhere]">{part.why}</p>
@@ -227,6 +227,14 @@ export function SuggestedCardView({
     </div>
   )
 }
+
+/** Why it could not start, or who works in its repository, so it is not offered here. */
+const suggestionLine = (part: WorkSplitPart) =>
+  part.error
+    ? { text: part.error, tone: 'bad' as const }
+    : part.busyHere
+      ? { text: t('“{0}” is working in this repository', { 0: part.busyHere }), tone: 'muted' as const }
+      : undefined
 
 /** The project a suggestion would run in; nothing for work that needs none. */
 const suggestionPlace = (part: WorkSplitPart) => (part.project.id === NO_PROJECT ? undefined : part.project.name)

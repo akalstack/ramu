@@ -12828,6 +12828,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Details of {0}': 'Detail {0}',
   'Dismiss {0}': 'Tutup {0}',
   'Do it here': 'Kerjakan di sini',
+  '“{0}” is working in this repository': '“{0}” sedang bekerja di repositori ini',
   'Recording · {0}': 'Rekaman · {0}',
   'Sends it to this conversation as your message': 'Mengirimnya ke percakapan ini sebagai pesanmu',
   'With Undo': 'Bisa diurungkan',
