@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { contextLine, type ChatContextItem } from '@ramu/shared/chat/chatContext'
-import { FolderGit2 } from '../icons'
+import { RepositoryGlyph } from '../icons'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import type { Chat, TranscriptItem } from '../runtime/types'
@@ -55,7 +55,7 @@ export function ProjectContextRow({
   return (
     <TranscriptRow
       label={words}
-      icon={<FolderGit2 size={14} color={c.text2} />}
+      icon={<RepositoryGlyph size={14} color={c.text2} />}
       title={words}
       titleLines={4}
       below={

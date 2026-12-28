@@ -12,7 +12,7 @@ import { reasonDestination, reasonText, threadAsks, type ThreadAsk } from '@ramu
 import type { Task } from '@ramu/shared/types'
 import { Row as ListRow } from '@/components/list-row'
 import { StatusGlyph } from '@/components/status-glyph'
-import { MessagesSquare } from '@/icons'
+import { ThreadGlyph } from '@/icons'
 import { formatCount, t, useLanguage } from '../i18n'
 import { useHandler } from '../lib/steadyProps'
 import { useHost } from './HostProvider'
@@ -136,7 +136,7 @@ export function ProjectAskRows({ taskId }: { taskId: string }) {
       ))}
       {asks.length > SUMMARY_THREADS && (
         <ViewAllRow
-          icon={<MessagesSquare aria-hidden="true" />}
+          icon={<ThreadGlyph aria-hidden="true" />}
           total={formatCount(asks.length)}
           onClick={() => {
             closePopover()
@@ -214,7 +214,7 @@ export function SummaryThreadRows({ taskId }: { taskId: string }) {
       {/* A project's list also holds what is done, so its way there stands even when every row is here. */}
       {(project || all.length > rows.length) && (
         <ViewAllRow
-          icon={<MessagesSquare aria-hidden="true" />}
+          icon={<ThreadGlyph aria-hidden="true" />}
           total={total}
           onClick={() => {
             closePopover()

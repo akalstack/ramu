@@ -15,17 +15,17 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
-  Files,
   FileText,
+  Files,
   Folder,
   FolderInput,
   FolderOpen,
-  FolderGit2,
   FolderPlus,
-  RefreshCw,
   GitBranch,
   Pencil,
   Plus,
+  RefreshCw,
+  RepositoryGlyph,
   Search,
   Share2,
   SlidersHorizontal,
@@ -963,7 +963,7 @@ export default function Explorer() {
                 {!searching && !multiRoot && openBinding && folder?.path === '' ? (
                   <View style={{ paddingHorizontal: space.s, paddingTop: space.m, paddingBottom: space.s, gap: 2 }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
-                      <FolderGit2 size={14} color={c.text2} />
+                      <RepositoryGlyph size={14} color={c.text2} />
                       <T weight="600" numberOfLines={1} style={{ flexShrink: 1 }}>
                         {openBinding.repoName}
                       </T>
@@ -1040,7 +1040,7 @@ export default function Explorer() {
                       onPress={() => void openFolder({ repoId: binding.repoId, path: '' })}
                       accessibilityLabel={changed ? `${binding.repoName}, ${say('Modified')}` : binding.repoName}
                     >
-                      <FolderGit2 size={16} color={c.text2} />
+                      <RepositoryGlyph size={16} color={c.text2} />
                       <View style={{ flex: 1, minWidth: 0 }}>
                         <T weight="600" numberOfLines={1}>
                           {binding.repoName}

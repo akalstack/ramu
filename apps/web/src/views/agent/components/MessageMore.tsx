@@ -1,7 +1,7 @@
 import { useRef } from 'react'
 import { messageActionEntries, type MessageActionKind } from '@ramu/shared/chat/messageActions'
 import { t as translate, useLanguage } from '../../../i18n'
-import { Ellipsis, GitBranch, MessageCircleDashed, MessageSquarePlus, MessagesSquarePlus, Plus, Quote } from '@/icons'
+import { Ellipsis, GitBranch, MessageCircleDashed, NewThreadGlyph, ProjectGlyph, Quote } from '@/icons'
 import { formatKeys } from '../../../commands'
 import { useViewOnly } from '../../../composer/useViewOnly'
 import { Menu, type MenuEntry } from '../../../Menu'
@@ -20,9 +20,9 @@ export interface MessageActionDetail {
 const ICONS = {
   quote: Quote,
   aside: MessageCircleDashed,
-  'quote-new': MessagesSquarePlus,
+  'quote-new': NewThreadGlyph,
   fork: GitBranch,
-  'start-thread': MessageSquarePlus,
+  'start-thread': NewThreadGlyph,
 } as const
 const KEYS: Partial<Record<MessageAction, string>> = { quote: 'mod+shift+q', aside: 'mod+shift+a' }
 const inMenu = (kind: MessageActionKind): kind is MessageAction => kind in ICONS
@@ -56,7 +56,7 @@ export function MessageMore({
       { readOnly, hasSession: true, inChat: chat, canFork: !chat, canStartThread: chat },
     ).flatMap(({ kind, label }) => {
       if (!inMenu(kind)) return []
-      const Icon = kind === 'quote-new' && chat ? Plus : ICONS[kind]
+      const Icon = kind === 'quote-new' && chat ? ProjectGlyph : ICONS[kind]
       const keys = KEYS[kind]
       return [
         {

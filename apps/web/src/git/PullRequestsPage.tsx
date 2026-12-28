@@ -23,13 +23,13 @@ import { stackPlaces } from '@ramu/shared/pullRequestStacks'
 import {
   Check,
   Eye,
-  FolderGit2,
   GitPullRequest,
   Inbox,
   Layers,
   MessageSquare,
-  MessagesSquare,
+  RepositoryGlyph,
   SlidersHorizontal,
+  ThreadGlyph,
   User,
   Users,
   type LucideIcon,
@@ -549,7 +549,7 @@ export function PullRequestsPage() {
                 aria-label={t('Linked thread')}
               >
                 <span aria-hidden="true">·</span>
-                <MessagesSquare size={11} className="ml-0.5" aria-hidden="true" />
+                <ThreadGlyph size={11} className="ml-0.5" aria-hidden="true" />
               </span>
             )}
             {waiting && !selected && (
@@ -866,7 +866,7 @@ export function PullRequestsPage() {
                     </div>
                   )
                 }
-                const Icon = entry.kind === 'repo' ? FolderGit2 : GROUP_ICONS[entry.kind]
+                const Icon = entry.kind === 'repo' ? RepositoryGlyph : GROUP_ICONS[entry.kind]
                 const label = entry.kind === 'repo' ? entry.label : t(entry.label)
                 const isOpen = groupOpen(entry.key)
                 const sectionId = `pr-group-${entry.key}`

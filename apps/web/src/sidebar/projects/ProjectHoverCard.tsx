@@ -3,7 +3,8 @@ import { contextKey, type ChatContextEntry, type ChatContextItem } from '@ramu/s
 import { threadBoard, threadBoardCounts } from '@ramu/shared/chat/threadBoard'
 import type { Task } from '@ramu/shared/types'
 import { ProjectIcon } from '@/components/project-icon'
-import { FolderClosed, Info, Layers, ListTree, MessagesSquare } from '@/icons'
+import { ProjectMark } from '@/components/project-mark'
+import { FolderClosed, Info, Layers, ListTree } from '@/icons'
 import { t, useLanguage } from '../../i18n'
 import { useChatWork } from '../../work/useChatWork'
 import { useComputers } from '../../workspace/computers'
@@ -95,7 +96,7 @@ function ProjectCardBody({
     <>
       <CardGroup>
         <CardTitle
-          icon={<MessagesSquare size={14} aria-hidden="true" />}
+          icon={<ProjectMark task={task} size={14} aria-hidden="true" />}
           title={task.title}
           pinned={!!task.pinnedAt}
           pinLabel={task.pinnedAt ? t('Unpin project') : t('Pin project')}

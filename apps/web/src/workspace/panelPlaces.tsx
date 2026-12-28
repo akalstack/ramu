@@ -8,11 +8,11 @@ import {
   GitPullRequest,
   Globe,
   MessageCircleDashed,
-  MessagesSquare,
   Monitor,
   Plug,
   Smartphone,
   SquareTerminal,
+  ThreadGlyph,
 } from '@/icons'
 import { OPEN_PLACE_LABELS, openPlaces, type FilledPlace, type OpenPlace } from '@ramu/shared/chat/openPlaces'
 import { useViewOnly } from '../composer/useViewOnly'
@@ -24,7 +24,7 @@ import { useWorkspace } from './workspace'
 
 /** Each place's icon and the command whose shortcut opens it, with that command's default keys. */
 export const PLACE_META: Record<OpenPlace, { icon: ReactNode; command?: string; keys?: string }> = {
-  threads: { icon: <MessagesSquare size={14} /> },
+  threads: { icon: <ThreadGlyph size={14} /> },
   pulls: { icon: <GitPullRequest size={14} /> },
   changes: { icon: <FileDiff size={14} />, command: 'view.scm', keys: 'ctrl+shift+g' },
   outputs: { icon: <AppWindow size={14} /> },

@@ -9,7 +9,7 @@ import type { Project, Task } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { ListDetail } from '@/components/list-detail'
 import { StatusGlyph } from '@/components/status-glyph'
-import { ChevronDown, CirclePause, MessagesSquare, Play } from '@/icons'
+import { ChevronDown, CirclePause, Play, ThreadGlyph } from '@/icons'
 import { notifyError } from '../chat/Notifications'
 import { formatCount, t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
@@ -220,7 +220,7 @@ function ThreadsList({
         onChange={setView}
       />
       {narrowed > 0 && !items.length && (
-        <NoMatches icon={MessagesSquare} onClear={() => setView(BOARD_VIEW)}>
+        <NoMatches icon={ThreadGlyph} onClear={() => setView(BOARD_VIEW)}>
           {t('No threads match these filters')}
         </NoMatches>
       )}
@@ -390,7 +390,7 @@ export function ThreadsTabIcon({ taskId }: { taskId: string }) {
   const { id: host } = useHost()
   const needs = useChatNeedsPerson(useChatWork(), host, taskId)
   if (needs) return <StatusGlyph status="needs-you" size={11} label={t('A thread needs you')} className="kind" />
-  return <MessagesSquare size={13} className="kind" />
+  return <ThreadGlyph size={13} className="kind" />
 }
 
 export const backToThreads = (host: string, chatId: string) => setBesideThread(host, chatId, null)

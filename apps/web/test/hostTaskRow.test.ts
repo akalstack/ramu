@@ -64,6 +64,7 @@ vi.mock('../src/lib/selection', () => ({
   pickThen: (_group: string, _key: string, open: () => void) => open(),
   useChosen: (_group: string, _key: string, active: boolean) => active,
 }))
+vi.mock('../src/navigation/channelKinds', () => ({ useChannelKind: () => undefined }))
 vi.mock('../src/composer/outbox', () => ({ useWaitingMessages: () => state.waiting }))
 vi.mock('../src/views/agent/lib/unsentSubmissions', () => ({ useUnsentMessages: () => ({ waiting: 0, failed: 0 }) }))
 vi.mock('../src/models/LoginPicker', () => ({ LoginPicker: () => null }))

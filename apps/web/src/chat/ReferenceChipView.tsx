@@ -1,6 +1,15 @@
 import { REFERENCE_APPEARANCE } from '@ramu/shared/chat/presentation'
 import type { ReactNode } from 'react'
-import { Folder, GitPullRequest, KeyRound, MessagesSquare, Quote, SquareTerminal, WandSparkles } from '@/icons'
+import {
+  Folder,
+  GitPullRequest,
+  KeyRound,
+  ProjectGlyph,
+  Quote,
+  SquareTerminal,
+  ThreadGlyph,
+  WandSparkles,
+} from '@/icons'
 import type { ReferenceChip } from '@ramu/shared/chat/referenceChip'
 import { localFileLink } from '@ramu/shared/workspace/fileLinks'
 import { Badge } from '@/components/ui/badge'
@@ -28,7 +37,7 @@ export function ReferenceChipIcon({ chip }: { chip: ReferenceChip }) {
     case 'secret':
       return <KeyRound aria-hidden="true" />
     case 'thread':
-      return <MessagesSquare aria-hidden="true" />
+      return chip.project ? <ProjectGlyph aria-hidden="true" /> : <ThreadGlyph aria-hidden="true" />
     case 'pull-request':
       return <GitPullRequest aria-hidden="true" />
   }

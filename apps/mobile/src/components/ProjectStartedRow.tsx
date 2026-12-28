@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router'
-import { MessageCircle } from '../icons'
+import { ProjectGlyph } from '../icons'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import type { Chat, TranscriptItem } from '../runtime/types'
@@ -26,7 +26,7 @@ export function ProjectStartedRow({
   return (
     <TranscriptRow
       label={words}
-      icon={<MessageCircle size={14} color={c.text2} />}
+      icon={<ProjectGlyph size={14} color={c.text2} />}
       title={words}
       titleLines={4}
       below={

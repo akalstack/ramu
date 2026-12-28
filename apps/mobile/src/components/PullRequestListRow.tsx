@@ -8,7 +8,7 @@ import {
   pullRequestWaitingDetail,
 } from '@ramu/shared/pullRequests'
 import { pullRequestRowModel, type PullRequestReviewerState } from '@ramu/shared/pullRequestRowModel'
-import { Check, MessageSquare, MessagesSquare, X } from '../icons'
+import { Check, MessageSquare, ThreadGlyph, X } from '../icons'
 import { ROW_FONT_LIMIT, font, radius, space, useRowHeight, useTheme } from '../theme'
 import { ago, useSay } from '../i18n'
 import { T, paletteTone } from './ui'
@@ -236,7 +236,7 @@ export function PullRequestListRow({
               </T>
             </View>
           ) : null}
-          {model.linked ? <MessagesSquare size={13} color={c.text3} /> : null}
+          {model.linked ? <ThreadGlyph size={13} color={c.text3} /> : null}
           {model.diff ? (
             <T
               maxFontSizeMultiplier={ROW_FONT_LIMIT}

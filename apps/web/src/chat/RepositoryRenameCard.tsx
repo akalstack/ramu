@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { FolderGit2 } from '@/icons'
+import { RepositoryGlyph } from '@/icons'
 import type { AgentEvent } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { ipcQueryKeyOn } from '../dataQueries'
@@ -37,7 +37,7 @@ export function RepositoryRenameCard({ event }: { event: Extract<AgentEvent, { k
   return (
     <TranscriptRow
       label={title}
-      icon={<FolderGit2 />}
+      icon={<RepositoryGlyph />}
       title={title}
       {...(entry?.undoneAt ? { state: { text: t('Undone'), tone: 'muted' as const } } : {})}
       line={error ? { text: error, tone: 'bad', preview: true } : undefined}

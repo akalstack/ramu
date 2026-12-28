@@ -28,19 +28,19 @@ import { listOrder } from '@ramu/shared/chat/threadOrder'
 import { startManualOrder, THREAD_SORT_KEY, threadSortOf } from '../runtime/threadSort'
 import { isArchivedThread } from '@ramu/shared/archivedThreads'
 import {
-  ArrowUpDown,
-  MessagesSquare,
-  Search,
-  MessageSquarePlus,
-  Plus,
-  WifiOff,
-  Hourglass,
-  Unlink,
-  X,
   Archive,
+  ArrowUpDown,
   Check,
+  Hourglass,
+  NewThreadGlyph,
+  Plus,
+  Search,
   SlidersHorizontal,
+  ThreadGlyph,
   Trash2,
+  Unlink,
+  WifiOff,
+  X,
 } from '../icons'
 import { font, radius, space, useTheme } from '../theme'
 import { useLatestStore, useStore } from '../runtime/store'
@@ -554,6 +554,7 @@ export function WorkThreads() {
           chat={row.chat}
           earlierRuns={row.earlierRuns}
           inChats={row.inChats}
+          appKind={row.chat.channel ? channelKind(row.chat.computerId, row.chat.channel.id) : undefined}
           queued={queued.get(row.chat.id)}
           oneHost={!merged}
           selectable
@@ -932,7 +933,7 @@ export function WorkThreads() {
               <LoadingLine label={say('Catching up on threads…')} />
             ) : (
               <Nothing
-                icon={sync === 'offline' ? WifiOff : MessagesSquare}
+                icon={sync === 'offline' ? WifiOff : ThreadGlyph}
                 title={sync === 'offline' ? say('Host is offline') : t.empty}
                 detail=""
               />
@@ -977,7 +978,7 @@ export function WorkThreads() {
 
       {selection.on ? null : (
         <FloatingActionButton
-          icon={newWork.chats ? Plus : MessageSquarePlus}
+          icon={newWork.chats ? Plus : NewThreadGlyph}
           label={newWork.label}
           onPress={newWork.press}
         />

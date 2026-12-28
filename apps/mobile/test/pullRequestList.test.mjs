@@ -53,7 +53,7 @@ function loadRow() {
           Check: 'Check',
           X: 'X',
           MessageSquare: 'MessageSquare',
-          MessagesSquare: 'MessagesSquare',
+          ThreadGlyph: 'ThreadGlyph',
         },
         '../theme': {
           ROW_FONT_LIMIT: 1.3,
@@ -148,7 +148,7 @@ test('PullRequestListRow lays out title and age, repository line, then the facts
     nodes.some((n) => n.type?.name === 'ReviewerFace' && n.props.login === 'bo' && n.props.state === 'approved'),
   )
   assert.ok(nodes.some((n) => n.type === 'MessageSquare'))
-  assert.ok(nodes.some((n) => n.type === 'MessagesSquare'))
+  assert.ok(nodes.some((n) => n.type === 'ThreadGlyph'))
   assert.ok(text(nodes).includes('+120') && text(nodes).includes('−45'))
   // Colour sits on the lead mark and the badge, not on the title.
   assert.equal(title.props.tone, undefined)
@@ -187,7 +187,7 @@ test('PullRequestListRow hides a fact whose data is missing or switched off', ()
       },
     }),
   )
-  for (const type of ['MessageSquare', 'MessagesSquare', 'CommentAvatar'])
+  for (const type of ['MessageSquare', 'ThreadGlyph', 'CommentAvatar'])
     assert.ok(!bare.some((n) => n.type === type), type)
   assert.ok(!bare.some((n) => n.type?.name === 'ReviewerFace'))
   assert.ok(!text(bare).some((t) => /^\+\d+$/.test(t)))

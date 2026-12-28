@@ -1,3 +1,4 @@
+import { ProjectMark } from '@/components/project-mark'
 import { pickThen, useChosen } from '../../lib/selection'
 import { cn } from 'cn'
 import {
@@ -36,7 +37,6 @@ import {
   Ellipsis,
   GitBranch,
   GitFork,
-  MessagesSquare,
   Pin,
   PinOff,
   RotateCcw,
@@ -688,7 +688,7 @@ export function TaskRow({
               role="img"
               aria-label={t('Project')}
             >
-              <MessagesSquare size={14} aria-hidden="true" />
+              <ProjectMark task={task} size={14} aria-hidden="true" />
             </span>
           )}
           {wide ? (

@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router'
 import { briefText, issueHome, projectIssue, startedWork } from '@ramu/shared/issueStart'
 import type { IssueRow, IssueThreadLink } from '@ramu/shared/issues'
 import { useSay } from '../i18n'
-import { Copy, ListChecks, MessageSquare, MessageSquarePlus, Pencil, Plus } from '../icons'
+import { Copy, ListChecks, NewThreadGlyph, Pencil, ProjectGlyph, ThreadGlyph } from '../icons'
 import { copyText } from '../runtime/feedback'
 import { issueFrom, issueHosts, projectIssues, useIssueProjects } from '../runtime/issueProject'
 import { issueProjectHost, noteOpenedChat } from '../runtime/newChat'
@@ -69,7 +69,7 @@ export function IssueStartOptions({ row, later }: { row: IssueRow; later: (run: 
       {work.map((link) => (
         <SheetOption
           key={`${hostOf(link)}:${link.taskId}`}
-          icon={MessageSquare}
+          icon={link.project ? ProjectGlyph : ThreadGlyph}
           title={link.project ? say('Open project') : say('Open thread')}
           help={link.title}
           onPress={() =>
@@ -81,7 +81,7 @@ export function IssueStartOptions({ row, later }: { row: IssueRow; later: (run: 
       ))}
       {projectHost ? (
         <SheetOption
-          icon={Plus}
+          icon={ProjectGlyph}
           title={first ? say('Start another project') : say('Start project')}
           disabled={!online || busy}
           onPress={() => void startProject()}
@@ -90,7 +90,7 @@ export function IssueStartOptions({ row, later }: { row: IssueRow; later: (run: 
       {thread ? (
         <>
           <SheetOption
-            icon={MessageSquarePlus}
+            icon={NewThreadGlyph}
             title={first && !projectHost ? say('Start another thread') : say('Start thread')}
             help={thread.project.name}
             disabled={!online}
@@ -119,7 +119,7 @@ export function IssueStartOptions({ row, later }: { row: IssueRow; later: (run: 
         onPress={() => void withBrief((brief) => void copyText(briefText(brief)))}
       />
       <SheetOption
-        icon={MessageSquarePlus}
+        icon={NewThreadGlyph}
         title={thread ? say('Start in another repository') : say('Start in a repository')}
         help={say('Choose its repository next')}
         disabled={!online}

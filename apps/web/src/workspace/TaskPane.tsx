@@ -35,29 +35,29 @@ import { useModelSets } from '../models/ModelSets'
 import {
   AppWindow,
   Bot,
+  CalendarClock,
   CircleAlert,
   FileDiff,
   FileText,
+  Files,
   GitBranch,
   GitMerge,
-  CalendarClock,
   GitPullRequest,
   Globe,
   History,
-  Files,
-  Plug,
+  Layers,
   ListTree,
   Maximize2,
   MessageCircleDashed,
-  MessagesSquare,
   Minimize2,
   Monitor,
+  Pin,
+  Plug,
+  RepositoryGlyph,
   Smartphone,
   SquareTerminal,
+  ThreadGlyph,
   X,
-  FolderGit2,
-  Layers,
-  Pin,
 } from '@/icons'
 import {
   memo,
@@ -1020,7 +1020,7 @@ export const TaskPane = memo(function TaskPane({
                             >
                               <PinnedTab.Provider value={pinned ? () => ws.closeView(workspaceId, v.id) : null}>
                                 {!ready ? (
-                                  <QuietNote icon={FolderGit2} action={<UnpinGone />}>
+                                  <QuietNote icon={RepositoryGlyph} action={<UnpinGone />}>
                                     {t("This repository isn't ready yet.")}
                                   </QuietNote>
                                 ) : (
@@ -1527,7 +1527,7 @@ function ViewIcon({ kind, path }: { kind: ViewDescriptor['kind']; path?: string 
   if (kind === 'diff') return <FileDiff size={13} className={path ? `kind file-kind ${fileToneClass(path)}` : 'kind'} />
   if (kind === 'terminal') return <SquareTerminal size={13} className="kind" />
   if (kind === 'browser') return <Globe size={13} className="kind" />
-  if (kind === 'threads' || kind === 'started') return <MessagesSquare size={13} className="kind" />
+  if (kind === 'threads' || kind === 'started') return <ThreadGlyph size={13} className="kind" />
   if (kind === 'explorer') return <Files size={13} className="kind" />
   if (kind === 'scm') return <FileDiff size={13} className="kind" />
   if (kind === 'sources') return <Plug size={13} className="kind" />

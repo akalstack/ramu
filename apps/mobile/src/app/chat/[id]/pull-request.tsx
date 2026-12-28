@@ -42,23 +42,23 @@ import {
   Copy,
   ExternalLink,
   Eye,
-  FolderGit2,
-  FolderOpen,
   Flag,
+  FolderOpen,
   GitFork,
   GitMerge,
   MessageSquare,
-  MessagesSquare,
   Monitor,
   Pencil,
   PencilLine,
   RefreshCcw,
+  RepositoryGlyph,
   RotateCcw,
-  Undo2,
   Share as ShareIcon,
   SquareArrowOutUpRight,
   Tag,
+  ThreadGlyph,
   Trash2,
+  Undo2,
   UserPlus,
   Users,
   Wrench,
@@ -1087,7 +1087,7 @@ export default function PullRequestScreen() {
       : open && resolving
         ? {
             key: 'resolve-conflicts',
-            icon: MessagesSquare,
+            icon: ThreadGlyph,
             title: say('Resolving in {0}', { 0: resolving.title }),
             onPress: () => openTask(resolving.taskId),
           }
@@ -1101,7 +1101,7 @@ export default function PullRequestScreen() {
           : open && canWrite && stepAction
             ? { key: step, icon: STEP_ICON[step], title: say(stepAction), onPress: takeStep }
             : open && canWrite && outside
-              ? { key: 'clone', icon: FolderGit2, title: say('Clone'), onPress: cloneAsProject }
+              ? { key: 'clone', icon: RepositoryGlyph, title: say('Clone'), onPress: cloneAsProject }
               : open && canWrite && mergeOffer !== 'none'
                 ? { key: 'merge', icon: GitMerge, title: mergeTitle, onPress: () => setMerging(true) }
                 : canFinishReview
@@ -1381,7 +1381,7 @@ export default function PullRequestScreen() {
                 </PullRequestNote>
               ) : null}
               {outside && open ? (
-                <PullRequestNote icon={FolderGit2}>
+                <PullRequestNote icon={RepositoryGlyph}>
                   {say(
                     '{0} is not on this host. Review, comment and merge here; clone it, or use a clone you already have, to work on it in a thread or have an agent review it.',
                     { 0: outside },
@@ -1505,7 +1505,7 @@ export default function PullRequestScreen() {
                         : open && canWrite && !outside
                           ? {
                               key: 'work',
-                              icon: MessagesSquare,
+                              icon: ThreadGlyph,
                               title: busy === 'work' ? say('Starting…') : say('Open in thread'),
                               disabled: !!busy || (pr.fork && !mine),
                               onPress: () => void openThread('work'),
@@ -1551,7 +1551,7 @@ export default function PullRequestScreen() {
                         ? [
                             ...checkouts.map((checkout) => ({
                               key: `checkout:${checkout.path}`,
-                              icon: FolderGit2,
+                              icon: RepositoryGlyph,
                               title: say('Use existing clone in {0}', { 0: folderName(checkout.path) }),
                               help: checkout.project
                                 ? say('{0} · in {1}', { 0: checkout.path, 1: checkout.project })
@@ -1571,7 +1571,7 @@ export default function PullRequestScreen() {
                       outside && canWrite && primary?.key !== 'clone'
                         ? {
                             key: 'clone',
-                            icon: FolderGit2,
+                            icon: RepositoryGlyph,
                             title: say('Clone {0} to this host', { 0: outside }),
                             onPress: cloneAsProject,
                           }
@@ -1957,7 +1957,7 @@ export default function PullRequestScreen() {
           busy={!!busy}
           primary={primary}
           shortcut={
-            thread ? { icon: MessagesSquare, label: say('Open thread'), onPress: () => openTask(thread.taskId) } : null
+            thread ? { icon: ThreadGlyph, label: say('Open thread'), onPress: () => openTask(thread.taskId) } : null
           }
           trailingShortcut={
             canFinishReview && primary?.key !== 'finish-review'

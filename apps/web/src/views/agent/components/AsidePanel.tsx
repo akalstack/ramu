@@ -1,7 +1,7 @@
 import { VIEW_ONLY_WRITE_NOTICE } from '../../../composer/viewerAccess'
 import { t as translate, useLanguage } from '../../../i18n'
 import { Button } from '@/components/desktop-button'
-import { MessageCircleDashed, MessageSquarePlus, Paperclip, Quote, RotateCcw, X, Trash2 } from '@/icons'
+import { MessageCircleDashed, NewThreadGlyph, Paperclip, ProjectGlyph, Quote, RotateCcw, Trash2, X } from '@/icons'
 import { useEffect, useRef, useState } from 'react'
 import { DEFAULT_AGENT_SETTINGS, type AgentSettings, type Aside, type Attachment } from '@ramu/shared/types'
 import { asideDraft, asideExchange } from '@ramu/shared/chat/asideDraft'
@@ -340,7 +340,7 @@ export function AsidePanel({
             }
             onClick={() => onPromote(carried)}
           >
-            <MessageSquarePlus size={14} />
+            {chat ? <ProjectGlyph size={14} /> : <NewThreadGlyph size={14} />}
           </Button>
         )}
         {asides.length > 0 && (

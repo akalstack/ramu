@@ -14,7 +14,7 @@ import {
   viewBoard,
 } from '@ramu/shared/chat/workViews'
 import { useSay } from '../i18n'
-import { CirclePause, MessagesSquare, Play } from '../icons'
+import { CirclePause, Play, ThreadGlyph } from '../icons'
 import { boardDone, boardRows, type BoardRow } from '../runtime/chatBoards'
 import { useKeptState } from '../runtime/keptState'
 import { pauseWithUndo } from '../runtime/pauseProject'
@@ -309,12 +309,12 @@ function ThreadList({ id, current }: { id: string; current?: string }) {
         ListEmptyComponent={
           narrowed ? (
             <Nothing
-              icon={MessagesSquare}
+              icon={ThreadGlyph}
               title={say('No threads match these filters')}
               detail={say('Try other words or filters.')}
             />
           ) : (
-            <Nothing icon={MessagesSquare} title={say('No threads yet')} detail="" />
+            <Nothing icon={ThreadGlyph} title={say('No threads yet')} detail="" />
           )
         }
       />

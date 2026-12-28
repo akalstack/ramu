@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router'
 import type { FoundCheckout } from '@ramu/shared/workspace/hostFolders'
 import type { IssueHome, IssueRepository, ProjectIssue } from '@ramu/shared/issueStart'
 import { useSay } from '../i18n'
-import { FolderGit2, FolderOpen } from '../icons'
+import { FolderOpen, RepositoryGlyph } from '../icons'
 import { pickFolder } from '../runtime/folderPick'
 import { afterDismissals } from '../runtime/presentation'
 import { useStore } from '../runtime/store'
@@ -124,7 +124,7 @@ function GetRepository({
           {(checkouts ?? []).map((checkout) => (
             <SheetOption
               key={checkout.path}
-              icon={FolderGit2}
+              icon={RepositoryGlyph}
               title={checkout.path}
               {...(checkout.project ? { help: checkout.project } : {})}
               onPress={() => later(() => void connect(checkout.path))}

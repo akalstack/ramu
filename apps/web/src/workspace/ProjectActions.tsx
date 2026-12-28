@@ -5,16 +5,16 @@ import {
   ArrowDown,
   ArrowUp,
   Ellipsis,
-  FolderGit2,
   FolderSearch,
   FolderTree,
   GitBranch,
   Image,
   ListTree,
+  NewThreadGlyph,
   Pencil,
   Play,
+  RepositoryGlyph,
   Route,
-  MessagesSquarePlus,
   UsersRound,
   X,
 } from '@/icons'
@@ -171,7 +171,7 @@ export function useProjectMenu(
       key: 'new',
       label: (
         <>
-          <MessagesSquarePlus size={14} /> {t('New thread')}
+          <NewThreadGlyph size={14} /> {t('New thread')}
         </>
       ),
       onSelect: () => go(() => ws.newTask(project.id)),
@@ -342,7 +342,7 @@ export function useProjectMenu(
             key: 'worktrees',
             label: (
               <>
-                <FolderGit2 size={14} /> {t('Manage worktrees…')}
+                <RepositoryGlyph size={14} /> {t('Manage worktrees…')}
               </>
             ),
             onSelect: () => afterMenuCloses(() => (manageWorktrees ? manageWorktrees(project) : setManaging(true))),

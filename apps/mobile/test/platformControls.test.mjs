@@ -5955,7 +5955,7 @@ for (const os of ['ios', 'android']) {
     listeners.get('a')('workspace:changed', {})
     const oldRequest = requests.at(-1)
     nodes(find(tree, 'Composer').props.header)
-      .find((node) => node.props?.icon === 'FolderGit2' || node.props?.icon === 'Folder')
+      .find((node) => node.props?.icon === 'RepositoryGlyph' || node.props?.icon === 'Folder')
       .props.onPress()
     tree = render()
     nodes(tree)
@@ -9228,11 +9228,18 @@ for (const os of ['ios', 'android']) {
       assert.equal(height(), 60)
       assert.ok(!says('Telegram') && !says('Chat'))
       assert.ok(says('mac-mini'))
-      assert.ok(find(tree, 'MessagesSquare'))
+      // The board marks a project; a chat app's conversation shows that app's logo, once its app is known.
+      const { ProjectMark } = load('components/ProjectMark.tsx', os)
+      const mark = (appKind) => {
+        tree = ChatRow({ chat: conversation, inChats: true, appKind })
+        return ProjectMark(find(tree, 'ProjectMark').props).type
+      }
+      assert.equal(mark(), conversation === ownChat ? 'ProjectGlyph' : 'MessagesSquare')
+      assert.equal(mark('telegram'), conversation === ownChat ? 'ProjectGlyph' : 'BrandIcon')
       assert.equal(find(tree, 'Row').props.accessibilityLabel, 'Project, Build, mac-mini')
     }
     // Only a chat leads with the mark, so it and a thread read apart.
-    assert.ok(!find(ChatRow({ chat: placed }), 'MessagesSquare'))
+    assert.ok(!find(ChatRow({ chat: placed }), 'ProjectMark'))
     tree = ChatRow({ chat: telegram })
     assert.equal(height(), 60)
     assert.ok(says('Telegram'))

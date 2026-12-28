@@ -271,29 +271,28 @@ import {
   Zap as BaseZap,
   createLucideIcon,
 } from 'lucide-react'
+import { NEW_THREAD_GLYPH, PROJECT_GLYPH } from '@ramu/shared/workGlyphs'
 import { themed } from './theme/ThemedIcon'
 
 export type { LucideIcon } from 'lucide-react'
 
-/** A new thread: the icon set has no MessagesSquare with a plus, so this is its MessagesSquare with one in the free corner. */
-const BaseMessagesSquarePlus = createLucideIcon('messages-square-plus', [
-  [
-    'path',
-    {
-      d: 'M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z',
-      key: 'back',
-    },
-  ],
-  [
-    'path',
-    {
-      d: 'M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1',
-      key: 'front',
-    },
-  ],
-  ['path', { d: 'M21 2v4', key: 'plus-v' }],
-  ['path', { d: 'M19 4h4', key: 'plus-h' }],
+const BaseProjectGlyph = createLucideIcon('square-kanban', [
+  ['rect', { ...PROJECT_GLYPH.frame, key: 'frame' }],
+  ...PROJECT_GLYPH.columns.map((d): ['path', { d: string; key: string }] => ['path', { d, key: d }]),
 ])
+const BaseNewThreadGlyph = createLucideIcon(
+  'messages-square-plus',
+  NEW_THREAD_GLYPH.map((d): ['path', { d: string; key: string }] => ['path', { d, key: d }]),
+)
+
+/**
+ * The marks of the things work is made of, one each on both apps. Use these wherever the thing itself is meant; the
+ * plain MessagesSquare is for other conversations, such as those in chat apps.
+ */
+export const ProjectGlyph = themed('SquareKanban', BaseProjectGlyph)
+export const ThreadGlyph = themed('MessagesSquare', BaseMessagesSquare)
+export const NewThreadGlyph = themed('MessagesSquarePlus', BaseNewThreadGlyph)
+export const RepositoryGlyph = themed('FolderGit2', BaseFolderGit2)
 
 export const AlertTriangle = themed('TriangleAlert', BaseAlertTriangle)
 export const AppWindow = themed('AppWindow', BaseAppWindow)
@@ -393,7 +392,6 @@ export const FlaskConical = themed('FlaskConical', BaseFlaskConical)
 export const Folder = themed('Folder', BaseFolder)
 export const FolderClosed = themed('FolderClosed', BaseFolderClosed)
 export const FolderDown = themed('FolderDown', BaseFolderDown)
-export const FolderGit2 = themed('FolderGit2', BaseFolderGit2)
 export const FolderInput = themed('FolderInput', BaseFolderInput)
 export const FolderOpen = themed('FolderOpen', BaseFolderOpen)
 export const FolderPlus = themed('FolderPlus', BaseFolderPlus)
@@ -457,7 +455,6 @@ export const MessageSquareReply = themed('MessageSquareReply', BaseMessageSquare
 export const MessageSquareShare = themed('MessageSquareShare', BaseMessageSquareShare)
 export const MessageSquareText = themed('MessageSquareText', BaseMessageSquareText)
 export const MessagesSquare = themed('MessagesSquare', BaseMessagesSquare)
-export const MessagesSquarePlus = themed('MessagesSquarePlus', BaseMessagesSquarePlus)
 export const Mic = themed('Mic', BaseMic)
 export const Minimize2 = themed('Minimize2', BaseMinimize2)
 export const Minus = themed('Minus', BaseMinus)

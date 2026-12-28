@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react'
 import { Button } from '@/components/desktop-button'
 import { LoadingLine } from '@/components/loading-line'
 import { QuietNote } from '@/components/quiet-note'
-import { ArrowLeft, FileDiff, FolderGit2, GitBranch } from '@/icons'
+import { ArrowLeft, FileDiff, GitBranch, RepositoryGlyph } from '@/icons'
 import { notifyError } from '../chat/Notifications'
 import { WorkspaceAccessBoundary } from '../components/workspace-access-boundary'
 import { useGitChanges } from '../git/useGitChangeCount'
@@ -69,7 +69,7 @@ export function ChangesTab({
     if (picked?.kind === 'chat')
       return (
         <QuietNote
-          icon={FolderGit2}
+          icon={RepositoryGlyph}
           action={
             !column.shown && (
               <Button variant="secondary" size="sm" onClick={column.show}>
@@ -117,7 +117,7 @@ export function ChangesTab({
           ))}
         </div>
       )
-    return <QuietNote icon={FolderGit2}>{t('No repository available.')}</QuietNote>
+    return <QuietNote icon={RepositoryGlyph}>{t('No repository available.')}</QuietNote>
   }
   return (
     <WorkspaceAccessBoundary>

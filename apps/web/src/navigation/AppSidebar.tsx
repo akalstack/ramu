@@ -9,15 +9,16 @@ import {
   ArrowRight,
   Blocks,
   CalendarClock,
-  Ellipsis,
   CircleDot,
+  Ellipsis,
   FileText,
   Gauge,
   GitPullRequest,
   Inbox,
-  MessagesSquarePlus,
-  Search,
+  NewThreadGlyph,
   Plus,
+  ProjectGlyph,
+  Search,
 } from '@/icons'
 import { RamuLogo } from '../Brand'
 import { formatKeys, NEW_CHAT_KEYS } from '../commands'
@@ -148,7 +149,9 @@ export function AppSidebar({
           <Row
             height="nav"
             className={cn(ROW_CLASS, 'sidebar-new-thread', onNewChat && 'pr-9')}
-            lead={onNewChat ? <Plus size={16} strokeWidth={1.6} /> : <MessagesSquarePlus size={15} strokeWidth={1.6} />}
+            lead={
+              onNewChat ? <ProjectGlyph size={15} strokeWidth={1.6} /> : <NewThreadGlyph size={15} strokeWidth={1.6} />
+            }
             title={onNewChat ? t('New project') : t('New thread')}
             selected={onNewChat ? starting === 'chat' : !!starting}
             choice={{ group: 'sidebar', key: 'new', className: 'bg-(--row-selected) hover:bg-(--row-selected-hover)' }}
@@ -228,7 +231,7 @@ export function TitleNav({
             onNewThread={onNewThread}
             onNewChat={onNewChat}
             className={cn(TITLE_BUTTON_CLASS, 'sidebar-new-thread')}
-            icon={onNewChat ? <Plus size={16} strokeWidth={1.6} /> : <MessagesSquarePlus size={15} strokeWidth={1.6} />}
+            icon={onNewChat ? <Plus size={16} strokeWidth={1.6} /> : <NewThreadGlyph size={15} strokeWidth={1.6} />}
           />
           <TitleButton label={`${t('Search')} (${formatKeys('mod+k')})`} onClick={onSearch}>
             <Search size={15} strokeWidth={1.6} />
@@ -267,7 +270,7 @@ function NewThreadButton({ current, onClick }: { current: boolean; onClick: () =
       aria-current={chosen || undefined}
       onClick={onClick}
     >
-      <MessagesSquarePlus className="size-4" strokeWidth={1.6} />
+      <NewThreadGlyph className="size-4" strokeWidth={1.6} />
     </Button>
   )
 }

@@ -3,11 +3,11 @@ import {
   ChevronDown,
   ChevronUp,
   GitBranch,
+  GitPullRequest,
   ListChecks,
   MessageCircle,
-  MessagesSquare,
-  GitPullRequest,
   Plug,
+  ThreadGlyph,
 } from '../icons'
 import { View } from 'react-native'
 import { useRouter } from 'expo-router'
@@ -85,7 +85,7 @@ export function SummaryThreadsGroup({
       {pressing.map(row)}
       {/* A project's list also holds what is done, so its way there stands even when every row is here. */}
       {isConversation(chat) || threads.length > pressing.length ? (
-        <ViewAll key="all" icon={MessagesSquare} total={`${threads.length}${partly ? '+' : ''}`} onPress={onAll} />
+        <ViewAll key="all" icon={ThreadGlyph} total={`${threads.length}${partly ? '+' : ''}`} onPress={onAll} />
       ) : null}
     </FoldingGroup>
   )
@@ -119,7 +119,7 @@ export function ProjectAsksGroup({
         />
       ))}
       {asks.length > SUMMARY_THREADS ? (
-        <ViewAll key="all" icon={MessagesSquare} total={String(asks.length)} onPress={onAll} />
+        <ViewAll key="all" icon={ThreadGlyph} total={String(asks.length)} onPress={onAll} />
       ) : null}
     </SheetGroup>
   )

@@ -1,3 +1,5 @@
+import type { ChannelKind } from '@ramu/shared/types/channels'
+import { ProjectMark } from './ProjectMark'
 import { useRouter } from 'expo-router'
 import { isRoutingStart } from '../runtime/routingStarts'
 import { knownProvider } from '../runtime/chatSettings'
@@ -30,7 +32,7 @@ import { Row, T, paletteTone, tap } from './ui'
 import { ChatActionsSheet, useChatCommands } from './ChatActions'
 import { SwipeRow } from './SwipeRow'
 import { useComputerUse } from '../runtime/computerUse'
-import { Laptop, MessagesSquare, Monitor, Server, Smartphone } from '../icons'
+import { Laptop, Monitor, Server, Smartphone } from '../icons'
 import { useStoreValue } from '../runtime/store'
 import { boardSummary } from '../runtime/startedSummary'
 import { sameThread } from '../runtime/shareRows'
@@ -82,6 +84,8 @@ type ChatRowProps = {
    * in line share a group there, so each says which it is in words, not by its mark alone.
    */
   inBoard?: boolean
+  /** The chat app this conversation is in, whose logo it shows. */
+  appKind?: ChannelKind | undefined
 }
 
 /** The list makes its rows' props again on every change, so a row compares what it draws, not the objects. */
@@ -91,6 +95,7 @@ const sameRow = (a: ChatRowProps, b: ChatRowProps) =>
   a.oneHost === b.oneHost &&
   a.inChats === b.inChats &&
   a.inBoard === b.inBoard &&
+  a.appKind === b.appKind &&
   a.queued?.count === b.queued?.count &&
   a.queued?.attention === b.queued?.attention &&
   sameThread(a.chat, b.chat)
@@ -110,6 +115,7 @@ export const ChatRow = memo(function ChatRow({
   oneHost,
   inChats = false,
   inBoard = false,
+  appKind,
 }: ChatRowProps) {
   const say = useSay()
   const { c, textSize } = useTheme()
@@ -412,7 +418,7 @@ export const ChatRow = memo(function ChatRow({
                   {picked ? <Check size={12} color={c.primaryInk} strokeWidth={3} /> : null}
                 </View>
               ) : (
-                <MessagesSquare size={16} color={c.text2} strokeWidth={1.8} />
+                <ProjectMark chat={chat} appKind={appKind} size={16} />
               )}
             </View>
           ) : null}

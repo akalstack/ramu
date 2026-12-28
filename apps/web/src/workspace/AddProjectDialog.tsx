@@ -8,7 +8,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Folder,
-  FolderGit2,
   FolderPlus,
   HardDrive,
   House,
@@ -16,6 +15,7 @@ import {
   Lock,
   Monitor,
   PencilLine,
+  RepositoryGlyph,
   X,
 } from '@/icons'
 import type { ForgeRepositorySummary } from '@ramu/shared/types'
@@ -193,7 +193,7 @@ export async function cloneUrlOf(host: string, repository: string, fallback?: st
   )
 }
 
-const PLACE_ICONS = { home: House, computer: Monitor, drive: HardDrive, project: FolderGit2 } as const
+const PLACE_ICONS = { home: House, computer: Monitor, drive: HardDrive, project: RepositoryGlyph } as const
 
 /** The host's places. */
 const placesOf = (host: string) => invokerFor(host)('folders.places')
@@ -586,7 +586,7 @@ export function AddProjectDialog() {
                   }}
                 >
                   {folder.repo ? (
-                    <FolderGit2 size={15} className="flex-none text-brand" />
+                    <RepositoryGlyph size={15} className="flex-none text-brand" />
                   ) : (
                     <Folder size={15} className="flex-none text-muted-foreground" />
                   )}
@@ -619,7 +619,7 @@ export function AddProjectDialog() {
                   onClick={() => void browse(folder.path)}
                 >
                   {folder.repo ? (
-                    <FolderGit2 size={15} className="flex-none text-brand" />
+                    <RepositoryGlyph size={15} className="flex-none text-brand" />
                   ) : (
                     <Folder size={15} className="flex-none text-muted-foreground" />
                   )}

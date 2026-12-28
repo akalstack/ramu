@@ -75,7 +75,7 @@ The UI is calm, dense and fast. At a glance a person sees what is running, what 
   - When nothing at all is saved, the page's empty state says so instead (`useOfflineEmpty`).
   - The line keeps its room while every host answers, so the list never moves. Notices above it are only for what the person can act on, such as an expired sign-in or a failed read.
   - A message about one thing on one host, such as an open thread, says so in its own place.
-- The speech bubbles icon (`MessagesSquare`) starts or opens a thread. The arrow-out icon (`ExternalLink`, `ServiceLink`) only marks what leaves Ramu.
+- Each thing has one icon on both apps, named in each app's `icons.tsx`: `ProjectGlyph` (a small board), `ThreadGlyph` and `NewThreadGlyph` (speech bubbles), and `RepositoryGlyph`. A repository with a picture of its own uses `ProjectIcon`, and a chat app's conversation keeps that app's logo (`ProjectMark`). Use the plain `MessagesSquare` only for other conversations, such as **Chat apps**. The arrow-out icon (`ExternalLink`, `ServiceLink`) only marks what leaves Ramu.
 - Base UI triggers use `render`, not `asChild`. Dialogs use `onOpenChange(open, details)`.
 - `ui.css` maps colors and type to tokens and `styles.css` holds shared sizing. Tailwind preflight is off because Monaco and xterm style themselves.
 - Brand marks: `ProviderIcon` for agent providers, `DeviceIcon` for operating systems and `BrandIcon` (`components/brand-icon.tsx`) for forges, hosting platforms and services, typed by `BrandId` in `packages/shared/src/brands.ts`. A mark sits beside the brand's name, never instead of it. Add a mark to `apps/web/src/assets/brands/` with its source in its `SOURCES.md`, then run `node apps/mobile/scripts/gen-assets.mjs` so the phone gets it too.

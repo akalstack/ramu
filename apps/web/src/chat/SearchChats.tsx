@@ -1,8 +1,10 @@
+import { isConversation } from '@ramu/shared/chat/conversations'
+import { ProjectMark } from '@/components/project-mark'
 import { openThread } from '../navigation/openThread'
 import { searchableChats } from './chatSearch'
 import { t, useLanguage } from '../i18n'
 import { Dialog, DialogContent, DialogTitle } from '@/components/dialog'
-import { MessageSquare, Sparkles, User } from '@/icons'
+import { Sparkles, ThreadGlyph, User } from '@/icons'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { ChatSearchHit, Task } from '@ramu/shared/types'
 import { threadMatches } from '@ramu/shared/donePages'
@@ -233,7 +235,11 @@ export function SearchChats({ onClose }: { onClose: () => void }) {
       >
         <span className="palette-icon text-muted-foreground flex flex-none">
           {!hit ? (
-            <MessageSquare size={15} />
+            isConversation(task) ? (
+              <ProjectMark task={task} size={15} />
+            ) : (
+              <ThreadGlyph size={15} />
+            )
           ) : hit.role === 'user' ? (
             <User size={15} />
           ) : lead ? (

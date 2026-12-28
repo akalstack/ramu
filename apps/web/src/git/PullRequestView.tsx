@@ -32,18 +32,18 @@ import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { PullRequestMarkdown } from './PullRequestMarkdown'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  BookOpen,
   Check,
   CircleCheck,
   CircleX,
+  FileDiff,
   FolderDown,
   Info,
   LayoutList,
-  FileDiff,
-  BookOpen,
   MessageSquare,
-  MessagesSquare,
   MoreHorizontal,
   RefreshCw,
+  ThreadGlyph,
   TriangleAlert,
 } from '@/icons'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
@@ -482,7 +482,7 @@ export function PullRequestView({
               {place}
               {thread ? (
                 <Button variant="secondary" onClick={() => ws.openTask(thread.taskId)}>
-                  <MessagesSquare size={14} />
+                  <ThreadGlyph size={14} />
                   {t('Open thread')}
                 </Button>
               ) : (
@@ -500,7 +500,7 @@ export function PullRequestView({
                     }
                     onClick={() => void openThread('work')}
                   >
-                    <MessagesSquare size={14} />
+                    <ThreadGlyph size={14} />
                     {busy === 'work' ? t('Starting…') : t('Open in thread')}
                   </Button>
                 )
