@@ -41,6 +41,7 @@ import { checksAbout, conflictsAbout, type PullRequestWork } from './pullRequest
 import type { ConflictWorker } from '@ramu/shared/pullRequestConflicts'
 import type { PullRequestDrafts } from './pullRequestDrafts'
 import type { PullRequestIndex } from './pullRequestIndex'
+import type { PullRequestReader } from './pullRequestReader'
 import { fingerprint } from './inputGate'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { coversPath } from '../agent/covers'
@@ -320,6 +321,8 @@ export class PullRequestWatchService {
   private readonly urgent = new Set<string>()
   /** Set when a service rate limits the reads beyond status and checks, so those keep going meanwhile. */
   private extrasPausedUntil = 0
+  /** Set by the server: reads what every background caller follows together. */
+  reader: Pick<PullRequestReader, 'look' | 'status'> | null = null
   /** What each watched pull request's further reads returned, and the change of it they were read at. */
   private readonly details = new Map<string, { changedAt: string; at: number; value: Promise<unknown> }>()
   private readonly failures = new RepeatedFailures('Pull request watch')
@@ -1138,12 +1141,17 @@ export class PullRequestWatchService {
     const now = Date.now()
     const rests = this.resting(urgent, now)
     const statusKey = (watch: Watch) => `${watch.url}|${watch.connectionId ?? ''}`
+    // Asked together which of them changed; the rest stand as last read. A live update says one did, so it is read.
+    const reader = urgent.size ? null : this.reader
+    await reader?.look(this.list().filter((watch) => this.valid(watch) && !rests.has(watch.url)))
+    const statusOf = (watch: Watch) =>
+      reader ? reader.status(watch.cwd, watch.url) : pullRequestStatus(watch.cwd, watch.url)
     // Every pull request due a look is read up front, a few at a time, so one slow service does not hold the rest.
     const read = limiter(WATCH_READS)
     for (const watch of this.list()) {
       // Decided once per pull request, so every watch of it reads or rests together.
       if (!this.valid(watch) || rests.has(watch.url) || statuses.has(statusKey(watch))) continue
-      const pending = read(() => pullRequestStatus(watch.cwd, watch.url))
+      const pending = read(() => statusOf(watch))
       // A watch that ends before its result is used must not leave the read's failure unhandled.
       pending.catch(() => {})
       statuses.set(statusKey(watch), pending)
@@ -1169,7 +1177,7 @@ export class PullRequestWatchService {
           }
         }
         let pending = statuses.get(statusKey(watch))
-        if (!pending) statuses.set(statusKey(watch), (pending = pullRequestStatus(watch.cwd, watch.url)))
+        if (!pending) statuses.set(statusKey(watch), (pending = statusOf(watch)))
         const { pullRequest: pr, availability } = await pending
         if (availability !== 'ready') continue
         if (pr?.state === 'merged') {

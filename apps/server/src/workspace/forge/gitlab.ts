@@ -64,6 +64,9 @@ import {
   type ListOptions,
   type OpenedPullRequest,
   type PullRequestCreateInput,
+  type PullRequestMarks,
+  type PullRequestTarget,
+  targetGroups,
   restartEach,
   type RerunReport,
 } from './adapter'
@@ -697,6 +700,50 @@ export async function pullRequestStatus(cwd: string, url?: string): Promise<Forg
       ...(problems.length ? { problems } : {}),
     },
   }
+}
+
+const MARKS_TOGETHER = 50
+/** A pipeline in one of these states moves no more, so its own time of change covers its jobs. */
+const PIPELINE_OVER = new Set(['SUCCESS', 'FAILED', 'CANCELED', 'SKIPPED'])
+
+/**
+ * GitLab's marks: one query for each project. The jobs of a pipeline still going are not part of it, so they are read.
+ * An older self-managed server that lacks a field answers with errors only, and its merge requests are read as before.
+ */
+export async function pullRequestMarks(targets: PullRequestTarget[]): Promise<PullRequestMarks> {
+  const marks: PullRequestMarks = new Map()
+  const found: { target: PullRequestTarget; access: Access; id: number }[] = []
+  for (const target of targets) {
+    const a = await access(target.cwd).catch(() => null)
+    const id = Number(/\/-\/merge_requests\/(\d+)/.exec(target.url)?.[1])
+    if (a && id) found.push({ target, access: a, id })
+  }
+  const groups = targetGroups(found, (a) => [a.project.origin, a.token, a.project.path].join('\0'), MARKS_TOGETHER)
+  await Promise.all(
+    groups.map(async ({ access: a, targets: own }) => {
+      const answer = await gitlabApi<{
+        data?: {
+          project?: {
+            mergeRequests?: { nodes?: { iid: string; headPipeline?: { status?: string } | null }[] | null } | null
+          } | null
+        } | null
+      }>({ ...a, origin: a.project.origin }, '', {
+        method: 'POST',
+        graphql: true,
+        body: {
+          query: `query($path: ID!, $iids: [String!]) { project(fullPath: $path) { mergeRequests(iids: $iids, first: 100) {
+            nodes { iid state draft title targetBranch updatedAt diffHeadSha detailedMergeStatus approved
+              mergeWhenPipelineSucceeds approvedBy { nodes { username } } headPipeline { id status updatedAt } } } } }`,
+          variables: { path: a.project.path, iids: [...own.keys()].map(String) },
+        },
+      }).catch(() => null)
+      for (const node of answer?.data?.project?.mergeRequests?.nodes ?? []) {
+        const checks = !!node.headPipeline?.status && PIPELINE_OVER.has(node.headPipeline.status)
+        for (const target of own.get(Number(node.iid)) ?? []) marks.set(target, { mark: JSON.stringify(node), checks })
+      }
+    }),
+  )
+  return marks
 }
 
 /** The open merge request from `branch` into `base`, or null. */
@@ -2564,6 +2611,7 @@ registerForgeAdapter({
   repositoryAccount,
   checkAccess,
   pullRequestStatus,
+  pullRequestMarks,
   pullRequestDraft,
   createPullRequest,
   findOpenPullRequest,

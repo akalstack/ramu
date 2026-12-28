@@ -1,6 +1,7 @@
 // Registers GitHub behind the shared adapter boundary. Kept out of `github`, which `githubPulls` and `githubView` import:
 // registering there closed an import cycle, and the built bundle then ran `githubView` before the fields it asks for.
 import { registerForgeAdapter } from './adapter'
+import { pullRequestMarks } from './githubMarks'
 import * as github from './github'
 import * as pulls from './githubPulls'
 import * as view from './githubView'
@@ -45,6 +46,7 @@ registerForgeAdapter({
   repositoryAccount: github.repositoryAccount,
   checkAccess: github.checkAccess,
   pullRequestStatus: github.pullRequestStatus,
+  pullRequestMarks,
   pullRequestDraft: github.pullRequestDraft,
   createPullRequest: github.createPullRequest,
   findOpenPullRequest: github.findOpenPullRequest,

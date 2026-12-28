@@ -1,3 +1,4 @@
+import { PullRequestReader } from '../src/background/pullRequestReader'
 import { folderOf } from '../src/workspace/forge/mergeBase'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSessionInfo, PullRequestInfo, PullRequestThread } from '@ramu/shared/types'
@@ -19,6 +20,7 @@ import {
   noVerdictChecks,
   pullRequestConflicts,
   pullRequestFeedback,
+  pullRequestMarks,
   pullRequestStatus,
   resolvedAccountChoice,
   reviewThreads,
@@ -32,6 +34,7 @@ vi.mock('../src/workspace/git', () => ({
 }))
 vi.mock('../src/workspace/forge/mergeBase', () => ({ folderOf: vi.fn(async () => null) }))
 vi.mock('../src/workspace/forge', () => ({
+  pullRequestMarks: vi.fn(),
   commitChecks: vi.fn(),
   commitChecksFeedback: vi.fn(),
   mergeQueueRemoval: vi.fn(async () => null),
@@ -829,6 +832,32 @@ describe('checks turning green', () => {
   }
   const greens = () =>
     enqueue.mock.calls.filter((call) => (call[3] as { title: string }).title === 'Checks passed on {0}')
+
+  it('misses no pass and tells none twice when only what changed is read', async () => {
+    let clock = 0
+    service.reader = new PullRequestReader(() => clock)
+    vi.mocked(pullRequestMarks).mockImplementation(
+      async (targets) => new Map(targets.map((one) => [one, { mark: JSON.stringify(pr), checks: true }])),
+    )
+    const round = () => service.tick((clock += 60_000))
+    pr.checks = [{ name: 'Build', state: 'pending', url: null }]
+    await watch()
+    await round()
+    vi.mocked(pullRequestStatus).mockClear()
+    await round()
+    expect(pullRequestStatus).not.toHaveBeenCalled()
+    pr.checks = [{ name: 'Build', state: 'success', url: null }]
+    await round()
+    await round()
+    expect(pullRequestStatus).toHaveBeenCalledTimes(1)
+    expect(enqueue).toHaveBeenCalledTimes(1)
+    // A live update is read at once, whatever was asked a moment ago.
+    pr.headCommit = 'sha2'
+    pr.checks = [{ name: 'Build', state: 'failure', url: null }]
+    await service.pollNow()
+    expect(pullRequestStatus).toHaveBeenCalledTimes(2)
+    expect(enqueue).toHaveBeenCalledTimes(2)
+  })
 
   it('wakes the thread once when running checks all pass, and not again after a restart', async () => {
     green('pending')

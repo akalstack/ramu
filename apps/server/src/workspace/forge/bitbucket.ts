@@ -57,6 +57,9 @@ import {
   type ListOptions,
   type OpenedPullRequest,
   type PullRequestCreateInput,
+  type PullRequestMarks,
+  type PullRequestTarget,
+  targetGroups,
   restartEach,
   type RerunReport,
 } from './adapter'
@@ -393,6 +396,51 @@ export async function pullRequestStatus(cwd: string, url?: string): Promise<Forg
     service: 'bitbucket',
     pullRequest: { ...parsePullRequest(raw, checks), ...(problems.length ? { problems } : {}) },
   }
+}
+
+const MARKS_TOGETHER = 25
+const MARK_FIELDS = [
+  'id',
+  'state',
+  'draft',
+  'title',
+  'updated_on',
+  'source.commit.hash',
+  'source.branch.name',
+  'destination.branch.name',
+  'participants.role',
+  'participants.approved',
+  'participants.state',
+]
+
+/** Bitbucket's marks: one list request for each repository. Build statuses change without the pull request changing. */
+export async function pullRequestMarks(targets: PullRequestTarget[]): Promise<PullRequestMarks> {
+  const marks: PullRequestMarks = new Map()
+  const found: { target: PullRequestTarget; access: Access; id: number }[] = []
+  for (const target of targets) {
+    const a = await access(target.cwd).catch(() => null)
+    const id = Number(/\/pull-requests\/(\d+)/.exec(target.url)?.[1])
+    if (a && id) found.push({ target, access: a, id })
+  }
+  const groups = targetGroups(
+    found,
+    (a) => [a.credential.email, a.credential.token, a.repo.workspace, a.repo.slug].join('\0'),
+    MARKS_TOGETHER,
+  )
+  const states = ['OPEN', 'MERGED', 'DECLINED', 'SUPERSEDED'].map((state) => `state=${state}`).join('&')
+  const fields = q(MARK_FIELDS.map((field) => `values.${field}`).join(','))
+  await Promise.all(
+    groups.map(async ({ access: a, targets: own }) => {
+      const query = q(`(${[...own.keys()].map((id) => `id=${id}`).join(' OR ')})`)
+      const page = await repoApi<{ values?: { id: number }[] }>(
+        a,
+        `/pullrequests?q=${query}&${states}&pagelen=50&fields=${fields}`,
+      ).catch(() => null)
+      for (const value of page?.values ?? [])
+        for (const target of own.get(value.id) ?? []) marks.set(target, { mark: JSON.stringify(value), checks: false })
+    }),
+  )
+  return marks
 }
 
 interface CreatedPull {
@@ -2254,6 +2302,7 @@ registerForgeAdapter({
   repositoryAccount,
   checkAccess,
   pullRequestStatus,
+  pullRequestMarks,
   pullRequestDraft,
   createPullRequest,
   findOpenPullRequest,
