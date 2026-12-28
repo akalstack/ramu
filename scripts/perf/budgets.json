@@ -8,6 +8,10 @@
     "note": "Desktop app plus service resident memory with 5 threads open and streaming."
   },
   "threadOpenP95Ms": { "limit": 100, "note": "Click on a sidebar thread to its transcript painted, 95th percentile." },
+  "longThreadOpenMs": {
+    "limit": 130,
+    "note": "The same for a conversation of some 5,000 events opened for the first time, the slower of two. With checkHeadroom, nothing over 200 ms passes."
+  },
   "typingInputToPaintP95Ms": {
     "limit": 50,
     "note": "Key press in the composer to the next paint while 3 threads stream, 95th percentile."
@@ -53,6 +57,7 @@
     "idleCpuPercent": 8,
     "rssMbFiveThreads": 1536,
     "threadOpenP95Ms": 600,
+    "longThreadOpenMs": 700,
     "typingInputToPaintP95Ms": 100,
     "typingLongTaskMaxMs": 300
   }

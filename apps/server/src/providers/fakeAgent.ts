@@ -437,6 +437,42 @@ async function* streamTurn(options: Options, spec: string): AsyncGenerator<SDKMe
   yield msg({ type: 'result', subtype: 'success', is_error: false, result: 'done', total_cost_usd: 0 })
 }
 
+/** `[steps count=200]`: that many short remarks, each with a command, at once: what makes a conversation very long. */
+async function* stepsTurn(options: Options, count: number): AsyncGenerator<SDKMessage, void> {
+  for (let step = 0; step < count && !options.abortController?.signal.aborted; step += 1) {
+    const id = `steps-${randomUUID()}`
+    yield msg({
+      type: 'assistant',
+      uuid: randomUUID(),
+      parent_tool_use_id: null,
+      message: {
+        id,
+        content: [
+          { type: 'text', text: 'Looking at the next file.' },
+          { type: 'tool_use', id: `${id}-tool`, name: 'Bash', input: { command: `cat src/file${step}.ts` } },
+        ],
+      },
+    })
+    yield msg({
+      type: 'user',
+      parent_tool_use_id: null,
+      message: {
+        role: 'user',
+        content: [{ type: 'tool_result', tool_use_id: `${id}-tool`, content: 'export const answer = 42\n'.repeat(20) }],
+      },
+    })
+    // Lets the service answer others in between.
+    await sleep(0)
+  }
+  yield msg({
+    type: 'assistant',
+    uuid: randomUUID(),
+    parent_tool_use_id: null,
+    message: { content: [{ type: 'text', text: `${STREAM_WORDS.join(' ')}\n\n`.repeat(4) }] },
+  })
+  yield msg({ type: 'result', subtype: 'success', is_error: false, result: 'done', total_cost_usd: 0 })
+}
+
 /** A process that holds `megabytes` of memory it has touched and keeps `cores` busy for `seconds`. */
 const LOAD_SCRIPT = `
 const [megabytes, cores, seconds] = process.argv.slice(1).map(Number)
@@ -912,6 +948,11 @@ export const fakeQuery: QueryFn = ({ prompt, options }) => {
       const scratch = /\[scratchpad([^\]]*)\]/.exec(text)
       if (scratch) {
         yield* scratchpadTurn(options, scratch[1]!)
+        continue
+      }
+      const steps = /\[steps count=(\d+)\]/.exec(text)
+      if (steps) {
+        yield* stepsTurn(options, Number(steps[1]))
         continue
       }
       const stream = /\[stream([^\]]*)\]/.exec(text)
