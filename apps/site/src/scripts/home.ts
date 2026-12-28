@@ -9,8 +9,8 @@ import {
   type Suggestion,
   type Visitor,
 } from '@/lib/downloads'
+import { startDemos } from '@/scripts/demos'
 import { startFilm } from '@/scripts/film'
-import { startScene } from '@/scripts/scene'
 
 type Hints = {
   platform?: string
@@ -88,7 +88,13 @@ if (notes) {
   near.observe(notes)
 }
 
-const scene = document.querySelector<HTMLElement>('[data-scene]')
-if (scene) startScene(scene)
+requestAnimationFrame(() => document.documentElement.classList.add('ready'))
+startDemos(document.querySelectorAll<HTMLElement>('[data-demo]'))
+const looks = document.querySelectorAll<HTMLButtonElement>('button[data-look]')
+for (const look of looks)
+  look.addEventListener('click', () => {
+    document.documentElement.dataset.look = look.dataset.look
+    for (const each of looks) each.setAttribute('aria-pressed', String(each === look))
+  })
 const film = document.querySelector<HTMLAnchorElement>('[data-film]')
 if (film) startFilm(film)

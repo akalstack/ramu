@@ -1,0 +1,117 @@
+---
+/* Ramu's own themes. One press colours every part of the app on this page. */
+import { DEFAULT_THEME, themeCssVariables, type ThemeVariant } from '../../../../../packages/shared/src/theme.ts'
+import { THEME_PRESETS } from '../../../../../packages/shared/src/themePresets.ts'
+import { demo } from '@/lib/demo'
+import Card from './app/card.astro'
+import { REQUESTS, RUNS } from '@/lib/demo'
+
+const d = demo(3)
+const THEMES = [DEFAULT_THEME, ...THEME_PRESETS]
+const NAMES: Record<string, string> = {
+  '--app-window': '--window',
+  '--app-surface': '--surface',
+  '--app-raised': '--raised',
+  '--app-text': '--text',
+  '--app-text-2': '--text-2',
+  '--app-text-3': '--text-3',
+  '--app-primary': '--primary',
+}
+const own = (variant: ThemeVariant) => ({ '--run': variant.colors.accent, '--ok': variant.colors.ok, '--need': variant.colors.warn, '--bad': variant.colors.bad })
+const all = { ...NAMES, '--app-run': '--run', '--app-ok': '--ok', '--app-need': '--need', '--app-bad': '--bad' }
+const css = THEME_PRESETS.map((theme) => {
+  const [light, dark] = [theme.light, theme.dark].map((variant) => ({ ...themeCssVariables(variant), ...own(variant) }) as Record<string, string>)
+  const lines = Object.entries(all).map(([name, from]) => `${name}:light-dark(${light![from]},${dark![from]})`)
+  return `html[data-look='${theme.id}'] .demo{${lines.join(';')};--app-ink:light-dark(${theme.light.colors.primaryInk},${theme.dark.colors.primaryInk})}`
+}).join('')
+const STATES = ['0:done', '0:run', '0:ask']
+---
+
+<style is:inline set:html={css}></style>
+<div class="demo looks">
+  <div class="swatches" role="group" aria-label="Themes">
+    {THEMES.map((theme, index) => (
+      <button type="button" data-look={index ? theme.id : ''} aria-pressed={index ? 'false' : 'true'}
+        style={`--a:light-dark(${theme.light.colors.window},${theme.dark.colors.window});--b:light-dark(${theme.light.colors.primary},${theme.dark.colors.primary})`}>
+        <i></i>{theme.name}
+      </button>
+    ))}
+  </div>
+  <div class="sample app">
+    {RUNS.map((run, index) => <Card {d} index={0} states={STATES[index]!} titles={[REQUESTS[0]!.threads[index]!]} {...run} />)}
+    <div class="box">
+      <div class="box-text"><p class="hint">Reply to the agent</p></div>
+      <div class="box-row"><span class="model">Opus 5.5</span><span class="send"><svg viewBox="0 0 16 16"><path d="M8 13V3M3.8 7.2 8 3l4.2 4.2"></path></svg></span></div>
+    </div>
+  </div>
+</div>
+
+<style>
+  .looks {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    gap: clamp(28px, 5vw, 72px);
+    align-items: center;
+  }
+  .swatches {
+    display: grid;
+    gap: 2px;
+    justify-items: start;
+  }
+  .swatches button {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    min-height: 50px;
+    padding: 0 20px 0 8px;
+    border: 0;
+    border-radius: 25px;
+    background: none;
+    color: var(--soft);
+    font-size: 19px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+  .swatches button:hover {
+    background: var(--fill);
+  }
+  .swatches button[aria-pressed='true'] {
+    background: var(--fill-hover);
+    color: var(--text);
+  }
+  .swatches i {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--a) 50%, var(--b) 50%);
+    box-shadow: 0 0 0 1px var(--line-strong);
+  }
+  .sample {
+    display: grid;
+    gap: 10px;
+    padding: clamp(14px, 2.4vw, 30px);
+    border-radius: 24px;
+    background: var(--app-window);
+    box-shadow: 0 0 0 1px var(--line-strong);
+  }
+  .sample .box {
+    margin-top: 10px;
+  }
+  @media (max-width: 760px) {
+    .looks {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .swatches {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .swatches button {
+      min-height: 46px;
+      padding-right: 16px;
+      background: var(--fill);
+      font-size: 15px;
+      gap: 10px;
+    }
+  }
+</style>

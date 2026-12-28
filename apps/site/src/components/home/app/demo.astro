@@ -1,0 +1,52 @@
+---
+/* Holds one demo: what plays, and beneath it what it is and how to stop or repeat it. */
+interface Props {
+  label: string
+  /** Milliseconds for each step; `?` marks one that waits for a visitor who has taken over. */
+  times: string
+  still: number
+  start?: number
+  /** Said aloud at each step once the visitor plays along, split by `|`. */
+  says?: string
+  /** The choice that takes its next value on each round nobody interrupts, and how many it has: `pick:3`. */
+  rounds?: string
+  note?: string
+  class?: string
+}
+const { label, times, still, start = still, says, rounds, note = 'A demo', class: name } = Astro.props
+---
+
+<div
+  class:list={['demo', name]}
+  data-demo
+  data-times={times}
+  data-still={still}
+  data-start={start}
+  data-says={says}
+  data-rounds={rounds}
+  role="group"
+  aria-label={label}
+  tabindex="-1"
+>
+  <slot />
+  <div class="demo-foot">
+    <span>{note}</span>
+    <button type="button" class="plain" data-go="0">Start again</button>
+    <button type="button" class="plain" data-pause aria-pressed="false"><span class="playing">Pause</span><span class="paused">Play</span></button>
+  </div>
+  <p class="sr-only" data-voice aria-live="polite"></p>
+  {
+    start !== still && (
+      <script is:inline>
+        // Before the first paint, so nobody sees the still step change.
+        if (matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+          const demo = document.currentScript.parentElement
+          demo.dataset.step = demo.dataset.start
+          for (const part of demo.querySelectorAll('[data-first]'))
+            if (part.dataset.at) part.toggleAttribute('data-on', part.dataset.first === 'on')
+            else part.dataset.state = part.dataset.first
+        }
+      </script>
+    )
+  }
+</div>

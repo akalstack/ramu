@@ -1,13 +1,15 @@
 ---
 import '@/styles/home.css'
-import Computers from '@/components/home/computers.astro'
+import '@/styles/demo.css'
 import Film from '@/components/home/film.astro'
-import Limits from '@/components/home/limits.astro'
-import Phones from '@/components/home/phones.astro'
-import Pulls from '@/components/home/pulls.astro'
-import Scene from '@/components/home/scene.astro'
+import Hero from '@/components/home/hero.astro'
+import Linked from '@/components/home/linked.astro'
+import Looks from '@/components/home/looks.astro'
+import More from '@/components/home/more.astro'
+import Places from '@/components/home/places.astro'
+import Plans from '@/components/home/plans.astro'
 import Screen from '@/components/home/screen.astro'
-import Stems from '@/components/home/stems.astro'
+import Watch from '@/components/home/watch.astro'
 import Logo from '@/components/logo.astro'
 import { LinkButton } from '@/components/site-button'
 import StoreBadges from '@/components/store-badges.astro'
@@ -50,18 +52,6 @@ const structuredData = {
 
 const GUIDE = `${REPO}/blob/main/docs/guide`
 
-/** What else a person gets, each on the page that explains it. */
-const MORE = [
-  ['Review file by file', `${GUIDE}/background-work.md#reviews-and-undo`],
-  ['Routines', `${GUIDE}/background-work.md#routines`],
-  ['Goals', `${GUIDE}/goals.md`],
-  ['Memory', `${GUIDE}/memory-and-learning.md`],
-  ['Artifacts', `${GUIDE}/artifacts.md`],
-  ['Browsers and devices', `${GUIDE}/browser-and-computer.md`],
-  ['Work and personal, apart', `${GUIDE}/identities.md`],
-  ['Plugins', '/plugins'],
-] as const
-
 const HERO =
   'Ramu on a computer. One message started three threads: one is working, one is finished with its checks passed, and one asks a question.'
 const HERO_PHONE = 'The same project in the phone app, with the same three threads and the question ready to answer.'
@@ -81,33 +71,19 @@ const HERO_PHONE = 'The same project in the phone app, with the same three threa
     <script type="application/ld+json" is:inline set:html={JSON.stringify(structuredData)} />
   </Fragment>
 
-  <section class="hero" id="top">
-    <div class="field">
-      <Stems />
-      <div class="hero-copy">
-        <h1>Tell Ramu. <span>Your agents take it from there.</span></h1>
-        <p>One message starts a thread for each job, on the coding agents you already use and your own computers.</p>
-        <div class="actions">
-          <LinkButton tone="primary" size="big" href="#download" data-download-button>Download Ramu</LinkButton>
-          <a href={STORES[0]!.href}>iPhone and iPad</a>
-          <a href="#android">Android</a>
-          <Film />
-        </div>
-        <p class="fine">
-          Free and open source.{' '}
-          {latest && <a href={latest.notesUrl}>Version {latest.version}</a>}
-        </p>
+  <section class="wrap hero" id="top">
+    <h1>Tell Ramu. <span>Your agents take it from there.</span></h1>
+    <div class="opening">
+      <p class="lead">One message starts a thread for each job, on the coding agents you already use and your own computers. Free and open source.</p>
+      <div class="actions">
+        <LinkButton tone="primary" size="big" href="#download" data-download-button>Download Ramu</LinkButton>
+        <a href={STORES[0]!.href}>iPhone and iPad</a>
+        <a href="#android">Android</a>
+        <Film />
       </div>
     </div>
-    <div class="wrap hero-screens">
-      <div>
-        <div class="window">
-          <Screen name="desktop-asks" width={1160} height={740} first="(min-width: 761px)" alt={HERO} />
-        </div>
-        <div class="handset"><Screen name="phone-asks" width={402} height={874} first="all" alt={HERO_PHONE} /></div>
-      </div>
-    </div>
-    <div class="wrap works-with">
+    <Hero />
+    <div class="works-with">
       <h2>The agents you already use, on your own plans.</h2>
       <ul>
         {
@@ -122,51 +98,69 @@ const HERO_PHONE = 'The same project in the phone app, with the same three threa
     </div>
   </section>
 
-  <section class="part" id="why">
-    <div class="wrap">
-      <h2>One message, many threads.</h2>
-      <p class="lead">Each gets its own agent, repository and branch, and they work side by side.</p>
+  <section class="wrap part" id="why">
+    <h2>One message, many threads.</h2>
+    <p class="lead">Each gets its own agent, repository and branch. This is how they look in the app.</p>
+    <div class="real">
+      <div class="window"><Screen name="desktop-project" width={1440} height={900} alt={HERO} /></div>
+      <div class="handset"><Screen name="phone-project" width={402} height={874} alt={HERO_PHONE} /></div>
     </div>
-    <Scene />
-  </section>
-
-  <section class="wrap part" id="control">
-    <h2>One plan runs out. Another picks up.</h2>
-    <p class="lead">
-      Rank your fallbacks once. At a usage limit the thread moves on by itself. <a
-        href={`${GUIDE}/working-with-agents.md#usage-limits-and-fallback`}>How fallback works</a
-      >
-    </p>
-    <Limits />
-  </section>
-
-  <section class="wrap part" id="review">
-    <h2>Pull requests, looked after.</h2>
-    <p class="lead">
-      Its thread keeps watching each one. Merging stays with you. <a
-        href={`${GUIDE}/git-hosting.md#the-pull-request-watch`}>How the watch works</a
-      >
-    </p>
-    <Pulls />
   </section>
 
   <section class="wrap part" id="mobile">
     <h2>Carry on from your phone.</h2>
     <p class="lead">
-      The app tells you when an agent needs you. <a href="/docs/phone">Set up the phone</a>
+      Answer on either screen. The other knows at once. <a href="/docs/phone">Set up the phone</a>
       <a href={`${GUIDE}/channels.md#setting-up-a-chat-app`}>Or use a chat app</a>
     </p>
-    <Phones />
+    <Linked />
+  </section>
+
+  <section class="wrap part" id="control">
+    <h2>One plan runs out. Another picks up.</h2>
+    <p class="lead">
+      Rank your fallbacks once. The thread keeps its conversation and its branch. <a
+        href={`${GUIDE}/working-with-agents.md#usage-limits-and-fallback`}>How fallback works</a
+      >
+    </p>
+    <Plans />
+  </section>
+
+  <section class="wrap part beside" id="review">
+    <div id="safely">
+      <h2>Pull requests, looked after.</h2>
+      <p class="lead">
+        Its thread reads the failed check, fixes it and pushes. It drafts answers to review comments too. Merging stays with
+        you.
+      </p>
+      <p class="lead"><a href={`${GUIDE}/git-hosting.md#the-pull-request-watch`}>How the watch works</a></p>
+    </div>
+    <Watch />
   </section>
 
   <section class="wrap part" id="providers">
     <h2>All your computers, together.</h2>
     <p class="lead">
-      Agents run where your code is, each signed in with your own accounts. <a href={`${GUIDE}/remote-hosts.md`}
-        >Connect a computer</a
-      >
+      Each is signed in with your own accounts. <a href={`${GUIDE}/remote-hosts.md`}>Connect a computer</a>
     </p>
-    <Computers />
+    <Places />
+  </section>
+
+  <section class="wrap part" id="today">
+    <h2 id="path">There’s more.</h2>
+    <p class="lead">
+      <a href={`${GUIDE}/background-work.md#reviews-and-undo`}>Review file by file</a>
+      <a href={`${GUIDE}/identities.md`}>Work and personal, apart</a>
+    </p>
+    <More />
+  </section>
+
+  <section class="wrap part" id="themes">
+    <h2>Make it yours.</h2>
+    <p class="lead">
+      Pick one, and every demo on this page wears it. <a href={`${GUIDE}/themes.md#themes`}>Or have an agent design one</a>
+    </p>
+    <Looks />
   </section>
 
   <section class="wrap part open" id="work">
@@ -176,10 +170,6 @@ const HERO_PHONE = 'The same project in the phone app, with the same three threa
       <li><b>Your plans, your price.</b> Ramu resells no model access. You use the accounts you have.</li>
       <li><b>MIT licensed.</b> Desktop, phone and server. <a href={REPO}>Read the source</a></li>
     </ul>
-    <p class="more" id="today">
-      <span id="path">There’s more:</span>
-      {MORE.map(([title, href]) => <a href={href}>{title}</a>)}
-    </p>
   </section>
 
   <section class="field closing" id="download">

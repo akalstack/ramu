@@ -1,0 +1,40 @@
+---
+/* A thread's card, as the app shows it under the message that started it. */
+import Logo from '@/components/logo.astro'
+import { when, type Demo } from '@/lib/demo'
+import { PROVIDERS } from '@/lib/site'
+import Glyph from './glyph.astro'
+import Words from './words.astro'
+
+interface Props {
+  d: Demo
+  at?: string
+  states: string
+  /** One title, or one for each request the visitor can pick. */
+  titles: string[]
+  provider: string
+  model: string
+  where?: string
+  chips?: { at: string; text: string; tone?: 'ok' | 'bad' | 'need' }[]
+  index?: number
+}
+const { d, at = '0-', states, titles, provider, model, where = 'on Studio Mac', chips = [], index = 0 } = Astro.props
+const logo = PROVIDERS.find(({ id }) => id === provider)!
+const state = d.states(states)
+---
+
+<div class="card" style={`--i:${index}`} {...d.at(at)}>
+  <span class="card-ask" {...state}></span>
+  <Glyph {...state} />
+  <b>{titles.map((title, pick) => <span {...(titles.length > 1 ? when('pick', pick) : {})}>{title}</span>)}</b>
+  <Words states={state} />
+  <span class="card-meta">
+    <Logo provider={logo} size={12} />
+    <span>{model}</span>
+    <span>{where}</span>
+  </span>
+  <span class="card-chips">
+    {chips.map((chip) => <span class="chip" data-tone={chip.tone} {...d.at(chip.at)}>{chip.text}</span>)}
+  </span>
+  <slot />
+</div>
