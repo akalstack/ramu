@@ -39,7 +39,8 @@ export function ModelPart({ runs, dot = false }: { runs: RunsOn; dot?: boolean }
         flexDirection: 'row',
         flexWrap: 'wrap',
         alignContent: 'flex-start',
-        flexShrink: 999,
+        // So much more than the words beside it, because even a fraction of a pixel off those would cut their end.
+        flexShrink: 999_999,
         minWidth: 0,
         height,
         overflow: 'hidden',

@@ -18,7 +18,7 @@ const SAYS = 'Its checks are running.|Build and test failed.|The thread is fixin
   <div class="request app">
     <div class="top">
       <b>Add yearly plans to pricing</b>
-      <span>#43, yearly-plans into main</span>
+      <span>#7, feat/yearly-plans into main</span>
       <Words words={{ run: 'Checks running', bad: 'Checks failed', done: 'Ready to merge', merged: 'Merged' }} states={d.states('0:run 1:bad 3:run 4:done 5:merged')} />
     </div>
     <ul>
@@ -35,7 +35,7 @@ const SAYS = 'Its checks are running.|Build and test failed.|The thread is fixin
         <span {...d.at('0-1')}>Watching checks</span>
         <span {...d.at('2')}>Fixing checks (fix 1 of 2)</span>
         <span {...d.at('3')}>Waiting for green checks after fix 1 of 2</span>
-        <span {...d.at('4-')}>Checks passed after fix 1 of 2</span>
+        <span {...d.at('4-')}>Checks passed</span>
       </p>
       <pre {...d.at('2-')}><code><span class="was">- total: price * 12,</span><span class="now">+ total: yearly ? price * 10 : price,</span></code></pre>
     </div>

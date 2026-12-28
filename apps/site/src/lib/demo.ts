@@ -52,9 +52,9 @@ export const REQUESTS = [
     answers: ['Yes, move to Node 24', 'Keep the older library', 'Show me what changes first'],
   },
 ]
-/** Which agent each of the three threads runs on. */
+/** Which agent each of the three threads runs on, in which of the shop's repositories, and its pull request there. */
 export const RUNS = [
-  { provider: 'codex', model: 'GPT-5.5' },
-  { provider: 'cursor', model: 'Grok 4.7' },
-  { provider: 'claude', model: 'Opus 5.5' },
+  { provider: 'codex', repository: 'warung-pos', pull: 11 },
+  { provider: 'cursor', repository: 'barbershop-booking', pull: 24 },
+  { provider: 'claude', repository: 'studio-site', pull: 7 },
 ]

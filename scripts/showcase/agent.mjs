@@ -104,7 +104,7 @@ async function* play(steps, options) {
 
 export const fakeQuery = ({ prompt, options }) => {
   async function* run() {
-    yield { type: 'system', subtype: 'init', session_id: randomUUID(), model: 'fake-claude', cwd: options.cwd }
+    yield { type: 'system', subtype: 'init', session_id: randomUUID(), model: 'Claude', cwd: options.cwd }
     for await (const message of prompt) {
       const { content } = message.message
       const text = typeof content === 'string' ? content : content.map((block) => block.text ?? '').join('\n')

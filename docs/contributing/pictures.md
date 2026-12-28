@@ -15,7 +15,7 @@ It takes about a minute. The desktop pictures are 1440 × 900 points at twice th
 
 Everything a visitor can press on the home page is drawn in HTML, not a picture, and calls no agent. When the app's words, states or colours change, change them there too.
 
-- `apps/site/src/components/home/` has a file for each demo, and `app/` the parts they share: a thread's card, its state, the frame around each demo.
+- `apps/site/src/components/home/` has a file for each demo, and `app/` the parts they share: a thread's card, its state, a repository's or project's mark, the frame around each demo.
 - A demo is a row of steps. `at('2-4')` shows a part during those steps, `states('0:run 3:ask')` changes its state, and `when('answer', 1)` follows the visitor's choice. `apps/site/src/scripts/demos.ts` moves from step to step.
 - Only the opening demo (`follows`) stays in place while scrolling moves it through its steps, down and back up. Every other demo and small piece plays once when it comes into view, never holds the page, and then rests. After a press, what follows from it plays up to the next step whose time ends in `?`; a demo that has left the screen waits on its complete step, ready to be pressed.
 - Only `transform` and `opacity` may change.
@@ -50,9 +50,9 @@ Git doesn't hold the site's four videos. They are on a GitHub release of their o
 ```sh
 commit=$(GIT_AUTHOR_DATE=2026-11-19T00:00:00Z GIT_COMMITTER_DATE=2026-11-19T00:00:00Z \
   git commit-tree "$(git mktree < /dev/null)" -m "The site's videos")
-git tag site-media-3 "$commit" && git push origin site-media-3
-gh release create site-media-3 apps/site/public/media/film*.mp4 --verify-tag --prerelease --latest=false \
-  --title "Site videos 3" --notes "The film on getramu.dev. This is not a version of Ramu."
+git tag site-media-4 "$commit" && git push origin site-media-4
+gh release create site-media-4 apps/site/public/media/film*.mp4 --verify-tag --prerelease --latest=false \
+  --title "Site videos 4" --notes "The film on getramu.dev. This is not a version of Ramu."
 ```
 
 The tag has an empty commit of its own because publishing a release runs the packaging workflows found at its tag, and an early date because Homebrew's update takes the newest release by that date.
