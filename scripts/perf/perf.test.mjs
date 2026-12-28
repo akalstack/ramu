@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { growthBetween } from './longSession.mjs'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -94,4 +95,28 @@ test('the long session is judged by its own limits, and a reading that never cam
   const everything = evaluateBudgets({ ...kept, longListeners: 36_221, longNodes: undefined }, budgets)
   assert.equal(everything.results.longListeners.pass, false)
   assert.equal(everything.results.longNodes.pass, false)
+})
+
+test('use that adds up fails, and what only the first rounds opened does not', () => {
+  const at = (heapMb, timers) => ({ heapMb, detached: 40, listeners: 900, timers, observers: 30, queries: 80 })
+  const level = growthBetween({
+    started: at(20, 5),
+    rounds1: at(50, 14),
+    rounds2: at(60, 20),
+    rounds3: at(61, 20),
+    rounds4: at(60.5, 20),
+  })
+  assert.deepEqual(level, { heapMb: 0.5, detached: 0, listeners: 0, kept: 0 })
+  const judge = ({ heapMb, detached, listeners, kept }) =>
+    Object.values(
+      evaluateBudgets(
+        { growthHeapMb: heapMb, growthDetached: detached, growthListeners: listeners, growthKept: kept },
+        budgets,
+        { runner: 'ci' },
+      ).results,
+    ).map((entry) => entry.pass)
+  assert.deepEqual(judge(level), [true, true, true, true])
+  const leaking = growthBetween({ rounds1: at(50, 14), rounds2: at(60, 20), rounds3: at(70, 45) })
+  assert.deepEqual(judge(leaking), [false, true, true, false])
+  assert.equal(growthBetween({ rounds1: at(50, 14) }), null)
 })
