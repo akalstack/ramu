@@ -10557,6 +10557,33 @@ test('a card that asks leads its second line with its state and gives what it as
   hooks.dispose()
 })
 
+test('the Threads button keeps one shape, and counts what needs the person in plain amber', () => {
+  let button
+  const { ThreadsButton } = load('components/StartedCounts.tsx', 'ios', {
+    '../i18n': { useSay: () => (text, values) => text.replace('{0}', values?.[0]) },
+    '../runtime/chatBoards': { chatBoard: () => ({ status: [], threads: [] }), threadsButton: () => button },
+    '../runtime/store': { useStoreValue: (read) => read({ chats: [], doneBases: {} }) },
+    '@ramu/shared/countBadges': realSharedModule('countBadges'),
+    './Screen': { BAR_TEXT_CAP: 1.2 },
+    './ui': { T: 'T' },
+  })
+  const draw = (state) => {
+    button = state
+    const pill = ThreadsButton({ chat: { id: 'chat', computerId: 'host' }, onPress() {} })
+    const tree = pill.type(pill.props)
+    const count = nodes(tree).filter((node) => node.type === 'T')[1].props
+    const { backgroundColor: _, ...shape } = tree.props.style({ pressed: false })
+    return { shape, count, label: tree.props.accessibilityLabel }
+  }
+  const open = draw({ open: 12, needsYou: 0 })
+  const asks = draw({ open: 12, needsYou: 10 })
+  assert.deepEqual({ ...asks.shape }, { ...open.shape })
+  assert.equal(asks.count.size, open.count.size)
+  assert.deepEqual([asks.count.children, asks.count.tone, asks.count.weight], ['10', 'need', '600'])
+  assert.deepEqual([open.count.children, open.count.tone, open.count.weight], ['12', 'text2', undefined])
+  assert.equal(open.label, 'Threads, 12 open')
+})
+
 test('every kind of transcript row keeps one column of marks and words, inside one evenly padded fill', () => {
   const hooks = hookHarness()
   const { TranscriptRow } = load('components/TranscriptRow.tsx', 'ios', {

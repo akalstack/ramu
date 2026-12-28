@@ -1,6 +1,7 @@
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { THREAD_BOARD_LABELS, threadBoard, type ThreadBoardCount } from '@ramu/shared/chat/threadBoard'
 import { threadsOf } from '@ramu/shared/chat/threadSummary'
+import { badgeText } from '@ramu/shared/countBadges'
 import { useMemo } from 'react'
 import { Pressable } from 'react-native'
 import { useSay } from '../i18n'
@@ -13,7 +14,7 @@ import { useDoneList } from '../runtime/useDoneList'
 import { useWorkHosts } from '../runtime/useWorkContents'
 import { font, radius, ROW_FONT_LIMIT, space, useTheme } from '../theme'
 import { BAR_TEXT_CAP } from './Screen'
-import { CountBadge, T } from './ui'
+import { T } from './ui'
 
 /**
  * The threads a project or thread leads, in the groups of the Threads list, from the live list the phone keeps: a
@@ -111,6 +112,7 @@ function ThreadsPill({
   const say = useSay()
   const { c } = useTheme()
   const status = board.status.map((part) => say(part.text, part.values))
+  const count = needsYou || open
   return (
     <Pressable
       accessibilityRole="button"
@@ -127,8 +129,7 @@ function ThreadsPill({
         alignItems: 'center',
         gap: 4,
         minHeight: 20,
-        paddingLeft: space.s,
-        paddingRight: needsYou ? 1 : space.s,
+        paddingHorizontal: space.s,
         borderRadius: radius.full,
         backgroundColor: pressed ? c.pressed : c.fill,
       })}
@@ -136,16 +137,16 @@ function ThreadsPill({
       <T size={font.caption} weight="500" numberOfLines={1} maxFontSizeMultiplier={BAR_TEXT_CAP}>
         {say(only ? 'Thread' : 'Threads')}
       </T>
-      {needsYou ? (
-        <CountBadge count={needsYou} />
-      ) : open ? (
+      {count ? (
+        // Plain in both states: a filled badge fills the short pill and outweighs its word.
         <T
           size={font.caption}
-          tone="text2"
+          tone={needsYou ? 'need' : 'text2'}
+          weight={needsYou ? '600' : undefined}
           maxFontSizeMultiplier={BAR_TEXT_CAP}
-          style={{ fontVariant: ['tabular-nums'] }}
+          style={{ flexShrink: 0, fontVariant: ['tabular-nums'] }}
         >
-          {String(open)}
+          {badgeText(count)}
         </T>
       ) : null}
     </Pressable>
