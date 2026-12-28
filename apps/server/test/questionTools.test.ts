@@ -6,6 +6,9 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { AgentService } from '../src/agent'
 import { openDb, type Db } from '../src/db'
 import { registerQuestionTools } from '../src/agent/questionTools'
+import { AskedPages } from '../src/browser/askedPages'
+import { DesktopBrowserBroker } from '../src/browser/desktopBroker'
+import type { BrowserBridgeCommand } from '@ramu/shared/browserBridge'
 import { readInputSummaries } from '../src/agent/inputSummaries'
 import { questionKey } from '@ramu/shared/chat/questions'
 import { inputSummary } from '@ramu/shared/chat/inputSummary'
@@ -347,4 +350,40 @@ it('ends an action card when the turn ends', async () => {
     .events(sessionId)
     .findLast((event) => event.kind === 'question-state' && event.requestId === card.requestId && 'reason' in event)
   expect(reason).toMatchObject({ reason: 'The turn ended before this was done.' })
+})
+
+it.each([
+  ['Done, from any device', (id: string) => agents.replyQuestion(sessionId, id, { 0: 'Done' }), true],
+  ["I can't", (id: string) => agents.replyQuestion(sessionId, id, { 0: "I can't" }), false],
+  ['a dismissal', (id: string) => agents.closeQuestion(sessionId, id, 'dismissed'), false],
+  ['the turn’s end', () => emitEvent({ kind: 'result', isError: false, text: 'Later.', costUsd: null }), false],
+])('keeps the tab it asks about for the person until %s', async (_name, end, done) => {
+  const told: BrowserBridgeCommand[] = []
+  const broker = new DesktopBrowserBroker((_client, message) => !!told.push(message.command))
+  broker.ready('desktop', broker.attach('desktop').token)
+  const pages = new AskedPages(
+    broker,
+    (id, requestId) => agents.questionStatus(id, requestId),
+    (id) => agents.get(id).taskId,
+  )
+  pushed = (event) => pages.observe(sessionId, event)
+  const call = client
+    .callTool({
+      name: 'request_action',
+      arguments: { task: 'Sign in', open: { kind: 'browser', tabId: 'tab-1' } },
+    })
+    .catch(() => null)
+  await expect.poll(() => told.length).toBe(1)
+  const ask = { id: expect.any(String), threadId: 't', runId: sessionId, tabId: 'tab-1' }
+  expect(told).toEqual([{ kind: 'asked', asks: [ask] }])
+  // A desktop app that comes back while the person still signs in is told again.
+  broker.detach('desktop')
+  broker.ready('desktop', broker.attach('desktop').token)
+  expect(told).toHaveLength(2)
+  const request = agents.events(sessionId).findLast((event) => event.kind === 'question')!
+  await end(request.requestId)
+  await expect.poll(() => told.length).toBe(3)
+  expect(told[2]).toEqual({ kind: 'asked', asks: [], ...(done ? { done: ask } : {}) })
+  broker.detach('desktop')
+  await call
 })

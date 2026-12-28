@@ -9,7 +9,6 @@ import {
   ClipboardPaste,
   RotateCw,
   Ellipsis,
-  Hand,
   House,
   Keyboard as KeyboardIcon,
   Layers,
@@ -17,16 +16,18 @@ import {
   Minimize2,
   Monitor as MonitorIcon,
   Smartphone,
+  Square,
   Power,
   Command,
   X,
 } from '../icons'
+import { controlBar, turnOpen } from '@ramu/shared/control/status'
+import { ControlBar, useControlNudge } from './ControlBar'
 import { clampPan, pinchZoom, screenPoint, screenRect } from '../runtime/computerGestures'
 import { translate } from '@ramu/shared/i18n'
 import { COMPUTER_FRAME_STALE_MS, type ComputerAction } from '@ramu/shared/computerBridge'
 import type { ComputerSessionSummary } from '@ramu/shared/api'
 import {
-  computerControllerLabel,
   computerShortcuts,
   longPress,
   needsHandoff,
@@ -36,7 +37,7 @@ import {
   TEST_DEVICE_NAVIGATION,
 } from '@ramu/shared/computerControl'
 import { screenView, screenViewerProblem, type ScreenNextStep } from '@ramu/shared/screenViewerProblem'
-import { controlToggle, screenStepAction, showsControlLine } from '../runtime/screenViewer'
+import { screenStepAction } from '../runtime/screenViewer'
 import { ScreenProblem } from './ScreenProblem'
 import type { Chat } from '../runtime/types'
 import { useLatestStore, useStore, useStoreFields } from '../runtime/store'
@@ -57,11 +58,12 @@ import { useTapMarks } from './TapMarks'
 import { AgentPointerLayer, useAgentPointer } from './AgentPointer'
 import { useComputerVideo, webrtc } from './useComputerVideo'
 import {
-  blockedInputNotice,
+  screenThing,
   isTestDevice,
   readThreadScreens,
   testDeviceScreen,
   LOCAL_INPUT_LIMIT,
+  screenHolder,
   screenTakenByUse,
   screenWords,
   showsLocalInputLimit,
@@ -73,11 +75,9 @@ import { hostSettingsLink } from '../runtime/hostSettingsLink'
 
 type Frame = { uri: string; width: number; height: number; capturedAt: number; generation: number }
 
-const label = computerControllerLabel
 const ORIGIN = { x: 0, y: 0 }
 /** Two taps this close in time and place double-click. */
 const DOUBLE_TAP_MS = 350
-const BLOCKED_NOTICE_MS = 5000
 /** Scrolling sends at most this often while the finger moves, so a drag feels live without flooding the host. */
 const SCROLL_EVERY_MS = 90
 /** A touch that moves less than this many points is a tap, not a gesture. */
@@ -123,7 +123,7 @@ function ComputerViewer({
   // When this phone last saw the host's picture move on, by its own clock: the host's clock may differ from it.
   const [freshAt, setFreshAt] = useState(0)
   const [now, setNow] = useState(Date.now())
-  // An action's failure (Take control, a key) stays until it is closed or the next action: the screen read every
+  // An action's failure (Take over, a key) stays until it is closed or the next action: the screen read every
   // 600 ms would otherwise clear it before it could be read.
   const [failure, setFailure] = useState<unknown>(null)
   // Why the screen cannot be shown, which the next read clears.
@@ -166,19 +166,21 @@ function ComputerViewer({
   const inControl =
     !viewOnly && current.controller.kind === 'human' && current.controlledHere !== false && !current.paused
   // Control follows use: a screen nobody drives takes this phone's touches, and the host makes it the person's at the
-  // first one, so there is no Take control step. One they handed back waits for Take over.
+  // first one, so there is no Take over step.
   const free = !viewOnly && screenTakenByUse(current) && store.mayUse(chat.computerId, 'computer')
   const human = inControl || free
-  // A tap on a screen that isn't the person's to use says why and offers Take over, instead of doing nothing.
-  const [blocked, setBlocked] = useState(false)
-  const blockedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const showBlocked = () => {
-    setBlocked(true)
-    clearTimeout(blockedTimer.current)
-    blockedTimer.current = setTimeout(() => setBlocked(false), BLOCKED_NOTICE_MS)
-  }
-  useEffect(() => () => clearTimeout(blockedTimer.current), [])
-  const blockedNotice = blocked && !human ? blockedInputNotice(current, viewOnly) : null
+  const allowed = store.mayUse(chat.computerId, 'computer')
+  const holder = screenHolder(current)
+  const turn = turnOpen(chat.status)
+  const bar = controlBar({
+    holder,
+    thing: screenThing(current.runtime.id),
+    turn,
+    mayUse: !viewOnly && allowed,
+    note: viewOnly ? 'View only' : asked ? 'Waiting for the device in control to allow it.' : null,
+  })
+  // A tap on a screen that isn't the person's to use makes the control bar stand out, instead of doing nothing.
+  const [nudged, nudge] = useControlNudge(bar.status ? t(bar.status) : null)
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => setActive(state === 'active'))
     return () => subscription.remove()
@@ -363,7 +365,7 @@ function ComputerViewer({
     view,
     send,
     followFocus,
-    showBlocked,
+    nudge,
     touchScreen: current.touch,
   })
   latest.current = {
@@ -374,7 +376,7 @@ function ComputerViewer({
     view,
     send,
     followFocus,
-    showBlocked,
+    nudge,
     touchScreen: current.touch,
   }
   type Touch = {
@@ -461,7 +463,7 @@ function ComputerViewer({
         if (!current) return
         clearTimeout(current.timer)
         const { human, surface, area, view, send } = latest.current
-        if (!human && current.mode === 'pending') return latest.current.showBlocked()
+        if (!human && current.mode === 'pending') return latest.current.nudge()
         if (!human || !surface || current.mode === 'pinch' || current.mode === 'pan') return
         const rect = screenRect(area, surface, view.zoom, clampPan(area, surface, view.zoom, view.pan))
         const from = screenPoint(current.start, rect, surface)
@@ -570,8 +572,6 @@ function ComputerViewer({
   ]
   // Clamped as drawn: the viewer shrinking under a zoomed screen, as the keyboard rises, would leave it off to a side.
   const rect = surface ? screenRect(area, surface, zoom, clampPan(area, surface, zoom, pan)) : null
-  const allowed = store.mayUse(chat.computerId, 'computer')
-  const toggle = controlToggle({ viewOnly, allowed, free, inControl, asked })
   const failureText = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason))
   const actionProblem = failure ? screenViewerProblem(failure, { device }) : null
   // Device keys need the screen and this phone's control; a free screen is the phone's at the first press.
@@ -608,18 +608,14 @@ function ComputerViewer({
             onPress={() => (typing ? keyboard.current?.close() : keyboard.current?.open())}
           />
         ) : null}
-        {toggle ? (
+        {/* Whoever holds the phone can always stop the agent on a real computer, apart from taking over. */}
+        {!viewOnly && !device && (holder === 'agent' || turn) ? (
           <ControlPill
-            icon={Hand}
-            label={t(toggle.label)}
-            selected={toggle.selected}
-            disabled={toggle.disabled || !online}
+            icon={Square}
+            label={t('Stop the agent')}
             size={TOOLBAR_PILL}
-            onPress={() =>
-              toggle.action === 'release'
-                ? void act(() => io.current.invoke(chat.computerId, 'computer.giveToAgent', taskId))
-                : takeControl()
-            }
+            disabled={!online}
+            onPress={() => void act(() => io.current.invoke(chat.computerId, 'computer.stop', taskId))}
           />
         ) : null}
         <ControlPill
@@ -630,17 +626,15 @@ function ComputerViewer({
           onPress={menu.open}
         />
       </View>
-      {showsControlLine({ viewOnly, free, inControl, asked }) ? (
-        <T
-          accessibilityLiveRegion="polite"
-          size={font.caption}
-          tone={current.interruption === 'local-input' || current.paused || asked ? 'need' : 'text2'}
-          numberOfLines={2}
-          style={{ paddingHorizontal: space.l, paddingBottom: space.xs }}
-        >
-          {viewOnly ? t('View only') : asked ? t('Waiting for the device in control to allow it.') : t(label(current))}
-        </T>
-      ) : null}
+      <ControlBar
+        bar={bar}
+        turn={turn}
+        nudged={nudged}
+        disabled={!online}
+        t={t}
+        onTake={takeControl}
+        onRelease={() => void act(() => io.current.invoke(chat.computerId, 'computer.giveToAgent', taskId))}
+      />
       {viewOnly ? (
         <ViewerBanner>
           <T tone="text2" size={font.control}>
@@ -685,22 +679,6 @@ function ComputerViewer({
               onPress={() => void act(() => io.current.invoke(chat.computerId, 'computer.approveHandoff', taskId))}
             />
           </View>
-        </ViewerBanner>
-      ) : null}
-      {blockedNotice ? (
-        <ViewerBanner onDismiss={() => setBlocked(false)} dismissLabel={t('Dismiss')}>
-          <T size={font.control}>{t(blockedNotice)}</T>
-          {allowed && !asked ? (
-            <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
-              <Button
-                title={t('Take over')}
-                onPress={() => {
-                  setBlocked(false)
-                  takeControl()
-                }}
-              />
-            </View>
-          ) : null}
         </ViewerBanner>
       ) : null}
       {!viewOnly && showsLocalInputLimit(current) ? (
@@ -990,9 +968,7 @@ export function ComputerActivity({
           <ScrollView contentContainerStyle={{ padding: space.l, gap: space.m }}>
             {!viewOnly && !device && (
               <T>
-                {t(
-                  'Choose what this thread can view and control. You can take control or stop computer use at any time.',
-                )}
+                {t('Choose what this thread can view and control. You can take over or stop computer use at any time.')}
               </T>
             )}
             {viewOnly ? (
