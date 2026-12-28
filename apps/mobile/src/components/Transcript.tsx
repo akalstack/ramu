@@ -1,4 +1,5 @@
 import { isMovableCall } from '@ramu/shared/chat/workRow'
+import { CutText } from './CutText'
 import { HostLinkButton } from './HostLinkButton'
 import { QuietLink } from './QuietLink'
 import { useMoveCommand } from '../runtime/useMoveCommand'
@@ -1969,9 +1970,9 @@ function SentContextChips({ raw, computer }: { raw: string; computer: string }) 
           key={`comment-${index}`}
           style={{ backgroundColor: c.fill, borderRadius: radius.m, padding: space.s, gap: 2, alignSelf: 'stretch' }}
         >
-          <T size={font.caption} tone="text2" numberOfLines={1}>
+          <CutText size={font.caption} tone="text2">
             {comment.path} · {where(comment)}
-          </T>
+          </CutText>
           <T size={font.control}>{comment.text}</T>
         </View>
       ))}
@@ -2232,9 +2233,9 @@ function ToolRefusal({ output }: { output: string | undefined }) {
   const line = knownToolFailure(output, say)
   if (!line) return null
   return (
-    <T size={font.caption} tone="text2" numberOfLines={2} style={{ marginLeft: transcriptRow.indent, marginBottom: 4 }}>
+    <CutText size={font.caption} tone="text2" lines={2} style={{ marginLeft: transcriptRow.indent, marginBottom: 4 }}>
       {line}
-    </T>
+    </CutText>
   )
 }
 

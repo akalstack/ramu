@@ -32,6 +32,69 @@ export function tipText(element: HTMLElement, title: string | null | undefined):
   return visible && visible.includes(plain(text)) && !isTruncated(element) ? null : text
 }
 
+/** What a click acts on. Text in one keeps its short tip, or none: the click is what opens the rest. */
+const OPENS =
+  'button, a[href], input, textarea, select, summary, label, [contenteditable="true"], [role="button"], [role="link"], [role="tab"], [role="option"], [role^="menuitem"], [role="treeitem"], [role="checkbox"], [role="switch"], [role="radio"], [role="combobox"], [data-slot="tooltip-trigger"], [data-slot="hover-card-trigger"], [data-opens-whole]'
+
+/** Whether nothing opens when this text is clicked, so its whole text has to come to the pointer. */
+export const opensNothing = (element: Element): boolean => !element.closest(OPENS)
+
+/** Whether this element itself ends its text in an ellipsis, on one line or after several, with some of it hidden now. */
+function cutsText(element: Element): boolean {
+  const wide = element.scrollWidth - element.clientWidth > 1
+  const tall = element.scrollHeight - element.clientHeight > 1
+  if (!wide && !tall) return false
+  const style = getComputedStyle(element)
+  return (wide && style.textOverflow === 'ellipsis') || (tall && !['', 'none'].includes(style.webkitLineClamp))
+}
+
+/** The whole element a cut one belongs to, where a name is laid out in two parts so its end stays (`MiddleCut`). */
+const PARTS = '[data-cut-words]'
+
+/** How far up from the pointer a cut text is looked for: past the marks and emphasis inside it. */
+const DEPTH = 4
+
+/** The cut text the pointer is on: the nearest element that hides some of its own words. */
+export function cutAt(target: Element | null): HTMLElement | null {
+  let node = target
+  for (let step = 0; node && step < DEPTH; step++, node = node.parentElement)
+    if (node instanceof HTMLElement && cutsText(node)) return node.closest<HTMLElement>(PARTS) ?? node
+  return null
+}
+
+/** All the words of a cut text. */
+export const wholeText = (cut: HTMLElement): string => cut.getAttribute('data-cut-words') ?? cut.innerText.trim()
+
+const titled = (element: Element) => !!element.closest('[title], [data-tip-title]')
+
+/** Marks a cut text the keyboard can reach while it is cut. */
+const REACHED = 'data-cut-reached'
+
+/**
+ * Lets Tab stop at each text that is cut now and opens nothing, and no longer at one that fits. Read when Tab is
+ * pressed, so it is right after any resize and costs nothing until then.
+ */
+export function reachCutText(root: ParentNode) {
+  const found = [
+    ...root.querySelectorAll<HTMLElement>(`.truncate, .text-ellipsis, [class*="line-clamp"], [${REACHED}]`),
+  ]
+  // Measured together before anything changes, so the page is laid out once.
+  const cut = new Set(
+    found
+      .filter((element) => opensNothing(element) && !titled(element) && !popupRow(element) && cutsText(element))
+      .map((element) => element.closest<HTMLElement>(PARTS) ?? element),
+  )
+  for (const element of new Set([...found, ...cut])) {
+    if (cut.has(element) && !element.hasAttribute('tabindex')) {
+      element.tabIndex = 0
+      element.setAttribute(REACHED, '')
+    } else if (!cut.has(element) && element.hasAttribute(REACHED)) {
+      element.removeAttribute('tabindex')
+      element.removeAttribute(REACHED)
+    }
+  }
+}
+
 export type TipSide = 'bottom' | 'right' | 'left' | 'top'
 /** What a tip would lie over on a side: nothing in use, a control, or a field someone may be about to type in. */
 export type TipCover = 'free' | 'control' | 'field'

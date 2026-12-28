@@ -1,3 +1,4 @@
+import { CutText } from './CutText'
 import { ActionError } from './Screen'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, View } from 'react-native'
@@ -311,10 +312,10 @@ function DeviceRow({
     <View style={{ padding: space.l, gap: space.m }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.m }}>
         <View style={{ flex: 1, gap: 2 }}>
-          <T numberOfLines={1}>{title}</T>
-          <T size={font.caption} tone="text2" numberOfLines={1}>
+          <CutText>{title}</CutText>
+          <CutText size={font.caption} tone="text2">
             {detail}
-          </T>
+          </CutText>
         </View>
         <Button
           kind="secondary"
@@ -520,7 +521,7 @@ export function TestDeviceSettings({ hostId }: { hostId: string }) {
                 {index ? <Divider inset={space.l} /> : null}
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.m, padding: space.l }}>
                   <View style={{ flex: 1, gap: 2 }}>
-                    <T numberOfLines={1}>{point.projectName ?? say('Removed repository')}</T>
+                    <CutText>{point.projectName ?? say('Removed repository')}</CutText>
                     <T size={font.caption} tone="text2">
                       {point.name}
                     </T>
