@@ -112,6 +112,9 @@ it('is one closed row that opens to a line for each note and skill', async () =>
     'LearnedRerun a checkDetailsUndo',
     'UsedPhone firstNot relevant',
   ])
+  // A long title gives way to Undo and Not relevant, which the button's own `shrink-0` would keep it from doing.
+  expect(button('Phone first').className.split(' ')).toEqual(expect.arrayContaining(['min-w-0', 'shrink']))
+  expect(button('Phone first').className.split(' ')).not.toContain('shrink-0')
   fireEvent.click(button('Phone first'))
   expect(host.open).toHaveBeenCalledWith('local', 'used-1')
 })
