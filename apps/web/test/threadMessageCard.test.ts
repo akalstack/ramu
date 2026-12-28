@@ -22,7 +22,7 @@ vi.mock('../src/models/ModelSets', () => ({
   modelDisplayName: (id: string) => id,
 }))
 vi.mock('@/components/app-toaster', () => ({ notify: { add: vi.fn() } }))
-vi.mock('../src/views/agent/components/OpenThreadQuestion', () => ({ OpenThreadQuestion: () => null }))
+vi.mock('../src/views/agent/components/RowAsk', () => ({ RowQuestion: () => null, RowActionButtons: () => null }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
 vi.mock('../src/chat/MarkdownText', () => ({
   MarkdownText: ({ children }: { children: string }) => createElement('p', null, children),

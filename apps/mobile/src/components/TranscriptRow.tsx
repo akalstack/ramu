@@ -193,8 +193,8 @@ export function TranscriptRow({
   const strong = asks || ongoing
   const pad = second || line || below || status ? ROW.pad : press || hold || actions ? TOUCH_PAD : QUIET_PAD
   return (
-    <RowDetails.Provider value={toggle}>
-      <View accessibilityRole={alert ? 'alert' : undefined} style={surface}>
+    <View accessibilityRole={alert ? 'alert' : undefined} style={surface}>
+      <RowDetails.Provider value={toggle}>
         <View
           style={{
             ...(boxed ? CARD_FILL : ROW_FILL),
@@ -345,8 +345,8 @@ export function TranscriptRow({
           {status ? <View style={{ paddingTop: space.xs }}>{status}</View> : null}
           {under ? <View style={{ height: pad }} /> : null}
         </View>
-      </View>
-    </RowDetails.Provider>
+      </RowDetails.Provider>
+    </View>
   )
 }
 
