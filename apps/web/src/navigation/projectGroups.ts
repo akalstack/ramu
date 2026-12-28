@@ -9,7 +9,8 @@ import {
   type GroupChange,
   type ProjectGroupList,
 } from '@ramu/shared/chat/projectGroups'
-import { isInAppChat } from '@ramu/shared/chat/conversations'
+import { isArchivedThread } from '@ramu/shared/archivedThreads'
+import { isInAppChat, isUnwrittenChat } from '@ramu/shared/chat/conversations'
 import type { ProjectGroup } from '@ramu/shared/types'
 import { notify } from '@/components/app-toaster'
 import { notifyError } from '../chat/Notifications'
@@ -24,6 +25,7 @@ export interface GroupedProject {
   id: string
   host: string
   store: HostThreads['store']
+  title: string
   group?: ProjectGroup | null
 }
 
@@ -34,10 +36,18 @@ let projects: readonly GroupedProject[] = []
  * row, and a thread's own title, offer the groups of every host without following each one.
  */
 export const setGroupedProjects = (sources: readonly HostThreads[]) => {
-  projects = sources.flatMap(({ host, store, tasks }) =>
-    tasks.filter(isInAppChat).map(({ id, group }) => ({ id, host, store, group })),
-  )
+  projects = groupedProjects(sources)
 }
+
+export const groupedProjects = (sources: readonly HostThreads[]): GroupedProject[] =>
+  sources.flatMap(({ host, store, tasks }) =>
+    tasks
+      .filter((task) => isInAppChat(task) && !isArchivedThread(task) && !isUnwrittenChat(task))
+      .map(({ id, title, group }) => ({ id, host, store, title, group })),
+  )
+
+/** How many projects the sidebar last read, over every host. */
+export const projectCount = () => projects.length
 
 /** The person's groups over every host, in their order. */
 export const allGroups = (): ProjectGroupList<GroupedProject>[] => projectGroups(projects)
@@ -110,5 +120,36 @@ export function removeGroup(groupId: string) {
     timeout: TOAST_MS.info,
     title: t('Ungrouped {0}', { 0: known.group.name }),
     actionProps: { children: t('Undo'), onClick: () => void save(before) },
+  })
+}
+
+/** What Tidy up's preview was left at: the groups it changes and the projects it archives, with one Undo for both. */
+export function applyTidyUp(changes: GroupChange<GroupedProject>[], archive: readonly GroupedProject[]) {
+  const before = changes.map(({ project }) => ({ project, group: project.group ?? null }))
+  const setArchived = (archived: boolean) =>
+    Promise.all(
+      archive.map(({ id, host, store }) =>
+        store
+          ?.changeThread(
+            id,
+            { status: archived ? 'archived' : 'idle' },
+            () => invokerFor(host)('tasks.archive', id, archived),
+            'archive',
+          )
+          .catch((reason: unknown) => notifyError(errorText(reason), t('Tidy up'))),
+      ),
+    )
+  if (changes.length) void save(changes)
+  const archived = setArchived(true)
+  notify.add({
+    timeout: TOAST_MS.info,
+    title: t('Projects tidied up'),
+    actionProps: {
+      children: t('Undo'),
+      onClick: () => {
+        if (before.length) void save(before)
+        void archived.then(() => setArchived(false))
+      },
+    },
   })
 }
