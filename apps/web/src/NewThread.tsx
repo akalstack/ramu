@@ -4,6 +4,9 @@ import { routeStale } from '@ramu/shared/chat/routeStale'
 import { ProjectIcon } from './components/project-icon'
 import { QueuedThreads } from './composer/WaitingThreads'
 import { sendingThreads, startingThreads, useSendingThread, type SendingThread } from './workspace/startingThreads'
+import { isUploading } from '@ramu/shared/outbox'
+import { uploadsSettled } from './composer/uploads'
+import { dropMissing } from './views/agent/lib/waitingSends'
 import { StartingTranscript } from './views/agent/components/StartingThread'
 import { composerInset } from './views/agent/lib/composerInset'
 import { COMPOSER_DOCK_CLASS } from './views/agent/styles'
@@ -742,16 +745,22 @@ export function NewThread({
   const sending = useRef(false)
   const place = `${host.id}:${projectId}`
   const creationRequest = useRef<{ fingerprint: string; id: string } | null>(null)
-  const send = async (context: FileContext[] = [], picked?: string, loaded = false): Promise<void> => {
+  const send = async (
+    context: FileContext[] = [],
+    files = attachments,
+    picked?: string,
+    loaded = false,
+  ): Promise<void> => {
     if (sending.current) throw new Error(t('A message is already being sent.'))
     if (needsRepository) throw new Error(t('This folder has no repository yet. Add one first.'))
     const messageTitle =
       title ||
+      (files[0] ? `Discuss ${files[0].name}` : '') ||
       (context[0] ? titleFrom(t('Discuss {0}', { '0': context[0].path.split(/[\\/]/).pop() ?? context[0].path })) : '')
     if (!messageTitle) throw new Error(t('Add a message or file before starting.'))
     // The host is away: the thread waits on this computer under an id made here, and starts there once it is back.
     if (queues) {
-      if (attachments.length) throw new Error(t('Attachments need the host. Remove them, or send once it is back.'))
+      if (files.length) throw new Error(t('Attachments need the host. Remove them, or send once it is back.'))
       pendingThreads().add({
         hostId: host.id,
         projectId: auto ? null : projectId,
@@ -785,7 +794,7 @@ export function NewThread({
       }
       // Another project or host was chosen meanwhile, so this is no longer what was sent.
       if (latestSend.current.place !== place) return
-      return latestSend.current.send(context, picked, true)
+      return latestSend.current.send(context, undefined, picked, true)
     }
     if (resolution.blocked) {
       throw new Error(resolution.reason ?? t('Workspace unavailable'))
@@ -801,7 +810,7 @@ export function NewThread({
       title: messageTitle,
       ...(projectId ? { projectId } : {}),
       text: prompt.trim(),
-      attachments,
+      attachments: files,
       sentAt: Date.now(),
       status: auto && !picked ? t('Choosing a repository…') : t('Starting the agent…'),
       settings: agentDraft.settings,
@@ -824,7 +833,24 @@ export function NewThread({
       naming: namingIntent,
       branch: branchChoice,
     }
+    const upload = new AbortController()
     try {
+      let ready = files
+      if (files.some(isUploading)) {
+        const back = {
+          edit: () => upload.abort(),
+          cancel: () => {
+            upload.abort()
+            dropMissing(files, [])
+            consumeMessage()
+          },
+        }
+        // The message shows as sent; the thread starts once every file is on the host.
+        setPending({ ...opening, back })
+        ready = await uploadsSettled(files, upload.signal)
+        opening = { ...opening, attachments: ready }
+        setPending(opening)
+      }
       let sendSettings = await agentDraft.verify()
       if (auto) {
         const revision = ++routeRevision.current
@@ -950,7 +976,7 @@ export function NewThread({
         target.branchPrefix,
         target.naming,
         target.branch,
-        attachments.map((file) => file.id),
+        ready.map((file) => file.id),
       ])
       if (creationRequest.current?.fingerprint !== fingerprint)
         creationRequest.current = { fingerprint, id: crypto.randomUUID() }
@@ -974,7 +1000,7 @@ export function NewThread({
         undefined,
         outgoing,
         sendSettings,
-        attachments.map((file) => file.id),
+        ready.map((file) => file.id),
         context,
       )
       opening = { ...opening, settings: sendSettings, messageId: creationRequest.current.id }
@@ -1009,6 +1035,8 @@ export function NewThread({
       // The started thread keeps drawing the first message until the host's copy reaches it (see AgentView), and the
       // thread opens its conversation once the host's agent runs.
     } catch (e) {
+      // Taken back by the person: the message is in the box again, or gone.
+      if (upload.signal.aborted) return
       if (!shown.current && !opened) notifyError(errorText(e), t('New thread'))
       if (opened) handover.failure = { text: errorText(e), at: Date.now() }
       if (created) startingThreads.delete(created)
@@ -1343,7 +1371,7 @@ export function NewThread({
                           size="xs"
                           disabled={busy}
                           title={t('Something new that needs no repository yet')}
-                          onClick={() => void send([], NO_PROJECT).catch((e) => setError(errorText(e)))}
+                          onClick={() => void send([], undefined, NO_PROJECT).catch((e) => setError(errorText(e)))}
                         >
                           {t('No repository')}
                           {suggestNew ? <span className="text-muted-foreground"> · {t('Suggested')}</span> : null}
@@ -1378,7 +1406,7 @@ export function NewThread({
                                   .verify()
                                   .then((verified) => startElsewhere(choice.projectId, outgoing, verified))
                                   .catch((e) => setError(errorText(e)))
-                              : void send([], choice.projectId).catch((e) => setError(errorText(e)))
+                              : void send([], undefined, choice.projectId).catch((e) => setError(errorText(e)))
                           }
                         >
                           {choiceLabels.get(choice.projectId) ?? targetOf(choice.projectId)?.label ?? choice.projectId}
@@ -1574,7 +1602,7 @@ export function NewThread({
               setPrompt(v)
             }}
             history={sentPrompts}
-            onSubmit={send}
+            onSubmit={(context, files) => send(context, files)}
             disabled={busy || needsRepository}
             placeholder={
               pending

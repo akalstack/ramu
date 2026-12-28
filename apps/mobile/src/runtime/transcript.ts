@@ -1,3 +1,4 @@
+import { isUploading } from '@ramu/shared/outbox'
 import { approvalInThread, approvalView } from '@ramu/shared/approvalCard'
 import { messageIds, newMessageId } from '@ramu/shared/chat/messageIds'
 import { emptyToolInput, stripToolErrorTag } from '@ramu/shared/chat/toolFailure'
@@ -871,7 +872,11 @@ export function resendsItself(item: OutboxItem, now = Date.now()): boolean {
 
 /** A message that holds back the ones behind it in its thread until the person, or a retry, settles it. */
 const holdsThread = (item: OutboxItem) =>
-  !!item.held || item.state === 'uncertain' || item.state === 'refused' || item.state === 'review'
+  !!item.held ||
+  !!item.attachments?.some(isUploading) ||
+  item.state === 'uncertain' ||
+  item.state === 'refused' ||
+  item.state === 'review'
 
 /**
  * The message in front of `item` in its thread that keeps it from going out, if any: one in doubt, turned down,
@@ -941,7 +946,7 @@ export function editOutboxItem(
   id: string,
   chat: Chat,
   text: string,
-  files?: { attachments: string[]; files: NonNullable<OutboxItem['files']> },
+  files?: Pick<OutboxItem, 'attachments' | 'sources' | 'uploads'> & { files: NonNullable<OutboxItem['files']> },
 ): OutboxItem[] | null {
   const item = outbox.find((entry) => entry.id === id)
   if (!item || !editable(item)) return null
@@ -949,7 +954,7 @@ export function editOutboxItem(
   const edited: OutboxItem = {
     ...rest,
     text,
-    ...(files ? { attachments: files.attachments, files: files.files.length ? files.files : undefined } : {}),
+    ...(files ? { ...files, files: files.files.length ? files.files : undefined } : {}),
     // A message in doubt or refused is sent again; one waiting for review keeps waiting for it.
     state: item.state === 'review' ? 'review' : 'waiting',
     // Its first words may have reached the host under the old id, which would take the new words for a repeat.

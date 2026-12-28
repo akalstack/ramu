@@ -45,6 +45,7 @@ import { formatCount, t, useLanguage } from '../../i18n'
 import { useContextMenu, type MenuEntry } from '../../Menu'
 import { useHostWriteAccess } from '../../composer/useHostWriteAccess'
 import { useRowSelect, useRowStoreReader, type WorkspaceApi } from '../../workspace/workspace'
+import { useUnsentMessages } from '../../views/agent/lib/unsentSubmissions'
 import { useWaitingMessages } from '../../composer/outbox'
 import { FadeText } from '../../FadeText'
 import { ICON_BUTTON_CLASS, ROW_ACTIONS_CLASS } from './constants'
@@ -227,16 +228,22 @@ export function TaskRow({
   const agents = hideAgents ? null : <AgentStack task={task} leadOnly={!!chat} />
   // Small marks (origin, review, pin, pull request or worktree) sit just before the agents in one icon group at the row's
   // right edge: after the time on a one-line row, under it on the context line of a two-line row.
-  const waiting = useWaitingMessages(task.id, host.id)
+  const outboxed = useWaitingMessages(task.id, host.id)
+  const unsent = useUnsentMessages(task.id, host.id)
+  const waitingCount = (outboxed?.count ?? 0) + unsent.waiting + unsent.failed
+  const waiting = waitingCount > 0 && {
+    count: waitingCount,
+    attention: !!outboxed?.attention || unsent.failed > 0,
+  }
   const waitingLabel =
     waiting &&
     t(waiting.count === 1 ? '1 message waiting to send' : '{0} messages waiting to send', { '0': waiting.count })
   const waitingMark = waiting && (
     <span
       className={`flex flex-none items-center gap-0.5 text-caption tabular-nums ${waiting.attention ? 'text-need' : 'text-muted-foreground'}`}
-      title={waitingLabel ?? undefined}
+      title={waitingLabel || undefined}
       role="img"
-      aria-label={waitingLabel ?? undefined}
+      aria-label={waitingLabel || undefined}
     >
       <Clock size={12} aria-hidden="true" />
       {waiting.count}

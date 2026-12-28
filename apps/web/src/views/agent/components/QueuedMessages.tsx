@@ -36,6 +36,7 @@ import { useHeldOrder } from '../../../lib/heldOrder'
 import { outbox, type OutboxItem } from '../../../composer/outbox'
 import { unsentDetail, unsentReason, visibleText } from '../lib/messages'
 import { SendAllControl } from './SendAllButton'
+import type { WaitingSend } from './PendingSubmission'
 import { ICON_BUTTON_CLASS, QUEUED_MESSAGE_CLASS } from '../styles'
 
 /** Runs an action and shows its failure above the message box. */
@@ -248,6 +249,7 @@ function HostQueuedRow({
 /** A message waiting on this device for the host to come back, after everything the host already queued. The host can't send it early. */
 function OutboxRow({
   item,
+  waiting,
   hostName,
   hostOffline,
   readOnly,
@@ -255,6 +257,8 @@ function OutboxRow({
   onEdit,
 }: {
   item: OutboxItem
+  /** Its files, or those of a message before it, are on their way to the host. */
+  waiting: WaitingSend | null
   hostName: string
   hostOffline: boolean
   readOnly: boolean
@@ -267,7 +271,7 @@ function OutboxRow({
   const sending = item.state === 'sending',
     failed = item.state === 'failed'
   const status = sending
-    ? translate('Sending…')
+    ? (waiting?.note ?? translate('Sending…'))
     : failed
       ? [unsentReason(item.error), unsentDetail(item.error)].filter(Boolean).join('\n')
       : translate('Sends when {0} is back', { 0: hostName })
@@ -302,10 +306,10 @@ function OutboxRow({
         </div>
       )}
       <QueuedRowActions
-        removeDisabled={sending}
-        onRemove={() => outbox(host).remove(item.id)}
-        editDisabled={sending || editing || readOnly}
-        onEdit={onEdit}
+        removeDisabled={sending && !waiting?.onCancel}
+        onRemove={waiting?.onCancel ?? (() => outbox(host).remove(item.id))}
+        editDisabled={(sending && !waiting?.onEdit) || editing || readOnly}
+        onEdit={waiting?.onEdit ?? onEdit}
       />
     </div>
   )
@@ -336,6 +340,7 @@ export function QueuedMessages({
   editingId,
   onEdit,
   onEditPending,
+  waitingRow,
 }: {
   sessionId: string
   /** The host's queue, with any row it just let go of still drawn until its message is in the transcript. */
@@ -344,7 +349,8 @@ export function QueuedMessages({
   leaving?: ReadonlySet<string>
   /** The person removed a row: it leaves at once. */
   onRemoved: (messageId: string) => void
-  pending: OutboxItem[]
+  /** `submission` is the send it stands for, when that goes under another id. */
+  pending: (OutboxItem & { submission?: string })[]
   hostName: string
   hostOffline: boolean
   busyAgent: boolean
@@ -366,6 +372,8 @@ export function QueuedMessages({
   onEdit: (message: QueuedMessage) => void
   /** Opens a message waiting on this device in the message box to change it. */
   onEditPending: (item: OutboxItem) => void
+  /** What a message waiting for its files says and offers; null for any other. */
+  waitingRow: (id: string) => WaitingSend | null
 }) {
   useLanguage()
   const { invoke } = useHost()
@@ -433,10 +441,11 @@ export function QueuedMessages({
           <OutboxRow
             key={item.id}
             item={item}
+            waiting={waitingRow(item.id)}
             hostName={hostName}
             hostOffline={hostOffline}
             readOnly={readOnly}
-            editing={editingId === item.id}
+            editing={editingId !== null && (editingId === item.id || editingId === item.submission)}
             onEdit={() => onEditPending(item)}
           />
         ))}

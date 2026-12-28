@@ -34,10 +34,11 @@ import {
   type TextStyle,
   View,
   ScrollView,
+  AccessibilityInfo,
 } from 'react-native'
 import { Pressable as NativePressable } from 'react-native-gesture-handler'
 import { pickModel, sameChoice, withOptions } from '../runtime/modelPick'
-import { attachmentPreview, keepAttachment, keepAttachmentPreview } from '../runtime/attachmentPreviews'
+import { attachmentPreview } from '../runtime/attachmentPreviews'
 import {
   attachmentFailures,
   isPicture,
@@ -45,8 +46,9 @@ import {
   pickedMedia,
   type PickedFile,
 } from '../runtime/pickedFiles'
-import { toBase64 } from '@ramu/shared/accountCrypto'
-import { openPicked, pickedBase64 } from '../runtime/readPicked'
+import { uploadFile } from '../runtime/uploadFile'
+import { arrivedAs, isWanted, standIn, subscribeArrivals } from '../runtime/messageUploads'
+import { isUploading } from '@ramu/shared/outbox'
 import { usePastedFiles, type PastedFile } from '../runtime/paste'
 import { useHardwareSendKeys } from '../runtime/hardwareKeys'
 import { MenuView } from '@react-native-menu/menu'
@@ -100,7 +102,17 @@ import {
 } from '@ramu/shared/types'
 import { ROW_FONT_LIMIT, font, radius, slopFor, space, useTheme } from '../theme'
 import { providerNames } from '../runtime/types'
-import { beginUpload, deliverUpload, endUpload, setArrivingFiles, usePendingUpload } from '../runtime/pendingUploads'
+import {
+  beginUpload,
+  deliverUpload,
+  endUpload,
+  failArriving,
+  isDropped,
+  settleArriving,
+  setArrivingFiles,
+  takeArriving,
+  usePendingUpload,
+} from '../runtime/pendingUploads'
 import { useLatestStore, useStore, useStoreFields } from '../runtime/store'
 import { registerBox, returnUnsent, withUnsent, type UnsentDraft } from '../runtime/unsentDraft'
 import { BUSY_MODE_DEVICE_KEY, resolveBusyMode } from '../runtime/busyMode'
@@ -1189,6 +1201,22 @@ export function Composer({
     edits.current++
     setAttachments((old) => (old.some((entry) => entry.id === added.id) ? old : [...old, added]))
   })
+  // Files can go with the message while they upload; while a picker is still open there is nothing to send yet.
+  const choosingFiles = uploading && !arrivingHere.length
+  // A message put back, or opened to be changed, can hold files still on their way: each takes its place on arrival.
+  const holdsUploads = attachments.some(isUploading)
+  useEffect(() => {
+    if (!holdsUploads) return
+    const look = () =>
+      setAttachments((old) => {
+        const next = old.flatMap((file) =>
+          isUploading(file) && !isWanted(file.id) ? [] : [arrivedAs(file.id) ?? file],
+        )
+        return next.length === old.length && next.every((file, index) => file === old[index]) ? old : next
+      })
+    look()
+    return subscribeArrivals(look)
+  }, [holdsUploads])
   // The Auto-resume choice belongs to the thread's session, so it is offered once the thread has one.
   const limitChat = store.chat
   const field = useMemo(() => shownDraft(text), [text])
@@ -1404,44 +1432,46 @@ export function Composer({
     if (attachments.length >= 10) return Alert.alert(say('Attachments'), say('Attach up to ten files per message.'))
     const owner = draftOwner
     const savedKey = draftKey
-    if (!beginUpload(owner)) return
+    const batch = beginUpload(owner)
+    if (!batch) return
     const failures: { name?: string; message: string }[] = []
     const failed = (error: unknown, name?: string) =>
       failures.push({ name, message: error instanceof Error ? error.message : String(error) })
-    let room = 10 - attachments.length
-    let chosen = 0
+    const room = 10 - attachments.length
+    const accepted: PickedFile[] = []
     setMenu(null)
     try {
       for (const source of sources) {
-        if (room <= 0) break
-        let files: PickedFile[] = []
+        const left = room - accepted.length
+        if (left <= 0) break
         try {
-          files = await pickFiles(latest(), pc, source, room)
+          const files = await pickFiles(latest(), pc, source, left)
+          // The file picker has no limit of its own.
+          if (files.length > left) failed(say('Attach up to ten files per message.'))
+          accepted.push(...files.slice(0, left))
         } catch (error) {
           failed(error)
         }
-        // The file picker has no limit of its own.
-        if (files.length > room) failed(say('Attach up to ten files per message.'))
-        const accepted = files.slice(0, room)
-        setArrivingFiles(owner, () => accepted)
-        // One that cannot be sent (too large, say) does not stop the others.
-        for (const file of accepted) {
-          chosen++
-          room--
-          try {
-            const added = await uploadFile(latest(), pc, file)
+      }
+      setArrivingFiles(owner, batch, () => [...accepted])
+      // One that cannot be sent (too large, say) does not stop the others.
+      for (const file of accepted) {
+        if (isDropped(file)) continue
+        try {
+          const added = await uploadFile(latest(), pc, file)
+          // A message sent meanwhile took it along; otherwise it is the draft's.
+          if (!settleArriving(file, added))
             deliverUpload(owner, added, (attachment) => {
               if (savedKey) latest().addDraftAttachment(savedKey, attachment)
             })
-          } catch (error) {
-            failed(error, file.name)
-          }
-          setArrivingFiles(owner, (old) => old.filter((entry) => entry !== file))
+        } catch (error) {
+          if (!failArriving(file, error)) failed(error, file.name)
         }
+        setArrivingFiles(owner, batch, (old) => old.filter((entry) => entry !== file))
       }
-      if (failures.length) Alert.alert(say('Attachment failed'), attachmentFailures(failures, chosen))
+      if (failures.length) Alert.alert(say('Attachment failed'), attachmentFailures(failures, accepted.length))
     } finally {
-      endUpload(owner)
+      endUpload(owner, batch)
     }
   }
   useEffect(() => {
@@ -1511,7 +1541,8 @@ export function Composer({
   // Where the next message goes when a usage limit would move it to the fallback, as the desktop's route chip says.
   const routeChat = store.chat
   const nextRoute = useNextRoute(routeChat)
-  const has = text.trim().length > 0 || attachments.length > 0 || context.length > 0 || !!extraContent
+  const has =
+    text.trim().length > 0 || attachments.length > 0 || arrivingHere.length > 0 || context.length > 0 || !!extraContent
   // The predicted next message is the empty box's placeholder: Send sends it as it is, as Enter does on the desktop, and
   // the pencil beside it puts it in the box to change, as Tab does.
   const predicted = (!has && !viewOnly && nextMessages?.[0]) || null
@@ -1615,7 +1646,7 @@ export function Composer({
     textInput.current?.focus()
   }
   const submit = async (sendMode: 'queue' | 'steer' = mode) => {
-    if (!has || viewOnly || sending.current || uploading || dictating || guardBusy) return
+    if (!has || viewOnly || sending.current || choosingFiles || dictating || guardBusy) return
     const credentials = sendAsIs.current === text ? [] : findCredentials(text)
     if (credentials.length) {
       setGuard({ text, matches: credentials, mode: sendMode })
@@ -1641,14 +1672,22 @@ export function Composer({
       const mentionedKeys = new Set(mentioned.map(fileContextKey))
       const merged = [...mentioned, ...context.filter((file) => !mentionedKeys.has(fileContextKey(file)))]
       if (merged.length > 30) throw new Error(t.fileReferenceLimit)
-      if (draftKey && store.drafts[`${draftKey}:restored-attachments`] === 'yes' && attachments.length) {
+      if (
+        draftKey &&
+        store.drafts[`${draftKey}:restored-attachments`] === 'yes' &&
+        attachments.some((file) => !isUploading(file))
+      ) {
         if (!latest().isOnline(pc)) throw new Error(t.savedAttachmentOffline)
         const status = await latest().invoke(
           pc,
           'attachments.status',
-          attachments.map((file) => file.id),
+          attachments.filter((file) => !isUploading(file)).map((file) => file.id),
         )
-        if (attachments.some((file) => !status.some((entry) => entry.id === file.id && entry.available)))
+        if (
+          attachments.some(
+            (file) => !isUploading(file) && !status.some((entry) => entry.id === file.id && entry.available),
+          )
+        )
           throw new Error(t.savedAttachmentMissing)
         if (origin.current !== submittedOwner) return
       }
@@ -1656,7 +1695,9 @@ export function Composer({
       // The box empties the moment the message goes, and the words and files come back only if the send
       // fails or is held back (a destination still being chosen). Clearing after the send left the sent text in the box
       // whenever anything about the saved draft had shifted meanwhile.
-      const sentState = { text, attachments, context, mentions }
+      // Files still on their way go with it, and the message waits for them on this phone.
+      const taken = takeArriving(draftOwner).map(({ file, underway }) => standIn(file, underway))
+      const sentState = { text, attachments: [...attachments, ...taken], context, mentions }
       let drawnEmpty = Promise.resolve()
       const clearBox = () => {
         if (text)
@@ -1696,6 +1737,7 @@ export function Composer({
             (key, text) => latest().setDraft(key, text),
           )
       }
+      if (taken.length) AccessibilityInfo.announceForAccessibility(say('Your message goes once its files are uploaded'))
       clearBox()
       const editsAtSend = edits.current
       let accepted: void | false = undefined
@@ -1722,7 +1764,7 @@ export function Composer({
     }
   }
 
-  const choosing = running && has && !offline && !limited && !viewOnly && !busy && !uploading && !dictating
+  const choosing = running && has && !offline && !limited && !viewOnly && !busy && !choosingFiles && !dictating
   const holdToChoose = sendChoice(
     choosing,
     mode,
@@ -1742,7 +1784,7 @@ export function Composer({
   // A hardware keyboard sends as on the desktop: Enter is Send, and Command-Enter reaches a working agent the other way
   // (queue or steer), or otherwise sends and opens the next thread waiting.
   useHardwareSendKeys(textInput, (key) => {
-    if (!ready || viewOnly || busy || uploading || dictating) return
+    if (!ready || viewOnly || busy || choosingFiles || dictating) return
     if (key === 'alternate' && choosing) return void submit(mode === 'queue' ? 'steer' : 'queue')
     if (key === 'alternate' && has) return void submit().then((sent) => (sent ? onSendNext?.() : undefined))
     if (has || !predicted) return void submit()
@@ -2127,10 +2169,12 @@ export function Composer({
                         ? t.queue
                         : t.steer
                       : has
-                        ? say('Send')
+                        ? arrivingHere.length || holdsUploads
+                          ? say('{0}, goes once its files are uploaded', { 0: say('Send') })
+                          : say('Send')
                         : say('Send suggested message')
               }
-              disabled={!ready || viewOnly || busy || uploading || dictating}
+              disabled={!ready || viewOnly || busy || choosingFiles || dictating}
               // A 32-point button beside the keyboard is easy to miss; the touch area reaches past it.
               hitSlop={10}
               onPress={() => {
@@ -2401,50 +2445,6 @@ export async function pickFiles(
       : await picker.launchImageLibraryAsync(photoLibraryOptions(room))
   return result.canceled ? [] : pickedMedia(result.assets)
 }
-
-export async function uploadFile(
-  store: ReturnType<typeof useStore>,
-  computerId: string,
-  asset: PickedFile,
-): Promise<import('@ramu/shared/types').Attachment> {
-  const say = (text: string) => translate(store.language, text)
-  const limit = LARGE_ATTACHMENT.test(asset.name) ? 100_000_000 : 10_000_000
-  if ((asset.size ?? 0) > limit)
-    throw new Error(
-      limit > 10_000_000 ? say('Videos must be 100 MB or smaller.') : say('Attachments must be 10 MB or smaller.'),
-    )
-  // A file too large for one request (a video, mostly) goes to the host in parts, as it is read from storage.
-  if (!asset.base64 && (asset.size ?? 0) > PART_BYTES) {
-    const size = asset.size!
-    const token = await store.invoke(computerId, 'attachments.begin', asset.name, size)
-    const parts = await openPicked(asset)
-    try {
-      for (let index = 0, sent = 0; sent < size; index++) {
-        const bytes = await parts.read(Math.min(PART_BYTES, size - sent))
-        if (!bytes.length) throw new Error(say('The file changed while it was being sent.'))
-        await store.invoke(computerId, 'attachments.part', token, index, toBase64(bytes))
-        sent += bytes.length
-      }
-    } finally {
-      parts.close()
-    }
-    const added = await store.invoke(computerId, 'attachments.finish', token)
-    keepAttachment(added)
-    return added
-  }
-  const base64 = asset.base64 ?? (await pickedBase64(asset))
-  if (base64.length > 13_400_000) throw new Error(say('Attachments must be 10 MB or smaller.'))
-  const added = await store.invoke(computerId, 'attachments.add', asset.name, base64)
-  // The phone's own copy of a picture stands in as its thumbnail, here and in the sent message.
-  if (added.mimeType.startsWith('image/')) keepAttachmentPreview(added.id, asset.uri)
-  keepAttachment(added)
-  return added
-}
-
-/** Videos and 3D models may run to 100 MB on the host; other files to 10 MB. */
-const LARGE_ATTACHMENT = /\.(mov|mp4|m4v|webm|glb|gltf)$/i
-/** Each part of a large upload, under the host's limit for one part. */
-const PART_BYTES = 4_000_000
 
 /** The field's text cut at its chips, with each chip's place in it. */
 function fieldParts(field: string, atoms: ShownAtom[]): (string | ShownAtom)[] {

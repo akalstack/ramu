@@ -111,7 +111,7 @@ import { useJsonDraft } from '../composer/useJsonDraft'
 import { sameAgentSettings, sameRoute } from '@ramu/shared/chat/settingsChanges'
 import { useTranscriptModel } from './agent/hooks/useTranscriptModel'
 import { nextTurnDate, openingLanded, pageTurnDate, turnDatesOf, turnSequences } from './agent/lib/derive'
-import { outboxFullError, visibleText } from './agent/lib/messages'
+import { outboxFullError, visibleText, waitingSendNote } from './agent/lib/messages'
 import { withQuote } from '@ramu/shared/chat/asideDraft'
 import { useThreadViewing } from './agent/lib/threadViewing'
 import { RESUME_PROMPT, withHiddenContext } from '@ramu/shared/chat/visibleMessage'
@@ -179,6 +179,19 @@ import { ConversationState } from '../chat/ConversationState'
 import { SelectionActions } from './agent/components/SelectionActions'
 import { EditFromHereDialog } from './agent/components/EditFromHereDialog'
 import { QueuedEditChip } from './agent/components/QueuedEditChip'
+import {
+  addWaitingSend,
+  changeWaitingSend,
+  cancelWaitingSend,
+  dropMissing,
+  holdWaitingSend,
+  isWaitingSend,
+  sendReady,
+  subscribeWaitingSends,
+} from './agent/lib/waitingSends'
+import { resumeUpload, uploadOf } from '../composer/uploads'
+import { isUploading } from '@ramu/shared/outbox'
+import { hostReachable } from '../workspace/computers'
 import { useQueuedEdit } from './agent/hooks/useQueuedEdit'
 import { MESSAGE_ACTION_EVENT, type MessageActionDetail } from './agent/components/MessageMore'
 import { PendingSettingsChange } from './agent/components/PendingSettingsChange'
@@ -189,6 +202,7 @@ import { ThreadStateStrip, ThreadStateWatch, type LimitActions } from '../needs-
 import { useLineReasons, type OpenCard } from '../needs-you/useLineReasons'
 import {
   placeSubmissions,
+  sendWaitsFor,
   sentId,
   submissionEchoes,
   type PendingSubmission as Submission,
@@ -331,7 +345,8 @@ export const AgentView = memo(function AgentView({
     setSubmissions((current) => current.filter((item) => !echoed.has(item.id)))
   }, [shownSubmissions, submissions])
   // Reordering the host's queue waits while a send is on its way, so the new message lands where it was sent.
-  const configuring = submissions.some((item) => item.state === 'sending')
+  // One waiting for its files is not on its way yet.
+  const configuring = submissions.some((item) => item.state === 'sending' && !sendWaitsFor(item, submissions))
   // Steer and Send now move a queued message into the conversation at once; a refusal puts it back.
   const [queueActions, setQueueActions] = useState<Readonly<Record<string, QueueAction>>>({})
   const hostQueue = withQueueActions(queued, queueActions)
@@ -736,9 +751,10 @@ export const AgentView = memo(function AgentView({
   )
   // One switched to Send now has left the tray for the conversation.
   for (const message of hostSteers) queueTray.forget(message.id)
-  const trayPending: OutboxItem[] = [
+  const trayPending: (OutboxItem & { submission?: string })[] = [
     ...queueing.map((item) => ({
       id: sentId(item),
+      submission: item.id,
       sessionId: view.sessionId,
       text: item.text,
       attachments: item.attachments,
@@ -1057,7 +1073,7 @@ export const AgentView = memo(function AgentView({
           ...queued,
           ...pending,
           ...submissions
-            .filter((item) => item.state === 'failed')
+            .filter((item) => item.state === 'failed' || isWaitingSend(item.id))
             .map((item) => ({ id: item.id, text: item.payload.outgoing, attachments: item.attachments })),
         ],
     local: {
@@ -1065,7 +1081,7 @@ export const AgentView = memo(function AgentView({
         hold: (id, held) => outbox(host.id).hold(id, held),
         save: (id, text, files) => void outbox(host.id).edit(id, text, files),
       },
-      unsent: { hold: () => {}, save: (id, text, files) => resendEdited(id, text, files) },
+      unsent: { hold: holdWaitingSend, save: (id, text, files) => resendEdited(id, text, files) },
     },
     draft: draft.get,
     setDraft: draft.set,
@@ -1080,6 +1096,22 @@ export const AgentView = memo(function AgentView({
     sendableNow.length && !queueTray.rows.length && !trayPending.length
       ? pendingSteers.rows.find((row) => sendableNow.includes(row.item.id))?.item.id
       : undefined
+  /** What a message this window still holds says while its files upload, with Edit and Cancel; null for any other. */
+  const waitingRow = (sentAs: string) => {
+    const item = submissions.find((entry) => sentId(entry) === sentAs)
+    const waits = item && sendWaitsFor(item, submissions)
+    if (!item || !waits) return null
+    return {
+      note: waitingSendNote(waits),
+      ...(viewOnly
+        ? {}
+        : {
+            onEdit: () =>
+              queuedEdit.start({ id: item.id, text: item.payload.outgoing, attachments: item.attachments }, 'unsent'),
+            onCancel: () => cancelSubmission(item.id),
+          }),
+    }
+  }
   const steerRows = pendingSteers.rows.map((row) => ({
     key: row.key,
     node: (
@@ -1088,7 +1120,7 @@ export const AgentView = memo(function AgentView({
         rise={row.mine}
         editing={queuedEdit.edit?.id === row.item.id}
         {...(viewOnly || row.local || hostOffline
-          ? {}
+          ? (waitingRow(row.item.id) ?? {})
           : {
               onSendNow: () => sendQueued(row.item.id, true),
               ...(row.item.id === sendAllOn ? { onSendAll: sendAllQueued } : {}),
@@ -1142,7 +1174,7 @@ export const AgentView = memo(function AgentView({
     // The panel shows it as asked at once, sends it, and keeps it in its own box if that fails.
     setOpenAside({ quote: '', from: 'assistant', keepFocus: true, ask: question })
   }
-  const send = (mode: 'queue' | 'steer' = action, context: FileContext[] = []) => {
+  const send = (mode: 'queue' | 'steer' = action, context: FileContext[] = [], files = attachments) => {
     const { text: submitted, consume } = takeDraft()
     if (submitted.trim() === '/mcp') {
       const consumed = consume()
@@ -1153,22 +1185,23 @@ export const AgentView = memo(function AgentView({
     }
     const side = /^\/(?:aside|btw)\s+(\S[\s\S]*)$/.exec(submitted.trim())
     return side &&
-      !attachments.length &&
+      !files.length &&
       !attached.length &&
       !contentAttachments.length &&
       !terminalAttachments.length &&
       !elementAttachments.length
       ? askAside(side[1]!.trim())
-      : sendToAgent(mode, context)
+      : sendToAgent(mode, context, files)
   }
-  const sendToAgent = (mode: 'queue' | 'steer', context: FileContext[]) =>
+  /** `files` are the box's, with stand-ins for those still on their way to the host. */
+  const sendToAgent = (mode: 'queue' | 'steer', context: FileContext[], files: Attachment[]) =>
     act(async () => {
       const { text: submitted, consume } = takeDraft()
       const submittedElements = elementAttachments
       const submittedFiles = [
-        ...attachments,
+        ...files,
         ...submittedElements.flatMap((item) =>
-          item.image && !attachments.some((file) => file.id === item.image!.id) ? [item.image] : [],
+          item.image && !files.some((file) => file.id === item.image!.id) ? [item.image] : [],
         ),
       ]
       const submittedContent = contentAttachments
@@ -1189,7 +1222,9 @@ export const AgentView = memo(function AgentView({
       // Review comments live on the host, so a message carrying them waits for the connection rather than the outbox.
       if (hostOffline && attached.length)
         throw new Error(translate('Review comments send once {0} is back. Your message is kept.', { 0: hostName }))
-      if (hostOffline) {
+      // One with files to upload, or behind such a message, waits here and goes once they are there.
+      const waits = submittedFiles.some(isUploading) || submissionsRef.current.some((item) => isWaitingSend(item.id))
+      if (hostOffline && !waits) {
         if (!outbox(host.id).add(view.sessionId, outgoing, submittedFiles, context, session?.taskId))
           throw outboxFullError(hostName)
         clearContent()
@@ -1208,6 +1243,8 @@ export const AgentView = memo(function AgentView({
         attachments: submittedFiles,
         sentAt: Date.now(),
         state: 'sending',
+        taskId: session?.taskId,
+        uploads: submittedFiles.filter(isUploading).length || undefined,
         payload: {
           outgoing,
           mode,
@@ -1230,19 +1267,25 @@ export const AgentView = memo(function AgentView({
       setSubmissions(submissionsRef.current)
       // A reply typed while an approval waits answers it: the request is declined and the message tells the agent
       // what to do instead.
-      await Promise.allSettled(
-        pendingApprovals.map((request) =>
-          host.invoke(
-            'agent.replyPermission',
-            view.sessionId,
-            request.requestId,
-            false,
-            'The user declined this and sent a message instead; follow that message.',
-            'once',
+      const decline = () =>
+        Promise.allSettled(
+          pendingApprovals.map((request) =>
+            host.invoke(
+              'agent.replyPermission',
+              view.sessionId,
+              request.requestId,
+              false,
+              'The user declined this and sent a message instead; follow that message.',
+              'once',
+            ),
           ),
-        ),
-      )
-      deliver(item.id)
+        )
+      // Not before the message can follow, or the agent would go on without hearing why.
+      if (!waits) await decline()
+      deliver(item.id, {
+        ...(waits ? { first: decline } : {}),
+        ...(mode === 'queue' && waits ? { behind: queued.map((message) => message.id) } : {}),
+      })
     }, true)
   const submissionsRef = useRef(submissions)
   submissionsRef.current = submissions
@@ -1260,19 +1303,57 @@ export const AgentView = memo(function AgentView({
       return result ? [result.then((end) => updateSubmission(item.id, end))] : []
     })
     if (underway.length) sending.current = Promise.allSettled([sending.current, ...underway])
+    // Those the app closed on while their files were going out go on from where they were.
+    if (!viewOnly)
+      for (const item of submissionsRef.current)
+        if (item.state === 'sending' && !sendUnderway(item.id)) {
+          uploadAgain(item)
+          deliver(item.id)
+        }
+    return subscribeWaitingSends((id, item) => {
+      if (!submissionsRef.current.some((entry) => entry.id === id)) return
+      if (item) updateSubmission(id, item)
+      else removeSubmission(id)
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per opened thread; what it calls reads through refs
   }, [])
+  /** Sends the files of a message that did not reach the host once more; those still on their way go on. */
+  const uploadAgain = (item: Submission) => {
+    for (const file of item.attachments)
+      if (isUploading(file)) void resumeUpload(host.id, file, invoke, (withinMs) => hostReachable(host.id, withinMs))
+  }
   /** Sends go out one at a time in the order they were written; one held behind a failed send waits with it. */
-  const deliver = (id: string) => {
+  const deliver = (
+    id: string,
+    {
+      first,
+      behind,
+    }: {
+      /** Done once its files are there, just before it goes. */
+      first?: () => Promise<unknown>
+      /** What the host's queue held when it was sent, so it takes that place in it however long its files took. */
+      behind?: string[]
+    } = {},
+  ) => {
+    const store = draftStore(host.id)
+    const sent = submissionsRef.current.find((entry) => entry.id === id)
+    if (!sent) return
+    addWaitingSend(host.id, sent, (item) => settleUnsent(store, view.sessionId, id, item))
     const finish = (end: SendResult) => {
       settleUnsent(draftStore(host.id), view.sessionId, id, end)
       updateSubmission(id, end)
       return end
     }
     const run = async (): Promise<SendResult> => {
+      const ready = await sendReady(id)
+      if (ready === 'cancelled') {
+        settleUnsent(store, view.sessionId, id, { state: 'sent' })
+        return { state: 'sent' }
+      }
+      if ('failed' in ready) return finish({ state: 'failed', error: ready.failed })
+      const { item } = ready
       const list = submissionsRef.current
       const index = list.findIndex((entry) => entry.id === id)
-      const item = list[index]
-      if (!item || item.state !== 'sending') return { state: item?.state ?? 'sent', error: item?.error }
       if (list.slice(0, index).some((entry) => entry.state === 'failed'))
         return finish({ state: 'failed', error: translate('The message before it was not sent.') })
       const payload: SubmissionPayload = item.payload
@@ -1280,6 +1361,7 @@ export const AgentView = memo(function AgentView({
       // An edit sends new words, so they go under a new id, which also keys the operation.
       const key = sentId(item)
       try {
+        await first?.()
         await applySettingsRef.current()
         // Each step has its own operation key: a host that took it before the reply was lost answers Retry with that
         // first result instead of taking it again.
@@ -1304,6 +1386,9 @@ export const AgentView = memo(function AgentView({
             payload.context,
             key,
           )
+        if (behind)
+          // Those queued meanwhile, from another device, come after it.
+          await invoke('agent.reorderQueued', view.sessionId, [...behind, key]).catch(() => {})
         return finish({ state: 'sent', error: undefined })
       } catch (error) {
         return finish({ state: 'failed', error: errorText(error) })
@@ -1313,12 +1398,38 @@ export const AgentView = memo(function AgentView({
   }
   const retrySubmission = (id: string) => {
     if (viewOnly) return
-    updateSubmission(id, { state: 'sending', error: undefined })
-    deliver(id)
+    const at = submissionsRef.current.findIndex((item) => item.id === id)
+    // Those that only waited behind it go on after it.
+    const again = submissionsRef.current.filter(
+      (item, index) =>
+        item.id === id ||
+        (index > at && item.state === 'failed' && item.error === translate('The message before it was not sent.')),
+    )
+    for (const item of again) updateSubmission(item.id, { state: 'sending', error: undefined })
+    for (const item of again) {
+      uploadAgain(item)
+      deliver(item.id)
+    }
+  }
+  /** Sends a message that failed without the files that did not get to the host. */
+  const sendWithoutFailed = (id: string) => {
+    const item = submissionsRef.current.find((entry) => entry.id === id)
+    if (!item || viewOnly) return
+    const kept = item.attachments.filter((file) => !isUploading(file) || !uploadOf(file.id)?.error)
+    dropMissing(item.attachments, kept)
+    updateSubmission(id, { attachments: kept })
+    retrySubmission(id)
   }
   const removeSubmission = (id: string) => {
+    dropMissing(submissionsRef.current.find((item) => item.id === id)?.attachments ?? [], [])
     submissionsRef.current = submissionsRef.current.filter((item) => item.id !== id)
     setSubmissions(submissionsRef.current)
+  }
+  /** Takes back a message whose files are still on their way, ending an edit of it. */
+  const cancelSubmission = (id: string) => {
+    queuedEdit.drop(id)
+    if (!cancelWaitingSend(id)) return
+    removeSubmission(id)
   }
   /**
    * A failed send changed where it is and sent again in its place. It goes under a key of its own, so a host that took
@@ -1326,13 +1437,17 @@ export const AgentView = memo(function AgentView({
    */
   const resendEdited = (id: string, outgoing: string, files: Attachment[]) => {
     const item = submissionsRef.current.find((entry) => entry.id === id)
-    if (!item || item.state !== 'failed' || viewOnly) return
-    updateSubmission(id, {
+    if (!item || viewOnly) return
+    const change = {
       text: visibleText(outgoing),
       attachments: files,
-      key: crypto.randomUUID(),
+      uploads: files.filter(isUploading).length || undefined,
       payload: { ...item.payload, outgoing },
-    })
+    }
+    if (changeWaitingSend(id, change)) return holdWaitingSend(id, false)
+    if (item.state !== 'failed') return
+    dropMissing(item.attachments, files)
+    updateSubmission(id, { ...change, key: crypto.randomUUID() })
     retrySubmission(id)
   }
 
@@ -1595,6 +1710,8 @@ export const AgentView = memo(function AgentView({
                 queuedEdit.start({ id: item.id, text: item.payload.outgoing, attachments: item.attachments }, 'unsent')
               }
               onRemove={() => removeSubmission(item.id)}
+              onSendWithout={() => sendWithoutFailed(item.id)}
+              waiting={waitingRow(sentId(item))}
             />
           </div>
         ),
@@ -1869,6 +1986,11 @@ export const AgentView = memo(function AgentView({
                         setStopping(null)
                       }}
                     />
+                    <span role="status" className="sr-only">
+                      {submissions.some((item) => sendWaitsFor(item, submissions))
+                        ? translate('Your message goes once its files are uploaded')
+                        : null}
+                    </span>
                     {/* A pane that already says why the conversation did not load is not repeated here. */}
                     {!session && sessionError && loadState !== 'error' && (
                       <div
@@ -1980,6 +2102,7 @@ export const AgentView = memo(function AgentView({
                               }}
                               readOnly={viewOnly}
                               pending={trayPending}
+                              waitingRow={waitingRow}
                               hostName={hostName}
                               hostOffline={hostOffline}
                               busyAgent={busyAgent}
@@ -2137,12 +2260,14 @@ export const AgentView = memo(function AgentView({
                           history={viewOnly ? undefined : sentPrompts}
                           chat
                           helpers={composerHelpers}
-                          onSubmit={(context) => (queuedEdit.save() ? undefined : send(action, context))}
+                          onSubmit={(context, files) =>
+                            queuedEdit.save(files) ? undefined : send(action, context, files)
+                          }
                           onAlternateSubmit={
                             queuedEdit.edit
                               ? undefined
                               : busyAgent && supportsSteering && !hostOffline
-                                ? (context) => send(opposite, context)
+                                ? (context, files) => send(opposite, context, files)
                                 : undefined
                           }
                           alternateDisabled={!session}
@@ -2156,7 +2281,9 @@ export const AgentView = memo(function AgentView({
                           onSendAndNext={
                             queuedEdit.edit
                               ? undefined
-                              : sendThenNext(nextWaiting.go, (context: FileContext[]) => send(action, context))
+                              : sendThenNext(nextWaiting.go, (context: FileContext[], files: Attachment[]) =>
+                                  send(action, context, files),
+                                )
                           }
                           sendAndNextLabel="Send and go to next thread that needs you"
                           placeholder={

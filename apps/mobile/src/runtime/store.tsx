@@ -131,7 +131,7 @@ import {
 import { DELIVERY_DEADLINE_MS, remainingJournal, restoreOutbox, UNANSWERED_SEND, withDeadline } from './sendJournal'
 import { profileSaveDelay, rowsToSave, savedOutbox, savedParts } from './profileSave'
 import { hostWatches } from './hostWatches'
-import { nextToSendAcross } from '@ramu/shared/outbox'
+import { isUploading, nextToSendAcross } from '@ramu/shared/outbox'
 import { sendAllIds, withQueueActions, type QueueAction, type SendAllKind } from '@ramu/shared/chat/queueActions'
 import { mapBounded } from '@ramu/shared/mapBounded'
 import {
@@ -192,6 +192,18 @@ import { STANDALONE, type Chat, type Computer, type MobileProject } from './type
 import { followedName, savedHost } from './hostName'
 import type { Task } from '@ramu/shared/types'
 import { attachmentsOf } from './attachmentPreviews'
+import {
+  arrivedAs,
+  arrivedIds,
+  bringFile,
+  forgetUploads,
+  restoreUploads,
+  uploadSources,
+  uploadsLeft,
+  withArrival,
+  type UploadSource,
+} from './messageUploads'
+import { uploadFile } from './uploadFile'
 import { withDraftAttachment } from './pendingUploads'
 import type { Attachment } from '@ramu/shared/types'
 import { settleLater } from './laterStart'
@@ -215,6 +227,19 @@ function developmentBundleUrl(): string | undefined {
 }
 
 export type { Language }
+
+/** How often a file cut off by the connection is tried by itself before its message says so. */
+const UPLOAD_TRIES = 4
+
+/** What a message keeps of its files: what they are, and where those not yet on the host are on this phone. */
+function filesOf(ids: string[] | undefined): Pick<OutboxItem, 'files' | 'sources' | 'uploads'> {
+  const files = attachmentsOf(ids)
+  const sources = uploadSources(ids)
+  return {
+    ...(files.length ? { files } : {}),
+    ...(sources ? { sources, uploads: Object.keys(sources).length } : {}),
+  }
+}
 
 export interface OutboxItem {
   id: string
@@ -260,6 +285,9 @@ export interface OutboxItem {
   attachments?: string[]
   /** What those files are, for drawing them before the host has the message. */
   files?: import('@ramu/shared/types').Attachment[]
+  /** Where those still on their way to the host are on this phone, by their stand-in, and how many had to go. */
+  sources?: Record<string, UploadSource>
+  uploads?: number
   context?: FileContext[]
   /** The model picked for this message: the host takes it first, and without it the message does not go out. */
   configure?: ModelChange
@@ -396,6 +424,8 @@ export interface Store extends State {
    * of the one holding it back.
    */
   resendOutbox(id: string): void
+  /** Sends a message whose files did not reach the host without them. */
+  sendWithoutFiles(id: string): void
   /** Keeps a message on this phone from going out while it is edited; letting go sends it in its place. */
   holdOutbox(id: string, held: boolean): void
   /** Changes a message on this phone where it is; `attachments` are its new files, left out when they did not change. */
@@ -583,9 +613,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       chats: uniqueById(saved.chats),
       computers: uniqueById(saved.computers).map((c) => ({ ...savedHost(c), status: restoredStatus(c.status) })),
       // An edit the app closed on is let go: the message goes out as it was, in its place.
-      outbox: uniqueById(
-        restoreOutbox(savedOutbox(readOutbox<OutboxItem>(), saved.outbox, saved.computers), sendJournal),
-      ).map(({ held: _held, ...item }) => item),
+      outbox: restoreUploads(
+        uniqueById(
+          restoreOutbox(savedOutbox(readOutbox<OutboxItem>(), saved.outbox, saved.computers), sendJournal),
+        ).map(({ held: _held, ...item }) => item),
+      ),
       // The drafts file is newer than the profile's copy whenever both exist.
       drafts: readDrafts() ?? saved.drafts,
     }
@@ -1764,7 +1796,52 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }
   /** Threads being taken back to an earlier message: what is sent to one before that ended would be removed with the rest. */
   const rewinds = useRef(new Map<string, Promise<void>>())
+  /** Messages whose files are being brought to their host now, and how often one's upload was cut off. */
+  const bringing = useRef(new Set<string>())
+  const cutOff = useRef(new Map<string, number>())
+  /** Brings a waiting message's files to the host; the message goes out in its place once the last is there. */
+  const bringFiles = async (item: OutboxItem) => {
+    if (bringing.current.has(item.id)) return
+    bringing.current.add(item.id)
+    const still = () => ref.current.outbox.find((o) => o.id === item.id)
+    try {
+      for (let id = uploadsLeft(item)[0]; id; id = uploadsLeft(still() ?? {})[0]) {
+        const file = id
+        const arrived = await bringFile(still()!, file, (picked) =>
+          uploadFile({ invoke, language: ref.current.language }, item.computerId, picked),
+        )
+        change((s) => ({ ...s, outbox: withArrival(s.outbox, item.id, file, arrived) }))
+      }
+      cutOff.current.delete(item.id)
+    } catch (error) {
+      const cuts = (cutOff.current.get(item.id) ?? 0) + 1
+      // Cut off by the connection or the app leaving the screen: it goes on by itself once the host answers again.
+      const lost = error instanceof HostError && !error.refused
+      const again = error instanceof SuspendedError || (lost && cuts < UPLOAD_TRIES)
+      if (again) {
+        if (!(error instanceof SuspendedError)) cutOff.current.set(item.id, cuts)
+        return
+      }
+      cutOff.current.delete(item.id)
+      change((s) => ({
+        ...s,
+        outbox: s.outbox.map((o) =>
+          o.id === item.id
+            ? { ...o, state: 'refused', error: error instanceof Error ? error.message : String(error) }
+            : o,
+        ),
+      }))
+      return
+    } finally {
+      bringing.current.delete(item.id)
+    }
+    void flush(item.computerId)
+  }
   const flush = async (id: string) => {
+    if (ref.current.computers.some((c) => c.id === id && c.status === 'online' && c.access !== 'viewer'))
+      for (const item of ref.current.outbox)
+        if (item.computerId === id && (item.state ?? 'waiting') === 'waiting' && uploadsLeft(item).length)
+          void bringFiles(item)
     if (flushing.current.has(id)) return
     flushing.current.add(id)
     try {
@@ -3083,7 +3160,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         mode,
         createdAt: Date.now(),
         attachments,
-        ...(attachmentsOf(attachments).length ? { files: attachmentsOf(attachments) } : {}),
+        ...filesOf(attachments),
         context,
         state: 'waiting',
         ...(configure && chat.sessionId ? { configure } : {}),
@@ -3181,7 +3258,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             : undefined,
         settings: { ...settingsFor(input.provider, input.model, input.effort), ...input.settings },
         attachments: input.attachments,
-        ...(attachmentsOf(input.attachments).length ? { files: attachmentsOf(input.attachments) } : {}),
+        ...filesOf(input.attachments),
         context: input.context,
         state: 'waiting',
       }
@@ -3251,6 +3328,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             ? s.chats.filter((c) => c.id !== item.chatId)
             : s.chats,
       }))
+      forgetUploads(item.attachments)
       releaseModel(id, 'fail')
       // It may have been holding back the rest of its thread.
       void flush(item.computerId)
@@ -3262,18 +3340,33 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       change((s) => ({ ...s, outbox: sendOutboxNow(s.outbox, id) ?? s.outbox }))
       void flush(item.computerId)
     },
+    sendWithoutFiles: (id) => {
+      const item = ref.current.outbox.find((o) => o.id === id)
+      if (!item) return
+      const left = uploadsLeft(item)
+      change((s) => {
+        const outbox = left.reduce((list, file) => withArrival(list, id, file, null), s.outbox)
+        return { ...s, outbox: sendOutboxNow(outbox, id) ?? outbox }
+      })
+      forgetUploads(left)
+      void flush(item.computerId)
+    },
     holdOutbox: (id, held) => {
       const item = ref.current.outbox.find((o) => o.id === id)
       if (!item) return
       change((s) => ({ ...s, outbox: holdOutboxItem(s.outbox, id, held) }))
       if (!held) void flush(item.computerId)
     },
-    editOutbox: (id, text, attachments) => {
+    editOutbox: (id, text, edited) => {
+      // One that arrived while the message was open is the host's by now.
+      const attachments = edited?.map((file) => arrivedAs(file)?.id ?? file)
       const item = ref.current.outbox.find((o) => o.id === id)
       const chat = item && ref.current.chats.find((c) => c.id === item.chatId)
       if (!item || !chat) return
       const files = attachments && {
         attachments,
+        sources: { ...item.sources, ...uploadSources(attachments) },
+        uploads: attachments.filter(isUploading).length || undefined,
         files: attachments.flatMap((file) => attachmentsOf([file])[0] ?? item.files?.find((f) => f.id === file) ?? []),
       }
       change((s) => ({ ...s, outbox: editOutboxItem(s.outbox, id, chat, text, files) ?? s.outbox }))
@@ -3360,6 +3453,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const chat = ref.current.chats.find((c) => c.id === id)
       if (!chat?.sessionId) return false
       try {
+        // Held on the host as it was until its new files are there.
+        const files = attachments && (await arrivedIds(attachments))
         const { computerId, sessionId } = chat
         await changeRow(
           pending,
@@ -3380,7 +3475,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               message,
               text,
               // Left out when unchanged, so the host keeps the message's own attachments.
-              ...(attachments ? ([attachments] as const) : []),
+              ...(files ? ([files] as const) : []),
             ),
         )
       } catch (error) {

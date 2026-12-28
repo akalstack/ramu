@@ -27,6 +27,7 @@ async function open(params) {
       useRef: (current) => ({ current }),
       useState: (initial) => [typeof initial === 'function' ? initial() : initial, () => {}],
     },
+    '../../../runtime/messageUploads': { arrivedIds: async (ids) => ids },
     'react/jsx-runtime': require('react/jsx-runtime'),
     '../../../components/Keyboard': { useKeyboardHeight: () => ({ height: 0 }) },
     'expo-router': { useLocalSearchParams: () => params, useRouter: () => ({}) },
