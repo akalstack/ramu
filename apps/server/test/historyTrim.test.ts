@@ -201,6 +201,26 @@ describe('tool details in threads', () => {
     expect(thinking).toEqual([second + 1, expect.any(Number)])
   })
 
+  it('goes as far as the reviews say, whatever came of them', async () => {
+    learningOff = false
+    for (const [task, status] of Object.entries({ applied: 'applied', nothing: 'dismissed', failed: 'failed' })) {
+      const id = thread(task)
+      const first = turn(id, OLD)
+      const second = turn(id, OLD + DAY)
+      compacted(id)
+      turn(id, NOW)
+      db.prepare('INSERT INTO learning_jobs VALUES (?, ?, ?, ?)').run(
+        `read-${task}`,
+        id,
+        first + 5,
+        JSON.stringify({ id: `read-${task}`, sessionId: id, seq: first + 5, status }),
+      )
+      await new HistoryTrim(db, host).run(LIMITS, NOW)
+      const thinking = rows(id).filter((row) => row.event.kind === 'thinking')
+      expect(thinking.map((row) => row.seq)).toEqual([second + 1, expect.any(Number)])
+    }
+  })
+
   it('keeps tool details while the setting says never', async () => {
     const id = thread('t')
     turn(id, OLD)

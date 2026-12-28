@@ -187,10 +187,13 @@ export const registerMemoryHandlers: RegisterHandlers = ({
     run: (skillId: string, revision: number) => need(learning).revert(skillId, revision),
   },
   'learning.run': { args: z.tuple([]), run: () => need(learning).tick(true) },
-  'agent.checkpoint': { args: z.tuple([id]), run: (sessionId: string) => need(learning).checkpoint(sessionId) },
+  // Removed; apps from before still ask for a thread's saved summary, and find none.
+  'agent.checkpoint': { args: z.tuple([id]), run: () => null },
   'agent.saveCheckpoint': {
-    args: z.tuple([id, z.string().trim().min(1).max(6000)]),
-    run: (sessionId: string, summary: string) => need(learning).editCheckpoint(sessionId, summary),
+    args: z.tuple([id, z.string()]),
+    run: () => {
+      throw new Error('Session checkpoints are no longer available. Update Ramu on this device.')
+    },
   },
   'memory.revert': {
     args: z.tuple([id, z.number().int().min(0), z.number().int()]),

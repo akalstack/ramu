@@ -8,10 +8,7 @@ import { useSummaryKey } from './summaryPane'
  * and each lands in its own place in the card through a portal while the card is open: the card decides the order, the
  * chat only the content.
  */
-export type SummarySlotName = Extract<
-  SummaryRowName,
-  'agent' | 'goal' | 'progress' | 'agents' | 'results' | 'origin' | 'checkpoint'
->
+export type SummarySlotName = Extract<SummaryRowName, 'agent' | 'goal' | 'progress' | 'agents' | 'results' | 'origin'>
 
 /** Each place by its conversation too, since a project and the thread beside it can both have their card open. */
 const slots = new Map<string, HTMLElement>()
@@ -44,7 +41,6 @@ export function useSummarySlotRefs(taskId: string) {
       agents: ref('agents'),
       results: ref('results'),
       origin: ref('origin'),
-      checkpoint: ref('checkpoint'),
     } satisfies Record<SummarySlotName, unknown>
   }, [key])
 }

@@ -189,7 +189,6 @@ async function fakeTools(text: string, connection?: McpConnection): Promise<void
 export function fakeAnalysis(prompt: string): string {
   if (prompt.startsWith('ramu-learning:') && prompt.includes('[learn-fixture]'))
     return JSON.stringify({
-      checkpoint: 'Fixture checks completed; no deployment performed.',
       memories: [
         {
           kind: 'feedback',
@@ -210,8 +209,7 @@ export function fakeAnalysis(prompt: string): string {
       ],
       archive: [],
     })
-  if (prompt.startsWith('ramu-learning:'))
-    return '{"checkpoint":"Completed simulated work; verify real changes separately.","memories":[],"skills":[],"archive":[]}'
+  if (prompt.startsWith('ramu-learning:')) return '{"memories":[],"skills":[],"archive":[]}'
   if (prompt.startsWith('aside:'))
     return `Side answer: ${prompt.match(/<question>\n([\s\S]*?)\n<\/question>/)?.[1] ?? ''}`.trim()
   if (prompt.startsWith('theme-draft:')) {

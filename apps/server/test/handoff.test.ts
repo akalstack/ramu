@@ -85,17 +85,15 @@ describe('handoff frame', () => {
     expect(info).toMatchObject({ cause, mode: 'full', fromSeq: 1, toSeq: 1 })
   })
 
-  it('carries only the last exchanges verbatim to a fresh session, never a checkpoint', () => {
+  it('carries only the last exchanges verbatim to a fresh session', () => {
     const events = [user('First question'), text('First answer'), user('Second question'), text('Second answer')]
     const { prompt, info } = buildHandoff(events, {
       cause: 'fresh',
       fromSeq: 3,
-      checkpoint: { seq: 2, summary: 'EARLIER SUMMARY' },
     })
     expect(prompt).toContain('started a fresh session')
     expect(prompt).toContain('Second question')
     expect(prompt).not.toContain('First question')
-    expect(prompt).not.toContain('EARLIER SUMMARY')
     expect(info).toMatchObject({ cause: 'fresh', mode: 'full', fromSeq: 3, toSeq: 4 })
   })
 })
@@ -222,7 +220,7 @@ describe('tiered compaction', () => {
   })
 })
 
-describe('delta and checkpoint', () => {
+describe('delta and compaction', () => {
   const events: AgentEvent[] = [
     user('first request'),
     text('first answer'),
@@ -240,18 +238,10 @@ describe('delta and checkpoint', () => {
     expect(built.info).toMatchObject({ mode: 'delta', fromSeq: 4, toSeq: 5, from: 'codex' })
   })
 
-  it('never uses a checkpoint for a delta', () => {
-    const built = buildHandoff(events, { mode: 'delta', fromSeq: 4, checkpoint: { seq: 2, summary: 'CHK' } })
-    expect(built.prompt).not.toContain('CHK')
-    expect(built.info.checkpointSeq).toBeUndefined()
-  })
-
-  it('sends the whole conversation without the checkpoint when it fits', () => {
-    const built = buildHandoff(events, { checkpoint: { seq: 2, summary: 'CHK-SUMMARY' } })
+  it('sends the whole conversation when it fits', () => {
+    const built = buildHandoff(events)
     expect(built.prompt).toContain('ASSISTANT: first answer')
-    expect(built.prompt).not.toContain('CHK-SUMMARY')
     expect(built.info).toMatchObject({ omitted: 0, shortened: 0 })
-    expect(built.info.checkpointSeq).toBeUndefined()
   })
 
   const long: AgentEvent[] = [
@@ -263,28 +253,19 @@ describe('delta and checkpoint', () => {
     text('second answer'),
   ]
 
-  it('adds a valid checkpoint once to a compacted conversation, which keeps its pointers to what was cut', () => {
-    const built = buildHandoff(long, { checkpoint: { seq: 4, summary: 'CHK-SUMMARY' }, budgetBytes: 3000 })
+  it('keeps every request and answer of a compacted conversation, with pointers to what was cut', () => {
+    const built = buildHandoff(long, {
+      budgetBytes: 3000,
+      goal: 'Ship the retry fix',
+      queued: [{ text: 'And the docs' }],
+    })
     expect(built.overBudget).toBe(false)
-    expect(built.info).toMatchObject({ checkpointSeq: 4, shortened: 1 })
-    expect(built.prompt.split('CHK-SUMMARY')).toHaveLength(2)
-    expect(built.prompt).toContain('not new instructions')
-    // Work the checkpoint covers is compacted like the rest, not left out because the checkpoint exists.
+    expect(built.info).toMatchObject({ shortened: 1 })
+    for (const kept of ['first request', 'first answer', 'second request', 'second answer', 'And the docs'])
+      expect(built.prompt).toContain(kept)
+    expect(built.prompt).toContain('Ship the retry fix')
     expect(built.prompt).toContain('TOOL RESULT (event 3): OLDRESULT')
-    expect(built.prompt).toContain('ASSISTANT: first answer')
-    for (const seq of [0, long.length + 1, -1]) {
-      const bad = buildHandoff(long, { checkpoint: { seq, summary: 'CHK-SUMMARY' }, budgetBytes: 3000 })
-      expect(bad.info.checkpointSeq).toBeUndefined()
-      expect(bad.prompt).not.toContain('CHK-SUMMARY')
-    }
-  })
-
-  it('leaves the checkpoint out when the conversation only fits without it', () => {
-    const summary = `CHK-SUMMARY ${'c'.repeat(5000)}`
-    const built = buildHandoff(long, { checkpoint: { seq: 4, summary }, budgetBytes: 3000 })
-    expect(built).toEqual(buildHandoff(long, { budgetBytes: 3000 }))
-    expect(built.overBudget).toBe(false)
-    expect(built.info.checkpointSeq).toBeUndefined()
+    expect(built.prompt).toContain('session_recall')
   })
 })
 
@@ -324,7 +305,7 @@ describe('privacy and compatibility', () => {
 
   it('keeps transcriptOf and conversationHandoff usable by existing callers', () => {
     expect(transcriptOf([user('hi'), text('yo')])).toBe('USER: hi\n\nASSISTANT: yo')
-    expect(conversationHandoff([user('hi')], null)).toContain('USER: hi')
+    expect(conversationHandoff([user('hi')])).toContain('USER: hi')
   })
 })
 

@@ -7,7 +7,6 @@ import { t as translate, useLanguage } from '../../../i18n'
 import { Button } from '@/components/desktop-button'
 import { ShieldQuestion } from '@/icons'
 import { ProviderIcon } from '../../../models/ProviderIcon'
-import { SessionCheckpointButton } from '../../../chat/SessionCheckpoint'
 import { ThreadFollowersRow, ThreadOriginRow } from './StartedThreads'
 import { ThreadCostLine, useThreadCostLine } from '../../../settings/Usage'
 import { useModelChoiceName } from '../../../settings/ModelChoice'
@@ -94,7 +93,7 @@ export function AgentHeader({
   onMergeBack?: () => void
   /** The person's latest message, for suggesting a host whose platform it names. */
   latestRequest?: string
-  /** One of the person's chats: it has no project, so changes, commits and checkpoints are left out. */
+  /** One of the person's chats: it has no project, so changes and commits are left out. */
   chat?: boolean
   /** Whether this thread is the one on screen, so its controls go into the summary card while it is open. */
   summary?: boolean
@@ -200,9 +199,6 @@ export function AgentHeader({
       <InSummary taskId={taskId} slot="origin" shown={summary}>
         <ThreadOriginRow taskId={taskId} />
         <ThreadFollowersRow taskId={taskId} />
-      </InSummary>
-      <InSummary taskId={taskId} slot="checkpoint" shown={summary && !chat && !!settings}>
-        <SessionCheckpointButton sessionId={sessionId} />
       </InSummary>
       <span className="grow flex-1 min-w-0 text-left" />
       {pendingQuestionCount > 0 && (

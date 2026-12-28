@@ -173,7 +173,6 @@ export class AgentService {
   setupOmissions: ((session: AgentSessionInfo, settings: AgentSettings) => SetupOmission[]) | undefined
   /** Guidance on recalling past threads and on review chats. */
   learningInstructions: ((session: AgentSessionInfo) => string) | undefined
-  sessionCheckpoint: ((id: string) => { seq: number; summary: string } | null) | undefined
   /** Plan usage per provider. Without it (tests) nothing switches early. */
   usage: (Pick<UsageService, 'list' | 'update'> & Partial<Pick<UsageService, 'all'>>) | undefined
   /** The saved app preferences: fallback chains, threshold and sub-agent routing. */
@@ -466,7 +465,6 @@ export class AgentService {
       turnEnded: (...a) => parts.goals.turnEnded(...a),
       scheduleProvider: (...a) => parts.providerWaits.scheduleProvider(...a),
       send: (...a) => this.send(...a),
-      sessionCheckpoint: () => this.sessionCheckpoint,
       context: (...a) => parts.contexts.context(...a),
       modelContextWindow: (...a) => parts.contexts.modelContextWindow(...a),
       rememberModelContext: (...a) => parts.contexts.rememberModelContext(...a),
@@ -1910,10 +1908,6 @@ export class AgentService {
       this.db.prepare('UPDATE agent_sessions SET provider_session_id = NULL WHERE id = ?').run(id)
       // Native sessions of other providers still remember the removed turns, so none of them may be resumed.
       this.db.prepare('DELETE FROM session_provider_sessions WHERE session_id = ?').run(id)
-      // A progress summary that covers removed turns would bring them back.
-      this.db
-        .prepare("DELETE FROM session_checkpoints WHERE session_id = ? AND json_extract(data, '$.seq') >= ?")
-        .run(id, userSeq)
       this.db.exec('COMMIT')
     } catch (error) {
       this.db.exec('ROLLBACK')
@@ -2166,7 +2160,6 @@ export class AgentService {
       this.parts.store.rowsRemoved(id)
       this.parts.store.rowsRemoved(archiveId)
       this.db.prepare('UPDATE agent_events SET session_id = ? WHERE session_id = ?').run(archiveId, id)
-      this.db.prepare('UPDATE session_checkpoints SET session_id = ? WHERE session_id = ?').run(archiveId, id)
       this.db.prepare('UPDATE agent_sessions SET provider_session_id = NULL WHERE id = ?').run(id)
       this.db.prepare('DELETE FROM session_provider_sessions WHERE session_id = ?').run(id)
       this.db.exec('COMMIT')

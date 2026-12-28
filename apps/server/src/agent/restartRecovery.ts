@@ -42,7 +42,6 @@ export interface RestartRecoveryHost
     Pick<AgentTasks, 'settleTasks' | 'updateTask'> {
   helperHistory(): AgentService['helperHistory']
   preferences(): AppPreferences | undefined
-  sessionCheckpoint(): AgentService['sessionCheckpoint']
   setupOmissions(): AgentService['setupOmissions']
   shutdown(): AgentService['shutdown']
 }

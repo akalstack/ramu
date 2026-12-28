@@ -115,7 +115,6 @@ export function planHandoff(
     from?: AgentProvider
     to: AgentProvider
     saved: SavedProviderSession | null
-    checkpoint?: { seq: number; summary: string } | null
     goal?: string | null
     queued?: { text: string }[]
     /** Destination model's capacity. Takes precedence over the old native session's window. */
@@ -148,7 +147,7 @@ export function planHandoff(
       occupied + Buffer.byteLength(delta.prompt, 'utf8') <= (targetWindow ?? DEFAULT_CONTEXT_TOKENS) * 0.75
     if (!delta.overBudget && fitsNative) return { resume: saved.providerSessionId, built: delta }
   }
-  return { resume: null, built: buildHandoff(events, { ...shared, mode: 'full', checkpoint: input.checkpoint }) }
+  return { resume: null, built: buildHandoff(events, { ...shared, mode: 'full' }) }
 }
 
 /** What to write on a `settings` event when the switch is made: the cause now, the coverage once the prompt is built. */

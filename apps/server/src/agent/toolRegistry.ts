@@ -53,7 +53,7 @@ const ALIASES: Record<string, string> = {
   resources: 'memory cpu processor ram load room slow busy idle stop free kill process server usage',
   scratchpad: 'scratch temp temporary tmp scripts drafts logs downloads helper files folder',
   storage: 'disk space full cleanup clean worktree cache node_modules trash logs recordings delete free',
-  session: 'history transcript checkpoint',
+  session: 'history transcript',
   request: 'secret token password credential key pin login',
   theme: 'palette colors colours appearance dark light look style',
   settings: 'preferences option configure default toggle turn on off ramu',

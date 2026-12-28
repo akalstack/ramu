@@ -175,11 +175,8 @@ export class HistoryTrim {
     const jobs = this.prepare(
       "SELECT seq, json_extract(data, '$.status') AS status FROM learning_jobs WHERE session_id = ? ORDER BY seq",
     ).all(sessionId) as { seq: number; status: string }[]
-    const checkpoint = this.prepare(
-      "SELECT json_extract(data, '$.seq') AS seq FROM session_checkpoints WHERE session_id = ?",
-    ).get(sessionId) as { seq: number | null } | undefined
     const waiting = jobs.find((job) => job.status === 'queued' || job.status === 'running')
-    const read = Math.max(checkpoint?.seq ?? 0, ...jobs.filter((job) => job !== waiting).map((job) => job.seq))
+    const read = Math.max(0, ...jobs.filter((job) => job !== waiting).map((job) => job.seq))
     // A review still to run reads from the review before it, so nothing after that goes yet.
     if (!waiting) return read
     return Math.min(read, Math.max(0, ...jobs.filter((job) => job.seq < waiting.seq).map((job) => job.seq)))
@@ -356,7 +353,6 @@ export function deleteConversation(db: DatabaseSync, sessionId: string, now = Da
   try {
     const costs = prepare('SELECT * FROM turn_costs WHERE session_id = ?').all(sessionId) as Record<string, unknown>[]
     prepare('DELETE FROM agent_events WHERE session_id = ?').run(sessionId)
-    prepare('DELETE FROM session_checkpoints WHERE session_id = ?').run(sessionId)
     for (const cost of costs) restoreCost(db, { ...cost, session_id: `${sessionId}:cleared:${now}` })
     db.exec('COMMIT')
   } catch (error) {

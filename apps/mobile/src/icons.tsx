@@ -22,7 +22,6 @@ import BaseBellOff from 'lucide-react-native/icons/bell-off'
 import BaseBellRing from 'lucide-react-native/icons/bell-ring'
 import BaseBookOpen from 'lucide-react-native/icons/book-open'
 import BaseBookmark from 'lucide-react-native/icons/bookmark'
-import BaseBookmarkCheck from 'lucide-react-native/icons/bookmark-check'
 import BaseBot from 'lucide-react-native/icons/bot'
 import BaseBox from 'lucide-react-native/icons/box'
 import BaseBraces from 'lucide-react-native/icons/braces'
@@ -271,7 +270,6 @@ export const BellOff = themed('BellOff', BaseBellOff)
 export const BellRing = themed('BellRing', BaseBellRing)
 export const BookOpen = themed('BookOpen', BaseBookOpen)
 export const Bookmark = themed('Bookmark', BaseBookmark)
-export const BookmarkCheck = themed('BookmarkCheck', BaseBookmarkCheck)
 export const Bot = themed('Bot', BaseBot)
 export const Box = themed('Box', BaseBox)
 export const Braces = themed('Braces', BaseBraces)

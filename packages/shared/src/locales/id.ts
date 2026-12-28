@@ -1329,12 +1329,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Apply model change now': 'Terapkan perubahan model sekarang',
   'Applying model in {0}s': 'Menerapkan model dalam {0} dtk',
   'Cancel model change': 'Batalkan perubahan model',
-  'Session checkpoint': 'Checkpoint sesi',
-  'Saved progress for this thread': 'Progres tersimpan untuk thread ini',
-  'Progress for this thread only. Current messages and files take precedence over this summary.':
-    'Hanya untuk thread ini. Pesan dan file terbaru lebih diutamakan daripada ringkasan ini.',
-  'Through event {0}': 'Hingga peristiwa {0}',
-  'Saved checkpoints are available in their thread.': 'Checkpoint tersimpan tersedia di thread masing-masing.',
   'Proposed revision': 'Revisi yang diusulkan',
   Apply: 'Terapkan',
   'Archive unused skills after': 'Arsipkan skill yang tidak digunakan setelah',
@@ -2736,7 +2730,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Branch context unavailable': 'Konteks branch tidak tersedia',
   'Can control': 'Bisa mengendalikan',
   'Can watch': 'Bisa memantau',
-  Checkpoint: 'Checkpoint',
   'Choose an app': 'Pilih aplikasi',
   'Choose the browser profile to copy from.': 'Pilih profil browser yang mau disalin.',
   'Choose the websites to copy. None are selected yet.': 'Pilih situs web yang mau disalin. Belum ada yang dipilih.',
@@ -2774,7 +2767,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   Control: 'Kendali',
   'Copies sign-in cookies once into a new Ramu profile on this computer. Passwords, history and extensions are not copied, and {0} is never changed.':
     'Menyalin cookie login satu kali ke profil Ramu baru di komputer ini. Kata sandi, riwayat, dan ekstensi tidak disalin, dan {0} tidak pernah diubah.',
-  'Copy to reuse it in another thread': 'Salin untuk dipakai ulang di thread lain',
   'Copy {0} cookies from {1} websites into a new profile named {2} on this computer?':
     'Salin {0} cookie dari {1} situs web ke profil baru bernama {2} di komputer ini?',
   'Copying…': 'Menyalin…',
@@ -2959,7 +2951,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Simpan atau tutup file yang belum disimpan sebelum mengubah file atau branch.',
   'Save or close unsaved files before reverting files.':
     'Simpan atau tutup file yang belum disimpan sebelum mengembalikan file.',
-  'Saved progress for this thread · {0}': 'Progres tersimpan untuk thread ini · {0}',
   'Saved {0}': 'Tersimpan {0}',
   'Search branches…': 'Cari branch…',
   'Search engine': 'Mesin pencari',
@@ -3019,8 +3010,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'This repository has no branch with a remote to push to, or has an unresolved conflict.':
     'Repositori ini tidak punya branch dengan remote untuk di-push, atau masih ada konflik.',
   'This repository has no branch with a remote.': 'Repositori ini tidak punya branch dengan remote.',
-  'This thread only. Newer messages and current files take priority over this summary.':
-    'Hanya untuk thread ini. Pesan yang lebih baru dan file saat ini lebih diutamakan daripada ringkasan ini.',
   'Something went wrong in this view. The rest of Ramu still works.':
     'Terjadi kesalahan di tampilan ini. Bagian lain Ramu tetap berfungsi.',
   'Thread not found': 'Thread tidak ditemukan',
@@ -9141,8 +9130,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Saved, then undone': 'Disimpan, lalu dibatalkan',
   'What it wrote': 'Yang ditulisnya',
   'Nothing to show.': 'Tidak ada yang ditampilkan.',
-  'Agents read this when the thread continues.': 'Agen membaca ini saat thread dilanjutkan.',
-  'Checkpoint text': 'Teks checkpoint',
   'From finished threads. Ramu keeps them current unless you pin them.':
     'Dari thread yang selesai. Ramu terus memperbaruinya kecuali kamu menyematkannya.',
   'Review finished threads and clean up memory now, instead of waiting for idle time.':

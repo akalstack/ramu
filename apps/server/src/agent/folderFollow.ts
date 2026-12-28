@@ -58,13 +58,6 @@ export function followSessionsToFolder(
         JSON.stringify((JSON.parse(row.covers) as string[]).map(swap)),
         row.id,
       )
-      const checkpoint = db.prepare('SELECT data FROM session_checkpoints WHERE session_id = ?').get(row.id) as
-        { data: string } | undefined
-      if (checkpoint)
-        db.prepare('UPDATE session_checkpoints SET data = ? WHERE session_id = ?').run(
-          JSON.stringify(swapPathsIn(JSON.parse(checkpoint.data), from, to)),
-          row.id,
-        )
     }
     db.exec('COMMIT')
   } catch (error) {

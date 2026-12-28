@@ -96,21 +96,30 @@ it('handles punctuation and unicode as literal search terms and paginates determ
   expect(search.search('global', 'autentikasi', 'project', 5, 0).matches).toEqual([])
 })
 
-it('gives each matched thread’s saved progress summary once, without a model call', () => {
-  event('past', 1, { kind: 'user', text: 'Fix authentication refresh tokens' })
+it('says once for each matched thread what it started with and its latest report', () => {
+  event('past', 1, { kind: 'user', text: 'Fix authentication refresh tokens\n\n<ramu-context>notes</ramu-context>' })
   event('past', 2, { kind: 'text', text: 'Authentication now rotates refresh tokens.' })
+  event('past', 3, {
+    kind: 'result',
+    isError: false,
+    text: 'Rotated them. The mobile client is still open.',
+    costUsd: null,
+  })
+  event('past', 4, { kind: 'user', text: `And the docs ${'x'.repeat(400)}` })
+  event('past', 5, { kind: 'result', isError: true, text: 'Overloaded', costUsd: null })
   event('other', 1, { kind: 'text', text: 'Authentication in the other project.' })
-  db.prepare('INSERT INTO session_checkpoints VALUES (?, ?)').run(
-    'past',
-    JSON.stringify({ sessionId: 'past', seq: 2, summary: '## Done\n- Rotating refresh tokens', updatedAt: 1 }),
-  )
   const { matches } = search.search('s', 'authentication', 'all', 5, 0)
   const past = matches.filter((match) => match.sessionId === 'past')
   expect(past).toHaveLength(2)
-  expect(past.filter((match) => 'threadSummary' in match)).toEqual([
-    expect.objectContaining({ threadSummary: '## Done\n- Rotating refresh tokens' }),
+  expect(past.filter((match) => 'firstRequest' in match)).toEqual([
+    expect.objectContaining({
+      firstRequest: 'Fix authentication refresh tokens',
+      latestReport: 'Rotated them. The mobile client is still open.',
+    }),
   ])
-  expect(matches.find((match) => match.sessionId === 'other')).not.toHaveProperty('threadSummary')
+  const other = matches.find((match) => match.sessionId === 'other')
+  expect(other).not.toHaveProperty('firstRequest')
+  expect(other).not.toHaveProperty('latestReport')
 })
 
 it('still finds a deleted thread by its title, result or pull request, within the search scope', () => {
