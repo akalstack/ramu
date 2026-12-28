@@ -8681,6 +8681,100 @@ test('a terminal opened from a project offers its own folder first, then its Con
   assert.equal(terminalTargetGroups(terminalTargets(store, 'a'), 'project:web', null)[0].title, 'Repositories')
 })
 
+test('an arrow of the key bar sends one key on a tap, repeats while held and steers once dragged', () => {
+  const hooks = hookHarness(),
+    keys = [],
+    pad = []
+  let now = 0,
+    wait = null,
+    beat = null,
+    frame = null
+  const { TerminalDock } = load(
+    'components/TerminalDock.tsx',
+    'ios',
+    {
+      react: hooks.react,
+      '../runtime/terminalKeys': terminalKeys,
+      '../runtime/terminalGesture': load('runtime/terminalGesture.ts', 'ios'),
+    },
+    {
+      performance: { now: () => now },
+      setTimeout: (run) => ((wait = run), 1),
+      clearTimeout: () => (wait = null),
+      setInterval: (run) => ((beat = run), 1),
+      clearInterval: () => (beat = null),
+      requestAnimationFrame: (run) => ((frame = run), 1),
+      cancelAnimationFrame: () => (frame = null),
+    },
+  )
+  const render = () =>
+    hooks.render(() =>
+      TerminalDock({
+        part: 'keys',
+        workspace: 'App',
+        computer: 'Mac',
+        hasShell: true,
+        connected: true,
+        keyboardVisible: true,
+        latch: null,
+        rail: ['ctrl', 'left', 'up'],
+        onKey: (label) => keys.push(label),
+        onSteer: (state) => pad.push(state && state.direction),
+      }),
+    )
+  const key = (label) => nodes(render()).find((node) => node.props.accessibilityLabel === label).props
+  const rail = () => nodes(render()).find((node) => node.type === 'ScrollView').props
+  const at = (pageX, pageY) => ({ nativeEvent: { pageX, pageY } })
+  const steps = (count) => {
+    for (let i = 0; i < count; i++) {
+      now += 16
+      const run = frame
+      frame = null
+      run?.()
+    }
+  }
+  // A tap.
+  key('left').onTouchStart()
+  key('left').onPressIn(at(100, 500))
+  key('left').onPressOut()
+  key('left').onPress()
+  key('left').onTouchEnd()
+  assert.deepEqual(keys.splice(0), ['left'])
+  // A hold repeats, and the bar no longer scrolls under it.
+  key('left').onTouchStart()
+  key('left').onPressIn(at(100, 500))
+  assert.equal(rail().scrollEnabled, true)
+  wait()
+  beat()
+  assert.deepEqual(keys.splice(0), ['left', 'left'])
+  assert.equal(rail().scrollEnabled, false)
+  // Dragged up from there it sends up instead, and goes on once the finger is off the key.
+  key('left').onTouchMove(at(100, 440))
+  key('left').onPressOut()
+  assert.equal(beat, null)
+  steps(60)
+  assert.ok(keys.length > 2)
+  assert.ok(keys.every((sent) => sent === 'up'))
+  assert.equal(pad.at(-1), 'up')
+  key('left').onTouchEnd()
+  const sent = keys.length
+  steps(60)
+  assert.equal(keys.length, sent)
+  assert.equal(pad.at(-1), null)
+  assert.equal(rail().scrollEnabled, true)
+  // Before the hold takes, a drag is the bar's own scroll.
+  key('left').onTouchStart()
+  key('left').onPressIn(at(100, 500))
+  key('left').onTouchMove(at(160, 500))
+  key('left').onPressOut()
+  assert.equal(wait, null)
+  steps(5)
+  assert.equal(keys.length, sent)
+  // Other keys only tap.
+  assert.equal(key('ctrl').onPressIn, undefined)
+  hooks.dispose()
+})
+
 for (const os of ['ios', 'android']) {
   test(`${os} ordinary terminal tabs never adopt managed command records`, async () => {
     const hooks = hookHarness(),

@@ -26,6 +26,7 @@ import type { TerminalAttachment } from '@ramu/shared/chat/terminalContext'
 import { captureScreen } from '../runtime/terminalChat'
 import TerminalView from './TerminalView'
 import { terminalFontSize } from '../runtime/terminalGesture'
+import { pasteStep } from '../runtime/terminalMenu'
 import * as Clipboard from 'expo-clipboard'
 import { keyPanelRoom, parseRail } from '../runtime/terminalKeys'
 import { TerminalKeyPanel } from './TerminalKeyPanel'
@@ -33,6 +34,7 @@ import { isConversation } from '@ramu/shared/chat/conversations'
 import { CONTEXT_GROUP, OTHER_REPOSITORIES_GROUP, type RepositoryGroups } from '@ramu/shared/workspace/repositoryGroups'
 import { STANDALONE, type Chat } from '../runtime/types'
 import { TerminalDock } from './TerminalDock'
+import { TerminalGestureOverlay, type GesturePad } from './TerminalGestureOverlay'
 import { TerminalTabs } from './TerminalTabs'
 import { TerminalCopySheet } from './TerminalCopySheet'
 import type { TerminalCopyChoices } from '../runtime/terminalCopy'
@@ -108,6 +110,7 @@ export function TerminalScreen({
   const currentContext = useRef(initialCtx)
   currentContext.current = ctx
   const [keyboardVisible, setKeyboardVisible] = useState(false)
+  const pad = useRef<GesturePad>(null)
   const [keyAction, setKeyAction] = useState<{ sequence: number; key: string }>()
   const [keyboardAction, setKeyboardAction] = useState({ sequence: 0, visible: false })
   // The room under the dock: the keyboard's, or the key panel's at the keyboard's last height. Switching between the
@@ -378,10 +381,14 @@ export function TerminalScreen({
       setKeyAction({ sequence: ++keySequence.current, key: label })
       return
     }
+    await paste()
+  }
+  /** Pastes `text`, or what the clipboard holds when nothing has read it yet. */
+  const paste = async (text?: string) => {
     // iOS answers '' (or rejects) when the person denied Paste from Other Apps, so an empty read needs a word.
-    let text = await Clipboard.getStringAsync().catch(() => '')
-    if (!text) {
-      setLatch(null)
+    const step = pasteStep(text ?? (await Clipboard.getStringAsync().catch(() => '')), latch)
+    setLatch(null)
+    if (step.kind === 'empty') {
       showToast(
         Platform.OS === 'ios'
           ? say(
@@ -391,15 +398,12 @@ export function TerminalScreen({
       )
       return
     }
-    if (latch === 'ctrl' && text.length === 1) text = String.fromCharCode(text.toUpperCase().charCodeAt(0) & 31)
-    else if (latch === 'alt') text = '\x1b' + text
-    setLatch(null)
-    if (label === 'paste' && /[\r\n]/.test(text))
-      Alert.alert(say('Paste into host terminal?'), text.slice(0, 1000), [
+    if (step.kind === 'ask')
+      Alert.alert(say('Paste into host terminal?'), step.text.slice(0, 1000), [
         { text: say('Cancel'), style: 'cancel' },
-        { text: say('Paste'), onPress: () => setPasteAction({ sequence: ++keySequence.current, text }) },
+        { text: say('Paste'), onPress: () => setPasteAction({ sequence: ++keySequence.current, text: step.text }) },
       ])
-    else void write(text)
+    else void write(step.text)
   }
 
   const close = async (value: TerminalInfo) => {
@@ -452,6 +456,19 @@ export function TerminalScreen({
   )
   const targets = groups.flatMap((group) => group.targets)
   const directory = terminal?.cwd.replace(/\\/g, '/').split('/').filter(Boolean).pop() || (terminal ? '/' : undefined)
+  const addScreen = onAddToChat
+    ? () => {
+        const shown = terminal && outputOwner === terminal.id ? output : ''
+        const attachment = captureScreen(
+          shown,
+          size.current?.rows ?? 40,
+          say('Shell {0}', { 0: active + 1 }),
+          `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        )
+        if (!attachment) return setError(say('Nothing on screen to add yet.'))
+        onAddToChat(attachment)
+      }
+    : undefined
   // Its two parts share every handler: the top bar and the key bar above the keyboard.
   const dock = (part: 'top' | 'keys') => (
     <TerminalDock
@@ -472,21 +489,7 @@ export function TerminalScreen({
       latch={latch}
       rail={rail}
       onBack={onBack}
-      {...(onAddToChat
-        ? {
-            onAddToChat: () => {
-              const shown = terminal && outputOwner === terminal.id ? output : ''
-              const attachment = captureScreen(
-                shown,
-                size.current?.rows ?? 40,
-                say('Shell {0}', { 0: active + 1 }),
-                `${Date.now()}-${Math.random().toString(36).slice(2)}`,
-              )
-              if (!attachment) return setError(say('Nothing on screen to add yet.'))
-              onAddToChat(attachment)
-            },
-          }
-        : {})}
+      onAddToChat={addScreen}
       onWorkspace={() => {
         setKeysOpen(false)
         keyboardBeforeSheet.current = keyboardVisible
@@ -511,6 +514,7 @@ export function TerminalScreen({
         setKeyboardAction((old) => ({ sequence: old.sequence + 1, visible: false }))
       }}
       onKeyboard={toggleKeyboard}
+      onSteer={(state) => pad.current?.show(state)}
       onKey={(label) => {
         void press(label)
         setKeyboardAction((old) => ({ sequence: old.sequence + 1, visible: true }))
@@ -569,6 +573,15 @@ export function TerminalScreen({
                 if (choices.id === captureAction?.sequence) setCopyChoices(choices)
               }}
               pasteAction={pasteAction}
+              paste={
+                computer?.access === 'viewer' || !terminalAllowed
+                  ? 'none'
+                  : connected && !terminal.exited
+                    ? 'on'
+                    : 'off'
+              }
+              onPaste={(text) => void paste(text)}
+              onAddScreen={addScreen}
               session={terminal.id}
               output={outputOwner === terminal.id ? output : ''}
               fontSize={terminalFontSize(store.drafts?.[TERMINAL_FONT_DEVICE_KEY])}
@@ -590,6 +603,7 @@ export function TerminalScreen({
               }}
             />
           )}
+          <TerminalGestureOverlay ref={pad} />
         </View>
         <TerminalTabs
           tabs={tabs}

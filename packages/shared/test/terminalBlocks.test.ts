@@ -20,7 +20,10 @@ function fakeTerminal(rows: Row[] = []) {
     getLine: (y: number) =>
       lines[y] && {
         isWrapped: !!lines[y]!.wrapped,
-        translateToString: (trim?: boolean) => (trim ? lines[y]!.text.trimEnd() : lines[y]!.text),
+        translateToString: (trim?: boolean, from?: number, to?: number) => {
+          const text = lines[y]!.text.slice(from, to)
+          return trim ? text.trimEnd() : text
+        },
       },
   }
   const term = {
@@ -56,6 +59,12 @@ describe('terminalRowsText', () => {
       { text: '   ' },
     ])
     expect(terminalRowsText(term.buffer.normal, { start: 0, end: 3 })).toBe('$ echo aaa\naaaa bbbb')
+  })
+
+  it('takes a part of the first and last row', () => {
+    const { term } = fakeTerminal([{ text: '$ echo aaa' }, { text: 'aaaa ' }, { text: 'bbbb', wrapped: true }])
+    expect(terminalRowsText(term.buffer.normal, { start: 0, end: 2 }, 2, 2)).toBe('echo aaa\naaaa bb')
+    expect(terminalRowsText(term.buffer.normal, { start: 0, end: 0 }, 2, 7)).toBe('echo')
   })
 })
 

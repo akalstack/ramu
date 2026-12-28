@@ -9,8 +9,8 @@ import { SheetGroup, SheetOption } from './SheetOptions'
 import { Button, Sheet } from './ui'
 
 /**
- * Copying from the phone's terminal, where a finger cannot drag a selection over the terminal itself: a command with
- * its output in one tap, the screen, or recent output opened as text to select a part with the system's own handles.
+ * What the Copy button of the phone's terminal offers, beside selecting in the terminal itself: a command with its
+ * output in one tap, the screen, or recent output opened as text to select a part with the system's own handles.
  */
 export function TerminalCopySheet({ choices, onClose }: { choices: TerminalCopyChoices | null; onClose(): void }) {
   const say = useSay()

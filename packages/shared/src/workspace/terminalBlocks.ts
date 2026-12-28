@@ -7,7 +7,7 @@
 
 export interface BlockBufferLine {
   isWrapped: boolean
-  translateToString(trimRight?: boolean): string
+  translateToString(trimRight?: boolean, startColumn?: number, endColumn?: number): string
 }
 
 export interface BlockBuffer {
@@ -27,14 +27,28 @@ export function lineStart(buffer: BlockBuffer, y: number): number {
   return row
 }
 
-/** Rows as text. Rows a long line wrapped onto join the row before them, and blank rows at the end are left off. */
-export function terminalRowsText(buffer: BlockBuffer, range: BlockRange): string {
+/**
+ * Rows as text, from `startColumn` of the first to before `endColumn` of the last, or whole. Rows a long line wrapped
+ * onto join the row before them; spaces at the end of a line and blank rows at the end are left off.
+ */
+export function terminalRowsText(
+  buffer: BlockBuffer,
+  range: BlockRange,
+  startColumn?: number,
+  endColumn?: number,
+): string {
   const lines: string[] = []
   for (let y = range.start; y <= range.end; y++) {
     const line = buffer.getLine(y)
     if (!line) break
     // A row that continues on the next keeps its trailing spaces: they are part of the line, not padding.
-    const row = line.translateToString(!buffer.getLine(y + 1)?.isWrapped)
+    const ends = y === range.end || !buffer.getLine(y + 1)?.isWrapped
+    const text = line.translateToString(
+      ends,
+      y === range.start ? startColumn : undefined,
+      y === range.end ? endColumn : undefined,
+    )
+    const row = ends ? text.trimEnd() : text
     if (line.isWrapped && lines.length) lines[lines.length - 1] += row
     else lines.push(row)
   }
