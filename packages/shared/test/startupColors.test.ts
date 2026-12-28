@@ -13,8 +13,8 @@ const custom: RamuTheme = {
 describe('startup colors', () => {
   it('starts Ramu Default on the window colors styles.css draws', () => {
     expect(startupColorsOf(DEFAULT_THEME)).toEqual({
-      dark: { window: '#09090b', mark: '#ededf0' },
-      light: { window: '#f3f3f5', mark: '#111118' },
+      dark: { window: '#09090b', mark: '#ededf0', accent: '#9d90ff' },
+      light: { window: '#f3f3f5', mark: '#111118', accent: '#5b47e6' },
     })
   })
 
@@ -34,6 +34,6 @@ describe('startup colors', () => {
     expect(parseStartupColors('{not json')).toEqual(DEFAULT_STARTUP_COLORS)
     expect(
       parseStartupColors(JSON.stringify({ dark: { window: 'red; background: url(x)', mark: '#123456' } })),
-    ).toEqual({ ...DEFAULT_STARTUP_COLORS, dark: { window: '#09090b', mark: '#123456' } })
+    ).toEqual({ ...DEFAULT_STARTUP_COLORS, dark: { window: '#09090b', mark: '#123456', accent: '#9d90ff' } })
   })
 })

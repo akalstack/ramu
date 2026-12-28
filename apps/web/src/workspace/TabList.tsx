@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { cn } from 'cn'
 import { showsListTools, type ListChoice } from '@ramu/shared/chat/workViews'
 import { Button } from '@/components/desktop-button'
@@ -53,15 +53,22 @@ export function TabList({
   tools,
   children,
   note,
+  reveal,
 }: {
   label: string
   tools?: ReactNode
   children?: ReactNode
   /** In the rows' place while there are none. */
   note?: ReactNode
+  /** The `data-key` of the row open beside the list, which comes into sight when it changes. */
+  reveal?: string | null
 }) {
+  const root = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (reveal) root.current?.querySelector(`[data-key="${CSS.escape(reveal)}"]`)?.scrollIntoView({ block: 'nearest' })
+  }, [reveal])
   return (
-    <div role="group" aria-label={label} className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div ref={root} role="group" aria-label={label} className="flex min-h-0 min-w-0 flex-1 flex-col">
       {tools}
       {note || (
         <OverlayScrollArea className="min-h-0 flex-1" contentClassName={cn(TAB_LIST_CLASS, 'flex flex-col pt-1')}>

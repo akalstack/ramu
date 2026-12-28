@@ -145,3 +145,13 @@ it('reports when the desktop browser becomes available or leaves', () => {
   broker.detach('desktop')
   expect(changed).toHaveBeenCalledTimes(2)
 })
+
+it('tells the desktop that a run waits for the person, and expects no answer', () => {
+  const { broker, messages } = setup()
+  broker.rest('thread', 'run')
+  expect(messages.at(-1)).toMatchObject({ threadId: 'thread', runId: 'run', command: { kind: 'rest' } })
+  broker.detach('desktop')
+  const sent = messages.length
+  broker.rest('thread', 'run')
+  expect(messages).toHaveLength(sent)
+})

@@ -8,7 +8,7 @@ const TAIL = 12
 export function MiddleCut({ text, title, tail = TAIL }: { text: string; title?: string; tail?: number }) {
   const cut = text.length > tail * 2 ? text.length - tail : text.length
   return (
-    <span className="flex min-w-0 overflow-hidden whitespace-pre" title={title} aria-label={text}>
+    <span className="flex min-w-0 overflow-hidden whitespace-pre" title={title} aria-label={text} data-cut-words={text}>
       <span className="min-w-0 truncate" aria-hidden="true">
         {text.slice(0, cut)}
       </span>

@@ -71,9 +71,10 @@ it('offers it only under the newest settings change', () => {
       reason: '',
     }) as AgentEvent
   const blocks = toBlocks([
+    { kind: 'user', text: 'Hi' } as AgentEvent,
     change('work', 'default'),
     { kind: 'user', text: 'Go' } as AgentEvent,
     change('team', 'work'),
   ])
-  expect(blocks.map((_, index) => newestSettings(index, blocks))).toEqual([false, false, true])
+  expect(blocks.map((_, index) => newestSettings(index, blocks))).toEqual([false, false, false, true])
 })

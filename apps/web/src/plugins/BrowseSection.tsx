@@ -23,6 +23,7 @@ import type { ConnectorListing, InstalledConnector } from '@ramu/shared/builtInC
 import type { DirectorySkill, ManagedSkill, Project } from '@ramu/shared/types'
 import { LoadingLine } from '@/components/loading-line'
 import { Button } from '@/components/desktop-button'
+import { GrowingRows } from '@/components/growing-rows'
 import { Badge } from '@/components/ui/badge'
 import { ChipMenu } from '@/components/chip-menu'
 import { ClearFilters, RefreshButton, ToolbarFilter } from '@/components/page-header'
@@ -496,44 +497,45 @@ export function BrowseSection({
             counted && <Quiet>{query ? t('Nothing matches.') : t('Nothing in this category yet.')}</Quiet>
           ) : (
             <ExtensionGrid label={t('Catalogue')}>
-              {lists.catalogue.map((item) => (
-                <ExtensionItem
-                  endRoom
-                  key={item.key}
-                  name={item.name}
-                  // A plugin's name reads as words, as its suggestion and details show it.
-                  title={item.kind === 'plugin' ? undefined : item.title}
-                  subtitle={item.refusal ?? item.description}
-                  muted={!!item.refusal}
-                  badge={
-                    <span className="flex items-center gap-1.5">
-                      <span className="text-caption text-muted-foreground">{kindLabel(item)}</span>
-                      {item.trust && <TrustBadge trust={item.trust} />}
-                    </span>
-                  }
-                  onOpen={opens(item) ? () => openItem(item) : undefined}
-                  menu={catalogueMenu(item)}
-                  onAhead={
-                    item.kind === 'plugin' && !item.installed && !item.refusal
-                      ? () => reviews.ahead(askFor(item.name))
-                      : undefined
-                  }
-                  action={
-                    item.installed ? (
-                      <Badge variant="outline">{t('Installed')}</Badge>
-                    ) : item.refusal ? undefined : (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        aria-label={t('Install {name}', { name: item.title })}
-                        onClick={() => openItem(item)}
-                      >
-                        {item.kind === 'connector' ? t('Sign in') : item.kind === 'mcp' ? t('Add') : t('Install')}
-                      </Button>
-                    )
-                  }
-                />
-              ))}
+              <GrowingRows items={lists.catalogue} itemKey={(item) => item.key}>
+                {(item) => (
+                  <ExtensionItem
+                    endRoom
+                    name={item.name}
+                    // A plugin's name reads as words, as its suggestion and details show it.
+                    title={item.kind === 'plugin' ? undefined : item.title}
+                    subtitle={item.refusal ?? item.description}
+                    muted={!!item.refusal}
+                    badge={
+                      <span className="flex items-center gap-1.5">
+                        <span className="text-caption text-muted-foreground">{kindLabel(item)}</span>
+                        {item.trust && <TrustBadge trust={item.trust} />}
+                      </span>
+                    }
+                    onOpen={opens(item) ? () => openItem(item) : undefined}
+                    menu={catalogueMenu(item)}
+                    onAhead={
+                      item.kind === 'plugin' && !item.installed && !item.refusal
+                        ? () => reviews.ahead(askFor(item.name))
+                        : undefined
+                    }
+                    action={
+                      item.installed ? (
+                        <Badge variant="outline">{t('Installed')}</Badge>
+                      ) : item.refusal ? undefined : (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          aria-label={t('Install {name}', { name: item.title })}
+                          onClick={() => openItem(item)}
+                        >
+                          {item.kind === 'connector' ? t('Sign in') : item.kind === 'mcp' ? t('Add') : t('Install')}
+                        </Button>
+                      )
+                    }
+                  />
+                )}
+              </GrowingRows>
             </ExtensionGrid>
           )}
           {review && (

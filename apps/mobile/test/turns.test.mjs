@@ -1202,3 +1202,32 @@ test('a running turn under a goal says so at its top, and says Last known of it 
   assert.equal(top.label, 'Working on goal')
   assert.equal(top.running.text, 'Working on goal for {0}')
 })
+
+test('a compaction in the middle of the work folds with it, and a model change there stays in view', () => {
+  const settings = { provider: 'codex', model: 'gpt-5.5', access: 'auto' }
+  const rows = foldTurns(
+    transcript([
+      { kind: 'user', text: 'go', at: 1_000 },
+      ...tool('a', 2_000),
+      {
+        kind: 'settings',
+        settings,
+        previous: { ...settings, provider: 'claude-code', model: 'opus' },
+        reason: '',
+        handoff: false,
+        at: 3_000,
+      },
+      { kind: 'compaction', state: 'completed', beforeTokens: 373_000, afterTokens: 16_000, at: 4_000 },
+      ...tool('b', 5_000),
+      { kind: 'text', text: 'done!', at: 6_000 },
+      { kind: 'result', isError: false, text: '', costUsd: null, at: 7_000 },
+      { kind: 'compaction', state: 'completed', beforeTokens: 90_000, afterTokens: 9_000, at: 8_000 },
+    ]),
+    false,
+    false,
+  )
+  const events = (items) => items.flatMap((item) => (item.divider ? [item.divider.kind] : []))
+  assert.equal(rows.filter((row) => row.kind === 'summary').length, 1)
+  assert.deepEqual(events(rows.find((row) => row.kind === 'summary').items), ['compaction'])
+  assert.deepEqual(events(rows), ['settings', 'compaction'])
+})

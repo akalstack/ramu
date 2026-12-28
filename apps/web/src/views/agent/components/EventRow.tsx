@@ -7,6 +7,8 @@ import { Button } from '@/components/desktop-button'
 import { TranscriptRow } from '../../../chat/TranscriptRow'
 import { ContinuedCard } from './ContinuedCard'
 import { CheckoutClashCard } from './CheckoutClashCard'
+import { ProjectContextRow } from './ProjectContextRow'
+import { ProjectStartedRow } from './ProjectStartedRow'
 import { ThemeCard } from '../../../theme/ThemeCard'
 import { InlineUiCard } from '../../../chat/InlineUiCard'
 import { PullRequestWritesCard } from '../../../git/PullRequestWritesCard'
@@ -15,16 +17,13 @@ import { ToolSuggestionCard } from './ToolSuggestionCard'
 import { ThreadQuestionCard } from './ThreadQuestionCard'
 import { InteractiveContent } from '../../../interactive/InteractiveContent'
 import { t as translate, useLanguage } from '../../../i18n'
-import { resumeTime } from '../../../models/limitCopy'
 import { AgentContentView } from '../../../chat/AgentContentView'
 import { stripMemoryMarks } from '@ramu/shared/chat/memoryUse'
 import { failedResult } from '@ramu/shared/chat/turnResult'
-import { compactionLabel, compactionCounts, compactionSizes } from '@ramu/shared/chat/compaction'
-import { changedLogin, chosenByPerson } from '@ramu/shared/chat/settingsChanges'
 import { SUBAGENT_HOLD_LINES } from '@ramu/shared/subagents'
 import { QUEUE_SENT_LINES } from '@ramu/shared/chat/queueSent'
 import { CLAUDE_CREDENTIAL_HELD, CLAUDE_CREDENTIAL_HELD_DETAIL } from '@ramu/shared/providers/claudeCredentials'
-import { Bot, CircleAlert, KeyRound, Minimize2, Play, RotateCcw, Undo2 } from '@/icons'
+import { Bot, CircleAlert, KeyRound, Minimize2, Play, RotateCcw } from '@/icons'
 import type { Attachment, AgentEvent, AgentQuestion, ThreadReportOrigin } from '@ramu/shared/types'
 import { RoutineChatCard } from '../../../routines/RoutinesPage'
 import { ElicitationCard } from '../../../chat/ElicitationCard'
@@ -32,8 +31,6 @@ import { SecretRequestCard } from '../../../chat/SecretRequestCard'
 import { QuestionRow } from '../../../chat/QuestionCard'
 import { questionState, type QuestionState } from '@ramu/shared/chat/questions'
 import type { RequestResolution } from '@ramu/shared/chat/resolvedApprovals'
-import { SettingsRow } from './SettingsRow'
-import { EarlierLoginMove } from './LimitMoves'
 import { AssistantText } from './AssistantText'
 import { TurnDiff } from './TurnDiff'
 import { EarlierWork } from './EarlierWork'
@@ -122,13 +119,6 @@ export function EventRow({
 }) {
   useLanguage()
   switch (e.kind) {
-    case 'host-slept': {
-      const words = translate('The host slept {0}–{1} · work went on when it woke', {
-        '0': resumeTime(e.from),
-        '1': resumeTime(e.to),
-      })
-      return <TranscriptRow label={words} role="status" icon={<RotateCcw />} title={words} data-host-slept="" />
-    }
     case 'recovery': {
       const omitted = omissionsLine(e.setupOmissions, 'resume')
       return (
@@ -153,33 +143,14 @@ export function EventRow({
       )
     }
     case 'compaction': {
-      if (e.state === 'started') return null
-      const counts = compactionCounts(e)
-      const sizes = compactionSizes(e)
-      const known = (count: string) => (count === 'Not reported' ? translate('Not reported') : count)
-      const exact = [
-        translate('{0} → {1} tokens', { '0': known(counts.before), '1': known(counts.after) }),
-        ...(counts.window ? [translate('Context window: {0} tokens', { '0': counts.window })] : []),
-      ].join(' · ')
-      const words =
-        e.state === 'completed'
-          ? e.automatic
-            ? sizes
-              ? translate('Compacted automatically · {0} → {1}', { 0: sizes.before, 1: sizes.after })
-              : translate('Compacted automatically')
-            : sizes
-              ? translate('Compacted · {0} → {1}', { 0: sizes.before, 1: sizes.after })
-              : translate('Compacted')
-          : e.state === 'unknown'
-            ? translate('Compaction · {0}', { 0: e.providerStatus ?? 'Unknown status' })
-            : translate(compactionLabel(e))
+      if (e.state !== 'failed') return null
+      const words = translate('Compaction failed')
       return (
         <TranscriptRow
           label={words}
           role="status"
           icon={<Minimize2 />}
           title={words}
-          titleText={e.state === 'completed' ? exact : undefined}
           aside={<RepeatCount count={repeats} />}
           data-compaction=""
         />
@@ -237,25 +208,6 @@ export function EventRow({
       return <SettingsChangeCard cardId={e.cardId} />
     case 'tool-suggestion':
       return <ToolSuggestionCard cardId={e.cardId} />
-    case 'settings':
-      return (
-        <SettingsRow
-          event={e}
-          sessionId={sessionId}
-          live={live}
-          onReviewAccess={onReviewAccess}
-          moveEarlier={
-            latest &&
-            live &&
-            !readOnly &&
-            taskId &&
-            chosenByPerson(e.reason) &&
-            changedLogin(e.settings, e.previous) ? (
-              <EarlierLoginMove taskId={taskId} settings={e.settings} at={e.at} />
-            ) : undefined
-          }
-        />
-      )
     case 'user':
       return (
         <UserEntry
@@ -381,11 +333,11 @@ export function EventRow({
     case 'continued':
       return <ContinuedCard event={e} sessionId={sessionId} taskId={taskId} />
     case 'checkout-clash':
-      return <CheckoutClashCard event={e} sessionId={sessionId} readOnly={readOnly} />
-    case 'file-restore': {
-      const words = translate('Restored {0} files · message {1} onward', { '0': e.fileCount, '1': e.userSeq })
-      return <TranscriptRow label={words} role="status" icon={<Undo2 />} title={words} />
-    }
+      return <CheckoutClashCard event={e} sessionId={sessionId} taskId={taskId} readOnly={readOnly} />
+    case 'project-context':
+      return taskId ? <ProjectContextRow event={e} taskId={taskId} readOnly={readOnly} /> : null
+    case 'project-started':
+      return <ProjectStartedRow event={e} />
     case 'error':
       return (
         <ErrorNote message={e.message} onRetry={onRetry} onContinue={onContinue} inChat={inChat} repeats={repeats} />

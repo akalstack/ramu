@@ -27,6 +27,7 @@ const parts = {
   '../runtime/store': { useStore: () => ({ appPreferences: {} }) },
   '../theme': { font: {}, space: {}, sheetLayout: { maxHeightRatio: 0.8 } },
   './ClaudeBatchStatus': { ClaudeBatchStatus: () => null },
+  './CutText': { CutText: box },
   './ExtensionIcon': { ExtensionIcon: () => null },
   './LoadingLine': { LoadingLine: ({ label }) => label },
   './PickSheet': { PickGroup: box },

@@ -1,3 +1,4 @@
+import { CutText } from './CutText'
 import { LoadingLine } from './LoadingLine'
 import { ActionError } from './Screen'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -498,9 +499,9 @@ function ConnectorKey({
     return (
       <View style={{ paddingHorizontal: space.l, paddingTop: space.m }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-          <T style={{ flex: 1 }} numberOfLines={2}>
+          <CutText fill lines={2}>
             {declared.label}: {slot.account}
-          </T>
+          </CutText>
           <Button kind="ghost" size="sm" title={say('Replace')} disabled={disabled} onPress={() => setEditing(true)} />
           <Button
             kind="ghost"
