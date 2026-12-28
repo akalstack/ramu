@@ -102,7 +102,7 @@ import { AUTO_PROJECT, NO_PROJECT, type Task } from '@ramu/shared/types'
 import { CustomizePage, IssuesPage, PagesPage, SettingsPanel, UsageDialog } from './deferredViews'
 import { UsageMeter } from './settings/Usage'
 import { filteredHost } from './sidebar/threadFilters'
-import { badgeText, needsYouThreadKeys, pullRequestsWaitingElsewhere } from '@ramu/shared/countBadges'
+import { badgeText, needsYouThreadKeys, pullRequestsWaiting, pullRequestsWaitingText } from '@ramu/shared/countBadges'
 import { WorktreeManagerHost } from './workspace/WorktreeManagerHost'
 import { OpenProjectActions } from './workspace/ProjectActions'
 import { ThreadSummary } from './workspace/ThreadSummary'
@@ -832,11 +832,12 @@ function Shell() {
   const activeWorkspace = ui.activeTaskId ? ws.workspaceOf(ui.activeTaskId) : null
   const terminalUnseen = useUnseenTerminalOutput(activity, activeWorkspace)
   const heldShells = useHeldShells(activity, activeWorkspace)
-  // What the Brief holds, so the badge and the list always agree. Pull requests count those waiting on the person that
-  // no thread on Needs you already holds, so the two badges never count one thing twice.
+  // What the Brief holds, so the badge and the list always agree. Pull requests count what the page's Needs you group
+  // holds; the row's tooltip says how many of them Needs you lists too.
+  const pullsWaiting = pullRequestsWaiting(openPullRequests, needsYouThreadKeys(needsYouModel))
   const badges = railBadges({
     needsYou: needsYouCount,
-    pullRequestsWaiting: pullRequestsWaitingElsewhere(openPullRequests, needsYouThreadKeys(needsYouModel)),
+    pullRequestsWaiting: pullsWaiting.count,
   })
   // The threads the sidebar lists: every project's on this host.
   const attentionChats = ws.tasks.filter(
@@ -926,6 +927,7 @@ function Shell() {
         section === 'threads' && threadShown && (chatStarting ? 'chat' : (landing || !!startProject) && 'thread')
       }
       counts={{ needsYou: badges['needs-you'], pullRequests: badges.pulls }}
+      pullRequestsText={pullRequestsWaitingText(pullsWaiting, t)}
       onPlace={(place) => {
         closeResources()
         showSection(place)

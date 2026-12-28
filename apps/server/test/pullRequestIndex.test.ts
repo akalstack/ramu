@@ -597,6 +597,18 @@ describe('the Pull requests page', () => {
     expect(pages[0]!.threads?.['https://github.com/o/r/pull/1']).toEqual([{ taskId: 'worktree', title: 'worktree' }])
   })
 
+  it('says when a thread or a re-run is at what is broken, and asks only about what is', async () => {
+    await at(0)
+    index.handled = vi.fn(() => true)
+    const handled = async () => (await index.overview({ includeClosed: false, force: false }))[0]!.local
+    expect(await handled()).toEqual({
+      'https://github.com/o/r/pull/1': expect.objectContaining({ handled: true }),
+      'https://github.com/o/r/pull/3': expect.objectContaining({ handled: true }),
+    })
+    index.handled = () => false
+    expect(await handled()).toEqual({})
+  })
+
   it('reads the page once for everyone asking while it is read', async () => {
     vi.mocked(listPullRequests).mockClear()
     const together = await Promise.all([

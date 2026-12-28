@@ -13,7 +13,7 @@ A thread opens beside the sidebar, wherever you open it from: **Needs you**, a n
 
 In the message box, **Enter** sends and **Shift+Enter** starts a new line. ⌘⇧Enter sends your reply and then opens the next waiting thread. While the agent is working, ⌘Enter steers or queues ([Messages while an agent works](background-work.md#messages-while-an-agent-works)). On a tablet or phone with a hardware keyboard, ⌘Enter (Ctrl+Enter on Android) does both: it sends and moves on, or steers or queues while the agent works.
 
-**Needs you** counts what waits on you, and **Pull requests** counts those waiting on you that **Needs you** doesn't already hold ([below](#needs-you)).
+**Needs you** counts what waits on you, and **Pull requests** counts the pull requests that need you ([below](#needs-you)).
 
 The phone has five tabs: **Work** (your projects and threads), **Needs you**, **Pull requests**, **Issues** and **More** (**Routines**, **Artifacts**, **Usage and limits**, **Resources**, **Customize** and **Settings**).
 
@@ -86,7 +86,7 @@ Work started from an issue stays linked: a thread's pull request closes a GitHub
 
 ## Needs you
 
-**Needs you** is one list of what waits on your decision or answer across every connected host. Its list, the sidebar badge and the phone's tab always show the same number. **Pull requests** has its own badge for pull requests whose next step is yours that no **Needs you** row holds, so nothing counts twice.
+**Needs you** is one list of what waits on your decision or answer across every connected host. Its list, the sidebar badge and the phone's tab always show the same number. **Pull requests** has its own badge for every pull request whose next step is yours; its tooltip says how many of them **Needs you** lists too, such as **6 need you, 2 of them in Needs you**.
 
 Items are grouped most urgent first:
 
