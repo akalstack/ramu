@@ -64,6 +64,7 @@ import { limitPlaceholder, limitResume } from '../models/limitCopy'
 import { ContextMeter, useContextUsage, useThreadCost } from '../settings/Usage'
 import { CommentsChip } from '../git/ReviewChip'
 import { commentSends, pendingComments } from '@ramu/shared/review/pendingComments'
+import { usePaneShown } from '../workspace/paneShown'
 import { errorText } from '../workspace/TaskPane'
 import { useWorkspaceActions, useWorkspaceTask } from '../workspace/workspace'
 import { QuestionDock } from '../chat/QuestionCard'
@@ -670,10 +671,15 @@ export const AgentView = memo(function AgentView({
   )
   // Relative day labels stay current when a chat remains open across midnight.
   const [dateNow, setDateNow] = useState(() => Date.now())
+  const paneShown = usePaneShown()
   useEffect(() => {
+    if (!paneShown) return
+    const now = Date.now()
+    // A thread shown again at the same minute is not drawn a second time for it.
+    setDateNow((shown) => (now - shown < 60_000 ? shown : now))
     const timer = setInterval(() => setDateNow(Date.now()), 60_000)
     return () => clearInterval(timer)
-  }, [])
+  }, [paneShown])
   const turnDates = useMemo(() => turnDatesOf(turns), [turns])
 
   const busyAgent = working || session?.state === 'needs-input'
