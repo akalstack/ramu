@@ -63,6 +63,7 @@ export function BrowserImportWizard({
   existing,
   onClose,
   onChanged,
+  onKept,
 }: {
   hostId: string
   scope?: 'desktop' | 'host'
@@ -70,6 +71,8 @@ export function BrowserImportWizard({
   existing: readonly BrowserProfileInfo[]
   onClose(): void
   onChanged(): void
+  /** The person kept the new profile. */
+  onKept?(profile: { id: string; name: string }): void
 }) {
   useLanguage()
   const [step, setStep] = useState<Step>('profile')
@@ -151,6 +154,7 @@ export function BrowserImportWizard({
     try {
       await api.keep(staged.profileId)
       onChanged()
+      onKept?.({ id: staged.profileId, name: name.trim() })
       onClose()
     } catch (reason) {
       setError(t(errorText(reason)))

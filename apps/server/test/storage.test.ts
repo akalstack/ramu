@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -8,6 +8,7 @@ vi.mock('node:fs/promises', async (original) => ({
   ...(await original<typeof import('node:fs/promises')>()),
   statfs: async () => ({ bavail: 400_000_000, bsize: 4096, blocks: 500_000_000 }),
 }))
+import { Disks, type Mount } from '../src/background/disks'
 import { StorageService, type StorageHost, type StorageThread } from '../src/background/storage'
 import { git } from '../src/workspace/git'
 
@@ -40,7 +41,7 @@ const thread = (taskId: string, cwd: string, over: Partial<StorageThread> = {}):
   ...over,
 })
 
-const service = (now?: () => number) => {
+const service = (now?: () => number, over: Partial<StorageHost> = {}) => {
   const host: StorageHost = {
     userData,
     worktreesRoot: worktrees,
@@ -63,6 +64,8 @@ const service = (now?: () => number) => {
     },
     limits: () => limits,
     attachmentsInUse: async () => new Set(shown),
+    foldersInUse: async () => new Set(),
+    ...over,
   }
   return new StorageService(host, undefined, now)
 }
@@ -389,4 +392,209 @@ it('checks each item again before removing it, so figures minutes old remove not
   await storage.settled()
   rmSync(join(cwds.ahead!, 'dist'), { recursive: true })
   expect((await storage.free([cache('ahead')], [], [cache('ahead')])).freedBytes).toBe(0)
+})
+
+const GB = 1024 ** 3
+/** This test's folder as the host's own disk, with `drive` and `share` in it as disks of their own. */
+const twoDisks = (free: { own: number; drive: number }, more: Mount[] = []) => {
+  const real = realpathSync(dir)
+  return new Disks({
+    platform: 'darwin',
+    systemName: async () => 'Mac',
+    answerMs: 20,
+    mounts: async () => [
+      { path: '/', id: 'own', network: false },
+      { path: join(real, 'data'), id: 'own', network: false },
+      { path: join(real, 'drive'), id: 'drive', network: false },
+      ...more,
+    ],
+    space: async (path) =>
+      path === join(real, 'drive')
+        ? { freeBytes: free.drive, totalBytes: 466 * GB }
+        : path === join(real, 'share')
+          ? new Promise(() => {})
+          : { freeBytes: free.own, totalBytes: 228 * GB },
+  })
+}
+
+const treeOn = async (name: string, on = join(realpathSync(dir), 'drive', '.ramu', 'worktrees')) => {
+  const cwd = join(on, 'shop', name, 'shop')
+  mkdirSync(join(on, 'shop', name), { recursive: true })
+  await git(root, ['worktree', 'add', '-q', '-b', name, cwd])
+  return cwd
+}
+const built = (cwd: string, kb: number) => {
+  mkdirSync(join(cwd, 'dist'), { recursive: true })
+  writeFileSync(join(cwd, 'dist', 'app.js'), 'x'.repeat(kb * 1024))
+}
+
+it('shows each disk once with what Ramu holds there, the fullest first, and the old fields for one of them', async () => {
+  const here = await addTree('here')
+  built(here, 64)
+  const there = await treeOn('there')
+  built(there, 256)
+  threads = [thread('here', here), thread('there', there)]
+  const drive = join(realpathSync(dir), 'drive')
+  const storage = service(undefined, {
+    disks: twoDisks({ own: 100 * GB, drive: 18 * GB }),
+    worktreeRoots: () => [worktrees, join(drive, '.ramu', 'worktrees')],
+    // Two folders of one disk, a third on the system's own, and a drive that is not plugged in.
+    repositories: () => [join(drive, 'code'), root, '/Volumes/Ramu test drive that is not here/shop'],
+  })
+  await storage.measure()
+  const snapshot = await storage.snapshot()
+  expect(snapshot.disks!.map(({ id, name, low, space }) => [id, name, low, !!space])).toEqual([
+    ['drive', 'drive', true, true],
+    ['own', 'Mac', false, true],
+    ['missing:/Volumes/Ramu test drive that is not here', 'Ramu test drive that is not here', false, false],
+  ])
+  const [onDrive, own] = snapshot.disks!
+  expect(onDrive!.uses).toEqual(['worktrees', 'repositories'])
+  expect(own!.uses).toEqual(['data', 'worktrees', 'repositories'])
+  expect(onDrive!.totals['build-cache']).toBeGreaterThan(own!.totals['build-cache']!)
+  expect(storage.item('worktree:there')?.disk).toBe('drive')
+  expect(storage.item('worktree:here')?.disk).toBe('own')
+  // What an app from before the list shows is one disk, and all of it that disk's.
+  expect(snapshot).toMatchObject({ disk: own!.space, low: false, ramuBytes: own!.ramuBytes, totals: own!.totals })
+})
+
+it('has figures that add up to what Ramu holds on a disk', async () => {
+  const done = await addTree('done')
+  built(done, 64)
+  const loose = await addTree('loose')
+  built(loose, 32)
+  mkdirSync(join(worktrees, 'shop', 'done', 'notes'))
+  writeFileSync(join(worktrees, 'shop', 'done', 'notes', 'plan.md'), 'x'.repeat(40_000))
+  writeFileSync(join(userData, 'background.log'), 'x'.repeat(9000))
+  threads = [thread('done', done)]
+  const storage = service(undefined, { disks: twoDisks({ own: 100 * GB, drive: 100 * GB }) })
+  await storage.measure()
+  const [own] = (await storage.snapshot()).disks!
+  const items = storage.items()
+  const outside = items.filter((item) => item.category !== 'build-cache').reduce((sum, item) => sum + item.bytes, 0)
+  expect(items.find((item) => item.id === `beside:${worktrees}`)?.bytes).toBeGreaterThan(0)
+  expect(own!.ramuBytes).toBe(outside + 9000)
+  expect(Object.values(own!.totals).reduce((sum, bytes) => sum + bytes, 0)).toBe(own!.ramuBytes)
+})
+
+it('frees only the disk that is low, and names it', async () => {
+  const here = await addTree('here')
+  built(here, 64)
+  const there = await treeOn('there')
+  built(there, 64)
+  // Open for longer than a day: their caches go only while their own disk is low.
+  threads = [thread('here', here, { archived: false }), thread('there', there, { archived: false })]
+  for (const cwd of [here, there]) await commit(cwd, 'wip.md', 'local\n')
+  const drive = join(realpathSync(dir), 'drive', '.ramu', 'worktrees')
+  const storage = service(() => 100 * 86_400_000, {
+    disks: twoDisks({ own: 100 * GB, drive: 9 * GB }),
+    worktreeRoots: () => [worktrees, drive],
+  })
+  await storage.measure()
+  expect(storage.lowDisk()).toMatchObject({ name: 'drive', freeBytes: 9 * GB })
+  await storage.reclaim()
+  expect(existsSync(join(there, 'dist'))).toBe(false)
+  expect(existsSync(join(here, 'dist'))).toBe(true)
+  await storage.settled()
+})
+
+it('lists worktrees of no thread with their branch and why one stays, and removes only a chosen one', async () => {
+  const pushed = await addTree('pushed')
+  await commit(pushed, 'menu.md', 'on the remote\n')
+  await git(pushed, ['push', '-q', '-u', 'origin', 'pushed'])
+  const merged = await addTree('merged')
+  const unpushed = await addTree('unpushed')
+  await commit(unpushed, 'wip.md', 'local\n')
+  const dirty = await addTree('dirty')
+  writeFileSync(join(dirty, 'draft.md'), 'not committed\n')
+  const running = await addTree('running')
+  const told = await addTree('told')
+  const storage = service(undefined, {
+    worktreeClaim: async () => 'unknown',
+    foldersInUse: async () => new Set([running]),
+    worktreeUses: async () => new Map([[told, 'Review the booking page']]),
+  })
+  await storage.measure()
+  const item = (cwd: string) => storage.item(`worktree:${cwd}`)
+  expect(item(pushed)).toMatchObject({ thread: 'none', branch: 'pushed', work: 'saved', removable: true })
+  expect(item(pushed)?.merged).toBeUndefined()
+  expect(item(merged)).toMatchObject({ branch: 'merged', merged: true, work: 'saved', removable: true })
+  expect(item(unpushed)).toMatchObject({ work: 'unpushed', removable: false })
+  expect(item(dirty)).toMatchObject({ work: 'uncommitted', removable: false })
+  expect(item(running)).toMatchObject({ removable: false, blocked: { text: 'A running program uses it' } })
+  expect(item(told)?.blocked).toEqual({ text: 'Used by {0}', values: { 0: 'Review the booking page' } })
+
+  await storage.reclaim()
+  expect([pushed, merged, unpushed, dirty, running, told].every(existsSync)).toBe(true)
+  const ids = [pushed, merged, dirty, running].map((cwd) => `worktree:${cwd}`)
+  expect((await storage.free(ids)).removed).toEqual([])
+  const freed = await storage.free(ids, ids)
+  expect(freed.removed.map(({ id }) => id)).toEqual(ids.slice(0, 2))
+  expect([existsSync(pushed), existsSync(merged), existsSync(dirty), existsSync(running)]).toEqual([
+    false,
+    false,
+    true,
+    true,
+  ])
+  await storage.settled()
+})
+
+it('looks again before it removes a worktree of no thread, which a program may have started to use', async () => {
+  const cwd = await addTree('left')
+  const used = new Set<string>()
+  const storage = service(undefined, { worktreeClaim: async () => 'unknown', foldersInUse: async () => used })
+  await storage.measure()
+  used.add(cwd)
+  const id = `worktree:${cwd}`
+  expect((await storage.free([id], [id])).skipped).toMatchObject([{ reason: 'A running program uses it.' }])
+  expect(existsSync(cwd)).toBe(true)
+  await storage.settled()
+})
+
+it('counts a worktree an agent made to the thread it made it for, and removes it once that is finished', async () => {
+  const cwd = await addTree('extra')
+  let state: 'active' | 'archived' = 'active'
+  const storage = service(() => 100 * 86_400_000, {
+    worktreeClaim: async () => 'unknown',
+    worktreeMakers: async (folders) => new Map(folders.map(({ path }) => [path, 'maker'])),
+    scratchpadThreads: () =>
+      new Map([
+        [
+          'maker',
+          {
+            title: 'Plan the menu',
+            projectId: 'p',
+            projectName: 'Shop',
+            state,
+            busy: false,
+            held: false,
+            lastActiveAt: 0,
+          },
+        ],
+      ]),
+  })
+  await storage.measure()
+  expect(storage.item(`worktree:${cwd}`)).toMatchObject({ label: 'Plan the menu', taskId: 'maker', removable: false })
+  state = 'archived'
+  await storage.measure()
+  expect(storage.item(`worktree:${cwd}`)).toMatchObject({ thread: 'archived', removable: true })
+  await storage.reclaim()
+  expect(existsSync(cwd)).toBe(false)
+  await storage.settled()
+})
+
+it('shows a drive that does not answer as not connected and leaves what is on it alone', async () => {
+  const share = join(realpathSync(dir), 'share')
+  mkdirSync(share)
+  const cwd = await treeOn('far', join(share, 'worktrees'))
+  threads = [thread('far', cwd)]
+  const storage = service(undefined, {
+    disks: twoDisks({ own: 100 * GB, drive: 100 * GB }, [{ path: share, id: 'nas', network: true }]),
+    worktreeRoots: () => [worktrees, join(share, 'worktrees')],
+  })
+  await storage.measure()
+  const { disks, items } = await storage.snapshot()
+  expect(disks!.find(({ id }) => id === 'nas')).toMatchObject({ name: 'share', space: null, low: false })
+  expect(items.filter((item) => item.path.startsWith(share))).toEqual([])
+  expect(existsSync(cwd)).toBe(true)
 })

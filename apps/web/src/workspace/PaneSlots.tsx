@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { moveInPage } from '../lib/moveInPage'
-import { paneHost } from './besideThreads'
+import { forgetPaneHost, paneHost } from './besideThreads'
 
 /** Where each mounted pane stands in the window while no chat shows it at its side. */
 const homes = new Map<string, HTMLElement>()
@@ -15,7 +15,11 @@ export function PaneHome({ pane, away, children }: { pane: string; away: boolean
   useLayoutEffect(() => {
     const home = slot.current!
     homes.set(pane, home)
-    return () => void homes.delete(pane)
+    return () => {
+      homes.delete(pane)
+      // Once it is clear that nothing draws this pane again in the same step, which would need the same element.
+      setTimeout(() => homes.has(pane) || forgetPaneHost(pane))
+    }
   }, [pane])
   useLayoutEffect(() => {
     if (!away) moveInPage(paneHost(pane), slot.current!)
