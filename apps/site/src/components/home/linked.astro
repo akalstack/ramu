@@ -2,8 +2,9 @@
 /* One thread, open on the phone and on the computer. An answer on either goes to both. */
 import Demo from './app/demo.astro'
 import Glyph from './app/glyph.astro'
+import Tile from './app/tile.astro'
 import Words from './app/words.astro'
-import { demo, REQUESTS, when } from '@/lib/demo'
+import { demo, REQUESTS, RUNS, when } from '@/lib/demo'
 
 const d = demo(1)
 const { question, answers, threads } = REQUESTS[0]!
@@ -22,13 +23,17 @@ const DEVICES = ['phone', 'computer'] as const
             <ul>
               <li>Needs you <span class="count" {...d.at('1')}>1</span></li>
               <li>Pull requests</li>
-              <li>Routines</li>
+              <li>Issues</li>
             </ul>
-            <p>Shop to-dos</p>
+            <p>Projects</p>
             <ul>
-              <li data-current>Yearly plans <Glyph {...states} /></li>
-              <li>Reminders</li>
-              <li>Receipts</li>
+              <li><span><Tile />Shop to-dos</span></li>
+            </ul>
+            <p>Threads</p>
+            <ul>
+              <li data-current><span><Tile repository={RUNS[2]!.repository} />Yearly plans</span><Glyph {...states} /></li>
+              <li><span><Tile repository={RUNS[1]!.repository} />Reminders</span></li>
+              <li><span><Tile repository={RUNS[0]!.repository} />Receipts</span></li>
             </ul>
           </div>
         )}
@@ -38,17 +43,20 @@ const DEVICES = ['phone', 'computer'] as const
             <p>The pricing page has monthly plans only. I’ll add a switch for paying yearly.</p>
             <p class="told" {...d.at('2-')}><span>Answered 1 question</span><b>{answers.map((answer, value) => <span {...when('answer', value)}>{answer}</span>)}</b></p>
             <p {...d.at('3-')}>Adding the switch, with that written beside each yearly price.</p>
-            <p {...d.at('4-')}>Done. Pull request #43 is ready, and its checks passed.</p>
+            <p {...d.at('4-')}>Done. Pull request #7 is open, and its checks passed.</p>
           </div>
           <div class="sheet" {...d.at('1')}>
             <p>{question}</p>
-            {answers.map((answer, value) => (
-              <button type="button" class="option" data-set={`answer:${value} by:${index}`} data-go="2">
-                {device === 'computer' && <kbd aria-hidden="true">{value + 1}</kbd>}
-                {answer}
-                {value === 0 && <i>Recommended</i>}
-              </button>
-            ))}
+            <div class="options">
+              {answers.map((answer, value) => (
+                <button type="button" class="option" data-set={`answer:${value} by:${index}`} data-go="2">
+                  <span class="radio" aria-hidden="true"></span>
+                  <b>{answer}</b>
+                  {value === 0 && <i>Recommended</i>}
+                  {device === 'computer' && <kbd aria-hidden="true">{value + 1}</kbd>}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       </div>
@@ -132,7 +140,7 @@ const DEVICES = ['phone', 'computer'] as const
     border-radius: 20px;
     background: var(--app-raised);
     box-shadow:
-      inset 0 0 0 1px color-mix(in srgb, var(--app-need) 45%, transparent),
+      inset 0 0 0 1px light-dark(rgb(17 17 24 / 0.14), rgb(255 255 255 / 0.13)),
       0 14px 34px -18px rgb(0 0 0 / 0.5);
   }
   .phone .sheet {
@@ -142,11 +150,8 @@ const DEVICES = ['phone', 'computer'] as const
   }
   .phone .option {
     min-height: 48px;
-    border-radius: 16px;
+    padding: 0 10px;
     font-size: 15px;
-  }
-  .phone .option:last-child {
-    border-radius: 16px 16px 24px 24px;
   }
   .sheet:not([data-on]) {
     transform: translateY(40px);

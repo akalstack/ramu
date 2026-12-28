@@ -47,7 +47,7 @@ registerHooks({
   },
   load(url, context, next) {
     const loaded = next(url, context)
-    // The test models carry "(test)" in their names; the pictures show the agents' own.
+    // The test models carry "(test)" or "fake" in their names; the pictures show the agents' own.
     if (!url.startsWith('file:') || !loaded.source || !/\.js$/.test(url)) return loaded
     const source = String(loaded.source)
     return source.includes(' (test)')
@@ -55,6 +55,7 @@ registerHooks({
           ...loaded,
           source: source
             .replaceAll('Claude (test)', 'Claude')
+            .replaceAll('fake-claude', 'Claude')
             .replaceAll(' (test)`', '`')
             .replaceAll('Codex (test)', 'Codex'),
         }

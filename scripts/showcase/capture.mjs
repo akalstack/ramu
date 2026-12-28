@@ -36,7 +36,7 @@ try {
     if (page === desktop) await page.mouse.move(700, 895)
     for (const colorScheme of ['dark', 'light']) {
       await page.emulateMedia({ colorScheme })
-      await delay(250)
+      await delay(400)
       await still(page)
       await page.screenshot({
         path: join(out, `${values.tablet ? name.replace('phone', 'tablet') : name}-${colorScheme}.png`),
@@ -64,7 +64,9 @@ try {
   for (const cue of ['receipts:finish', `checks:${receipts.pull.number}`, 'pricing:ask']) world.cue(cue)
   await Promise.all([world.state(receipts.title, 'delivered'), world.state(pricing.title, 'asking')])
   await world.pulls()
-  await Promise.all([desktop, phone].map((page) => seen(page, 'Checks passed').first().waitFor()))
+  await Promise.all(
+    [desktop, phone].map((page) => seen(page, `Pull request #${receipts.pull.number} is open`).first().waitFor()),
+  )
   // The notice of the question lies over the top of the screen.
   await phone.getByRole('button', { name: 'Move to activity' }).filter({ visible: true }).first().click()
   await settle()

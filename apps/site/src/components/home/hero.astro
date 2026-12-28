@@ -68,7 +68,7 @@ const TREES = [
               <span class="meta">
                 <Logo provider={logo} size={16} /> {logo.id === 'claude' ? 'Claude' : logo.name}
                 <Words states={states} />
-                <span class="chip" data-tone="ok" {...d.at(index === 0 ? '3-' : index === 1 ? '6-' : '5-')}>Checks passed</span>
+                <span class="chip" {...d.at(index === 0 ? '3-' : index === 1 ? '6-' : '5-')}>Pull request #{run.pull} is open</span>
               </span>
             </div>
           </li>

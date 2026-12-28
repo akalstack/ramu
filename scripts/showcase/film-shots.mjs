@@ -37,6 +37,11 @@ export async function takeShots(out) {
         },
         [width, height],
       )
+    /** The row of one choice of the question. It has no corners of its own, being one of a list, so it gets some. */
+    const option = async (words) => {
+      const { x, y, width, height } = await phone.getByRole('radio', { name: words }).last().boundingBox()
+      return { x, y, width, height, radius: 10 }
+    }
     const boxes = { typing: [], desktop: {}, phone: {}, options: {} }
     /** Where each thread's card is at this moment, on both devices. */
     const cards = async (name) => {
@@ -119,7 +124,9 @@ export async function takeShots(out) {
     world.cue(`checks:${receipts.pull.number}`)
     await world.state(receipts.title, 'delivered')
     await world.pulls()
-    await Promise.all([desktop, phone].map((page) => seen(page, 'Checks passed').first().waitFor()))
+    await Promise.all(
+      [desktop, phone].map((page) => seen(page, `Pull request #${receipts.pull.number} is open`).first().waitFor()),
+    )
     await both('one-done')
     await cards('one-done')
     world.cue('pricing:ask')
@@ -138,8 +145,7 @@ export async function takeShots(out) {
     await choice.waitFor()
     await delay(600)
     await moment(phone, 'phone-question')
-    for (const words of ['Two months free', '10% off', 'No discount'])
-      boxes.options[words] = await box(seen(phone, words).last(), 200, 40)
+    for (const words of ['Two months free', '10% off', 'No discount']) boxes.options[words] = await option(words)
     await spot('choice', choice)
     await choice.click()
     await moment(phone, 'phone-chosen')

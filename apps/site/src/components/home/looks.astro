@@ -6,7 +6,7 @@ import { demo } from '@/lib/demo'
 import Card from './app/card.astro'
 import { REQUESTS, RUNS } from '@/lib/demo'
 
-const d = demo(3)
+const d = demo(0)
 const THEMES = [DEFAULT_THEME, ...THEME_PRESETS]
 const NAMES: Record<string, string> = {
   '--app-window': '--window',
@@ -24,7 +24,7 @@ const css = THEME_PRESETS.map((theme) => {
   const lines = Object.entries(all).map(([name, from]) => `${name}:light-dark(${light![from]},${dark![from]})`)
   return `html[data-look='${theme.id}'] .demo{${lines.join(';')};--app-ink:light-dark(${theme.light.colors.primaryInk},${theme.dark.colors.primaryInk})}`
 }).join('')
-const STATES = ['0:done', '0:run', '0:ask']
+const STATES = ['done', 'run', 'ask'] as const
 ---
 
 <style is:inline set:html={css}></style>
@@ -38,7 +38,7 @@ const STATES = ['0:done', '0:run', '0:ask']
     ))}
   </div>
   <div class="sample app">
-    {RUNS.map((run, index) => <Card {d} index={0} states={STATES[index]!} titles={[REQUESTS[0]!.threads[index]!]} {...run} />)}
+    {RUNS.map(({ repository, pull }, index) => <Card {d} state={STATES[index]!} title={REQUESTS[0]!.threads[index]!} question={REQUESTS[0]!.question} {repository} {pull} />)}
     <div class="box">
       <div class="box-text"><p class="hint">Reply to the agent</p></div>
       <div class="box-row"><span class="model">Opus 5.5</span><span class="send"><svg viewBox="0 0 16 16"><path d="M8 13V3M3.8 7.2 8 3l4.2 4.2"></path></svg></span></div>
