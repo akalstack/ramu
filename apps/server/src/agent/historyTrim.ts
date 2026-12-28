@@ -32,6 +32,7 @@ const KEPT_KINDS = [
   'routine',
   'inline-ui',
   'settings-change',
+  'repository-rename',
   'tool-suggestion',
   'pull-request-writes',
   'review-draft',

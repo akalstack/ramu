@@ -41,10 +41,10 @@ import { ProjectRoutingDialog } from '../sidebar/projects/ProjectRoutingDialog'
 import { useHost } from './HostProvider'
 import { useHostSelection } from './HostSelection'
 import { refreshIdentities, useIdentities, useProjectIdentity } from './identities'
-import { Input } from '../components/desktop-input'
 import { removeProject, removeProjectNotice } from './removeProject'
 import { DisconnectRepositoryDialog, readRepositoryUses } from './DisconnectRepositoryDialog'
 import { ProjectIconDialog } from './ProjectIconDialog'
+import { RenameProjectDialog } from './RenameProjectDialog'
 import { refreshProjectIcons, useProjectIcons } from '../components/project-icon'
 
 /** The title bar's project menu, for the thread on screen's project (or the one a new thread is being written in). */
@@ -402,18 +402,7 @@ export function useProjectMenu(
 
   const dialogs = (
     <>
-      {renaming && (
-        <RenameProjectDialog
-          name={project.name}
-          readOnly={viewOnly}
-          onCancel={() => setRenaming(false)}
-          onSave={(name) => {
-            setRenaming(false)
-            if (name && name !== project.name)
-              void act(() => host.invoke('projects.rename', project.id, name), t(' Rename'))
-          }}
-        />
-      )}
+      {renaming && <RenameProjectDialog project={project} readOnly={viewOnly} onClose={() => setRenaming(false)} />}
       {routing && (
         <ProjectRoutingDialog
           project={project}
@@ -487,43 +476,6 @@ function RemoveProjectDialog({ project, onClose }: { project: Project; onClose: 
       {removeProjectNotice().map((line) => (
         <p key={line}>{line}</p>
       ))}
-    </Dialog>
-  )
-}
-
-/** Renames the project: its name was edited in place on the sidebar's project row, which the sidebar no longer has. */
-function RenameProjectDialog({
-  name,
-  readOnly,
-  onCancel,
-  onSave,
-}: {
-  name: string
-  readOnly: boolean
-  onCancel: () => void
-  onSave: (name: string) => void
-}) {
-  useLanguage()
-  const [value, setValue] = useState(name)
-  const save = () => onSave(value.trim())
-  return (
-    <Dialog
-      title={t('Rename repository')}
-      confirmLabel={t('Rename')}
-      confirmDisabled={readOnly || !value.trim()}
-      onConfirm={save}
-      onCancel={onCancel}
-    >
-      <Input
-        autoFocus
-        readOnly={readOnly}
-        aria-label={t('Repository name')}
-        value={value}
-        onChange={(event) => setValue(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' && value.trim() && !readOnly) save()
-        }}
-      />
     </Dialog>
   )
 }

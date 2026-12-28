@@ -88,6 +88,7 @@ let waiting: Map<string, { from: MessageOrigin }[]>
 let locationsAsked: { name: string; parent: string }[]
 let pickedParent: string | null
 let projectsFolder: string
+let renames: unknown[][] = []
 let createdIn: string[]
 let submitted: {
   id: string
@@ -223,6 +224,7 @@ beforeEach(async () => {
   takesMessages = true
   permissionDetails = []
   locationsAsked = []
+  renames = []
   createdIn = []
   pickedParent = null
   interrupted = []
@@ -412,6 +414,14 @@ beforeEach(async () => {
       const target = join(apiRoot, '..', args[1] as string)
       mkdirSync(target)
       return target
+    }
+    if (method === 'projects.folderRename') {
+      const { root } = ws.getProject(args[0] as string)
+      return { from: root, to: join(root!, '..', args[1] as string), problem: null }
+    }
+    if (method === 'projects.rename') {
+      renames.push(args)
+      return ws.renameProject(args[0] as string, args[1] as string)
     }
     if (method === 'folders.clone') {
       // The test clones into its own temporary folder, never the real parent the service chose.

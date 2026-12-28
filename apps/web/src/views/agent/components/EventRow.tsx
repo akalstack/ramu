@@ -14,6 +14,7 @@ import { ThemeCard } from '../../../theme/ThemeCard'
 import { InlineUiCard } from '../../../chat/InlineUiCard'
 import { PullRequestWritesCard } from '../../../git/PullRequestWritesCard'
 import { SettingsChangeCard } from '../../../settings/SettingsChangeCard'
+import { RepositoryRenameCard } from '../../../chat/RepositoryRenameCard'
 import { ToolSuggestionCard } from './ToolSuggestionCard'
 import { ThreadQuestionCard } from './ThreadQuestionCard'
 import { InteractiveContent } from '../../../interactive/InteractiveContent'
@@ -214,6 +215,8 @@ export function EventRow({
       return <RecordingCard recording={e.recording} />
     case 'settings-change':
       return <SettingsChangeCard cardId={e.cardId} />
+    case 'repository-rename':
+      return <RepositoryRenameCard event={e} />
     case 'tool-suggestion':
       return <ToolSuggestionCard cardId={e.cardId} />
     case 'user':

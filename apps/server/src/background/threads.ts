@@ -11,6 +11,7 @@ import { identityConfiguration, withUsableLogin } from '../providers/providerBin
 import { providerAdapter } from '../providers/adapters'
 import { crossHostWarning } from '@ramu/shared/identities'
 import { PROJECT_NAME } from '@ramu/shared/stacks'
+import { isInside } from '../workspace/ramuFolder'
 import { createProjectFolder } from '../workspace/projectCreate'
 import { committedStackCommand } from '../workspace/projectConfig'
 import { RequestReplay } from '../agent/requestReplay'
@@ -35,6 +36,8 @@ import {
   type ContinuationRepo,
   type ContinuationStart,
 } from '@ramu/shared/continuation'
+import { inWords } from '../ipc/repositoryRename'
+import type { RepositoryFolderPlan } from '@ramu/shared/workspace/repositoryRename'
 import { routeByName } from '@ramu/shared/workspace/projectRouting'
 import { agentModelList, findModelByHandle, modelHandle, modelHandles } from '@ramu/shared/chat/modelChoice'
 import { projectHolding } from './terminalProjects'
@@ -1171,6 +1174,11 @@ export class ThreadService {
   pause?: Pick<ChatPause, 'pending' | 'pause' | 'resume'>
   /** Told when a thread went on in another folder, so what watches or shows the old one lets go of it. */
   folderChanged?: (taskId: string) => void
+  /** Told when an agent renamed a repository, for its card with Undo; absent in tests. */
+  repositoryRenamed?: (
+    sessionId: string,
+    renamed: { projectId: string; before: string; name: string; folder?: { from: string; to: string } },
+  ) => void
   /** Whether helpers may start; absent in tests. */
   subagents?: Pick<SubagentGate, 'mode' | 'denied' | 'running' | 'short' | 'hold'>
   /** The host's memory and load, so a thread waiting for room is told how much it needs. */
@@ -2589,6 +2597,22 @@ With continue (the default), a thread with no repository moves into this reposit
         },
         (input) =>
           this.once(sessionId, 'repository_create', input.requestId, () => this.createProject(sessionId, input)),
+      )
+    if (!helper)
+      server.registerTool(
+        'repository_rename',
+        {
+          description:
+            'Rename a repository, only when the person asks: the name Ramu shows and its folder on this host, which stays where it is under the new name; threads, worktrees, terminals and routines follow. folder: false changes only the shown name. It never renames the repository on GitHub, GitLab, Bitbucket or Azure, and never changes a remote: say so. While a thread, command or server works in the folder or one of its worktrees, your own thread included, the folder is refused with who that is; tell the person. Outside Full access the person approves it on a card: the call returns pending at once and the result arrives as a message; if they decline, do not retry.',
+          inputSchema: {
+            repository: z.string().trim().min(1).max(200).describe('Name or repositoryId from repository_list.'),
+            name: z.string().trim().min(1).max(100).describe('The new name, which the folder takes too.'),
+            folder: z.boolean().optional().describe('false: change only the name Ramu shows. Default true.'),
+            requestId: REQUEST_ID,
+          },
+        },
+        (input) =>
+          this.once(sessionId, 'repository_rename', input.requestId, () => this.renameRepository(sessionId, input)),
       )
     if (!helper)
       server.registerTool(
@@ -5314,6 +5338,75 @@ With continue (the default), a thread with no repository moves into this reposit
       project: { id: string; name: string }
     }
     return { projectId: project.id, name: project.name, added: true }
+  }
+
+  /** The one repository an agent names, by id or name. */
+  private repositoryNamed(name: string) {
+    const wanted = name.toLowerCase()
+    const projects = this.workspace.listProjects()
+    const found = projects.filter((entry) => entry.id === name)
+    const named = found.length ? found : projects.filter((entry) => entry.name.toLowerCase() === wanted)
+    if (named.length > 1)
+      throw new Error(
+        `Several repositories are named "${clipText(name, 80)}". Pass the repositoryId: ${named.map((entry) => `${entry.id} (${entry.root})`).join(', ')}.`,
+      )
+    if (!named[0]) throw new Error(`No repository is named "${clipText(name, 80)}". repository_list lists them all.`)
+    return named[0]
+  }
+
+  /** Renames a repository and, unless told otherwise, its folder; every rename outside Full access asks on a card. */
+  private async renameRepository(sessionId: string, input: { repository: string; name: string; folder?: boolean }) {
+    const caller = this.agents.get(sessionId)
+    const project = this.repositoryNamed(input.repository)
+    const withFolder = input.folder !== false
+    const plan = withFolder
+      ? ((await this.invoke('projects.folderRename', [project.id, input.name])) as RepositoryFolderPlan)
+      : null
+    if (plan?.problem)
+      throw new Error(
+        `Nothing was renamed. ${inWords(plan.problem)} Pass folder: false to change only the name Ramu shows.`,
+      )
+    const own = plan && [caller.cwd, ...caller.covers].some((path) => isInside(plan.from, path))
+    if (own || (plan && this.workspace.findTask(caller.taskId)?.projectId === project.id))
+      throw new Error(
+        'Nothing was renamed: this thread works in that folder, which may not move while it runs. Tell the person to use Rename repository in the repository’s menu, with “Also rename the folder”, once this turn has ended, or pass folder: false to change only the name Ramu shows.',
+      )
+    const folder = plan && plan.from !== plan.to ? { from: plan.from, to: plan.to } : undefined
+    const rename = async () => {
+      const before = this.workspace.getProject(project.id).name
+      const { name } = (await this.invoke('projects.rename', [
+        project.id,
+        input.name,
+        ...(folder ? [{ folder: true }] : []),
+      ])) as { name: string }
+      this.repositoryRenamed?.(sessionId, { projectId: project.id, before, name, ...(folder ? { folder } : {}) })
+      return {
+        renamed: true,
+        repositoryId: project.id,
+        before,
+        name,
+        ...(folder ? { folder } : {}),
+        note: `${folder ? 'Its folder and everything Ramu keeps for it followed.' : 'Only the name Ramu shows changed.'} The repository on its Git service and its remotes are unchanged; say so. The person can press Undo on the card.`,
+      }
+    }
+    if (caller.settings.access === 'full') return rename()
+    const declined = 'The person chose not to rename this repository. Do not retry.'
+    const asked = await this.askLater(
+      sessionId,
+      `renaming the repository ${project.name}`,
+      folder
+        ? `Rename “${project.name}” to “${input.name}” and its folder ${folder.from} to ${folder.to}. Its repository online and its remotes stay as they are.`
+        : `Rename “${project.name}” to “${input.name}” in Ramu only. Its folder stays as it is.`,
+      {},
+      {
+        tool: 'repository_rename',
+        allowed: async () => JSON.stringify(await rename()),
+        declined: () => declined,
+      },
+    )
+    if ('pending' in asked) return asked.pending
+    if (!asked.answer) return { renamed: false, message: declined }
+    return rename()
   }
 
   /** Creates an empty project and continues the person's request there. */

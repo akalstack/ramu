@@ -297,9 +297,10 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
   {
     id: 'projects',
     tier: 'undo',
-    label: 'New repositories',
-    detail: 'A new folder with the framework’s own generator, or an existing folder added to Ramu.',
-    tools: ['repository_create', 'repository_add'],
+    label: 'Create, add and rename repositories',
+    detail:
+      'A new folder with the framework’s own generator, an existing folder added to Ramu, or a repository renamed with its folder on this host. Outside Full access, each one still asks on its own card.',
+    tools: ['repository_create', 'repository_add', 'repository_rename'],
   },
   {
     id: 'pull-requests',

@@ -12,7 +12,7 @@ import type { TerminalInfo, BackgroundTerminalInfo, BackgroundTerminalState } fr
 import { userEnvironment } from '../userEnvironment'
 import { lowerPriority } from '../agent/lowPriority'
 import { OWNER_ENV } from '@ramu/shared/servers'
-import { swapFolder } from './ramuFolder'
+import { isInside, swapFolder } from './ramuFolder'
 export type { TerminalInfo, BackgroundTerminalInfo } from '@ramu/shared/api'
 
 interface BackgroundMeta {
@@ -558,17 +558,34 @@ export class TerminalService {
     )
   }
 
+  /** What runs in these folders: background commands and programs in shells opened there. */
+  runningIn(folders: readonly string[]): { taskId: string; what: string }[] {
+    return [...this.terms.values()].flatMap((entry) => {
+      if (entry.exited || !folders.some((folder) => isInside(folder, entry.cwd))) return []
+      const what = entry.bg ? commandName(entry.bg.command) : foreground(entry)
+      return what ? [{ taskId: entry.taskId, what }] : []
+    })
+  }
+
   /**
-   * The thread's folder `from` was renamed to `to`. A shell's own process follows the folder, as any process working
+   * The folder `from` of a thread, or with null of whichever threads work in it, was renamed to `to`. A shell's own process follows the folder, as any process working
    * in a renamed folder does; its record and the saved records of finished commands name the new place, so a command
    * run again starts there.
    */
-  followFolder(taskId: string, from: string, to: string): void {
-    for (const entry of this.terms.values()) if (entry.taskId === taskId) entry.cwd = swapFolder(entry.cwd, from, to)
+  followFolder(taskId: string | null, from: string, to: string): void {
+    const changed = new Set(taskId === null ? [] : [taskId])
+    for (const entry of this.terms.values()) {
+      if (taskId !== null && entry.taskId !== taskId) continue
+      const cwd = swapFolder(entry.cwd, from, to)
+      if (cwd === entry.cwd) continue
+      entry.cwd = cwd
+      changed.add(entry.taskId)
+    }
     for (const [id, record] of this.history) {
-      if (record.taskId !== taskId) continue
+      if (taskId !== null && record.taskId !== taskId) continue
       const cwd = swapFolder(record.cwd, from, to)
       if (cwd === record.cwd) continue
+      changed.add(record.taskId)
       const moved = { ...record, cwd }
       this.history.set(id, moved)
       try {
@@ -577,7 +594,7 @@ export class TerminalService {
         console.warn('Could not save a moved background terminal.', error)
       }
     }
-    this.onChange(taskId)
+    for (const id of changed) this.onChange(id)
   }
 
   /** The shell of this thread that printed most recently. */

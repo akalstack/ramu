@@ -78,6 +78,7 @@ import { confirmDone } from './confirmDone'
 import { runChatAction } from '../runtime/threadActions'
 import { suggestName as askForName } from '../runtime/renameDraft'
 import { NameForm } from './NameForm'
+import { RenameRepositoryForm } from './RenameRepositoryForm'
 import { ActionCancelled, type ThreadPatch } from '@ramu/shared/chat/pendingChanges'
 import { Sheet, T, type Icon } from './ui'
 import { ProjectCommandSettings } from './ProjectCommandSettings'
@@ -1089,17 +1090,15 @@ export function ProjectActionsSheet({
     <Sheet open={open} onClose={onClose} title={renaming ? say('Rename repository') : project.name}>
       {viewOnly ? <T tone="text2">{VIEW_ONLY_WRITE_NOTICE[store.language]}</T> : null}
       {renaming ? (
-        <NameForm
-          current={project.name}
-          label={say('Repository name')}
-          placeholder={say('Repository name')}
+        <RenameRepositoryForm
+          computerId={project.computerId}
+          projectId={raw}
+          name={project.name}
           disabled={viewOnly || !store.isOnline(project.computerId)}
-          onSave={async (next) => {
+          check={() => {
             if (!writable()) throw new Error(say('Host is offline'))
-            await store.invoke(project.computerId, 'projects.rename', raw, next)
-            await store.refresh(project.computerId)
-            onClose()
           }}
+          onDone={onClose}
           onCancel={() => setRenaming(false)}
         />
       ) : (

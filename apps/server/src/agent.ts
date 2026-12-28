@@ -704,6 +704,14 @@ export class AgentService {
     this.record(sessionId, { kind: 'settings-change', cardId })
   }
 
+  /** A repository renamed for the person, with Undo where the agent did it. */
+  repositoryRenamed(
+    sessionId: string,
+    renamed: Omit<Extract<AgentEvent, { kind: 'repository-rename' }>, 'kind'>,
+  ): void {
+    this.record(sessionId, { kind: 'repository-rename', ...renamed })
+  }
+
   /** A tool suggested from what the thread did, shown where it was noticed. */
   toolSuggestionShown(sessionId: string, cardId: string): void {
     this.record(sessionId, { kind: 'tool-suggestion', cardId })
@@ -2005,6 +2013,11 @@ export class AgentService {
         dispatcher.steering.has(id) ||
         dispatcher.startingSends.has(id),
     )
+  }
+
+  /** Closes the resting processes of these threads, whose next message then starts one that knows their folders' new place. */
+  restThreads(taskIds: readonly string[]): Promise<void> {
+    return this.closeResting(taskIds.flatMap((taskId) => this.sessionIds(taskId)))
   }
 
   /** Closes the processes of resting sessions, leaving their goals and queued messages as they were. */

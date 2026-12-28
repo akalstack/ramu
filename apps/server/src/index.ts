@@ -62,6 +62,7 @@ import { ChatContextService } from './workspace/chatContext'
 import { ProjectWork } from './workspace/projectWork'
 import { ChatInstructionsService } from './workspace/chatInstructions'
 import { ChatPause } from './background/chatPause'
+import { recoverRepositoryRename } from './workspace/repositoryFolder'
 import { ChatFolderNames } from './workspace/chatFolderNames'
 import { InAppChat } from './connectors/channels/inAppChat'
 import { AGENT_DAEMON_IDLE_MS, processRoots } from './agent/processOwners'
@@ -176,7 +177,7 @@ import { NoticeClaims } from './background/noticeClaims'
 import { providerName } from '@ramu/shared/providers/providers'
 import { PullRequestAlerts } from './background/pullRequestAlerts'
 import { DEFAULT_NOTIFICATION_PREFERENCES, noticeSwitches } from '@ramu/shared/chat/noticeRouting'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { prewarm, query } from '@anthropic-ai/claude-agent-sdk'
@@ -797,6 +798,8 @@ const db = (() => {
     throw error
   }
 })()
+// Before anything reads where a repository is: a folder rename that was cut short is put back.
+recoverRepositoryRename(db)
 const ownRoot = profileWorktreesRoot(userData, process.env)
 const root = process.env.RAMU_WORKTREES ?? ownRoot ?? join(homedir(), '.ramu', 'worktrees')
 mkdirSync(root, { recursive: true })
@@ -2459,6 +2462,17 @@ autonomyActivity.undoable('routine_update', ({ id, before }) => {
   routines.save(routineSchema.parse(before), id)
   routines.pause(id, (before as Routine).state === 'paused')
 })
+autonomyActivity.undoable('repository_rename', async ({ projectId, name, before, folderName, folder }) => {
+  if (typeof projectId !== 'string' || typeof before !== 'string') return
+  const project = workspace.getProject(projectId)
+  if (project.name !== name || (typeof folder === 'string' && basename(project.root ?? '') !== folder))
+    throw new Error('The repository was renamed again since. Rename it from its menu.')
+  await dispatcher.invoke('projects.rename', [
+    projectId,
+    before,
+    ...(typeof folderName === 'string' ? [{ folder: true, folderName }] : []),
+  ])
+})
 /**
  * The autonomy policy around every Ramu tool call of one session: a group the person set to ask waits for the
  * person before what the table would run by itself, and what the Undo tier did is kept in the activity list.
@@ -2497,6 +2511,8 @@ function autonomyHooks(source: AgentSessionInfo): ToolCallHooks {
           'The browser tab was closed.',
           (place) => place.kind === 'browser' && place.tabId === closedTab,
         )
+      // It keeps its own entry once it has run, which may be after the person approved it.
+      if (name === 'repository_rename') return
       if (autonomyTier(name, args, overrides()) !== 'undo') return
       const text = result.content.find((part) => part.type === 'text')
       let value: Record<string, unknown> = {}
@@ -3105,6 +3121,22 @@ agents.awaitsReports = (taskId) => threads.awaitsReports(taskId)
 agents.awaitedThread = (taskId) => threads.awaitedThread(taskId)
 threads.admission = admission
 agents.folderDue = (sessionId) => threads.folderDue(sessionId)
+threads.repositoryRenamed = (sessionId, { projectId, before, name, folder }) => {
+  const entry = autonomyActivity.record({
+    tool: 'repository_rename',
+    taskId: agents.get(sessionId).taskId,
+    projectId,
+    summary: `${before} → ${name}`,
+    data: {
+      projectId,
+      before,
+      name,
+      // Names, not paths: a later rename of the folder must not rewrite what this one did.
+      ...(folder ? { folderName: basename(folder.from), folder: basename(folder.to) } : {}),
+    },
+  })
+  agents.repositoryRenamed(sessionId, { activityId: entry.id, before, name, ...(folder ? { folder } : {}) })
+}
 threads.folderChanged = (taskId) => {
   dispatcher.releaseWatchers(taskId)
   send('workspace:changed', {})

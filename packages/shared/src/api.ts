@@ -1802,7 +1802,10 @@ export interface RamuMethods extends ArtifactMethods {
   'threads.pushHeld'(taskId: string): void
   /** **Discard**: deletes a held thread with its worktrees and the changes in them. */
   'threads.discardHeld'(taskId: string): void
-  'projects.rename'(projectId: string, name: string): Project
+  /** `folder` renames its folder on the host too, to the same name or `folderName`; the service checks and undoes it as one. */
+  'projects.rename'(projectId: string, name: string, options?: { folder?: boolean; folderName?: string }): Project
+  /** Where the repository's folder would go with this name, and why it cannot; a host without it renames names only. */
+  'projects.folderRename'(projectId: string, name: string): import('./workspace/repositoryRename').RepositoryFolderPlan
   'projects.setRouting'(projectId: string, aliases: string[], description: string): Project
   'projects.reorder'(projectIds: string[]): Project[]
   /** Each project's icon by project id: which kind shows and a key that changes with the image. */

@@ -357,6 +357,11 @@ export class PullRequestWatchService {
     return (this.kept ??= this.workspace.getAppState<Watch[]>(KEY, []))
   }
 
+  /** The stored watches changed with the folder of a repository, so they are read again. */
+  folderMoved(): void {
+    this.kept = null
+  }
+
   private save(watches: Watch[]): void {
     this.workspace.setAppState(KEY, watches)
     this.kept = watches

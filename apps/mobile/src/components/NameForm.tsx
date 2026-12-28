@@ -25,6 +25,9 @@ export function NameForm({
   disabled,
   note,
   suggest,
+  allowSame,
+  blocked,
+  onDraft,
   onSave,
   onCancel,
   children,
@@ -40,6 +43,12 @@ export function NameForm({
   note?: string | null
   /** Asks the host for a name to offer; its failure is shown with a retry. Omitted when there is nothing to suggest from. */
   suggest?: () => Promise<NameSuggestion>
+  /** The name as it is can be saved, where Save changes something else too. */
+  allowSame?: boolean
+  /** Save waits, though the name itself is fine. */
+  blocked?: boolean
+  /** The name as it is typed. */
+  onDraft?: (name: string) => void
   /** Stores the name; a rejection keeps the form open with its reason. */
   onSave: (name: string) => Promise<unknown>
   onCancel: () => void
@@ -54,6 +63,7 @@ export function NameForm({
   const [offered, setOffered] = useState<string | null>(null)
   const [suggestError, setSuggestError] = useState('')
   const live = useRef(true)
+  useEffect(() => onDraft?.(draft), [draft, onDraft])
   const undo = useRef<NameSuggestion['undo']>(undefined)
   const saved = useRef(false)
   const asked = useRef(false)
@@ -69,9 +79,9 @@ export function NameForm({
       discard()
     }
   }, [])
-  const next = nameToSave(draft, current, maxLength, allowEmpty)
+  const next = nameToSave(draft, current, maxLength, allowEmpty) ?? (allowSame ? current : null)
   const save = async () => {
-    if (next === null || saving || disabled) return
+    if (next === null || saving || disabled || blocked) return
     setSaving(true)
     setError('')
     saved.current = true
@@ -150,7 +160,7 @@ export function NameForm({
           title={saving ? say('Saving…') : t.save}
           accessibilityLabel={t.save}
           busy={saving}
-          disabled={disabled || next === null}
+          disabled={disabled || blocked || next === null}
           onPress={() => void save()}
         />
       </View>

@@ -126,6 +126,8 @@ export interface GuidanceSections {
   noCredits?: boolean
   /** The thread's scratchpad folder, when it has one. */
   scratchpad?: string
+  /** Repository folders this session works in that were renamed since it began. */
+  renamedFolders?: string
   /** A thread with no project, which gets its chore rules. */
   chores?: boolean
   /** The person's Subagents setting; Automatic needs no word, since the provider's own defaults decide. */
@@ -191,6 +193,7 @@ export function sessionGuidance(sections: GuidanceSections): string {
     sections.memory?.protocol,
     // From here on the text varies by project or thread.
     sections.scratchpad && scratchpadGuidance(sections.scratchpad),
+    sections.renamedFolders,
     sections.finishedWork,
     sections.chores && CHORE_THREAD_GUIDANCE,
     sections.inAppChat && IN_APP_CHAT_GUIDANCE,
