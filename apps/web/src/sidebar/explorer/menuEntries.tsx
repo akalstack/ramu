@@ -95,7 +95,7 @@ export function explorerMenuEntries({
             label: (
               <>
                 <Download size={14} />
-                {t('Download to this computer')}
+                {t('Download')}
               </>
             ),
             disabled: busy,

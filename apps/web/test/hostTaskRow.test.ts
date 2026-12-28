@@ -106,6 +106,7 @@ const remoteStore = () => ({
   tasks: [task],
   workspaces: [],
   bindings: {},
+  projectOf: () => undefined,
   ui: { activeTaskId: 'same-id', openTaskIds: ['same-id'] },
   composing: null,
   refresh: state.hostRefresh,

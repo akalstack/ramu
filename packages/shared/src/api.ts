@@ -1333,6 +1333,19 @@ export interface RamuMethods extends ArtifactMethods {
   /** From the live view window or an artifact's own window: bring the main window forward on that thread. */
   'live.open'(hostId: string, taskId: string): void
   'live.close'(): void
+  /** Files of other hosts being saved to this computer's Downloads, and the ones just saved. Desktop only. */
+  'hostDownloads.list'(): import('./hostDownload').HostDownload[]
+  /** Starts saving one, or answers with the download of it already under way. */
+  'hostDownloads.start'(hostId: string, taskId: string, repoId: string, path: string): string
+  /** Goes on with a failed one from where it stopped. */
+  'hostDownloads.retry'(id: string): void
+  /** Stops one and removes what was saved so far. */
+  'hostDownloads.cancel'(id: string): void
+  /** Forgets a finished or failed one; a finished file stays. */
+  'hostDownloads.dismiss'(id: string): void
+  /** Opens a finished one in its app. Refused for programs, scripts and installers. */
+  'hostDownloads.open'(id: string): void
+  'hostDownloads.reveal'(id: string): void
   /** Artifacts installed as apps on this desktop: each has a launcher that opens it in its own window. Desktop only. */
   'artifactApps.list'(): import('./artifacts').InstalledArtifactApp[]
   /**
@@ -1442,6 +1455,8 @@ export interface RamuMethods extends ArtifactMethods {
   'routines.moveBack'(id: string): void
   /** Clears the notice that a routine moved here while its host was offline. */
   'routines.dismissMoved'(id: string): Routine
+  /** Sends a routine's results to the chat app conversation that asked for it, or leaves them in Ramu. */
+  'routines.answerChatOffer'(id: string, accept: boolean): Routine
   /** Daily recaps are gone; apps released with them still ask, and get an empty answer. */
   'recaps.get'(): { items: never[]; generatedAt: null; generating: false; error: null }
   'memory.get'(): MemorySnapshot
@@ -2509,6 +2524,16 @@ export interface RamuMethods extends ArtifactMethods {
     url: string,
     settings?: import('./types').AgentSettings,
   ): import('./pullRequestConflicts').UpdateBranchResult
+  /**
+   * Hands the pull request's failing checks, with their logs, to the thread on it, or to a new one started with
+   * `settings`. A second call while that thread is at it answers with the same thread.
+   */
+  'forge.fixChecks'(
+    taskId: string,
+    repoId: string,
+    url: string,
+    settings?: import('./types').AgentSettings,
+  ): import('./pullRequestConflicts').UpdateBranchResult
   /** How to open a pull request in a thread: to work on it, or to review it with an agent. */
   'forge.pullRequestHandoff'(
     taskId: string,
@@ -3026,6 +3051,8 @@ export type PushEvents = {
   'live:closed': Record<string, never>
   /** The live view window asked to open its thread here. */
   'live:open': { hostId: string; taskId: string }
+  /** A download from another host moved on, ended or was cancelled. */
+  'host-downloads:changed': Record<string, never>
   /** An artifact was installed as an app on this desktop, or removed. */
   'artifact-apps:changed': Record<string, never>
   /** Routines, watches or reviews changed; `scope: 'reviews'` when only a thread's recorded changes did. */

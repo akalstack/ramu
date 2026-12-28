@@ -314,6 +314,25 @@ it('starts one thread for conflicts nobody is on, however often it is pressed', 
   expect(started).toHaveBeenCalledWith('task-1')
 })
 
+it('starts one thread for failing checks nobody is on, told what it is about', async () => {
+  const { base } = table()
+  const started = vi.fn()
+  const fix = vi.fn(async () => ({
+    start: { prompt: 'Fix', title: 'T', projectId: 'p', checkout: { repoId: 'r', branch: 'b' }, files: 0, started },
+  }))
+  const begin = vi.fn(async () => ({}))
+  base['forge.fixChecks'] = { args: z.tuple([z.string(), z.string(), z.string()]), run: fix }
+  base['agent.start'] = { args: z.array(z.unknown()) as never, run: begin }
+  const methods = registerThreadStartHandlers(base)
+  const press = () => methods['forge.fixChecks']!.run('t', 'r', 'https://github.com/o/r/pull/4', undefined)
+  const [first] = await Promise.all([press(), press()])
+  expect(first).toMatchObject({ where: 'thread', taskId: 'task-1' })
+  expect(fix).toHaveBeenCalledTimes(1)
+  expect(started).toHaveBeenCalledWith('task-1')
+  await vi.waitFor(() => expect(begin).toHaveBeenCalled())
+  expect(JSON.stringify(begin.mock.calls[0])).toContain('Failing checks on {0}')
+})
+
 it('passes on what an update that needs no new thread came to', async () => {
   const { base, calls } = table()
   const done = { where: 'checkout', taskId: null, conflicts: 0, pushed: true }

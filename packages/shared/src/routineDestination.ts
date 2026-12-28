@@ -1,4 +1,5 @@
 import { chatTargetTitle } from './chat/chatTargets'
+import { answersTitle, type Say } from './routinePlace'
 import { isConversation, isUnwrittenChat } from './chat/conversations'
 import { NO_PROJECT, type Routine, type RoutineDestination, type RoutineInput, type Task } from './types'
 
@@ -33,6 +34,7 @@ export function routineDestination(
       kind: isConversation(task) ? 'chat' : 'thread',
       title: task.title,
       state: task.status === 'archived' ? 'archived' : task.doneAt ? 'done' : 'open',
+      ...(routine.destination?.app ? { app: routine.destination.app } : {}),
     }
   return routine.destination ?? { kind: 'thread', title: null, state: 'open' }
 }
@@ -68,10 +70,15 @@ export function destinationFlag(destination: RoutineDestination | null): string 
 
 /** Where a routine with no destination does its work, in one line. `say` translates. */
 export function ownThreadText(
-  routine: Pick<Routine, 'prompt' | 'message' | 'deliver' | 'projectId'>,
+  routine: Pick<Routine, 'prompt' | 'message' | 'deliver' | 'projectId' | 'answers'>,
   project: string | null,
-  say: (text: string, values?: Record<string, string>) => string,
+  say: Say,
 ): string {
+  const answers = answersTitle(routine)
+  if (answers && routine.prompt.trim())
+    return routine.projectId === NO_PROJECT
+      ? say('Own thread, result sent to {0}', { 0: answers })
+      : say('Own thread in {0}, result sent to {1}', { 0: project ?? '', 1: answers })
   if (routine.deliver) return say('No thread: it posts to {0}.', { 0: chatTargetTitle(routine.deliver) })
   if (!routine.prompt.trim() && routine.message?.trim()) return say('No thread: the message comes to you.')
   return routine.projectId === NO_PROJECT
@@ -87,6 +94,14 @@ export function withDestination(
   input: RoutineInput,
   task: { id: string; projectId: string; workspaceId: string | null },
 ): RoutineInput {
-  const { deliver: _deliver, readOnly: _readOnly, thread: _thread, destination: _was, ...rest } = input as Routine
+  const {
+    deliver: _deliver,
+    readOnly: _readOnly,
+    thread: _thread,
+    destination: _was,
+    answerTaskId: _answerTaskId,
+    answers: _answers,
+    ...rest
+  } = input as Routine
   return { ...rest, targetTaskId: task.id, projectId: task.projectId, workspaceId: task.workspaceId }
 }
