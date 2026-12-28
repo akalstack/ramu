@@ -5384,7 +5384,9 @@ With continue (the default), a thread with no repository moves into this reposit
     this.saveMove(sessionId, null)
     try {
       if (!asking) await this.workspace.checkPlace(move)
-      if (await this.agents.changeFolder(sessionId, () => this.workspace.placeTask(taskId, move))) {
+      const branch = this.workspace.listWorkspaces().find((entry) => entry.id === move.workspaceId)?.branch
+      const place = () => ({ ...this.workspace.placeTask(taskId, move), ...(branch ? { branch } : {}) })
+      if (await this.agents.changeFolder(sessionId, place)) {
         this.folderChanged?.(taskId)
         this.changed()
       }

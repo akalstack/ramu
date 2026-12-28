@@ -1058,8 +1058,9 @@ function ChatView({
     )
     firstTurn.current = users[hidden]?.id
     const shown = hidden ? rows.slice(users[hidden]!.index) : rows
-    // A model change waiting for the next send is drawn at the end of the chat, like the "Context handoff" it becomes.
-    const waiting = staged && chat && staged.chatId === chat.id && chat.settings ? staged.model : null
+    // A model change waiting for the next send is drawn at the end of the chat, as the divider it becomes. Before the
+    // first message the conversation simply starts on it.
+    const waiting = staged && chat && staged.chatId === chat.id && chat.settings && users.length ? staged.model : null
     const pageRows: TranscriptItem[] = waiting
       ? [
           ...shown,
@@ -1068,10 +1069,7 @@ function ChatView({
             id: 'pending-settings',
             title: '',
             pending: true,
-            detail:
-              waiting.provider !== chat!.provider
-                ? tr('Context handoff · applies when you send')
-                : tr('Applies when you send'),
+            detail: tr('Applies when you send'),
             previous: chat!.settings!,
             settings: {
               ...chat!.settings!,
