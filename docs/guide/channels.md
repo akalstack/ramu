@@ -46,7 +46,7 @@ A chat app's group is made by Ramu, so it can't be renamed or hold other project
 
 ### A project's threads
 
-The threads a project started or follows, and those they started, list beside the conversation. On the desktop, open the panel on the right and choose **Threads**, its first tab. On the phone, tap **Threads** under the project's title. Threads on another [linked host](remote-hosts.md) are there too, with the host's name. The list shows only the groups that hold something:
+The threads a project started or follows, and those they started, list beside the conversation. On the desktop, open the panel on the right and choose **Threads**, its first tab. On the phone, tap **Threads** under the project's title; when its number stands for a single thread, the button reads **Thread** and opens that one, and the list stays in the project's menu and behind **View all** in its details. Threads on another [linked host](remote-hosts.md) are there too, with the host's name. The list shows only the groups that hold something:
 
 - **Needs you:** it asks a question, waits for an approval or failed.
 - **Ready for review:** its pull request is open.

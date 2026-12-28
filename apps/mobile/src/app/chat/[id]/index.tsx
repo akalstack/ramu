@@ -1724,6 +1724,12 @@ function ChatView({
     editingId: queuedEdit.edit?.id ?? null,
   }
   const openThreads = () => router.push({ pathname: '/chat/[id]/threads', params: { id: chat.id } })
+  // The header's button stands for one thread at times: that one opens, or the list once it is gone.
+  const openLed = (only: Chat | null) => {
+    const held = only && latest().chats.find((other) => other.id === only.id && other.status !== 'archived')
+    if (held) router.push({ pathname: '/chat/[id]', params: { id: held.id } })
+    else openThreads()
+  }
   const openScm = () => router.push({ pathname: '/chat/[id]/scm', params: { id: chat.id } })
   const openChanges = () => router.push({ pathname: '/chat/[id]/changes', params: { id: chat.id } })
   // What a header action did, in the app's one toast near the bottom, as every other action's result reads.
@@ -2161,7 +2167,7 @@ function ChatView({
                 </View>
               ) : (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%' }}>
-                  {inChat ? <ThreadsButton chat={chat} onPress={openThreads} /> : null}
+                  {inChat ? <ThreadsButton chat={chat} onPress={openLed} /> : null}
                   {/* A chat waiting on its threads says so with the button's count, never twice. */}
                   {inChat && headerWaits ? null : headerGlyph}
                   {/* A project names its host only with several to tell apart, or while it is not reachable. */}

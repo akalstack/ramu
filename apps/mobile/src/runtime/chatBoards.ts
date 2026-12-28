@@ -67,10 +67,27 @@ export const chatBoard = (chats: readonly Chat[], id: string): ChatBoard => chat
 const countOf = ({ sections }: ChatBoard, group: ThreadBoardGroup) =>
   sections.find((section) => section.group === group)?.threads.length ?? 0
 
-/** What the Threads button of an open chat says: how many are not done, or how many need the person, never both. */
-export function threadsButton(board: ChatBoard): { open: number; needsYou: number } | null {
+export interface ThreadsButtonState {
+  open: number
+  needsYou: number
+  /** The one thread the number stands for, which a tap opens; null when it stands for several, or none is certain. */
+  only: { thread: Chat; group: ThreadBoardGroup } | null
+}
+
+/**
+ * What the Threads button of an open chat says: how many are not done, or how many need the person, never both. With
+ * none open it stands for the done ones; `doneHeld` is false while a host may have more of those than this phone.
+ */
+export function threadsButton(board: ChatBoard, doneHeld = true): ThreadsButtonState | null {
   if (!board.threads.length) return null
-  return { open: board.threads.length - countOf(board, 'done'), needsYou: countOf(board, 'needs-you') }
+  const needsYou = countOf(board, 'needs-you')
+  const open = board.threads.length - countOf(board, 'done')
+  const counted = board.sections.filter(({ group }) =>
+    needsYou ? group === 'needs-you' : open ? group !== 'done' : doneHeld,
+  )
+  const [first] = counted
+  const only = counted.length === 1 && first!.threads.length === 1
+  return { open, needsYou, only: only ? { thread: first!.threads[0]!, group: first!.group } : null }
 }
 
 /** One row of the Threads list. `older` adds the next done threads; `missing` names hosts whose older ones are not here. */
