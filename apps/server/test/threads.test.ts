@@ -1202,11 +1202,11 @@ describe('thread_start', () => {
   it('starts in another project at once, and asks first where the person set that project to ask', async () => {
     await callerIn(api, 'edits')
     const { call } = tools('caller')
-    const out = await call('thread_start', { threads: [{ prompt: 'Show dueDate', project: 'web' }] })
+    const out = await call('thread_start', { threads: [{ prompt: 'Show dueDate', repository: 'web' }] })
     expect(permissionDetails).toEqual([])
     expect(ws.getTask(out.started[0].threadId).projectId).toBe(web.id)
     ws.setAppState('app-preferences', { autonomy: { [web.id]: { threads: 'ask' } } })
-    const declined = await call('thread_start', { threads: [{ prompt: 'Show the due date badge', project: 'web' }] })
+    const declined = await call('thread_start', { threads: [{ prompt: 'Show the due date badge', repository: 'web' }] })
     expect(declined).toMatchObject({ started: [], declined: true })
     expect(permissionDetails[0]).toContain('web')
     expect(ws.listTasks(web.id).filter((task) => !task.doneAt)).toHaveLength(1)
@@ -1215,7 +1215,7 @@ describe('thread_start', () => {
   it('starts several threads at once outside Full access, as one group', async () => {
     await callerIn(api, 'auto')
     const out = await tools('caller').call('thread_start', {
-      threads: [{ prompt: 'API part' }, { prompt: 'Web part', project: web.id }],
+      threads: [{ prompt: 'API part' }, { prompt: 'Web part', repository: web.id }],
     })
     expect(permissionDetails).toEqual([])
     expect(out.started).toHaveLength(2)
@@ -1390,7 +1390,7 @@ describe('thread_start', () => {
     ws.setAppState('app-preferences', { threadsPerRequest: 1, autonomy: { [web.id]: { threads: 'ask' } } })
     personTurn = { seq: 5, first: false }
     const out = await tools('caller').call('thread_start', {
-      threads: [{ prompt: 'API part' }, { prompt: 'Web part', project: 'web' }],
+      threads: [{ prompt: 'API part' }, { prompt: 'Web part', repository: 'web' }],
     })
     expect(out.started).toHaveLength(2)
     expect(out).not.toHaveProperty('pending')
@@ -1404,7 +1404,7 @@ describe('thread_start', () => {
     personTurn = { seq: 5, first: false }
     cardsShow = true
     const out = await tools('caller').call('thread_start', {
-      threads: [{ prompt: 'API part' }, { prompt: 'Web part', project: 'web' }],
+      threads: [{ prompt: 'API part' }, { prompt: 'Web part', repository: 'web' }],
     })
     expect(out).toMatchObject({ pending: 'approval', cardId: 'card-1' })
     expect(out.threadIds).toHaveLength(2)
@@ -1451,10 +1451,10 @@ describe('thread_start', () => {
   it('adds a project outside Full access without waiting for the card, and tells the agent once the person answers', async () => {
     await callerIn(api, 'edits')
     cardsShow = true
-    const out = await tools('caller').call('project_add', { path: apiRoot })
+    const out = await tools('caller').call('repository_add', { path: apiRoot })
     expect(out).toMatchObject({ pending: 'approval', cardId: 'card-1' })
     cards[0]!.resolve(true)
-    await vi.waitFor(() => expect(delivered[0]?.text).toContain('approved project_add'))
+    await vi.waitFor(() => expect(delivered[0]?.text).toContain('approved repository_add'))
     expect(delivered[0]!.text).toContain('Start work there with thread_start')
   })
 
@@ -1578,7 +1578,7 @@ describe('thread_start', () => {
     const out = await tools('caller').call('thread_start', {
       threads: [
         { prompt: 'API part', title: 'API' },
-        { prompt: 'Web part', title: 'Web', project: 'web' },
+        { prompt: 'Web part', title: 'Web', repository: 'web' },
       ],
     })
     const brief = (events.get(sessions.get('started-1')!.id)![0] as { text: string }).text
@@ -1592,7 +1592,7 @@ describe('thread_start', () => {
   it('names an unknown project instead of guessing, and creates nothing', async () => {
     await callerIn(api)
     await expect(
-      tools('caller').call('thread_start', { threads: [{ prompt: 'x', project: 'mobile' }] }),
+      tools('caller').call('thread_start', { threads: [{ prompt: 'x', repository: 'mobile' }] }),
     ).rejects.toThrow(/No repository matches "mobile".*api, web/)
     expect(calls).not.toContain('tasks.create')
   })
@@ -1601,7 +1601,7 @@ describe('thread_start', () => {
     await callerIn({ id: NO_PROJECT } as Project)
     approvals.push(true)
     const out = await tools('caller').call('thread_start', {
-      threads: [{ prompt: 'Make a theme', project: NO_PROJECT, scratch: true }],
+      threads: [{ prompt: 'Make a theme', repository: NO_PROJECT, scratch: true }],
     })
     expect(ws.getTask(out.started[0].threadId).projectId).toBe(NO_PROJECT)
   })
@@ -1753,7 +1753,7 @@ describe('thread_start', () => {
     expect(service.latestForTerminal({ project: 'web' })).toBeNull()
     expect(service.terminalSession('editor-1')).toBe(taskId)
     await expect(service.startForTerminal({ prompt: 'Lost', directories: [tmpdir()] })).rejects.toThrow(
-      /Pass --project with one of: .*api/,
+      /Pass --repository with one of: .*api/,
     )
   })
 
@@ -1833,8 +1833,8 @@ describe('thread_start', () => {
       vi.spyOn(service['agents'], 'continuationPrompt').mockResolvedValue(`Use ${secret} there`)
       const out = await tools('chat').call('thread_start', {
         threads: [
-          { prompt: 'Write the API part', project: 'api', reportBack: true },
-          { prompt: 'Check the dates', project: 'api', reportBack: true },
+          { prompt: 'Write the API part', repository: 'api', reportBack: true },
+          { prompt: 'Check the dates', repository: 'api', reportBack: true },
         ],
       })
       const [first, second] = out.started.map((entry: { threadId: string }) => entry.threadId) as string[]
@@ -1937,7 +1937,7 @@ describe('thread_start', () => {
   it('keeps bringChanges to a new worktree of the same project', async () => {
     await callerIn(api)
     await expect(
-      tools('caller').call('thread_start', { threads: [{ prompt: 'x', project: 'web', bringChanges: true }] }),
+      tools('caller').call('thread_start', { threads: [{ prompt: 'x', repository: 'web', bringChanges: true }] }),
     ).rejects.toThrow(/same repository/)
   })
 })
@@ -2041,28 +2041,28 @@ describe('thread_start across providers', () => {
   })
 })
 
-describe('project_add', () => {
+describe('repository_add', () => {
   it('reuses the project that already has the remote, and clones one that is not here yet', async () => {
     await callerIn(api)
     execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/acme/api.git'], { cwd: apiRoot })
     const { call } = tools('caller')
-    expect(await call('project_add', { url: 'git@github.com:acme/api.git' })).toMatchObject({
-      projectId: api.id,
+    expect(await call('repository_add', { url: 'git@github.com:acme/api.git' })).toMatchObject({
+      repositoryId: api.id,
       added: false,
     })
     expect(calls).not.toContain('folders.clone')
-    const cloned = await call('project_add', { url: 'https://github.com/acme/billing.git' })
+    const cloned = await call('repository_add', { url: 'https://github.com/acme/billing.git' })
     expect(cloned).toMatchObject({ name: 'billing', added: true })
-    expect(ws.listProjects().some((project) => project.id === cloned.projectId)).toBe(true)
+    expect(ws.listProjects().some((project) => project.id === cloned.repositoryId)).toBe(true)
   })
 
   it('asks before adding a folder outside Full access and refuses a URL with no repository name', async () => {
     await callerIn(api, 'edits')
     const folder = join(apiRoot, '..', 'web')
-    expect(await tools('caller').call('project_add', { path: folder })).toMatchObject({ added: false })
+    expect(await tools('caller').call('repository_add', { path: folder })).toMatchObject({ added: false })
     expect(permissionDetails[0]).toContain(folder)
     approvals.push(true)
-    await expect(tools('caller').call('project_add', { url: 'https://github.com/acme/..' })).rejects.toThrow(
+    await expect(tools('caller').call('repository_add', { url: 'https://github.com/acme/..' })).rejects.toThrow(
       /Name the folder/,
     )
   })
@@ -2140,7 +2140,7 @@ describe('changing a thread’s folder', () => {
   })
 })
 
-describe('project_create', () => {
+describe('repository_create', () => {
   const noProjectCaller = async () => {
     const { task } = await callerIn({ id: NO_PROJECT } as Project)
     const folder = mkdtempSync(join(tmpdir(), 'ramu-chat-'))
@@ -2155,12 +2155,12 @@ describe('project_create', () => {
     const { task, folder } = await noProjectCaller()
     const { call } = tools('caller')
     const input = { name: 'barbershop', brief: 'A booking page for a barbershop.', requestId: 'r1' }
-    const created = await call('project_create', input)
+    const created = await call('repository_create', input)
     expect(created).toMatchObject({ name: 'barbershop', thread: { threadId: task.id, movesHere: true } })
     expect(created.next).toMatch(/end your turn/)
     expect(execFileSync('git', ['log', '--format=%s'], { cwd: created.path }).toString()).toContain('Start barbershop')
     // A resent call returns the first result instead of failing on the folder it already made.
-    expect(await call('project_create', input)).toEqual(created)
+    expect(await call('repository_create', input)).toEqual(created)
     expect(calls).not.toContain('agent.start')
 
     // Not while the turn that asked is still running.
@@ -2169,7 +2169,7 @@ describe('project_create', () => {
 
     state('idle')
     await service.tick()
-    expect(ws.getTask(task.id).projectId).toBe(created.projectId)
+    expect(ws.getTask(task.id).projectId).toBe(created.repositoryId)
     expect(sessions.get('caller')!.cwd).toBe(ws.agentScope(task.id).cwd)
     expect(goals).toEqual([])
     expect(submitted).toHaveLength(1)
@@ -2183,17 +2183,17 @@ describe('project_create', () => {
 
   it('still moves a thread the person stopped, without continuing the work', async () => {
     const { task } = await noProjectCaller()
-    const created = await tools('caller').call('project_create', { name: 'notes', brief: 'A notes app.' })
+    const created = await tools('caller').call('repository_create', { name: 'notes', brief: 'A notes app.' })
     state('stopped')
     await service.tick()
-    expect(ws.getTask(task.id).projectId).toBe(created.projectId)
+    expect(ws.getTask(task.id).projectId).toBe(created.repositoryId)
     expect(goals).toEqual([])
     expect(submitted).toEqual([])
   })
 
   it('starts a linked thread with the brief when created from another project', async () => {
     const { task } = await callerIn(api)
-    const created = await tools('caller').call('project_create', { name: 'admin', brief: 'An admin panel.' })
+    const created = await tools('caller').call('repository_create', { name: 'admin', brief: 'An admin panel.' })
     expect(created.thread).toMatchObject({ projectName: 'admin' })
     expect(ws.getTask(task.id).projectId).toBe(api.id)
     const startedPrompt = events.get('started-1')![0] as { text: string }
@@ -2205,7 +2205,7 @@ describe('project_create', () => {
   it('asks first outside Full access, naming the folder', async () => {
     await callerIn(api, 'edits')
     expect(
-      await tools('caller').call('project_create', { name: 'shop', stack: 'nextjs', brief: 'A shop.' }),
+      await tools('caller').call('repository_create', { name: 'shop', stack: 'nextjs', brief: 'A shop.' }),
     ).toMatchObject({ created: false })
     expect(permissionDetails[0]).toMatch(/Create the empty folder shop/)
     expect(calls).not.toContain('folders.create')
@@ -2218,7 +2218,7 @@ describe('project_create', () => {
     const home = mkdtempSync(join(tmpdir(), 'ramu-home-'))
     vi.stubEnv('HOME', home)
     const { call } = tools('caller')
-    const created = await call('project_create', { name: 'first', brief: 'A first app.' })
+    const created = await call('repository_create', { name: 'first', brief: 'A first app.' })
     expect(created).toMatchObject({ name: 'first' })
     expect(createdIn).toEqual([join(home, 'Projects')])
     expect(locationsAsked).toEqual([])
@@ -2232,17 +2232,17 @@ describe('project_create', () => {
     // They pick another folder on the card, then allow it: the project goes there and the agent hears the result.
     pickedParent = projectsFolder
     const { call } = tools('caller')
-    const out = await call('project_create', { name: 'second', brief: 'A second app.', continue: false })
+    const out = await call('repository_create', { name: 'second', brief: 'A second app.', continue: false })
     expect(out).toMatchObject({ pending: 'approval', cardId: 'card-1' })
     expect(calls).not.toContain('folders.create')
     cards[0]!.resolve(true)
     await vi.waitFor(() => expect(delivered).toHaveLength(1))
     expect(createdIn).toEqual([projectsFolder])
-    expect(delivered[0]).toMatchObject({ id: 'caller', text: expect.stringContaining('approved project_create') })
+    expect(delivered[0]).toMatchObject({ id: 'caller', text: expect.stringContaining('approved repository_create') })
     expect(delivered[0]!.text).toContain('"name":"second"')
     expect(ws.newProjectParent()).toBe(projectsFolder)
     // A declined card is said as a message too, and nothing is created.
-    await call('project_create', { name: 'third', brief: 'A third app.' })
+    await call('repository_create', { name: 'third', brief: 'A third app.' })
     cards[1]!.resolve(false)
     await vi.waitFor(() => expect(delivered).toHaveLength(2))
     expect(delivered[1]!.text).toContain('chose not to create this repository')
@@ -2258,7 +2258,7 @@ describe('project_create', () => {
       generator: [['flutter', 'create', '--project-name', 'desk', '.']],
       sources: ['https://docs.flutter.dev/reference/create-new-app'],
     }
-    const created = await call('project_create', { name: 'desk', customStack: flutter, brief: 'A desktop app.' })
+    const created = await call('repository_create', { name: 'desk', customStack: flutter, brief: 'A desktop app.' })
     expect(created).toMatchObject({ name: 'desk' })
     expect(readdirSync(created.path)).toEqual(['.git'])
     expect(permissionDetails).toEqual([])
@@ -2267,12 +2267,12 @@ describe('project_create', () => {
   it('puts the project in the folder the person named, and asks with that folder', async () => {
     await callerIn(api, 'edits')
     const { call } = tools('caller')
-    expect(await call('project_create', { name: 'shop', brief: 'A shop.', parent: '/work/clients' })).toMatchObject({
+    expect(await call('repository_create', { name: 'shop', brief: 'A shop.', parent: '/work/clients' })).toMatchObject({
       created: false,
     })
     expect(locationsAsked[0]).toEqual({ name: 'shop', parent: '/work/clients' })
     expect(
-      await call('project_add', { url: 'https://github.com/acme/billing.git', parent: '/work/clients' }),
+      await call('repository_add', { url: 'https://github.com/acme/billing.git', parent: '/work/clients' }),
     ).toMatchObject({ added: false })
     expect(permissionDetails[1]).toContain('into /work/clients')
   })
@@ -2324,7 +2324,7 @@ describe('Review before pull requests', () => {
       'review_before_pull_request',
       'advisor',
       'thread_list',
-      'project_list',
+      'repository_list',
       'thread_unarchive',
       'thread_done',
       'thread_reopen',
@@ -2422,7 +2422,7 @@ describe('Advisor', () => {
     expect(Object.keys(registered)).toEqual([
       'advisor',
       'thread_list',
-      'project_list',
+      'repository_list',
       'thread_unarchive',
       'thread_done',
       'thread_reopen',
@@ -2443,7 +2443,7 @@ describe('Let threads start threads', () => {
     expect(Object.keys(tools('caller').registered)).toEqual([
       'advisor',
       'thread_list',
-      'project_list',
+      'repository_list',
       'thread_unarchive',
       'thread_done',
       'thread_reopen',
@@ -2474,7 +2474,7 @@ describe('related threads', () => {
     await callerIn(api)
     approvals.push(true)
     const out = await tools('caller').call('thread_start', {
-      threads: [{ prompt: 'API part' }, { prompt: 'Web part', project: 'web' }],
+      threads: [{ prompt: 'API part' }, { prompt: 'Web part', repository: 'web' }],
     })
     const [apiThread, webThread] = out.started.map((entry: { threadId: string }) => entry.threadId)
     const status = await tools('started-1').call('thread_status', {})
@@ -2988,7 +2988,7 @@ describe('a thread and threads it did not start', () => {
       {
         threadId: other.id,
         title: 'Revamp the sidebar',
-        project: 'web',
+        repository: 'web',
         state: 'completed',
         relation: 'unrelated',
         lastActiveAt: expect.any(String),
@@ -3662,10 +3662,10 @@ describe('threads this host’s agents start on another host', () => {
     await callerIn(api)
     const out = await tools('caller').call('thread_start', {
       host: 'vps',
-      threads: [{ prompt: 'Backfill dueDate', title: 'Backfill', project: 'jobs' }],
+      threads: [{ prompt: 'Backfill dueDate', title: 'Backfill', repository: 'jobs' }],
     })
     expect(permissionDetails).toEqual([])
-    expect(out.started[0]).toMatchObject({ host: 'vps', title: 'Backfill', projectName: 'jobs' })
+    expect(out.started[0]).toMatchObject({ host: 'vps', title: 'Backfill', repository: 'jobs' })
     expect(out.started[0].threadId).toMatch(/^remote:/)
     const sent = hostCalls.find((call) => call.method === 'hostThreads.start')!
     expect(sent.args[0]).toMatchObject({ depth: 1, access: 'full', from: { thread: 'Plan the dueDate field' } })
@@ -3704,7 +3704,7 @@ describe('threads this host’s agents start on another host', () => {
       host: 'vps',
       model: 'nope',
       effort: 'high',
-      threads: [{ prompt: 'Backfill dueDate', project: 'jobs' }],
+      threads: [{ prompt: 'Backfill dueDate', repository: 'jobs' }],
     })
     expect(permissionDetails[0]).toContain('Model on vps: nope (high)')
     expect(hostCalls.find((call) => call.method === 'hostThreads.start')!.args[0]).toMatchObject({
@@ -3714,7 +3714,7 @@ describe('threads this host’s agents start on another host', () => {
     expect(out.started[0].note).toContain('It runs gpt-5.5 instead')
     // Without a host the model is one of this host's own.
     const here = await tools('caller').call('thread_start', { model: 'gpt-5.5', threads: [{ prompt: 'x' }] })
-    expect(here.started[0].projectName).toBeDefined()
+    expect(here.started[0].repository).toBeDefined()
   })
 
   it('lists another host’s models for agent_models with host', async () => {
@@ -3731,7 +3731,7 @@ describe('threads this host’s agents start on another host', () => {
     hostFails = Object.assign(new Error('Cannot connect to this host.'), { code: 'ECONNREFUSED' })
     const out = await tools('caller').call('thread_start', {
       host: 'vps',
-      threads: [{ prompt: 'Backfill dueDate', project: 'jobs' }],
+      threads: [{ prompt: 'Backfill dueDate', repository: 'jobs' }],
     })
     expect(out.started[0]).toMatchObject({ pending: true })
     const now = Date.now()
@@ -3740,7 +3740,7 @@ describe('threads this host’s agents start on another host', () => {
     const status = await tools('caller').call('thread_status', {})
     expect(status[0].state).toBe('running')
     hostFails = Object.assign(new Error('Cannot connect to this host.'), { code: 'ECONNREFUSED' })
-    await tools('caller').call('thread_start', { host: 'vps', threads: [{ prompt: 'Second', project: 'jobs' }] })
+    await tools('caller').call('thread_start', { host: 'vps', threads: [{ prompt: 'Second', repository: 'jobs' }] })
     await remote.tick(now + PENDING_MS + REMOTE_POLL_MS)
     expect(submitted.at(-1)!.text).toContain('could not be reached for a day')
   })
@@ -3750,7 +3750,7 @@ describe('threads this host’s agents start on another host', () => {
     approvals.push(true)
     const out = await tools('caller').call('thread_start', {
       host: 'vps',
-      threads: [{ prompt: 'Backfill dueDate', project: 'jobs' }],
+      threads: [{ prompt: 'Backfill dueDate', repository: 'jobs' }],
     })
     hostFails = Object.assign(new Error('The server rejected the access token'), { status: 401 })
     const now = Date.now()
@@ -3766,7 +3766,7 @@ describe('threads this host’s agents start on another host', () => {
     await callerIn(api)
     await tools('caller').call('thread_start', { threads: [{ prompt: 'Write the migration' }] })
     approvals.push(true)
-    await tools('caller').call('thread_start', { host: 'vps', threads: [{ prompt: 'Backfill', project: 'jobs' }] })
+    await tools('caller').call('thread_start', { host: 'vps', threads: [{ prompt: 'Backfill', repository: 'jobs' }] })
     // The other host never answers from now on.
     remote.tick = () => new Promise(() => {})
     sessions.get('started-1')!.state = 'idle'
@@ -3795,7 +3795,7 @@ describe('threads this host’s agents start on another host', () => {
   it('asks the person to link a host it does not know, and keeps uncommitted changes here', async () => {
     await callerIn(api)
     await expect(
-      tools('caller').call('thread_start', { host: 'mars', threads: [{ prompt: 'x', project: 'jobs' }] }),
+      tools('caller').call('thread_start', { host: 'mars', threads: [{ prompt: 'x', repository: 'jobs' }] }),
     ).rejects.toThrow(/chose not to link mars/)
     const agentsSeen = (service as unknown as { agents: AgentService }).agents
     const asked = vi.mocked(agentsSeen.requestPermission).mock.calls.at(-1)!
@@ -3803,7 +3803,7 @@ describe('threads this host’s agents start on another host', () => {
     expect(asked[4]).toMatchObject({ hostLink: { name: 'mars' } })
     // Shown as a card, the call does not wait: it says the person was asked, and their answer arrives as a message.
     cardsShow = true
-    await expect(tools('caller').call('project_list', { host: 'mars' })).rejects.toThrow(
+    await expect(tools('caller').call('repository_list', { host: 'mars' })).rejects.toThrow(
       /asked to link it on a card.*card-1/,
     )
     cards[0]!.resolve(false)
@@ -3811,28 +3811,33 @@ describe('threads this host’s agents start on another host', () => {
     cardsShow = false
     // Allowed, but the card could not link it: the agent hears it is still not linked rather than starting anything.
     approvals.push(true)
-    await expect(tools('caller').call('project_list', { host: 'mars' })).rejects.toThrow(/mars is still not linked/)
+    await expect(tools('caller').call('repository_list', { host: 'mars' })).rejects.toThrow(/mars is still not linked/)
     // Without a thread to ask in, the error says how the person links it.
     await expect(service.modelsOn('mars')).rejects.toThrow(/Linked hosts.*Only the person can link a host/)
     await expect(
       tools('caller').call('thread_start', {
         host: 'vps',
-        threads: [{ prompt: 'x', project: 'jobs', bringChanges: true }],
+        threads: [{ prompt: 'x', repository: 'jobs', bringChanges: true }],
       }),
     ).rejects.toThrow(/never leave it/)
-    const projects = await tools('caller').call('project_list', { host: 'vps' })
-    expect(projects).toEqual({ host: 'vps', platform: 'linux', arch: 'x64', projects: [{ id: 'jobs', name: 'jobs' }] })
+    const projects = await tools('caller').call('repository_list', { host: 'vps' })
+    expect(projects).toEqual({
+      host: 'vps',
+      platform: 'linux',
+      arch: 'x64',
+      repositories: [{ id: 'jobs', name: 'jobs' }],
+    })
     // Filtered here, so a host that takes no arguments still answers.
-    expect(await tools('caller').call('project_list', { host: 'vps', query: 'nothing' })).toMatchObject({
-      projects: [],
+    expect(await tools('caller').call('repository_list', { host: 'vps', query: 'nothing' })).toMatchObject({
+      repositories: [],
     })
     expect(
       hostCalls.filter((entry) => entry.method === 'hostThreads.projects').every((entry) => !entry.args.length),
     ).toBe(true)
-    expect(await tools('caller').call('project_list', {})).toMatchObject({
+    expect(await tools('caller').call('repository_list', {})).toMatchObject({
       platform: process.platform,
       arch: process.arch,
-      projects: expect.arrayContaining([expect.objectContaining({ name: 'api', current: true })]),
+      repositories: expect.arrayContaining([expect.objectContaining({ name: 'api', current: true })]),
     })
   })
 })
@@ -3933,7 +3938,7 @@ describe('work cards', () => {
   it('a card polled while its thread works reads the transcript again only once it changed', async () => {
     await ramuChat()
     const out = await tools('chat').call('thread_start', {
-      threads: [{ prompt: 'Run the tests', title: 'Tests', project: 'api' }],
+      threads: [{ prompt: 'Run the tests', title: 'Tests', repository: 'api' }],
     })
     const taskId = out.started[0].threadId
     const sessionId = sessions.get('started-1')!.id
@@ -3957,7 +3962,7 @@ describe('work cards', () => {
   it('“CI is red on main in ramu, fix it” shows a card for a thread in the right project, from host state', async () => {
     await ramuChat()
     const out = await tools('chat').call('thread_start', {
-      threads: [{ prompt: 'CI is red on main in api, fix it', title: 'Fix red CI on main', project: 'api' }],
+      threads: [{ prompt: 'CI is red on main in api, fix it', title: 'Fix red CI on main', repository: 'api' }],
     })
     const taskId = out.started[0].threadId
     expect(recorded).toEqual([{ id: 'chat', threads: [expect.objectContaining({ taskId, projectName: 'api' })] }])
@@ -3993,7 +3998,7 @@ describe('work cards', () => {
   it('moves a thread to the right project with Change in one step, and its card follows', async () => {
     await ramuChat()
     const out = await tools('chat').call('thread_start', {
-      threads: [{ prompt: 'CI is red on main, fix it', title: 'Fix CI', project: 'api' }],
+      threads: [{ prompt: 'CI is red on main, fix it', title: 'Fix CI', repository: 'api' }],
     })
     const oldId = out.started[0].threadId
     const moved = await cards().change(oldId, {
@@ -4019,11 +4024,11 @@ describe('work cards', () => {
     checkoutDefault = 'worktree'
     await ramuChat()
     const first = (
-      await tools('chat').call('thread_start', { threads: [{ prompt: 'Rename the field', project: 'api' }] })
+      await tools('chat').call('thread_start', { threads: [{ prompt: 'Rename the field', repository: 'api' }] })
     ).started[0].threadId as string
     const second = (
       await tools('chat').call('thread_start', {
-        threads: [{ prompt: 'Use the renamed field', project: 'api', after: first, title: 'Use it' }],
+        threads: [{ prompt: 'Use the renamed field', repository: 'api', after: first, title: 'Use it' }],
       })
     ).started[0].threadId as string
     const answer = await cards().read(second)
@@ -4035,7 +4040,7 @@ describe('work cards', () => {
 
   it('keeps a thread that changed files where it is', async () => {
     await ramuChat()
-    const out = await tools('chat').call('thread_start', { threads: [{ prompt: 'Fix it', project: 'api' }] })
+    const out = await tools('chat').call('thread_start', { threads: [{ prompt: 'Fix it', repository: 'api' }] })
     reviews['started-1'] = [
       { state: 'ready', undoneAt: null, files: [{ repoName: 'api', path: 'schema.ts', status: 'modified' }] },
     ]
@@ -4053,7 +4058,7 @@ describe('work cards', () => {
     approvals.push(true)
     const out = await tools('caller').call('thread_start', {
       host: 'vps',
-      threads: [{ prompt: 'Backfill dueDate', title: 'Backfill', project: 'jobs' }],
+      threads: [{ prompt: 'Backfill dueDate', title: 'Backfill', repository: 'jobs' }],
     })
     expect(await cards().read(out.started[0].threadId)).toEqual({
       elsewhere: { host: 'vps', taskId: 'far-1', state: 'started' },
@@ -4083,8 +4088,8 @@ describe('threads started together', () => {
     await chatIn()
     const out = await tools('chat').call('thread_start', {
       threads: [
-        { prompt: 'API part', project: api.id },
-        { prompt: 'Web part', project: web.id },
+        { prompt: 'API part', repository: api.id },
+        { prompt: 'Web part', repository: web.id },
       ],
     })
     const ids = out.started.map((entry: { threadId: string }) => entry.threadId)
@@ -4108,8 +4113,8 @@ describe('threads started together', () => {
     await chatIn()
     const out = await tools('chat').call('thread_start', {
       threads: [
-        { prompt: 'API part', project: api.id },
-        { prompt: 'Web part', project: web.id },
+        { prompt: 'API part', repository: api.id },
+        { prompt: 'Web part', repository: web.id },
       ],
       request: 'Add dark mode',
     })
@@ -4141,8 +4146,8 @@ describe('threads started together', () => {
     await chatIn()
     const out = await tools('chat').call('thread_start', {
       threads: [
-        { prompt: 'API part', project: api.id },
-        { prompt: 'Web part', project: web.id },
+        { prompt: 'API part', repository: api.id },
+        { prompt: 'Web part', repository: web.id },
       ],
     })
     ws.setTaskStatus(out.started[1].threadId, 'archived')
@@ -4570,14 +4575,14 @@ describe('thread_list', () => {
     expect(active.threads.map((row: { title: string }) => row.title).sort()).toEqual(['Fix login', 'Pricing page'])
     expect(active.threads[0]).toMatchObject({ threadId: expect.any(String), state: 'not started' })
     expect(active.threads.every((row: object) => !('relation' in row))).toBe(true)
-    expect((await call('thread_list', { project: 'API' })).threads).toEqual([
-      expect.objectContaining({ threadId: fix.id, project: 'api' }),
+    expect((await call('thread_list', { repository: 'API' })).threads).toEqual([
+      expect.objectContaining({ threadId: fix.id, repository: 'api' }),
     ])
     expect((await call('thread_list', { state: 'done' })).threads).toEqual([
       expect.objectContaining({ threadId: old.id, state: 'done' }),
     ])
     expect(await call('thread_list', { limit: 1 })).toMatchObject({ more: 1 })
-    await expect(call('thread_list', { project: 'nope' })).rejects.toThrow('No repository named')
+    await expect(call('thread_list', { repository: 'nope' })).rejects.toThrow('No repository named')
     // Reading what runs starts nothing, so every thread lists them.
     await callerIn(api)
     expect(tools('caller').registered.thread_list).toBeDefined()
@@ -4608,9 +4613,9 @@ describe('thread_list', () => {
       expect(Object.keys(row).filter((key) => key !== 'lifecycle')).toEqual([
         'threadId',
         'title',
-        'project',
         'state',
         'lastActiveAt',
+        'repository',
       ])
     expect(titles(await call('thread_list', { query: 'LOGIN' }))).toEqual(['Fix login'])
     // The brief is the thread's first message.
@@ -4640,8 +4645,8 @@ describe('thread_list', () => {
     approvals.push(true)
     const out = await call('thread_start', {
       threads: [
-        { prompt: 'First waiting', project: 'api' },
-        { prompt: 'Second waiting', project: 'web' },
+        { prompt: 'First waiting', repository: 'api' },
+        { prompt: 'Second waiting', repository: 'web' },
       ],
     })
     const [first, second] = out.started.map((entry: { threadId: string }) => entry.threadId)
@@ -4662,17 +4667,17 @@ describe("where Ramu's chat reads projects and threads", () => {
 
   it('gives each project its folder, says when a folder is missing, and keeps paths from another host', async () => {
     const { call } = await chatSession()
-    const listed = await call('project_list', {})
-    expect(listed.projects).toEqual(
+    const listed = await call('repository_list', {})
+    expect(listed.repositories).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ name: 'api', path: api.root }),
         expect.objectContaining({ name: 'web', path: web.root }),
       ]),
     )
-    expect(listed.projects.every((project: object) => !('reachable' in project))).toBe(true)
+    expect(listed.repositories.every((project: object) => !('reachable' in project))).toBe(true)
     // A project on a drive that is not mounted: the chat hears the folder is missing rather than searching for it.
     rmSync(web.root!, { recursive: true })
-    expect((await call('project_list', {})).projects).toContainEqual(
+    expect((await call('repository_list', {})).repositories).toContainEqual(
       expect.objectContaining({ name: 'web', path: web.root, reachable: false }),
     )
     expect(service.projectsForHost({ id: 'd', kind: 'host' } as DeviceInfo).projects.some((p) => 'path' in p)).toBe(
@@ -4683,16 +4688,16 @@ describe("where Ramu's chat reads projects and threads", () => {
   it('narrows projects by name, alias, description or repository, and says how many more there are', async () => {
     const { call } = await chatSession()
     ws.setProjectRouting(web.id, ['storefront'], 'The public shop')
-    const names = (out: { projects: { name: string }[] }) => out.projects.map((project) => project.name)
-    expect(names(await call('project_list', { query: 'API' }))).toEqual(['api'])
-    expect(names(await call('project_list', { query: 'storefront' }))).toEqual(['web'])
-    expect(names(await call('project_list', { query: 'shop' }))).toEqual(['web'])
-    expect(names(await call('project_list', { query: 'nothing like it' }))).toEqual([])
-    const all = await call('project_list', {})
+    const names = (out: { repositories: { name: string }[] }) => out.repositories.map((project) => project.name)
+    expect(names(await call('repository_list', { query: 'API' }))).toEqual(['api'])
+    expect(names(await call('repository_list', { query: 'storefront' }))).toEqual(['web'])
+    expect(names(await call('repository_list', { query: 'shop' }))).toEqual(['web'])
+    expect(names(await call('repository_list', { query: 'nothing like it' }))).toEqual([])
+    const all = await call('repository_list', {})
     expect(all.more).toBeUndefined()
-    const first = await call('project_list', { limit: 1 })
-    expect(first.projects).toEqual([all.projects[0]])
-    expect(first.more).toBe(all.projects.length - 1)
+    const first = await call('repository_list', { limit: 1 })
+    expect(first.repositories).toEqual([all.repositories[0]])
+    expect(first.more).toBe(all.repositories.length - 1)
   })
 
   it('lists project folders even where threads may not start threads', async () => {
@@ -4700,14 +4705,14 @@ describe("where Ramu's chat reads projects and threads", () => {
     const { call, registered } = await chatSession()
     expect(Object.keys(registered).sort()).toEqual([
       'advisor',
-      'project_list',
+      'repository_list',
       'thread_done',
       'thread_list',
       'thread_reopen',
       'thread_unarchive',
       'thread_update',
     ])
-    expect((await call('project_list', {})).projects).toContainEqual(expect.objectContaining({ path: api.root }))
+    expect((await call('repository_list', {})).repositories).toContainEqual(expect.objectContaining({ path: api.root }))
   })
 
   it("gives each thread the folder it works in: its worktree and branch, or the project's checkout", async () => {
@@ -4741,14 +4746,14 @@ describe('thread_start parts', () => {
       call('thread_start', {
         request: 'x',
         threads: [
-          { id: 'a', prompt: 'A', project: 'api' },
-          { id: 'b', prompt: 'B', project: 'web', needs: ['a'] },
+          { id: 'a', prompt: 'A', repository: 'api' },
+          { id: 'b', prompt: 'B', repository: 'web', needs: ['a'] },
         ],
       }),
     ).rejects.toThrow(/do not work on this host/)
-    await expect(call('thread_start', { threads: [{ prompt: 'A', project: 'api', host: 'other' }] })).rejects.toThrow(
-      /only for parts with ids/,
-    )
+    await expect(
+      call('thread_start', { threads: [{ prompt: 'A', repository: 'api', host: 'other' }] }),
+    ).rejects.toThrow(/only for parts with ids/)
   })
 })
 
@@ -5833,7 +5838,7 @@ describe('a chat’s standing instructions', () => {
   it('go to every thread it starts, and theirs, as they were then', async () => {
     const task = await chat()
     saveChatInstructions(db, task.id, 'Always write the test first.', 'person')
-    const out = await tools('chat').call('thread_start', { threads: [{ prompt: 'Add the field', project: 'api' }] })
+    const out = await tools('chat').call('thread_start', { threads: [{ prompt: 'Add the field', repository: 'api' }] })
     const started = out.started[0].threadId as string
     saveChatInstructions(db, task.id, 'Something newer.', 'person')
     expect(instructionsView(db, started)).toEqual({
@@ -5866,7 +5871,7 @@ describe('a chat’s standing instructions', () => {
 
   it('change through the chat’s agent only when the person asked in this turn', async () => {
     const task = await chat()
-    const change = () => tools('chat').call('chat_instructions', { instructions: 'Reply in Indonesian.' })
+    const change = () => tools('chat').call('project_instructions', { instructions: 'Reply in Indonesian.' })
     await expect(change()).rejects.toThrow(/Only the person/)
     personTurn = { seq: 1, first: false }
     await expect(change()).resolves.toEqual({ saved: true, characters: 20 })
@@ -5876,7 +5881,7 @@ describe('a chat’s standing instructions', () => {
   it('are offered to a chat only', async () => {
     const task = await ws.createTask({ projectId: api.id, title: 'Plain', mode: 'current' })
     session('plain', task.id)
-    expect(tools('plain').registered.chat_instructions).toBeUndefined()
+    expect(tools('plain').registered.project_instructions).toBeUndefined()
     expect(ws.getTask(task.id).instructions).toBeUndefined()
   })
 })
@@ -5889,7 +5894,7 @@ describe('starting another project', () => {
     return task
   }
   const make = (input: object = {}) =>
-    tools('chat').call('conversation_start', { name: 'Trip planning', message: 'Plan the trip to Lombok', ...input })
+    tools('chat').call('project_start', { name: 'Trip planning', message: 'Plan the trip to Lombok', ...input })
   const sessionOf = (taskId: string) => [...sessions.values()].find((entry) => entry.taskId === taskId)!
   const starterOf = (taskId: string) =>
     (
@@ -5921,14 +5926,16 @@ describe('starting another project', () => {
     const { threadId } = await make()
     personTurn = { seq: 1, first: true }
     await expect(
-      tools(sessionOf(threadId).id).call('conversation_start', { name: 'Another', message: 'And another one' }),
+      tools(sessionOf(threadId).id).call('project_start', { name: 'Another', message: 'And another one' }),
     ).rejects.toThrow(/Only the person/)
     expect(projectLines).toHaveLength(1)
   })
 
   it('hands over the threads the person chose, and none that is not this project’s', async () => {
     await project()
-    const started = await tools('chat').call('thread_start', { threads: [{ prompt: 'Add the field', project: 'api' }] })
+    const started = await tools('chat').call('thread_start', {
+      threads: [{ prompt: 'Add the field', repository: 'api' }],
+    })
     const moving = started.started[0].threadId as string
     personTurn = { seq: 4, first: false }
     const other = await ws.createTask({ projectId: api.id, title: 'Someone else’s', mode: 'current' })

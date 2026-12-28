@@ -286,7 +286,7 @@ A phone or computer connects only to a host on the same Ramu protocol. A host on
 Claude Code, Codex or a script on the host can place work where you'll see it:
 
 ```sh
-ramu thread start --project api --as codex "Fix the failing date test"
+ramu thread start --repository api --as codex "Fix the failing date test"
 ramu thread status <id> --wait --json
 ```
 

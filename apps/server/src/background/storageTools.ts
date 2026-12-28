@@ -59,7 +59,7 @@ const describe = (item: StorageItem, caller: StorageCaller) => ({
   ...(item.merged ? { merged: true } : {}),
   ...(item.blocked ? { staysBecause: reason(item) } : {}),
   ...(item.taskId ? { threadId: item.taskId } : {}),
-  ...(item.projectName ? { project: item.projectName } : {}),
+  ...(item.projectName ? { repository: item.projectName } : {}),
   ...(item.thread ? { thread: item.thread } : {}),
   ...(item.work ? { work: item.work } : {}),
   ...(item.busy ? { busy: true } : {}),

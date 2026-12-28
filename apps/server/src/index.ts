@@ -299,7 +299,14 @@ import { RoutineService, routineMatches, routineSchema } from './background/rout
 import { signalKey } from './providers/modelSignals'
 import { tokenCost } from '@ramu/shared/usageCost'
 import { RoutineFailover } from './background/routineFailover'
-import { createdRoutine, routineToolInput, updatedRoutine, type ToolPlace } from './background/routineToolTarget'
+import { inAgentWords } from './agent/agentWords'
+import {
+  createdRoutine,
+  routineOf,
+  routineToolInput,
+  updatedRoutine,
+  type ToolPlace,
+} from './background/routineToolTarget'
 import { ThreadCheckpoints } from './background/threadCheckpoints'
 import { ForgeTriggers } from './background/forgeTriggers'
 import { CheckTriggers, projectCheckRepositories } from './background/checkTriggers'
@@ -4319,7 +4326,7 @@ const mcpHttp = createServer(async (req, res) => {
     projectNamed: (name) => {
       const wanted = name.trim().toLowerCase()
       const project = workspace.listProjects().find((entry) => entry.id === name || entry.name.toLowerCase() === wanted)
-      if (!project) throw new Error(`There is no repository named ${name}. Check the name with project_list.`)
+      if (!project) throw new Error(`There is no repository named ${name}. Check the name with repository_list.`)
       return project.id
     },
     folder: () => agents.get(source.id).cwd,
@@ -4529,9 +4536,9 @@ const mcpHttp = createServer(async (req, res) => {
   })
   const descriptions = {
     routine_create:
-      "Create a routine when the person asks for something standing: a reminder, a repeating job or one that starts on an event. 'Tell me when X' or 'remind me if not by Y' is one wait: routine_create with once and by, with the narrowest trigger. Call routine_list first for the current time and timezone, with context false unless you need project or workspace ids, or a chat to post in. A routine has a message for the person (sent as written at each time, with no model call), a prompt (work for a thread), or both. To post the message into a chat app's group or direct chat instead of reminding the person, add deliver {channel:'whatsapp'|'telegram'|'slack'|'discord', chatId, kind:'group'|'direct', name} copied from routine_list's chatTargets, with a message and no prompt. Telegram, Discord direct messages and WhatsApp contacts cannot all be listed: for one that is missing, ask the person for its id (WhatsApp: the number with country code as '<digits>@s.whatsapp.net'). For any timing the person says, use the rule {kind:'timing', every:{unit:'minute'|'hour'|'day'|'week'|'month'|'year', count}, start (ISO with offset), times ['HH:mm'], weekdays [{day 1-7 (Monday is 1), times?}], monthDays (-1 last), nthWeekdays [{nth 1-5 or -1, day}], lastWorkingDay, months, workingDays (skips weekends), exceptWeekdays, exceptDates ['yyyy-MM-dd'], limit (times in all), end, untilDone (repeats until Done, 24 hours at most), headsUp [minutes before]}. Repeating more often than hourly needs the person to confirm first. Ask once when the time is missing. Defaults to the current thread's repository: each run with a prompt starts a new thread there. Set inThisThread to send the prompt into this thread instead. In a project (this conversation has no repository), a routine with a prompt sends into this conversation, where its replies reach the person, unless you name a projectId or set inThisThread false for a new thread each run. In a chat app conversation everything asked for there comes back there: such a routine runs in the conversation, work in a repository or with inThisThread false (long work) runs in its own thread and its final answer is posted here, and a message is posted here instead of as a reminder; leave deliver out for this chat, and set replyHere false only when the person wants it kept in Ramu. To start a run for each new issue or pull request on its GitHub repositories, use the rule {kind:'forge', event:'issue-opened' or 'pull-request-opened'}, optionally with labels, skipOwn and skipDrafts. To start a run for each CI run that fails (GitHub Actions, GitLab, Bitbucket Pipelines or Azure Pipelines) on their default branches and the person's open pull requests, use {kind:'checks'}; targets [{repo:'owner/repo', branch}] (branch null for the default branch) keeps it to those branches, and myPullRequests false leaves pull requests out. A run the CI host never ran (no runner) does not count as a failure. To start one when an issue is assigned to the person in any connected tracker (Jira, Linear, GitHub or GitLab), use {kind:'connector', event:'issue-assigned'}, with tracker:'jira', 'linear', 'github' or 'gitlab' to keep it to one; when their review is requested on GitHub or GitLab, {kind:'connector', event:'review-requested'}; for new mail from a sender or with a subject, {kind:'connector', event:'mail-received', match}. The result says the timing back in words with the next times, and in arrives where it reaches the person: confirm both in one line, such as 'every Sat and Sun 18:00, here on WhatsApp', from the result and never from what you meant to save.",
+      "Create a routine when the person asks for something standing: a reminder, a repeating job or one that starts on an event. 'Tell me when X' or 'remind me if not by Y' is one wait: routine_create with once and by, with the narrowest trigger. Call routine_list first for the current time and timezone, with context false unless you need repository or workspace ids, or a chat to post in. A routine has a message for the person (sent as written at each time, with no model call), a prompt (work for a thread), or both. To post the message into a chat app's group or direct chat instead of reminding the person, add deliver {channel:'whatsapp'|'telegram'|'slack'|'discord', chatId, kind:'group'|'direct', name} copied from routine_list's chatTargets, with a message and no prompt. Telegram, Discord direct messages and WhatsApp contacts cannot all be listed: for one that is missing, ask the person for its id (WhatsApp: the number with country code as '<digits>@s.whatsapp.net'). For any timing the person says, use the rule {kind:'timing', every:{unit:'minute'|'hour'|'day'|'week'|'month'|'year', count}, start (ISO with offset), times ['HH:mm'], weekdays [{day 1-7 (Monday is 1), times?}], monthDays (-1 last), nthWeekdays [{nth 1-5 or -1, day}], lastWorkingDay, months, workingDays (skips weekends), exceptWeekdays, exceptDates ['yyyy-MM-dd'], limit (times in all), end, untilDone (repeats until Done, 24 hours at most), headsUp [minutes before]}. Repeating more often than hourly needs the person to confirm first. Ask once when the time is missing. Defaults to the current thread's repository: each run with a prompt starts a new thread there. Set inThisThread to send the prompt into this thread instead. In a project (this conversation has no repository), a routine with a prompt sends into this conversation, where its replies reach the person, unless you name a repositoryId or set inThisThread false for a new thread each run. In a chat app conversation everything asked for there comes back there: such a routine runs in the conversation, work in a repository or with inThisThread false (long work) runs in its own thread and its final answer is posted here, and a message is posted here instead of as a reminder; leave deliver out for this chat, and set replyHere false only when the person wants it kept in Ramu. To start a run for each new issue or pull request on its GitHub repositories, use the rule {kind:'forge', event:'issue-opened' or 'pull-request-opened'}, optionally with labels, skipOwn and skipDrafts. To start a run for each CI run that fails (GitHub Actions, GitLab, Bitbucket Pipelines or Azure Pipelines) on their default branches and the person's open pull requests, use {kind:'checks'}; targets [{repo:'owner/repo', branch}] (branch null for the default branch) keeps it to those branches, and myPullRequests false leaves pull requests out. A run the CI host never ran (no runner) does not count as a failure. To start one when an issue is assigned to the person in any connected tracker (Jira, Linear, GitHub or GitLab), use {kind:'connector', event:'issue-assigned'}, with tracker:'jira', 'linear', 'github' or 'gitlab' to keep it to one; when their review is requested on GitHub or GitLab, {kind:'connector', event:'review-requested'}; for new mail from a sender or with a subject, {kind:'connector', event:'mail-received', match}. The result says the timing back in words with the next times, and in arrives where it reaches the person: confirm both in one line, such as 'every Sat and Sun 18:00, here on WhatsApp', from the result and never from what you meant to save.",
     routine_update:
-      'Change a routine by its ID. Pass input for a full replacement ("all from now"; where it runs and answers stays unless you set inThisThread, replyHere, deliver or another projectId; arrives in the result says where), skipNext to skip only its next time, moveNextTo (ISO) to move only its next time (routines with only a message), paused to pause or resume, done when the person marked a reminder done, or snoozeUntil (ISO) to send its message again later. When several routines match what the person said, list them numbered and let the person pick.',
+      'Change a routine by its ID. Pass input for a full replacement ("all from now"; where it runs and answers stays unless you set inThisThread, replyHere, deliver or another repositoryId; arrives in the result says where), skipNext to skip only its next time, moveNextTo (ISO) to move only its next time (routines with only a message), paused to pause or resume, done when the person marked a reminder done, or snoozeUntil (ISO) to send its message again later. When several routines match what the person said, list them numbered and let the person pick.',
   }
   const stepsHelp =
     ' steps (optional, at most 10) run in order after the prompt in the same thread, each once the one before has finished: {kind:"ask",prompt} sends another message, {kind:"check",command} runs a shell command in the thread\'s folder (a failure goes back to the agent to fix, twice at most, then the run fails), {kind:"approve",question} waits until the person approves; declining ends the run.'
@@ -4600,14 +4607,15 @@ const mcpHttp = createServer(async (req, res) => {
   server.registerTool(
     'routine_create',
     { description: descriptions.routine_create + stepsHelp, inputSchema: createInput.shape },
-    async ({ startPaused, ...value }) => {
+    async ({ startPaused, ...input }) => {
+      const value = routineOf(input)
       await approveChecks(value.steps)
       // Where its results go was settled as it was made, so its page has nothing to ask.
       let saved = routines.settleChatOffer(routines.save(await approvePost(createdRoutine(value, place()))).id)
       // Something Ramu noticed and the person did not ask for waits for them to turn it on.
       if (startPaused) saved = routines.pause(saved.id, true)
       agents.routineSaved(source.id, saved)
-      return result(routines.said(saved, Date.now(), source.taskId))
+      return result(inAgentWords(routines.said(saved, Date.now(), source.taskId)))
     },
   )
   server.registerTool(
@@ -4624,12 +4632,13 @@ const mcpHttp = createServer(async (req, res) => {
         snoozeUntil: z.string().max(40).optional(),
       },
     },
-    async ({ id, input: replacement, skipNext, moveNextTo, paused, done, snoozeUntil }) => {
+    async ({ id, input, skipNext, moveNextTo, paused, done, snoozeUntil }) => {
       const at = (iso: string) => {
         const ms = Date.parse(iso)
         if (!Number.isFinite(ms)) throw new Error('Use an ISO time with an offset')
         return ms
       }
+      const replacement = input && routineOf(input)
       if (replacement) {
         await approveChecks(replacement.steps, routines.get(id).steps)
         const old = routines.get(id)
@@ -4642,7 +4651,7 @@ const mcpHttp = createServer(async (req, res) => {
       if (paused !== undefined) routines.pause(id, paused)
       if (done) routines.markDone(id)
       if (snoozeUntil) routines.snooze(id, at(snoozeUntil))
-      return result(routines.said(routines.get(id), Date.now(), source.taskId))
+      return result(inAgentWords(routines.said(routines.get(id), Date.now(), source.taskId)))
     },
   )
   server.registerTool(
@@ -4674,7 +4683,7 @@ const mcpHttp = createServer(async (req, res) => {
         "List routines and reminders with their timing in words and next times, plus the current time, timezone, this thread's repository and settings, and the repositories, workspaces and chat app chats a routine can use.",
       inputSchema: {
         query: z.string().trim().min(1).max(200).optional().describe('Words in the name, prompt or message.'),
-        project: z.string().min(1).max(200).optional().describe('A repository id or name.'),
+        repository: z.string().min(1).max(200).optional().describe('A repository id or name.'),
         enabled: z.boolean().optional().describe('true for active routines only, false for paused or finished ones.'),
         context: z
           .boolean()
@@ -4682,30 +4691,30 @@ const mcpHttp = createServer(async (req, res) => {
           .describe('false leaves out the repositories, workspaces and settings: only routines, time and timezone.'),
       },
     },
-    async ({ query, project, enabled, context }) => {
-      const wanted = project?.toLowerCase()
-      const projectIds = project
+    async ({ query, repository, enabled, context }) => {
+      const wanted = repository?.toLowerCase()
+      const projectIds = repository
         ? new Set(
             workspace
               .listProjects()
-              .filter((entry) => entry.id === project || entry.name.toLowerCase() === wanted)
+              .filter((entry) => entry.id === repository || entry.name.toLowerCase() === wanted)
               .map((entry) => entry.id),
           )
         : undefined
       const listed = routines
         .list()
         .filter((routine) => routineMatches(routine, { query, projectIds, enabled }))
-        .map((routine) => routines.said(routine, Date.now(), source.taskId))
+        .map((routine) => inAgentWords(routines.said(routine, Date.now(), source.taskId)))
       const time = { now: new Date().toISOString(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }
       return result(
         context !== false
           ? {
               ...time,
-              currentProjectId: scope.projectId,
+              currentRepositoryId: scope.projectId,
               currentWorkspaceId: scope.workspaceId,
               currentSettings: source.settings,
-              projects: workspace.listProjects(),
-              workspaces: workspace.listWorkspaces(),
+              repositories: inAgentWords(workspace.listProjects()),
+              workspaces: inAgentWords(workspace.listWorkspaces()),
               chatTargets: await channels.chatTargets(),
               routines: listed,
             }

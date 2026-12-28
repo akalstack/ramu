@@ -719,12 +719,12 @@ export class ExternalSkills {
     const nameOf = (id: string) => this.workspace.listProjects().find((project) => project.id === id)?.name ?? id
     /** Where a new skill is kept: null for all repositories, else the one repository; undefined when cancelled. */
     const placeOf = async (
-      { scope, repository }: { scope?: 'user' | 'project' | undefined; repository?: string | undefined },
+      { scope, repository }: { scope?: 'user' | 'repository' | undefined; repository?: string | undefined },
       signal: AbortSignal,
     ): Promise<string | null | undefined> => {
       if (scope === 'user') return null
       // A project with no Context, or with several repositories in it, names the one it means.
-      if (scope === 'project' || repository) return reach().one(repository).id
+      if (scope === 'repository' || repository) return reach().one(repository).id
       const { own, usual } = reach()
       const here = own ? 'This repository' : usual.length === 1 ? `Only ${usual[0]!.name}` : null
       const choice = await ask(
@@ -734,7 +734,7 @@ export class ExternalSkills {
       )
       if (choice === 'Cancel') return undefined
       if (choice === 'All repositories') return null
-      if (!here || choice !== here) throw new Error('Choose user or project scope explicitly.')
+      if (!here || choice !== here) throw new Error('Choose user or repository scope explicitly.')
       return usual[0]!.id
     }
     const accessible = (id: string, repository?: string) => reached(this.installed(id), repository)
@@ -828,7 +828,7 @@ export class ExternalSkills {
           id: skill.id,
           name: skill.name,
           description: skill.description,
-          projectId: skill.projectId,
+          repositoryId: skill.projectId,
           status: skill.status,
           source: skill.installation!.source,
           files: Object.keys(skill.installation!.files),
@@ -847,7 +847,7 @@ export class ExternalSkills {
       name: s.name,
       kind: kind(s),
       description: s.description,
-      projectId: s.projectId,
+      repositoryId: s.projectId,
       ...(s.projectId && !s.projectId.startsWith('identity:') ? { repository: nameOf(s.projectId) } : {}),
       status: s.status,
       revision: s.revision,
@@ -945,7 +945,7 @@ export class ExternalSkills {
         inputSchema: {
           source: skillInstallInput.shape.source,
           skill: skillInstallInput.shape.skill,
-          scope: z.enum(['user', 'project']).optional(),
+          scope: z.enum(['user', 'repository']).optional(),
           repository: repositoryInput,
           hosts: z
             .enum(['this', 'all'])
@@ -987,7 +987,7 @@ export class ExternalSkills {
           description: z.string().trim().min(1).max(1000).describe(SKILL_TRIGGER_RULE),
           content: z.string().trim().min(1).max(8000).describe('The instructions, as Markdown without frontmatter.'),
           files: skillTextFilesSchema.optional().describe(SKILL_FILES_RULE),
-          scope: z.enum(['user', 'project']).optional(),
+          scope: z.enum(['user', 'repository']).optional(),
           repository: repositoryInput,
           ...helperInput,
         },
@@ -1022,7 +1022,7 @@ export class ExternalSkills {
             id: skill.id,
             name: skill.name,
             description: skill.description,
-            projectId: skill.projectId,
+            repositoryId: skill.projectId,
             status: skill.status,
             ...helperFields(skill),
           }
@@ -1082,9 +1082,9 @@ export class ExternalSkills {
             ),
           fromSource: z.boolean().optional().describe('true to update an installed skill from its source.'),
           scope: z
-            .enum(['user', 'project'])
+            .enum(['user', 'repository'])
             .optional()
-            .describe('Move an installed skill: user for all repositories, project for one repository.'),
+            .describe('Move an installed skill: user for all repositories, repository for one of them.'),
           repository: repositoryInput,
           ...helperInput,
         },
@@ -1161,7 +1161,7 @@ export class ExternalSkills {
               (await ask(
                 target && target.id !== reach().own?.id
                   ? `Move ${skill.name} to ${target.name}?`
-                  : `Move ${skill.name} to ${scope} scope?`,
+                  : `Move ${skill.name} to ${scope === 'user' ? 'all repositories' : 'this repository'}?`,
                 ['Move', 'Cancel'],
                 extra.signal,
               )) === 'Move'

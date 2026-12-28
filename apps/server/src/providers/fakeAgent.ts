@@ -64,7 +64,7 @@ async function fakeTools(text: string, connection?: McpConnection): Promise<void
     if (text.includes('[skill install]')) {
       const source = /<skill-source>(.*?)<\/skill-source>/.exec(text)?.[1]
       if (!source) throw new Error('Skill fixture needs a source')
-      const reply = await call({ name: 'skill_install', arguments: { source, scope: 'project' } })
+      const reply = await call({ name: 'skill_install', arguments: { source, scope: 'repository' } })
       if (reply.isError) throw new Error(JSON.stringify(reply.content))
     }
     if (text.includes('[goal tool]')) {

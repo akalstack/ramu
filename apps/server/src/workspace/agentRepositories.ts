@@ -27,7 +27,7 @@ export interface RepositoryReach {
 
 /** What a tool says of the input that names a repository. */
 export const REPOSITORY_INPUT =
-  "A repository by name, alias or id, as project_list gives it. Without it: this thread's own repository, or in a project the one in its Context."
+  "A repository by name, alias or id, as repository_list gives it. Without it: this thread's own repository, or in a project the one in its Context."
 
 /** How identities bound what an agent reaches. */
 export interface RepositoryRules {
@@ -106,7 +106,7 @@ export function repositoryReach(
         )
     }
     const choices = usual.length ? ` Here: ${names(usual)}.` : ''
-    throw new Error(`No repository here is named "${clipText(name, 80)}".${choices} project_list lists them all.`)
+    throw new Error(`No repository here is named "${clipText(name, 80)}".${choices} repository_list lists them all.`)
   }
 
   return {
@@ -120,7 +120,7 @@ export function repositoryReach(
       throw new Error(
         usual.length
           ? `Say which repository with repository: ${names(usual)}.`
-          : 'This conversation has no repository of its own. Name one with repository; project_list lists them.',
+          : 'This conversation has no repository of its own. Name one with repository; repository_list lists them.',
       )
     },
   }

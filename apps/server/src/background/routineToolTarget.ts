@@ -6,12 +6,13 @@ import { routineProjectId, routineSchema } from './routines'
 
 /**
  * A routine as `routine_create` and `routine_update` take it. Its repository has no default here: `.default().optional()`
- * still fills the default in, and a routine that named none would read as one that asked for no repository.
+ * still fills the default in, and a routine that named none would read as one that asked for no repository. Saved
+ * routines keep it as `projectId`.
  */
 export const routineToolInput = routineSchema
-  .omit({ sourceTaskId: true, targetTaskId: true, answerTaskId: true })
+  .omit({ projectId: true, sourceTaskId: true, targetTaskId: true, answerTaskId: true })
   .extend({
-    projectId: routineProjectId.optional(),
+    repositoryId: routineProjectId.optional(),
     inThisThread: z.boolean().optional(),
     replyHere: z
       .boolean()
@@ -20,7 +21,14 @@ export const routineToolInput = routineSchema
         'Only in a chat app conversation. false keeps the results or the reminder in Ramu; left out, they come to this conversation.',
       ),
   })
-export type ToolRoutine = z.infer<typeof routineToolInput>
+type ToolInput = z.infer<typeof routineToolInput>
+export type ToolRoutine = Omit<ToolInput, 'repositoryId'> & { projectId?: string }
+
+/** The routine a tool call describes, with its repository under the name routines are saved with. */
+export const routineOf = <T extends ToolInput>({ repositoryId, ...value }: T) => ({
+  ...value,
+  ...(repositoryId === undefined ? {} : { projectId: repositoryId }),
+})
 
 /** The thread whose agent makes or changes the routine. */
 export interface ToolPlace {

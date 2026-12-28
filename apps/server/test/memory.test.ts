@@ -465,11 +465,11 @@ it('exposes MCP tools scoped to the session project', async () => {
     kind: 'project',
     title: 'Alpha uses Bun',
     content: 'Alpha scripts run on Bun',
-    scope: 'project',
+    scope: 'repository',
     tags: [],
     importance: 3,
   })
-  expect(saved.value.memory).toMatchObject({ scope: 'project' })
+  expect(saved.value.memory).toMatchObject({ scope: 'repository' })
   expect(memory.get(saved.value.memory.id)).toMatchObject({
     projectId: 'alpha',
     source: { actor: 'agent', provider: 'claude-code' },

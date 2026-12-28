@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { toolQuery, toolResultLimit } from '../toolInputs'
+import { currentToolCall, currentToolName } from '@ramu/shared/toolNames'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
+import { CallToolRequestSchema, type CallToolRequest, type CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 
 type Entry = {
   name: string
@@ -54,6 +55,7 @@ const ALIASES: Record<string, string> = {
   scratchpad: 'scratch temp temporary tmp scripts drafts logs downloads helper files folder',
   storage: 'disk space full cleanup clean worktree cache node_modules trash logs recordings delete free',
   session: 'history transcript',
+  repository: 'project folder code clone register',
   request: 'secret token password credential key pin login',
   theme: 'palette colors colours appearance dark light look style',
   settings: 'preferences option configure default toggle turn on off ramu',
@@ -86,6 +88,37 @@ function heartbeat(extra: ProgressExtra | undefined): NodeJS.Timeout | undefined
   return timer
 }
 const reply = (value: unknown): CallToolResult => ({ content: [{ type: 'text', text: JSON.stringify(value) }] })
+const refused = (error: unknown): CallToolResult => ({
+  isError: true,
+  content: [{ type: 'text', text: error instanceof Error ? error.message : String(error) }],
+})
+
+/**
+ * Answers calls by a tool's old name or inputs as the tool takes them now, without listing the old ones. It runs before
+ * the arguments are checked, since the check would silently drop an input the tool no longer names. Call it before the
+ * first tool is registered.
+ */
+export function acceptOldToolNames(target: McpServer): void {
+  const protocol = target.server
+  const setRequestHandler = protocol.setRequestHandler.bind(protocol) as (schema: unknown, handler: unknown) => void
+  type Answer = (request: CallToolRequest, extra: unknown) => unknown
+  protocol.setRequestHandler = ((schema: unknown, handler: Answer) =>
+    setRequestHandler(
+      schema,
+      schema !== CallToolRequestSchema
+        ? handler
+        : (request: CallToolRequest, extra: unknown) => {
+            let call: ReturnType<typeof currentToolCall>
+            try {
+              call = currentToolCall(request.params.name, request.params.arguments)
+            } catch (error) {
+              return refused(error)
+            }
+            const params = { ...request.params, name: call.name, arguments: call.args as Record<string, unknown> }
+            return handler({ ...request, params }, extra)
+          },
+    )) as typeof protocol.setRequestHandler
+}
 
 /** A request-local catalog built from the same registrations as direct MCP tools.
  * No arbitrary method dispatch, provider tools, or external MCP catalogs enter it. */
@@ -99,6 +132,7 @@ export class ToolRegistry {
     private readonly subset?: ToolSubset,
     private readonly hooks: ToolCallHooks = {},
   ) {
+    acceptOldToolNames(target)
     this.server = new Proxy(target, {
       get: (object, key) => (key === 'registerTool' ? this.register.bind(this) : Reflect.get(object, key, object)),
     })
@@ -124,13 +158,14 @@ export class ToolRegistry {
     return { remove: () => this.entries.delete(name) }
   }
   search(query: string, limit = 5) {
-    const terms = [...new Set(words(query))]
+    const named = currentToolName(query.trim())
+    const terms = [...new Set(words(named))]
     return [...this.entries.values()]
       .map((entry) => {
         const nameWords = words(entry.name),
           descriptionWords = words(`${entry.description} ${ALIASES[entry.name.split('_')[0]!] ?? ''}`)
         const score =
-          entry.name === query
+          entry.name === named
             ? 1000
             : terms.reduce(
                 (score, term) =>
@@ -153,16 +188,13 @@ export class ToolRegistry {
       }))
   }
   async invoke(name: string, args: unknown, extra: unknown): Promise<CallToolResult> {
-    const entry = this.entries.get(name)
-    if (!entry)
-      return { isError: true, content: [{ type: 'text', text: 'Unknown or unavailable Ramu tool. Search again.' }] }
     try {
-      return await this.run(name, entry.handler, entry.schema.parse(args), extra)
+      const call = currentToolCall(name, args)
+      const entry = this.entries.get(call.name)
+      if (!entry) throw new Error('Unknown or unavailable Ramu tool. Search again.')
+      return await this.run(call.name, entry.handler, entry.schema.parse(call.args), extra)
     } catch (error) {
-      return {
-        isError: true,
-        content: [{ type: 'text', text: error instanceof Error ? error.message : String(error) }],
-      }
+      return refused(error)
     }
   }
   private async run(name: string, handler: Entry['handler'], args: unknown, extra: unknown): Promise<CallToolResult> {

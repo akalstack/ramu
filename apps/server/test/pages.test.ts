@@ -176,7 +176,7 @@ it('shows a checked Page or Doc above the reply and keeps it, owned by the perso
     title: 'Release',
   })
   if ('error' in shown) throw new Error(shown.error)
-  expect(shown.artifact).toMatchObject({ kind: 'doc', title: 'Release', projectId: null, version: 1 })
+  expect(shown.artifact).toMatchObject({ kind: 'doc', title: 'Release', repositoryId: null, version: 1 })
   // The thread's card above the reply is the same document, with Open for its own page.
   expect(record).toHaveBeenLastCalledWith('s', expect.objectContaining({ id: shown.id, kind: 'doc' }))
   // A routine's next run adds a version to the same artifact instead of making a new one.
@@ -188,10 +188,10 @@ it('shows a checked Page or Doc above the reply and keeps it, owned by the perso
   })
   if ('error' in next) throw new Error(next.error)
   expect(next.artifact).toMatchObject({ id: shown.id, version: 2 })
-  const page = await show({ html: '<p>Expenses</p>', title: 'Expenses', project: 'P' })
+  const page = await show({ html: '<p>Expenses</p>', title: 'Expenses', repository: 'P' })
   if ('error' in page) throw new Error(page.error)
-  expect(page.artifact).toMatchObject({ kind: 'page', projectId: 'p' })
-  expect(await show({ html: '<p>x</p>', title: 'X', project: 'Nope' })).toEqual({
+  expect(page.artifact).toMatchObject({ kind: 'page', repositoryId: 'p' })
+  expect(await show({ html: '<p>x</p>', title: 'X', repository: 'Nope' })).toEqual({
     error: expect.stringContaining('no project named Nope'),
   })
   // Content with problems is not shown and not kept.

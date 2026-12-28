@@ -325,12 +325,14 @@ export function registerSuggestTool(server: McpServer, suggestions: ToolSuggesti
           .max(200)
           .describe('One sentence for the person: what it would do in this thread.'),
         scope: z
-          .enum(['project', 'everywhere'])
-          .describe('"project" when it helps this repository only, "everywhere" when it helps most work.'),
+          .enum(['repository', 'everywhere'])
+          .describe('"repository" when it helps this repository only, "everywhere" when it helps most work.'),
       },
     },
-    async ({ tool, reason, scope }: { tool: AgentSuggestion; reason: string; scope: 'project' | 'everywhere' }) => {
-      const { cardId } = await suggestions.suggest(sessionId, tool, reason, scope)
+    async ({ tool, reason, scope }: { tool: AgentSuggestion; reason: string; scope: 'repository' | 'everywhere' }) => {
+      // Cards keep the word they were saved with.
+      const saved = scope === 'repository' ? 'project' : scope
+      const { cardId } = await suggestions.suggest(sessionId, tool, reason, saved)
       return {
         content: [
           {

@@ -214,10 +214,10 @@ type HostProject = z.infer<typeof HOST_PROJECTS>['projects'][number]
 
 const hostFacts = () => ({ platform: process.platform, arch: process.arch })
 
-/** project_list's projects up to `limit`, with how many more matched. */
-const firstOf = <T>(projects: T[], limit = projects.length) => ({
-  projects: projects.slice(0, limit),
-  ...(projects.length > limit ? { more: projects.length - limit } : {}),
+/** repository_list's repositories up to `limit`, with how many more matched. */
+const firstOf = <T>(repositories: T[], limit = repositories.length) => ({
+  repositories: repositories.slice(0, limit),
+  ...(repositories.length > limit ? { more: repositories.length - limit } : {}),
 })
 
 const EFFORT = agentSettings.shape.effort.unwrap()
@@ -963,12 +963,12 @@ export const BRIEF = z
 const thread = z.object({
   prompt: BRIEF,
   title: z.string().max(200).optional(),
-  project: z.string().max(200).optional(),
+  repository: z.string().max(200).optional(),
   scratch: z
     .boolean()
     .optional()
     .describe(
-      'From a conversation with no repository: true only when the person wants a scratch thread with no repository. Otherwise name it in project; without one, Ramu picks it from the brief or asks you to choose.',
+      'From a conversation with no repository: true only when the person wants a scratch thread with no repository. Otherwise name it in repository; without one, Ramu picks it from the brief or asks you to choose.',
     ),
   why: z
     .string()
@@ -1104,6 +1104,19 @@ const thread = z.object({
     .describe(
       "Run an active skill (skill_find lists them) as a helper, as when the person writes @ and its name: its instructions open the prompt, and it starts on the skill's model and effort (this thread's where the skill names none) and only reads when the skill says so.",
     ),
+})
+/** A thread as `thread_start` asks for it; the code behind it, and other hosts, call its repository a project. */
+type AskedThread = Omit<z.infer<typeof thread>, 'repository'> & { project?: string }
+
+/** The name of a thread's or part's repository as the tools give it, null for one with none. */
+const inRepository = <T extends { project?: string | null }>({ project, ...row }: T) => ({
+  ...row,
+  repository: project ?? null,
+})
+const startedIn = ({ projectName, ...entry }: StartedThread) => ({
+  threadId: entry.taskId,
+  ...entry,
+  repository: projectName,
 })
 
 /**
@@ -2217,7 +2230,7 @@ export class ThreadService {
       )
     if (isInAppChat(this.db, session.taskId))
       server.registerTool(
-        'chat_instructions',
+        'project_instructions',
         {
           description: `Replace this project's standing instructions, only when the person asks you to in their latest message. Pass the whole new text, at most ${CHAT_INSTRUCTIONS_MAX} characters; an empty string removes them. The person sees the change in the project's details, and threads you start from now on get the new text. They are exact and always applied: do not keep a copy in memory notes.`,
           inputSchema: { instructions: z.string().max(CHAT_INSTRUCTIONS_MAX) },
@@ -2235,9 +2248,9 @@ export class ThreadService {
       )
     if (isInAppChat(this.db, session.taskId))
       server.registerTool(
-        'conversation_start',
+        'project_start',
         {
-          description: `Start another of the person's projects: a long-lived conversation of its own, not a repository (project_create makes one of those) and not a thread (thread_start). Only when the person asks for a new project in their latest message. When you think one would help, such as a subject of its own that keeps growing here, offer it once with ask_user and the options Start and Dismiss, and call this only on Start; offer sparingly. The new project is the person's own: it does not report here, and does not stop or pause with this one. Tell the person in one line that it started.`,
+          description: `Start another of the person's projects: a long-lived conversation of its own, not a repository (repository_create makes one of those) and not a thread (thread_start). Only when the person asks for a new project in their latest message. When you think one would help, such as a subject of its own that keeps growing here, offer it once with ask_user and the options Start and Dismiss, and call this only on Start; offer sparingly. The new project is the person's own: it does not report here, and does not stop or pause with this one. Tell the person in one line that it started.`,
           inputSchema: {
             name: z.string().trim().min(1).max(120).describe('Its name, a few words.'),
             message: BRIEF.describe(
@@ -2272,7 +2285,7 @@ export class ThreadService {
           },
         },
         (input) =>
-          this.once(sessionId, 'conversation_start', input.requestId, () => this.startConversation(sessionId, input)),
+          this.once(sessionId, 'project_start', input.requestId, () => this.startConversation(sessionId, input)),
       )
     const manager = this.manages(session.taskId)
     // Reading what runs is not starting anything, so every thread has it even where threads may not start threads.
@@ -2280,25 +2293,28 @@ export class ThreadService {
       'thread_list',
       {
         description:
-          'List the threads on this host by most recent activity, for questions such as "what is running?", "what is waiting on me?" or "what did I do in shop yesterday?". Each has its id, title, project, state (running, needs-input when it waits for the person, idle, failed, done), its latest report, lifecycle: its one state (queued, running, waiting with waiting.on person, thread, checks, room or limit, verified when Ramu saw its checks pass after the last change, delivered with how and its link, archived), plus outcome finished, failed or stopped on a run that ended, and path, the folder it works in (its worktree, with branch, or the repository’s checkout it shares; checkouts when it spans several repositories), which you may read. project narrows to one repository by name; state "done" lists finished threads instead of active ones. Threads with their own checkout also have head (commit), pushed, and files they changed against their base (up to 30, moreFiles for the rest): compare them before starting work on the same files, and use after to build on one. A thread or card part that has not started has waiting: reason (held-card, approval, admission, after-thread or host-offline), detail and, in a line, position. Parts of your cards nobody started are listed first as card:<cardId>:<partId>, which thread_message and card_update accept. Read-only.',
+          'List the threads on this host by most recent activity, for questions such as "what is running?", "what is waiting on me?" or "what did I do in shop yesterday?". Each has its id, title, repository (null for one with none), state (running, needs-input when it waits for the person, idle, failed, done), its latest report, lifecycle: its one state (queued, running, waiting with waiting.on person, thread, checks, room or limit, verified when Ramu saw its checks pass after the last change, delivered with how and its link, archived), plus outcome finished, failed or stopped on a run that ended, and path, the folder it works in (its worktree, with branch, or the repository’s checkout it shares; checkouts when it spans several repositories), which you may read. repository narrows to one by name; state "done" lists finished threads instead of active ones. Threads with their own checkout also have head (commit), pushed, and files they changed against their base (up to 30, moreFiles for the rest): compare them before starting work on the same files, and use after to build on one. A thread or card part that has not started has waiting: reason (held-card, approval, admission, after-thread or host-offline), detail and, in a line, position. Parts of your cards nobody started are listed first as card:<cardId>:<partId>, which thread_message and card_update accept. Read-only.',
         inputSchema: {
-          project: z.string().min(1).max(200).optional(),
+          repository: z.string().min(1).max(200).optional(),
           state: z.enum(['active', 'done']).optional(),
           limit: z.number().int().min(1).max(50).optional(),
           offset: z.number().int().min(0).max(10_000).optional().describe('Threads to skip, to page past more.'),
-          brief: briefInput.describe('Only id, title, project, state, lifecycle state and lastActiveAt.'),
+          brief: briefInput.describe('Only id, title, repository, state, lifecycle state and lastActiveAt.'),
           query: z.string().trim().min(1).max(200).optional().describe('Words in the title, brief or branch.'),
           since: sinceInput.describe('Only threads active at or after this ISO time or epoch milliseconds.'),
           reportChars: reportCharsInput,
         },
       },
-      ({ project, state, ...narrow }) =>
-        this.result(() => this.listThreads(session.taskId, project, state, narrow), true),
+      ({ repository, state, ...narrow }) =>
+        this.result(async () => {
+          const { threads, ...rest } = await this.listThreads(session.taskId, repository, state, narrow)
+          return { threads: threads.map(inRepository), ...rest }
+        }, true),
     )
-    // Threads read project folders to answer questions, so they keep project_list where threads may not start threads.
+    // Threads read repository folders to answer questions, so they keep repository_list where threads may not start threads.
     if (manager || this.enabled())
       server.registerTool(
-        'project_list',
+        'repository_list',
         {
           description:
             "List the repositories on this host, or on another host your agents can use (host), by name with aliases and descriptions, to choose where thread_start should start a thread. On this host each repository has its absolute path (and repos when it has several repositories), so read its files there directly instead of searching the disk; reachable false means the folder is missing now, such as a drive that is not mounted, and workingHere names a thread at work in that folder right now: change nothing there until it is done. finishedWork branch means finished changes there stay on their branch: do not push or open a pull request unless the person asks. Another host's repositories come without paths. The answer names the host's platform and architecture (darwin, linux or win32; arm64 or x64): pick a host that can build the task, such as darwin for an iOS build. query and limit narrow the list; more counts the rest.",
@@ -2505,7 +2521,7 @@ export class ThreadService {
     )
     if (!this.enabled()) return
     server.registerTool(
-      'project_add',
+      'repository_add',
       {
         description:
           "Add a repository to this host when the person asks to work on a repository that is not one yet: url clones it beside their other repositories, path registers a folder already on this host. A repository that already has that remote is reused, not cloned again. Then start work there with thread_start. Outside Full access the person approves it on a card: the call returns pending at once and the result arrives as a message. Uses the host's own Git credentials; never put a password or token in the URL.",
@@ -2522,12 +2538,13 @@ export class ThreadService {
         },
       },
       ({ requestId, ...input }) =>
-        this.once(sessionId, 'project_add', requestId, async () => {
+        this.once(sessionId, 'repository_add', requestId, async () => {
           const add = async () => {
-            const project = await this.addProject(input)
+            const { projectId, ...added } = await this.addProject(input)
             return {
-              ...project,
-              note: `Start work there with thread_start and project "${project.name}".`,
+              repositoryId: projectId,
+              ...added,
+              note: `Start work there with thread_start and repository "${added.name}".`,
             }
           }
           if (this.agents.get(sessionId).settings.access === 'full') return add()
@@ -2539,7 +2556,7 @@ export class ThreadService {
               : `Add ${input.path} as a repository.`,
             {},
             {
-              tool: 'project_add',
+              tool: 'repository_add',
               allowed: async () => JSON.stringify(await add()),
               declined: () => 'The person chose not to add this repository. Do not retry.',
             },
@@ -2552,7 +2569,7 @@ export class ThreadService {
     )
     if (!helper)
       server.registerTool(
-        'project_create',
+        'repository_create',
         {
           description: `Create an empty repository, a folder with its own Git repository, when the person asks to build something that needs one. Outside Full access the person approves the folder and location on a card: the call returns pending at once and their answer arrives as a message with the result; if they decline, do not retry.
 With continue (the default), a thread with no repository moves into this repository when the turn ends, but one of the person's projects stays as it is: the repository is only registered and you offer to start a thread in it; from another repository, a linked thread starts there with the brief. In either case, tell the person and end your turn.`,
@@ -2570,7 +2587,8 @@ With continue (the default), a thread with no repository moves into this reposit
             requestId: REQUEST_ID,
           },
         },
-        (input) => this.once(sessionId, 'project_create', input.requestId, () => this.createProject(sessionId, input)),
+        (input) =>
+          this.once(sessionId, 'repository_create', input.requestId, () => this.createProject(sessionId, input)),
       )
     if (!helper)
       server.registerTool(
@@ -2609,14 +2627,14 @@ With continue (the default), a thread with no repository moves into this reposit
               .boolean()
               .optional()
               .describe(
-                'true: starts nothing and shows the threads as suggestions the person can start, have done here or dismiss. Each takes title, why, prompt, and project when it needs one. For separate work you noticed and would otherwise ask about.',
+                'true: starts nothing and shows the threads as suggestions the person can start, have done here or dismiss. Each takes title, why, prompt, and repository when it needs one. For separate work you noticed and would otherwise ask about.',
               ),
             subagent: SUBAGENT_CHOICE,
           },
         },
         (
           {
-            threads: asked,
+            threads: named,
             request,
             access,
             host,
@@ -2632,6 +2650,7 @@ With continue (the default), a thread with no repository moves into this reposit
           extra,
         ) =>
           this.once(sessionId, 'thread_start', requestId, async () => {
+            const asked = named.map(({ repository, ...entry }) => ({ ...entry, project: repository }))
             if (suggest) return this.suggestThreads(sessionId, asked)
             if (reportBack === false && (race || host || asked.some((entry) => entry.id || entry.needs?.length)))
               throw new Error(
@@ -2704,7 +2723,7 @@ With continue (the default), a thread with no repository moves into this reposit
       'card_update',
       {
         description:
-          "Change a card of threads to start that you put up in this thread (its cardId came from thread_start as splitId or matched.cardId) while the person has not acted on it, instead of putting up another: the request line, a part's title, prompt (its brief), goal, project or needs, a part to add (a new id with prompt and project) or parts to remove. The card changes in place. Once the person started, replied or chose Start anyway, it stays as it is.",
+          "Change a card of threads to start that you put up in this thread (its cardId came from thread_start as splitId or matched.cardId) while the person has not acted on it, instead of putting up another: the request line, a part's title, prompt (its brief), goal, repository or needs, a part to add (a new id with prompt and repository) or parts to remove. The card changes in place. Once the person started, replied or chose Start anyway, it stays as it is.",
         inputSchema: {
           cardId: z.string().min(1).max(100),
           request: z.string().min(1).max(300).optional(),
@@ -2715,7 +2734,7 @@ With continue (the default), a thread with no repository moves into this reposit
                 title: z.string().min(1).max(200).optional(),
                 prompt: z.string().min(1).max(100_000).optional(),
                 goal: z.string().max(8000).optional().describe('An empty goal clears it.'),
-                project: z.string().min(1).max(200).optional(),
+                repository: z.string().min(1).max(200).optional(),
                 needs: z
                   .array(PART_ID)
                   .max(MAX_THREADS_PER_CALL - 1)
@@ -2727,16 +2746,19 @@ With continue (the default), a thread with no repository moves into this reposit
           remove: z.array(PART_ID).max(MAX_THREADS_PER_CALL).optional(),
         },
       },
-      ({ cardId, ...change }) =>
+      ({ cardId, parts, ...change }) =>
         this.result(async () => {
-          const card = await this.cardSplits(sessionId).revise(this.agents.get(sessionId).taskId, cardId, change)
+          const card = await this.cardSplits(sessionId).revise(this.agents.get(sessionId).taskId, cardId, {
+            ...change,
+            ...(parts ? { parts: parts.map(({ repository, ...part }) => ({ ...part, project: repository })) } : {}),
+          })
           return {
             cardId: card.id,
             request: card.request,
             parts: card.parts.map((part) => ({
               id: part.id,
               title: part.job,
-              project: part.project.name,
+              repository: part.project.name,
               needs: part.needs,
             })),
             note: 'The card shows the change in place.',
@@ -2805,7 +2827,7 @@ With continue (the default), a thread with no repository moves into this reposit
         inputSchema: {
           threadId: z.string().max(100).optional(),
           threadIds: z.array(z.string().min(1).max(100)).min(1).max(50).optional().describe('Several threads at once.'),
-          brief: briefInput.describe('Only id, title, project, state and lifecycle state.'),
+          brief: briefInput.describe('Only id, title, repository, state and lifecycle state.'),
           limit: z
             .number()
             .int()
@@ -2871,7 +2893,7 @@ With continue (the default), a thread with no repository moves into this reposit
                 relation: entry.relation,
               })),
               ...remoteRows.map(({ latest: _latest, step: _step, tools: _tools, ...row }) => row),
-            ]
+            ].map(inRepository)
           return [
             ...(await Promise.all(
               chosen.map(async (entry) => ({
@@ -2891,17 +2913,17 @@ With continue (the default), a thread with no repository moves into this reposit
               })),
             )),
             ...remoteRows,
-          ]
+          ].map(inRepository)
         }),
     )
     server.registerTool(
       'thread_board',
       {
         description:
-          'The threads of this host, or of one repository by name, as a board: grouped by lifecycle state (queued, running, waiting, verified, delivered), each with its title, project, branch, declared scope, what it does right now (now), what it waits on (waiting: person, thread, checks, room or limit) and what it delivered (pushed, or its pull request). Read-only; use it to see what runs in parallel before starting more.',
-        inputSchema: { project: z.string().max(200).optional() },
+          'The threads of this host, or of one repository by name, as a board: grouped by lifecycle state (queued, running, waiting, verified, delivered), each with its title, repository, branch, declared scope, what it does right now (now), what it waits on (waiting: person, thread, checks, room or limit) and what it delivered (pushed, or its pull request). Read-only; use it to see what runs in parallel before starting more.',
+        inputSchema: { repository: z.string().max(200).optional() },
       },
-      ({ project }) => result(async () => this.board(this.agents.get(sessionId).taskId, project)),
+      ({ repository }) => result(async () => this.board(this.agents.get(sessionId).taskId, repository)),
     )
     server.registerTool(
       'thread_message',
@@ -4038,7 +4060,7 @@ With continue (the default), a thread with no repository moves into this reposit
     if (threads.some((entry) => entry.bringChanges))
       throw new Error('bringChanges works only on this host: uncommitted changes never leave it.')
     if (threads.some((entry) => !entry.project?.trim()))
-      throw new Error(`Name the repository on ${host.name} for every thread (project_list with host lists them).`)
+      throw new Error(`Name the repository on ${host.name} for every thread (repository_list with host lists them).`)
     const go = () => this.startRemoteNow(sessionId, caller, callerTask, host, threads, settings, depth, choice)
     // Full access starts them at once, as the person chose that mode for this thread.
     if (caller.settings.access !== 'full') {
@@ -4154,7 +4176,7 @@ With continue (the default), a thread with no repository moves into this reposit
     )
     this.agents.threadsStarted(sessionId, started)
     return {
-      started: started.map((entry) => ({ threadId: entry.taskId, ...entry })),
+      started: started.map(startedIn),
       note: `These run on ${host.name}. Each reports back here when it finishes or needs input; a thread waiting for the host starts when it is reachable again, for up to a day.`,
     }
   }
@@ -4267,7 +4289,7 @@ With continue (the default), a thread with no repository moves into this reposit
   }
 
   /** Suggestions instead of starts: one card, and the agent carries on without an answer. */
-  private async suggestThreads(sessionId: string, threads: z.infer<typeof thread>[]) {
+  private async suggestThreads(sessionId: string, threads: AskedThread[]) {
     const caller = this.agents.get(sessionId)
     if (!this.splits) throw new Error('This host cannot show suggestions. Say in your reply what you would do next.')
     const callerProject = this.workspace.getTask(caller.taskId).projectId
@@ -4291,7 +4313,7 @@ With continue (the default), a thread with no repository moves into this reposit
     return {
       suggested: split.parts.map((part) => ({
         title: part.job,
-        project: part.project.id === NO_PROJECT ? null : part.project.name,
+        repository: part.project.id === NO_PROJECT ? null : part.project.name,
       })),
       note: 'Nothing started. The person sees them on a card and chooses; do not list them again in your reply or wait for an answer.',
     }
@@ -4299,7 +4321,7 @@ With continue (the default), a thread with no repository moves into this reposit
 
   private async proposeParts(
     sessionId: string,
-    threads: z.infer<typeof thread>[],
+    threads: AskedThread[],
     call: {
       request?: string
       access?: AgentSettings['access']
@@ -4333,8 +4355,8 @@ With continue (the default), a thread with no repository moves into this reposit
         if (!project)
           throw new Error(
             host
-              ? `Name the repository on ${host} for the part "${id}" (project_list with host lists them).`
-              : `Name the repository for the part "${id}": this thread has none (project_list lists them).`,
+              ? `Name the repository on ${host} for the part "${id}" (repository_list with host lists them).`
+              : `Name the repository for the part "${id}": this thread has none (repository_list lists them).`,
           )
         const extra = conflicting.filter(
           (key) => rest[key] !== undefined && !(key === 'checkout' && rest.checkout === 'worktree'),
@@ -4383,7 +4405,7 @@ With continue (the default), a thread with no repository moves into this reposit
       splitId: split.id,
       parts: split.parts.map((part) => ({
         id: part.id,
-        project: part.project.name,
+        repository: part.project.name,
         ...(part.host ? { host: part.host } : {}),
         needs: part.needs,
         ...(part.goal ? { goal: part.goal } : {}),
@@ -4479,7 +4501,7 @@ With continue (the default), a thread with no repository moves into this reposit
           )
         if (!project)
           throw new Error(
-            `${host.name} has no repository named "${clipText(part.project, 80)}" for the part "${part.id}"; see project_list with host.`,
+            `${host.name} has no repository named "${clipText(part.project, 80)}" for the part "${part.id}"; see repository_list with host.`,
           )
         return { ...part, remote: { host, projectId: project.id, projectName: project.name } }
       }),
@@ -5078,7 +5100,7 @@ With continue (the default), a thread with no repository moves into this reposit
       if (found) return found
     }
     throw new Error(
-      `No repository here. Pass --project with one of: ${projects.map((p) => p.name).join(', ') || 'none yet; add a folder in Ramu'}.`,
+      `No repository here. Pass --repository with one of: ${projects.map((p) => p.name).join(', ') || 'none yet; add a folder in Ramu'}.`,
     )
   }
 
@@ -5316,7 +5338,7 @@ With continue (the default), a thread with no repository moves into this reposit
       `Create the empty folder ${input.name} with its own Git repository and add it.`,
       { projectLocation: location },
       {
-        tool: 'project_create',
+        tool: 'repository_create',
         allowed: async () => {
           this.workspace.rememberProjectParent(location.parent)
           return JSON.stringify(await this.makeProject(sessionId, input, location))
@@ -5350,18 +5372,18 @@ With continue (the default), a thread with no repository moves into this reposit
       project: { id: string; name: string }
     }
     const created = {
-      projectId: project.id,
+      repositoryId: project.id,
       name: project.name,
       path,
     }
     if (input.continue === false)
-      return { ...created, next: `Start work there with thread_start and project "${project.name}".` }
+      return { ...created, next: `Start work there with thread_start and repository "${project.name}".` }
     const brief = input.brief.trim()
     const callerTask = this.workspace.getTask(caller.taskId)
     if (isConversationThread(this.db, caller.taskId))
       return {
         ...created,
-        next: `The repository exists, and this conversation stays where it is. Tell the person in one line that the repository was created and offer to start a thread in it, then end your turn. Start it with thread_start and project "${project.name}" only when the person agrees, carrying the brief: ${clipText(input.brief.trim(), 1000)}`,
+        next: `The repository exists, and this conversation stays where it is. Tell the person in one line that the repository was created and offer to start a thread in it, then end your turn. Start it with thread_start and repository "${project.name}" only when the person agrees, carrying the brief: ${clipText(input.brief.trim(), 1000)}`,
       }
     if (callerTask.projectId === NO_PROJECT) {
       // The tool runs inside this thread's turn, so the thread moves once the turn has ended (see moveThreads).
@@ -5602,7 +5624,7 @@ With continue (the default), a thread with no repository moves into this reposit
     return started
   }
 
-  /** `conversation_start`: another project of the person's own, with nothing tying it to the one that started it. */
+  /** `project_start`: another project of the person's own, with nothing tying it to the one that started it. */
   private async startConversation(
     sessionId: string,
     input: {
@@ -5631,7 +5653,7 @@ With continue (the default), a thread with no repository moves into this reposit
         projects.find((entry) => entry.id === name) ??
         projects.find((entry) => entry.name.toLowerCase() === wanted) ??
         projects.find((entry) => entry.aliases?.some((alias) => alias.toLowerCase() === wanted))
-      if (!found) throw new Error(`No repository is named "${clipText(name, 80)}". project_list lists them all.`)
+      if (!found) throw new Error(`No repository is named "${clipText(name, 80)}". repository_list lists them all.`)
       const identity = reach?.apart(found.id)
       if (identity && !input.otherIdentity)
         throw new Error(
@@ -5770,10 +5792,10 @@ With continue (the default), a thread with no repository moves into this reposit
 
   /** One task as a race: the same brief once per model, each in its own worktree, with its model named on its first line. */
   private async raceThreads(
-    threads: z.infer<typeof thread>[],
+    threads: AskedThread[],
     handles: string[],
     { host, model, login }: { host?: string; model?: string; login?: string },
-  ): Promise<z.infer<typeof thread>[]> {
+  ): Promise<AskedThread[]> {
     const [task] = threads
     if (threads.length !== 1 || !task || task.id || task.needs?.length)
       throw new Error('A race runs one task: pass one thread, without id or needs.')
@@ -5802,7 +5824,7 @@ With continue (the default), a thread with no repository moves into this reposit
    * the skill's model and effort (the call's model when it names one, else this thread's for whatever the skill leaves
    * out) and only reads when the skill says so. `skills` says what each runs on, and why it fell back when it did.
    */
-  private async skillThreads<T extends z.infer<typeof thread>>(
+  private async skillThreads<T extends AskedThread>(
     sessionId: string,
     threads: T[],
     call: { access?: AgentSettings['access']; model?: string },
@@ -6499,7 +6521,7 @@ With continue (the default), a thread with no repository moves into this reposit
   /** Starts threads in one call, not as parts of a card: thread_start without ids, and branches_combine. */
   private async startThreads(
     sessionId: string,
-    threads: (z.infer<typeof thread> & Pick<ThreadRequest, 'settings'>)[],
+    threads: (AskedThread & Pick<ThreadRequest, 'settings'>)[],
     {
       access,
       host,
@@ -6703,8 +6725,7 @@ With continue (the default), a thread with no repository moves into this reposit
       started: started.map((entry, index) => {
         const match = toStart[index]?.match
         return {
-          threadId: entry.taskId,
-          ...entry,
+          ...startedIn(entry),
           ...(match
             ? {
                 overlap: {
@@ -6945,7 +6966,7 @@ With continue (the default), a thread with no repository moves into this reposit
     const shown = (named.length ? projects.filter((p) => named.includes(p.id)) : projects).slice(0, 25)
     const more = (named.length ? named.length : projects.length) - shown.length
     throw new Error(
-      `This conversation has no repository of its own, and no repository matched this brief confidently. Nothing was started. ${named.length ? 'It could be' : 'Repositories on this host'}: ${shown.map((p) => `${p.name}${p.description ? ` (${clipText(p.description, 60)})` : ''}`).join(', ')}${more > 0 ? `, and ${more} more (project_list)` : ''}. Call project_list, ask the person which one they mean with ask_user, then call thread_start again with project set to its name. Pass scratch true only when the person wants a thread with no repository.`,
+      `This conversation has no repository of its own, and no repository matched this brief confidently. Nothing was started. ${named.length ? 'It could be' : 'Repositories on this host'}: ${shown.map((p) => `${p.name}${p.description ? ` (${clipText(p.description, 60)})` : ''}`).join(', ')}${more > 0 ? `, and ${more} more (repository_list)` : ''}. Call repository_list, ask the person which one they mean with ask_user, then call thread_start again with project set to its name. Pass scratch true only when the person wants a thread with no repository.`,
     )
   }
 
@@ -7690,7 +7711,7 @@ With continue (the default), a thread with no repository moves into this reposit
       columns[lifecycle.state].push({
         threadId: task.id,
         title: task.title,
-        project: names.get(task.projectId) ?? 'No project',
+        repository: names.get(task.projectId) ?? null,
         ...(task.branch ? { branch: task.branch } : {}),
         ...(scope.length ? { scope } : {}),
         ...(task.step ? { now: [task.step.label, task.step.detail].filter(Boolean).join(' ') } : {}),
