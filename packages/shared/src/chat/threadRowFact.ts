@@ -147,7 +147,7 @@ export function threadRowState({
 }: {
   status: { kind: string; short?: string } | null | undefined
   waits?: { tone: 'quiet' | 'need' | 'bad' } | null
-  pullRequest?: { state: string; stage: string; checks?: string } | null
+  pullRequest?: { state: string; stage: string; checks?: string; checksCancelled?: boolean } | null
   /** The thread is marked done, which its list goes by too: nothing else gives or takes the check mark. */
   done: boolean
 }): RowState | null {
@@ -165,6 +165,7 @@ export function threadRowState({
   }
   if (pullRequest?.state === 'open') {
     // Older hosts send no `checks`, only the stage.
+    if (pullRequest.checksCancelled) return null
     if (pullRequest.checks === 'failure' || pullRequest.stage === 'checks-failing') return 'checks-failed'
     if (pullRequest.checks === 'pending' || pullRequest.stage === 'checks-pending') return 'checks-running'
   }

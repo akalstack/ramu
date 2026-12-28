@@ -48,8 +48,8 @@ export function newActionOf(section: Section): 'routine' | 'thread' {
 }
 
 /**
- * The sidebar's counts. Only what waits on the person counts, and each thing once (see countBadges): Needs you counts
- * its threads and hosts, and Pull requests the ones waiting on the person that no thread on Needs you holds. Every other
+ * The sidebar's counts. Only what waits on the person counts (see countBadges): Needs you counts its threads and hosts,
+ * and Pull requests the ones on its page that need the person. Every other
  * section has no badge; its list's group headers carry plain numbers instead.
  */
 export function railBadges(counts: { needsYou: number; pullRequestsWaiting: number }): Record<Section, number> {

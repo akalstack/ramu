@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { createElement, isValidElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, expect, it, vi } from 'vitest'
@@ -10,6 +12,7 @@ const state = vi.hoisted(() => ({
   computers: [] as Partial<Computer>[],
 }))
 vi.mock('../src/Menu', () => ({
+  afterMenuCloses: (open: () => void) => open(),
   Menu: ({ items }: { items: MenuEntry[] }) => {
     state.items = items
     return null
@@ -63,4 +66,36 @@ it('is not drawn with one host and nothing else to pick', () => {
   state.computers = [{ id: 'here', name: 'Mac mini', status: 'connected', local: true }]
   renderToStaticMarkup(createElement(RunOnMenu, { className: '', onPick: () => {}, unavailable: () => null }))
   expect(state.items).toEqual([])
+})
+
+const shown = () => state.items.map((item) => ('label' in item ? text(item.label).trim() : '—'))
+const draw = (onAdd: () => void) =>
+  renderToStaticMarkup(createElement(RunOnMenu, { className: '', onPick: () => {}, unavailable: () => null, onAdd }))
+
+it('offers Add a host… after a line, with this computer alone too', () => {
+  state.computers = [{ id: 'here', name: 'Mac mini', status: 'connected', local: true }]
+  const add = vi.fn()
+  draw(add)
+  expect(shown()).toEqual(['Mac mini', '—', 'Add a host…'])
+  const last = state.items.at(-1)!
+  if ('onSelect' in last) last.onSelect?.()
+  expect(add).toHaveBeenCalledOnce()
+})
+
+it('lists a host added over SSH by its name alone', () => {
+  state.computers = [
+    { id: 'here', name: 'Mac mini', status: 'connected', local: true },
+    { id: 'server', name: 'Server', status: 'connected' },
+    { id: 'box', name: 'Build box', status: 'connected', ssh: 'me@box' },
+  ]
+  draw(() => {})
+  expect(shown()).toEqual(['Mac mini', 'Server', 'Build box', '—', 'Add a host…'])
+})
+
+it('no picker reads ~/.ssh/config: its names are suggested in Add a host only', () => {
+  const src = join(import.meta.dirname, '../src')
+  const readers = readdirSync(src, { recursive: true, encoding: 'utf8' })
+    .filter((file) => /\.tsx?$/.test(file))
+    .filter((file) => readFileSync(join(src, file), 'utf8').includes("'computers.sshHosts'"))
+  expect(readers).toEqual([join('settings', 'access', 'AddHostDialog.tsx')])
 })

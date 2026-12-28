@@ -4,10 +4,10 @@
   position: relative;
   overflow: hidden;
   color: var(--soft);
-  --link: #fff;
+  --link: var(--text);
 }
 .field :focus-visible {
-  outline-color: #fff;
+  outline-color: var(--text);
 }
 
 /* Hero */
@@ -41,27 +41,29 @@
   margin-top: 18px;
   font-size: 14.5px;
 }
-.hero-demo {
+.hero-film {
   position: relative;
-  margin-top: -270px;
+  margin-top: -290px;
 }
-.works-with {
-  margin-top: 72px;
+.home .works-with {
+  margin-top: clamp(56px, 7vw, 96px);
 }
-.works-with p {
-  color: var(--muted);
+.home .works-with h2 {
+  max-width: none;
+  font-size: clamp(22px, 2.3vw, 32px);
+  letter-spacing: -0.03em;
 }
 .works-with ul {
   display: flex;
   flex-wrap: wrap;
-  gap: 14px 40px;
-  margin-top: 16px;
+  gap: 16px 44px;
+  margin-top: 24px;
 }
 .works-with li {
   display: flex;
   align-items: center;
   gap: 12px;
-  color: #fff;
+  color: var(--text);
   font-size: 19px;
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -82,46 +84,40 @@
 .part .lead a {
   margin-right: 10px;
 }
-.aside {
-  max-width: 44em;
-  margin-top: 40px;
-  color: var(--muted);
-}
-
-.more {
+.facts {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 48px clamp(32px, 5vw, 80px);
+  gap: 32px clamp(32px, 5vw, 80px);
   margin-top: clamp(40px, 6vw, 72px);
 }
-.more h3,
+.facts li {
+  color: var(--muted);
+}
+.facts b {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--text);
+  font-size: 22px;
+  letter-spacing: -0.02em;
+}
+.more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+  margin-top: clamp(40px, 5vw, 64px);
+  color: var(--muted);
+}
 .ways h3 {
   font-size: 22px;
   font-weight: 700;
   letter-spacing: -0.02em;
-}
-.more li {
-  margin-top: 24px;
-}
-.more li a {
-  color: #fff;
-  font-weight: 650;
-  text-decoration-color: #6d6d78;
-  text-underline-offset: 4px;
-}
-.more li a:hover {
-  text-decoration-color: currentColor;
-}
-.more li p {
-  margin-top: 4px;
-  color: var(--muted);
 }
 
 /* Download */
 .home .closing {
   margin-top: clamp(120px, 16vw, 220px);
   padding-block: clamp(72px, 9vw, 130px) clamp(56px, 6vw, 88px);
-  background: #16132a;
+  background: var(--field);
 }
 .ways {
   display: grid;
@@ -136,8 +132,8 @@
 .ways code {
   padding: 3px 7px;
   border-radius: 6px;
-  background: #2a2450;
-  color: #fff;
+  background: var(--field-code);
+  color: var(--text);
   font-size: 13px;
   overflow-wrap: anywhere;
 }
@@ -175,10 +171,10 @@
     translate: 0 100%;
     opacity: 1;
   }
-  .hero-demo {
-    margin-top: -240px;
+  .hero-film {
+    margin-top: -210px;
   }
-  .more,
+  .facts,
   .ways {
     grid-template-columns: minmax(0, 1fr);
   }

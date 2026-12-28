@@ -1,3 +1,4 @@
+import { repeat } from '@ramu/shared/repeat'
 import { ROUTINE_VIEW, routineNarrowing, showsRoutineTools, viewRoutines } from '@ramu/shared/routineList'
 import { useKeptState } from '../lib/folds'
 import { listedRoutines, RoutineToolbar } from './RoutineTools'
@@ -161,6 +162,7 @@ export function useRoutines() {
   const [routines, setRoutines] = useState<Routine[]>([]),
     [runs, setRuns] = useState<RoutineRun[]>([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const [failover, setFailover] = useState<RoutineFailoverStatus | null>(null)
   const { invoke } = useHost()
   const { on } = useHostRuntime()
@@ -170,6 +172,10 @@ export function useRoutines() {
       setRoutines(s)
       setRuns(r)
       setFailover(f)
+      setError(null)
+    } catch (reason) {
+      setError(errorText(reason))
+      throw reason
     } finally {
       setLoading(false)
     }
@@ -178,7 +184,7 @@ export function useRoutines() {
     void reload().catch((e) => notifyError(errorText(e), 'Routines'))
     return onRoutineChanges(on, () => void reload().catch(() => {}))
   }, [reload, on])
-  return { routines, runs, failover, reload, loading }
+  return { routines, runs, failover, reload, loading, error }
 }
 /** Where a host's routines fail over to; null when it could not be read. */
 const readFailover = (invoke: ReturnType<typeof useHost>['invoke']) => invoke('routines.failover').catch(() => null)
@@ -1193,8 +1199,7 @@ function OtherHostRoutines({
   useEffect(() => {
     if (offline) return
     void reload().catch(() => {})
-    const timer = setInterval(() => void reload().catch(() => {}), 30_000)
-    return () => clearInterval(timer)
+    return repeat(reload, 30_000)
   }, [reload, offline])
   // An offline host counts what was last read; the section says it is empty only when every host has nothing.
   const known = loaded || offline

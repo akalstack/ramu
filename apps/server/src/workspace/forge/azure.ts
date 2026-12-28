@@ -48,6 +48,7 @@ import {
   FILES_PAGE,
   TIMELINE_LENGTH,
   boundedPatch,
+  oneOrNone,
   opening,
   registerForgeAdapter,
   type CiRun,
@@ -1266,6 +1267,29 @@ function idOf(url: string): number {
   return Number(match[1])
 }
 
+/** The list of only the pull request `url` names; see `ForgeAdapter.onePullRequest`. */
+export async function onePullRequest(cwd: string, url: string): Promise<PullRequestList> {
+  try {
+    const a = await access(cwd)
+    const [viewer, raws] = await Promise.all([
+      viewerOf(a),
+      oneOrNone(repoApi<RawListPullRequest>(a, `/pullrequests/${idOf(url)}`), () => repoApi(a)),
+    ])
+    const viewerId = viewer?.id ?? null
+    const rows = raws.map((raw) => parseListPullRequest(raw, a.repo, viewerId))
+    return {
+      availability: 'ready',
+      service: 'azure',
+      viewer: viewer?.providerDisplayName ?? null,
+      pullRequests: await pullRequestRows(a, viewerId, rows),
+    }
+  } catch (error) {
+    if (error instanceof ForgeError && error.availability)
+      return { availability: error.availability, service: 'azure', viewer: null, pullRequests: [] }
+    throw error
+  }
+}
+
 /**
  * What a completed pull request put on its target: Azure DevOps's last merge commit, which is the merge commit, the
  * squashed commit or the last rebased one. Only a rebase completion lists the commits, whose titles tell that run.
@@ -2138,6 +2162,7 @@ registerForgeAdapter({
   branchCiRuns,
   ciRunLogs,
   listPullRequests,
+  onePullRequest,
   pullRequestPage,
   mergeOptions,
   pullRequestAction,

@@ -1,5 +1,6 @@
 import QRCode from 'qrcode'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { repeat } from '@ramu/shared/repeat'
 import type { PairingOffer } from '@ramu/shared/types'
 import type { invoke as Invoke } from '../ipc'
 import { errorText } from '../lib/errors'
@@ -60,17 +61,14 @@ export function usePairingOffer(invoke: typeof Invoke, role: 'owner' | 'viewer',
     if (!offerId || joined) return
     let live = true
     const check = () =>
-      invoke('network.offer', offerId).then(
-        (result) => {
-          if (live && result.state === 'redeemed' && result.device)
-            setJoined({ name: result.device.name, role: result.device.role ?? 'owner' })
-        },
-        () => {},
-      )
-    const id = window.setInterval(() => void check(), 1500)
+      invoke('network.offer', offerId).then((result) => {
+        if (live && result.state === 'redeemed' && result.device)
+          setJoined({ name: result.device.name, role: result.device.role ?? 'owner' })
+      })
+    const stop = repeat(check, 1500)
     return () => {
       live = false
-      window.clearInterval(id)
+      stop()
     }
   }, [invoke, offerId, joined])
   // Withdraws an unused code once it is no longer shown; a crash still relies on its expiry.

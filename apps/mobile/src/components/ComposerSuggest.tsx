@@ -6,6 +6,7 @@ import { useRouter } from 'expo-router'
 import { Command, FileText, GitPullRequest, MessagesSquare, Sparkles } from '../icons'
 import type { AgentProvider, ProviderCatalog, PullRequestSummary, SkillInfo } from '@ramu/shared/types'
 import { acceptComposerTrigger, composerTrigger } from '@ramu/shared/chat/composerTrigger'
+import { isConversation } from '@ramu/shared/chat/conversations'
 import { slashCommand, type CommandLabel } from '@ramu/shared/chat/composerCommands'
 import { pullRequestChipSource, pullRequestOptions, threadChipSource, threadOptions } from '@ramu/shared/chat/linkChips'
 import { PULL_REQUEST_STAGE_LABEL, pullRequestStage } from '@ramu/shared/pullRequests'
@@ -16,6 +17,7 @@ import type { TranslationValues } from '@ramu/shared/i18n'
 import { font, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
 import { workHref } from '../runtime/places'
+import { noteOpenedChat } from '../runtime/newChat'
 import { STANDALONE } from '../runtime/types'
 import { ProviderIcon } from './Logos'
 import { T, tap } from './ui'
@@ -148,6 +150,7 @@ export function useComposerSuggest({
   const offersSecret = !!onSecret
   const listsPullRequests = mode === '#'
   const chat = chatId ? store.chats.find((entry) => entry.id === chatId) : undefined
+  const inProject = !!chat && isConversation(chat)
   // The project whose pull requests `#` lists: the thread's, or the one a new thread starts in.
   const projectId = chat
     ? chat.projectId === STANDALONE
@@ -238,13 +241,18 @@ export function useComposerSuggest({
     const goSettings = (section: string) => () => router.push(hostSettingsLink(store, computerId, section))
     // A tab is gone to, not pushed over the thread.
     const goTab = (to: Parameters<typeof router.navigate>[0]) => () => router.navigate(to)
+    // In a project, /new starts another project on its host.
+    const startProject = () => {
+      noteOpenedChat(store, { host: computerId, missed: null, standIn: false })
+      router.push({ pathname: '/new-chat', params: { host: computerId } })
+    }
     const commands: Choice[] = [
       {
         id: 'new',
         label: slashCommand('new'),
-        description: say('Start a new thread'),
+        description: inProject ? say('Start a new project') : say('Start a new thread'),
         kind: 'Command',
-        run: go('/new'),
+        run: inProject ? startProject : go('/new'),
       },
       ...(goals
         ? [
@@ -467,6 +475,7 @@ export function useComposerSuggest({
     query,
     data,
     chatId,
+    inProject,
     compact,
     computerId,
     hostCatalogs,

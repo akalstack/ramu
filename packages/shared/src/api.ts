@@ -1764,6 +1764,8 @@ export interface RamuMethods extends ArtifactMethods {
   'tasks.pin'(taskId: string, pinned: boolean): Task
   /** Saves the person's own list order: each thread with its place. */
   'tasks.reorder'(places: [taskId: string, place: number][]): void
+  /** What a small model suggests for grouping this host's projects; it changes nothing. */
+  'projects.suggestGroups'(): import('./chat/tidyUp').TidySuggestion
   /** Puts projects in a group the person made, changes that group, or takes them out of it. */
   'tasks.group'(groups: [taskId: string, group: import('./types').ProjectGroup | null][]): void
   /**
@@ -2396,6 +2398,11 @@ export interface RamuMethods extends ArtifactMethods {
     includeClosed: boolean,
     force: boolean,
   ): import('./types').PullRequestList
+  /**
+   * The same list with only the pull request `url` names, whatever its state, read from the service: empty when the
+   * service has none with that number. It answers for one the lists do not have; a failed read throws.
+   */
+  'forge.pullRequestByUrl'(taskId: string, repoId: string, url: string): import('./types').PullRequestList
   /**
    * Pull requests of every Git repository in every project on this host, for the Pull requests page. A pull request
    * reachable from two projects is listed once, under the first.
@@ -3211,6 +3218,17 @@ export interface RamuBridge {
     method: M,
     ...args: Parameters<RamuMethods[M]>
   ): Promise<Awaited<ReturnType<RamuMethods[M]>>>
+  /**
+   * Like `invokeOn`, for a read its screen may stop waiting for: `dropRead` with the same number gives it up while it
+   * has not been sent yet. One already on its way still answers.
+   */
+  readOn?<M extends keyof RamuMethods>(
+    readId: number,
+    host: string,
+    method: M,
+    ...args: Parameters<RamuMethods[M]>
+  ): Promise<Awaited<ReturnType<RamuMethods[M]>>>
+  dropRead?(readId: number): void
   /**
    * Like `invokeOn`, for a mutation the caller may send again after a lost connection (a message kept in an outbox):
    * every attempt carries `operationKey`, so a host that already ran it answers with the first result instead of
