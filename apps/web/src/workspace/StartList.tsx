@@ -36,12 +36,12 @@ export function StartList({
         }}
       >
         {places.map(({ place, label, icon, keys }) => (
-          <div key={place} className="flex items-center gap-0.5">
+          <div key={place} className="row-fill flex items-center gap-0.5 rounded-(--radius-control)">
             <Button
               variant="ghost"
               data-place={place}
               onClick={() => onOpen(place)}
-              className="h-auto min-h-9 w-full min-w-0 flex-1 justify-start gap-2.5 px-2.5 text-left text-control font-normal text-foreground"
+              className="row-main h-auto min-h-9 w-full min-w-0 flex-1 justify-start gap-2.5 px-2.5 text-left text-control font-normal text-foreground"
             >
               <span className="flex flex-none items-center text-muted-foreground" aria-hidden="true">
                 {icon}

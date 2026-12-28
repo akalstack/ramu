@@ -917,44 +917,46 @@ export function PullRequestFiles({
                 through the header's tint. */}
                   <div
                     className={cn(
-                      'sticky z-10 flex items-stretch border border-line bg-card',
+                      'sticky z-10 border border-line bg-card',
                       large ? 'top-[calc(var(--review-tabs)+100px)]' : 'top-[calc(var(--review-tabs)+48px)]',
                       open ? 'rounded-t-(--radius-m)' : 'rounded-(--radius-m)',
                     )}
                   >
-                    <Button
-                      variant="ghost"
-                      className={cn(
-                        'h-auto min-w-0 flex-1 justify-start gap-2 rounded-none border-0 bg-transparent px-3 py-2 text-left font-normal hover:bg-hover',
-                        open ? 'rounded-tl-(--radius-m)' : 'rounded-l-(--radius-m)',
-                        isViewed(file) && 'opacity-70',
-                      )}
-                      aria-expanded={open}
-                      onClick={() => setOpen([file.path], !open)}
-                    >
-                      <ChevronRight size={13} className={cn('flex-none transition-transform', open && 'rotate-90')} />
-                      <FileIcon path={file.path} size={14} className="flex-none" />
-                      <FilePath file={file} />
-                      {fileThreads.length + filePending.length > 0 && (
-                        <span className="inline-flex flex-none items-center gap-0.5 text-caption text-muted-foreground">
-                          <MessageSquare size={11} />
-                          {fileThreads.length + filePending.length}
+                    <div className="row-fill flex items-stretch rounded-[inherit]">
+                      <Button
+                        variant="ghost"
+                        className={cn(
+                          'row-main h-auto min-w-0 flex-1 justify-start gap-2 border-0 px-3 py-2 text-left font-normal',
+                          open ? 'rounded-none rounded-tl-(--radius-m)' : 'rounded-none rounded-l-(--radius-m)',
+                          isViewed(file) && 'opacity-70',
+                        )}
+                        aria-expanded={open}
+                        onClick={() => setOpen([file.path], !open)}
+                      >
+                        <ChevronRight size={13} className={cn('flex-none transition-transform', open && 'rotate-90')} />
+                        <FileIcon path={file.path} size={14} className="flex-none" />
+                        <FilePath file={file} />
+                        {fileThreads.length + filePending.length > 0 && (
+                          <span className="inline-flex flex-none items-center gap-0.5 text-caption text-muted-foreground">
+                            <MessageSquare size={11} />
+                            {fileThreads.length + filePending.length}
+                          </span>
+                        )}
+                        {status && <span className="flex-none text-caption text-muted-foreground">{t(status)}</span>}
+                        <span className="flex-none text-caption tabular-nums">
+                          <span className="text-ok">+{file.additions}</span>{' '}
+                          <span className="text-bad">−{file.deletions}</span>
                         </span>
-                      )}
-                      {status && <span className="flex-none text-caption text-muted-foreground">{t(status)}</span>}
-                      <span className="flex-none text-caption tabular-nums">
-                        <span className="text-ok">+{file.additions}</span>{' '}
-                        <span className="text-bad">−{file.deletions}</span>
-                      </span>
-                    </Button>
-                    <label className="flex flex-none cursor-default items-center gap-1.5 border-l border-line px-3 text-caption text-muted-foreground hover:text-foreground">
-                      <Checkbox
-                        checked={isViewed(file)}
-                        title={`${t('Mark as viewed and go to the next file')} (${formatKeys(VIEWED_KEYS)})`}
-                        onCheckedChange={(checked) => tickViewed(file, checked === true)}
-                      />
-                      <span className="@max-[440px]/detail:sr-only">{t('Viewed')}</span>
-                    </label>
+                      </Button>
+                      <label className="flex flex-none cursor-default items-center gap-1.5 rounded-r-[inherit] border-l border-line px-3 text-caption text-muted-foreground hover:bg-hover hover:text-foreground">
+                        <Checkbox
+                          checked={isViewed(file)}
+                          title={`${t('Mark as viewed and go to the next file')} (${formatKeys(VIEWED_KEYS)})`}
+                          onCheckedChange={(checked) => tickViewed(file, checked === true)}
+                        />
+                        <span className="@max-[440px]/detail:sr-only">{t('Viewed')}</span>
+                      </label>
+                    </div>
                   </div>
                   {open && (
                     <NearFileDiff lines={file.additions + file.deletions}>

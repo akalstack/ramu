@@ -12,7 +12,7 @@ const TEXT_SCALE = { default: 1, large: 1.12, larger: 1.25 }
 const font = { control: 13, rowTitle: tokens.PHONE_TYPE.title, rowSecondary: tokens.PHONE_TYPE.secondary }
 
 // Loads ListRow with the theme and its children stubbed, so the row's sizes and parts can be read.
-function load(textSize = 'default', fontScale = 1) {
+function load(textSize = 'default', fontScale = 1, part = 'ListRow', useState = (first) => [first, () => {}]) {
   const module = { exports: {} }
   const code = ts.transpileModule(readFileSync(new URL('../src/components/ListRow.tsx', import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
@@ -34,10 +34,11 @@ function load(textSize = 'default', fontScale = 1) {
         },
         './StatusGlyph': { StatusGlyph: 'StatusGlyph' },
         './ui': { T: 'T' },
+        react: { useState },
         'react/jsx-runtime': require('react/jsx-runtime'),
       })[id] ?? {},
   })
-  return module.exports.ListRow
+  return module.exports[part]
 }
 
 const flat = (node) =>
@@ -113,4 +114,20 @@ test('the state word comes first in its own colour, then the reason in grey', ()
     (node) => node.type === 'T' && node.props.size === tokens.PHONE_TYPE.secondary && node.props.tone === 'text2',
   )
   assert.equal(empty.length, 1)
+})
+
+test('a press fills a grouped row under its own button too, and a press on that button leaves the row unlit', () => {
+  let pressed = false
+  const GroupRow = load('default', 1, 'GroupRow', () => [pressed, (next) => (pressed = next)])
+  const props = { icon: 'Icon', title: 'Update', action: 'Fix', onPress() {} }
+  const draw = (more) => GroupRow({ ...props, ...more })
+  const button = (tree) => flat(tree).find((node) => node.type === 'Pressable')
+  assert.equal(draw().props.style.backgroundColor, 'transparent')
+  button(draw()).props.onPressIn()
+  assert.equal(draw().props.style.backgroundColor, 'pressed')
+  // The row's own button stands beside what is pressed, so its press never reaches the row's.
+  assert.ok(!flat(button(draw())).some((node) => node.props?.children === 'Fix'))
+  assert.equal(draw({ onPress: undefined }).props.style.backgroundColor, 'transparent')
+  button(draw()).props.onPressOut()
+  assert.equal(draw().props.style.backgroundColor, 'transparent')
 })

@@ -19,6 +19,9 @@
   background: var(--pressed);
   color: var(--text);
 }
+.browser-tab-frame[data-active]:hover {
+  background: var(--row-selected-hover);
+}
 button.browser-tab-button,
 button.browser-tab-close {
   display: flex;
@@ -67,7 +70,7 @@ button.browser-tab-close {
   opacity: 1;
 }
 button.browser-tab-close:hover:not(:disabled) {
-  background: var(--pressed);
+  background: var(--over-row);
   color: var(--text);
 }
 button.browser-tab-close svg {

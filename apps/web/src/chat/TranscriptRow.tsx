@@ -26,7 +26,7 @@ export const TONE: Record<ReportTone, string> = {
 const LINE = 'flex min-h-7 min-w-0 items-center gap-2'
 
 /** The one fill under the pointer. It covers a row whole, its line and status with it, never the title alone. */
-const HOVER = 'rounded-(--radius-row) hover:bg-hover'
+const HOVER = 'row-over rounded-(--radius-row) hover:bg-hover'
 
 /** The part of a row's first line that opens it: the title and all that is said beside it. */
 const TRIGGER =
@@ -46,7 +46,7 @@ const CARD_BLOCK = 'rounded-[calc(var(--radius-m)-1px)] p-1'
 
 /** A card that a press anywhere opens: the fill under the pointer and the keyboard's ring both take the card's shape. */
 const CARD_OPENS =
-  'hover:bg-hover has-[[data-row-trigger]:focus-visible]:ring-2 has-[[data-row-trigger]:focus-visible]:ring-ring has-[[data-row-trigger]:focus-visible]:ring-inset [&_[data-row-trigger]:focus-visible]:border-transparent [&_[data-row-trigger]:focus-visible]:ring-0 [&_[data-row-trigger]:focus-visible]:outline-none'
+  'row-over hover:bg-hover has-[[data-row-trigger]:focus-visible]:ring-2 has-[[data-row-trigger]:focus-visible]:ring-ring has-[[data-row-trigger]:focus-visible]:ring-inset [&_[data-row-trigger]:focus-visible]:border-transparent [&_[data-row-trigger]:focus-visible]:ring-0 [&_[data-row-trigger]:focus-visible]:outline-none'
 
 /** Says a row opens, turning as it does. */
 function Caret() {

@@ -193,60 +193,62 @@ export function ReviewThread({
     ) : undefined
   return (
     <article className="overflow-hidden rounded-(--radius-m) shadow-[inset_0_0_0_1px_var(--line)]">
-      <div className={cn('flex h-[30px] items-center gap-1 bg-(--sunken) pr-1.5', open && 'border-b border-(--line)')}>
-        <Button
-          variant="ghost"
-          aria-expanded={open}
-          className="h-full min-w-0 flex-1 justify-start gap-2 rounded-none bg-transparent pr-1 pl-3 text-left font-normal hover:bg-transparent"
-          onClick={() => setOpen((value) => !value)}
-        >
-          <ChevronRight
-            size={12}
-            className={cn(
-              'flex-none text-(--text-3) transition-transform motion-reduce:transition-none',
-              open && 'rotate-90',
-            )}
-          />
-          {location && thread.path && <FileText size={13} className="flex-none text-(--text-3)" aria-hidden="true" />}
-          <span className={cn('min-w-0 shrink truncate text-caption text-muted-foreground', location && 'font-mono')}>
-            {where}
-          </span>
-          <span className="min-w-0 flex-1 truncate text-caption text-(--text-3)">{summary}</span>
-          {thread.outdated && <Pill>{t('Outdated')}</Pill>}
-          {thread.resolved && <Pill>{t('Resolved')}</Pill>}
-        </Button>
-        {setStatus && thread.resolvable && (
+      <div className={cn('bg-(--sunken)', open && 'border-b border-(--line)')}>
+        <div className="row-fill flex h-[30px] items-center gap-1 pr-1.5">
           <Button
             variant="ghost"
-            size="sm"
-            className="flex-none"
-            disabled={changing}
-            onClick={() => {
-              setChanging(true)
-              void setStatus(!thread.resolved).finally(() => setChanging(false))
-            }}
+            aria-expanded={open}
+            className="row-main h-full min-w-0 flex-1 justify-start gap-2 rounded-none pr-1 pl-3 text-left font-normal"
+            onClick={() => setOpen((value) => !value)}
           >
-            {thread.resolved ? t('Unresolve') : t('Resolve')}
+            <ChevronRight
+              size={12}
+              className={cn(
+                'flex-none text-(--text-3) transition-transform motion-reduce:transition-none',
+                open && 'rotate-90',
+              )}
+            />
+            {location && thread.path && <FileText size={13} className="flex-none text-(--text-3)" aria-hidden="true" />}
+            <span className={cn('min-w-0 shrink truncate text-caption text-muted-foreground', location && 'font-mono')}>
+              {where}
+            </span>
+            <span className="min-w-0 flex-1 truncate text-caption text-(--text-3)">{summary}</span>
+            {thread.outdated && <Pill>{t('Outdated')}</Pill>}
+            {thread.resolved && <Pill>{t('Resolved')}</Pill>}
           </Button>
-        )}
-        {onWrite && thread.resolvable && otherStatuses.length > 0 && (
-          <Menu
-            label={t('Close thread as…')}
-            icon={<ChevronDown size={13} aria-hidden="true" />}
-            align="end"
-            disabled={changing}
-            items={otherStatuses.map((choice) => ({
-              key: choice.status,
-              label: t(choice.label),
-              onSelect: () => {
+          {setStatus && thread.resolvable && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="flex-none"
+              disabled={changing}
+              onClick={() => {
                 setChanging(true)
-                void onWrite({ kind: 'thread-status', threadId: thread.id, status: choice.status }).finally(() =>
-                  setChanging(false),
-                )
-              },
-            }))}
-          />
-        )}
+                void setStatus(!thread.resolved).finally(() => setChanging(false))
+              }}
+            >
+              {thread.resolved ? t('Unresolve') : t('Resolve')}
+            </Button>
+          )}
+          {onWrite && thread.resolvable && otherStatuses.length > 0 && (
+            <Menu
+              label={t('Close thread as…')}
+              icon={<ChevronDown size={13} aria-hidden="true" />}
+              align="end"
+              disabled={changing}
+              items={otherStatuses.map((choice) => ({
+                key: choice.status,
+                label: t(choice.label),
+                onSelect: () => {
+                  setChanging(true)
+                  void onWrite({ kind: 'thread-status', threadId: thread.id, status: choice.status }).finally(() =>
+                    setChanging(false),
+                  )
+                },
+              }))}
+            />
+          )}
+        </div>
       </div>
       {open && first && (
         <div className="flex flex-col gap-3 px-3 pt-2.5 pb-2">
