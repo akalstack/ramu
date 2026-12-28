@@ -7,7 +7,9 @@ import {
 } from '@ramu/shared/browserViewerProblem'
 import { ControlBar, useControlNudge } from './ControlBar'
 import { CONTROL_FIRST, controlBar, controlHolder, turnOpen } from '@ramu/shared/control/status'
-import { BrowserTabChip, type BrowserTabActions } from './BrowserTabChip'
+import { BlankTabChip, BrowserTabChip, type BrowserTabActions } from './BrowserTabChip'
+import { BrowserStart } from './BrowserStart'
+import { focusAddress } from './browserStartFocus'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Keyboard, LoaderCircle, Plus, RotateCw, Upload, X } from '@/icons'
@@ -102,7 +104,8 @@ export function HostBrowserView({
   const editing = useRef(false)
   const addressEdited = useRef(false)
   const invokeHost = host.invoke
-  const tab = tabs.find((tab) => tab.id === selected) ?? tabs[0]
+  // A tab just asked for has no page: nothing runs for it until it has an address.
+  const tab = selected === NEW_TAB ? undefined : (tabs.find((tab) => tab.id === selected) ?? tabs[0])
   const tabId = tab?.id
   const generation = tab?.generation
   const selectedRef = useRef(selected)
@@ -156,14 +159,29 @@ export function HostBrowserView({
       if (latest.current === scope) setBusy(false)
     }
   }
-  const open = async (raw: string, newTab = false) => {
+  const [picked, setPicked] = useState<string | null>(null)
+  const profile = picked ?? preferences.agentBrowser?.defaultProfileId ?? 'default'
+  const addressField = useRef<HTMLInputElement>(null)
+  /** Shows the start page as a tab; its first address opens in it. */
+  const newTab = () => {
+    if (!allowed()) return
+    setSelected(NEW_TAB)
+    setPicked(null)
+    addressEdited.current = true
+    setAddress('')
+    setOwned(null)
+    setImage(null)
+    setError('')
+    focusAddress(() => addressField.current)
+  }
+  const open = async (raw: string, fresh = false, as = profile) => {
     if (!allowed()) return
     const url = addressFrom(raw, search.template)
     if (!url) {
       setError('Enter a web address or something to search for.')
       return
     }
-    if (tab && !newTab) {
+    if (tab && !fresh) {
       const next = await act(() => host.invoke('hostBrowser.navigate', taskId, tab.id, url))
       if (next) {
         setSelected(next.id)
@@ -171,10 +189,9 @@ export function HostBrowserView({
         setAddress(next.url)
       }
     } else {
-      const result = await act(() =>
-        host.invoke('hostBrowser.open', taskId, url, preferences.agentBrowser?.defaultProfileId),
-      )
+      const result = await act(() => host.invoke('hostBrowser.open', taskId, url, as))
       if (result) {
+        setPicked(null)
         setTabs((currentTabs) =>
           currentTabs.some((entry) => entry.id === result.tab.id) ? currentTabs : [...currentTabs, result.tab],
         )
@@ -212,7 +229,8 @@ export function HostBrowserView({
         const wanted = takeWantedTab(view.id)
         if (wanted && wanted !== NEW_TAB) setSelected(wanted)
         if (wanted === NEW_TAB) {
-          setSelected('')
+          setSelected(NEW_TAB)
+          selectedRef.current = NEW_TAB
           addressEdited.current = true
           setAddress('')
           current.current = undefined
@@ -241,9 +259,11 @@ export function HostBrowserView({
           }
         }
         const tab =
-          tabs.find((tab) => tab.id === current.current?.id) ??
-          tabs.find((tab) => tab.id === selectedRef.current) ??
-          tabs[0]
+          selectedRef.current === NEW_TAB
+            ? undefined
+            : (tabs.find((tab) => tab.id === current.current?.id) ??
+              tabs.find((tab) => tab.id === selectedRef.current) ??
+              tabs[0])
         if (tab) {
           if (!editing.current && !addressEdited.current) setAddress(tab.url)
           const dialog = await host.invoke('hostBrowser.dialog', taskId, tab.id)
@@ -421,7 +441,7 @@ export function HostBrowserView({
     // This computer's own localhost is a different page from the host's.
     canOpenExternal: (entry) => host.isLocal || !isHostLoopbackPage(entry.url),
     openExternal: (entry) => void act(() => ramu.invoke('app.openExternal', entry.url)),
-    newTab: () => void open(new URL(search.template).origin, true),
+    newTab,
     reopenClosed: hasClosedTab(host.id, taskId) ? () => void reopenClosed() : undefined,
   }
   const page = useRef<HTMLDivElement | null>(null)
@@ -505,12 +525,13 @@ export function HostBrowserView({
     })
   const runNext = (next: BrowserNextStep) => {
     setError('')
-    if (next === 'reopen')
-      return void (hasClosedTab(host.id, taskId) ? reopenClosed() : open(new URL(search.template).origin, true))
+    if (next === 'reopen') return void (hasClosedTab(host.id, taskId) ? reopenClosed() : newTab())
     setScreenError('')
     setFrameError('')
     setAttempt((value) => value + 1)
   }
+  // The start page beside the thread's other tabs is a tab of its own, which closing leaves for the last of them.
+  const blank = listed && !tab && !busy && !opening && tabs.length > 0
   const newTabButton = (
     <Button
       type="button"
@@ -518,7 +539,7 @@ export function HostBrowserView({
       variant="ghost"
       className="browser-tab-new"
       aria-label={t('New browser tab')}
-      onClick={() => void open(new URL(search.template).origin, true)}
+      onClick={newTab}
     >
       <Plus size={14} />
     </Button>
@@ -541,7 +562,7 @@ export function HostBrowserView({
         className="flex min-h-0 min-w-0 flex-1 flex-col"
       >
         {/* One page needs no strip under the pane's own Browser tab: New tab then sits in the toolbar. */}
-        {tabs.length > 1 && (
+        {(tabs.length > 1 || blank) && (
           <div
             role="tablist"
             aria-label={t('Browser tabs')}
@@ -558,7 +579,7 @@ export function HostBrowserView({
                 actions={tabActions}
               />
             ))}
-            {newTabButton}
+            {blank ? <BlankTabChip onClose={() => selectTab(tabs.at(-1)!)} /> : newTabButton}
           </div>
         )}
         <form
@@ -587,6 +608,8 @@ export function HostBrowserView({
           <Input
             size="sm"
             className="min-w-0 flex-1"
+            ref={addressField}
+            placeholder={t('Search or enter a web address')}
             aria-label={t('Address')}
             value={address}
             onFocus={() => {
@@ -663,7 +686,7 @@ export function HostBrowserView({
               }
             />
           )}
-          {tabs.length <= 1 && newTabButton}
+          {tabs.length <= 1 && tab && newTabButton}
           {/* With no strip there is no tab to close from, so the single page closes from the toolbar. */}
           {tab && tabs.length <= 1 && (
             <Button
@@ -900,9 +923,14 @@ export function HostBrowserView({
               <span>{busy || opening ? t('Opening page…') : tab ? t('Loading the page…') : t('Loading…')}</span>
             </div>
           ) : (
-            <p className="p-6 text-center text-muted-foreground">
-              {t('Choose a tab or enter an address to open a page.')}
-            </p>
+            <BrowserStart
+              taskId={taskId}
+              engine="host"
+              profileId={profile}
+              onProfile={setPicked}
+              onOpen={(url, as) => void open(url, true, as)}
+              onShown={() => focusAddress(() => addressField.current)}
+            />
           )}
         </div>
       </div>

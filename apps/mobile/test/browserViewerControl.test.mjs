@@ -38,6 +38,11 @@ function harness(tab, { dialog = null, status = 'running' } = {}) {
       calls.push(method)
       if (method === 'hostBrowser.list') return [{ ...state.tab }]
       if (method === 'hostBrowser.dialog') return dialog
+      if (method === 'hostBrowser.open') {
+        state.opened = args.slice(1)
+        state.tab = { ...state.tab, id: 'new', url: args[1], generation: 1 }
+        return { tab: { ...state.tab } }
+      }
       if (method === 'hostBrowser.input') state.inputs.push((state.input = args[3]))
       if (method === 'hostBrowser.take')
         state.tab = { ...state.tab, controller: 'human', controlledHere: true, free: false, generation: 9 }
@@ -159,6 +164,8 @@ function harness(tab, { dialog = null, status = 'running' } = {}) {
     draw,
     count: (method) => calls.filter((entry) => entry === method).length,
     says: (text) => nodes(tree).some((node) => node.children?.includes(text)),
+    node: (type, title) =>
+      nodes(tree).find((node) => node.type === type && (title === undefined || node.props.title === title)),
     button: (label) => nodes(tree).find((node) => node.props.label === label),
     /** Every control button on screen: the bar's own, and any other that would offer the same step. */
     controls: () => {
@@ -327,4 +334,23 @@ test('the bar keeps its place through an agent’s turn, and is gone without one
   await held.draw()
   assert.equal(held.bar().bar.status, null)
   assert.deepEqual(held.controls(), [])
+})
+
+test('a new tab is the start page, runs nothing, and opens its first address in place', async () => {
+  const viewer = harness({ controller: 'agent', generation: 1 })
+  await viewer.draw()
+  assert.equal(viewer.node('BrowserStart'), undefined)
+  viewer.node('SheetOption', 'New tab').props.onPress()
+  await viewer.draw()
+  const start = viewer.node('BrowserStart')
+  assert.ok(start)
+  assert.equal(viewer.node('TextInput').props.autoFocus, undefined)
+  assert.equal(viewer.count('hostBrowser.open'), 0)
+  start.props.onProfile('work')
+  await viewer.draw()
+  viewer.node('BrowserStart').props.onOpen('http://localhost:3000')
+  await viewer.draw()
+  assert.deepEqual(viewer.state.opened, ['http://localhost:3000', 'work'])
+  assert.equal(viewer.count('hostBrowser.navigate'), 0)
+  assert.equal(viewer.node('BrowserStart'), undefined)
 })

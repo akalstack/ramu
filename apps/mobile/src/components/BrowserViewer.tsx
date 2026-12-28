@@ -94,6 +94,7 @@ import {
   type PageRect,
   type PageView,
 } from '../runtime/browserViewerState'
+import { BrowserStart } from './BrowserStart'
 import { SmoothImage } from './SmoothImage'
 import { PickSheet } from './PickSheet'
 
@@ -172,7 +173,6 @@ export function BrowserViewer({
   const [attempt, setAttempt] = useState(0)
   const inputQueue = useRef<BrowserViewerInput | null>(null)
   const [busy, setBusy] = useState(false)
-  const [newTab, setNewTab] = useState(false)
   const [dialog, setDialog] = useState<BrowserDialog | null>(null)
   const [dialogText, setDialogText] = useState('')
   const [observation, setObservation] = useState<BrowserPageSnapshot | null>(null)
@@ -211,7 +211,13 @@ export function BrowserViewer({
       io.current.isOnline(chat.computerId),
     [target, chat.computerId],
   )
-  const tab = tabs.find((tab) => tab.id === selected) ?? tabs[0]
+  // A tab just asked for has no page: the start page shows, and nothing runs for it until it has an address.
+  const [newTab, setNewTab] = useState(false)
+  const blank = useRef(newTab)
+  blank.current = newTab
+  const [listed, setListed] = useState(false)
+  const [profile, setProfile] = useState<string>()
+  const tab = newTab ? undefined : (tabs.find((tab) => tab.id === selected) ?? tabs[0])
   const tabId = tab?.id
   const generation = tab?.generation
   const online = store.isOnline(chat.computerId)
@@ -265,12 +271,13 @@ export function BrowserViewer({
         const listed = await io.current.invoke(chat.computerId, 'hostBrowser.list', chat.taskId!)
         if (!mounted || !allowed()) return
         setTabs(listed)
+        setListed(true)
         if (downloadsVisible.current) {
           const entries = await io.current.invoke(chat.computerId, 'hostBrowser.downloads', chat.taskId!)
           if (!mounted || !allowed()) return
           setDownloads(entries)
         }
-        const tab = listed.find((tab) => tab.id === current.current?.id) ?? listed[0]
+        const tab = blank.current ? undefined : (listed.find((tab) => tab.id === current.current?.id) ?? listed[0])
         if (tab) {
           const websiteDialog = await io.current.invoke(chat.computerId, 'hostBrowser.dialog', chat.taskId!, tab.id)
           if (!mounted || !allowed()) return
@@ -664,8 +671,11 @@ export function BrowserViewer({
   const startNewTab = () => {
     setPanel(null)
     setNewTab(true)
-    setDraft('')
-    setTimeout(() => addressField.current?.focus(), 250)
+    setDraft(null)
+    setProfile(undefined)
+    setOwned(null)
+    setFrame('')
+    setDialog(null)
   }
   const searchEngine = store.drafts?.[SEARCH_KEY] || SEARCH_ENGINES[0].id
   const searchCustom = store.drafts?.[SEARCH_CUSTOM_KEY] ?? ''
@@ -673,7 +683,7 @@ export function BrowserViewer({
   /** A tab the person opens is theirs: it starts under their control, listed at once rather than after the next poll. */
   const openHostTab = (url: string) =>
     void act(async () => {
-      const result = await invoke(chat.computerId, 'hostBrowser.open', chat.taskId!, url)
+      const result = await invoke(chat.computerId, 'hostBrowser.open', chat.taskId!, url, profile)
       setTabs((list) => [...list.filter((entry) => entry.id !== result.tab.id), result.tab])
       setSelected(result.tab.id)
       setOwned(result.tab.generation)
@@ -702,31 +712,31 @@ export function BrowserViewer({
     onOpened?.()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the URL asked for; `openHostTab` reads current state
   }, [openUrl])
-  const submitAddress = () => {
+  const openAddress = (value: string) => {
     // A submit retained from before an access change does nothing, here as for host actions.
     if (!hostReady()) return
-    const url = addressFrom(draft ?? '', searchTemplate)
+    const url = addressFrom(value, searchTemplate)
     if (!url || !chat.taskId) {
       setDraft(null)
-      setNewTab(false)
       return
     }
     // A new page the phone can reach itself, such as a website or a search, opens in this phone's own browser. A page
     // on the host's localhost stays on the host, where it runs.
     const reachable = computer ? phoneBrowserUrl(url, computer.address) : null
-    if ((newTab || !tab) && reachable && new URL(reachable).host === new URL(url).host) {
+    if (!tab && reachable && new URL(reachable).host === new URL(url).host) {
       setPhonePage({ url: reachable })
       setNewTab(false)
       setDraft(null)
       return
     }
-    if (tab && !newTab)
+    if (tab)
       void act(async () => {
         await invoke(chat.computerId, 'hostBrowser.navigate', chat.taskId!, tab.id, url)
         setDraft(null)
       })
     else openHostTab(url)
   }
+  const submitAddress = () => openAddress(draft ?? '')
   const toggleControl = () =>
     tab &&
     void act(async () => {
@@ -887,9 +897,9 @@ export function BrowserViewer({
         }
       />
     )
-  const editable = usable || !tab || newTab
+  const editable = usable || !tab
   // The domain stands in for the address until the person edits it or types one.
-  const showDomain = !addressFocused && draft === null && !newTab && !!addressLabel(tab?.url)
+  const showDomain = !addressFocused && draft === null && !!addressLabel(tab?.url)
   const message = error || screenError || frameError
   // Someone else having the page is what the control bar says; it is not a second message.
   const problem = message && !isControlRefusal(message) ? viewerProblem(message) : null
@@ -942,15 +952,13 @@ export function BrowserViewer({
           <TextInput
             ref={addressField}
             accessibilityLabel={t('Address')}
-            value={draft ?? (newTab ? '' : (tab?.url ?? ''))}
+            value={draft ?? tab?.url ?? ''}
             onChangeText={setDraft}
             onFocus={() => setAddressFocused(true)}
             onBlur={() => {
               setAddressFocused(false)
               // A typed address is a draft and stays until it is opened or the tab changes; an empty one cancels.
-              if (draftValue.current?.trim()) return
-              setDraft(null)
-              setNewTab(false)
+              if (!draftValue.current?.trim()) setDraft(null)
             }}
             onSubmitEditing={submitAddress}
             editable={editable}
@@ -1153,11 +1161,19 @@ export function BrowserViewer({
               </View>
             ) : null}
           </>
+        ) : listed && !tab && !busy && chat.taskId ? (
+          <BrowserStart
+            chat={chat}
+            hostName={host ?? t('this host')}
+            profileId={profile}
+            onProfile={setProfile}
+            onOpen={openAddress}
+          />
         ) : (
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.xl, gap: space.m }}>
             <Globe size={32} color={theme.text2} strokeWidth={1.5} />
             <T tone="text2" style={{ textAlign: 'center' }}>
-              {busy ? t('Opening page…') : tab ? t('Loading the page…') : t('Enter an address above to open a page.')}
+              {busy ? t('Opening page…') : tab ? t('Loading the page…') : t('Loading…')}
             </T>
             <T tone="text2" size={font.caption} style={{ textAlign: 'center' }}>
               {t('Browser runs on the selected execution host. Sign-ins stay there.')}
