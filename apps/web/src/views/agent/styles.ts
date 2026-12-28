@@ -53,6 +53,13 @@ export const TOOL_SECTION_LABEL_CLASS = 'text-caption font-medium text-muted-for
 export const USER_BUBBLE_CLASS =
   'msg user whitespace-pre-wrap rounded-[calc(var(--radius-l)_-_2px)] rounded-br-(--radius-xs) bg-(--bubble)! px-3.5 py-2.5 text-chat leading-[var(--prose-reply-leading)] tracking-[-0.006em] text-(--text)!'
 
+/**
+ * What the agent was told by someone other than the person: the bubble's own shape and place with an outline and no
+ * fill, so it is clearly input and clearly not typed by the person.
+ */
+export const INCOMING_BUBBLE_CLASS =
+  'rounded-[calc(var(--radius-l)_-_2px)] rounded-br-(--radius-xs) border-(--line-2)! bg-transparent! px-3.5 py-2.5 text-chat leading-[var(--prose-reply-leading)] text-(--text)!'
+
 /** Message bubble base: add `user`, `assistant` or `error text-bad`. An answer's text sits in a `MarkdownText` inside it. */
 export const MSG_CLASS =
   'msg [&.user]:self-end [&.user]:whitespace-pre-wrap [&.user]:max-w-[78%] [&.user]:mt-[18px] [&.user]:w-[fit-content] [&.user]:[background:var(--msg-bubble,var(--sunken))] [&.user]:[--color-muted-foreground:var(--msg-bubble-text-2,var(--text-2))] [&.user]:[--color-text-2:var(--msg-bubble-text-2,var(--text-2))] [&.user]:[--color-text-3:var(--msg-bubble-text-3,var(--text-3))] [&.user]:[border:0] [&.user]:[box-shadow:inset_0_0_0_1px_var(--line)] [&.user]:text-chat [&.user]:leading-[var(--prose-reply-leading)] [&.user]:p-[10px_14px] [&.user]:[border-radius:14px_14px_var(--radius-xs)_14px] [&.user]:tracking-[-0.006em] [&.user]:[color:var(--text)] [&.assistant]:relative [&.meta]:text-caption [&.meta]:text-muted-foreground [&.error]:text-bad [&.assistant:hover_.msg-actions]:opacity-100 [&.user_.muted.small.block]:mt-0.5 [&.user_.muted.small.block]:[color:rgb(var(--ink)_/_0.7)] [.msg-wrap.user_&.user]:max-w-full [.msg-wrap.user_&.user]:mt-3.5 [&.assistant_.msg-actions]:mt-2.5 break-words'
