@@ -48,8 +48,10 @@ export type RoomShort = { why: 'memory' | 'processor' } | { why: 'disk'; disk?: 
 export interface WatchedDisk {
   /** Tells one disk from another. */
   id: string
-  /** As the person knows it, such as `Drive`; absent for the disk the system is on. */
+  /** As the person knows it, such as `Drive`. */
   name?: string
+  /** The disk the system is on, which needs no name while it is the only one. */
+  system?: boolean
   space: StorageDisk
 }
 
@@ -119,7 +121,8 @@ export class RoomWatch {
     if (this.memoryShort.short) return { why: 'memory' }
     for (const folder of ['', ...(work?.folder ? [work.folder] : [])]) {
       const disk = this.full.get(this.diskFor(folder) ?? '')
-      if (disk) return { why: 'disk', ...(disk.name ? { disk: disk.name } : {}) }
+      const named = disk?.name && (!disk.system || new Set(this.diskOf.values()).size > 1)
+      if (disk) return { why: 'disk', ...(named ? { disk: disk.name } : {}) }
     }
     return this.cpu.busy ? { why: 'processor' } : null
   }

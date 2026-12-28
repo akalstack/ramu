@@ -7,27 +7,36 @@ import {
   selectedBytes,
   type FreeChoice,
   type StorageFreeResult,
+  type StorageDiskUse,
   type StorageItem,
 } from '@ramu/shared/storage'
 import {
   chosenCount,
+  chosenSize,
+  diskLabel,
   FREE_GROUP,
   foldRows,
   freeable,
   freeGroups,
   freeRequest,
   groupCheck,
-  inUse,
   itemName,
   keepRows,
   leftOut,
+  listedDisks,
+  looseState,
+  removeText,
+  rowDisks,
   setChecked,
+  staying,
   toggleGroup,
+  type FreeGroup,
   type FreeRow,
 } from '@ramu/shared/freeSpace'
 import { ChevronDown, ChevronRight } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { Checkbox } from '@/components/desktop-checkbox'
+import { ChipMenu } from '@/components/chip-menu'
 import { ConfirmFooter } from '@/components/confirm-footer'
 import {
   AlertDialog,
@@ -51,7 +60,9 @@ const day = (at: number) => new Date(at).toLocaleDateString([], { day: 'numeric'
 /** What sets an item apart: why a group's checkbox leaves it out, or when it goes by itself. */
 const noteOf = (item: StorageItem) => {
   const why = leftOut(item)
-  if (why) return { text: t(why.text, why.values), need: true }
+  if (why) return { text: t(why.text, why.values), need: item.removable }
+  const state = looseState(item)
+  if (state) return { text: t(state.text), need: false }
   if (item.goesAt) return { text: t('Goes on {0}', { 0: day(item.goesAt) }), need: false }
   return null
 }
@@ -71,12 +82,12 @@ const Size = ({ bytes }: { bytes: number }) => (
   <span className="ml-auto flex-none pl-2 text-caption tabular-nums text-(--text-2)">{memorySize(bytes)}</span>
 )
 
-/** The rows with their places left where the person first saw them, so newer figures move none. */
-function useKeptRows(rows: FreeRow[]) {
+/** Every row's place as the person first saw it, so neither newer figures nor another disk's list move any. */
+function useKeptOrder(rows: FreeRow[]) {
   const [order, setOrder] = useState(() => rows.map((row) => row.key))
   const kept = keepRows(order, rows)
   if (kept.some((row, index) => row.key !== order[index])) setOrder(kept.map((row) => row.key))
-  return kept
+  return kept.map((row) => row.key)
 }
 
 /**
@@ -86,23 +97,34 @@ function useKeptRows(rows: FreeRow[]) {
  */
 export function FreeUpSpace({
   hostId,
-  items,
+  items: every,
+  disks = [],
   checksOnFree,
   onClose,
   onFreed,
 }: {
   hostId: string
   items: StorageItem[]
+  /** The host's disks; with several, each row says its disk and the list can show one of them. */
+  disks?: StorageDiskUse[]
   /** The host keeps what stopped being safe since these figures. */
   checksOnFree?: boolean
   onClose: () => void
   onFreed: (result: StorageFreeResult) => void
 }) {
+  const [disk, setDisk] = useState('')
+  const filters = listedDisks(every, disks)
+  // Only what is listed is removed, so choosing a disk also keeps what is checked on another.
+  const only = filters.length > 1 ? filters.find((entry) => entry.id === disk) : undefined
+  const items = only ? every.filter((item) => item.disk === only.id) : every
   const candidates = freeable(items)
+  const keyed = (groups: FreeGroup[]) =>
+    groups.flatMap((group) => group.rows.map((row) => ({ ...row, key: `${group.key}:${row.key}` })))
+  const bySize = (rows: FreeRow[]) => [...rows].sort((a, b) => b.bytes - a.bytes)
   const groups = freeGroups(items)
-  const all = groups.flatMap((group) => group.rows.map((row) => ({ ...row, key: `${group.key}:${row.key}` })))
-  const placed = useKeptRows(all)
-  const biggest = useKeptRows([...all].sort((a, b) => b.bytes - a.bytes))
+  const all = keyed(freeGroups(every))
+  const placed = keepRows(useKeptOrder(all), keyed(groups))
+  const biggest = keepRows(useKeptOrder(bySize(all)), keyed(groups))
   const [choice, setChoice] = useState<FreeChoice>(NO_CHANGES)
   const [order, setOrder] = useState<'group' | 'biggest'>('group')
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
@@ -113,10 +135,14 @@ export function FreeUpSpace({
   const chosen = checkedItems(candidates, choice)
   const safeIds = preselected(candidates)
   const onlySafe = chosen.length === safeIds.length && safeIds.every((id) => chosen.includes(id))
-  const bytes = selectedBytes(candidates, chosen)
+  const size = chosenSize(candidates, chosen, t)
+  const remove = removeText(candidates, chosen, disks, t)
   const count = chosenCount(groups, chosen)
   const request = freeRequest(candidates, chosen, !!checksOnFree)
-  const busy = inUse(items)
+  const rest = staying(
+    items,
+    (only ? [only] : disks).reduce((sum, entry) => sum + entry.ramuBytes, 0),
+  )
   const toggleOpen = (key: string) =>
     setOpen((current) => {
       const next = new Set(current)
@@ -144,7 +170,7 @@ export function FreeUpSpace({
     }
   }
 
-  if (!candidates.length)
+  if (!groups.length && !only)
     return (
       <div className="flex flex-col gap-2 rounded-(--radius-m) px-3.5 py-3 text-caption text-muted-foreground shadow-[inset_0_0_0_1px_var(--line-2)]">
         {t('Nothing Ramu can remove here yet. Worktrees of open threads stay until they are done or archived.')}
@@ -221,6 +247,7 @@ export function FreeUpSpace({
     const check = groupCheck(row.items, chosen)
     const single = row.items[0]!
     const expanded = open.has(row.key)
+    const about = [row.project, row.branch, only ? '' : rowDisks(row, disks, t)].filter(Boolean).join(' · ')
     return (
       <li key={row.key}>
         {line(
@@ -228,7 +255,7 @@ export function FreeUpSpace({
             aria-label={several ? t('Everything in {0}', { 0: title }) : title}
             checked={several ? check.state === 'all' : chosen.includes(single.id)}
             indeterminate={several && check.state === 'some'}
-            disabled={several && !check.takes.length && check.state === 'none'}
+            disabled={several ? !check.takes.length && check.state === 'none' : !single.removable}
             onCheckedChange={(_, { event }) => press(row, event as unknown as MouseEvent)}
           />,
           <>
@@ -255,7 +282,7 @@ export function FreeUpSpace({
             {row.items.some(isScratchpadItem) ? (
               <span className="flex-none text-caption tabular-nums text-(--text-3)">{row.items.length}</span>
             ) : (
-              row.project && <span className="min-w-0 truncate text-caption text-(--text-3)">{row.project}</span>
+              about && <span className="min-w-0 truncate text-caption text-(--text-3)">{about}</span>
             )}
             {several ? <LeftOut count={check.left} /> : <Note item={single} />}
             {several && row.items.some((item) => item.goesAt) && (
@@ -281,6 +308,7 @@ export function FreeUpSpace({
                         id={id}
                         aria-label={label}
                         checked={chosen.includes(item.id)}
+                        disabled={!item.removable}
                         onCheckedChange={(value) =>
                           setChoice((current) => setChecked(candidates, current, [item.id], value === true))
                         }
@@ -312,6 +340,20 @@ export function FreeUpSpace({
     <div className="flex min-h-0 flex-col overflow-hidden rounded-(--radius-m) bg-raised shadow-[inset_0_0_0_1px_var(--line-2)]">
       <div className="flex items-center gap-2 border-b border-line py-2 pr-2.5 pl-3.5">
         <span className="min-w-0 flex-1 text-control font-semibold text-foreground">{t('Free up space')}</span>
+        {filters.length > 1 && (
+          <ChipMenu
+            label={t('Disk')}
+            value={only?.id ?? ''}
+            options={[
+              { value: '', label: t('All disks') },
+              ...filters.map((entry) => ({ value: entry.id, label: diskLabel(entry, t) })),
+            ]}
+            onChange={(value) => {
+              anchor.current = null
+              setDisk(value)
+            }}
+          />
+        )}
         <SegmentedControl
           aria-label={t('Order')}
           value={[order]}
@@ -370,12 +412,12 @@ export function FreeUpSpace({
             </section>
           )
         })}
-        {busy.bytes > 0 && (
-          <p className="m-0 mt-1.5 flex h-7 items-center px-2 text-caption text-(--text-3)">
-            {t('In use by working threads')}
-            <Size bytes={busy.bytes} />
+        {rest.map((row) => (
+          <p key={row.text} className="m-0 mt-1.5 flex h-7 items-center px-2 text-caption text-(--text-3)">
+            {t(row.text)}
+            <Size bytes={row.bytes} />
           </p>
-        )}
+        ))}
       </div>
       <div className="flex h-11 flex-none items-center gap-1.5 border-t border-line pr-2.5 pl-3.5">
         <span className="min-w-0 flex-1 truncate text-caption tabular-nums text-(--text-2)" role="status">
@@ -397,7 +439,7 @@ export function FreeUpSpace({
         >
           {/* Both labels hold the cell, so the button keeps its width while it works. */}
           <span className="grid *:col-start-1 *:row-start-1">
-            <span className={cn(freeing && 'invisible')}>{t('Remove {0}', { 0: memorySize(bytes) })}</span>
+            <span className={cn(freeing && 'invisible')}>{remove}</span>
             <span className={cn(!freeing && 'invisible')}>{t('Removing…')}</span>
           </span>
         </Button>
@@ -407,8 +449,8 @@ export function FreeUpSpace({
           <AlertDialogHeader>
             <AlertDialogTitle>
               {count === 1
-                ? t('Remove 1 thing, {0}?', { 0: memorySize(bytes) })
-                : t('Remove {0} things, {1}?', { 0: count, 1: memorySize(bytes) })}
+                ? t('Remove 1 thing, {0}?', { 0: size })
+                : t('Remove {0} things, {1}?', { 0: count, 1: size })}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {t('This can’t be undone.')}
@@ -420,7 +462,7 @@ export function FreeUpSpace({
                 }`}
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <ConfirmFooter label={t('Remove {0}', { 0: memorySize(bytes) })} destructive onConfirm={() => void free()} />
+          <ConfirmFooter label={remove} destructive onConfirm={() => void free()} />
         </AlertDialogContent>
       </AlertDialog>
     </div>

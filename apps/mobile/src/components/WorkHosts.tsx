@@ -1,8 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Pressable, View } from 'react-native'
 import { memorySize } from '@ramu/shared/resources'
-import { freedSummary, storageBreakdown, type StorageSnapshot } from '@ramu/shared/storage'
-import { freeable, type FreeRequest } from '@ramu/shared/freeSpace'
+import {
+  freedSummary,
+  storageBreakdown,
+  storageDisks,
+  STORAGE_USE_LABEL,
+  type StorageDiskUse,
+  type StorageSnapshot,
+} from '@ramu/shared/storage'
+import { diskLabel, freeGroups, type FreeRequest } from '@ramu/shared/freeSpace'
 import { ChevronRight } from '../icons'
 import { failed } from '../runtime/feedback'
 import { showToast } from '../runtime/toast'
@@ -68,9 +75,104 @@ function Track({ parts }: { parts: { share: number; color: string }[] }) {
   )
 }
 
+/** A disk's name (or the section's, for a host with one disk), what is free, its bar and what Ramu holds there. */
+function DiskRow({
+  disk,
+  title,
+  heading,
+  uses,
+  action,
+}: {
+  disk: StorageDiskUse
+  title: string
+  heading?: boolean
+  uses?: string
+  action?: ReactNode
+}) {
+  const say = useSay()
+  const { c } = useTheme()
+  const [detailed, setDetailed] = useState(false)
+  const { space: room } = disk
+  const used = room ? room.totalBytes - room.freeBytes : 0
+  const ramu = Math.min(disk.ramuBytes, used)
+  const totals = storageBreakdown(disk).filter((row) => row.bytes >= NAMED)
+  return (
+    <View style={{ gap: space.s }}>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.s }}>
+        <T
+          size={font.control}
+          weight={heading ? '500' : '400'}
+          {...(heading ? { accessibilityRole: 'header' as const } : {})}
+          style={{ flexShrink: 1 }}
+        >
+          {title}
+        </T>
+        {disk.low ? (
+          <T size={font.caption} weight="600" tone="need" style={{ flexShrink: 1 }}>
+            {disk.critical ? say('Disk nearly full') : say('Low disk')}
+          </T>
+        ) : null}
+        <T
+          size={heading ? font.control : font.caption}
+          tone={room ? 'text' : 'text2'}
+          style={{ flex: 1, textAlign: 'right', fontVariant: ['tabular-nums'] }}
+        >
+          {room
+            ? say('{0} free of {1}', { 0: memorySize(room.freeBytes), 1: memorySize(room.totalBytes) })
+            : say('Not connected')}
+        </T>
+      </View>
+      {room ? (
+        <Track
+          parts={[
+            { share: ramu / room.totalBytes, color: c.accent },
+            { share: (used - ramu) / room.totalBytes, color: disk.low ? c.need : c.line2 },
+          ]}
+        />
+      ) : null}
+      {uses ? (
+        <T size={font.caption} tone="text2">
+          {uses}
+        </T>
+      ) : null}
+      {(room && totals.length) || action ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: detailed }}
+            onPress={() => {
+              tap()
+              setDetailed((value) => !value)
+            }}
+            style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44 }}
+          >
+            <T size={font.caption} tone="text2" style={{ flexShrink: 1 }}>
+              {say('Ramu holds {0}', { 0: memorySize(ramu) })}
+            </T>
+            <ChevronRight size={12} color={c.text3} style={{ transform: [{ rotate: detailed ? '90deg' : '0deg' }] }} />
+          </Pressable>
+          {action}
+        </View>
+      ) : null}
+      {detailed
+        ? totals.map((row) => (
+            <View key={row.key} style={{ flexDirection: 'row', gap: space.s }}>
+              <T size={font.caption} tone="text2" style={{ flex: 1 }}>
+                {say(row.label)}
+              </T>
+              <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
+                {memorySize(row.bytes)}
+              </T>
+            </View>
+          ))
+        : null}
+    </View>
+  )
+}
+
 /**
- * The host's disk, as the desktop's Storage shows it: how much is free, one bar, what Ramu holds behind a details line,
- * and Free up space.
+ * The host's disks, as the desktop's Storage shows them: how much of each is free, one bar, what Ramu holds behind a
+ * details line, and Free up space.
  */
 export function HostStorage({
   hostId,
@@ -83,11 +185,9 @@ export function HostStorage({
 }) {
   const say = useSay()
   const store = useStore()
-  const { c } = useTheme()
   const [data, setData] = useState<StorageSnapshot | null>(null)
   const [freeing, setFreeing] = useState(false)
   const [sizing, setSizing] = useState(false)
-  const [detailed, setDetailed] = useState(false)
   const remove = useFree(hostId)
   const [round, setRound] = useState(0)
   useEffect(() => {
@@ -104,12 +204,9 @@ export function HostStorage({
       clearInterval(timer)
     }
   }, [hostId, round, refreshKey, store.invoke]) // eslint-disable-line react-hooks/exhaustive-deps -- `invoke` is the only part of the store read here
-  const disk = data?.disk
-  if (!data || !disk) return null
-  const used = disk.totalBytes - disk.freeBytes
-  const ramu = Math.min(data.ramuBytes, used)
-  const removable = freeable(data.items).length > 0
-  const totals = storageBreakdown(data).filter((row) => row.bytes >= NAMED)
+  const disks = data ? storageDisks(data) : []
+  if (!data || !disks.length) return null
+  const removable = freeGroups(data.items).length > 0
   const free = (request: FreeRequest) => {
     setSizing(false)
     setFreeing(true)
@@ -118,64 +215,38 @@ export function HostStorage({
       setRound((value) => value + 1)
     })
   }
-  return (
-    <View style={{ gap: space.s }}>
-      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.s }}>
-        <T size={font.control} weight="500" accessibilityRole="header" style={{ flexShrink: 1 }}>
-          {say('Storage')}
-        </T>
-        {data.low ? (
-          <T size={font.caption} weight="600" tone="need" style={{ flexShrink: 1 }}>
-            {data.critical ? say('Disk nearly full') : say('Low disk')}
-          </T>
-        ) : null}
-        <T size={font.control} style={{ flex: 1, textAlign: 'right', fontVariant: ['tabular-nums'] }}>
-          {say('{0} free of {1}', { 0: memorySize(disk.freeBytes), 1: memorySize(disk.totalBytes) })}
-        </T>
-      </View>
-      <Track
-        parts={[
-          { share: ramu / disk.totalBytes, color: c.accent },
-          { share: (used - ramu) / disk.totalBytes, color: data.low ? c.need : c.line2 },
-        ]}
+  const action =
+    canAct && removable ? (
+      <Button
+        kind="secondary"
+        size="sm"
+        title={freeing ? say('Removing…') : say('Free up space')}
+        busy={freeing}
+        onPress={() => setSizing(true)}
       />
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ expanded: detailed }}
-          onPress={() => {
-            tap()
-            setDetailed((value) => !value)
-          }}
-          style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44 }}
-        >
-          <T size={font.caption} tone="text2" style={{ flexShrink: 1 }}>
-            {say('Ramu holds {0}', { 0: memorySize(ramu) })}
-          </T>
-          <ChevronRight size={12} color={c.text3} style={{ transform: [{ rotate: detailed ? '90deg' : '0deg' }] }} />
-        </Pressable>
-        {canAct && removable ? (
-          <Button
-            kind="secondary"
-            size="sm"
-            title={freeing ? say('Removing…') : say('Free up space')}
-            busy={freeing}
-            onPress={() => setSizing(true)}
-          />
-        ) : null}
-      </View>
-      {detailed
-        ? totals.map((row) => (
-            <View key={row.key} style={{ flexDirection: 'row', gap: space.s }}>
-              <T size={font.caption} tone="text2" style={{ flex: 1 }}>
-                {say(row.label)}
-              </T>
-              <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
-                {memorySize(row.bytes)}
-              </T>
-            </View>
-          ))
-        : null}
+    ) : null
+  return (
+    <View style={{ gap: disks.length > 1 ? space.m : space.s }}>
+      {disks.length === 1 ? (
+        <DiskRow disk={disks[0]!} title={say('Storage')} heading action={action} />
+      ) : (
+        <>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
+            <T size={font.control} weight="500" accessibilityRole="header" style={{ flex: 1 }}>
+              {say('Storage')}
+            </T>
+            {action}
+          </View>
+          {disks.map((disk) => (
+            <DiskRow
+              key={disk.id}
+              disk={disk}
+              title={diskLabel(disk, say)}
+              uses={disk.uses.map((use) => say(STORAGE_USE_LABEL[use])).join(', ')}
+            />
+          ))}
+        </>
+      )}
       <Sheet open={sizing} onClose={() => setSizing(false)} title={say('Free up space')}>
         {sizing ? <FreeSpace hostId={hostId} held={data} onFree={free} /> : null}
       </Sheet>

@@ -4,24 +4,30 @@ import { Alert, Pressable, View } from 'react-native'
 import { memorySize } from '@ramu/shared/resources'
 import {
   checkedItems,
-  selectedBytes,
+  storageDisks,
   type FreeChoice,
   type StorageItem,
   type StorageSnapshot,
 } from '@ramu/shared/storage'
 import {
   chosenCount,
+  chosenSize,
+  diskLabel,
   FREE_GROUP,
   foldRows,
   freeable,
   freeGroups,
   freeRequest,
   groupCheck,
-  inUse,
   itemName,
   keepRows,
   leftOut,
+  listedDisks,
+  looseState,
+  removeText,
+  rowDisks,
   setChecked,
+  staying,
   toggleGroup,
   type FreeRequest,
   type FreeRow,
@@ -33,7 +39,7 @@ import { showable, watchStorage } from '../runtime/storageFree'
 import { useStore } from '../runtime/store'
 import { font, space, useTheme } from '../theme'
 import { Spinner } from './Spinner'
-import { Button, T, tap } from './ui'
+import { Button, Chip, T, tap } from './ui'
 
 /** Tall enough to tap without aiming, also with a row above and below. */
 const TOUCH = 44
@@ -63,6 +69,7 @@ export function FreeSpace({
   const [choice, setChoice] = useState<FreeChoice>({ unchecked: [], checked: [] })
   const [open, setOpen] = useState<readonly string[]>([])
   const [problem, setProblem] = useState('')
+  const [disk, setDisk] = useState('')
   useEffect(
     () =>
       watchStorage(
@@ -100,12 +107,21 @@ export function FreeSpace({
       </View>
     )
   }
-  const candidates = freeable(measured.items)
-  const groups = freeGroups(measured.items)
+  const disks = storageDisks(measured)
+  const filters = listedDisks(measured.items, disks)
+  // Only what is listed is removed, so choosing a disk also keeps what is checked on another.
+  const only = filters.length > 1 ? filters.find((entry) => entry.id === disk) : undefined
+  const items = only ? measured.items.filter((item) => item.disk === only.id) : measured.items
+  const candidates = freeable(items)
+  const groups = freeGroups(items)
   const chosen = checkedItems(candidates, choice)
-  const bytes = selectedBytes(candidates, chosen)
+  const size = chosenSize(candidates, chosen, say)
+  const removing = removeText(candidates, chosen, disks, say)
   const count = chosenCount(groups, chosen)
-  const busy = inUse(measured.items)
+  const rest = staying(
+    items,
+    (only ? [only] : disks).reduce((sum, entry) => sum + entry.ramuBytes, 0),
+  )
   const toggleOpen = (key: string) => {
     tap()
     setOpen((current) => (current.includes(key) ? current.filter((entry) => entry !== key) : [...current, key]))
@@ -122,9 +138,7 @@ export function FreeSpace({
     const request = freeRequest(candidates, chosen, !!measured.checksOnFree)
     if (!request.asking) return onFree(request)
     Alert.alert(
-      count === 1
-        ? say('Remove 1 thing, {0}?', { 0: memorySize(bytes) })
-        : say('Remove {0} things, {1}?', { 0: count, 1: memorySize(bytes) }),
+      count === 1 ? say('Remove 1 thing, {0}?', { 0: size }) : say('Remove {0} things, {1}?', { 0: count, 1: size }),
       [
         say('This can’t be undone.'),
         ...(request.unsaved === 1
@@ -136,7 +150,7 @@ export function FreeSpace({
       [
         { text: say('Cancel'), style: 'cancel' },
         {
-          text: say('Remove {0}', { 0: memorySize(bytes) }),
+          text: removing,
           style: 'destructive',
           onPress: () => onFree(request),
         },
@@ -145,7 +159,9 @@ export function FreeSpace({
   }
   const noteOf = (item: StorageItem) => {
     const why = leftOut(item)
-    if (why) return { text: say(why.text, why.values), need: true }
+    if (why) return { text: say(why.text, why.values), need: item.removable }
+    const state = looseState(item)
+    if (state) return { text: say(state.text), need: false }
     return item.goesAt
       ? {
           text: say('Goes on {0}', {
@@ -165,7 +181,7 @@ export function FreeSpace({
     const check = groupCheck(members, chosen)
     const group = members.length > 1 || !!options.heading
     const state = group ? check.state : chosen.includes(members[0]!.id) ? 'all' : 'none'
-    const disabled = group && !check.takes.length && check.state === 'none'
+    const disabled = group ? !check.takes.length && check.state === 'none' : !members[0]!.removable
     const opened = !!options.opens && open.includes(options.opens)
     const words = (
       <View style={{ flex: 1, gap: 1 }}>
@@ -251,18 +267,21 @@ export function FreeSpace({
     const several = row.items.length > 1
     const key = `${group}:${row.key}`
     const kept = left(groupCheck(row.items, chosen).left)
-    const second = several
-      ? [
-          ...kept,
-          ...(row.items.some((item) => item.goesAt)
-            ? [say('Each goes by itself a week or more after its thread finished')]
-            : []),
-        ].join(' · ')
-      : ''
+    const note = several ? null : noteOf(row.items[0]!)
+    const second = [
+      ...(several ? kept : note ? [note.text] : []),
+      ...(several && row.items.some((item) => item.goesAt)
+        ? [say('Each goes by itself a week or more after its thread finished')]
+        : []),
+      row.branch,
+      only ? '' : rowDisks(row, disks, say),
+    ]
+      .filter(Boolean)
+      .join(' · ')
     return (
       <View key={key}>
         {line(key, title, row.items, row.bytes, {
-          second: several ? (second ? { text: second, need: kept.length > 0 } : null) : noteOf(row.items[0]!),
+          second: second ? { text: second, need: several ? kept.length > 0 : !!note?.need } : null,
           ...(several ? { opens: key } : {}),
         })}
         {several && open.includes(key)
@@ -283,6 +302,19 @@ export function FreeSpace({
         <T size={font.caption} tone="bad" accessibilityLiveRegion="polite">
           {problem}
         </T>
+      ) : null}
+      {filters.length > 1 ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
+          <Chip label={say('All disks')} selected={!only} onPress={() => setDisk('')} />
+          {filters.map((entry) => (
+            <Chip
+              key={entry.id}
+              label={diskLabel(entry, say)}
+              selected={only?.id === entry.id}
+              onPress={() => setDisk(entry.id)}
+            />
+          ))}
+        </View>
       ) : null}
       {groups.map((group) => {
         const rows = keepRows(
@@ -323,25 +355,21 @@ export function FreeSpace({
         )
       })}
       {groups.length ? null : <T tone="text2">{say('Nothing Ramu can remove right now.')}</T>}
-      {busy.bytes > 0 ? (
-        <View style={{ flexDirection: 'row', gap: space.s }}>
+      {rest.map((row) => (
+        <View key={row.text} style={{ flexDirection: 'row', gap: space.s }}>
           <T size={font.caption} tone="text2" style={{ flex: 1 }}>
-            {say('In use by working threads')}
+            {say(row.text)}
           </T>
           <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
-            {memorySize(busy.bytes)}
+            {memorySize(row.bytes)}
           </T>
         </View>
-      ) : null}
+      ))}
       {groups.length ? (
         <Button
           kind="destructive"
           size="lg"
-          title={
-            chosen.length
-              ? `${say('Remove {0}', { 0: memorySize(bytes) })} · ${say('{0} checked', { 0: count })}`
-              : say('Nothing checked')
-          }
+          title={chosen.length ? `${removing} · ${say('{0} checked', { 0: count })}` : say('Nothing checked')}
           disabled={!chosen.length}
           onPress={remove}
         />
