@@ -110,8 +110,8 @@ export function TaskEnd({
   hidePullRequestState?: boolean
   /** A word that takes the age's place, on a one-line row with no other room to say it. */
   word?: ReactNode
-  /** Draws the row around its end, the mark and the age together. */
-  children: (end: ReactNode) => ReactNode
+  /** Draws the row around its end, the mark and the age together; a one-line row that starts with its mark takes the two apart. */
+  children: (end: ReactNode, parts: { mark: ReactNode; time: ReactNode }) => ReactNode
 }) {
   const row = useRowState(task, unread, done)
   const { status, held, waits } = row
@@ -148,6 +148,7 @@ export function TaskEnd({
       {markSpan}
       {time}
     </>,
+    { mark, time },
   )
 }
 
