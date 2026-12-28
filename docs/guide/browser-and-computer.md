@@ -1,19 +1,33 @@
 # Browser, computer use and test devices
 
-Agents can work in a browser, on your computer's screen and apps, and on iOS Simulators and Android emulators. You can watch, take control or stop them at any time.
+Agents can work in a browser, on your computer's screen and apps, and on iOS Simulators and Android emulators. You can watch, take over or stop them at any time.
 
 Nothing opens over the conversation by itself. While an agent uses a browser, computer or test device, a chip above the message box says so (with a green dot while it acts). Open it from the chip when you want to see it.
 
-On the desktop each opens as a workspace tab beside the thread: **Browser**, **Computer** or **Test device**. The tab has the live screen, **Take over** and **Let the agent continue**, **Keys** while you control it, and **Stop the agent** and **Stop** under ⋯. Closing the tab gives control back to the agent.
+On the desktop each opens as a workspace tab beside the thread: **Browser**, **Computer** or **Test device**. The tab has the live screen, one line in its toolbar that says who is using it with the one step that changes that, **Keys** while you use it, and **Stop** under ⋯. While the agent works on the real computer, **Stop the agent** stays beside it. Closing the tab leaves it free for the agent.
 
-**Control follows use** everywhere, on the desktop and the phone:
+**Whoever uses it has it**, on the desktop and the phone:
 
-- A tab or screen nobody is driving is yours as soon as you click, type or tap. Opening it, or moving the pointer over it, takes nothing.
-- The agent takes it back after you leave it alone for 15 seconds; while you use it, the agent waits.
-- **Take over** stops the agent; **Let the agent continue** hands it back. Once you hand it back, by that button or by closing it while in control, your clicks and taps leave it alone until you choose **Take over** again.
-- Someone at the computer itself always wins: using its mouse or keyboard pauses the agent.
+| The toolbar says | What it means | The step |
+| --- | --- | --- |
+| **Agent is using this page** | The agent acts now, or did in the last 10 seconds or so. | **Take over** |
+| **In use on another device** | Your phone or another computer has it. | **Take over** brings it here |
+| **You're using this page** | You have it while an agent's turn is open, and the agent waits. | **Let agent continue** |
+| **Reconnecting…** | This device lost its connection. The page is kept for it for about 10 seconds. | None |
+| Nothing | It is free: click, type or tap as usual. | None |
 
-A violet dot shows where the agent clicks, drags, scrolls or types, with a brief ring when it presses. It goes away after five seconds without an action and as soon as you take control. When a whole display is shared, the display's own pointer is already in the picture, so only the ring is added. The agent's screenshots and recordings leave the dot out.
+It says **this screen** for the computer and **this device** for a test device.
+
+- A page is free most of the time, even in the middle of a long turn. It is free at once when the turn ends, fails or is stopped, and when the agent waits for you or shows you the page. Opening it, or moving the pointer over it, takes nothing.
+- A click or a key on a page the agent has does nothing to it. The line in the toolbar stands out for a moment instead.
+- **Take over** works at once: the action that is running finishes first, and the ones still waiting are dropped.
+- The agent takes the page back by itself once you have left it alone for 15 seconds, and looks at it again before acting. **Let agent continue** skips the wait. A click or scroll in the next three seconds is taken for a late one and does nothing.
+- A page the agent asked you to act in, such as a sign-in, is yours until you answer **Done** or **I can't**, however long you take. The agent neither takes it nor reads it meanwhile, and **Done** gives it back in that one step.
+- At the computer that runs the browser, a page you use stays yours while its background service is slow or restarts. A phone or another computer has about 15 seconds of silence before its page waits for it.
+- When a page asks something or offers a download while the agent has it, take over in the toolbar first to answer it yourself.
+- Someone at the computer itself always wins: using its mouse or keyboard pauses the agent. A screen you use from the app on that same computer stays yours until you choose **Let agent continue** or close its tab.
+
+A violet dot shows where the agent clicks, drags, scrolls or types, with a brief ring when it presses. It goes away after five seconds without an action and as soon as you take over. When a whole display is shared, the display's own pointer is already in the picture, so only the ring is added. The agent's screenshots and recordings leave the dot out.
 
 ## Browser
 
@@ -103,7 +117,7 @@ When you watch a device, its screen plays as live video, and your touches and ke
 
 An agent can record its test device, or a browser tab it controls, to see an animation a screenshot misses. Only the agent starts one. While it records, **Recording** shows above the message box with **Stop recording**. The video becomes a card in the thread.
 
-A recording never includes the computer's own screen. It stops after one minute or 60 MB, when the run ends, when the device or tab closes, or when control changes. If you take control, nothing after that is kept.
+A recording never includes the computer's own screen. It stops after one minute or 60 MB, when the run ends, when the device or tab closes, or when control changes. If you take over, nothing after that is kept.
 
 ## Float
 

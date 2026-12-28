@@ -1,3 +1,4 @@
+import { matchesWords, searchWords } from './listView'
 import { chatsSection, isConversation } from './chat/conversations'
 import { threadsOf } from './chat/threadSummary'
 import type { WorkScope } from './chat/workPages'
@@ -31,14 +32,13 @@ export interface DoneFilter {
 type Indexed = Pick<Task, 'id' | 'projectId' | 'channel' | 'status' | 'title' | 'reportsTo'> &
   Partial<Pick<Task, 'doneAt' | 'startedFrom' | 'startedElsewhere'>>
 
-/** Whether a thread's title, project or chat app holds the words typed; everything does while there are none. */
+/** Whether a thread's title, project or chat app holds every word typed; everything does while there are none. */
 export function threadMatches(
   task: Pick<Task, 'title' | 'channel'>,
   project: string | undefined,
   query: string | undefined,
 ): boolean {
-  const words = query?.trim().toLowerCase()
-  return !words || `${task.title} ${project ?? ''} ${task.channel?.name ?? ''}`.toLowerCase().includes(words)
+  return matchesWords(`${task.title} ${project ?? ''} ${task.channel?.name ?? ''}`, searchWords(query ?? ''))
 }
 
 /** A host's threads as its lists part them, with those of one chat, or of the chats elsewhere that started `roots`. */

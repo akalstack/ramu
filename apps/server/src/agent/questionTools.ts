@@ -80,7 +80,7 @@ export const actionRequestSchema = z.object({
 
 /** What `request_action` tells the agent about each answer. */
 const ACTION_NOTES = {
-  done: 'The person says it is done. Check the result (take a browser snapshot, read the page) before going on.',
+  done: 'The person says it is done. A browser tab they did it in is yours again by itself, so do not ask them to hand it back. Check the result (take a browser snapshot, read the page) before going on.',
   cant: 'The person cannot do it now. Do not ask again in this turn; say what is blocked and go on without it.',
   other: 'The person answered in their own words; read the answer and act on it.',
 } as const
@@ -102,7 +102,7 @@ export function registerQuestionTools(server: McpServer, agents: AgentService, s
     'request_action',
     {
       description:
-        "Ask the person to do something only they can do in a place Ramu opens for them, such as signing in on this thread's browser tab (after browser_present), approving a login on a web page, or using the computer or test device. It shows as a question that needs them, with a button that opens the place and Done or I can't, and waits for their answer. Use it instead of asking in chat or only presenting the tab. Never use it for a secret they could type (request_secret) or a choice (ask_user).",
+        "Ask the person to do something only they can do in a place Ramu opens for them, such as signing in on this thread's browser tab (after browser_present), approving a login on a web page, or using the computer or test device. It shows as a question that needs them, with a button that opens the place and Done or I can't, and waits for their answer. The browser tab is theirs until then and comes back to you with Done, so never ask them to hand it back as well. Use it instead of asking in chat or only presenting the tab. Never use it for a secret they could type (request_secret) or a choice (ask_user).",
       inputSchema: actionRequestSchema.shape,
     },
     ({ task, why, open, label }, extra) =>
