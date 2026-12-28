@@ -80,7 +80,7 @@
     "expo-video": "~58.0.14",
     "expo-widgets": "~58.0.28",
     "highlight.js": "^11.13.0",
-    "lucide-react-native": "1.93.0",
+    "lucide-react-native": "1.96.0",
     "qrcode": "1.5.4",
     "react": "catalog:",
     "react-dom": "catalog:",
