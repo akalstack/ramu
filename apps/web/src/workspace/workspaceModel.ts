@@ -2,7 +2,6 @@
 // combine with its workspace's shared ones. No React and no bridge, so the store's logic can be tested.
 import { isWorkspaceContext } from '@ramu/shared/resources'
 import { isSavedKind } from '@ramu/shared/workspace/savedViews'
-import { isSavedKind } from '@ramu/shared/workspace/savedViews'
 import { AUTO_PROJECT, NO_PROJECT, isGlobalPage } from '@ramu/shared/types'
 import type { RepositoryBinding, Task, TaskUiState, ViewDescriptor, WorkspaceUiState } from '@ramu/shared/types'
 import { fuzzy } from '@ramu/shared/fuzzy'
