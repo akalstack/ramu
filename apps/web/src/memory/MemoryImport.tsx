@@ -9,31 +9,27 @@ import { Checkbox } from '@/components/desktop-checkbox'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
 import { Dialog, Dropdown } from '../Menu'
-import { useSettingsInvoke } from './SettingsScope'
+import type { HostApi } from '../workspace/HostProvider'
 
 const EVERYWHERE = 'everywhere'
 const NOWHERE = 'nowhere'
 
 const failure = errorText
 
-type SettingsInvoke = ReturnType<typeof useSettingsInvoke>
-
 /**
- * Brings notes over from another memory tool: choose where from, then exactly which ones to save and for what. `on`
- * calls one chosen host when Settings covers several; otherwise the import runs on the settings' host.
+ * Brings notes over from another memory tool: choose where from, then exactly which ones to save and for what. `invoke`
+ * calls the host they are saved on.
  */
 export function MemoryImport({
   projects,
-  on,
+  invoke,
   onClose,
 }: {
   projects: { id: string; name: string }[]
-  on?: SettingsInvoke
+  invoke: HostApi['invoke']
   onClose: () => void
 }) {
   useLanguage()
-  const scoped = useSettingsInvoke()
-  const invoke = on ?? scoped
   const [sources, setSources] = useState<MemoryImportSource[] | null>(null)
   const [path, setPath] = useState('')
   const [from, setFrom] = useState<MemoryImportTool>('file')
@@ -282,7 +278,7 @@ export function MemoryImport({
 }
 
 /** For any other tool: a skill that has an agent turn that tool's memories into a file this import reads. */
-function ImportSkill({ invoke }: { invoke: SettingsInvoke }) {
+function ImportSkill({ invoke }: { invoke: HostApi['invoke'] }) {
   const [state, setState] = useState<'loading' | 'missing' | 'off' | 'adding' | 'here'>('loading')
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {

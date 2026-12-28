@@ -685,6 +685,12 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       run: () => openToolSettings('skills'),
     },
     {
+      id: 'view.memory',
+      title: t('Show saved memories'),
+      category: t('View'),
+      run: () => openToolSettings('memory'),
+    },
+    {
       id: 'view.explorer',
       title: t('Show Files'),
       category: t('View'),

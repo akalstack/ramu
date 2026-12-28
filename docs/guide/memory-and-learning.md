@@ -4,7 +4,7 @@ Ramu carries what your agents learn from one thread to the next, across every pr
 
 ## Shared memory
 
-Agents read and save notes that apply to one repository or to all repositories. **Settings → Memory and learning → Shared memory** (on by default) lets you browse, search, edit, archive and restore them, with full history. An agent never rewrites or archives a note you wrote or confirmed. Don't store credentials there: memory can reach any provider you use.
+Agents read and save notes that apply to one repository or to all repositories. **Settings → Memory and learning → Shared memory** (on by default) turns this on or off. **Customize → Memory** lists the notes: search and filter them, open one to read it in full, and add, edit, archive, restore, delete or import them, each with its full history. `/memory` in the message box opens it, and so does **Saved memories** in Settings. An agent never rewrites or archives a note you wrote or confirmed. Don't store credentials there: memory can reach any provider you use.
 
 Agents keep one fact per note, short enough to read at a glance (under about 600 characters), and save only what a later thread needs and can't read from the code, git history or `AGENTS.md`: not how a bug was fixed, one-off task details or state that changes, such as the current branch or a version. How you want agents to work (how to reply, when to commit, push or release) is saved for all repositories, unless it is about one repository. A note on a topic that already has one updates it instead of adding another.
 
@@ -16,23 +16,23 @@ When a turn's work is done, one row at its end says what it did with your memory
 
 Open the row to see each item on a line of its own:
 
-- **Saved** and **Used** notes open in Memory when you choose their title.
+- **Saved** and **Used** notes open in **Customize → Memory** when you choose their title.
 - **Undo** on a saved note archives it, or puts back the text it had before the turn rewrote it. It leaves the note alone if it changed again since.
 - **Not relevant** on a used note ranks it lower for requests like this one. The note stays as it is for other work.
 - **Learned** items have **Details** and **Undo** (see [Learning](#learning)).
 
-**Memory cleanup** runs daily when enough has changed. It merges duplicates, archives outdated notes, renames agent-written notes whose titles don't say when they apply, splits agent-written notes longer than about 800 characters or holding several unrelated facts into one note per fact, and moves a preference about how agents should work from one repository to all repositories. It never changes a note you wrote or marked essential; **What Ramu learned** names your long ones so you can split them yourself. **Tidy up now** (**Settings → Memory and learning**) runs it and any waiting learning reviews at once.
+**Memory cleanup** runs daily when enough has changed. It merges duplicates, archives outdated notes, renames agent-written notes whose titles don't say when they apply, splits agent-written notes longer than about 800 characters or holding several unrelated facts into one note per fact, and moves a preference about how agents should work from one repository to all repositories. It never changes a note you wrote or marked essential; **What Ramu learned** names your long ones so you can split them yourself. **Tidy up now** (**Settings → Memory and learning**) runs it and any waiting learning reviews at once. When it last ran, or why it failed, is beside its switch.
 
 ### On your other hosts
 
-Each host keeps its own notes, since most are about that machine and its repositories. With several hosts connected, the list shows every connected host's notes, each marked with its host (**This host** for this computer), and a **Host** filter narrows it to one. Edits, archiving and restoring apply on the note's host. **Add** saves on the host the list is filtered to, or on the host Settings changes. **Import…** brings notes into the host the list is filtered to, so choose one in the **Host** filter first.
+Each host keeps its own notes, since most are about that machine and its repositories. With several hosts connected, the desktop's list opens on the host you are looking at, and its **Host** filter shows another host's notes or, with **All hosts**, every connected host's, each marked with its host (**This host** for this computer). A host that can't be reached is named, and the others stay usable. Edits, archiving and restoring apply on the note's host. **Add** and **Import…** save on the host the list is filtered to, or under **All hosts** on the host you are looking at.
 
 - **About you** notes (your role, language, style and preferences, for all repositories) follow you: while the desktop or phone is connected to several hosts, a note you add, edit, archive or restore on one is changed the same way on the others. When two hosts changed the same note, the latest change wins. Under **All hosts** such a note shows once, marked **Every host**.
 - **Copy to host…** on any other note sends it to one connected host you choose, where it says **Copied from** the host it came from. A repository's note goes to the repository with the same name on that host. Copying it again later updates that copy. Notes for an identity stay on their host.
 
 ### Import from another tool
 
-**Import…** (**Settings → Memory and learning**, on the desktop) brings in notes you already have elsewhere. No model reads them, and the other tool's files aren't changed.
+**Import…** (**Customize → Memory**, on the desktop) brings in notes you already have elsewhere. No model reads them, and the other tool's files aren't changed.
 
 - **Found on this host** lists the agents and memory tools whose saved notes are there, so you can move to Ramu without starting over:
   - **Claude Code:** the notes it saved for each repository, each going to the repository whose folder it was saved in, or with the same name.
