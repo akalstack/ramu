@@ -446,6 +446,8 @@ export function HeaderButton({ icon: I, label, onPress, disabled }: HeaderButton
 
 export type HeaderMenuAction = {
   label: string
+  /** A second line under the label. */
+  detail?: string
   onPress(): void
   destructive?: boolean
   disabled?: boolean
@@ -603,6 +605,7 @@ export function Header({
           <Stack.Toolbar.MenuAction
             key={action.label}
             icon={action.icon}
+            subtitle={action.detail}
             destructive={action.destructive}
             disabled={action.disabled}
             onPress={action.onPress}

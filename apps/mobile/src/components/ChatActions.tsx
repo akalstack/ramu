@@ -597,7 +597,7 @@ export function useChatMenu(
   )
 }
 
-type Extra = { icon: Icon; label: string; onPress?: () => void; group?: string; heading?: string }
+type Extra = { icon: Icon; label: string; detail?: string; onPress: () => void; group: string; heading?: string }
 
 /** Long-press actions for a chat or thread, the same as the desktop's menu for it, with the screen's own above. */
 export function ChatActionsSheet({
@@ -696,24 +696,31 @@ export function ChatActionsSheet({
     },
     ...(onGone ? { onGone } : {}),
   })
-  type Row = { icon: Icon; label: string; danger?: boolean; onPress?: () => void; group: string; heading?: string }
+  type Row = {
+    icon: Icon
+    label: string
+    detail?: string
+    danger?: boolean
+    onPress?: () => void
+    group: string
+    heading?: string
+  }
+  // On the thread's own screen, the strip above its message box has these, as beside the header's native menu.
+  const onScreen = extras.length > 0
   const rows: Row[] = [
     ...extras.map((extra) => ({
-      group: 'screen',
       ...extra,
-      onPress: extra.onPress
-        ? () => {
-            onClose()
-            setTimeout(extra.onPress!, 300)
-          }
-        : undefined,
+      onPress: () => {
+        onClose()
+        setTimeout(extra.onPress, 300)
+      },
     })),
     // A paused or blocked goal asks nothing, so it is taken up again from the thread's own row.
-    ...(!viewOnly && goalResumable(threadLifecycle(chat, chat.goal ?? chat.goalState))
+    ...(!onScreen && !viewOnly && goalResumable(threadLifecycle(chat, chat.goal ?? chat.goalState))
       ? [{ icon: Play, label: say('Resume goal'), group: 'hold', onPress: () => latest().toggleGoal(chat.id) }]
       : []),
     // A start, a next turn or heavy commands waiting for room on its host go ahead at once, whatever its pressure.
-    ...(!viewOnly && (chat.hold?.kind === 'room' || chat.hold?.kind === 'command')
+    ...(!onScreen && !viewOnly && (chat.hold?.kind === 'room' || chat.hold?.kind === 'command')
       ? [
           {
             icon: Play,
@@ -812,6 +819,7 @@ export function ChatActionsSheet({
                     key={row.label}
                     icon={row.icon}
                     title={row.label}
+                    help={row.detail}
                     danger={row.danger}
                     disabled={!row.onPress}
                     onPress={row.onPress}

@@ -546,6 +546,7 @@ export function ModelChip({
                 model={current?.model ?? value.model}
                 accountId={value.settings?.accountId}
                 onPick={(accountId) => setDraft(withOptions(value, { accountId }))}
+                onLeave={cancel}
               />
             ) : provider || query.trim() ? (
               <View>

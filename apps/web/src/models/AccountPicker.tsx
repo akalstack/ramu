@@ -8,6 +8,7 @@ import { currentLanguage, t, useLanguage } from '../i18n'
 import { MenuItems, type MenuEntry } from '../Menu'
 import { useAppSettings } from '../settings/AppSettings'
 import { useAccountLogins, useAccountUsage } from '../settings/Usage'
+import { showUsage } from '../usage/showUsage'
 import { useModelLimits } from '../settings/modelLimits'
 import { AccountNamesToggle, useAccountLabel, useAccountNamesShown } from '../settings/accountNames'
 import { LoginBadge } from './LoginBadge'
@@ -132,6 +133,7 @@ export function AccountList({
         }
       }),
     { key: 'sep', separator: true as const },
+    { key: 'usage', label: t('Usage and limits'), onSelect: () => showUsage('limits') },
     {
       key: 'settings',
       label: t('Manage logins…'),

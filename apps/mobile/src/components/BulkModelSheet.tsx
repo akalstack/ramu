@@ -478,6 +478,11 @@ export function BulkModelSheet({
                   setSetAll((prev) => withOptions(prev, { accountId }))
                   setPickingAccount(false)
                 }}
+                onLeave={() => {
+                  if (applying || undoing) return
+                  setPickingAccount(false)
+                  onClose()
+                }}
               />
             ) : !results ? (
               <View style={{ paddingBottom: space.l }}>
