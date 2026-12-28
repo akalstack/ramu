@@ -71,7 +71,7 @@ export function PendingSubmission({
               {translate('Retry')}
             </Button>
             {missing.length > 0 && rest && (
-              <Button variant="ghost" size="xs" disabled={editing} onClick={onSendWithout} className="min-w-0">
+              <Button variant="ghost" size="xs" disabled={editing} onClick={onSendWithout} className="min-w-0 max-w-full">
                 <span className="truncate">
                   {missing.length === 1
                     ? translate('Send without {0}', { 0: missing[0]!.name })

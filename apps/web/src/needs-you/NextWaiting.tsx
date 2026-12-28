@@ -17,6 +17,7 @@ import { formatKeys, NEXT_NEEDS_YOU_KEYS, useShortcutOverrides } from '../shortc
 import { t, useLanguage } from '../i18n'
 import { useHost } from '../workspace/HostProvider'
 import { useHostSelection } from '../workspace/HostSelection'
+import { nextPillRoom } from '../views/agent/lib/composerInset'
 import { leadOnScreen, useConversationsOnScreen, type OnScreen } from './onScreen'
 import type { useNeedsYouItems } from './useNeedsYouItems'
 
@@ -197,8 +198,8 @@ export function sendThenNext<Message extends unknown[]>(
  * Floating pill just above the composer (right side) when a thread that is not on screen needs you: what comes next and
  * where, or only how many wait while the conversation is narrow. It is about the whole window, so of the conversations
  * on screen only the lead one draws it. Floats in the same
- * zero-height slot as ScrollToLatestButton so showing or hiding it never shifts layout or collides with trays, banners
- * or the scroll-to-latest button.
+ * zero-height slot as ScrollToLatestButton so it never collides with trays, banners or the scroll-to-latest button, and
+ * keeps room for itself after the last row (`nextPillRoom`).
  */
 export function NextWaitingPill({ taskId }: { taskId: string }) {
   useLanguage()
@@ -218,6 +219,7 @@ export function NextWaitingPill({ taskId }: { taskId: string }) {
     .join(' ')
   return (
     <Button
+      ref={nextPillRoom}
       variant="secondary"
       size="xs"
       round
