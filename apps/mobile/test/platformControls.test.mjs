@@ -5717,6 +5717,19 @@ for (const scenario of ['offline', 'missing', 'available', 'changed-owner']) {
     const field = find(tree, 'TextInput').props.style
     assert.deepEqual([field.paddingTop, field.paddingBottom, field.marginVertical], [0, 0, 6])
     assert.equal(field.maxHeight % field.lineHeight, 0)
+    // A field that can't scroll reports no more content than its own height, so what it draws decides: at its full
+    // height it scrolls, whatever put the text there, and below it the text stays at its first line.
+    const drawnAt = (height) => {
+      const input = find(render(), 'TextInput').props
+      input.onContentSizeChange?.({ nativeEvent: { contentSize: { height } } })
+      input.onLayout({ nativeEvent: { layout: { height } } })
+      return find(render(), 'TextInput').props.scrollEnabled
+    }
+    assert.equal(drawnAt(field.maxHeight), true, 'a full field scrolls')
+    assert.equal(drawnAt(field.maxHeight - field.lineHeight), false, 'a shorter one shows from its first line')
+    assert.equal(drawnAt(field.maxHeight - 0.33), true, 'a height rounded to the pixels is still full')
+    assert.equal(drawnAt(field.lineHeight), false)
+    tree = render()
     let nativeClears = 0
     find(tree, 'TextInput').props.ref.current = {
       clear() {
@@ -20210,9 +20223,36 @@ test('the start screen of a chat draws its greeting and no shortcut buttons', ()
     './StartMark': { StartMark: 'StartMark' },
     './ui': { Button: 'Button', T: 'T' },
   })
-  const drawn = JSON.stringify(ChatStartView())
+  const drawn = JSON.stringify(ChatStartView({}))
   assert.match(drawn, /What do you want to get done\?/)
   assert.doesNotMatch(drawn, /onPress/)
+})
+
+test('the greeting of a new project gives way when the message box leaves too little room', () => {
+  const hooks = hookHarness()
+  const { ChatStartView } = load('components/ChatStartView.tsx', 'ios', {
+    react: { ...require('react'), ...hooks.react },
+    '../i18n': { useSay: () => (text) => text },
+    './StartMark': { StartMark: 'StartMark' },
+    './ui': { Button: 'Button', T: 'T' },
+  })
+  const shown = (room) => {
+    const draw = () => hooks.render(() => ChatStartView({ room }))
+    // Each part is measured as it is drawn: 160 with the explanation, 110 without.
+    for (let pass = 0; pass < 3; pass++) {
+      const view = draw()
+      view?.props.onLayout({
+        nativeEvent: { layout: { height: JSON.stringify(view).includes('Ramu plans') ? 160 : 110 } },
+      })
+    }
+    const drawn = JSON.stringify(draw())
+    return [/What do you want/.test(drawn), /Ramu plans the work/.test(drawn)]
+  }
+  assert.deepEqual(shown(400), [true, true])
+  assert.deepEqual(shown(120), [true, false], 'the explanation goes first')
+  assert.deepEqual(shown(60), [false, false], 'nothing is cut off by the box')
+  assert.deepEqual(shown(400), [true, true], 'all of it is back with the room')
+  hooks.dispose()
 })
 
 test('New project names its host only with several, and its list greys out those that cannot take one', () => {

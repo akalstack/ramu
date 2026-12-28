@@ -1181,8 +1181,10 @@ export function Composer({
   const [caret, setCaret] = useState(0)
   const [forced, setForced] = useState<{ start: number; end: number } | undefined>()
   // iOS scrolls the field to the caret before it grows, so text put in at once (a suggestion, a restored draft) is left
-  // scrolled past its first line. The field only scrolls once its words are taller than it can grow.
-  const [overflowing, setOverflowing] = useState(false)
+  // scrolled past its first line. The field only scrolls once it is drawn at its full height. That height is laid out from
+  // the words themselves; the content height iOS reports is not used, since a field that can't scroll reports no more than
+  // its own height, however long its text.
+  const [full, setFull] = useState(false)
   const [menu, setMenu] = useState<'actions' | 'skills' | 'settings' | null>(null)
   const accessKey = model.settings?.access ?? DEFAULT_AGENT_SETTINGS.access
   // Whether a picture is on the clipboard, looked up each time the sheet opens. Asking this shows no system prompt;
@@ -2001,9 +2003,10 @@ export function Composer({
               const height = event.nativeEvent.layout.height
               fieldHeight.current = height
               if (!text) emptyFieldHeight.current = height
+              // Layout rounds to the screen's pixels.
+              setFull(height > FIELD_MAX_HEIGHT - 1)
             }}
-            onContentSizeChange={(event) => setOverflowing(event.nativeEvent.contentSize.height > FIELD_MAX_HEIGHT)}
-            scrollEnabled={overflowing}
+            scrollEnabled={full}
             multiline
             editable={!busy && !viewOnly && !dictating && !guardBusy}
             ref={textInput}
