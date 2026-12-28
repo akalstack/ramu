@@ -331,6 +331,50 @@ describe('posting to a chat', () => {
   })
 })
 
+describe('answering in the conversation that asked for a routine', () => {
+  const place = { channelId: '', conversationId: '-42', thread: '7' }
+  const turn = (seq: number, reply: string | null, more: Partial<FinishedTurn> = {}): FinishedTurn => ({
+    seq,
+    at: NOW,
+    failed: false,
+    interrupted: false,
+    reply,
+    quiet: false,
+    surfaces: [],
+    messages: [],
+    ...more,
+  })
+
+  it('sends only the last words of the run, in the same group and topic', async () => {
+    const { service, host, transport, channel } = await setup()
+    host.finished.run = [turn(3, 'Earlier'), turn(8, 'Working on it'), turn(9, 'Try the river path')]
+    transport.sent = []
+    await service.answerIn({ ...place, channelId: channel.id }, 'chat', { sessionId: 'run', after: 3 }, NOW)
+    expect(transport.sent).toMatchObject([
+      { conversationId: '-42', text: 'Try the river path', options: { thread: '7' } },
+    ])
+  })
+  it('sends a message as written and a failure as one line, and nothing for a quiet run', async () => {
+    const { service, host, transport, channel } = await setup()
+    const at = { ...place, channelId: channel.id }
+    host.finished.run = [turn(9, null, { quiet: true })]
+    transport.sent = []
+    await service.answerIn(at, 'chat', { sessionId: 'run', after: 0 }, NOW)
+    expect(transport.sent).toEqual([])
+    await service.answerIn(at, 'chat', { text: 'Water the plants' }, NOW)
+    await service.answerIn(at, 'chat', { failed: 'Walks', error: 'No\n login' }, NOW)
+    expect(transport.sent.map((sent) => sent.text)).toEqual(['Water the plants', '“Walks” did not work: No login'])
+  })
+  it('waits while the app is away and gives up once it is unlinked', async () => {
+    const { service, channel } = await setup()
+    const at = { ...place, channelId: channel.id }
+    await service.stop()
+    await expect(service.answerIn(at, 'chat', { text: 'Hi' }, NOW)).rejects.toBeInstanceOf(ChannelNotReady)
+    await service.remove(channel.id)
+    await expect(service.answerIn(at, 'chat', { text: 'Hi' }, NOW)).rejects.toThrow(/no longer linked/)
+  })
+})
+
 describe('signing in again and testing', () => {
   class RefusedTransport extends FakeTransport {
     override async connect(): Promise<{ id: string; name: string }> {

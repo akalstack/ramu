@@ -645,6 +645,7 @@ function load(file, os, given = {}, globals = {}) {
       if (id.endsWith('/FileMedia')) return { FileMedia: 'FileMedia' }
       if (id === '@ramu/shared/routineDestination') return sharedModule('routineDestination')
       if (id === '@ramu/shared/routineKind') return sharedModule('routineKind')
+      if (id === '@ramu/shared/routinePlace') return sharedModule('routinePlace')
       if (id === '@ramu/shared/chat/chatTargets') return sharedModule('chat/chatTargets')
       if (id === '@ramu/shared/pullRequests') return sharedModule('pullRequests')
       if (id === '@ramu/shared/pullRequestThreadWrites') return sharedModule('pullRequestThreadWrites')
