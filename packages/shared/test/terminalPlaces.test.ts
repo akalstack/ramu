@@ -49,6 +49,7 @@ describe('where a project opens a terminal', () => {
     expect(places[1]).toEqual({
       key: 'api',
       name: 'Z',
+      group: 'Context',
       path: '/code/api',
       view: { taskId: 'project:api', title: 'Z' },
     })

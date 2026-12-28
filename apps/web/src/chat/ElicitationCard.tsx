@@ -210,6 +210,7 @@ function ResolvedElicitation({ request, status }: { request: AgentElicitation; s
   const answers = status.outcome === 'answered' ? elicitationAnswers(request, status.answers) : []
   return (
     <ResolvedRequestRow
+      card
       openKey={`elicitation:${request.requestId}`}
       data={{ 'data-elicitation-request': request.requestId, 'data-question-request': request.requestId }}
       icon={outcome.done ? <Check size={13} className="text-ok" /> : <X size={13} />}
