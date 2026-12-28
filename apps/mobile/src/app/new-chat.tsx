@@ -90,6 +90,8 @@ export default function NewChatScreen() {
   const works = useNewChatContext(host)
   const addContext = () => router.push({ pathname: '/chat-context', params: { host } })
   const [picking, setPicking] = useState(false)
+  // What the keyboard and the message box leave for the greeting.
+  const [room, setRoom] = useState<number>()
   // Leaving while the message goes keeps the person where they went.
   const shown = useRef(true)
   useEffect(() => () => void (shown.current = false), [])
@@ -140,14 +142,14 @@ export default function NewChatScreen() {
     <Screen>
       <Header align="center" title={say('New project')} />
       <KeyboardPadding style={{ flex: 1 }}>
-        {/* Scrolls only when the keyboard leaves too little room, so the greeting stays reachable. */}
         <ScrollView
           style={{ flex: 1 }}
+          onLayout={(event) => setRoom(event.nativeEvent.layout.height - space.l * 2)}
           contentInsetAdjustmentBehavior="automatic"
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: space.l }}
         >
-          <ChatStartView />
+          <ChatStartView room={room} />
         </ScrollView>
         <ReadableColumn style={{ paddingBottom: Math.max(insets.bottom, space.s) }}>
           {issue && home && !issue.placed && (home.kind !== 'unknown' || !works.length) ? (
