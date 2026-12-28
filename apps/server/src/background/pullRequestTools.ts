@@ -1,7 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { firstParagraph } from '@ramu/shared/approvalCard'
-import { coversPath } from '../agent/covers'
+import { REPOSITORY_INPUT } from '../workspace/agentRepositories'
 import { pullRequestStage } from '@ramu/shared/pullRequests'
 import { pullRequestDay } from '@ramu/shared/pullRequestActivity'
 import { stackMergeable, stackNeedsRebase } from '@ramu/shared/pullRequestStacks'
@@ -41,7 +41,7 @@ import type { PullRequestWatchService } from './pullRequestWatches'
 import { git } from '../workspace/git'
 
 const GUIDE =
-  'Pull request tools work on GitHub, GitLab, Bitbucket and Azure DevOps alike, as the account of the thread’s repository. Use them for every pull request action instead of gh, glab or the website: each write appears in a card in this thread showing exactly what goes out. Name a pull request the same way in every tool: its link, its number in the thread’s only repository, or nothing for the one pull request linked to the thread. Name a thread by the threadId pull_request_threads gives, or by any commentId in it. Results say role: author on the person’s own pull request (answer reviewers, push fixes; never approve it), reviewer on someone else’s (review, answer the author, resolve; never push fixes to it). In Full access every write posts at once (comments, replies, reviews, approving, merging, closing and changing the base branch included) and the card offers Undo where the service can take it back; in other modes each waits for the person to press Post: say it is waiting, never claim it was done. Asking for the same write again soon returns the earlier one instead of posting twice. A tool that answers that the service lacks something means exactly that; tell the person in those words and post nothing else instead.'
+  'Pull request tools work on GitHub, GitLab, Bitbucket and Azure DevOps alike, as the account of the pull request’s repository. Use them for every pull request action instead of gh, glab or the website: each write appears in a card in this thread showing exactly what goes out. Name a pull request the same way in every tool: its link, which is enough for any repository on this host, its number in the thread’s only repository, repository#number, or nothing for the one pull request linked to the thread. Name a thread by the threadId pull_request_threads gives, or by any commentId in it. Results say role: author on the person’s own pull request (answer reviewers, push fixes; never approve it), reviewer on someone else’s (review, answer the author, resolve; never push fixes to it). In Full access every write posts at once (comments, replies, reviews, approving, merging, closing and changing the base branch included) and the card offers Undo where the service can take it back; in other modes each waits for the person to press Post: say it is waiting, never claim it was done. Asking for the same write again soon returns the earlier one instead of posting twice. A tool that answers that the service lacks something means exactly that; tell the person in those words and post nothing else instead.'
 
 /**
  * The full guide sits on the reading tools an agent calls first; every write repeats only what it must not get wrong,
@@ -56,7 +56,10 @@ const reference = z
   .min(1)
   .max(2000)
   .optional()
-  .describe('The pull request’s link or number; leave it out for the one pull request linked to this thread.')
+  .describe(
+    'The pull request’s link (enough on its own), its number, or repository#number; leave it out for the one linked to this thread.',
+  )
+const repositoryInput = z.string().trim().min(1).max(200).optional().describe(REPOSITORY_INPUT)
 const text = z.string().trim().min(1).max(20_000)
 const people = z.array(z.string().trim().min(1).max(200)).max(30)
 const commentId = z.string().trim().min(1).max(300).describe('A commentId from pull_request_threads.')
@@ -125,7 +128,7 @@ export function registerPullRequestTools(
   agents: AgentService,
   workspace: Workspace,
   index: PullRequestIndex,
-  watches: Pick<PullRequestWatchService, 'status' | 'watch'> & {
+  watches: Pick<PullRequestWatchService, 'status' | 'watch' | 'watchCreated'> & {
     drafts?: { postedIds(url: string): string[] } | null
   },
   opener?: PullRequestOpener,
@@ -165,20 +168,18 @@ export function registerPullRequestTools(
   server.registerTool(
     'pull_request_list',
     {
-      description: `The open pull requests of this thread’s repositories (closed and merged too when asked), each with its stage. ${GUIDE}`,
+      description: `The open pull requests of this thread’s repositories, or in a project of those in its Context (closed and merged too when asked), each with its stage. ${GUIDE}`,
       inputSchema: {
+        repository: repositoryInput,
         includeClosed: z.boolean().optional(),
         state: z.enum(['open', 'closed', 'merged']).optional(),
         query: z.string().trim().min(1).max(200).optional().describe('Words in the title, branch or author.'),
         limit: z.number().int().min(1).max(100).optional().describe('The most per repository; more counts the rest.'),
       },
     },
-    ({ includeClosed, state, query, limit }) =>
+    ({ includeClosed, state, query, limit, repository }) =>
       result(async () => {
-        const session = agents.get(sessionId)
-        const bindings = workspace
-          .listBindings(session.taskId)
-          .filter((binding) => !binding.folderOnly && !binding.notGit && coversPath(session.covers, binding.cwd))
+        const bindings = writes.checkouts(sessionId, repository)
         const words = query?.toLowerCase()
         return Promise.all(
           bindings.map(async (binding) => {
@@ -225,17 +226,15 @@ export function registerPullRequestTools(
           .string()
           .regex(/^\d{4}-\d{2}-\d{2}$/)
           .optional(),
+        repository: repositoryInput,
       },
     },
-    ({ day }) =>
+    ({ day, repository }) =>
       result(async () => {
-        const session = agents.get(sessionId)
         const start = day ? new Date(`${day}T00:00:00`) : new Date(new Date().setHours(0, 0, 0, 0))
         const from = start.getTime()
         const to = from + 24 * 60 * 60_000
-        const bindings = workspace
-          .listBindings(session.taskId)
-          .filter((binding) => !binding.folderOnly && !binding.notGit && coversPath(session.covers, binding.cwd))
+        const bindings = writes.checkouts(sessionId, repository)
         return Promise.all(
           bindings.map(async (binding) => {
             const list = await forge.listPullRequests(binding.cwd, { includeClosed: true })
@@ -265,7 +264,7 @@ export function registerPullRequestTools(
       'pull_request_open',
       {
         description:
-          'Opens a pull request for this thread’s branch, the way Open pull request does in Ramu: on the base branch its commits first move to a new branch (branch, or a suggested name), the branch is pushed, and the pull request is linked to this thread, which then hears about failing checks and reviews. Use it instead of gh, glab or the website, on GitHub, GitLab, Bitbucket and Azure DevOps alike. body says what changed and how you tested it. base defaults to the repository’s default branch. repository picks one when the thread has several. Outside Full access the person approves first; if they decline, do not retry. Needs title and body. Returns the pull request’s link.',
+          'Opens a pull request for this thread’s branch, the way Open pull request does in Ramu: on the base branch its commits first move to a new branch (branch, or a suggested name), the branch is pushed, and the pull request is linked to this thread, which then hears about failing checks and reviews. Use it instead of gh, glab or the website, on GitHub, GitLab, Bitbucket and Azure DevOps alike. body says what changed and how you tested it. base defaults to the repository’s default branch. repository names one when the thread has several, or from a project, whose own folder of that repository is then used. Outside Full access the person approves first; if they decline, do not retry. Needs title and body. Returns the pull request’s link.',
         inputSchema: {
           // Optional in the schema so a call without them gets a line naming what is missing, not a validation dump.
           title: z.string().trim().min(1).max(300).optional(),
@@ -279,7 +278,7 @@ export function registerPullRequestTools(
             .optional()
             .describe('The new branch for commits made on the base branch; ignored on any other branch.'),
           draft: z.boolean().optional(),
-          repository: z.string().trim().min(1).max(200).optional(),
+          repository: repositoryInput,
           reviewers: people.optional(),
         },
       },
@@ -287,29 +286,15 @@ export function registerPullRequestTools(
         result(async () => {
           if (!title || !body) throw new Error(missingOpenFields(title, body))
           const session = agents.get(sessionId)
-          const bindings = workspace
-            .listBindings(session.taskId)
-            .filter((binding) => !binding.folderOnly && !binding.notGit && coversPath(session.covers, binding.cwd))
-          const wanted = repository?.toLowerCase()
-          const binding = wanted
-            ? bindings.find((entry) => entry.repoName.toLowerCase() === wanted || entry.repoId === repository)
-            : bindings.length === 1
-              ? bindings[0]
-              : undefined
-          if (!binding)
-            throw new Error(
-              bindings.length
-                ? `Pass repository, one of: ${bindings.map((entry) => entry.repoName).join(', ')}.`
-                : 'This thread has no Git repository to open a pull request from.',
-            )
+          const binding = writes.checkout(sessionId, repository)
           // Said before asking the person or pushing: without a sign-in the work stays on its branch.
-          const availability = (await opener.availability?.(session.taskId, binding.repoId)) ?? 'ready'
+          const availability = (await opener.availability?.(binding.taskId, binding.repoId)) ?? 'ready'
           if (availability !== 'ready')
             return {
               opened: false,
               message: `Ramu cannot open pull requests for ${binding.repoName} (${availability}). Nothing was pushed: leave the work committed on its branch and tell the person in one line.`,
             }
-          const suggested = await opener.draft(session.taskId, binding.repoId)
+          const suggested = await opener.draft(binding.taskId, binding.repoId)
           const target = base ?? suggested.base
           const newBranch = suggested.branch && target === suggested.base ? (branch ?? suggested.branch) : undefined
           if (session.settings.access !== 'full') {
@@ -332,7 +317,7 @@ export function registerPullRequestTools(
             )
             if (!allowed) return { opened: false, message: 'The person chose not to open it. Do not retry.' }
           }
-          const status = await opener.create(session.taskId, binding.repoId, {
+          const status = await opener.create(binding.taskId, binding.repoId, {
             title,
             body,
             base: target,
@@ -343,6 +328,16 @@ export function registerPullRequestTools(
           const pr = status.pullRequest
           if (!pr)
             throw new Error('The service did not return the pull request; pull_request_list shows whether it opened.')
+          // Opened from a repository's own folder, it still belongs to the conversation that opened it.
+          if (binding.taskId !== session.taskId) {
+            index.link(session.taskId, binding.repoId, {
+              url: pr.url,
+              number: pr.number,
+              title: pr.title,
+              role: 'author',
+            })
+            await watches.watchCreated(session.taskId, binding.cwd, binding.repoId, pr).catch(() => {})
+          }
           return {
             opened: true,
             url: pr.url,
@@ -366,27 +361,24 @@ export function registerPullRequestTools(
         result(async () => {
           const session = agents.get(sessionId)
           const place = await writes.place(sessionId, pullRequest)
-          const repoName =
-            workspace.listBindings(session.taskId).find((binding) => binding.repoId === place.repoId)?.repoName ??
-            place.repoId
           if (session.settings.access !== 'full') {
             const allowed = await agents.requestPermission(
               sessionId,
               'reverting a pull request',
-              `A new branch from its base reverts #${place.number} “${place.title}” and is opened as a pull request in ${repoName}.`,
+              `A new branch from its base reverts #${place.number} “${place.title}” and is opened as a pull request in ${place.repoName}.`,
               extra.signal,
               {
                 brief: {
                   question: { text: 'Open a pull request reverting this one?' },
                   subject: place.title,
-                  facts: [{ kind: 'repo', text: repoName }],
+                  facts: [{ kind: 'repo', text: place.repoName }],
                 },
               },
             )
             if (!allowed) return { reverted: false, message: 'The person chose not to revert it. Do not retry.' }
           }
-          const projectId = workspace.getTask(session.taskId).projectId
-          const outcome = await revert(session.taskId, place.repoId, place.url, projectId, session.settings)
+          const projectId = workspace.projectIdOf(place.taskId)
+          const outcome = await revert(place.taskId, place.repoId, place.url, projectId, session.settings)
           if (outcome.kind === 'opened')
             return {
               ...outcome,
@@ -417,9 +409,8 @@ export function registerPullRequestTools(
       },
       ({ pullRequest }) =>
         result(async () => {
-          const session = agents.get(sessionId)
           const place = await writes.place(sessionId, pullRequest)
-          const view = await stackOf(session.taskId, place.repoId, place.url)
+          const view = await stackOf(place.taskId, place.repoId, place.url)
           if (!view.stack) return { stack: null, note: 'This pull request is not part of a stack.' }
           const { stack } = view
           return {
@@ -449,18 +440,15 @@ export function registerPullRequestTools(
   /** Asks first outside Full access; true when the person allowed it (or need not be asked). */
   const allowed = async (
     signal: AbortSignal,
-    place: { repoId: string; number: number; title: string },
+    place: { repoName: string; title: string },
     what: string,
     detail: string,
     question: string,
   ) => {
     const session = agents.get(sessionId)
     if (session.settings.access === 'full') return true
-    const repoName =
-      workspace.listBindings(session.taskId).find((binding) => binding.repoId === place.repoId)?.repoName ??
-      place.repoId
-    return agents.requestPermission(sessionId, what, detail.replace('{repo}', repoName), signal, {
-      brief: { question: { text: question }, subject: place.title, facts: [{ kind: 'repo', text: repoName }] },
+    return agents.requestPermission(sessionId, what, detail.replace('{repo}', place.repoName), signal, {
+      brief: { question: { text: question }, subject: place.title, facts: [{ kind: 'repo', text: place.repoName }] },
     })
   }
   if (opener?.rebaseStack) {
@@ -486,8 +474,8 @@ export function registerPullRequestTools(
             ))
           )
             return { rebased: false, message: 'The person chose not to rebase it. Do not retry.' }
-          const projectId = workspace.getTask(session.taskId).projectId
-          const outcome = await rebase(session.taskId, place.repoId, place.url, projectId, session.settings)
+          const projectId = workspace.projectIdOf(place.taskId)
+          const outcome = await rebase(place.taskId, place.repoId, place.url, projectId, session.settings)
           if (outcome.kind === 'rebased')
             return { ...outcome, note: outcome.rebased.length ? 'Rebased and pushed.' : 'Nothing needed rebasing.' }
           if (outcome.kind === 'conflicts')
@@ -521,7 +509,6 @@ export function registerPullRequestTools(
       },
       ({ pullRequest, method }, extra) =>
         result(async () => {
-          const session = agents.get(sessionId)
           const place = await writes.place(sessionId, pullRequest)
           if (
             !(await allowed(
@@ -533,7 +520,7 @@ export function registerPullRequestTools(
             ))
           )
             return { started: false, message: 'The person chose not to merge it. Do not retry.' }
-          const operation = await merge(session.taskId, place.repoId, place.url, method ?? null)
+          const operation = await merge(place.taskId, place.repoId, place.url, method ?? null)
           return {
             started: true,
             operation,

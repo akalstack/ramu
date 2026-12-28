@@ -1,45 +1,115 @@
-import { useSyncExternalStore } from 'react'
+import { createContext, useContext, useLayoutEffect, useMemo, useSyncExternalStore } from 'react'
+import { deviceStorage } from '../deviceStorage'
+import { useHost } from './HostProvider'
+import type { ThreadPlace } from './besideThreads'
 
 /**
- * Whether the thread summary is open; one choice for the window, not saved. It is a card that lies over the top right of
- * the conversation (`card`): in a wide chat in the empty margin beside the messages, in a narrow one over them, and
- * nothing under it moves. It stays until the person closes it, whatever the workspace panel does. Only while the panel
- * covers the whole conversation is there no place for it: it waits, and its title bar button opens it over the panel
- * (`popover`) meanwhile.
+ * Whether a conversation's summary is open. It is a card that lies over the top right of the conversation: in a wide
+ * chat in the empty margin beside the messages, in a narrow one over them, and nothing under it moves. It stays until
+ * the person closes it, whatever the workspace panel does. Where a conversation has no place for the card, because a
+ * panel covers it or it is a narrow one beside its project, the summary's button opens it as a popover.
+ *
+ * A project and the thread open beside it are both on screen, so what belongs to one of them is kept by its host and
+ * id. The card is one choice for whatever fills the window, not saved, and one for the thread beside a project, saved
+ * on this device and closed at first.
  */
-let state = { card: false, popover: false, covered: false }
+const SIDE_KEY = 'ramu.beside-summary'
+
+/** The project a thread stands beside, below that thread's pane; null for whatever fills the window. */
+export const BesideChat = createContext<ThreadPlace | null>(null)
+
+let card = false
+let popovers: ReadonlySet<string> = new Set()
+let covered: ReadonlySet<string> = new Set()
 const listeners = new Set<() => void>()
+const changed = () => listeners.forEach((listener) => listener())
 const subscribe = (listener: () => void) => {
   listeners.add(listener)
+  const stop = deviceStorage.subscribe((key) => key === SIDE_KEY && listener())
   return () => {
     listeners.delete(listener)
+    stop()
   }
 }
 
-function set(next: Partial<typeof state>) {
-  const merged = { ...state, ...next }
-  if (merged.card === state.card && merged.popover === state.popover && merged.covered === state.covered) return
-  state = merged
-  listeners.forEach((listener) => listener())
+function having(held: ReadonlySet<string>, key: string, there: boolean): ReadonlySet<string> {
+  if (held.has(key) === there) return held
+  const next = new Set(held)
+  if (there) next.add(key)
+  else next.delete(key)
+  return next
 }
 
-/** Opens the summary where this window has a place for it, or closes it there. */
-export function setSummaryPane(open: boolean) {
-  set(state.covered ? { popover: open } : { card: open })
+function setPopover(key: string, open: boolean) {
+  const next = having(popovers, key, open)
+  if (next === popovers) return
+  popovers = next
+  changed()
 }
 
-/** Closes the summary only where it lies over the panel, which is about to show what a row opened. */
-export const closeSummaryPopover = () => set({ popover: false })
+const cardOpen = (side: boolean) => (side ? deviceStorage.getItem(SIDE_KEY) === '1' : card)
 
-/** Said by the shown thread, which knows whether its panel covers the conversation (see TaskPane). */
-export function setChatCovered(covered: boolean) {
-  if (state.covered !== covered) set({ covered, popover: false })
+function setOpen(key: string, side: boolean, open: boolean) {
+  if (covered.has(key)) return setPopover(key, open)
+  if (cardOpen(side) === open) return
+  if (side) deviceStorage.setItem(SIDE_KEY, open ? '1' : '0')
+  else card = open
+  changed()
 }
 
-/** Whether the summary's card is wanted over the conversation; it is drawn only while that is on screen. */
-export const useSummaryCard = (): boolean => useSyncExternalStore(subscribe, () => state.card)
+/** The one name of a conversation's summary: its slots, its button and what is open of it. */
+export const summaryKey = (host: string, taskId: string) => `${host}:${taskId}`
+export const useSummaryKey = (taskId: string | undefined) => summaryKey(useHost().id, taskId ?? '')
 
-export const useSummaryPopover = (): boolean => useSyncExternalStore(subscribe, () => state.popover)
+/** The summary's button of one conversation, wherever its title bar is. */
+export const summaryButton = (key: string) =>
+  [...document.querySelectorAll<HTMLElement>('[data-summary-button]')].find(
+    (button) => button.dataset.summaryButton === key,
+  )
 
-/** Whether the panel covers the conversation; what the summary says about the thread is then over the title's menu. */
-export const useChatCovered = (): boolean => useSyncExternalStore(subscribe, () => state.covered)
+/** Opens and closes one conversation's summary; the same functions on every render. */
+export function useSummaryActions(taskId: string | undefined) {
+  const key = useSummaryKey(taskId)
+  const side = !!useContext(BesideChat)
+  return useMemo(
+    () => ({
+      key,
+      /** Opens the summary where this conversation has a place for it, or closes it there. */
+      setOpen: (open: boolean) => setOpen(key, side, open),
+      /** Closes it only where it is a popover: the panel under that is about to show what a row opened. */
+      closePopover: () => setPopover(key, false),
+    }),
+    [key, side],
+  )
+}
+
+/** Whether the card is wanted over the conversation, and whether the popover is open in its place. */
+export function useSummaryOpen(taskId: string | undefined) {
+  const key = useSummaryKey(taskId)
+  const side = !!useContext(BesideChat)
+  return {
+    card: useSyncExternalStore(subscribe, () => cardOpen(side)),
+    popover: useSyncExternalStore(subscribe, () => popovers.has(key)),
+  }
+}
+
+/** Whether the conversation has no place for the card; what that says is then over the title's menu. */
+export function useChatCovered(taskId: string | undefined): boolean {
+  const key = useSummaryKey(taskId)
+  return useSyncExternalStore(subscribe, () => covered.has(key))
+}
+
+/** Said by the pane of a conversation on screen (`shown`), which knows whether the card has a place there. */
+export function useCoverChat(taskId: string, isCovered: boolean, shown: boolean) {
+  const key = useSummaryKey(taskId)
+  useLayoutEffect(() => {
+    if (!shown) return
+    covered = having(covered, key, isCovered)
+    changed()
+    return () => {
+      covered = having(covered, key, false)
+      popovers = having(popovers, key, false)
+      changed()
+    }
+  }, [key, isCovered, shown])
+}

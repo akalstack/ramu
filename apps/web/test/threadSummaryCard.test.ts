@@ -81,7 +81,7 @@ const page = (id: string, sessionId: string) => ({
 /** The card with what the chat draws into it. */
 async function show(shownGoal: ChatGoal | null = null, busy = false) {
   const slot = (name: Parameters<typeof InSummary>[0]['slot'], child: React.ReactNode) =>
-    createElement(InSummary, { key: name, slot: name, shown: !!child, children: child })
+    createElement(InSummary, { key: name, taskId: 't', slot: name, shown: !!child, children: child })
   await act(async () => {
     render(
       createElement(

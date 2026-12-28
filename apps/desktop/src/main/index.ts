@@ -97,6 +97,8 @@ import { AttachmentStore } from '@ramu/server/attachments'
 import { imageData, saveBytes, saveCopy, saveDownload, saveParts, suggestedName } from './attachmentActions'
 import { isUnknownMethodError } from '@ramu/shared/chat/bulkModelChange'
 import { mediaResponse, type ReadPart } from '@ramu/client-runtime/hostFiles'
+import { HostDownloads } from './hostDownloads'
+import { opensInApp } from '@ramu/shared/openInApp'
 import { MEDIA_SCHEME, parseFolderFileUrl, parseMediaUrl } from './hostFiles'
 import { terminalMenu } from './terminalMenu'
 import { COMPUTER_NOTICES_KEY } from '@ramu/shared/chat/computerNotices'
@@ -1570,6 +1572,33 @@ async function main() {
         hostId === LOCAL ? runtimeInvoke(runtime, 'files.chunk', args) : runOnHost(hostId, 'files.chunk', args)
       ) as ReturnType<ReadPart>
     }
+  const hostDownloads = new HostDownloads({
+    folder: () => app.getPath('downloads'),
+    read: (file) => folderFileParts(file.hostId, file),
+    changed: () => {
+      if (!win.isDestroyed()) win.webContents.send('host-downloads:changed', {})
+    },
+    text: (message) => t(message),
+  })
+  app.on('will-quit', () => hostDownloads.close())
+  /** Saves another host's file to this computer's Downloads. Nothing it saved is opened but on the person's press. */
+  const hostDownloadMethod = async (method: string, args: unknown[]) => {
+    if (method === 'hostDownloads.list') return hostDownloads.list()
+    if (!args.length || args.some((arg) => typeof arg !== 'string' || !arg)) throw new Error('Invalid download')
+    const [first, taskId, repoId, path] = args as string[]
+    if (method === 'hostDownloads.start') {
+      if (!taskId || !repoId || !path || first === LOCAL || !computers.exists(first!))
+        throw new Error('Invalid download')
+      return hostDownloads.start({ hostId: first!, taskId, repoId, path })
+    }
+    if (method === 'hostDownloads.retry') return hostDownloads.retry(first!)
+    if (method === 'hostDownloads.cancel') return hostDownloads.cancel(first!)
+    if (method === 'hostDownloads.dismiss') return hostDownloads.dismiss(first!)
+    const file = hostDownloads.file(first!)
+    if (method === 'hostDownloads.reveal') return shell.showItemInFolder(file)
+    if (method !== 'hostDownloads.open' || !opensInApp(file)) throw new Error('Invalid download')
+    if (await shell.openPath(file)) throw new Error(t('No app on this computer could open this file.'))
+  }
   session.defaultSession.protocol.handle(MEDIA_SCHEME, async (request) => {
     const range = request.headers.get('range')
     const inFolder = parseFolderFileUrl(request.url)
@@ -1854,6 +1883,7 @@ async function main() {
       return { data: shown.toJPEG(80).toString('base64'), type: 'image/jpeg' }
     }
     if (method === 'app.version') return app.getVersion()
+    if (method.startsWith('hostDownloads.')) return hostDownloadMethod(method, args)
     if (method === 'app.content.mount') return contentDocuments.mount(args[0], args[1])
     if (method === 'app.content.release') return contentDocuments.release(args[0])
     if (method === 'app.systemLanguages') {

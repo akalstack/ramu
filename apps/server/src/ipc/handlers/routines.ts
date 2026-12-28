@@ -138,6 +138,10 @@ export const registerRoutineHandlers: RegisterHandlers = ({
       args: z.tuple([id]),
       run: async (routineId: string) => await failover().moveBack(routineId),
     },
+    'routines.answerChatOffer': {
+      args: z.tuple([id, z.boolean()]),
+      run: (routineId: string, accept: boolean) => routines.answerChatOffer(routineId, accept),
+    },
     'routines.dismissMoved': { args: z.tuple([id]), run: (routineId: string) => routines.dismissMoved(routineId) },
     // Apps released with daily recaps still ask for them on every overview; an empty answer keeps theirs working.
     'recaps.get': {

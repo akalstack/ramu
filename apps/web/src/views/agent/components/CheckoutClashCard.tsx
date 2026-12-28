@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { GitFork } from '@/icons'
+import { isInAppChat } from '@ramu/shared/chat/conversations'
 import type { AgentEvent } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { notifyError } from '../../../chat/Notifications'
@@ -16,16 +17,21 @@ import { useWorkspace } from '../../../workspace/workspace'
 export function CheckoutClashCard({
   event,
   sessionId,
+  taskId,
   readOnly,
 }: {
   event: Extract<AgentEvent, { kind: 'checkout-clash' }>
   sessionId: string
+  taskId: string | undefined
   readOnly: boolean
 }) {
   useLanguage()
   const ws = useWorkspace()
   const { invoke } = useHost()
   const [moving, setMoving] = useState(false)
+  const own = taskId ? ws.task(taskId) : undefined
+  // A project has no checkout of its own to move.
+  const movable = !readOnly && !(own && isInAppChat(own))
   const title = ws.task(event.taskId)?.title ?? t('Another thread')
   const file = event.path.split(/[\\/]/).at(-1) ?? event.path
   const move = async () => {
@@ -58,7 +64,7 @@ export function CheckoutClashCard({
           <Button variant="ghost" size="xs" onClick={() => ws.openTask(event.taskId)}>
             {t('Open thread')}
           </Button>
-          {!readOnly && (
+          {movable && (
             <Button variant="ghost" size="xs" disabled={moving} onClick={() => void move()}>
               {t('Move to a new worktree')}
             </Button>
