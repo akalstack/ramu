@@ -8,7 +8,7 @@ import { revealFound } from '../src/lib/revealFound'
 import { composerInset } from '../src/views/agent/lib/composerInset'
 import { COMPOSER_DOCK_CLASS, PANEL_TRANSCRIPT_CLASS, TRANSCRIPT_VIEWPORT_CLASS } from '../src/views/agent/styles'
 
-const list = vi.hoisted(() => ({ ready: () => {} }))
+const list = vi.hoisted(() => ({ ready: () => {}, toEnd: vi.fn() }))
 vi.mock('../src/i18n', () => ({ useLanguage: () => {}, t: (text: string) => text }))
 // The list's place in the page only: a scroller with its rows and the space after them.
 vi.mock('@legendapp/list/react', () => ({
@@ -26,7 +26,7 @@ vi.mock('@legendapp/list/react', () => ({
     useImperativeHandle(ref, () => ({
       getScrollableNode: () => scroller.current,
       getState: () => ({ listen: () => () => {}, isFollowingEnd: true }),
-      scrollToEnd: () => {},
+      scrollToEnd: list.toEnd,
     }))
     return createElement('div', { ref: scroller, 'data-scroller': '' }, ListFooterComponent)
   },
@@ -140,6 +140,45 @@ it('keeps the last line above a growing box while following, and leaves what is 
   scroller.scrollTop = 3000
   shown(5000, 246)
   expect(scroller.scrollTop).toBe(3000)
+})
+
+it('is at the end again when it comes back into sight, having stood in a taller place meanwhile', async () => {
+  const { TranscriptList } = await import('../src/views/agent/components/TranscriptList')
+  const { PaneShown } = await import('../src/workspace/paneShown')
+  const rows = [{ key: 'turn:1', node: 'One' }]
+  const drawn = (shown: boolean) =>
+    createElement(
+      PaneShown.Provider,
+      { value: shown },
+      createElement(TranscriptList, {
+        rows,
+        header: null,
+        initial: undefined,
+        everything: false,
+        pinned: null,
+        working: false,
+      }),
+    )
+  const { container, rerender } = render(drawn(true))
+  const scroller = container.querySelector('[data-scroller]')!
+  act(() => list.ready())
+  const frame = () => act(() => new Promise((done) => requestAnimationFrame(() => done(undefined))))
+  const back = async (scrollTop: number) => {
+    sized(scroller, { clientHeight: 827, scrollHeight: 7417, scrollTop })
+    rerender(drawn(false))
+    list.toEnd.mockClear()
+    rerender(drawn(true))
+    await frame()
+  }
+  // 45 pixels lower beside the project than full size, and never told of a resize.
+  await back(6545)
+  expect(list.toEnd).toHaveBeenCalledWith({ animated: false })
+  await back(6590)
+  expect(list.toEnd).not.toHaveBeenCalled()
+  // The reader is further up, and stays there.
+  act(() => void scroller.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: -400 })))
+  await back(3000)
+  expect(list.toEnd).not.toHaveBeenCalled()
 })
 
 it('counts what a scroller shows as the part nothing floats over', () => {
