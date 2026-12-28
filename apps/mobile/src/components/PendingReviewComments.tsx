@@ -4,6 +4,7 @@ import { MessageSquarePlus } from '../icons'
 import { commentPlace, pendingCount, type PendingComments } from '@ramu/shared/review/pendingComments'
 import { font, space, radius, useTheme } from '../theme'
 import { useSay } from '../i18n'
+import { CutText } from './CutText'
 import { Button, Chip, Sheet, T, tap } from './ui'
 
 /**
@@ -55,9 +56,9 @@ export function PendingReviewComments({
         <View style={{ gap: space.m, paddingHorizontal: space.l }}>
           {items.map((item) => (
             <View key={item.id} style={{ gap: 2, backgroundColor: c.fill, borderRadius: radius.m, padding: space.m }}>
-              <T size={font.caption} tone="text2" numberOfLines={1}>
+              <CutText size={font.caption} tone="text2">
                 {item.where} · {item.path}
-              </T>
+              </CutText>
               <T size={font.control} selectable>
                 {item.text}
               </T>

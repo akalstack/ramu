@@ -65,7 +65,15 @@ import {
 } from '@ramu/shared/routineStarts'
 import { ChoiceChip, ChoiceChips, SegmentedControl, SegmentedItem } from '@/components/choice-group'
 import { WebhookFields, WebhookPanel } from './WebhookTrigger'
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+  type ComponentProps,
+} from 'react'
 import { DateTime, Info } from 'luxon'
 import {
   CHANNEL_APP_NAMES,
@@ -534,6 +542,7 @@ export function RoutineRow({
   selected = false,
   offline = false,
   onSelect,
+  ...row
 }: {
   id: string
   routine: Routine
@@ -541,7 +550,9 @@ export function RoutineRow({
   selected?: boolean
   offline?: boolean
   onSelect: () => void
-}) {
+} & Partial<
+  Pick<ComponentProps<typeof Row>, 'action' | 'draggable' | 'onDragStart' | 'onDragEnd' | 'onContextMenu' | 'onKeyDown'>
+>) {
   useLanguage()
   const idle = s.state !== 'active'
   const lead = routineLead(s, lastRun)
@@ -590,6 +601,7 @@ export function RoutineRow({
   )
   return (
     <Row
+      {...row}
       data-routine={id}
       lead={
         lead === 'running' ? (

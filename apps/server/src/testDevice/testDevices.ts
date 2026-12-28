@@ -1023,7 +1023,7 @@ export class TestDevices {
     }
   }
 
-  /** A computer-use backend for the thread's device, so observe, tap, type, viewers and Take control work as they do. */
+  /** A computer-use backend for the thread's device, so observe, tap, type, viewers and Take over work as they do. */
   backend(taskId: string): ComputerBackend {
     const device = () => {
       const entry = this.held.get(taskId)

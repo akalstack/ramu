@@ -15,7 +15,7 @@ import {
   keptThreadKey,
 } from './channelThreads'
 import { heldTasks, pauseExemptKey, pauseKey } from './chatPause'
-import { chatContextKey } from './chatContext'
+import { chatContextKey, contextRemovedKey, contextSuggestedKey } from './chatContext'
 import { chatInstructionsKey, threadInstructionsKey, toldInstructionsKey } from './chatInstructions'
 import { ChoreTrash } from '../background/choreTrash'
 import { Scratchpads } from './scratchpad'
@@ -1213,26 +1213,30 @@ export class Workspace {
         .run(id)
       this.db.prepare('DELETE FROM agent_sessions WHERE task_id = ?').run(id)
       this.db.prepare('DELETE FROM tasks WHERE id = ?').run(id)
-      this.db.prepare('DELETE FROM app_state WHERE key IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
-        `branch-fallback:${id}`,
-        `thread-subject:${id}`,
-        scopeKey(id),
-        `pull-request-review:${id}`,
-        threadFolderKey(id),
-        PLACE_KEY + id,
-        GROUP_KEY + id,
-        folderNamingKey(id),
-        channelThreadKey(id),
-        conversationThreadKey(id),
-        chatInstructionsKey(id),
-        chatContextKey(id),
-        threadInstructionsKey(id),
-        toldInstructionsKey(id),
-        pauseKey(id),
-        pauseExemptKey(id),
-        // Messages held for another thread's delivery.
-        `message-after:${id}`,
-      )
+      this.db
+        .prepare('DELETE FROM app_state WHERE key IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(
+          `branch-fallback:${id}`,
+          `thread-subject:${id}`,
+          scopeKey(id),
+          `pull-request-review:${id}`,
+          threadFolderKey(id),
+          PLACE_KEY + id,
+          GROUP_KEY + id,
+          folderNamingKey(id),
+          channelThreadKey(id),
+          conversationThreadKey(id),
+          chatInstructionsKey(id),
+          chatContextKey(id),
+          contextRemovedKey(id),
+          contextSuggestedKey(id),
+          threadInstructionsKey(id),
+          toldInstructionsKey(id),
+          pauseKey(id),
+          pauseExemptKey(id),
+          // Messages held for another thread's delivery.
+          `message-after:${id}`,
+        )
       forgetReadOnly(this.db, id)
       // Threads it started keep their group; they only lose the link back to a thread that no longer exists.
       this.db.prepare('DELETE FROM thread_links WHERE target_task_id = ?').run(id)
@@ -2031,6 +2035,15 @@ export class Workspace {
     if (binding.setupState !== 'ready')
       throw new Error(`${binding.repoName} worktree is not ready (${binding.setupState})`)
     return binding
+  }
+
+  /**
+   * The checkout an agent's tool works on for a repository: the thread's own, else the repository's own folder. Its
+   * `taskId` is the place that owns the checkout, as every Git and forge call takes it.
+   */
+  checkoutOf(ctx: string, repoId: string): RepositoryBinding {
+    if (this.listBindings(ctx).some((binding) => binding.repoId === repoId)) return this.getBinding(ctx, repoId)
+    return this.getBinding(`${PROJECT_PREFIX}${this.getRepository(repoId).projectId}`, repoId)
   }
 
   // ---- UI state ----

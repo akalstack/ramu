@@ -11,6 +11,7 @@ import { afterDismissals } from '../runtime/presentation'
 import { useLatestStore, useStoreValue } from '../runtime/store'
 import { useSay } from '../i18n'
 import { space } from '../theme'
+import { CutText } from './CutText'
 import { ClampedText, Sheet, T, type Icon } from './ui'
 import { ActivityPill, type RowChip } from './ActivityPill'
 import { StatusGlyph } from './StatusGlyph'
@@ -279,11 +280,7 @@ export function ThreadActivity({
             {opened === 'goal' ? (
               <ClampedText text={chat.goal?.objective ?? ''} />
             ) : (
-              queued.map((q) => (
-                <T key={q.id} numberOfLines={1}>
-                  {oneLine(queuedText(q, say))}
-                </T>
-              ))
+              queued.map((q) => <CutText key={q.id}>{oneLine(queuedText(q, say))}</CutText>)
             )}
           </View>
         ) : null}

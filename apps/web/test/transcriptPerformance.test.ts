@@ -35,6 +35,8 @@ const row = () => {
   counts.rows++
   return null
 }
+vi.mock('../src/views/agent/components/ThreadDividerRow', () => ({ ThreadEvents: () => null }))
+vi.mock('../src/views/agent/components/LimitMoves', () => ({ EarlierLoginMove: () => null }))
 vi.mock('../src/views/agent/components/EventRow', () => ({ EventRow: row }))
 vi.mock('../src/views/agent/components/ToolGroup', () => ({ ToolGroup: row }))
 vi.mock('../src/views/agent/components/ThinkingRow', () => ({ ThinkingRow: () => null }))
