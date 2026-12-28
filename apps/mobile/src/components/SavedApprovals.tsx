@@ -6,6 +6,7 @@ import { useStore } from '../runtime/store'
 import { useSay } from '../i18n'
 import { showError } from '../runtime/toast'
 import { providerNames } from '../runtime/types'
+import { CutText } from './CutText'
 import { Button, Card, Divider, SectionLabel, T, tap } from './ui'
 import { useHostChanges } from '../runtime/useHostChanges'
 import { usePaged } from './usePaged'
@@ -63,8 +64,8 @@ export function SavedApprovals({ hostId, locked }: { hostId: string; locked: boo
               {index ? <Divider inset={space.m} /> : null}
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, padding: space.m }}>
                 <View style={{ flex: 1, gap: 2 }}>
-                  <T numberOfLines={2}>{rule.label}</T>
-                  <T size={font.caption} tone="text2" numberOfLines={1}>
+                  <CutText lines={2}>{rule.label}</CutText>
+                  <CutText size={font.caption} tone="text2">
                     {rule.destination
                       ? say('Destination — every provider')
                       : [
@@ -73,7 +74,7 @@ export function SavedApprovals({ hostId, locked }: { hostId: string; locked: boo
                             ? `${say('Repository')}: ${rule.projectName ?? rule.projectId}`
                             : say('User'),
                         ].join(' · ')}
-                  </T>
+                  </CutText>
                 </View>
                 <Button
                   kind="destructive"
