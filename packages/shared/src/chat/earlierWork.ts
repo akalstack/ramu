@@ -5,6 +5,7 @@ import type { AgentEvent } from '../types'
 import { groupMarkIndex, toolKind } from './agentTools'
 import { fileToolLine } from './fileTools'
 import { describeRamuTool, normalizeToolUse, ramuPairedCalls, ramuTool } from './ramuTools'
+import { readMarkdown } from './readText'
 import { thoughtWorkRow } from './thoughtLine'
 import { compactTools, summarizeTools, type SummaryTool } from './toolSummary'
 import { earlierStepsLabel } from '@ramu/shared/chat/turnNotes'
@@ -233,4 +234,55 @@ export function openWork<T>(
     if (event.kind === 'earlier-work' && event.from >= from && event.to <= to) held.delete(seq)
   }
   for (const row of read) if (!held.has(row.seq)) held.set(row.seq, itemOf(row))
+}
+
+/** Names a marker by the rows it stands for: one that grew is read again. */
+export const workKey = ({ from, to }: Pick<EarlierWork, 'from' | 'to'>) => `${from}-${to}`
+
+/** The rows each marker read so far stands for, by `workKey`. */
+export type ReadWork = ReadonlyMap<string, readonly Row[]>
+
+/**
+ * Reads what `markers` stand for, a bounded part at a time, and hands each part to `take` for as long as it returns
+ * true. What is read stays beside the conversation: only `openWork` puts work back into it.
+ */
+export async function readWork(
+  markers: readonly EarlierWork[],
+  read: (from: number, to: number) => Promise<readonly Row[]>,
+  take: (part: ReadWork) => boolean,
+): Promise<void> {
+  for (const { from, to } of workSpans(markers)) {
+    const rows = await read(from, to)
+    const part = new Map<string, Row[]>()
+    for (const marker of markers)
+      if (marker.from >= from && marker.to <= to) part.set(workKey(marker), workOf(marker, rows))
+    if (!take(part)) return
+  }
+}
+
+/** One marker's rows among those of a read, with its calls' results, which can follow later. */
+function workOf({ from, to }: EarlierWork, rows: readonly Row[]): Row[] {
+  const calls = new Set<string>()
+  for (const { seq, event } of rows)
+    if (event.kind === 'tool-use' && seq >= from && seq <= to) calls.add(event.toolUseId)
+  return rows.filter(
+    ({ seq, event }) => (seq >= from && seq <= to) || (event.kind === 'tool-result' && calls.has(event.toolUseId)),
+  )
+}
+
+/** Whether work read from the host holds quoted words: their first line, in what a step was given, printed or thought. */
+export function workHolds(rows: readonly Row[], quote: string): boolean {
+  const line = quote
+    .split('\n')
+    .find((each) => each.trim())
+    ?.trim()
+    .toLowerCase()
+  if (!line) return false
+  const holds = (value: unknown): boolean => {
+    if (typeof value === 'string') return value.toLowerCase().includes(line)
+    return !!value && typeof value === 'object' && Object.values(value).some(holds)
+  }
+  return rows.some(({ event }) =>
+    holds(event.kind === 'thinking' ? [event.text, readMarkdown(event.text).text] : event),
+  )
 }

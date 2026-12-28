@@ -1,5 +1,6 @@
 // Pure workspace rules shared by every host's store: contexts, view identity and order, and how a chat's own views
 // combine with its workspace's shared ones. No React and no bridge, so the store's logic can be tested.
+import { isSavedKind } from '@ramu/shared/workspace/savedViews'
 import { AUTO_PROJECT, NO_PROJECT, isGlobalPage } from '@ramu/shared/types'
 import type { RepositoryBinding, Task, TaskUiState, ViewDescriptor, WorkspaceUiState } from '@ramu/shared/types'
 import { fuzzy } from '@ramu/shared/fuzzy'
@@ -600,40 +601,16 @@ export function withoutLauncher(ui: WorkspaceUiState): WorkspaceUiState {
   return rest
 }
 
-const VIEW_KINDS: ReadonlySet<string> = new Set<ViewDescriptor['kind']>([
-  'agent',
-  'threads',
-  'start',
-  'file',
-  'diff',
-  'git',
-  'review',
-  'checkout',
-  'conflict',
-  'pull-request',
-  'artifact',
-  'routine',
-  'browser',
-  'screen',
-  'terminal',
-  'explorer',
-  'scm',
-  'sources',
-  'aside',
-  'agents',
-  'command',
-  'pulls',
-  'outputs',
-  'routines',
-])
+/** The tabs this build knows: the saved ones, and those a thread shows by itself. */
+const isKnownView = (kind: string) => isSavedKind(kind) || kind === 'threads' || kind === 'start'
 
 /**
  * A saved layout without the tabs of a kind this build does not know, which a newer build added: the layout still
  * opens, the tab is left out, and an active tab that was one of them gives way to the thread.
  */
 export function withoutUnknownViews(state: TaskUiState): TaskUiState {
-  if (state.views.every((view) => VIEW_KINDS.has(view.kind))) return state
-  const views = state.views.filter((view) => VIEW_KINDS.has(view.kind))
+  if (state.views.every((view) => isKnownView(view.kind))) return state
+  const views = state.views.filter((view) => isKnownView(view.kind))
   const has = (id: string | null | undefined) => !id || isShown(views, id)
   return {
     ...state,

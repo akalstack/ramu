@@ -5,6 +5,7 @@ import { useCallback, useContext, useEffect, useState } from 'react'
 import { SettingsScopeContext, useRemembered } from './SettingsScope'
 import { SETTINGS_FORM_CLASS } from './constants'
 import { ownHostId } from '../hosts'
+import { repeat } from '@ramu/shared/repeat'
 import type { RamuMethods } from '@ramu/shared/api'
 import { SettingsGroupTitle, SettingsLabel, SettingsRow } from '@/components/settings-row'
 import { Switch } from '@/components/ui/switch'
@@ -162,10 +163,10 @@ function LockedUseRow({ hostId, visible, canWrite }: { hostId: string; visible: 
   // The installer waits for the person at the Mac, so look again until it finishes or they stop waiting.
   useEffect(() => {
     if (!waiting) return
-    const timer = setInterval(() => void read(), 3000)
+    const stopReading = repeat(read, 3000)
     const stop = setTimeout(() => setWaiting(false), 10 * 60_000)
     return () => {
-      clearInterval(timer)
+      stopReading()
       clearTimeout(stop)
     }
   }, [waiting, read])

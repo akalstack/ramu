@@ -546,6 +546,157 @@ it('tells a host that stopped answering from one that is only running a long cal
   }
 })
 
+function connected(extra: Parameters<typeof make>[0] = {}) {
+  const made = make(extra)
+  made.socket.start()
+  made.host(0, { t: 'ready', epoch: 'e1', protocol: PROTOCOL_VERSION })
+  const sent = (index = 0) => made.calls(index).map(({ method }) => method)
+  const answer = (at: number, value: unknown, index = 0) =>
+    made.host(index, { t: 'result', id: made.calls(index)[at]!.id, value })
+  return { ...made, sent, answer }
+}
+
+it('sends an identical read once, however often a host that never answers is asked, and never shares a change', async () => {
+  const { socket, sent, answer } = connected()
+  const reads = Array.from({ length: 50 }, () => socket.invoke('projects.icons', []))
+  void socket.invoke('projects.icon', ['p1']).catch(() => {})
+  expect(sent()).toEqual(['projects.icons', 'projects.icon'])
+  void socket.invoke('tasks.pin', ['t1', true]).catch(() => {})
+  void socket.invoke('tasks.pin', ['t1', true]).catch(() => {})
+  expect(sent().filter((method) => method === 'tasks.pin')).toHaveLength(2)
+  answer(0, {})
+  for (const value of await Promise.all(reads)) expect(value).toEqual({})
+  socket.close()
+})
+
+it('reads once more, not once per caller, when something changed after a read was sent', async () => {
+  const { socket, host, sent, answer } = connected()
+  const before = socket.invoke('projects.icons', [])
+  host(0, { t: 'event', channel: 'workspace:changed', payload: {} })
+  const after = Array.from({ length: 18 }, () => socket.invoke('projects.icons', []))
+  host(0, { t: 'event', channel: 'workspace:changed', payload: {} })
+  after.push(socket.invoke('projects.icons', []))
+  expect(sent()).toEqual(['projects.icons'])
+  const old = { p1: { source: 'custom', key: 'old' } }
+  const fresh = { p1: { source: 'custom', key: 'new' } }
+  answer(0, old)
+  expect(await before).toEqual(old)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(sent()).toEqual(['projects.icons', 'projects.icons'])
+  answer(1, fresh)
+  for (const value of await Promise.all(after)) expect(value).toEqual(fresh)
+  socket.close()
+})
+
+it('a read after a change of its own never answers with what was there before', async () => {
+  const { socket, sent, answer } = connected()
+  void socket.invoke('projects.icons', []).catch(() => {})
+  const change = socket.invoke('test.setIcon', [])
+  answer(1, null)
+  await change
+  void socket.invoke('projects.icons', []).catch(() => {})
+  answer(0, {})
+  await vi.advanceTimersByTimeAsync(0)
+  expect(sent()).toEqual(['projects.icons', 'test.setIcon', 'projects.icons'])
+  socket.close()
+})
+
+it('keeps places for what a person does, and sends it before the reads that wait', () => {
+  const { socket, host, calls, sent } = connected({ maxInFlight: 8 })
+  for (let n = 0; n < 40; n++) void socket.invoke('projects.icon', [`p${n}`]).catch(() => {})
+  // A quarter of the places stays free of background reads.
+  expect(sent()).toHaveLength(6)
+  void socket.invoke('agent.stop', ['t1']).catch(() => {})
+  void socket.invoke('agent.submit', ['t1', 'hello']).catch(() => {})
+  expect(sent().slice(6)).toEqual(['agent.stop', 'agent.submit'])
+  void socket.invoke('agent.tail', ['t1']).catch(() => {})
+  void socket.invoke('agent.interrupt', ['t1']).catch(() => {})
+  for (let n = 0; n < 3; n++) host(0, { t: 'error', id: calls(0)[n]!.id, error: 'no' })
+  // The action first, then what was opened, then the lists.
+  expect(sent().slice(8, 9)).toEqual(['agent.interrupt'])
+  host(0, { t: 'error', id: calls(0)[3]!.id, error: 'no' })
+  expect(sent()).toContain('agent.tail')
+  socket.close()
+})
+
+it('puts off the oldest background reads when they pile up, says which, and never refuses an action', async () => {
+  const lines: string[] = []
+  const { socket, sent } = connected({ maxInFlight: 1, maxWaitingReads: 5, onCrowded: (line) => lines.push(line) })
+  const errors: unknown[] = []
+  for (let n = 0; n < 9; n++) socket.invoke('projects.icon', [`p${n}`]).catch((error) => errors.push(error))
+  const actions = Array.from({ length: 30 }, (_, n) => socket.invoke('agent.submit', ['t1', `m${n}`]))
+  actions.forEach((action) => action.catch(() => {}))
+  expect(lines[0]).toBe('projects.icon 6')
+  expect(errors).toEqual([])
+  expect(sent()).toEqual(['projects.icon'])
+  await vi.advanceTimersByTimeAsync(60_000)
+  // What still found no place fails as never sent, which every caller may try again.
+  expect(errors.length).toBeGreaterThan(0)
+  for (const error of errors) expect(error).toMatchObject({ notSent: true })
+  socket.close()
+})
+
+it('gives up a waiting read when its screen is left, but lets one already sent, or wanted by another, finish', async () => {
+  const { socket, sent, answer } = connected({ maxInFlight: 1 })
+  const left = new AbortController()
+  const running = socket.invoke('usage.accounts', [], { unsent: left.signal })
+  const waiting = socket.invoke('projects.icons', [], { unsent: left.signal })
+  const wanted = socket.invoke('projects.icon', ['p1'], { unsent: left.signal })
+  void socket.invoke('projects.icon', ['p1']).catch(() => {})
+  wanted.catch(() => {})
+  running.catch(() => {})
+  left.abort()
+  await expect(waiting).rejects.toMatchObject({ name: 'AbortError' })
+  answer(0, [])
+  await vi.advanceTimersByTimeAsync(0)
+  expect(sent()).toEqual(['usage.accounts', 'projects.icon'])
+  socket.close()
+})
+
+it('ends every shared and waiting read at once when the host disconnects, and answers them when it is back', async () => {
+  const { socket, opened, host, sent } = connected({ maxInFlight: 1 })
+  const results = Promise.allSettled([
+    socket.invoke('projects.icons', []),
+    socket.invoke('projects.icons', []),
+    socket.invoke('projects.icon', ['p1']),
+  ])
+  opened[0]!.handlers.onclose({})
+  expect((await results).map(({ status }) => status)).toEqual(['rejected', 'rejected', 'rejected'])
+  await vi.advanceTimersByTimeAsync(1000)
+  host(1, { t: 'ready', epoch: 'e1', protocol: PROTOCOL_VERSION })
+  void socket.invoke('projects.icons', []).catch(() => {})
+  expect(sent(1)).toEqual(['projects.icons'])
+  socket.close()
+})
+
+it('answers a read at once while the host is known to be away, and still waits for an action', async () => {
+  const { socket, opened } = connected()
+  opened[0]!.handlers.onclose({})
+  const early = socket.whenReady(5000, undefined, { read: true }).catch((error: Error) => error.message)
+  await vi.advanceTimersByTimeAsync(11_000)
+  expect(await early).toBe('The host did not answer in time')
+  await expect(socket.whenReady(5000, undefined, { read: true })).rejects.toMatchObject({ notSent: true })
+  let settled = false
+  socket.whenReady(5000).then(
+    () => (settled = true),
+    () => (settled = true),
+  )
+  await vi.advanceTimersByTimeAsync(100)
+  expect(settled).toBe(false)
+  socket.close()
+})
+
+it('a host that never answers does not slow another host', async () => {
+  const silent = connected({ maxInFlight: 2 })
+  const quick = connected({ maxInFlight: 2 })
+  for (let n = 0; n < 30; n++) void silent.socket.invoke('projects.icon', [`p${n}`]).catch(() => {})
+  const read = quick.socket.invoke('projects.icons', [])
+  quick.answer(0, {})
+  await expect(read).resolves.toEqual({})
+  silent.socket.close()
+  quick.socket.close()
+})
+
 it('puts an answer sent in parts together, for as long as its parts keep coming', async () => {
   const { socket, host, calls } = make()
   socket.start()
