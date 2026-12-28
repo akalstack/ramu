@@ -77,7 +77,7 @@ try {
   await delay(800)
   await seen(desktop, 'Antigravity').last().click()
   await seen(desktop, 'Antigravity', { exact: true }).last().click()
-  await seen(desktop, 'Claude', { exact: true }).last().click()
+  await seen(desktop, 'Claude Medium', { exact: true }).last().click()
   await desktop.keyboard.press('Escape')
   await desktop.getByText('Refreshing usage limits').waitFor({ state: 'hidden', timeout: 30_000 })
   const composer = desktop.locator('[contenteditable=true], textarea').filter({ visible: true }).last()
