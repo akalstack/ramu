@@ -36,6 +36,7 @@ import { holdsOccurrence } from '../runtime/findPlace'
 import { ContinuedCard } from './ContinueOnHost'
 import { CheckoutClashCard } from './CheckoutClashCard'
 import { ProjectContextRow } from './ProjectContextRow'
+import { ProjectChosenRow } from './ProjectChosenRow'
 import { ProjectStartedRow } from './ProjectStartedRow'
 import { toolActivity } from '@ramu/shared/chat/toolActivity'
 import { toolRowWords } from '@ramu/shared/chat/toolSummary'
@@ -1279,6 +1280,8 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
       return <CheckoutClashCard path={item.path} taskId={item.taskId} chat={chat} />
     case 'project-started':
       return <ProjectStartedRow item={item} chat={chat} />
+    case 'project-chosen':
+      return <ProjectChosenRow item={item} chat={chat} />
     case 'project-context':
       return <ProjectContextRow item={item} chat={chat} />
     case 'turn-diff':

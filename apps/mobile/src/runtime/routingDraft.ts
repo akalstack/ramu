@@ -8,6 +8,14 @@ export const routingSnapshot = (drafts: Record<string, string>, key: string) =>
     drafts[`${key}:context`] ?? '[]',
     drafts[`${key}:mentions`] ?? '[]',
   ])
+/** The same of a message box's contents, as the drafts keep them once they are back in it. */
+export const boxSnapshot = (box: {
+  text: string
+  attachments: readonly unknown[]
+  context: readonly unknown[]
+  mentions: readonly unknown[]
+}) =>
+  JSON.stringify([box.text, JSON.stringify(box.attachments), JSON.stringify(box.context), JSON.stringify(box.mentions)])
 export interface RoutingSelection {
   auto: boolean
   projectId: string | null
@@ -45,7 +53,8 @@ export interface PendingRouteChoice {
   text: string
   attachments: string[]
   context: FileContext[]
-  candidates: { projectId: string; reason: string }[]
+  /** `together` marks those that may all need changes, which can start as one project. */
+  candidates: { projectId: string; reason: string; together?: boolean }[]
 }
 export function encodeRouteChoice(value: PendingRouteChoice): string {
   const text = JSON.stringify({ version: 1, ...value })

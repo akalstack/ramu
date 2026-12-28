@@ -15,7 +15,16 @@ import {
   type WorktreePlanEntry,
 } from '@ramu/shared/types'
 import { routedAgentSettings } from '@ramu/shared/workspace/agentDefaults'
-import { partPrompt } from '@ramu/shared/workspace/projectRouting'
+import {
+  messageElsewhere,
+  NOT_TOGETHER_TEXT,
+  notTogether,
+  type ChosenRepository,
+  type Invoke,
+  type NotTogether,
+} from '@ramu/shared/workspace/startAcrossRepositories'
+import { arrivedIds } from '../runtime/messageUploads'
+import { startChat } from '../runtime/startChat'
 import type { RamuMethods } from '@ramu/shared/api'
 import {
   checkoutBusyForDefault,
@@ -41,7 +50,9 @@ import { planFirstPrompt } from '@ramu/shared/issueStart'
 import { prefillPrompt, promptLinkFrom, promptLinkProject } from '@ramu/shared/promptLink'
 import {
   encodeRouteChoice,
+  boxSnapshot,
   readRouteChoice,
+  type PendingRouteChoice,
   opensOnComposer,
   readRoutingSelection,
   routingSelectionKey,
@@ -186,10 +197,12 @@ export default function NewChat() {
   }, [selectionDraft, list.length])
   // Auto picks the project from the first message; an explicit choice always wins for this draft.
   const [auto, setAuto] = useState(!openedProject && initialSelection().auto)
-  const [choices, setChoices] = useState<{ projectId: string; reason: string }[] | null>(null)
+  const [choices, setChoices] = useState<PendingRouteChoice['candidates'] | null>(null)
   // The router thought the request starts something new, so No project is the suggestion.
   const [suggestNew, setSuggestNew] = useState(false)
-  const pending = useRef<{ text: string; attachments: unknown; context: unknown } | null>(null)
+  /** Why a request that needs several repositories did not start as a project by itself. */
+  const [apart, setApart] = useState<NotTogether | null>(null)
+  const pending = useRef<PendingRouteChoice | null>(null)
   const routeRevision = useRef(0)
   const routingStart = useRef(false)
   // The message being routed, drawn as the thread it starts while a project is chosen.
@@ -319,11 +332,10 @@ export default function NewChat() {
     if (stale) routeRevision.current++
     const restored =
       auto && !projectId
-        ? readRouteChoice(
-            store.drafts[routeChoiceKey],
-            routeSnapshot,
-            list.map((project) => project.id.slice(project.id.indexOf(':') + 1)),
-          )
+        ? readRouteChoice(store.drafts[routeChoiceKey], routeSnapshot, [
+            ...list.map((project) => rawId(project.id)),
+            ...others.targets.keys(),
+          ])
         : null
     pending.current = restored
     setChoices(restored?.candidates ?? null)
@@ -467,18 +479,24 @@ export default function NewChat() {
     }
   }
   type Send = Parameters<NonNullable<React.ComponentProps<typeof Composer>['onSend']>>
-  /** A project on another online host: the thread starts there, as it would here, and opens. Text only. */
+  type OutgoingMessage = { text: string; attachments?: Send[2]; context?: Send[3] }
+  /** What the message was started from goes along to whatever repository is chosen for it. */
+  const issueLinks = {
+    ...(issue ? { issue } : {}),
+    ...(trackedIssue ? { trackedIssue } : {}),
+    ...(trackedIssue && issueToLink ? { issueToLink } : {}),
+  }
   /**
    * A message that waited on 'Choose a repository' went back into the box while the sheet was open. Once the thread has
    * started from the sheet it leaves the box, so it is not there to be sent a second time.
    */
   const clearChosen = () => {
-    const asked = pending.current?.text
+    const asked = pending.current?.draft
     pending.current = null
     const drafts = storeRef.current.drafts
-    if (asked === undefined || (drafts[composerKey] ?? '') !== asked) return
+    if (asked === undefined || routingSnapshot(drafts, composerKey) !== asked) return
     storeRef.current.clearComposerDraft(composerKey, {
-      text: asked,
+      text: drafts[composerKey] ?? '',
       attachments: drafts[`${composerKey}:attachments`] ?? '[]',
       context: drafts[`${composerKey}:context`] ?? '[]',
       mentions: drafts[`${composerKey}:mentions`] ?? '[]',
@@ -550,79 +568,76 @@ export default function NewChat() {
     storeRef.current.setDraft(routeChoiceKey, '')
     afterDismissals(() => router.replace({ pathname: '/new-chat', params: { host: selected } }))
   }
-  const startElsewhere = async (id: string, text: string, settings: AgentSettings) => {
-    const target = others.targets.get(id)
-    if (!target) throw new Error(say('That host is no longer online.'))
-    const started = await storeRef.current.invoke(
-      target.computerId,
-      'threads.startInProject',
-      {
-        projectId: target.projectId,
-        title: text.trim().split('\n')[0]!.slice(0, 80) || say('New thread'),
-        prompt: text,
-      },
-      settings,
+  /** A repository of the choice or the router's answer, on this host or another one. */
+  const placeOf = (id: string): ChosenRepository | null => {
+    const remote = others.targets.get(id)
+    if (remote) return { host: remote.computerId, id: remote.projectId, name: remote.name }
+    const local = list.find((p) => rawId(p.id) === id)
+    return local ? { host: selected, id, name: local.name } : null
+  }
+  const placesOf = (ids: readonly string[]) =>
+    ids.map((id) => {
+      const place = placeOf(id)
+      if (!place) throw new Error(say('That repository is no longer available. Choose a repository.'))
+      return place
+    })
+  const invokeOn =
+    (host: string): Invoke =>
+    (method, ...args) =>
+      storeRef.current.invoke(host, method, ...args)
+  const whyApart = (places: readonly ChosenRepository[]) =>
+    notTogether(
+      places,
+      (host) => inAppOn(host) === true,
+      (host) => storeRef.current.invoke(host, 'identities.get'),
     )
-    if (started.error || !started.taskId) throw new Error(started.error || say('The thread did not start.'))
-    setPicker(null)
-    const drafts = storeRef.current.drafts
-    if ((drafts[composerKey] ?? '') === text) {
-      storeRef.current.clearComposerDraft(composerKey, {
-        text,
-        attachments: drafts[`${composerKey}:attachments`] ?? '[]',
-        context: drafts[`${composerKey}:context`] ?? '[]',
-        mentions: drafts[`${composerKey}:mentions`] ?? '[]',
-      })
-      agentDraft.consume()
-    }
-    await storeRef.current.refresh(target.computerId, true)
-    router.replace({
-      pathname: '/chat/[id]',
-      params: { id: storeRef.current.resolveChat(target.computerId, started.taskId) },
+  /** The message as `host` takes it: files that are on this one are copied there. */
+  const messageOn = async (host: string, message: OutgoingMessage): Promise<OutgoingMessage> => {
+    if (host === selected) return message
+    const names = new Map(attachmentsOf(message.attachments).map((file) => [file.id, file.name]))
+    const ids = message.attachments ?? []
+    const arrived = await arrivedIds(ids)
+    return messageElsewhere(invokeOn(selected), invokeOn(host), {
+      text: message.text,
+      attachments: arrived.map((id, index) => ({ id, name: names.get(ids[index]!) ?? 'file' })),
+      context: message.context ?? [],
     })
   }
+  /** The start went through, so nothing of it waits here any more. */
+  const startedAuto = (text: string) => {
+    setChoices(null)
+    clearChosen()
+    storeRef.current.setDraft(routeChoiceKey, '')
+    setIssue(null)
+    setTrackedIssue(null)
+    if (storeRef.current.drafts[composerKey] === text) agentDraft.consume()
+  }
   /**
-   * Threads Choose for me starts by itself: one in each project of a request that spans several (each told its part and
-   * that the others have their own), or one in a project it just made. The first one opens.
+   * A request that needs changes in several repositories: a new project, begun as New project begins one, with them in
+   * its Context and this message as its first, on the host that has them.
    */
-  const startInPlaces = async (
-    places: { computerId: string; projectId: string; name: string }[],
-    text: string,
+  const startTogether = async (
+    places: readonly ChosenRepository[],
+    message: OutgoingMessage,
     settings: AgentSettings,
   ) => {
-    const title = text.trim().split('\n')[0]!.slice(0, 80) || say('New thread')
-    const started: { computerId: string; taskId: string }[] = []
-    for (const [index, place] of places.entries()) {
-      setRouting((current) => current && { ...current, status: say('Starting in {0}…', { 0: place.name }) })
-      const others = places.filter((_, other) => other !== index).map((other) => other.name)
-      const result = await storeRef.current.invoke(
-        place.computerId,
-        'threads.startInProject',
-        { projectId: place.projectId, title, prompt: others.length ? partPrompt(text, place.name, others) : text },
-        settings,
-      )
-      if (result.error || !result.taskId) throw new Error(result.error || say('The thread did not start.'))
-      started.push({ computerId: place.computerId, taskId: result.taskId })
+    setRouting((current) => current && { ...current, status: say('Starting a project…') })
+    const at = places[0]!.host
+    const moved = await messageOn(at, message)
+    const id = await startChat(() => storeRef.current, at, {
+      ...moved,
+      works: places.map((place) => ({ kind: 'repository', id: place.id })),
+      chosen: places.map((place) => ({ id: place.id, name: place.name })),
+      model: draftChoice(settings),
+    })
+    if (trackedIssue) {
+      const { taskId } = storeRef.current.chats.find((chat) => chat.id === id) ?? {}
+      const link = [taskId ?? '', trackedIssue, ...(issueToLink ? [issueToLink] : [])] as const
+      if (taskId) void storeRef.current.invoke(at, 'issues.attach', ...link).catch(() => {})
     }
     setPicker(null)
-    setChoices(null)
-    storeRef.current.setDraft(routeChoiceKey, '')
-    const drafts = storeRef.current.drafts
-    if ((drafts[composerKey] ?? '') === text) {
-      storeRef.current.clearComposerDraft(composerKey, {
-        text,
-        attachments: drafts[`${composerKey}:attachments`] ?? '[]',
-        context: drafts[`${composerKey}:context`] ?? '[]',
-        mentions: drafts[`${composerKey}:mentions`] ?? '[]',
-      })
-      agentDraft.consume()
-    }
-    const first = started[0]!
-    await storeRef.current.refresh(first.computerId, true)
-    router.replace({
-      pathname: '/chat/[id]',
-      params: { id: storeRef.current.resolveChat(first.computerId, first.taskId) },
-    })
+    startedAuto(message.text)
+    openThread(id, 'rise')
   }
   /** Opens the thread just started, in this screen's place: it draws the first message where this screen left it. */
   const openThread = (id: string, started: ThreadArrival) => {
@@ -633,7 +648,9 @@ export default function NewChat() {
     text: string,
     attachments: Send[2],
     context: Send[3],
-    destination?: string,
+    /** Where the person chose to start, or the repositories they chose to start a project with. */
+    destination?: string | readonly string[],
+    box?: Send[5],
   ): Promise<void | false> => {
     if (routingStart.current) return false
     routingStart.current = true
@@ -661,6 +678,21 @@ export default function NewChat() {
       const verified = await agentDraft.verify()
       if (revision !== routeRevision.current)
         throw new Error(say('The message changed while choosing a repository. Send again.'))
+      const message = { text, attachments, context }
+      if (destination && typeof destination !== 'string') {
+        await startTogether(placesOf(destination), message, verified)
+        return
+      }
+      const ask = (candidates: PendingRouteChoice['candidates'], why: NotTogether | null = null, asNew = false) => {
+        setApart(why)
+        setSuggestNew(asNew)
+        // Kept for the message as it comes back into the box, which is what the choices are shown again for.
+        const draft = box ? boxSnapshot(box) : routingSnapshot(storeRef.current.drafts, composerKey)
+        pending.current = { draft, text, attachments: attachments ?? [], context: context ?? [], candidates }
+        setChoices(candidates)
+        storeRef.current.setDraft(routeChoiceKey, encodeRouteChoice(pending.current))
+        setPicker('choice')
+      }
       let raw = destination
       if (!raw) {
         const outcome = await storeRef.current.invoke(selected, 'projects.route', text, verified, {
@@ -669,48 +701,45 @@ export default function NewChat() {
         })
         if (revision !== routeRevision.current)
           throw new Error(say('The message changed while choosing a repository. Send again.'))
-        if (outcome.kind === 'resolved' && others.targets.has(outcome.projectId)) {
-          await startElsewhere(outcome.projectId, text, verified)
-          return
-        }
         if (outcome.kind === 'several') {
-          const places = outcome.parts.map(({ projectId }) => {
-            const remote = others.targets.get(projectId)
-            const local = list.find((p) => rawId(p.id) === projectId)
-            if (remote) return { computerId: remote.computerId, projectId: remote.projectId, name: remote.name }
-            if (local) return { computerId: selected, projectId, name: local.name }
-            throw new Error(say('That repository is no longer available. Choose a repository.'))
-          })
-          await startInPlaces(places, text, verified)
-          return
+          const places = placesOf(outcome.parts.map((part) => part.projectId))
+          const why = await whyApart(places)
+          if (!why) {
+            await startTogether(places, message, verified)
+            return
+          }
+          // One project with repositories of several identities is the person's to choose, never Ramu's.
+          ask(
+            outcome.parts.map((part) => ({ ...part, ...(why === 'identities' ? { together: true } : {}) })),
+            why,
+          )
+          return false
         }
         if (outcome.kind === 'new') {
           // The agent makes a project itself when the work needs one, so a misread request leaves no empty folder.
           raw = STANDALONE
         } else if (outcome.kind === 'resolved') {
           raw = outcome.projectId
-          const name = list.find((p) => rawId(p.id) === raw)?.name ?? ''
+          const name = placeOf(raw)?.name ?? ''
           setRouting((current) => current && { ...current, status: say('Starting in {0}…', { 0: name }) })
         } else {
+          if (outcome.kind === 'ambiguous') {
+            const together = outcome.together ?? []
+            const why = together.length > 1 ? await whyApart(placesOf(together)) : 'hosts'
+            const offered = !why || why === 'identities'
+            ask(
+              outcome.candidates.map((candidate) =>
+                offered && together.includes(candidate.projectId) ? { ...candidate, together: true } : candidate,
+              ),
+            )
+            return false
+          }
           // With no projects yet there is nothing to weigh; No project is offered first and the person decides.
-          setSuggestNew(outcome.kind === 'unavailable' && outcome.reason === 'no-projects')
-          const candidates =
-            outcome.kind === 'ambiguous'
-              ? outcome.candidates
-              : list.filter((p) => rawId(p.id) !== STANDALONE).map((p) => ({ projectId: rawId(p.id), reason: '' }))
-          pending.current = { text, attachments, context }
-          setChoices(candidates)
-          storeRef.current.setDraft(
-            routeChoiceKey,
-            encodeRouteChoice({
-              draft: routingSnapshot(storeRef.current.drafts, composerKey),
-              text,
-              attachments: attachments ?? [],
-              context: context ?? [],
-              candidates,
-            }),
+          ask(
+            list.filter((p) => rawId(p.id) !== STANDALONE).map((p) => ({ projectId: rawId(p.id), reason: '' })),
+            null,
+            outcome.kind === 'unavailable' && outcome.reason === 'no-projects',
           )
-          setPicker('choice')
           return false
         }
       }
@@ -724,31 +753,27 @@ export default function NewChat() {
           workspaceId: undefined,
           attachments,
           context,
+          ...issueLinks,
           ...draftChoice(verified),
         })
-        setChoices(null)
-        clearChosen()
-        storeRef.current.setDraft(routeChoiceKey, '')
-        if (storeRef.current.drafts[composerKey] === text) agentDraft.consume()
+        startedAuto(text)
         openThread(id, 'shown')
         return
       }
-      const destinationProject = list.find((p) => rawId(p.id) === raw)
-      if (!destinationProject) throw new Error(say('That repository is no longer available. Choose a repository.'))
+      const place = placeOf(raw)
+      if (!place) throw new Error(say('That repository is no longer available. Choose a repository.'))
       // The destination's repository model defaults apply as if the project had been picked by hand.
       const base = preset ?? DEFAULT_AGENT_SETTINGS
       const destinationDefaults = agentDraft.choice.selection
         ? undefined
-        : await storeRef.current.invoke(selected, 'tasks.agentDefaults', raw, base.provider)
+        : await storeRef.current.invoke(place.host, 'tasks.agentDefaults', place.id, base.provider)
       const routed = routedAgentSettings(base, destinationDefaults, agentDraft.choice)
       if (!routed) {
         // Stay in Auto so the draft remains visible; a model chosen here then wins over the project default.
-        throw new Error(
-          say("{0}'s model default can't be used. Choose a model, then send again.", { 0: destinationProject.name }),
-        )
+        throw new Error(say("{0}'s model default can't be used. Choose a model, then send again.", { 0: place.name }))
       }
       const sendModel = draftChoice(routed)
-      const options = await storeRef.current.invoke(selected, 'tasks.workspaceOptions', raw)
+      const options = await storeRef.current.invoke(place.host, 'tasks.workspaceOptions', place.id)
       const checkout = resolveCheckoutMode({
         defaultMode: options.defaultCheckoutMode ?? 'current',
         manual: null,
@@ -767,23 +792,19 @@ export default function NewChat() {
       if (revision !== routeRevision.current)
         throw new Error(say('The message changed while choosing a repository. Send again.'))
       const id = await createChat({
-        computerId: selected,
-        projectId: destinationProject.id,
-        text,
+        computerId: place.host,
+        projectId: `${place.host}:${place.id}`,
         mode: checkout.mode,
         // The project-free draft's workspace belongs to another scope; routed threads use the destination default.
         workspaceId: undefined,
         branchNaming: intent,
         branchChoice: branch,
         branchPrefix: options.branchPrefix ?? 'ramu/',
-        attachments,
-        context,
+        ...(await messageOn(place.host, message)),
+        ...issueLinks,
         ...sendModel,
       })
-      setChoices(null)
-      clearChosen()
-      storeRef.current.setDraft(routeChoiceKey, '')
-      if (storeRef.current.drafts[composerKey] === text) agentDraft.consume()
+      startedAuto(text)
       openThread(id, 'shown')
     } finally {
       routingStart.current = false
@@ -791,6 +812,7 @@ export default function NewChat() {
     }
   }
   const pc = computers.find((x) => x.id === selected)
+  const together = (choices ?? []).filter((choice) => choice.together && placeOf(choice.projectId))
   const choiceLabels = routingChoiceLabels([
     ...list.map((p) => ({ id: rawId(p.id), name: p.name, host: pc?.name ?? selected, root: p.root })),
     ...[...others.targets].map(([id, target]) => ({
@@ -823,7 +845,10 @@ export default function NewChat() {
         <View style={{ flex: 1 }}>
           <T weight="500">{translate(store.language, 'Choose for me')}</T>
           <T size={font.caption} tone="text2">
-            {translate(store.language, 'Ramu picks one or more repositories from your first message')}
+            {translate(
+              store.language,
+              'Ramu picks the repository from your message. If it needs several, it starts a project.',
+            )}
           </T>
         </View>
         {auto && projectId === null ? <Check size={16} color={c.accent} /> : null}
@@ -1075,8 +1100,8 @@ export default function NewChat() {
             }
             model={model}
             onModel={chooseModel}
-            onSend={async (text, _mode, attachments, context) => {
-              if (projectId === null && auto) return startInAuto(text, attachments, context)
+            onSend={async (text, _mode, attachments, context, _files, box) => {
+              if (projectId === null && auto) return startInAuto(text, attachments, context, undefined, box)
               if (projectId === null) {
                 setPicker('project')
                 throw new Error(say('Choose a repository first.'))
@@ -1121,9 +1146,7 @@ export default function NewChat() {
                 branchPrefix,
                 attachments,
                 context,
-                ...(issue ? { issue } : {}),
-                ...(trackedIssue ? { trackedIssue } : {}),
-                ...(trackedIssue && issueToLink ? { issueToLink } : {}),
+                ...issueLinks,
                 ...sendModel,
               })
               // The compose tab keeps this screen: the issue belongs to the thread just started, not the next one.
@@ -1219,11 +1242,13 @@ export default function NewChat() {
       <Sheet open={picker === 'choice'} onClose={() => setPicker(null)} title={say('Choose a repository')}>
         <SheetGroup
           footer={say(
-            choices?.some((choice) => choice.reason)
-              ? 'More than one repository could fit. Choose where to start.'
-              : suggestNew
-                ? 'This looks like something new. Choose where to start.'
-                : 'No repository matched. Choose where to start.',
+            apart
+              ? NOT_TOGETHER_TEXT[apart]
+              : choices?.some((choice) => choice.reason)
+                ? 'More than one repository could fit. Choose where to start.'
+                : suggestNew
+                  ? 'This looks like something new. Choose where to start.'
+                  : 'No repository matched. Choose where to start.',
           )}
         >
           {choices?.some((choice) => choice.reason) ? null : (
@@ -1239,12 +1264,7 @@ export default function NewChat() {
                 const request = pending.current
                 setPicker(null)
                 if (request)
-                  void startInAuto(
-                    request.text,
-                    request.attachments as Send[2],
-                    request.context as Send[3],
-                    STANDALONE,
-                  ).catch(choiceFailed)
+                  void startInAuto(request.text, request.attachments, request.context, STANDALONE).catch(choiceFailed)
               }}
             />
           )}
@@ -1264,46 +1284,48 @@ export default function NewChat() {
           {choices?.map((choice) => {
             const match = list.find((p) => rawId(p.id) === choice.projectId)
             const remote = others.targets.get(choice.projectId)
-            if (!match && remote)
-              return (
-                <SheetOption
-                  key={choice.projectId}
-                  icon={Folder}
-                  title={choiceLabels.get(choice.projectId)?.label ?? remote.name}
-                  help={choice.reason || undefined}
-                  onPress={() => {
-                    const request = pending.current
-                    if (!request) return
-                    void agentDraft
-                      .verify()
-                      .then((verified) => startElsewhere(choice.projectId, request.text, verified))
-                      .catch((error) => Alert.alert(String(error instanceof Error ? error.message : error)))
-                  }}
-                />
-              )
-            if (!match) return null
+            if (!match && !remote) return null
             const label = choiceLabels.get(choice.projectId)
             return (
               <SheetOption
                 key={choice.projectId}
                 icon={Folder}
-                title={label?.label ?? match.name}
-                help={choice.reason || (!label?.showsRoot ? match.root : undefined) || undefined}
+                title={label?.label ?? match?.name ?? remote?.name ?? ''}
+                help={choice.reason || (!label?.showsRoot ? match?.root : undefined) || undefined}
                 onPress={() => {
                   const request = pending.current
                   setPicker(null)
                   if (request)
-                    void startInAuto(
-                      request.text,
-                      request.attachments as Send[2],
-                      request.context as Send[3],
-                      choice.projectId,
-                    ).catch(choiceFailed)
+                    void startInAuto(request.text, request.attachments, request.context, choice.projectId).catch(
+                      choiceFailed,
+                    )
                 }}
               />
             )
           })}
         </SheetGroup>
+        {together.length > 1 ? (
+          <SheetGroup>
+            <SheetOption
+              icon={MessagesSquare}
+              title={say('Start a project with {0}', {
+                0: together.map((choice) => placeOf(choice.projectId)?.name).join(', '),
+              })}
+              help={say('One project that plans the work and starts a thread in each')}
+              onPress={() => {
+                const request = pending.current
+                setPicker(null)
+                if (request)
+                  void startInAuto(
+                    request.text,
+                    request.attachments,
+                    request.context,
+                    together.map((choice) => choice.projectId),
+                  ).catch(choiceFailed)
+              }}
+            />
+          </SheetGroup>
+        ) : null}
         <SheetGroup>
           <SheetOption icon={Search} title={say('Choose another repository')} onPress={() => setPicker('project')} />
         </SheetGroup>

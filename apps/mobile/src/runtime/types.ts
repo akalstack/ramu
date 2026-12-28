@@ -202,6 +202,7 @@ export type TranscriptItem = (
   /** Another thread edited the same file in this checkout during the turn. */
   | { kind: 'checkout-clash'; id: string; path: string; taskId: string }
   | { kind: 'project-started'; id: string; taskId: string; title: string; moved?: number }
+  | { kind: 'project-chosen'; id: string; repositories: { id: string; name: string }[] }
   | { kind: 'project-context'; id: string; repositories: { id: string; name: string }[]; suggested?: true }
   /** What the turn changed, as one combined diff, folded under "Changes in this turn". */
   | { kind: 'turn-diff'; id: string; diff: string }

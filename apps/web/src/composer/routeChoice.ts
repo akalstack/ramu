@@ -4,6 +4,8 @@
 export interface RouteCandidate {
   projectId: string
   reason: string
+  /** One of those that may all need changes, which can start as one project. */
+  together?: boolean
 }
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
@@ -17,6 +19,8 @@ export function saveRouteChoice(
   prompt: string,
   candidates: readonly RouteCandidate[] | null,
   now = Date.now(),
+  /** The message as it goes to the agent, when more goes along than the box shows. */
+  whole?: string,
 ): void {
   try {
     if (!store) return
@@ -24,9 +28,19 @@ export function saveRouteChoice(
     else
       store.setItem(
         KEY,
-        JSON.stringify({ version: 1, prompt, at: now, candidates: candidates.slice(0, MAX_CANDIDATES) }),
+        JSON.stringify({ version: 1, prompt, at: now, candidates: candidates.slice(0, MAX_CANDIDATES), whole }),
       )
   } catch {}
+}
+
+/** The message to send for the saved choices, when more goes along than `prompt` shows. */
+export function routeWhole(store: Store | null, prompt: string): string | undefined {
+  try {
+    const data = JSON.parse(store?.getItem(KEY) ?? 'null') as { prompt?: unknown; whole?: unknown } | null
+    return data?.prompt === prompt && typeof data.whole === 'string' ? data.whole : undefined
+  } catch {
+    return undefined
+  }
 }
 
 export function loadRouteChoice(
