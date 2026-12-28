@@ -24,10 +24,12 @@ export interface BrowserTabInfo {
   title: string
   faviconUrl?: string
   /**
-   * Who drives the page now. Control follows use: the agent takes a tab when it acts on one nobody is using, and a
-   * person takes a free tab by using it.
+   * Who uses the page now. Control follows use: the agent takes a tab when it acts on one nobody is using and leaves it
+   * a while after its last action, and a person takes a free tab by using it.
    */
   controller: 'human' | 'agent' | 'none'
+  /** The tab is an agent run's, also while the run does something else and `controller` says nobody uses it. */
+  agentTab?: true
   /** Nobody drives it and nothing is settling: the person can use it straight away, which makes it theirs. */
   free?: boolean
   generation: number
@@ -35,8 +37,8 @@ export interface BrowserTabInfo {
   inputReady: boolean
   paused: boolean
   /**
-   * The person handed this tab back and nobody drives it: the thread's next run takes it, and the person's input does
-   * not until they take it over.
+   * The person handed this tab back a moment ago and nobody uses it, so input of theirs that arrives late does not take
+   * it. It is free again right after.
    */
   released?: boolean
   /** When the person at the computer showing the page last clicked it while it was not theirs to use. */
@@ -55,6 +57,8 @@ export interface BrowserTabInfo {
   colorScheme?: 'light' | 'dark'
   /** Where the agent last acted on the page, while it is recent and the agent still has the tab. */
   pointer?: import('../agentPointer').AgentPointer
+  /** What the agent does on the page right now. Never what it types. */
+  doing?: import('../control/doing').AgentDoing
   crashed: boolean
   /** A person is picking an element in the page. */
   picking?: boolean

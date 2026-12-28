@@ -147,7 +147,7 @@ export function StartedThreadsCard({
     threads.length,
     threads.every((thread) => thread.followed),
   )
-  // How many have settled, in one line that changes in place; their one combined report follows when the last settles.
+  // How many are done, in one line that changes in place; their one combined report follows once none works any more.
   const progress = request
     ? requestProgress(
         threads.flatMap((thread) => {
@@ -165,7 +165,7 @@ export function StartedThreadsCard({
           ? undefined
           : progress
             ? say(progress.text, progress.values)
-            : say('{0} threads · one report when all settle', { '0': threads.length })
+            : say('{0} threads · one report when all are done', { '0': threads.length })
       }
       cards
       actions={actions}

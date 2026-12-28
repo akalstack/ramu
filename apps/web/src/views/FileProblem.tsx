@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { RepositoryBinding } from '@ramu/shared/types'
 import { HOST_FILES_REPO } from '@ramu/shared/workspace/fileLinks'
@@ -7,6 +7,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 import { Button } from '@/components/desktop-button'
 import { ChevronDown, CircleHelp, Copy, File, FileCode, FileLock, FileMinus2, FolderOpen, WifiOff } from '@/icons'
 import { t } from '../i18n'
+import { PinnedTab } from '../workspace/pinned'
 import { copyText } from '../ipc'
 import { repositoryQueryKey } from '../git/repositoryQueryKey'
 import { queryInvokerFor } from '../git/hostQuery'
@@ -49,6 +50,7 @@ export function FileProblem({
   onRetry(): void
 }) {
   const ws = useWorkspace()
+  const pinned = useContext(PinnedTab)
   const fileHost = useHost()
   const { id: host, invoke } = fileHost
   const { name: hostName } = useHostConnection()
@@ -77,8 +79,8 @@ export function FileProblem({
     reveal()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per folder problem by design
   }, [problem.kind])
-  // Nothing is wrong with the file, Ramu only has no way to show it: say what it is and where else it can go.
-  const shownElsewhere = problem.kind === 'tooLarge' || problem.kind === 'binary'
+  // The file is there, Ramu only could not show it: say what it is and where else it can go.
+  const shownElsewhere = problem.kind === 'tooLarge' || problem.kind === 'binary' || problem.kind === 'unknown'
   const { data: info } = useQuery({
     enabled: shownElsewhere,
     queryKey: ['file-info', host, taskId, binding.repoId, binding.cwd, path],
@@ -147,7 +149,7 @@ export function FileProblem({
               </Button>
             ) : (
               <Button key={action} variant="secondary" onClick={() => ws.closeView(taskId, viewId)}>
-                {t('Close tab')}
+                {pinned ? t('Unpin') : t('Close tab')}
               </Button>
             ),
           )}

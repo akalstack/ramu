@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vite
 import { NO_PROJECT, type AgentEvent, type ChatGoal, type Task } from '@ramu/shared/types'
 import { inputSummary } from '@ramu/shared/chat/inputSummary'
 import { openDb, type Db } from '../src/db'
+import { INSERT_EVENT_SQL } from '../src/agent/eventRevision'
 import { SessionStore } from '../src/agent/sessionStore'
 import { createDispatcher, type Services } from '../src/ipc'
 
@@ -21,11 +22,7 @@ const add = (session: string, event: AgentEvent) => {
   const rows = events.get(session) ?? []
   rows.push(event)
   events.set(session, rows)
-  db.prepare('INSERT INTO agent_events (session_id,seq,event) VALUES (?,?,?)').run(
-    session,
-    rows.length,
-    JSON.stringify(event),
-  )
+  db.prepare(INSERT_EVENT_SQL).run(session, session, session, JSON.stringify(event))
 }
 const approval = (requestId: string): Extract<AgentEvent, { kind: 'permission-request' }> => ({
   kind: 'permission-request',
@@ -233,6 +230,10 @@ it("reads a working thread's current step from its main agent's newest tool call
   for (let i = 0; i < 50; i++) add('main', { kind: 'text', text: 'x' } as AgentEvent)
   add('main', use('c', 'ls', 'helper'))
   expect(store.currentStep('main', 'running')).toMatchObject({ detail: 'pnpm test' })
+  add('main', { kind: 'tool-result', toolUseId: 'b' } as AgentEvent)
+  expect(store.currentStep('main', 'running')).toEqual({ label: 'Working' })
+  add('main', use('d', 'pnpm build'))
+  expect(store.currentStep('main', 'running')).toMatchObject({ detail: 'pnpm build' })
   expect(store.currentStep('main', 'starting')).toEqual({ label: 'Starting…' })
   expect(store.currentStep('elsewhere', 'running')).toEqual({ label: 'Working' })
 })

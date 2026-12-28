@@ -25,6 +25,7 @@ import {
   type ThreadActivity,
   type ThreadResources,
 } from '@ramu/shared/resources'
+import { repeat } from '@ramu/shared/repeat'
 import { pausedReason, roomAction, roomActionLabel, waitDuration } from '@ramu/shared/chat/threadStatus'
 import type { ThreadLeftover, ThreadServer } from '@ramu/shared/servers'
 import { stopIdleThreads } from '@ramu/shared/chat/threadActions'
@@ -33,6 +34,7 @@ import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { canWriteHost } from '../runtime/viewerAccess'
 import { control, font, space, useTheme } from '../theme'
+import { CutText } from './CutText'
 import { DeviceIcon } from './DeviceIcon'
 import { Button, IconButton, T, tap } from './ui'
 import { Group } from './NeedsYouParts'
@@ -81,8 +83,7 @@ function useSnapshot(hostId: string, refreshKey = 0, onRefreshed?: () => void) {
           ])
         : Promise.resolve()
     void read().finally(() => onRefreshed?.())
-    const timer = setInterval(() => void read(), POLL_MS)
-    return () => clearInterval(timer)
+    return repeat(read, POLL_MS)
   }, [hostId, readable, round, refreshKey, store.invoke]) // eslint-disable-line react-hooks/exhaustive-deps -- `invoke` is the only part of the store read here
   return {
     computer,
@@ -215,9 +216,7 @@ function WaitingWork({
               style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 32 }}
             >
               <View style={{ flex: 1 }}>
-                <T size={font.control} numberOfLines={1}>
-                  {entry.title}
-                </T>
+                <CutText size={font.control}>{entry.title}</CutText>
                 <T size={font.caption} tone="text2" numberOfLines={1}>
                   {say(pausedReason(entry).text, pausedReason(entry).values)}
                 </T>
@@ -259,13 +258,11 @@ function WaitingWork({
                 style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 32 }}
               >
                 <View style={{ flex: 1 }}>
-                  <T size={font.control} numberOfLines={1}>
-                    {entry.title}
-                  </T>
-                  <T size={font.caption} tone="text2" numberOfLines={1}>
+                  <CutText size={font.control}>{entry.title}</CutText>
+                  <CutText size={font.caption} tone="text2">
                     {say(reason.text, reason.values)}
                     {waitDuration(entry.since) ? ` · ${waitDuration(entry.since)}` : ''}
-                  </T>
+                  </CutText>
                 </View>
                 {canAct ? (
                   <Button
@@ -325,13 +322,11 @@ function DetailLine({
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: 36 }}>
       <View style={{ flex: 1 }}>
-        <T size={font.control} numberOfLines={1}>
-          {title}
-        </T>
+        <CutText size={font.control}>{title}</CutText>
         {detail ? (
-          <T size={font.caption} tone={warn ? 'need' : 'text2'} numberOfLines={1}>
+          <CutText size={font.caption} tone={warn ? 'need' : 'text2'}>
             {detail}
-          </T>
+          </CutText>
         ) : null}
       </View>
       {onStop && stopLabel ? (
@@ -543,10 +538,10 @@ function Leftovers({ hostId, canAct }: { hostId: string; canAct: boolean }) {
         () => live && setLeftovers([]),
       )
     void read()
-    const timer = setInterval(() => void read(), POLL_MS)
+    const stop = repeat(read, POLL_MS)
     return () => {
       live = false
-      clearInterval(timer)
+      stop()
     }
   }, [hostId, round, store.invoke]) // eslint-disable-line react-hooks/exhaustive-deps -- `invoke` is the only part of the store read here
   return leftovers.map((entry) => {
@@ -566,10 +561,8 @@ function Leftovers({ hostId, canAct }: { hostId: string; canAct: boolean }) {
         }}
       >
         <View style={{ flex: 1 }}>
-          <T size={font.control} numberOfLines={1}>
-            {name}
-          </T>
-          <T size={font.caption} tone="text2" numberOfLines={1}>
+          <CutText size={font.control}>{name}</CutText>
+          <CutText size={font.caption} tone="text2">
             {[
               say('Left running'),
               title ?? say('Its thread is gone'),
@@ -577,7 +570,7 @@ function Leftovers({ hostId, canAct }: { hostId: string; canAct: boolean }) {
             ]
               .filter(Boolean)
               .join(' · ')}
-          </T>
+          </CutText>
         </View>
         {canAct ? (
           <IconButton

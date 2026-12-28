@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import type { RepositoryBinding, Task } from '@ramu/shared/types'
+import { sameProjectOn } from '@ramu/shared/repositoryIdentity'
 import { folderName } from '@ramu/shared/workspace/hostFolders'
 import {
   ArrowUpRight,
@@ -17,8 +18,10 @@ import {
   SquareTerminal,
 } from '@/icons'
 import { openChatContext } from '../chat/openInstructions'
+import { useStartProjectOn } from '../chat/newChat'
 import { notifyError } from '../chat/Notifications'
 import { revealLabel } from '../lib/systemNames'
+import { queryInvokerFor } from '../git/hostQuery'
 import { SwitchBranch } from '../git/SwitchBranch'
 import { useGitChanges } from '../git/useGitChangeCount'
 import { t, useLanguage } from '../i18n'
@@ -31,7 +34,7 @@ import { useHost } from '../workspace/HostProvider'
 import { useHostSelection } from '../workspace/HostSelection'
 import { useTerminalPlaces } from '../workspace/terminalPlaces'
 import { askThread } from '../workspace/threadScreen'
-import { useWorkspace } from '../workspace/workspace'
+import { publishedStore, useWorkspace } from '../workspace/workspace'
 import { openWorktreeManager } from '../workspace/WorktreeManagerHost'
 
 const CHIP =
@@ -140,22 +143,36 @@ function HostMenu({ task }: { task: Task }) {
   const computers = useComputers()?.computers ?? []
   const current = computers.find((computer) => computer.id === hostId)
   const others = computers.filter((computer) => computer.id !== hostId && computer.status === 'connected')
+  const conversation = isConversation(task)
+  const projects = useStartProjectOn(conversation ? others.map((computer) => computer.id) : [])
   const Icon = !current || current.local ? Monitor : Network
+  /** New thread on another host, in the repository there that is this thread's, when that host has it. */
+  const startThreadOn = async (host: string) => {
+    const here = ws.projectOf(task.id)
+    // A host whose list cannot be read still opens New thread, where the person picks the repository.
+    const there =
+      here && (publishedStore(host)?.projects ?? (await queryInvokerFor(host)('projects.list').catch(() => [])))
+    const same = sameProjectOn(here, there ?? [])
+    select(host, { kind: 'new', ...(same ? { projectId: same.id } : {}) })
+  }
+  const targets = conversation ? others.filter((computer) => projects.takes(computer.id)) : others
   const items = (): MenuEntry[] => [
-    row('new', <Plus size={14} />, t('New thread'), () =>
-      ws.newTask(isConversation(task) ? undefined : task.projectId),
-    ),
-    ...(others.length
+    conversation
+      ? row('new', <Plus size={14} />, t('New project'), () => projects.start(hostId))
+      : row('new', <Plus size={14} />, t('New thread'), () => ws.newTask(task.projectId)),
+    ...(targets.length
       ? [
           {
             key: 'new-on',
             label: (
               <>
-                <Network size={14} /> {t('New thread on')}
+                <Network size={14} /> {conversation ? t('New project on') : t('New thread on')}
               </>
             ),
-            submenu: others.map((computer) => ({
-              ...row(computer.id, <Network size={14} />, computer.name, () => select(computer.id, { kind: 'new' })),
+            submenu: targets.map((computer) => ({
+              ...row(computer.id, <Network size={14} />, computer.name, () =>
+                conversation ? projects.start(computer.id) : void startThreadOn(computer.id),
+              ),
               pick: true,
             })),
           },

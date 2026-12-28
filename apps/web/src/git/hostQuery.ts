@@ -1,5 +1,5 @@
 import type { RamuBridge } from '@ramu/shared/api'
-import { invokeUncachedOn } from '../ipc'
+import { invokeForQueryOn } from '../ipc'
 
 /**
  * An uncached call on `host`, for react-query `queryFn`s whose key already names the host (`ipcQueryKeyOn`). The
@@ -8,4 +8,4 @@ import { invokeUncachedOn } from '../ipc'
 export const queryInvokerFor =
   (host: string): RamuBridge['invoke'] =>
   (method, ...args) =>
-    invokeUncachedOn(host, method, ...args)
+    invokeForQueryOn(host, method, ...args)

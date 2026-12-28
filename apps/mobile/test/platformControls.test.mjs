@@ -5,6 +5,7 @@ import * as toolActivity from '../../../packages/shared/src/chat/toolActivity.ts
 import * as toolPictures from '../../../packages/shared/src/chat/toolPictures.ts'
 import * as toolLog from '../../../packages/shared/src/chat/toolLog.ts'
 import * as openFolds from '../../../packages/shared/src/chat/openFolds.ts'
+import * as sharedReadText from '../../../packages/shared/src/chat/readText.ts'
 import * as questions from '../../../packages/shared/src/chat/questions.ts'
 import * as resolvedApprovals from '../../../packages/shared/src/chat/resolvedApprovals.ts'
 import * as resolvedRequests from '../../../packages/shared/src/chat/resolvedRequests.ts'
@@ -94,6 +95,7 @@ import * as formatSizes from '../../../packages/shared/src/formatSize.ts'
 import * as replyPreviews from '../../../packages/shared/src/chat/replyPreview.ts'
 import * as composerTriggers from '../../../packages/shared/src/chat/composerTrigger.ts'
 import * as agentDraftModel from '../../../packages/shared/src/workspace/agentDefaults.ts'
+import * as controlStatus from '../../../packages/shared/src/control/status.ts'
 import * as phoneScale from '../src/theme/scale.ts'
 import * as hostSubscription from '../src/runtime/hostSubscription.ts'
 // Done threads read the shared lifecycle rules, whose imports Node cannot resolve alone.
@@ -222,6 +224,9 @@ function load(file, os, given = {}, globals = {}) {
   // A list's first rows, with no Show more; the hook has its own test below.
   const firstRows = { usePaged: (items, size = 50) => ({ shown: items.slice(0, size), more: null }) }
   const mocks = {
+    '@ramu/shared/control/status': controlStatus,
+    // Drawn in test/browserViewerControl.test.mjs; a viewer hands it what to say.
+    './ControlBar': { ControlBar: 'ControlBar', useControlNudge: () => [false, () => {}] },
     '../runtime/useDelayedStatus': { useDelayedStatus: (_key, value) => value },
     // Rows here are in no list to measure them.
     './useRowResize': { useRowResize() {} },
@@ -449,6 +454,8 @@ function load(file, os, given = {}, globals = {}) {
             more() {},
           }),
         }
+      // Repeated reads have tests of their own; a screen here is read only when a test asks.
+      if (id === '@ramu/shared/repeat') return { repeat: () => () => {} }
       // What a project's lists hold, and how they are searched, are rules both apps share, used as they are.
       if (/^@ramu\/shared\/chat\/(workList|workPages|workViews|workContents|bulkModelChange)$/.test(id))
         return sharedModule(id.slice(13))
@@ -558,7 +565,7 @@ function load(file, os, given = {}, globals = {}) {
       if (id === '@ramu/shared/chat/pendingChanges')
         return load('../../../packages/shared/src/chat/pendingChanges.ts', os, {}, globals)
       if (id === '@ramu/shared/chat/earlierWork')
-        return load('../../../packages/shared/src/chat/earlierWork.ts', os, {}, globals)
+        return load('../../../packages/shared/src/chat/earlierWork.ts', os, { './readText': sharedReadText }, globals)
       if (id === '@ramu/shared/doneThreads') return load('../../../packages/shared/src/doneThreads.ts', os, {}, globals)
       if (id === '@ramu/shared/workspace/scratchpad')
         return load('../../../packages/shared/src/workspace/scratchpad.ts', os, {}, globals)
@@ -608,7 +615,14 @@ function load(file, os, given = {}, globals = {}) {
       if (id.endsWith('/browserPresented')) return load('runtime/browserPresented.ts', os, overrides, globals)
       if (id.endsWith('/remoteKeyboard')) return remoteKeyboard
       if (id.endsWith('/computerGestures')) return computerGestures
-      if (id.endsWith('/AgentPointer')) return { useAgentPointer: () => null, AgentPointerLayer: 'AgentPointerLayer' }
+      // A phone: no page stands beside a list.
+      if (id.endsWith('/components/paneContext')) return { useInDetailPane: () => false }
+      if (id.endsWith('/AgentPointer'))
+        return {
+          useAgentActs: () => ({ pointer: null, doing: null }),
+          AgentPointerLayer: 'AgentPointerLayer',
+          AgentOutline: 'AgentOutline',
+        }
       if (id.endsWith('/TapMarks')) return { useTapMarks: () => ({ mark() {}, marks: null }) }
       if (id.endsWith('/ViewerChrome'))
         return new Proxy(
@@ -752,6 +766,7 @@ for (const os of ['ios', 'android']) {
       react: hooks.react,
       '../runtime/store': { useStore: () => store },
       '@ramu/shared/browserLinks': browserLinks,
+      '@ramu/shared/control/status': controlStatus,
       'react-native': {
         Linking: {
           openURL: async (url) => {
@@ -818,6 +833,7 @@ test('the phone opens its host browser directly inside the menu screen', async (
     react: hooks.react,
     '../runtime/store': { useStore: () => store },
     '@ramu/shared/browserLinks': browserLinks,
+    '@ramu/shared/control/status': controlStatus,
   })
   const render = () =>
     hooks.render(() =>
@@ -862,6 +878,7 @@ test('the Browser pill says a page is ready for the person until the browser vie
   const { BrowserActivity } = load('components/BrowserActivity.tsx', 'ios', {
     ...given,
     '@ramu/shared/browserLinks': browserLinks,
+    '@ramu/shared/control/status': controlStatus,
   })
   const call = (id, name, input = '') => ({ kind: 'tool', id, status: 'completed', source: { name }, input })
   const chat = {
@@ -2543,6 +2560,8 @@ test('what a row or a tab opened stays open when it is drawn anew, apart for eac
 test('the find bar sits at the top of the transcript it searches, not a header height below it', async () => {
   const { ChatFindBar } = load('components/ChatFindBar.tsx', 'ios', {
     react: {
+      createContext: () => ({}),
+      useContext: () => null,
       useState: (value) => [value, () => {}],
       useEffect: () => {},
       useMemo: (make) => make(),
@@ -4551,6 +4570,44 @@ test('/secret is offered where the phone can send, and choosing it opens the she
     false,
   )
   hooks.dispose()
+})
+
+test('/new in a project starts another project on its host, and in a thread another thread', () => {
+  const started = (chat) => {
+    const hooks = hookHarness()
+    const opened = []
+    const { useComposerSuggest } = load('components/ComposerSuggest.tsx', 'ios', {
+      react: hooks.react,
+      'expo-router': { useRouter: () => ({ push: (to) => opened.push(to), navigate() {} }) },
+      '../runtime/store': {
+        useStore: () => ({
+          appPreferences: {},
+          chats: [chat],
+          drafts: {},
+          catalogs: {},
+          computers: [],
+          language: 'en',
+          isOnline: () => true,
+          mayUse: () => true,
+          invoke: async () => [],
+        }),
+      },
+    })
+    const { choices } = hooks.render(() =>
+      useComposerSuggest({ computerId: 'a', chatId: 'a:1', scope: 'a:1', text: '/new', caret: 4 }),
+    )
+    const choice = choices.find((entry) => entry.id === 'new')
+    choice.run()
+    hooks.dispose()
+    // Copied, since the screen's objects come from the loader's own realm.
+    return JSON.parse(JSON.stringify([choice.description, opened]))
+  }
+  const thread = { id: 'a:1', computerId: 'a', taskId: '1', projectId: 'a:p', title: 'Fix login' }
+  assert.deepEqual(started(thread), ['Start a new thread', ['/new']])
+  assert.deepEqual(
+    started({ ...thread, projectId: 'no-project', channel: { id: 'ramu', name: 'Chat', inApp: true } }),
+    ['Start a new project', [{ pathname: '/new-chat', params: { host: 'a' } }]],
+  )
 })
 
 test('@ and a few letters offer the host’s models, then its skills as helpers, then files', async () => {
@@ -11213,7 +11270,7 @@ for (const os of ['ios', 'android']) {
     provider = renderProvider()
     const lockedSheet = provider.props.children[1]
     const lockedTree = sheetHooks.render(() => lockedSheet.type(lockedSheet.props))
-    assert.deepEqual(optionTitles(lockedTree), ['Copy', 'Quote in new thread'])
+    assert.deepEqual(optionTitles(lockedTree), ['Copy', 'Select text', 'Quote in new thread'])
     for (const label of ['Change message', 'Undo file changes from here', 'Ask aside about this message'])
       pressOption(openTree, label)
     assert.deepEqual(calls, [])
@@ -12307,6 +12364,7 @@ for (const os of ['ios', 'android']) {
         '@ramu/shared/computerControl': control,
         '@ramu/shared/computerBridge': { COMPUTER_FRAME_STALE_MS: 5000 },
         '@ramu/shared/computerStatus': await import('../../../packages/shared/src/computerStatus.ts'),
+        '@ramu/shared/control/status': controlStatus,
         './useComputerVideo': { useComputerVideo: () => ({ status: 'idle' }), webrtc: () => null },
         'react-native': {
           AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) },
@@ -12316,7 +12374,9 @@ for (const os of ['ios', 'android']) {
       { setTimeout: (run) => timers.push(run), clearTimeout() {}, setInterval: () => 1, clearInterval() {} },
     )
     const renderParent = () =>
-      parent.render(() => ComputerActivity({ chat: { computerId: 'a', taskId: 'task' }, open: true, onClose() {} }))
+      parent.render(() =>
+        ComputerActivity({ chat: { computerId: 'a', taskId: 'task', status: 'running' }, open: true, onClose() {} }),
+      )
     renderParent()
     await settle()
     const viewer = nodes(renderParent()).find((node) => node.type?.name === 'ComputerViewer')
@@ -12331,23 +12391,22 @@ for (const os of ['ios', 'android']) {
     for (const node of nodes(tree).filter((node) => node.props.onLayout))
       node.props.onLayout({ nativeEvent: { layout: { width: 200, height: 400 } } })
     tree = render()
-    // Control is a toggle in the toolbar, drawn as on while this phone has the screen.
-    const toggle = (tree, label) =>
-      nodes(tree).find((node) => node.type === 'ControlPill' && node.props.label === label)
-    const give = toggle(tree, 'Let the agent continue').props
-    assert.equal(give.selected, true)
+    // The bar is the viewer's one control.
+    const bar = find(tree, 'ControlBar').props
+    assert.equal(bar.bar.action, 'release')
     const type = find(tree, 'RemoteKeyboard').props.onKeys
     store = { ...store, computers: [{ id: 'a', name: 'Host', access: 'viewer' }] }
     tree = render()
     calls.length = 0
-    give.onPress()
+    bar.onRelease()
     type([{ kind: 'text', text: 'Kept text' }])
     await settle()
     assert.deepEqual(calls, [])
     assert.ok(find(tree, 'SmoothImage'))
     // A viewer has no control action, no keyboard and no Stop in the menu.
-    assert.equal(toggle(tree, 'Let the agent continue'), undefined)
-    assert.equal(toggle(tree, 'Take over'), undefined)
+    assert.equal(find(tree, 'ControlBar').props.bar.status, 'View only')
+    assert.equal(find(tree, 'ControlBar').props.bar.action, null)
+    assert.ok(!nodes(tree).some((node) => node.type === 'ControlPill' && node.props.label === 'Stop the agent'))
     assert.equal(find(tree, 'RemoteKeyboard'), undefined)
     assert.ok(!find(tree, 'ViewerMenu').props.items.some((item) => item.key === 'stop'))
     assert.deepEqual(calls, [])
@@ -12451,6 +12510,7 @@ for (const os of ['ios', 'android']) {
         '@ramu/shared/computerControl': await import('../../../packages/shared/src/computerControl.ts'),
         '@ramu/shared/computerBridge': { COMPUTER_FRAME_STALE_MS: 5000 },
         '@ramu/shared/computerStatus': await import('../../../packages/shared/src/computerStatus.ts'),
+        '@ramu/shared/control/status': controlStatus,
         './useComputerVideo': { useComputerVideo: () => ({ status: 'idle' }), webrtc: () => null },
         'react-native': {
           AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) },
@@ -12483,7 +12543,7 @@ for (const os of ['ios', 'android']) {
     child.dispose()
   })
 
-  test(`${os} a failed Take control stays in the computer viewer until it is closed, however often the screen is read`, async () => {
+  test(`${os} a failed Take over stays in the computer viewer until it is closed, however often the screen is read`, async () => {
     const control = await import('../../../packages/shared/src/computerControl.ts')
     const parent = hookHarness(),
       timers = [],
@@ -12516,6 +12576,7 @@ for (const os of ['ios', 'android']) {
         '@ramu/shared/computerControl': control,
         '@ramu/shared/computerBridge': { COMPUTER_FRAME_STALE_MS: 5000 },
         '@ramu/shared/computerStatus': await import('../../../packages/shared/src/computerStatus.ts'),
+        '@ramu/shared/control/status': controlStatus,
         './useComputerVideo': { useComputerVideo: () => ({ status: 'idle' }), webrtc: () => null },
         'react-native': {
           AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) },
@@ -12536,9 +12597,10 @@ for (const os of ['ios', 'android']) {
     render()
     await settle()
     let tree = render()
-    nodes(tree)
-      .find((node) => node.type === 'ControlPill' && node.props.label === 'Take over')
-      .props.onPress()
+    assert.equal(find(tree, 'ControlBar').props.bar.action, 'take')
+    // Stopping the agent on a real computer is one press, apart from taking over.
+    assert.ok(nodes(tree).some((node) => node.type === 'ControlPill' && node.props.label === 'Stop the agent'))
+    find(tree, 'ControlBar').props.onTake()
     await settle()
     const banner = () => nodes(render()).find((node) => node.type === 'ViewerBanner' && node.props.tone === 'bad')
     assert.ok(banner(), 'the refusal is shown')
@@ -12904,11 +12966,12 @@ for (const os of ['ios', 'android']) {
     for (const node of nodes(tree).filter((node) => node.props.onLayout))
       node.props.onLayout({ nativeEvent: { layout: { width: 200, height: 400 } } })
     tree = render()
-    // Control is a toggle in the toolbar, not a row of its own.
-    const takeOver = nodes(tree).find((node) => node.type === 'ControlPill' && node.props.label === 'Take over')
-    assert.ok(takeOver)
-    assert.equal(find(tree, 'ControlStrip'), undefined)
-    takeOver.props.onPress()
+    // The bar is the viewer's one control.
+    const bars = nodes(tree).filter((node) => node.type === 'ControlBar')
+    assert.equal(bars.length, 1)
+    assert.equal(bars[0].props.bar.action, 'take')
+    assert.ok(!nodes(tree).some((node) => [node.props.title, node.props.label].includes('Take over')))
+    bars[0].props.onTake()
     await settle()
     render()
     await settle()
@@ -14014,7 +14077,7 @@ test('a thread starting work for a sent message shows the message in the same up
   h.dispose()
 })
 
-test('a search first reads the work a long thread left on its host, and keeps what is live', async () => {
+test('a jump to a step’s words puts back only the earlier work that holds them, and keeps what is live', async () => {
   const h = reconnectingStore()
   const store = h.render()
   const close = store.watch('a', ['agent:event'], { 'agent:event': ['session'] })
@@ -14023,6 +14086,7 @@ test('a search first reads the work a long thread left on its host, and keeps wh
   const client = h.clients.at(-1)
   const tell = (seq, event) => client.receive('agent:event', { sessionId: 'session', seq, revision: 20 + seq, event })
   tell(10.5, { kind: 'earlier-work', from: 11, to: 13, steps: 1 })
+  tell(13.5, { kind: 'earlier-work', from: 13.6, to: 13.8, steps: 1 })
   tell(14, { kind: 'text', text: 'Live reply' })
   const asked = []
   const invoke = client.invoke.bind(client)
@@ -14031,20 +14095,19 @@ test('a search first reads the work a long thread left on its host, and keeps wh
     asked.push(args)
     return Promise.resolve([
       { seq: 11, event: { kind: 'thinking', text: 'Earlier thought' } },
+      { seq: 13.7, event: { kind: 'thinking', text: 'Another' } },
       { seq: 14, event: { kind: 'text', text: 'Older copy' } },
     ])
   }
-  await h.render().loadEarlierWork('a', 'session')
-  assert.deepEqual(asked, [['session', 11, 13]])
+  await h.render().openQuotedWork('a', 'session', 'earlier thought')
+  assert.deepEqual(asked, [['session', 11, 13.8]])
   const events = h.render().eventsOf('a', 'session')
   assert.ok(events.some((event) => event.text === 'Earlier thought'))
   assert.ok(events.some((event) => event.text === 'Live reply'))
-  assert.ok(!events.some((event) => event.kind === 'earlier-work' || event.text === 'Older copy'))
+  assert.ok(!events.some((event) => event.text === 'Older copy' || event.text === 'Another'))
+  assert.equal(events.filter((event) => event.kind === 'earlier-work').length, 1)
   await new Promise((resolve) => setTimeout(resolve, 120))
   assert.ok(h.state.current.chats[0].items.some((item) => item.text === 'Earlier thought'))
-  // Nothing is left out any more, so nothing is asked for again.
-  await h.render().loadEarlierWork('a', 'session')
-  assert.equal(asked.length, 1)
   close()
   h.state.current.computers = []
   for (const each of h.clients) each.close()
@@ -15210,6 +15273,30 @@ test('page searches use the native bottom search slot and preserve query, clear 
   assert.equal(submitted, 1)
   hooks.dispose()
 })
+
+for (const os of ['ios', 'android'])
+  test(`${os} beside a list, search is a field of the page and never brings the system bar over its header`, () => {
+    const hooks = hookHarness()
+    const { BottomSearch } = load('components/BottomSearch.tsx', os, {
+      react: hooks.react,
+      './paneContext': { useInDetailPane: () => true },
+    })
+    const changes = []
+    const tree = hooks.render(() =>
+      BottomSearch({
+        placement: 'header',
+        value: '',
+        placeholder: 'Search comments',
+        onChangeText: (value) => changes.push(value),
+      }),
+    )
+    assert.equal(find(tree, 'NativeSearch'), undefined)
+    assert.equal(find(tree, 'NativeSearchSlot'), undefined)
+    const field = nodes(tree).find((node) => node.props.placeholder === 'Search comments')
+    field.props.onChangeText('api')
+    assert.deepEqual(changes, ['api'])
+    hooks.dispose()
+  })
 
 test('native dialog search sits under the title, above the results, and does not configure the page behind it', () => {
   const native = {
@@ -18123,6 +18210,15 @@ async function pullRequestScreen(given = {}) {
       '@ramu/shared/pullRequests': pullRequests,
       '@ramu/shared/pullRequestRoles': roles,
       '@ramu/shared/pullRequestState': sharedModule('pullRequestState'),
+      '@ramu/shared/pullRequestOpening': await import('../../../packages/shared/src/pullRequestOpening.ts'),
+      '@ramu/shared/throughDrops': await import('../../../packages/shared/src/throughDrops.ts'),
+      '@ramu/shared/systemErrors': await import('../../../packages/shared/src/systemErrors.ts'),
+      '@ramu/shared/pullRequestAccess': await import('../../../packages/shared/src/pullRequestAccess.ts'),
+      '../../../runtime/readPullRequest': await import('../src/runtime/readPullRequest.ts'),
+      '../../../components/PullRequestOpening': {
+        PullRequestOpeningCard: 'PullRequestOpeningCard',
+        linkedTitle: () => undefined,
+      },
       '@ramu/shared/pullRequestAnswers': sharedModule('pullRequestAnswers'),
       '@ramu/shared/pullRequestReadiness': readiness,
       '@ramu/shared/pullRequestSupport': support,
@@ -18163,6 +18259,7 @@ async function pullRequestScreen(given = {}) {
           resolveChat: () => 'chat',
           invoke: async (_host, method, ...args) => {
             calls.push([method, ...args])
+            if (host.answers?.[method]) return host.answers[method]()
             if (method === 'forge.pullRequests')
               return { ...keptList, pullRequests: [{ ...prSummary, headCommit: host.headCommit }] }
             if (method === 'forge.reviewThreads') return host.threads ?? null
@@ -18250,6 +18347,38 @@ test('Resolve conflicts on the phone runs once, then names the thread it went to
   shown.onPress()
   assert.equal(after.calls.filter(([method]) => method === 'forge.updateBranch').length, 0)
   after.hooks.dispose()
+})
+
+test('the phone loads a pull request its old kept list lacks, and says not found only once the service has none', async () => {
+  const { hooks, host, prSummary, keptList, render } = await pullRequestScreen()
+  const row = { ...prSummary, state: 'merged' }
+  keptList.pullRequests = []
+  let answer
+  const settle = () => new Promise((resolve) => setTimeout(resolve))
+  host.answers = {
+    'forge.pullRequests': async () => ({ ...keptList, availability: 'ready' }),
+    'forge.pullRequestByUrl': () => new Promise((resolve) => (answer = resolve)),
+  }
+  const opening = () => find(render(), 'PullRequestOpeningCard')?.props.opening.kind
+  assert.equal(opening(), 'loading')
+  await settle()
+  assert.equal(opening(), 'loading')
+  answer({ ...keptList, availability: 'ready', pullRequests: [row] })
+  await settle()
+  assert.equal(opening(), undefined)
+  assert.equal(find(render(), 'PullRequestHeadline').props.row.pr.state, 'merged')
+  hooks.dispose()
+
+  const none = await pullRequestScreen()
+  none.keptList.pullRequests = []
+  none.host.answers = {
+    'forge.pullRequests': async () => ({ ...none.keptList, availability: 'ready' }),
+    'forge.pullRequestByUrl': async () => ({ ...none.keptList, availability: 'ready' }),
+  }
+  none.render()
+  await settle()
+  assert.equal(find(none.render(), 'PullRequestOpeningCard').props.opening.kind, 'missing')
+  none.hooks.dispose()
 })
 
 test('phone pull request screen exposes a one-tap Finish review shortcut from Overview and submits via forge.submitReview', async () => {
@@ -18662,7 +18791,7 @@ test('a file attached to a message opens its text in a sheet, and a file that is
   let tree = render()
   assert.equal(find(tree, 'Sheet').props.open, true)
   assert.equal(find(tree, 'Sheet').props.title, 'build.log')
-  assert.ok(nodes(tree).some((node) => node.type === 'T' && node.props.children === 'line one\nline two'))
+  assert.ok(nodes(tree).some((node) => node.type !== 'T' && node.props?.children === 'line one\nline two'))
   assert.deepEqual(JSON.parse(JSON.stringify(asked)), [['a', 'attachments.text', 'att-1']])
   // A PDF or an archive has no text to show.
   answer = null
@@ -19147,26 +19276,30 @@ test('Work → Threads says it syncs once, on the Chats heading while it leads a
 })
 
 test('the Chats heading keeps its fold, mark and + around a note, which is what shortens', () => {
+  let projects = []
   const { ChatsHead } = load('components/ChatsSection.tsx', 'ios', {
     react: { ...require('react'), useState: () => [false, () => {}], useCallback: (callback) => callback },
-    '../runtime/store': { useStore: () => ({ setDraft() {} }) },
+    '../runtime/store': { useStore: () => ({ setDraft() {}, chats: [] }) },
+    '../runtime/projectGroups': { tidiedProjects: () => projects },
+    '@ramu/shared/chat/tidyUp': realSharedModule('chat/tidyUp'),
     '../i18n': { useSay: () => (text) => text, useT: () => ({}) },
     './ui': { IconButton: 'IconButton', Row: 'Row', Sheet: 'Sheet', T: 'T' },
   })
-  const head = ChatsHead({
-    host: 'a',
-    folded: true,
-    attention: 'needs-you',
-    chatsWithThreads: [],
-    onStart() {},
-    right: 'note',
-  })
+  const draw = () =>
+    ChatsHead({ host: 'a', folded: true, attention: 'needs-you', chatsWithThreads: [], onStart() {}, right: 'note' })
+  const head = draw()
   const [fold, note, add] = head.props.children
   assert.equal(note, 'note')
   assert.equal(add.props.label, 'New project')
   const style = fold.props.style({ pressed: false })
   assert.deepEqual([style.flexGrow, style.flex, style.flexShrink], [1, undefined, undefined])
   assert.ok(nodes(fold).some((node) => node.props?.status === 'needs-you'))
+  // Its long press offers Tidy up once there are enough projects to sort.
+  const offered = () => nodes(draw()).some((node) => node.props?.title === 'Tidy up…')
+  projects = Array(5).fill({})
+  assert.equal(offered(), false)
+  projects = Array(6).fill({})
+  assert.equal(offered(), true)
 })
 
 test('Threads’ New offers chat or thread while chats are on, and opens New thread at once while they are off', () => {

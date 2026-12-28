@@ -1,6 +1,6 @@
 import { useContext, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { freedSummary, type StorageSnapshot } from '@ramu/shared/storage'
+import { freedSummary, storageDisks, type StorageSnapshot } from '@ramu/shared/storage'
 import { Button } from '@/components/desktop-button'
 import { LoadingLine } from '@/components/loading-line'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/dialog'
@@ -94,6 +94,7 @@ function Preview({
       <FreeUpSpace
         hostId={hostId}
         items={data.items}
+        disks={storageDisks(data)}
         checksOnFree={data.checksOnFree}
         onClose={onClose}
         onFreed={(result) => onFreed(freedSummary(result, t))}

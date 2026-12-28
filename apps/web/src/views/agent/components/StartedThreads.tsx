@@ -235,7 +235,7 @@ export function ThreadsStartedCard({
           <span data-request-progress="">
             {progress
               ? t(progress.text, progress.values)
-              : t('{0} threads · one report when all settle', { '0': threads.length })}
+              : t('{0} threads · one report when all are done', { '0': threads.length })}
           </span>
         ) : undefined
       }

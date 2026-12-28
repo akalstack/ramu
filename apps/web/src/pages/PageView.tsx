@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { Textarea } from '@/components/desktop-input'
 import {
   Bug,
@@ -14,6 +14,7 @@ import {
   Tablet,
   X,
 } from '@/icons'
+import { throughDrops } from '@ramu/shared/throughDrops'
 import type { InteractiveDocument, InteractiveState } from '@ramu/shared/interactive'
 import { editableSource, type ArtifactInfo, type ArtifactRun, type ArtifactVersion } from '@ramu/shared/artifacts'
 import { pickRequest, pickWords, type ArtifactPick } from '@ramu/shared/artifactPicker'
@@ -25,6 +26,7 @@ import { GHOST_ICON_BUTTON_CLASS, GHOST_TEXT_BUTTON_CLASS } from '../components/
 import { Dialog, Menu, type MenuEntry } from '../Menu'
 import { t, useLanguage } from '../i18n'
 import { useHost } from '../workspace/HostProvider'
+import { PinnedTab } from '../workspace/pinned'
 import { useHostRuntime, useWorkspace } from '../workspace/workspace'
 import { notifyError } from '../chat/Notifications'
 import { useViewOnly } from '../composer/useViewOnly'
@@ -79,9 +81,11 @@ export function PageView({
   const { on } = useHostRuntime()
   const ws = useWorkspace()
   const viewOnly = useViewOnly()
+  const pinnedTab = useContext(PinnedTab)
   const [page, setPage] = useState<ArtifactInfo | null>(null)
   const [document, setDocument] = useState<InteractiveDocument | null>(null)
-  const [missing, setMissing] = useState(false)
+  // Why there is no page to show: null while it is read, and for one already shown that could not be read again.
+  const [problem, setProblem] = useState<{ gone: boolean; text: string } | null>(null)
   const [generation, setGeneration] = useState(0)
   const [viewport, setViewport] = useState<(typeof VIEWPORTS)[number]['id']>('fit')
   const [ready, setReady] = useState(false)
@@ -120,10 +124,9 @@ export function PageView({
   pinned.current = !!page?.pinned
   const load = useCallback(async () => {
     try {
-      const [info, saved] = await Promise.all([
-        invoke('artifacts.get', artifactId),
-        invoke('artifacts.state', artifactId),
-      ])
+      const [info, saved] = await throughDrops(() =>
+        Promise.all([invoke('artifacts.get', artifactId), invoke('artifacts.state', artifactId)]),
+      )
       setPage(info)
       setDocument((current) => {
         if (current?.reference.version === info.version) return current
@@ -138,9 +141,10 @@ export function PageView({
         state.current = saved.state
         bridgeRestore.current?.(saved.state)
       }
-      setMissing(false)
-    } catch {
-      setMissing(true)
+      setProblem(null)
+    } catch (error) {
+      const text = message(error)
+      setProblem({ gone: /artifact not found/i.test(text), text })
     }
   }, [invoke, artifactId])
   const bridgeRestore = useRef<((state: InteractiveState | null) => void) | null>(null)
@@ -288,12 +292,26 @@ export function PageView({
       return false
     }
   }
-  if (missing)
+  if (problem && (problem.gone || !page))
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-3 text-muted-foreground">
-        <p>{t('This artifact was deleted or is on a host that is not connected.')}</p>
+        <p>{problem.gone ? t('This artifact was deleted.') : t('This artifact could not be read.')}</p>
+        {!problem.gone && (
+          <>
+            <p className="max-w-md text-center text-caption">{problem.text}</p>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setProblem(null)
+                void load()
+              }}
+            >
+              {t('Try again')}
+            </Button>
+          </>
+        )}
         <Button variant="outline" onClick={onBack}>
-          {t('Back to Artifacts')}
+          {pinnedTab ? t('Unpin') : t('Back to Artifacts')}
         </Button>
       </div>
     )

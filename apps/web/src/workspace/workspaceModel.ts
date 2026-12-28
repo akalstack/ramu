@@ -1,6 +1,7 @@
 // Pure workspace rules shared by every host's store: contexts, view identity and order, and how a chat's own views
 // combine with its workspace's shared ones. No React and no bridge, so the store's logic can be tested.
 import { isWorkspaceContext } from '@ramu/shared/resources'
+import { isSavedKind } from '@ramu/shared/workspace/savedViews'
 import { AUTO_PROJECT, NO_PROJECT, isGlobalPage } from '@ramu/shared/types'
 import type { RepositoryBinding, Task, TaskUiState, ViewDescriptor, WorkspaceUiState } from '@ramu/shared/types'
 import { fuzzy } from '@ramu/shared/fuzzy'
@@ -67,6 +68,8 @@ export function viewKey(v: ViewInput | ViewDescriptor): string {
       return v.taskId ? `pull-request:${v.taskId}:${v.repoId}:${v.url}` : `pull-request:${v.repoId}:${v.url}`
     case 'artifact':
       return `artifact:${v.artifactId}`
+    case 'routine':
+      return `routine:${v.routineId}`
     case 'agent':
       return `agent:${v.sessionId}`
     case 'browser':
@@ -266,7 +269,83 @@ export const isChangesView = (view: ViewDescriptor | undefined | null) =>
  */
 export function panelTabs(state: TaskUiState): ViewDescriptor[] {
   const grouped = new Set(terminalGroups(state).flatMap((group) => group.terminalIds.slice(1)))
-  return state.views.filter((view) => view.kind !== 'agent' && view.kind !== 'start' && !grouped.has(view.id))
+  const tabs = state.views.filter((view) => view.kind !== 'agent' && view.kind !== 'start' && !grouped.has(view.id))
+  const pinned = (state.pinnedViewIds ?? []).flatMap((id) => tabs.find((view) => view.id === id) ?? [])
+  return pinned.length ? [...pinned, ...tabs.filter((view) => !pinned.includes(view))] : tabs
+}
+
+/** What stays useful as a tab of its own; the panel's own tools and lists have their places already. */
+const PINNABLE: ReadonlySet<ViewDescriptor['kind']> = new Set([
+  'pull-request',
+  'artifact',
+  'file',
+  'routine',
+  'terminal',
+  'browser',
+])
+export const canPin = (kind: ViewDescriptor['kind']): boolean => PINNABLE.has(kind)
+export const isPinned = (state: Pick<TaskUiState, 'pinnedViewIds'> | undefined, viewId: string): boolean =>
+  !!state?.pinnedViewIds?.includes(viewId)
+
+/** The tab that shows `view` already, for all but the kinds of which there can be several. */
+export const tabOf = (state: Pick<TaskUiState, 'views'> | undefined, view: ViewInput): ViewDescriptor | undefined => {
+  const key = viewKey(view)
+  return state?.views.find((entry) => viewKey(entry) === key)
+}
+
+/** Pins `view`, adding its tab under `id` where there is none; the tab shown stays shown. */
+export function withPinnedView(state: TaskUiState, view: ViewInput, id: string): TaskUiState {
+  const held = tabOf(state, view)
+  const tab = { ...(held ?? { ...view, id }) } as ViewDescriptor
+  // A preview tab would be replaced by the next file.
+  if (isPreviewable(tab) && tab.preview) tab.preview = false
+  return withPin(
+    { ...state, views: held ? state.views.map((entry) => (entry === held ? tab : entry)) : [...state.views, tab] },
+    tab.id,
+    true,
+  )
+}
+
+export function withPin(state: TaskUiState, viewId: string, pinned: boolean): TaskUiState {
+  if (isPinned(state, viewId) === pinned) return state
+  const others = (state.pinnedViewIds ?? []).filter((id) => id !== viewId)
+  return {
+    ...state,
+    pinnedViewIds: pinned ? [...others, viewId] : others,
+    views: state.views.map((view) =>
+      pinned && view.id === viewId && isPreviewable(view) && view.preview ? { ...view, preview: false } : view,
+    ),
+  }
+}
+
+/** The pins once `closed` are gone; a split terminal's goes on to its next pane. */
+export function pinsAfterClose(state: TaskUiState, closed: ReadonlySet<string>): string[] | undefined {
+  return state.pinnedViewIds?.flatMap((id) => {
+    if (!closed.has(id)) return [id]
+    const group = terminalGroups(state).find((entry) => entry.terminalIds[0] === id)
+    return group?.terminalIds.find((pane) => !closed.has(pane)) ?? []
+  })
+}
+
+/** Moves a tab before or after another one; a pinned one only among the pinned. */
+export function withMovedView(state: TaskUiState, viewId: string, targetId: string, after: boolean): TaskUiState {
+  const pinned = isPinned(state, viewId)
+  if (viewId === targetId || pinned !== isPinned(state, targetId)) return state
+  const placed = <T>(all: readonly T[], idOf: (entry: T) => string): T[] | null => {
+    const moving = all.find((entry) => idOf(entry) === viewId)
+    const rest = all.filter((entry) => entry !== moving)
+    const at = rest.findIndex((entry) => idOf(entry) === targetId)
+    if (!moving || at < 0) return null
+    rest.splice(at + (after ? 1 : 0), 0, moving)
+    return rest
+  }
+  if (pinned) {
+    const pinnedViewIds = placed(state.pinnedViewIds!, (id) => id)
+    return pinnedViewIds ? { ...state, pinnedViewIds } : state
+  }
+  if (state.views.find((view) => view.id === viewId)?.kind === 'agent') return state
+  const views = placed(state.views, (view) => view.id)
+  return views ? { ...state, views } : state
 }
 
 /**
@@ -371,6 +450,7 @@ export function effectiveTaskUi(
       activeViewId:
         shared.activeViewId ?? own.activeAgentViewId ?? own.views.find((view) => view.kind === 'agent')?.id ?? null,
       dockWidth: shared.dockWidth,
+      pinnedViewIds: shared.pinnedViewIds,
       views: [
         ...own.views.filter((v) => v.kind === 'agent'),
         ...orStart([
@@ -522,39 +602,16 @@ export function withoutLauncher(ui: WorkspaceUiState): WorkspaceUiState {
   return rest
 }
 
-const VIEW_KINDS: ReadonlySet<string> = new Set<ViewDescriptor['kind']>([
-  'agent',
-  'threads',
-  'start',
-  'file',
-  'diff',
-  'git',
-  'review',
-  'checkout',
-  'conflict',
-  'pull-request',
-  'artifact',
-  'browser',
-  'screen',
-  'terminal',
-  'explorer',
-  'scm',
-  'sources',
-  'aside',
-  'agents',
-  'command',
-  'pulls',
-  'outputs',
-  'routines',
-])
+/** The tabs this build knows: the saved ones, and those a thread shows by itself. */
+const isKnownView = (kind: string) => isSavedKind(kind) || kind === 'threads' || kind === 'start'
 
 /**
  * A saved layout without the tabs of a kind this build does not know, which a newer build added: the layout still
  * opens, the tab is left out, and an active tab that was one of them gives way to the thread.
  */
 export function withoutUnknownViews(state: TaskUiState): TaskUiState {
-  if (state.views.every((view) => VIEW_KINDS.has(view.kind))) return state
-  const views = state.views.filter((view) => VIEW_KINDS.has(view.kind))
+  if (state.views.every((view) => isKnownView(view.kind))) return state
+  const views = state.views.filter((view) => isKnownView(view.kind))
   const has = (id: string | null | undefined) => !id || isShown(views, id)
   return {
     ...state,

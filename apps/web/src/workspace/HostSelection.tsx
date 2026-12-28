@@ -60,6 +60,8 @@ export function HostSelectionProvider({ children }: { children: (activeHost: str
     host: string
     destination: HostDestination
     refreshed: boolean
+    /** Whether that refresh worked; absent before one was needed. */
+    read?: boolean
   } | null>(null)
   const early = useRef<{ host: string; destination: HostDestination } | null>(null)
   const sequence = useRef(0)
@@ -132,8 +134,13 @@ export function HostSelectionProvider({ children }: { children: (activeHost: str
       const seq = pending.seq
       void store
         .refresh()
-        .catch(() => {})
-        .then(() => setPending((current) => (current?.seq === seq ? { ...current, refreshed: true } : current)))
+        .then(
+          () => true,
+          () => false,
+        )
+        .then((read) =>
+          setPending((current) => (current?.seq === seq ? { ...current, refreshed: true, read } : current)),
+        )
       return
     }
     setPending(null)
@@ -145,7 +152,12 @@ export function HostSelectionProvider({ children }: { children: (activeHost: str
         : null
     if (pending.host !== effectiveActiveHost && (chat?.host ?? pending.host) === pending.host)
       setActiveHost(pending.host)
-    if (!applyDestination(store, pending.destination)) notifyError(t('Thread not found'))
+    if (applyDestination(store, pending.destination)) return
+    // Its host's threads could not be read, so nothing says it is gone.
+    if (pending.read === false) {
+      const name = latest.current.computers?.computers.find((computer) => computer.id === pending.host)?.name
+      notifyError(t('{name} is not reachable right now.', { name: name ?? pending.host }), t('Hosts'))
+    } else notifyError(t('Thread not found'))
   }, [pending, target, effectiveActiveHost])
 
   // Switching to a host whose store never loads (it went offline) gives up instead of waiting forever.

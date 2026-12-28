@@ -99,6 +99,13 @@ it('carries calls without the carrier seeing the token or the words', async () =
   expect(seen()).not.toContain('private words')
 })
 
+it('carries a file larger than one message both ways', async () => {
+  const { url } = await start()
+  const file = 'x'.repeat(28_000_000)
+  const [back] = (await runtimeInvoke({ kind: 'http', url, token: TOKEN, sealKey }, 'echo', [file])) as [string]
+  expect(back === file).toBe(true)
+}, 20_000)
+
 /** Asks the host over the channel as a device would, saying it reads `asks`, and gives the frames that answer. */
 async function framesFor(url: string, asks: object, words: string) {
   const exchange = sealedDevice(sealKey, nodeSealed.random)

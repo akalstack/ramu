@@ -4,15 +4,17 @@ on:
   push:
     branches: [main]
   pull_request:
+  # macOS, once a day on main; see `systems` below.
+  schedule:
+    - cron: '23 18 * * *'
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  # Every commit on main gets its own result; pull requests keep only their latest run.
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
-# Each job below needs its own computer, so a check's time is that of the slowest job, not of all together. GitHub runs at
-# most five macOS jobs at once for the whole organization, so macOS gets four.
+  group: ci-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  # Every commit on main gets its own result; pull requests, and the daily run, keep only their latest.
+  cancel-in-progress: ${{ github.event_name == 'schedule' || github.ref != 'refs/heads/main' }}
+# Each job below needs its own computer, so a check's time is that of the slowest job, not of all together.
 jobs:
   # What a pull request can affect (scripts/checks/ci-scope.mjs). When unsure, everything runs.
   scope:
@@ -22,6 +24,12 @@ jobs:
     outputs:
       tests: ${{ steps.scope.outputs.tests }}
       app: ${{ steps.scope.outputs.app }}
+      # GitHub runs at most five macOS jobs at once for the whole organization, and they wait for hours. So for now macOS
+      # runs once a day on main and when a run is started by hand, and pull requests and pushes run Linux and Windows.
+      # What only macOS checks here, the desktop smoke test and the performance budgets, is run on a Mac before merging
+      # (docs/contributing/architecture.md). To check macOS everywhere again, make this '["macos-15","ubuntu-24.04"]'
+      # and take out the `schedule` above.
+      systems: ${{ github.event_name == 'schedule' && '["macos-15"]' || github.event_name == 'workflow_dispatch' && '["macos-15","ubuntu-24.04"]' || '["ubuntu-24.04"]' }}
     steps:
       # A pull request is checked as merged into its base, which is that merge's first parent.
       - uses: actions/checkout@v7
@@ -32,6 +40,7 @@ jobs:
   # Format, lint, unused code and types, which are the same on every system, so a simple mistake shows first.
   code:
     name: Code (format, lint, types)
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -44,7 +53,7 @@ jobs:
       - run: pnpm check:all --part code
         env:
           NODE_OPTIONS: --max-old-space-size=4096
-  # Every test on both systems, in parts that take about as long as each other (`shardOf` in scripts/checks/workspace.mjs).
+  # Every test on each of the run's systems, in parts that take about as long as each other (`shardOf` in scripts/checks/workspace.mjs).
   tests:
     name: Tests (${{ matrix.os }}, ${{ matrix.part }} of 3)
     needs: scope
@@ -52,7 +61,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, ubuntu-24.04]
+        os: ${{ fromJSON(needs.scope.outputs.systems) }}
         part: [1, 2, 3]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -84,7 +93,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, ubuntu-24.04]
+        os: ${{ fromJSON(needs.scope.outputs.systems) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -134,11 +143,11 @@ jobs:
   # Windows builds its installer and runs the checks that are about Windows itself: the local service over a named
   # pipe, finding tools, keeping the host awake, starting at sign-in and the installer's start-up events. It then
   # installs the setup program silently, checks that the installed app starts and stays up, and uninstalls it. Every
-  # test runs on macOS and Linux above; the whole suite has not been run on Windows.
+  # test runs on Linux above, and on macOS once a day; the whole suite has not been run on Windows.
   windows:
     name: Windows installer
     needs: scope
-    if: needs.scope.outputs.app == 'true'
+    if: needs.scope.outputs.app == 'true' && github.event_name != 'schedule'
     runs-on: windows-2025
     timeout-minutes: 40
     steps:

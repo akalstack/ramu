@@ -1,3 +1,4 @@
+import { repeat } from '@ramu/shared/repeat'
 import { ROUTINE_VIEW, routineNarrowing, showsRoutineTools, viewRoutines } from '@ramu/shared/routineList'
 import { useKeptState } from '../lib/folds'
 import { listedRoutines, RoutineToolbar } from './RoutineTools'
@@ -65,7 +66,15 @@ import {
 } from '@ramu/shared/routineStarts'
 import { ChoiceChip, ChoiceChips, SegmentedControl, SegmentedItem } from '@/components/choice-group'
 import { WebhookFields, WebhookPanel } from './WebhookTrigger'
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+  type ComponentProps,
+} from 'react'
 import { DateTime, Info } from 'luxon'
 import {
   CHANNEL_APP_NAMES,
@@ -153,6 +162,7 @@ export function useRoutines() {
   const [routines, setRoutines] = useState<Routine[]>([]),
     [runs, setRuns] = useState<RoutineRun[]>([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const [failover, setFailover] = useState<RoutineFailoverStatus | null>(null)
   const { invoke } = useHost()
   const { on } = useHostRuntime()
@@ -162,6 +172,10 @@ export function useRoutines() {
       setRoutines(s)
       setRuns(r)
       setFailover(f)
+      setError(null)
+    } catch (reason) {
+      setError(errorText(reason))
+      throw reason
     } finally {
       setLoading(false)
     }
@@ -170,7 +184,7 @@ export function useRoutines() {
     void reload().catch((e) => notifyError(errorText(e), 'Routines'))
     return onRoutineChanges(on, () => void reload().catch(() => {}))
   }, [reload, on])
-  return { routines, runs, failover, reload, loading }
+  return { routines, runs, failover, reload, loading, error }
 }
 /** Where a host's routines fail over to; null when it could not be read. */
 const readFailover = (invoke: ReturnType<typeof useHost>['invoke']) => invoke('routines.failover').catch(() => null)
@@ -534,6 +548,7 @@ export function RoutineRow({
   selected = false,
   offline = false,
   onSelect,
+  ...row
 }: {
   id: string
   routine: Routine
@@ -541,7 +556,9 @@ export function RoutineRow({
   selected?: boolean
   offline?: boolean
   onSelect: () => void
-}) {
+} & Partial<
+  Pick<ComponentProps<typeof Row>, 'action' | 'draggable' | 'onDragStart' | 'onDragEnd' | 'onContextMenu' | 'onKeyDown'>
+>) {
   useLanguage()
   const idle = s.state !== 'active'
   const lead = routineLead(s, lastRun)
@@ -590,6 +607,7 @@ export function RoutineRow({
   )
   return (
     <Row
+      {...row}
       data-routine={id}
       lead={
         lead === 'running' ? (
@@ -1181,8 +1199,7 @@ function OtherHostRoutines({
   useEffect(() => {
     if (offline) return
     void reload().catch(() => {})
-    const timer = setInterval(() => void reload().catch(() => {}), 30_000)
-    return () => clearInterval(timer)
+    return repeat(reload, 30_000)
   }, [reload, offline])
   // An offline host counts what was last read; the section says it is empty only when every host has nothing.
   const known = loaded || offline

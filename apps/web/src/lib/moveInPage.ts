@@ -5,6 +5,9 @@
  *
  * `moveBefore` gives a scroll position back only once its box is laid out again, and drops it when the box is skipped
  * first (`content-visibility: hidden`, as a kept view is). Reading each one after the move lays its box out in time.
+ *
+ * The page is laid out after every such move, also with nothing scrolled: Chromium crashes the whole window when the
+ * place an element was moved out of leaves the page before that, as it does when its chat gives way to another page.
  */
 export function moveInPage(element: HTMLElement, parent: HTMLElement) {
   if (element.parentElement === parent) return
@@ -13,8 +16,10 @@ export function moveInPage(element: HTMLElement, parent: HTMLElement) {
   const scrolled = [...element.querySelectorAll('*')]
     .map((inner) => ({ inner, top: inner.scrollTop, left: inner.scrollLeft }))
     .filter(({ top, left }) => top || left)
-  if (parent.moveBefore) parent.moveBefore(element, null)
-  else parent.append(element)
+  if (parent.moveBefore) {
+    parent.moveBefore(element, null)
+    void parent.offsetWidth
+  } else parent.append(element)
   for (const { inner, top, left } of scrolled) {
     if (inner.scrollTop !== top) inner.scrollTop = top
     if (inner.scrollLeft !== left) inner.scrollLeft = left

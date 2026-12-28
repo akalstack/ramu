@@ -114,3 +114,22 @@ it('downloads a file of another host, never offering an app on a computer the pe
   expect(html).toContain('Download')
   expect(html).not.toMatch(/Open in default app|Reveal in|Show in folder/)
 })
+
+it('offers another app instead of Retry for a file an older host could not send', () => {
+  Object.assign(host, { id: 'local', isLocal: true })
+  const html = render(new Error('The answer was too large to send (18 MB).'), 'clip.mp4')
+  expect(html).toContain('This file can’t be shown here')
+  expect(html).toContain('Open in default app')
+  expect(html).not.toContain('Retry')
+})
+
+it('offers another app beside an unfamiliar failure, and Retry only when it can help', () => {
+  Object.assign(host, { id: 'local', isLocal: true })
+  const refused = render(new Error('Unsupported file format.'), 'clip.mp4')
+  expect(refused).toContain('This file couldn’t be opened')
+  expect(refused).toContain('Open in default app')
+  expect(refused).not.toContain('Retry')
+  expect(render(new Error('EMFILE: too many open files'), 'clip.mp4')).toContain('Retry')
+  Object.assign(host, { id: 'studio', isLocal: false })
+  expect(render(new Error('Unsupported file format.'), 'clip.mp4')).toContain('Download')
+})

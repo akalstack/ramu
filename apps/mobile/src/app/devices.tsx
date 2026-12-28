@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router'
 import { SvgXml } from 'react-native-svg'
 import QRCode from 'qrcode'
 import { ChevronDown, Link2 } from '../icons'
+import { repeat } from '@ramu/shared/repeat'
 import { osLine } from '@ramu/shared/deviceOs'
 import { deviceRefusalText } from '@ramu/shared/deviceChanges'
 import { missingPermissions, pairingExpiry, PERMISSION_LABEL } from '@ramu/shared/devicePermissions'
@@ -74,10 +75,10 @@ export default function Devices() {
       )
     void load()
     // Pairing finishes on the other device, so the list follows it while this screen is open.
-    const timer = setInterval(() => void load(), 2500)
+    const stop = repeat(load, 2500)
     return () => {
       live = false
-      clearInterval(timer)
+      stop()
     }
   }, [hostId, online, access, invoke])
   if (!host) return null
