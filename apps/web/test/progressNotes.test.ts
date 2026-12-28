@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { createTurnClock } from '../src/views/agent/lib/turnClock'
-import { act, createElement, Fragment, type PropsWithChildren } from 'react'
+import { act, createElement, Fragment, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentEvent, AgentSessionState } from '@ramu/shared/types'
@@ -32,7 +32,13 @@ vi.mock('../src/views/agent/components/ToolGroup', () => ({
     row(`#${tools.map((tool) => tool.toolUseId).join(',')}`),
 }))
 vi.mock('../src/views/agent/components/TurnSummary', () => ({
-  TurnSummary: ({ label }: PropsWithChildren<{ label: string }>) => row(`[${label}]`),
+  TurnSummary: ({ label, children }: { label: string; children: ReactNode | (() => ReactNode) }) =>
+    createElement(
+      Fragment,
+      {},
+      row(`[${label}]`),
+      typeof children === 'function' && createElement('div', { 'data-line': '' }, children()),
+    ),
   TurnRunning: ({ label }: { label: string }) => row(`[${label}]`),
 }))
 vi.mock('../src/views/agent/components/EarlierSteps', () => ({
@@ -46,6 +52,8 @@ vi.mock('../src/views/agent/components/EventRow', () => ({
 }))
 
 const { TranscriptTurn } = await import('../src/views/agent/components/TranscriptTurn')
+const { hiddenTurnKey, OpenRows } = await import('../src/views/agent/lib/openRows')
+const { OpenMemory } = await import('@ramu/shared/chat/openFolds')
 const { reduceTranscript } = await import('../src/views/agent/lib/transcriptModel')
 const { ReaderPlace, TranscriptReader } = await import('../src/views/agent/lib/readerPlace')
 type Context = import('../src/views/agent/types').TranscriptContext
@@ -63,11 +71,13 @@ afterEach(() => {
 })
 
 const reader = () => new ReaderPlace(false)
+const sequencesOf = (events: AgentEvent[]) => new Map(events.map((event, index) => [event, index + 1]))
 function draw(
   events: AgentEvent[],
   state: AgentSessionState,
   toolCalls: ToolCallDisplay = 'shown',
   place = reader(),
+  memory = new OpenMemory(),
 ): HTMLElement[] {
   const model = reduceTranscript(null, events)
   const working = state === 'running'
@@ -97,7 +107,7 @@ function draw(
     latestAssistant: model.latestAssistant,
     reports: { rows: new Map(), left: new Map(), asked: new Set(), later: new Map() },
     hasSourceSeq: false,
-    eventSequences: new Map(events.map((event, index) => [event, index + 1])),
+    eventSequences: sequencesOf(events),
     onBackground: undefined,
     onOpenAgent: () => {},
     onStopTask: () => {},
@@ -110,8 +120,8 @@ function draw(
         TranscriptReader.Provider,
         { value: place },
         createElement(
-          Fragment,
-          {},
+          OpenRows.Provider,
+          { value: memory },
           model.turns.map((turn, index) =>
             createElement(TranscriptTurn, {
               key: turn.key,
@@ -128,8 +138,10 @@ function draw(
       ),
     ),
   )
-  return [...box.querySelectorAll<HTMLElement>('[data-row]')]
+  return [...box.querySelectorAll<HTMLElement>('[data-row]')].filter((element) => !element.closest('[data-line]'))
 }
+/** The rows the turn's line holds. */
+const inLine = () => [...box.querySelectorAll<HTMLElement>('[data-line] [data-row]')]
 const words = (rows: HTMLElement[]) =>
   rows.map((element) => {
     const text = element.dataset.row!.replace(/^\[Working.*\]$/, '[Working]')
@@ -137,9 +149,17 @@ const words = (rows: HTMLElement[]) =>
   })
 const events = (name: string) => NOTES_CASES.find((entry) => entry.name.includes(name))!.events
 
-describe.each(NOTES_CASES)('$name', ({ events, state, shown, hidden }) => {
+describe.each(NOTES_CASES)('$name', ({ events, state, shown, hidden, opened }) => {
   it('with tool calls shown', () => expect(words(draw(events, state))).toEqual(shown))
   it('as a chat hides them', () => expect(words(draw(events, state, 'hidden'))).toEqual(hidden))
+  if (opened)
+    it('with the line that holds them open', () => {
+      const memory = new OpenMemory()
+      const first = reduceTranscript(null, events).turns[0]!.items[0]!
+      memory.set(hiddenTurnKey(first, sequencesOf(events))!, true)
+      expect(words(draw(events, state, 'hidden', reader(), memory))).toEqual(opened.beside)
+      expect(words(inLine())).toEqual(opened.line)
+    })
 })
 
 it('folds nothing in the turn the reader scrolled up in, until they are back at the end', () => {

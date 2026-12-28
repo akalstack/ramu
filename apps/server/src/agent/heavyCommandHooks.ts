@@ -61,7 +61,7 @@ export function heavyCommandHooks(
                 hookSpecificOutput: {
                   hookEventName: 'PreToolUse' as const,
                   permissionDecision: 'deny' as const,
-                  permissionDecisionReason: 'Stopped while this heavy command waited for room on the host.',
+                  permissionDecisionReason: 'Stopped while this command waited for room on the host.',
                 },
               }
             }

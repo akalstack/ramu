@@ -1,7 +1,6 @@
 import { transcriptRowShown, type ToolCallDisplay, type TranscriptRowRole } from '@ramu/shared/chat/toolCallDisplay'
-import { foldedNotes } from '@ramu/shared/chat/hiddenTurnFold'
-import { earlierStepsLabel, stepCount } from '@ramu/shared/chat/turnNotes'
-import { english, STEPS } from './turns'
+import { hiddenTurnSteps } from '@ramu/shared/chat/hiddenTurnFold'
+import { groupTools, STEPS } from './turns'
 import type { TranscriptItem } from './types'
 
 /** The device setting (kept in drafts) that hides the agent's tool calls in every thread on this phone. Older apps know only this key. */
@@ -43,24 +42,53 @@ function itemRole(item: TranscriptItem): TranscriptRowRole {
   }
 }
 
+/** A turn keeps the rows it was drawn as while its own do not change, so a long project is not sorted again on each update. */
+const drawnTurns = new WeakMap<TranscriptItem, { turn: TranscriptItem[]; open: boolean; rows: TranscriptItem[] }>()
+
+type Summary = Extract<TranscriptItem, { kind: 'summary' }>
+
 /** The rows of a turn with each summary opened out, in order. */
 const leaves = (item: TranscriptItem): TranscriptItem[] =>
   item.kind === 'summary' ? item.items.flatMap(leaves) : [item]
 
+/** What of a row stays in view with tool calls hidden, sub-agents that failed among them, and what goes. */
+function split(item: TranscriptItem): { shown?: TranscriptItem; gone?: TranscriptItem } {
+  if (item.kind !== 'agents') return transcriptRowShown(itemRole(item), 'hidden') ? { shown: item } : { gone: item }
+  const failed = item.agents.filter((agent) => agent.status === 'failed')
+  if (!failed.length) return { gone: item }
+  if (failed.length === item.agents.length) return { shown: item }
+  return {
+    shown: { ...item, agents: failed },
+    gone: { ...item, agents: item.agents.filter((agent) => agent.status !== 'failed') },
+  }
+}
+
 /**
- * The rows `display` draws, from the folded turns. With tool calls hidden the agent's work goes: tool calls, sub-agents
- * but those that failed. A turn keeps the line at its top, once ("Working for 12s", then "Worked for 22s"), and the
- * notes the agent wrote between its calls fold under it, opened by a tap, so only the final answer shows after it (see
- * `foldedNotes`). The steps of a turn at work show as they come, its older notes in a line of their own; a turn with no
- * calls folds nothing. A "Continued for" line after a steer is its work too, so it goes. What of the conversation a
- * summary folded otherwise (a reply a steer overtook, an answered question) follows where its line was.
+ * The rows `display` draws, from the folded turns. With tool calls hidden the agent's work goes from the conversation:
+ * tool calls, however they ended, and sub-agents but those that failed. The turn keeps the line at its top, once
+ * ("Working for 12s", then "Worked for 22s"), which holds that work with the notes around it, in the order they came
+ * (see `hiddenTurnSteps`), opened by a tap. What of the conversation a summary folded otherwise (a reply a steer
+ * overtook, an answered question) follows where its line was.
  */
 export function conversationRows(
   items: readonly TranscriptItem[],
   display: ToolCallDisplay,
-  say: Parameters<typeof earlierStepsLabel>[1] = english,
+  /** The thread's own items, which say the order the steps came in. */
+  source: readonly TranscriptItem[] = [],
+  /** The line of a turn at work the person opened, by its id. */
+  opened?: string,
 ): TranscriptItem[] {
   if (display === 'shown') return [...items]
+  let places: Map<string, number> | undefined
+  const placeOf = (item: TranscriptItem) =>
+    (places ??= new Map(source.map((row, index) => [row.id, index]))).get(item.id) ?? Infinity
+  /** The steps in the order they came: a failed call stood apart from the rows folded around it. */
+  const inOrder = (rows: TranscriptItem[]) =>
+    groupTools(
+      rows
+        .flatMap((row): TranscriptItem[] => (row.kind === 'tools' ? row.entries : [row]))
+        .sort((a, b) => placeOf(a) - placeOf(b) || 0),
+    )
   // Each message that is not steered into a running turn starts the next turn.
   const turns: TranscriptItem[][] = []
   for (const item of items) {
@@ -68,38 +96,47 @@ export function conversationRows(
     turns.at(-1)!.push(item)
   }
   return turns.flatMap((turn) => {
-    const live = turn.find((item) => item.kind === 'summary' && item.live)
-    const from = live?.kind === 'summary' ? live.live?.from : undefined
-    const liveAt = from === undefined ? -1 : turn.findIndex((item) => item.id === from)
-    const notes = foldedNotes(
-      (liveAt < 0 ? turn : turn.slice(0, liveAt)).flatMap(leaves),
-      { reply: STEPS.reply, text: STEPS.text, calls: (item) => STEPS.calls(item) > 0 },
-      true,
-    )
-    let summarized = false
-    const keep = (item: TranscriptItem): TranscriptItem[] => {
-      if (item.kind === 'summary' && item.earlier) {
-        const shown = item.items.flatMap(keep)
-        return shown.length ? [{ ...item, items: shown, label: earlierStepsLabel(stepCount(shown, STEPS), say) }] : []
-      }
-      if (item.kind === 'summary') {
-        const line = !summarized && transcriptRowShown(itemRole(item), display)
-        summarized = true
-        const rest = item.items.flatMap(keep)
-        return [...(line ? [{ ...item, items: [...notes] }] : []), ...rest.filter((row) => !notes.has(row))]
-      }
-      if (item.kind === 'agents') {
-        const failed = item.agents.filter((agent) => agent.status === 'failed')
-        if (!transcriptRowShown(failed.length ? 'failure' : 'helper', display)) return []
-        return [failed.length === item.agents.length ? item : { ...item, agents: failed }]
-      }
-      return transcriptRowShown(itemRole(item), display) ? [item] : []
+    const summaries = turn.filter((item): item is Summary => item.kind === 'summary')
+    const line = summaries.find((item) => !item.earlier)
+    const open = !!line && line.id === opened
+    const drawn = drawnTurns.get(turn[0]!)
+    if (drawn?.open === open && drawn.turn.length === turn.length && turn.every((row, at) => row === drawn.turn[at]))
+      return drawn.rows
+    const draw = (rows: TranscriptItem[]) => {
+      drawnTurns.set(turn[0]!, { turn, open, rows })
+      return rows
     }
-    if (liveAt < 0) return turn.flatMap(keep)
-    const before = turn.slice(0, liveAt).flatMap(keep)
-    const steps = turn.slice(liveAt).flatMap(keep)
-    // The first step may have been a call, which is gone: the steps now begin with the first one still drawn.
-    const first = steps[0] ? { from: steps[0].id } : {}
-    return [...before.map((row) => (row.kind === 'summary' && row.live ? { ...row, live: first } : row)), ...steps]
+    const from = summaries.find((item) => item.live)?.live?.from
+    const liveAt = from === undefined ? -1 : turn.findIndex((item) => item.id === from)
+    const live = liveAt < 0 ? [] : turn.slice(liveAt).flatMap(leaves)
+    const past = summaries.filter((item) => item.earlier)
+    const older = new Set(past.flatMap(leaves))
+    const steps = hiddenTurnSteps(
+      [...(liveAt < 0 ? turn : turn.slice(0, liveAt)).flatMap(leaves), ...live],
+      { ...STEPS, hidden: (item) => !!split(item).gone },
+      { items: live, older: (item) => older.has(item), open },
+    )
+    const held = line ? [...steps].map((item) => split(item).gone ?? item) : []
+    // What the turn's own summary folded is in order already.
+    const items = line && held.every((item) => line.items.includes(item)) ? held : inOrder(held)
+    const beside = (row: TranscriptItem) => {
+      const { shown } = split(row)
+      return shown && (shown !== row || !steps.has(row)) ? [shown] : []
+    }
+    const rows = (part: readonly TranscriptItem[]) =>
+      part.flatMap((item) => [
+        ...(item === line && !(line.bare && !items.length) ? [{ ...line, items }] : []),
+        ...leaves(item).flatMap(beside),
+      ])
+    if (liveAt < 0) return draw(rows(turn))
+    const after = rows(turn.slice(liveAt))
+    // The first step may have been a call, which is in the line: the steps now begin with the first one still drawn.
+    const begins = { ...(after[0] ? { from: after[0].id } : {}), ...(past[0]?.earlier ?? {}) }
+    return draw([
+      ...rows(turn.slice(0, liveAt)).map((row) =>
+        row.kind === 'summary' && row.live ? { ...row, live: begins } : row,
+      ),
+      ...after,
+    ])
   })
 }

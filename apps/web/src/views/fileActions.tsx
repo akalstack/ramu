@@ -9,7 +9,7 @@ import { ViewerAction } from '../chat/ViewerDialog'
 import { t } from '../i18n'
 import { errorText } from '../lib/errors'
 import { revealLabel } from '../lib/systemNames'
-import { downloadToThisComputer } from '../sidebar/explorer/download'
+import { invoke } from '../ipc'
 
 export interface FileAction {
   key: 'open-app' | 'reveal' | 'download'
@@ -36,7 +36,7 @@ export function fileActions(host: FileHost, taskId: string, repoId: string, path
         key: 'download',
         label: t('Download'),
         icon: <Download size={14} />,
-        run: () => downloadToThisComputer(host.id, taskId, repoId, [path]),
+        run: () => invoke('hostDownloads.start', host.id, taskId, repoId, path),
       },
     ]
   return [

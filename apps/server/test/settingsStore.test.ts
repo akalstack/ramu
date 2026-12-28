@@ -61,6 +61,15 @@ it('loads a settings file saved with abilities, leaving them out of the preferen
   expect(warn).not.toHaveBeenCalled()
 })
 
+it('loads a settings file that still limits agents and commands at once, ignoring both', () => {
+  const { store, warn } = fixture({ editorFontSize: 15, agentsAtOnce: 4, heavyCommandsAtOnce: 'many' })
+  const preferences = store.preferences()
+  expect(preferences.editorFontSize).toBe(15)
+  expect(preferences).not.toHaveProperty('agentsAtOnce')
+  expect(preferences).not.toHaveProperty('heavyCommandsAtOnce')
+  expect(warn).not.toHaveBeenCalled()
+})
+
 it('defaults Switch providers to only at a limit, keeps saved rules, and validates them', () => {
   expect(fixture({ balanceProviders: false }).store.preferences().startedThreads.switchProviders).toBe('limit')
   expect(fixture({ balanceProviders: true }).store.preferences().startedThreads.switchProviders).toBe('limit')

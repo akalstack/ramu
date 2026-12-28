@@ -1,18 +1,19 @@
 import { ramuMessage, withHiddenContext } from '@ramu/shared/chat/visibleMessage'
 import { conflictWorkPrompt, type UpdateBranchResult } from '@ramu/shared/pullRequestConflicts'
 import type { CreateTaskInput, PullRequestSummary } from '@ramu/shared/types'
-import { conflictsAbout } from '../background/conflictWork'
+import { conflictsAbout } from '../background/pullRequestWork'
 import { folderOf, mergeBaseApart, mergeBaseIn, remoteOf, type MergeBaseOutcome } from '../workspace/forge/mergeBase'
 import { abortOperation } from '../workspace/git'
 import { lockCheckoutAndRepo, lockRepo } from './helpers'
 import type { HandlerContext } from './types'
 
-/** Conflicts no thread is there for: what the new one starts with. */
-export interface ConflictStart {
+/** Work on a pull request no thread is there for: what the new one starts with. */
+export interface ThreadHandover {
   prompt: string
   title: string
   checkout: NonNullable<CreateTaskInput['checkout']>
   projectId: string
+  /** How many files conflict. */
   files: number
   /** Records the thread that took them, so a second press finds it. */
   started: (taskId: string) => void
@@ -41,7 +42,7 @@ export async function resolveConflicts(
     /** The ref the service keeps the pull request's head under, where it has one. */
     fetchRef: string | null
   },
-): Promise<UpdateBranchResult | { start: ConflictStart }> {
+): Promise<UpdateBranchResult | { start: ThreadHandover }> {
   const { repoId, cwd, pr } = input
   const folder = await folderOf(cwd, pr.headBranch)
   const receiver = receiverOf(ctx, input, folder)
@@ -96,8 +97,8 @@ export async function resolveConflicts(
   }
 }
 
-/** The thread to hand the conflicts to: the newest one working on the pull request, or the one its branch belongs to. */
-function receiverOf(
+/** The thread to hand the work to: the newest one working on the pull request, or the one its branch belongs to. */
+export function receiverOf(
   ctx: HandlerContext,
   { taskId, repoId, pr }: { taskId: string; repoId: string; pr: PullRequestSummary },
   folder: string | null,

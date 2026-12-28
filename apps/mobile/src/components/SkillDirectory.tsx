@@ -11,6 +11,7 @@ import { BottomSearch } from './BottomSearch'
 import { RowLabel } from './SettingRows'
 import { SkillInstallSheet } from './SkillInstallSheet'
 import { Card, Divider, Row, RowAction, SectionLabel, T } from './ui'
+import { usePaged } from './usePaged'
 
 /**
  * The skills.sh directory on the phone: its most installed skills, or a search as you type, each installed after a
@@ -73,6 +74,7 @@ export function SkillDirectory({
       .finally(() => setBusy(null))
   }
   const rows = directoryRows(results, popular, have)
+  const paged = usePaged(rows, 50, results?.query ?? '')
   return (
     <View>
       <SectionLabel>{results ? say('On skills.sh') : say('Popular on skills.sh')}</SectionLabel>
@@ -89,7 +91,7 @@ export function SkillDirectory({
             <RowLabel title={say('No skill on skills.sh matches "{0}".', { 0: results.query })} />
           </Row>
         ) : null}
-        {rows.slice(0, 50).map((entry, index) => (
+        {paged.shown.map((entry, index) => (
           <View key={entry.id}>
             {index ? <Divider inset={space.l} /> : null}
             <Row style={{ paddingVertical: space.m }}>
@@ -104,6 +106,7 @@ export function SkillDirectory({
           </View>
         ))}
       </Card>
+      {paged.more}
       <T size={font.caption} tone="text2" style={{ paddingHorizontal: space.l + 4, paddingTop: space.s }}>
         {say('Install shows what a skill tells agents and the files it brings before anything is added.')}
       </T>

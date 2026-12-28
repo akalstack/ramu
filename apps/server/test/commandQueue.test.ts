@@ -189,7 +189,7 @@ describe('CommandQueue', () => {
     expect(await settled(again)).toBe(false)
     queue.terminalExited('t1')
     const { note } = await again
-    expect(note).toMatch(/held this heavy command/)
+    expect(note).toMatch(/held this command/)
     expect(await hasRoom(queue)).toBe(true)
   })
 })
@@ -232,7 +232,7 @@ describe('heavyCommandHooks', () => {
     ])
     queue.release(first.id)
     const output = (await held) as { hookSpecificOutput?: { additionalContext?: string } }
-    expect(output.hookSpecificOutput?.additionalContext).toMatch(/held this heavy command/)
+    expect(output.hookSpecificOutput?.additionalContext).toMatch(/held this command/)
 
     const done = {
       ...(call('./e2e.sh', 'call-9') as object),
