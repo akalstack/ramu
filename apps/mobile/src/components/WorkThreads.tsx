@@ -69,6 +69,7 @@ import { useBulkThreadActions } from './BulkThreadActions'
 import { BulkModelSheet } from './BulkModelSheet'
 import { threadSelection, useThreadSelection } from '../runtime/threadSelection'
 import { threadsSync } from '../runtime/threadsSync'
+import { routingRows, useRoutingStarts } from '../runtime/routingStarts'
 import { useDelayedStatus } from '../runtime/useDelayedStatus'
 import {
   CHATS_FOLDED_KEY,
@@ -145,7 +146,9 @@ export function WorkThreads() {
   const store = useStore()
   const latest = useLatestStore()
   const { projects, selected, computers, outbox } = store
-  const chats = store.chats
+  const starting = useRoutingStarts()
+  // A message whose repository is still being chosen lists from the tap on, before it is a thread.
+  const chats = useMemo(() => [...routingRows(starting), ...store.chats], [starting, store.chats])
   // With several hosts the list merges all of them by default; picking one host shows just that host, remembered on
   // this device, and New starts there since picking it selects it.
   const multi = showsHost(computers.length)
@@ -505,7 +508,7 @@ export function WorkThreads() {
     scoped,
     store.language,
     store.notices,
-    store.chats,
+    chats,
   ])
   // A list read again says so once, on whatever heading leads: Chats while it shows, else the Threads label, else the
   // first label (only pinned or filtered threads), else a chat app's heading (chats off and nothing below them).

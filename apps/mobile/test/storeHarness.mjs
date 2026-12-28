@@ -10,7 +10,7 @@ const src = new URL('../src/', import.meta.url)
 const packages = new URL('../../../packages/', import.meta.url)
 
 /** Loads the app's sources as the app bundles them, with `stand` in place of the modules only a phone has. */
-function loader(stand) {
+function loader(stand, timers = { setTimeout }) {
   const loaded = new Map()
   const load = (url) => {
     const path = [url, ...['.ts', '.tsx', '/index.ts'].map((end) => new URL(url.href + end))].find(
@@ -32,12 +32,17 @@ function loader(stand) {
         esModuleInterop: true,
       },
     }).outputText
-    new Function('module', 'exports', 'require', code)(module, module.exports, (id) => {
-      if (stand[id]) return stand[id]
-      if (id.startsWith('.')) return load(new URL(id, path))
-      const own = /^@ramu\/([^/]+)(?:\/(.+))?$/.exec(id)
-      return own ? load(new URL(`${own[1]}/src/${own[2] ?? 'index'}`, packages)) : require(id)
-    })
+    new Function('setTimeout', 'module', 'exports', 'require', code)(
+      timers.setTimeout,
+      module,
+      module.exports,
+      (id) => {
+        if (stand[id]) return stand[id]
+        if (id.startsWith('.')) return load(new URL(id, path))
+        const own = /^@ramu\/([^/]+)(?:\/(.+))?$/.exec(id)
+        return own ? load(new URL(`${own[1]}/src/${own[2] ?? 'index'}`, packages)) : require(id)
+      },
+    )
     return module.exports
   }
   return (path) => load(new URL(path, src))
@@ -68,58 +73,68 @@ export async function phoneStore(test, { answer, profile = {}, within = () => nu
   let saved
   let appState = () => {}
   const listeners = new Set()
-  const load = loader({
-    'react-native': {
-      Alert: { alert() {} },
-      AppState: {
-        currentState: 'active',
-        addEventListener: (event, listener) => (event === 'change' && (appState = listener), { remove() {} }),
+  // A wait the app began, such as one a minute long for a sent message, ends with the test too.
+  const waits = new Set()
+  const later = (run, ms, ...args) => {
+    const timer = setTimeout(run, ms, ...args)
+    waits.add(timer)
+    return timer
+  }
+  const load = loader(
+    {
+      'react-native': {
+        Alert: { alert() {} },
+        AppState: {
+          currentState: 'active',
+          addEventListener: (event, listener) => (event === 'change' && (appState = listener), { remove() {} }),
+        },
+        NativeModules: {},
+        Platform: { OS: 'ios' },
       },
-      NativeModules: {},
-      Platform: { OS: 'ios' },
+      'expo/fetch': { fetch: async () => Promise.reject(new Error('No network')) },
+      'expo-device': {},
+      'expo-network': {
+        addNetworkStateListener: () => ({ remove() {} }),
+        getIpAddressAsync: async () => '',
+      },
+      'expo-constants': { default: {} },
+      'runtime/socketTransport.ts': {},
+      'runtime/readPicked.ts': { pickedBase64: async () => 'YWJj' },
+      'runtime/account.ts': { relay: async () => {} },
+      'runtime/toast.ts': { showError() {} },
+      'runtime/deviceOs.ts': { thisDeviceOs: () => ({}) },
+      'runtime/secureRandom.ts': { secureRandom: async () => null },
+      'runtime/phoneSealed.ts': { phoneSealed: { fetch: (plain) => plain } },
+      'runtime/deviceKey.ts': { ensurePhoneProver: async () => null },
+      'storage/index.ts': {
+        deleteToken: async () => {},
+        readLocal: (defaults) => ({
+          ...defaults,
+          computers: [{ id: 'h', name: 'Studio', address: 'https://studio.test', status: 'online' }],
+          ...structuredClone(profile),
+        }),
+        oneTabAtATime: (_, work) => work(),
+        onOtherTab: () => () => {},
+        readKeyBound: async () => true,
+        readRenewedAt: async () => Date.now(),
+        readDrafts: () => null,
+        readFailuresSeen: () => ({}),
+        readLastVisit: () => 0,
+        saveLastVisit() {},
+        readOutbox: () => null,
+        readSendJournal: () => [],
+        writeDrafts() {},
+        readToken: async () => 'token',
+        saveKeyBound: async () => {},
+        saveRenewedAt: async () => {},
+        saveToken: async () => {},
+        writeLocal: async (next) => void (saved = structuredClone({ chats: next.chats, projects: next.projects })),
+        writeOutbox() {},
+        writeSendJournal() {},
+      },
     },
-    'expo/fetch': { fetch: async () => Promise.reject(new Error('No network')) },
-    'expo-device': {},
-    'expo-network': {
-      addNetworkStateListener: () => ({ remove() {} }),
-      getIpAddressAsync: async () => '',
-    },
-    'expo-constants': { default: {} },
-    'runtime/socketTransport.ts': {},
-    'runtime/readPicked.ts': { pickedBase64: async () => 'YWJj' },
-    'runtime/account.ts': { relay: async () => {} },
-    'runtime/toast.ts': { showError() {} },
-    'runtime/deviceOs.ts': { thisDeviceOs: () => ({}) },
-    'runtime/secureRandom.ts': { secureRandom: async () => null },
-    'runtime/phoneSealed.ts': { phoneSealed: { fetch: (plain) => plain } },
-    'runtime/deviceKey.ts': { ensurePhoneProver: async () => null },
-    'storage/index.ts': {
-      deleteToken: async () => {},
-      readLocal: (defaults) => ({
-        ...defaults,
-        computers: [{ id: 'h', name: 'Studio', address: 'https://studio.test', status: 'online' }],
-        ...structuredClone(profile),
-      }),
-      oneTabAtATime: (_, work) => work(),
-      onOtherTab: () => () => {},
-      readKeyBound: async () => true,
-      readRenewedAt: async () => Date.now(),
-      readDrafts: () => null,
-      readFailuresSeen: () => ({}),
-      readLastVisit: () => 0,
-      saveLastVisit() {},
-      readOutbox: () => null,
-      readSendJournal: () => [],
-      writeDrafts() {},
-      readToken: async () => 'token',
-      saveKeyBound: async () => {},
-      saveRenewedAt: async () => {},
-      saveToken: async () => {},
-      writeLocal: async (next) => void (saved = structuredClone({ chats: next.chats, projects: next.projects })),
-      writeOutbox() {},
-      writeSendJournal() {},
-    },
-  })
+    { setTimeout: later },
+  )
   load('runtime/transport').registerSocketProvider(
     () => ({
       state: 'ready',
@@ -159,6 +174,7 @@ export async function phoneStore(test, { answer, profile = {}, within = () => nu
     closed = true
     root.unmount()
     await wait(5)
+    waits.forEach(clearTimeout)
     dom.window.close()
     Object.assign(globalThis, before)
   }

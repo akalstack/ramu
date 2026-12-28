@@ -190,6 +190,8 @@ import { replyPreview } from '@ramu/shared/chat/replyPreview'
 import { readRequestRows } from './requestRows'
 import { mergeTranscript, transcriptRows, updateThreadMetadata, readTranscriptBundle } from './transcriptChanges'
 import { buildTranscript, threadFacts, withItems, type TranscriptBuild } from './transcriptBuild'
+import { deliverProject, withoutStarting, type ProjectStart } from './startChat'
+import { IN_APP_CHAT_ID } from '@ramu/shared/chat/conversations'
 import { STANDALONE, type Chat, type Computer, type MobileProject } from './types'
 import { followedName, savedHost } from './hostName'
 import type { Task } from '@ramu/shared/types'
@@ -273,6 +275,8 @@ export interface OutboxItem {
   error?: string
   settings?: AgentSettings
   projectId?: string
+  /** It starts a project, with this set before its agent runs. */
+  project?: ProjectStart
   checkout?: 'current' | 'worktree'
   /**
    * Written while the host was away, and left for it to decide once it is back: the project (and with it where the
@@ -417,6 +421,8 @@ export interface Store extends State {
     issue?: import('@ramu/shared/types').IssueLink
     trackedIssue?: string
     issueToLink?: IssueToLink
+    /** Starts a project instead of a thread. */
+    project?: ProjectStart
   }): Promise<string>
   previewOutbox(id: string): Promise<WorktreePlanEntry[]>
   resumeOutbox(id: string, plan: WorktreePlanEntry[]): Promise<void>
@@ -1214,12 +1220,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const promise = (async () => {
       // Catalogs and usage change rarely and usage is pushed, so only a reconnect or a first read asks for them.
       const known = ref.current
-      const [projects, tasks, catalogs, usage] = await Promise.all([
+      const [projects, everyTask, catalogs, usage] = await Promise.all([
         read('projects.list'),
         read('tasks.list', threadListOptions(keptThreads(id, depth))),
         depth !== true && known.catalogs[id] ? known.catalogs[id] : read('agent.catalog'),
         depth !== true && known.usage[id] ? known.usage[id] : read('usage.get'),
       ])
+      const tasks = withoutStarting(everyTask, ref.current.outbox, ref.current.chats, id)
       const newestSessions = new Map<string, AgentSessionInfo>()
       // An older host does not name each thread's session in the list, so all of them are read, helpers included.
       for (const candidate of tasks.some((task) => task.mainSession === undefined) ? await read('agent.all') : []) {
@@ -1631,6 +1638,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       ...(chat.settings ? { settings: withModel(chat.settings, picked) } : {}),
     },
   })
+  /** Links what was just started to the issue it was started from; losing it only loses the link. */
+  const linkTracked = ({ computerId, trackedIssue, issueToLink }: OutboxItem, taskId: string) => {
+    if (!trackedIssue) return
+    // An older host takes no details of an issue it does not list, so they go only where they are needed.
+    void (
+      issueToLink
+        ? invoke(computerId, 'issues.attach', taskId, trackedIssue, issueToLink)
+        : invoke(computerId, 'issues.attach', taskId, trackedIssue)
+    ).catch(() => {})
+  }
   const deliver = async (waiting: OutboxItem): Promise<Promise<void> | undefined> => {
     const chat = ref.current.chats.find((c) => c.id === waiting.chatId)
     if (!chat) throw new Error('Thread not found')
@@ -1666,7 +1683,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     let sessionId = chat.sessionId
     if (item.kind === 'chat') {
       let taskId = chat.taskId
-      if (!taskId) {
+      if (item.project && !taskId) {
+        const started = await deliverProject(invoke, { ...item, project: item.project }, sentId(item), (made) =>
+          change((s) => ({
+            ...s,
+            outbox: s.outbox.map((o) =>
+              o.id === item.id && o.project ? { ...o, project: { ...o.project, taskId: made } } : o,
+            ),
+          })),
+        )
+        linkTracked(item, started.taskId)
+        taskId = started.taskId
+        sessionId = started.sessionId
+      } else if (!taskId) {
         const projectId = item.projectId === STANDALONE ? STANDALONE : raw(item.projectId!)
         const title = item.text.split('\n')[0]!.slice(0, 60) || translate(ref.current.language, 'Discuss attachments')
         const creation = workspaceCreation({
@@ -1726,13 +1755,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         adopt(result.task)
         // The link lets this thread's pull request close the issue; losing it only loses that line.
         if (item.issue) void invoke(item.computerId, 'forge.linkIssue', result.task.id, item.issue).catch(() => {})
-        if (item.trackedIssue)
-          // An older host takes no details of an issue it does not list, so they go only where they are needed.
-          void (
-            item.issueToLink
-              ? invoke(item.computerId, 'issues.attach', result.task.id, item.trackedIssue, item.issueToLink)
-              : invoke(item.computerId, 'issues.attach', result.task.id, item.trackedIssue)
-          ).catch(() => {})
+        linkTracked(item, result.task.id)
         if (result.error || !result.session) throw new Error(result.error ?? 'The agent did not start.')
         taskId = result.task.id
         sessionId = result.session.id
@@ -1744,7 +1767,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       change((s) => ({
         ...s,
-        chats: s.chats.map((c) => (c.id === chat.id ? { ...c, taskId, sessionId, pending: false } : c)),
+        chats: s.chats
+          // The host's list may have brought it meanwhile; the one that was started here, and is open, stays.
+          .filter((c) => c.id === chat.id || c.computerId !== item.computerId || c.taskId !== taskId)
+          .map((c) => (c.id === chat.id ? { ...c, taskId, sessionId, pending: false } : c)),
       }))
     } else if (!sessionId) {
       const session = await startAgent(
@@ -3277,7 +3303,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         sessionId: null,
         computerId,
         projectId: input.projectId,
-        title: input.text.slice(0, 60) || translate(ref.current.language, 'Discuss attachments'),
+        title:
+          input.project?.title ??
+          (visibleText(input.text).slice(0, 60) || translate(ref.current.language, 'Discuss attachments')),
         mode: input.mode,
         workspaceId: input.workspaceId ?? null,
         status: 'idle',
@@ -3294,6 +3322,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         goal: null,
         branch: '',
         pending: true,
+        ...(input.project ? { channel: { id: IN_APP_CHAT_ID, name: '', inApp: true as const } } : {}),
       }
       const item: OutboxItem = {
         id: correlationId(),
@@ -3305,6 +3334,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         createdAt: Date.now(),
         projectId: input.projectId,
         checkout: input.mode,
+        // Everything it does on the host may be done again, so one in doubt goes on by itself.
+        ...(input.project ? { project: input.project, once: true } : {}),
         ...(input.later ? { later: input.later } : {}),
         ...(input.issue ? { issue: input.issue } : {}),
         ...(input.trackedIssue ? { trackedIssue: input.trackedIssue } : {}),
@@ -3404,6 +3435,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }))
       forgetUploads(item.attachments)
       releaseModel(id, 'fail')
+      // A project exists only with its first message: one made for this leaves no empty row.
+      const made = item.project?.taskId
+      if (made && !ref.current.chats.some((c) => c.computerId === item.computerId && c.taskId === made))
+        void invoke(item.computerId, 'tasks.delete', made, false).catch(() => {})
       // It may have been holding back the rest of its thread.
       void flush(item.computerId)
       return item.text

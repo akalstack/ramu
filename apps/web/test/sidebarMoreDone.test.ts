@@ -91,7 +91,12 @@ vi.mock('../src/navigation/RowGlide', () => ({
   useFoldRows: () => (change: () => void) => change(),
 }))
 vi.mock('../src/navigation/threadSort', () => ({ useThreadSort: () => [state.sort, () => {}] }))
-vi.mock('../src/composer/WaitingThreads', () => ({ PendingThreadsSection: () => null, SendingThreadRow: () => null }))
+vi.mock('../src/composer/WaitingThreads', () => ({
+  SendingRows: () => null,
+  noteStartFailed: () => {},
+  PendingThreadsSection: () => null,
+  SendingThreadRow: () => null,
+}))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
 vi.mock('../src/ipc', () => ({ invoke: vi.fn(), invokerFor: () => vi.fn(), invokeOn: vi.fn(), copyText: vi.fn() }))
 vi.mock('../src/Menu', () => ({ Menu: () => null }))

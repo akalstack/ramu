@@ -192,6 +192,7 @@ function load(file, os, given = {}, globals = {}) {
     ]),
   )
   const module = { exports: {} }
+  let startsOnTheirWay
   const native = {
     ...components,
     useWindowDimensions: () => ({ width: 400, height: 800 }),
@@ -392,7 +393,8 @@ function load(file, os, given = {}, globals = {}) {
     useRouter: () => ({ push() {}, canGoBack: () => true }),
     useFocusEffect() {},
     useRoute: () => ({ key: 'screen' }),
-    useNavigation: () => ({ getState: () => ({ routes: [{ key: 'screen' }] }) }),
+    useNavigation: () => ({ getState: () => ({ routes: [{ key: 'screen' }] }), isFocused: () => true }),
+    useIsFocused: () => true,
     usePreventRemove: () => () => {},
     ...mocks['expo-router'],
   }
@@ -634,6 +636,16 @@ function load(file, os, given = {}, globals = {}) {
       if (id.endsWith('/runtime/threadGroups')) return threadGroups
       for (const plain of ['chatBoards', 'startedSummary', 'waitingOutbox'])
         if (id.endsWith(`/runtime/${plain}`)) return appModule(`runtime/${plain}`)
+      if (id === '@ramu/shared/chat/chatDates') return sharedModule('chat/chatDates')
+      if (id.endsWith('/startChat')) return appModule('runtime/startChat')
+      // The page or list a test draws reads it as it stands.
+      if (id.endsWith('/runtime/routingStarts'))
+        return (startsOnTheirWay ??= load(
+          'runtime/routingStarts.ts',
+          os,
+          { react: { useSyncExternalStore: (_subscribe, read) => read() }, './types': { STANDALONE: 'no-project' } },
+          globals,
+        ))
       if (id.endsWith('/runtime/eventRows')) return appModule('runtime/eventRows')
       if (id.endsWith('/runtime/threadSort')) return appModule('runtime/threadSort')
       if (id.endsWith('/runtime/rowGoal')) return appModule('runtime/rowGoal')
@@ -7164,6 +7176,7 @@ for (const os of ['ios', 'android']) {
       destinations = [],
       calls = []
     let latest = modelRepository
+    let focused = true
     const copy = { ...projectModelCopy, newChat: 'New thread' }
     const store = {
       chats: [],
@@ -7209,6 +7222,7 @@ for (const os of ['ios', 'android']) {
       'expo-router': {
         useLocalSearchParams: () => ({ project: 'a:p' }),
         useRouter: () => ({ replace: (to) => destinations.push(to) }),
+        useIsFocused: () => focused,
       },
       '@ramu/shared/workspaceDefaults': workspaceDefaults,
       '@ramu/shared/workspace/explorer': explorerScopes,
@@ -7254,7 +7268,16 @@ for (const os of ['ios', 'android']) {
     await find(render(), 'Composer').props.onSend('Keep the full draft', 'send', [], [])
     assert.equal(submitted[1].model, 'manual-model')
     assert.equal(store.drafts['a:new:a:p:agent'], '')
+    render()
     assert.equal(destinations.length, 2)
+    // Left while it starts: the thread takes this page's place only once the person is back on it.
+    focused = false
+    await find(render(), 'Composer').props.onSend('Keep the full draft', 'send', [], [])
+    render()
+    assert.equal(destinations.length, 2)
+    focused = true
+    render()
+    assert.equal(destinations.length, 3)
     store.createChat = async (input) => {
       submitted.push(input)
       store.drafts['a:new:a:p'] = 'Newer unsent text'
@@ -8786,6 +8809,7 @@ for (const os of ['ios', 'android']) {
           computers: [{ id: 'a', name: 'mac-mini', status: host }, ...hosts],
           projects: [{ id: 'p', computerId: 'a', name: 'ramu' }],
           notices: { a: [{ kind: 'done', sessionId: 's' }] },
+          outbox: [],
         }),
       },
       './ChatActions': { useChatCommands: () => commands, ChatActionsSheet: 'ChatActionsSheet' },

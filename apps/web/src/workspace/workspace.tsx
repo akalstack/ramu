@@ -119,6 +119,7 @@ import {
 } from './workspaceModel'
 import { markOpenedBeside, setBesideThread, useShownBeside, type ThreadPlace } from './besideThreads'
 import { bringOnScreen } from './hostOnScreen'
+import { sendingThreads } from './startingThreads'
 import { chatWork } from '../work/chatWork'
 import { hotState } from '../lib/hotState'
 import { stableContext } from '../lib/stableContext'
@@ -1233,6 +1234,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
         })
       },
       newTask(projectId) {
+        sendingThreads.open(hostId)
         const active = ui.activeTaskId
         const activeChat = shownTasks.find((t) => t.id === active)
         const isolated = active && isWorktreeCtx(active) ? active.slice('worktree:'.length) : activeChat?.workspaceId

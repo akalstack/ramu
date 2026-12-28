@@ -242,6 +242,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Started “{0}”': '“{0}” dimulai',
   'Waiting for host': 'Menunggu host',
   'Could not start': 'Tidak dapat memulai',
+  'Could not start “{0}”': '“{0}” tidak bisa dimulai',
+  'Show message': 'Tampilkan pesan',
+  'Choose a repository, then send it again.': 'Pilih repositori, lalu kirim lagi.',
   'Thread options': 'Opsi thread',
   'Start on {0} instead': 'Mulai di {0} saja',
   'Attachments need the host. Remove them, or send once it is back.':

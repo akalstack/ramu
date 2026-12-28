@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom'
 import type { FileContext } from '@ramu/shared/types'
 import type { ChatContextItem } from '@ramu/shared/chat/chatContext'
 import type { RamuBridge } from '@ramu/shared/api'
@@ -15,6 +16,10 @@ interface ChatStart {
   /** What Choose for me started it for; the project says so and offers to go on in one repository instead. */
   chosen?: { id: string; name: string }[]
   onSent?: () => void
+  /** The host has made it; its agent starts next. */
+  onCreated?: (taskId: string) => void
+  /** Whether the person is still where they sent it, asked once it runs: only then does it open. */
+  opens?: () => boolean
 }
 
 /**
@@ -25,12 +30,13 @@ export async function startChat(
   refresh: () => Promise<unknown>,
   invoke: RamuBridge['invoke'],
   opening: StartingThread,
-  { context = [], works = [], issue = null, chosen, onSent }: ChatStart = {},
+  { context = [], works = [], issue = null, chosen, onSent, onCreated }: ChatStart = {},
 ): Promise<string> {
   let created: string | null = null
   try {
     const { taskId } = await invoke('chats.start')
     created = taskId
+    onCreated?.(taskId)
     if (works.length) await invoke('chats.setContext', taskId, [...works])
     // Without the line the project works the same.
     if (chosen) await invoke('chats.chosen', taskId, chosen).catch(() => {})
@@ -58,7 +64,7 @@ export async function startChat(
   }
 }
 
-/** Starts a chat on the host whose store this is, and opens it. */
+/** Starts a chat on the host whose store this is, and opens it unless the person has gone elsewhere since. */
 export async function beginChat(
   ws: Parameters<typeof openThread>[0] & { refresh(): Promise<unknown> },
   invoke: RamuBridge['invoke'],
@@ -66,6 +72,7 @@ export async function beginChat(
   start?: ChatStart,
 ): Promise<string> {
   const taskId = await startChat(() => ws.refresh(), invoke, opening, start)
-  openThread(ws, taskId)
+  // Drawn at once, so the page it was sent from is never seen without its message in between.
+  if (start?.opens?.() ?? true) flushSync(() => openThread(ws, taskId))
   return taskId
 }

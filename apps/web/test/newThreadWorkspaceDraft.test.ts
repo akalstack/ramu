@@ -158,6 +158,7 @@ vi.mock('../src/composer/drafts', () => ({
   loadDraft: () => state.prompt,
   loadJsonDraft: (_key: string, _host: string, _valid: unknown, empty: unknown) => empty,
   loadSentPrompts: () => [],
+  saveDraft: () => true,
   saveJsonDraft() {},
   saveSentPrompt: () => [],
   useDraftPersistence: () => () => {
@@ -241,7 +242,7 @@ vi.mock('@tanstack/react-query', () => ({
   }),
 }))
 import { NewThread } from '../src/NewThread'
-import { startingThreads } from '../src/workspace/startingThreads'
+import { sendingThreads, startingThreads } from '../src/workspace/startingThreads'
 
 beforeEach(() => {
   state.openedTasks = []
@@ -275,7 +276,11 @@ beforeEach(() => {
   state.draft.confirmed = true
   state.draft.problem = undefined
 })
-const render = (projectId = 'p') => renderToStaticMarkup(createElement(NewThread, { projectId, onProjectChange() {} }))
+const render = (projectId = 'p') => {
+  sendingThreads.open('a')
+  sendingThreads.setInFront({ hostId: 'a', page: projectId })
+  return renderToStaticMarkup(createElement(NewThread, { projectId, onProjectChange() {} }))
+}
 
 it('refuses creation until an unreadable draft workspace choice is reviewed', async () => {
   state.draft.confirmed = false
@@ -349,6 +354,33 @@ it('opens a worktree thread at once and leaves its setup to the host, which keep
   expect(state.announced).toEqual([expect.objectContaining({ key: expect.any(String), text: state.prompt })])
   // Setting up and starting happen on the host; nothing here deletes the thread or sets it up again.
   expect(state.calls.some((call) => call.method === 'tasks.delete' || call.method === 'tasks.setup')).toBe(false)
+})
+
+it('lists a thread that started after the person left, and changes nothing on screen', async () => {
+  render()
+  const sent = state.composer!.onSubmit([])
+  expect(sendingThreads.shown('a', 'p')).toMatchObject({ title: 'Fix login', kind: 'thread' })
+  sendingThreads.setInFront(null)
+  await sent
+  expect(state.openedTasks).toEqual([])
+  expect(state.returnedTo).toEqual([])
+  expect(sendingThreads.all().at(-1)).toMatchObject({ taskId: 'created', done: true })
+  // The message is gone from the box all the same.
+  expect(state.consumed).toBe(1)
+})
+
+it('leaves the person where they are when a start they left fails, with the message and its reason on its row', async () => {
+  state.failMethod = 'thread.begin'
+  render()
+  const sent = state.composer!.onSubmit([], [photo]).catch(() => {})
+  sendingThreads.setInFront(null)
+  await sent
+  expect(state.returnedTo).toEqual([])
+  expect(sendingThreads.all().at(-1)).toMatchObject({
+    text: 'Fix login',
+    attachments: [photo],
+    returned: { reason: expect.stringContaining('Delivery rejected') },
+  })
 })
 
 it('supports a deliberate file-only first message through the existing context boundary', async () => {

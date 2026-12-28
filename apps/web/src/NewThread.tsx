@@ -2,8 +2,14 @@ import type { IssueToLink } from '@ramu/shared/issues'
 import { pendingThreads, withRecalled, type PendingThread } from './composer/pendingThreads'
 import { routeStale } from '@ramu/shared/chat/routeStale'
 import { ProjectIcon } from './components/project-icon'
-import { QueuedThreads } from './composer/WaitingThreads'
-import { sendingThreads, startingThreads, useSendingThread, type SendingThread } from './workspace/startingThreads'
+import { noteStartFailed, QueuedThreads } from './composer/WaitingThreads'
+import {
+  sendingThreads,
+  startingThreads,
+  useShownSend,
+  useStartPage,
+  type SendingThread,
+} from './workspace/startingThreads'
 import { isUploading } from '@ramu/shared/outbox'
 import { uploadsSettled } from './composer/uploads'
 import { dropMissing } from './views/agent/lib/waitingSends'
@@ -28,6 +34,7 @@ import { Button } from '@/components/desktop-button'
 import { START_CHIP_CLASS } from '@/components/button-classes'
 import { Spinner } from '@/components/ui/spinner'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import {
   resolveCheckoutMode,
   checkoutBusyForDefault,
@@ -87,7 +94,7 @@ import {
   useDraftSentElsewhere,
 } from './composer/drafts'
 import { useJsonDraft } from './composer/useJsonDraft'
-import { isAttachmentList } from './composer/pendingAttachments'
+import { isAttachmentList, sameFiles } from './composer/pendingAttachments'
 import { notifyError } from './chat/Notifications'
 import { useWorkspaceDraft } from './composer/useWorkspaceDraft'
 import { loadRouteChoice, routeWhole, saveRouteChoice, type RouteCandidate } from './composer/routeChoice'
@@ -122,11 +129,16 @@ import { NEW_CHAT } from './workspace/workspaceModel'
  */
 const handover: {
   message: { text: string; fromKey: string; fromHost: string; at: number } | null
-  /** Why the thread that was just opened could not start. That thread is deleted and this screen comes back for it. */
-  failure: { text: string; at: number } | null
-} = { message: null, failure: null }
+} = { message: null }
 /** A handover not picked up this soon was for a switch that did not happen (the host was unreachable). */
 const CARRY_MS = 20_000
+
+/** What New thread holds beside the message, which comes back with it. */
+interface HeldThread {
+  issue: IssueLink | null
+  issueText: string
+  trackedIssue: { id: string; known?: IssueToLink } | null
+}
 
 /**
  * A thread asked for from elsewhere, waiting for this screen to open on its project: an issue in Work → Issues, or a
@@ -367,15 +379,18 @@ function NewWorktreeSummary({
  * agent works on the whole workspace. Sending the first message creates the task.
  * `feed` gives the box its own full page; it is off when the box is docked beside an open file.
  */
-export function NewThread({
-  projectId,
-  onProjectChange,
-  feed = true,
-}: {
+export function NewThread(props: NewThreadProps) {
+  // Opened anew, it makes room for an empty box while an earlier message is still on its way.
+  return <NewThreadPage key={useStartPage(useHost().id)} {...props} />
+}
+
+interface NewThreadProps {
   projectId: string
   onProjectChange: (id: string) => void
   feed?: boolean
-}) {
+}
+
+function NewThreadPage({ projectId, onProjectChange, feed = true }: NewThreadProps) {
   useLanguage()
   const ws = useWorkspace()
   const host = useHost()
@@ -504,7 +519,8 @@ export function NewThread({
   const [sentPrompts, setSentPrompts] = useState(() => loadSentPrompts(draftStore(host.id)))
   // A sent message takes its files with it; the saved ones would otherwise come back with the next new thread.
   const consumeMessage = () => {
-    saveJsonDraft(filesKey, host.id, [], () => true)
+    if (sameFiles(loadJsonDraft(filesKey, host.id, isAttachmentList, []), attachments))
+      saveJsonDraft(filesKey, host.id, [], () => true)
     setAttachments([])
     // This screen stays mounted after a start, so the sent text leaves the box too. What was typed since stays.
     const sent = prompt
@@ -515,20 +531,18 @@ export function NewThread({
     return consumed
   }
   const [busy, setBusy] = useState(false)
-  // The message being started, shown as the thread it starts (its header, transcript and message box where the thread
-  // draws them) until the real one opens.
-  // Held per host outside this box, so it lists in the sidebar and shows here again if the person leaves and comes back.
-  const pending = useSendingThread(host.id) ?? null
-  // A start that fails after the person left this box tells them where they are, since its error line is not on screen.
-  const shown = useRef(true)
+  const mounted = useRef(true)
   useEffect(() => {
-    shown.current = true
+    mounted.current = true
     return () => {
-      shown.current = false
+      mounted.current = false
     }
   }, [])
-  const setPending = (next: SendingThread | null) =>
-    next ? sendingThreads.set(host.id, next) : sendingThreads.delete(host.id)
+  // The message being started, shown as the thread it starts (its header, transcript and message box where the thread
+  // draws them) until the real one opens.
+  // Held outside this box, so it lists in the sidebar and shows here again if the person leaves and comes back.
+  const shownSend = useShownSend(host.id, projectId)
+  const pending = shownSend && !shownSend.returned ? shownSend : null
   // Where the message box was when the message went out, so it slides once to the thread's place instead of jumping.
   const composerBox = useRef<HTMLDivElement>(null)
   const composerFrom = useRef<number | null>(null)
@@ -594,11 +608,7 @@ export function NewThread({
     } else {
       setPrompt(loadDraft(key, draftStore(host.id)))
     }
-    // Coming back from a thread that could not start, the reason comes back too. Without it the thread simply
-    // vanished: the reason was set on this screen just before this reset ran, or on a copy of it that was gone.
-    const failure = handover.failure
-    handover.failure = null
-    setError(failure && Date.now() - failure.at < CARRY_MS ? failure.text : null)
+    setError(null)
     setIssue(null)
     const asked = takeThreadRequest(host.id, projectId, ws.composing)
     setTrackedIssue(asked?.id ? { id: asked.id, known: asked.known } : null)
@@ -622,6 +632,20 @@ export function NewThread({
     window.addEventListener(REQUEST_EVENT, take)
     return () => window.removeEventListener(REQUEST_EVENT, take)
   }, [host.id, projectId, ws.composing])
+  // A message that did not start comes back into the box it was sent from, with the reason.
+  useEffect(() => {
+    if (!shownSend?.returned || !sendingThreads.get(shownSend.id)) return
+    sendingThreads.delete(shownSend.id)
+    const { text, attachments: files, held, returned } = shownSend
+    const from = held as HeldThread
+    setPrompt((current) => (current === text ? current : withRecalled(current, text)))
+    setAttachments((current) => [...files, ...current.filter((file) => !files.some((sent) => sent.id === file.id))])
+    setIssue(from.issue)
+    setTrackedIssue(from.trackedIssue)
+    setIssueText(from.issueText)
+    setError(returned.reason ?? null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a message is taken back once, as it returns
+  }, [shownSend])
   /** Called as the person picks another project or host for the message they are writing. */
   const carryMessage = () => {
     handover.message = prompt.trim()
@@ -737,7 +761,11 @@ export function NewThread({
     settings: AgentSettings
   }
   /** A repository on another connected host: the thread starts there, as it would here, with all of the message. */
-  const startElsewhere = async (id: string, { text, files, context, settings: chosen }: OutgoingMessage) => {
+  const startElsewhere = async (
+    sendId: string,
+    id: string,
+    { text, files, context, settings: chosen }: OutgoingMessage,
+  ) => {
     const target = otherHosts.targets.get(id)
     if (!target) throw new Error(t('That host is no longer connected.'))
     const there = invokeOn(target.hostId)
@@ -759,7 +787,8 @@ export function NewThread({
     linkIssue(there, task.id)
     started()
     setRouteNote(t('Started in {0} on {1}', { '0': target.name, '1': target.hostName ?? '' }))
-    hostSelection.select(target.hostId, { kind: 'task', taskId: task.id })
+    if (sendingThreads.onScreen(sendId)) hostSelection.select(target.hostId, { kind: 'task', taskId: task.id })
+    return task.id
   }
   const chosenRepositories = (ids: readonly string[]): ChosenRepository[] =>
     ids.map((id) => {
@@ -777,7 +806,7 @@ export function NewThread({
    * A request that needs changes in several repositories: a new project, begun as New project begins one, with them in
    * its Context and this message as its first, on the host that has them.
    */
-  const startTogether = async (repositories: readonly ChosenRepository[], message: OutgoingMessage) => {
+  const startTogether = async (sendId: string, repositories: readonly ChosenRepository[], message: OutgoingMessage) => {
     const at = repositories[0]!.host
     const moved =
       at === host.id
@@ -796,12 +825,19 @@ export function NewThread({
       works: repositories.map(({ id }) => ({ kind: 'repository' as const, id })),
       chosen: repositories.map(({ id, name }) => ({ id, name })),
       onSent: started,
+      onCreated: (taskId: string) => sendingThreads.update(sendId, { taskId }),
+      opens: () => sendingThreads.onScreen(sendId),
     }
-    if (!moved) return linkIssue(host.invoke, await beginChat(ws, host.invoke, first, start))
+    if (!moved) {
+      const taskId = await beginChat(ws, host.invoke, first, start)
+      linkIssue(host.invoke, taskId)
+      return taskId
+    }
     const refresh = async () => publishedStore(at)?.refresh()
     const taskId = await startChat(refresh, invokeOn(at), first, start)
     linkIssue(invokeOn(at), taskId)
-    hostSelection.select(at, { kind: 'task', taskId })
+    if (sendingThreads.onScreen(sendId)) hostSelection.select(at, { kind: 'task', taskId })
+    return taskId
   }
 
   // `busy` is state and lags a frame; a double Enter must not create two chats.
@@ -815,7 +851,8 @@ export function NewThread({
     picked?: string | readonly string[],
     loaded = false,
   ): Promise<void> => {
-    if (sending.current) throw new Error(t('A message is already being sent.'))
+    if (sending.current || sendingThreads.shown(host.id, projectId))
+      throw new Error(t('A message is already being sent.'))
     if (needsRepository) throw new Error(t('This folder has no repository yet. Add one first.'))
     const messageTitle =
       title ||
@@ -870,25 +907,39 @@ export function NewThread({
     setError(null)
     setBusy(true)
     composerFrom.current = composerBox.current?.getBoundingClientRect().top ?? null
+    const sendId = crypto.randomUUID()
     let opening: SendingThread = {
+      id: sendId,
+      hostId: host.id,
+      kind: 'thread',
+      page: projectId,
       title: messageTitle,
-      ...(projectId ? { projectId } : {}),
+      held: { issue, issueText, trackedIssue } satisfies HeldThread,
+      leave: () => {
+        saveDraft(draftKey.newChat(projectId), '', draftStore(host.id))
+        saveJsonDraft(filesKey, host.id, [], () => true)
+      },
       text: prompt.trim(),
       attachments: files,
       sentAt: Date.now(),
       status: auto && !picked ? t('Choosing a repository…') : t('Starting the agent…'),
       settings: agentDraft.settings,
     }
-    setPending(opening)
-    let created: string | null = null
-    /** What the start is doing now, on the line under the message, here and in the thread once it has opened. */
+    sendingThreads.add(opening)
+    /** What the start is doing now, on the line under the message. */
     const showStatus = (status: string) => {
       opening = { ...opening, status }
-      setPending(opening)
-      if (created) startingThreads.status(created, status)
+      sendingThreads.update(sendId, { status })
     }
-    // The thread this send opened while its agent starts, to leave again if starting fails.
-    let opened: string | null = null
+    /** Runs it as a project, whose row then stands with the projects. */
+    const together = (repositories: readonly ChosenRepository[], message: OutgoingMessage) => {
+      sendingThreads.update(sendId, { kind: 'project', status: t('Starting a project…') })
+      return startTogether(sendId, repositories, message)
+    }
+    /** The thread or project it became; none while the person still has to choose where it starts. */
+    let begun: string | null = null
+    let dropped = false
+    let failure: string | null = null
     let target = {
       projectId,
       mode,
@@ -904,16 +955,17 @@ export function NewThread({
         const back = {
           edit: () => upload.abort(),
           cancel: () => {
+            dropped = true
             upload.abort()
             dropMissing(files, [])
             consumeMessage()
           },
         }
         // The message shows as sent; the thread starts once every file is on the host.
-        setPending({ ...opening, back })
+        sendingThreads.update(sendId, { back })
         ready = await uploadsSettled(files, upload.signal)
         opening = { ...opening, attachments: ready }
-        setPending(opening)
+        sendingThreads.update(sendId, { attachments: ready, back: undefined })
       }
       let sendSettings = await agentDraft.verify()
       const words = (picked && asked.current.whole) || outgoing
@@ -921,8 +973,8 @@ export function NewThread({
         const revision = ++routeRevision.current
         const message = { text: words || messageTitle, files: ready, context }
         if (picked && typeof picked !== 'string') {
-          showStatus(t('Starting a project…'))
-          return await startTogether(chosenRepositories(picked), { ...message, settings: sendSettings })
+          begun = await together(chosenRepositories(picked), { ...message, settings: sendSettings })
+          return
         }
         let destination = picked
         if (!destination) {
@@ -938,8 +990,8 @@ export function NewThread({
             const repositories = chosenRepositories(outcome.parts.map((part) => part.projectId))
             const why = await whyApart(repositories)
             if (!why) {
-              showStatus(t('Starting a project…'))
-              return await startTogether(repositories, { ...message, settings: sendSettings })
+              begun = await together(repositories, { ...message, settings: sendSettings })
+              return
             }
             setSuggestNew(false)
             setApart(why)
@@ -988,7 +1040,7 @@ export function NewThread({
           }
         }
         if (destination && otherHosts.targets.has(destination)) {
-          await startElsewhere(destination, { ...message, settings: sendSettings })
+          begun = await startElsewhere(sendId, destination, { ...message, settings: sendSettings })
           return
         }
         if (destination === NO_PROJECT) {
@@ -1082,11 +1134,15 @@ export function NewThread({
       )
       opening = { ...opening, settings: sendSettings, messageId: requestId }
       startingThreads.set(task.id, opening)
-      // Listed and opened from the host's answer; the lists are read again behind it.
-      ws.showTask(task)
-      ws.openTask(task.id)
+      begun = task.id
+      // Listed from the host's answer, and opened in the place of this page if the person is still on it; the lists
+      // are read again behind it.
+      const opens = sendingThreads.onScreen(sendId)
+      flushSync(() => {
+        ws.showTask(task)
+        if (opens) ws.openTask(task.id)
+      })
       void ws.refresh().catch(() => {})
-      created = null
       creationRequest.current = null
       clearDraftDestination(hostStorageFor(host.id))
       // The link lets this chat's pull request close the issue; losing it only loses that line.
@@ -1101,37 +1157,27 @@ export function NewThread({
         if (!auto) clearWorkspaceDraft(projectId, draftStore(host.id), workspaceDraft.choice)
         agentDraft.consume()
       }
-      opened = null
       // The started thread keeps drawing the first message until the host's copy reaches it (see AgentView), and the
       // thread opens its conversation once the host's agent runs.
     } catch (e) {
-      // Taken back by the person: the message is in the box again, or gone.
-      if (upload.signal.aborted) return
-      if (!shown.current && !opened) notifyError(errorText(e), t('New thread'))
-      if (opened) handover.failure = { text: errorText(e), at: Date.now() }
-      if (created) startingThreads.delete(created)
-      // A chat exists only with its first message: don't leave an empty one behind (and a retry a duplicate).
-      if (created) {
-        await host.invoke('tasks.delete', created, target.mode === 'worktree' && !target.workspaceId).then(
-          () => {
-            creationRequest.current = null
-          },
-          () => {},
-        )
-        await ws.refresh().catch(() => {})
-      }
-      throw e
+      // Taken back by the person, which needs no reason.
+      if (!upload.signal.aborted) failure = errorText(e)
     } finally {
       sending.current = false
       setBusy(false)
-      setPending(null)
-      // Starting failed after the thread opened: its empty thread is gone, so come back here, where the draft and the
-      // reason wait.
-      if (opened) {
-        startingThreads.delete(opened)
-        ws.newTask(projectId)
+      const stayed = sendingThreads.onScreen(sendId)
+      const reason = failure ?? (upload.signal.aborted ? undefined : t('Choose a repository, then send it again.'))
+      if (begun) sendingThreads.finish(sendId, begun)
+      else if (stayed && mounted.current) {
+        // The box is still here with the message in it, or empty when the person dropped it.
+        sendingThreads.delete(sendId)
+      } else if (dropped) sendingThreads.discard(sendId)
+      else {
+        sendingThreads.giveBack(sendId, reason)
+        if (!stayed && reason) noteStartFailed(hostSelection.select, sendId, reason)
       }
     }
+    if (failure !== null && mounted.current) throw new Error(failure)
   }
 
   const queuedProjectName = (id: string | null) =>

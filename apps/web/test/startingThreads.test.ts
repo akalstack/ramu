@@ -1,9 +1,14 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_AGENT_SETTINGS, type AgentEvent, type QueuedMessage } from '@ramu/shared/types'
 import { openingLanded } from '../src/views/agent/lib/derive'
-import { sendingThreads, startingThreads, type StartingThread } from '../src/workspace/startingThreads'
+import {
+  sendingThreads,
+  startingThreads,
+  type SendingThread,
+  type StartingThread,
+} from '../src/workspace/startingThreads'
 
 const thread = (status: string): StartingThread => ({
   text: 'Fix the login page',
@@ -38,26 +43,105 @@ it('does not bring back a thread that already opened or failed when a late statu
   expect(startingThreads.get('t2')).toBeUndefined()
 })
 
-it('holds a send from New thread per host outside the box, so it lists at once and survives leaving the box', () => {
-  const sent = { ...thread('Choosing a repository…'), title: 'Fix login', projectId: 'p1' }
-  sendingThreads.set('mac', sent)
-  // Another host's box is untouched, and the send stays until its start finishes or fails.
-  expect(sendingThreads.get('mac')).toEqual(sent)
-  expect(sendingThreads.get('linux')).toBeUndefined()
-  sendingThreads.delete('mac')
-  expect(sendingThreads.get('mac')).toBeUndefined()
+const send = (id: string, part: Partial<SendingThread> = {}): SendingThread => ({
+  ...thread('Starting the agent…'),
+  id,
+  hostId: 'mac',
+  kind: 'thread',
+  page: 'p1',
+  title: `Send ${id}`,
+  ...part,
+})
+const front = (page: string | null, hostId = 'mac') =>
+  sendingThreads.setInFront(page === null ? null : { hostId, page })
+
+describe('sends in progress', () => {
+  beforeEach(() => {
+    for (const { id } of sendingThreads.all()) sendingThreads.delete(id)
+    sendingThreads.open('mac')
+    front('p1')
+  })
+
+  it('opens what it started only while the page it was sent from is in front', () => {
+    sendingThreads.add(send('a'))
+    expect(sendingThreads.shown('mac', 'p1')?.id).toBe('a')
+    expect(sendingThreads.shown('mac', 'p2')).toBeUndefined()
+    expect(sendingThreads.onScreen('a')).toBe(true)
+    // Another thread or page.
+    front(null)
+    expect(sendingThreads.onScreen('a')).toBe(false)
+    // The same project on another host.
+    front('p1', 'linux')
+    expect(sendingThreads.onScreen('a')).toBe(false)
+    // Back on it.
+    front('p1')
+    expect(sendingThreads.onScreen('a')).toBe(true)
+  })
+
+  it('makes room for an empty box when New thread is opened again, and holds several at once', () => {
+    const leave = vi.fn()
+    const page = sendingThreads.page('mac')
+    sendingThreads.add(send('a', { leave }))
+    sendingThreads.open('mac')
+    expect(leave).toHaveBeenCalledOnce()
+    expect(sendingThreads.page('mac')).toBe(page + 1)
+    expect(sendingThreads.shown('mac', 'p1')).toBeUndefined()
+    expect(sendingThreads.onScreen('a')).toBe(false)
+    sendingThreads.add(send('b'))
+    expect(sendingThreads.all().map((entry) => entry.id)).toEqual(['a', 'b'])
+    // The row of the first brings it back.
+    sendingThreads.comeBack('a')
+    sendingThreads.open('mac')
+    expect(sendingThreads.shown('mac', 'p1')?.id).toBe('a')
+    expect(sendingThreads.onScreen('b')).toBe(false)
+  })
+
+  it('leaves a page the person writes in alone when an earlier start ends', () => {
+    const leave = vi.fn()
+    sendingThreads.add(send('a', { leave }))
+    sendingThreads.add(send('b', { leave }))
+    sendingThreads.open('mac')
+    leave.mockClear()
+    const page = sendingThreads.page('mac')
+    sendingThreads.finish('a', 't1')
+    sendingThreads.giveBack('b', 'No space left')
+    // Not opened anew, and its saved draft not emptied: that would lose what is being typed.
+    expect(sendingThreads.page('mac')).toBe(page)
+    expect(leave).not.toHaveBeenCalled()
+    expect(sendingThreads.get('b')?.returned).toEqual({ reason: 'No space left' })
+  })
+
+  it('gives a failed message back to its page when that is in front, else to its row', () => {
+    sendingThreads.add(send('a'))
+    sendingThreads.giveBack('a', 'No space left')
+    expect(sendingThreads.shown('mac', 'p1')?.returned?.reason).toBe('No space left')
+    sendingThreads.delete('a')
+    sendingThreads.add(send('b'))
+    front(null)
+    sendingThreads.giveBack('b', 'No space left')
+    expect(sendingThreads.shown('mac', 'p1')).toBeUndefined()
+    sendingThreads.comeBack('b')
+    sendingThreads.open('mac')
+    expect(sendingThreads.shown('mac', 'p1')?.returned?.reason).toBe('No space left')
+  })
 })
 
-it('lists a send in progress in the sidebar with its title and how its start is going', async () => {
+it('lists sends in progress with how each is going, the one on screen as the selected row', async () => {
   vi.doMock('../src/workspace/HostSelection', () => ({ useHostSelection: () => ({ select() {} }) }))
   vi.doMock('../src/ipc', () => ({ invokeOn: vi.fn(), ramu: {} }))
-  vi.doMock('../src/workspace/computers', () => ({ useComputers: () => null }))
+  vi.doMock('../src/workspace/computers', () => ({
+    useComputers: () => ({ computers: [{ id: 'mac', name: 'Studio' }] }),
+  }))
   vi.doMock('../src/i18n', () => ({ t: (text: string) => text, useLanguage: () => 'en' }))
-  const { SendingThreadRow } = await import('../src/composer/WaitingThreads')
-  sendingThreads.set('mac', { ...thread('Choosing a repository…'), title: 'Fix login' })
-  const html = renderToStaticMarkup(createElement(SendingThreadRow, { hostId: 'mac' }))
-  expect(html).toContain('Fix login')
-  expect(html).toContain('Choosing a repository…')
-  sendingThreads.delete('mac')
-  expect(renderToStaticMarkup(createElement(SendingThreadRow, { hostId: 'mac' }))).toBe('')
+  const { SendingRows } = await import('../src/composer/WaitingThreads')
+  front('p1')
+  const waiting = send('a', { status: 'Choosing a repository…' })
+  sendingThreads.add(waiting)
+  const failed = send('b', { returned: { reason: 'No space left' } })
+  const html = renderToStaticMarkup(createElement(SendingRows, { sends: [waiting, failed], namesHost: true }))
+  expect(html).toContain('Send a')
+  expect(html).toContain('Studio · Choosing a repository…')
+  expect(html).toContain('Studio · No space left')
+  expect(html.match(/aria-current="true"/g)).toHaveLength(1)
+  sendingThreads.delete('a')
 })

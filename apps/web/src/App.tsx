@@ -18,6 +18,7 @@ import { errorText } from './lib/errors'
 import { resetPanelLayouts, usePanelWidth, useSidebarWidth } from './workspace/panelLayout'
 import { createPortal, flushSync } from 'react-dom'
 import { useChatHeaderSlot } from './workspace/chatHeaderSlot'
+import { sendingThreads, useSendOnScreen } from './workspace/startingThreads'
 import { t, useLanguage } from './i18n'
 import { ProviderSetupTerminal } from './models/ProviderSetupTerminal'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
@@ -736,6 +737,22 @@ function Shell() {
     section !== 'threads' || !threadShown || landing || chatStarting
       ? null
       : (composingProject ?? (!ui.activeTaskId ? NO_PROJECT : null))
+  // The start page in front, which a thread or project sent from it may take the place of once it runs.
+  const context = ws.composing ? null : ui.activeTaskId
+  const launcher = context && isWorkspaceCtx(context) ? ws.projectOf(context)?.id : null
+  const startPage =
+    section !== 'threads' || !threadShown || resourcesShown
+      ? null
+      : chatStarting
+        ? NEW_CHAT
+        : landing || startProject
+          ? (startProject ?? ws.composing ?? NO_PROJECT)
+          : (launcher ?? null)
+  useLayoutEffect(
+    () => sendingThreads.setInFront(startPage === null ? null : { hostId: shownHost, page: startPage }),
+    [shownHost, startPage],
+  )
+  const sentOnScreen = useSendOnScreen()
   const panes = new Map<string, string>()
   for (const id of ui.openTaskIds) {
     const workspace = ws.workspaceOf(id)
@@ -924,7 +941,10 @@ function Shell() {
     <AppSidebar
       current={section}
       starting={
-        section === 'threads' && threadShown && (chatStarting ? 'chat' : (landing || !!startProject) && 'thread')
+        !sentOnScreen &&
+        section === 'threads' &&
+        threadShown &&
+        (chatStarting ? 'chat' : (landing || !!startProject) && 'thread')
       }
       counts={{ needsYou: badges['needs-you'], pullRequests: badges.pulls }}
       pullRequestsText={pullRequestsWaitingText(pullsWaiting, t)}

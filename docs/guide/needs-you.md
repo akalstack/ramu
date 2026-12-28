@@ -41,6 +41,8 @@ The foot of the sidebar shows who is signed in, or the host, with a dot for whet
 
 **New thread** (⌘N, the button at the end of the **New project** row, or **+** on the **Threads** heading) opens a message box with the repository's defaults and pickers for model, effort, access and checkout. Sending opens the thread at once with **Starting the agent…**. If it can't start, your message is back in the box. For a new worktree the checkout chip reads **New isolated worktree**; **Worktree details…** shows the branch and folder.
 
+What you send, here or from [New project](channels.md), is in the list at once and says **Starting…** until its agent runs. You can go anywhere meanwhile, or start another; it opens by itself only while you are still on the page you sent it from. If it can't start after you left, its row says why and keeps your message: open it to have the message, files and settings back in the box.
+
 **Choose for me** reads your first message and picks the repository, or starts a project when the work needs several:
 
 - **One repository** it names or clearly fits: the thread starts there.
