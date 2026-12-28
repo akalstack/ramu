@@ -245,7 +245,7 @@ it('heads the threads of one request with it, those that need the person first',
     also: [{ ...finished, taskId: 'docs', title: 'Update the docs', outcome: 'failed' }],
   })
   expect(html).toContain('Add dark mode')
-  expect(html).toContain('2 threads settled · 1 needs you')
+  expect(html).toContain('1 of 2 done · 1 needs you')
   expect(html.indexOf('Update the docs')).toBeLessThan(html.indexOf('Group the sidebar'))
 })
 
