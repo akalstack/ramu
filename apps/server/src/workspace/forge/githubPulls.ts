@@ -11,6 +11,7 @@ import type {
   PullRequestFile,
   MergeMethod,
   MergeOptions,
+  MissingReview,
   MergeQueueRemoval,
   PullRequestAction,
   PullRequestChecksState,
@@ -29,6 +30,7 @@ import type {
   PullRequestCandidates,
   PullRequestPerson,
 } from '@ramu/shared/types'
+import { REVIEW_REFUSED } from '@ramu/shared/mergeWait'
 import { unsupportedPullRequestText, unsupportedVerdictText } from '@ramu/shared/pullRequestSupport'
 import { withPullRequestWaiting } from '@ramu/shared/pullRequests'
 import { LIST_PAGE, advanceCursor, firstCursor, type ListCursor, type ListState } from '@ramu/shared/listPages'
@@ -642,6 +644,9 @@ interface RawBranchRule {
     required_approving_review_count?: number
     require_code_owner_review?: boolean
     required_review_thread_resolution?: boolean
+    allowed_merge_methods?: string[]
+    strict_required_status_checks_policy?: boolean
+    required_status_checks?: { context: string }[]
   }
 }
 
@@ -810,9 +815,165 @@ export function mergeOptionsOf(raw: Omit<RawOne['repository'], 'pullRequest'>, p
   }
 }
 
+/** What GitHub says of the rules a blocked pull request is held by, and of this account. */
+export interface RawBlockedBy {
+  viewerCanMergeAsAdmin?: boolean
+  /** The classic branch protection, as anyone who may push reads it; null where the branch has none. */
+  baseRef?: {
+    refUpdateRule: {
+      requiredStatusCheckContexts: string[] | null
+      requiresConversationResolution: boolean
+      requiresLinearHistory: boolean
+      requiresSignatures: boolean
+    } | null
+  } | null
+  commits?: {
+    nodes: {
+      commit: { statusCheckRollup: { contexts: { nodes: { name?: string; context?: string }[] } } | null }
+    }[]
+  }
+}
+
+const BLOCKED_BY_QUERY = `query($owner: String!, $repo: String!, $number: Int!) {
+  repository(owner: $owner, name: $repo) { pullRequest(number: $number) {
+    viewerCanMergeAsAdmin
+    baseRef { refUpdateRule {
+      requiredStatusCheckContexts requiresConversationResolution requiresLinearHistory requiresSignatures
+    } }
+    commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes {
+      ... on CheckRun { name } ... on StatusContext { context }
+    } } } } } }
+  } }
+}`
+
+/** Rules that say nothing about whether a pull request may merge now, beside the ones read here. */
+const RULES_READ = new Set([
+  'pull_request',
+  'required_status_checks',
+  'required_linear_history',
+  'merge_queue',
+  'deletion',
+  'non_fast_forward',
+  'creation',
+  'copilot_code_review',
+])
+
+/**
+ * The review that is all a blocked pull request lacks, and the methods its rules allow. GitHub says only "blocked", and
+ * an account that may bypass the rules bypasses all of them, so each other rule is read first: a check that has not
+ * reported, an open conversation or a branch behind its base is not a missing review.
+ */
+export function missingReviewOf(
+  pr: RawListPullRequest,
+  blocked: RawBlockedBy | null,
+  /** The rulesets' rules; null when they could not be read. */
+  rules: RawBranchRule[] | null,
+  facts: { queue: boolean; behind: boolean },
+): { missing: MissingReview; allows: (method: MergeMethod) => boolean } | null {
+  const commit = pr.commits?.nodes[0]?.commit
+  const checks = rollupState(commit?.statusCheckRollup?.state)
+  if (
+    pr.state.toUpperCase() !== 'OPEN' ||
+    pr.isDraft ||
+    !pr.headRefOid ||
+    mergeability(pr) !== 'blocked' ||
+    pr.reviewDecision !== 'REVIEW_REQUIRED' ||
+    checks === 'failure' ||
+    checks === 'pending' ||
+    facts.behind
+  )
+    return null
+  const classic = blocked?.baseRef?.refUpdateRule
+  const parameters = (type: string) => (rules ?? []).filter((rule) => rule.type === type).map((r) => r.parameters ?? {})
+  const reported = new Set(
+    (blocked?.commits?.nodes[0]?.commit.statusCheckRollup?.contexts.nodes ?? []).map(
+      (node) => node.name ?? node.context,
+    ),
+  )
+  const wanted = [
+    ...(classic?.requiredStatusCheckContexts ?? []),
+    ...parameters('required_status_checks').flatMap((rule) =>
+      (rule.required_status_checks ?? []).map(({ context }) => context),
+    ),
+  ]
+  if (blocked && wanted.some((name) => !reported.has(name))) return null
+  const pulls = parameters('pull_request')
+  const resolves =
+    classic?.requiresConversationResolution || pulls.some((rule) => rule.required_review_thread_resolution)
+  if (resolves && pr.reviewThreads?.nodes.some((thread) => !thread.isResolved)) return null
+  const linear = classic?.requiresLinearHistory || (rules ?? []).some((rule) => rule.type === 'required_linear_history')
+  const refused =
+    !blocked || blocked.viewerCanMergeAsAdmin === undefined
+      ? REVIEW_REFUSED.unknown
+      : !blocked.viewerCanMergeAsAdmin
+        ? REVIEW_REFUSED.permission
+        : facts.queue
+          ? REVIEW_REFUSED.queue
+          : !rules || classic?.requiresSignatures || rules.some((rule) => !RULES_READ.has(rule.type))
+            ? REVIEW_REFUSED.otherRules
+            : null
+  return {
+    missing: {
+      from: (pr.reviewRequests?.nodes ?? [])
+        .map(({ requestedReviewer }) => requestedReviewer?.login ?? requestedReviewer?.slug)
+        .filter((name): name is string => !!name),
+      required: true,
+      ...(refused ? { refused } : {}),
+      base: pr.baseRefName,
+      head: pr.headRefOid,
+    },
+    allows: (method) =>
+      !(linear && method === 'merge') &&
+      pulls.every((rule) => !rule.allowed_merge_methods || rule.allowed_merge_methods.includes(method)),
+  }
+}
+
+/** Reads what {@link missingReviewOf} needs, only for a pull request GitHub blocks for a review. */
+async function readMissingReview(cwd: string, url: string, pr: RawListPullRequest, queue: boolean) {
+  if (mergeability(pr) !== 'blocked' || pr.reviewDecision !== 'REVIEW_REQUIRED') return null
+  const { owner, repo, number } = await pullRequestTarget(cwd, url)
+  const named = `/repos/${owner}/${repo}`
+  const [blocked, rules] = await Promise.all([
+    githubGraphql<{ repository: { pullRequest: RawBlockedBy | null } | null }>(cwd, BLOCKED_BY_QUERY, {
+      owner,
+      repo,
+      number,
+    }).then(
+      (raw) => raw.repository?.pullRequest ?? null,
+      () => null,
+    ),
+    githubRest<RawBranchRule[]>(
+      cwd,
+      'GET',
+      `${named}/rules/branches/${encodeURIComponent(pr.baseRefName)}?per_page=100`,
+    ).then(
+      (raw) => (Array.isArray(raw) ? raw : null),
+      // A server from before rulesets has none.
+      (error: unknown) => (error instanceof ForgeError && error.status === 404 ? [] : null),
+    ),
+  ])
+  // Classic protection does not say whether it wants the branch up to date, so with its checks it is taken to.
+  const strict =
+    !!blocked?.baseRef?.refUpdateRule?.requiredStatusCheckContexts?.length ||
+    !!rules?.some((rule) => rule.parameters?.strict_required_status_checks_policy)
+  const behind =
+    strict &&
+    (await githubRest<{ behind_by?: number }>(
+      cwd,
+      'GET',
+      `${named}/compare/${encodeURIComponent(pr.baseRefName)}...${pr.headRefOid}?per_page=1`,
+    ).then(
+      (raw) => raw.behind_by !== 0,
+      () => true,
+    ))
+  return missingReviewOf(pr, blocked, rules, { queue, behind })
+}
+
 export async function mergeOptions(cwd: string, url: string): Promise<MergeOptions> {
   const [{ repository: raw, pr }, queue] = await Promise.all([readOne(cwd, url), mergesThroughQueue(cwd, url)])
-  const options = mergeOptionsOf(raw, pr)
+  const review = await readMissingReview(cwd, url, pr, queue)
+  const all = mergeOptionsOf(raw, pr)
+  const options = review ? { ...all, methods: all.methods.filter(review.allows), missingReview: review.missing } : all
   // The queue picks the method and removes the branch, and takes a pull request whose checks have not finished.
   return queue ? { ...options, methods: [], canDeleteBranch: false, queue: true } : options
 }

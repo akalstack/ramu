@@ -173,7 +173,16 @@ const pullRequestRepo = z
     message: 'Unknown repository.',
   })
 const pullRequestAction = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('merge'), method: z.enum(['merge', 'squash', 'rebase']), deleteBranch: z.boolean() }),
+  z.object({
+    kind: z.literal('merge'),
+    method: z.enum(['merge', 'squash', 'rebase']),
+    deleteBranch: z.boolean(),
+    head: z
+      .string()
+      .regex(/^[0-9a-f]{7,64}$/i)
+      .optional(),
+    withoutReview: z.literal(true).optional(),
+  }),
   z.object({ kind: z.literal('close') }),
   z.object({ kind: z.literal('reopen') }),
   z.object({ kind: z.literal('ready') }),

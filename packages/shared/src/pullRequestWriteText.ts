@@ -58,7 +58,12 @@ export function pullRequestWriteTitle(write: PullRequestWrite): WriteText {
     case 'update':
       return { text: write.update.base !== undefined ? 'Change base branch' : 'Change pull request' }
     case 'action':
-      return { text: ACTION[write.action.kind] }
+      return {
+        text:
+          write.action.kind === 'merge' && write.action.withoutReview
+            ? 'Merge without review'
+            : ACTION[write.action.kind],
+      }
     case 'rerun-checks':
       return { text: 'Re-run failed checks' }
   }

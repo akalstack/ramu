@@ -20,6 +20,7 @@ import type {
   IssueChoices,
   MergeMethod,
   MergeOptions,
+  MissingReview,
   MergedPullRequest,
   PublishRepositoryInput,
   PullRequestAction,
@@ -38,6 +39,7 @@ import type {
   PullRequestCandidates,
   PullRequestPerson,
 } from '@ramu/shared/types'
+import { REVIEW_REFUSED } from '@ramu/shared/mergeWait'
 import { ISSUE_CHOICES } from '@ramu/shared/types'
 import { unsupportedPullRequestText, unsupportedVerdictText } from '@ramu/shared/pullRequestSupport'
 import { parseGitlabRemote } from '@ramu/shared/forgeHosts'
@@ -1516,10 +1518,62 @@ export async function mergedPullRequest(cwd: string, url: string): Promise<Merge
 
 const STRATEGY: Record<MergeMethod, string> = { merge: 'merge_commit', squash: 'squash', rebase: 'fast_forward' }
 
+/** One of the checks Bitbucket makes before a merge; `blocking` says whether it stands in the way now. */
+export interface RawMergeabilityCheck {
+  type: string
+  blocking: boolean
+  check?: { kind?: string }
+}
+
+/**
+ * The review that is all a merge lacks. Bitbucket's own merge checks say whether a rule enforces it; where they cannot be
+ * read, only that a reviewer has not answered is known, and Bitbucket decides when asked to merge.
+ */
+function missingReview(
+  pr: RawListPullRequest,
+  checks: ForgeCheck[],
+  merge: RawMergeabilityCheck[] | null,
+): MissingReview | undefined {
+  const decision = reviewDecision(pr.participants)
+  const blocking = (merge ?? []).filter((entry) => entry.blocking)
+  const approvals = blocking.filter((entry) => /approval/i.test(entry.check?.kind ?? ''))
+  if (
+    pr.state !== 'OPEN' ||
+    pr.draft ||
+    !pr.source.commit?.hash ||
+    decision === 'changes-requested' ||
+    (decision !== 'review-required' && !approvals.length) ||
+    blocking.length > approvals.length ||
+    checks.some((check) => check.state === 'failure' || check.state === 'pending' || check.cancelled)
+  )
+    return undefined
+  const refused = approvals.length
+    ? REVIEW_REFUSED.bitbucket
+    : merge?.some((entry) => entry.type === 'merge_queue_check')
+      ? REVIEW_REFUSED.queue
+      : undefined
+  return {
+    from: (pr.participants ?? [])
+      .filter((entry) => entry.role === 'REVIEWER' && !entry.approved)
+      .map((entry) => userName(entry.user))
+      .filter((name): name is string => !!name),
+    ...(approvals.length ? { required: true } : {}),
+    ...(refused ? { refused } : {}),
+    base: pr.destination.branch.name,
+    head: pr.source.commit.hash,
+  }
+}
+
 /** What a merge needs, from the target branch's allowed strategies, the build statuses and the diff's conflicts. */
 export function bitbucketMergeOptions(
   pr: RawListPullRequest,
-  facts: { checks: ForgeCheck[]; conflicts: boolean; permission: string | null },
+  facts: {
+    checks: ForgeCheck[]
+    conflicts: boolean
+    permission: string | null
+    /** Bitbucket's own merge checks; null where they could not be read. */
+    merge?: RawMergeabilityCheck[] | null
+  },
 ): MergeOptions {
   const allowed = pr.destination.branch.merge_strategies
   const methods = (['squash', 'merge', 'rebase'] as const).filter(
@@ -1532,7 +1586,13 @@ export function bitbucketMergeOptions(
   if (facts.checks.some((check) => check.state === 'failure')) blockers.push('Some checks are failing.')
   if (facts.permission === 'read') blockers.push('This account cannot merge into this repository.')
   if (!methods.length) blockers.push('This repository allows no merge method Ramu can use.')
-  return { methods: [...methods], blockers, canDeleteBranch: !isFork(pr) && !pr.close_source_branch }
+  const missing = blockers.length ? undefined : missingReview(pr, facts.checks, facts.merge ?? null)
+  return {
+    methods: [...methods],
+    blockers,
+    canDeleteBranch: !isFork(pr) && !pr.close_source_branch,
+    ...(missing ? { missingReview: missing } : {}),
+  }
 }
 
 /** Commits `head` has that `base` does not; a long run is counted to its first page. */
@@ -1564,7 +1624,7 @@ export async function mergeOptions(cwd: string, url: string): Promise<MergeOptio
   const pr = await readPullRequest(a, url)
   const full = `${a.repo.workspace}/${a.repo.slug}`
   const problems: ForgeProblem[] = []
-  const [checks, conflicts, permission] = await Promise.all([
+  const [checks, conflicts, permission, merge] = await Promise.all([
     attempt(problems, 'bitbucket', 'checks', () => checksOf(a, pr.id)).then((found) => found ?? []),
     conflictsOf(a, pr.id).catch(() => false),
     bitbucketApi<{ values: { permission: string }[] }>(
@@ -1573,9 +1633,18 @@ export async function mergeOptions(cwd: string, url: string): Promise<MergeOptio
     )
       .then((page) => page.values[0]?.permission ?? null)
       .catch(() => null),
+    // The conflicts are read above, so the costly check for them is left out.
+    repoApi<{ values: RawMergeabilityCheck[] }>(
+      a,
+      `/pullrequests/${pr.id}/mergeability/checks?q=${q('type!="git_mergeability_check"')}`,
+    )
+      .then((page) => page.values)
+      .catch(() => null),
   ])
-  const options = bitbucketMergeOptions(pr, { checks, conflicts, permission })
-  return problems.length ? { ...options, problems } : options
+  const { missingReview: missing, ...options } = bitbucketMergeOptions(pr, { checks, conflicts, permission, merge })
+  // Checks that could not be read may be failing, so a review is not known to be all that is missing.
+  if (problems.length) return { ...options, problems }
+  return missing ? { ...options, missingReview: missing } : options
 }
 
 const unsupported = (capability: Parameters<typeof unsupportedPullRequestText>[1]) =>

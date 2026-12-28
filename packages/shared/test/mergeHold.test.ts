@@ -3,11 +3,17 @@ import {
   MERGE_HOLD_REASONS,
   MERGE_HOLD_STEP_LABELS,
   MERGE_WAIT,
+  MERGE_WITHOUT_REVIEW,
   mergeHoldNote,
   mergeHoldSteps,
   mergeNoteText,
   mergeWaitLabel,
+  mergeWaitLead,
+  mergeWithoutReviewAction,
+  mergeWithoutReviewQuestion,
+  missingReviewNote,
   offeredByMergeWait,
+  REVIEW_REFUSED,
 } from '../src/mergeWait'
 import { indonesian as id } from '../src/locales/id'
 import { pullRequestAsksPerson, pullRequestRowDetail } from '../src/pullRequests'
@@ -73,14 +79,46 @@ it('asks the person only while nobody works on what holds the merge', () => {
   expect(pullRequestRowDetail(pr({ reason: 'checks' }), (text) => text)).toBe('#7 · Merge on hold · Checks failed')
 })
 
+const missingReview = { from: ['noah'], base: 'main', head: 'abc1234' }
+
+it('names a rule only where the service said there is one, and no longer waits for checks', () => {
+  const said = (from: string[], required?: true) => mergeNoteText(missingReviewNote({ from, required }))
+  expect(said(['noah'])).toBe('Waiting for a review from noah.')
+  expect(said(['noah'], true)).toBe('The branch’s rules require a review. Waiting for noah.')
+  expect(said([], true)).toBe('The branch’s rules require a review.')
+  const held = wait({ missingReview, note: missingReviewNote(missingReview) })
+  expect(mergeWaitLead(held)).toBe('Ramu merges once it is reviewed')
+  expect(mergeWaitLabel(held).text).toBe('Waiting for review')
+})
+
+it('asks who has not reviewed and where it merges, then sends only the commit that was shown', () => {
+  expect(mergeNoteText(mergeWithoutReviewQuestion(missingReview))).toBe(
+    'noah hasn’t reviewed this. Merge into main anyway?',
+  )
+  expect(mergeWithoutReviewAction(missingReview, 'squash', true)).toEqual({
+    kind: 'merge',
+    method: 'squash',
+    deleteBranch: true,
+    head: 'abc1234',
+    withoutReview: true,
+  })
+})
+
 it('has every word of it in Indonesian', () => {
   const words = [
     ...Object.values(MERGE_WAIT),
+    ...Object.values(REVIEW_REFUSED),
     ...Object.values(MERGE_HOLD_REASONS),
     ...Object.values(MERGE_HOLD_STEP_LABELS),
     'On hold',
     'Waiting for review',
-    'The hosting service merges when the checks pass',
+    ...[wait(), wait({ missingReview }), wait({ note: { text: MERGE_WAIT.changes } })].flatMap((held) => [
+      mergeWaitLead(held),
+      mergeWaitLead({ ...held, by: 'service' }),
+      mergeWaitLabel(held).text,
+    ]),
+    MERGE_WITHOUT_REVIEW,
+    ...[[], ['noah'], ['noah', 'ana']].map((from) => mergeWithoutReviewQuestion({ from, base: 'main' }).text),
   ]
   expect(words.filter((word) => !(word in id))).toEqual([])
 })

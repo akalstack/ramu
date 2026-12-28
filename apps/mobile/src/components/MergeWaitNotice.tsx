@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import { View } from 'react-native'
 import type { ChecksRerun, MergeWait } from '@ramu/shared/types'
-import { mergeWaitLead, onHold } from '@ramu/shared/mergeWait'
+import { MERGE_WITHOUT_REVIEW, mergeWaitLead, onHold } from '@ramu/shared/mergeWait'
 import { font, space } from '../theme'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { useHostChanges } from '../runtime/useHostChanges'
 import { MergeHoldActions, MergeHoldLine } from './MergeHold'
+import { confirmMergeWithoutReview, useMergeWithoutReview } from './MergeWithoutReview'
 import { ActionError } from './Screen'
 import { Button, Card, T } from './ui'
 
@@ -97,6 +98,8 @@ export function MergeWaitNotice({
   }
   const waiting = wait.state === 'waiting'
   const hold = onHold(wait)
+  const missing = waiting ? wait.missingReview : undefined
+  const mergeNow = useMergeWithoutReview(place.computerId, place.taskId, place.repoId, wait.url)
   if (hold)
     return (
       <Card style={{ padding: space.m, gap: space.s }}>
@@ -139,8 +142,13 @@ export function MergeWaitNotice({
         {say(wait.note.text, wait.note.values)}
         {waiting && !wait.by ? ` ${say('Keep this computer on until then.')}` : ''}
       </T>
+      {missing?.refused ? (
+        <T size={font.caption} tone="text2">
+          {say(missing.refused)}
+        </T>
+      ) : null}
       {error ? <ActionError size={font.caption}>{say(error)}</ActionError> : null}
-      <View style={{ flexDirection: 'row', gap: space.s }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
         <Button
           size="sm"
           kind="ghost"
@@ -148,6 +156,20 @@ export function MergeWaitNotice({
           disabled={busy || disabled}
           onPress={() => void run(onCancel)}
         />
+        {missing && !missing.refused ? (
+          <Button
+            size="sm"
+            kind="secondary"
+            title={say(MERGE_WITHOUT_REVIEW)}
+            disabled={busy || disabled}
+            onPress={() =>
+              confirmMergeWithoutReview(say, missing, () => {
+                // Refused, such as for new commits: what the card shows is read again too.
+                void run(() => mergeNow(missing, wait.method, wait.deleteBranch).finally(onChanged))
+              })
+            }
+          />
+        ) : null}
         {!waiting && wait.retry !== false ? (
           <Button
             size="sm"

@@ -1,4 +1,12 @@
-import type { MergeHold, MergeHoldReason, MergeWait, MergeWaitNote } from './types'
+import type {
+  MergeHold,
+  MergeHoldReason,
+  MergeWait,
+  MergeMethod,
+  MergeWaitNote,
+  MissingReview,
+  PullRequestAction,
+} from './types'
 
 /**
  * Words for a merge Ramu holds until the checks pass, and for a merge the service refused. Each `text` is a catalog
@@ -12,9 +20,14 @@ export const MERGE_WAIT = {
     'Merge queued · {0} had no machine for {1}. Run it again, and the merge goes ahead once every check passes.',
   noResult: 'Merge queued · still no new result for {1}, which {0} never finished. Run it again, or cancel the merge.',
   review: 'Waiting for what the branch’s rules require, such as a review.',
+  reviewFrom: 'Waiting for a review from {0}.',
+  reviewRequired: 'The branch’s rules require a review.',
+  reviewRequiredFrom: 'The branch’s rules require a review. Waiting for {0}.',
+  changes: 'A reviewer requested changes.',
   unreadable: 'Waiting until the checks can be read.',
   service: 'Waiting until the service says it can merge.',
   merged: 'Merged once the checks passed.',
+  mergedNow: 'Merged.',
   cancelled: 'Stopped waiting. Nothing was merged.',
   failing: 'Checks failed: {0}. Fix or re-run them, then try again.',
   conflicts: 'It has conflicts with its base branch. Resolve them, then try again.',
@@ -33,6 +46,7 @@ export const MERGE_WAIT = {
   holdAccount: 'The account for this repository changed',
   holdPermission: 'This account is not allowed to merge here',
   holdMoved: 'New commits arrived since you asked',
+  notOnlyReview: 'More than a review holds it now. Nothing was merged.',
   turnedOff: 'Merging by itself was turned off on the service.',
   expired: 'Ramu stopped waiting after 7 days. Try again to keep waiting.',
   account: 'The account for this repository changed. Check it, then try again.',
@@ -44,6 +58,46 @@ export const MERGE_WAIT = {
   unreachable: 'The service could not be reached. Try again in a moment.',
   refused: 'The service refused the merge. Open the pull request to see why.',
 } as const
+
+/** Why an account cannot merge without the review its branch requires. */
+export const REVIEW_REFUSED = {
+  permission: 'This account may not merge past the branch’s rules.',
+  unknown: 'The service did not say whether this account may merge past the branch’s rules.',
+  otherRules: 'The branch also has rules Ramu cannot check, so only the service can merge past the review.',
+  gitlab: 'GitLab has no way to merge past a required approval.',
+  bitbucket: 'Bitbucket does not let an account merge past a required approval.',
+  queue: 'This branch merges through a queue, which asks for the review too.',
+} as const
+
+/** What a merge that only lacks a review waits for. A rule is named only where the service said there is one. */
+export function missingReviewNote({ from, required }: Pick<MissingReview, 'from' | 'required'>): MergeWaitNote {
+  if (!from.length) return { text: MERGE_WAIT.reviewRequired }
+  return {
+    text: required ? MERGE_WAIT.reviewRequiredFrom : MERGE_WAIT.reviewFrom,
+    values: { '0': from.join(', ') },
+  }
+}
+
+export const MERGE_WITHOUT_REVIEW = 'Merge without review'
+
+/** What is asked once before merging without a review: who has not given it, and where it merges to. */
+export function mergeWithoutReviewQuestion({ from, base }: Pick<MissingReview, 'from' | 'base'>): MergeWaitNote {
+  if (!from.length) return { text: 'It still needs a review. Merge into {0} anyway?', values: { '0': base } }
+  return {
+    text:
+      from.length === 1
+        ? '{0} hasn’t reviewed this. Merge into {1} anyway?'
+        : '{0} haven’t reviewed this. Merge into {1} anyway?',
+    values: { '0': from.join(', '), '1': base },
+  }
+}
+
+/** What the person's yes sends: a merge of the commit the review was missing for, and of no later one. */
+export const mergeWithoutReviewAction = (
+  { head }: Pick<MissingReview, 'head'>,
+  method: MergeMethod,
+  deleteBranch: boolean,
+): PullRequestAction => ({ kind: 'merge', method, deleteBranch, head, withoutReview: true })
 
 /** A note with its values put in, for hosts' errors and for apps that show a plain sentence. */
 export const mergeNoteText = (note: MergeWaitNote): string =>
@@ -162,13 +216,21 @@ export function mergeWaitLabel(wait: MergeWait): { text: string; tone: 'good' | 
   if (wait.state === 'cancelled') return { text: 'Dismissed', tone: 'muted' }
   if (wait.hold) return { text: 'On hold', tone: 'warn' }
   if (wait.note.text === MERGE_WAIT.service) return { text: 'Merging', tone: 'muted' }
-  if (wait.note.text === MERGE_WAIT.review) return { text: 'Waiting for review', tone: 'muted' }
+  if (wait.missingReview || wait.note.text === MERGE_WAIT.review) return { text: 'Waiting for review', tone: 'muted' }
+  if (wait.note.text === MERGE_WAIT.changes) return { text: 'Changes requested', tone: 'muted' }
   return { text: 'Waiting for checks', tone: 'muted' }
 }
 
 /** Who merges it and when, and whether this computer has to stay on for it. */
-export const mergeWaitLead = (wait: MergeWait) =>
-  wait.by === 'service' ? 'The hosting service merges when the checks pass' : 'Ramu merges when the checks pass'
+export function mergeWaitLead(wait: MergeWait): string {
+  const service = wait.by === 'service'
+  if (wait.missingReview)
+    return service ? 'The hosting service merges once it is reviewed' : 'Ramu merges once it is reviewed'
+  // The checks are done by the time a merge waits for either of these.
+  if (wait.note.text === MERGE_WAIT.review || wait.note.text === MERGE_WAIT.changes)
+    return service ? 'The hosting service merges once that is settled' : 'Ramu merges once that is settled'
+  return service ? 'The hosting service merges when the checks pass' : 'Ramu merges when the checks pass'
+}
 
 const HELD_STEPS: readonly string[] = ['fix-checks', 'resolve-conflicts', 'update-branch', 'mark-ready']
 

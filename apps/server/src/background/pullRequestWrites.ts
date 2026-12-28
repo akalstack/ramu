@@ -274,7 +274,8 @@ export function describeWrite(write: PullRequestWrite): string {
       return write.update.base !== undefined ? 'changing the base branch' : 'a change to the pull request'
     case 'action':
       return {
-        merge: 'merging it',
+        merge:
+          write.action.kind === 'merge' && write.action.withoutReview ? 'merging it without a review' : 'merging it',
         'auto-merge': 'merging it once checks pass',
         close: 'closing it',
         reopen: 'reopening it',
@@ -292,7 +293,9 @@ const heldNote = (wait: MergeWait) => {
   const who = wait.by === 'service' ? 'The hosting service' : 'Ramu'
   const hold = onHold(wait)
   if (!hold)
-    return `Not merged yet. ${who} merges it once the checks pass and the person can cancel. ${mergeNoteText(wait.note)}`
+    return wait.missingReview
+      ? `Not merged yet: only a review is missing. ${mergeNoteText(wait.note)} ${who} merges it once it is given. The person can cancel, or merge without it from the card; do not merge it another way.`
+      : `Not merged yet. ${who} merges it once the checks pass and the person can cancel. ${mergeNoteText(wait.note)}`
   const more = [
     hold.worker ? `The thread “${hold.worker.title}” is working on it.` : '',
     hold.reason === 'moved' ? 'The person has to agree to the new commits.' : '',
@@ -810,7 +813,7 @@ export class PullRequestWrites {
     try {
       let result: string | string[] | undefined
       if (write.kind === 'action' && this.merges) {
-        const wait = await this.merges.act({ taskId, repoId, cwd }, url, write.action)
+        const wait = await this.merges.act({ taskId, repoId, cwd }, url, write.action, { agent: true })
         if (wait) return { change: { ...itemFor(wait), undoable: false }, answered: false }
       } else if (write.kind === 'rerun-checks' && this.reruns) {
         const place = { taskId, repoId, cwd }

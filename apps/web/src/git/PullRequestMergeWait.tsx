@@ -10,6 +10,7 @@ import { useHost } from '../workspace/HostProvider'
 import { useHostRuntime } from '../workspace/workspace'
 import { queryInvokerFor } from './hostQuery'
 import { MergeHoldActions, MergeHoldLine } from './MergeHold'
+import { MergeWithoutReview, useMergeWithoutReview } from './MergeWithoutReview'
 
 /** The merge the host holds for a pull request until its checks pass. A host from before this has none to hold. */
 export function useMergeWait(taskId: string, repoId: string, url: string) {
@@ -92,6 +93,8 @@ export function MergeWaitNotice({
   }
   const waiting = wait.state === 'waiting'
   const hold = onHold(wait)
+  const missing = waiting ? wait.missingReview : undefined
+  const mergeNow = useMergeWithoutReview(taskId, repoId, wait.url)
   if (hold)
     return (
       <div className="flex flex-col gap-2 rounded-(--radius-m) bg-fill p-[15px]" role="status">
@@ -121,11 +124,26 @@ export function MergeWaitNotice({
         {t(wait.note.text, wait.note.values)}
         {waiting && !wait.by ? ` ${t('Keep this computer on until then.')}` : ''}
       </p>
+      {missing?.refused && (
+        <p className="m-0 text-caption text-muted-foreground [overflow-wrap:anywhere]">{t(missing.refused)}</p>
+      )}
       {error && <p className="m-0 text-caption text-bad [overflow-wrap:anywhere]">{t(error)}</p>}
-      <div className="flex justify-end gap-2">
+      <div className="flex flex-wrap justify-end gap-2">
         <Button variant="ghost" disabled={busy} onClick={() => void run(onCancel)}>
           {waiting ? t('Cancel merge') : t('Dismiss')}
         </Button>
+        {missing && (
+          <MergeWithoutReview
+            missing={missing}
+            disabled={busy}
+            onMerge={() =>
+              void run(async () => {
+                // Refused, such as for new commits: what the card shows is read again too.
+                await mergeNow(missing, wait.method, wait.deleteBranch).finally(onChanged)
+              })
+            }
+          />
+        )}
         {!waiting && wait.retry !== false && (
           <Button variant="default" disabled={busy} onClick={() => void run(onRetry)}>
             {t('Try again')}
