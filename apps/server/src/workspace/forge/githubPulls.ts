@@ -42,6 +42,11 @@ import { matchesWords } from '@ramu/shared/search/matchWords'
  * Slim list fragment modeled on T3 Code's PullRequestRow: omits nested reviewThread comments and timelineItems,
  * reducing GitHub GraphQL list cost from ~165 points per repo to 2-3 points across an entire batch of repos.
  */
+/** One node of `contexts` is the least GitHub lets a query ask for; only the counts are read. */
+const ROLLUP = `statusCheckRollup { state contexts(first: 1) {
+    checkRunCountsByState { state count } statusContextCountsByState { state count }
+  } }`
+
 const PR_LIST_FRAGMENT = `fragment pr on PullRequest {
   id number title url state isDraft baseRefName headRefName headRefOid updatedAt isCrossRepository
   reviewDecision mergeable mergeStateStatus additions deletions autoMergeRequest { enabledAt }
@@ -53,7 +58,7 @@ const PR_LIST_FRAGMENT = `fragment pr on PullRequest {
   recentReviews: reviews(last: 5) { nodes { state submittedAt author { login } } }
   viewerLatestReview { state submittedAt commit { oid } }
   reviewThreads(first: 20) { nodes { isResolved } }
-  commits(last: 1) { nodes { commit { committedDate pushedDate statusCheckRollup { state } } } }
+  commits(last: 1) { nodes { commit { committedDate pushedDate ${ROLLUP} } } }
 }`
 
 const PR_FRAGMENT = `fragment pr on PullRequest {
@@ -81,7 +86,7 @@ const PR_FRAGMENT = `fragment pr on PullRequest {
       }
     }
   }
-  commits(last: 1) { nodes { commit { committedDate pushedDate statusCheckRollup { state } } } }
+  commits(last: 1) { nodes { commit { committedDate pushedDate ${ROLLUP} } } }
 }`
 
 interface RawListThreadComment {
@@ -142,7 +147,7 @@ export interface RawListPullRequest {
       commit: {
         committedDate?: string | null
         pushedDate?: string | null
-        statusCheckRollup: { state: string } | null
+        statusCheckRollup: RawRollup | null
       }
     }[]
   }
@@ -209,6 +214,27 @@ const VERDICT: Record<string, ReviewVerdict> = {
   COMMENTED: 'comment',
   APPROVED: 'approve',
   CHANGES_REQUESTED: 'request-changes',
+}
+
+interface RawRollup {
+  state: string
+  contexts?: Partial<Record<'checkRunCountsByState' | 'statusContextCountsByState', { state: string; count: number }[]>>
+}
+
+const FAILED_CHECKS = new Set(['FAILURE', 'ERROR', 'TIMED_OUT', 'ACTION_REQUIRED', 'STARTUP_FAILURE'])
+const RUNNING_CHECKS = new Set(['PENDING', 'EXPECTED', 'QUEUED', 'IN_PROGRESS', 'WAITING', 'REQUESTED'])
+
+/** GitHub's rollup calls a cancelled check a failure; its counts by state tell the two apart. */
+function rollupChecks(rollup: RawRollup | null | undefined): Pick<PullRequestSummary, 'checks' | 'checksCancelled'> {
+  const checks = rollupState(rollup?.state)
+  const counts = [
+    ...(rollup?.contexts?.checkRunCountsByState ?? []),
+    ...(rollup?.contexts?.statusContextCountsByState ?? []),
+  ].filter(({ count }) => count > 0)
+  const some = (states: ReadonlySet<string>) => counts.some(({ state }) => states.has(state))
+  if (checks !== 'failure' || some(FAILED_CHECKS) || !counts.some(({ state }) => state === 'CANCELLED'))
+    return { checks }
+  return some(RUNNING_CHECKS) ? { checks: 'pending' } : { checks, checksCancelled: true }
 }
 
 function rollupState(state: string | undefined | null): PullRequestChecksState {
@@ -338,7 +364,7 @@ export function parseListPullRequest(
     ...(raw.autoMergeRequest ? { merging: 'auto' as const } : {}),
     fork: raw.isCrossRepository,
     reviewDecision: DECISION[raw.reviewDecision ?? ''] ?? null,
-    checks: rollupState(raw.commits?.nodes[0]?.commit.statusCheckRollup?.state),
+    ...rollupChecks(raw.commits?.nodes[0]?.commit.statusCheckRollup),
     mergeable: mergeability(raw),
     openThreads: raw.reviewThreads ? raw.reviewThreads.nodes.filter((thread) => !thread.isResolved).length : null,
     requestedReviewers: (raw.reviewRequests?.nodes ?? [])
