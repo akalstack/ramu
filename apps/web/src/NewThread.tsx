@@ -66,7 +66,7 @@ import { Combobox } from '@/components/combobox'
 import { StartMark } from '@/components/start-mark'
 import { startMark } from '@ramu/shared/startMark'
 import { errorText } from './workspace/TaskPane'
-import { useHostRuntime, useWorkspace, useWorkspacesOf } from './workspace/workspace'
+import { publishedStore, useHostRuntime, useWorkspace, useWorkspacesOf } from './workspace/workspace'
 import { sameProjectOn } from '@ramu/shared/repositoryIdentity'
 import type { Computer } from '@ramu/shared/types'
 import { bringProjectTo, connectSshHost, useSshAliases } from './workspace/runOnHost'
@@ -89,7 +89,7 @@ import { useJsonDraft } from './composer/useJsonDraft'
 import { isAttachmentList } from './composer/pendingAttachments'
 import { notifyError } from './chat/Notifications'
 import { useWorkspaceDraft } from './composer/useWorkspaceDraft'
-import { loadRouteChoice, saveRouteChoice, type RouteCandidate } from './composer/routeChoice'
+import { loadRouteChoice, routeWhole, saveRouteChoice, type RouteCandidate } from './composer/routeChoice'
 import { useAgentDraft } from './composer/useAgentDraft'
 import { clearWorkspaceDraft } from './composer/workspaceDraft'
 import { useHost } from './workspace/HostProvider'
@@ -99,7 +99,16 @@ import { useInAppChatHosts } from './navigation/SidebarChats'
 import { useHostSelection } from './workspace/HostSelection'
 import { useComputers } from './workspace/computers'
 import { clearDraftDestination, rememberDraftDestination } from './startProject'
-import { partPrompt, routingLabels, type RoutingOutcome } from '@ramu/shared/workspace/projectRouting'
+import {
+  messageElsewhere,
+  NOT_TOGETHER_TEXT,
+  notTogether,
+  startThreadElsewhere,
+  type ChosenRepository,
+  type NotTogether,
+} from '@ramu/shared/workspace/startAcrossRepositories'
+import { beginChat, startChat } from './chat/beginChat'
+import { routingLabels, type RoutingOutcome } from '@ramu/shared/workspace/projectRouting'
 import { useOtherHostTargets } from './workspace/otherHostTargets'
 import { routedAgentSettings } from '@ramu/shared/workspace/agentDefaults'
 import { threadWorkModel } from '@ramu/shared/providers/workModel'
@@ -390,6 +399,10 @@ export function NewThread({
   const [choices, setChoicesState] = useState<RouteCandidate[] | null>(null)
   // The router thought the request starts something new, so No project is offered as the suggestion.
   const [suggestNew, setSuggestNew] = useState(false)
+  /** Why a request that needs several repositories did not start as a project by itself. */
+  const [apart, setApart] = useState<NotTogether | null>(null)
+  /** What goes along with the message once the choice is made: the files it pointed at, or the message in full. */
+  const asked = useRef<{ context: FileContext[]; whole?: string }>({ context: [] })
   const [routeNote, setRouteNote] = useState<string | null>(null)
   /** The host New thread is getting the project ready on (connecting, checking, cloning); one at a time. */
   const [preparingHost, setPreparingHost] = useState<string | null>(null)
@@ -614,7 +627,8 @@ export function NewThread({
       : null
   }
 
-  const chatsHere = useInAppChatHosts([host.id])(host.id) === true
+  const inAppOn = useInAppChatHosts([host.id, ...new Set([...otherHosts.targets.values()].map((to) => to.hostId))])
+  const chatsHere = inAppOn(host.id) === true
   /** Takes the message to a new chat on this host, under anything already waiting there; the person sends it. */
   const askInChat = () => {
     const key = draftKey.newChat(NEW_CHAT)
@@ -628,7 +642,7 @@ export function NewThread({
 
   const setChoices = (next: RouteCandidate[] | null) => {
     setChoicesState(next)
-    saveRouteChoice(draftStore(host.id), prompt, next)
+    saveRouteChoice(draftStore(host.id), prompt, next, Date.now(), asked.current.whole)
   }
 
   const routePlace = useRef({ projectId, hostId: host.id })
@@ -647,6 +661,7 @@ export function NewThread({
         )
       : null
     setChoicesState(saved)
+    asked.current = { context: [], whole: saved ? routeWhole(draftStore(host.id), prompt) : undefined }
     if (!saved) saveRouteChoice(draftStore(host.id), prompt, null)
     setRouteNote(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -687,58 +702,104 @@ export function NewThread({
       ? { ...remote, label: `${remote.name} · ${remote.hostName ?? ''}`, description: undefined as string | undefined }
       : null
   }
-  /** A project on another connected host: the thread starts there, as it would here, and opens. Text only. */
-  const startElsewhere = async (id: string, original: string, sendSettings: AgentSettings) => {
+  /** The start this message was last sent under, so a retry after a lost answer makes no second one. */
+  const requestIdFor = (...parts: unknown[]) => {
+    const fingerprint = JSON.stringify(parts)
+    if (creationRequest.current?.fingerprint !== fingerprint)
+      creationRequest.current = { fingerprint, id: crypto.randomUUID() }
+    return creationRequest.current.id
+  }
+  const started = () => {
+    creationRequest.current = null
+    setChoices(null)
+    setIssue(null)
+    setTrackedIssue(null)
+    const consumed = consumeMessage()
+    if (consumed.unchanged && consumed.persisted) agentDraft.consume()
+  }
+  /** The issue it was started from, by its address, as another host may not list it. Losing it only loses the link. */
+  const linkIssue = (invoke: typeof host.invoke, taskId: string) => {
+    if (!trackedIssue) return
+    const { id, known } = trackedIssue
+    // An older host takes no details of an issue it does not list, so they go only where they are needed.
+    void (known ? invoke('issues.attach', taskId, id, known) : invoke('issues.attach', taskId, id)).catch(() => {})
+  }
+  const invokeOn =
+    (hostId: string): typeof host.invoke =>
+    (method, ...args) =>
+      ramu.invokeOn(hostId, method, ...args)
+  interface OutgoingMessage {
+    text: string
+    files: Attachment[]
+    context: FileContext[]
+    settings: AgentSettings
+  }
+  /** A repository on another connected host: the thread starts there, as it would here, with all of the message. */
+  const startElsewhere = async (id: string, { text, files, context, settings: chosen }: OutgoingMessage) => {
     const target = otherHosts.targets.get(id)
     if (!target) throw new Error(t('That host is no longer connected.'))
-    const started = await ramu.invokeOn(
-      target.hostId,
-      'threads.startInProject',
-      { projectId: target.projectId, title: titleFrom(original), prompt: original },
-      sendSettings,
+    const there = invokeOn(target.hostId)
+    const task = await startThreadElsewhere(
+      there,
+      {
+        projectId: target.projectId,
+        title: titleFrom(text),
+        requestId: requestIdFor(
+          target.hostId,
+          target.projectId,
+          text,
+          files.map((file) => file.id),
+        ),
+      },
+      await messageElsewhere(host.invoke, there, { text, attachments: files, context }),
+      chosen,
     )
-    if (started.error || !started.taskId) throw new Error(started.error || t('The thread did not start.'))
-    setChoices(null)
-    const consumed = consumeMessage()
-    if (consumed.unchanged && consumed.persisted) agentDraft.consume()
+    linkIssue(there, task.id)
+    started()
     setRouteNote(t('Started in {0} on {1}', { '0': target.name, '1': target.hostName ?? '' }))
-    hostSelection.select(target.hostId, { kind: 'task', taskId: started.taskId })
+    hostSelection.select(target.hostId, { kind: 'task', taskId: task.id })
   }
-
-  /**
-   * A request that spans several projects: one thread in each, on whichever host holds it, each told its part and that
-   * the others have their own thread. The first one opens.
-   */
-  const startSeveral = async (
-    parts: { projectId: string }[],
-    original: string,
-    sendSettings: AgentSettings,
-    showStatus: (status: string) => void,
-  ) => {
-    const places = parts.map((part) => {
-      const place = targetOf(part.projectId)
-      if (!place) throw new Error(t('That repository is no longer available. Choose a repository.'))
-      return place
+  const chosenRepositories = (ids: readonly string[]): ChosenRepository[] =>
+    ids.map((id) => {
+      const target = targetOf(id)
+      if (!target) throw new Error(t('That repository is no longer available. Choose a repository.'))
+      return { host: target.hostId, id: target.projectId, name: target.name }
     })
-    const started: { hostId: string; taskId: string }[] = []
-    for (const [index, place] of places.entries()) {
-      showStatus(t('Starting in {0}…', { 0: place.name }))
-      const others = places.filter((_, other) => other !== index).map((other) => other.name)
-      const result = await ramu.invokeOn(
-        place.hostId,
-        'threads.startInProject',
-        { projectId: place.projectId, title: titleFrom(original), prompt: partPrompt(original, place.name, others) },
-        sendSettings,
-      )
-      if (result.error || !result.taskId) throw new Error(result.error || t('The thread did not start.'))
-      started.push({ hostId: place.hostId, taskId: result.taskId })
+  const whyApart = (repositories: readonly ChosenRepository[]) =>
+    notTogether(
+      repositories,
+      (hostId) => inAppOn(hostId) === true,
+      (hostId) => ramu.invokeOn(hostId, 'identities.get'),
+    )
+  /**
+   * A request that needs changes in several repositories: a new project, begun as New project begins one, with them in
+   * its Context and this message as its first, on the host that has them.
+   */
+  const startTogether = async (repositories: readonly ChosenRepository[], message: OutgoingMessage) => {
+    const at = repositories[0]!.host
+    const moved =
+      at === host.id
+        ? null
+        : await messageElsewhere(host.invoke, invokeOn(at), { ...message, attachments: message.files })
+    const first = {
+      text: moved?.text ?? message.text,
+      attachments: message.files.map((file, index) => (moved ? { ...file, id: moved.attachments[index]! } : file)),
+      sentAt: Date.now(),
+      status: t('Starting the agent…'),
+      settings: message.settings,
+      messageId: crypto.randomUUID(),
     }
-    setChoices(null)
-    const consumed = consumeMessage()
-    if (consumed.unchanged && consumed.persisted) agentDraft.consume()
-    setRouteNote(t('Started a thread in each of {0}', { 0: places.map((place) => place.name).join(', ') }))
-    await ws.refresh()
-    hostSelection.select(started[0]!.hostId, { kind: 'task', taskId: started[0]!.taskId })
+    const start = {
+      context: moved?.context ?? message.context,
+      works: repositories.map(({ id }) => ({ kind: 'repository' as const, id })),
+      chosen: repositories.map(({ id, name }) => ({ id, name })),
+      onSent: started,
+    }
+    if (!moved) return linkIssue(host.invoke, await beginChat(ws, host.invoke, first, start))
+    const refresh = async () => publishedStore(at)?.refresh()
+    const taskId = await startChat(refresh, invokeOn(at), first, start)
+    linkIssue(invokeOn(at), taskId)
+    hostSelection.select(at, { kind: 'task', taskId })
   }
 
   // `busy` is state and lags a frame; a double Enter must not create two chats.
@@ -748,7 +809,8 @@ export function NewThread({
   const send = async (
     context: FileContext[] = [],
     files = attachments,
-    picked?: string,
+    /** Where the person chose to start, or the repositories they chose to start a project with. */
+    picked?: string | readonly string[],
     loaded = false,
   ): Promise<void> => {
     if (sending.current) throw new Error(t('A message is already being sent.'))
@@ -852,23 +914,35 @@ export function NewThread({
         setPending(opening)
       }
       let sendSettings = await agentDraft.verify()
+      const words = (picked && asked.current.whole) || outgoing
       if (auto) {
         const revision = ++routeRevision.current
+        const message = { text: words || messageTitle, files: ready, context }
+        if (picked && typeof picked !== 'string') {
+          showStatus(t('Starting a project…'))
+          return await startTogether(chosenRepositories(picked), { ...message, settings: sendSettings })
+        }
         let destination = picked
         if (!destination) {
-          const routed = outgoing || messageTitle
-          const outcome: RoutingOutcome = await host.invoke('projects.route', routed, sendSettings, {
+          const outcome: RoutingOutcome = await host.invoke('projects.route', message.text, sendSettings, {
             others: otherHosts.candidates,
             localHost: currentHostName,
           })
           if (revision !== routeRevision.current)
             throw new Error(t('The message changed while choosing a repository. Send again.'))
-          if (outcome.kind === 'resolved' && otherHosts.targets.has(outcome.projectId)) {
-            await startElsewhere(outcome.projectId, routed, sendSettings)
-            return
-          }
+          setApart(null)
+          asked.current = { context }
           if (outcome.kind === 'several') {
-            await startSeveral(outcome.parts, routed, sendSettings, showStatus)
+            const repositories = chosenRepositories(outcome.parts.map((part) => part.projectId))
+            const why = await whyApart(repositories)
+            if (!why) {
+              showStatus(t('Starting a project…'))
+              return await startTogether(repositories, { ...message, settings: sendSettings })
+            }
+            setSuggestNew(false)
+            setApart(why)
+            // One project with repositories of several identities is the person's to choose, never Ramu's.
+            setChoices(outcome.parts.map((part) => ({ ...part, ...(why === 'identities' ? { together: true } : {}) })))
             return
           }
           if (outcome.kind === 'unavailable' && outcome.reason === 'no-projects') {
@@ -888,16 +962,15 @@ export function NewThread({
             )
           } else if (outcome.kind === 'resolved') {
             destination = outcome.projectId
-            showStatus(t('Starting in {0}…', { 0: ws.projects.find((p) => p.id === destination)?.name ?? '' }))
-            setRouteNote(
-              `${t('Starting in')} ${ws.projects.find((p) => p.id === destination)?.name ?? ''} — ${outcome.reason}`,
-            )
+            const name = targetOf(destination)?.name ?? ''
+            showStatus(t('Starting in {0}…', { 0: name }))
+            setRouteNote(`${t('Starting in')} ${name} — ${outcome.reason}`)
           } else if (outcome.kind === 'ambiguous') {
-            setChoices(
-              outcome.candidates.filter(
-                (c) => ws.projects.some((p) => p.id === c.projectId) || otherHosts.targets.has(c.projectId),
-              ),
-            )
+            const fits = outcome.candidates.filter((c) => !!targetOf(c.projectId))
+            const together = (outcome.together ?? []).filter((id) => fits.some((c) => c.projectId === id))
+            const why = together.length > 1 ? await whyApart(chosenRepositories(together)) : 'hosts'
+            const offered = !why || why === 'identities'
+            setChoices(fits.map((c) => (offered && together.includes(c.projectId) ? { ...c, together: true } : c)))
             return
           } else if (outcome.kind === 'unknown') {
             setChoices(ws.projects.filter((p) => p.id !== NO_PROJECT).map((p) => ({ projectId: p.id, reason: '' })))
@@ -911,6 +984,10 @@ export function NewThread({
             )
             return
           }
+        }
+        if (destination && otherHosts.targets.has(destination)) {
+          await startElsewhere(destination, { ...message, settings: sendSettings })
+          return
         }
         if (destination === NO_PROJECT) {
           target = {
@@ -966,20 +1043,18 @@ export function NewThread({
         }
         setChoices(null)
       }
-      const fingerprint = JSON.stringify([
+      const requestId = requestIdFor(
         host.id,
         target.projectId,
         messageTitle,
-        outgoing,
+        words,
         target.mode,
         target.workspaceId,
         target.branchPrefix,
         target.naming,
         target.branch,
         ready.map((file) => file.id),
-      ])
-      if (creationRequest.current?.fingerprint !== fingerprint)
-        creationRequest.current = { fingerprint, id: crypto.randomUUID() }
+      )
       // The host makes the thread, sets it up and starts its agent on its own, so the thread lists and opens now and
       // its start goes on even if the person leaves; it shows its first message and how the start goes.
       const { task } = await host.invoke(
@@ -992,18 +1067,18 @@ export function NewThread({
           branchPrefix: target.branchPrefix,
           branchNaming: target.naming,
           branchChoice: target.branch,
-          requestId: creationRequest.current.id,
+          requestId,
           // The request that makes the thread also names its first message.
-          messageId: creationRequest.current.id,
+          messageId: requestId,
           threadModel: threadWorkModel(sendSettings),
         },
         undefined,
-        outgoing,
+        words,
         sendSettings,
         ready.map((file) => file.id),
         context,
       )
-      opening = { ...opening, settings: sendSettings, messageId: creationRequest.current.id }
+      opening = { ...opening, settings: sendSettings, messageId: requestId }
       startingThreads.set(task.id, opening)
       // Listed and opened from the host's answer; the lists are read again behind it.
       ws.showTask(task)
@@ -1015,14 +1090,7 @@ export function NewThread({
       // The link lets this chat's pull request close the issue; losing it only loses that line.
       if (issue) void host.invoke('forge.linkIssue', task.id, issue).catch(() => {})
       // Its subject and pull request point at the issue it was started from; losing it only loses the link.
-      if (trackedIssue) {
-        const { id, known } = trackedIssue
-        // An older host takes no details of an issue it does not list, so they go only where they are needed.
-        const link = known
-          ? host.invoke('issues.attach', task.id, id, known)
-          : host.invoke('issues.attach', task.id, id)
-        void link.catch(() => {})
-      }
+      linkIssue(host.invoke, task.id)
       setIssue(null)
       setTrackedIssue(null)
       const consumed = consumeMessage()
@@ -1096,6 +1164,7 @@ export function NewThread({
     // Work outside every project is the rare case, so it comes last.
     { value: NO_PROJECT, label: t('No repository') },
   ]
+  const together = (choices ?? []).filter((choice) => choice.together && targetOf(choice.projectId))
   const choiceLabels = routingLabels([
     ...ws.projects.map((p) => ({ id: p.id, name: p.name, host: currentHostName })),
     ...otherHosts.candidates,
@@ -1358,11 +1427,13 @@ export function NewThread({
                 {choices && (
                   <div className="flex flex-col gap-2 px-2 py-1" role="group" aria-label={t('Choose a repository')}>
                     <p className="m-0 text-caption leading-[1.45] text-muted-foreground">
-                      {choices.length === 1 || choices.some((c) => c.reason)
-                        ? t('More than one repository could fit. Choose where to start.')
-                        : suggestNew
-                          ? t('This looks like something new. Choose where to start.')
-                          : t('No repository matched. Choose where to start.')}
+                      {apart
+                        ? t(NOT_TOGETHER_TEXT[apart])
+                        : choices.length === 1 || choices.some((c) => c.reason)
+                          ? t('More than one repository could fit. Choose where to start.')
+                          : suggestNew
+                            ? t('This looks like something new. Choose where to start.')
+                            : t('No repository matched. Choose where to start.')}
                     </p>
                     <div className="flex flex-wrap gap-1.5">
                       {!choices.some((choice) => choice.reason) && (
@@ -1371,7 +1442,9 @@ export function NewThread({
                           size="xs"
                           disabled={busy}
                           title={t('Something new that needs no repository yet')}
-                          onClick={() => void send([], undefined, NO_PROJECT).catch((e) => setError(errorText(e)))}
+                          onClick={() =>
+                            void send(asked.current.context, undefined, NO_PROJECT).catch((e) => setError(errorText(e)))
+                          }
                         >
                           {t('No repository')}
                           {suggestNew ? <span className="text-muted-foreground"> · {t('Suggested')}</span> : null}
@@ -1401,18 +1474,34 @@ export function NewThread({
                           title={choice.reason || undefined}
                           disabled={busy}
                           onClick={() =>
-                            otherHosts.targets.has(choice.projectId)
-                              ? void agentDraft
-                                  .verify()
-                                  .then((verified) => startElsewhere(choice.projectId, outgoing, verified))
-                                  .catch((e) => setError(errorText(e)))
-                              : void send([], undefined, choice.projectId).catch((e) => setError(errorText(e)))
+                            void send(asked.current.context, undefined, choice.projectId).catch((e) =>
+                              setError(errorText(e)),
+                            )
                           }
                         >
                           {choiceLabels.get(choice.projectId) ?? targetOf(choice.projectId)?.label ?? choice.projectId}
                           {choice.reason ? <span className="text-muted-foreground"> · {choice.reason}</span> : null}
                         </Button>
                       ))}
+                      {together.length > 1 && (
+                        <Button
+                          variant="secondary"
+                          size="xs"
+                          disabled={busy}
+                          title={t('One project that plans the work and starts a thread in each')}
+                          onClick={() =>
+                            void send(
+                              asked.current.context,
+                              undefined,
+                              together.map((choice) => choice.projectId),
+                            ).catch((e) => setError(errorText(e)))
+                          }
+                        >
+                          {t('Start a project with {0}', {
+                            0: together.map((choice) => targetOf(choice.projectId)?.name).join(', '),
+                          })}
+                        </Button>
+                      )}
                       <Button
                         variant="ghost"
                         size="xs"

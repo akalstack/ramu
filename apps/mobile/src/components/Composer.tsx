@@ -1064,6 +1064,8 @@ export function Composer({
     context?: FileContext[],
     /** The same attachments in full, to put back if the message is not taken. */
     files?: import('@ramu/shared/types').Attachment[],
+    /** The box as it was, as it comes back when the message is not taken. */
+    box?: UnsentDraft,
   ) => Promise<void | false> | void | false
   onStop?: () => void
   /** Stop was tapped and the host has not answered yet. */
@@ -1760,6 +1762,7 @@ export function Composer({
           sentState.attachments.map((a) => a.id),
           merged,
           sentState.attachments,
+          sentState,
         )
       } catch (error) {
         await putBack()

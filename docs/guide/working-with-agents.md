@@ -396,7 +396,7 @@ Each repository shows its own icon beside its name: in the repository picker, th
 
 ## Repositories on other hosts
 
-With **Choose for me** as the destination, New thread also weighs the repositories on your other connected hosts. A request that belongs to one of them starts there, in that repository's default checkout, and the thread opens. When the request needs work in several repositories, it starts a thread in each; when more than one repository could fit but only one needs the work, it asks. For work that always spans several repositories, add them to one repository: a folder that holds them all gives one thread every repository.
+With **Choose for me** as the destination, New thread also weighs the repositories on your other connected hosts. A request that belongs to one of them starts there, in that repository's default checkout, and the thread opens. Files you attached are copied to that host. When the request needs work in several repositories of one host, it starts a project there; when they are on different hosts, or more than one could fit but only one needs the work, it asks. For work that always spans several repositories, add them to one repository: a folder that holds them all gives one thread every repository.
 
 ## Threads sharing a checkout
 

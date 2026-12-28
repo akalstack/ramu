@@ -41,13 +41,15 @@ The foot of the sidebar shows who is signed in, or the host, with a dot for whet
 
 **New thread** (⌘N, the button at the end of the **New project** row, or **+** on the **Threads** heading) opens a message box with the repository's defaults and pickers for model, effort, access and checkout. Sending opens the thread at once with **Starting the agent…**. If it can't start, your message is back in the box. For a new worktree the checkout chip reads **New isolated worktree**; **Worktree details…** shows the branch and folder.
 
-**Choose for me** reads your first message and picks where to start:
+**Choose for me** reads your first message and picks the repository, or starts a project when the work needs several:
 
 - **One repository** it names or clearly fits: the thread starts there.
-- **Several repositories** the request needs changes in: one thread starts in each, each told which part is its own.
+- **Several repositories** that all need changes: a new project starts with your message, those repositories in its **Context**, and the model, effort and access you chose. It starts the threads and reports as one. Its first line names the repositories; until it has started a thread, **Use one repository instead** there brings your message and files back to New thread to choose one.
 - **Something new** that belongs to none of them: the thread starts with **No repository** (**Standalone** on the phone), and the agent creates a repository when the work needs one.
 
-When it can't tell, it asks, offering **No repository**, **Ask in a project** (your message moves to a new project for you to send) and the matching repositories.
+When it can't tell, it asks. If the request may need more than one, **Start a project with …** is among the choices. It also asks when the repositories belong to different identities or are on different hosts, since one project leads threads on its own host. Files, mentions and added context go along with whatever you choose, and your message leaves the box only once it has started.
+
+When no repository matches, it asks, offering **No repository**, **Ask in a project** (your message moves to a new project for you to send) and the matching repositories.
 
 **Building something new:** ask for it in a project, or in a thread with no repository. The agent creates the repository and the work continues there ([Agents](working-with-agents.md#threads-started-by-agents), [Shipping an app](shipping.md)). To make the folder yourself, use **Empty repository…** in **Settings → Repositories**: a name and where it goes.
 

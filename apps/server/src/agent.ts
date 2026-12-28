@@ -303,7 +303,7 @@ export class AgentService {
       continueNative: (...a) => parts.native.continueNative(...a),
       continueNativeTask: () => this.continueNativeTask,
       controlGoal: (...a) => parts.goals.controlGoal(...a),
-      createSession: (...a) => parts.store.createSession(...a),
+      createSession: (...a) => this.createSession(...a),
       dispatchQueued: (...a) => parts.dispatcher.dispatchQueued(...a),
       dispatchSteering: (...a) => parts.dispatcher.dispatchSteering(...a),
       get draining() {
@@ -809,6 +809,25 @@ export class AgentService {
 
   recordProjectContext(id: string, event: Extract<AgentEvent, { kind: 'project-context' }>): void {
     this.record(id, event)
+  }
+
+  /** Projects Choose for me just made, by task, whose conversation opens with these repositories. */
+  private readonly chosenFor = new Map<string, { id: string; name: string }[]>()
+
+  /** Opens a project's conversation with why it was started: now, or once its first message makes one. */
+  recordProjectChosen(taskId: string, repositories: { id: string; name: string }[]): void {
+    this.chosenFor.set(taskId, repositories)
+    const session = this.all().find((entry) => entry.taskId === taskId && !entry.parentId)
+    if (session) this.openWithChosen(session)
+  }
+
+  private openWithChosen(session: AgentSessionInfo): AgentSessionInfo {
+    const repositories = this.chosenFor.get(session.taskId)
+    if (repositories && !session.parentId) {
+      this.chosenFor.delete(session.taskId)
+      this.record(session.id, { kind: 'project-chosen', repositories })
+    }
+    return session
   }
 
   projectStarted(id: string, event: Omit<Extract<AgentEvent, { kind: 'project-started' }>, 'kind'>): void {
@@ -2243,7 +2262,7 @@ export class AgentService {
   }
 
   private createSession(...args: Parameters<SessionStore['createSession']>) {
-    return this.parts.store.createSession(...args)
+    return this.openWithChosen(this.parts.store.createSession(...args))
   }
 
   private discoverCatalog(...args: Parameters<CatalogService['discoverCatalog']>) {

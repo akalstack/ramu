@@ -13,9 +13,13 @@ export interface RoutingCandidate {
 
 export type RoutingOutcome =
   | { kind: 'resolved'; projectId: string; reason: string; via: 'name' | 'alias' | 'ai' }
-  | { kind: 'ambiguous'; candidates: { projectId: string; reason: string }[] }
+  /**
+   * More than one fits, the likeliest first, and the person picks. `together` names those that may all need changes,
+   * when it is not sure enough to start a project by itself; hosts before it leave that out.
+   */
+  | { kind: 'ambiguous'; candidates: { projectId: string; reason: string }[]; together?: string[] }
   | { kind: 'unknown' }
-  /** The request needs work in each of these projects: one thread per project, each told its part. */
+  /** The request needs changes in each of these repositories, so it is work for one of the person's projects. */
   | { kind: 'several'; parts: { projectId: string; reason: string }[] }
   /**
    * The request starts something new that belongs to no listed project. With `name` it needs its own project, made
@@ -108,7 +112,7 @@ export interface AiRoutingResult {
   reason?: unknown
   /** True when no project fits because the request starts something new. */
   new?: unknown
-  /** True when the request needs work in every listed id, not one of them. */
+  /** True when the request needs work in every listed id, false when in one of them, `unsure` when it can be either. */
   spans?: unknown
   /** With `new`: the folder name of the project the new work needs, or absent when it needs none. */
   name?: unknown
@@ -119,7 +123,7 @@ const NEW_PROJECT_NAME = /^[A-Za-z0-9][\w.-]{0,63}$/
 
 /**
  * Turn the classifier's answer into an outcome. One id from the eligible catalog with a reason that quotes catalog text
- * resolves; several ids the request names and spans start in each, other several ids ask; none is new (with a project
+ * resolves; several ids the request names and spans go together, other several ids ask; none is new (with a project
  * name when it needs one) or unknown; anything malformed or pointing outside the catalog is rejected.
  */
 export function interpretAiRouting(
@@ -150,7 +154,11 @@ export function interpretAiRouting(
         kind: 'several',
         parts: ids.map((projectId) => ({ projectId, reason: `Mentions “${byId.get(projectId)!.name}”` })),
       }
-    return { kind: 'ambiguous', candidates: ids.map((projectId) => ({ projectId, reason })) }
+    return {
+      kind: 'ambiguous',
+      candidates: ids.map((projectId) => ({ projectId, reason })),
+      ...(result.spans === true || result.spans === 'unsure' ? { together: ids } : {}),
+    }
   }
   const chosen = byId.get(ids[0]!)!
   if (!reason || !groundedIn(reason, chosen))
@@ -223,16 +231,6 @@ export function settleCopies(
       via: 'name',
     }
   }
-  return { kind: 'ambiguous', candidates: kept }
-}
-
-/**
- * The first message of one thread of a request that spans several projects: what the person wrote, and for the agent
- * alone, which part is this thread's and that the other projects have their own threads.
- */
-export function partPrompt(prompt: string, project: string, others: readonly string[]): string {
-  const hidden = `This request spans ${[project, ...others].join(', ')}. This thread works in ${project}: do the part of it that belongs there. ${others.join(', ')} ${others.length === 1 ? 'has its own thread' : 'each have their own thread'} for the rest, started at the same time; agree on shared names or interfaces through the request rather than guessing.`
-  // The same hidden block as chat/visibleMessage's withHiddenContext; this module imports nothing, as the phone's tests
-  // load it straight from source.
-  return `${prompt}\n\n<ramu-context>\n${hidden}\n</ramu-context>`
+  const together = outcome.together?.filter((id) => !dropped.has(id)) ?? []
+  return { kind: 'ambiguous', candidates: kept, ...(together.length > 1 ? { together } : {}) }
 }
