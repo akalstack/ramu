@@ -5,6 +5,7 @@ import type { Task } from '@ramu/shared/types'
 
 type Action = { key?: string; label?: ReactNode; disabled?: boolean; onSelect?: () => void }
 const state = vi.hoisted(() => ({ actions: [] as Action[], calls: [] as unknown[][], activeHost: 'remote' }))
+vi.mock('../src/sidebar/projects/ProjectHoverCard', () => ({ ProjectHoverCard: () => null }))
 vi.mock('../src/composer/outbox', () => ({ useWaitingMessages: () => null }))
 vi.mock('../src/workspace/computers', () => ({ useComputers: () => null }))
 vi.mock('../src/workspace/HostProvider', () => ({
@@ -24,6 +25,7 @@ vi.mock('../src/workspace/workspace', () => {
     tasks: [],
     workspaces: [],
     bindings: {},
+    projectOf: () => undefined,
     ui: { openTaskIds: [], activeTaskId: null },
     unread: new Set(),
     refresh: async () => {},
@@ -104,7 +106,7 @@ it('names a thread with AI from the Rename dialog only, not from its own menu it
   expect(keys()).not.toContain('rename-ai')
 })
 
-it('draws exactly the shared menu, for a chat and for a thread', async () => {
+it('draws the shared menu, for a chat and for a thread', async () => {
   const { threadMenu, threadMenuFacts } = await import('@ramu/shared/chat/threadMenu')
   const { IN_APP_CHAT_ID } = await import('@ramu/shared/chat/conversations')
   const chat: Task = { ...task, projectId: 'no-project', channel: { id: IN_APP_CHAT_ID, name: 'Chat', inApp: true } }
@@ -123,7 +125,8 @@ it('draws exactly the shared menu, for a chat and for a thread', async () => {
       hosts: [],
     })
       .flat()
-      .map((item) => item.label)
+      // The desktop shows a project's threads and files beside its details.
+      .flatMap((item) => (item.action === 'details' ? [item.label, 'Threads', 'Files'] : [item.label]))
     expect(drawn).toEqual(model)
   }
 })

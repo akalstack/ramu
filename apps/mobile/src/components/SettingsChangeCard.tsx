@@ -71,7 +71,7 @@ export function SettingsChangeCard({ computerId, cardId }: { computerId: string;
         {say(row.title)}
         <T size={font.caption} tone="text2">
           {' · '}
-          {say(SETTINGS_MENU.find((entry) => entry.id === row.section)?.label ?? row.section)}
+          {row.repository ?? say(SETTINGS_MENU.find((entry) => entry.id === row.section)?.label ?? row.section)}
         </T>
       </T>
       <T size={font.caption} tone="text2">

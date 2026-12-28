@@ -2,6 +2,7 @@ import type {
   ComputerAction,
   ComputerBackend,
   ComputerCapture,
+  ComputerPerformOptions,
   ComputerRuntimeStatus,
   ComputerTarget,
 } from '@ramu/shared/computerBridge'
@@ -80,9 +81,13 @@ export class ComputerRouter implements ComputerBackend {
   perform(
     target: ComputerTarget,
     action: ComputerAction,
-    options?: { byPerson?: boolean },
+    options?: ComputerPerformOptions,
   ): Promise<ComputerCapture | void> {
     return this.pick(target).perform(target, action, options)
+  }
+
+  search(target: ComputerTarget, words: string) {
+    return this.pick(target).search?.(target, words) ?? Promise.resolve(null)
   }
 
   releaseInput(target: ComputerTarget): void {

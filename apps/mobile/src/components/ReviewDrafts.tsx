@@ -1,3 +1,4 @@
+import { CutText } from './CutText'
 import { ActionError } from './Screen'
 import { PullRequestMarkdown } from './PullRequestMarkdown'
 import { useState } from 'react'
@@ -301,9 +302,9 @@ function ReplyItem({
   return (
     <View style={{ gap: space.s }}>
       <Divider />
-      <T size={font.caption} tone="text2" mono numberOfLines={1}>
+      <CutText size={font.caption} tone="text2" mono>
         {thread?.path ? `${thread.path}${thread.line ? `:${thread.line}` : ''}` : say('Conversation')}
-      </T>
+      </CutText>
       {last ? (
         <View style={{ borderLeftWidth: 2, borderLeftColor: c.line2, paddingLeft: space.s }}>
           <T size={font.caption} tone="text2" weight="600">
@@ -470,9 +471,9 @@ function Review({
             <View key={comment.id} style={{ gap: space.s }}>
               <Divider />
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-                <T size={font.caption} tone="text2" mono numberOfLines={1} style={{ flex: 1 }}>
+                <CutText size={font.caption} tone="text2" mono fill>
                   {`${comment.path}:${comment.line}`}
-                </T>
+                </CutText>
                 {readOnly ? null : (
                   <IconButton
                     icon={Trash2}

@@ -2,8 +2,17 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { appModule } from './tsModule.mjs'
 
-const { groupBeside, groupsOf, moveToGroup, moveToNewGroup, removeGroup, renameGroup, swapGroups } =
-  appModule('runtime/projectGroups')
+const {
+  applyTidyUp,
+  askTidyUp,
+  groupBeside,
+  groupsOf,
+  moveToGroup,
+  moveToNewGroup,
+  removeGroup,
+  renameGroup,
+  swapGroups,
+} = appModule('runtime/projectGroups')
 const { currentToast } = appModule('runtime/toast')
 const { arrangeSections } = appModule('runtime/threadGroups')
 
@@ -129,4 +138,55 @@ test('Arrange has a list for each group', () => {
       ['Work', ['two', 'one']],
     ],
   )
+})
+
+test('Tidy up asks each host once, leaves out those that cannot group, and one Undo puts all back', async () => {
+  const { get, calls, read, of } = fakeStore(
+    [
+      project('one', 'a', null),
+      project('two', 'a', null),
+      project('gone', 'a', null, { status: 'archived' }),
+      project('old', 'b'),
+      project('away', 'c', null),
+    ],
+    { offline: ['c'] },
+  )
+  const invoke = get().invoke
+  get().invoke = async (...args) => {
+    await invoke(...args)
+    return args[1] === 'projects.suggestGroups'
+      ? { groups: [{ name: 'Trips', projects: ['one', 'two'] }], archive: ['two'] }
+      : undefined
+  }
+  const answer = await askTidyUp(get)
+  assert.deepEqual(calls, [['a', 'projects.suggestGroups']])
+  assert.deepEqual(
+    answer.projects.map((each) => each.taskId),
+    ['one', 'two', 'old', 'away'],
+  )
+  assert.deepEqual(
+    answer.suggested[0].groups[0].projects.map((each) => each.id),
+    ['a:one', 'a:two'],
+  )
+  assert.deepEqual(answer.notes, [
+    { host: 'b', text: 'Update Ramu on that computer to group its projects.' },
+    { host: 'c', text: 'This host is offline, so its projects stay as they are.' },
+  ])
+  assert.deepEqual(read(), [])
+  const trips = { id: 'g3', name: 'Trips', place: 0, at: 1 }
+  applyTidyUp(get, [{ project: of('one'), group: trips }], [of('two')])
+  assert.deepEqual(read(), [['Trips', ['one']]])
+  await settled()
+  assert.equal(of('two').status, 'archived')
+  currentToast().action.run()
+  await settled()
+  assert.deepEqual(read(), [])
+  assert.equal(of('two').status, 'idle')
+})
+
+test('a host whose model fails says why and gives no groups', async () => {
+  const { get } = fakeStore([project('one', 'a', null)], { refuse: 'Usage limit reached' })
+  const answer = await askTidyUp(get)
+  assert.deepEqual(answer.suggested, [])
+  assert.deepEqual(answer.notes, [{ host: 'a', text: 'Usage limit reached' }])
 })

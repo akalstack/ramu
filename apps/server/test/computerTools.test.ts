@@ -223,6 +223,10 @@ it('takes the screen back from a phone that was left alone or went away, not fro
   expect(await open()).toBe(false)
   session.takeControl('phone')
   session.controllerDisconnected('phone')
+  // Its connection may come back in a moment, so the agent waits; once it does not, the screen is free.
+  expect(await open()).toBe(true)
+  session.controllerDisconnected('phone', true)
+  expect(session.state.controller).toEqual({ kind: 'none' })
   expect(await open()).toBe(false)
 })
 
@@ -331,7 +335,8 @@ it('reuses backend post-action capture without a second capture call and allows 
     width: 800,
     height: 600,
     scale: 1,
-    text: 'after-ok',
+    outline: [{ depth: 0, role: 'button', name: 'after-ok', ref: 1 }],
+    tellsLittle: true as const,
   }
   const backend: ComputerBackend & { capture: ReturnType<typeof vi.fn>; perform: ReturnType<typeof vi.fn> } = {
     status: () => ({ available: true as const, computer: { id: 'local', name: 'Mac' } }),
@@ -365,7 +370,7 @@ it('reuses backend post-action capture without a second capture call and allows 
   )
   const nextJson = JSON.parse((scrolled.content as { text: string }[])[0]!.text)
   expect(nextJson.observationId).not.toBe(firstId)
-  expect(nextJson.accessibility).toBe('after-ok')
+  expect((scrolled.content as { text: string }[])[1]!.text).toBe('[1] button "after-ok"')
 
   // Explicitly passing the old observationId or zero-delta scroll still fails.
   expect(

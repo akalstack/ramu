@@ -12,7 +12,9 @@ const state = vi.hoisted(() => ({
   events: [] as string[],
   calls: [] as unknown[][],
   tasks: [] as unknown[],
+  bindings: {} as Record<string, unknown[]>,
 }))
+vi.mock('../src/sidebar/projects/ProjectHoverCard', () => ({ ProjectHoverCard: () => null }))
 vi.mock('../src/composer/outbox', () => ({ useWaitingMessages: () => null }))
 vi.mock('../src/workspace/computers', () => ({
   useComputers: () => ({
@@ -44,12 +46,14 @@ vi.mock('../src/workspace/workspace', () => {
     get tasks() {
       return state.tasks
     },
-    workspaces: [{ id: 'w', name: 'Garden' }],
-    bindings: {},
+    workspaces: [{ id: 'w', name: 'Garden', path: '/work/garden', branch: 'feat/water' }],
+    get bindings() {
+      return state.bindings
+    },
     ui: { openTaskIds: [], activeTaskId: null },
     unread: new Set(),
     refresh: async () => {},
-    projectOf: () => undefined,
+    projectOf: (id: string) => (id === 'c1' ? undefined : { id: 'garden', name: 'garden', root: '/code/garden' }),
     openTask: (id: string) => void state.events.push(`open ${id}`),
   }
   return {
@@ -96,6 +100,7 @@ vi.mock('../src/workspace/threadScreen', () => ({
   useThreadScreen() {},
 }))
 import { TaskRow } from '../src/sidebar/projects/TaskRow'
+import { ipcQueryKeyOn, queryClient } from '../src/dataQueries'
 import { useOpenThreadMenu } from '../src/workspace/threadMenu'
 import { setGroupedProjects } from '../src/navigation/projectGroups'
 
@@ -214,7 +219,17 @@ it('orders a thread’s menu by use, without what the row under the message box 
 
 it('shows a view-only device only what it may do', () => {
   state.viewOnly = true
-  expect(title(thread).map((entry) => entry.key)).toEqual(['copy', 'sep-find', 'find', 'tool-calls', 'agents', 'aside'])
+  expect(title(thread).map((entry) => entry.key)).toEqual([
+    'place-0',
+    'copy-path',
+    'sep-place',
+    'copy',
+    'sep-find',
+    'find',
+    'tool-calls',
+    'agents',
+    'aside',
+  ])
 })
 
 it('opens the thread first, then acts, from a row on any host', () => {
@@ -247,6 +262,40 @@ it('gives every row of a project’s menu something to do, and pauses or resumes
     chosen.onSelect!()
     expect(state.calls).toEqual([[method, 'c1', ...button]])
   }
+})
+
+it('offers a project’s threads and files beside its details, with its context once it was read', () => {
+  const labels = () => words(read(title(chat)))
+  const at = (list: unknown[]) => list.slice(list.indexOf('Project details'), list.indexOf('Project details') + 3)
+  expect(at(labels())).toEqual(['Project details', 'Threads', 'Files'])
+  queryClient.setQueryData(ipcQueryKeyOn('studio', 'chats.context', 'c1'), [
+    { kind: 'repository', id: 'garden', name: 'garden', path: '/code/garden' },
+    { kind: 'folder', path: '/notes/plans', name: 'plans' },
+  ])
+  expect(at(labels())).toEqual(['Project details', 'Threads', ['Files', ['Project folder', 'garden', 'plans']]])
+  state.viewOnly = true
+  expect(at(labels()).slice(0, 2)).toEqual(['Project details', 'Threads'])
+  expect(labels()).not.toContain('Files')
+  queryClient.clear()
+})
+
+it('says where a thread works when no row under a message box does', () => {
+  const place = (task: Task) => words(read(title(task))).slice(0, 2)
+  const starting = { ...thread, executionState: undefined } as Task
+  expect(place(thread)[0]).toBe('Rename…')
+  expect(place(starting)).toEqual(['# garden · Isolated worktree · feat/water', 'Copy path'])
+  expect(place({ ...starting, mode: 'current', workspaceId: null, branch: 'main' })[0]).toBe(
+    '# garden · Current checkout · main',
+  )
+  state.bindings = {
+    t1: [
+      { repoId: 'g', repoName: 'garden', checkedOut: 'main' },
+      { repoId: 'a', repoName: 'api', checkedOut: 'dev' },
+    ],
+  }
+  state.viewOnly = true
+  expect(place(thread)).toEqual(['# garden · Isolated worktree · main', '# api · Isolated worktree · dev'])
+  state.bindings = {}
 })
 
 it('offers a project the groups of every host, a new one and the way out, but not on a host that keeps none', () => {

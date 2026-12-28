@@ -644,6 +644,14 @@ describe('MCP proxy and tool_invoke unwrapping', () => {
     expect(normalizeToolUse(normal)).toBe(normal)
   })
 
+  it('says an app was read, or looked at when its picture came with it', () => {
+    const call = ramuTool(use('mcp__ramu__computer_observe', {}))!
+    const row = (data: object) => describeRamuTool(call, JSON.stringify(data))
+    expect(row({ app: 'Notes' })).toMatchObject({ done: 'Read', subject: 'Notes' })
+    expect(row({ app: 'Notes', picture: true })).toMatchObject({ done: 'Looked at', subject: 'Notes' })
+    expect(row({ width: 10 })).toMatchObject({ done: 'Looked at the screen' })
+  })
+
   it('reads the arguments of a call only when they can hold another call', () => {
     const parse = vi.spyOn(JSON, 'parse')
     const edit = {

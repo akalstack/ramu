@@ -7,6 +7,7 @@ import { claudeOfferAsk, type PluginReviews, type ReviewAsk } from '@ramu/shared
 import type { InstalledPlugin } from '@ramu/shared/plugins'
 import type { Project } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
+import { GrowingRows } from '@/components/growing-rows'
 import { Badge } from '@/components/ui/badge'
 import { t, useLanguage } from '../i18n'
 import { ExtensionGrid, ExtensionItem, SectionTitle } from '../connectors/parts'
@@ -97,27 +98,28 @@ export function ClaudeCodeGroup({
         <>
           <SectionTitle title={t('From Claude Code marketplaces')} count={offers.length} />
           <ExtensionGrid label={t('From Claude Code marketplaces')}>
-            {offers.map((offer) => (
-              <ExtensionItem
-                endRoom
-                key={offer.id}
-                name={offer.name}
-                subtitle={offer.description}
-                badge={<TrustBadge trust="community" origin={shownOrigin(offer.origin, offer.id)} />}
-                onOpen={() => startOffer(offer)}
-                onAhead={() => reviews.ahead(claudeOfferAsk(offer))}
-                action={
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    aria-label={t('Install {name}', { name: offer.name })}
-                    onClick={() => startOffer(offer)}
-                  >
-                    {t('Install')}
-                  </Button>
-                }
-              />
-            ))}
+            <GrowingRows items={offers} itemKey={(offer) => offer.id}>
+              {(offer) => (
+                <ExtensionItem
+                  endRoom
+                  name={offer.name}
+                  subtitle={offer.description}
+                  badge={<TrustBadge trust="community" origin={shownOrigin(offer.origin, offer.id)} />}
+                  onOpen={() => startOffer(offer)}
+                  onAhead={() => reviews.ahead(claudeOfferAsk(offer))}
+                  action={
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      aria-label={t('Install {name}', { name: offer.name })}
+                      onClick={() => startOffer(offer)}
+                    >
+                      {t('Install')}
+                    </Button>
+                  }
+                />
+              )}
+            </GrowingRows>
           </ExtensionGrid>
         </>
       )}

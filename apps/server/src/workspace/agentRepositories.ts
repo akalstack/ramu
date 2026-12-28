@@ -19,6 +19,8 @@ export interface RepositoryReach {
   usual: readonly AgentRepository[]
   /** The repository an agent named, by its name, an alias or its id. */
   named(name: string): AgentRepository
+  /** The identity a repository belongs to when it is kept apart from this thread; null for one within reach. */
+  apart(id: string): { id: string; name: string } | null
   /** The one a change goes to: the one named, else the only usual one. */
   one(name?: string): AgentRepository
 }
@@ -56,21 +58,27 @@ export function repositoryReach(
   const usual = own ? [{ id: own.id, name: own.name }] : context.filter(({ id }) => rules.loginAllowed(id, session))
   const names = (list: readonly AgentRepository[]) => list.map(({ name }) => name).join(', ')
 
-  const checked = ({ id, name }: AgentRepository): AgentRepository => {
-    if (id === own?.id) return { id, name }
+  const apart = (id: string) => {
     const identity = rules.identityOf(id)
-    const given = context.some((entry) => entry.id === id)
+    if (!identity || id === own?.id || context.some((entry) => entry.id === id)) return null
     const reached = new Set(
       own || !context.length
         ? [rules.identityOf(own?.id ?? null)?.id]
         : context.map((entry) => rules.identityOf(entry.id)?.id),
     )
-    if (identity && !given && !reached.has(identity.id))
+    return reached.has(identity.id) ? null : identity
+  }
+  const checked = ({ id, name }: AgentRepository): AgentRepository => {
+    if (id === own?.id) return { id, name }
+    const identity = apart(id)
+    if (identity)
       throw new Error(
         `${name} belongs to another identity (${identity.name}), which is kept apart from this thread. ${own ? `Work on it in a thread of ${name}.` : `The person can add ${name} to this project's Context to use it here.`}`,
       )
     if (!rules.loginAllowed(id, session))
-      throw new Error(`This thread's login is not one of ${identity?.name ?? 'the identity'} that ${name} belongs to.`)
+      throw new Error(
+        `This thread's login is not one of ${rules.identityOf(id)?.name ?? 'the identity'} that ${name} belongs to.`,
+      )
     return { id, name }
   }
 
@@ -105,6 +113,7 @@ export function repositoryReach(
     own: own && { id: own.id, name: own.name },
     usual,
     named,
+    apart,
     one(name) {
       if (name?.trim()) return named(name)
       if (usual.length === 1) return usual[0]!
