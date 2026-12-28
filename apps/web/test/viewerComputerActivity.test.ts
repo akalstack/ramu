@@ -79,7 +79,8 @@ vi.mock('@/components/ui/dialog', () => ({
   DialogHeader: 'div',
   DialogTitle: 'h3',
 }))
-import { ControlBar } from '../src/views/ControlBar'
+import { AgentOutline } from '../src/chat/AgentPointer'
+import { ControlBar, ControlButton, ScreenHeader } from '../src/views/ControlBar'
 import { ComputerActivity, ComputerGrantDialog, ScreenView, useComputerActivity } from '../src/chat/ComputerActivity'
 type Node = { type?: unknown; props: Record<string, any> }
 const nodes = (value: unknown): Node[] =>
@@ -362,14 +363,20 @@ it('sends a click refused for a stale picture once more while this device contro
 })
 
 /** The viewer's own controls, with the screen held by `controller` and everything that could add a second one. */
-const controlled = async (over: Record<string, unknown>, screen: 'computer' | 'device' = 'computer') => {
+const controlled = async (
+  over: Record<string, unknown>,
+  screen: 'computer' | 'device' = 'computer',
+  frames: 'shown' | 'failed' | 'awaited' = 'shown',
+) => {
   state.viewer = false
   const held = { ...session, controller: { kind: 'agent', runId: 'r' }, handoffRequest: null, ...over }
   state.invoke.mockImplementation(async (method) => {
     if (method === 'computer.session') return held
     if (method === 'computer.status') return { runtime: { available: true } }
-    // The picture fails while the agent has it, so an error strip is up too.
-    if (method === 'computer.frame') throw new Error('The screen could not be captured.')
+    if (method !== 'computer.frame') return
+    if (frames === 'failed') throw new Error('The screen could not be captured.')
+    if (frames === 'awaited') return new Promise(() => {})
+    return { data: 'AA', mimeType: 'image/png', width: 10, height: 10, capturedAt: Date.now(), generation: 1 }
   })
   const RenderViewer = await tabViewer(screen)
   for (let i = 0; i < 3; i++) {
@@ -380,12 +387,18 @@ const controlled = async (over: Record<string, unknown>, screen: 'computer' | 'd
   expect(picture.props.tabIndex).toBe(0)
   picture.props.onPointerDown({ button: 0 })
   const tree = nodes(RenderViewer())
-  const bars = tree.filter((node) => node.type === ControlBar)
-  expect(bars).toHaveLength(1)
+  const headers = tree.filter((node) => node.type === ScreenHeader)
+  expect(headers).toHaveLength(1)
+  // The header has the one status: nothing else on screen says it, or that the picture is on its way.
+  const texts = tree.flatMap((node) => [node.props.children].flat()).filter((child) => typeof child === 'string')
+  expect(texts).not.toContain(headers[0]!.props.bar.status)
+  expect(tree.filter((node) => node.type === ControlButton).map((node) => node.props.bar)).toEqual([
+    headers[0]!.props.bar,
+  ])
   const words = tree.filter((node) => node.type === 'Button').map((node) => [node.props.children].flat().at(-1))
   expect(words).not.toContain('Take over')
   expect(words).not.toContain('Let agent continue')
-  return { props: bars[0]!.props, words }
+  return { props: headers[0]!.props, words, outlined: tree.some((node) => node.type === AgentOutline) }
 }
 it('has one control for a computer, with Stop beside it, whatever else is on screen', async () => {
   const agent = await controlled({})
@@ -396,6 +409,23 @@ it('calls a test device a device, and needs no Stop beside it', async () => {
   const agent = await controlled({ ...device, controller: { kind: 'agent', runId: 'r' } }, 'device')
   expect(agent.props.bar).toMatchObject({ status: 'Agent is using this device', action: 'take' })
   expect(agent.words).not.toContain('Stop the agent')
+})
+it('outlines the picture while the agent has it', async () => {
+  expect((await controlled({})).outlined).toBe(true)
+})
+it('has no outline on a screen in use on another device', async () => {
+  const other = await controlled({ controller: { kind: 'human', deviceId: 'x' }, controlledHere: false })
+  expect(other.outlined).toBe(false)
+  expect(other.props.bar).toMatchObject({ status: 'In use on another device', tone: 'still', action: 'take' })
+})
+it('says only the wait while there is no picture, with nothing to take over', async () => {
+  const waiting = await controlled({}, 'computer', 'awaited')
+  expect(waiting.props.bar).toMatchObject({ status: 'Connecting…', tone: 'busy', action: null })
+  expect(waiting.outlined).toBe(false)
+})
+it('says only what is wrong when the screen cannot be shown', async () => {
+  const failed = await controlled({}, 'computer', 'failed')
+  expect(failed.props.bar).toMatchObject({ status: 'Not available', tone: 'error', action: null })
 })
 it('never puts a control button in the tray row', async () => {
   state.viewer = false

@@ -1,24 +1,20 @@
 import { BaseWindow, ImageView, nativeImage, type BrowserWindow, type NativeImage, type Rectangle } from 'electron'
-import {
-  POINTER_COLOR,
-  POINTER_DOT,
-  POINTER_EDGE,
-  POINTER_PRESS_MS,
-  POINTER_RING,
-  type AgentPointer,
-} from '@ramu/shared/agentPointer'
+import { POINTER_DOT, POINTER_EDGE, POINTER_PRESS_MS, POINTER_RING, type AgentPointer } from '@ramu/shared/agentPointer'
 
 /** Drawn at twice the size, so it is sharp on a Retina screen; other screens scale it down. */
 const PIXELS = 2
 
+/** A saved theme color, `#rgb` or `#rrggbb` with or without an alpha, as its channels. */
+function rgb(color: string): [number, number, number] {
+  const digits = color.slice(1)
+  const long = digits.length === 3 ? [...digits].map((digit) => digit + digit).join('') : digits
+  return [0, 2, 4].map((at) => parseInt(long.slice(at, at + 2), 16)) as [number, number, number]
+}
+
 /** The dot, with a ring around it while a click is marked, as premultiplied BGRA pixels. */
-function drawPointer(pressed: boolean): NativeImage {
+function drawPointer(pressed: boolean, color: string): NativeImage {
   const side = POINTER_RING * PIXELS
-  const [red, green, blue] = [1, 3, 5].map((at) => parseInt(POINTER_COLOR.slice(at, at + 2), 16)) as [
-    number,
-    number,
-    number,
-  ]
+  const [red, green, blue] = rgb(color)
   const pixels = Buffer.alloc(side * side * 4)
   /** How much of a pixel at this distance a disc of this radius covers. */
   const cover = (distance: number, radius: number) => Math.min(1, Math.max(0, (radius - distance) * PIXELS + 0.5))
@@ -61,6 +57,8 @@ export class AgentPointerWindow {
   private pressed: ReturnType<typeof setTimeout> | undefined
   constructor(
     private readonly window: () => BrowserWindow | null,
+    /** The theme's accent as it is now: the agent's pointer and its status have one color. */
+    private readonly color: () => string,
     private readonly platform: NodeJS.Platform = process.platform,
   ) {}
 
@@ -110,7 +108,7 @@ export class AgentPointerWindow {
     })
     window.setIgnoreMouseEvents(true)
     const image = new ImageView()
-    image.setImage(drawPointer(false))
+    image.setImage(drawPointer(false, this.color()))
     window.setContentView(image)
     this.overlay = { window, image }
     window.showInactive()
@@ -118,7 +116,7 @@ export class AgentPointerWindow {
 
   private press(pressed: boolean) {
     clearTimeout(this.pressed)
-    this.overlay?.image.setImage(drawPointer(pressed))
+    this.overlay?.image.setImage(drawPointer(pressed, this.color()))
     if (pressed) this.pressed = setTimeout(() => this.press(false), POINTER_PRESS_MS)
   }
 
