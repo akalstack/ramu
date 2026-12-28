@@ -975,6 +975,8 @@ type AgentEventBody =
       previous?: AgentSettings
       /** The thread now works in this folder, which the person chose; its settings stayed as they were. */
       movedTo?: string
+      /** The branch that folder is on, when it is a worktree of its own. */
+      movedBranch?: string
       /** Moved here by usage-limit fallback, not by the person: the thread returns to where it was before once that has room. */
       limitMove?: boolean
       /** Why the conversation is handed over and, once the next launch has built it, what was carried. Present only with `handoff`. */

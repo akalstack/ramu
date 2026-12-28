@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type {
   ComputerAction,
   ComputerBackend,
@@ -7,7 +7,8 @@ import type {
   ComputerTarget,
 } from '@ramu/shared/computerBridge'
 import { ComputerService, TEST_DEVICE_GENERATIONS } from '../src/computer/service'
-import { ComputerRefusal, HUMAN_IDLE_MS } from '../src/computer/session'
+import { ComputerRefusal, DEVICE_SEEN_MS, HUMAN_IDLE_MS } from '../src/computer/session'
+import { AGENT_QUIET_MS, RECONNECT_MS } from '@ramu/shared/control/lease'
 import { computerInputRefusal } from '@ramu/shared/computerControl'
 
 const target: ComputerTarget = { id: 'calc', kind: 'app', name: 'Calculator' }
@@ -175,17 +176,79 @@ describe('computer session', () => {
     expect(session.state.controller).toEqual({ kind: 'human', deviceId: 'phone' })
   })
 
-  it('pauses on controller disconnect, releases held input, and lets the agent take it back', () => {
-    const { session, backend } = setup()
-    session.takeControl('phone')
-    const before = backend.released
-    session.controllerDisconnected('phone')
-    expect(session.state.paused).toBe(true)
-    expect(session.state.controller).toEqual({ kind: 'human', deviceId: 'phone' })
-    expect(backend.released).toBeGreaterThan(before)
-    // The device went away: nobody is using it, so the agent's next step takes it.
-    session.open('run')
-    expect(session.state.controller).toEqual({ kind: 'agent', runId: 'run' })
+  it('keeps the screen for a device that lost its connection, and frees it when it stays away', () => {
+    vi.useFakeTimers()
+    try {
+      const { session, backend } = setup()
+      session.takeControl('phone')
+      const before = backend.released
+      session.controllerDisconnected('phone')
+      expect(session.state).toMatchObject({ paused: true, controller: { kind: 'human', deviceId: 'phone' } })
+      expect(backend.released).toBeGreaterThan(before)
+      expect(() => session.open('run')).toThrow(/lost its connection/)
+      // Back in time: it carries on, with nothing to take over.
+      vi.advanceTimersByTime(RECONNECT_MS - 1)
+      session.seen('phone')
+      expect(session.state).toMatchObject({ paused: false, controller: { kind: 'human', deviceId: 'phone' } })
+      session.controllerDisconnected('phone')
+      vi.advanceTimersByTime(RECONNECT_MS)
+      // Free for anyone, never handed straight to the agent.
+      expect(session.state).toMatchObject({ paused: false, controller: { kind: 'none' } })
+      session.open('run')
+      expect(session.state).toMatchObject({ controller: { kind: 'agent', runId: 'run' }, observed: false })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('notices a device that stopped asking for the screen, but never counts the person at the computer as away', () => {
+    vi.useFakeTimers()
+    try {
+      const { session } = setup()
+      session.takeControl('phone')
+      vi.advanceTimersByTime(DEVICE_SEEN_MS - 1)
+      session.seen('phone')
+      vi.advanceTimersByTime(DEVICE_SEEN_MS - 1)
+      expect(session.state.paused).toBe(false)
+      vi.advanceTimersByTime(1)
+      expect(session.state.paused).toBe(true)
+      vi.advanceTimersByTime(RECONNECT_MS)
+      expect(session.state.controller).toEqual({ kind: 'none' })
+      session.takeControl('local')
+      vi.advanceTimersByTime(60 * 60_000)
+      expect(session.state).toMatchObject({ paused: false, controller: { kind: 'human', deviceId: 'local' } })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('is free for the person once the agent leaves it alone in a long turn, or waits for them', async () => {
+    vi.useFakeTimers()
+    try {
+      const { session, backend } = setup()
+      session.open('run')
+      await session.observe('run')
+      vi.advanceTimersByTime(AGENT_QUIET_MS - 1)
+      expect(session.state.quiet).toBe(false)
+      vi.advanceTimersByTime(1)
+      expect(session.state.quiet).toBe(true)
+      // The person just uses it. The agent then has to wait, and to look again before it acts.
+      await session.humanInput('phone', session.state.generation, { kind: 'key', key: 'x' })
+      expect(session.state.controller).toEqual({ kind: 'human', deviceId: 'phone' })
+      expect(() => session.open('run')).toThrow(/is using this/)
+      session.stop('run')
+      session.takeControl('phone')
+      session.giveToAgent('phone', 'next')
+      const frame = await session.observe('next')
+      session.rest('next')
+      expect(session.state.quiet).toBe(true)
+      // Nobody used it meanwhile: the agent carries on from what it saw.
+      await session.act('next', frame.id, { kind: 'key', key: 'a' })
+      expect(session.state).toMatchObject({ quiet: false, controller: { kind: 'agent', runId: 'next' } })
+      expect(backend.performed.map((action) => ('key' in action ? action.key : ''))).toEqual(['x', 'a'])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('control follows use: first input takes a free screen, and the agent takes it back once the person stops', async () => {
@@ -199,7 +262,7 @@ describe('computer session', () => {
     expect(session.state.controller).toEqual({ kind: 'agent', runId: 'run' })
   })
 
-  it('a screen the person handed back is not taken again by their input until they take it', async () => {
+  it('a screen the person handed back a moment ago is not taken again by input that arrives late', async () => {
     const { session } = setup()
     session.takeControl('phone')
     session.giveToAgent('phone', 'run')
@@ -281,12 +344,12 @@ describe('computer session', () => {
     const first = await session.observe('run')
     backend.perform = async (_target, action) => {
       backend.performed.push(action)
-      return { mimeType: 'image/png', data: 'QUZURVI=', width: 400, height: 300, scale: 2, text: 'after-tree' }
+      return { mimeType: 'image/png', data: 'QUZURVI=', width: 400, height: 300, scale: 2, selected: 'after' }
     }
     const next = await session.act('run', first.id, { kind: 'click', x: 10, y: 10 })
     expect(next).not.toBeNull()
     expect(next!.id).not.toBe(first.id)
-    expect(next!.capture.text).toBe('after-tree')
+    expect(next!.capture.selected).toBe('after')
     expect(session.currentObservationId()).toBe(next!.id)
     await expect(session.act('run', first.id, { kind: 'key', key: 'Enter' })).rejects.toThrow(/out of date/)
     await expect(session.act('run', next!.id, { kind: 'key', key: 'Enter' })).resolves.toMatchObject({

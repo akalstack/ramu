@@ -40,7 +40,7 @@ import {
 } from '@ramu/shared/chat/turnResult'
 import { automaticCompactionOrigin, compactionSizes } from '@ramu/shared/chat/compaction'
 import { providerWaitState, type ProviderWaitState } from '@ramu/shared/chat/providerWait'
-import { CHOICE_REASONS, chosenByPerson, foldSettingsChanges, settingsReason } from '@ramu/shared/chat/settingsChanges'
+import { chosenByPerson, foldSettingsChanges } from '@ramu/shared/chat/settingsChanges'
 import { foldRepeats } from '@ramu/shared/chat/repeats'
 import { foldThreadQuestions } from '@ramu/shared/chat/threadQuestions'
 import type { TranslationValues } from '@ramu/shared/i18n'
@@ -329,16 +329,21 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         detail: CLAUDE_CREDENTIAL_HELD_DETAIL,
         detailIsCopy: true,
       })
+    else if (e.kind === 'file-restore')
+      items.push({
+        kind: 'note',
+        id,
+        divider: e,
+        icon: 'recovery',
+        ...(e.fileCount === 1 ? noteTitle('Restored 1 file') : noteTitle('Restored {0} files', { 0: e.fileCount })),
+      })
     else if (e.kind === 'host-slept')
       items.push({
         kind: 'note',
         id,
-        quiet: true,
+        divider: e,
         icon: 'recovery',
-        ...noteTitle('The host slept {0}–{1} · work went on when it woke', {
-          0: clockTime(e.from),
-          1: clockTime(e.to),
-        }),
+        ...noteTitle('Host slept {0}–{1}', { 0: clockTime(e.from), 1: clockTime(e.to) }),
       })
     else if (e.kind === 'user')
       items.push({
@@ -607,25 +612,23 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         })
     } else if (e.kind === 'settings' && e.handoffInfo?.cause === 'continued')
       // The thread's session started over instead of compacting again: one line, as a compaction reads.
-      items.push({ kind: 'note', id, icon: 'compaction', ...noteTitle('Continued in a fresh session') })
+      items.push({ kind: 'note', id, divider: e, icon: 'compaction', ...noteTitle('Continued in a fresh session') })
     else if (e.kind === 'settings' && e.movedTo)
       items.push({
         kind: 'note',
         id,
+        divider: e,
         icon: 'folder',
-        ...noteTitle('Moved to {0}', { 0: folderName(e.movedTo) }),
-        detail: e.movedTo,
+        ...noteTitle('Moved to {0}', { 0: e.movedBranch ?? folderName(e.movedTo) }),
       })
     else if (e.kind === 'settings')
       items.push({
         kind: 'note',
         id,
         title: '',
-        // A plain change says itself; only a reason or a handoff adds a second line.
-        detail: settingsReason(e.reason) || (e.handoff ? 'Context handoff' : ''),
-        ...(settingsReason(e.reason) && !CHOICE_REASONS.includes(e.reason) ? {} : { detailIsCopy: true as const }),
         settings: e.settings,
         previous: e.previous,
+        divider: e,
         ...(chosenByPerson(e.reason) ? { chosen: e.at ? { at: e.at } : {} } : {}),
       })
     // These notes read as the desktop's rows do.
@@ -653,7 +656,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
       items.push({
         kind: 'note',
         id,
-        ...(e.setupOmissions ? {} : { quiet: true }),
+        ...(e.setupOmissions ? {} : { divider: e }),
         icon: 'recovery',
         ...noteTitle('Resumed after restart'),
       })
@@ -662,14 +665,14 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
       items.push({
         kind: 'note',
         id,
-        ...(e.state === 'completed' ? { quiet: true as const } : {}),
+        ...(e.state === 'failed' ? {} : { divider: e }),
         icon: 'compaction',
         ...(e.state === 'failed'
           ? noteTitle('Compaction failed')
           : e.state === 'cancelled'
             ? noteTitle('Compaction cancelled')
             : e.state === 'unknown'
-              ? noteTitle('Compaction · {0}', { 0: e.providerStatus ?? 'Unknown status' })
+              ? noteTitle('Compaction ended')
               : e.automatic
                 ? sizes
                   ? noteTitle('Compacted automatically · {0} → {1}', { 0: sizes.before, 1: sizes.after })
@@ -773,7 +776,15 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
   const settled = foldSettingsChanges(
     items,
     (item) => (item.kind === 'note' && item.settings ? { settings: item.settings, previous: item.previous } : null),
-    (first, last) => (first.kind === 'note' && last.kind === 'note' ? { ...last, previous: first.previous } : last),
+    (first, last) => {
+      if (first.kind !== 'note' || last.kind !== 'note') return last
+      const { previous } = first
+      return {
+        ...last,
+        previous,
+        ...(last.divider?.kind === 'settings' ? { divider: { ...last.divider, previous } } : {}),
+      }
+    },
   )
   // As on the desktop, the same error or notice back to back reads once with its count. The desktop draws nothing for
   // the agent going idle or failing between them, so that boundary does not split a run here either.

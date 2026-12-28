@@ -1,3 +1,4 @@
+import type { OutlineNode } from './screenOutline'
 import type { BrowserTabInfo } from './types/browser'
 export const MAX_BROWSER_UPLOAD_BYTES = 8 * 1024 * 1024
 export const BROWSER_UPLOAD_CHUNK_BYTES = 64 * 1024
@@ -152,6 +153,16 @@ export interface BrowserRecordFrame {
   generation: number
 }
 
+/** A page an agent asked the person to act in (`request_action`), theirs until they answer. */
+export interface BrowserAsk {
+  /** The request, so one told again is not taken for a new one. */
+  id: string
+  threadId: string
+  runId: string
+  /** Absent when it means the pages of that run. */
+  tabId?: string
+}
+
 /** Private local-desktop broker messages. The execution server supplies thread/run identity. */
 export type BrowserBridgeCommand =
   | { kind: 'viewer'; device: string; operation: BrowserViewerOperation }
@@ -167,7 +178,11 @@ export type BrowserBridgeCommand =
   | { kind: 'profiles' }
   | { kind: 'open'; url: string; profileId?: string; presentation?: 'background' | 'foreground' }
   | { kind: 'present'; tabId: string }
-  | { kind: 'snapshot'; tabId: string }
+  /**
+   * `outline` reads the page as an outline; an app from before it answers with the text and elements it knows. `keep`
+   * is the snapshot whose refs stay: it is what an action changed, not a new read.
+   */
+  | { kind: 'snapshot'; tabId: string; outline?: true; keep?: number }
   | { kind: 'navigate'; tabId: string; url: string }
   | (Exclude<BrowserPageAction, { kind: 'upload' }> & { tabId: string })
   | { kind: 'screenshot'; tabId: string }
@@ -178,11 +193,15 @@ export type BrowserBridgeCommand =
   | { kind: 'diagnostics'; tabId: string }
   | { kind: 'dialog'; tabId: string }
   | { kind: 'handle-dialog'; tabId: string; dialogId: string; accept: boolean; promptText?: string }
-  | { kind: 'wait'; tabId: string; text?: string; urlIncludes?: string; timeoutMs: number }
+  | { kind: 'wait'; tabId: string; text?: string; urlIncludes?: string; timeoutMs: number; outline?: true }
   | { kind: 'back' | 'forward' | 'reload'; tabId: string }
   | { kind: 'appearance'; tabId: string; colorScheme: NonNullable<BrowserTabAdjust['colorScheme']> }
   | { kind: 'resize'; tabId: string; viewport: import('./types/browser').BrowserViewport | null }
   | { kind: 'close'; tabId: string }
+  /** The run waits for the person, so the pages it was using are free for them at once. */
+  | { kind: 'rest' }
+  /** Every page the person was asked to act in; `done` is one they just finished, which goes back to its run. */
+  | { kind: 'asked'; asks: BrowserAsk[]; done?: BrowserAsk }
   | { kind: 'end' }
 
 export interface BrowserBridgeRequest {
@@ -213,6 +232,10 @@ export interface BrowserPageSnapshot {
     placeholder?: string
     options?: { label: string; disabled: boolean }[]
   }[]
+  /** The page as an outline, when it was asked for: then `text` and `elements` are empty. */
+  nodes?: OutlineNode[]
+  /** Its refs are the ones of the read before, with new ones for what is new. */
+  kept?: true
   scroll?: { x: number; y: number; maxX: number; maxY: number }
   truncated: boolean
   snapshot: number

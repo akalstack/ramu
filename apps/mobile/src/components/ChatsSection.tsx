@@ -2,13 +2,14 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Pressable, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { chatAppFoldKey, projectGroupFoldKey, type ConversationGroup } from '@ramu/shared/chat/conversations'
+import { TIDY_UP_MIN } from '@ramu/shared/chat/tidyUp'
 import type { ProjectGroup } from '@ramu/shared/types'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import type { ChannelKind } from '@ramu/shared/types/channels'
 import { useSay } from '../i18n'
 import { ArrowDown, ArrowUp, LayoutList, MessageSquarePlus, MessagesSquare, Pencil, Plus, Power, X } from '../icons'
 import { noteOpenedChat, whereNewChat } from '../runtime/newChat'
-import { groupBeside, groupsOf, removeGroup, swapGroups } from '../runtime/projectGroups'
+import { groupBeside, groupsOf, removeGroup, swapGroups, tidiedProjects } from '../runtime/projectGroups'
 import { useLatestStore, useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import type { Chat } from '../runtime/types'
@@ -116,7 +117,7 @@ export function useNewWork(
 /**
  * The "Chats" heading that leads the Threads tab: a tap folds it, and folded it carries the mark of a chat that needs
  * the person or works. "+" starts a chat; a long press on the heading (or VoiceOver's actions) offers Collapse all or
- * Expand all for the chats with threads under them, and turning chats off on that host, which are rare enough not to
+ * Expand all for the chats with threads under them, Tidy up, and turning chats off on that host, which are rare enough not to
  * need buttons of their own.
  */
 export function ChatsHead({
@@ -137,6 +138,7 @@ export function ChatsHead({
 }) {
   const { c } = useTheme()
   const say = useSay()
+  const router = useRouter()
   const store = useStore()
   const [menu, setMenu] = useState(false)
   const turnOff = () => {
@@ -189,6 +191,16 @@ export function ChatsHead({
       <IconButton icon={Plus} size={32} label={say('New project')} onPress={onStart} />
       <Sheet open={menu} onClose={() => setMenu(false)} title={say('Projects')}>
         <SheetGroup>
+          {tidiedProjects(store.chats).length >= TIDY_UP_MIN ? (
+            <SheetOption
+              icon={LayoutList}
+              title={say('Tidy up…')}
+              onPress={() => {
+                setMenu(false)
+                afterDismissals(() => router.push('/tidy-up'))
+              }}
+            />
+          ) : null}
           <SheetOption icon={Power} title={say('Turn off projects in Ramu')} onPress={turnOff} />
         </SheetGroup>
       </Sheet>
@@ -362,6 +374,7 @@ export function OwnGroupHead({
           />
           {up ? <SheetOption icon={ArrowUp} title={say('Move up')} onPress={up} /> : null}
           {down ? <SheetOption icon={ArrowDown} title={say('Move down')} onPress={down} /> : null}
+          <SheetOption icon={LayoutList} title={say('Tidy up…')} onPress={pick(() => router.push('/tidy-up'))} />
           <SheetOption icon={X} title={say('Ungroup')} onPress={pick(() => removeGroup(() => latest(), group.id))} />
         </SheetGroup>
       </Sheet>

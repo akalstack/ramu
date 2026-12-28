@@ -1,7 +1,12 @@
 import { pickThen, useChosen } from '../../lib/selection'
 import { cn } from 'cn'
 import { pullRequestStageDetail } from '@ramu/shared/pullRequests'
-import { pullRequestChecksChip, taskPullRequestState } from '@ramu/shared/pullRequestState'
+import {
+  otherOpenPullRequests,
+  pullRequestChecksChip,
+  pullRequestTotalsText,
+  taskPullRequestState,
+} from '@ramu/shared/pullRequestState'
 import { TONE_TEXT } from '@/components/tone'
 import {
   derivedBranch,
@@ -13,6 +18,7 @@ import {
   threadRowFact,
   chatRowHost,
 } from '@ramu/shared/chat/threadRowFact'
+import { forkedFrom } from '@ramu/shared/chat/threadFork'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
@@ -40,7 +46,7 @@ import {
   X,
 } from '@/icons'
 import { Fragment, useState } from 'react'
-import { NO_PROJECT, type Task, type ThreadInputRequest } from '@ramu/shared/types'
+import { NO_PROJECT, type Task, type TaskPullRequest, type ThreadInputRequest } from '@ramu/shared/types'
 import { formatCount, t, useLanguage } from '../../i18n'
 import { useContextMenu, type MenuEntry } from '../../Menu'
 import { useHostWriteAccess } from '../../composer/useHostWriteAccess'
@@ -58,11 +64,14 @@ import { AgentStack } from './AgentStack'
 import { ChecksChip, PullRequestIcon } from '../../git/PullRequestIcon'
 import { runThreadAction } from '../../workspace/threadActions'
 import { useThreadMenu } from '../../workspace/threadMenu'
+import { openChatContext } from '../../chat/openInstructions'
 import { type ThreadPatch } from '@ramu/shared/chat/pendingChanges'
 import { ThreadHoverCard } from './ThreadHoverCard'
+import { ProjectHoverCard } from './ProjectHoverCard'
+import { readCardAhead } from './hoverCardData'
 import { rowRequest, rowRequestText } from './rowRequest'
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card'
-import { HOVER_CLOSE_DELAY_MS, HOVER_OPEN_DELAY_MS, useHoverIntent } from '../../lib/hoverIntent'
+import { HOVER_OPEN_DELAY_MS, useHoverIntent } from '../../lib/hoverIntent'
 import { ProjectIcon } from '../../components/project-icon'
 import { statusKind, threadStatus, type ThreadStatus } from '@ramu/shared/chat/threadStatus'
 import { threadSelection, useThreadSelection } from './threadSelection'
@@ -255,7 +264,7 @@ export function TaskRow({
     t('Pull request #{0}: {1}', {
       '0': String(task.pullRequest.number),
       '1': pullRequestStageDetail(task.pullRequest, t),
-    }) + otherPullRequestsNote(task.pullRequest.otherCount)
+    }) + otherPullRequestsNote(task.pullRequest)
   const pullIcon = task.pullRequest && (
     <PullRequestIcon pr={task.pullRequest} state={taskPullRequestState(task.pullRequest)} size={12} tinted />
   )
@@ -268,7 +277,7 @@ export function TaskRow({
       aria-label={pullLabel!}
     >
       {pullIcon}
-      <OtherPullRequests count={task.pullRequest.otherCount} />
+      <OtherPullRequests pr={task.pullRequest} />
     </span>
   )
   const pinMark = task.pinnedAt && !archived && !hidePin && (
@@ -392,10 +401,15 @@ export function TaskRow({
       ]
     : []
   const menuOpens = !unavailable
+  const offlineCard = !onScreen && host.status !== 'connected'
   const contextMenu = useContextMenu(`${task.title} actions`, group && !viewOnly ? groupItems : menu.entries)
 
   // The preview stays away while the row is being renamed or its menu is open.
-  const hover = useHoverIntent(renaming || !!contextMenu.menu)
+  const hover = useHoverIntent(renaming || !!contextMenu.menu, {
+    onNear: () => {
+      if (!offlineCard) readCardAhead(host.id, task, viewOnly)
+    },
+  })
   // Done says all there is to say of it, as its check mark does.
   const status = done ? null : threadStatus(task, unread, task.goalState)
   const actionButtons = (
@@ -592,7 +606,7 @@ export function TaskRow({
                   #{fact.pullRequest.number}
                 </span>
                 <ChecksChip pr={fact.pullRequest} />
-                <OtherPullRequests count={fact.pullRequest.otherCount} />
+                <OtherPullRequests pr={fact.pullRequest} />
               </span>
             ) : fact?.kind === 'branch' ? (
               <BranchFact branch={fact.branch} worktree={task.mode === 'worktree'} />
@@ -622,7 +636,8 @@ export function TaskRow({
       <HoverCard open={hover.open} onOpenChange={hover.onOpenChange}>
         <HoverCardTrigger
           delay={HOVER_OPEN_DELAY_MS}
-          closeDelay={HOVER_CLOSE_DELAY_MS}
+          // It goes as the pointer leaves; on the way into the card it stays.
+          closeDelay={0}
           {...hover.triggerProps}
           render={<div />}
           data-thread-motion-row=""
@@ -722,17 +737,45 @@ export function TaskRow({
             </>
           )}
         </HoverCardTrigger>
-        <ThreadHoverCard
-          task={task}
-          status={status}
-          projectName={task.projectId === NO_PROJECT ? undefined : projectName}
-          projectIcon={projectIcon}
-          hostName={hostName || undefined}
-          workspaceName={workspaceName}
-          sharedWorkspace={sharedWorktree}
-          offline={!onScreen && host.status !== 'connected'}
-          instant={hover.instant}
-        />
+        {isConversation(task) ? (
+          <ProjectHoverCard
+            task={task}
+            offline={offlineCard}
+            viewOnly={viewOnly}
+            instant={hover.instant}
+            onAct={hover.put}
+            {...(viewOnly || unavailable || archived ? {} : { onPin: () => void togglePin() })}
+            {...(unavailable
+              ? {}
+              : {
+                  onThreads: menu.actions.showThreads,
+                  onDetails: menu.actions.showDetails,
+                  ...(viewOnly
+                    ? {}
+                    : {
+                        onFiles: menu.actions.showFiles,
+                        onContext: () => openChatContext({ hostId: host.id, taskId: task.id }),
+                      }),
+                })}
+          />
+        ) : (
+          <ThreadHoverCard
+            task={task}
+            status={status}
+            done={done}
+            projectName={task.projectId === NO_PROJECT ? undefined : projectName}
+            projectIcon={projectIcon}
+            hostName={hostName || undefined}
+            workspaceName={workspaceName}
+            sharedWorkspace={sharedWorktree}
+            offline={offlineCard}
+            instant={hover.instant}
+            onAct={hover.put}
+            listedUnderOrigin={() => !!ofChat && startedByProject(task, store())}
+            {...(viewOnly || unavailable || archived ? {} : { onPin: () => void togglePin() })}
+            {...(viewOnly || unavailable ? {} : { onPullRequests: menu.actions.showPullRequests })}
+          />
+        )}
       </HoverCard>
       {contextMenu.menu}
       {menu.dialogs}
@@ -834,19 +877,26 @@ function StatusLine({ parts }: { parts: ThreadBoardCount[] }) {
   )
 }
 
-function otherPullRequestsNote(count?: number): string {
-  return count ? `. ${t('{0} more linked pull requests', { 0: count })}` : ''
+/** Whether a project's own conversation started this thread, which the project's list of its threads says already. */
+function startedByProject(task: Task, store: WorkspaceApi | null): boolean {
+  const origin = task.startedFrom
+  if (!origin?.taskId || origin.host || forkedFrom(origin)) return false
+  const from = store?.task(origin.taskId)
+  return !!from && isConversation(from)
 }
 
-/** "+N" beside a row's pull request when its thread links others; it adds a few characters, never a line. */
-function OtherPullRequests({ count }: { count?: number }) {
+/** How all of a thread's pull requests stand, after what its row says of one; nothing for a thread with one. */
+function otherPullRequestsNote(pr: TaskPullRequest): string {
+  const totals = pullRequestTotalsText(pr, t)
+  return totals ? `. ${t('Pull requests')}: ${totals}` : ''
+}
+
+/** "+N" beside a row's pull request while its thread has other open ones; it adds a few characters, never a line. */
+function OtherPullRequests({ pr }: { pr: TaskPullRequest }) {
+  const count = otherOpenPullRequests(pr)
   if (!count) return null
   return (
-    <span
-      className="flex-none text-caption font-medium tabular-nums text-muted-foreground"
-      title={t('{0} more linked pull requests', { 0: count })}
-      aria-hidden="true"
-    >
+    <span className="flex-none text-caption font-medium tabular-nums text-muted-foreground" aria-hidden="true">
       +{count}
     </span>
   )

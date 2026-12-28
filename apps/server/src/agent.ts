@@ -1996,7 +1996,7 @@ export class AgentService {
    * continue it in another folder, and its agent is told that the folder changed; otherwise the next message hands it
    * the conversation. Goals and queued messages stay as they were and go on in the new folder.
    */
-  async changeFolder(id: string, place: () => AgentScope): Promise<boolean> {
+  async changeFolder(id: string, place: () => AgentScope & { branch?: string }): Promise<boolean> {
     const { taskId, parentId } = this.get(id)
     if (parentId) throw new Error('Helper threads work in their parent thread’s folder.')
     const { store, registry } = this.parts
@@ -2024,6 +2024,7 @@ export class AgentService {
         settings: s.settings,
         reason: `Moved to ${scope.cwd}`,
         movedTo: scope.cwd,
+        ...(scope.branch ? { movedBranch: scope.branch } : {}),
         handoff: true,
         previous: s.settings,
         handoffInfo: kept.id

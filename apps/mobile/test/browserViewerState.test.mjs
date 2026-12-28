@@ -1,7 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  CONTROL_TEXT,
   controlState,
   frameLayout,
   pagePoint,
@@ -11,6 +10,7 @@ import {
   profileLabel,
   readableView,
   revealView,
+  viewerControlBar,
   viewerMessage,
 } from '../src/runtime/browserViewerState.ts'
 
@@ -24,20 +24,36 @@ test('names the kind of profile and whether sign-ins are shared', () => {
 })
 
 test('control state never implies control the phone does not hold', () => {
-  assert.equal(controlState(tab(), context()), 'yours')
+  assert.equal(controlState(tab(), context()), 'you')
   assert.equal(controlState(tab({ inputReady: false }), context()), 'settling')
   assert.equal(controlState(tab({ generation: 2 }), context()), 'elsewhere')
-  assert.equal(controlState(tab({ controller: 'none' }), context()), 'viewing')
+  assert.equal(controlState(tab({ controller: 'none' }), context()), 'free')
   assert.equal(controlState(tab({ controller: 'agent' }), context()), 'agent')
   assert.equal(controlState(tab(), context({ ownedGeneration: null })), 'elsewhere')
 })
 
 test('a disconnect, background or offline host takes priority and is never handed back automatically', () => {
-  assert.equal(controlState(tab({ paused: true }), context()), 'disconnected')
-  assert.equal(controlState(tab({ paused: true, controller: 'agent' }), context()), 'disconnected')
+  assert.equal(controlState(tab({ paused: true }), context()), 'reconnecting')
+  assert.equal(controlState(tab({ paused: true, controlledHere: false }), context()), 'elsewhere')
   assert.equal(controlState(tab(), context({ active: false })), 'backgrounded')
   assert.equal(controlState(tab({ paused: true }), context({ online: false })), 'offline')
-  for (const text of Object.values(CONTROL_TEXT)) assert.ok(text.length > 5)
+})
+
+test('the bar is the shared one, and says what the phone itself waits for with nothing to press', () => {
+  const bar = (state, turn = true) => {
+    const { status, action } = viewerControlBar(state, { turn, mayUse: true })
+    return [status, action]
+  }
+  assert.deepEqual(bar('agent'), ['Agent is using this page', 'take'])
+  assert.deepEqual(bar('elsewhere'), ['In use on another device', 'take'])
+  assert.deepEqual(bar('you'), ["You're using this page", 'release'])
+  assert.deepEqual(bar('you', false), [null, null])
+  assert.deepEqual(bar('free'), [null, null])
+  assert.deepEqual(bar(null), [null, null])
+  assert.deepEqual(bar('reconnecting'), ['Reconnecting…', null])
+  assert.deepEqual(bar('settling'), ['Waiting for the agent’s last action', 'release'])
+  assert.deepEqual(bar('offline'), ['Offline · showing the last frame', null])
+  assert.deepEqual(bar('backgrounded'), ['Paused while Ramu is in the background', null])
 })
 
 test('turns host refusals into a next step', () => {
@@ -98,18 +114,6 @@ test('the header names a tab by title, then host, then address', async () => {
   const say = (text) => `id:${text}`
   assert.equal(tabTitle({ title: 'Downloads', url: 'https://a.test' }, say), 'Downloads')
   assert.equal(tabTitle({ title: '', url: '' }, say), 'id:New tab')
-})
-
-test('the control strip always offers the next step it can take', async () => {
-  const { controlAction } = await import('../src/runtime/browserViewerState.ts')
-  assert.equal(controlAction('agent'), 'take')
-  assert.equal(controlAction('viewing'), 'take')
-  assert.equal(controlAction('elsewhere'), 'take')
-  assert.equal(controlAction('disconnected'), 'take')
-  assert.equal(controlAction('yours'), 'release')
-  assert.equal(controlAction('settling'), 'release')
-  assert.equal(controlAction('offline'), null)
-  assert.equal(controlAction('backgrounded'), null)
 })
 
 test('the overflow menu lists only actions that work for this tab and browser', async () => {
@@ -185,14 +189,6 @@ test('a page laid out for the phone fills the width; a fixed-size page fits whol
   assert.equal(short.width, 195)
   assert.equal(short.top, 0)
   assert.equal(frameLayout({ width: 0, height: 600 }, { width: 4, height: 3 }, false), null)
-})
-
-test('the toggle alone says who is in control unless the page will not take taps', async () => {
-  const { quietControlState } = await import('../src/runtime/browserViewerState.ts')
-  assert.equal(quietControlState('yours'), true)
-  assert.equal(quietControlState('viewing'), true)
-  for (const state of ['agent', 'elsewhere', 'disconnected', 'offline', 'backgrounded', 'settling'])
-    assert.equal(quietControlState(state), false)
 })
 
 test('a browser failure shows the phone’s wording or a short message with one next step', async () => {

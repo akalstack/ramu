@@ -1682,6 +1682,8 @@ export const AgentView = memo(function AgentView({
     !heldSettings &&
     session &&
     !busyAgent &&
+    // Before the first message the conversation simply starts on it.
+    events.some((event) => event.kind === 'user') &&
     !sameAgentSettings(pendingSettings, session.settings)
       ? [
           {

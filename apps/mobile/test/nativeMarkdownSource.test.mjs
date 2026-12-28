@@ -9,8 +9,15 @@ registerHooks({
       ? next(`${specifier}.ts`, context)
       : next(specifier, context),
 })
-const { copiedMarkdown, markdownFileHrefs, nativeMarkdownSource, pullRequestChipLink, quoteLink, splitCodeFences } =
-  await import('../src/runtime/nativeMarkdownSource.ts')
+const {
+  copiedMarkdown,
+  holdPartial,
+  markdownFileHrefs,
+  nativeMarkdownSource,
+  pullRequestChipLink,
+  quoteLink,
+  splitCodeFences,
+} = await import('../src/runtime/nativeMarkdownSource.ts')
 
 test('file and skill references become links the native view can open; code keeps them as written', () => {
   assert.equal(
@@ -20,8 +27,9 @@ test('file and skill references become links the native view can open; code keep
   assert.equal(nativeMarkdownSource('Run `@src/app.ts` as is'), 'Run `@src/app.ts` as is')
 })
 
-test('a workspace image inside a paragraph stays with the renderer that can fetch it from the host', () => {
-  assert.equal(nativeMarkdownSource('See ![shot](screens/a.png) here'), null)
+test('a workspace image inside a paragraph opens from a chip, so the message stays one the person can select', () => {
+  assert.equal(nativeMarkdownSource('See ![shot](screens/a.png) here'), 'See [shot](ramu-file:screens%2Fa.png) here')
+  assert.equal(nativeMarkdownSource('Write `![shot](a.png)` for it'), 'Write `![shot](a.png)` for it')
   assert.equal(nativeMarkdownSource('![shot](https://example.com/a.png)'), '![shot](https://example.com/a.png)')
   // Alone on its line it is split out and drawn as its own image, so the native view keeps the rest.
   assert.equal(nativeMarkdownSource('Here:\n\n![shot](screens/a.png)'), 'Here:\n\n![shot](screens/a.png)')
@@ -56,8 +64,31 @@ test('closed code fences come out of the text view, so a long line scrolls inste
   assert.deepEqual(splitCodeFences('~~~\nplain\n~~~'), [{ kind: 'code', source: 'plain' }])
 })
 
-test('a fence still being written stays in the text', () => {
-  assert.deepEqual(splitCodeFences('Start\n```js\nlet a'), [{ kind: 'text', source: 'Start\n```js\nlet a' }])
+test('a line break written as <br> breaks the line, in a table cell too, and stays as written in code', () => {
+  assert.equal(nativeMarkdownSource('| a<br>b | `<br>` |'), '| a&#10;b | `<br>` |')
+  assert.equal(nativeMarkdownSource('```\na<br/>b\n```'), '```\na<br/>b\n```')
+})
+
+test('a fence still being written is already its own code block, the same one once it closes', () => {
+  assert.deepEqual(splitCodeFences('Start\n```js\nlet a'), [
+    { kind: 'text', source: 'Start' },
+    { kind: 'code', source: 'let a', lang: 'js', open: true },
+  ])
+})
+
+test('while a reply is written, a table waits for its divider and a fence for its first line', () => {
+  assert.equal(holdPartial('Prices:\n\n| Name | Pri'), 'Prices:\n')
+  assert.equal(holdPartial('Prices:\n\n| Name | Price |\n'), 'Prices:\n')
+  assert.equal(holdPartial('Prices:\n\n| Name | Price |\n|:-:|--'), 'Prices:\n\n| Name | Price |\n| :-: | -- |')
+  assert.equal(holdPartial('| Name | Price |\n|'), '| Name | Price |\n| --- | --- |')
+  const table = '| Name | Price |\n|---|---|\n| Tea'
+  assert.equal(holdPartial(table), table)
+  // Lines that only look like a table show as soon as the next line says so.
+  assert.equal(holdPartial('| not a table\nwords'), '| not a table\nwords')
+  assert.equal(holdPartial('Run:\n```s'), 'Run:')
+  assert.equal(holdPartial('Run:\n```sh\nls\n``'), 'Run:\n```sh\nls')
+  assert.equal(holdPartial('```sh\n| a | b'), '```sh\n| a | b')
+  assert.equal(holdPartial('Plain words'), 'Plain words')
 })
 
 test('a fence nested in a list is drawn as a code block, so it gets its file header too', () => {

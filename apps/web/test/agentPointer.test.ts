@@ -5,7 +5,7 @@ import { agentPointer } from '@ramu/shared/agentPointer'
 
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({}), useHostConnection: () => ({}) }))
 vi.mock('../src/workspace/workspace', () => ({ onHostEvent: () => () => {} }))
-const { AgentPointerLayer, pictureBox, pointTransform } = await import('../src/chat/AgentPointer')
+const { AgentOutline, AgentPointerLayer, pictureBox, pointTransform } = await import('../src/chat/AgentPointer')
 
 const picture = { width: 1600, height: 1000 }
 const draw = (pointer: ReturnType<typeof agentPointer>, size: typeof picture | null = picture) =>
@@ -28,4 +28,13 @@ it('draws no second pointer over a picture that has the real one', () => {
   const spans = (html: string) => html.match(/<span/g)?.length
   expect(spans(draw(agentPointer({ x: 0.5, y: 0.5, press: true })))).toBe(2)
   expect(spans(draw(agentPointer({ x: 0.5, y: 0.5, press: true }, true)))).toBe(1)
+})
+
+it('has the accent of the theme, as the status and the line around the picture do', () => {
+  expect(draw(agentPointer({ x: 0.5, y: 0.5, press: true })).match(/var\(--accent\)/g)).toHaveLength(2)
+  const outline = renderToStaticMarkup(createElement(AgentOutline, { picture }))
+  expect(outline).toContain('pointer-events-none')
+  expect(outline).toContain('outline-brand')
+  expect(outline).toContain('min(100cqw, 160cqh)')
+  expect(renderToStaticMarkup(createElement(AgentOutline, { picture: null }))).toBe('')
 })
