@@ -5,6 +5,7 @@ import { font, space } from '../theme'
 import { useStore } from '../runtime/store'
 import { useSay } from '../i18n'
 import { showError } from '../runtime/toast'
+import { CutText } from './CutText'
 import { Button, SectionLabel, T, tap } from './ui'
 
 const OUTCOME: Record<WebhookDelivery['outcome'], { label: string; tone: 'text2' | 'text2' | 'bad' | 'ok' }> = {
@@ -87,11 +88,11 @@ export function WebhookDeliveries({ computer, routine }: { computer: string; rou
                 <T weight="500" tone={OUTCOME[delivery.outcome].tone}>
                   {say(OUTCOME[delivery.outcome].label)}
                 </T>
-                <T size={font.control} tone="text2" numberOfLines={2}>
+                <CutText size={font.control} tone="text2" lines={2}>
                   {[new Date(delivery.receivedAt).toLocaleString(), delivery.summary, delivery.detail]
                     .filter(Boolean)
                     .join(' · ')}
-                </T>
+                </CutText>
               </View>
               {!delivery.runId && online && !viewer ? (
                 <Button

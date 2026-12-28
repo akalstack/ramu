@@ -7,10 +7,11 @@ import { useStore } from '../runtime/store'
 import type { Chat } from '../runtime/types'
 import { useSay } from '../i18n'
 import { font, radius, space, useTheme } from '../theme'
+import { CutText } from './CutText'
 import { RequestLoading, useRequestLoad } from './InputRequests'
 import { StatusGlyph } from './StatusGlyph'
 import { ApprovalsAboveComposer, InlineRequests, StepAside, TranscriptItemView } from './Transcript'
-import { Button, Sheet, T } from './ui'
+import { Button, ClampedText, Sheet, T } from './ui'
 import { afterDismissals } from '../runtime/presentation'
 
 /**
@@ -69,9 +70,9 @@ export function ApprovalSheet({
   return (
     <Sheet open={open && !away} onClose={onClose}>
       <View style={{ paddingHorizontal: space.l, paddingBottom: space.l, gap: space.m }}>
-        <T size={font.control} tone="text2" numberOfLines={1}>
+        <CutText size={font.control} tone="text2">
           {[chat.title, host].filter(Boolean).join(' · ')}
-        </T>
+        </CutText>
         {!item ? (
           <RequestLoading load={load} />
         ) : full ? (
@@ -103,16 +104,10 @@ export function ApprovalSheet({
                   paddingVertical: space.m,
                 }}
               >
-                <T size={font.body} mono selectable numberOfLines={6}>
-                  {command}
-                </T>
+                <ClampedText size={font.body} mono text={command} />
               </View>
             ) : null}
-            {why ? (
-              <T tone="text2" numberOfLines={4} style={{ lineHeight: 21 }}>
-                {why}
-              </T>
-            ) : null}
+            {why ? <ClampedText tone="text2" lines={4} style={{ lineHeight: 21 }} text={why} /> : null}
             {item.fullAccess ? (
               <T size={font.caption} tone="text2">
                 {item.fullAccess.reason ?? say('Full access still asks for this.')}
