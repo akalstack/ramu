@@ -32,7 +32,7 @@ export const START_CHIP_CLASS = `chip-btn ${CHIP_CLASS} rounded-(--radius-full)!
  * One height and text line for everything in the status bar, words and buttons alike, so they share a centre line. The
  * bar leaves 27px under its hairline, so an odd height sits with the same gap above and below.
  */
-export const STATUS_ITEM_CLASS =
+const STATUS_ITEM_CLASS =
   'inline-flex h-[21px] min-h-[21px] flex-none items-center gap-1.5 border-0 px-1.5 py-0 leading-[18px]'
 
 /**

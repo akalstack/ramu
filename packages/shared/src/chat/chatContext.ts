@@ -24,6 +24,17 @@ export function toggleContext(items: readonly ChatContextItem[], item: ChatConte
     : [...items, item]
 }
 
+/** The repositories of a `project-context` line that Context holds now (`held`), or the list with them in or out. */
+export function contextLine(items: readonly ChatContextItem[], repositories: readonly { id: string }[]) {
+  const ids = new Set(repositories.map(({ id }) => id))
+  const others = items.filter((item) => item.kind !== 'repository' || !ids.has(item.id))
+  return {
+    held: others.length === items.length - ids.size,
+    without: others,
+    with: [...others, ...repositories.map(({ id }): ChatContextItem => ({ kind: 'repository', id }))],
+  }
+}
+
 /** The list as a short label: the first name and how many more. Empty without any that still exists. */
 export function contextLabel(
   items: readonly ChatContextItem[],

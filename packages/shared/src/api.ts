@@ -1455,6 +1455,8 @@ export interface RamuMethods extends ArtifactMethods {
   'routines.moveBack'(id: string): void
   /** Clears the notice that a routine moved here while its host was offline. */
   'routines.dismissMoved'(id: string): Routine
+  /** Sends a routine's results to the chat app conversation that asked for it, or leaves them in Ramu. */
+  'routines.answerChatOffer'(id: string, accept: boolean): Routine
   /** Daily recaps are gone; apps released with them still ask, and get an empty answer. */
   'recaps.get'(): { items: never[]; generatedAt: null; generating: false; error: null }
   'memory.get'(): MemorySnapshot
