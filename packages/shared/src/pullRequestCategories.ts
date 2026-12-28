@@ -10,8 +10,8 @@ import {
 import type { PullRequestGroup } from './types'
 
 /**
- * The sections of the Pull requests list, in the order they are drawn: whose each open pull request is. Checks and
- * reviews never move one to another section; its row's status says where it stands.
+ * Whose each open pull request is, in the order the Pull requests list draws them after what needs the person. Its
+ * row's status says where it stands.
  */
 export const PULL_REQUEST_SECTIONS: readonly PullRequestGroup[] = ['mine', 'review', 'other']
 
@@ -25,7 +25,8 @@ export const PULL_REQUEST_SECTION_LABEL: Record<PullRequestGroup, string> = {
 /**
  * Whether the next step on an open pull request is the person's: a review or drafted replies to send, what is broken
  * or asked for on one of their own, or one of their own that is ready to merge. The same trouble on someone else's
- * waits on them.
+ * waits on them, and conflicts or failed checks a thread is already at work on wait on that thread until it stops,
+ * gives up or asks.
  */
 export function pullRequestNeedsYou(row: PullRequestStatusRow): boolean {
   if (row.pr.state !== 'open') return false
@@ -35,6 +36,7 @@ export function pullRequestNeedsYou(row: PullRequestStatusRow): boolean {
       return true
     case 'conflicts':
     case 'checks-failed':
+      return row.pr.group === 'mine' && !row.handled
     case 'needs-changes':
     case 'ready':
       return row.pr.group === 'mine'
@@ -52,26 +54,27 @@ export function inPullRequestFilter(row: Pick<PullRequestRow, 'pr'>, filter: Pul
 /** One section of a grouped Pull requests list. */
 export interface PullRequestRowGroup<T> {
   key: string
-  kind: PullRequestGroup | 'repo' | 'all'
+  kind: 'needs-you' | PullRequestGroup | 'repo' | 'all'
   /** English copy key for `needs` groups, repository display name for `repo`, empty for a list with no heading. */
   label: string
   rows: T[]
 }
 
-/** What needs the person first and drafts last, rows keeping their incoming order within those. */
-function byNeed<T extends PullRequestStatusRow>(rows: readonly T[]): T[] {
-  const ranked = rows.map((row) => ({ row, rank: pullRequestNeedsYou(row) ? 0 : row.pr.draft ? 2 : 1 }))
-  return ranked.sort((a, b) => a.rank - b.rank).map(({ row }) => row)
-}
+/** Drafts last, rows keeping their incoming order within those. */
+const draftsLast = <T extends PullRequestStatusRow>(rows: readonly T[]): T[] => [
+  ...rows.filter((row) => !row.pr.draft),
+  ...rows.filter((row) => row.pr.draft),
+]
 
 /**
- * Splits already-sorted pull request rows according to the chosen grouping: by whose each is (the fixed order of
- * `PULL_REQUEST_SECTIONS`, empty sections left out, what needs the person first in each), by repository
- * alphabetically, or ungrouped. Under `needs`, a tab that holds one section leaves out the heading, which would only
- * repeat the tab, and merged and closed lists stay flat.
+ * Splits already-sorted pull request rows according to the chosen grouping: what needs the person and then the rest by
+ * whose each is (the fixed order of `PULL_REQUEST_SECTIONS`, empty sections left out), by repository alphabetically, or
+ * ungrouped. Every row is in exactly one section, so their counts add up to the list's. Under `needs`, a tab whose rows
+ * would all be in its own section leaves out the heading, which would only repeat the tab, and merged and closed lists
+ * stay flat.
  */
 export function groupPullRequestRows<
-  T extends Pick<PullRequestRow, 'pr' | 'stage' | 'stacked' | 'projectName' | 'repoName' | 'service'>,
+  T extends Pick<PullRequestRow, 'pr' | 'stage' | 'stacked' | 'handled' | 'projectName' | 'repoName' | 'service'>,
 >(rows: readonly T[], grouping: PullRequestGrouping, filter: PullRequestFilter): PullRequestRowGroup<T>[] {
   if (!rows.length) return []
   const flat = (all: T[]) => [{ key: 'all', kind: 'all' as const, label: '', rows: all }]
@@ -89,12 +92,16 @@ export function groupPullRequestRows<
       .map(([key, entry]) => ({ key, kind: 'repo' as const, label: entry.label, rows: entry.rows }))
   }
   if (filter === 'closed') return flat([...rows])
-  const ordered = byNeed(rows)
-  if (filter !== 'open') return flat(ordered)
-  return PULL_REQUEST_SECTIONS.map((section) => ({
-    key: section,
-    kind: section,
-    label: PULL_REQUEST_SECTION_LABEL[section],
-    rows: ordered.filter((row) => row.pr.group === section),
-  })).filter((entry) => entry.rows.length > 0)
+  const waiting = rows.filter(pullRequestNeedsYou)
+  const rest = draftsLast(rows.filter((row) => !pullRequestNeedsYou(row)))
+  if (filter !== 'open' && !waiting.length) return flat(rest)
+  return [
+    { key: 'needs-you', kind: 'needs-you' as const, label: 'Needs you', rows: draftsLast(waiting) },
+    ...PULL_REQUEST_SECTIONS.map((section) => ({
+      key: section,
+      kind: section,
+      label: PULL_REQUEST_SECTION_LABEL[section],
+      rows: rest.filter((row) => row.pr.group === section),
+    })),
+  ].filter((entry) => entry.rows.length > 0)
 }

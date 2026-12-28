@@ -8,6 +8,7 @@ import { useContext, useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ownHostId } from '../hosts'
 import { Download, RefreshCw } from '@/icons'
+import { repeat } from '@ramu/shared/repeat'
 import { pendingProviderUpdates } from '@ramu/shared/updates'
 import { Button } from '@/components/desktop-button'
 import { Switch } from '@/components/ui/switch'
@@ -261,8 +262,7 @@ export function ProviderSettings({
     .join()
   useEffect(() => {
     if (viewOnly || !installingKey || updating) return
-    const timer = setInterval(() => void refresh(false, true, installingKey.split(',') as AgentProvider[]), 3000)
-    return () => clearInterval(timer)
+    return repeat(() => refresh(false, true, installingKey.split(',') as AgentProvider[]), 3000)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- restarted when the set of installing providers changes
   }, [installingKey, updating, viewOnly])
   /** One change to a provider's logins; the top login on becomes the one new threads use. */

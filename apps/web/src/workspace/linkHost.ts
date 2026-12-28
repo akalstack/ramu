@@ -1,3 +1,4 @@
+import { repeat } from '@ramu/shared/repeat'
 import { grantActive } from '@ramu/shared/devicePermissions'
 import {
   linkDirection as linkHosts,
@@ -73,23 +74,20 @@ async function waitForAgents(
     const finish = (error?: Error) => {
       if (done) return
       done = true
-      window.clearInterval(timer)
+      stopLooking()
       stop()
       signal?.removeEventListener('abort', aborted)
       if (error) reject(error)
       else resolve()
     }
     const look = () =>
-      void check().then(
-        (state) => {
-          if (state === 'allowed') finish()
-          else if (state === 'declined') finish(new Error(`${computer.name} declined Agents for this computer.`))
-        },
-        () => {},
-      )
+      check().then((state) => {
+        if (state === 'allowed') finish()
+        else if (state === 'declined') finish(new Error(`${computer.name} declined Agents for this computer.`))
+      })
     const aborted = () => finish(new Error('Linking was cancelled.'))
-    const timer = window.setInterval(look, WAIT_POLL_MS)
-    const stop = onHostEvent(computer.id, 'device:permissions', look)
+    const stopLooking = repeat(look, WAIT_POLL_MS)
+    const stop = onHostEvent(computer.id, 'device:permissions', () => void look().catch(() => {}))
     signal?.addEventListener('abort', aborted, { once: true })
     if (signal?.aborted) aborted()
   })

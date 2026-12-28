@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { squirrelEvent } from './squirrel'
 import { START_SERVICE, START_SERVICE_NOW } from './windowsLogin'
 import { isThemePreviewDocument, themePreviewResponse, THEME_PREVIEW_CSP } from './themePreview'
+import { READ_GIVEN_UP } from '@ramu/shared/readMethods'
 import { PRIVACY_PANES, privacyPaneUrl, type PrivacyPane } from '@ramu/shared/privacyPanes'
 import { INTERACTIVE_CSP } from '@ramu/shared/interactive'
 import { ContentDocuments } from './contentDocuments'
@@ -109,7 +110,9 @@ import { createPairingNotifier } from './pairingNotifier'
 import { createPermissionNotifier } from './permissionNotifier'
 import { SystemNotifications } from './systemNotifications'
 import {
+  onCrowdedReads,
   runtimeInvoke,
+  type InvokeOptions,
   runtimeInvokeRecoverable,
   toEndpoint,
   runtimePair,
@@ -217,6 +220,9 @@ const MAX_FOLLOWED_THREADS = 64
 /** How often a service left on an older build after an update is checked for nothing running, to restart it. */
 const STALE_SERVICE_CHECK_MS = 60_000
 const e2eHeadless = process.env.RAMU_E2E_HEADLESS === '1'
+/** Whether macOS is set to always show scroll bars. Its other two choices leave Ramu's bars to hide when idle. */
+const alwaysScrollbars = () =>
+  process.platform === 'darwin' && systemPreferences.getUserDefault('AppleShowScrollBars', 'string') === 'Always'
 // The background service opened the app only to show a nearby device's pairing request; the window waits for a click.
 const launchedForPairing = process.argv.includes('--pairing-request')
 // The background service opened the app to install a release a person asked for from another device: it installs it
@@ -952,7 +958,9 @@ async function main() {
     backgroundColor: windowColor,
     load: async (window, query) => {
       // This window has the system's own title bar, so the page keeps no room for the macOS window buttons.
-      window.webContents.on('dom-ready', () => window.webContents.send('ramu:window-chrome', { controlsInset: 0 }))
+      window.webContents.on('dom-ready', () =>
+        window.webContents.send('ramu:window-chrome', { controlsInset: 0, alwaysScrollbars: alwaysScrollbars() }),
+      )
       window.webContents.on('context-menu', (_event, params) => {
         const items = [...copyLinkItems(params.linkURL, (url) => clipboard.writeText(url)), ...editMenuItems(params)]
         if (items.length) Menu.buildFromTemplate(items).popup({ window })
@@ -990,6 +998,7 @@ async function main() {
     if (!contents.isDestroyed())
       contents.send('ramu:window-chrome', {
         controlsInset: process.platform === 'darwin' && !win.isFullScreen() ? 84 : 0,
+        alwaysScrollbars: alwaysScrollbars(),
       })
   }
   const wire = (contents: WebContents) => {
@@ -1557,7 +1566,7 @@ async function main() {
     text: (message: string) => t(message),
   })
   /** Runs a call on another host's server and nudges overviews when it changed threads or projects. */
-  const runOnHost = async (id: string, method: string, args: unknown[], keyed: { operationKey?: string } = {}) => {
+  const runOnHost = async (id: string, method: string, args: unknown[], keyed: InvokeOptions = {}) => {
     const result = await runtimeInvokeRecoverable(computers.endpoint(id), method, args, keyed)
     if (method === 'background.status') computers.sawName(id, (result as { hostname?: string }).hostname)
     const channel = activityChannel(method)
@@ -1668,6 +1677,7 @@ async function main() {
     throw new Error('Invalid request')
   }
   const invokeLog = createInvokeLog(join(userData, 'desktop-errors.log'))
+  onCrowdedReads((line) => invokeLog.note(line))
   // A busy app reads its connections late, which looks to the service like a window that stopped answering.
   {
     // Every 5 s rather than every second, so the app is not woken once a second for this alone.
@@ -1685,6 +1695,7 @@ async function main() {
     requestArgs: unknown,
     requestHost?: unknown,
     requestKey?: unknown,
+    unsent?: AbortSignal,
   ) => {
     // Only our windows may invoke IPC. Normal calls reach their owning computer; explicit computer management validates its target below.
     // The live view window is trusted only for watching and stopping.
@@ -1695,7 +1706,7 @@ async function main() {
     if (typeof requestMethod !== 'string' || !Array.isArray(requestArgs)) throw new Error('Invalid request')
     if (requestKey !== undefined && !(typeof requestKey === 'string' && OPERATION_KEY_PATTERN.test(requestKey)))
       throw new Error('Invalid request')
-    const keyed = requestKey === undefined ? {} : { operationKey: requestKey }
+    const keyed = { ...(requestKey === undefined ? {} : { operationKey: requestKey }), ...(unsent ? { unsent } : {}) }
     if (fromLive && !liveMethodAllowed(requestMethod)) throw new Error('That is not available in the live view.')
     // The main window's own state (threads it streams, its host filter) stays its own; the artifact window's store
     // asks for them too and is answered without changing them.
@@ -2302,14 +2313,31 @@ async function main() {
     }
     return runtimeInvokeRecoverable(target, method, args, keyed)
   }
+  // Reads a window can still give up, by window and the number it gave them.
+  const waitingReads = new Map<string, AbortController>()
+  ipcMain.on('ramu:invoke:drop', (event, readId: unknown) => waitingReads.get(`${event.sender.id}:${readId}`)?.abort())
   ipcMain.handle(
     'ramu:invoke',
-    async (event, requestMethod: unknown, requestArgs: unknown, requestHost?: unknown, requestKey?: unknown) => {
+    async (
+      event,
+      requestMethod: unknown,
+      requestArgs: unknown,
+      requestHost?: unknown,
+      requestKey?: unknown,
+      readId?: unknown,
+    ) => {
+      const read = typeof readId === 'number' ? `${event.sender.id}:${readId}` : null
+      const given = read ? new AbortController() : null
+      if (read && given) waitingReads.set(read, given)
       try {
-        return await handleInvoke(event, requestMethod, requestArgs, requestHost, requestKey)
+        return await handleInvoke(event, requestMethod, requestArgs, requestHost, requestKey, given?.signal)
       } catch (error) {
+        if (given?.signal.aborted && (error as { name?: string }).name === 'AbortError')
+          throw new Error(READ_GIVEN_UP, { cause: error })
         invokeLog.record(requestMethod, requestHost, error)
         throw error
+      } finally {
+        if (read) waitingReads.delete(read)
       }
     },
   )
@@ -2420,6 +2448,7 @@ async function main() {
   // Keep the bridge available until windows have closed; renderers can still invoke it during before-quit.
   app.on('will-quit', () => {
     ipcMain.removeHandler('ramu:invoke')
+    ipcMain.removeAllListeners('ramu:invoke:drop')
     ipcMain.removeAllListeners('ramu:device-state')
     ipcMain.removeAllListeners('ramu:device-state:set')
     ipcMain.removeAllListeners('ramu:on-screen')

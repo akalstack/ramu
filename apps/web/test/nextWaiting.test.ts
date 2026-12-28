@@ -34,6 +34,7 @@ vi.mock('@/components/desktop-button', () => ({
   },
 }))
 
+const { putOnScreen } = await import('../src/needs-you/onScreen')
 const { NextWaitingPill, WaitingThreadsProvider, sendThenNext, waitingOrderFromItems } =
   await import('../src/needs-you/NextWaiting')
 
@@ -81,10 +82,15 @@ const items = (
     model: { quiet: [] },
   }) as unknown as Items
 
-const render = (shown: Items, taskId: string) =>
-  renderToStaticMarkup(
+/** One conversation on screen, with its message box. */
+const render = (shown: Items, taskId: string) => {
+  const leave = putOnScreen({ host: 'mac', taskId, main: true, box: true })
+  const html = renderToStaticMarkup(
     createElement(WaitingThreadsProvider, { items: shown, children: createElement(NextWaitingPill, { taskId }) }),
   )
+  leave()
+  return html
+}
 
 beforeEach(() => {
   state.buttons = []

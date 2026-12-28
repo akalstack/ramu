@@ -14,7 +14,7 @@ it('finds the words a fold shows anywhere in its data, ignoring case', () => {
   expect(foldHolds(null, 'bakery')).toBe(false)
 })
 
-it('keeps a fold too large to look through, so Find searches what it draws', () => {
+it('keeps a fold too large to look through, so what it draws is searched', () => {
   const lines = Array.from({ length: 6000 }, (_, i) => `line ${i}`)
   expect(foldHolds(lines, 'croissant')).toBe(true)
 })

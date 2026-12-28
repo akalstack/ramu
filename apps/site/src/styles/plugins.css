@@ -92,12 +92,12 @@
 }
 .segmented button[aria-pressed='true'],
 .chips button[aria-pressed='true'] {
-  background: #fff;
-  color: #17132e;
+  background: var(--action);
+  color: var(--action-text);
 }
 .segmented button[aria-pressed='true'] b,
 .chips button[aria-pressed='true'] b {
-  color: #5d5a6b;
+  color: inherit;
 }
 .plugins-count {
   margin-top: 32px;

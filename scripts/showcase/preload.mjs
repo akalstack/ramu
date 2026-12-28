@@ -62,6 +62,8 @@ registerHooks({
   },
 })
 
+/** Pull requests merged from the app, by their number. */
+const merged = new Set()
 const person = { login: PERSON.login, avatar_url: '' }
 const CHECKS = ['Build and test', 'Lint', 'Types']
 const stamp = () => new Date().toISOString()
@@ -78,6 +80,7 @@ function pulls() {
             branch: thread.branch,
             head,
             passed: cues().includes(`checks:${thread.pull.number}`),
+            merged: merged.has(thread.pull.number),
           },
         ]
       : []
@@ -100,9 +103,11 @@ const rest = (pr) => ({
   title: pr.title,
   body: pr.body,
   html_url: `https://github.com/${pr.slug}/pull/${pr.number}`,
-  state: 'open',
+  state: pr.merged ? 'closed' : 'open',
   draft: false,
-  merged: false,
+  merged: pr.merged,
+  merged_at: pr.merged ? stamp() : null,
+  merged_by: pr.merged ? person : null,
   mergeable: true,
   mergeable_state: pr.passed ? 'clean' : 'blocked',
   created_at: stamp(),
@@ -117,7 +122,7 @@ const listed = (pr) => ({
   number: pr.number,
   title: pr.title,
   url: `https://github.com/${pr.slug}/pull/${pr.number}`,
-  state: 'OPEN',
+  state: pr.merged ? 'MERGED' : 'OPEN',
   isDraft: false,
   baseRefName: 'main',
   headRefName: pr.branch,
@@ -150,6 +155,7 @@ const run = (pr) => (name, id) => ({
 
 function graphql(body) {
   const { query = '', variables = {} } = JSON.parse(body ?? '{}')
+  if (query.includes('mergePullRequest(')) merged.add(Number(variables.id.replace('PR_', '')))
   const wanted = JSON.stringify(variables)
   const page = (nodes) => ({ nodes, issueCount: nodes.length, pageInfo: { hasNextPage: false, endCursor: null } })
   const asked = pulls().find((pr) => pr.number === variables.number)
@@ -173,14 +179,12 @@ function graphql(body) {
     deleteBranchOnMerge: true,
     pullRequest: pull ?? null,
   }
-  const open = pulls()
-    .filter((pr) => !/repo:/.test(wanted) || wanted.includes(`repo:${pr.slug}`))
-    .map(listed)
+  const found = pulls().filter((pr) => !/repo:/.test(wanted) || wanted.includes(`repo:${pr.slug}`))
   return {
     data: {
       viewer: person,
-      open: page(open),
-      closed: page([]),
+      open: page(found.filter((pr) => !pr.merged).map(listed)),
+      closed: page(found.filter((pr) => pr.merged).map(listed)),
       review: page([]),
       rows: page([]),
       involved: page([]),
@@ -243,6 +247,6 @@ globalThis.fetch = async (input, init) => {
                   : []
   if (process.env.SHOWCASE_LOG_GITHUB) console.log('github', path, url.search)
   return new Response(JSON.stringify(body), {
-    headers: { 'content-type': 'application/json', etag: `"${path}${cues().length}${open.length}"` },
+    headers: { 'content-type': 'application/json', etag: `"${path}${cues().length}${open.length}${merged.size}"` },
   })
 }

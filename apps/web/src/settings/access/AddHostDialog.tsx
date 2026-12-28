@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Input } from '@/components/desktop-input'
 import { Link2, Radar } from '@/icons'
 import { findPairLink, normalizePairCode, parsePairInput } from '@ramu/contracts'
-import type { Computer } from '@ramu/shared/types'
+import type { Computer, Computers } from '@ramu/shared/types'
 import { isSshTarget } from '@ramu/shared/hostTarget'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/dialog'
 import { Button } from '@/components/desktop-button'
@@ -12,6 +12,8 @@ import { invoke, ramu } from '../../ipc'
 import { errorText } from '../../lib/errors'
 import { t, useLanguage } from '../../i18n'
 import { NearbyHosts } from '../NearbyHosts'
+import { useComputers } from '../../workspace/computers'
+import { addedHost } from './addedHost'
 
 type AddMode = 'nearby' | 'address'
 
@@ -19,8 +21,20 @@ type AddMode = 'nearby' | 'address'
  * Adding a host: hosts nearby, or one field that takes a pairing link, an address or an SSH host and asks only for what
  * that needs.
  */
-export function AddHostDialog({ link, repair, onClose }: { link?: string; repair?: Computer; onClose: () => void }) {
+export function AddHostDialog({
+  link,
+  repair,
+  onAdded,
+  onClose,
+}: {
+  link?: string
+  repair?: Computer
+  /** Hears which host was added, before the dialog closes. */
+  onAdded?: (host: Computer) => void
+  onClose: () => void
+}) {
   useLanguage()
+  const before = useComputers()?.computers ?? []
   const [mode, setMode] = useState<AddMode>(link || repair ? 'address' : 'nearby')
   const [busy, setBusy] = useState(false)
   const [text, setText] = useState(link ?? repair?.url ?? '')
@@ -67,22 +81,26 @@ export function AddHostDialog({ link, repair, onClose }: { link?: string; repair
     if (link) read(link)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reads the link the dialog opened with, once
   }, [])
-  const run = async (work: () => Promise<unknown>) => {
+  const finish = (listed: Computers, target: string) => {
+    const added = addedHost(before, listed.computers, target)
+    if (added) onAdded?.(added)
+    onClose()
+  }
+  const run = async (target: string, work: () => Promise<Computers>) => {
     setBusy(true)
     setError(null)
     try {
-      await work()
-      onClose()
+      finish(await work(), target)
     } catch (reason) {
       setError(errorText(reason))
     } finally {
       setBusy(false)
     }
   }
-  const ask = (host: string, request: () => Promise<unknown>, fallback?: () => void) => {
+  const ask = (host: string, target: string, request: () => Promise<Computers>, fallback?: () => void) => {
     setAsking({ name: host, code: null })
     void request()
-      .then(onClose)
+      .then((listed) => finish(listed, target))
       .catch((reason) => {
         setAsking(null)
         const message = errorText(reason)
@@ -94,9 +112,11 @@ export function AddHostDialog({ link, repair, onClose }: { link?: string; repair
   }
   const submit = () => {
     if (busy) return
-    if (ssh) void run(() => invoke('computers.pairSsh', text.trim(), name.trim() || undefined))
+    if (ssh) void run(text.trim(), () => invoke('computers.pairSsh', text.trim(), name.trim() || undefined))
     else if (address && code.trim())
-      void run(() => invoke('computers.pair', address, code.trim(), name.trim() || undefined, alternates, sealKey))
+      void run(address, () =>
+        invoke('computers.pair', address, code.trim(), name.trim() || undefined, alternates, sealKey),
+      )
   }
   const tabs: { mode: AddMode; label: string; icon: ReactNode }[] = [
     { mode: 'nearby', label: t('Nearby'), icon: <Radar size={14} /> },
@@ -168,6 +188,7 @@ export function AddHostDialog({ link, repair, onClose }: { link?: string; repair
               onChoose={(host, url) =>
                 ask(
                   host.name,
+                  url,
                   () => Promise.resolve(invoke('computers.pairByRequest', url, host.name)),
                   () => {
                     setMode('address')

@@ -42,6 +42,7 @@ export class DesktopBrowserBroker {
       runId: string
       viewer: boolean
       stream: boolean
+      listing: boolean
       timer: NodeJS.Timeout
       resolve(value: unknown): void
       reject(error: Error): void
@@ -209,11 +210,18 @@ export class DesktopBrowserBroker {
     if (!attachment?.ready)
       return Promise.reject(new Error('The Ramu app closed on this computer. Open the page again.'))
     const stream = viewer && command.kind === 'viewer' && command.operation.op === 'nextFrame'
+    // Listing the tabs changes nothing, answers at once and is read once per thread, so it takes no viewer's place.
+    const listing = viewer && command.kind === 'viewer' && command.operation.op === 'list'
     const operations = [...this.pending.values()]
     const streaming = operations.filter((operation) => operation.stream).length
-    const viewing = operations.filter((operation) => operation.viewer && !operation.stream).length
+    const viewing = operations.filter((operation) => operation.viewer && !operation.stream && !operation.listing).length
     if (
-      stream ? streaming >= 8 : viewer ? viewing >= 3 : operations.filter((operation) => !operation.viewer).length >= 8
+      !listing &&
+      (stream
+        ? streaming >= 8
+        : viewer
+          ? viewing >= 3
+          : operations.filter((operation) => !operation.viewer).length >= 8)
     )
       return Promise.reject(new Error('The browser is busy. Wait for the current operations to finish.'))
     const requestId = randomUUID()
@@ -231,6 +239,7 @@ export class DesktopBrowserBroker {
         runId,
         viewer,
         stream,
+        listing,
         timer,
         resolve,
         reject,
