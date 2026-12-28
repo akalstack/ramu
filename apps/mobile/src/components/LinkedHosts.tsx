@@ -21,6 +21,7 @@ import { useStore } from '../runtime/store'
 import type { Computer } from '../runtime/types'
 import { useHostChanges } from '../runtime/useHostChanges'
 import { font, space } from '../theme'
+import { CutText } from './CutText'
 import { Hint, ToggleRow } from './SettingRows'
 import { Button, Card, Divider, Pill, SectionLabel, T } from './ui'
 
@@ -174,9 +175,9 @@ function HostLinkCard({
           paddingVertical: space.m,
         }}
       >
-        <T weight="600" numberOfLines={1} style={{ flex: 1 }}>
+        <CutText weight="600" fill>
           {row.name}
-        </T>
+        </CutText>
         <Pill tone={row.state === 'linked' ? 'ok' : row.state === 'needs-update' ? 'need' : 'text2'} shrink={false}>
           {say(HOST_STATE_LABEL[row.state])}
         </Pill>

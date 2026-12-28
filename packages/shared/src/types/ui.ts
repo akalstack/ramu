@@ -52,6 +52,8 @@ export type ViewDescriptor =
     }
   /** A conflicted file, one conflict at a time, with a side to keep for each. */
   | { kind: 'conflict'; id: string; repoId: string; path: string; taskId?: string }
+  /** One routine, as on the Routines page: only pinned to a panel; a conversation's own open in its Routines tab. */
+  | { kind: 'routine'; id: string; routineId: string; title: string }
   /** A pull request of the repository: its state, checks, review threads, drafted replies and actions. */
   | {
       kind: 'pull-request'
@@ -163,6 +165,8 @@ export type ViewDescriptor =
 export interface TaskUiState {
   terminalGroups?: TerminalGroup[]
   views: ViewDescriptor[]
+  /** The tabs the person pinned, in their order: they come before the others and stay until unpinned. */
+  pinnedViewIds?: string[]
   /** Active workspace tab (file, review, terminal…) or conversation. */
   activeViewId: string | null
   /** Last focused conversation, kept visible beside the workspace. */

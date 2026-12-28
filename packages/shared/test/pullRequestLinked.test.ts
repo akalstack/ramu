@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   TASK_PULL_REQUEST_OTHERS_SHOWN,
-  linkedPullRequests,
+  otherOpenPullRequests,
+  pullRequestGlance,
+  pullRequestTotalsText,
   pullRequestsByUrgency,
   taskPullRequestOf,
 } from '../src/pullRequestState'
@@ -65,22 +67,55 @@ describe('a thread row picks its pull request', () => {
     const picked = taskPullRequestOf(many)!
     expect(picked.otherCount).toBe(8)
     expect(picked.others).toHaveLength(TASK_PULL_REQUEST_OTHERS_SHOWN)
-    const { items, hidden } = linkedPullRequests(picked)
-    expect(items).toHaveLength(6)
-    expect(items[0]!.chosen).toBe(true)
-    expect(items.slice(1).every((i) => !i.chosen)).toBe(true)
-    expect(hidden).toBe(3)
+    expect(picked.counts).toEqual({ 'review-waiting': 9 })
+  })
+})
+
+describe('a thread’s pull requests at a glance', () => {
+  const t = (text: string, values: Record<string, string | number> = {}) =>
+    text.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key]))
+  const merged = (number: number) => link(number, 'merged', { state: 'merged' })
+  const glance = (links: TaskPullRequestOther[]) => {
+    const { rows, moreOpen } = pullRequestGlance(taskPullRequestOf(links)!)
+    return [rows.map(({ pr }) => pr.number), moreOpen]
+  }
+
+  it('counts all of them and names three at most: broken, waiting on people, running, ready', () => {
+    const links = [
+      ...Array.from({ length: 36 }, (_, index) => merged(100 + index)),
+      ...[1, 2, 3, 4].map((number) => link(number, 'checks-pending')),
+      link(5, 'review-required'),
+      link(6, 'checks-failing'),
+      link(7, 'conflicts'),
+      link(8, 'ready'),
+    ]
+    expect(glance(links)).toEqual([[7, 6, 5], 5])
+    expect(pullRequestTotalsText(taskPullRequestOf(links)!, t)).toBe(
+      '1 with conflicts · 1 failed · 1 waiting on review · 4 checks running · 1 ready to merge · 36 merged',
+    )
+    expect(otherOpenPullRequests(taskPullRequestOf(links)!)).toBe(7)
   })
 
-  it('reads a payload from an older host as a lone pull request', () => {
-    const { items, hidden } = linkedPullRequests({ ...link(1, 'ready') })
-    expect(items).toHaveLength(1)
-    expect(hidden).toBe(0)
+  it('never names merged, closed or draft ones, and still counts an open draft', () => {
+    expect(glance([merged(1), link(2, 'closed', { state: 'closed' })])).toEqual([[], 0])
+    expect(glance([merged(1), link(2, 'draft', { draft: true }), link(3, 'ready')])).toEqual([[3], 1])
+    expect(otherOpenPullRequests(taskPullRequestOf([merged(1), merged(2)])!)).toBe(0)
   })
 
-  it('gives each listed pull request its one status', () => {
-    const picked = taskPullRequestOf([link(1, 'conflicts'), link(2, 'draft', { draft: true })])!
-    const { items } = linkedPullRequests(picked)
-    expect(items.map((item) => item.badge.key)).toEqual(['conflicts', 'draft'])
+  it('is its one row for a thread with one, whatever its state, with no totals', () => {
+    expect(pullRequestGlance(merged(1))).toMatchObject({ rows: [{ pr: { number: 1 } }], totals: [], moreOpen: 0 })
+  })
+
+  it('counts what an older host carries and says how many more there are', () => {
+    const { counts: _counts, ...older } = taskPullRequestOf(
+      Array.from({ length: 9 }, (_, index) => link(index + 1, 'checks-failing')),
+    )!
+    expect(pullRequestTotalsText(older, t)).toBe('6 failed · 3 more')
+    expect(otherOpenPullRequests(older)).toBe(8)
+  })
+
+  it('names one of each kind in words that fit one', () => {
+    const picked = taskPullRequestOf([link(1, 'changes-requested'), link(2, 'checks-pending')])!
+    expect(pullRequestTotalsText(picked, t)).toBe('1 with changes requested · 1 with checks running')
   })
 })

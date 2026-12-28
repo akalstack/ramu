@@ -17,7 +17,7 @@ import { isConversation } from '@ramu/shared/chat/conversations'
 import { CHAT_TOOL_CALLS_KEY, TOOL_CALLS_KEY } from '../runtime/toolCallRows'
 import { byNoun, threadNoun } from '@ramu/shared/chat/threadNoun'
 import { SheetGroup, SheetOption } from './SheetOptions'
-import { LinkedPullRequests } from './PullRequestParts'
+import { PullRequestGlanceGroup } from './PullRequestParts'
 import { projectIdentity, useHostIdentities } from '../runtime/identities'
 import { roomAction, roomActionLabel, threadStatus, titleSourceNote } from '@ramu/shared/chat/threadStatus'
 import { goalResumable, threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
@@ -798,7 +798,12 @@ export function ChatActionsSheet({
                 {about}
               </T>
             ) : null}
-            {chat.pullRequest?.otherCount ? <LinkedPullRequests pr={chat.pullRequest} /> : null}
+            {chat.pullRequest?.otherCount ? (
+              <PullRequestGlanceGroup
+                pr={chat.pullRequest}
+                onAll={menu.flat().find((item) => item.action === 'pull-requests')?.onPress}
+              />
+            ) : null}
             {runsBy(rows, (row) => row.group).map((run) => (
               <SheetGroup key={run[0]!.label} title={run[0]!.heading}>
                 {run.map((row) => (

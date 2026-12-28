@@ -47,6 +47,7 @@ import { threadStarter } from '@ramu/shared/workThreads'
 import { WorkCards } from '../src/background/workCards'
 import { AdmissionQueue } from '../src/background/admission'
 import { configureProviderBinaries } from '../src/providers/providerBinaries'
+import { contextEntries } from '../src/workspace/chatContext'
 import { isInAppChat, markConversationThread, markInAppChat, openInAppChats } from '../src/workspace/channelThreads'
 import {
   instructionsBlock,
@@ -158,6 +159,7 @@ const catalogs = [
   { provider: 'claude-code', error: 'Signed out of me@example.com', models: [{ ...opus, efforts: [...opus.efforts] }] },
 ] as ProviderCatalog[]
 /** The person's message in the caller's turn running now, as the session store reads it; null for a turn nobody started. */
+let projectLines: { id: string; taskId?: string; title?: string; moved?: number }[] = []
 let personTurn: { seq: number; first: boolean } | null = null
 /** Lines saying a waiting thread started by itself, by the session they were written in. */
 let startedLater: { id: string; taskId: string; title: string }[] = []
@@ -241,6 +243,7 @@ beforeEach(async () => {
   heldGoals = []
   advisorStep = null
   personTurn = null
+  projectLines = []
   startedLater = []
   const root = mkdtempSync(join(tmpdir(), 'ramu-agent-threads-'))
   // Its own worktree folder per test: a shared one fills with leftovers until no thread name is free.
@@ -307,6 +310,7 @@ beforeEach(async () => {
     ),
     deliverUpdate: (id: string, text: string) => delivered.push({ id, text }),
     threadsStarted: (id: string, threads: unknown[]) => recorded.push({ id, threads }),
+    projectStarted: (id: string, event: object) => projectLines.push({ id, ...event }),
     threadArchived: (id: string, note: { taskId: string; title: string }) => archiveCards.push({ id, ...note }),
     threadDone: (id: string, note: { taskId: string; title: string; afterTurn?: boolean }) =>
       doneCards.push({ id, ...note }),
@@ -5862,5 +5866,87 @@ describe('a chat’s standing instructions', () => {
     session('plain', task.id)
     expect(tools('plain').registered.chat_instructions).toBeUndefined()
     expect(ws.getTask(task.id).instructions).toBeUndefined()
+  })
+})
+
+describe('starting another project', () => {
+  const project = async () => {
+    const task = await ws.createTask({ projectId: NO_PROJECT, title: 'Shop work', mode: 'current' })
+    markInAppChat(db, task.id, 'Project')
+    session('chat', task.id, { access: 'auto' })
+    return task
+  }
+  const make = (input: object = {}) =>
+    tools('chat').call('conversation_start', { name: 'Trip planning', message: 'Plan the trip to Lombok', ...input })
+  const sessionOf = (taskId: string) => [...sessions.values()].find((entry) => entry.taskId === taskId)!
+  const starterOf = (taskId: string) =>
+    (
+      db.prepare('SELECT source_task_id AS id FROM thread_links WHERE target_task_id = ?').get(taskId) as {
+        id: unknown
+      }
+    ).id
+
+  it('makes a project of the person’s own, with its Context and instructions and no more access', async () => {
+    const from = await project()
+    personTurn = { seq: 4, first: false }
+    const out = await make({ repositories: ['API'], instructions: 'Answer in Indonesian.' })
+    const task = ws.getTask(out.threadId)
+    expect(isInAppChat(db, task.id)).toBe(true)
+    expect(task).toMatchObject({ title: 'Trip planning', projectId: NO_PROJECT })
+    expect(contextEntries(db, task.id).map(({ name }) => name)).toEqual(['api'])
+    expect(instructionsView(db, task.id)).toMatchObject({ text: 'Answer in Indonesian.' })
+    expect(sessionOf(task.id).settings.access).toBe('auto')
+    // Its first message says where it is from, and it reports nowhere and stops with nobody.
+    expect(startedWith!.at(-1)).toMatchObject({ kind: 'thread-message', taskId: from.id, title: 'Shop work' })
+    expect(starterOf(task.id)).toBeNull()
+    expect(projectLines).toEqual([{ id: 'chat', taskId: task.id, title: 'Trip planning' }])
+  })
+
+  it('starts only when the person asks, and a project an agent started starts none by itself', async () => {
+    await project()
+    await expect(make()).rejects.toThrow(/Only the person.*ask_user/)
+    personTurn = { seq: 4, first: false }
+    const { threadId } = await make()
+    personTurn = { seq: 1, first: true }
+    await expect(
+      tools(sessionOf(threadId).id).call('conversation_start', { name: 'Another', message: 'And another one' }),
+    ).rejects.toThrow(/Only the person/)
+    expect(projectLines).toHaveLength(1)
+  })
+
+  it('hands over the threads the person chose, and none that is not this project’s', async () => {
+    await project()
+    const started = await tools('chat').call('thread_start', { threads: [{ prompt: 'Add the field', project: 'api' }] })
+    const moving = started.started[0].threadId as string
+    personTurn = { seq: 4, first: false }
+    const other = await ws.createTask({ projectId: api.id, title: 'Someone else’s', mode: 'current' })
+    await expect(make({ threadIds: [other.id] })).rejects.toThrow(/does not report to this project/)
+    const out = await make({ threadIds: [moving] })
+    expect(out).toMatchObject({ movedThreads: 1 })
+    expect(starterOf(moving)).toBe(out.threadId)
+    expect(projectLines.at(-1)).toMatchObject({ moved: 1 })
+  })
+
+  it('takes nothing to another client unless the person says so, and leaves nothing behind when it fails', async () => {
+    await project()
+    personTurn = { seq: 4, first: false }
+    const unused = () => {
+      throw new Error('unused')
+    }
+    service.reach = () => ({
+      own: null,
+      usual: [],
+      apart: (id) => (id === api.id ? { id: 'client', name: 'Client' } : null),
+      named: unused,
+      one: unused,
+    })
+    await expect(make({ repositories: ['api'] })).rejects.toThrow(/belongs to Client/)
+    await expect(make({ repositories: ['api'], otherIdentity: true })).resolves.toHaveProperty('threadId')
+    const before = ws.listTasks().length
+    failStart = true
+    await expect(make()).rejects.toThrow(/No login/)
+    failStart = false
+    expect(ws.listTasks()).toHaveLength(before)
+    await expect(make({ repositories: ['nowhere'] })).rejects.toThrow(/No repository is named/)
   })
 })
