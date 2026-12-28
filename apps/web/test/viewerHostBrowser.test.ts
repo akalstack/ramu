@@ -10,7 +10,8 @@ const state = vi.hoisted(() => ({
   host: { id: 'host' },
 }))
 vi.mock('../src/ipc', () => ({ ramu: { invoke: state.invoke }, copyText: async () => {} }))
-vi.mock('../src/views/BrowserTabChip', () => ({ BrowserTabChip: 'tab' }))
+vi.mock('../src/views/BrowserTabChip', () => ({ BrowserTabChip: 'tab', BlankTabChip: 'blank' }))
+vi.mock('../src/views/BrowserStart', () => ({ BrowserStart: 'start' }))
 vi.mock('../src/settings/DevicePermissions', () => ({ PermissionNeeded: 'permission', useMayUse: () => state.mayUse }))
 vi.mock('react', async () => ({
   ...(await vi.importActual<typeof import('react')>('react')),
@@ -437,4 +438,31 @@ it('has one Take over, in the toolbar, with a page dialog, an error, a download 
   expect(buttons).not.toContain('OK')
   expect(tree.find((node) => node.type === HostBrowserDownloads)!.props.held).toBe(true)
   expect(state.invoke.mock.calls.map(([method]) => method)).not.toContain('hostBrowser.input')
+})
+
+it('shows the start page for a new tab, runs nothing for it, and opens its first address in it', async () => {
+  const tab = { id: 'tab', generation: 4, controller: 'agent', url: 'https://site.example', inputReady: false }
+  state.invoke.mockImplementation(async (method: string, _task: string, url: string) => {
+    if (method === 'hostBrowser.list') return [tab]
+    if (method === 'hostBrowser.open') return { tab: { ...tab, id: 'new', url } }
+    return null
+  })
+  const settle = async () => {
+    for (let i = 0; i < 3; i++) {
+      RenderBrowser()
+      await flush()
+    }
+    return nodes(RenderBrowser())
+  }
+  let tree = await settle()
+  expect(tree.some((node) => node.type === 'start')).toBe(false)
+  tree.find((node) => node.props['aria-label'] === 'New browser tab')!.props.onClick()
+  tree = await settle()
+  expect(tree.filter((node) => node.type === 'blank')).toHaveLength(1)
+  const methods = () => state.invoke.mock.calls.map(([method]) => method)
+  expect(methods()).not.toContain('hostBrowser.open')
+  tree.find((node) => node.type === 'start')!.props.onOpen('http://localhost:3000', 'work')
+  await flush()
+  expect(state.invoke).toHaveBeenCalledWith('hostBrowser.open', 'task', 'http://localhost:3000', 'work')
+  expect(methods()).not.toContain('hostBrowser.navigate')
 })
