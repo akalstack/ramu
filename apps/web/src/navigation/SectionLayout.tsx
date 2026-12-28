@@ -97,7 +97,7 @@ export function ListRow({
         // Hover is a lighter fill than the open row's, so a row under the pointer never reads as a second open one.
         'list-row relative items-center gap-2 rounded-(--radius-s) py-1 pr-2 text-body leading-5 hover:bg-(--row-hover) hover:text-foreground',
         status ? 'min-h-11' : 'min-h-[30px]',
-        selected && 'bg-(--row-selected) text-foreground hover:bg-(--row-selected)',
+        selected && 'bg-(--row-selected) text-foreground hover:bg-(--row-selected-hover)',
         className,
       )}
       style={{ paddingLeft: 8 + depth * 16 }}

@@ -161,8 +161,8 @@ function PendingRow({
 }) {
   const failed = item.state === 'failed'
   return (
-    <div className="group flex min-w-0 items-center gap-0.5">
-      <RowButton size="sm" onClick={onOpen} title={item.prompt} className="flex-1">
+    <div className="group row-fill flex min-w-0 items-center gap-0.5 rounded-(--radius-s)">
+      <RowButton size="sm" onClick={onOpen} title={item.prompt} className="row-main flex-1">
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-foreground">{item.title}</span>
           <span className={`truncate text-caption ${failed ? 'text-bad' : 'text-muted-foreground'}`}>

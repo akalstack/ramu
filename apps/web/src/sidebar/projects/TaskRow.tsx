@@ -1,9 +1,9 @@
 import { pickThen, useChosen } from '../../lib/selection'
 import { cn } from 'cn'
-import { pullRequestStageDetail } from '@ramu/shared/pullRequests'
 import {
   otherOpenPullRequests,
-  pullRequestChecksChip,
+  pullRequestRowMark,
+  pullRequestRowText,
   pullRequestTotalsText,
   taskPullRequestState,
 } from '@ramu/shared/pullRequestState'
@@ -61,7 +61,7 @@ import { rowWaits } from './WaitedThreads'
 import type { WaitedThreadsLine } from '@ramu/shared/chat/waitedThreads'
 import type { ThreadBoardCount } from '@ramu/shared/chat/threadBoard'
 import { AgentStack } from './AgentStack'
-import { ChecksChip, PullRequestIcon } from '../../git/PullRequestIcon'
+import { PullRequestIcon, PullRequestStateMark } from '../../git/PullRequestIcon'
 import { runThreadAction } from '../../workspace/threadActions'
 import { useThreadMenu } from '../../workspace/threadMenu'
 import { openChatContext } from '../../chat/openInstructions'
@@ -267,7 +267,7 @@ export function TaskRow({
     task.pullRequest &&
     t('Pull request #{0}: {1}', {
       '0': String(task.pullRequest.number),
-      '1': pullRequestStageDetail(task.pullRequest, t),
+      '1': pullRequestRowText(task.pullRequest, t),
     }) + otherPullRequestsNote(task.pullRequest)
   const pullIcon = task.pullRequest && (
     <PullRequestIcon pr={task.pullRequest} state={taskPullRequestState(task.pullRequest)} size={12} tinted />
@@ -521,7 +521,9 @@ export function TaskRow({
     title: task.title,
     branchFromTitle: task.branchFromTitle,
   })
-  const hasChecksChip = !!pullRequestChecksChip(fact?.kind === 'pull-request' ? fact.pullRequest : null)
+  // One sign of where the pull request stands: a mark after its number, which leaves its shape grey, or that shape's
+  // own colour. The words are in the tooltip and the preview, so the project keeps the room for its name.
+  const rowMark = fact?.kind === 'pull-request' ? pullRequestRowMark(fact.pullRequest) : null
   const placeText = [chip, placeHost].filter(Boolean).join(' · ')
   const emphasis = rowEmphasis(status, waits)
   // Work under way reads first: an idle thread steps back, and one marked done further still (its whole row fades).
@@ -541,7 +543,7 @@ export function TaskRow({
     </span>
   )
   const wideContent = (
-    <TaskEnd task={task} unread={unread} done={done} timeOnly hidePullRequestState={hasChecksChip}>
+    <TaskEnd task={task} unread={unread} done={done} timeOnly hidePullRequestState={!!rowMark}>
       {/* Two lines on every row, as the phone's list reads, so the list keeps one rhythm. The first: the title, then the
           glyph and time (TaskEnd's), which the actions replace on hover and focus. The second: its project, then
           one fact (its pull request, else its branch), with its state word and small marks at the end; a chat, which
@@ -578,11 +580,15 @@ export function TaskRow({
                 title={pullLabel!}
                 aria-label={pullLabel!}
               >
-                {(hasChecksChip || !leadsWithPullRequest) && pullIcon}
+                {rowMark ? (
+                  <PullRequestIcon pr={fact.pullRequest} size={12} className="*:text-muted-foreground" />
+                ) : (
+                  !leadsWithPullRequest && pullIcon
+                )}
                 <span className="flex-none tabular-nums" aria-hidden="true">
                   #{fact.pullRequest.number}
                 </span>
-                <ChecksChip pr={fact.pullRequest} />
+                {rowMark && <PullRequestStateMark {...rowMark} size={12} />}
                 <OtherPullRequests pr={fact.pullRequest} />
               </span>
             ) : fact?.kind === 'branch' ? (
@@ -649,7 +655,7 @@ export function TaskRow({
           aria-selected={selectable ? selected : undefined}
           onContextMenu={menuOpens ? contextMenu.onContextMenu : undefined}
           data-menu-open={contextMenu.menu ? '' : undefined}
-          className={`task-row group/row [&:is(:hover,[data-menu-open])]:bg-(--row-hover) [&:is(:hover,[data-menu-open])]:text-foreground [&.active]:text-foreground [&.active]:bg-(--row-selected) [&.active:is(:hover,[data-menu-open])]:bg-(--row-selected) [&.active]:[box-shadow:none] [&.archived]:[opacity:0.6] [&.done:not(.active):not(:hover):not([data-menu-open]):not(:focus-visible):not(:has(:focus-visible))]:[opacity:0.65] [&_>_:not(.task-title)]:mt-0 flex items-center gap-2 text-muted-foreground cursor-default ${wide ? WIDE_ROW_CLASS : oneLine ? 'h-8 min-h-8 gap-2.5! text-control' : `text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'}`} rounded-(--radius-s) py-0 pr-2 pl-2 relative ${active ? ' active' : ''}${selected ? ' selected bg-accent' : ''}${archived ? ' archived' : done ? ' done' : ''}`}
+          className={`task-row row-over group/row [&:is(:hover,[data-menu-open])]:bg-(--row-hover) [&:is(:hover,[data-menu-open])]:text-foreground [&.active]:text-foreground [&.active]:bg-(--row-selected) [&.active:is(:hover,[data-menu-open])]:bg-(--row-selected-hover) [&.active]:[box-shadow:none] [&.archived]:[opacity:0.6] [&.done:not(.active):not(:hover):not([data-menu-open]):not(:focus-visible):not(:has(:focus-visible))]:[opacity:0.65] [&_>_:not(.task-title)]:mt-0 flex items-center gap-2 text-muted-foreground cursor-default ${wide ? WIDE_ROW_CLASS : oneLine ? 'h-8 min-h-8 gap-2.5! text-control' : `text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'}`} rounded-(--radius-s) py-0 pr-2 pl-2 relative ${active ? ' active' : ''}${selected ? ' selected bg-accent' : ''}${archived ? ' archived' : done ? ' done' : ''}`}
           role="button"
           tabIndex={0}
           aria-disabled={!openable || undefined}

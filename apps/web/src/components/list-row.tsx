@@ -173,7 +173,7 @@ export function Row({
     'text-[length:var(--font-control)]',
     className,
     // After the caller's own, so its hover fill does not replace the chosen one.
-    selected && (choice?.className ?? 'bg-(--selected) hover:bg-(--selected)'),
+    selected && (choice?.className ?? 'bg-(--selected) hover:bg-(--selected-hover)'),
   )
   if (!onClick)
     return (
@@ -199,7 +199,7 @@ export function Row({
   )
   if (!has(action)) return button
   return (
-    <div className="group/list-row relative flex-none">
+    <div className="group/list-row row-over relative flex-none">
       {button}
       <span className={ACTION_CLASS}>{action}</span>
     </div>
