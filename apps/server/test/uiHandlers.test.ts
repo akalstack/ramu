@@ -72,6 +72,8 @@ const SAVED: { [Kind in SavedViewKind]: Extract<AcceptedView & SavedView, { kind
   pulls: { kind: 'pulls', id: 'pulls' },
   outputs: { kind: 'outputs', id: 'outputs' },
   routines: { kind: 'routines', id: 'routines' },
+  repositories: { kind: 'repositories', id: 'repositories' },
+  started: { kind: 'started', id: 'started' },
 }
 
 it('brings back every kind of tab with its pins, and leaves out only a tab it does not know', () => {
