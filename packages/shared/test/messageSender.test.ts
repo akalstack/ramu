@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { messageSender, senderLabel } from '../src/chat/messageSender'
+import { copiedMessage, messageSender, sameSender, senderLabel } from '../src/chat/messageSender'
 import type { MessageOrigin } from '../src/types/agent'
 
 const say = (text: string, values: Record<string, string> = {}) =>
@@ -19,8 +19,8 @@ describe('messageSender', () => {
   it('names a thread or chat that wrote it, linking the thread', () => {
     const from: MessageOrigin = { kind: 'thread-message', taskId: 't1', title: 'Plan the launch' }
     expect(messageSender(from)).toMatchObject({ kind: 'thread', taskId: 't1' })
-    expect(label(from)).toBe('From Plan the launch')
-    expect(label({ kind: 'thread-message', title: 'x', ramuChat: true })).toBe('From a project in Ramu')
+    expect(label(from)).toBe('Message from Plan the launch')
+    expect(label({ kind: 'thread-message', title: 'x', ramuChat: true })).toBe('Message from a project in Ramu')
   })
 
   it('names a report by the thread it reports on', () => {
@@ -66,5 +66,25 @@ describe('messageSender', () => {
     expect(
       messageSender({ kind: 'channel-message', channel: 'Slack', sender: 'Ahmad', detail: 'ship it', owner: true }),
     ).toEqual({ kind: 'person', via: 'Slack', text: 'ship it' })
+  })
+
+  it('joins messages only when one sender wrote both, and never the person’s own or a report', () => {
+    const plan: MessageOrigin = { kind: 'thread-message', taskId: 't1', title: 'Plan', detail: 'a' }
+    expect(sameSender(plan, { ...plan, title: 'Plan, renamed', detail: 'b' })).toBe(true)
+    expect(sameSender(plan, { ...plan, taskId: 't2' })).toBe(false)
+    expect(sameSender(plan, { ...plan, host: 'Studio' })).toBe(false)
+    expect(sameSender(undefined, undefined)).toBe(false)
+    const report: MessageOrigin = { kind: 'thread-report', taskId: 't1', title: 'Plan' } as MessageOrigin
+    expect(sameSender(report, report)).toBe(false)
+    const run = (id: string): MessageOrigin => ({ kind: 'ramu', title: 'Routine: {0}', routine: { id, name: 'Daily' } })
+    expect(sameSender(run('a'), run('a'))).toBe(true)
+    expect(sameSender(run('a'), run('b'))).toBe(false)
+  })
+
+  it('puts the sender on what is copied, so it never reads as the person’s own', () => {
+    const say = (text: string, values?: Record<string, string>) => text.replace('{0}', values?.['0'] ?? '')
+    expect(copiedMessage({ kind: 'thread-message', title: 'Plan' }, 'Start now', say)).toBe(
+      'Message from Plan:\n\nStart now',
+    )
   })
 })

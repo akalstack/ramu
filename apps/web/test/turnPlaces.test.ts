@@ -36,8 +36,10 @@ vi.mock('@tanstack/react-query', async (original) => ({ ...(await original<objec
 const jobs = vi.hoisted(() => ({ current: [] as object[] }))
 vi.mock('../src/learning/learningQueries', () => ({ useLearningSnapshot: () => ({ jobs: jobs.current }) }))
 vi.mock('../src/views/agent/components/EventRow', () => ({
-  EventRow: ({ event }: { event: AgentEvent }) =>
-    'text' in event && event.text && !event.text.includes('<ramu-context>') ? createElement('p', {}, event.text) : null,
+  EventRow: ({ event, follows }: { event: AgentEvent; follows?: boolean }) =>
+    'text' in event && event.text && !event.text.includes('<ramu-context>')
+      ? createElement('p', follows ? { 'data-follows': '' } : {}, event.text)
+      : null,
 }))
 
 const block = (event: AgentEvent): ChatBlock => ({ kind: 'event', event })
@@ -150,4 +152,19 @@ it('ends a turn in one memory row, a skill fixed part-way through included, abov
 it('waits for the turn to end before it says what the turn saved', () => {
   jobs.current = [learned('review', 5)]
   expect(rows(render(saving, false))).toBe(0)
+})
+
+it('joins messages from one sender only when nothing stands between them', () => {
+  const from = { kind: 'thread-message', taskId: 'p', title: 'Plan', detail: '' } as const
+  const told = (text: string, more: object = {}) => ({ kind: 'user', text, from, steered: true, ...more }) as AgentEvent
+  const html = render([
+    { kind: 'user', text: 'Start' },
+    { kind: 'text', text: 'Working on it' },
+    told('One'),
+    told('Two'),
+    told('Three', { from: { ...from, taskId: 'q' } }),
+    { kind: 'text', text: 'Noted' },
+    told('Four', { from: { ...from, taskId: 'q' } }),
+  ])
+  expect([...html.matchAll(/data-follows="">([^<]*)/g)].map((match) => match[1])).toEqual(['Two'])
 })

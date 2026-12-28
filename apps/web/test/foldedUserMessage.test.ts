@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import { UNFOLD_EVENT, unfoldAround } from '../src/chat/unfold'
-import { FoldedText } from '../src/chat/FoldedText'
+import { Folded, FoldedText } from '../src/chat/FoldedText'
 
 vi.mock('../src/i18n', () => ({ useLanguage() {}, t: (text: string) => text }))
 vi.mock('../src/chat/ChatReferences', () => ({
@@ -39,4 +39,13 @@ it('opens the folded message around found or quoted words', () => {
   unfoldAround(words as unknown as Element)
   expect(box.dispatchEvent.mock.calls[0]?.[0].type).toBe(UNFOLD_EVENT)
   expect(() => unfoldAround(null)).not.toThrow()
+})
+
+it('keeps four lines of a message from someone else, however short its source is', () => {
+  const html = renderToStaticMarkup(
+    createElement(Folded, { text: 'One long line', lines: 4, children: 'One long line' }),
+  )
+  expect(html).toContain('max-h-[4lh]')
+  // Show more waits for the measured height, so a message that fits offers nothing.
+  expect(html).not.toContain('Show more')
 })
