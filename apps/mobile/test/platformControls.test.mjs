@@ -8354,7 +8354,8 @@ for (const os of ['ios', 'android']) {
     })
     const none = () => null
     const { ThreadChips } = load('components/ThreadChips.tsx', os, {
-      react: hooks.react,
+      // Its one state is whether the sheet is open, which these tests set.
+      react: { ...hooks.react, useState: () => [open, (next) => (open = next)] },
       '@ramu/shared/chat/runningWork': runningWork,
       '@ramu/shared/servers': servers,
       '../runtime/useThreadCommands': commandsHook,
@@ -8381,10 +8382,6 @@ for (const os of ['ios', 'android']) {
           },
           browserTabs: [],
           terminal: false,
-          runningOpen: open,
-          onRunning: (next) => {
-            open = next
-          },
           onOpenPage: (url) => pages.push(url),
         })
         return {

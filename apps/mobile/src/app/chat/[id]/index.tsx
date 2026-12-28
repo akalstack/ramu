@@ -785,7 +785,6 @@ function ChatView({
     setTool('browser')
   }, [])
   const browserTabs = useThreadBrowserTabs(chat)
-  const [runningFor, setRunningFor] = useState<string | null>(null)
   const [actions, setActions] = useState<'closed' | 'menu' | 'rename' | 'follow' | 'change-model'>('closed')
   // The header's menu lists the same chat or thread actions as the long-press sheet and the desktop, from one model.
   const threadMenu = useChatMenu(chat, {
@@ -2690,12 +2689,6 @@ function ChatView({
                                       onEditQueued={offline ? undefined : editQueued}
                                       browserTabs={browserTabs.tabs}
                                       terminal={toolActivity.terminal}
-                                      runningOpen={runningFor === chat.id}
-                                      onRunning={(open) =>
-                                        setRunningFor((current) =>
-                                          open ? chat.id : current === chat.id ? null : current,
-                                        )
-                                      }
                                       onTool={setTool}
                                       onAside={() =>
                                         router.push({ pathname: '/chat/[id]/aside', params: { id: chat.id } })

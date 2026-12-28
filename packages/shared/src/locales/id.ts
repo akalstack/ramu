@@ -4769,7 +4769,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Close background activity': 'Tutup aktivitas latar belakang',
   'Stop {0}': 'Hentikan {0}',
   '{0} servers': '{0} server',
-  'Nothing is running in this thread.': 'Tidak ada yang berjalan di thread ini.',
   'Stopping…': 'Menghentikan…',
   'Background tasks will appear here.': 'Tugas latar belakang akan muncul di sini.',
   'Activity will appear when this host reconnects.': 'Aktivitas akan muncul saat host ini tersambung kembali.',
@@ -5248,7 +5247,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Close a sign-in window before opening another.': 'Tutup satu jendela masuk sebelum membuka yang lain.',
   'The new browser page did not finish loading, so its tab was closed. Check the website before trying again.':
     'Halaman browser baru tidak selesai dimuat, jadi tabnya ditutup. Periksa situs webnya sebelum mencoba lagi.',
-  'Background commands': 'Perintah latar belakang',
   'Keeps running': 'Terus berjalan',
   Folder: 'Folder',
   'Open in terminal': 'Buka di terminal',
