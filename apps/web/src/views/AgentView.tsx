@@ -1746,6 +1746,7 @@ export const AgentView = memo(function AgentView({
                 )}
                 {startFrom && (
                   <StartThreadDialog
+                    chatId={session?.taskId ?? ''}
                     busy={startingThread}
                     error={startThreadError}
                     onCancel={() => setStartFrom(null)}

@@ -3180,6 +3180,7 @@ const workSplits = new WorkSplits({
     await pullRequestWrites.request(session.id, url, { kind: 'comment', body })
   },
   owns: (deviceId, taskId) => threads.ownedByHost(deviceId, taskId),
+  projectPlace: (...args) => projectWork.placeFor(...args),
   changed,
 })
 threads.useSplits(workSplits)

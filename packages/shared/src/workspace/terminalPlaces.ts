@@ -1,6 +1,6 @@
-import { threadsOf } from '../chat/threadSummary'
-import { AUTO_PROJECT, NO_PROJECT, type Project, type RepositoryBinding, type Task } from '../types/workspace'
+import { AUTO_PROJECT, type Project, type RepositoryBinding, type TaskContext } from '../types/workspace'
 import type { ViewDescriptor } from '../types/ui'
+import { CONTEXT_GROUP, OTHER_REPOSITORIES_GROUP, repositoryGroups, type PlaceTask } from './repositoryGroups'
 
 type TerminalView = Extract<ViewDescriptor, { kind: 'terminal' }>
 
@@ -12,6 +12,8 @@ export interface TerminalPlace {
   own?: boolean
   /** Where it is on the host; absent while a project's folder does not exist yet. */
   path?: string
+  /** The heading it sits under, to be translated; none for the first ones. */
+  group?: string
   /** Its folder is not on the host now, so nothing can open there. */
   missing?: boolean
   /** What the terminal's view carries to open here. */
@@ -33,17 +35,9 @@ export const folderName = (
     ? { name: conversation ? 'Project folder' : 'Thread folder', own: true }
     : { name: binding.repoName, own: false }
 
-type PlaceTask = Pick<Task, 'id' | 'status' | 'startedFrom' | 'reportsTo' | 'projectId' | 'lastActiveAt'>
-
-/** The repositories a project's threads work in, the one worked in last first. */
-export function repositoriesOfThreads(chatId: string, tasks: readonly PlaceTask[]): string[] {
-  const threads = threadsOf(chatId, tasks).sort((a, b) => b.lastActiveAt - a.lastActiveAt)
-  return [...new Set(threads.map((task) => task.projectId))].filter((id) => id !== NO_PROJECT && id !== AUTO_PROJECT)
-}
-
 /**
  * Where a terminal can open, the default first. A long-lived conversation has its own folder, then every repository on
- * its host, those its threads work in before the rest. A thread has its worktree or checkout, then each of its
+ * its host, those of its Context before the rest. A thread has its worktree or checkout, then each of its
  * repositories when it has several.
  */
 export function terminalPlaces({
@@ -52,29 +46,48 @@ export function terminalPlaces({
   tasks,
   projects,
   bindings,
+  context,
 }: {
   taskId: string
   conversation: boolean
   tasks: readonly PlaceTask[]
   projects: readonly Pick<Project, 'id' | 'name' | 'root' | 'reachable'>[]
   bindings: readonly RepositoryBinding[]
+  /** What the conversation's Context holds. */
+  context?: TaskContext
 }): TerminalPlace[] {
   if (conversation) {
-    const used = repositoriesOfThreads(taskId, tasks)
-    const rank = (id: string) => (used.includes(id) ? used.indexOf(id) : used.length)
+    const groups = repositoryGroups(
+      taskId,
+      tasks,
+      projects.filter(({ id }) => id !== AUTO_PROJECT),
+      context,
+    )
     const folder = bindings.find((binding) => binding.repoId === OWN_FOLDER_REPO)?.cwd
+    const repository = (project: (typeof projects)[number], group?: string): TerminalPlace => ({
+      key: project.id,
+      name: project.name,
+      ...(group ? { group } : {}),
+      ...(project.root ? { path: project.root } : {}),
+      ...(project.reachable === false ? { missing: true } : {}),
+      view: { taskId: `project:${project.id}`, title: project.name },
+    })
     return [
       { key: 'own', name: 'Project folder', own: true, ...(folder ? { path: folder } : {}), view: {} },
-      ...projects
-        .filter((project) => project.id !== NO_PROJECT && project.id !== AUTO_PROJECT)
-        .sort((a, b) => rank(a.id) - rank(b.id) || a.name.localeCompare(b.name))
-        .map((project) => ({
-          key: project.id,
-          name: project.name,
-          ...(project.root ? { path: project.root } : {}),
-          ...(project.reachable === false ? { missing: true } : {}),
-          view: { taskId: `project:${project.id}`, title: project.name },
-        })),
+      ...groups.context.map((place) =>
+        place.kind === 'repository'
+          ? repository(place.repository, CONTEXT_GROUP)
+          : {
+              key: place.id,
+              name: place.name,
+              group: CONTEXT_GROUP,
+              path: place.path,
+              view: { taskId: place.id, title: place.name },
+            },
+      ),
+      ...groups.others.map((project) =>
+        repository(project, groups.context.length ? OTHER_REPOSITORIES_GROUP : undefined),
+      ),
     ]
   }
   const ready = bindings.filter((binding) => binding.setupState === 'ready')

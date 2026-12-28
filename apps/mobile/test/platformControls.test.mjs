@@ -8470,9 +8470,13 @@ for (const os of ['ios', 'android']) {
   })
 }
 
-test('a terminal opened from a project offers its own folder first, then the repositories its threads work in', () => {
-  const { terminalTargets, terminalTargetGroups, repositoriesUsed } = load('components/TerminalScreen.tsx', 'ios', {
+test('a terminal opened from a project offers its own folder first, then its Context, then the other repositories', () => {
+  const { terminalTargets, terminalTargetGroups } = load('components/TerminalScreen.tsx', 'ios', {
     '../runtime/types': { STANDALONE: 'no-project' },
+    '@ramu/shared/workspace/repositoryGroups': {
+      CONTEXT_GROUP: 'Context',
+      OTHER_REPOSITORIES_GROUP: 'Other repositories',
+    },
   })
   const chat = (id, extra) => ({ id: `a:${id}`, taskId: id, computerId: 'a', title: id, status: 'idle', ...extra })
   const project = (id, name) => ({ id: `a:${id}`, computerId: 'a', name, repos: [] })
@@ -8486,19 +8490,26 @@ test('a terminal opened from a project offers its own folder first, then the rep
       chat('photos', { projectId: standalone }),
     ],
   }
-  const used = repositoriesUsed(store, 'a', 'trip')
-  const groups = terminalTargetGroups(terminalTargets(store, 'a'), 'trip', used)
+  const groups = terminalTargetGroups(terminalTargets(store, 'a'), 'trip', {
+    context: [
+      { kind: 'repository', repository: { id: 'web' } },
+      { kind: 'folder', id: 'folder:trip:x', path: '/home/me/notes', name: 'notes' },
+    ],
+    others: [{ id: 'app' }],
+    latest: 'web',
+  })
   assert.deepEqual(
     JSON.parse(JSON.stringify(groups.map((group) => [group.title, group.targets.map((target) => target.title)]))),
     [
       ['This project', ['trip']],
-      ['Repositories', ['Web', 'App']],
+      ['Context', ['Web', 'notes']],
+      ['Other repositories', ['App']],
       ['Threads', ['photos']],
     ],
   )
   assert.equal(groups[0].targets[0].subtitle, 'Project folder')
   // Elsewhere, such as from a repository, the project is one of the places rather than the default.
-  assert.equal(terminalTargetGroups(terminalTargets(store, 'a'), 'project:web', [])[0].title, 'Repositories')
+  assert.equal(terminalTargetGroups(terminalTargets(store, 'a'), 'project:web', null)[0].title, 'Repositories')
 })
 
 for (const os of ['ios', 'android']) {

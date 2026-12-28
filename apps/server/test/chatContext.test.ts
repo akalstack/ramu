@@ -1,10 +1,11 @@
-import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { checkRpcResult } from '@ramu/shared/rpcResults'
 import { RPC_RESULTS } from '@ramu/shared/rpcResults.generated'
 import { NO_PROJECT } from '@ramu/shared/types'
+import { folderCtx } from '@ramu/shared/workspace/folderContext'
 import { openDb, type Db } from '../src/db'
 import { markInAppChat } from '../src/workspace/channelThreads'
 import { ChatContextService, chatContextKey } from '../src/workspace/chatContext'
@@ -37,6 +38,7 @@ it('keeps the repositories and folders of a project, once each, and tells its ag
   const changed = vi.fn()
   const service = new ChatContextService(db, changed)
   expect(ws.getTask(chatId).contextItems).toBe(0)
+  expect(ws.getTask(chatId).context).toEqual({ items: [], removed: [] })
   expect(instructionsBlock(db, chatId)).toBeUndefined()
   const entries = await service.set(
     chatId,
@@ -87,5 +89,43 @@ it('refuses what is not there, and keeps a folder whose drive is away', async ()
   expect(service.view(chatId)).toHaveLength(1)
   const thread = await ws.createTask({ projectId: NO_PROJECT, title: 'Scratch', mode: 'current' })
   expect(ws.getTask(thread.id).contextItems).toBeUndefined()
+  expect(ws.getTask(thread.id).context).toBeUndefined()
   await expect(service.set(thread.id, [notes], inspect)).rejects.toThrow(/Only a project/)
+})
+
+it('opens a plain folder of Context for files and terminals, only while Context holds it', async () => {
+  const service = new ChatContextService(db)
+  const path = join(dir, 'notes')
+  const ctx = folderCtx(chatId, path)
+  expect(ctx.length).toBeLessThanOrEqual(100)
+  expect(() => ws.fileBindings(ctx)).toThrow(/no longer/)
+  await service.set(
+    chatId,
+    [
+      { kind: 'folder', path },
+      { kind: 'repository', id: 'p1' },
+    ],
+    inspect,
+  )
+  expect(ws.getTask(chatId).context).toEqual({
+    items: [
+      { kind: 'folder', path, ctx },
+      { kind: 'repository', id: 'p1' },
+    ],
+    removed: [],
+  })
+  expect(ws.fileBindings(ctx)).toMatchObject([{ cwd: path, repoName: 'notes', folderOnly: true }])
+  expect(ws.explorerBindings(ctx)).toHaveLength(1)
+  expect(ws.terminalFolder(ctx)).toBe(path)
+  ws.setTaskUi(ctx, { views: [], activeViewId: 'x' })
+  expect(ws.getTaskUi(ctx).activeViewId).toBe('x')
+  // Another project's context opens nothing of this one's, and a folder that is gone is not made again.
+  expect(() => ws.fileBindings(folderCtx('other', path))).toThrow(/no longer/)
+  rmdirSync(path)
+  expect(ws.explorerBindings(ctx)).toEqual([])
+  expect(() => ws.terminalFolder(ctx)).toThrow(/not there any more/)
+  expect(existsSync(path)).toBe(false)
+  await service.set(chatId, [], inspect)
+  expect(ws.getTask(chatId).context).toEqual({ items: [], removed: ['p1'] })
+  expect(() => ws.fileBindings(ctx)).toThrow(/no longer/)
 })

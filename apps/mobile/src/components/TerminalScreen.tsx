@@ -12,7 +12,9 @@ import {
   View,
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { FolderGit2, GitBranch, MessageCircle, TerminalSquare } from '../icons'
+import { Folder, FolderGit2, GitBranch, MessageCircle, TerminalSquare } from '../icons'
+import { projectRepositories } from '../runtime/projectRepositories'
+import { ProjectIcon } from './ProjectIcon'
 import { font, space, useTheme } from '../theme'
 import { PermissionNeeded } from './DevicePermissions'
 import { useStore } from '../runtime/store'
@@ -28,7 +30,7 @@ import * as Clipboard from 'expo-clipboard'
 import { keyPanelRoom, parseRail } from '../runtime/terminalKeys'
 import { TerminalKeyPanel } from './TerminalKeyPanel'
 import { isConversation } from '@ramu/shared/chat/conversations'
-import { chatBoard } from '../runtime/chatBoards'
+import { CONTEXT_GROUP, OTHER_REPOSITORIES_GROUP, type RepositoryGroups } from '@ramu/shared/workspace/repositoryGroups'
 import { STANDALONE, type Chat } from '../runtime/types'
 import { TerminalDock } from './TerminalDock'
 import { TerminalTabs } from './TerminalTabs'
@@ -49,13 +51,15 @@ const HYDRATE_RETRIES = 3
 export interface TerminalTarget {
   computerId: string
   ctx: string
-  kind: 'project' | 'worktree' | 'chat'
+  kind: 'project' | 'worktree' | 'chat' | 'folder'
   title: string
   subtitle: string
   project: boolean
   /** A project's own folder, or the thread's when it has no repository. */
   conversation?: boolean
 }
+
+const TARGET_ICONS = { project: FolderGit2, worktree: GitBranch, chat: MessageCircle, folder: Folder }
 
 /** One heading of the sheet that chooses where a shell runs. */
 export interface TerminalTargetGroup {
@@ -439,7 +443,14 @@ export function TerminalScreen({
     setKeyboardAction((old) => ({ sequence: old.sequence + 1, visible }))
     if (!visible) NativeKeyboard.dismiss()
   }
-  const targets = terminalTargets(store, computerId)
+  const listed = terminalTargets(store, computerId)
+  const openedFrom = listed.find((target) => target.ctx === initialCtx && target.conversation)
+  const groups = terminalTargetGroups(
+    listed,
+    initialCtx,
+    openedFrom ? projectRepositories(store, computerId, initialCtx) : null,
+  )
+  const targets = groups.flatMap((group) => group.targets)
   const directory = terminal?.cwd.replace(/\\/g, '/').split('/').filter(Boolean).pop() || (terminal ? '/' : undefined)
   // Its two parts share every handler: the top bar and the key bar above the keyboard.
   const dock = (part: 'top' | 'keys') => (
@@ -628,12 +639,24 @@ export function TerminalScreen({
           keepKeyboard(keyboardBeforeSheet.current)
         }}
       >
-        {terminalTargetGroups(targets, initialCtx, repositoriesUsed(store, computerId, initialCtx)).map((group) => (
+        {groups.map((group) => (
           <SheetGroup key={group.title} title={say(group.title)}>
             {group.targets.map((target) => (
               <SheetOption
                 key={target.ctx}
-                icon={target.kind === 'worktree' ? GitBranch : target.kind === 'chat' ? MessageCircle : FolderGit2}
+                icon={TARGET_ICONS[target.kind]}
+                leading={
+                  target.kind === 'project' ? (
+                    <ProjectIcon
+                      project={{
+                        computerId,
+                        id: `${computerId}:${target.ctx.slice('project:'.length)}`,
+                        name: target.title,
+                      }}
+                      size={22}
+                    />
+                  ) : undefined
+                }
                 title={target.title}
                 help={target.subtitle}
                 selected={target.ctx === ctx}
@@ -671,38 +694,37 @@ export function terminalCtx(chat: Pick<Chat, 'taskId' | 'projectId' | 'workspace
   return `project:${chat.projectId.slice(chat.projectId.indexOf(':') + 1)}`
 }
 
-/** The repositories, as contexts, that the threads of the project behind `ctx` work in, the last worked in first. */
-export function repositoriesUsed(
-  store: Pick<ReturnType<typeof useStore>, 'chats'>,
-  computerId: string,
-  ctx: string,
-): string[] {
-  const project = store.chats.find((chat) => chat.computerId === computerId && chat.taskId === ctx)
-  if (!project || !isConversation(project)) return []
-  const threads = [...chatBoard(store.chats, project.id).threads].filter(
-    (thread) => thread.computerId === computerId && thread.projectId !== STANDALONE,
-  )
-  threads.sort((a, b) => b.lastActiveAt - a.lastActiveAt)
-  return [...new Set(threads.map((thread) => `project:${thread.projectId.slice(thread.projectId.indexOf(':') + 1)}`))]
-}
-
 /**
- * The sheet's headings. Opened from a project, its own folder leads as the default and the repositories its threads
- * work in come before the rest, as on the desktop.
+ * The sheet's headings. Opened from a project, its own folder leads as the default, then its Context and the other
+ * repositories (`groups`), as on the desktop.
  */
 export function terminalTargetGroups(
   targets: readonly TerminalTarget[],
   openedFrom: string,
-  used: readonly string[],
+  groups: RepositoryGroups<{ id: string }> | null,
 ): TerminalTargetGroup[] {
   const own = targets.filter((target) => target.conversation && target.ctx === openedFrom)
   const rest = targets.filter((target) => !own.includes(target))
-  const rank = (target: TerminalTarget) => (used.includes(target.ctx) ? used.indexOf(target.ctx) : used.length)
+  const repositories = rest.filter((target) => target.kind === 'project')
+  const of = (id: string) => repositories.filter((target) => target.ctx === `project:${id}`)
+  const context = (groups?.context ?? []).flatMap((place): TerminalTarget[] =>
+    place.kind === 'repository'
+      ? of(place.repository.id)
+      : own.map(({ computerId }) => ({
+          computerId,
+          ctx: place.id,
+          kind: 'folder',
+          title: place.name,
+          subtitle: place.path,
+          project: false,
+        })),
+  )
   return [
     { title: 'This project', targets: own },
+    { title: CONTEXT_GROUP, targets: context },
     {
-      title: 'Repositories',
-      targets: rest.filter((target) => target.kind === 'project').sort((a, b) => rank(a) - rank(b)),
+      title: context.length ? OTHER_REPOSITORIES_GROUP : 'Repositories',
+      targets: groups ? groups.others.flatMap(({ id }) => of(id)) : repositories,
     },
     { title: 'Worktrees', targets: rest.filter((target) => target.kind === 'worktree') },
     { title: 'Projects', targets: rest.filter((target) => target.conversation) },

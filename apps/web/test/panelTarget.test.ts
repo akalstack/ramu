@@ -24,6 +24,8 @@ vi.mock('../src/git/hostQuery', () => ({ queryInvokerFor: () => vi.fn() }))
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'local', invoke: vi.fn() }) }))
 vi.mock('../src/workspace/workspace', () => ({ useWorkspace: () => ({}) }))
 
+const { folderCtx } = await import('@ramu/shared/workspace/folderContext')
+const { repositoryGroups } = await import('@ramu/shared/workspace/repositoryGroups')
 const {
   chatPickerOptions,
   fileTabContextLabel,
@@ -70,7 +72,7 @@ describe('chat project picker ordering and search', () => {
     project('p-gamma', 'Gamma'),
     project('p-delta', 'Delta'),
   ]
-  const options = chatPickerOptions('chat-1', projects)
+  const options = chatPickerOptions('chat-1', repositoryGroups('chat-1', [], projects, undefined))
 
   it('offers This chat, then every project on the host by name', () => {
     expect(options.map((o) => `${o.kind}:${o.value}`)).toEqual([
@@ -88,6 +90,28 @@ describe('chat project picker ordering and search', () => {
     expect(resolveChatTarget(options, 'project:p-beta').value).toBe('project:p-beta')
   })
 
+  it('heads its Context, plain folders included, and opens on the repository used last until one is chosen', () => {
+    const ctx = folderCtx('chat-1', '/home/me/notes')
+    const groups = repositoryGroups('chat-1', [], projects, {
+      items: [
+        { kind: 'repository', id: 'p-gamma' },
+        { kind: 'folder', path: '/home/me/notes', ctx },
+      ],
+      removed: [],
+    })
+    const grouped = chatPickerOptions('chat-1', groups)
+    expect(grouped.map((o) => [o.label, o.kind === 'chat' ? undefined : o.group])).toEqual([
+      ['Project folder', undefined],
+      ['Gamma', 'Context'],
+      ['notes', 'Context'],
+      ['Alpha', 'Other repositories'],
+      ['Beta', 'Other repositories'],
+      ['Delta', 'Other repositories'],
+    ])
+    expect(resolveChatTarget(grouped, null, 'project:p-gamma').label).toBe('Gamma')
+    expect(resolveChatTarget(grouped, ctx, 'project:p-gamma')).toMatchObject({ kind: 'folder', contextId: ctx })
+  })
+
   it('keeps the selected target per chat and per host', () => {
     setSavedPanelTarget('host-a', 'chat-1', 'project:p-beta')
     setSavedPanelTarget('host-a', 'chat-2', 'project:p-alpha')
@@ -95,9 +119,10 @@ describe('chat project picker ordering and search', () => {
     expect(getSavedPanelTarget('host-a', 'chat-1')).toBe('project:p-beta')
     expect(getSavedPanelTarget('host-a', 'chat-2')).toBe('project:p-alpha')
     expect(getSavedPanelTarget('host-b', 'chat-1')).toBe('project:p-gamma')
-    // Choosing This chat clears the saved override.
-    setSavedPanelTarget('host-a', 'chat-1', 'chat-1')
-    expect(getSavedPanelTarget('host-a', 'chat-1')).toBeNull()
+    // Choosing the project's own folder is a choice too: it does not open on a repository again.
+    setSavedPanelTarget('host-a', 'chat-1', null)
+    expect(getSavedPanelTarget('host-a', 'chat-1')).toBe('chat-1')
+    expect(resolveChatTarget(options, 'chat-1', 'project:p-beta').kind).toBe('chat')
   })
 })
 

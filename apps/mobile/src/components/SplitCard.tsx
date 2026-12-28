@@ -477,7 +477,13 @@ function SuggestedCard({
       note={part.project.id === NO_PROJECT ? undefined : part.project.name}
       ongoing
       memoryKey={`suggestion:${split.id}:${part.id}`}
-      line={part.error ? { text: part.error, tone: 'bad' } : undefined}
+      line={
+        part.error
+          ? { text: part.error, tone: 'bad' }
+          : part.busyHere
+            ? { text: say('“{0}” is working in this repository', { 0: part.busyHere }), tone: 'muted' }
+            : undefined
+      }
       below={
         part.why || writable ? (
           <>
