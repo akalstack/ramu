@@ -9,6 +9,7 @@ import { CutText } from './CutText'
 import { font, radius, space, TEXT_SCALE, TOUCH_TARGET, transcriptRow as ROW, useTheme } from '../theme'
 import { Collapse, Disclosure } from './Motion'
 import { useRememberedOpen } from './openRows'
+import { useAskOnScreen } from './useAskOnScreen'
 import { StatusGlyph } from './StatusGlyph'
 import { paletteTone, T, tap, type Tone } from './ui'
 
@@ -76,7 +77,8 @@ const QUIET_PAD = (ROW.quiet - ROW.first) / 2
  * light border that a press anywhere opens (`onPress`), and neither is a small grey line about something that happened.
  *
  * A card has its title first and its state at the right, then a line that begins with what it is (`meta`), and its
- * actions in a row of their own under the words, so a narrow screen never cuts the title for them. A line has what
+ * actions in a row of their own under the words, so a narrow screen never cuts the title for them. One that `asks` has
+ * its state first on that second line, and what it asks (`below`) takes the card's whole width. A line has what
  * happened (`lead`) or its state before the title and its actions beside it. `line` is what must be read without opening
  * it: a question, or why something failed. `children` is the rest, folded until opened: by a press, or on a card that
  * opens something by its own arrow. What is still going reads at full strength, what has settled reads quieter.
@@ -98,6 +100,7 @@ export function TranscriptRow({
   at,
   ongoing = false,
   asks = false,
+  asksFor,
   card = false,
   meta,
   runs,
@@ -132,6 +135,8 @@ export function TranscriptRow({
   ongoing?: boolean
   /** It waits on the person, so it sits on a card until they decide. Inside a group that asks, the group is the card. */
   asks?: boolean
+  /** The other thread it asks for (`askKey`), so Next does not point to it while it is on screen. */
+  asksFor?: string
   /** It is something to open, on a quiet card. */
   card?: boolean
   /** A card's second line, beginning with what it is; the time and the note join it. Empty parts are left out. */
@@ -194,7 +199,10 @@ export function TranscriptRow({
   )
   const hasWords = typeof title === 'string'
   const first = useFirstLine()
-  const second = !!words || !!runs || !!aside || (!boxed && !!(lead && stateWord))
+  // What asks gives its title the whole first line, so its state leads the second.
+  const stateUnder = asks && !!stateWord
+  useAskOnScreen(asks, { thread: asksFor, form: !!below })
+  const second = stateUnder || !!words || !!runs || !!aside || (!boxed && !!(lead && stateWord))
   const under = !!preview || !!below || !!status || (foldable && open) || (boxed && !!actions)
   // Told by what the row has rather than what shows now, so opening it never moves its first line.
   const strong = asks || ongoing
@@ -259,7 +267,7 @@ export function TranscriptRow({
                   </OnFirstLine>
                 ) : null}
                 {boxed && beside ? <OnFirstLine>{beside}</OnFirstLine> : null}
-                {boxed && stateWord ? (
+                {boxed && stateWord && !stateUnder ? (
                   <View style={{ marginLeft: 'auto', flexShrink: 0 }}>
                     <OnFirstLine>{stateWord}</OnFirstLine>
                   </View>
@@ -284,7 +292,12 @@ export function TranscriptRow({
                 >
                   {!boxed && lead ? stateWord : null}
                   {boxed ? null : aside}
-                  {words && !press && !hold ? (
+                  {stateUnder ? (
+                    <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1, minWidth: 0 }}>
+                      {stateWord}
+                      {words ? ` · ${words}` : null}
+                    </T>
+                  ) : words && !press && !hold ? (
                     <CutText size={font.caption} tone="text2">
                       {words}
                     </CutText>
@@ -293,7 +306,7 @@ export function TranscriptRow({
                       {words}
                     </T>
                   ) : null}
-                  {runs ? <ModelPart runs={runs} dot={!!words} /> : null}
+                  {runs ? <ModelPart runs={runs} dot={!!words || stateUnder} /> : null}
                   {boxed ? aside : null}
                 </View>
               ) : null}
@@ -348,7 +361,11 @@ export function TranscriptRow({
               )}
             </Pressable>
           ) : null}
-          {below ? <View style={{ paddingLeft: ROW.indent, paddingTop: space.xs }}>{below}</View> : null}
+          {below ? (
+            <View style={asks ? { paddingTop: space.s } : { paddingLeft: ROW.indent, paddingTop: space.xs }}>
+              {below}
+            </View>
+          ) : null}
           {foldable ? (
             <Collapse open={open}>
               <View style={{ gap: space.s, paddingLeft: ROW.indent, paddingTop: space.xs }}>{children}</View>

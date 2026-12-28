@@ -113,6 +113,11 @@ it('opens the form in the card with the keyboard in it, though the question was 
   expect(box.textContent).toContain('Which account?')
   await press('Answer')
   expect(box.querySelector('[data-form="q"]')?.getAttribute('data-focus')).toBe('q')
+  // The form says the question, so the card's own line of it is gone until the form is hidden again.
+  expect(box.querySelector('[data-row-line]')).toBeNull()
+  await press('Hide question')
+  expect(box.querySelector('[data-form]')).toBeNull()
+  expect(box.querySelector('[data-row-line]')?.textContent).toBe('Which account?')
   expect(seen.openTask).not.toHaveBeenCalled()
 })
 

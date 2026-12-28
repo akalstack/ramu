@@ -25,3 +25,26 @@ it("fills a card up to its border with the card's own corners, and leaves a plai
   expect(plain.block).toEqual(expect.arrayContaining(['hover:bg-hover', 'rounded-(--radius-row)']))
   expect(plain.block).not.toContain('p-1')
 })
+
+it('gives what a card asks its whole width, and leads its second line with the state', () => {
+  const render = (props: object) =>
+    renderToStaticMarkup(
+      createElement(TranscriptRow, {
+        label: 'Tidy up',
+        title: 'Tidy up',
+        state: { text: 'Needs you', tone: 'warn' },
+        meta: ['Thread', 'ramu'],
+        below: createElement('form'),
+        ...props,
+      }),
+    )
+  const room = (html: string) => html.match(/<div class="([^"]*)"><form>/)![1]!.split(' ')
+  const asks = render({ asks: true, card: true })
+  expect(room(asks)).toContain('px-2')
+  expect(room(asks)).not.toContain('pl-8')
+  expect(asks.indexOf('Needs you')).toBeGreaterThan(asks.indexOf('data-row-meta'))
+  expect(asks.indexOf('Needs you')).toBeLessThan(asks.indexOf('Thread'))
+  const quiet = render({ card: true })
+  expect(room(quiet)).toContain('pl-8')
+  expect(quiet.indexOf('Needs you')).toBeLessThan(quiet.indexOf('data-row-meta'))
+})

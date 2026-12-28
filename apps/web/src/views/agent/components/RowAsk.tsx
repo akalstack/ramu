@@ -40,7 +40,6 @@ export function RowQuestion({
   const { events, hydrating, catchingUp, loadError, error, setError, retry } = useAgentStream(request.sessionId)
   const outcomes = useMemo(() => outcomesOf(events), [events])
   const states = useMemo(() => questionStatesOf(events), [events])
-  const [open, setOpen] = useState(true)
   // The person asked for this form, so it takes the keyboard as it appears.
   const [focus] = useState(() => ({ requestId: request.requestId, at: Date.now() }))
   const ended = outcomes.get(request.requestId)
@@ -55,9 +54,10 @@ export function RowQuestion({
         taskId={taskId}
         requests={[question]}
         states={states}
-        open={open}
-        onOpenChange={setOpen}
+        open
+        onOpenChange={() => {}}
         focus={focus}
+        inCard
       />
     )
   const failed = loadError ?? error

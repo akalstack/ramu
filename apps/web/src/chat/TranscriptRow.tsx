@@ -1,12 +1,14 @@
-import type { MouseEvent, ReactNode } from 'react'
+import { useRef, type MouseEvent, type ReactNode } from 'react'
 import { runsOnText, type RunsOn } from '@ramu/shared/chat/threadCard'
 import type { ReportTone } from '@ramu/shared/chat/threadReport'
 import type { StatusKind } from '@ramu/shared/tokens'
 import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
+import { ASKS_SURFACE } from '@/components/request-card'
 import { StatusGlyph } from '@/components/status-glyph'
 import { Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { ChevronRight } from '@/icons'
+import { useAskOnScreen } from '../needs-you/asksOnScreen'
 import { useRememberedOpen } from '../views/agent/lib/openRows'
 import { FoldPanel } from './FoldPanel'
 import { ModelPart } from './ModelMark'
@@ -35,8 +37,8 @@ const TRIGGER =
 /** Where the words under a row's title start and end: under the title, and in line with the time at the right. */
 const UNDER = 'pr-2 pl-8'
 
-/** What waits on the person: a card with a clear border and a plain fill, so it stands out among the quiet ones. */
-const ASKS = 'my-1.5 rounded-(--radius-m) border border-(--line-2) bg-fill'
+/** What waits on the person, on the surface every card that asks has. */
+const ASKS = `my-1.5 ${ASKS_SURFACE}`
 
 /** Something to open or keep: a light border and nothing else. Every card that asks for nothing takes this surface. */
 export const CARD_SURFACE = 'my-1 rounded-(--radius-m) border border-(--line)'
@@ -65,7 +67,8 @@ function Caret() {
  * - `card`: a quiet card with a light border, which a press anywhere opens (`onPress`). A thread, a routine, a file.
  * - neither: a small grey line. Something that happened.
  *
- * A card says its title first and its state at the right, then a second line that begins with what it is (`meta`). A
+ * A card says its title first and its state at the right, then a second line that begins with what it is (`meta`). One
+ * that `asks` has its state first on that line, and what it asks (`below`) takes the card's whole width. A
  * line says what happened (`lead`) or its state before the title. `line` is what must be read without opening it: a
  * question, or why something failed. `children` is the rest, folded until opened. What is still going reads at full
  * strength, what has settled reads quieter.
@@ -86,6 +89,7 @@ export function TranscriptRow({
   note,
   ongoing = false,
   asks = false,
+  asksFor,
   card = false,
   meta,
   runs,
@@ -121,6 +125,8 @@ export function TranscriptRow({
   ongoing?: boolean
   /** It waits on the person, so it sits on a card until they decide. Inside a group that asks, the group is the card. */
   asks?: boolean
+  /** The other thread it asks for (`askKey`), so Next does not point to it while it is on screen. */
+  asksFor?: string
   /** It is something to open, on a quiet card. */
   card?: boolean
   /** A card's second line, beginning with what it is: "Thread", "ramu", "52m". Empty parts are left out. */
@@ -239,7 +245,9 @@ export function TranscriptRow({
       <Caret />
     </CollapsibleTrigger>
   )
-  const parts = boxed ? [...(meta ?? []), note].filter(Boolean) : []
+  const parts = boxed ? [asks && stateWord, ...(meta ?? []), note].filter(Boolean) : []
+  const block = useRef<HTMLDivElement>(null)
+  useAskOnScreen(block, asks, { thread: asksFor, form: !!below })
   return (
     <Collapsible
       render={<section role={role} aria-label={label} />}
@@ -252,6 +260,7 @@ export function TranscriptRow({
       {...data}
     >
       <div
+        ref={block}
         className={cn(boxed ? [CARD_BLOCK, opens && CARD_OPENS] : !unfolded && !below && HOVER)}
         onClick={opens || (foldable && !open) ? pressUnder : undefined}
         data-row-block=""
@@ -272,7 +281,7 @@ export function TranscriptRow({
           ) : (
             <div className={cn(LINE, 'flex-1 px-2')}>{words}</div>
           )}
-          {boxed && stateWord}
+          {boxed && !asks && stateWord}
           {!boxed && aside && (
             <span className="flex flex-none items-center gap-2 text-caption text-muted-foreground">{aside}</span>
           )}
@@ -312,7 +321,7 @@ export function TranscriptRow({
             {line.text}
           </p>
         )}
-        {below && <div className={cn('min-w-0 pt-0.5 pb-2', UNDER)}>{below}</div>}
+        {below && <div className={cn('min-w-0', asks ? 'px-2 pt-1 pb-2' : ['pt-0.5 pb-2', UNDER])}>{below}</div>}
         {foldable && (
           <FoldPanel className={TOOL_DISCLOSURE_PANEL_CLASS} holds={holds}>
             <div className={cn('flex min-w-0 flex-col items-start gap-1.5 pt-0.5 pb-2.5 [&>*]:max-w-full', UNDER)}>

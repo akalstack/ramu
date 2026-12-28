@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Input } from '@/components/desktop-input'
 import { Button } from '@/components/desktop-button'
+import { OptionList, OptionRow } from '@/components/option-list'
 import { Check, ExternalLink, X } from '@/icons'
 import type { AgentElicitation, ElicitationAction } from '@ramu/shared/types'
 import type { QuestionState } from '@ramu/shared/chat/questions'
@@ -114,13 +115,11 @@ export function ElicitationCard({
                   )}
                   {choices.length ? (
                     <>
-                      {choices.map((choice) => (
-                        <label
-                          className="option [.question-card_&]:items-center [.question-card_&_input]:w-4 [.question-card_&_input]:h-4 [.question-card_&_input]:flex-none [.question-card_&_input]:p-0 [.question-card_&_input]:m-0 [.question-card_&_>_span]:min-w-0 [.elicitation-card_&]:flex [.elicitation-card_&]:items-center [.elicitation-card_&]:gap-2 [.elicitation-card_&]:m-[8px_0] p-[4px_0]"
-                          key={choice.value}
-                        >
-                          <input
-                            type={field.type === 'array' ? 'checkbox' : 'radio'}
+                      <OptionList>
+                        {choices.map((choice) => (
+                          <OptionRow
+                            key={choice.value}
+                            multi={field.type === 'array'}
                             name={`${request.requestId}:${field.id}`}
                             checked={field.type === 'array' ? selected.includes(choice.value) : value === choice.value}
                             onChange={() =>
@@ -134,10 +133,11 @@ export function ElicitationCard({
                                   : choice.value,
                               )
                             }
-                          />
-                          <span>{choice.label}</span>
-                        </label>
-                      ))}
+                          >
+                            {choice.label}
+                          </OptionRow>
+                        ))}
+                      </OptionList>
                       {!field.required && value && (
                         <Button
                           variant="ghost"
@@ -169,7 +169,18 @@ export function ElicitationCard({
             </p>
           )}
           {pending && (
-            <div className="row flex gap-1.5 mt-2">
+            <div className="mt-2 flex flex-wrap justify-end gap-1.5">
+              <Button
+                variant="ghost"
+                className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover"
+                disabled={busy}
+                onClick={() => void submit('cancel')}
+              >
+                {t('Cancel')}
+              </Button>
+              <Button variant="secondary" disabled={busy} onClick={() => void submit('decline')}>
+                {t('Decline')}
+              </Button>
               <Button
                 variant="default"
                 disabled={
@@ -184,17 +195,6 @@ export function ElicitationCard({
                 onClick={() => void submit('accept')}
               >
                 {request.mode === 'url' ? t('Continue') : t('Submit')}
-              </Button>
-              <Button variant="secondary" disabled={busy} onClick={() => void submit('decline')}>
-                {t('Decline')}
-              </Button>
-              <Button
-                variant="ghost"
-                className="ghost bg-transparent border-transparent hover:bg-hover popup-open:bg-hover"
-                disabled={busy}
-                onClick={() => void submit('cancel')}
-              >
-                {t('Cancel')}
               </Button>
             </div>
           )}

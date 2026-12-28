@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { ActionSheetIOS, Alert, Platform, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { cardAgent, sharedRunsOn, switchedFrom, threadNote, threadRunsOn } from '@ramu/shared/chat/threadCard'
+import { askKey } from '@ramu/shared/asksOnScreen'
 import { threadKey, type RowNews } from '@ramu/shared/chat/reportPlaces'
 import { questionPreview } from '@ramu/shared/chat/questions'
 import { requestHeadline, requestProgress, requestSections } from '@ramu/shared/chat/requestReport'
@@ -478,6 +479,9 @@ function ThreadRow({
   const mark = begun ? 'started' : view.mark
   const asks = writable && !!view.ask && !!(form || goAnswer)
   const small = later && !asks
+  const answersHere = !!form && !action && answering === inPlace?.requestId
+  // A place to go to has no form, so its whole question stands on the card over its buttons.
+  const actionAsks = asks && action ? inPlace?.questions[0]?.question || asked!.title : ''
   const runs = runsAbove ? null : threadRunsOn(cardTask(live), thread ?? {}, say)
   const switched = switchedFrom(cardTask(live), thread ?? {}, say)
   const notedThreads = useNotedThreads(chat)
@@ -504,14 +508,21 @@ function ThreadRow({
         title={name}
         titleLines={2}
         asks={asks}
+        asksFor={live && asks ? askKey({ host: live.computerId, taskId: live.taskId }) : undefined}
         card
-        meta={[say('Thread'), place.project, host && say('on {0}', { 0: host })]}
+        meta={[
+          say('Thread'),
+          place.project,
+          asks && prs.length > 0 && `#${prs[0]!.number}`,
+          host && say('on {0}', { 0: host }),
+        ]}
         runs={small ? null : runs}
         onPress={go}
         hint={go ? say('Open thread') : undefined}
         note={note}
         ongoing={view.ongoing}
-        line={view.line}
+        // The question itself is below, so a cut copy of it would only repeat it.
+        line={answersHere || actionAsks ? undefined : view.line}
         at={at}
         aside={work ? <RowWork work={work} /> : null}
         actions={
@@ -527,13 +538,11 @@ function ThreadRow({
               <ActionAnswers request={action} live={live} />
             ) : asks ? (
               <RowAction
-                label={say(REPORT_ASK_LABELS[view.ask!])}
-                tone="need"
-                primary
-                expanded={form ? answering === inPlace!.requestId : undefined}
-                onPress={
-                  form ? () => setAnswering(answering === inPlace!.requestId ? null : inPlace!.requestId) : goAnswer!
-                }
+                label={answersHere ? say('Hide question') : say(REPORT_ASK_LABELS[view.ask!])}
+                tone={answersHere ? 'text2' : 'need'}
+                primary={!answersHere}
+                expanded={form ? answersHere : undefined}
+                onPress={form ? () => setAnswering(answersHere ? null : inPlace!.requestId) : goAnswer!}
               />
             ) : null}
             {undoable ? (
@@ -546,7 +555,7 @@ function ThreadRow({
             ) : null}
           </>
         }
-        below={form && !action && answering === inPlace?.requestId ? form : undefined}
+        below={answersHere ? form : actionAsks ? <Markdown text={actionAsks} density="compact" /> : undefined}
         memoryKey={`${chat.id}:${thread ? 'start' : report ? `report:${at ?? ''}` : 'asks'}:${threadKey(named)}`}
         hold={hold}
       >

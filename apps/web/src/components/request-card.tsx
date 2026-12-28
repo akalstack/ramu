@@ -9,6 +9,9 @@ import { t } from '../i18n'
  * Parts of a card that asks the person something. The approval itself is `ApprovalCard` (approval-card.tsx); these
  */
 
+/** The surface of what waits on the person: a clear border and a plain fill, so it stands out among quiet cards. */
+export const ASKS_SURFACE = 'rounded-(--radius-m) border border-(--line-2) bg-fill'
+
 /** One fact about the request as a small chip: the project, the checkout, the model. */
 export function FactChip({ icon, children, title }: { icon?: ReactNode; children: ReactNode; title?: string }) {
   return (
