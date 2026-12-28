@@ -89,10 +89,10 @@ const ROLES = [
 const BOXES = new Set(['container', 'group', 'split group', 'splitter'])
 const ON_OFF = new Set(['check box', 'checkbox', 'radio button', 'switch', 'toggle button'])
 /** Pressing one of these is what the words inside it are for. */
-const PRESSED = new Set(['button', 'link', 'row', 'cell', 'menu item', 'tab', 'heading', ...ON_OFF])
+export const PRESSED = new Set(['button', 'link', 'row', 'cell', 'menu item', 'tab', 'heading', ...ON_OFF])
 const SECRET = /secure|password/i
 /** Words this short may be all there is to press, in an app that says little about its controls. */
-const SHORT_WORDS = 80
+export const SHORT_WORDS = 80
 /** So many alike in one place are a list, whatever the app calls it. */
 const MANY = 12
 const MAX_SELECTED = 500
@@ -212,7 +212,7 @@ export function parseAppTree(text: string): AppTree {
   }
 }
 
-function markLong(nodes: OutlineNode[]) {
+export function markLong(nodes: OutlineNode[]) {
   const open: { node: OutlineNode; kinds: Map<string, number> }[] = []
   for (const node of nodes) {
     while (open.length && open.at(-1)!.node.depth >= node.depth) open.pop()

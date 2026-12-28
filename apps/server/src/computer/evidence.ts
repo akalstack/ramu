@@ -41,7 +41,7 @@ export class EvidenceFiles {
 /** What the observe result tells a model that may not see the inline screenshot. */
 export function imageFallback(
   provider: AgentProvider,
-  capture: Pick<ComputerCapture, 'text' | 'outline'>,
+  capture: Pick<ComputerCapture, 'outline'>,
   path: string | null,
 ): { screenshotPath?: string; note?: string } {
   if (showsImageResults(provider)) return {}
@@ -49,10 +49,8 @@ export function imageFallback(
     'Your provider may not show the screenshot attached to this result.',
     path ? `The same screenshot is saved at screenshotPath; open that file if your tools can read images.` : '',
     capture.outline
-      ? 'The outline describes the app’s controls.'
-      : capture.text
-        ? 'The accessibility field describes the app’s controls.'
-        : 'This target has no accessibility text, so rely on the screenshot file and report if you cannot read it.',
+      ? 'The outline describes the controls.'
+      : 'This target has no outline, so rely on the screenshot file and report if you cannot read it.',
   ]
   return { ...(path ? { screenshotPath: path } : {}), note: parts.filter(Boolean).join(' ') }
 }

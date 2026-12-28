@@ -47,7 +47,14 @@ export type ComputerAction =
   | { kind: 'type'; text: string; ref?: string; clear?: boolean }
   | { kind: 'key'; key: string; modifiers?: ComputerModifier[] }
   | { kind: 'scroll'; x?: number; y?: number; dx: number; dy: number; ref?: string }
-  | { kind: 'drag'; fromX: number; fromY: number; toX: number; toY: number }
+  | {
+      kind: 'drag'
+      fromX: number
+      fromY: number
+      toX: number
+      toY: number
+      /** Both ends were named by ref. */ named?: true
+    }
   /** The person's pointer moving over the viewer, so the computer's pointer follows it. Clicks still carry a point. */
   | { kind: 'move'; x: number; y: number }
 
@@ -58,12 +65,15 @@ export interface ComputerCapture {
   width: number
   height: number
   scale: number
-  /** What a test device says is on its screen, as text. For an agent only; viewers never receive it. */
-  text?: string
-  /** What an app says is in its window, each control with the ref that names it. For an agent only, like `text`. */
+  /**
+   * What an app or a test device says is on the screen, each control with the ref that names it. For an agent only;
+   * viewers never receive it.
+   */
   outline?: OutlineNode[]
   /** The app has more elements than one read returns. */
   outlineCut?: true
+  /** The outline names too few controls to work from without the picture. */
+  tellsLittle?: true
   /** Words selected in the app. For an agent only. */
   selected?: string
   /** The chosen window this shows; absent for the front window, also when the chosen one has closed. */

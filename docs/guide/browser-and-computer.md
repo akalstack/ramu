@@ -89,6 +89,8 @@ There is no switch to let agents use the computer: the thread's access mode deci
 
 **Settings → Test devices** (off by default) lets agents check an app on an iOS Simulator or Android emulator on a macOS host, or an Android emulator on a Linux one. Each thread gets a fresh device of its own and keeps it across turns, until the thread stops, is archived or deleted, you press **Stop**, or nobody uses it for 30 minutes. The device is then deleted. Your own simulators and emulators are never used.
 
+An agent reads the screen as an outline, the same on iOS and Android: lists, headings, words and controls with their state. It taps, types, scrolls and drags by naming a control, waits for words to appear or go away, and is told what each action changed. It gets a picture with its first look, on screens that say little about their controls (a game), and when the look matters. What a password field holds is never read.
+
 **Setup:** **Set up test devices** installs [Simlock](https://github.com/callstackincubator/simlock) and [agent-device](https://www.npmjs.com/package/agent-device) in `~/.ramu/tools`, with nothing system-wide. You install Xcode and the Android SDK yourself. The page lists each platform as **Ready** or names what is missing with its fix; steps that need an administrator come as **Copy command** (Ramu never runs `sudo`).
 
 **Auto-update Simlock and agent-device** (on by default, shown while test devices are on): Ramu looks for a new Simlock a few times a day and shows the version you have and the next one. **Update to …** takes it at once.

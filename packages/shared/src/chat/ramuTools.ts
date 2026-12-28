@@ -166,6 +166,7 @@ const KNOWN = new Set([
   'test_device_stop',
   'test_device_tap',
   'test_device_type',
+  'test_device_wait',
   'delegate',
   'delegate_cancel',
   'chat_instructions',
@@ -998,7 +999,8 @@ const SURFACE_TOOLS: Record<string, [done: string, running: string, icon: RamuTo
   test_device_install: ['Installed app on test device', 'Installing app on test device', 'wrench'],
   test_device_launch: ['Launched app on test device', 'Launching app on test device', 'wrench'],
   test_device_open_link: ['Opened link on test device', 'Opening link on test device', 'wrench'],
-  test_device_observe: ['Observed test device', 'Observing test device', 'search'],
+  test_device_observe: ['Looked at the screen', 'Looking at the screen', 'search'],
+  test_device_wait: ['Waited on test device', 'Waiting on test device', 'search'],
   test_device_tap: ['Tapped on test device', 'Tapping on test device', 'wrench'],
   test_device_type: ['Typed on test device', 'Typing on test device', 'wrench'],
   test_device_key: ['Pressed key on test device', 'Pressing key on test device', 'wrench'],
@@ -1063,7 +1065,7 @@ function describeSurfaceTool(
   // A read that also took a picture is one that looked.
   const [done, running, icon] = (args.picture === true && LOOKED[name]) || entry
   // An app is named, and read unless its picture came with it.
-  if (name === 'computer_observe' && text(data.app)) {
+  if ((name === 'computer_observe' || name === 'test_device_observe') && text(data.app)) {
     const seen = data.picture === true
     return {
       done: seen ? 'Looked at' : 'Read',

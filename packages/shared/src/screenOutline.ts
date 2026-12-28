@@ -17,9 +17,14 @@ export interface OutlineNode {
   options?: string[]
   /** It holds many alike, so only the first are shown until it is read by itself. */
   long?: true
+  /** The middle of it in the picture's pixels, where known. Never shown. */
+  at?: { x: number; y: number }
   /** What it is apart from its state, to find it again in a later read. Never shown. */
   key?: string
 }
+
+/** The number a ref stands for, also in a test device's own way to write it, such as `@e12`. */
+export const refNumber = (ref: string): number => Number(/^@?e?(\d+)/.exec(ref)?.[1] ?? Number.NaN)
 
 export interface OutlineView {
   outline: string

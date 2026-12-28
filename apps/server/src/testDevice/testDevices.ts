@@ -25,7 +25,9 @@ import {
   type TestPlatform,
 } from '@ramu/shared/testDevices'
 import { redactSecrets } from '@ramu/shared/secrets'
-import { AgentDeviceSession, elementsText, type DeviceElement } from './agentDevice'
+import { AgentDeviceSession, type DeviceElement } from './agentDevice'
+import { refNumber } from '@ramu/shared/screenOutline'
+import { deviceOutline, tellsLittle } from './deviceOutline'
 import { DeviceVideoFeed } from './deviceVideo'
 import { DeviceInput } from './deviceInput'
 import {
@@ -73,7 +75,7 @@ const ANDROID_LANDSCAPE_NATIVE: Record<TestDeviceOrientation, TestDeviceOrientat
 }
 
 /** The thread's tools for test devices, which work beside its computer and browser. */
-export const TEST_DEVICE_GUIDE = `To check an app on an iOS Simulator or Android emulator, call test_device_open with a platform (and a model and system from test_device_list when one matters). The thread gets a fresh device of its own, kept until the thread lets go, and waits in line while the host is full. Build the app with the repository's own commands, install it with test_device_install (a path inside the workspace: a .app for iOS, an .apk for Android) and start it with test_device_launch. Then call test_device_observe: it lists the screen's elements, each with a ref and its centre. Tap or long-press one with test_device_tap and its element ref (x and y are optional when ref is given, or used as fallback), type or fill/clear a field with test_device_type (pass ref to replace text), use test_device_scroll and test_device_drag, and test_device_key for keys and shortcuts (arrows, Backspace, Tab, letters with modifiers) and the device actions Back, Home, DismissKeyboard and AppSwitcher. Every action uses the latest observationId (pass it explicitly or omit it after observing), consumes it, and returns the next. The device is separate from the computer and the browser: use each with its own tools, at the same time when that helps. If the person takes control, stop acting and wait. If they stop it, do not open another in this turn. To see an animation or a quick change, record it: test_device_record_start, act, then recording_stop, and recording_pictures to look closer. test_device_logs reads the app's recent logs and test_device_rotate turns an iOS Simulator or Android emulator. If the device restarts, Ramu tells you; launch the app again. When the repository has a starting point (a device the person saved, set up and signed in), test_device_open opens a copy of it and says so; pass fresh: true only to test from a new device, such as the app's first run.`
+export const TEST_DEVICE_GUIDE = `To check an app on an iOS Simulator or Android emulator, call test_device_open with a platform (and a model and system from test_device_list when one matters). The thread gets a fresh device of its own, kept until the thread lets go, and waits in line while the host is full. Build the app with the repository's own commands, install it with test_device_install (a path inside the workspace: a .app for iOS, an .apk for Android) and start it with test_device_launch. Then call test_device_observe: it reads the screen as an outline, the same on iOS and Android, where each control has a [ref] that test_device_tap, test_device_type (which replaces what that field holds), test_device_scroll and test_device_drag take. Refs belong to that one observation; prefer them to coordinates, which need a picture. A picture comes with the first look and when the outline says too little; pass picture=true when the look matters, as when you check a design. test_device_wait waits for words to come or go. Use and test_device_key for keys and shortcuts (arrows, Backspace, Tab, letters with modifiers) and the device actions Back, Home, DismissKeyboard and AppSwitcher. Every action uses the latest observationId (pass it explicitly or omit it after observing), consumes it, and returns what it changed with the next one. The device is separate from the computer and the browser: use each with its own tools, at the same time when that helps. If the person takes control, stop acting and wait. If they stop it, do not open another in this turn. To see an animation or a quick change, record it: test_device_record_start, act, then recording_stop, and recording_pictures to look closer. test_device_logs reads the app's recent logs and test_device_rotate turns an iOS Simulator or Android emulator. If the device restarts, Ramu tells you; launch the app again. When the repository has a starting point (a device the person saved, set up and signed in), test_device_open opens a copy of it and says so; pass fresh: true only to test from a new device, such as the app's first run.`
 
 /** One thread's device: its agent-device session, the Simlock lease that session holds, and how to reach the device. */
 interface Held {
@@ -103,6 +105,8 @@ interface Held {
   pid: number | null
   /** The first snapshot starts agent-device's runner; it runs right after opening so the agent's first look is quick. */
   warm: Promise<void>
+  /** Where each element of the agent's last look stands, in points. Reading the screen for anything else renews the refs. */
+  places: Map<number, DeviceElement['rect']>
   /** What was opened, so a thread asking for another model or system gets it instead of this one. */
   model: string | null
   os: string | null
@@ -620,6 +624,7 @@ export class TestDevices {
         pid: null,
         video: null,
         warm: Promise.resolve(),
+        places: new Map(),
       }
       this.measure(held)
       this.held.set(taskId, held)
@@ -912,7 +917,8 @@ export class TestDevices {
 
   /** The device's size in points. A person's taps on live video are placed by it, and turning the device swaps it. */
   private measure(device: Held) {
-    device.warm = device.session.snapshot().then(
+    device.places.clear()
+    device.warm = device.session.snapshot(true).then(
       (elements) => {
         const root = screenElement(elements)
         device.points = root?.rect.width ?? null
@@ -1061,13 +1067,15 @@ export class TestDevices {
           entry.points = Math.round(size.width / entry.scale)
           entry.pointsHigh = Math.round(size.height / entry.scale)
         }
-        const text = elements.length ? elementsText(elements, entry.scale) : ''
+        const outline = deviceOutline(elements, entry.scale)
+        if (!options?.forViewer) entry.places = new Map(elements.map(({ ref, rect }) => [refNumber(ref), rect]))
         return {
           mimeType: 'image/png',
           data: bytes.toString('base64'),
           ...size,
           scale: entry.scale,
-          ...(text ? { text } : {}),
+          ...(outline.length ? { outline } : {}),
+          ...(tellsLittle(outline) ? { tellsLittle: true as const } : {}),
         }
       },
       perform: async (_target: ComputerTarget, action: ComputerAction, options) => {
@@ -1077,6 +1085,10 @@ export class TestDevices {
         // The person taps on the picture they see: live video when it plays, otherwise the screenshot.
         const scale = options?.byPerson && entry.viewerScale ? entry.viewerScale : entry.scale
         const at = (x: number, y: number) => point(x, y, scale)
+        const ref = 'ref' in action && action.ref !== undefined ? refNumber(action.ref) : null
+        const place = ref === null ? undefined : entry.places.get(ref)
+        if (ref !== null && !place)
+          throw new ComputerNotRun('The screen was read again since that ref was given. Observe it again.')
         // agent-device answers a tap or fill with the point it touched, in the device's own points.
         const landed = ({ x, y }: { x?: unknown; y?: unknown }) => {
           if (typeof x === 'number' && typeof y === 'number') options?.landed?.({ x: x * scale, y: y * scale })
@@ -1090,16 +1102,16 @@ export class TestDevices {
           if (handled) return
         }
         if (action.kind === 'click') {
-          if (!action.ref && (action.x === undefined || action.y === undefined))
+          if (ref === null && (action.x === undefined || action.y === undefined))
             throw new ComputerNotRun('Provide tap coordinates or an element ref.')
-          const target = action.ref ? { ref: action.ref.replace(/^@/, '') } : at(action.x!, action.y!)
+          const target = ref !== null ? { ref: `e${ref}` } : at(action.x!, action.y!)
           landed(
             action.longPressMs
               ? await entry.session.longpress(target, action.longPressMs)
               : await entry.session.press(target),
           )
         } else if (action.kind === 'type') {
-          if (action.ref) landed(await entry.session.fill(action.ref.replace(/^@/, ''), action.text))
+          if (ref !== null) landed(await entry.session.fill(`e${ref}`, action.text))
           else await entry.session.type(action.text)
         } else if (action.kind === 'key') {
           const chord = (action.modifiers?.length ?? 0) > 0
@@ -1111,6 +1123,16 @@ export class TestDevices {
             await entry.session.dismissKeyboard()
           else if (action.key === 'AppSwitcher') await entry.session.appSwitcher()
           else await this.pressKey(entry, action.key, action.modifiers)
+        } else if (action.kind === 'scroll' && place) {
+          // A swipe inside the part itself, so what is around it stays where it is.
+          const swiped = (from: number, length: number, moved: number) => {
+            const half = Math.min(Math.abs(moved) / scale, length * 0.8) / 2
+            const middle = from + length / 2
+            return [Math.round(middle + Math.sign(moved) * half), Math.round(middle - Math.sign(moved) * half)] as const
+          }
+          const [fromX, toX] = swiped(place.x, place.width, action.dx)
+          const [fromY, toY] = swiped(place.y, place.height, action.dy)
+          await entry.session.swipe({ x: fromX, y: fromY }, { x: toX, y: toY })
         } else if (action.kind === 'scroll') {
           const rawFrom = at(action.x ?? 0, action.y ?? 0)
           const rawTo = at((action.x ?? 0) - action.dx, (action.y ?? 0) - action.dy)

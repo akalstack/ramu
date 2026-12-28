@@ -4,17 +4,20 @@ import { z } from 'zod'
 import { imageFallback, showsImageResults } from './evidence'
 import {
   outlineChanges,
+  outlineLine,
   renderOutline,
   type OutlineNode,
   type OutlineRequest,
   type OutlineView,
 } from '@ramu/shared/screenOutline'
-import { relocate, tellsEnough } from './appTree'
+import { relocate } from './appTree'
 import type { ComputerService } from './service'
 import { ComputerRefusal, ComputerWaited, type ComputerObservation, type ComputerSession } from './session'
 
 /** How long an action's screen gets to show its result before it is captured for the agent. */
 const ACTION_SETTLE_MS = 300
+/** Between two looks while waiting for words to come or go. */
+const WAIT_LOOK_MS = 500
 
 /** One run's session on one screen, and the service that holds it. */
 export interface RunScreen {
@@ -53,16 +56,12 @@ export const SCREEN_INPUT = {
     dy: z.number().int().min(-10000).max(10000).default(0),
   },
   drag: { observationId, fromX: coord, fromY: coord, toX: coord, toY: coord },
-  /** A control of an app's outline, or of a test device where these tools reach one. */
-  outlineRef: z
+  /** A control of the outline. A test device's own way to write it, `e12`, stands for the same number. */
+  ref: z
     .union([z.number().int().min(0).max(999_999), z.string().regex(/^(?:\d{1,6}|@?e\d{1,6}(?:~s\d{1,6})?)$/)])
     .transform(String)
     .optional()
     .describe('The [ref] of a control in the latest observation.'),
-  ref: z
-    .string()
-    .regex(/^@?e\d{1,6}(?:~s\d{1,6})?$/)
-    .optional(),
 }
 
 /** How the agent wants to see the screen. */
@@ -95,6 +94,14 @@ function read(
   return renderOutline(outline, { ...request, section, whole: true })
 }
 
+/** What an agent may ask of a look, the same on a computer and on a test device. */
+export const OBSERVE_INPUT = {
+  section: z.number().int().min(0).max(999_999).optional().describe('Only the part with this ref.'),
+  from: z.number().int().min(0).max(100_000).optional().describe('Continue at this line, as omitted says.'),
+  find: z.string().min(1).max(200).optional().describe('Only lines with these words, and what they stand in.'),
+  picture: z.boolean().optional().describe('Whether to return a screenshot; decided for you when omitted.'),
+}
+
 /**
  * Observing and acting on a screen, shared by the computer and test device tools. `pick` names the run's screen for
  * each call and refuses when there is none; run identity comes from the provider connection, never from arguments.
@@ -108,7 +115,7 @@ export function screenActions(pick: () => RunScreen) {
   ) => {
     const { outline } = frame.capture
     const before = found.lastRead(live.id)
-    const enough = !!outline && tellsEnough(outline)
+    const enough = !!outline && !frame.capture.tellsLittle
     // The first look shows the app as a person sees it. After that the outline stands in for it wherever it can.
     const pictured = !outline || (picture ?? (!before || !enough))
     found.shown(live.id, frame, pictured)
@@ -136,7 +143,7 @@ export function screenActions(pick: () => RunScreen) {
               ...(changed ? { outline: changed } : {}),
               ...(enough
                 ? {}
-                : { outlineNote: 'This app says little about its controls. Use x and y from the picture.' }),
+                : { outlineNote: 'This screen says little about its controls. Use x and y from the picture.' }),
               ...(pictured ? imageFallback(live.provider, frame.capture, path) : {}),
             }),
           },
@@ -161,7 +168,6 @@ export function screenActions(pick: () => RunScreen) {
             capturedAt: frame.capturedAt,
             ...(frame.capture.window ? { window: frame.capture.window } : {}),
             ...(frame.capture.windows ? { windows: frame.capture.windows } : {}),
-            ...(frame.capture.text ? { accessibility: frame.capture.text } : {}),
             ...imageFallback(live.provider, frame.capture, path),
           }),
         },
@@ -198,18 +204,45 @@ export function screenActions(pick: () => RunScreen) {
       return capture(screen, {}, extra?.signal, window, view)
     },
     /**
+     * Looks until some words are on the screen, or with `gone` until they are not. What a field was filled with counts
+     * like any other words, since the outline shows it.
+     */
+    waitFor: async (
+      { text, gone, timeoutMs }: { text: string; gone?: boolean; timeoutMs: number },
+      extra?: { signal?: AbortSignal },
+    ) => {
+      const words = text.trim().toLowerCase()
+      const until = Date.now() + timeoutMs
+      for (;;) {
+        const screen = pick()
+        const frame = await screen.found.observe(screen.live.id, extra?.signal)
+        const { outline } = frame.capture
+        // A read that failed shows nothing, which is not the same as words that went away.
+        const there = !!outline?.some((node) => outlineLine(node).toLowerCase().includes(words))
+        const matched = gone ? !!outline && !there : there
+        if (matched || Date.now() >= until || extra?.signal?.aborted)
+          return formatObservation(screen, frame, { matched }, { changes: true })
+        await new Promise((resolve) => setTimeout(resolve, WAIT_LOOK_MS))
+      }
+    },
+    /**
      * Runs one action, then returns the screen it left (reusing any capture returned by the backend), so the next action
      * needs no separate observation. When post-action capture is refused (the person took control, say) the action still
      * stands and the agent observes before going on. An action that had to wait its turn returns the screen as it is
      * now instead, since what the agent saw before is out of date.
      */
-    act: async (id: string | undefined, action: ComputerAction, signal?: AbortSignal) => {
+    act: async (
+      id: string | undefined,
+      wanted: ComputerAction | ((screen: ComputerSession) => ComputerAction),
+      signal?: AbortSignal,
+    ) => {
       const screen = pick()
+      const action = typeof wanted === 'function' ? wanted(screen.found) : wanted
       const resolvedId = id ?? screen.found.currentObservationId()
       if (!resolvedId) throw new ComputerRefusal('Observe the screen first before acting.')
       let returned: ComputerObservation | null
       // Who points at the picture goes on from the picture; who names a control reads what came of it.
-      const aimed = 'x' in action ? action.x !== undefined : action.kind === 'drag'
+      const aimed = 'x' in action ? action.x !== undefined : action.kind === 'drag' && !action.named
       const view: ObserveView = { changes: true, ...(aimed ? { picture: true } : {}) }
       try {
         returned = await screen.found.act(screen.live.id, resolvedId, action, signal)

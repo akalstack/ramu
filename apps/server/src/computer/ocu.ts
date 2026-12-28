@@ -17,7 +17,7 @@ import {
   type ComputerWindow,
 } from '@ramu/shared/computerBridge'
 import type { OutlineNode } from '@ramu/shared/screenOutline'
-import { holdsFocus, parseAppTree, relocate, type AppTree } from './appTree'
+import { holdsFocus, parseAppTree, relocate, tellsEnough, type AppTree } from './appTree'
 import { inDesktopSession, outsideDesktopSession } from './desktopSession'
 import { ensureToolsOnPath, findExecutable } from '../providers/providerBinaries'
 
@@ -813,6 +813,7 @@ export class OcuBackend implements ComputerBackend {
       height,
       scale: 1,
       ...(parsed.nodes.length ? { outline: parsed.nodes } : {}),
+      ...(tellsEnough(parsed.nodes) ? {} : { tellsLittle: true as const }),
       ...(parsed.truncated ? { outlineCut: true as const } : {}),
       ...(parsed.selected ? { selected: parsed.selected } : {}),
     }

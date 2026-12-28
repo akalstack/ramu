@@ -32,7 +32,7 @@ import {
   type LeaseState,
 } from '@ramu/shared/control/lease'
 import { COMPUTER_INPUT_BUSY, COMPUTER_LOCAL_INPUT, COMPUTER_REFUSALS } from '@ramu/shared/computerControl'
-import type { OutlineNode } from '@ramu/shared/screenOutline'
+import { refNumber, type OutlineNode } from '@ramu/shared/screenOutline'
 import { SCREEN_ERRORS } from '@ramu/shared/screenViewerProblem'
 import { agentPointer, aimAt, PointerHold, type AgentPointer } from '@ramu/shared/agentPointer'
 import { CLAIM_WAIT_MS, ClaimWaitEnded, claimKey, claimTimedOut, type TargetClaims } from './claims'
@@ -336,6 +336,14 @@ export class ComputerSession {
     return this.read?.runId === runId ? this.read.nodes : null
   }
 
+  /** Where a ref of the latest observation stands in its picture, when the screen says so. */
+  pointOf(ref: string): { x: number; y: number } {
+    const node = this.latest?.outline?.find((entry) => entry.ref === refNumber(ref))
+    if (!node?.at)
+      return refuse('That ref is not in the latest observation, or has no place on the screen. Observe again.')
+    return node.at
+  }
+
   /** Told what the agent was given of an observation: its outline, and whether the picture came with it. */
   shown(runId: string, frame: ComputerObservation, pictured: boolean) {
     if (frame.capture.outline) this.read = { runId, nodes: frame.capture.outline }
@@ -551,11 +559,11 @@ export class ComputerSession {
             }
           : action
       const byRef = 'ref' in resolved && resolved.ref !== undefined
-      const outline = isDevice ? undefined : latest!.outline
+      const outline = latest!.outline
       validateAction(resolved, latest!.width, latest!.height, isDevice || !!outline)
-      if (byRef && outline && !outline.some((node) => String(node.ref) === (resolved as { ref?: string }).ref))
-        refuse('That ref is not in the latest observation. Observe the app again.')
-      const aimed = 'x' in action ? action.x !== undefined : action.kind === 'drag'
+      if (byRef && outline && !outline.some((node) => node.ref === refNumber((resolved as { ref: string }).ref)))
+        refuse('That ref is not in the latest observation. Observe again.')
+      const aimed = 'x' in action ? action.x !== undefined : action.kind === 'drag' && !action.named
       if (aimed && !byRef && latest!.pictured === false)
         refuse(
           'That observation came without a picture to take a point from. Use a ref, or observe with picture first.',

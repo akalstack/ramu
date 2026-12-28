@@ -134,6 +134,7 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
       'test_device_type',
       'test_device_key',
       'test_device_scroll',
+      'test_device_wait',
       'test_device_drag',
       'test_device_rotate',
       'test_device_logs',
