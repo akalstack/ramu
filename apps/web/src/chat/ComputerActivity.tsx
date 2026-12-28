@@ -23,7 +23,7 @@ import { openScreen, rememberDeviceName, showScreen, useScreenShowing, type Thre
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { useAppSettings } from '../settings/AppSettings'
 import type { ComputerSessionSummary } from '@ramu/shared/api'
-import { COMPUTER_FRAME_STALE_MS, MAX_COMPUTER_TEXT, type ComputerAction } from '@ramu/shared/computerBridge'
+import { COMPUTER_FRAME_STALE_MS, MAX_COMPUTER_TEXT, onPicture, type ComputerAction } from '@ramu/shared/computerBridge'
 import {
   computerKeyAction,
   computerShortcuts,
@@ -312,8 +312,10 @@ function Viewer({
   // Text typed while earlier input is still on its way joins one action, so a password does not cost a round trip per
   // character. Anything else closes the run, which keeps keys in the order they were pressed.
   const typing = useRef<{ text: string } | null>(null)
-  const send = (action: ComputerAction) => {
+  const send = (pointed: ComputerAction) => {
     if (!canWrite() || !human) return
+    // A test device can turn at any moment; its touch is placed on the picture it was made on.
+    const action = device && surface ? onPicture(pointed, surface) : pointed
     if (!live && !frame) return
     const generation = live ? liveSession.generation : frame!.generation
     const capturedAt = live ? Date.now() : frame!.capturedAt

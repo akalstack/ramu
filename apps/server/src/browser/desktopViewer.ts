@@ -1,6 +1,7 @@
 import type {
   BrowserDialog,
   BrowserFieldFocus,
+  BrowserLayout,
   BrowserTabAdjust,
   BrowserLiveFrame,
   BrowserHumanInput,
@@ -38,6 +39,12 @@ export interface BrowserViewerBackend {
   input(device: string, thread: string, tabId: string, generation: number, input: BrowserHumanInput): Promise<void>
   navigate(device: string, thread: string, tabId: string, url: string): Promise<BrowserTabInfo>
   focus(device: string, thread: string, tabId: string): Promise<BrowserFieldFocus>
+  probe(
+    device: string,
+    thread: string,
+    tabId: string,
+    point: { x: number; y: number; on?: BrowserLayout },
+  ): Promise<BrowserFieldFocus>
   adjust(
     device: string,
     thread: string,
@@ -148,6 +155,11 @@ export class DesktopBrowserViewer implements BrowserViewerBackend {
   }
   focus(device: string, thread: string, tabId: string) {
     return this.run<BrowserFieldFocus>(device, thread, { op: 'focus', tabId })
+  }
+  async probe(device: string, thread: string, tabId: string, point: { x: number; y: number; on?: BrowserLayout }) {
+    // A desktop app from before this question answers nothing; the page is asked after the tap instead.
+    const field = await this.run<BrowserFieldFocus | undefined>(device, thread, { op: 'probe', tabId, point })
+    return field ?? { editable: false }
   }
   adjust(device: string, thread: string, tabId: string, change: BrowserTabAdjust) {
     return this.run<BrowserTabInfo>(device, thread, { op: 'adjust', tabId, change })

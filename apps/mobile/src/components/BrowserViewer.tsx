@@ -34,7 +34,9 @@ import {
 } from '../icons'
 import type {
   BrowserDialog,
+  BrowserFieldFocus,
   BrowserHumanInput,
+  BrowserLayout,
   BrowserTabAdjust,
   BrowserDownloadInfo,
   BrowserPageSnapshot,
@@ -89,8 +91,8 @@ import {
   pageRect,
   panView,
   pinchView,
-  readableView,
-  revealView,
+  fieldPoint,
+  typingView,
   type PageRect,
   type PageView,
 } from '../runtime/browserViewerState'
@@ -154,7 +156,10 @@ export function BrowserViewer({
   }, [openTabId])
   const [owned, setOwned] = useState<number | null>(null)
   const [frame, setFrame] = useState('')
-  const [frameSize, setFrameSize] = useState({ width: 4, height: 3 })
+  const [frameSize, setFrameSize] = useState<{ width: number; height: number; page?: BrowserLayout }>({
+    width: 4,
+    height: 3,
+  })
   // The address field shows the tab's URL until the person types; an unsent address is kept as a draft.
   const [draft, setDraft] = useState<string | null>(null)
   const draftValue = useRef(draft)
@@ -238,6 +243,7 @@ export function BrowserViewer({
   // first one. Looking at it takes nothing.
   const free = !viewOnly && !!tab?.free && store.mayUse(chat.computerId, 'browser') && active && online
   const driving = controlled || free
+  const fittedPage = !!tab?.fitted
   const usable = own || (free && frameReady)
   const state = tab
     ? controlState(tab, { online: store.isOnline(chat.computerId), active, ownedGeneration: owned })
@@ -332,7 +338,7 @@ export function BrowserViewer({
       show: (image) => {
         if (!allowed()) return
         setFrame(`data:${image.mimeType};base64,${image.data}`)
-        setFrameSize({ width: image.width, height: image.height })
+        setFrameSize({ width: image.width, height: image.height, page: image.page })
       },
       ready: (value) => {
         if (allowed()) setFrameReady(value)
@@ -379,10 +385,11 @@ export function BrowserViewer({
   // While the phone controls a host-managed page, the host lays it out at the phone's size, as a phone browser would.
   // The host restores the default layout itself as soon as control changes, so the agent never inherits it.
   useEffect(() => {
-    if (!hostManaged || !own || !tabId || !chat.taskId) {
-      if (!own) fitted.current = null
+    if (!hostManaged || !usable || !tabId || !chat.taskId) {
+      if (!usable) fitted.current = null
       return
     }
+    // A page nobody drives is laid out too, before its first tap, and stays so when that tap takes it.
     const key = `${tabId}:${generation}`
     const previous = fitted.current?.key === key ? fitted.current.size : null
     if (!phoneLayout) {
@@ -397,20 +404,23 @@ export function BrowserViewer({
       if (!allowed()) return
       const asked = { key, size }
       fitted.current = asked
+      // The host brings the field being typed into back into view in the same step. A page that kept its old size, such
+      // as one an agent rests on, is asked again with the next change, and laid out by the first tap.
+      const kept = () => {
+        if (fitted.current === asked) fitted.current = null
+      }
       void io.current
         .invoke(chat.computerId, 'hostBrowser.fit', chat.taskId!, tabId, size)
-        // The keyboard shrank the page: the host scrolls the focused field back into view when asked about it.
-        .then(() => {
-          if (keyboard.current?.isOpen())
-            return io.current.invoke(chat.computerId, 'hostBrowser.focus', chat.taskId!, tabId)
+        .then((answer) => {
+          if (answer && !answer.fitted) return kept()
+          // The host moved the field into view on the page; a picture zoomed in here follows it.
+          if (keyboard.current?.isOpen() && gestureState.current.view) return gestureState.current.placeField()
         })
-        // The page kept its old size, so the next change of the viewer asks again.
-        .catch(() => {
-          if (fitted.current === asked) fitted.current = null
-        })
+        .catch(kept)
     }, FIT_SETTLE_MS)
     return () => clearTimeout(timer)
-  }, [hostManaged, own, tabId, generation, chat.computerId, chat.taskId, phoneLayout, area, allowed])
+    // A new generation asks again: whoever had the page meanwhile got it back in its usual layout.
+  }, [hostManaged, usable, tabId, generation, chat.computerId, chat.taskId, phoneLayout, area, allowed])
   // After a tap lands, ask which kind of field has focus: a text field raises the matching phone keyboard. Pages often
   // focus a field a moment after the click (a search box that opens first), so a tap that found none looks twice
   // more before putting the keyboard away; a newer tap takes over.
@@ -425,7 +435,8 @@ export function BrowserViewer({
         const focus = await io.current.invoke(chat.computerId, 'hostBrowser.focus', chat.taskId, tabId)
         if (tap !== lastTap.current || !allowed()) return
         if (focus.editable) {
-          zoomToField()
+          field.current = focus.box ? fieldPoint(focus.box) : tapped.current
+          if (keyboard.current?.isOpen()) showField()
           keyboard.current?.open(focus.kind)
           return
         }
@@ -436,8 +447,52 @@ export function BrowserViewer({
     }
     if (tap === lastTap.current) keyboard.current?.close()
   }
-  const input = (input: BrowserHumanInput) => {
-    if (!allowed() || !usable || busy || (input.kind === 'scroll' && !input.x && !input.y)) return
+  /** An older host has no such question, so one that never answered is not asked again. */
+  const probes = useRef<'untried' | 'answers' | 'none'>('untried')
+  /** What the finger is on, asked as it comes down, so the keyboard rises with the tap instead of after it. */
+  const probe = (point: { x: number; y: number }, page?: BrowserLayout) => {
+    if (!hostManaged || probes.current === 'none' || !allowed() || !chat.taskId || !tabId) return null
+    return io.current
+      .invoke(chat.computerId, 'hostBrowser.probe', chat.taskId, tabId, { ...point, ...(page ? { on: page } : {}) })
+      .then(
+        (found) => {
+          probes.current = 'answers'
+          return found
+        },
+        () => {
+          if (probes.current === 'untried') probes.current = 'none'
+          return null
+        },
+      )
+  }
+  /** `page` is the layout of the picture it was made on. In the phone layout the page gets a finger, not a mouse. */
+  const input = (
+    action: BrowserHumanInput,
+    page?: BrowserLayout,
+    probed?: Promise<BrowserFieldFocus | null> | null,
+  ) => {
+    if (!allowed() || !usable || busy || (action.kind === 'scroll' && !action.x && !action.y)) return
+    const finger = hostManaged && phoneLayout
+    const input: BrowserHumanInput =
+      action.kind === 'click'
+        ? {
+            ...action,
+            ...(page ? { on: page } : {}),
+            ...(finger && action.button === 'left' ? { touch: true } : {}),
+            // Not known to be laid out for this phone yet: the host does that first when it is not, then presses what was touched.
+            ...(finger && !fittedPage ? { fit: fitSize(area, null) ?? undefined } : {}),
+          }
+        : action.kind === 'scroll'
+          ? { ...action, ...(page ? { on: page } : {}), ...(finger ? { touch: true } : {}) }
+          : action.kind === 'drag' && page
+            ? { ...action, on: page }
+            : action
+    if (input.kind === 'click' && input.button === 'left') {
+      const tap = lastTap.current
+      void probed?.then((found) => {
+        if (found?.editable && tap === lastTap.current && allowed()) keyboard.current?.open(found.kind)
+      })
+    }
     void inputQueue.current
       ?.push(input)
       .then(() => {
@@ -459,19 +514,34 @@ export function BrowserViewer({
         })
   }
   // Only the host-managed browser lays the page out for the phone; the desktop's own page keeps its size.
-  const base = frameLayout(area, frameSize, hostManaged && phoneLayout && own)
+  const base = frameLayout(area, frameSize, hostManaged && phoneLayout && (own || fittedPage))
   // Pinch zooms and moves the picture on this phone only, with or without control; the website is not told.
   const [view, setView] = useState<PageView | null>(null)
   const placed = base ? pageRect(area, base, view) : null
   const zoomed = !!view && view.zoom > 1
-  const fittedPage = !!tab?.fitted
   useEffect(() => setView(null), [tabId, phoneLayout, fittedPage])
-  // The last place tapped, kept in sight when the keyboard takes part of the viewer.
+  // The field being typed into, kept in sight when the keyboard takes part of the viewer: where the host says it is, or
+  // where the finger was for a host that does not say. A page laid out for the phone is moved by the host instead, and
+  // any other waits for the keyboard to settle, so the page moves once.
   const tapped = useRef<{ x: number; y: number } | null>(null)
+  const field = useRef<{ x: number; y: number } | null>(null)
+  const showField = () => {
+    const { area, base, view, pageWidth, fills } = gestureState.current
+    const point = field.current
+    if (!base || !point || (fills && !view)) return
+    setView(typingView(area, base, view, pageWidth, point))
+  }
+  const placeField = async () => {
+    if (!chat.taskId || !tabId) return
+    const focus = await io.current.invoke(chat.computerId, 'hostBrowser.focus', chat.taskId, tabId)
+    if (!focus.editable || !allowed()) return
+    if (focus.box) field.current = fieldPoint(focus.box)
+    showField()
+  }
   useEffect(() => {
-    const point = tapped.current
-    if (typing && base && point) setView((previous) => revealView(area, base, previous, point))
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only the viewer's own size and the keyboard move it
+    if (!typing || gestureState.current.fills) return
+    const timer = setTimeout(showField, FIT_SETTLE_MS)
+    return () => clearTimeout(timer)
   }, [typing, area.width, area.height])
   const touch = useRef({
     at: 0,
@@ -487,6 +557,9 @@ export function BrowserViewer({
     origin: { x: 0, y: 0 },
     pinch: null as null | { distance: number; center: { x: number; y: number }; rect: PageRect },
     pinched: false,
+    /** The picture as it was when the finger came down: what the person aimed at. */
+    seen: null as null | { rect: PageRect; page?: BrowserLayout; pageWidth: number },
+    probe: null as Promise<BrowserFieldFocus | null> | null,
   })
   // A phone without the host's Browser permission is offered a request instead of a control the host would refuse.
   const browserAllowed = store.mayUse(chat.computerId, 'browser')
@@ -509,6 +582,10 @@ export function BrowserViewer({
     rect: placed,
     view,
     pageWidth: frameSize.width,
+    page: frameSize.page,
+    fills: hostManaged && phoneLayout && (own || fittedPage),
+    probe,
+    placeField,
     enabled: usable && !busy && !!placed?.width,
     canDrag: !!tab?.canDrag,
     blocked: !viewOnly && (state === 'agent' || state === 'elsewhere'),
@@ -516,18 +593,11 @@ export function BrowserViewer({
   }
   const gestureState = useRef(latestGesture)
   gestureState.current = latestGesture
-  const zoomToField = () => {
-    const { area, base, view, pageWidth } = gestureState.current
-    const point = tapped.current
-    if (view || !base || !point) return
-    const next = readableView(area, base, pageWidth, point)
-    if (next) setView(next)
-  }
-  const gestureFrame = useRef({ width: 0, height: 0 })
-  /** A page that changed shape under the finger, such as a new layout, is not the page the person touched. */
-  const samePage = () => {
-    const { base } = gestureState.current
-    return base?.width === gestureFrame.current.width && base.height === gestureFrame.current.height
+  /** A host that does not number its layouts cannot place a tap made on an older picture, so none is sent. */
+  const seenStill = () => {
+    const seen = touch.current.seen
+    const now = gestureState.current.rect
+    return !!seen?.page || (seen?.rect.width === now?.width && seen?.rect.height === now?.height)
   }
   /** Moves the zoomed picture by this much, and scrolls the website by what the picture cannot move. */
   const drag = (dx: number, dy: number) => {
@@ -543,7 +613,7 @@ export function BrowserViewer({
       gestureState.current = { ...current, rect, view: moved.view }
       setView(moved.view)
     }
-    if (current.enabled && samePage() && (rest.x || rest.y))
+    if (current.enabled && (rest.x || rest.y))
       current.input(
         frameScroll(
           rest.x,
@@ -551,6 +621,7 @@ export function BrowserViewer({
           { width: rect.width, aspect: rect.width / rect.height, pageWidth: current.pageWidth },
           { x: touch.current.x - rect.left, y: touch.current.y - rect.top },
         ),
+        current.page,
       )
   }
   const pan = useRef(
@@ -558,8 +629,10 @@ export function BrowserViewer({
       onStartShouldSetPanResponder: () => !!gestureState.current.rect,
       onPanResponderGrant: (event) => {
         const { locationX, locationY, pageX, pageY } = event.nativeEvent
-        const { base } = gestureState.current
-        gestureFrame.current = { width: base?.width ?? 0, height: base?.height ?? 0 }
+        const { rect, page, pageWidth, enabled, probe } = gestureState.current
+        touch.current.seen = rect ? { rect, page, pageWidth } : null
+        const under = rect && pagePoint({ x: locationX, y: locationY }, rect)
+        touch.current.probe = enabled && under ? probe(under, page) : null
         touch.current.x = locationX
         touch.current.y = locationY
         touch.current.origin = { x: pageX - locationX, y: pageY - locationY }
@@ -616,13 +689,13 @@ export function BrowserViewer({
         if (touch.current.pinched || touch.current.moved || Math.hypot(gesture.dx, gesture.dy) > 8) {
           touch.current.lastTap = 0
           if (!touch.current.pinched && touch.current.dragging) {
-            const rect = current.rect
+            const { rect, page } = touch.current.seen ?? { rect: null }
             const from = rect && pagePoint({ x: touch.current.x, y: touch.current.y }, rect)
-            if (rect && from && current.enabled && samePage()) {
+            if (rect && from && current.enabled && seenStill()) {
               const at = (x: number, y: number) => framePoint(x, y, rect.width, rect.width / rect.height)
               const start = { x: touch.current.x - rect.left, y: touch.current.y - rect.top }
               const end = at(start.x + gesture.dx, start.y + gesture.dy)
-              current.input({ kind: 'drag', ...at(start.x, start.y), toX: end.x, toY: end.y })
+              current.input({ kind: 'drag', ...at(start.x, start.y), toX: end.x, toY: end.y }, page)
             }
             return
           }
@@ -632,14 +705,16 @@ export function BrowserViewer({
         }
         const x = touch.current.x + gesture.dx
         const y = touch.current.y + gesture.dy
-        const rect = current.rect
+        // Placed on the picture the finger came down on: one that arrived since is not what the person touched, and the
+        // host finds the same spot on it, or presses nothing.
+        const { rect, page, pageWidth } = touch.current.seen ?? { rect: null, pageWidth: 0 }
         const point = rect && pagePoint({ x, y }, rect)
         if (!point) return
         if (!current.enabled) {
           if (current.blocked) current.nudge()
           return
         }
-        if (!samePage()) return
+        if (!seenStill()) return
         const result = frameGesture(
           {
             x: x - rect.left,
@@ -652,14 +727,14 @@ export function BrowserViewer({
                 ? now - touch.current.lastTap
                 : null,
           },
-          { width: rect.width, aspect: rect.width / rect.height, pageWidth: current.pageWidth },
+          { width: rect.width, aspect: rect.width / rect.height, pageWidth },
         )
         touch.current.lastTap = result.kind === 'click' && result.button === 'left' ? now : 0
         touch.current.lastX = x
         touch.current.lastY = y
         tapped.current = point
         current.mark(x, y)
-        current.input(result)
+        current.input(result, page, touch.current.probe)
       },
     }),
   ).current

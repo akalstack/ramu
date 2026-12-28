@@ -102,6 +102,9 @@ afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
+/** The page layout the picture shows, which goes back with every press on it. */
+const PAGE = { layout: 3, width: 100, height: 100 }
+
 it('does not poll or expose the host browser to a viewer', async () => {
   state.viewer = true
   const tree = nodes(RenderBrowser())
@@ -339,7 +342,7 @@ it('sends a press that moves as a drag, the other buttons as their clicks, and w
     if (method === 'hostBrowser.list') return [tab]
     if (method === 'hostBrowser.take') return tab
     if (method === 'hostBrowser.nextFrame')
-      return { mimeType: 'image/jpeg', data: 'image', width: 100, height: 100, sequence: 1 }
+      return { mimeType: 'image/jpeg', data: 'image', width: 100, height: 100, sequence: 1, page: PAGE }
     return null
   })
   RenderBrowser()
@@ -374,8 +377,8 @@ it('sends a press that moves as a drag, the other buttons as their clicks, and w
   expect(
     state.invoke.mock.calls.filter(([method]) => method === 'hostBrowser.input').map((call) => call.at(-1)),
   ).toEqual([
-    { kind: 'drag', x: 0.1, y: 0.5, toX: 0.6, toY: 0.5 },
-    { kind: 'click', x: 0.5, y: 0.25, button: 'right', clickCount: 1 },
+    { kind: 'drag', x: 0.1, y: 0.5, toX: 0.6, toY: 0.5, on: PAGE },
+    { kind: 'click', x: 0.5, y: 0.25, button: 'right', clickCount: 1, on: PAGE },
   ])
 })
 

@@ -22,6 +22,7 @@ import type {
 } from '@ramu/shared/browserBridge'
 import { FramedPage, type GuestActResult } from '@ramu/server/framedPage'
 import { browserGuestScript } from './browserGuestScript'
+import type { GuestSpot } from '@ramu/shared/browserGuestScript'
 import { browserPickComponentScript, browserPickScript, pickedComponent, type PickPoll } from '@ramu/shared/browserPick'
 import { browserFaviconFrom } from '@ramu/shared/browserLinks'
 import { copyLinkItems } from './editMenu'
@@ -102,7 +103,12 @@ export class ElectronGuestFactory implements GuestFactory {
     })
     const window = this.window
     let driver: BrowserDebugger | undefined
-    const debuggerForPage = () => (driver ??= new BrowserDebugger(contents, () => handlers.onChanged?.()))
+    const debuggerForPage = () =>
+      (driver ??= new BrowserDebugger(
+        contents,
+        () => handlers.onChanged?.(),
+        (operation, spot) => isolated(operation, spot),
+      ))
     const consoleEntries: BrowserDiagnostics['console'] = []
     let consoleTruncated = false
     contents.on('console-message', (details) => {
@@ -197,8 +203,8 @@ export class ElectronGuestFactory implements GuestFactory {
     contents.on('render-process-gone', () => handlers.onCrash())
     // World 999 has its own JavaScript globals/prototypes. Website scripts never receive the observation map.
     const isolated = <T>(
-      operation: 'inspect' | 'read' | 'act' | 'invalidate' | 'focus',
-      action?: Parameters<GuestPage['act']>[0],
+      operation: 'inspect' | 'read' | 'act' | 'invalidate' | 'focus' | 'probe' | 'remember' | 'relocate',
+      action?: Parameters<GuestPage['act']>[0] | GuestSpot,
     ) => contents.executeJavaScriptInIsolatedWorld(999, [{ code: browserGuestScript(operation, action) }]) as Promise<T>
     const framed = new FramedPage(
       () => debuggerForPage().session(),
@@ -273,6 +279,10 @@ export class ElectronGuestFactory implements GuestFactory {
       outline: (keep) => framed.outline(keep),
       inspectReadOnly: () => isolated<PageSnapshot>('read'),
       focusedField: () => isolated<BrowserFieldFocus>('focus'),
+      fieldAt: async (point) => {
+        const at = await debuggerForPage().pointFor(point)
+        return at ? isolated<BrowserFieldFocus>('probe', { kind: 'spot', layout: 0, ...at }) : { editable: false }
+      },
       input: async (input) => {
         if (!humanInput) throw new Error('This device no longer controls the browser.')
         await debuggerForPage().remoteInput(input)

@@ -19,14 +19,28 @@ type GuestActionResult = {
   moved?: true
 }
 export type GuestOperation =
-  'inspect' | 'read' | 'outline' | 'outline-keep' | 'frame' | 'pointer' | 'act' | 'invalidate' | 'focus'
+  | 'inspect'
+  | 'read'
+  | 'outline'
+  | 'outline-keep'
+  | 'frame'
+  | 'pointer'
+  | 'act'
+  | 'invalidate'
+  | 'focus'
+  | 'probe'
+  | 'remember'
+  | 'relocate'
 /** Asks where the frame numbered `index` stands, and with a point of that frame's own page, whether it can be reached. */
 export type GuestFrameQuery = { kind: 'frame'; index: number; x?: number; y?: number }
+
+/** A point of the page in its own pixels, on the layout with that number. */
+export type GuestSpot = { kind: 'spot'; layout: number; x: number; y: number }
 
 /** Runs only in the guest's isolated world. Never interpolates page text or caller-supplied JavaScript. */
 function guestOperation(
   operation: GuestOperation,
-  action?: PageAction,
+  action?: PageAction | GuestSpot,
 ): PageSnapshot | BrowserFieldFocus | GuestActionResult {
   const viewOf = (node: Node) => (node.ownerDocument?.defaultView as typeof globalThis | null) ?? globalThis
   const isTag = (element: Element, tag: string) => element.tagName.toUpperCase() === tag
@@ -51,16 +65,9 @@ function guestOperation(
     }
     return element
   }
-  if (operation === 'focus') {
-    // Follow focus into open shadow roots and same-origin frames; report only the kind of field, never its value.
-    const element = deepActiveElement()
+  const fieldOf = (element: Element | null): BrowserFieldFocus => {
     if (!element) return { editable: false }
-    // Focus left in a frame this page cannot look into (a sign-in or payment widget from another site) is almost
-    // always in one of its fields: raise a plain keyboard rather than none.
-    if (isTag(element, 'IFRAME') || isTag(element, 'FRAME')) return { editable: true, kind: 'text' }
     const html = element as HTMLElement
-    // Keep the focused field in view, as a phone browser does when its keyboard opens.
-    html.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
     const mode = (html.getAttribute('inputmode') ?? '').toLowerCase()
     const byMode: { [key: string]: BrowserFieldFocus['kind'] } = {
       email: 'email',
@@ -91,6 +98,117 @@ function guestOperation(
     }
     if (html.isContentEditable) return { editable: true, kind: byMode[mode] ?? 'multiline' }
     return { editable: false }
+  }
+  const documentOf = (frame: HTMLIFrameElement): Document | null => {
+    try {
+      return frame.contentDocument
+    } catch {
+      return null
+    }
+  }
+  /** The element at a point of the page, looked for inside open shadow roots and frames of the same site. */
+  const deepElementAt = (x: number, y: number): Element | null => {
+    let root: Document | ShadowRoot = document
+    let element: Element | null = null
+    for (let depth = 0; depth < 20; depth++) {
+      const next: Element | null = root.elementFromPoint(x, y)
+      if (!next || next === element) break
+      element = next
+      if (next.shadowRoot) {
+        root = next.shadowRoot
+        continue
+      }
+      if (!isTag(next, 'IFRAME')) break
+      const inside = documentOf(next as HTMLIFrameElement)
+      if (!inside) break
+      const box = next.getBoundingClientRect()
+      x -= box.left + next.clientLeft
+      y -= box.top + next.clientTop
+      root = inside
+    }
+    return element
+  }
+  if (operation === 'focus') {
+    // Follow focus into open shadow roots and same-origin frames; report only the kind of field, never its value.
+    const element = deepActiveElement()
+    if (!element) return { editable: false }
+    const foreign = isTag(element, 'IFRAME') || isTag(element, 'FRAME')
+    // Focus left in a frame this page cannot look into (a sign-in or payment widget from another site) is almost
+    // always in one of its fields: raise a plain keyboard rather than none.
+    const field: BrowserFieldFocus = foreign ? { editable: true, kind: 'text' } : fieldOf(element)
+    if (field.editable && !foreign)
+      // Keep the focused field in view, as a phone browser does when its keyboard opens, in one step.
+      (element as HTMLElement).scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+    if (!field.editable || foreign) return field
+    const rect = element.getBoundingClientRect()
+    let [x, y] = [rect.left, rect.top]
+    for (let view = element.ownerDocument.defaultView; view && view !== window; view = view.parent as typeof view) {
+      const frame = view.frameElement
+      if (!frame) break
+      const outer = frame.getBoundingClientRect()
+      x += outer.left + frame.clientLeft
+      y += outer.top + frame.clientTop
+    }
+    const share = (value: number, size: number) => Math.max(0, Math.min(1, value / Math.max(1, size)))
+    const [left, top] = [share(x, innerWidth), share(y, innerHeight)]
+    return {
+      ...field,
+      box: {
+        x: left,
+        y: top,
+        width: share(x + rect.width, innerWidth) - left,
+        height: share(y + rect.height, innerHeight) - top,
+      },
+    }
+  }
+  type Spot = { element: WeakRef<Element>; left: number; top: number; width: number; height: number }
+  const layouts = globalThis as typeof globalThis & { __ramuBrowserLayouts?: { layout: number; spots: Spot[] }[] }
+  if (operation === 'probe' && action?.kind === 'spot') {
+    const element = deepElementAt(action.x, action.y)
+    const label = element?.closest('label')
+    return fieldOf(label?.control ?? element?.closest('[contenteditable]') ?? element)
+  }
+  if (operation === 'remember' && action?.kind === 'spot') {
+    // What can be pressed and where it is now, so a tap on this picture finds it once the page is laid out again.
+    const spots: Spot[] = []
+    const pressable =
+      'a,button,input,select,textarea,label,summary,option,iframe,video,[role],[onclick],[tabindex],[contenteditable]'
+    for (const element of Array.from(document.querySelectorAll(pressable)).slice(0, 5000)) {
+      const { left, top, width, height } = element.getBoundingClientRect()
+      if (!width || !height || left + width <= 0 || top + height <= 0 || left >= innerWidth || top >= innerHeight)
+        continue
+      spots.push({ element: new WeakRef(element), left, top, width, height })
+      if (spots.length >= 600) break
+    }
+    layouts.__ramuBrowserLayouts = [...(layouts.__ramuBrowserLayouts ?? []).slice(-3), { layout: action.layout, spots }]
+    return { ok: true }
+  }
+  if (operation === 'relocate' && action?.kind === 'spot') {
+    const { x, y } = action
+    const moved: GuestActionResult = { ok: false, reason: 'moved' }
+    const spot = layouts.__ramuBrowserLayouts
+      ?.find((entry) => entry.layout === action.layout)
+      ?.spots.filter(
+        (entry) => x >= entry.left && y >= entry.top && x < entry.left + entry.width && y < entry.top + entry.height,
+      )
+      // The smallest one there is the one on top; the later of two as large is the inner one.
+      .reduce<Spot | null>(
+        (best, entry) => (best && best.width * best.height < entry.width * entry.height ? best : entry),
+        null,
+      )
+    const element = spot?.element.deref()
+    // Inside a frame everything moved in its own way, so a place there says nothing.
+    if (!spot || !element?.isConnected || isTag(element, 'IFRAME')) return moved
+    const now = element.getBoundingClientRect()
+    const at = {
+      x: now.left + ((x - spot.left) / spot.width) * now.width,
+      y: now.top + ((y - spot.top) / spot.height) * now.height,
+    }
+    if (at.x < 0 || at.y < 0 || at.x >= innerWidth || at.y >= innerHeight) return moved
+    // Covered now, by a bar or another control: pressing there would press that.
+    const hit = document.elementFromPoint(at.x, at.y)
+    if (!hit || !element.contains(hit)) return moved
+    return { ok: true, points: [at] }
   }
   type Record = { element: HTMLElement; signature: string; frames: HTMLIFrameElement[] }
   type State = {
@@ -845,7 +963,7 @@ function guestOperation(
       ...(before.x !== offset.x || before.y !== offset.y ? { moved: true as const } : {}),
     }
   }
-  if (!action) return refuse('No browser action was given.')
+  if (!action || action.kind === 'spot') return refuse('No browser action was given.')
   if (action.kind === 'scroll' && action.ref === undefined) {
     const dx = Math.max(-2000, Math.min(2000, Number(action.x) || 0))
     const dy = Math.max(-2000, Math.min(2000, Number(action.y) || 0))
@@ -1092,6 +1210,9 @@ function guestOperation(
 }
 
 /** Isolated-world code is fixed application code plus JSON data; no general-purpose evaluate endpoint exists. */
-export function browserGuestScript(operation: GuestOperation, action?: PageAction | GuestFrameQuery): string {
+export function browserGuestScript(
+  operation: GuestOperation,
+  action?: PageAction | GuestFrameQuery | GuestSpot,
+): string {
   return `(${guestOperation.toString()})(${JSON.stringify(operation)}, ${JSON.stringify(action)})`
 }

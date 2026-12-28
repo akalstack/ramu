@@ -13115,6 +13115,82 @@ for (const os of ['ios', 'android']) {
     child.dispose()
   })
 
+  test(`${os} a tap on a test device lands on the picture shown, also after its video turned`, async () => {
+    const parent = hookHarness(),
+      react = { ...parent.react },
+      sent = []
+    let responder
+    const session = {
+      generation: 1,
+      target: { kind: 'display', id: 'test-device:task', name: 'iPhone' },
+      runtime: { id: 'test-device:task' },
+      controller: { kind: 'human' },
+      controlledHere: true,
+      touch: true,
+      inputReady: true,
+      paused: false,
+    }
+    const store = {
+      language: 'en',
+      computers: [{ id: 'a', name: 'Host', access: 'owner' }],
+      isOnline: () => true,
+      mayUse: () => true,
+      invoke: async (_host, method, ...args) => {
+        if (method === 'computer.input') sent.push(args[3])
+        if (method === 'computer.sessions' || method === 'computer.apps') return []
+        return session
+      },
+    }
+    const computerControl = await import('../../../packages/shared/src/computerControl.ts')
+    const { ComputerActivity } = load(
+      'components/ComputerActivity.tsx',
+      os,
+      {
+        react,
+        '../runtime/store': { useStore: () => store },
+        '../runtime/computerGestures': await import('../src/runtime/computerGestures.ts'),
+        '@ramu/shared/computerControl': computerControl,
+        '@ramu/shared/computerBridge': await import('../../../packages/shared/src/computerBridge.ts'),
+        '@ramu/shared/computerStatus': await import('../../../packages/shared/src/computerStatus.ts'),
+        '@ramu/shared/control/status': controlStatus,
+        './useComputerVideo': {
+          useComputerVideo: () => ({ status: 'live', streamURL: 'stream', width: 400, height: 800 }),
+          webrtc: () => ({ RTCView: 'RTCView' }),
+        },
+        'react-native': {
+          AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) },
+          PanResponder: { create: (handlers) => ((responder = handlers), { panHandlers: {} }) },
+        },
+      },
+      { setTimeout: () => 1, clearTimeout() {}, setInterval: () => 1, clearInterval() {} },
+    )
+    const renderParent = () =>
+      parent.render(() => ComputerActivity({ chat: { computerId: 'a', taskId: 'task' }, device: true, open: true, onClose() {} }))
+    renderParent()
+    await settle()
+    const viewer = nodes(renderParent()).find((node) => node.type?.name === 'ComputerViewer')
+    parent.dispose()
+    const child = hookHarness()
+    Object.assign(react, child.react)
+    const render = () => child.render(() => viewer.type(viewer.props))
+    render()
+    await settle()
+    for (const node of nodes(render())) node.props?.onLayout?.({ nativeEvent: { layout: { width: 400, height: 800 } } })
+    const tap = async (x, y) => {
+      responder.onPanResponderGrant({ nativeEvent: { locationX: x, locationY: y } })
+      responder.onPanResponderRelease()
+      await settle()
+      return JSON.parse(JSON.stringify(sent.at(-1)))
+    }
+    render()
+    assert.deepEqual(await tap(100, 200), { kind: 'click', x: 100, y: 200, picture: { width: 400, height: 800 } })
+    find(render(), 'RTCView').props.onDimensionsChange({ nativeEvent: { width: 800, height: 400 } })
+    render()
+    // Drawn 400 by 200 in the middle now, at half its size.
+    assert.deepEqual(await tap(100, 350), { kind: 'click', x: 200, y: 100, picture: { width: 800, height: 400 } })
+    child.dispose()
+  })
+
   test(`${os} a failed Take over stays in the computer viewer until it is closed, however often the screen is read`, async () => {
     const control = await import('../../../packages/shared/src/computerControl.ts')
     const parent = hookHarness(),

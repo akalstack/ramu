@@ -1,5 +1,6 @@
-import { BrowserFrames, type CompositorFrame } from '@ramu/server/browserFrames'
-import type { GuestSession } from '@ramu/server/framedPage'
+import { BrowserFrames, pageAnswer, type CompositorFrame } from '@ramu/server/browserFrames'
+import type { GuestActResult, GuestSession } from '@ramu/server/framedPage'
+import type { GuestSpot } from '@ramu/shared/browserGuestScript'
 import { randomUUID } from 'node:crypto'
 import type { WebContents } from 'electron'
 import type { BrowserViewport } from '@ramu/shared/types/browser'
@@ -8,6 +9,7 @@ import type {
   BrowserDiagnostics,
   BrowserHumanInput,
   BrowserKey,
+  BrowserLayout,
   BrowserModifier,
 } from '@ramu/shared/browserBridge'
 
@@ -50,6 +52,10 @@ interface AttachedTarget {
   targetInfo: { targetId: string; type: string }
 }
 
+/** The widest a page's own scroll bar gets, in its pixels. */
+const SCROLL_BAR = 20
+/** About half a fingertip, in page pixels: how far beside a small control a tap still means it. */
+const FINGER_RADIUS = 12
 /** What Electron calls each event sent through the debugger. */
 const SENT_AS: Record<string, string | undefined> = {
   mouseMoved: 'mouseMove',
@@ -73,6 +79,8 @@ export class BrowserDebugger {
   constructor(
     private readonly contents: WebContents,
     private readonly changed: () => void,
+    /** Asks the page itself, in its own isolated world. */
+    private readonly ask?: <T>(operation: 'focus' | 'remember' | 'relocate', spot?: GuestSpot) => Promise<T>,
   ) {
     contents.debugger.on('message', (_event, method, params, sessionId) => {
       if (method === 'Target.attachedToTarget') this.frameAttached(params as AttachedTarget)
@@ -348,6 +356,7 @@ export class BrowserDebugger {
    */
   async remoteInput(input: BrowserHumanInput): Promise<void> {
     await this.ensure()
+    await this.laying
     if (input.kind === 'key') {
       const modifiers = (input.modifiers ?? []).map((modifier) =>
         modifier === 'Primary' ? (process.platform === 'darwin' ? 'Meta' : 'Control') : modifier,
@@ -358,10 +367,12 @@ export class BrowserDebugger {
       await this.contents.debugger.sendCommand('Input.insertText', { text: input.text })
       return
     }
-    const metrics = (await this.contents.debugger.sendCommand('Page.getLayoutMetrics')) as {
-      cssLayoutViewport: { clientWidth: number; clientHeight: number }
+    if (input.kind === 'click') {
+      const at = await this.pointFor(input)
+      if (at) await this.press(at, input)
+      return
     }
-    const { clientWidth: width, clientHeight: height } = metrics.cssLayoutViewport
+    const { width, height, seen } = await this.viewport(input.on)
     if (input.kind === 'scroll') {
       await this.dispatch('Input.dispatchMouseEvent', {
         type: 'mouseWheel',
@@ -372,19 +383,47 @@ export class BrowserDebugger {
       })
       return
     }
-    if (input.kind === 'drag')
-      return this.mouse(
-        [
-          { x: input.x * width, y: input.y * height },
-          { x: input.toX * width, y: input.toY * height },
-        ],
-        { kind: 'drag' },
-      )
-    await this.mouse([{ x: input.x * width, y: input.y * height }], {
-      kind: 'click',
-      button: input.button,
-      clickCount: input.clickCount,
-    })
+    // Laid out again since the picture it was drawn on: it would hold and move something else.
+    if (!seen) return
+    await this.mouse(
+      [
+        { x: input.x * width, y: input.y * height },
+        { x: input.toX * width, y: input.toY * height },
+      ],
+      { kind: 'drag' },
+    )
+  }
+  /** The page's size in its own pixels, and whether a picture made `on` that layout still shows it. */
+  private async viewport(on?: BrowserLayout): Promise<{ width: number; height: number; seen: boolean }> {
+    const metrics = (await this.contents.debugger.sendCommand('Page.getLayoutMetrics')) as {
+      cssLayoutViewport: { clientWidth: number; clientHeight: number }
+    }
+    const { clientWidth: width, clientHeight: height } = metrics.cssLayoutViewport
+    if (!on) return { width, height, seen: true }
+    // The picture is in the view's pixels, scroll bars included, which the layout viewport leaves out.
+    const zoom = this.contents.getZoomFactor()
+    const whole = { width: on.width / zoom, height: on.height / zoom }
+    const seen = Math.abs(whole.width - width) <= SCROLL_BAR && Math.abs(whole.height - height) <= SCROLL_BAR
+    return seen ? { ...whole, seen } : { width, height, seen }
+  }
+  /** Where a point of the picture is on the page now; null when what was there moved out of reach or is not known. */
+  async pointFor(point: { x: number; y: number; on?: BrowserLayout }): Promise<{ x: number; y: number } | null> {
+    await this.ensure()
+    const { on } = point
+    const { width, height, seen } = await this.viewport(on)
+    if (!on || seen) return { x: point.x * width, y: point.y * height }
+    const zoom = this.contents.getZoomFactor()
+    const was = { x: (point.x * on.width) / zoom, y: (point.y * on.height) / zoom }
+    const found = await pageAnswer(this.ask?.<GuestActResult>('relocate', { kind: 'spot', layout: on.layout, ...was }))
+    return found?.points?.[0] ?? null
+  }
+  /** A finger's tap as touch, for which Chromium picks the control it meant and leaves no pointer; else the mouse. */
+  private async press(at: { x: number; y: number }, input: Extract<BrowserHumanInput, { kind: 'click' }>) {
+    if (!input.touch || input.button !== 'left')
+      return this.mouse([at], { kind: 'click', button: input.button, clickCount: input.clickCount })
+    const touchPoints = [{ ...at, radiusX: FINGER_RADIUS, radiusY: FINGER_RADIUS }]
+    await this.contents.debugger.sendCommand('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints })
+    await this.contents.debugger.sendCommand('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   }
   private parked: { width: number; height: number } | null = null
   private fitted: { width: number; height: number } | null = null
@@ -408,9 +447,33 @@ export class BrowserDebugger {
   get layoutSize(): { width: number; height: number } | null {
     return this.emulated ?? this.fitted
   }
-  private async applyMetrics() {
+  /** The layout being applied, which input waits for. */
+  private laying: Promise<void> = Promise.resolve()
+  private asLaidOut: { width: number; height: number } | null = null
+  private applyMetrics(): Promise<void> {
+    const done = this.laying.then(() => this.layOut())
+    this.laying = done.catch(() => {})
+    return done
+  }
+  private async layOut() {
     await this.ensure()
     const size = this.layoutSize ?? this.parked
+    const before = this.asLaidOut
+    const frames = this.frames
+    // Where things are now, for a tap that is already on its way.
+    if (frames) await pageAnswer(this.ask?.('remember', { kind: 'spot', layout: frames.page.layout, x: 0, y: 0 }))
+    if (size) frames?.relayout(size)
+    try {
+      await this.sendMetrics(size)
+      this.asLaidOut = size
+      // The phone's keyboard took part of the page: the field being typed into comes into view first.
+      if (size && this.fitted === size && before?.width === size.width && size.height < before.height)
+        await pageAnswer(this.ask?.('focus'))
+    } finally {
+      frames?.refresh()
+    }
+  }
+  private async sendMetrics(size: { width: number; height: number } | null) {
     if (size)
       await this.contents.debugger.sendCommand('Emulation.setDeviceMetricsOverride', {
         width: size.width,
