@@ -1014,6 +1014,8 @@ describe('AgentService', () => {
       'user',
       'init',
       'permission-request',
+      // The wait for the answer, which the turn's clock leaves out.
+      'turn-pause',
       'request-resolved',
       'perm:allow',
       'echo:hello',
