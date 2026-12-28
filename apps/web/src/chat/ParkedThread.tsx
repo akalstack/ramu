@@ -18,6 +18,7 @@ import { queryInvokerFor } from '../git/hostQuery'
 import { Composer } from '../composer/Composer'
 import { Attachments } from '../composer/Attachments'
 import { parkedDraftKey } from '../composer/parkedDraft'
+import { uploadsSettled } from '../composer/uploads'
 import { isAttachmentList } from '../composer/pendingAttachments'
 import { useChatDrop } from '../composer/useChatDrop'
 import { useJsonDraft } from '../composer/useJsonDraft'
@@ -102,26 +103,28 @@ export function ParkedThreadView({ task, parked }: { task: Task; parked: ParkedT
       setBusy(false)
     }
   }
-  const send = async (context: FileContext[]) => {
+  const send = async (context: FileContext[], sent: Attachment[]) => {
     const text = draft.trim()
-    const sent = files
+    let arrived = sent
     if (!text && !sent.length && !context.length) return
     const queued = await act(t('Queue message'), async () => {
       // An older host takes words alone, and would refuse the rest without saying why.
       if (attachBlocked && (sent.length || context.length)) throw new Error(attachBlocked)
+      // It goes whole, once its files are on the host; they show how far they are in the box until then.
+      arrived = await uploadsSettled(sent)
       return attachBlocked
         ? invoke('threads.queueParked', task.id, text)
         : invoke(
             'threads.queueParked',
             task.id,
             text,
-            sent.map((file) => file.id),
+            arrived.map((file) => file.id),
             context,
           )
     })
     if (!queued) return
     setDraft('')
-    setFiles((current) => current.filter((file) => !sent.some((entry) => entry.id === file.id)))
+    setFiles((current) => current.filter((file) => ![...sent, ...arrived].some((entry) => entry.id === file.id)))
   }
   const save = ({ text, files }: { text: string; files: Attachment[] }) =>
     void act(t('Edit message'), () =>

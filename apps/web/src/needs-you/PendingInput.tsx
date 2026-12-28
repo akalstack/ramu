@@ -12,7 +12,7 @@ import { ElicitationCard } from '../chat/ElicitationCard'
 /** A thread's open approvals, questions and forms, answered in place from Needs you. */
 export function PendingInput({ sessionId, taskId }: { sessionId: string; taskId?: string }) {
   useLanguage()
-  const { events, hydrating, loadError, error, setError, retry } = useAgentStream(sessionId)
+  const { events, hydrating, catchingUp, loadError, error, setError, retry } = useAgentStream(sessionId)
   const outcomes = useMemo(() => outcomesOf(events), [events])
   const states = useMemo(() => questionStatesOf(events), [events])
   const failed = loadError ?? error
@@ -42,9 +42,11 @@ export function PendingInput({ sessionId, taskId }: { sessionId: string; taskId?
             {t('Retry')}
           </Button>
         </div>
-      ) : hydrating && !waiting ? (
+      ) : waiting ? null : hydrating || catchingUp ? (
         <LoadingLine />
-      ) : null}
+      ) : (
+        <span className="text-caption text-muted-foreground">{t('No longer waiting')}</span>
+      )}
       {events
         .filter(
           (event): event is Extract<typeof event, { kind: 'permission-request' }> =>

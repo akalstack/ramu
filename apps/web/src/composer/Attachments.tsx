@@ -28,6 +28,9 @@ import { ImageCanvas } from '../chat/ImageCanvas'
 import { ViewerAction, ViewerDialog, ViewerNavButton, ViewerToolbar } from '../chat/ViewerDialog'
 import { HostProvider, useHost } from '../workspace/HostProvider'
 import { attachmentImage, forgetAttachmentImage, loadAttachmentImage } from './attachmentImages'
+import { isUploading } from '@ramu/shared/outbox'
+import { resumeUpload, useUpload } from './uploads'
+import { hostReachable } from '../workspace/computers'
 import { showInWindow } from '../chat/windowViewer'
 import { playableMedia } from '@ramu/shared/playableMedia'
 import { notifyError } from '../chat/Notifications'
@@ -309,7 +312,10 @@ function useThumbnail(file: Attachment) {
     setBroken(false)
     let active = true
     if (isImage(file))
-      void loadAttachmentImage(host.id, file.id, () => host.invoke('attachments.preview', file.id))
+      // One still on its way is known to this device only.
+      void loadAttachmentImage(host.id, file.id, () =>
+        isUploading(file) ? Promise.resolve(null) : host.invoke('attachments.preview', file.id),
+      )
         .then(
           (image) => {
             if (active) setThumb(image)
@@ -511,6 +517,27 @@ function AttachmentItem({
   )
 }
 
+/** A sent message's file on its way: the card it had in the message box, until the host's own takes its place. */
+function SentUpload({ file, onRemove }: { file: Attachment; onRemove?: () => void }) {
+  const host = useHost()
+  const upload = useUpload(file.id)
+  const retry = () => void resumeUpload(host.id, file, host.invoke, (withinMs) => hostReachable(host.id, withinMs))
+  return (
+    <ArrivingAttachment
+      file={{
+        key: file.id,
+        name: file.name,
+        isImage: isImage(file),
+        preview: attachmentImage(host.id, file.id),
+        progress: upload?.progress,
+        error: upload?.error,
+      }}
+      onRemove={onRemove}
+      onRetry={onRemove && upload?.error ? retry : undefined}
+    />
+  )
+}
+
 export function Attachments({
   files,
   onRemove,
@@ -537,22 +564,26 @@ export function Attachments({
       role="group"
       aria-label={t('Attachments')}
     >
-      {files.map((file) => (
-        <AttachmentItem
-          key={file.id}
-          file={file}
-          size={size}
-          onRemove={onRemove ? () => onRemove(file.id) : undefined}
-          onPreview={(element) => {
-            const shown = showInWindow(element, (close) => (
-              <WindowAttachmentPreview hostId={host.id} files={files} id={file.id} opener={element} onClose={close} />
-            ))
-            if (shown) return
-            opener.current = element
-            setPreviewId(file.id)
-          }}
-        />
-      ))}
+      {files.map((file) =>
+        isUploading(file) ? (
+          <SentUpload key={file.id} file={file} onRemove={onRemove ? () => onRemove(file.id) : undefined} />
+        ) : (
+          <AttachmentItem
+            key={file.id}
+            file={file}
+            size={size}
+            onRemove={onRemove ? () => onRemove(file.id) : undefined}
+            onPreview={(element) => {
+              const shown = showInWindow(element, (close) => (
+                <WindowAttachmentPreview hostId={host.id} files={files} id={file.id} opener={element} onClose={close} />
+              ))
+              if (shown) return
+              opener.current = element
+              setPreviewId(file.id)
+            }}
+          />
+        ),
+      )}
       {trailing}
       {index >= 0 && (
         <AttachmentPreview
@@ -665,9 +696,13 @@ export interface ArrivingFile {
   isImage: boolean
   /** The picture as read on this device, shown while it uploads. */
   preview?: string
+  /** How much of it the host has, from 0 to 1; absent while that is not known. */
+  progress?: number
   /** Why it did not reach the host; it stays here with Retry until removed. */
   error?: string
 }
+
+const progressNote = (file: ArrivingFile) => (file.progress ? `${Math.floor(file.progress * 100)}%` : undefined)
 
 /**
  * A file being added to the message, drawn as it will look once attached: a picture as a tile with a placeholder, then
@@ -728,7 +763,8 @@ export function ArrivingAttachment({
     'data-arriving': 'uploading',
   }
   const spinner = <Spinner aria-hidden role={undefined} aria-label={undefined} className="size-3.5!" />
-  if (!file.isImage) return <FileChip {...status} icon={spinner} name={file.name} note={t('Adding…')} />
+  if (!file.isImage)
+    return <FileChip {...status} icon={spinner} name={file.name} note={progressNote(file) ?? t('Adding…')} />
   const thumb = drawable(file.preview) && !broken ? file.preview : null
   return (
     // The very tile it becomes, so nothing moves when it lands.
@@ -741,7 +777,7 @@ export function ArrivingAttachment({
         )}
         <span className="absolute inset-0 flex items-center justify-center">
           <span className="flex size-7 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--raised)_80%,transparent)] text-muted-foreground">
-            {spinner}
+            {progressNote(file) ? <span className="text-caption tabular-nums">{progressNote(file)}</span> : spinner}
           </span>
         </span>
       </AttachmentMedia>

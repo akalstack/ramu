@@ -11,7 +11,12 @@ import { CircleDot, X } from '@/icons'
 import { StartMark } from '@/components/start-mark'
 import { Composer } from '../composer/Composer'
 import { ComposerStack } from '../composer/ComposerStack'
-import { draftKey, draftStore, loadDraft, saveDraft, useDraftPersistence } from '../composer/drafts'
+import { draftKey, draftStore, loadDraft, saveDraft, saveJsonDraft, useDraftPersistence } from '../composer/drafts'
+import { useJsonDraft } from '../composer/useJsonDraft'
+import { isAttachmentList } from '../composer/pendingAttachments'
+import { uploadsSettled } from '../composer/uploads'
+import { isUploading } from '@ramu/shared/outbox'
+import { dropMissing } from '../views/agent/lib/waitingSends'
 import { withRecalled } from '../composer/pendingThreads'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
@@ -40,6 +45,7 @@ import { ChatContextChip } from './ChatContextDialog'
 
 /** The new chat's text, kept on this device per host until it is sent. */
 const DRAFT_KEY = draftKey.newChat(NEW_CHAT)
+const FILES_KEY = `${DRAFT_KEY}:files`
 
 /** The repositories and folders picked for the next chat, per host: kept while the window is open, like its text. */
 const picked = new Map<string, ChatContextItem[]>()
@@ -96,7 +102,13 @@ export function ChatStart() {
   const host = useHost()
   const [prompt, setPrompt] = useState(() => loadDraft(DRAFT_KEY, draftStore(host.id)))
   const consumeDraft = useDraftPersistence(DRAFT_KEY, prompt, host.id)
-  const [attachments, setAttachments] = useState<Attachment[]>([])
+  const [attachments, setAttachments] = useJsonDraft<Attachment[]>(
+    FILES_KEY,
+    host.id,
+    [],
+    isAttachmentList,
+    (files) => files.length === 0,
+  )
   const { initialSettings } = useModelSets()
   const [settings, setSettings] = useState<AgentSettings>(initialSettings)
   const chosen = useRef(false)
@@ -170,11 +182,25 @@ export function ChatStart() {
     select(target, { kind: 'new', projectId: NEW_CHAT })
   }
 
-  const send = async (context: FileContext[]) => {
+  const send = async (context: FileContext[], files: Attachment[]) => {
     if (pending) return
+    const upload = new AbortController()
     const opening: StartingThread = {
       text: prompt,
-      attachments,
+      attachments: files,
+      ...(files.some(isUploading)
+        ? {
+            back: {
+              edit: () => upload.abort(),
+              cancel: () => {
+                upload.abort()
+                dropMissing(files, [])
+                setAttachments([])
+                setPrompt('')
+              },
+            },
+          }
+        : {}),
       sentAt: Date.now(),
       status: t('Starting the agent…'),
       settings,
@@ -183,12 +209,16 @@ export function ChatStart() {
     setError(null)
     moveComposer(() => setPending(opening))
     try {
-      await beginChat(ws, host.invoke, opening, {
+      const ready = { ...opening, attachments: await uploadsSettled(files, upload.signal), back: undefined }
+      setPending(ready)
+      await beginChat(ws, host.invoke, ready, {
         context,
         works,
         issue,
         onSent: () => {
           consumeDraft()
+          saveJsonDraft(FILES_KEY, host.id, [], () => true)
+          setAttachments([])
           projectIssues.set(host.id, null)
           picked.delete(host.id)
         },
@@ -197,7 +227,8 @@ export function ChatStart() {
     } catch (cause) {
       moveComposer(() => {
         setPending(null)
-        setError(errorText(cause))
+        // Taken back by the person, which needs no reason.
+        if (!upload.signal.aborted) setError(errorText(cause))
       })
     }
   }
@@ -273,6 +304,7 @@ export function ChatStart() {
                 onChange={setPrompt}
                 attachments={attachments}
                 onAttachmentsChange={setAttachments}
+                attachmentsDraft={{ key: FILES_KEY, host: host.id }}
                 controls={
                   <AgentControls
                     settings={settings}

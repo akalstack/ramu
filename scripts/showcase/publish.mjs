@@ -1,54 +1,77 @@
 /* global document, Image, OffscreenCanvas */
-// Puts the pictures of capture.mjs, the demo's screens and the film where the site, link previews, the README and Flathub
+// Puts the pictures of capture.mjs, the scroll scene's screens and the film where the site, link previews, the README and Flathub
 // show them:
 //
 //   node scripts/showcase/publish.mjs [folder]
 //
-// The folder is the one capture.mjs wrote to, with the screens of demo-shots.mjs in its demo folder and the film of
+// The folder is the one capture.mjs wrote to, with the screens of scene-shots.mjs in its scene folder and the film of
 // film.mjs in its film folder.
 import { createHash } from 'node:crypto'
-import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright-core'
+import { format } from 'prettier'
 
 const root = resolve(import.meta.dirname, '../..')
 const from = resolve(process.argv[2] ?? 'output/showcase')
 const MEDIA = 'apps/site/public/media'
 const media = join(root, MEDIA)
-mkdirSync(join(media, 'demo'), { recursive: true })
+mkdirSync(join(media, 'scene'), { recursive: true })
 
 const browser = await chromium.launch()
 try {
   const page = await browser.newPage()
   const inline = (file) => `data:image/png;base64,${readFileSync(join(from, file)).toString('base64')}`
-  const webp = async (picture, to, width) => {
+  /** A picture as WebP. `cut` is a part of it: left, top, width and height as shares of the whole. */
+  const webp = async (picture, to, width, cut = [0, 0, 1, 1]) => {
     const data = await page.evaluate(
-      async ({ picture, width }) => {
+      async ({ picture, width, cut: [left, top, wide, high] }) => {
         const image = new Image()
         image.src = picture
         await image.decode()
-        const canvas = new OffscreenCanvas(width, Math.round((image.naturalHeight / image.naturalWidth) * width))
+        const [w, h] = [image.naturalWidth, image.naturalHeight]
+        const canvas = new OffscreenCanvas(width, Math.round(((h * high) / (w * wide)) * width))
         const context = canvas.getContext('2d')
         context.imageSmoothingQuality = 'high'
-        context.drawImage(image, 0, 0, canvas.width, canvas.height)
+        context.drawImage(image, w * left, h * top, w * wide, h * high, 0, 0, canvas.width, canvas.height)
         const blob = await canvas.convertToBlob({ type: 'image/webp', quality: 0.86 })
         return btoa(Array.from(new Uint8Array(await blob.arrayBuffer()), (byte) => String.fromCharCode(byte)).join(''))
       },
-      { picture, width },
+      { picture, width, cut },
     )
     writeFileSync(join(root, to), Buffer.from(data, 'base64'))
   }
   for (const name of ['phone-answer', 'phone-project', 'phone-pull-request', 'phone-artifact'])
     for (const look of ['dark', 'light'])
       await webp(inline(`${name}-${look}.png`), `${MEDIA}/${name}-${look}.webp`, 804)
-  for (const file of readdirSync(join(from, 'demo')).filter((name) => /^(desktop|phone)-.+\.png$/.test(name)))
-    await webp(
-      inline(`demo/${file}`),
-      `${MEDIA}/demo/${file.replace('.png', '.webp')}`,
-      file.startsWith('phone') ? 804 : 2320,
-    )
-  copyFileSync(join(from, 'demo/spots.json'), join(root, 'apps/site/src/lib/demo-spots.json'))
+  // The scroll scene: whole screens, and the pieces of them that move by themselves.
+  const { size, pieces } = JSON.parse(readFileSync(join(from, 'scene/pieces.json'), 'utf8'))
+  const SCREENS = {
+    desktop: ['message', 'started', 'asks', 'done'],
+    phone: ['message', 'started', 'asks', 'question', 'chosen', 'done', 'pull'],
+  }
+  for (const look of ['dark', 'light'])
+    for (const kind of ['desktop', 'phone']) {
+      const [width, height] = size[kind]
+      for (const name of SCREENS[kind]) {
+        const picture = inline(`scene/${kind}-${name}-${look}.png`)
+        await webp(picture, `${MEDIA}/scene/${kind}-${name}-${look}.webp`, kind === 'phone' ? 804 : 1740)
+        for (const [index, [x, y, w, h]] of pieces[kind][name].entries()) {
+          const cut = [x / width, y / height, w / width, h / height]
+          await webp(
+            picture,
+            `${MEDIA}/scene/${kind}-${name}-${index + 1}-${look}.webp`,
+            Math.round(w * (kind === 'phone' ? 3 : 2)),
+            cut,
+          )
+        }
+      }
+    }
+  writeFileSync(
+    join(root, 'apps/site/src/lib/scene.json'),
+    await format(JSON.stringify({ size, pieces }), { parser: 'json', printWidth: 120 }),
+  )
   await webp(inline('film/wide-poster.png'), `${MEDIA}/film.webp`, 1920)
   await webp(inline('film/tall-poster.png'), `${MEDIA}/film-tall.webp`, 1080)
 

@@ -192,7 +192,7 @@ it('keeps pinned context after a rejected submission and exposes the error', asy
   })
   send(RenderComposer(submit))
   await settled()
-  expect(submit).toHaveBeenCalledWith(state.context)
+  expect(submit).toHaveBeenCalledWith(state.context, [])
   expect(state.cleared).not.toHaveBeenCalled()
   expect(find(RenderComposer(submit), (props) => props.role === 'alert')?.children).toBe('Connection lost')
   await vi.advanceTimersByTimeAsync(6000)
