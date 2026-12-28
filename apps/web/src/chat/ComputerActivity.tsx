@@ -1,6 +1,6 @@
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { isDeviceTool } from '@ramu/shared/chat/deviceTools'
-import { useHostRuntime, useWorkspaceActions } from '../workspace/workspace'
+import { useHostRuntime, useHostTask, useWorkspaceActions } from '../workspace/workspace'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   ChevronLeft,
@@ -13,6 +13,7 @@ import {
   PictureInPicture2,
   RotateCw,
   Smartphone,
+  Square,
 } from '@/icons'
 import { floatLiveView } from '../liveView/liveViewStore'
 import { OPEN_COMPUTER_EVENT, openComputer } from './openComputer'
@@ -43,7 +44,8 @@ import { Button } from '@/components/desktop-button'
 import { Dropdown, Menu } from '../Menu'
 import { cn } from 'cn'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/dialog'
-import { controllerLabel } from './computerLabels'
+import { controlBar, controlRowText, turnOpen } from '@ramu/shared/control/status'
+import { ControlBar, useControlNudge } from '../views/ControlBar'
 import { useComputerVideo } from './useComputerVideo'
 import { useScreenZoom, useTapMarks } from './screenZoom'
 import { AgentPointerLayer, useAgentPointer } from './AgentPointer'
@@ -51,10 +53,11 @@ import { ComposerTraySection } from '../composer/ComposerTraySection'
 import { PermissionNeeded } from '../settings/DevicePermissions'
 import { refusedPermission } from '@ramu/shared/devicePermissions'
 import {
-  blockedInputNotice,
   readThreadScreens,
   isTestDevice,
+  screenHolder,
   screenTakenByUse,
+  screenThing,
   LOCAL_INPUT_LIMIT,
   screenWords,
   showsLocalInputLimit,
@@ -118,7 +121,6 @@ const VIEWER_OS: ComputerOs = /Mac|iPhone|iPad/.test(navigator.platform)
 const DRAG_SLOP = 6
 /** Wheel scrolling is sent at most this often, with the movement in between added up. */
 const SCROLL_EVERY_MS = 80
-const BLOCKED_NOTICE_MS = 5000
 
 /**
  * The screen, sized to its tab. While you control it, click the screen to use your own mouse and keyboard on it, as in
@@ -127,11 +129,14 @@ const BLOCKED_NOTICE_MS = 5000
  */
 function Viewer({
   taskId,
+  thread,
   session,
   keepAwake,
   reload,
 }: {
+  /** The id every call uses, which names this very screen. */
   taskId: string
+  thread: string
   session: ComputerSessionSummary
   keepAwake: boolean
   reload: () => Promise<void>
@@ -170,24 +175,27 @@ function Viewer({
   const [freshAt, setFreshAt] = useState(0)
   const [liveSession, setLiveSession] = useState(session)
   const current = live ? liveSession : session
-  // Control on another of the person's devices shows that device has it; Take control moves it here.
+  // Control on another of the person's devices shows that device has it; Take over moves it here.
   const inControl = !viewOnly && current.controller.kind === 'human' && current.controlledHere !== false
   // Control follows use: a screen nobody drives takes this computer's clicks and keys, and the host makes it the
-  // person's at the first one, so there is no Take control step. One they handed back waits for Take over.
+  // person's at the first one, so there is no Take over step.
   const free = !viewOnly && screenTakenByUse(current)
   const human = inControl || free
+  const holder = screenHolder(current)
   // Keys go to the computer while the screen has focus and this device is in control, whichever of the two came first.
   const capturing = focused && human
-  // A click on a screen that isn't the person's to use says why and offers Take over, instead of doing nothing.
-  const [blocked, setBlocked] = useState(false)
-  const blockedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const showBlocked = () => {
-    setBlocked(true)
-    clearTimeout(blockedTimer.current)
-    blockedTimer.current = setTimeout(() => setBlocked(false), BLOCKED_NOTICE_MS)
-  }
-  useEffect(() => () => clearTimeout(blockedTimer.current), [])
-  const blockedNotice = blocked ? blockedInputNotice(current, viewOnly) : null
+  // A click on a screen that isn't the person's to use makes the control bar stand out, instead of doing nothing.
+  const [nudged, nudge] = useControlNudge()
+  const turn = turnOpen(useHostTask(thread)?.status)
+  const bar = controlBar({
+    holder,
+    thing: screenThing(current.runtime.id),
+    turn,
+    mayUse: !viewOnly,
+    note: viewOnly ? 'View only' : asked ? ASKED_NOTICE : null,
+  })
+  // Whoever is at the real computer can always stop the agent in one step, beside and apart from taking over.
+  const mayStop = !viewOnly && !device && (holder === 'agent' || turn)
   // With video there is no image to carry the control generation, so read it from the session once a second.
   useEffect(() => {
     if (!live) return
@@ -403,16 +411,13 @@ function Viewer({
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 p-3">
       {/* Wraps in a narrow pane, so the controls stay reachable beside the thread. */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <div className="@container/bar flex flex-wrap items-center gap-x-3 gap-y-2">
         <div className="flex min-w-0 flex-col">
           <span className="truncate text-control font-medium">{session.target.name}</span>
           <span className="truncate text-caption text-muted-foreground">
             {session.runtime.name} · {status}
           </span>
         </div>
-        <span role="status" className={human ? 'text-control text-foreground' : 'text-control text-muted-foreground'}>
-          {viewOnly ? t('View only') : t(controllerLabel(current))}
-        </span>
         <div className="flex flex-1 flex-wrap items-center justify-end gap-2">
           {human && (
             <Menu
@@ -436,25 +441,31 @@ function Viewer({
               ]}
             />
           )}
-          {!viewOnly &&
-            !free &&
-            (inControl ? (
-              <Button size="sm" variant="ghost" onClick={() => void run(() => invoke('computer.giveToAgent', taskId))}>
-                {t('Let the agent continue')}
-              </Button>
-            ) : (
-              <Button size="sm" onClick={takeControl}>
-                {t('Take over')}
-              </Button>
-            ))}
-          {!viewOnly && <StopMenu screen={taskId} words={words} run={run} />}
+          <ControlBar
+            bar={bar}
+            nudged={nudged}
+            busy={false}
+            onTake={takeControl}
+            onRelease={() => void run(() => invoke('computer.giveToAgent', taskId))}
+          />
+          {mayStop && (
+            <Button
+              size="sm"
+              variant="secondary"
+              title={t(words.stopAgentHelp)}
+              onClick={() => void run(() => invoke('computer.stop', taskId))}
+            >
+              <Square size={14} aria-hidden />
+              {t('Stop the agent')}
+            </Button>
+          )}
+          {!viewOnly && <StopMenu screen={taskId} words={words} run={run} stopShown={mayStop} />}
         </div>
       </div>
       {!viewOnly && <HandoffNotice taskId={taskId} session={current} run={run} />}
-      {asked && <span className="text-caption text-muted-foreground">{t(ASKED_NOTICE)}</span>}
       <div
         ref={screen}
-        tabIndex={human ? 0 : -1}
+        tabIndex={0}
         role="application"
         aria-label={t(words.screen)}
         aria-description={human ? t(words.inputHint) : undefined}
@@ -474,10 +485,9 @@ function Viewer({
         onContextMenu={(event) => event.preventDefault()}
         onPointerDown={(event) => {
           if (!human) {
-            if (event.button === 0) showBlocked()
+            if (event.button === 0) nudge()
             return
           }
-          setBlocked(false)
           screen.current?.focus()
           const at = point(event)
           if (!at) return
@@ -524,6 +534,7 @@ function Viewer({
           if (!pending.timer) pending.timer = setTimeout(flushWheel, SCROLL_EVERY_MS)
         }}
         onKeyDown={(event) => {
+          if (!human && event.key.length === 1) nudge()
           if (!human || !capturing) return
           // Paste types this computer's clipboard there instead of pasting the other computer's.
           if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'v') return
@@ -606,28 +617,6 @@ function Viewer({
             </div>
           </div>
         )}
-        {blockedNotice && (
-          <div className="absolute inset-x-3 bottom-3 flex justify-center">
-            <div
-              role="status"
-              className="flex max-w-md flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-(--radius-s) bg-popover/95 px-3 py-2 text-caption text-popover-foreground shadow-sm ring-1 ring-border"
-              onPointerDown={(event) => event.stopPropagation()}
-            >
-              <span>{t(blockedNotice)}</span>
-              {!asked && (
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    setBlocked(false)
-                    takeControl()
-                  }}
-                >
-                  {t('Take over')}
-                </Button>
-              )}
-            </div>
-          </div>
-        )}
         {human && !capturing && (frame || live) && (
           <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
             <span className="rounded-full bg-popover/90 px-3 py-1 text-caption text-popover-foreground ring-1 ring-border">
@@ -639,7 +628,7 @@ function Viewer({
       {device && !viewOnly && (
         <DeviceKeys
           disabledReason={
-            !surface ? t('The device’s screen is not showing yet.') : !human ? t(words.agentBusy) : undefined
+            !surface ? t('The device’s screen is not showing yet.') : !human && bar.status ? t(bar.status) : undefined
           }
           onKey={(action) => send(action)}
           onRotate={
@@ -724,10 +713,13 @@ function StopMenu({
   screen,
   words,
   run,
+  stopShown = false,
 }: {
   screen: string
   words: ReturnType<typeof screenWords>
   run: (work: () => Promise<unknown>) => Promise<unknown>
+  /** Stopping the agent has a button of its own beside this menu. */
+  stopShown?: boolean
 }) {
   const { invoke } = useHost()
   return (
@@ -736,12 +728,16 @@ function StopMenu({
       icon={<Ellipsis />}
       align="end"
       items={[
-        {
-          key: 'stop-agent',
-          label: t('Stop the agent'),
-          title: t(words.stopAgentHelp),
-          onSelect: () => void run(() => invoke('computer.stop', screen)),
-        },
+        ...(stopShown
+          ? []
+          : [
+              {
+                key: 'stop-agent',
+                label: t('Stop the agent'),
+                title: t(words.stopAgentHelp),
+                onSelect: () => void run(() => invoke('computer.stop', screen)),
+              },
+            ]),
         {
           key: 'revoke',
           label: t(words.stop),
@@ -798,6 +794,7 @@ export function ScreenView({ taskId, screen, visible }: { taskId: string; screen
     <Viewer
       key={session.screen}
       taskId={session.screen}
+      thread={taskId}
       session={session}
       keepAwake={state.keepAwake}
       reload={state.reload}
@@ -1051,17 +1048,12 @@ function ScreenActivity({
   // Every call names this very screen, so none can reach the thread's other one.
   const screen = session.screen
   const liveView = useAppSettings().preferences.liveViewDesktop
-  const { invoke, id: hostId } = useHost()
+  const { id: hostId } = useHost()
   const { viewOnly } = useHostWriteAccess()
   const { openView } = useWorkspaceActions()
   const showing = useScreenShowing(hostId, taskId, kind)
   const open = useCallback(() => openScreen({ openView }, taskId, kind), [openView, taskId, kind])
-  const [asked, setAsked] = useState(false)
-  const { run: runWork, failure } = useComputerRun(reload)
-  const run = async (work: () => Promise<unknown>) => {
-    setAsked(false)
-    await runWork(work)
-  }
+  const { run, failure } = useComputerRun(reload)
   // A screen asked for where this host's workspace was not at hand (another host's thread in Needs you) opens its tab
   // here, once the thread shows it.
   useEffect(() => {
@@ -1073,6 +1065,8 @@ function ScreenActivity({
     window.addEventListener(OPEN_COMPUTER_EVENT, onAsk)
     return () => window.removeEventListener(OPEN_COMPUTER_EVENT, onAsk)
   }, [taskId, kind, device, open])
+  const turn = turnOpen(useHostTask(taskId)?.status)
+  const status = controlRowText(screenHolder(session), screenThing(session.runtime.id), turn)
   const words = screenWords(session.runtime.id)
   return (
     <ComposerTraySection
@@ -1112,42 +1106,17 @@ function ScreenActivity({
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
             <span className="truncate text-control">{session.target.name}</span>
             <span className="text-caption text-muted-foreground">
-              {viewOnly ? t('View only') : t(controllerLabel(session))}
+              {viewOnly ? t('View only') : status && t(status)}
             </span>
             <div className="flex flex-wrap items-center gap-2">
               <Button size="sm" variant="secondary" onClick={open}>
                 {t(words.view)}
               </Button>
-              {!viewOnly &&
-                !screenTakenByUse(session) &&
-                (session.controller.kind === 'human' ? (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => void run(() => invoke('computer.giveToAgent', screen))}
-                  >
-                    {t('Let the agent continue')}
-                  </Button>
-                ) : (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() =>
-                      void run(async () => {
-                        if ((await takeOrRequest(invoke, screen)) === 'asked') setAsked(true)
-                        else open()
-                      })
-                    }
-                  >
-                    {t('Take over')}
-                  </Button>
-                ))}
               {!viewOnly && <StopMenu screen={screen} words={words} run={run} />}
             </div>
           </div>
         </div>
         {!viewOnly && <HandoffNotice taskId={screen} session={session} run={run} />}
-        {asked && <span className="text-caption text-muted-foreground">{t(ASKED_NOTICE)}</span>}
         {!keepAwake && <span className="text-caption text-muted-foreground">{t(KEEP_AWAKE_NOTICE)}</span>}
         <ComputerProblem failure={failure} device={device} reload={reload} />
       </div>
@@ -1220,7 +1189,7 @@ export function ComputerGrantDialog({ state }: { state: ComputerActivityState })
           <DialogTitle>{t('Computer')}</DialogTitle>
           <DialogDescription>
             {t(
-              'Allow this thread to see and control your main display. You can revoke it any time. Ramu cannot tell when you use your own mouse or keyboard, so choose Take control first.',
+              'Allow this thread to see and control your main display. You can revoke it any time. Ramu cannot tell when you use your own mouse or keyboard, so choose Take over first.',
             )}
           </DialogDescription>
         </DialogHeader>

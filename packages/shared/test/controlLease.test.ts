@@ -2,12 +2,19 @@ import { describe, expect, it } from 'vitest'
 import {
   admitAgentAction,
   admitHumanInput,
+  AGENT_QUIET_MS,
+  agentBack,
+  agentQuiet,
   controllerDisconnected,
+  controllerReturned,
   giveToAgent,
+  HAND_BACK_MS,
   handBack,
   humanInputReady,
   initialLease,
+  leaseLapse,
   observed,
+  RECONNECT_MS,
   revokeAgent,
   settleAgentAction,
   takeControl,
@@ -117,7 +124,7 @@ describe('handing back', () => {
     return result.state
   }
 
-  it('keeps what was handed back from being taken by use until the person takes it', () => {
+  it('keeps what was handed back from being taken by input that arrives late', () => {
     let state = must(takeControl(initialLease(), 'phone'))
     state = must(handBack(state, 'phone', 'run'))
     state = revokeAgent(state, 'run')
@@ -132,5 +139,66 @@ describe('handing back', () => {
     expect(takenByUse(must(handBack(initialLease(), 'phone', null)))).toBe(true)
     const held = must(takeControl(initialLease(), 'desktop'))
     expect(handBack(held, 'phone', null)).toEqual({ ok: false, refused: 'handoff-required' })
+  })
+})
+
+describe('what time alone changes', () => {
+  const using = () => observed(ok(giveToAgent(initialLease(), '', 'run')), 'run')
+
+  it('an agent that stopped using the target leaves it free, and carries on if nobody took it', () => {
+    const state = using()
+    expect(takenByUse(state)).toBe(false)
+    const lapse = leaseLapse(state)!
+    expect(lapse.ms).toBe(AGENT_QUIET_MS)
+    expect(takenByUse(lapse.next)).toBe(true)
+    expect(leaseLapse(lapse.next)).toBeNull()
+    // Same generation and observation: a slow thinker is not sent back to look again when nothing changed hands.
+    expect(ok(admitAgentAction(lapse.next, 'run', state.generation))).toMatchObject({ quiet: false, inFlight: 1 })
+    expect(agentBack(lapse.next, 'run').quiet).toBe(false)
+    expect(agentBack(lapse.next, 'other')).toBe(lapse.next)
+  })
+
+  it('once a person used it, the agent has to look again before it acts', () => {
+    const state = agentQuiet(using())
+    const taken = ok(takeControl(state, 'phone'))
+    expect(taken.quiet).toBe(false)
+    expect(admitAgentAction(taken, 'run', state.generation)).toEqual({ ok: false, refused: 'human-controlled' })
+    const back = ok(giveToAgent(taken, 'phone', 'run'))
+    expect(admitAgentAction(back, 'run', state.generation)).toEqual({ ok: false, refused: 'stale-generation' })
+    expect(admitAgentAction(back, 'run', back.generation)).toEqual({ ok: false, refused: 'needs-observation' })
+  })
+
+  it('never goes quiet, nor is taken by use, while an action runs or is still settling', () => {
+    const acting = ok(admitAgentAction(using(), 'run', 1))
+    expect(leaseLapse(acting)).toBeNull()
+    expect(agentQuiet(acting)).toBe(acting)
+    expect(takenByUse({ ...acting, quiet: true })).toBe(false)
+    expect(agentQuiet(using(), 'other').quiet).toBe(false)
+  })
+
+  it('a device that lost its connection carries on in time, and otherwise leaves the target to nobody', () => {
+    const held = ok(takeControl(initialLease(), 'phone'))
+    expect(leaseLapse(held)).toBeNull()
+    const away = controllerDisconnected(held, 'phone')
+    expect(controllerDisconnected(away, 'phone')).toBe(away)
+    expect(takenByUse(away)).toBe(false)
+    expect(controllerReturned(away, 'desktop')).toBe(away)
+    const back = controllerReturned(away, 'phone')
+    expect(admitHumanInput(back, 'phone', back.generation).ok).toBe(true)
+    // What it sent before it went away is refused, not replayed.
+    expect(admitHumanInput(back, 'phone', held.generation)).toEqual({ ok: false, refused: 'stale-generation' })
+    const lapse = leaseLapse(away)!
+    expect(lapse.ms).toBe(RECONNECT_MS)
+    expect(lapse.next.controller).toEqual({ kind: 'none' })
+    expect(takenByUse(lapse.next)).toBe(true)
+  })
+
+  it('a hand-back stops being recent, and the target is then free like any other', () => {
+    const released = ok(handBack(ok(takeControl(initialLease(), 'phone')), 'phone', null))
+    expect(takenByUse(released)).toBe(false)
+    const lapse = leaseLapse(released)!
+    expect(lapse.ms).toBe(HAND_BACK_MS)
+    expect(takenByUse(lapse.next)).toBe(true)
+    expect(leaseLapse(lapse.next)).toBeNull()
   })
 })

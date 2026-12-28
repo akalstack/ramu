@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { BrowserBridgeCommand, BrowserBridgeRequest } from '@ramu/shared/browserBridge'
+import type { BrowserAsk, BrowserBridgeCommand, BrowserBridgeRequest } from '@ramu/shared/browserBridge'
 import type { BrowserTabInfo } from '@ramu/shared/types/browser'
 import type { HostedBrowserBackend } from './hostBrowser'
 
@@ -27,6 +27,8 @@ const routeKey = (threadId: string, runId: string) => JSON.stringify([threadId, 
 
 /** One explicitly attached local desktop. Disconnects fail pending work; operations are never replayed. */
 export class DesktopBrowserBroker {
+  /** The pages people were asked to act in and have not answered about, by request. */
+  private readonly asks = new Map<string, BrowserAsk>()
   private readonly routes = new Map<string, RunRoute>()
   private detachedAt = -Infinity
   /** Runs waiting for a desktop that just went away to come back. */
@@ -74,6 +76,8 @@ export class DesktopBrowserBroker {
     if (this.attachment?.clientId !== clientId || this.attachment.token !== token)
       throw new Error('The browser connection is no longer active.')
     this.attachment.ready = true
+    // It let go of these when it lost the connection.
+    if (this.asks.size) this.tellAsks()
     for (const wake of [...this.waiting]) wake()
     this.availabilityChanged()
   }
@@ -258,20 +262,51 @@ export class DesktopBrowserBroker {
       this.pending.delete(id)
       operation.reject(new Error('The agent run stopped. Inspect the page before continuing.'))
     }
+    this.tell(threadId, runId, { kind: 'end' })
+  }
+
+  /** The run waits for the person, so the pages it was using are free for them at once. */
+  rest(threadId: string, runId: string) {
+    this.hosted?.rest?.(threadId, runId)
+    if (this.attachment?.ready) this.tell(threadId, runId, { kind: 'rest' })
+  }
+
+  /** An agent asked the person to act in a page, so it is theirs until `answered`. */
+  ask(ask: BrowserAsk) {
+    this.asks.set(ask.id, ask)
+    this.tellAsks()
+  }
+
+  /** The person answered, or the question ended without an answer. Done gives the page back to the run at once. */
+  answered(id: string, done: boolean) {
+    const ask = this.asks.get(id)
+    if (!ask) return
+    this.asks.delete(id)
+    this.tellAsks(done ? ask : undefined)
+  }
+
+  private tellAsks(done?: BrowserAsk) {
+    const asks = [...this.asks.values()]
+    this.hosted?.asked?.(asks, done)
+    if (this.attachment?.ready)
+      this.tell(done?.threadId ?? 'asked', done?.runId ?? 'asked', { kind: 'asked', asks, ...(done ? { done } : {}) })
+  }
+
+  /** Something the desktop only needs to know: nothing waits for its answer. */
+  private tell(threadId: string, runId: string, command: BrowserBridgeCommand) {
     const attachment = this.attachment
-    if (attachment) {
-      try {
-        this.send(attachment.clientId, {
-          requestId: randomUUID(),
-          clientId: attachment.clientId,
-          threadId,
-          runId,
-          expiresAt: Date.now() + this.timeoutMs,
-          command: { kind: 'end' },
-        })
-      } catch {
-        this.detach(attachment.clientId)
-      }
+    if (!attachment) return
+    try {
+      this.send(attachment.clientId, {
+        requestId: randomUUID(),
+        clientId: attachment.clientId,
+        threadId,
+        runId,
+        expiresAt: Date.now() + this.timeoutMs,
+        command,
+      })
+    } catch {
+      this.detach(attachment.clientId)
     }
   }
 
