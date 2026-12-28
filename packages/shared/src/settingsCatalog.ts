@@ -132,7 +132,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   {
     section: 'threads',
     title: 'Show tool calls in projects',
-    help: 'Off by default: projects show only the conversation. Turn on to see the agent’s steps in them too. Saved on this device only.',
+    help: 'Off by default. Each reply keeps one line you can open to see the steps. Saved on this device only.',
     words: 'hide tools steps work thinking transcript conversation only replies messages compact quiet focus',
   },
   {
