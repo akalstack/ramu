@@ -274,7 +274,7 @@ async function loads() {
   const settled = async (limitSeconds = 60) => {
     for (let waited = 0; waited < limitSeconds * 2; waited += 1) {
       const now = await states()
-      if (threads.every((thread) => !['running', 'starting'].includes(now.get(thread.id)))) return
+      if ([...threads, ...longThreads].every((thread) => !['running', 'starting'].includes(now.get(thread.id)))) return
       await delay(500)
     }
     throw new Error('Threads were still running after the load ended')
@@ -283,13 +283,70 @@ async function loads() {
     Promise.all(
       threads
         .slice(0, count)
-        .map((thread) => host.invoke('agent.start', thread.id, `[stream secs=${seconds} rate=${rate}] perf load`)),
+        // A thread is named after its message, so each says which one it is.
+        .map((thread) =>
+          host.invoke('agent.start', thread.id, `${thread.title} [stream secs=${seconds} rate=${rate}]`),
+        ),
+    )
+  // Two very long conversations, some 5,000 events each. They are archived once read, so the loads below are five threads.
+  const longThreads = []
+  for (let n = 1; n <= 2; n += 1)
+    longThreads.push(
+      await host.invoke('tasks.create', { projectId: project.id, title: `Perf long ${n}`, mode: 'current' }),
     )
   // Each thread gets a transcript to open: a few minutes of a real reply's length, streamed fast.
   log('seeding transcripts')
-  await stream(5, span.seed, 200)
+  const [, ...longStarted] = await Promise.all([
+    stream(5, span.seed, 200),
+    ...longThreads.map((thread) => host.invoke('agent.start', thread.id, `${thread.title} [steps count=1600]`)),
+  ])
   await settled()
   await page.waitForSelector('nav.app-sidebar [data-task-row]', { timeout: 15_000 })
+
+  /** Clicks a thread's row and gives the time until its conversation is painted. */
+  const openThread = (thread) =>
+    page.evaluate(
+      ({ id, title }) =>
+        new Promise((done, fail) => {
+          const row = document.querySelector(`nav.app-sidebar [data-task-row][data-task-id="${id}"]`)
+          if (!row) return fail(new Error(`No sidebar row for ${id}`))
+          const clicked = performance.now()
+          row.click()
+          const check = () => {
+            const pane = document.querySelector('section.task-pane[data-panel-visible]')
+            const region = pane?.querySelector('[role="region"][aria-label="Conversation"]')
+            const shown =
+              row.classList.contains('active') &&
+              // The thread left behind stays on screen until the new one is ready, and does not count as shown.
+              pane?.querySelector('.task-header')?.textContent.includes(title) &&
+              region &&
+              !region.classList.contains('invisible') &&
+              region.querySelector('[data-transcript-row]')
+            if (shown) requestAnimationFrame(() => setTimeout(() => done(performance.now() - clicked)))
+            else if (performance.now() - clicked > 10_000) fail(new Error(`Thread ${id} did not paint`))
+            else requestAnimationFrame(check)
+          }
+          check()
+        }),
+      { id: thread.id, title: thread.title },
+    )
+
+  // The very first thread also loads the conversation view's own code, so a short one goes first.
+  log('opening very long conversations')
+  await openThread(threads[0])
+  await delay(500)
+  const longOpens = []
+  for (const thread of longThreads) {
+    longOpens.push(round(await openThread(thread)))
+    await delay(300)
+  }
+  result.longThreadOpen = {
+    events: (await host.invoke('agent.events', longStarted[0].id)).length,
+    coldMs: longOpens,
+  }
+  await openThread(threads[0])
+  for (const { id } of longThreads) await host.invoke('tasks.archive', id, true)
+
   log('settling')
   await delay(span.settle * 1000)
 
@@ -458,29 +515,7 @@ async function loads() {
     const ends = Date.now() + (span.stream - 2) * 1000
     for (let index = 0; Date.now() < ends || index < 5; index += 1) {
       const thread = threads[(index + 1) % threads.length]
-      const ms = await page.evaluate(
-        (id) =>
-          new Promise((done, fail) => {
-            const row = document.querySelector(`nav.app-sidebar [data-task-row][data-task-id="${id}"]`)
-            if (!row) return fail(new Error(`No sidebar row for ${id}`))
-            const clicked = performance.now()
-            row.click()
-            const check = () => {
-              const pane = document.querySelector('section.task-pane[data-panel-visible]')
-              const region = pane?.querySelector('[role="region"][aria-label="Conversation"]')
-              const shown =
-                row.classList.contains('active') &&
-                region &&
-                !region.classList.contains('invisible') &&
-                pane.querySelector('[data-transcript-row]')
-              if (shown) requestAnimationFrame(() => setTimeout(() => done(performance.now() - clicked)))
-              else if (performance.now() - clicked > 10_000) fail(new Error(`Thread ${id} did not paint`))
-              else requestAnimationFrame(check)
-            }
-            check()
-          }),
-        thread.id,
-      )
+      const ms = await openThread(thread)
       opens.push({ ms, cold: index < threads.length - 1 })
       await delay(150)
     }
@@ -555,6 +590,7 @@ const measured = short
         idleCpuPercent: p.idle?.cpuPercent,
         rssMbFiveThreads: p.stream5Open?.rssMb,
         threadOpenP95Ms: p.stream5Open?.threadOpen?.p95Ms,
+        longThreadOpenMs: result.longThreadOpen && Math.max(...result.longThreadOpen.coldMs),
         typingInputToPaintP95Ms: p.stream3Typing?.typing?.inputToPaintP95Ms,
         typingLongTaskMaxMs: p.stream3Typing?.typing?.longTaskMaxMs,
       }

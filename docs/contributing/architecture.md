@@ -197,10 +197,10 @@ Teach `packages/shared/src/deployActions.ts` the platform CLI's preview and prod
 
 - idle CPU under 2% for the desktop app and its service together;
 - under 1.5 GB resident memory for both with five threads open;
-- a thread opens (click to transcript painted) in under 100 ms at the 95th percentile;
+- a thread opens (click to transcript painted) in under 100 ms at the 95th percentile, and one of some 5,000 events opened for the first time in under 130 ms;
 - while three threads stream, a key press reaches the screen in under 50 ms at the 95th percentile, and no task in the window runs over 100 ms.
 
-`pnpm perf:check` starts the built app on a throwaway profile with the test agent streaming (`RAMU_FAKE_AGENT=1`, no model usage) and reads five loads in under two minutes: idle, one thread streaming, a phone-like socket client following it, three streaming while it types in the composer, and five streaming while it switches threads. It fails when a reading passes its budget by more than the file's `checkHeadroom` factor twice in a row, and writes every reading to `output/perf/check.json`. CI runs it on macOS after the desktop smoke test, once a day and in runs started by hand; on a Mac it is run before a change to the desktop app, the server or the web app merges.
+`pnpm perf:check` starts the built app on a throwaway profile with the test agent streaming (`RAMU_FAKE_AGENT=1`, no model usage) and opens two very long conversations and reads five loads in some two minutes: idle, one thread streaming, a phone-like socket client following it, three streaming while it types in the composer, and five streaming while it switches threads. It fails when a reading passes its budget by more than the file's `checkHeadroom` factor twice in a row, and writes every reading to `output/perf/check.json`. CI runs it on macOS after the desktop smoke test, once a day and in runs started by hand; on a Mac it is run before a change to the desktop app, the server or the web app merges.
 
 The top-level limits in `scripts/perf/budgets.json` remain the real target on a physical Mac. When `CI=true` (or `PERF_RUNNER=ci`), `pnpm perf:check` uses the file's looser `ci` limits instead, which catch large regressions on slower virtualized runners without tripping on their noise (`PERF_RUNNER=local` forces the local limits). Every run prints each measured value beside both the local and CI limits so drift stays visible in the logs.
 

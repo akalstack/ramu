@@ -6,3 +6,6 @@ import { createContext, useContext } from 'react'
  */
 export const PaneShown = createContext(true)
 export const usePaneShown = () => useContext(PaneShown)
+
+/** Said on the window with the pane's element once it stands beside its project. */
+export const PANE_MOVED = 'ramu:pane-moved'
