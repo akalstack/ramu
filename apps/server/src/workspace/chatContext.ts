@@ -52,7 +52,7 @@ export class ChatContextService {
   constructor(
     private readonly db: Db,
     /** Told once a chat's context changes, so clients read the thread list again. */
-    private readonly changed: () => void = () => {},
+    private readonly changed: (taskId: string) => void = () => {},
   ) {}
 
   private saved<T>(key: string, fallback: T): T {
@@ -79,7 +79,7 @@ export class ChatContextService {
     )
       return false
     this.save(chatContextKey(taskId), [...items, { kind: 'repository', id }])
-    this.changed()
+    this.changed(taskId)
     return true
   }
 
@@ -110,7 +110,7 @@ export class ChatContextService {
       contextRemovedKey(taskId),
       [...removed].filter((id) => !kept.has(contextKey({ kind: 'repository', id }))),
     )
-    this.changed()
+    this.changed(taskId)
     return this.view(taskId)
   }
 

@@ -19,7 +19,7 @@ const { StreamableHTTPClientTransport } = await load('@modelcontextprotocol/sdk/
 export const { fakeCodex } = original
 /** Titles are the story's, so nothing the agent is asked in the background shows up as a thread's name. */
 export const fakeAnalysis = (prompt) =>
-  prompt.startsWith('chat-title:') ? titleFor(prompt) : original.fakeAnalysis(prompt)
+  /^(?:chat-title|project-name):/.test(prompt) ? titleFor(prompt) : original.fakeAnalysis(prompt)
 const titleFor = (prompt) =>
   prompt.includes(ARTIFACT_THREAD.message) ? ARTIFACT_THREAD.title : original.fakeAnalysis(prompt)
 

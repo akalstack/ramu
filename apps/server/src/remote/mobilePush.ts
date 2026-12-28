@@ -15,7 +15,7 @@ import {
 import { cleanLabel, clipText } from '@ramu/shared/text'
 import { redactSecrets } from '@ramu/shared/secrets'
 import { redactKnownSecrets } from '../agent/secretGuard'
-import { isPlaceholderTitle } from '../agent/threadTitles'
+import { isPlaceholderTitle } from '../agent/text'
 import type { RoutedNotice } from '../background/noticeRouter'
 /**
  * What a phone build before 1.1.0-rc.7 could switch on or off, which a registration may still carry. `scheduled` is a
