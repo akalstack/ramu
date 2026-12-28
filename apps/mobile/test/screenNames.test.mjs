@@ -174,7 +174,11 @@ function router() {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
   })
   new Function('exports', 'require', outputText)(module.exports, (id) =>
-    id === '../runtime/screenNames' ? appModule('runtime/screenNames') : id === 'react/jsx-runtime' ? require(id) : {},
+    id.startsWith('../runtime/') && id !== '../runtime/store'
+      ? appModule(id.slice(3))
+      : id === 'react/jsx-runtime'
+        ? require(id)
+        : {},
   )
   const original = {
     getStateForAction: (state, action) => ({

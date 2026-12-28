@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react'
 import { View } from 'react-native'
 import { Monitor } from '../icons'
 import { isConversation } from '@ramu/shared/chat/conversations'
@@ -30,7 +31,13 @@ export const hostStatusText = (computer: Computer | undefined, tr: (text: string
  * The line under a thread's title: its state and its repository, or for a project its threads and, where it helps, its
  * host. It reads what it needs itself, so the screen that opens first and the one that takes over from it draw the same.
  */
-export function ThreadSubtitle({ chat, onThreads }: { chat: Chat; onThreads: () => void }) {
+export function ThreadSubtitle({
+  chat,
+  onThreads,
+}: {
+  chat: Chat
+  onThreads: ComponentProps<typeof ThreadsButton>['onPress']
+}) {
   const tr = useSay()
   const { c } = useTheme()
   const shown = useStoreFields((s) => ({

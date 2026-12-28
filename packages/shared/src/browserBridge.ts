@@ -11,12 +11,33 @@ export interface BrowserDownloadInfo {
   total: number
 }
 /** Private authenticated human input. Never exposed as an agent tool. Positions are normalized to the captured viewport. */
+/**
+ * The layout a picture of the page shows: the page's size in its own pixels, and a number that changes every time the
+ * page is laid out again. A viewer sends it back with a tap, so the tap is placed on the page the person saw.
+ */
+export interface BrowserLayout {
+  layout: number
+  width: number
+  height: number
+}
+
 export type BrowserHumanInput =
-  | { kind: 'click'; x: number; y: number; button: BrowserMouseButton; clickCount: 1 | 2 }
+  | {
+      kind: 'click'
+      x: number
+      y: number
+      button: BrowserMouseButton
+      clickCount: 1 | 2
+      on?: BrowserLayout
+      /** A finger's tap: the page gets touch input, which allows for a small target and leaves no pointer behind. */
+      touch?: true
+      /** Lays the page out at this size first, when it is not yet, and then taps what was under the finger. */
+      fit?: { width: number; height: number }
+    }
   /** `at` is where the pointer is, normalized like a click, so the page under the finger scrolls; absent, the page's centre. */
-  | { kind: 'scroll'; x: number; y: number; at?: { x: number; y: number } }
+  | { kind: 'scroll'; x: number; y: number; at?: { x: number; y: number }; on?: BrowserLayout; touch?: true }
   /** Press at one point and release at another, for sliders, maps and selecting text. Only for a tab with `canDrag`. */
-  | { kind: 'drag'; x: number; y: number; toX: number; toY: number }
+  | { kind: 'drag'; x: number; y: number; toX: number; toY: number; on?: BrowserLayout }
   | { kind: 'text'; text: string }
   | { kind: 'key'; key: string; modifiers?: BrowserInputModifier[] }
 
@@ -91,6 +112,8 @@ export interface BrowserScreenshot {
   data: string
   width: number
   height: number
+  /** The page layout this shows. Absent from a host that does not say. */
+  page?: BrowserLayout
 }
 /** Latest compositor frame. Cursors belong to one tab; slow viewers skip superseded frames. */
 export interface BrowserLiveFrame extends BrowserScreenshot {
@@ -115,6 +138,8 @@ export interface BrowserDiagnostics {
 export interface BrowserFieldFocus {
   editable: boolean
   kind?: 'text' | 'password' | 'email' | 'number' | 'tel' | 'url' | 'search' | 'multiline'
+  /** Where the field is on the page, as fractions of what the picture shows. */
+  box?: { x: number; y: number; width: number; height: number }
 }
 /** Page zoom steps a viewer offers, as in a desktop browser. */
 export const BROWSER_ZOOM_LEVELS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3] as const
@@ -132,6 +157,7 @@ export type BrowserViewerOperation =
   | { op: 'adjust'; tabId: string; change: BrowserTabAdjust }
   | { op: 'list' }
   | { op: 'focus'; tabId: string }
+  | { op: 'probe'; tabId: string; point: { x: number; y: number; on?: BrowserLayout } }
   | { op: 'fit'; tabId: string; size: { width: number; height: number } | null }
   | { op: 'dialog'; tabId: string }
   | { op: 'frame'; tabId: string }

@@ -20,6 +20,7 @@ import {
   simlockToolDir,
   type SimlockHost,
 } from '../src/testDevice/simlock'
+import { DeviceInput } from '../src/testDevice/deviceInput'
 import { avccUnits, FrameReader, parameterSets } from '../src/testDevice/deviceVideo'
 import { ComputerService } from '../src/computer/service'
 import { ComputerNotRun } from '@ramu/shared/computerBridge'
@@ -888,4 +889,31 @@ it('rotates Android emulators via accelerometer (including landscape-native tabl
     ['adb', '-s', 'device-usb-1', 'shell', 'wm', 'size'],
     ['adb', '-s', 'device-usb-1', 'shell', 'cmd', 'window', 'user-rotation', 'lock', '3'],
   ])
+})
+
+it('places a person’s touch by the picture they touched, also after the device turned', async () => {
+  const tap = vi.spyOn(DeviceInput.prototype, 'tap').mockResolvedValue()
+  try {
+    const testDevices = devices()
+    await testDevices.open('thread-a', { platform: 'ios' })
+    const backend = testDevices.backend('thread-a')
+    // Measured upright, before it turned.
+    vi.mocked(session.snapshot).mockResolvedValue(
+      elements([{ ref: 'e1', kind: 'application', label: 'App', rect: { x: 0, y: 0, width: 400, height: 800 } }]),
+    )
+    await testDevices.rotate('thread-a', 'portrait')
+    const touch = (picture?: { width: number; height: number }) =>
+      backend.perform(
+        testDevices.target('thread-a'),
+        { kind: 'click', x: 800, y: 100, ...(picture ? { picture } : {}) },
+        { byPerson: true },
+      )
+    await vi.waitFor(async () => {
+      await touch({ width: 1000, height: 500 })
+      expect(tap).toHaveBeenCalled()
+    })
+    expect(tap.mock.calls[0]![0]).toEqual({ x: 0.8, y: 0.2 })
+  } finally {
+    tap.mockRestore()
+  }
 })
