@@ -1,23 +1,52 @@
 // @vitest-environment jsdom
-import { createElement, type ComponentProps } from 'react'
+import { createElement, type ComponentProps, type ReactNode } from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { heldPulls, workArtifactList, workPullList, type WorkCall } from '@ramu/shared/chat/workList'
 import { listWorkPulls, type WorkArtifactFilter, type WorkPullFilter } from '@ramu/shared/chat/workPages'
 import type { Routine, Task } from '@ramu/shared/types'
 
-const state = vi.hoisted(() => ({ openView: vi.fn(), openPull: vi.fn() }))
+const state = vi.hoisted(() => ({ openView: vi.fn() }))
 vi.mock('../src/workspace/workspace', () => ({
-  useWorkspace: () => ({ openView: state.openView, projects: [{ id: 'p', name: 'api' }] }),
+  useWorkspace: () => ({
+    openView: state.openView,
+    projects: [{ id: 'p', name: 'api' }],
+    bindings: {},
+    taskUi: {},
+    workspaceOf: (id: string) => id,
+  }),
 }))
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'local' }) }))
-vi.mock('../src/git/openThreadPullRequest', () => ({ openWorkPullRequest: state.openPull }))
-vi.mock('../src/routines/RoutineBeside', () => ({}))
+vi.mock('../src/git/PullRequestsPage', () => ({ showPullRequest: vi.fn() }))
+vi.mock('../src/workspace/BorrowedCheckout', () => ({
+  BorrowedCheckout: ({ children }: { children: ReactNode }) => children,
+}))
+vi.mock('../src/git/PullRequestView', async () => {
+  const { useKeptState } = await import('../src/lib/folds')
+  return {
+    PullRequestView: ({ taskId, view }: { taskId: string; view: { url: string; repoId: string } }) => {
+      const [draft, setDraft] = useKeptState(`draft:${view.url}`, '')
+      return createElement(
+        'article',
+        { 'data-read': `${taskId} ${view.repoId}` },
+        view.url,
+        createElement('textarea', {
+          'aria-label': 'Comment',
+          value: draft,
+          onChange: (event: { target: { value: string } }) => setDraft(event.target.value),
+        }),
+      )
+    },
+  }
+})
+vi.mock('../src/routines/RoutineBeside', () => ({
+  RoutineBeside: ({ id }: { id: string }) => createElement('article', null, id),
+}))
 vi.mock('../src/routines/RoutinesPage', async () => {
   const { Row } = await import('../src/components/list-row')
   return {
-    RoutineRow: ({ routine, onSelect }: { routine: Routine; onSelect: () => void }) =>
-      createElement(Row, { title: routine.name, lines: 2, onClick: onSelect }),
+    RoutineRow: ({ routine, selected, onSelect }: { routine: Routine; selected?: boolean; onSelect: () => void }) =>
+      createElement(Row, { title: routine.name, lines: 2, selected, onClick: onSelect }),
   }
 })
 import { OutputsTab, PullRequestsTab, RoutinesTab } from '../src/workspace/WorkTabs'
@@ -25,6 +54,7 @@ import { OutputsTab, PullRequestsTab, RoutinesTab } from '../src/workspace/WorkT
 beforeEach(() => {
   vi.useFakeTimers()
   Element.prototype.getAnimations = () => []
+  Element.prototype.scrollIntoView = () => {}
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -134,12 +164,17 @@ const pulls = heldPulls(
 )
 const pullItems = () => {
   const list = workPullList((async (_host: string, _method: string, _scope: unknown, filter: WorkPullFilter) => {
-    const { listed, total, values } = listWorkPulls(pulls, filter)
-    return { items: listed, next: null, total, values }
+    const { listed, ...rest } = listWorkPulls(pulls, filter)
+    return { items: listed, next: null, ...rest }
   }) as unknown as WorkCall)
   // The window holds one of the threads; the others are done and only the host knows them.
   return { list, hosts: [{ id: 'local', scope: { chat: 't' }, online: true, held: pulls.slice(0, 1) }], total: 7 }
 }
+
+const shownPull = () => screen.queryByRole('article')?.textContent ?? null
+const number = () => shownPull()?.split('/').at(-1)
+const place = (words: string) => screen.getByRole('button', { name: `Switch pull request, ${words}` })
+const step = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
 
 it('lists pull requests of threads the window does not hold, open first, and narrows them by repository', async () => {
   render(createElement(PullRequestsTab, { taskId: 't', items: pullItems() }))
@@ -152,13 +187,99 @@ it('lists pull requests of threads the window does not hold, open first, and nar
   await settle()
   expect(titles()).toEqual(['Change 2'])
   fireEvent.click(screen.getByRole('button', { name: /Change 2/ }))
-  expect(state.openPull).toHaveBeenCalledWith(
-    expect.anything(),
-    'local',
-    't',
-    { host: 'local', task: { id: 't2' } },
-    expect.objectContaining({ number: 2 }),
+  expect(shownPull()).toBe('https://github.com/acme/api/pull/2')
+  expect(screen.getByRole('article').dataset.read).toBe('t2 outside:acme/api')
+})
+
+it('goes through the finished pull requests from one of them, in the list order, each keeping what was typed', async () => {
+  render(createElement(PullRequestsTab, { taskId: 'steps', items: pullItems() }))
+  await settle()
+  fireEvent.click(screen.getByRole('button', { name: /Change 5/ }))
+  expect(place('2 of 6')).toBeTruthy()
+  fireEvent.change(screen.getByLabelText('Comment'), { target: { value: 'Not sent yet' } })
+  step('Next pull request')
+  expect(number()).toBe('4')
+  expect((screen.getByLabelText('Comment') as HTMLTextAreaElement).value).toBe('')
+  step('Previous pull request')
+  expect((screen.getByLabelText('Comment') as HTMLTextAreaElement).value).toBe('Not sent yet')
+  step('Previous pull request')
+  expect(number()).toBe('6')
+  expect(screen.getByRole('button', { name: 'Previous pull request' }).getAttribute('aria-disabled')).toBe('true')
+  // The open one stays the open one when the panel is drawn again, and closing leaves the list.
+  cleanup()
+  render(createElement(PullRequestsTab, { taskId: 'steps', items: pullItems() }))
+  await settle()
+  expect(number()).toBe('6')
+  fireEvent.keyDown(screen.getByRole('article'), { key: 'Escape' })
+  expect(shownPull()).toBeNull()
+  expect(titles()).toHaveLength(7)
+})
+
+it('opens the place between the arrows as a list to search, with the finished ones under their fold', async () => {
+  render(createElement(PullRequestsTab, { taskId: 'choose', items: pullItems() }))
+  await settle()
+  fireEvent.click(screen.getByRole('button', { name: /Change 2/ }))
+  // One open pull request has no other to step to, but there are finished ones to pick.
+  expect(screen.queryByRole('button', { name: 'Next pull request' })).toBeNull()
+  fireEvent.click(place('1 of 1'))
+  await settle()
+  const options = () => screen.getAllByRole('option').map((option) => option.textContent)
+  expect(options().filter((text) => text?.startsWith('Change'))).toHaveLength(1)
+  fireEvent.click(screen.getByRole('option', { name: /Merged and closed/ }))
+  expect(options().filter((text) => text?.startsWith('Change'))).toHaveLength(7)
+  fireEvent.change(document.querySelector('[cmdk-input]')!, { target: { value: '#4' } })
+  await settle()
+  await settle()
+  expect(options().filter((text) => text?.startsWith('Change'))).toEqual([expect.stringContaining('Change 4')])
+  fireEvent.click(screen.getByRole('option', { name: /Change 4/ }))
+  expect(number()).toBe('4')
+  // The list itself was not searched.
+  expect(titles()).toHaveLength(7)
+})
+
+it('reads a long list on for the arrows, and says how many there are before all are read', async () => {
+  const all = heldPulls(
+    Array.from({ length: 5 }, (_, index) => ({
+      id: `t${index}`,
+      title: 'Thread',
+      doneAt: 100 - index,
+      lastActiveAt: 0,
+      pullRequest: {
+        url: `https://github.com/acme/api/pull/${index}`,
+        number: index,
+        title: `Long ${index}`,
+        state: 'merged',
+      },
+    })) as unknown as Task[],
   )
+  const list = workPullList((async (
+    _h: string,
+    _m: string,
+    _s: unknown,
+    filter: WorkPullFilter,
+    cursor: string | null,
+  ) => {
+    const { listed, ...rest } = listWorkPulls(all, filter)
+    const from = Number(cursor ?? 0)
+    return {
+      items: listed.slice(from, from + 2),
+      next: from + 2 < all.length ? { at: 99 - from, id: all[from + 1]!.url, cursor: String(from + 2) } : null,
+      ...rest,
+    }
+  }) as unknown as WorkCall)
+  const hosts = [{ id: 'local', scope: { chat: 't' }, online: true, held: [] }]
+  render(createElement(PullRequestsTab, { taskId: 'paged', items: { list, hosts, total: 5 } }))
+  await settle()
+  expect(titles()).toEqual(['Long 0', 'Long 1'])
+  fireEvent.click(screen.getByRole('button', { name: /Long 0/ }))
+  expect(place('1 of 5')).toBeTruthy()
+  for (const next of ['1', '2', '3', '4']) {
+    step('Next pull request')
+    await settle()
+    expect(number()).toBe(next)
+  }
+  expect(place('5 of 5')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Next pull request' }).getAttribute('aria-disabled')).toBe('true')
 })
 
 const routines = Array.from({ length: 6 }, (_, index) => ({
@@ -195,4 +316,16 @@ it('starts and ends the tools and the rows of every tab at the same edges, acros
       expect(at.className).not.toMatch(/mx-auto|max-w-/)
     unmount()
   }
+})
+
+it('opens a routine beside the list, which stays, and Esc closes it', async () => {
+  render(createElement(RoutinesTab, { taskId: 'beside', items: { routines, runs: [] } }))
+  fireEvent.click(screen.getByRole('button', { name: /Routine 2/ }))
+  expect(screen.getByRole('article').textContent).toBe('r2')
+  expect(titles()).toHaveLength(6)
+  fireEvent.click(screen.getByRole('button', { name: /Routine 3/ }))
+  expect(screen.getAllByRole('article').map((routine) => routine.textContent)).toEqual(['r3'])
+  fireEvent.keyDown(screen.getByRole('article'), { key: 'Escape' })
+  expect(screen.queryByRole('article')).toBeNull()
+  expect(titles()).toHaveLength(6)
 })

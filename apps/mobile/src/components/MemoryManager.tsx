@@ -5,7 +5,8 @@ import { Alert, View } from 'react-native'
 import type { Memory, MemoryInput } from '@ramu/shared/types'
 import { Archive, ArchiveRestore, Brain, History, Pencil, Plus, Trash2 } from '../icons'
 import { ago, useSay } from '../i18n'
-import { font, radius, space, useTheme } from '../theme'
+import { TEXT_SCALE, font, radius, space, useTheme } from '../theme'
+import { SelectableText } from './SelectableText'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import { hostProjectId } from '../runtime/projectIcons'
@@ -39,6 +40,7 @@ const errorText = (reason: unknown) => (reason instanceof Error ? reason.message
  * with the host's reason, if the host refuses it. A host this phone may only view shows the notes without changes.
  */
 export function MemoryManager({ initialHost, initialNote }: { initialHost?: string; initialNote?: string }) {
+  const { c, textSize } = useTheme()
   const say = useSay()
   const store = useStore()
   const runtime = useRef(store)
@@ -253,9 +255,15 @@ export function MemoryManager({ initialHost, initialNote }: { initialHost?: stri
       <Sheet open={!!current} onClose={() => setOpen(null)} title={current?.title}>
         {current ? (
           <View style={{ paddingHorizontal: space.l, paddingBottom: space.l, gap: space.m }}>
-            <T selectable style={{ lineHeight: 22 }}>
+            <SelectableText
+              style={{
+                color: c.text,
+                fontSize: font.body * TEXT_SCALE[textSize],
+                lineHeight: Math.round(22 * TEXT_SCALE[textSize]),
+              }}
+            >
               {current.content}
-            </T>
+            </SelectableText>
             <T size={font.caption} tone="text2">
               {[
                 say(MEMORY_KIND_LABELS[current.kind]),

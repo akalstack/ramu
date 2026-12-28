@@ -117,12 +117,15 @@ export const registerComputerHandlers: RegisterHandlers = ({
       throw new Error('This device was not granted access to this computer.')
     const session = screens().session(thread(screen))
     if (!session) throw new Error('No computer is granted to this thread.')
+    session.seen(who)
     return session
   }
   const summary = (name: string) => {
     const session = screens().session(name)
     if (!session) return null
-    const { controller, generation, paused } = session.state
+    const { controller: owner, quiet, generation, paused } = session.state
+    // An agent that stopped using the screen leaves it free for the person.
+    const controller = quiet ? { kind: 'none' as const } : owner
     return {
       screen: screens().find(name).screen,
       target: session.target,
@@ -395,7 +398,13 @@ export const registerComputerHandlers: RegisterHandlers = ({
           },
         ),
     },
-    'computer.session': { args: z.tuple([id]), run: (threadId: string) => summary(thread(threadId)) },
+    'computer.session': {
+      args: z.tuple([id]),
+      run: (threadId: string) => {
+        screens().session(thread(threadId))?.seen(device())
+        return summary(threadId)
+      },
+    },
     'computer.takeControl': {
       args: z.tuple([id]),
       run: (threadId: string) => {
@@ -432,11 +441,16 @@ export const registerComputerHandlers: RegisterHandlers = ({
     'computer.giveToAgent': {
       args: z.tuple([id]),
       run: (threadId: string) => {
-        // The run is the thread's live agent session, never a value the caller supplies.
-        const runs = agents.list(threadOfScreen(threadId))
-        const run = runs.findLast((session) => ['starting', 'running'].includes(session.state)) ?? runs.at(-1)
-        if (!run) throw new Error('This thread has no agent to give control to.')
-        viewer(threadId).giveToAgent(device(), run.id)
+        const session = viewer(threadId)
+        // A viewer that closes says this too. Only a person's control is theirs to give: whoever only watched changes
+        // nothing for the agent at work.
+        if (session.state.controller.kind !== 'human') return summary(threadId)
+        // The run is the thread's live agent session, never a value the caller supplies. One that is not at work gets
+        // nothing, or the screen would stay its with nobody using it.
+        const run = agents
+          .list(threadOfScreen(threadId))
+          .findLast((entry) => ['starting', 'running', 'needs-input'].includes(entry.state))
+        session.giveToAgent(device(), run?.id ?? null)
         return summary(threadId)
       },
     },
@@ -445,7 +459,7 @@ export const registerComputerHandlers: RegisterHandlers = ({
       run: (threadId: string) => {
         const session = viewer(threadId)
         for (const run of agents.list(threadOfScreen(threadId))) session.stop(run.id)
-        session.controllerDisconnected(device())
+        session.controllerDisconnected(device(), true)
         return summary(threadId)
       },
     },
@@ -523,7 +537,7 @@ export const registerComputerHandlers: RegisterHandlers = ({
     },
     'computer.disconnect': {
       args: z.tuple([id]),
-      run: (threadId: string) => viewer(threadId).controllerDisconnected(device()),
+      run: (threadId: string) => viewer(threadId).controllerDisconnected(device(), true),
     },
   }
 }

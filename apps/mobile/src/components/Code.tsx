@@ -12,6 +12,7 @@ import { useRememberedOpen } from './openRows'
 import { useFindLine } from './FindTarget'
 import { codeLineOf } from '../runtime/findPlace'
 import { TouchRow } from './TouchRow'
+import { SelectableText } from './SelectableText'
 import { FileIcon } from './FileIcon'
 import { useSay } from '../i18n'
 import { runnableCommand } from '@ramu/shared/chat/runnableCommand'
@@ -148,8 +149,11 @@ export function CodeBlock({
   size,
   lineHeight,
   find,
+  writing,
 }: {
   source: string
+  /** Its closing fence is not written yet. */
+  writing?: boolean
   /** The occurrence in this block a find is on, to show and measure its line. */
   find?: { query: string; nth: number }
   hint?: string
@@ -178,9 +182,12 @@ export function CodeBlock({
   const [expanded, setExpanded] = useRememberedOpen(
     row && `code:${row}:${source.split('\n', 2).join('\n').slice(0, 80)}`,
   )
+  // A block seen being written keeps every line it reached before folding, so it never shrinks under the reader.
+  const [seenWritten] = useState(!!writing)
+  const foldedLines = seenWritten ? COLLAPSE_OVER : COLLAPSED_LINES
   const found = useMemo(() => (find ? codeLineOf(source, find.query, find.nth) : null), [source, find])
   // A match past the lines shown opens the block.
-  const collapsed = total > COLLAPSE_OVER && !expanded && !(found && found.line >= COLLAPSED_LINES)
+  const collapsed = total > COLLAPSE_OVER && !expanded && !(found && found.line >= foldedLines)
   useRowResize(collapsed)
   const { ref: lineRef, measure: measureLine } = useFindLine(!!found, () =>
     found ? { top: found.line * codeLineHeight, height: codeLineHeight } : null,
@@ -192,8 +199,8 @@ export function CodeBlock({
   }, [found?.line, found?.column, codeSize]) // eslint-disable-line react-hooks/exhaustive-deps -- only a new place
   // Only what is shown is highlighted; the grammar is still chosen from the whole block.
   const shown = useMemo(
-    () => (collapsed ? source.split('\n').slice(0, COLLAPSED_LINES).join('\n') : source),
-    [collapsed, source],
+    () => (collapsed ? source.split('\n').slice(0, foldedLines).join('\n') : source),
+    [collapsed, source, foldedLines],
   )
   const lines = useMemo(() => highlightLines(shown, grammarFor(source, hint)), [shown, source, hint])
   const copy = () => {
@@ -201,7 +208,7 @@ export function CodeBlock({
     void Clipboard.setStringAsync(source).then(() => setCopied(true))
   }
   const code = (
-    <Text selectable style={{ fontFamily: font.mono, fontSize: codeSize, lineHeight: codeLineHeight, color: c.text }}>
+    <SelectableText style={{ fontFamily: font.mono, fontSize: codeSize, lineHeight: codeLineHeight, color: c.text }}>
       {lines
         ? lines.map((line, index) => (
             <Text key={index}>
@@ -210,7 +217,7 @@ export function CodeBlock({
             </Text>
           ))
         : shown}
-    </Text>
+    </SelectableText>
   )
   return (
     <View

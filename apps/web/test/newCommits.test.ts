@@ -109,6 +109,7 @@ vi.mock('../src/git/PullRequestMergeWait', () => ({
 
 import { viewedKey } from '@ramu/shared/review/viewed'
 import { ipcQueryKeyOn, queryClient } from '../src/dataQueries'
+import { changeKept } from '../src/lib/folds'
 import * as view from '../src/git/PullRequestView'
 
 const OLD = '@@ -1,2 +1,3 @@\n const a = 1\n+const b = 2\n const d = 4'
@@ -128,6 +129,9 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   queryClient.clear()
+  // Unsent comments outlive the view.
+  changeKept(`pull-request-pending:local:${URL}`, [], () => [])
+  changeKept(`pull-request-comment:local:${URL}:a.ts`, null, () => null)
 })
 
 const View = Object.values(view).find((each) => typeof each === 'function') as typeof view.PullRequestView
@@ -221,6 +225,19 @@ it('moves pending comments and an open draft with their lines', async () => {
   await waitFor(() => expect(screen.getAllByText('Line 3').length).toBeGreaterThan(0))
   expect(screen.getByDisplayValue('Why two?')).toBeTruthy()
   expect(screen.getAllByText('Line 4').length).toBeGreaterThan(0)
+})
+
+it('moves comments kept while another pull request was open, once the newer diff is read', async () => {
+  const { unmount } = await show()
+  await comment('2')
+  fireEvent.click(screen.getByRole('button', { name: /^Add to review/ }))
+  await waitFor(() => expect(screen.getAllByText('Line 2').length).toBeGreaterThan(0))
+  unmount()
+  queryClient.clear()
+  Object.assign(host, { pushed: 'b', listed: 'b' })
+  await show()
+  await waitFor(() => expect(screen.getAllByText('Line 3').length).toBeGreaterThan(0))
+  expect(screen.queryByText('Line 2')).toBeNull()
 })
 
 it('keeps a comment and a draft whose lines changed, and says so', async () => {

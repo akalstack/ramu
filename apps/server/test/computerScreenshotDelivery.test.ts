@@ -10,7 +10,7 @@ describe('screenshotDelivery', () => {
     (provider) => {
       const delivery = screenshotDelivery(provider)
       expect(delivery.screenshots).toBe('unverified')
-      expect(delivery.note).toMatch(/accessibility text/)
+      expect(delivery.note).toMatch(/work from the outline/)
     },
   )
 })
