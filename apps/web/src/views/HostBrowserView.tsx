@@ -12,7 +12,8 @@ import { BrowserStart } from './BrowserStart'
 import { focusAddress } from './browserStartFocus'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, Keyboard, LoaderCircle, Plus, RotateCw, Upload, X } from '@/icons'
+import { ArrowLeft, ArrowRight, Keyboard, Plus, RotateCw, Upload, X } from '@/icons'
+import { LoadingIcon } from '@/components/loading-icon'
 import type { BrowserTabInfo } from '@ramu/shared/types/browser'
 import type {
   BrowserDialog,
@@ -935,7 +936,7 @@ export function HostBrowserView({
             </div>
           ) : tab && !busy && !opening ? null : !listed || busy || opening ? (
             <div className="flex items-center justify-center gap-2 p-6 text-muted-foreground">
-              <LoaderCircle size={15} className="spin [animation:spin_0.9s_linear_infinite]" aria-hidden />
+              <LoadingIcon />
               <span>{busy || opening ? t('Opening page…') : t('Loading…')}</span>
             </div>
           ) : (

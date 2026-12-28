@@ -1,6 +1,7 @@
 import { LoadingLine } from '@/components/loading-line'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Download, Plug, Plus, RefreshCw } from '@/icons'
+import { Download, Plug, Plus } from '@/icons'
+import { Spinner } from '@/components/ui/spinner'
 import {
   RECOMMENDED_MCP_SERVERS,
   recommendedConnection,
@@ -339,7 +340,7 @@ export function McpSection({
   const action = (entry: Entry) => {
     const { connection } = entry
     if (busy === connection.id || starting.includes(connection.id))
-      return <RefreshCw size={15} className="animate-spin text-muted-foreground" aria-label={t('Working…')} />
+      return <Spinner className="text-muted-foreground" aria-label={t('Working…')} />
     if (entry.status === 'disabled') return null
     if (entry.needs?.length)
       return (

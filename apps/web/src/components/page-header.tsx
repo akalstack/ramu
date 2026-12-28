@@ -1,7 +1,8 @@
 import type { ComponentProps, ComponentType, ReactNode, Ref } from 'react'
 import { cn } from 'cn'
 import { SERVICE_LINK_TARGET } from '@ramu/shared/browserLinks'
-import { ExternalLink, FilterX, RefreshCw, X } from '@/icons'
+import { ExternalLink, FilterX, X } from '@/icons'
+import { RefreshIcon } from '@/components/refresh-icon'
 import { formatLocale, t } from '../i18n'
 import { CLEARS_FILTERS } from '../lib/clearFilters'
 import { timeAgo } from '../Menu'
@@ -98,11 +99,7 @@ export function RefreshButton({
       onClick={onClick}
     >
       {updated && <span className="min-w-0 truncate">{updated}</span>}
-      <RefreshCw
-        size={13}
-        className={cn('flex-none', busy && 'animate-spin motion-reduce:animate-none')}
-        aria-hidden="true"
-      />
+      <RefreshIcon busy={busy} />
     </ToolbarButton>
   )
 }

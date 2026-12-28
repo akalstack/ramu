@@ -6,7 +6,8 @@ import { Dialog } from '../../../Menu'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
 import { ramu } from '../../../ipc'
-import { RefreshCw, Settings } from '@/icons'
+import { Settings } from '@/icons'
+import { RefreshIcon } from '@/components/refresh-icon'
 import { useHost } from '../../../workspace/HostProvider'
 import { useHostRuntime } from '../../../workspace/workspace'
 import { openToolSettings } from '../../../connectors/openToolSettings'
@@ -172,7 +173,7 @@ export function McpStatusDialog({ sessionId, onClose }: { sessionId: string; onC
             </Button>
           )}
           <Button variant="secondary" disabled={busy} onClick={() => void load()}>
-            <RefreshCw size={14} className={busy ? 'animate-spin' : undefined} />
+            <RefreshIcon busy={busy} />
             {t('Refresh')}
           </Button>
         </>

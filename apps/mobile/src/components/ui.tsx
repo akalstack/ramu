@@ -294,6 +294,7 @@ export function Button({
   accessibilityLabel,
   accessibilityHint,
   icon: I,
+  lead,
   onPress,
   onPressIn,
   onLongPress,
@@ -308,6 +309,8 @@ export function Button({
   accessibilityLabel?: string
   accessibilityHint?: string
   icon?: Icon
+  /** A mark drawn where the icon goes that shows by itself that the button is busy, which then does not fade. */
+  lead?: (icon: { size: number; color: string; strokeWidth: number }) => ReactNode
   onPress?: () => void
   /** The finger came down, for a button whose meaning can change before it lifts. */
   onPressIn?: () => void
@@ -371,11 +374,13 @@ export function Button({
             },
         {
           backgroundColor: pressed && !filled && !link ? c.pressed : bg,
-          opacity: held && !resting ? control.disabledOpacity : pressed && (filled || link) ? 0.8 : 1,
+          opacity:
+            held && !resting && !(lead && busy) ? control.disabledOpacity : pressed && (filled || link) ? 0.8 : 1,
         },
         style,
       ]}
     >
+      {lead?.({ size: control.icon[size], color: fg, strokeWidth: 2 })}
       {I ? <I size={control.icon[size]} color={fg} strokeWidth={2} /> : null}
       <Text
         maxFontSizeMultiplier={BUTTON_FONT_LIMIT}

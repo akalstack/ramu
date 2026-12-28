@@ -30,3 +30,25 @@ it('marks the document from a key press until the next pointer press', () => {
   events.dispatchEvent(key('Tab'))
   expect(attributes.has('data-pointer-action')).toBe(false)
 })
+
+it('keeps a clicked button without a ring through a shortcut, until the keyboard has the focus', () => {
+  const attributes = new Set<string>()
+  const root = {
+    setAttribute: (name: string) => void attributes.add(name),
+    removeAttribute: (name: string) => void attributes.delete(name),
+  }
+  const events = new EventTarget()
+  installKeyboardIntent(root, events)
+  const clicked = () => attributes.has('data-pointer-action')
+  events.dispatchEvent(new Event('pointerdown'))
+  // The click's own focus.
+  events.dispatchEvent(new Event('focusin'))
+  events.dispatchEvent(key('r'))
+  expect(clicked()).toBe(true)
+  // A shortcut that opens something moves the focus into it.
+  events.dispatchEvent(new Event('focusin'))
+  expect(clicked()).toBe(false)
+  events.dispatchEvent(new Event('pointerdown'))
+  events.dispatchEvent(key('Enter'))
+  expect(clicked()).toBe(false)
+})

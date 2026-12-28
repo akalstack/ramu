@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { RefreshCw, ShieldAlert, ShieldCheck, ShieldQuestion } from '@/icons'
+import { ShieldAlert, ShieldCheck, ShieldQuestion } from '@/icons'
+import { LoadingIcon } from '@/components/loading-icon'
 import type { RamuMethods } from '@ramu/shared/api'
 import type { ToolAudit, ToolAuditCategory } from '@ramu/shared/toolAudit'
 import { Pill } from '@/components/tone'
@@ -107,7 +108,7 @@ export function SafetyCheck({
           disabled={disabled || running}
           onClick={() => void run()}
         >
-          {running && <RefreshCw size={13} className="animate-spin" aria-hidden />}
+          {running && <LoadingIcon />}
           {shown ? t('Check again') : t('Check with AI')}
         </Button>
       </div>

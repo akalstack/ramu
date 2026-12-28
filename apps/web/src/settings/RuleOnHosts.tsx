@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { RefreshCw } from '@/icons'
+import { LoadingIcon } from '@/components/loading-icon'
 import type { Rule } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { t, useLanguage } from '../i18n'
@@ -103,7 +103,7 @@ export function RuleOnHosts({ rule, hostId, readOnly }: { rule: Rule; hostId: st
                 disabled={readOnly || busy !== null}
                 onClick={() => void copy(computer.id)}
               >
-                {busy === computer.id ? <RefreshCw size={12} className="animate-spin" /> : null}
+                {busy === computer.id ? <LoadingIcon /> : null}
                 {there.state === 'missing' ? t('Copy there') : t('Replace there')}
               </Button>
             )}

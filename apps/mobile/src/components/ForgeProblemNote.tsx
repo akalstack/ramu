@@ -6,6 +6,7 @@ import { ExternalLink, Info, RefreshCw, ShieldAlert } from '../icons'
 import { useSay } from '../i18n'
 import { openLink } from '../runtime/feedback'
 import { space } from '../theme'
+import { RefreshIcon } from './RefreshIcon'
 import { Button, Notice } from './ui'
 
 /**
@@ -39,7 +40,7 @@ export function ForgeProblemNote({
             <Button
               kind="secondary"
               size="sm"
-              icon={RefreshCw}
+              lead={(icon) => <RefreshIcon busy={retrying} {...icon} />}
               title={say('Retry')}
               busy={retrying}
               onPress={() => {
