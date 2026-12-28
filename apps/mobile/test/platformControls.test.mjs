@@ -9961,6 +9961,8 @@ async function readCard(file, name, answer) {
     react: hooks.react,
     '../runtime/store': { useStore: () => store },
     '@ramu/shared/pullRequestWriteText': await shared('pullRequestWriteText'),
+    '@ramu/shared/mergeWait': await shared('mergeWait'),
+    './MergeHold': { MergeHoldLine: 'MergeHoldLine', MergeHoldActions: 'MergeHoldActions' },
     '@ramu/shared/settingsMenu': await shared('settingsMenu'),
     '@ramu/shared/settingsChanges': await shared('settingsChanges'),
   })
@@ -19962,6 +19964,8 @@ test('phone pull request card says what came of a re-run, and offers Try again o
       '@ramu/shared/pullRequests': { FORGE_NAMES: { github: 'GitHub' } },
       '@ramu/shared/pullRequestWriteText': writeText,
       '@ramu/shared/checksRerun': realSharedModule('checksRerun'),
+      '@ramu/shared/mergeWait': realSharedModule('mergeWait'),
+      './MergeHold': { MergeHoldLine: 'MergeHoldLine', MergeHoldActions: 'MergeHoldActions' },
       '../runtime/feedback': { openLink: async (url) => opened.push(url) },
       '../runtime/store': {
         useStore: () => store,
@@ -20025,6 +20029,13 @@ test('phone pull request card says what came of a re-run, and offers Try again o
     rerun: rerunOf({ state: 'failed', note: { text: '502' } }),
   })
   assert.deepEqual([labels(refused), refused.error], [['Dismiss', 'Try again'], true])
+
+  // A merge on hold keeps waiting: why and its steps come from the hold, with Cancel and no Try again.
+  const merge = { id: 'm', url: '', state: 'waiting', method: 'squash', note: { text: 'CI failed' } }
+  const onHold = await show({ merge: { ...merge, hold: { reason: 'checks', checks: [] } } })
+  assert.match(onHold.text, /On hold/)
+  assert.deepEqual([labels(onHold), onHold.error, onHold.tone], [['Cancel merge'], false, 'warn'])
+  assert.deepEqual([(await show({ merge: { ...merge, state: 'merged' } })).tone], ['good'])
 
   // A host from before this sends no re-run, only the state and the error.
   const older = await show({ state: 'failed', error: 'No run failed' })

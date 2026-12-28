@@ -1,12 +1,16 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, expect, it, vi } from 'vitest'
-import type { ChecksRerun, PullRequestWriteItem } from '@ramu/shared/types'
+import type { ChecksRerun, MergeWait, PullRequestWriteItem } from '@ramu/shared/types'
 
 const state = vi.hoisted(() => ({ card: null as unknown }))
 vi.mock('@tanstack/react-query', () => ({ useQuery: () => ({ data: state.card, isPending: false, refetch: vi.fn() }) }))
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'local', invoke: vi.fn() }) }))
-vi.mock('../src/workspace/workspace', () => ({ useHostRuntime: () => ({ on: () => () => {} }) }))
+vi.mock('../src/workspace/workspace', () => ({
+  useHostRuntime: () => ({ on: () => () => {} }),
+  useWorkspace: () => ({ openTask: vi.fn() }),
+}))
+vi.mock('../src/models/ModelSets', () => ({ useModelSets: () => ({ initialSettings: {} }) }))
 vi.mock('../src/workspace/TaskPane', () => ({ errorText: String }))
 vi.mock('../src/i18n', () => ({
   useLanguage: () => {},
@@ -28,6 +32,20 @@ const show = (item: Partial<PullRequestWriteItem>) => {
   }
   return renderToStaticMarkup(createElement(PullRequestWritesCard, { cardId: 'c' }))
 }
+const merge = (part: Partial<MergeWait>) =>
+  show({
+    write: { kind: 'action', action: { kind: 'auto-merge', method: 'squash', deleteBranch: true } },
+    merge: {
+      id: 'm',
+      url: '',
+      taskId: 't',
+      state: 'waiting',
+      method: 'squash',
+      deleteBranch: true,
+      note: { text: 'Waiting for the checks to finish.' },
+      ...part,
+    },
+  })
 const rerun = (part: Partial<ChecksRerun>): ChecksRerun => ({
   id: 'r',
   url: '',
@@ -72,4 +90,24 @@ it('shows a failure from a host that does not follow re-runs as before', () => {
   const markup = show({ state: 'failed', error: 'No run failed' })
   expect(markup).toContain('No run failed')
   expect(markup).toContain('Try again')
+})
+
+it('keeps a merge with a failed check on hold, with the log, one main step and no Try again', () => {
+  const checks = [{ name: 'Tests (3 of 3)', url: 'https://github.com/o/r/runs/1' }]
+  const markup = merge({ hold: { reason: 'checks', checks } })
+  expect(markup).toContain('On hold')
+  expect(markup).toContain('href="https://github.com/o/r/runs/1"')
+  expect(markup).toMatch(/Cancel merge.*Re-run failed checks.*Fix in thread/)
+  expect(markup).not.toMatch(/text-bad|Try again|Dismiss|Failed/)
+  // The pull request is named once.
+  expect(markup.match(/#7 Fix/g)?.length).toBeLessThanOrEqual(2)
+})
+
+it('only offers the way to the thread that fixes it, then says merging and merged in the same card', () => {
+  const markup = merge({ hold: { reason: 'checks', checks: [], worker: { taskId: 'w', title: 'Login' } } })
+  expect(markup).toContain('Login is fixing it')
+  expect(markup).toContain('Open thread')
+  expect(markup).not.toMatch(/Fix in thread|Re-run/)
+  expect(merge({ note: { text: 'Waiting until the service says it can merge.' } })).toContain('Merging')
+  expect(merge({ state: 'merged' })).toContain('Merged')
 })

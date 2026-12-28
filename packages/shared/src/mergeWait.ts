@@ -1,4 +1,4 @@
-import type { MergeWaitNote } from './types'
+import type { MergeHold, MergeHoldReason, MergeWait, MergeWaitNote } from './types'
 
 /**
  * Words for a merge Ramu holds until the checks pass, and for a merge the service refused. Each `text` is a catalog
@@ -22,6 +22,18 @@ export const MERGE_WAIT = {
   draft: 'It is a draft. Mark it ready for review, then try again.',
   closed: 'It was closed without merging.',
   moved: 'New commits arrived since you asked. Look them over, then merge again.',
+  // What a merge on hold says of itself. The checks' names are the values, the first one alone in {0}.
+  holdFailed: '{0} failed',
+  holdFailedMore: '{0} and {1} more failed',
+  holdNoResult: '{0} was cancelled or never ran',
+  holdNoResultMore: '{0} and {1} more were cancelled or never ran',
+  holdConflicts: 'It has conflicts with its base branch',
+  holdBehind: 'It is behind its base branch',
+  holdDraft: 'It is still a draft',
+  holdAccount: 'The account for this repository changed',
+  holdPermission: 'This account is not allowed to merge here',
+  holdMoved: 'New commits arrived since you asked',
+  turnedOff: 'Merging by itself was turned off on the service.',
   expired: 'Ramu stopped waiting after 7 days. Try again to keep waiting.',
   account: 'The account for this repository changed. Check it, then try again.',
   checkout: 'This thread’s checkout is gone. Merge from the pull request’s page.',
@@ -58,3 +70,108 @@ export function plainMergeRefusal(raw: string): { note: MergeWaitNote; retry: bo
     return say(MERGE_WAIT.unreachable)
   return say(MERGE_WAIT.refused)
 }
+
+const HOLD_TEXT = {
+  conflicts: MERGE_WAIT.holdConflicts,
+  behind: MERGE_WAIT.holdBehind,
+  draft: MERGE_WAIT.holdDraft,
+  account: MERGE_WAIT.holdAccount,
+  permission: MERGE_WAIT.holdPermission,
+  moved: MERGE_WAIT.holdMoved,
+} as const
+
+/** The same where no check is named, such as on a thread's row. */
+export const MERGE_HOLD_REASONS: Record<MergeHoldReason, string> = {
+  ...HOLD_TEXT,
+  checks: 'Checks failed',
+  'no-result': 'Checks never ran',
+}
+
+/** Why a merge is on hold, in one line. The checks that never gave a verdict keep the longer note the host wrote. */
+export function mergeHoldNote({ reason, checks = [] }: Pick<MergeHold, 'reason' | 'checks'>): MergeWaitNote {
+  if (reason !== 'checks' && reason !== 'no-result') return { text: HOLD_TEXT[reason] }
+  const [first, ...more] = checks
+  const [one, several] =
+    reason === 'checks'
+      ? [MERGE_WAIT.holdFailed, MERGE_WAIT.holdFailedMore]
+      : [MERGE_WAIT.holdNoResult, MERGE_WAIT.holdNoResultMore]
+  return {
+    text: more.length ? several : one,
+    values: { '0': first?.name ?? '', ...(more.length ? { '1': String(more.length) } : {}) },
+  }
+}
+
+/** A step a merge on hold offers. `merge-again` is the new yes someone else's new commits need. */
+export type MergeHoldStep =
+  | 'open-thread'
+  | 'fix'
+  | 'rerun'
+  | 'resolve-conflicts'
+  | 'update-branch'
+  | 'mark-ready'
+  | 'open-accounts'
+  | 'merge-again'
+
+export const MERGE_HOLD_STEP_LABELS: Record<MergeHoldStep, string> = {
+  'open-thread': 'Open thread',
+  fix: 'Fix in thread',
+  rerun: 'Re-run failed checks',
+  'resolve-conflicts': 'Resolve conflicts',
+  'update-branch': 'Update branch',
+  'mark-ready': 'Mark ready',
+  'open-accounts': 'Open hosting accounts',
+  'merge-again': 'Merge the new commits too',
+}
+
+/**
+ * The one step that fits a merge on hold, and at most one more. While a thread works on it nothing is asked of the
+ * person, so it only opens; what only the author of someone else's pull request can change offers nothing.
+ */
+export function mergeHoldSteps({ reason, worker, others }: MergeHold): {
+  main?: MergeHoldStep
+  second?: MergeHoldStep
+} {
+  if (worker) return { second: 'open-thread' }
+  switch (reason) {
+    case 'checks':
+      return others ? { main: 'rerun' } : { main: 'fix', second: 'rerun' }
+    case 'no-result':
+      return { main: 'rerun' }
+    case 'conflicts':
+      return others ? {} : { main: 'resolve-conflicts' }
+    case 'behind':
+      return others ? {} : { main: 'update-branch' }
+    case 'draft':
+      return others ? {} : { main: 'mark-ready' }
+    case 'account':
+    case 'permission':
+      return { main: 'open-accounts' }
+    case 'moved':
+      return { main: 'merge-again' }
+  }
+}
+
+/** A merge that still waits, with something in its way. */
+export const onHold = (wait: MergeWait | null | undefined): MergeHold | null =>
+  (wait?.state === 'waiting' && wait.hold) || null
+
+/** The state of a held merge in a word or two: the same card goes from waiting to on hold, merging and merged. */
+export function mergeWaitLabel(wait: MergeWait): { text: string; tone: 'good' | 'warn' | 'bad' | 'muted' } {
+  if (wait.state === 'merged') return { text: 'Merged', tone: 'good' }
+  if (wait.state === 'failed') return { text: 'Failed', tone: 'bad' }
+  if (wait.state === 'cancelled') return { text: 'Dismissed', tone: 'muted' }
+  if (wait.hold) return { text: 'On hold', tone: 'warn' }
+  if (wait.note.text === MERGE_WAIT.service) return { text: 'Merging', tone: 'muted' }
+  if (wait.note.text === MERGE_WAIT.review) return { text: 'Waiting for review', tone: 'muted' }
+  return { text: 'Waiting for checks', tone: 'muted' }
+}
+
+/** Who merges it and when, and whether this computer has to stay on for it. */
+export const mergeWaitLead = (wait: MergeWait) =>
+  wait.by === 'service' ? 'The hosting service merges when the checks pass' : 'Ramu merges when the checks pass'
+
+const HELD_STEPS: readonly string[] = ['fix-checks', 'resolve-conflicts', 'update-branch', 'mark-ready']
+
+/** Whether a pull request page's own next step is already offered where its waiting merge shows. */
+export const offeredByMergeWait = (step: string, wait: MergeWait) =>
+  step === 'merge' || (!!wait.hold && HELD_STEPS.includes(step))

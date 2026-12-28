@@ -2509,6 +2509,16 @@ export interface RamuMethods extends ArtifactMethods {
     url: string,
     settings?: import('./types').AgentSettings,
   ): import('./pullRequestConflicts').UpdateBranchResult
+  /**
+   * Hands the pull request's failing checks, with their logs, to the thread on it, or to a new one started with
+   * `settings`. A second call while that thread is at it answers with the same thread.
+   */
+  'forge.fixChecks'(
+    taskId: string,
+    repoId: string,
+    url: string,
+    settings?: import('./types').AgentSettings,
+  ): import('./pullRequestConflicts').UpdateBranchResult
   /** How to open a pull request in a thread: to work on it, or to review it with an agent. */
   'forge.pullRequestHandoff'(
     taskId: string,
