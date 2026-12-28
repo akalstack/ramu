@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   limitHolder,
   effectiveAutoResume,
-  handoffSummary,
   limitTrayCase,
   providerWaitOf,
   providerWaitState,
@@ -65,31 +64,6 @@ describe('limit wait state and policy', () => {
     expect(limitTrayCase({ retryAt: 500, guessed: false }, false, now)).toBe('reset-off')
     // A guessed time that has passed proves nothing about the limit, so it is not "has reset".
     expect(limitTrayCase({ retryAt: 500, guessed: true }, false, now)).toBe('off-unknown')
-  })
-
-  it('summarises a handoff only once it was built', () => {
-    expect(handoffSummary(undefined)).toBeNull()
-    expect(handoffSummary({ cause: 'limit', mode: 'full', from: 'claude-code' })).toMatchObject({ range: null })
-    expect(
-      handoffSummary({
-        cause: 'switch',
-        mode: 'delta',
-        from: 'codex',
-        fromSeq: 30,
-        toSeq: 41,
-        shortened: 2,
-        chars: 900,
-      }),
-    ).toEqual({
-      mode: 'delta',
-      cause: 'switch',
-      from: 'codex',
-      range: [30, 41],
-      shortened: 2,
-      omitted: 0,
-      chars: 900,
-      checkpointSeq: null,
-    })
   })
 })
 

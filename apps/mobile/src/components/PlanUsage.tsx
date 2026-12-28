@@ -1,3 +1,4 @@
+import { CutText } from './CutText'
 import { LoadingLine } from './LoadingLine'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ProviderIcon } from './Logos'
@@ -99,9 +100,9 @@ function PlanUsageReading({ reading: r, hideScope = false }: { reading: UsageRea
   return (
     <View style={{ paddingHorizontal: space.m, paddingVertical: space.s, gap: space.s }}>
       <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.s }}>
-        <T size={font.cardTitle} weight="500" style={{ flex: 1 }} numberOfLines={1}>
+        <CutText size={font.cardTitle} weight="500" fill>
           {usageWindow(hideScope ? { ...r, scope: undefined } : r, false, language)}
-        </T>
+        </CutText>
         {left === null ? (
           <T tone="text2" size={font.caption}>
             {value}
@@ -506,9 +507,9 @@ function LoginCard({
       <View style={{ paddingHorizontal: space.m, paddingTop: space.xs, gap: space.xs }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
           <ProviderIcon provider={row.provider} size={16} />
-          <T size={font.cardTitle} weight="600" numberOfLines={1} style={{ flexShrink: 1 }}>
+          <CutText size={font.cardTitle} weight="600" style={{ flexShrink: 1 }}>
             {title}
-          </T>
+          </CutText>
           {row.chosen ? (
             <Pill tone="accent" wash={c.accentSoft}>
               {say('Selected')}
@@ -527,9 +528,9 @@ function LoginCard({
         <View key={group.scope ?? '__default'}>
           {group.scope ? (
             <View style={{ paddingHorizontal: space.m, paddingTop: space.s }}>
-              <T size={font.caption} weight="600" numberOfLines={1}>
+              <CutText size={font.caption} weight="600">
                 {group.scope}
-              </T>
+              </CutText>
             </View>
           ) : null}
           {/* Two limits in a plan, the short window and the weekly one, sit side by side as on the desktop: both read

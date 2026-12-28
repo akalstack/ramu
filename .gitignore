@@ -29,3 +29,6 @@ apps/web/_debug-*
 
 # Local state of Wrangler, from trying a Worker on this computer
 .wrangler/
+
+# The home page's film, made by scripts/showcase/film.mjs: too large for Git
+/apps/site/public/media/*.mp4
