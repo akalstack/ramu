@@ -16,6 +16,7 @@ import {
 import { AGENT_PROVIDERS } from '@ramu/shared/providers/providers'
 import type { ToolAuditFile, ToolCleanup } from '@ramu/shared/toolAudit'
 import type { LearningService } from './learning'
+import { REPOSITORY_INPUT, type RepositoryReach } from '../workspace/agentRepositories'
 import type { Workspace } from '../workspace/workspace'
 import type { AgentService } from '../agent'
 import { ensureToolsOnPath, findExecutable } from '../providers/providerBinaries'
@@ -70,6 +71,7 @@ export const skillInstallInput = z.object({
   updatingId: z.string().max(100).optional(),
 })
 type Input = z.infer<typeof skillInstallInput>
+const repositoryInput = z.string().trim().min(1).max(200).optional().describe(REPOSITORY_INPUT)
 type AuthoredSkillInput = {
   name: string
   description: string
@@ -91,6 +93,10 @@ export class ExternalSkills {
   private staged = new Map<string, Staged>()
   /** Called after a skill is kept on all hosts, so connected devices send it to the others for review. */
   toolsChanged?: () => void
+  /** The repositories a session's skill tools may name, and those they work on unasked. */
+  reach: (sessionId: string) => RepositoryReach = () => {
+    throw new Error('The repositories of this thread are not known yet.')
+  }
   constructor(
     private learning: LearningService,
     private workspace: Workspace,
@@ -695,18 +701,42 @@ export class ExternalSkills {
   }
 
   register(server: McpServer, agents: AgentService, sessionId: string) {
-    const project = this.workspace.projectIdOf(agents.get(sessionId).taskId)
-    const accessible = (id: string) => {
-      const skill = this.installed(id)
-      if (skill.projectId && skill.projectId !== project) throw new Error('Skill belongs to another repository.')
+    const reach = () => this.reach(sessionId)
+    /** Whose repository skills a call sees: the one it names, else this thread's own or the project's Context's. */
+    const homes = (repository?: string) =>
+      (repository ? [reach().named(repository)] : reach().usual).map(({ id }) => id)
+    const reached = (skill: ManagedSkill, repository?: string) => {
+      if (skill.projectId && !homes(repository).includes(skill.projectId))
+        throw new Error('Skill belongs to another repository. Name that repository with repository.')
       return skill
     }
+    const nameOf = (id: string) => this.workspace.listProjects().find((project) => project.id === id)?.name ?? id
+    /** Where a new skill is kept: null for all repositories, else the one repository; undefined when cancelled. */
+    const placeOf = async (
+      { scope, repository }: { scope?: 'user' | 'project' | undefined; repository?: string | undefined },
+      signal: AbortSignal,
+    ): Promise<string | null | undefined> => {
+      if (scope === 'user') return null
+      // A project with no Context, or with several repositories in it, names the one it means.
+      if (scope === 'project' || repository) return reach().one(repository).id
+      const { own, usual } = reach()
+      const here = own ? 'This repository' : usual.length === 1 ? `Only ${usual[0]!.name}` : null
+      const choice = await ask(
+        'Where should this skill be available?',
+        [...(here ? [here] : []), 'All repositories', 'Cancel'],
+        signal,
+      )
+      if (choice === 'Cancel') return undefined
+      if (choice === 'All repositories') return null
+      if (!here || choice !== here) throw new Error('Choose user or project scope explicitly.')
+      return usual[0]!.id
+    }
+    const accessible = (id: string, repository?: string) => reached(this.installed(id), repository)
     // Every Ramu skill this thread can use: installed, the person's own and learned ones.
-    const visible = (id: string) => {
+    const visible = (id: string, repository?: string) => {
       const skill = this.learning.skills().find((s) => s.id === id)
       if (!skill) throw new Error('Unknown skill. Use skill_find to see the skills.')
-      if (skill.projectId && skill.projectId !== project) throw new Error('Skill belongs to another repository.')
-      return skill
+      return reached(skill, repository)
     }
     const kind = (skill: ManagedSkill) =>
       skill.installation ? 'installed' : skill.changedBy === 'user' && !skill.sourceSessionId ? 'yours' : 'learned'
@@ -812,6 +842,7 @@ export class ExternalSkills {
       kind: kind(s),
       description: s.description,
       projectId: s.projectId,
+      ...(s.projectId ? { repository: nameOf(s.projectId) } : {}),
       status: s.status,
       revision: s.revision,
       ...(s.installation ? { source: s.installation.source } : {}),
@@ -850,7 +881,7 @@ export class ExternalSkills {
       'skill_find',
       {
         description:
-          'Find skills. With no input, list the Ramu skills available to this repository: installed ones, the person\'s own ("yours") and those learned from threads, with scope, status and revision. With query, list the matching ones and also search the skills.sh catalog for external skills to install (needs npx; installs nothing). With id, read one in full: its instructions, scope and revision, and for an installed skill its source and files.',
+          'Find skills. With no input, list the Ramu skills available to this repository (in a project, to those in its Context; repository names another): installed ones, the person\'s own ("yours") and those learned from threads, with scope, status and revision. With query, list the matching ones and also search the skills.sh catalog for external skills to install (needs npx; installs nothing). With id, read one in full: its instructions, scope and revision, and for an installed skill its source and files.',
         inputSchema: {
           query: z
             .string()
@@ -862,12 +893,13 @@ export class ExternalSkills {
           id: z.string().min(1).max(200).optional().describe('A skill ID from the list, to read that skill in full.'),
           limit: z.number().int().min(1).max(100).optional().describe('The most Ramu skills; more counts the rest.'),
           catalog: z.boolean().optional().describe('false skips the skills.sh search.'),
+          repository: repositoryInput,
         },
       },
-      ({ query, id, limit, catalog: searchCatalog }) =>
+      ({ query, id, limit, catalog: searchCatalog, repository }) =>
         result(async () => {
           if (id) {
-            const skill = visible(id)
+            const skill = visible(id, repository)
             return {
               ...brief(skill),
               content: skill.content,
@@ -876,12 +908,13 @@ export class ExternalSkills {
             }
           }
           const words = query?.toLowerCase()
+          const here = homes(repository)
           const skills = this.learning
             .skills()
             .filter(
               (s) =>
                 s.status !== 'archived' &&
-                (!s.projectId || s.projectId === project) &&
+                (!s.projectId || here.includes(s.projectId)) &&
                 (!words || `${s.name}\n${s.description}`.toLowerCase().includes(words)),
             )
             .map(brief)
@@ -907,6 +940,7 @@ export class ExternalSkills {
           source: skillInstallInput.shape.source,
           skill: skillInstallInput.shape.skill,
           scope: z.enum(['user', 'project']).optional(),
+          repository: repositoryInput,
           hosts: z
             .enum(['this', 'all'])
             .optional()
@@ -915,26 +949,16 @@ export class ExternalSkills {
       },
       (input, extra) =>
         result(async () => {
-          const scope =
-            input.scope ??
-            (await ask(
-              'Where should this skill be available?',
-              ['This repository', 'All repositories', 'Cancel'],
-              extra.signal,
-            ))
-          if (scope === 'Cancel') return { cancelled: true }
-          if (!['user', 'project', 'All repositories', 'This repository'].includes(scope ?? ''))
-            throw new Error('Choose user or project scope explicitly.')
-          const user = scope === 'user' || scope === 'All repositories'
-          if (!user && project === NO_PROJECT) throw new Error('Open a repository thread to install repository skills.')
-          if (input.hosts === 'all' && !user)
+          const projectId = await placeOf(input, extra.signal)
+          if (projectId === undefined) return { cancelled: true }
+          if (input.hosts === 'all' && projectId)
             throw new Error('Only skills for all repositories can be kept on all hosts.')
           return approve(
             await this.stage(
               {
                 source: input.source.startsWith('.') ? resolve(agents.get(sessionId).cwd, input.source) : input.source,
                 skill: input.skill,
-                projectId: user ? null : project,
+                projectId,
               },
               sessionId,
             ),
@@ -958,28 +982,18 @@ export class ExternalSkills {
           content: z.string().trim().min(1).max(8000).describe('The instructions, as Markdown without frontmatter.'),
           files: skillTextFilesSchema.optional().describe(SKILL_FILES_RULE),
           scope: z.enum(['user', 'project']).optional(),
+          repository: repositoryInput,
           ...helperInput,
         },
       },
-      ({ model, effort, readOnly, files, ...input }, extra) =>
+      ({ model, effort, readOnly, files, scope, repository, ...input }, extra) =>
         result(async () => {
           if (containsSecret(`${input.description}\n${input.content}`))
             throw new Error('This looks like a credential; never store secrets in a skill.')
           if (!hasSkillTrigger(input.description)) throw new Error(weakTrigger)
           const helper = await checkHelper({ model, effort, readOnly })
-          const scope =
-            input.scope ??
-            (await ask(
-              'Where should this skill be available?',
-              ['This repository', 'All repositories', 'Cancel'],
-              extra.signal,
-            ))
-          if (scope === 'Cancel') return { cancelled: true }
-          if (!['user', 'project', 'All repositories', 'This repository'].includes(scope ?? ''))
-            throw new Error('Choose user or project scope explicitly.')
-          const user = scope === 'user' || scope === 'All repositories'
-          if (!user && project === NO_PROJECT) throw new Error('Open a repository thread to write repository skills.')
-          const projectId = user ? null : project
+          const projectId = await placeOf({ scope, repository }, extra.signal)
+          if (projectId === undefined) return { cancelled: true }
           // Refuse a bad or taken name, or a file that cannot be saved, before the person is asked to read them.
           this.checkName(input.name, projectId)
           const supporting = files?.length ? textSkillFiles(files) : undefined
@@ -990,7 +1004,7 @@ export class ExternalSkills {
               ['Add', 'Cancel'],
               extra.signal,
               [
-                `**When to use:** ${input.description}  \n**Scope:** ${user ? 'all repositories' : 'this repository'}${Object.keys(helper).length ? `  \n${helperLine(helper)}` : ''}`,
+                `**When to use:** ${input.description}  \n**Scope:** ${projectId ? (projectId === reach().own?.id ? 'this repository' : nameOf(projectId)) : 'all repositories'}${Object.keys(helper).length ? `  \n${helperLine(helper)}` : ''}`,
                 codeFence(input.content, 'markdown'),
                 ...filesShown(undefined, files),
               ].join('\n\n'),
@@ -1012,7 +1026,7 @@ export class ExternalSkills {
       'skill_update',
       {
         description:
-          "Change a Ramu skill by ID (from skill_find), one way per call. New instructions or when-to-use description, when the person asked for the change: shows the new text and waits for their approval; a skill of their own is changed in place, an installed or learned skill is saved as their own copy, so its source or learning never overwrites the change. fix: you followed a skill Ramu learned (kind learned) in this thread and one of its steps turned out wrong, outdated or missing, and you found what works here: pass its revision, the whole corrected procedure keeping everything in it that still holds, and the reason; it is saved as the person set Automatic learning, at once (they can undo it) or after they apply it. Fix after the step works, not for guesses or this task's one-off details. fromSource: bring an installed skill up to date from its source, showing the changed files for approval. scope: move an installed skill between this repository and all repositories, after the person confirms. model, effort and readOnly change how the skill runs as a helper when a message names it with @ and its name, on the skill itself, after the person approves; they may come with new text. Never edit SKILL.md files in Ramu's data folder directly.",
+          "Change a Ramu skill by ID (from skill_find), one way per call. New instructions or when-to-use description, when the person asked for the change: shows the new text and waits for their approval; a skill of their own is changed in place, an installed or learned skill is saved as their own copy, so its source or learning never overwrites the change. fix: you followed a skill Ramu learned (kind learned) in this thread and one of its steps turned out wrong, outdated or missing, and you found what works here: pass its revision, the whole corrected procedure keeping everything in it that still holds, and the reason; it is saved as the person set Automatic learning, at once (they can undo it) or after they apply it. Fix after the step works, not for guesses or this task's one-off details. fromSource: bring an installed skill up to date from its source, showing the changed files for approval. scope: move an installed skill between one repository and all repositories, after the person confirms. model, effort and readOnly change how the skill runs as a helper when a message names it with @ and its name, on the skill itself, after the person approves; they may come with new text. Never edit SKILL.md files in Ramu's data folder directly.",
         inputSchema: {
           id: z.string().min(1).max(200),
           description: z.string().trim().min(1).max(1000).optional().describe(SKILL_TRIGGER_RULE),
@@ -1050,7 +1064,8 @@ export class ExternalSkills {
           scope: z
             .enum(['user', 'project'])
             .optional()
-            .describe('Move an installed skill: user for all repositories, project for this repository.'),
+            .describe('Move an installed skill: user for all repositories, project for one repository.'),
+          repository: repositoryInput,
           ...helperInput,
         },
       },
@@ -1066,6 +1081,7 @@ export class ExternalSkills {
           reason,
           fromSource,
           scope,
+          repository,
           model,
           effort,
           readOnly,
@@ -1085,15 +1101,21 @@ export class ExternalSkills {
           if (ways.filter(Boolean).length !== 1 || (helperAsked && (fix || fromSource)) || (filesAsked && fromSource))
             throw new Error('Make one change per call: new text or how it runs as a helper, fix, fromSource or scope.')
           if (fromSource) {
-            accessible(id)
+            accessible(id, repository)
             return approve(await this.update(id, sessionId), extra.signal)
           }
           if (scope) {
-            const skill = accessible(id)
-            if (scope === 'project' && project === NO_PROJECT) throw new Error('Open a repository first.')
+            const skill = accessible(id, scope === 'user' ? repository : undefined)
+            const target = scope === 'user' ? null : reach().one(repository)
             const approved =
-              (await ask(`Move ${skill.name} to ${scope} scope?`, ['Move', 'Cancel'], extra.signal)) === 'Move'
-            if (approved) this.move(id, scope === 'user' ? null : project)
+              (await ask(
+                target && target.id !== reach().own?.id
+                  ? `Move ${skill.name} to ${target.name}?`
+                  : `Move ${skill.name} to ${scope} scope?`,
+                ['Move', 'Cancel'],
+                extra.signal,
+              )) === 'Move'
+            if (approved) this.move(id, target?.id ?? null)
             return { moved: approved }
           }
           if (fix) {
@@ -1102,7 +1124,7 @@ export class ExternalSkills {
             if (content.length > 12_000) throw new Error('Learned skills hold at most 12000 characters.')
             if (description && description.length > 500)
               throw new Error('Keep the when-to-use description within 500 characters.')
-            visible(id)
+            visible(id, repository)
             return this.learning.improveInUse(sessionId, {
               id,
               expectedRevision,
@@ -1115,7 +1137,7 @@ export class ExternalSkills {
           }
           if (containsSecret(`${description ?? ''}\n${content ?? ''}`))
             throw new Error('This looks like a credential; never store secrets in a skill.')
-          const skill = visible(id)
+          const skill = visible(id, repository)
           if (expectedRevision !== undefined && expectedRevision !== skill.revision)
             throw new Error(`The skill changed (now revision ${skill.revision}); read it again with skill_find.`)
           const helper = helperAsked
@@ -1192,11 +1214,12 @@ export class ExternalSkills {
         inputSchema: {
           id: z.string().min(1).max(200),
           disable: z.boolean().optional().describe('true to turn the skill off instead of removing it.'),
+          repository: repositoryInput,
         },
       },
-      ({ id, disable }, extra) =>
+      ({ id, disable, repository }, extra) =>
         result(async () => {
-          const skill = visible(id)
+          const skill = visible(id, repository)
           if (disable) {
             this.learning.control(id, 'disable')
             return { disabled: true }

@@ -5,7 +5,7 @@ import type { BrowserTabInfo } from './types/browser'
 export const BROWSER_INPUT_REFUSED = 'Browser control changed. Refresh before sending input.'
 /** The host refused a person's input before running it while the agent's last action settles. */
 export const BROWSER_INPUT_BUSY = 'Wait for the current browser action to finish.'
-const QUEUE_CLOSED = 'Browser control changed. Take control again to continue.'
+const QUEUE_CLOSED = 'Browser control changed. Take over to continue.'
 const QUEUE_FULL = 'Wait for the browser to catch up.'
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))

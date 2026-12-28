@@ -12,6 +12,7 @@ import { ClaudeCodeDetailBody } from './ClaudeCodeDetail'
 import { PluginRemoveBody, PluginRowMenu, removalTitle } from './PluginRemoveSheet'
 import { PluginReviewBody } from './PluginSheets'
 import { RowAction, Sheet } from './ui'
+import { usePaged } from './usePaged'
 
 /**
  * Browse's Claude Code group on the phone: both installed plugins and marketplace offers use the same review and
@@ -89,7 +90,8 @@ export function ClaudeCodeRows({
       onMenu={menuOf(plugin)}
     />
   ))
-  const offerRows = offers.map((offer) => (
+  const paged = usePaged(offers)
+  const offerRows = paged.shown.map((offer) => (
     <CatalogRow
       key={offer.id}
       name={offer.name}
@@ -118,10 +120,11 @@ export function ClaudeCodeRows({
           <Rows>{installedRows}</Rows>
         </>
       ) : null}
-      {offerRows.length ? (
+      {offers.length ? (
         <>
-          <CountedLabel title={say('From Claude Code marketplaces')} count={offerRows.length} />
+          <CountedLabel title={say('From Claude Code marketplaces')} count={offers.length} />
           <Rows>{offerRows}</Rows>
+          {paged.more}
         </>
       ) : null}
       <Sheet
