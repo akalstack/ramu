@@ -1,0 +1,165 @@
+---
+/* Choose a computer for a job; the job goes there and runs. */
+import { demo, when } from '@/lib/demo'
+import Demo from './app/demo.astro'
+import Glyph from './app/glyph.astro'
+
+const d = demo(3)
+const COMPUTERS = [
+  { name: 'Your laptop', note: 'The desktop app', runs: ['Add yearly plans to pricing'] },
+  { name: 'A server at home', note: 'No screen, with ramu serve', runs: ['Watch the nightly tests', 'Tidy the old branches'] },
+  { name: 'The office Mac', note: 'Has the iPhone tools', runs: ['Build the phone app'] },
+]
+const SAYS = 'Choose a computer for the job.|The job goes there.|It is working.|Finished, on the computer you chose.'
+---
+
+<Demo label="Choose which computer runs a job" times="3200? 900 2600 3800?" still={3} says={SAYS} data-host="1" class="places">
+  <p class="job-for">Run “Speed up search” on</p>
+  <div class="hosts">
+    <div class="job" aria-hidden="true" {...d.states('0:here 1:there')}>
+      <span><Glyph {...d.states('0:idle 1:run 3:done')} />Speed up search</span>
+    </div>
+    {COMPUTERS.map((computer, index) => (
+      <button type="button" class="host" data-set={`host:${index}`} data-go="1" aria-pressed={index === 1 ? 'true' : 'false'}>
+        <span class="slot"></span>
+        <b>{computer.name}</b>
+        <span class="note">{computer.note}</span>
+        {computer.runs.map((run) => <span class="other"><Glyph data-state="idle" />{run}</span>)}
+      </button>
+    ))}
+  </div>
+  <p class="where">
+    <span {...d.at('0')}>Agents run where your code is.</span>
+    {COMPUTERS.map((computer, index) => (
+      <span {...when('host', index, 1)}><span {...d.at('1-2')}>Working on {computer.name.replace(/^[AYT]/, (first) => first.toLowerCase())}.</span></span>
+    ))}
+    <span {...d.at('3')}>Finished. The result is on your phone and in the app.</span>
+  </p>
+</Demo>
+
+<style>
+  .job-for {
+    margin-bottom: 18px;
+    color: var(--text);
+    font-size: clamp(20px, 2vw, 26px);
+    font-weight: 700;
+    letter-spacing: -0.025em;
+  }
+  .hosts {
+    --gap: 16px;
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--gap);
+  }
+  :global(.demo) .host {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-height: 250px;
+    padding: 14px 22px 22px;
+    border: 0;
+    border-radius: 28px;
+    background: var(--fill);
+    color: var(--muted);
+    text-align: left;
+  }
+  :global(.demo) .host:hover {
+    background: var(--fill-hover);
+  }
+  .slot {
+    height: 54px;
+    margin: 0 -8px 20px;
+    border-radius: 27px;
+    background: var(--rail);
+  }
+  .host b {
+    color: var(--text);
+    font-size: 21px;
+    letter-spacing: -0.02em;
+  }
+  .note {
+    margin-bottom: 14px;
+  }
+  .other {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    font-size: 14.5px;
+    line-height: 1.9;
+  }
+  .job {
+    position: absolute;
+    top: 14px;
+    left: 0;
+    z-index: 1;
+    width: calc((100% - 2 * var(--gap)) / 3);
+    padding: 0 14px;
+    pointer-events: none;
+    transition: transform 0.8s var(--move);
+  }
+  .job span {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    height: 54px;
+    padding: 0 20px;
+    border-radius: 27px;
+    background: var(--stem);
+    color: #fff;
+    font-weight: 700;
+  }
+  .job :global(.glyph) {
+    color: #fff;
+  }
+  .job :global(.idle) {
+    stroke: #fff;
+  }
+  :global([data-host='1']) .job[data-state='there'] {
+    transform: translateX(calc(100% + var(--gap)));
+  }
+  :global([data-host='2']) .job[data-state='there'] {
+    transform: translateX(calc(200% + 2 * var(--gap)));
+  }
+  .where {
+    display: grid;
+    margin-top: 20px;
+    font-size: 17px;
+  }
+  .where > * {
+    grid-area: 1 / 1;
+  }
+  @media (max-width: 760px) {
+    .hosts {
+      --gap: 10px;
+      grid-template-columns: minmax(0, 1fr);
+    }
+    :global(.demo) .host {
+      min-height: 0;
+      height: 148px;
+      padding: 12px 18px;
+    }
+    .slot {
+      flex: none;
+      height: 48px;
+      margin-bottom: 12px;
+    }
+    .other {
+      display: none;
+    }
+    .job {
+      top: 12px;
+      width: 100%;
+      padding: 0 10px;
+    }
+    .job span {
+      height: 48px;
+    }
+    :global([data-host='1']) .job[data-state='there'] {
+      transform: translateY(calc(148px + var(--gap)));
+    }
+    :global([data-host='2']) .job[data-state='there'] {
+      transform: translateY(calc(296px + 2 * var(--gap)));
+    }
+  }
+</style>

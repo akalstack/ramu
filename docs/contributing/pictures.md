@@ -11,18 +11,15 @@ node scripts/showcase/capture.mjs --tablet   # the phone app at the size of a 13
 
 It takes about a minute. The desktop pictures are 1440 × 900 points at twice that size, and the phone pictures 402 × 874 points at three times that size.
 
-## The scroll scene on the home page
+## The demos on the home page
 
-```sh
-node scripts/showcase/scene-shots.mjs  # into output/showcase/scene
-```
+Everything a visitor can press on the home page is drawn in HTML, not a picture, and calls no agent. When the app's words, states or colours change, change them there too.
 
-The home page tells one story while it is scrolled: a message, three threads, a question, its answer on the phone, the merge, and both devices. `scene-shots.mjs` walks through that story on both devices, takes each screen, and notes in `pieces.json` where the message, the cards and the answer sit. `publish.mjs` cuts those pieces out, so they can move by themselves. Take the screens again when the app's look changes.
-
-- `apps/site/src/lib/scene.ts` holds the words, and where every part stands at each step. Between its steps a part moves; while a step rests nothing does. Only `transform` and `opacity` may change, and `apps/site/test/scene.test.ts` checks both.
-- `apps/site/src/components/home/scene.astro` lays the parts out: beside the words in a wide window, and as one large phone below them in a narrow one.
-- The page scrolls as any other. Browsers with [scroll-driven animations](https://developer.mozilla.org/docs/Web/CSS/CSS_scroll-driven_animations) move the parts themselves. In others `apps/site/src/scripts/scene.ts` sets the time once per frame.
-- With Reduce Motion, without scripts or in a window under 480 points high, the same steps stand below each other with still pictures.
+- `apps/site/src/components/home/` has a file for each demo, and `app/` the parts they share: a thread's card, its state, the frame around each demo.
+- A demo is a row of steps. `at('2-4')` shows a part during those steps, `states('0:run 3:ask')` changes its state, and `when('answer', 1)` follows the visitor's choice. `apps/site/src/scripts/demos.ts` moves from step to step.
+- A demo stays in place while scrolling moves it through its steps, down and back up, and nothing goes on by itself. After a press, what follows from it plays up to the next step whose time ends in `?`, and scrolling takes over again once the demo has left the screen.
+- Only `transform` and `opacity` may change.
+- `still` names the step that shows without scripts and with Reduce Motion, so it has to make sense by itself.
 
 ## The film
 
@@ -40,8 +37,8 @@ It writes a 2560 × 1440 master and a tall cut, both at 60 frames a second and o
 
 ### Rights to the sound
 
-| Part                             | Source                                                          | Model or samples | Terms                                                        | Date       |
-| -------------------------------- | --------------------------------------------------------------- | ---------------- | ------------------------------------------------------------ | ---------- |
+| Part                               | Source                                                       | Model or samples | Terms                                                                 | Date       |
+| ---------------------------------- | ------------------------------------------------------------ | ---------------- | --------------------------------------------------------------------- | ---------- |
 | Songs `warm` and `bright`, effects | Written and synthesized by `scripts/showcase/film-sound.mjs` | None             | [This repository's license](../../LICENSE), like the rest of the code | 2026-12-27 |
 
 ## Where they go

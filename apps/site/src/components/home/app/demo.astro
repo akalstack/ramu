@@ -1,0 +1,54 @@
+---
+/* Holds one demo, which scrolling moves through its steps, and says beneath it what it is. */
+interface Props {
+  label: string
+  /** Milliseconds each step lasts after a press; `?` marks one that waits for the visitor. */
+  times: string
+  still: number
+  start?: number
+  /** Said aloud at each step once the visitor plays along, split by `|`. */
+  says?: string
+  note?: string
+  class?: string
+  /** The visitor's choice of computer before they make one. */
+  'data-host'?: string
+  /** Scrolls past instead of staying in place while its steps go by. */
+  passes?: boolean
+  /** Goes straight to the step for the scroll position rather than through those before it. */
+  'data-jump'?: boolean
+}
+const { label, times, still, start = still, says, note = 'A demo', class: name, passes, ...rest } = Astro.props
+---
+
+<div class:list={['track', !passes && 'holds']} style={`--steps:${times.split(' ').length - 1}`}>
+<div
+  class:list={['demo', name]}
+  data-demo
+  data-times={times}
+  data-still={still}
+  data-start={start}
+  data-says={says}
+  role="group"
+  aria-label={label}
+  tabindex="-1"
+  {...rest}
+>
+  <slot />
+  <p class="demo-note">{note}</p>
+  <p class="sr-only" data-voice aria-live="polite"></p>
+  {
+    start !== still && (
+      <script is:inline>
+        // Before the first paint, so nobody sees the still step change.
+        if (matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+          const demo = document.currentScript.parentElement
+          demo.dataset.step = demo.dataset.start
+          for (const part of demo.querySelectorAll('[data-first]'))
+            if (part.dataset.at) part.toggleAttribute('data-on', part.dataset.first === 'on')
+            else part.dataset.state = part.dataset.first
+        }
+      </script>
+    )
+  }
+</div>
+</div>

@@ -1,0 +1,366 @@
+---
+/* The page itself is the conversation. The message box is the headline's other half; what is sent turns into
+   Ramu's own mark, one stem and dot for each thread. */
+import Demo from './app/demo.astro'
+import Glyph from './app/glyph.astro'
+import Words from './app/words.astro'
+import Logo from '@/components/logo.astro'
+import { demo, REQUESTS, RUNS, when } from '@/lib/demo'
+import { PROVIDERS } from '@/lib/site'
+
+const STILL = 3
+const d = demo(STILL, 0)
+const STATES = ['0:idle 1:start 2:run 3:done', '0:idle 1:start 2:run 6:done', '0:idle 1:start 2:run 3:ask 4:run 5:done']
+const SAYS = [
+  'Pick a request and send it.',
+  'Sent. Three threads are starting, each on its own agent.',
+  'All three threads are working.',
+  'One thread is finished. One needs an answer from you.',
+  'Answered. The thread goes on.',
+  'Two threads are finished.',
+  'All three threads are finished.',
+].join('|')
+/** The three stems, from the bottom of the message to each thread's dot, for a wide page and a phone. */
+const TREES = [
+  { name: 'wide', width: 152, paths: ['M108 0V32a24 24 0 0 0 24 24H152', 'M64 0V124a40 40 0 0 0 40 40H152', 'M20 0V232a40 40 0 0 0 40 40H152'] },
+  { name: 'narrow', width: 84, paths: ['M62 0V40a16 16 0 0 0 16 16H84', 'M38 0V140a24 24 0 0 0 24 24H84', 'M14 0V244a28 28 0 0 0 28 28H84'] },
+]
+---
+
+<Demo label="Try Ramu: send a request and see its threads work" times="2800? 1300 2300 4800? 1900 1500 6000?" still={STILL} start={0} says={SAYS} note="A demo. It follows a script and calls no agent." class="hero-page">
+  <div class="say">
+    <span class="sent" {...d.at('1-')}></span>
+    <p>{REQUESTS.map((request, index) => <span {...when('pick', index)}>{request.text}</span>)}</p>
+    <div class="picks" role="group" aria-label="Requests to try" {...d.at('0')}>
+      {REQUESTS.map((request, index) => (
+        <button type="button" data-set={`pick:${index}`} aria-pressed={index === 0 ? 'true' : 'false'}>{request.short}</button>
+      ))}
+    </div>
+    <p class="count">
+      <span {...d.at('1-2')}>3 threads, one report when all are done</span>
+      <span {...d.at('3')}>1 of 3 done, 1 needs you</span>
+      <span {...d.at('4')}>1 of 3 done</span>
+      <span {...d.at('5')}>2 of 3 done</span>
+      <span {...d.at('6')}>All 3 done</span>
+    </p>
+    <button type="button" class="send" data-go="1" aria-label="Send" {...d.at('0')}>
+      <svg viewBox="0 0 16 16"><path d="M8 13V3M3.8 7.2 8 3l4.2 4.2"></path></svg>
+    </button>
+  </div>
+  <div class="tree">
+    {TREES.map(({ name, width, paths }) => (
+      <div class={`stem ${name}`} aria-hidden="true">
+        <svg class="rail" viewBox={`0 0 ${width} 324`} width={width} height="324">{paths.map((path) => <path d={path} />)}</svg>
+        <div class="wipe" {...d.at('1-')}>
+          <svg viewBox={`0 0 ${width} 324`} width={width} height="324">{paths.map((path) => <path d={path} />)}</svg>
+        </div>
+      </div>
+    ))}
+    <ol>
+      {RUNS.map((run, index) => {
+        const states = d.states(STATES[index]!)
+        const logo = PROVIDERS.find(({ id }) => id === run.provider)!
+        return (
+          <li style={`--i:${index}`}>
+            <span class="dot"><Glyph {...states} /></span>
+            <div {...d.at('1-')}>
+              <b>{REQUESTS.map((request, pick) => <span {...when('pick', pick)}>{request.threads[index]}</span>)}</b>
+              <span class="meta">
+                <Logo provider={logo} size={16} /> {logo.id === 'claude' ? 'Claude' : logo.name}
+                <Words states={states} />
+                <span class="chip" data-tone="ok" {...d.at(index === 0 ? '3-' : index === 1 ? '6-' : '5-')}>Checks passed</span>
+              </span>
+            </div>
+          </li>
+        )
+      })}
+    </ol>
+    <div class="ask">
+      <div {...d.at('3')}>
+        <p>{REQUESTS.map((request, index) => <span {...when('pick', index)}>{request.question}</span>)}</p>
+        <div>
+          {[0, 1, 2].map((answer) => (
+            <button type="button" data-set={`answer:${answer}`} data-go="4">
+              {REQUESTS.map((request, index) => <span {...when('pick', index)}>{request.answers[answer]}</span>)}
+            </button>
+          ))}
+        </div>
+      </div>
+      <p {...d.at('4-5')}>
+        You said “{[0, 1, 2].map((answer) => <span {...when('answer', answer)}>{REQUESTS.map((request, index) => <span {...when('pick', index)}>{request.answers[answer]}</span>)}</span>)}”.
+      </p>
+      <p {...d.at('6')}>All three are finished, with a pull request each.</p>
+    </div>
+  </div>
+</Demo>
+
+<style>
+  .hero-page {
+    color: var(--text);
+  }
+  .say {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: 1fr auto;
+    gap: 22px;
+    align-items: end;
+    padding: clamp(18px, 2vw, 28px) clamp(16px, 1.8vw, 24px) clamp(16px, 1.8vw, 24px) clamp(20px, 2.4vw, 34px);
+    border-radius: 34px;
+    background: light-dark(#fff, #1b1b1f);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+    font-size: clamp(21px, 2.9vw, 38px);
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    line-height: 1.22;
+  }
+  .say > p:first-of-type {
+    grid-column: 1 / -1;
+    align-self: start;
+    max-width: 27em;
+    min-height: 2.44em;
+  }
+  .count,
+  .picks {
+    grid-area: 2 / 1;
+  }
+  .count {
+    display: grid;
+    align-self: center;
+    /* It lies over the requests, also while it is empty. */
+    pointer-events: none;
+    font-size: 16px;
+    letter-spacing: -0.01em;
+  }
+  .count > * {
+    grid-area: 1 / 1;
+  }
+  .picks {
+    display: flex;
+    gap: 8px;
+    margin-left: -8px;
+  }
+  .picks button {
+    min-height: 44px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 22px;
+    background: var(--fill);
+    color: var(--soft);
+    font-size: 15px;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+  .picks button:hover {
+    background: var(--fill-hover);
+  }
+  .picks button[aria-pressed='true'] {
+    background: light-dark(#e4dfff, #37306f);
+    color: var(--text);
+  }
+  .sent {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: light-dark(#d9d0ff, #3a2f8f);
+  }
+  :global(.demo) .say .send {
+    width: 56px;
+    height: 56px;
+  }
+  .say .send svg {
+    width: 26px;
+    height: 26px;
+  }
+  .tree {
+    position: relative;
+    display: grid;
+    grid-template-columns: 152px minmax(0, 1.3fr) minmax(0, 1fr);
+    height: 324px;
+    padding-left: 48px;
+  }
+  .stem {
+    position: relative;
+  }
+  .stem svg {
+    display: block;
+  }
+  .stem path {
+    fill: none;
+    stroke: #5b48d0;
+    stroke-width: 26;
+  }
+  .stem .rail path {
+    stroke: var(--rail);
+  }
+  .wipe {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+  }
+  .wipe[data-on] svg {
+    transition: transform 0.9s var(--move);
+  }
+  .wipe:not([data-on]) svg {
+    transform: translateY(-100%);
+  }
+  .narrow {
+    display: none;
+  }
+  ol {
+    position: relative;
+  }
+  li {
+    position: absolute;
+    left: -10px;
+    top: calc(var(--i) * 108px + 16px);
+    display: flex;
+    gap: 22px;
+    align-items: center;
+    width: 100%;
+    height: 80px;
+  }
+  li > div:not([data-on]) {
+    transform: translateX(-14px);
+  }
+  li > div[data-on] {
+    transition-delay: calc(0.25s + var(--i) * 0.13s);
+  }
+  .dot {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 54px;
+    height: 54px;
+    border-radius: 50%;
+    background: light-dark(#fff, #1b1b1f);
+    box-shadow: 0 0 0 6px var(--window);
+  }
+  .dot :global(.glyph) {
+    width: 32px;
+    height: 32px;
+  }
+  li b {
+    display: block;
+    font-size: clamp(18px, 1.75vw, 23px);
+    letter-spacing: -0.025em;
+    line-height: 1.25;
+  }
+  .meta {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-top: 5px;
+    color: var(--muted);
+    font-size: 15px;
+  }
+  .meta :global(.words) {
+    justify-items: start;
+    margin-left: 10px;
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .ask {
+    display: grid;
+    align-items: end;
+    padding: 0 0 18px 32px;
+    font-size: 18px;
+  }
+  .ask > * {
+    grid-area: 1 / 1;
+  }
+  .ask > p {
+    color: var(--soft);
+  }
+  .ask div p {
+    font-size: clamp(20px, 1.9vw, 26px);
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    line-height: 1.2;
+  }
+  .ask div div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 16px;
+  }
+  .ask button {
+    min-height: 46px;
+    padding: 0 18px;
+    border: 0;
+    border-radius: 23px;
+    background: var(--fill-hover);
+    font-size: 16px;
+    font-weight: 600;
+  }
+  .ask button:first-child {
+    background: var(--action);
+    color: var(--action-text);
+  }
+  @media (max-width: 720px) {
+    .tree {
+      grid-template-columns: 84px minmax(0, 1fr);
+      grid-template-rows: 324px 178px;
+      height: 502px;
+      padding-left: 12px;
+    }
+    .wide {
+      display: none;
+    }
+    .narrow {
+      display: block;
+    }
+    .stem path {
+      stroke-width: 16;
+    }
+    .dot {
+      width: 40px;
+      height: 40px;
+    }
+    .dot :global(.glyph) {
+      width: 26px;
+      height: 26px;
+    }
+    li {
+      gap: 14px;
+    }
+    li b {
+      font-size: 17px;
+    }
+    .meta {
+      flex-wrap: wrap;
+      gap: 2px 7px;
+      font-size: 14px;
+    }
+    .meta :global(.words) {
+      margin-left: 4px;
+      font-size: 14px;
+    }
+    .ask {
+      grid-column: 1 / -1;
+      align-items: start;
+      padding: 14px 0 0;
+    }
+    .ask button {
+      min-height: 44px;
+      padding: 0 14px;
+      font-size: 15px;
+    }
+    .say > p:first-of-type {
+      min-height: 4.88em;
+    }
+    .picks {
+      gap: 5px;
+    }
+    .picks button {
+      padding: 0 11px;
+      font-size: 14px;
+    }
+    :global(.demo) .say .send {
+      width: 48px;
+      height: 48px;
+    }
+  }
+</style>

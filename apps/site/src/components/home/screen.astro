@@ -1,30 +1,15 @@
 ---
-/* A picture of the app from public/media/scene, dark or light with the visitor's system. */
+/* A picture of the app from public/media, dark or light with the visitor's system. */
 interface Props {
   name: string
   width: number
   height: number
-  alt?: string
-  /** In the first view: loaded at once, and only where the window is `media`. */
-  first?: string
-  class?: string
+  alt: string
 }
-const { name, width, height, alt = '', first, class: className } = Astro.props
-const EMPTY = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='
-const elsewhere = first && `not all and ${first}`
+const { name, width, height, alt } = Astro.props
 ---
 
-<picture class={className}>
-  {elsewhere && <source srcset={EMPTY} media={elsewhere} />}
-  <source srcset={`/media/scene/${name}-light.webp`} media="(prefers-color-scheme: light)" />
-  <img
-    src={`/media/scene/${name}-dark.webp`}
-    alt={alt}
-    width={Math.round(width)}
-    height={Math.round(height)}
-    loading={first ? 'eager' : 'lazy'}
-    fetchpriority={first ? 'high' : 'auto'}
-    decoding="async"
-    draggable="false"
-  />
+<picture>
+  <source srcset={`/media/${name}-light.webp`} media="(prefers-color-scheme: light)" />
+  <img src={`/media/${name}-dark.webp`} alt={alt} width={width} height={height} loading="lazy" decoding="async" draggable="false" />
 </picture>
