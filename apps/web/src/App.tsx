@@ -52,6 +52,7 @@ import { PairDialog } from './settings/access/ConnectDevice'
 import { Palette } from './palette/Palette'
 import type { PaletteMode } from './palette/sources'
 import { invoke, invokerFor, ramu } from './ipc'
+import { PaneShown } from './workspace/paneShown'
 import { useHeldShells, useUnseenTerminalOutput } from './workspace/terminalActivity'
 import type { MenuEntry } from './Menu'
 import { ProtectedSyncDialog } from './git/ProtectedSyncDialog'
@@ -1129,11 +1130,13 @@ function Shell() {
                           live={shown}
                           onLeave={leaveBeside}
                         >
-                          <TaskPane
-                            taskId={pane.taskId}
-                            visible={shown}
-                            side={pane.beside ? besideActions : undefined}
-                          />
+                          <PaneShown value={shown}>
+                            <TaskPane
+                              taskId={pane.taskId}
+                              visible={shown}
+                              side={pane.beside ? besideActions : undefined}
+                            />
+                          </PaneShown>
                         </PaneStore>
                       </PaneHome>
                     )
