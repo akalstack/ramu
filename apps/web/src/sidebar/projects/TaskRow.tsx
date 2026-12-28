@@ -95,6 +95,7 @@ export function TaskRow({
   hideHost = false,
   onOpen,
   wide,
+  oneLine = false,
   chat,
   inChats = false,
   ofChat,
@@ -123,6 +124,11 @@ export function TaskRow({
    * one fact, with its state word at the end. The row's actions take the time's place on hover.
    */
   wide?: boolean
+  /**
+   * The thread summary's row, one line: its mark, the title, its project when one is given, then its state word or else
+   * its time.
+   */
+  oneLine?: boolean
   /**
    * A thread in the sidebar's thread list, which decides when it shows as chosen and how it opens; the row itself, its
    * menu, renaming and actions are the same as every other thread row's.
@@ -501,8 +507,8 @@ export function TaskRow({
     </>
   )
   // While its agent waits on threads it says which or how many.
-  const waits = wide && !line && !done ? rowWaits(task) : null
-  const state = wide ? wideState(task, status, request, line, waits) : null
+  const waits = (wide || oneLine) && !line && !done ? rowWaits(task) : null
+  const state = wide || oneLine ? wideState(task, status, request, line, waits) : null
   // A thread outside any project leaves the chip out; a chat app's conversation is named by its app instead.
   const chip = threadRowPlace({
     project: task.projectId === NO_PROJECT ? undefined : projectName,
@@ -601,6 +607,32 @@ export function TaskRow({
       )}
     </TaskEnd>
   )
+  const word = state?.word && (
+    <span className={cn('task-state-word text-caption whitespace-nowrap', wordTone(state.tone))} title={state.title}>
+      {state.word}
+    </span>
+  )
+  const oneLineContent = (
+    <TaskEnd task={task} unread={unread} done={done} word={word || undefined}>
+      {(_end, { mark, time }) => (
+        <>
+          {/* A thread with work to review has no state of its own to mark: its pull request says it. */}
+          <span className="inline-flex size-4 flex-none items-center justify-center">{mark ?? pullIcon}</span>
+          {title('task-title min-w-0 flex-1 overflow-hidden whitespace-nowrap', titleTone)}
+          {!renaming && (
+            <>
+              {chip && (
+                <span className="task-place min-w-0 max-w-[35%] flex-none truncate text-caption text-(--text-3)">
+                  {chip}
+                </span>
+              )}
+              {lineEnd(time)}
+            </>
+          )}
+        </>
+      )}
+    </TaskEnd>
+  )
   return (
     <>
       {/* The preview fills in what the row leaves out to stay short: the goal, the agents, the branch and the folder. */}
@@ -617,7 +649,7 @@ export function TaskRow({
           aria-selected={selectable ? selected : undefined}
           onContextMenu={menuOpens ? contextMenu.onContextMenu : undefined}
           data-menu-open={contextMenu.menu ? '' : undefined}
-          className={`task-row group/row [&:is(:hover,[data-menu-open])]:bg-(--row-hover) [&:is(:hover,[data-menu-open])]:text-foreground [&.active]:text-foreground [&.active]:bg-(--row-selected) [&.active:is(:hover,[data-menu-open])]:bg-(--row-selected) [&.active]:[box-shadow:none] [&.archived]:[opacity:0.6] [&.done:not(.active):not(:hover):not([data-menu-open]):not(:focus-visible):not(:has(:focus-visible))]:[opacity:0.65] [&_>_:not(.task-title)]:mt-0 flex items-center gap-2 text-muted-foreground cursor-default ${wide ? WIDE_ROW_CLASS : `text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'}`} rounded-(--radius-s) py-0 pr-2 pl-2 relative ${active ? ' active' : ''}${selected ? ' selected bg-accent' : ''}${archived ? ' archived' : done ? ' done' : ''}`}
+          className={`task-row group/row [&:is(:hover,[data-menu-open])]:bg-(--row-hover) [&:is(:hover,[data-menu-open])]:text-foreground [&.active]:text-foreground [&.active]:bg-(--row-selected) [&.active:is(:hover,[data-menu-open])]:bg-(--row-selected) [&.active]:[box-shadow:none] [&.archived]:[opacity:0.6] [&.done:not(.active):not(:hover):not([data-menu-open]):not(:focus-visible):not(:has(:focus-visible))]:[opacity:0.65] [&_>_:not(.task-title)]:mt-0 flex items-center gap-2 text-muted-foreground cursor-default ${wide ? WIDE_ROW_CLASS : oneLine ? 'h-8 min-h-8 gap-2.5! text-control' : `text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'}`} rounded-(--radius-s) py-0 pr-2 pl-2 relative ${active ? ' active' : ''}${selected ? ' selected bg-accent' : ''}${archived ? ' archived' : done ? ' done' : ''}`}
           role="button"
           tabIndex={0}
           aria-disabled={!openable || undefined}
@@ -655,6 +687,8 @@ export function TaskRow({
           )}
           {wide ? (
             wideContent
+          ) : oneLine ? (
+            oneLineContent
           ) : (
             <>
               {/* Where the work lands goes on a second line only when there is something to say, so no row carries an

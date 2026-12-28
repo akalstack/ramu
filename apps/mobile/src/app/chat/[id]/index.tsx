@@ -216,6 +216,8 @@ import { chatScreenFields } from '../../../runtime/storeFields'
 import { messageWithTerminal, readTerminalDraft, terminalDraftKey } from '../../../runtime/terminalChat'
 import { replyFooters } from '../../../runtime/replyFooters'
 import { PullRefresh } from '../../../components/PullRefresh'
+import { repositorySections } from '@ramu/shared/workspace/repositoryGroups'
+import { projectRepositories } from '../../../runtime/projectRepositories'
 import { quoteInNewChat } from '../../../runtime/newChat'
 
 /** Turns drawn at a time; a chat can have hundreds. */
@@ -3107,7 +3109,9 @@ function ChatView({
           />
           <StartThreadSheet
             open={startFrom !== null}
-            projects={store.projects.filter((project) => project.computerId === chat.computerId)}
+            sections={
+              startFrom === null ? [] : repositorySections(projectRepositories(store, chat.computerId, chat.taskId))
+            }
             onClose={() => setStartFrom(null)}
             onPick={(projectId) => void startThreadFrom(projectId)}
           />
@@ -3181,8 +3185,8 @@ function ChatView({
               viewOnly={viewOnly}
               onReview={openChanges}
               onThreads={openThreads}
-              onThread={(taskId) =>
-                router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(chat.computerId, taskId) } })
+              onThread={(taskId, computerId = chat.computerId) =>
+                router.push({ pathname: '/chat/[id]', params: { id: store.resolveChat(computerId, taskId) } })
               }
               onArtifact={(id) =>
                 router.push({ pathname: '/artifact/[computer]/[id]', params: { computer: chat.computerId, id } })
