@@ -40,6 +40,7 @@ import { conversationInUse } from '../lib/conversationInUse'
 import { useHandler, useSameFields } from '../lib/steadyProps'
 import type { Attachment, AgentEvent, AgentSettings } from '@ramu/shared/types'
 import { agentActivityLabel, isTurnThinking, latestCall, turnStartedAt } from '@ramu/shared/chat/agentActivity'
+import { keepPauses, NO_PAUSES, pausedSince, turnPauses, workClock } from '@ramu/shared/chat/turnPauses'
 import { canMoveCommands } from '@ramu/shared/chat/workRow'
 import { toolIsRunning } from '@ramu/shared/chat/toolStatus'
 import { BackgroundButton } from './agent/components/BackgroundButton'
@@ -1527,6 +1528,12 @@ export const AgentView = memo(function AgentView({
     return list.length ? list : undefined
   }, [allTasks])
   const liveTurnStart = thread?.turnStartedAt ?? turnStartedAt(events)
+  const heldPauses = useRef(NO_PAUSES)
+  heldPauses.current = keepPauses(heldPauses.current, turnPauses(events))
+  const pauses = heldPauses.current
+  const lastTurnPaused =
+    liveTurnStart === null ? null : (pausedSince(pauses, liveTurnStart) ?? thread?.turnPaused ?? null)
+  const lastTurnClock = liveTurnStart === null ? null : workClock(liveTurnStart, lastTurnPaused)
   const thinking = useMemo(() => isTurnThinking(events), [events])
   const [turnClock] = useState(createTurnClock)
   const transcript: TranscriptContext = useSameFields<TranscriptContext>({
@@ -1558,6 +1565,8 @@ export const AgentView = memo(function AgentView({
     restored: session?.state === 'restored',
     goalActive: liveGoal?.status === 'active',
     turnStartedAt: liveTurnStart,
+    turnPaused: thread?.turnPaused,
+    pauses,
     helpersWorking: !!waitingOn?.length,
     waitingOn,
     latestAssistant,
@@ -1625,6 +1634,7 @@ export const AgentView = memo(function AgentView({
       waitingOn: lastTurn?.ended || waitingStatus ? waitingOn : undefined,
       thinking: thinking && !lastTurn?.ended && !waitingStatus,
       goal: liveGoal?.status === 'active',
+      paused: hostOffline ? undefined : lastTurnClock?.why,
     }
     // With tool calls hidden no row carries "Run in background", so this line does.
     const move = transcript.onBackground
@@ -1643,7 +1653,8 @@ export const AgentView = memo(function AgentView({
         }
         state={state}
         clock={turnClock}
-        since={liveTurnStart}
+        since={lastTurnClock?.since ?? null}
+        worked={lastTurnClock?.worked}
         stepsKey={stepsKey}
         icon={call ? <WorkRowIcon icon={call.icon} className={TOOL_ICON_CLASS} /> : undefined}
         // The starting thread's view drew this line already; it stays rather than fading in again.

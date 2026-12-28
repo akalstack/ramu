@@ -27,6 +27,7 @@ import * as terminalExit from '../../../packages/shared/src/terminalExit.ts'
 import * as asideMarks from '../../../packages/shared/src/chat/asideMark.ts'
 import * as threadDone from '../../../packages/shared/src/chat/threadDone.ts'
 import * as turnHeadline from '../../../packages/shared/src/chat/turnHeadline.ts'
+import * as turnPauses from '../../../packages/shared/src/chat/turnPauses.ts'
 import * as pickedFiles from '../src/runtime/pickedFiles.ts'
 import * as modelPick from '../src/runtime/modelPick.ts'
 import * as hostWatches from '../src/runtime/hostWatches.ts'
@@ -295,6 +296,7 @@ function load(file, os, given = {}, globals = {}) {
     '@ramu/shared/chat/asideMark': asideMarks,
     '@ramu/shared/chat/threadDone': threadDone,
     '@ramu/shared/chat/turnHeadline': turnHeadline,
+    '@ramu/shared/chat/turnPauses': turnPauses,
     // A thread with no aside yet; the hook itself reads the host, which these screens' tests stand in for.
     '../../../runtime/useThreadAsides': { useThreadAsides: () => ({ asides: [], load: async () => [] }) },
     // These screens' tests look at what is drawn; test/sideSendScroll.test.mjs covers where a send takes the list.

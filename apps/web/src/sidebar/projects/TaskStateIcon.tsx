@@ -1,8 +1,9 @@
 import { threadTime } from '@ramu/shared/doneThreads'
 import { useEffect, useState, type ReactNode } from 'react'
-import type { Task } from '@ramu/shared/types'
+import type { Task, TurnPaused } from '@ramu/shared/types'
 import { t, useLanguage } from '../../i18n'
-import { workingHeadline } from '@ramu/shared/chat/turnHeadline'
+import { pausedHeadline, workingHeadline } from '@ramu/shared/chat/turnHeadline'
+import { workClock, workedFor } from '@ramu/shared/chat/turnPauses'
 import { resumeTime } from '../../models/limitCopy'
 import { StatusGlyph } from '@/components/status-glyph'
 import { Check, CircleHelp, GitPullRequest } from '@/icons'
@@ -133,7 +134,8 @@ export function TaskEnd({
           </span>
         ) : (held || isWorking(status)) && task.turnStartedAt ? (
           <RunTime
-            since={task.turnStartedAt}
+            startedAt={task.turnStartedAt}
+            paused={task.turnPaused}
             goal={status?.kind === 'goal'}
             className={`task-time text-caption tabular-nums ${TEXT[tone]}`}
           />
@@ -156,9 +158,23 @@ export function TaskEnd({
  * How long a turn has run, in whole minutes ("<1m", "4m", "1h 5m"), as the phone shows it: one update a minute keeps a
  * list of working threads from redrawing every second.
  */
-export function RunTime({ since, goal, className }: { since: number; goal: boolean; className?: string }) {
+export function RunTime({
+  startedAt,
+  paused,
+  goal,
+  className,
+}: {
+  startedAt: number
+  paused?: TurnPaused | null
+  goal: boolean
+  className?: string
+}) {
+  const clock = workClock(startedAt, paused)
+  const { since, why } = clock
+  const still = clock.worked !== undefined
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
+    if (still) return
     // Each minute as it passes since the start, so a new turn reads its own time at once.
     setNow(Date.now())
     let timer: ReturnType<typeof setInterval> | undefined
@@ -173,11 +189,14 @@ export function RunTime({ since, goal, className }: { since: number; goal: boole
       clearTimeout(first)
       clearInterval(timer)
     }
-  }, [since])
-  const minutes = Math.max(0, Math.floor((now - since) / 60_000))
+  }, [since, still])
+  const minutes = Math.floor(workedFor(clock, now) / 60_000)
   const text = minutes < 1 ? '<1m' : minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`
   return (
-    <span className={className} title={workingHeadline(t, { elapsed: text, goal })}>
+    <span
+      className={className}
+      title={why ? pausedHeadline(t, why, text) : workingHeadline(t, { elapsed: text, goal })}
+    >
       {text}
     </span>
   )

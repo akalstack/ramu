@@ -42,6 +42,7 @@ import type {
   ReportRequest,
   StartedThread,
   ThreadHelperSummary,
+  ThreadHold,
   QueuedMessage,
 } from '@ramu/shared/types'
 import type { UsageService } from './providers/usage'
@@ -54,6 +55,8 @@ import { SessionStore } from './agent/sessionStore'
 import { readHelperSummaries } from './agent/helperSummaries'
 import { SessionRegistry } from './agent/sessionRegistry'
 import { SessionRecorder } from './agent/sessionRecorder'
+import { TurnPauses } from './agent/turnPauses'
+import { workClock, type WorkClock } from '@ramu/shared/chat/turnPauses'
 import { MessageDispatcher } from './agent/messageDispatcher'
 import { GoalManager } from './agent/goalManager'
 import { nativeGoalDriver } from './agent/nativeFeatures'
@@ -343,6 +346,7 @@ export class AgentService {
       hasRunningEditors: (...a) => parts.store.hasRunningEditors(...a),
       hasNativeWork: (...a) => parts.store.hasNativeWork(...a),
       helperSummary: (id) => this.sessionHelperSummary(id),
+      turnPauses: () => parts.pauses,
       helperHistory: () => this.helperHistory,
       isRecoveryPending: (...a) => parts.store.isRecoveryPending(...a),
       launch: (...a) => parts.process.launch(...a),
@@ -566,6 +570,7 @@ export class AgentService {
     parts.starter = new SessionStarter(host, this.db)
     parts.recovery = new RestartRecovery(host, this.db)
     parts.contexts = new ContextUsageTracker(host, this.db)
+    parts.pauses = new TurnPauses(host, this.db)
     this.parts = parts
     this.idleCompaction = new IdleCompaction({
       eventsOfKinds: (...a) => parts.store.eventsOfKinds(...a),
@@ -1132,6 +1137,14 @@ export class AgentService {
     return { running: base.running + waiting, needsInput: base.needsInput }
   }
 
+  /** The turn clocks of the threads at work, for the Live Activity's time; a `quiet` thread (a chat) has none there. */
+  workClocks(quiet?: (taskId: string) => boolean): WorkClock[] {
+    return this.parts.store.working().flatMap(({ id, taskId }) => {
+      const from = quiet?.(taskId) ? null : this.turnStartedAt(id)
+      return from === null ? [] : [workClock(from, this.turnPaused(id, from))]
+    })
+  }
+
   list(...args: Parameters<SessionStore['list']>) {
     return this.parts.store.list(...args)
   }
@@ -1419,6 +1432,21 @@ export class AgentService {
 
   turnStartedAt(...args: Parameters<SessionStore['turnStartedAt']>) {
     return this.parts.store.turnStartedAt(...args)
+  }
+
+  /** What the turn that began at `from` has waited out, which its clock leaves out. */
+  turnPaused(id: string, from: number) {
+    return this.parts.pauses.of(id, from)
+  }
+
+  /** What each thread waits for on its host, which also stops a turn's clock. */
+  set threadHold(hold: (taskId: string) => ThreadHold | null) {
+    this.parts.pauses.hold = hold
+  }
+
+  /** What threads wait for on their host changed. */
+  holdsChanged() {
+    this.parts.pauses.holdsChanged()
   }
 
   events(...args: Parameters<SessionStore['events']>) {
@@ -1912,6 +1940,7 @@ export class AgentService {
     try {
       this.parts.store.rowsRemoved(id)
       this.db.prepare('DELETE FROM agent_events WHERE session_id = ? AND seq >= ?').run(id, userSeq)
+      this.parts.pauses.forget(id)
       this.parts.goals.forgetGoal(id)
       this.db.prepare('UPDATE agent_sessions SET provider_session_id = NULL WHERE id = ?').run(id)
       // Native sessions of other providers still remember the removed turns, so none of them may be resumed.

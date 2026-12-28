@@ -10,7 +10,14 @@ import { hiddenTurnSteps } from '@ramu/shared/chat/hiddenTurnFold'
 import { answered, isNote, stepCount, type StepKinds } from '@ramu/shared/chat/turnNotes'
 import { formatChatDate } from '@ramu/shared/chat/chatDates'
 import { elapsedText } from '@ramu/shared/chat/agentActivity'
-import { outcomeHeadline, toolCountsLine, turnOutcome, workingHeadline } from '@ramu/shared/chat/turnHeadline'
+import {
+  outcomeHeadline,
+  pausedHeadline,
+  toolCountsLine,
+  turnOutcome,
+  workingHeadline,
+} from '@ramu/shared/chat/turnHeadline'
+import { NO_PAUSES, pausedSince, pausedWithin, waitedLine, workClock } from '@ramu/shared/chat/turnPauses'
 import type { AgentEvent, ChatGoal } from '@ramu/shared/types'
 import { FoundEvent, includesEvent, InFoundRow } from '../../../chat/unfold'
 import { GoalDone, GoalNote } from '../../../chat/GoalBar'
@@ -278,7 +285,11 @@ export const TranscriptTurn = memo(function TranscriptTurn({
   ctx: TranscriptContext
 }) {
   useLanguage()
-  const { blocks, working, needsInput } = ctx
+  const { blocks, pauses = NO_PAUSES } = ctx
+  // While a sub-agent still works, a question does not stop the turn: its clock counts on until that ends.
+  const asksWhileBusy = ctx.needsInput && ctx.helpersWorking && !pauses.some((pause) => pause.to === undefined)
+  const needsInput = ctx.needsInput && !asksWhileBusy
+  const working = ctx.working || asksWhileBusy
   // Only the conversation: the agent's work goes, and the status line under the transcript names its latest call.
   const display = ctx.toolCalls ?? 'shown'
   const workHidden = display === 'hidden'
@@ -519,16 +530,28 @@ export const TranscriptTurn = memo(function TranscriptTurn({
       ? (ctx.turnStartedAt ?? undefined)
       : undefined
     : (turn.startedAt ?? (folded[0] ? blockAt(folded[0]) : undefined))
-  const clock = useElapsed(
-    startedAt ?? (turn.user && !turn.cut ? blockAt(turn.user) : undefined),
-    !ctx.offline && (resumed || running),
-  )
+  const from = startedAt ?? (turn.user && !turn.cut ? blockAt(turn.user) : undefined)
+  // The waits of a turn whose start is not loaded may not be either, so its host's own count is read.
+  const standing =
+    from !== undefined && isLast && (running || resumed || needsInput)
+      ? workClock(from, turn.cut ? ctx.turnPaused : pausedSince(pauses, from))
+      : undefined
+  const still = standing?.worked
+  const counted = useElapsed(standing?.since, !ctx.offline && (resumed || running) && still === undefined)
+  const clock = ctx.offline ? null : (still ?? counted)
   const endedAt =
-    clock !== null && startedAt !== undefined
-      ? startedAt + clock
+    clock !== null && standing && startedAt !== undefined
+      ? standing.since + clock
       : (turn.endedAt ??
         (finished || needsInput ? turn.items.map(blockAt).findLast((at) => at !== undefined) : undefined))
-  const duration = startedAt !== undefined && endedAt !== undefined ? Math.max(0, endedAt - startedAt) : undefined
+  /** How long the agent worked between two times, without what it waited out. */
+  const worked = (start: number, end: number) => Math.max(0, end - start - pausedWithin(pauses, start, end).ms)
+  const duration =
+    startedAt === undefined || endedAt === undefined
+      ? undefined
+      : clock !== null && standing
+        ? clock
+        : worked(startedAt, endedAt)
   // Every way a turn ends but a clean result: its line says how, from explicit evidence only.
   const ended = finished && !resumed
   const time = (ms: number | undefined) => (ms === undefined ? undefined : formatDuration(ms))
@@ -600,26 +623,37 @@ export const TranscriptTurn = memo(function TranscriptTurn({
   // The line that says how long the turn has run so far, which the status line under the chat defers to while in view.
   const clockRef = isLast && (running || resumed) && (clock !== null || ctx.offline) ? ctx.turnClock.row : undefined
   const waitingOnPerson = isLast && !finished && needsInput
+  const stillFor = still === undefined ? undefined : elapsedText(still)
+  const waitingLabel = pausedHeadline(translate, 'person', ctx.offline ? undefined : stillFor)
+  const pausedLabel =
+    !ctx.offline && standing?.why && stillFor !== undefined ? pausedHeadline(translate, standing.why, stillFor) : null
+  // A finished turn's time is its work; what it waited out is told on hover.
+  const waited =
+    ended && startedAt !== undefined && endedAt !== undefined
+      ? (waitedLine(pausedWithin(pauses, startedAt, endedAt), translate, formatDuration) ?? undefined)
+      : undefined
   // The turn's whole time, from its message to its end, through every steer and every time the agent carried it on by
   // itself; each later part says how long it went on from there ("Continued for").
   const wholeLabel = ended
     ? outcomeHeadline(outcome, translate, time(duration))
     : waitingOnPerson
-      ? translate('Waiting for you')
+      ? waitingLabel
       : ctx.offline
         ? `${translate('Last known')} · ${workingHeadline(translate, workingOpts)}`
-        : workingHeadline(translate, {
+        : (pausedLabel ??
+          workingHeadline(translate, {
             ...workingOpts,
             ...(duration === undefined ? {} : { elapsed: elapsedText(duration) }),
-          })
+          }))
   // Once work is folded (a wake carrying the turn on), its row counts instead, so the clock is not shown twice.
   const topLine = (() => {
     if (workHidden && (inLine.size || folded.length)) return wholeLabel
     if (folded.length) return null
     if (ended) return steps.live || outcome !== 'worked' ? outcomeHeadline(outcome, translate, time(duration)) : null
-    if (isLast && needsInput) return translate('Waiting for you')
+    if (isLast && needsInput) return waitingLabel
     if (!running) return null
     if (ctx.offline) return `${translate('Last known')} · ${workingHeadline(translate, workingOpts)}`
+    if (pausedLabel) return pausedLabel
     return workingHeadline(translate, { ...workingOpts, ...(clock !== null ? { elapsed: elapsedText(clock) } : {}) })
   })()
   /** Nothing stands between a message steered in and the one before it, and one sender wrote both. */
@@ -645,6 +679,8 @@ export const TranscriptTurn = memo(function TranscriptTurn({
           <TurnSummary
             clockRef={clockRef}
             label={topLine}
+            asks={waitingOnPerson}
+            hint={waited}
             memoryKey={lineKey}
             inside={lineInside}
             events={[...inLine]}
@@ -657,7 +693,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
             {() => renderList([...inLine])}
           </TurnSummary>
         ) : (
-          <TurnRunning label={topLine} clockRef={clockRef} />
+          <TurnRunning label={topLine} clockRef={clockRef} asks={waitingOnPerson} hint={waited} />
         ))}
       {/* One list, so a waiting steer and the part it starts once delivered are siblings under the same key. */}
       {parts
@@ -667,13 +703,12 @@ export const TranscriptTurn = memo(function TranscriptTurn({
           const partEnd =
             index === parts.length - 1 ? endedAt : part.items.map(blockAt).findLast((at) => at !== undefined)
           const partStart = part.steer ? blockAt(part.steer) : startedAt
-          const partDuration =
-            partStart !== undefined && partEnd !== undefined ? Math.max(0, partEnd - partStart) : undefined
+          const partDuration = partStart !== undefined && partEnd !== undefined ? worked(partStart, partEnd) : undefined
           const settled = ended || index < parts.length - 1
           const label = first
             ? wholeLabel
             : waitingOnPerson && index === parts.length - 1
-              ? translate('Waiting for you')
+              ? waitingLabel
               : partDuration !== undefined
                 ? translate(settled ? 'Continued for {0}' : 'Continuing for {0}', {
                     '0': settled ? formatDuration(partDuration) : elapsedText(partDuration),
@@ -692,6 +727,8 @@ export const TranscriptTurn = memo(function TranscriptTurn({
                 <TurnSummary
                   clockRef={first ? clockRef : undefined}
                   label={label}
+                  asks={waitingOnPerson && (first || index === parts.length - 1)}
+                  hint={first ? waited : undefined}
                   detail={
                     ended
                       ? toolCountsLine(

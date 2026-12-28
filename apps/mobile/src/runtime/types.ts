@@ -430,9 +430,13 @@ export type TranscriptItem = (
       label: string
       /**
        * The thread is still at work under this turn, so the row counts up from `since` instead of showing `label`.
-       * `text` is translated already, except its `{0}`, which takes the time.
+       * `text` is translated already, except its `{0}`, which takes the time. While the turn waits it stands at `worked`.
        */
-      running?: { since: number; text: string }
+      running?: { since: number; text: string; worked?: number }
+      /** The turn stands still until the person answers. */
+      asks?: true
+      /** What a finished turn's time leaves out ("Waited for you 8h 3m"), told on press and hold. */
+      waited?: string
       /**
        * The top of a turn drawn at work: the first of its steps shown as they come, or none yet, and with tool calls
        * hidden the first step left out of its older ones (see `earlier`).
@@ -461,6 +465,8 @@ export interface Chat extends Task {
   stopping?: boolean
   /** When the running turn began, for its elapsed time. */
   turnStartedAt?: number | null
+  /** The thread's waits, which its turns' times leave out. */
+  pauses?: readonly import('@ramu/shared/chat/turnPauses').TurnPause[]
   /** What the agent is doing now, for the line above the composer. */
   step?: import('@ramu/shared/chat/agentActivity').AgentStep | null
   /** The agent is reasoning, or has shown nothing yet this turn. */

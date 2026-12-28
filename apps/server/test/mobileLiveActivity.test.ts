@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { generateKeyPairSync, verify } from 'node:crypto'
 import { afterEach, expect, it, vi } from 'vitest'
+import type { WorkClock } from '@ramu/shared/chat/turnPauses'
 import {
   apnsAuthorization,
   MobileLiveActivities,
@@ -24,7 +25,7 @@ function fixture(enabled: boolean | (() => boolean) = true) {
   directories.push(directory)
   const path = join(directory, 'activities.json')
   const devices = [{ id: 'phone-a' }, { id: 'phone-b' }]
-  const counts = { running: 2, needsInput: 0 }
+  const counts: { running: number; needsInput: number; clocks?: WorkClock[] } = { running: 2, needsInput: 0 }
   const sender = vi.fn<LiveActivitySender>(async () => ({ status: 200 }))
   const service = new MobileLiveActivities(
     path,
@@ -217,4 +218,21 @@ it('sends through Ramu Link with the host account, and reports a signed-out host
   expect(url).toBe('https://ramu-link.akalstack.com/v1/live-activities')
   expect(init.headers).toMatchObject({ Authorization: 'Bearer session' })
   expect(JSON.parse(String(init.body))).toEqual(push)
+})
+
+it("pushes the turn's own clock, moved on by what it waited out", async () => {
+  const f = fixture()
+  await f.service.register('phone-a', f.registration)
+  const since = Date.now() - 60_000
+  f.counts.clocks = [{ since }]
+  await f.service.flush()
+  f.counts.clocks = [{ since, worked: 45_000, why: 'room' }]
+  await f.service.flush()
+  f.counts.clocks = [{ since: since + 5_000 }]
+  await f.service.flush()
+  const shown = f.sender.mock.calls.map(([push]) => JSON.parse(push.props))
+  expect(shown[0]).toMatchObject({ startedAt: since })
+  expect(shown[0].still).toBeUndefined()
+  expect(shown[1]).toMatchObject({ still: '45s' })
+  expect(shown[2]).toMatchObject({ startedAt: since + 5_000 })
 })

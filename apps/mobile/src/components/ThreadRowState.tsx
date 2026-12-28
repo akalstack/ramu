@@ -3,7 +3,9 @@ import { rowEmphasis, rowStateWord, showsStateWord, threadRowState } from '@ramu
 import { threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import { threadStatus } from '@ramu/shared/chat/threadStatus'
 import { waitedThreadsLine } from '@ramu/shared/chat/waitedThreads'
-import { workingHeadline } from '@ramu/shared/chat/turnHeadline'
+import { pausedHeadline, workingHeadline } from '@ramu/shared/chat/turnHeadline'
+import { workClock, workedFor } from '@ramu/shared/chat/turnPauses'
+import type { TurnPaused } from '@ramu/shared/types'
 import { useEffect, useState } from 'react'
 import { View } from 'react-native'
 import { ago, useSay, useT, type Strings } from '../i18n'
@@ -133,7 +135,9 @@ export function ThreadRowTime({
 }) {
   if (chat.pending) return null
   if (working && online)
-    return chat.turnStartedAt ? <RunTime since={chat.turnStartedAt} tone={tone} goal={status?.kind === 'goal'} /> : null
+    return chat.turnStartedAt ? (
+      <RunTime startedAt={chat.turnStartedAt} paused={chat.turnPaused} tone={tone} goal={status?.kind === 'goal'} />
+    ) : null
   return (
     <T size={font.caption} tone={tone} style={[{ fontVariant: ['tabular-nums'] }, soft]}>
       {ago(threadTime(chat))}
@@ -145,10 +149,24 @@ export function ThreadRowTime({
  * How long the turn has run, in whole minutes ("4m", "1h 5m"): one update a minute keeps a list of working threads from
  * redrawing every second. While a goal is active it is the goal's time, which runs on across its turns.
  */
-function RunTime({ since, tone, goal }: { since: number; tone: 'accent' | 'need' | 'bad' | 'text2'; goal: boolean }) {
+function RunTime({
+  startedAt,
+  paused,
+  tone,
+  goal,
+}: {
+  startedAt: number
+  paused?: TurnPaused | null
+  tone: 'accent' | 'need' | 'bad' | 'text2'
+  goal: boolean
+}) {
+  const clock = workClock(startedAt, paused)
+  const { since, why } = clock
+  const still = clock.worked !== undefined
   const say = useSay()
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
+    if (still) return
     // Each minute as it passes since the start, from the start as it is now: a new turn, or a reopened app, reads its
     // own time at once instead of the last one counted.
     setNow(Date.now())
@@ -164,15 +182,15 @@ function RunTime({ since, tone, goal }: { since: number; tone: 'accent' | 'need'
       clearTimeout(first)
       clearInterval(timer)
     }
-  }, [since])
-  const minutes = Math.max(0, Math.floor((now - since) / 60_000))
+  }, [since, still])
+  const minutes = Math.floor(workedFor(clock, now) / 60_000)
   const text = minutes < 1 ? '<1m' : minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`
   return (
     <T
       size={font.caption}
       tone={tone}
       style={{ fontVariant: ['tabular-nums'] }}
-      accessibilityLabel={workingHeadline(say, { elapsed: text, goal })}
+      accessibilityLabel={why ? pausedHeadline(say, why, text) : workingHeadline(say, { elapsed: text, goal })}
     >
       {text}
     </T>

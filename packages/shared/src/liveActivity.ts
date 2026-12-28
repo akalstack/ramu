@@ -1,4 +1,6 @@
 import type { LiveActivityThreadStatus, LiveActivityTone, MobileLiveActivityContent } from './api'
+import { elapsedText } from '@ramu/shared/chat/agentActivity'
+import type { WorkClock } from './chat/turnPauses'
 
 /** How long an activity's content holds before iOS shows it as out of date, unless something updates it first. */
 export const LIVE_ACTIVITY_STALE_MS = 10 * 60_000
@@ -26,6 +28,20 @@ export function liveActivityOrder<T extends { status: LiveActivityThreadStatus }
     .map(({ thread }) => thread)
 }
 
+/**
+ * The time the activity shows for threads at work: the longest one's own clock, which leaves out what it waited for.
+ * It stands still while every one of them waits. A host that tells no clocks counts from when the activity began.
+ */
+export function liveActivityClock(
+  clocks: readonly WorkClock[],
+  startedAt: number,
+): Pick<MobileLiveActivityContent, 'startedAt' | 'still'> {
+  const counting = clocks.filter((clock) => clock.worked === undefined)
+  if (counting.length) return { startedAt: Math.min(...counting.map((clock) => clock.since)) }
+  if (!clocks.length) return { startedAt }
+  return { startedAt, still: elapsedText(Math.max(...clocks.map((clock) => clock.worked ?? 0))) }
+}
+
 /** Longest title a row shows; the Lock Screen truncates further, this keeps the payload small. */
 const TITLE_LENGTH = 48
 
@@ -35,7 +51,7 @@ const TITLE_LENGTH = 48
  */
 export function liveActivityContent(
   threads: readonly { title: string; status: LiveActivityThreadStatus }[],
-  base: { startedAt: number; updatedAt: number; locale: 'en' | 'id' },
+  base: Pick<MobileLiveActivityContent, 'startedAt' | 'still' | 'updatedAt' | 'locale'>,
 ): MobileLiveActivityContent {
   const count = (match: (status: LiveActivityThreadStatus) => boolean) =>
     threads.filter((thread) => match(thread.status)).length
@@ -69,7 +85,7 @@ export function liveActivityContent(
 /** The content a host pushes: counts only, since a push travels through Apple and possibly Ramu Link. */
 export function liveActivityCountsContent(
   counts: { running: number; needsInput: number },
-  base: { startedAt: number; updatedAt: number; locale: 'en' | 'id' },
+  base: Pick<MobileLiveActivityContent, 'startedAt' | 'still' | 'updatedAt' | 'locale'>,
   ended: boolean,
 ): MobileLiveActivityContent {
   const shown = ended

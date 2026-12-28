@@ -787,6 +787,11 @@ const send = (channel: string, payload: unknown) => {
 const changed = () => send('background:changed', {})
 /** Something a thread's own row shows changed: clients read the thread list again, not every project and repository. */
 const threadRowsChanged = () => send('workspace:changed', { scope: 'threads' })
+/** What threads wait for on this host changed, which their rows show and their turns' clocks stand still for. */
+const holdsMoved = () => {
+  agents.holdsChanged()
+  threadRowsChanged()
+}
 const newInstall = !existsSync(join(userData, 'ramu.db'))
 const db = (() => {
   const failure = startFailurePath(userData)
@@ -1082,7 +1087,7 @@ const roomWatch = new RoomWatch({
   },
 })
 // Heavy commands agents start wait here while the host is short of something.
-const commandQueue = new CommandQueue(roomWatch, threadRowsChanged, Date.now, {
+const commandQueue = new CommandQueue(roomWatch, holdsMoved, Date.now, {
   isChat: (taskId) => isConversationThread(db, taskId),
   folderOf: folderOfThread,
 })
@@ -1328,7 +1333,10 @@ const mobileLiveActivities = new MobileLiveActivities(
   join(userData, 'mobile-live-activities.json'),
   () => devices.list(),
   // A chat's reply is read in the chat: only the work it starts, or a question it waits on, shows on the Lock Screen.
-  () => agents.counts((taskId) => isConversationThread(db, taskId)),
+  () => {
+    const quiet = (taskId: string) => isConversationThread(db, taskId)
+    return { ...agents.counts(quiet), clocks: agents.workClocks(quiet) }
+  },
   ownApnsKey ? createLiveActivitySender() : createLinkLiveActivitySender(() => linkBearer()),
   async () => ownApnsKey || !!(await linkBearer()),
 )
@@ -1829,7 +1837,7 @@ const admission: AdmissionQueue = new AdmissionQueue(
     makeRoom: () => void resources.makeRoom(),
     working: workingThreads,
   },
-  threadRowsChanged,
+  holdsMoved,
 )
 commandQueue.setSlotFreed(() =>
   queueMicrotask(() => {
@@ -1904,7 +1912,10 @@ const pauser: PressurePauser | null =
           }
         },
         commands: (taskId) => commandQueue.commandsOf(taskId),
-        changed: () => send('workspace:changed', {}),
+        changed: () => {
+          agents.holdsChanged()
+          send('workspace:changed', {})
+        },
       })
 if (pauser)
   void resumeLeftSuspended((owner) => !!sessionTask(owner)).catch((error: unknown) =>
@@ -1929,7 +1940,7 @@ measuring.commands = new CommandWatch({
 })
 measuring.commands.start()
 admissionReady = true
-computer.waitingChanged = threadRowsChanged
+computer.waitingChanged = holdsMoved
 resources.checked = () => {
   commandQueue.reclaimIdle()
   commandQueue.pump()
@@ -3321,6 +3332,7 @@ const historyTrim = new HistoryTrim(db, {
 // Each thread carries its agent's state, goal and wait for room, so one queued for a host slot never reads as finished.
 agents.scratchpad = (taskId) => workspace.scratchpads.ensure(taskId)
 agents.scratchpadFull = (taskId) => workspace.scratchpads.fullMessage(taskId)
+agents.threadHold = (taskId) => threadHolds({ computer, admission, agents, commandQueue, pauser })(taskId)
 agents.turnNote = (session) => {
   if (!isConversationThread(db, session.taskId)) return null
   const holdOf = threadHolds({ computer, admission, agents, commandQueue, pauser })

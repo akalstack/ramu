@@ -10,9 +10,16 @@ import { CARET_CLASS, TOOL_DISCLOSURE_PANEL_CLASS } from '../styles'
 
 const NOTHING: readonly Inside[] = []
 
+const LABEL_CLASS = {
+  asks: 'flex-none text-need tabular-nums',
+  quiet: 'flex-none text-muted-foreground tabular-nums',
+}
+
 /** "Worked for 35s": the run's steps fold into one line once it is done; the answer stays visible. */
 export function TurnSummary({
   label,
+  asks = false,
+  hint,
   detail,
   memoryKey,
   inside = NOTHING,
@@ -22,6 +29,10 @@ export function TurnSummary({
   children,
 }: {
   label: string
+  /** The turn stands still until the person answers. */
+  asks?: boolean
+  /** What the turn's time leaves out, shown on hover. */
+  hint?: string
   /** What the steps did, in a few words ("Ran 6 commands, changed 3 files"), quieter beside the label. */
   detail?: string
   /** Names it for the conversation, so it stays open or shut as the reader left it when its row is drawn again. */
@@ -48,7 +59,9 @@ export function TurnSummary({
       className={open ? 'turn-summary flex flex-col open' : 'turn-summary flex flex-col'}
     >
       <CollapsibleTrigger render={<Marker render={<SummaryDisclosureButton />} />}>
-        <MarkerContent className="flex-none text-muted-foreground tabular-nums">{label}</MarkerContent>
+        <MarkerContent title={hint} className={LABEL_CLASS[asks ? 'asks' : 'quiet']}>
+          {label}
+        </MarkerContent>
         {detail ? (
           <MarkerContent className="min-w-0 truncate text-muted-foreground/70 before:mr-1.5 before:content-['·']">
             {detail}
@@ -81,13 +94,29 @@ function Drawn({ draw }: { draw: () => React.ReactNode }) {
  * same line reads "Worked for 38s" and the steps under it fold, so nothing above the answer moves. It does not shimmer:
  * the working line at the end of the turn does, and two moving lines would compete.
  */
-export function TurnRunning({ label, clockRef }: { label: string; clockRef?: (element: Element | null) => void }) {
+export function TurnRunning({
+  label,
+  asks = false,
+  hint,
+  clockRef,
+}: {
+  label: string
+  asks?: boolean
+  hint?: string
+  clockRef?: (element: Element | null) => void
+}) {
   useLanguage()
   return (
     // A count read out every second would drown everything else.
-    <div ref={clockRef} className="turn-summary flex flex-col" role="status" aria-live={clockRef ? 'off' : undefined}>
+    <div
+      ref={clockRef}
+      title={hint}
+      className="turn-summary flex flex-col"
+      role="status"
+      aria-live={clockRef ? 'off' : undefined}
+    >
       <Marker render={<SummaryDisclosureButton tabIndex={-1} className="pointer-events-none" />}>
-        <MarkerContent className="flex-none text-muted-foreground tabular-nums">{label}</MarkerContent>
+        <MarkerContent className={LABEL_CLASS[asks ? 'asks' : 'quiet']}>{label}</MarkerContent>
       </Marker>
     </div>
   )

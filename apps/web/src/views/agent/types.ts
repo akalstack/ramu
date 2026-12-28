@@ -94,6 +94,10 @@ export interface TranscriptContext {
   goalActive?: boolean
   /** Server/event-derived start time of the current run, used when a running turn's start is not loaded yet. */
   turnStartedAt?: number | null
+  /** What the host says that run has waited out, for a turn whose start is not loaded. */
+  turnPaused?: import('@ramu/shared/types').TurnPaused | null
+  /** The thread's waits, which its turns' times leave out. */
+  pauses?: readonly import('@ramu/shared/chat/turnPauses').TurnPause[]
   /** Sub-agents are still at work, which keeps the thread working after the main agent's result. */
   helpersWorking: boolean
   /** Active sub-agents or awaited background commands holding the turn. */

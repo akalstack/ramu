@@ -343,6 +343,8 @@ export interface Task {
   executionState?: AgentSessionState
   /** When the turn the main agent is working on began, while it works; the list's timer reads from it. */
   turnStartedAt?: number | null
+  /** What that turn has waited out, which its clock leaves out; absent from hosts before it was recorded. */
+  turnPaused?: import('./agent').TurnPaused | null
   /** The routine whose run created this thread. Null for every other thread. */
   routineId?: string | null
   /**
