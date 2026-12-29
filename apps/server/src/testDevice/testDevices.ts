@@ -534,16 +534,20 @@ export class TestDevices {
     return { state: 'waiting', position: entry?.position ?? null }
   }
 
+  /** Why this host opens no device of that platform for anyone, or null when it can. */
+  refusal(platform: OpenRequest['platform']): string | null {
+    if (!this.enabled()) return 'Test devices are turned off on this host. Turn them on in Settings → Test devices.'
+    if (!simlockInstalled()) return 'Test devices are not set up on this host. Ask the person to set them up.'
+    return this.unsupported(platform) ?? null
+  }
+
   /**
    * Gives the thread a fresh device of its own, waiting in line while the host is full. A thread holds one device at a
    * time: asking for another platform lets the first one go.
    */
   async open(taskId: string, request: OpenRequest): Promise<Opened> {
-    if (!this.enabled())
-      throw new Error('Test devices are turned off on this host. Turn them on in Settings → Test devices.')
-    if (!simlockInstalled()) throw new Error('Test devices are not set up on this host. Ask the person to set them up.')
-    const unsupported = this.unsupported(request.platform)
-    if (unsupported) throw new Error(unsupported)
+    const refused = this.refusal(request.platform)
+    if (refused) throw new Error(refused)
     if (this.opening.has(taskId)) throw new Error('This thread is already waiting for a device.')
     if (this.saving.has(taskId))
       throw new Error('This thread’s device is being saved as a starting point. Open one once that is done.')

@@ -94,7 +94,7 @@ There is no switch to let agents use the computer: the thread's access mode deci
 
 ## Test devices
 
-**Settings → Test devices** (off by default) lets agents check an app on an iOS Simulator or Android emulator on a macOS host, or an Android emulator on a Linux one. Each thread gets a fresh device of its own and keeps it across turns, until the thread stops, is archived or deleted, you press **Stop**, or nobody uses it for 30 minutes. The device is then deleted. Your own simulators and emulators are never used.
+**Settings → Test devices** (off by default) lets threads check an app on an iOS Simulator or Android emulator on a macOS host, or an Android emulator on a Linux one. Once it is on, threads open one without asking, in every access mode; helper threads ask with a card. While it is off, an agent that wants one is told so, and you get no card. Each thread gets a fresh device of its own and keeps it across turns, until the thread stops, is archived or deleted, you press **Stop**, or nobody uses it for 30 minutes. The device is then deleted. Your own simulators and emulators are never used.
 
 An agent reads the screen as an outline, the same on iOS and Android: lists, headings, words and controls with their state. It taps, types, scrolls and drags by naming a control, waits for words to appear or go away, and is told what each action changed. It gets a picture with its first look, on screens that say little about their controls (a game), and when the look matters. What a password field holds is never read.
 
