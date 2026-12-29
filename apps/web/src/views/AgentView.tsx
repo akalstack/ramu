@@ -182,6 +182,9 @@ import { useToolCallDisplay } from '../chat/toolCallDisplay'
 import { holdStatus, latestMovableCall } from '@ramu/shared/chat/threadStatus'
 import { useDelayedStatus } from '../lib/useDelayedStatus'
 import { conversationLoad } from '@ramu/shared/chat/conversationLoad'
+import { showsThread } from '@ramu/shared/chat/reportPlaces'
+import { askKey } from '@ramu/shared/asksOnScreen'
+import { revealFound } from '../lib/revealFound'
 import { ConversationState } from '../chat/ConversationState'
 import { SelectionActions } from './agent/components/SelectionActions'
 import { EditFromHereDialog } from './agent/components/EditFromHereDialog'
@@ -205,6 +208,7 @@ import { PendingSettingsChange } from './agent/components/PendingSettingsChange'
 import { PendingSubmission } from './agent/components/PendingSubmission'
 import { NextWaitingPill, sendThenNext, useGoToNextWaiting } from '../needs-you/NextWaiting'
 import { useSpeaksForHost } from '../needs-you/onScreen'
+import { useCardsOnPage } from '../needs-you/cardsOnPage'
 import { markStatesSeen, useStateSeen } from '../needs-you/seenStates'
 import { ThreadStateStrip, ThreadStateWatch, type LimitActions } from '../needs-you/ThreadStateStrip'
 import { useLineReasons, type OpenCard } from '../needs-you/useLineReasons'
@@ -667,6 +671,27 @@ export const AgentView = memo(function AgentView({
     readHistory,
     openQuotedWork,
     hostName,
+  })
+  // Next goes to a waiting thread's card here rather than away to the thread, and opens its form.
+  useCardsOnPage(host.id, visible, (taskId, missing) => {
+    if (!events.some((event) => showsThread(event, taskId))) return false
+    const find = () =>
+      [
+        ...(scroller.current?.querySelectorAll<HTMLElement>(
+          `[data-thread-asks="${CSS.escape(askKey({ host: host.id, taskId }))}"]`,
+        ) ?? []),
+      ].at(-1) ?? null
+    if (hiddenTurns > 0 && !find()) showAllTurns()
+    reach({
+      find,
+      missing,
+      reveal: (card) => {
+        stick.current = false
+        revealFound(card)
+        card.querySelector<HTMLElement>('[data-row-ask][aria-expanded="false"]')?.click()
+      },
+    })
+    return true
   })
   // The turn that holds Find's current match is on the page and drawn, wherever the reader is.
   const foundTurn = useMemo(
@@ -2102,6 +2127,7 @@ export const AgentView = memo(function AgentView({
                             open={questionDockOpen}
                             onOpenChange={setQuestionDockOpen}
                             focus={questionFocus}
+                            shown={visible}
                           />
                         )}
                         {hostOffline && speaksForHost && <HostWaitNote name={hostName} hostId={host.id} />}

@@ -3,7 +3,7 @@ import type { StyleProp, ViewStyle } from 'react-native'
 import { Pressable as NativePressable } from 'react-native-gesture-handler'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { asksOnScreen, nextGivesWay, subscribeAsksOnScreen } from '@ramu/shared/asksOnScreen'
-import { nextWaiting, nextWaitingPhrase } from '@ramu/shared/needsYouOrder'
+import { nextWaiting, nextWaitingPhrase, type WaitingThread } from '@ramu/shared/needsYouOrder'
 import { nextReasonText } from '@ramu/shared/needsYouReasons'
 import { ArrowRight } from '../icons'
 import { useSay } from '../i18n'
@@ -19,8 +19,8 @@ import { T, tap } from './ui'
 const HEIGHT = FLOATING_PILL_HEIGHT
 
 /**
- * Over the transcript, once the thread on screen no longer waits on the person and others do: opens the next thread
- * that needs them, across hosts, in Needs you's order, and says what waits there. It gives way while that thread's card,
+ * Over the transcript, once the thread on screen no longer waits on the person and others do: goes to the next thread
+ * that needs them, or to its question on a card here, across hosts, in Needs you's order, and says what waits there. It gives way while that thread's card,
  * or anything being answered, is on screen. It floats over the box and the
  * transcript's end makes room for it (`onShown`). `goRef` holds the step to the next one, so a hardware keyboard's Command-Enter can send and move on.
  */
@@ -29,12 +29,15 @@ export function NextWaitingPill({
   taskId,
   style,
   goRef,
+  showCard,
   onShown,
 }: {
   host: string
   taskId: string
   style?: StyleProp<ViewStyle>
   goRef?: RefObject<(() => void) | null>
+  /** Goes to a waiting thread's question on a card in this conversation, with its form open; false when none shows it. */
+  showCard?: (thread: WaitingThread) => boolean
   /** Whether the pill is on screen, so the transcript's end can make room for it. */
   onShown?: (shown: boolean) => void
 }) {
@@ -53,6 +56,7 @@ export function NextWaitingPill({
   // Replaced rather than pushed, so Back still returns to where the person came from, not through each one.
   const go = next
     ? () => {
+        if (showCard?.(next)) return
         const id = latest().resolveChat(next.host, next.taskId)
         router.replace(waitingRoute(id, from === 'needs-you' ? 'needs-you' : 'threads', reason))
         // Its review comes up over the thread, so Back leaves the person in the thread with Next.

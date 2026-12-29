@@ -186,6 +186,7 @@ import {
   type TranscriptItem,
   type TranscriptToolApproval,
 } from '../runtime/types'
+import { useQuestionForm } from '../runtime/questionForm'
 import { useAppLanguage, useChat, useLatestStore, useStore, useStoreValue } from '../runtime/store'
 import { canWriteHost } from '../runtime/viewerAccess'
 import { Markdown, ReferenceBadge, ReferenceContext } from './Markdown'
@@ -2941,6 +2942,11 @@ function useQuestionAnswer(item: QuestionItem, chatId: string) {
   const value = (q: AgentQuestion) => [...(picked[key(q)] ?? []), other[key(q)]?.trim()].filter(Boolean).join(', ')
   return {
     computerId: chat?.computerId ?? store.selected,
+    /** Takes what another form of the same question left, for one that stayed drawn meanwhile. */
+    reread() {
+      setPicked(draft.picked ?? {})
+      setOther(draft.other ?? {})
+    },
     picked,
     other,
     started: item.questions.some(answered),
@@ -3010,6 +3016,12 @@ function QuestionPrompt({ item, chatId }: { item: QuestionItem; chatId: string }
       }
     }, [autoKey]),
   )
+  useQuestionForm(item.id, focused || open)
+  // The question can have been answered in part on its thread's card since this screen was last looked at.
+  useEffect(() => {
+    if (focused) state.reread()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once each time the screen comes back
+  }, [focused])
   const show = () => {
     // The message box may hold the keyboard; the sheet's field takes it instead.
     Keyboard.dismiss()

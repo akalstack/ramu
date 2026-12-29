@@ -10590,7 +10590,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} failed, handed back to the thread': '{0} gagal, dikembalikan ke thread',
   'Checks failed': 'Check gagal',
   'Checks cancelled': 'Check dibatalkan',
-  'Review request': 'Tinjau permintaan',
   'Stops them and marks them done': 'Menghentikannya dan menandainya selesai',
   'Threads and pull requests come from every connected host':
     'Thread dan pull request datang dari semua host yang terhubung',

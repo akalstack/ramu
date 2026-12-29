@@ -1,4 +1,4 @@
-import { useRef, type MouseEvent, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type MouseEvent, type ReactNode } from 'react'
 import { runsOnText, type RunsOn } from '@ramu/shared/chat/threadCard'
 import type { ReportTone } from '@ramu/shared/chat/threadReport'
 import type { StatusKind } from '@ramu/shared/tokens'
@@ -73,8 +73,9 @@ function Caret() {
  * question, or why something failed. `children` is the rest, folded until opened. What is still going reads at full
  * strength, what has settled reads quieter.
  *
- * A row is one block: the pointer's fill covers its title, line and status alike, and pressing any of them opens it.
- * Opened, or with something to fill in or look at `below`, it takes no fill.
+ * A line is one block: the pointer's fill covers its title, line and status alike, and pressing any of them opens it.
+ * Opened, it takes no fill. A card, or a row with something to fill in or look at `below`, is pressed at its title and
+ * the lines under it only: what it holds is there to be read, selected and answered.
  */
 export function TranscriptRow({
   label,
@@ -248,6 +249,21 @@ export function TranscriptRow({
   const parts = boxed ? [asks && stateWord, ...(meta ?? []), note].filter(Boolean) : []
   const block = useRef<HTMLDivElement>(null)
   useAskOnScreen(block, asks, { thread: asksFor, form: !!below })
+  const belowHadFocus = useRef(false)
+  const hasBelow = !!below
+  // A form that closes with the keyboard in it, as one does once answered, leaves it on the row rather than nowhere.
+  useLayoutEffect(() => {
+    if (hasBelow || !belowHadFocus.current) return
+    belowHadFocus.current = false
+    if (document.activeElement && document.activeElement !== document.body) return
+    block.current?.querySelector<HTMLElement>('[data-row-trigger]')?.focus({ preventScroll: true })
+  }, [hasBelow])
+  // The part a press opens. It leaves out what the row holds, except on a plain line, which is one block.
+  const apart = boxed || hasBelow
+  const pressable = {
+    onClick: opens || (foldable && !open) ? pressUnder : undefined,
+    'data-row-block': '',
+  }
   return (
     <Collapsible
       render={<section role={role} aria-label={label} />}
@@ -259,78 +275,96 @@ export function TranscriptRow({
       {...(asks ? { 'data-asks': '' } : card ? { 'data-card': '' } : {})}
       {...data}
     >
-      <div
-        ref={block}
-        className={cn(boxed ? [CARD_BLOCK, opens && CARD_OPENS] : !unfolded && !below && HOVER)}
-        onClick={opens || (foldable && !open) ? pressUnder : undefined}
-        data-row-block=""
-      >
-        {/* Words end 8px from the fill's edge, as the line's under them do. A plain button brings that room itself; a filled one takes `mr-2`. */}
-        <div
-          className={cn(LINE, !actions && !menu && !details && 'pr-2')}
-          onClick={linked && open ? pressUnder : undefined}
-        >
-          {opens ? (
-            <Button variant="ghost" className={TRIGGER} onClick={onPress} data-row-trigger="">
-              {words}
-            </Button>
-          ) : foldable && !linked ? (
-            <CollapsibleTrigger render={<Button variant="ghost" className={TRIGGER} />} data-row-trigger="">
-              {words}
-            </CollapsibleTrigger>
-          ) : (
-            <div className={cn(LINE, 'flex-1 px-2')}>{words}</div>
-          )}
-          {boxed && !asks && stateWord}
-          {!boxed && aside && (
-            <span className="flex flex-none items-center gap-2 text-caption text-muted-foreground">{aside}</span>
-          )}
-          {actions && <span className="flex flex-none items-center gap-1 empty:hidden">{actions}</span>}
-          {menu}
-          {details}
-        </div>
-        {boxed && (parts.length > 0 || runs || aside) && (
+      <div ref={block} className={cn(!apart && !unfolded && HOVER)} {...(apart ? {} : pressable)}>
+        <div className={cn(boxed && [CARD_BLOCK, opens && CARD_OPENS])} {...(apart ? pressable : {})}>
+          {/* Words end 8px from the fill's edge, as the line's under them do. A plain button brings that room itself; a filled one takes `mr-2`. */}
           <div
-            className={cn('flex min-w-0 items-center gap-2 pb-1.5 text-caption text-muted-foreground', UNDER)}
-            title={runs ? runsOnText(runs) : undefined}
-            data-row-meta=""
+            className={cn(LINE, !actions && !menu && !details && 'pr-2')}
+            onClick={linked && open ? pressUnder : undefined}
           >
-            <span className="flex min-w-0 items-center">
-              {parts.map((part, index) => (
-                // A part squeezed to nothing takes its separator with it.
-                <span key={index} className={cn('flex items-center', index ? 'min-w-0 overflow-hidden' : 'flex-none')}>
-                  {index > 0 && (
-                    <span className="flex-none" aria-hidden="true">
-                      &nbsp;·&nbsp;
-                    </span>
-                  )}
-                  <span className="min-w-0 truncate">{part}</span>
-                </span>
-              ))}
-              {runs && <ModelPart runs={runs} dot={parts.length > 0} />}
-            </span>
-            {aside && <span className="flex min-w-0 flex-none items-center gap-2 max-w-3/4">{aside}</span>}
+            {opens ? (
+              <Button variant="ghost" className={TRIGGER} onClick={onPress} data-row-trigger="">
+                {words}
+              </Button>
+            ) : foldable && !linked ? (
+              <CollapsibleTrigger render={<Button variant="ghost" className={TRIGGER} />} data-row-trigger="">
+                {words}
+              </CollapsibleTrigger>
+            ) : (
+              <div className={cn(LINE, 'flex-1 px-2')}>{words}</div>
+            )}
+            {boxed && !asks && stateWord}
+            {!boxed && aside && (
+              <span className="flex flex-none items-center gap-2 text-caption text-muted-foreground">{aside}</span>
+            )}
+            {actions && <span className="flex flex-none items-center gap-1 empty:hidden">{actions}</span>}
+            {menu}
+            {details}
+          </div>
+          {boxed && (parts.length > 0 || runs || aside) && (
+            <div
+              className={cn('flex min-w-0 items-center gap-2 pb-1.5 text-caption text-muted-foreground', UNDER)}
+              title={runs ? runsOnText(runs) : undefined}
+              data-row-meta=""
+            >
+              <span className="flex min-w-0 items-center">
+                {parts.map((part, index) => (
+                  // A part squeezed to nothing takes its separator with it.
+                  <span
+                    key={index}
+                    className={cn('flex items-center', index ? 'min-w-0 overflow-hidden' : 'flex-none')}
+                  >
+                    {index > 0 && (
+                      <span className="flex-none" aria-hidden="true">
+                        &nbsp;·&nbsp;
+                      </span>
+                    )}
+                    <span className="min-w-0 truncate">{part}</span>
+                  </span>
+                ))}
+                {runs && <ModelPart runs={runs} dot={parts.length > 0} />}
+              </span>
+              {aside && <span className="flex min-w-0 flex-none items-center gap-2 max-w-3/4">{aside}</span>}
+            </div>
+          )}
+          {line && !(line.preview && unfolded) && (
+            <p
+              className={cn('m-0 pb-1.5 text-caption', asks ? 'line-clamp-2' : 'truncate', UNDER, TONE[line.tone])}
+              title={typeof line.text === 'string' ? line.text : undefined}
+              data-row-line=""
+            >
+              {line.text}
+            </p>
+          )}
+        </div>
+        {below && (
+          <div
+            className={cn('min-w-0', asks ? 'px-3 pb-3' : ['pt-0.5 pb-2', UNDER, boxed && 'mx-1'])}
+            onFocus={() => (belowHadFocus.current = true)}
+            onBlur={(event) => {
+              // A button turned off as it is pressed loses the keyboard to nothing, which is not leaving the form.
+              if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget))
+                belowHadFocus.current = false
+            }}
+          >
+            {below}
           </div>
         )}
-        {line && !(line.preview && unfolded) && (
-          <p
-            className={cn('m-0 pb-1.5 text-caption', asks ? 'line-clamp-2' : 'truncate', UNDER, TONE[line.tone])}
-            title={typeof line.text === 'string' ? line.text : undefined}
-            data-row-line=""
-          >
-            {line.text}
-          </p>
-        )}
-        {below && <div className={cn('min-w-0', asks ? 'px-2 pt-1 pb-2' : ['pt-0.5 pb-2', UNDER])}>{below}</div>}
         {foldable && (
           <FoldPanel className={TOOL_DISCLOSURE_PANEL_CLASS} holds={holds}>
-            <div className={cn('flex min-w-0 flex-col items-start gap-1.5 pt-0.5 pb-2.5 [&>*]:max-w-full', UNDER)}>
+            <div
+              className={cn(
+                'flex min-w-0 flex-col items-start gap-1.5 pt-0.5 pb-2.5 [&>*]:max-w-full',
+                UNDER,
+                boxed && 'mx-1',
+              )}
+            >
               {children}
             </div>
           </FoldPanel>
         )}
         {status && (
-          <div className={cn('min-w-0 pb-1', UNDER)} data-row-status="">
+          <div className={cn('min-w-0 pb-1', UNDER, boxed && 'mx-1')} data-row-status="">
             {status}
           </div>
         )}
