@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { radius, font, useTheme } from '../theme'
 import { T, tap } from './ui'
@@ -6,21 +6,25 @@ import { T, tap } from './ui'
 /**
  * A quiet button beside a line of the agent's work: muted words with no underline, fill or border at rest, and the soft
  * fill and brighter words while pressed. The press area is padded past 44pt without making the line taller. A press that
- * takes a moment (`busyLabel`) says so in the same place until it answers, at the width of the wider words.
+ * takes a moment (`busyLabel`) says so in the same place until it answers, at the width of the wider words. `onShown`
+ * runs while it is drawn, and what it returns once it is gone; it stays the same function.
  */
 export function QuietLink({
   label,
   busyLabel,
   hint,
   onPress,
+  onShown,
 }: {
   label: string
   busyLabel?: string
   hint?: string
   onPress: () => void | Promise<void>
+  onShown?: () => () => void
 }) {
   const { c } = useTheme()
   const [busy, setBusy] = useState(false)
+  useLayoutEffect(() => onShown?.(), [onShown])
   const words = busy && busyLabel ? busyLabel : label
   return (
     <Pressable

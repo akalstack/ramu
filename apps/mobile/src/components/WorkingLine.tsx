@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native'
 import { translate, type Ordinal } from '@ramu/shared/i18n'
 import { elapsedText } from '@ramu/shared/chat/agentActivity'
 import { holdsTurn } from '@ramu/shared/chat/helperPresentation'
+import type { ShownButtons } from '@ramu/shared/chat/shownButtons'
 import { statusLine } from '@ramu/shared/chat/turnHeadline'
 import { workClock } from '@ramu/shared/chat/turnPauses'
 import { useAppLanguage, useStoreValue } from '../runtime/store'
@@ -40,6 +41,7 @@ export function WorkingLine({
   clock,
   callShown,
   steps,
+  rowButtons,
   onPress,
 }: {
   chat: Chat
@@ -53,6 +55,8 @@ export function WorkingLine({
   callShown?: boolean
   /** Inline only: tool calls are hidden, so pressing the line opens the turn's steps so far. */
   steps?: { open: boolean; toggle(): void }
+  /** Inline only: the commands whose opened rows carry "Run in background", which the line then leaves to them. */
+  rowButtons?: ShownButtons
   onPress?(): void
 }) {
   // The language and whether the host is reachable, not the whole store: a keystroke or another thread leaves it alone.
@@ -74,7 +78,7 @@ export function WorkingLine({
   const clockShown = !!clock?.id && !clockAway
   const call =
     callShown && running && !chat.compacting && (chat.activityLabel ?? 'Working') === 'Working' ? chat.call : null
-  // With tool calls hidden no row carries "Run in background", so this line does.
+  // With tool calls hidden this line carries "Run in background", unless the open steps show it on the call's row.
   const move = useMoveCommand(chat)
   const movableId =
     inline && callShown && move
@@ -85,6 +89,21 @@ export function WorkingLine({
             isMovableCall(item.source.name, !!queuedCall(chat.hold, item.id)),
         )?.id
       : undefined
+  const stepsOpen = !!steps?.open
+  const moveOnRow = useSyncExternalStore(
+    rowButtons?.subscribe ?? never,
+    () => stepsOpen && !!movableId && !!rowButtons?.has(movableId),
+  )
+  const moveButton =
+    movableId && move && !moveOnRow ? (
+      <QuietLink
+        key={movableId}
+        label={t('Run in background')}
+        busyLabel={t('Moving to background…')}
+        hint={t('Let the agent carry on while this keeps running')}
+        onPress={() => move(movableId)}
+      />
+    ) : null
   // The lead finished its turn but sub-agents it started, or commands it said it is waiting on, are still at work: the
   // thread is waiting on them, not done. Other background commands such as a dev server are not waited on; their own
   // pill shows them.
@@ -125,6 +144,7 @@ export function WorkingLine({
               sending: !working && !waitingOn.length,
               starting: working && chat.activityLabel === 'Starting…',
               call: call ? ('words' in call ? call.words : say(call.label, call.values)) : undefined,
+              stepsOpen,
               waitingOn,
               thinking: running && !ended && !!chat.thinking,
               goal: chat.goal?.status === 'active',
@@ -136,7 +156,10 @@ export function WorkingLine({
         : null
     // The desktop's ChatStatus: what the agent is doing, shimmering at the end of the turn. One height from sending to
     // the turn's end, whatever it says and while it says nothing, so the end of the chat never shifts under it.
-    if (line === null) return <View style={{ height: WORKING_LINE_HEIGHT }} />
+    if (line === null)
+      return (
+        <View style={{ height: WORKING_LINE_HEIGHT, flexDirection: 'row', alignItems: 'center' }}>{moveButton}</View>
+      )
     return (
       <View style={{ height: WORKING_LINE_HEIGHT, flexDirection: 'row', alignItems: 'center', gap: space.s }}>
         <Pressable
@@ -153,21 +176,13 @@ export function WorkingLine({
           }}
           style={{ flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: space.s }}
         >
-          {call ? <WorkRowIcon icon={call.icon} color={c.text2} /> : null}
+          {call && !stepsOpen ? <WorkRowIcon icon={call.icon} color={c.text2} /> : null}
           <View style={{ flexShrink: 1 }}>
             <Shimmer size={font.control}>{line}</Shimmer>
           </View>
           {steps ? <Disclosure open={steps.open} color={c.text2} /> : null}
         </Pressable>
-        {movableId && move ? (
-          <QuietLink
-            key={movableId}
-            label={t('Run in background')}
-            busyLabel={t('Moving to background…')}
-            hint={t('Let the agent carry on while this keeps running')}
-            onPress={() => move(movableId)}
-          />
-        ) : null}
+        {moveButton}
       </View>
     )
   }

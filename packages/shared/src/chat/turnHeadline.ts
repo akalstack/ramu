@@ -104,6 +104,8 @@ export interface StatusLineState {
   starting?: boolean
   /** The latest call, worded, where tool calls are hidden and no row names it. */
   call?: string
+  /** The turn's hidden steps are open, so its rows show the latest call or thought and the line does not repeat it. */
+  stepsOpen?: boolean
   waitingOn?: readonly WorkingWait[]
   thinking?: boolean
   goal?: boolean
@@ -119,7 +121,8 @@ export interface StatusLineState {
  * Null when there is nothing to add: the top already says that the turn works, or what an absent host last knew.
  */
 export function statusLine(say: Say, state: StatusLineState, elapsed?: string): string | null {
-  const { goal, thinking, waitingOn, clockShown } = state
+  const { goal, waitingOn, clockShown, stepsOpen } = state
+  const thinking = state.thinking && !stepsOpen
   if (state.offline) return clockShown ? null : `${say('Last known')} · ${workingHeadline(say, { goal })}`
   if (state.held !== undefined) return state.held
   const time = clockShown ? undefined : elapsed
@@ -128,7 +131,7 @@ export function statusLine(say: Say, state: StatusLineState, elapsed?: string): 
   if (state.compacting) return timed(say('Compacting context…'))
   if (state.sending) return say('Sending…')
   if (state.starting) return say('Starting…')
-  if (state.call !== undefined) return timed(state.call)
+  if (state.call !== undefined && !stepsOpen) return timed(state.call)
   if (waitingOn?.length) return timed(waitingLabel(waitingOn, say))
   // Under "Working for 3s" a second "Working" would say the same thing twice.
   if (clockShown && !thinking) return null

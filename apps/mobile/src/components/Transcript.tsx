@@ -1,3 +1,4 @@
+import { createShownButtons } from '@ramu/shared/chat/shownButtons'
 import { isMovableCall } from '@ramu/shared/chat/workRow'
 import { CutText } from './CutText'
 import { HostLinkButton } from './HostLinkButton'
@@ -294,6 +295,8 @@ import { useRowResize } from './useRowResize'
 /** Drops the model change waiting for the next send; set by the chat screen that holds it. */
 export const CancelPendingSettings = createContext<() => void>(() => {})
 
+/** The commands whose opened rows carry "Run in background" now, which the line at the end of the chat leaves to them. */
+export const rowButtons = createShownButtons()
 /**
  * Moves a running command to the background so the agent carries on (Claude only, while the turn is live); absent
  * where it can't, so rows don't offer it.
@@ -870,6 +873,8 @@ export function ChatDateLabel({ date }: { date: string }) {
   )
 }
 
+const LIVE_STEP: ItemMeta = { streaming: true }
+
 export function TranscriptItemView({ item, chat, meta }: { item: TranscriptItem; chat: Chat; meta?: ItemMeta }) {
   return (
     <ChatReferences chat={chat}>
@@ -1330,8 +1335,14 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
           inside={openKeysOf(item).slice(1)}
           computerId={chat.computerId}
         >
-          {item.items.map((child) => (
-            <TranscriptItemView key={child.id} item={child} chat={chat} />
+          {item.items.map((child, index) => (
+            <TranscriptItemView
+              key={child.id}
+              item={child}
+              chat={chat}
+              // As outside the line: the newest step of a running turn is live.
+              meta={meta?.streaming && index === item.items.length - 1 ? LIVE_STEP : undefined}
+            />
           ))}
         </TurnSummary>
       )
@@ -2455,6 +2466,7 @@ function ToolRow({
   const title = `${words.verb} ${words.subject}`.trim()
   const facts = item.ramu?.facts ?? []
   const background = useContext(BackgroundTool)
+  const showButton = useCallback(() => rowButtons.show(item.id), [item.id])
   const movable =
     !!background && running && !item.ramu && isMovableCall(item.source.name, !!queuedCall(background.hold, item.id))
   /** Copies the whole of a part; an output that cannot be read whole opens instead, which says so and tries again. */
@@ -2630,6 +2642,7 @@ function ToolRow({
                   busyLabel={say('Moving to background…')}
                   hint={say('Let the agent carry on while this keeps running')}
                   onPress={() => background.move(item.id)}
+                  onShown={showButton}
                 />
               </View>
             )}

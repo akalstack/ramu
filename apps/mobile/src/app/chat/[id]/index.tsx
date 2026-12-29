@@ -159,6 +159,7 @@ import {
   ApprovalsAboveComposer,
   MessageMenuProvider,
   TranscriptListRow,
+  rowButtons,
   type ItemMeta,
 } from '../../../components/Transcript'
 import { newestTurn, openRowsOf } from '../../../runtime/openFolds'
@@ -1494,7 +1495,9 @@ function ChatView({
         follows={itemMeta.get(item.id)?.follows}
         // The newest row of a running turn is live: reasoning streams, a tool keeps the height of the group it may become,
         // a group's headline follows its latest call, and a reply fades in block by block.
-        streaming={['thinking', 'text', 'tool', 'tools'].includes(item.kind) && rowsRunning && item === rows.at(-1)}
+        streaming={
+          ['thinking', 'text', 'tool', 'tools', 'summary'].includes(item.kind) && rowsRunning && item === rows.at(-1)
+        }
         fresh={fresh && message.kind !== 'user'}
         waiting={
           pending
@@ -2671,6 +2674,7 @@ function ChatView({
                                           }
                                         : undefined
                                     }
+                                    rowButtons={rowButtons}
                                     chat={chat}
                                     // Only a message going out now: one in doubt or waiting for a host says so on its own row.
                                     sending={going.length > 0}
