@@ -114,7 +114,7 @@ it('opens a page with the app closed before the run, and says once that sign-ins
   expect(first).toMatchObject({ failed: false })
   expect(first.text).toContain('website sign-ins are separate')
   expect((await use('browser_list')).text).not.toContain('sign-ins')
-  expect(inBackground.map((command) => command.kind)).toEqual(['open', 'list'])
+  expect(inBackground.map((command) => command.kind)).toEqual(['open', 'snapshot', 'list'])
 })
 
 it('goes on in the background browser when the app closes during the run', async () => {
@@ -179,7 +179,7 @@ it('stays in the background browser for the rest of the run when the app opens a
   // The next turn uses the app's browser, and can still reach the page it left in the background one.
   broker.endRun('thread', 'run')
   await open()
-  expect(inApp.at(-1)?.kind).toBe('open')
+  expect(inApp.map((command) => command.kind).slice(-2)).toEqual(['open', 'snapshot'])
   await use('browser_snapshot', { tabId: NEW_BACKGROUND_TAB })
   expect(inBackground.at(-1)).toMatchObject({ kind: 'snapshot', tabId: NEW_BACKGROUND_TAB })
 })
@@ -212,5 +212,5 @@ it('lists the tabs of both browsers for a phone without settling where the run w
   openApp('app')
   await expect(broker.tabs('thread', 'run')).resolves.toMatchObject([{ id: APP_TAB }, { id: OLD_BACKGROUND_TAB }])
   await open()
-  expect(inApp.at(-1)?.kind).toBe('open')
+  expect(inApp.map((command) => command.kind).slice(-2)).toEqual(['open', 'snapshot'])
 })

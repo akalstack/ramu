@@ -229,13 +229,16 @@ it('derives scope and frozen profile on the host, ignoring caller attempts to ch
       runId: expect.stringMatching(/^run-/),
       command: { kind: 'open', url: 'https://a.test', profileId: 'temporary' },
     }),
+    // The page it opened is read at once, under the same run.
+    expect.objectContaining({ threadId: 'thread', command: expect.objectContaining({ kind: 'snapshot' }) }),
   ])
 })
 
 it('keeps ordinary opens in the background and exposes deliberate foreground and existing-tab presentation', async () => {
   const { client, messages } = await setup()
   await client.callTool({ name: 'browser_open', arguments: { url: 'https://read.test' } })
-  expect(messages.at(-1)?.command).not.toHaveProperty('presentation')
+  expect(messages.map((sent) => sent.command.kind)).toEqual(['open', 'snapshot'])
+  expect(messages[0]?.command).not.toHaveProperty('presentation')
   await client.callTool({ name: 'browser_open', arguments: { url: 'https://show.test', presentation: 'foreground' } })
   expect(messages.at(-1)?.command).toMatchObject({ kind: 'open', presentation: 'foreground' })
   const tabId = '11111111-1111-4111-8111-111111111111'
@@ -286,6 +289,7 @@ it('returns a browser screenshot through MCP image content and keeps named profi
   expect(image.content).toEqual([
     { type: 'image', mimeType: 'image/jpeg', data: 'AA==' },
     { type: 'text', text: expect.stringContaining('"width"') },
+    { type: 'text', text: expect.stringContaining('use browser_snapshot') },
   ])
   expect(messages[0]).toMatchObject({
     threadId: 'thread',
