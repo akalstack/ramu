@@ -16,12 +16,12 @@ test('a part keeps its state until the next one, and has none before its first',
   assert.deepEqual(states('3:done'), ['', '', '', 'done', 'done'])
 })
 
-test('a demo plays once most of it is in view, or half a window of a tall one', () => {
+test('a demo plays once a third of it is in view, or a quarter of a window of a tall one', () => {
   assert.equal(placeOf(900, 500, 900), 'below')
-  assert.equal(placeOf(700, 500, 900), 'coming')
-  assert.equal(placeOf(500, 500, 900), 'here')
-  assert.equal(placeOf(500, 1300, 900), 'coming')
-  assert.equal(placeOf(400, 1300, 900), 'here')
+  assert.equal(placeOf(750, 500, 900), 'coming')
+  assert.equal(placeOf(730, 500, 900), 'here')
+  assert.equal(placeOf(690, 1300, 900), 'coming')
+  assert.equal(placeOf(670, 1300, 900), 'here')
 })
 
 test('a demo counts as passed once too little of it is left below the header', () => {

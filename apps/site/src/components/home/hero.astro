@@ -35,7 +35,7 @@ const TREES = [
 ]
 ---
 
-<Demo label="Try Ramu: send a request and see its threads work" times="1000? 700 2200 1400 0? 1900 1500 0?" still={STILL} says={SAYS} note="A demo. It follows a script and calls no agent." class="hero-page">
+<Demo label="Try Ramu: send a request and see its threads work" times="1000? 700 2000 1400 0? 1900 1500 0?" still={STILL} says={SAYS} note="A demo. It follows a script and calls no agent." class="hero-page">
   <div class="say">
     <span class="sent" {...d.at('1-')}></span>
     <p>{REQUESTS.map((request, index) => <span {...when('pick', index)}>{request.text}</span>)}</p>

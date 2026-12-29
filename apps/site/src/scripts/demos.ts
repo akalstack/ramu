@@ -1,11 +1,11 @@
 import { covers, placeOf, stateAt } from '@/lib/steps'
 
 /** The home page's demos. Each is a row of steps; a part names the steps it shows in, and CSS moves it. A demo plays
-    once, up to its complete step, and rests there; scrolling only scrolls. One demo moves at a time: the next in view
-    waits for it. Someone who presses something in a demo takes over at any moment, and what follows from the press plays
+    once, up to its complete step, and rests there; scrolling only scrolls. One demo moves at a time: when the next comes
+    into view, the one before it is complete at once. Those side by side come into view, and move, together. Someone who presses something in a demo takes over at any moment, and what follows from the press plays
     up to the next thing they can press. A demo that is scrolled past or leaves the screen stands on its complete step. */
 interface Stage {
-  /** This demo moves now, so another that was moving takes its place at once. */
+  /** This demo moves now, so another that was moving is complete at once. */
   take(demo: Demo): void
   free(demo: Demo): void
 }
@@ -13,7 +13,8 @@ type Demo = ReturnType<typeof createDemo>
 
 function createDemo(root: HTMLElement, stage: Stage) {
   const { times = '', still = '0', says = '' } = root.dataset
-  /** How long each step lasts, in milliseconds. One written with `?` waits for a visitor who plays along. */
+  /** How long each step lasts, in milliseconds. One written with `?` waits for a visitor who plays along. Playing by
+      itself, a demo leaves the first at once: the time to read comes after something has moved. */
   const steps = times.split(' ').map((time) => ({ wait: Number.parseInt(time), asks: time.endsWith('?') }))
   const rest = Number(still)
   const words = says ? says.split('|') : []
@@ -65,14 +66,16 @@ function createDemo(root: HTMLElement, stage: Stage) {
     started: () => touched || timer !== 0,
     play() {
       played = true
-      go(step)
+      advance()
     },
-    /** Stands on its complete step at once, with nothing left to see moving. */
-    settle() {
-      touched = false
+    /** Stands on its complete step at once, with nothing left to see moving. While it is still `inView`, that is where a
+        visitor's own press was taking it. */
+    settle(inView = false) {
+      const end = touched && inView ? steps.findIndex(({ asks }, at) => at >= step && asks) : rest
+      touched = touched && inView
       played = true
       root.toggleAttribute('data-settling', true)
-      go(rest)
+      go(end < 0 ? steps.length - 1 : end)
       root.getBoundingClientRect()
       root.toggleAttribute('data-settling', false)
     },
@@ -94,17 +97,16 @@ const PASSING = 1
 
 export function startDemos(roots: Iterable<HTMLElement>) {
   const calm = matchMedia('(prefers-reduced-motion: reduce)')
-  let moving: Demo | null = null
+  const moving = new Set<Demo>()
+  /** Those that have come into view: they need no other to stop for them, and wait for their turn. */
+  const met = new Set<Demo>()
   const stage: Stage = {
     take(demo) {
-      const other = moving
-      moving = demo
-      if (other && other !== demo) other.settle()
+      for (const other of [...moving]) if (other !== demo) other.settle(true)
+      moving.add(demo)
     },
     free(demo) {
-      if (moving !== demo) return
-      moving = null
-      look()
+      if (moving.delete(demo) && !moving.size) look()
     },
   }
   const demos = Array.from(roots, (root) => createDemo(root, stage))
@@ -118,7 +120,7 @@ export function startDemos(roots: Iterable<HTMLElement>) {
     cancelAnimationFrame(frame)
     frame = requestAnimationFrame(() => {
       if (calm.matches || document.hidden) return
-      let next: Demo | null = null
+      const here: { demo: Demo; top: number }[] = []
       for (const demo of demos) {
         const { top, height } = demo.root.getBoundingClientRect()
         const place = placeOf(top, height, innerHeight)
@@ -126,12 +128,17 @@ export function startDemos(roots: Iterable<HTMLElement>) {
           if (place === 'above' || place === 'below') demo.settle()
         } else if (demo.waits()) {
           if (place === 'above' || place === 'leaving') demo.settle()
-          else if (place === 'here') next ??= demo
+          else if (place === 'here') here.push({ demo, top })
         }
       }
-      if (moving || !next || speed > PASSING) return
-      moving = next
-      next.play()
+      if (speed > PASSING) return
+      const come = here.filter(({ demo }) => !met.has(demo))
+      for (const { demo } of come) met.add(demo)
+      const next = come.length ? come : moving.size ? [] : here
+      const row = next.filter(({ top }) => Math.abs(top - next[0]!.top) < 1)
+      if (row.length) for (const other of [...moving]) other.settle(true)
+      for (const { demo } of row) moving.add(demo)
+      for (const { demo } of row) demo.play()
     })
   }
   const scrolled = () => {
@@ -149,7 +156,7 @@ export function startDemos(roots: Iterable<HTMLElement>) {
   addEventListener('resize', look)
   document.addEventListener('visibilitychange', look)
   calm.addEventListener('change', () => {
-    if (calm.matches) moving?.settle()
+    if (calm.matches) for (const demo of [...moving]) demo.settle()
     look()
   })
   look()

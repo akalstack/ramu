@@ -9,7 +9,7 @@ const GUIDE = `${REPO}/blob/main/docs/guide`
 const HOURS = [38, 52, 44, 70, 61, 88, 100]
 /** A piece that plays: how long each step lasts, up to its last. */
 const play = (times: string) => ({ 'data-demo': true, 'data-times': times, 'data-still': times.split(' ').length - 1, 'data-go': 0 })
-const [week, goal, page, plugin] = [demo(5), demo(4), demo(2), demo(1)]
+const [week, goal, page, plugin] = [demo(5), demo(4), demo(2), demo(2)]
 ---
 
 <div class="demo">
@@ -17,7 +17,7 @@ const [week, goal, page, plugin] = [demo(5), demo(4), demo(2), demo(1)]
     <article class="routines">
       <h3><a href={`${GUIDE}/background-work.md#routines`}>Routines</a></h3>
       <p>Work that starts by itself, on a time or an event.</p>
-      <button type="button" class="piece app" aria-label="Show a routine running" {...play('800 400 400 400 400 0')}>
+      <button type="button" class="piece app" aria-label="Show a routine running" {...play('300 400 400 400 400 0')}>
         <b>Check the open pull requests</b>
         <span class="sub">Every weekday at 9:00</span>
         <span class="runs">{['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].map((day, index) => <i><Glyph {...week.states(`0:idle ${index + 1}:done`)} />{day}</i>)}</span>
@@ -27,7 +27,7 @@ const [week, goal, page, plugin] = [demo(5), demo(4), demo(2), demo(1)]
     <article class="goals">
       <h3><a href={`${GUIDE}/goals.md`}>Goals</a></h3>
       <p>An agent keeps going, turn after turn, until it is met.</p>
-      <button type="button" class="piece app" aria-label="Show a goal being met" {...play('800 700 700 700 0')}>
+      <button type="button" class="piece app" aria-label="Show a goal being met" {...play('300 600 600 600 0')}>
         <b>Every page loads in under a second</b>
         <span class="turns">{['3.1 s', '1.9 s', '1.2 s', '0.8 s'].map((time, index) => <i {...goal.at(`${index}-`)}>{time}</i>)}</span>
         <span class="met" {...goal.at('4')}><Glyph data-state="done" />Goal completed</span>
@@ -54,7 +54,7 @@ const [week, goal, page, plugin] = [demo(5), demo(4), demo(2), demo(1)]
     <article class="browser">
       <h3><a href={`${GUIDE}/browser-and-computer.md`}>Browser and devices</a></h3>
       <p>Agents open what they built and try it.</p>
-      <button type="button" class="piece app" aria-label="Show an agent using a page" {...play('1000 800 0')}>
+      <button type="button" class="piece app" aria-label="Show an agent using a page" {...play('300 900 0')}>
         <span class="address">localhost:3000/pricing</span>
         <span class="switch" {...page.states('0:monthly 2:yearly')}><em>Monthly</em><em>Yearly</em><i></i></span>
         <span class="price"><strong {...page.at('0-1')}>$20</strong><strong {...page.at('2')}>$200</strong></span>
@@ -65,8 +65,8 @@ const [week, goal, page, plugin] = [demo(5), demo(4), demo(2), demo(1)]
     <article class="plugins">
       <h3><a href="/plugins">Plugins</a></h3>
       <p>Add tools, skills and servers for every agent at once.</p>
-      <button type="button" class="piece app" aria-label="Show a plugin being installed" {...play('1000 0')}>
-        <span class="get"><b>GitHub</b><span class="put"><em {...plugin.at('0')}>Install</em><em {...plugin.at('1')}><Glyph data-state="done" />Installed</em></span></span>
+      <button type="button" class="piece app" aria-label="Show a plugin being installed" {...play('300 900 0')}>
+        <span class="get"><b>GitHub</b><span class="put"><em {...plugin.at('0')}>Install</em><em {...plugin.at('1')}>Installing</em><em {...plugin.at('2')}><Glyph data-state="done" />Installed</em></span></span>
         <Begin />
       </button>
     </article>
@@ -132,6 +132,13 @@ const [week, goal, page, plugin] = [demo(5), demo(4), demo(2), demo(1)]
     color: var(--app-text);
     font-size: 15px;
     text-align: left;
+  }
+  /* It lights up first, all of it: what moves inside is lower than the edge that comes into view. */
+  .piece {
+    transition: opacity var(--show) var(--settle);
+  }
+  .piece[data-step='0'] {
+    opacity: 0.6;
   }
   .piece b {
     font-size: 17px;

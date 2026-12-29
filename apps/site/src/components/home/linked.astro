@@ -6,14 +6,14 @@ import Tile from './app/tile.astro'
 import Words from './app/words.astro'
 import { demo, REQUESTS, RUNS, when } from '@/lib/demo'
 
-const d = demo(1)
+const d = demo(2)
 const { question, answers, threads } = REQUESTS[0]!
-const states = d.states('0:run 1:ask 2:run 4:done')
-const SAYS = 'The thread is working.|The thread asks a question. Answer it on the phone or on the computer.|Answered on both.|The thread goes on.|The thread is finished.'
+const states = d.states('0:idle 1:run 2:ask 3:run 5:done')
+const SAYS = 'You sent a request.|The thread is working.|The thread asks a question. Answer it on the phone or on the computer.|Answered on both.|The thread goes on.|The thread is finished.'
 const DEVICES = ['phone', 'computer'] as const
 ---
 
-<Demo label="One thread on a phone and a computer" times="1200 0? 1000 1600 0?" still={1} says={SAYS} class="linked">
+<Demo label="One thread on a phone and a computer" times="1000 2400 0? 1000 1600 0?" still={2} says={SAYS} class="linked">
   <div class="pair">
     {DEVICES.map((device, index) => (
       <div class:list={['app', device === 'phone' ? 'phone' : 'win']} role="group" aria-label={device === 'phone' ? 'On your phone' : 'On your computer'}>
@@ -21,7 +21,7 @@ const DEVICES = ['phone', 'computer'] as const
           <div class="side" aria-hidden="true">
             <div class="lights"><i></i><i></i><i></i></div>
             <ul>
-              <li>Needs you <span class="count" {...d.at('1')}>1</span></li>
+              <li>Needs you <span class="count" {...d.at('2')}>1</span></li>
               <li>Pull requests</li>
               <li>Issues</li>
             </ul>
@@ -41,16 +41,16 @@ const DEVICES = ['phone', 'computer'] as const
           <header><span>{threads[2]}</span><Words {states} /></header>
           <div class="lines">
             <p class="bubble">Add yearly plans to pricing.</p>
-            <p>The pricing page has monthly plans only. I’ll add a switch for paying yearly.</p>
-            <p class="told" {...d.at('2-')}><span>Answered 1 question</span><b>{answers.map((answer, value) => <span {...when('answer', value)}>{answer}</span>)}</b></p>
-            <p {...d.at('3-')}>Adding the switch, with that written beside each yearly price.</p>
-            <p {...d.at('4-')}>Done. Pull request #7 is open, and its checks passed.</p>
+            <p {...d.at('1-')}>The pricing page has monthly plans only. I’ll add a switch for paying yearly.</p>
+            <p class="told" {...d.at('3-')}><span>Answered 1 question</span><b>{answers.map((answer, value) => <span {...when('answer', value)}>{answer}</span>)}</b></p>
+            <p {...d.at('4-')}>Adding the switch, with that written beside each yearly price.</p>
+            <p {...d.at('5-')}>Done. Pull request #7 is open, and its checks passed.</p>
           </div>
-          <div class="sheet" {...d.at('1')}>
+          <div class="sheet" {...d.at('2')}>
             <p>{question}</p>
             <div class="options">
               {answers.map((answer, value) => (
-                <button type="button" class="option" data-set={`answer:${value} by:${index}`} data-go="2">
+                <button type="button" class="option" data-set={`answer:${value} by:${index}`} data-go="3">
                   <span class="radio" aria-hidden="true"></span>
                   <b>{answer}</b>
                   {value === 0 && <i>Recommended</i>}

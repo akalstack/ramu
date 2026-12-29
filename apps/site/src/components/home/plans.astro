@@ -23,7 +23,7 @@ const NOTES = [
 const SAYS = 'The thread runs on Claude.|Claude’s plan runs out.|The thread moved to Codex and works on.|Codex’s plan runs out.|The thread moved to Antigravity and works on.|Claude has room again.|The thread went back to Claude.'
 ---
 
-<Demo label="Use up a plan and see the thread move on" times="1200? 1600 0? 1600 0? 1600 0?" still={2} says={SAYS}>
+<Demo label="Use up a plan and see the thread move on" times="1000? 1600 0? 1600 0? 1600 0?" still={2} says={SAYS}>
   <div class="plans">
     <div class="rider" {...d.states('0:0 2:1 4:2 6:0')}>
       <span><Glyph data-state="run" /> Fix the unreliable checkout test</span>
