@@ -233,9 +233,9 @@ export function SearchChats({ onClose }: { onClose: () => void }) {
         onMouseMove={() => setSelected(index)}
         onClick={() => open(result)}
       >
-        <span className="palette-icon text-muted-foreground flex flex-none">
+        <span className="palette-icon text-muted-foreground flex w-4 flex-none justify-center">
           {!hit ? (
-            <RowMark task={task} repository={threadProjectIcon(ws.projects, task.projectId)} size={15} />
+            <RowMark task={task} repository={threadProjectIcon(ws.projects, task.projectId)} />
           ) : hit.role === 'user' ? (
             <User size={15} />
           ) : lead ? (

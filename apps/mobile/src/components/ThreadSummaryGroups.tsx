@@ -133,7 +133,7 @@ function SummaryThreadRow({ chat, named, onPress }: { chat: Chat; named: boolean
   const stage = pr && taskPullRequestState(pr)
   return (
     <SheetOption
-      leading={<RowMark chat={chat} computerId={chat.computerId} />}
+      leading={<RowMark chat={chat} computerId={chat.computerId} lines={repository ? 2 : 1} />}
       title={chat.title}
       help={repository}
       trailing={

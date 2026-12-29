@@ -219,7 +219,7 @@ function ThreadTriageRow({
             ...(look.tone === 'bad' ? { badge: 'failed' as const } : {}),
           }
         : {
-            lead: <RowMark chat={chat ?? { projectId: STANDALONE }} computerId={row.chat.computerId} size={18} />,
+            lead: <RowMark chat={chat ?? { projectId: STANDALONE }} computerId={row.chat.computerId} />,
             mark: <Mark size={14} color={toneColor} />,
           })}
       title={title}
@@ -249,7 +249,7 @@ function OtherTriageRow({
     <ListRow
       {...(item.kind === 'held'
         ? {
-            lead: <ThreadMark computerId={item.host} projectId={item.held.projectId} size={18} />,
+            lead: <ThreadMark computerId={item.host} projectId={item.held.projectId} />,
             mark: <Mark size={14} color={color} />,
           }
         : { lead: <Mark size={18} color={color} /> })}
@@ -405,7 +405,7 @@ function OfflineRow({ row }: { row: BriefRow }) {
     <ListRow
       {...(chat
         ? {
-            lead: <RowMark chat={chat} computerId={chat.computerId} size={18} />,
+            lead: <RowMark chat={chat} computerId={chat.computerId} />,
             mark: <Mark size={14} color={c.text3} />,
           }
         : { lead: <Mark size={18} color={c.text3} />, badge: 'idle' as const })}

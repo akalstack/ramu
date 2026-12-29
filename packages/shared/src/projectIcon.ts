@@ -60,14 +60,25 @@ export function projectMonogram(name: string): string {
   return letters ? letters.toLocaleUpperCase() : '#'
 }
 
+/** The smallest letters a list row's tile shows, by app: anything smaller can't be read there. */
+export const MONOGRAM_LEAST = { desktop: 9, phone: 10 } as const
+/** From this width on a tile leads a row and its letters are meant to be read; a smaller one only sits beside a name. */
+const READ_FROM = 16
+
 /**
- * The monogram's font size in a tile `size` wide: in proportion to the tile and at least 7 where the tile has room,
- * yet always small enough that two letters fit whole (a row's 11–14pt project mark) rather than being cut at its edge.
+ * The letters a tile `size` wide shows and their font size: in proportion to the tile, and never cut at its edge. Where
+ * they are meant to be read they are at least `least`, and one letter stands for two that would not fit at that size.
  */
-export function monogramFontSize(size: number, letters: string): number {
-  const two = Array.from(letters).length > 1
-  const wanted = Math.max(7, Math.round(size * (two ? 0.4 : 0.5)))
-  return Math.min(wanted, Math.floor(size * (two ? 0.55 : 0.7)))
+export function monogramFor(name: string, size: number, least: number): { letters: string; fontSize: number } {
+  const letters = projectMonogram(name)
+  const [first, second] = Array.from(letters)
+  const two = second !== undefined
+  const read = size >= READ_FROM
+  // Two letters take about 1.6 of their font size across, one about 1.
+  const room = size * (two ? 0.55 : 0.7)
+  if (read && two && room < least) return monogramFor(first!, size, least)
+  const share = two ? 0.4 : 0.5
+  return { letters, fontSize: Math.min(Math.max(read ? least : 7, Math.round(size * share)), Math.round(room)) }
 }
 
 /** A tile's background and letter colors in one theme. */

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { contrastRatio } from '../src/color'
-import { PROJECT_TILE_COLORS, monogramFontSize, projectMonogram, projectTileColor } from '../src/projectIcon'
+import { PROJECT_TILE_COLORS, MONOGRAM_LEAST, monogramFor, projectMonogram, projectTileColor } from '../src/projectIcon'
 
 it('takes the first letters of the first two words, else one letter', () => {
   expect(projectMonogram('ramu')).toBe('R')
@@ -27,18 +27,28 @@ it('keeps every tile readable in both themes', () => {
   }
 })
 
-it('sizes a monogram so two letters fit whole even in a row’s tiny tile', () => {
-  // Two letters take about 1.6 of their size across; the tile keeps them inside its width.
-  for (const size of [11, 12, 13, 14, 16, 20, 28, 48, 56]) {
-    expect(monogramFontSize(size, 'MA') * 1.6).toBeLessThanOrEqual(size)
-    expect(monogramFontSize(size, 'R')).toBeGreaterThanOrEqual(monogramFontSize(size, 'MA'))
-  }
-  // Readable at a row's size, and in proportion on a large tile.
-  expect(monogramFontSize(13, 'MA')).toBe(7)
-  expect(monogramFontSize(13, 'R')).toBe(7)
-  expect(monogramFontSize(48, 'MA')).toBe(19)
-  expect(monogramFontSize(48, 'R')).toBe(24)
-  // Letters are counted as characters, not code units.
-  expect(monogramFontSize(13, '日ア')).toBe(monogramFontSize(13, 'MA'))
-  expect(monogramFontSize(13, '𝔸')).toBe(monogramFontSize(13, 'R'))
+it('sizes letters to fit whole in any tile, one or two of them', () => {
+  for (const least of Object.values(MONOGRAM_LEAST))
+    for (const size of [11, 12, 13, 14, 16, 18, 20, 24, 28, 48, 56])
+      for (const name of ['my app', 'ramu', '日本 アプリ', '𝔸 b']) {
+        const { letters, fontSize } = monogramFor(name, size, least)
+        // Two letters take about 1.6 of their size across, one about 1.
+        expect(fontSize * (Array.from(letters).length > 1 ? 1.6 : 1)).toBeLessThanOrEqual(size)
+      }
+  // In proportion on a large tile, and small beside a name.
+  expect(monogramFor('my app', 48, 9)).toEqual({ letters: 'MA', fontSize: 19 })
+  expect(monogramFor('ramu', 48, 9)).toEqual({ letters: 'R', fontSize: 24 })
+  expect(monogramFor('my app', 13, 9)).toEqual({ letters: 'MA', fontSize: 7 })
+})
+
+it('keeps a row’s letters readable, with one letter where two would not be', () => {
+  const { desktop, phone } = MONOGRAM_LEAST
+  expect(monogramFor('my app', 20, desktop)).toEqual({ letters: 'MA', fontSize: 9 })
+  expect(monogramFor('my app', 16, desktop)).toEqual({ letters: 'M', fontSize: 9 })
+  expect(monogramFor('my app', 24, phone)).toEqual({ letters: 'MA', fontSize: 10 })
+  expect(monogramFor('my app', 20, phone)).toEqual({ letters: 'MA', fontSize: 10 })
+  expect(monogramFor('my app', 18, phone)).toEqual({ letters: 'M', fontSize: 10 })
+  // Larger in-app text enlarges the tile, and its letters with it.
+  expect(monogramFor('my app', 30, phone)).toEqual({ letters: 'MA', fontSize: 12 })
+  expect(monogramFor('𝔸 b', 16, desktop).letters).toBe('𝔸')
 })

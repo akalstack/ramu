@@ -9324,6 +9324,12 @@ for (const os of ['ios', 'android']) {
       channel: { id: 'tg', name: 'Telegram' },
     }
     const ownChat = { ...telegram, channel: { id: 'ramu-chat', name: 'Chat', inApp: true } }
+    const { ThreadMark, RowMark } = load('components/ThreadMark.tsx', os, {
+      '../runtime/store': {
+        useStoreValue: (read) => read({ projects: [{ id: 'a:p', computerId: 'a', name: 'ramu' }] }),
+      },
+      '../runtime/projectIcons': { hostProjectId: (id, project) => project.replace(`${id}:`, '') },
+    })
     for (const conversation of [telegram, ownChat]) {
       tree = ChatRow({ chat: conversation, inChats: true })
       assert.equal(height(), 60)
@@ -9333,7 +9339,7 @@ for (const os of ['ios', 'android']) {
       const { ProjectMark } = load('components/ProjectMark.tsx', os)
       const mark = (appKind) => {
         tree = ChatRow({ chat: conversation, inChats: true, appKind })
-        return ProjectMark(find(tree, 'ProjectMark').props).type
+        return ProjectMark(RowMark(find(tree, 'RowMark').props).props).type
       }
       assert.equal(mark(), conversation === ownChat ? 'ProjectGlyph' : 'MessagesSquare')
       assert.equal(mark('telegram'), conversation === ownChat ? 'ProjectGlyph' : 'BrandIcon')
@@ -9341,14 +9347,9 @@ for (const os of ['ios', 'android']) {
     }
     // A thread leads with its repository's icon in the same place, once; an offline host keeps its own mark below.
     tree = ChatRow({ chat: placed })
-    assert.ok(!find(tree, 'ProjectMark'))
-    assert.equal(find(tree, 'ThreadMark').props.projectId, placed.projectId)
-    const { ThreadMark, RowMark } = load('components/ThreadMark.tsx', os, {
-      '../runtime/store': {
-        useStoreValue: (read) => read({ projects: [{ id: 'a:p', computerId: 'a', name: 'ramu' }] }),
-      },
-      '../runtime/projectIcons': { hostProjectId: (id, project) => project.replace(`${id}:`, '') },
-    })
+    const led = RowMark(find(tree, 'RowMark').props)
+    assert.equal(led.type, ThreadMark)
+    assert.equal(led.props.projectId, placed.projectId)
     // A thread read from its host names its repository without the host, as an archived one does.
     for (const projectId of ['a:p', 'p']) {
       const icon = ThreadMark({ computerId: 'a', projectId })
@@ -9357,17 +9358,31 @@ for (const os of ['ios', 'android']) {
     }
     assert.equal(ThreadMark({ computerId: 'a', projectId: 'no-project' }).type, 'ThreadGlyph')
     assert.equal(RowMark({ chat: ownChat, computerId: 'a' }).type, 'ProjectMark')
+    // Two lines have room for a larger icon than one, and a line glyph is smaller than a tile beside it.
+    const sizes = (lines, marks = { ThreadMark, RowMark }) => [
+      marks.ThreadMark({ computerId: 'a', projectId: 'p', lines }).props.size,
+      marks.ThreadMark({ computerId: 'a', projectId: 'no-project', lines }).props.size,
+      marks.RowMark({ chat: ownChat, computerId: 'a', lines }).props.size,
+    ]
+    assert.deepEqual(sizes(2), [24, 20, 20])
+    assert.deepEqual(sizes(1), [20, 18, 18])
+    // They grow with the in-app text size and stay inside a row's 32pt column.
+    const large = load('components/ThreadMark.tsx', os, {
+      '../theme': { ...theme, TEXT_SCALE: { larger: 1.25 }, useTheme: () => ({ c: palette, textSize: 'larger' }) },
+      '../runtime/store': {
+        useStoreValue: (read) => read({ projects: [{ id: 'a:p', computerId: 'a', name: 'ramu' }] }),
+      },
+      '../runtime/projectIcons': { hostProjectId: (id, project) => project.replace(`${id}:`, '') },
+    })
+    assert.deepEqual(sizes(2, large), [30, 25, 25])
     // While selecting, the circle takes the mark's place on both, at the same width, so no title moves.
     const reading = threadSelectionStub.useThreadSelection
     const markBox = () => nodes(tree).find((node) => node.props?.style?.width === 32)
     assert.ok(markBox())
     threadSelectionStub.useThreadSelection = () => ({ on: true, ids: new Set() })
-    for (const [row, mark] of [
-      [placed, 'ThreadMark'],
-      [ownChat, 'ProjectMark'],
-    ]) {
+    for (const row of [placed, ownChat]) {
       tree = ChatRow({ chat: row, selectable: true })
-      assert.ok(markBox() && !find(tree, mark))
+      assert.ok(markBox() && !find(tree, 'RowMark'))
     }
     threadSelectionStub.useThreadSelection = reading
     tree = ChatRow({ chat: telegram })
