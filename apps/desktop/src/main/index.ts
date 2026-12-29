@@ -1324,12 +1324,6 @@ async function main() {
     thisName = name
     announce()
   }
-  void runtimeInvoke(runtime, 'background.status')
-    .then((status) => {
-      thisDevice = status.os
-      thisHostId = status.hostId
-    })
-    .catch(() => {})
   const computers = new ComputerRegistry({
     thisDevice: () => thisDevice,
     servers,
@@ -1389,8 +1383,23 @@ async function main() {
     void readAccountHosts()
     void readOwnName()
   }
-  readNames()
   setInterval(readNames, 5 * 60_000).unref()
+  /**
+   * What the service says of this computer, read each time the window's own connection to it opens. Opening that one
+   * closes the connection used before it, along with every answer still on its way.
+   */
+  const readThisHost = () => {
+    readNames()
+    void runtimeInvoke(runtime, 'background.status').then(
+      (status) => {
+        if (thisDevice === status.os && thisHostId === status.hostId) return
+        thisDevice = status.os
+        thisHostId = status.hostId
+        announce()
+      },
+      () => {},
+    )
+  }
   const overviewReads = new HostOverviewQueue(async (id) => {
     if (!computers.exists(id) || computers.status(id) !== 'connected') throw new Error('That host is not connected')
     const endpoint = computers.endpoint(id)
@@ -1554,6 +1563,7 @@ async function main() {
       browserToken = null
       if (!payload.connected) browser.pauseForDisconnect()
       else {
+        readThisHost()
         // The service may have outlived an app update: tell it which release is installed here, and whether this app
         // installs updates itself, so it offers and downloads only what this app can use.
         void runtimeInvoke(runtime, 'updates.installedApp', [

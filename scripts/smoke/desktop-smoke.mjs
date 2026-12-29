@@ -215,6 +215,9 @@ test('desktop shell starts without fatal errors', async () => {
   // A stand-in keychain: macOS asks for a password before a build signed differently from the installed Ramu may read
   // Ramu's own entry, and the app would wait behind that prompt.
   const args = ['--use-mock-keychain']
+  const hostName = 'Named by the person'
+  mkdirSync(profile, { recursive: true })
+  writeFileSync(join(profile, 'host-name.json'), JSON.stringify({ name: hostName }))
   try {
     app = await electron.launch({
       ...(env.RAMU_PACKAGED_EXECUTABLE
@@ -234,6 +237,11 @@ test('desktop shell starts without fatal errors', async () => {
     await page.waitForSelector('nav.app-sidebar .sidebar-place[data-place="needs-you"]', { timeout: 15_000 })
     await page.waitForSelector('nav.app-sidebar .hosts-pill', { timeout: 15_000 })
     await delay(8_000)
+    // What the service says of this computer reaches the window at startup, not with the next read minutes later.
+    const { computers } = await page.evaluate(() => window.ramu.invoke('computers.list'))
+    const own = computers.find((computer) => computer.local)
+    assert.equal(own.ownName, hostName)
+    assert.ok(own.hostId, 'This computer has no host id')
     // The built local preview must boot its own editor/worker realm without a workspace bridge.
     await page.evaluate(
       () =>
