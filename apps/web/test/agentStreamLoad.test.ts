@@ -14,6 +14,8 @@ const state = vi.hoisted(() => ({
   /** The thread as its host sends it, and the work it left there. */
   rows: [] as { seq: number; event: object }[],
   work: [] as { seq: number; event: object }[],
+  /** The last rows a host sends of a long thread before the rest. */
+  tail: null as { complete: boolean; events: { seq: number; event: object }[] } | null,
   asked: 0,
   newest: { seq: 0 } as { seq: number; reply?: { seq: number; length: number } },
   checks: 0,
@@ -41,7 +43,7 @@ state.invoke = async (method, ...args) => {
     state.checks++
     return state.newest
   }
-  if (method === 'agent.tail') return null
+  if (method === 'agent.tail') return state.tail
   if (method === 'agent.work') {
     state.asked++
     const [, from, to] = args as [string, number, number]
@@ -117,6 +119,7 @@ beforeEach(() => {
   state.history = null
   state.gate = null
   state.rows = []
+  state.tail = null
   state.newest = { seq: 0 }
   state.checks = 0
   state.noted = []
@@ -175,7 +178,7 @@ it('is catching up until the first read returns when it opens on a kept copy', a
 })
 
 it('draws a thread read ahead before its host answers, and keeps those rows as the rest arrives', async () => {
-  const row = (seq: number, text: string) => ({ seq, event: { kind: 'text', text } as never })
+  const row = (seq: number, text: string) => ({ seq, event: { kind: 'user', text } as never })
   const tail = vi.spyOn(transcriptsAhead, 'tail')
   tail.mockReturnValue({ rows: new Map([[2, row(2, 'end')]]), cursor: 0 })
   const current = vi.spyOn(transcriptsAhead, 'isCurrent').mockReturnValue(true)
@@ -195,6 +198,50 @@ it('draws a thread read ahead before its host answers, and keeps those rows as t
   tail.mockRestore()
   current.mockRestore()
   sessionId = 's'
+})
+
+describe('a piece of a turn', () => {
+  const work = (seq: number) => ({ seq, event: { kind: 'tool-use', toolUseId: `u${seq}`, name: 'Bash' } })
+  const all = [{ seq: 1, event: { kind: 'user', text: 'Asked' } }, work(2), work(3), work(4)]
+  beforeEach(() => void (sessionId = `piece-${Math.random()}`))
+  afterEach(() => void (sessionId = 's'))
+
+  it('is not drawn as the conversation while the rest is read', async () => {
+    const release = held()
+    state.tail = { complete: false, events: [work(3), work(4)] }
+    state.rows = all
+    await open()
+    expect(stream).toMatchObject({ hydrating: true, events: [] })
+    await release()
+    expect(stream).toMatchObject({ hydrating: false, loadError: null })
+    expect(stream!.events).toHaveLength(4)
+  })
+
+  it('is not drawn or kept when it is a live row that came before the first read', async () => {
+    const release = held()
+    state.rows = all
+    await open()
+    await act(async () => state.listeners.get('agent:event')!({ sessionId, ...work(4) }))
+    await turns()
+    expect(stream).toMatchObject({ hydrating: true, events: [] })
+    // Left before the read ended, it is not what the thread opens on next time.
+    act(() => root?.unmount())
+    expect(heldTranscript('', sessionId)).toBeUndefined()
+    await release()
+  })
+
+  it('says why the rest could not be read, and is whole after a retry', async () => {
+    state.tail = { complete: false, events: [work(3), work(4)] }
+    state.history = new Error('The host took too long')
+    await open()
+    expect(stream).toMatchObject({ hydrating: false, events: [], loadError: 'The host took too long' })
+    state.history = null
+    state.rows = all
+    await act(async () => stream!.retry())
+    await turns()
+    expect(stream).toMatchObject({ hydrating: false, loadError: null })
+    expect(stream!.events).toHaveLength(4)
+  })
 })
 
 it('is catching up from a dropped connection until what it missed is read', async () => {

@@ -26,6 +26,16 @@ test('a thread let go keeps its last rows, from the start of a turn', () => {
     rowsLeft(items, 5).map((item) => item.id),
     [6, 7, 8, 9],
   )
+  // A last turn longer than that is kept whole: its last rows alone would show work without what it was for.
+  assert.deepEqual(
+    rowsLeft(items, 2).map((item) => item.id),
+    [9],
+  )
+  const long = items.map((item) => ({ ...item, kind: item.id === 2 ? 'user' : 'text' }))
+  assert.deepEqual(
+    rowsLeft(long, 3).map((item) => item.id),
+    [2, 3, 4, 5, 6, 7, 8, 9],
+  )
   const reply = items.map((item) => ({ ...item, kind: 'text' }))
   assert.equal(rowsLeft(reply, 5).length, 5)
 })

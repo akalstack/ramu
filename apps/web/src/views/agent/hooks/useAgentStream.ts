@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import type { AgentEvent, AgentSessionInfo, AgentSessionState, QueuedMessage } from '@ramu/shared/types'
 import { openWork, readWork, workHolds, workKey, type EarlierWork } from '@ramu/shared/chat/earlierWork'
 import { withoutToolPictures } from '@ramu/shared/chat/toolPictures'
+import { holdsTurn } from '@ramu/shared/chat/conversationLoad'
 import { behindHost, createMissedRows, type NewestRows } from '@ramu/shared/chat/missedRows'
 import { readTranscriptChanges } from '@ramu/shared/transcriptChanges'
 import { cachedDataOn, ipcQueryKeyOn, queryClient } from '../../../dataQueries'
@@ -39,7 +40,7 @@ globalThis.document?.addEventListener('visibilitychange', () => {
 /**
  * What a chat shows first: the rows this client holds in memory, else its last turns read ahead (`tail`), else the query
  * cache (which has no host sequence numbers), else the rows kept on disk (read in full once the host answers, as they
- * carry no change cursor).
+ * carry no change cursor). Rows that are only a piece of a turn are no conversation, so it loads instead.
  */
 function seedOf(host: string, sessionId: string) {
   const held = heldTranscript(host, sessionId)
@@ -47,11 +48,12 @@ function seedOf(host: string, sessionId: string) {
   // One left higher up opens where it was read, which its last turns may not reach.
   const left = savedChat(sessionId, host)
   const ahead = left && !left.stick ? undefined : transcriptsAhead.tail(host, sessionId)
-  if (ahead) return { events: eventsOf(ahead.rows), rows: ahead.rows, cursor: 0, tail: true }
+  if (ahead && holdsTurn(eventsOf(ahead.rows)))
+    return { events: eventsOf(ahead.rows), rows: ahead.rows, cursor: 0, tail: true }
   const events = cachedDataOn(host, 'agent.events', sessionId)
   if (events) return { events, rows: new Map(events.map((event, index) => [index + 1, { event }])), cursor: 0 }
   const saved = kept.read(host, sessionId)
-  if (!saved?.rows.size) return null
+  if (!saved || !holdsTurn(eventsOf(saved.rows))) return null
   return { events: eventsOf(saved.rows), rows: saved.rows, cursor: 0 }
 }
 
@@ -174,8 +176,12 @@ export function useAgentStream(sessionId: string, visible = true) {
       rows.reset()
       queueChanged = true
     }
+    // Until the first read, live rows alone or the last rows of a longer turn are not drawn or kept as the conversation.
+    let whole = !!cached
     const refreshEvents = () => {
       refresh.cancel()
+      whole ||= holdsTurn(eventsOf(stored))
+      if (!whole) return
       setLiveText(live)
       const { events: list, sequences } = rows.read(stored)
       setEventSequences(sequences)
@@ -220,6 +226,7 @@ export function useAgentStream(sessionId: string, visible = true) {
         }
       if (result.reset || result.events.length) rowsChanged()
       cursor = result.cursor
+      whole = true
       transcriptsAhead.opened(host, sessionId)
       newest = lastSeqOf(stored)
       tailShown = false
@@ -235,7 +242,7 @@ export function useAgentStream(sessionId: string, visible = true) {
       newest = lastSeqOf(stored)
       tailShown = true
       refreshEvents()
-      setHydrating(false)
+      if (whole) setHydrating(false)
     }
     let reads = 0
     const hydrate = async (announce = false, count = false): Promise<number> => {
@@ -354,7 +361,7 @@ export function useAgentStream(sessionId: string, visible = true) {
       readHydrated().catch((e) => {
         if (cancelled) return
         missed.failed()
-        const told = failedFirstRead({ away: away.current, held: stored.size > 0 })
+        const told = failedFirstRead({ away: away.current, held: whole })
         if (told !== 'wait') setSessionError(errorText(e))
         if (told === 'notice') setError(errorText(e))
         else if (told === 'pane') setLoadError(errorText(e))
@@ -362,7 +369,7 @@ export function useAgentStream(sessionId: string, visible = true) {
       })
     retryLoad.current = () => {
       setLoadError(null)
-      setHydrating(!stored.size)
+      setHydrating(!whole)
       if (!stored.size) void showTail()
       caughtUp(firstRead())
     }
@@ -426,7 +433,7 @@ export function useAgentStream(sessionId: string, visible = true) {
       globalThis.document?.removeEventListener?.('visibilitychange', onReturn)
       // Rows that arrived in the last frame still belong to what this client holds.
       if (refresh.pending()) refreshEvents()
-      else if (stored.size) holdTranscript(host, sessionId, { rows: stored, cursor })
+      else if (whole && stored.size) holdTranscript(host, sessionId, { rows: stored, cursor })
       if (own && cursor && !behind) transcriptsAhead.upToDate(host, sessionId)
       off()
       rewound()

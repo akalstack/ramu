@@ -1,4 +1,4 @@
-import { conversationLoad } from '@ramu/shared/chat/conversationLoad'
+import { conversationLoad, holdsTurn } from '@ramu/shared/chat/conversationLoad'
 import type { ComputerStatus } from './types'
 
 /** A host that is not online and not being connected to cannot answer; a chat on it says so instead of loading. */
@@ -50,7 +50,7 @@ export function threadView({
   sessionId: string | null | undefined
   /** The session whose opening read has ended. */
   openReady: string | null
-  /** A read of this transcript has arrived. A read that was cut short ends too, and says nothing about the thread. */
+  /** The whole transcript has arrived. A read that was cut short ends too, and says nothing about the thread. */
   transcriptRead: boolean
   status: ComputerStatus | undefined
   error: string | null
@@ -70,6 +70,15 @@ export function threadView({
   if (load === 'empty' && starting && !late) return { state: 'loading', over: true }
   return { state: load === 'ready' ? 'empty' : load, over: false }
 }
+
+/**
+ * The rows an open thread may draw of those this phone holds: none while they are only a piece of a turn and the thread
+ * was not read whole, so the screen says that it loads, or why it could not, in place of work without its message.
+ */
+export const drawableItems = <T extends { kind: string }>(
+  items: readonly T[],
+  transcriptRead: boolean,
+): readonly T[] => (transcriptRead || holdsTurn(items) ? items : [])
 
 /** What the phone knows of a thread it asked the host for by itself. */
 export type ThreadLookup = 'reading' | 'deleted' | 'failed' | null

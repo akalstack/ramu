@@ -191,6 +191,25 @@ describe('agent.changes', () => {
     svc.stop(id)
   })
 
+  it('goes on with a snapshot in parts though more than a part changed since its first', async () => {
+    const { svc, id, record } = await start()
+    const write = (from: number, to: number) => {
+      for (let index = from; index < to; index++)
+        record({ kind: 'text', text: `note ${index}\n\n`, messageId: `n${index}` } as AgentEvent)
+    }
+    write(0, 7)
+    let part = svc.changes(id, 0, 0, 3, undefined, true, 0)
+    const { cursor } = part
+    const seen = part.events.map((entry) => entry.seq)
+    write(7, 14)
+    for (let parts = 0; part.after !== undefined && parts < 20; parts++) {
+      part = svc.changes(id, cursor, 0, 3, undefined, true, part.after)
+      seen.push(...part.events.map((entry) => entry.seq))
+    }
+    expect(seen).toEqual(svc.changes(id, 0, 0).events.map((entry) => entry.seq))
+    svc.stop(id)
+  })
+
   it('sends a full snapshot first, then only what changed, including rows edited in place', async () => {
     const { svc, id, record } = await start()
     const first = svc.changes(id, 0, 0)

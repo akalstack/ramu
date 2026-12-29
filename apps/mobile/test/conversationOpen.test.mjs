@@ -4,7 +4,13 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
-import { missingThread, OPEN_LIMIT_MS, shouldLookUpThread, threadView } from '../src/runtime/conversationOpen.ts'
+import {
+  drawableItems,
+  missingThread,
+  OPEN_LIMIT_MS,
+  shouldLookUpThread,
+  threadView,
+} from '../src/runtime/conversationOpen.ts'
 
 const require = createRequire(import.meta.url)
 
@@ -320,4 +326,12 @@ test('a thread an agent is starting shows that thread’s message and how the st
   const own = draw({ state: 'starting' })
   assert.equal(find(own, 'UserBubble')[0].props.text, 'Show the ETA')
   assert.match(textOf(own), /Starting the agent…/)
+})
+
+test('rows that are only a piece of a turn are not drawn until the thread was read whole', () => {
+  const work = [{ kind: 'tool' }, { kind: 'text' }]
+  assert.deepEqual(drawableItems(work, false), [])
+  assert.equal(drawableItems(work, true), work)
+  const turn = [{ kind: 'user' }, ...work]
+  assert.equal(drawableItems(turn, false), turn)
 })

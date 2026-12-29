@@ -26,21 +26,20 @@ const MAX_PARTS = 500
  */
 export async function readTranscriptChanges(read: ReadChanges, cursor: number): Promise<TranscriptChanges> {
   let result = await read(cursor, 0)
-  if (result.reset && result.more && result.after !== undefined) {
-    // A snapshot in parts: keep the first part's cursor, so rows edited while it was read still arrive next time.
-    const first = result
-    const events = [...result.events]
-    for (let parts = 1; result.more && result.after !== undefined && parts < MAX_PARTS; parts++) {
-      result = await read(first.cursor, result.after)
-      events.push(...result.events)
-    }
-    return { reset: true, cursor: first.cursor, lastSeq: first.lastSeq, revision: first.revision, events }
-  }
+  let parts = 1
   const events = [...result.events]
-  for (let parts = 1; result.more && !result.reset && parts < MAX_PARTS; parts++) {
+  for (; result.more && !result.reset && parts < MAX_PARTS; parts++) {
     result = await read(result.cursor, 0)
-    if (result.reset) return result
+    if (result.reset) events.length = 0
     events.push(...result.events)
   }
-  return { reset: result.reset, cursor: result.cursor, lastSeq: result.lastSeq, revision: result.revision, events }
+  if (!result.reset)
+    return { reset: false, cursor: result.cursor, lastSeq: result.lastSeq, revision: result.revision, events }
+  // A snapshot in parts: keep the first part's cursor, so rows edited while it was read still arrive next time.
+  const { cursor: from, lastSeq, revision } = result
+  for (; result.more && result.after !== undefined && parts < MAX_PARTS; parts++) {
+    result = await read(from, result.after)
+    events.push(...result.events)
+  }
+  return { reset: true, cursor: from, lastSeq, revision, events }
 }

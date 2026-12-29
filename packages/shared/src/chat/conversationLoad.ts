@@ -5,6 +5,13 @@
  */
 export type ConversationLoad = 'ready' | 'loading' | 'empty' | 'offline' | 'error'
 
+/**
+ * Whether these rows hold a turn from its start. A host sends the last rows of a long thread first, and in a turn longer
+ * than that they are only its work: neither what was asked nor what came of it, which must not pass for the conversation.
+ */
+export const holdsTurn = (rows: readonly { readonly kind: string }[]): boolean =>
+  rows.some(({ kind }) => kind === 'user')
+
 export function conversationLoad({
   shown,
   loading,

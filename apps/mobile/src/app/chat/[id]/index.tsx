@@ -14,7 +14,7 @@ import { ThreadInfoSheet } from '../../../components/ThreadInfo'
 import { ConversationState } from '../../../components/ConversationState'
 import type { ConversationLoad } from '@ramu/shared/chat/conversationLoad'
 import { ChatStartView } from '../../../components/ChatStartView'
-import { coverMarkBox, missingThread, threadView } from '../../../runtime/conversationOpen'
+import { coverMarkBox, drawableItems, missingThread, threadView } from '../../../runtime/conversationOpen'
 import { useThreadLookup } from '../../../runtime/useThreadLookup'
 import { archivedByText } from '../../../runtime/archivedThreads'
 import { shareRows } from '../../../runtime/shareRows'
@@ -448,10 +448,15 @@ function ChatView({
   const parked = useParkedThread(listed)
   const hostStart = useHostStart(listed, !!parked.data)
   // Until its agent starts, every part of the screen names what it starts on, never the default provider.
-  const chat = useMemo(
-    () => listed && shownChat(listed, parked.data, hostStart.data),
-    [listed, parked.data, hostStart.data],
+  const transcriptRead = useStoreValue(
+    (store) => !!listed?.sessionId && store.transcriptRead(listed.computerId, listed.sessionId),
   )
+  const chat = useMemo(() => {
+    if (!listed) return listed
+    const shown = shownChat(listed, parked.data, hostStart.data)
+    const items = shown.sessionId ? drawableItems(shown.items, transcriptRead) : shown.items
+    return items.length === shown.items.length ? shown : { ...shown, items: [...items] }
+  }, [listed, parked.data, hostStart.data, transcriptRead])
   // A new approval comes up as its sheet by itself, once: closing it leaves the Approval needed chip to open it again.
   const waitingApproval = chat ? pendingApproval(chat)?.id : undefined
   useEffect(() => {
@@ -1052,7 +1057,8 @@ function ChatView({
     void Promise.all([read, reviewsRead.current.catch(() => {})]).then(([failed]) => {
       if (openRead.current !== mine) return
       // Rows held here stay on screen and a notice says the read failed; with none, the list says so with Retry.
-      if (failed && latest().chats.find((c) => c.id === id)?.items?.length) showError(failed)
+      const held = latest().chats.find((c) => c.id === id)?.items ?? []
+      if (failed && drawableItems(held, latest().transcriptRead(chat!.computerId, sessionId)).length) showError(failed)
       else setOpenError(failed)
       setOpenReady(sessionId)
     })
@@ -1808,7 +1814,7 @@ function ChatView({
     starting: !!chat.startSettings,
     sessionId: chat.sessionId,
     openReady,
-    transcriptRead: !!chat.sessionId && store.transcriptRead(chat.computerId, chat.sessionId),
+    transcriptRead,
     status: computer?.status,
     error: openError,
     late,

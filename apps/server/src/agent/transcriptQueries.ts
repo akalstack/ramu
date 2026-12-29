@@ -100,7 +100,8 @@ export function readTranscript(db: DatabaseSync, job: TranscriptJob): Transcript
   // A replay is bounded by rows and by serialized size; past either, the client gets the authoritative snapshot.
   if (changed && !changed.more && changed.bytes <= maxBytes && !(paged && snapshotAfter))
     return { head, events: changed.events, delta: true, changes: { reset: false, cursor: head.rev } }
-  if (changed && paged && (changed.more || changed.bytes > maxBytes))
+  // A snapshot already begun goes on in its own parts, however much changed since its first.
+  if (changed && paged && !snapshotAfter && (changed.more || changed.bytes > maxBytes))
     return {
       head,
       events: changed.events,
