@@ -357,6 +357,47 @@ test('desktop shell starts without fatal errors', async () => {
     await topIsClear('the workspace panel')
     // With no tab open the panel lists what it can open.
     await page.click('[data-start-list] [data-place="files"]')
+    // A panel tab keeps its size and its whole name at rest, under the pointer, with keyboard focus and when it is shown.
+    await page.click('.workspace-tab-toolbar button[aria-label="Open tab"]')
+    await page.locator('[data-panel-plus-menu] [cmdk-item]', { hasText: 'Browser' }).click()
+    await page.waitForSelector('.view-tab.active:has-text("Browser")')
+    await page.locator('.view-tab', { hasText: 'Files' }).click()
+    await page.waitForSelector('.view-tab.active:has-text("Files")')
+    const tab = page.locator('.view-tab', { hasText: 'Browser' })
+    const tabLook = () =>
+      tab.evaluate((element) => {
+        const name = element.querySelector('.tab-face')
+        const close = element.querySelector('.tab-close').getBoundingClientRect()
+        const box = name.getBoundingClientRect()
+        const long = name.querySelector('.tab-title')
+        return {
+          tab: element.getBoundingClientRect().width,
+          name: box.width,
+          mask: getComputedStyle(name).maskImage,
+          clear: box.right <= close.left,
+          cut: name.scrollWidth > name.clientWidth || (!!long && long.scrollWidth > long.clientWidth),
+        }
+      })
+    for (const title of ['Browser', 'Browser with a name much longer than any tab has room for on its strip']) {
+      if (title !== 'Browser')
+        await tab.evaluate((element, words) => {
+          const label = document.createElement('span')
+          label.className = 'tab-title min-w-0 truncate'
+          label.textContent = words
+          element.querySelector('.tab-face').append(label)
+        }, title)
+      await page.mouse.move(700, 500)
+      const rest = await tabLook()
+      assert.deepEqual([rest.mask, rest.clear, rest.cut], ['none', true, title !== 'Browser'], title)
+      await tab.hover()
+      assert.deepEqual(await tabLook(), rest, `${title}: pointed at`)
+      await page.mouse.move(700, 500)
+      await tab.locator('.tab-close').focus()
+      assert.deepEqual(await tabLook(), rest, `${title}: with focus`)
+      await tab.evaluate((element) => element.classList.add('active'))
+      assert.deepEqual(await tabLook(), rest, `${title}: shown`)
+      await tab.evaluate((element) => element.classList.remove('active'))
+    }
     await page.click('.workspace-tab-toolbar button[aria-label="Maximize workspace"]')
     await topControlsAreClear('the workspace panel, maximized')
     await page.keyboard.press('ControlOrMeta+,')
