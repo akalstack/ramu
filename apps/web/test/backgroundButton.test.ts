@@ -1,10 +1,16 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createElement } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { OpenMemory } from '@ramu/shared/chat/openFolds'
+import { createShownButtons } from '@ramu/shared/chat/shownButtons'
 import type { ThreadHold } from '@ramu/shared/types'
 import { BackgroundButton } from '../src/views/agent/components/BackgroundButton'
 import { ToolGroup } from '../src/views/agent/components/ToolGroup'
+import { TurnStatus } from '../src/views/agent/components/TurnStatus'
+import { OpenRows } from '../src/views/agent/lib/openRows'
+import { RowButtons } from '../src/views/agent/lib/shownButtons'
+import { createTurnClock } from '../src/views/agent/lib/turnClock'
 import { moveToBackground } from '../src/views/agent/lib/moveToBackground'
 
 const state = vi.hoisted(() => ({ hold: undefined as unknown }))
@@ -16,6 +22,11 @@ vi.mock('../src/chat/ToolText', () => ({ ToolAsked: () => null, ToolPrinted: () 
 
 // The group's scroller measures its fade, which jsdom cannot animate.
 Element.prototype.getAnimations = () => []
+globalThis.matchMedia = (() => ({
+  matches: true,
+  addEventListener() {},
+  removeEventListener() {},
+})) as unknown as typeof matchMedia
 globalThis.ResizeObserver = class {
   observe() {}
   unobserve() {}
@@ -84,4 +95,68 @@ it('asks the host for that call and says a refusal in the person’s language', 
   await expect(moveToBackground(invoke, 's', 'toolu_1')).rejects.toThrow(
     't:This command can’t be moved to the background. It may have just finished.',
   )
+})
+
+it('with tool calls hidden, the end line names the call and offers the button only while no open row does', () => {
+  const folds = new OpenMemory()
+  const draw = (tools: string[], open: boolean) =>
+    createElement(
+      OpenRows.Provider,
+      { value: folds },
+      createElement(
+        RowButtons.Provider,
+        { value: rows },
+        open
+          ? createElement(ToolGroup, {
+              tools: tools.map((id) => ({
+                kind: 'tool-use' as const,
+                toolUseId: id,
+                name: 'Bash',
+                summary: `run ${id}`,
+              })),
+              results: new Map([['first', { kind: 'tool-result', toolUseId: 'first', summary: '' }]]) as never,
+              cwd: '',
+              active: true,
+              onBackground: vi.fn(),
+            })
+          : null,
+        createElement(
+          'footer',
+          null,
+          createElement(TurnStatus, {
+            state: { call: 'Run tests' },
+            clock: { ...createTurnClock(), shown: () => true },
+            since: null,
+            stepsKey: 'turn-1',
+            icon: createElement('i', { id: 'mark' }),
+            movable: { id: 'bash', move: vi.fn() },
+          }),
+        ),
+      ),
+    )
+  const rows = createShownButtons()
+  const view = render(draw(['first', 'bash'], false))
+  const line = () => {
+    const end = view.container.querySelector('footer')!
+    return {
+      call: end.textContent!.includes('Run tests'),
+      icon: !!end.querySelector('#mark'),
+      button: end.textContent!.includes('Run in background'),
+      height: end.firstElementChild!.className.split(' ').includes('h-6'),
+    }
+  }
+  const buttons = () => screen.getAllByRole('button', { name: /Run in background/ }).length
+  expect(line()).toEqual({ call: true, icon: true, button: true, height: true })
+  // Open, the group names the call, but closed it has no button, so the line keeps that alone.
+  act(() => folds.set('turn-1', true))
+  view.rerender(draw(['first', 'bash'], true))
+  expect(line()).toEqual({ call: false, icon: false, button: true, height: true })
+  expect(buttons()).toBe(1)
+  act(() => folds.set('tools:first', true))
+  expect(line()).toEqual({ call: false, icon: false, button: false, height: true })
+  expect(buttons()).toBe(1)
+  act(() => folds.set('turn-1', false))
+  view.rerender(draw(['first', 'bash'], false))
+  expect(line()).toEqual({ call: true, icon: true, button: true, height: true })
+  expect(buttons()).toBe(1)
 })

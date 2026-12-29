@@ -26,6 +26,7 @@ import * as helperPresentation from '../../../packages/shared/src/chat/helperPre
 import * as terminalExit from '../../../packages/shared/src/terminalExit.ts'
 import * as asideMarks from '../../../packages/shared/src/chat/asideMark.ts'
 import * as threadDone from '../../../packages/shared/src/chat/threadDone.ts'
+import * as shownButtons from '../../../packages/shared/src/chat/shownButtons.ts'
 import * as turnHeadline from '../../../packages/shared/src/chat/turnHeadline.ts'
 import * as turnPauses from '../../../packages/shared/src/chat/turnPauses.ts'
 import * as pickedFiles from '../src/runtime/pickedFiles.ts'
@@ -296,6 +297,7 @@ function load(file, os, given = {}, globals = {}) {
     '@ramu/shared/chat/workRow': workRow,
     '@ramu/shared/chat/asideMark': asideMarks,
     '@ramu/shared/chat/threadDone': threadDone,
+    '@ramu/shared/chat/shownButtons': shownButtons,
     '@ramu/shared/chat/turnHeadline': turnHeadline,
     '@ramu/shared/chat/turnPauses': turnPauses,
     // A thread with no aside yet; the hook itself reads the host, which these screens' tests stand in for.
@@ -2844,6 +2846,15 @@ function hookHarness() {
     memos[index] = { deps, value }
     return value
   }
+  function effect(run, deps) {
+    const index = effectIndex++
+    const previous = effects[index]
+    if (previous && deps?.every((dep, i) => Object.is(dep, previous.deps?.[i]))) return
+    pending.push(() => {
+      previous?.cleanup?.()
+      effects[index] = { deps, cleanup: run() }
+    })
+  }
   return {
     react: {
       memo: (component) => component,
@@ -2864,15 +2875,8 @@ function hookHarness() {
       },
       // Each render reads the store afresh, so a change shows on the next render.
       useSyncExternalStore: (_subscribe, snapshot) => snapshot(),
-      useEffect(run, deps) {
-        const index = effectIndex++
-        const previous = effects[index]
-        if (previous && deps?.every((dep, i) => Object.is(dep, previous.deps?.[i]))) return
-        pending.push(() => {
-          previous?.cleanup?.()
-          effects[index] = { deps, cleanup: run() }
-        })
-      },
+      useEffect: effect,
+      useLayoutEffect: effect,
     },
     render(run) {
       stateIndex = refIndex = effectIndex = memoIndex = 0
@@ -9940,6 +9944,10 @@ test('the phone’s line at the end of a running chat says what the desktop’s 
   const hidden = { ...goal, call: { words: 'Run tests', icon: 'terminal' } }
   assert.equal(line(hidden, true, { callShown: true }), 'Run tests')
   assert.equal(line(hidden, false, { callShown: true }), 'Run tests · 2h 05m')
+  // With the steps open their rows name the call and the thought.
+  const open = { callShown: true, steps: { open: true, toggle() {} } }
+  assert.equal(line({ ...hidden, thinking: true }, true, open), undefined)
+  assert.equal(line({ ...hidden, thinking: true }, false, open), 'Working on goal for 2h 05m')
   const screen = { ...running, hold: { kind: 'screen', position: 1 } }
   assert.match(line(screen, false), /screen/i)
   const commands = [
@@ -21727,13 +21735,14 @@ test('with tool calls hidden, the phone’s status line carries Run in backgroun
     '@ramu/shared/chat/threadStatus': { queuedCall: (hold, id) => (hold?.call === id ? {} : null) },
   })
   const bash = (id, status) => ({ kind: 'tool', id, status, source: { name: 'Bash' } })
-  const line = (items, extra) =>
+  const line = (items, extra, props) =>
     nodes(
       hooks.render(() =>
         WorkingLine({
           chat: { computerId: 'a', status: 'running', activityLabel: 'Working', items, ...extra },
           inline: true,
           callShown: true,
+          ...props,
         }),
       ),
     ).find((node) => node.type?.name === 'QuietLink')
@@ -21742,4 +21751,11 @@ test('with tool calls hidden, the phone’s status line carries Run in backgroun
   assert.equal(line([bash('done', 'completed')]), undefined)
   // A command still waiting for room has nothing to move yet.
   assert.equal(line([bash('now', 'in_progress')], { hold: { kind: 'room', call: 'now' } }), undefined)
+  // Its opened row carries the button while the steps are open; with them closed the line has it again.
+  const rowButtons = { has: (id) => id === 'now', subscribe: () => () => {} }
+  const steps = (open) => ({ open, toggle() {} })
+  const now = [bash('now', 'in_progress')]
+  assert.equal(line(now, {}, { rowButtons, steps: steps(true) }), undefined)
+  assert.ok(line(now, {}, { rowButtons, steps: steps(false) }))
+  assert.ok(line(now, {}, { rowButtons: { ...rowButtons, has: () => false }, steps: steps(true) }))
 })

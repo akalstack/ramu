@@ -146,6 +146,21 @@ describe('toolCountsLine', () => {
 })
 
 describe('statusLine', () => {
+  it('names the latest call or thought only while no open row does, and keeps every other word', () => {
+    const call = { call: 'Run tests', thinking: true }
+    expect(statusLine(say, { ...call, clockShown: true }, '3s')).toBe('Run tests')
+    expect(statusLine(say, { ...call, stepsOpen: true, clockShown: true }, '3s')).toBeNull()
+    expect(statusLine(say, { ...call, stepsOpen: true }, '3m 00s')).toBe('Working for 3m 00s')
+    expect(statusLine(say, { ...call, stepsOpen: true, compacting: true, clockShown: true })).toBe(
+      'Compacting context…',
+    )
+    expect(
+      statusLine(say, { ...call, stepsOpen: true, waitingOn: [{ name: 'Explore' }], clockShown: true }, '3s'),
+    ).toBe('Waiting on Explore')
+    expect(statusLine(say, { ...call, stepsOpen: true, paused: 'person' }, '3s')).toBe('Waiting for you · worked 3s')
+    expect(statusLine(say, { sending: true, stepsOpen: true })).toBe('Sending…')
+  })
+
   it('leaves the time to the top of the turn while that is in view, and says it once it is not', () => {
     expect(statusLine(say, { goal: true, clockShown: true }, '2h 05m')).toBeNull()
     expect(statusLine(say, { clockShown: true }, '3s')).toBeNull()

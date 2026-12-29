@@ -458,7 +458,9 @@ const ToolCall = memo(function ToolCall({
         <ChevronRight size={12} className={CARET_CLASS} aria-hidden="true" />
       </CollapsibleTrigger>
       {/* The phone's quiet button, beside the row's line rather than inside it: pressing it must not open the row. */}
-      {model.tag?.action === 'background' && <BackgroundButton onBackground={() => onBackground?.(t.toolUseId)} />}
+      {model.tag?.action === 'background' && (
+        <BackgroundButton rowOf={t.toolUseId} onBackground={() => onBackground?.(t.toolUseId)} />
+      )}
       {goalTool && onOpenGoal && (
         <Button
           variant="ghost"
