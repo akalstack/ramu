@@ -17,6 +17,7 @@ import { formatKeys, NEXT_NEEDS_YOU_KEYS, useShortcutOverrides } from '../shortc
 import { t, useLanguage } from '../i18n'
 import { useHost } from '../workspace/HostProvider'
 import { useHostSelection } from '../workspace/HostSelection'
+import { nextGoesTo } from '../workspace/threadFolds'
 import { nextPillRoom } from '../views/agent/lib/composerInset'
 import { useNextGivesWay } from './asksOnScreen'
 import { leadOnScreen, useConversationsOnScreen, type OnScreen } from './onScreen'
@@ -132,7 +133,12 @@ function useNextStep(order: readonly WaitingThread[], goRef: RefObject<() => voi
       lead,
       others,
       next,
-      go: next ? () => opened.current(next.host, waitingDestination(next)) : null,
+      go: next
+        ? () => {
+            nextGoesTo(`${next.host}:${next.taskId}`)
+            opened.current(next.host, waitingDestination(next))
+          }
+        : null,
     }),
     [lead, others, next],
   )

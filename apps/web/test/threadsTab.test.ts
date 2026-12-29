@@ -67,6 +67,7 @@ vi.mock('../src/sidebar/projects/TaskRow', () => ({
 }))
 import { StartedTab, ThreadsTab } from '../src/workspace/ThreadsTab'
 import { paneHost, paneKey, setBesideThread, setSwitchSlot } from '../src/workspace/besideThreads'
+import { nextGoesTo } from '../src/workspace/threadFolds'
 import { PaneHome } from '../src/workspace/PaneSlots'
 import { besideThreadList, listRange } from '../src/workspace/paneSizes'
 
@@ -130,6 +131,77 @@ const tab = () =>
 const open = () => render(tab())
 const rows = () => [...document.querySelectorAll('.task-row')].map((row) => row.textContent)
 const search = (value: string) => fireEvent.change(screen.getByRole('textbox'), { target: { value } })
+
+const head = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) })
+const isFolded = (name: string) => head(name).getAttribute('aria-expanded') === 'false'
+
+it('folds any group behind its heading, keeps that for the project, and shows every match of a search', () => {
+  state.done = [placed('old', 'p2', { doneAt: 4 })]
+  const view = open()
+  expect(['Working', 'Idle', 'Done'].map(isFolded)).toEqual([false, false, true])
+  const list = document.getElementById(head('Idle').getAttribute('aria-controls')!)!
+  expect(list.contains(document.querySelector('.task-row'))).toBe(true)
+  fireEvent.click(head('Idle'))
+  expect(rows()).toEqual(['Fix a'])
+  expect(head('Idle').textContent).toBe('Idle5')
+  // It stays folded while its threads change, and one that moves to another group follows that one.
+  state.tasks = [...state.tasks.slice(0, 5), placed('f', 'p2', { status: 'running' }), placed('g', 'p2')]
+  view.rerender(tab())
+  expect(rows()).toEqual(['Fix a', 'Fix f'])
+  search('fix')
+  expect(rows()).toHaveLength(8)
+  expect(screen.queryByRole('button', { name: /^Idle/ })).toBeNull()
+  search('')
+  expect(isFolded('Idle')).toBe(true)
+  // Drawn again from what the device kept; another project has its own.
+  cleanup()
+  open()
+  expect(['Working', 'Idle', 'Done'].map(isFolded)).toEqual([false, true, true])
+  cleanup()
+  chat++
+  open()
+  expect(isFolded('Idle')).toBe(false)
+})
+
+it('keeps the count of a folded group that needs the person amber', () => {
+  state.tasks = [placed('a', 'p1', { status: 'needs-input' })]
+  open()
+  fireEvent.click(head('Needs you'))
+  expect(rows()).toEqual([])
+  expect(head('Needs you').querySelector('.text-need')!.textContent).toBe('1')
+})
+
+it('steps over folded threads by keyboard and by the arrows, and says where the open one is', () => {
+  const headers = ['a', 'b'].map(header)
+  open()
+  resize(BOTH)
+  fireEvent.click(screen.getByRole('button', { name: 'Fix b' }))
+  fireEvent.click(head('Idle'))
+  expect(head('Idle').getAttribute('aria-current')).toBe('true')
+  expect(head('Working').getAttribute('aria-current')).toBeNull()
+  // Only the one that works is left beside the open one.
+  expect(switcher()).toBe('2 of 22 of 2')
+  step('Previous thread')
+  expect(shownThread()).toBe(paneHost(paneKey('mac', 'a')))
+  expect(switcher()).toBe('1 of 1')
+  const row = screen.getByRole('button', { name: 'Fix a' })
+  row.focus()
+  fireEvent.keyDown(row, { key: 'ArrowDown' })
+  expect(document.activeElement).toBe(head('Idle'))
+  headers.forEach((element) => element.remove())
+})
+
+it('opens a folded group only for a thread Next goes to', () => {
+  state.tasks = [placed('a', 'p1', { status: 'needs-input' }), placed('b', 'p1', { status: 'needs-input' })]
+  open()
+  resize(BOTH)
+  fireEvent.click(head('Needs you'))
+  act(() => setBesideThread('mac', `chat${chat}`, { host: 'mac', taskId: 'a' }))
+  expect(isFolded('Needs you')).toBe(true)
+  nextGoesTo('mac:b')
+  act(() => setBesideThread('mac', `chat${chat}`, { host: 'mac', taskId: 'b' }))
+  expect(isFolded('Needs you')).toBe(false)
+})
 
 it('searches threads and opens the done ones that fit, then says so when none do', () => {
   state.done = [placed('old', 'p2', { doneAt: 4 })]

@@ -15905,6 +15905,20 @@ test('a chat’s Threads list draws its groups through the virtual list, names o
     all.slice(4).map((row) => row.chat?.taskId ?? row),
     ['old', 'older3', 'older2'],
   )
+  // Every other group starts open, and folds the same way to its heading and count.
+  assert.equal(all[0].open, true)
+  all[0].onToggle()
+  assert.equal(drafts['pref-device:fold:chat-working:a:plan'], '0')
+  const foldedRows = draw().rows
+  assert.deepEqual([foldedRows[0].open, foldedRows[0].count, foldedRows[1].title], [false, 2, 'Done'])
+  // A search shows it all the same, and leaves the choice.
+  const look = (query) => (kept.view = { query, state: '', repository: '', host: '' })
+  look('here')
+  assert.deepEqual([draw().rows[0].onToggle, draw().rows[1].chat.taskId], [undefined, 'here'])
+  look('')
+  assert.equal(draw().rows[0].open, false)
+  draw().rows[0].onToggle()
+  assert.equal(draw().rows[0].open, true)
   // The header pauses the chat with its threads, only where its host can.
   const top = () => nodes(draw().list.props.ListHeaderComponent)
   const header = () => top().find((node) => node.type === 'Button')

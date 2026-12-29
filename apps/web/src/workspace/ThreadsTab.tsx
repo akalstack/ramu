@@ -1,6 +1,21 @@
 import { cn } from 'cn'
-import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
-import { THREAD_BOARD_LABELS, type PlacedThread, type ThreadBoardGroup } from '@ramu/shared/chat/threadBoard'
+import {
+  memo,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react'
+import {
+  THREAD_BOARD_GROUPS,
+  THREAD_BOARD_LABELS,
+  type PlacedThread,
+  type ThreadBoardGroup,
+} from '@ramu/shared/chat/threadBoard'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { BOARD_VIEW, boardChoices, narrowing } from '@ramu/shared/chat/workViews'
 import { listSteps, type ListSteps } from '@ramu/shared/listSteps'
@@ -13,7 +28,7 @@ import { ChevronDown, CirclePause, Play, ThreadGlyph } from '@/icons'
 import { notifyError } from '../chat/Notifications'
 import { formatCount, t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
-import { useFoldChoice, useKeptState } from '../lib/folds'
+import { setFoldChoice, useFoldChoices, useKeptState } from '../lib/folds'
 import { useHandler } from '../lib/steadyProps'
 import { VirtualList } from '../lib/VirtualList'
 import { ThreadSwitcher } from './ThreadSwitcher'
@@ -33,6 +48,7 @@ import { useHost } from './HostProvider'
 import { pauseWithUndo } from './pauseProject'
 import { useHostSelection } from './HostSelection'
 import { NoMatches, TAB_LIST_CLASS, TabTools } from './TabList'
+import { cameByNext, groupFold } from './threadFolds'
 import { threadKey, useThreadGroups } from './threadGroups'
 import { showThreadList } from './threadListShown'
 import { HostScope, useWorkspace, useWorkspaceOf } from './workspace'
@@ -45,7 +61,7 @@ const HEAD_HEIGHT = 32
 const ROW_HEIGHT = 50
 
 type Item =
-  | { key: string; group: ThreadBoardGroup; count: number }
+  | { key: string; group: ThreadBoardGroup; count: number; current: boolean }
   | { key: string; group: null; thread: PlacedThread<Task> }
   | { key: string; group: null; line: DoneLine | null; missing: readonly string[] }
 
@@ -141,26 +157,45 @@ function ThreadsList({
   // An open thread in the list's place, where there is no room for both, hides it.
   const listed = useContext(ListShown) && visible
   useLayoutEffect(() => (listed ? showThreadList(host, chatId) : undefined), [listed, host, chatId])
-  const [doneOpen, setDoneOpen] = useFoldChoice(`threads-tab-done:${host}:${chatId}`)
+  const listId = useId()
+  const choice = useFoldChoices()
+  // As the person left it on this device; Done, which is history, starts folded.
+  const isOpen = (group: ThreadBoardGroup) => choice(groupFold(group, host, chatId)) ?? group !== 'done'
   const store = useWorkspace()
   const chat = store.task(chatId)
   const [view, setView] = useKeptState(`threads-view:${host}:${chatId}`, BOARD_VIEW)
   const narrowed = narrowing(view)
+  // A search or a state looks for threads, so every group shows those it has, whatever is folded.
+  const seeks = !!view.query.trim() || !!view.state
+  const doneOpen = isOpen('done')
   const computers = useComputers()?.computers ?? []
   const [steps, setSteps] = useState<ListSteps | null>(null)
   const { sections, shown, done, seeksDone, read, ...groups } = useThreadGroups(
     host,
     chatId,
     view,
-    !!doneOpen || steps?.part === 'done',
+    doneOpen || steps?.part === 'done',
   )
-  const showsDone = seeksDone || !!doneOpen
+  const showsDone = seeksDone || doneOpen
+  const openHost = useWorkspaceOf(openKey ? openKey.slice(0, openKey.lastIndexOf(':')) : host)
+  const openTask = openKey ? openHost?.task(openKey.slice(openKey.lastIndexOf(':') + 1)) : undefined
+  const folded = seeks ? [] : shown.filter(({ group }) => group !== 'done' && !isOpen(group))
+  /** The folded group a thread is in, which hides its row. */
+  const foldOver = (key: string | undefined) =>
+    folded.find(({ threads }) => threads.some((thread) => threadKey(thread) === key))?.group
   const row = (thread: PlacedThread<Task>): Item => ({ key: threadKey(thread), group: null, thread })
   const items: Item[] = [
     ...shown.flatMap(({ group, threads: placed }): Item[] =>
-      group === 'done' ? [] : [{ key: group, group, count: placed.length }, ...placed.map(row)],
+      group === 'done'
+        ? []
+        : [
+            { key: group, group, count: placed.length, current: !!openKey && foldOver(openKey) === group },
+            ...(seeks || isOpen(group) ? placed.map(row) : []),
+          ],
     ),
-    ...(done.part.total ? [{ key: 'done', group: 'done' as const, count: done.part.total }] : []),
+    ...(done.part.total
+      ? [{ key: 'done', group: 'done' as const, count: done.part.total, current: !showsDone && !!openTask?.doneAt }]
+      : []),
     ...(showsDone ? done.part.rows.map(row) : []),
     ...(showsDone && (done.part.line || done.missing.length)
       ? [{ key: 'more-done', group: null, line: done.part.line, missing: done.missing }]
@@ -171,24 +206,26 @@ function ThreadsList({
   const [revealed, setRevealed] = useState<string>()
   const reveal = wanted === revealed ? undefined : wanted
   const revealing = !!reveal && items.some((item) => item.key === reveal)
+  // One folded away stays so, and does not move the list when its group is opened later; only Next opens it.
+  const away = reveal && foldOver(reveal)
   useEffect(() => {
     if (openKey) lastOpened.set(`${host}:${chatId}`, openKey)
-    if (revealing) setRevealed(reveal)
-  }, [host, chatId, openKey, revealing, reveal])
+    if (away && reveal === openKey && cameByNext(reveal)) setFoldChoice(groupFold(away, host, chatId), true)
+    else if (revealing || away) setRevealed(reveal)
+  }, [host, chatId, openKey, revealing, reveal, away])
   // Opened from the list, a thread's previous and next are the list's as it stands.
   const open = useHandler((thread: PlacedThread<Task>) => {
     setSteps(null)
     show(thread)
   })
-  const openHost = useWorkspaceOf(openKey ? openKey.slice(0, openKey.lastIndexOf(':')) : host)
-  const openTask = openKey ? openHost?.task(openKey.slice(openKey.lastIndexOf(':') + 1)) : undefined
   const placed = new Map([...groups.open, ...done.part.rows].map((thread) => [threadKey(thread), thread]))
   const now = openKey
     ? listSteps(steps, {
-        view: JSON.stringify(view),
+        // Folding a group takes its threads out of the steps, and opening it puts them back in their place.
+        view: JSON.stringify([view, folded.map(({ group }) => group)]),
         current: openKey,
         currentDone: !!openTask?.doneAt,
-        open: groups.open.map(threadKey),
+        open: groups.open.map(threadKey).filter((key) => key === openKey || !foldOver(key)),
         done: done.part.rows.map(threadKey),
       })
     : null
@@ -230,6 +267,8 @@ function ThreadsList({
         itemKey={itemKey}
         virtualFrom={30}
         revealKey={reveal}
+        id={listId}
+        hold={THREAD_BOARD_GROUPS.filter(isOpen).join(' ')}
         overlay
         className={cn('min-h-0 flex-1', TAB_LIST_CLASS, !items.length && 'hidden')}
         renderItem={(item) =>
@@ -237,8 +276,10 @@ function ThreadsList({
             <GroupHead
               group={item.group}
               count={item.count}
-              open={item.group === 'done' && !seeksDone ? !!doneOpen : undefined}
-              onToggle={() => setDoneOpen(!doneOpen)}
+              current={item.current}
+              controls={listId}
+              open={seeks ? undefined : isOpen(item.group)}
+              onToggle={() => setFoldChoice(groupFold(item.group, host, chatId), !isOpen(item.group))}
               end={pausable && item === items[0] ? <PauseChat chatId={chatId} paused={!!chat.paused} /> : null}
             />
           ) : 'line' in item ? (
@@ -271,16 +312,22 @@ function ThreadsList({
 /** The row each chat's thread was last opened from, for as long as the window runs. */
 const lastOpened = new Map<string, string>()
 
-/** A group's name and how many it holds; Done, which is history, folds behind its own. */
+/** A group's name and how many it holds. The whole of it folds the group, but for a search, which shows every group. */
 function GroupHead({
   group,
   count,
+  current,
+  controls,
   open,
   onToggle,
   end,
 }: {
   group: ThreadBoardGroup
   count: number
+  /** Folded with the open thread inside, which the heading says. */
+  current: boolean
+  /** The id of the list its rows are in. */
+  controls: string
   open?: boolean
   onToggle: () => void
   /** What the list as a whole offers, at the end of its first heading. */
@@ -289,7 +336,14 @@ function GroupHead({
   const words = (
     <>
       <span className="truncate">{t(THREAD_BOARD_LABELS[group])}</span>
-      <span className="flex-none font-normal text-(--text-3) tabular-nums">{formatCount(count)}</span>
+      <span
+        className={cn(
+          'flex-none tabular-nums',
+          group === 'needs-you' ? 'font-semibold text-need' : 'font-normal text-(--text-3)',
+        )}
+      >
+        {formatCount(count)}
+      </span>
     </>
   )
   return (
@@ -304,12 +358,23 @@ function GroupHead({
         <Button
           variant="ghost"
           size="xs"
-          className="-ml-2 gap-1.5 text-caption font-medium text-muted-foreground"
+          className={cn(
+            'group/fold -ml-2 min-w-0 flex-1 justify-start gap-1.5 text-caption font-medium text-muted-foreground aria-[current=true]:text-foreground',
+            !end && '-mr-2',
+          )}
           aria-expanded={open}
+          aria-controls={controls}
+          aria-current={current || undefined}
           onClick={onToggle}
         >
           {words}
-          <ChevronDown size={12} aria-hidden="true" className={open ? '' : '-rotate-90'} />
+          <ChevronDown
+            size={12}
+            aria-hidden="true"
+            className={
+              open ? 'opacity-0 group-hover/fold:opacity-100 group-focus-visible/fold:opacity-100' : '-rotate-90'
+            }
+          />
         </Button>
       )}
       {end}
