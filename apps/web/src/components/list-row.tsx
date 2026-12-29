@@ -6,7 +6,7 @@ import { OfflineMark } from './offline-mark'
 import { pickThen, useChosen } from '../lib/selection'
 
 type RowProps = {
-  /** The lead slot, 18px square: a `StatusGlyph`, an emoji or a 16px line icon. */
+  /** The lead slot, 18px square: a `StatusGlyph`, an emoji, a 16px line icon or a `RowMark`. */
   lead?: ReactNode
   title: ReactNode
   /** A quiet reason after the title (under it when `lines` is 2); it truncates before the title does. */
@@ -162,7 +162,8 @@ export function Row({
   const shape = cn(
     'list-row flex w-full min-w-0 flex-none items-center gap-2 overflow-hidden rounded-(--radius-row) px-2 py-0',
     lines === 2
-      ? 'h-12 min-h-12 items-start py-1.5 [&_.row-lead]:h-5'
+      ? // A thread's icon stands beside both lines; any other lead belongs to the title's.
+        'h-12 min-h-12 items-start py-1.5 [&_.row-lead]:h-5 [&_.row-lead:has([data-row-mark])]:h-9'
       : height === 'nav'
         ? 'h-(--row-nav) min-h-(--row-nav)'
         : height === 'dense'

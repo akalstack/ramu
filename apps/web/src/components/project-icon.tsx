@@ -1,6 +1,12 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { PROJECT_TILE_COLORS, projectMonogram, projectTileColor, type ProjectIconInfo } from '@ramu/shared/projectIcon'
+import {
+  PROJECT_TILE_COLORS,
+  monogramFor,
+  MONOGRAM_LEAST,
+  projectTileColor,
+  type ProjectIconInfo,
+} from '@ramu/shared/projectIcon'
 import { cn } from 'cn'
 import { useResolvedAppearance } from '../appearance'
 import { ipcQueryKeyOn, queryClient } from '../dataQueries'
@@ -119,7 +125,7 @@ export function ProjectTile({
   const showImage = !!src && failed !== src
   // An image this window has decoded before draws on the first paint, with no monogram or fade in between.
   const ready = showImage && (loaded === src || isPainted(src))
-  const letters = projectMonogram(name)
+  const { letters, fontSize } = monogramFor(name, size, MONOGRAM_LEAST.desktop)
   return (
     <span
       aria-hidden
@@ -135,7 +141,7 @@ export function ProjectTile({
         borderRadius: Math.max(3, Math.round(size * 0.24)),
         background: ready ? 'var(--hover)' : colors.background,
         color: colors.foreground,
-        fontSize: Math.max(7, Math.round(size * (letters.length > 1 ? 0.4 : 0.5))),
+        fontSize,
         letterSpacing: letters.length > 1 ? '-0.02em' : undefined,
       }}
     >

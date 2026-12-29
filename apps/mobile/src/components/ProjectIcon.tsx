@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Image, Text, View } from 'react-native'
 import { SvgXml } from 'react-native-svg'
 import { fromBase64 } from '@ramu/shared/accountCrypto'
-import { PROJECT_TILE_COLORS, monogramFontSize, projectMonogram, projectTileColor } from '@ramu/shared/projectIcon'
+import { PROJECT_TILE_COLORS, MONOGRAM_LEAST, monogramFor, projectTileColor } from '@ramu/shared/projectIcon'
 import { useTheme } from '../theme'
 import { isPainted, markPainted, useProjectIcon } from '../runtime/projectIcons'
 
@@ -44,8 +44,7 @@ export function ProjectTile({ name, src, size = 20 }: { name: string; src: strin
   // An image drawn before shows on the first paint, so reopening a chat or switching hosts never flashes the monogram.
   const ready = image && (loaded === src || isPainted(src))
   const shown = image && (!!svg || ready)
-  const letters = projectMonogram(name)
-  const fontSize = monogramFontSize(size, letters)
+  const { letters, fontSize } = monogramFor(name, size, MONOGRAM_LEAST.phone)
   return (
     <View
       accessibilityElementsHidden

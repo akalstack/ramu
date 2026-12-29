@@ -1,5 +1,4 @@
 import type { ChannelKind } from '@ramu/shared/types/channels'
-import { ProjectMark } from './ProjectMark'
 import { useRouter } from 'expo-router'
 import { isRoutingStart } from '../runtime/routingStarts'
 import { knownProvider } from '../runtime/chatSettings'
@@ -48,7 +47,7 @@ import {
 import { rowTitleBright, showsHost, threadRowFact, threadRowPlace } from '@ramu/shared/chat/threadRowFact'
 import { hostShape } from '@ramu/shared/deviceOs'
 import { PullRequestGlyph, PullRequestStateMark } from './PullRequestParts'
-import { ThreadMark } from './ThreadMark'
+import { RowMark } from './ThreadMark'
 import { ThreadRowMark, ThreadRowTime, useThreadRowState } from './ThreadRowState'
 import { useOpenThread, useThreadPicker } from './paneContext'
 import { SummaryLine, useChatThreadsStatus } from './StartedCounts'
@@ -414,10 +413,8 @@ export const ChatRow = memo(function ChatRow({
               >
                 {picked ? <Check size={12} color={c.primaryInk} strokeWidth={3} /> : null}
               </View>
-            ) : conversation ? (
-              <ProjectMark chat={chat} appKind={appKind} size={16} />
             ) : (
-              <ThreadMark computerId={chat.computerId} projectId={chat.projectId} />
+              <RowMark chat={chat} computerId={chat.computerId} appKind={appKind} />
             )}
           </View>
           <View style={{ flex: 1, minWidth: 0, gap: ROW_LINE_GAP }}>

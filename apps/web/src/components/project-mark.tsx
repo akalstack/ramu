@@ -24,19 +24,30 @@ export function ProjectMark({ task, ...props }: MarkProps & { task: Pick<Task, '
   )
 }
 
+/** A repository's tile in a row, and a line glyph, which would outweigh the tile at its size. */
+const ROW_MARK = { tile: 16, glyph: 14 }
+
 /**
  * What leads a row in a list of projects and threads, on the host around it: a project's mark, a thread's repository
- * icon, or the speech bubbles for a thread outside any repository. It says what the row is, never how it stands.
+ * icon, or the speech bubbles for a thread outside any repository. It says what the row is, never how it stands. Its
+ * box is as wide whichever it is, so every title in a list starts at one edge.
  */
 export function RowMark({
   task,
   repository,
-  size = 14,
 }: {
   task: Pick<Task, 'channel' | 'projectId'>
   repository?: { id: string; name: string } | undefined
-  size?: number
 }) {
-  if (isConversation(task)) return <ProjectMark task={task} size={size} aria-hidden="true" />
-  return repository ? <ProjectIcon project={repository} size={size} /> : <ThreadGlyph size={size} aria-hidden="true" />
+  return (
+    <span data-row-mark="" className="inline-flex size-4 flex-none items-center justify-center">
+      {isConversation(task) ? (
+        <ProjectMark task={task} size={ROW_MARK.glyph} aria-hidden="true" />
+      ) : repository ? (
+        <ProjectIcon project={repository} size={ROW_MARK.tile} />
+      ) : (
+        <ThreadGlyph size={ROW_MARK.glyph} aria-hidden="true" />
+      )}
+    </span>
+  )
 }

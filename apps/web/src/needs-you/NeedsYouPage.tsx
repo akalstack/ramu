@@ -256,38 +256,40 @@ function TriageRow({ item, selected, onSelect }: { item: TriageItem; selected: b
       title={item.online ? undefined : t('Its host is offline; act on it once it reconnects')}
       className={cn(
         // Selection is the row's background alone; the keyboard's focus ring follows its rounded shape.
-        'min-h-0 flex-col items-stretch gap-0.5 rounded-(--radius-row) py-2 pr-3 pl-3',
+        'min-h-0 items-center gap-2 rounded-(--radius-row) py-2 pr-3 pl-3',
         selected && 'bg-(--selected)',
       )}
       onClick={onSelect}
       onDoubleClick={item.open}
     >
-      <span className="flex min-w-0 items-center gap-2">
-        <span
-          className="grid size-4 flex-none place-items-center text-muted-foreground [&_svg]:size-3.5"
-          aria-hidden="true"
-        >
-          {item.lead}
-        </span>
-        <span
-          className={cn(
-            'min-w-0 flex-1 truncate text-control font-medium',
-            item.online ? 'text-foreground' : 'text-muted-foreground',
-          )}
-        >
-          {item.title}
-        </span>
-        {item.state && (
-          <span
-            className="grid size-4 flex-none place-items-center text-muted-foreground [&_svg]:size-3.5"
-            aria-hidden="true"
-          >
-            {item.state}
-          </span>
-        )}
+      <span
+        className="grid size-4 flex-none place-items-center text-muted-foreground [&_svg]:size-3.5"
+        aria-hidden="true"
+      >
+        {item.lead}
       </span>
-      {context && <span className="truncate pl-6 text-caption text-(--text-3) tabular-nums">{context}</span>}
-      {item.reason && <span className="truncate pl-6 text-caption text-muted-foreground">{item.reason}</span>}
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="flex min-w-0 items-center gap-2">
+          <span
+            className={cn(
+              'min-w-0 flex-1 truncate text-control font-medium',
+              item.online ? 'text-foreground' : 'text-muted-foreground',
+            )}
+          >
+            {item.title}
+          </span>
+          {item.state && (
+            <span
+              className="grid size-4 flex-none place-items-center text-muted-foreground [&_svg]:size-3.5"
+              aria-hidden="true"
+            >
+              {item.state}
+            </span>
+          )}
+        </span>
+        {context && <span className="truncate text-caption text-(--text-3) tabular-nums">{context}</span>}
+        {item.reason && <span className="truncate text-caption text-muted-foreground">{item.reason}</span>}
+      </span>
     </RowButton>
   )
 }
