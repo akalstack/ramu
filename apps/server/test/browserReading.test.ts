@@ -64,3 +64,30 @@ it('shows a short new page at once, names a long one, and leaves an outcome alon
   const failed = reads.after('r', 't', () => Promise.reject(new Error('busy')))
   expect((await settle(failed))!.text).toBe('Read the page to see what came of it.')
 })
+
+it('shows a page just opened: all of a short one, the start of a long one, and looks again at an empty one', async () => {
+  const reads = new PageReads()
+  const arrive = async (...pages: unknown[]) => {
+    const look = vi.fn()
+    for (const next of pages) look.mockResolvedValueOnce(next)
+    return { text: (await settle(reads.arrive('r', 't', look)))?.text, looks: look.mock.calls.length }
+  }
+  expect(await arrive(page(1, [button('Go', 1)]))).toEqual({ text: 'The page, snapshot 1:\n[1] button "Go"', looks: 1 })
+  // Read now, so its next action is compared with it.
+  expect(reads.last('r', 't')).toBe(1)
+  const long = Array.from({ length: 400 }, (_, i) => button(`Button ${i}`, i + 1))
+  const start = (await arrive(page(2, long))).text!
+  expect(start).toMatch(/^The start of the page, snapshot 2\. Read on with browser_snapshot; not shown: .*from=\d+/)
+  expect(start.length).toBeLessThan(2_500)
+  expect(await arrive(page(3, []), page(3, [button('Late', 1)]))).toMatchObject({ looks: 2 })
+  expect((await arrive(page(4, []), page(4, []))).text).toContain('Nothing to read on this page yet')
+})
+
+it('says nothing more of an opened page it cannot read, and forgets a page the tab left', async () => {
+  const reads = new PageReads()
+  expect(await settle(reads.arrive('r', 't', () => Promise.reject(new Error('dialog'))))).toBeNull()
+  expect(await settle(reads.arrive('r', 't', async () => ({ text: 'old browser', elements: [] })))).toBeNull()
+  reads.show('r', 't', page(3, [button('Go', 1)]))
+  reads.forget('r', 't')
+  expect(reads.last('r', 't')).toBeUndefined()
+})
