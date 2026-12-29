@@ -64,6 +64,28 @@ it('says what is missing when no percentage was reported', () => {
   expect(planWindow(reading(), 'en', now).label).toBe('Weekly: 77% left, No reset time reported')
 })
 
+it('marks where an even use of the window would stand, and says it in words', () => {
+  const at = (more: Partial<UsageReading>) => planWindow(reading({ window: 'five_hour', ...more }), 'en', now)
+  const even = { resetsAt: now + 2 * hour }
+  expect(at({ ...even, usedPercent: 30 })).toMatchObject({
+    mark: 40,
+    markText: '60% of the window passed, 70% left',
+    noteTone: 'quiet',
+  })
+  expect(at({ ...even, usedPercent: 30 }).label).toContain('70% left, 60% of the window passed, ')
+  // Ahead of pace, the bar ends before the mark and the line warns.
+  expect(at({ ...even, usedPercent: 75 })).toMatchObject({ mark: 40, left: 25, noteTone: 'warn' })
+  for (const none of [
+    { ...even, usedPercent: 100, status: 'limited' as const },
+    { ...even, source: 'notice' as const },
+    { ...even, usedPercent: NaN },
+    { ...even, window: 'quota' as const },
+    { resetsAt: now - 1 },
+    {},
+  ])
+    expect(at(none)).toMatchObject({ mark: null, markText: null })
+})
+
 it('gives every row the same columns and leaves the place of a window it lacks empty', () => {
   const rows = [
     { readings: [reading({ scope: 'Opus' }), reading()] },

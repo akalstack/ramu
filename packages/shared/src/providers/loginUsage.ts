@@ -1,7 +1,7 @@
 import { translate, type Language } from '../i18n'
 import type { AgentProvider, UsageReading } from '../types'
 import { isOver, peakFor } from './routing'
-import { usageLeftPercent, usagePercent, usageTone } from '@ramu/shared/usage/presentation'
+import { usageLeftPercent, usagePace, usagePercent, usageTone } from '@ramu/shared/usage/presentation'
 
 /** How much room one login has for a model, from its own readings: the window closest to its limit. */
 export type LoginUsage = { limited: boolean; reading: UsageReading }
@@ -70,10 +70,29 @@ export function accountUsageLine(usage: LoginUsage | null, language: Language, n
   return when ? translate(language, '{0} · resets {1}', { 0: line, 1: when }) : line
 }
 
+export interface AccountUsageBar {
+  left: number
+  tone: ReturnType<typeof usageTone>
+  /** Where an even use of the window would stand now, in percent left, as in Plan limits; null when it cannot be told. */
+  mark: number | null
+  /** The mark in words, which the line does not say. */
+  markText: string | null
+}
+
 /** The bar for the limit that line quotes: how much is left, and its tone. Null when no percentage was measured. */
-export function accountUsageBar(usage: LoginUsage | null): { left: number; tone: ReturnType<typeof usageTone> } | null {
+export function accountUsageBar(
+  usage: LoginUsage | null,
+  language: Language,
+  now = Date.now(),
+): AccountUsageBar | null {
   if (!usage || usagePercent(usage.reading) === null) return null
-  return { left: roomLeft(usage.reading), tone: usageTone(usage.reading) }
+  const pace = usage.limited ? null : usagePace(usage.reading, now)
+  return {
+    left: roomLeft(usage.reading),
+    tone: usageTone(usage.reading),
+    mark: pace?.expectedLeftPercent ?? null,
+    markText: pace && translate(language, '{0}% of the window passed', { 0: pace.elapsedPercent }),
+  }
 }
 
 /**

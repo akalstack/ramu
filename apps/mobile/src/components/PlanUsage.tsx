@@ -80,6 +80,7 @@ function PlanUsageReading({ reading }: { reading: UsageReading }) {
       {window.left !== null ? (
         <MarkedBar
           value={window.left > 0 ? Math.max(2, window.left) : 0}
+          mark={window.mark}
           color={window.tone === 'ok' ? c.primary : tones[window.tone]}
           height={5}
         />

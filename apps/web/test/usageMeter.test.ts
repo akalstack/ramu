@@ -156,7 +156,7 @@ const list = (provider: 'claude-code' | 'antigravity', logins: { name: string; r
     }),
   )
 
-it('says when a login may run out early in words, with no tick on the bar', () => {
+it('says when a login may run out early in words, with the mark past the end of its bar', () => {
   const html = list('claude-code', [
     {
       name: 'Claude',
@@ -168,7 +168,8 @@ it('says when a login may run out early in words, with no tick on the bar', () =
   ])
   expect(html).toContain('May run out before')
   expect(html).toContain('70%<span')
-  expect(html).not.toContain('clamp(')
+  // 40% left where an even use would have left 60%; a quota says nothing about its length.
+  expect(html.match(/clamp\(0px, calc\([\d.]+%/g)).toEqual([expect.stringMatching(/calc\((59\.9|60)/)])
   // A single login needs no badge and no count.
   expect(html).not.toContain('data-login-badge')
   expect(html).not.toContain('1 logins')
@@ -201,4 +202,15 @@ it('keeps one place for each window down the panel, empty where a login has none
   expect(second).toContain('Limit reached · back in 2h')
   expect(html.match(/data-login-badge/g)).toHaveLength(2)
   expect(html).toContain('2 logins · 1 with room')
+})
+
+it('marks on each plan limit where an even use would stand, and none at a limit', () => {
+  const half = { window: 'five_hour' as const, usedPercent: 20, resetsAt: Date.now() + 2.5 * hour }
+  const marks = (html: string) => html.match(/calc\(\d+(\.\d+)?% - 1px\)/g) ?? []
+  const html = list('claude-code', [{ name: 'Work', readings: [half] }])
+  expect(marks(html)).toHaveLength(1)
+  expect(html).toContain('title="50% of the window passed, 80% left"')
+  expect(
+    marks(list('claude-code', [{ name: 'Work', readings: [{ ...half, usedPercent: 100, status: 'limited' }] }])),
+  ).toEqual([])
 })

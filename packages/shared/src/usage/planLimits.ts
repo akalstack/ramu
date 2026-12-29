@@ -31,6 +31,10 @@ export interface PlanWindow {
   left: number | null
   /** `warn` close to the limit or on course to reach it, `bad` at it; a normal reading keeps the text's colour. */
   tone: 'ok' | 'warn' | 'bad'
+  /** Where an even use of the window would stand now on the bar, in percent left; null when it cannot be told. */
+  mark: number | null
+  /** The mark in words, for a hover; null without one. */
+  markText: string | null
   name: string
   /** What stands in for a percentage nobody reported; null as well when the note already says the limit is reached. */
   missing: string | null
@@ -86,14 +90,18 @@ export function planWindow(reading: UsageReading, language: Language, now = Date
             ? say('resets {0}', { 0: when })
             : say('No reset time reported')
   const noteTone = passed ? 'quiet' : reached ? 'bad' : early || close ? 'warn' : 'quiet'
+  const passedText = pace && say('{0}% of the window passed', { 0: pace.elapsedPercent })
   return {
     left,
+    mark: pace && left !== null ? pace.expectedLeftPercent : null,
+    markText:
+      pace && left !== null ? say('{0}% of the window passed, {1}% left', { 0: pace.elapsedPercent, 1: left }) : null,
     tone: reached ? 'bad' : close ? 'warn' : 'ok',
     name,
     missing,
     note,
     noteTone,
-    label: `${name}: ${[missing ?? (left === null ? null : say('{0}% left', { 0: left })), note].filter(Boolean).join(', ')}`,
+    label: `${name}: ${[missing ?? (left === null ? null : say('{0}% left', { 0: left })), passedText, note].filter(Boolean).join(', ')}`,
   }
 }
 

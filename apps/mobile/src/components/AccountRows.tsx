@@ -23,11 +23,16 @@ function LoginRoom({ usage }: { usage: LoginUsage | null }) {
   const { language } = useStore()
   const { c } = useTheme()
   const line = accountUsageLine(usage, language)
-  const bar = accountUsageBar(usage)
+  const bar = accountUsageBar(usage, language)
   if (!line) return null
   return (
     <>
-      <T size={font.caption} tone="text2" style={{ lineHeight: 17 }}>
+      <T
+        size={font.caption}
+        tone="text2"
+        style={{ lineHeight: 17 }}
+        accessibilityLabel={bar?.markText ? `${line}, ${bar.markText}` : undefined}
+      >
         {line}
       </T>
       {bar ? (
@@ -39,6 +44,7 @@ function LoginRoom({ usage }: { usage: LoginUsage | null }) {
         >
           <MarkedBar
             value={bar.left > 0 ? Math.max(2, bar.left) : 0}
+            mark={bar.mark}
             color={bar.tone === 'bad' ? c.bad : bar.tone === 'warn' ? c.need : c.primary}
             height={3}
           />
