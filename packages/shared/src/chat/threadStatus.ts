@@ -372,6 +372,18 @@ export function remoteWaitStatus(remote: NonNullable<AgentStep['remote']>, now =
   return { kind: 'waiting', short: copy.timed, full: copy.full, values: { 0: waited } }
 }
 
+/** A thread at work, as its row says it. */
+export const WORKING_STATUS: ThreadStatus = { kind: 'working', short: 'Working', full: 'Agent working' }
+
+/**
+ * A turn's wait for room on its host, with when it began; null for any other wait. Most last a moment right after a
+ * send, so a row says `WORKING_STATUS` until one is worth saying (`waitDelay`).
+ */
+export function turnWait(task: LifecycleTask, goal?: GoalLike | null): { since?: number } | null {
+  const wait = threadLifecycle(task, goal).waiting
+  return wait?.on === 'room' && wait.hold.kind === 'room' && !wait.hold.paused ? { since: wait.hold.since } : null
+}
+
 /**
  * The one status a thread row, its popover and its accessible name agree on: a view of the thread's lifecycle state
  * (`threadLifecycle`) plus whether its result was viewed. Live input comes first, then a wait on the host, live work,
@@ -408,7 +420,7 @@ export function threadStatus(
       if (lifecycle.outcome === 'finished') return rested
       if (task.step?.remote) return remoteWaitStatus(task.step.remote, now)
       if (lifecycle.goal) return { kind: 'goal', short: 'Goal', full: 'Working toward goal' }
-      return { kind: 'working', short: 'Working', full: 'Agent working' }
+      return WORKING_STATUS
     default:
       return rested
   }

@@ -28,11 +28,16 @@ const isSubmission = (value: unknown): value is PendingSubmission => {
 
 /** Sends this window is still making, by id, each with how it ends. They outlive the thread view that started them. */
 const underway = new Map<string, Promise<SendResult>>()
+/** Sends this window has kept and is about to make or is making: a message is kept before its send starts. */
+const begun = new Set<string>()
 export type SendResult = Pick<PendingSubmission, 'state' | 'error'>
 
 /** Remembers a send until it ends, so a reopened thread follows it instead of calling it failed. */
 export function trackSend(id: string, result: Promise<SendResult>): Promise<SendResult> {
-  const done = result.finally(() => underway.delete(id))
+  const done = result.finally(() => {
+    underway.delete(id)
+    begun.delete(id)
+  })
   underway.set(id, done)
   return done
 }
@@ -44,7 +49,11 @@ export const sendUnderway = (id: string) => underway.get(id)
  * yet, nor any after it, so they go on. Anything unreadable is dropped rather than shown
  * half-restored.
  */
-export function loadUnsentSubmissions(store: Store | null, sessionId: string): PendingSubmission[] {
+export function loadUnsentSubmissions(
+  store: Store | null,
+  sessionId: string,
+  going: (id: string) => boolean = (id) => underway.has(id),
+): PendingSubmission[] {
   try {
     const parsed: unknown = JSON.parse(store?.getItem(PREFIX + sessionId) ?? '[]')
     return Array.isArray(parsed)
@@ -53,7 +62,7 @@ export function loadUnsentSubmissions(store: Store | null, sessionId: string): P
           const held = all
             .slice(0, index + 1)
             .some((other) => other.state === 'sending' && other.attachments.some(isUploading))
-          return underway.has(item.id) || held ? item : { ...item, state: 'failed' as const, error: CUT_OFF_SEND }
+          return going(item.id) || held ? item : { ...item, state: 'failed' as const, error: CUT_OFF_SEND }
         })
       : []
   } catch {
@@ -77,7 +86,9 @@ function unsentOn(host: string): PendingSubmission[] {
   const sessions = Array.from({ length: store?.length ?? 0 }, (_, index) => store!.key(index)).flatMap((key) =>
     key?.startsWith(PREFIX) ? [key.slice(PREFIX.length)] : [],
   )
-  const items = sessions.flatMap((sessionId) => loadUnsentSubmissions(store, sessionId))
+  const items = sessions.flatMap((sessionId) =>
+    loadUnsentSubmissions(store, sessionId, (id) => underway.has(id) || begun.has(id)),
+  )
   counts.set(host, { version, items })
   return items
 }
@@ -103,6 +114,7 @@ export function saveUnsentSubmissions(
   submissions: readonly PendingSubmission[],
 ): void {
   const unsent = submissions.filter((item) => item.state !== 'sent').slice(-MAX_ITEMS)
+  for (const item of unsent) if (item.state === 'sending') begun.add(item.id)
   try {
     const before = store?.getItem(PREFIX + sessionId) ?? null
     const text = unsent.length ? JSON.stringify(unsent) : null

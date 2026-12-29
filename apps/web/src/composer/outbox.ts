@@ -290,13 +290,18 @@ export function outbox(host = ownHostId()): Outbox {
   return instance
 }
 
-/** How many of a thread's messages wait on this device, and whether one failed; null when none do. */
+/** How many of a thread's messages wait on this device, since when, and whether one failed; null when none do. */
 export function waitingMessages(
   items: readonly OutboxItem[],
   taskId: string,
-): { count: number; attention: boolean } | null {
+): { count: number; attention: boolean; since: number } | null {
   const mine = items.filter((item) => item.taskId === taskId)
-  return mine.length ? { count: mine.length, attention: mine.some((item) => item.state === 'failed') } : null
+  if (!mine.length) return null
+  return {
+    count: mine.length,
+    attention: mine.some((item) => item.state === 'failed'),
+    since: Math.min(...mine.map((item) => item.createdAt)),
+  }
 }
 
 /** What `waitingMessages` says about one thread, followed as it changes. */

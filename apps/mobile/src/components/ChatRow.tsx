@@ -445,7 +445,12 @@ export const ChatRow = memo(function ChatRow({
                 />
               ) : null}
               {chat.pinnedAt !== null ? <Pin size={11} color={c.text2} /> : null}
-              <ThreadRowMark chat={chat} state={state} hidePull={!!prMark} />
+              <ThreadRowMark
+                chat={chat}
+                state={state}
+                hidePull={!!prMark}
+                starting={hostState === 'online' && !refused}
+              />
               <ThreadRowTime chat={chat} state={state} online={online} />
             </View>
             {/* One line under the title on every row, so the list keeps one rhythm: its project and host, then one fact

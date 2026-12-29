@@ -9083,6 +9083,9 @@ for (const os of ['ios', 'android']) {
       '@ramu/shared/chat/threadStatus': status,
       '@ramu/shared/chat/threadProviders': providers,
       '../runtime/chatSettings': load('runtime/chatSettings.ts', os),
+      '@ramu/shared/chat/delayedStatus': sharedModule('chat/delayedStatus'),
+      // Its clock is the shared rule's own test; here a wait shows once nothing of its delay is left.
+      '../runtime/useDelayedStatus': { useDelayedStatus: (_key, value, delay) => (delay === 0 ? value : null) },
       '@ramu/shared/chat/threadRowFact': load('../../../packages/shared/src/chat/threadRowFact.ts', os, {
         '../workspaceDefaults': workspaceDefaults,
         '../i18n': { ordinal: (position) => ({ ordinal: position }) },
@@ -9205,6 +9208,18 @@ for (const os of ['ios', 'android']) {
     assert.ok(nodes(ChatRow({ chat: fresh })).some((node) => node.props?.children === 'Waiting to send'))
     host = 'online'
     assert.ok(nodes(ChatRow({ chat: fresh })).some((node) => node.props?.children === 'Starting…'))
+    // It has the working mark while it starts, and the clock only while it cannot.
+    assert.ok(nodes(ChatRow({ chat: fresh })).some((node) => node.type === 'StatusGlyph'))
+    assert.ok(!nodes(ChatRow({ chat: fresh })).some((node) => node.type === 'Clock'))
+    // A turn just sent reads as work; one that has waited for room a while says so.
+    const waits = (since) =>
+      nodes(
+        ChatRow({
+          chat: { ...chat, inputSummary: undefined, hold: { kind: 'room', host: 'mac', next: true, since } },
+        }),
+      ).find((node) => node.type === 'StatusGlyph').props.status
+    assert.equal(waits(Date.now()), 'running')
+    assert.equal(waits(Date.now() - 60_000), 'idle')
     host = 'offline'
     tree = ChatRow({ chat })
     assert.match(find(tree, 'Row').props.accessibilityLabel, /Offline · last-known activity/)

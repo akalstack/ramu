@@ -19,7 +19,7 @@ const state = vi.hoisted(() => ({
   store: null as Record<string, unknown> | null,
   menu: [] as { key?: string; disabled?: boolean; onSelect?: () => void }[],
   contextMenu: () => {},
-  waiting: null as { count: number; attention: boolean } | null,
+  waiting: null as { count: number; attention: boolean; since: number } | null,
   renaming: false,
   viewOnly: false,
 }))
@@ -324,10 +324,10 @@ it('leads every form of a thread’s row with its repository’s icon, drawn onc
 it('counts the messages waiting for its host, and marks them when one needs attention', () => {
   const mark = () => renderToStaticMarkup(TaskRow({ task }))
   expect(mark()).not.toContain('waiting to send')
-  state.waiting = { count: 2, attention: false }
+  state.waiting = { count: 2, attention: false, since: 1 }
   expect(mark()).toContain('{0} messages waiting to send')
   expect(mark()).not.toContain('text-need')
-  state.waiting = { count: 1, attention: true }
+  state.waiting = { count: 1, attention: true, since: 1 }
   expect(mark()).toContain('1 message waiting to send')
   expect(mark()).toContain('text-need')
 })
@@ -357,7 +357,7 @@ it('leaves a thread waiting its turn or on another to its mark, keeping its bran
   const branch = 'feat/payments-v2'
   for (const [name, extra] of [
     ['waiting on a thread', { executionState: undefined, waitsOn: { threadId: 'x', title: 'A long title' } }],
-    ['waiting for room', { hold: { kind: 'room', host: 'mac', position: 2 } }],
+    ['waiting for room', { hold: { kind: 'room', host: 'mac', position: 2, since: 1 } }],
   ] as [string, Partial<Task>][]) {
     const html = renderToStaticMarkup(
       TaskRow({ task: { ...task, branch, ...extra } as Task, projectName: 'ramu', wide: true }),
@@ -596,7 +596,7 @@ it('titles a row bright while at work, softer once idle and dimmest once done, w
     { status: 'running' },
     { status: 'needs-input' },
     { status: 'failed' },
-    { hold: { kind: 'room', host: 'mac', position: 2 } },
+    { hold: { kind: 'room', host: 'mac', position: 2, since: 1 } },
   ] as Partial<Task>[])
     expect(titleClass({ ...task, ...extra } as Task)).toMatch(/ text-foreground( |$)/)
   // The store marks this thread unread: finished, it still reads softer than work under way.
@@ -696,7 +696,7 @@ it('draws a thread marked done as done, whatever it was waiting for when marked'
   const draw = (own: Task) => renderToStaticMarkup(TaskRow({ task: own, wide: true }))
   for (const extra of [
     { waitsOn: { threadId: 'other', title: 'Other' } },
-    { hold: { kind: 'room', host: 'mac', position: 2 } },
+    { hold: { kind: 'room', host: 'mac', position: 2, since: 1 } },
   ] as Partial<Task>[]) {
     const html = draw({ ...done, ...extra })
     expect(html).toMatch(/class="task-title [^"]*text-\(--text-3\)/)
@@ -736,7 +736,7 @@ it('carries no button beside its status, whatever the thread waits for: the row 
       requests: [{ sessionId: 's', requestId: 'r', kind: 'approval', title: 'Run pnpm test' }],
     },
   } as Task
-  const queued = { ...task, hold: { kind: 'room', next: false } } as unknown as Task
+  const queued = { ...task, hold: { kind: 'room', next: false, since: 1 } } as unknown as Task
   const paused = { ...task, goalState: { status: 'paused', sessionId: 's' } } as unknown as Task
   for (const own of [asking, queued, paused]) {
     const html = renderToStaticMarkup(TaskRow({ task: own, wide: true }))

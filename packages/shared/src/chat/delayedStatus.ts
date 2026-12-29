@@ -1,5 +1,7 @@
 /** A quick read finishes before a person would notice; only one that lasts earns a status line. */
 const SHOW_DELAY_MS = 400
+/** How long a message or a turn waits before its row says so: an ordinary send is on its way well within it. */
+export const WAIT_SHOW_DELAY_MS = 3000
 /** Once shown, a status stays long enough to be read rather than blink. */
 const MIN_VISIBLE_MS = 400
 
@@ -14,24 +16,27 @@ export type DelayedStatus<A> =
 
 /**
  * The next state for the current `value` (compared by identity) at time `now`. Returns `state` itself when nothing
- * changes, so a caller can run it on every render.
+ * changes, so a caller can run it on every render. `delay` is how long the value stays set before it shows; 0 shows it
+ * at once.
  */
 export function stepDelayedStatus<A>(
   state: DelayedStatus<A> | null,
   key: string,
   value: A | null,
   now: number,
+  delay = SHOW_DELAY_MS,
 ): DelayedStatus<A> {
   const idle: DelayedStatus<A> = { phase: 'idle', key }
-  const pending = (): DelayedStatus<A> => ({ phase: 'pending', key, showAt: now + SHOW_DELAY_MS })
   const shown = (next: A): DelayedStatus<A> => ({ phase: 'shown', key, value: next, holdUntil: now + MIN_VISIBLE_MS })
-  if (!state || state.key !== key) return value === null ? idle : pending()
+  const start = (next: A): DelayedStatus<A> =>
+    delay > 0 ? { phase: 'pending', key, showAt: now + delay } : shown(next)
+  if (!state || state.key !== key) return value === null ? idle : start(value)
   switch (state.phase) {
     case 'idle':
-      return value === null ? state : pending()
+      return value === null ? state : start(value)
     case 'pending':
       if (value === null) return idle
-      return now >= state.showAt ? shown(value) : state
+      return delay <= 0 || now >= state.showAt ? shown(value) : state
     case 'shown':
       if (value === null) return now >= state.holdUntil ? idle : state
       return value === state.value ? state : shown(value)
@@ -47,4 +52,13 @@ export function delayedStatusDeadline<A>(state: DelayedStatus<A>): number | null
 
 export function shownDelayedStatus<A>(state: DelayedStatus<A>): A | null {
   return state.phase === 'shown' ? state.value : null
+}
+
+/**
+ * How much longer a wait that began at `since` stays unsaid. One already older shows at once, such as in a list just
+ * opened; one whose start is not known waits the whole delay from when it is first seen.
+ */
+export function waitDelay(since: number | undefined, now: number): number {
+  if (since === undefined) return WAIT_SHOW_DELAY_MS
+  return Math.min(WAIT_SHOW_DELAY_MS, Math.max(0, since + WAIT_SHOW_DELAY_MS - now))
 }
