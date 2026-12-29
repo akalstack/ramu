@@ -4,6 +4,8 @@ import {
   isLeftoverItem,
   isLooseWorktree,
   isScratchpadItem,
+  isUnlinkedItem,
+  freedBytes,
   preselected,
   selectedBytes,
   sizeText,
@@ -22,14 +24,18 @@ export interface Copy {
 
 /**
  * `safe` comes back by itself or is needed by no one, `loose` is a worktree of no thread, `unsaved` holds work only here,
- * `gone` cannot be undone.
+ * `unlinked` is a folder in the Ramu folder that goes to the trash, `gone` cannot be undone.
  */
-export type FreeGroupKey = 'safe' | 'loose' | 'unsaved' | 'gone'
+export type FreeGroupKey = 'safe' | 'loose' | 'unsaved' | 'unlinked' | 'gone'
 
 export const FREE_GROUP: Record<FreeGroupKey, { title: string; line: string }> = {
   safe: { title: 'Safe to remove', line: 'Made again when needed, or no longer used.' },
   loose: { title: 'Worktrees without a thread', line: 'Made with Git directly, or left by a deleted thread.' },
   unsaved: { title: 'Holds work that is not pushed', line: 'The folder goes; its changes stay in Git.' },
+  unlinked: {
+    title: 'Leftover project folders',
+    line: 'Not linked to any project. They go to Ramu’s trash, where you can restore them.',
+  },
   gone: { title: 'Can’t be undone', line: 'Gone for good.' },
 }
 
@@ -61,6 +67,7 @@ export const WORTH_FREEING = 1024 * 1024
 const ROWS_SHOWN = 6
 const SCRATCHPADS = 'scratchpads'
 const APP_FILES = 'app-files'
+const EMPTY_FOLDERS = 'empty-folders'
 
 const inside = (path: string, folder: string) => path === folder || path.startsWith(`${folder}/`)
 
@@ -74,7 +81,9 @@ const cachesIn = (tree: StorageItem, items: readonly StorageItem[]) =>
 export const freeable = (items: readonly StorageItem[]): StorageItem[] =>
   items.filter(
     (item) =>
-      item.removable && !item.busy && (item.bytes >= WORTH_FREEING || hasUnsavedWork(item) || isLeftoverItem(item)),
+      item.removable &&
+      !item.busy &&
+      (item.bytes >= WORTH_FREEING || hasUnsavedWork(item) || isLeftoverItem(item) || isUnlinkedItem(item)),
   )
 
 /** What Free up space lists: what it can remove, and the worktrees of no thread that stay, with why. */
@@ -128,7 +137,7 @@ export const rowDisks = (row: Pick<FreeRow, 'items'>, disks: readonly { id: stri
 /** What the chosen items free, as "up to" where some share their files with others. */
 export function chosenSize(items: readonly StorageItem[], chosen: readonly string[], say: Say): string {
   const shares = items.some((item) => item.shares && chosen.includes(item.id))
-  return sizeText(selectedBytes(items, chosen), shares, say)
+  return sizeText(freedBytes(items, chosen), shares, say)
 }
 
 /** The checked items' size on each disk, for a button that says what is freed where. `say` translates. */
@@ -138,7 +147,10 @@ export function removeText(
   disks: readonly { id: string; name?: string }[],
   say: Say,
 ): string {
-  const picked = items.filter((item) => chosen.includes(item.id))
+  const checked = items.filter((item) => chosen.includes(item.id))
+  // Folders that go to the trash free nothing yet, so they add no size.
+  const picked = checked.filter((item) => !isUnlinkedItem(item))
+  if (checked.length && !picked.length) return say('Move to the trash')
   const size = (on: readonly StorageItem[]) =>
     chosenSize(
       on,
@@ -193,13 +205,16 @@ const groupOf = (item: StorageItem): FreeGroupKey =>
     ? 'loose'
     : hasUnsavedWork(item)
       ? 'unsaved'
-      : isScratchpadItem(item) || item.category === 'trash'
-        ? 'gone'
-        : 'safe'
+      : isUnlinkedItem(item)
+        ? 'unlinked'
+        : isScratchpadItem(item) || item.category === 'trash'
+          ? 'gone'
+          : 'safe'
 
 /** What to call an item inside its row: a thread's folder without the thread's name, which the row already says. */
 export function itemName(item: StorageItem, row: Pick<FreeRow, 'title'>): { title: string; copy?: boolean } {
   if (item.category === 'worktree') return { title: 'Worktree', copy: true }
+  if (isUnlinkedItem(item)) return { title: item.label }
   const prefix = `${row.title} · `
   if (item.category === 'build-cache' && item.label.startsWith(prefix))
     return { title: item.label.slice(prefix.length) }
@@ -211,6 +226,8 @@ export function itemName(item: StorageItem, row: Pick<FreeRow, 'title'>): { titl
 
 function rowOf(item: StorageItem, trees: readonly StorageItem[]): Omit<FreeRow, 'items' | 'bytes'> {
   if (isScratchpadItem(item)) return { key: SCRATCHPADS, title: 'Scratchpads of finished threads', copy: true }
+  if (isUnlinkedItem(item))
+    return item.empty ? { key: EMPTY_FOLDERS, title: 'Empty folders', copy: true } : { key: item.id, title: item.label }
   if (item.category === 'logs' || item.category === 'updates')
     return { key: APP_FILES, title: 'Old logs and updates', copy: true }
   if (item.category !== 'worktree' && item.category !== 'build-cache')
@@ -235,7 +252,7 @@ export const looseState = (item: StorageItem): Copy | null =>
 export function freeGroups(items: readonly StorageItem[]): FreeGroup[] {
   const found = listed(items)
   const trees = items.filter((item) => item.category === 'worktree')
-  return (['safe', 'loose', 'unsaved', 'gone'] as const).flatMap((key) => {
+  return (['safe', 'loose', 'unsaved', 'unlinked', 'gone'] as const).flatMap((key) => {
     const rows = new Map<string, FreeRow>()
     for (const item of found) {
       if (groupOf(item) !== key) continue
@@ -344,20 +361,27 @@ export function toggleGroup(
     : setChecked(items, choice, check.takes, true)
 }
 
-/** Things chosen: one a thread however many folders it holds, and one a scratchpad. */
+/** Whether each item of a row is a thing of its own, rather than a part of one thread. */
+export const countsEach = (row: Pick<FreeRow, 'key' | 'items'>): boolean =>
+  row.items.some((item) => isScratchpadItem(item) || !!item.empty)
+
+/** Things chosen: one a thread however many folders it holds, and one a scratchpad or an empty folder. */
 export const chosenCount = (groups: readonly FreeGroup[], chosen: readonly string[]): number => {
   const checked = new Set(chosen)
   return groups
     .flatMap((group) => group.rows)
     .reduce((sum, row) => {
       const count = row.items.filter((item) => checked.has(item.id)).length
-      return sum + (row.key === SCRATCHPADS ? count : Math.min(1, count))
+      return sum + (countsEach(row) ? count : Math.min(1, count))
     }, 0)
 }
 
-/** Chosen items the person confirms once more, since removing them cannot be undone or takes work that is only here. */
+/**
+ * Chosen items the person confirms once more, since removing them cannot be undone or takes work that is only here. What
+ * goes to the trash can come back.
+ */
 const toConfirm = (items: readonly StorageItem[], chosen: readonly string[]): StorageItem[] =>
-  items.filter((item) => chosen.includes(item.id) && !isSafeToFree(item))
+  items.filter((item) => chosen.includes(item.id) && !isSafeToFree(item) && !isUnlinkedItem(item))
 
 /** What the host is asked to remove. */
 export interface FreeRequest {
@@ -381,5 +405,6 @@ export function freeRequest(items: readonly StorageItem[], chosen: readonly stri
       : {}),
     asking: asking.length,
     unsaved: asking.filter(hasUnsavedWork).length,
+    trashed: items.filter((item) => chosen.includes(item.id) && isUnlinkedItem(item)).length,
   }
 }

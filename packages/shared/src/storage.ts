@@ -91,6 +91,8 @@ export interface StorageItem {
   branch?: string
   /** A worktree whose commits are already on the default branch. */
   merged?: boolean
+  /** A leftover project folder that holds no file. */
+  empty?: boolean
   /** Why it stays, where that is not its work: something uses it, or it is not Ramu's. Copy to translate. */
   blocked?: { text: string; values?: Record<string, string> }
 }
@@ -224,8 +226,8 @@ export const isLooseWorktree = (item: Pick<StorageItem, 'category' | 'thread'>):
 /**
  * Safe to remove without asking about anyone's work: a worktree whose thread is archived, done or landed and whose work
  * is all pushed or merged; a build cache Git ignores, unless its thread is working now; and old updates and logs, which
- * nothing reads again; and pictures and recordings, which are removable only once past the age the person chose. Trash is
- * not: the person put things there to get them back.
+ * nothing reads again; and pictures and recordings, which are removable only once past the age the person chose; and
+ * leftover project folders with nothing in them. Trash is not: the person put things there to get them back.
  */
 export function isSafeToFree(item: StorageItem): boolean {
   if (!item.removable || item.busy || item.held) return false
@@ -241,7 +243,7 @@ export function isSafeToFree(item: StorageItem): boolean {
     case 'recordings':
       return true
     default:
-      return false
+      return isUnlinkedItem(item) && !!item.empty
   }
 }
 
@@ -251,6 +253,13 @@ export function isSafeToFree(item: StorageItem): boolean {
  */
 export const LEFTOVER = 'leftover:'
 export const isLeftoverItem = (item: Pick<StorageItem, 'id'>): boolean => item.id.startsWith(LEFTOVER)
+
+/**
+ * A folder in the Ramu folder that no project is linked to. It goes to Ramu's trash, so it can be restored and frees
+ * nothing yet. Listed as trash for apps from before it was shown; its id holds its path.
+ */
+export const UNLINKED = 'unlinked:'
+export const isUnlinkedItem = (item: Pick<StorageItem, 'id'>): boolean => item.id.startsWith(UNLINKED)
 
 /**
  * A thread's scratchpad, listed among Ramu's other caches so apps from before scratchpads show it under a kind they
@@ -419,7 +428,8 @@ export interface StorageCaller {
  * for, and anything with unsaved work, goes to the person's approval card.
  */
 export function storageFreeDecision(caller: StorageCaller, item: StorageItem): 'allow' | 'ask' | 'refuse' {
-  if (!item.removable) return 'refuse'
+  // A leftover folder may be the person's own, so only they choose it.
+  if (!item.removable || isUnlinkedItem(item)) return 'refuse'
   if (item.category === 'build-cache' && item.taskId === caller.taskId) return 'allow'
   if (hasUnsavedWork(item) || !isSafeToFree(item)) return 'ask'
   return item.taskId && caller.related.has(item.taskId) ? 'allow' : 'ask'
@@ -441,11 +451,20 @@ export const storageItemLine = (item: StorageItem) =>
               : ''
   }`
 
+/** What the items free: all but leftover project folders, which the trash still holds. */
+export const freedBytes = (items: readonly StorageItem[], ids: readonly string[]): number =>
+  selectedBytes(
+    items.filter((item) => !isUnlinkedItem(item)),
+    ids,
+  )
+
 /** The result of a Free up space run. */
 export interface StorageFreeResult {
   freedBytes: number
   /** Some of it shares files with others, so the disk may have less more room than `freedBytes`. */
   upTo?: boolean
+  /** Leftover project folders moved to Ramu's trash, which frees nothing yet. */
+  trashed?: number
   removed: { id: string; label: string; bytes: number; undo: StorageUndo; keptAt?: string }[]
   skipped: { id: string; label: string; reason: string }[]
 }
@@ -462,7 +481,17 @@ export function freedSummary(
   result: StorageFreeResult,
   say: (text: string, values?: Record<string, string | number>) => string,
 ): string {
-  const freed = say('Freed {0}', { 0: sizeText(result.freedBytes, result.upTo, say) })
+  const moved = result.trashed ?? 0
+  const freed = [
+    ...(result.removed.length > moved || !moved
+      ? [say('Freed {0}', { 0: sizeText(result.freedBytes, result.upTo, say) })]
+      : []),
+    ...(moved === 1
+      ? [say('Moved 1 folder to Ramu’s trash')]
+      : moved
+        ? [say('Moved {0} folders to Ramu’s trash', { 0: moved })]
+        : []),
+  ].join(' · ')
   if (!result.skipped.length) return freed
   const left = result.skipped
     .slice(0, 2)

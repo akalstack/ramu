@@ -61,6 +61,8 @@ const DOMAINS = new Set([
   'resources',
   // That host's disk and what Ramu holds on it; Free up space removes only what the person confirmed there.
   'storage',
+  // What Ramu put in that host's Trash, and bringing a folder back from it.
+  'trash',
   // The chat-app channels linked to that host, whose conversation threads work there.
   'channels',
   // That host's problem log: a report about one of its threads is kept, with its diagnostics, where the thread runs.

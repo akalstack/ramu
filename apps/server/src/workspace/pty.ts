@@ -559,11 +559,11 @@ export class TerminalService {
   }
 
   /** What runs in these folders: background commands and programs in shells opened there. */
-  runningIn(folders: readonly string[]): { taskId: string; what: string }[] {
+  runningIn(folders: readonly string[]): { taskId: string; cwd: string; what: string }[] {
     return [...this.terms.values()].flatMap((entry) => {
       if (entry.exited || !folders.some((folder) => isInside(folder, entry.cwd))) return []
       const what = entry.bg ? commandName(entry.bg.command) : foreground(entry)
-      return what ? [{ taskId: entry.taskId, what }] : []
+      return what ? [{ taskId: entry.taskId, cwd: entry.cwd, what }] : []
     })
   }
 

@@ -15,6 +15,8 @@ const cachedReads = new Set<string>([
   'tasks.agentDefaults',
   'tasks.bindings',
   'tasks.folder',
+  'tasks.folderImpact',
+  'trash.folders',
   'projects.actions',
   'projects.actionSettings',
   'providers.loginCommand',

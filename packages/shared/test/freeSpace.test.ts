@@ -28,6 +28,7 @@ import {
   preselected,
   selectedBytes,
   storageDisks,
+  storageFreeDecision,
   storageItemLine,
   type FreeChoice,
   type StorageItem,
@@ -202,6 +203,7 @@ it('asks the host with everything risky confirmed and the safe things marked, so
     safe: ['cache:/w/a/dist'],
     asking: 3,
     unsaved: 1,
+    trashed: 0,
   })
   expect(freeRequest(items, all(items), false)).not.toHaveProperty('safe')
 })
@@ -339,4 +341,42 @@ it('reads an older host’s one disk, and puts the fullest first with a missing 
   })
   const sorted = [disk(null), disk(50 * GB), disk(4 * GB)].sort(fullestFirst)
   expect(sorted.map((entry) => entry.space?.freeBytes ?? null)).toEqual([4 * GB, 50 * GB, null])
+})
+
+it('lists leftover project folders apart, empty ones together and checked, and moves them to the trash', () => {
+  const folder = (name: string, extra: Partial<StorageItem> = {}): StorageItem => ({
+    id: `unlinked:/r/${name}`,
+    category: 'trash',
+    label: name,
+    path: `/r/${name}`,
+    bytes: 0,
+    thread: 'none',
+    removable: true,
+    undo: 'none',
+    ...extra,
+  })
+  const items = [folder('One', { empty: true }), folder('Two', { empty: true }), folder('Review', { bytes: 2 * GB })]
+  const [group, ...more] = freeGroups(items)
+  expect(more).toEqual([])
+  expect(group!.key).toBe('unlinked')
+  // A folder's own name is never translated as if it were Ramu's wording.
+  expect(group!.rows.map((row) => [row.title, !!row.copy, row.items.length])).toEqual([
+    ['Review', false, 1],
+    ['Empty folders', true, 2],
+  ])
+  const none = { unchecked: [], checked: [] }
+  const chosen = checkedItems(items, none)
+  expect(chosen).toEqual(['unlinked:/r/One', 'unlinked:/r/Two'])
+  expect(chosenCount([group!], chosen)).toBe(2)
+  const all = items.map((item) => item.id)
+  expect(removeText(items, all, [], fill)).toBe('Move to the trash')
+  // It can be restored, so nothing asks again; an old host is not told the person confirmed a loss.
+  expect(freeRequest(items, all, true)).toMatchObject({ asking: 0, confirmed: [], trashed: 3 })
+  expect(chosenSize(items, all, fill)).toBe(chosenSize([], [], fill))
+  const removed = items.map(({ id, label, bytes }) => ({ id, label, bytes, undo: 'none' as const }))
+  expect(freedSummary({ freedBytes: 0, trashed: 3, removed, skipped: [] }, fill)).toBe(
+    'Moved 3 folders to Ramu’s trash',
+  )
+  // An agent never takes one: it may be the person's own.
+  expect(storageFreeDecision({ taskId: 't', related: new Set() }, items[0]!)).toBe('refuse')
 })

@@ -3,18 +3,31 @@ import { deletingHere } from '../navigation/findThread'
 import { animateThreadListChange } from '../workspace/threadListMotion'
 import { useEffect, useRef, useState } from 'react'
 import type { BackgroundTerminalInfo } from '@ramu/shared/api'
-import type { Task } from '@ramu/shared/types'
+import { NO_PROJECT, type Task } from '@ramu/shared/types'
 import { readRemovalCommands, removalReview } from '@ramu/shared/chat/taskRemoval'
+import { folderSizeText, keptText, trashKeepText, type ProjectFolder } from '@ramu/shared/projectFolder'
 import { byNoun, threadNoun } from '@ramu/shared/chat/threadNoun'
 import { Button } from '@/components/desktop-button'
 import { Checkbox } from '@/components/desktop-checkbox'
 import { Dialog } from '../Menu'
 import { t, useLanguage } from '../i18n'
-import { errorText } from '../lib/errors'
+import { errorText, isOlderServiceError } from '../lib/errors'
+import { tellFolder } from './deletedFolder'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { VIEW_ONLY_WRITE_NOTICE } from '../composer/viewerAccess'
 import { useHost } from '../workspace/HostProvider'
 import { useRowStore } from '../workspace/workspace'
+
+/** The project's own folder, or `undefined` from a host that does not say what becomes of it. */
+const readFolder = async (invoke: ReturnType<typeof useHost>['invoke'], task: Task) => {
+  if (task.projectId !== NO_PROJECT) return null
+  try {
+    return await invoke('tasks.folderImpact', task.id)
+  } catch (error) {
+    if (isOlderServiceError(error)) return undefined
+    throw error
+  }
+}
 
 /** Deletion approval belongs to the displayed host/thread and the exact commands the host reported. */
 export function DeleteThreadDialog({
@@ -43,8 +56,10 @@ export function DeleteThreadDialog({
     scope: string
     status: 'loading' | 'ready' | 'error'
     commands: BackgroundTerminalInfo[]
+    folder?: ProjectFolder | null
   }>({ scope, status: 'loading', commands: [] })
   const [removeWorktrees, setRemoveWorktrees] = useState(true)
+  const [trashFolder, setTrashFolder] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
@@ -56,9 +71,9 @@ export function DeleteThreadDialog({
     let active = true
     setReading({ scope, status: 'loading', commands: [] })
     if (viewOnly) return
-    void readRemovalCommands(host.invoke, task.id)
-      .then((commands) => {
-        if (active) setReading({ scope, status: 'ready', commands })
+    void Promise.all([readRemovalCommands(host.invoke, task.id), readFolder(host.invoke, task)])
+      .then(([commands, folder]) => {
+        if (active) setReading({ scope, status: 'ready', commands, folder })
       })
       .catch((reason) => {
         if (!active) return
@@ -68,8 +83,9 @@ export function DeleteThreadDialog({
     return () => {
       active = false
     }
-  }, [host.invoke, scope, task.id, attempt, viewOnly])
+  }, [host.invoke, scope, task.id, attempt, viewOnly]) // eslint-disable-line react-hooks/exhaustive-deps -- the scope names the thread
   const commands = reading.scope === scope ? reading.commands : []
+  const folder = reading.scope === scope ? reading.folder : null
   const unknown = commands.some((command) => command.state === 'unknown')
   const live = commands.some((command) => command.state !== 'unknown')
   const worktree = task.mode === 'worktree' && !sharedWorktree
@@ -100,8 +116,18 @@ export function DeleteThreadDialog({
           setError(null)
           try {
             deletingHere(task.id)
-            if (commands.length) await host.invoke('tasks.delete', task.id, removeFiles, removalReview(commands))
-            else await host.invoke('tasks.delete', task.id, removeFiles)
+            const { invoke } = host
+            const choice = folder && (folder.state === 'files' && !trashFolder ? 'keep' : 'trash')
+            const outcome = choice
+              ? await invoke('tasks.delete', task.id, removeFiles, removalReview(commands), choice)
+              : commands.length
+                ? await invoke('tasks.delete', task.id, removeFiles, removalReview(commands))
+                : await invoke('tasks.delete', task.id, removeFiles)
+            // What stays was already said here; only a surprise is said again.
+            if (choice)
+              tellFolder(outcome, folder.state === 'kept' ? undefined : choice, (stepId) =>
+                invoke('trash.restoreFolder', stepId),
+              )
             if (latest.current === approvedScope) await onDeleted()
             // Gone from the lists at once, not when the host's next list arrives.
             void store?.changeThread(task.id, { removed: true }, () => Promise.resolve())
@@ -182,6 +208,25 @@ export function DeleteThreadDialog({
           )}
         </>
       )}
+      {folder?.state === 'files' && (
+        <label className="flex items-start gap-2">
+          <Checkbox
+            checked={trashFolder}
+            disabled={busy}
+            onCheckedChange={(checked) => setTrashFolder(checked === true)}
+          />
+          <span className="min-w-0">
+            {t('Also move its folder to the trash')}
+            <span className="block break-words text-muted-foreground" title={folder.path}>
+              {`${folder.name} · ${folderSizeText(folder, t)}`}
+            </span>
+            <span className="block text-muted-foreground">
+              {trashFolder ? trashKeepText(folder.trashDays, t) : t('The folder stays where it is.')}
+            </span>
+          </span>
+        </label>
+      )}
+      {folder?.state === 'kept' && <p className="text-muted-foreground">{keptText(folder, t)}</p>}
       {worktree ? (
         <label className="flex items-start gap-2">
           <Checkbox

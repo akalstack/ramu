@@ -206,3 +206,25 @@ it('shows a worktree of no thread with its branch and state, and does not let on
   expect(used).toMatch(/aria-disabled="true"/)
   expect(html).toContain('Nothing checked')
 })
+
+it('lists deleted projects’ folders in the trash and restores one', async () => {
+  const folder = { stepId: 's1', name: 'Taxes', path: '/r/Taxes', count: 1, at: 1, goesAt: null }
+  let folders = [folder]
+  vi.mocked(invokeOn).mockImplementation((async (_host: string, method: string) => {
+    if (method === 'trash.folders') return folders
+    if (method === 'trash.restoreFolder') {
+      folders = []
+      return { state: 'restored', path: '/r/Taxes' }
+    }
+    return snapshot(undefined, { items: [], measuredAt: 1 })
+  }) as never)
+  const client = new QueryClient()
+  render(
+    createElement(QueryClientProvider, { client, children: createElement(StorageSection, { hostId: 'trash-host' }) }),
+  )
+  fireEvent.click(await screen.findByRole('button', { name: /Project folders in the trash/ }))
+  expect(screen.getByText('Kept until the trash is emptied')).toBeTruthy()
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Restore Taxes' })))
+  expect(invokeOn).toHaveBeenCalledWith('trash-host', 'trash.restoreFolder', 's1')
+  expect(screen.queryByRole('button', { name: /Project folders in the trash/ })).toBeNull()
+})

@@ -7,6 +7,7 @@ import { mergeInputSummaries } from '@ramu/shared/chat/inputSummary'
 import { threadLifecycle, waitsForNoThread } from '@ramu/shared/chat/threadLifecycle'
 import { threadProviders, type ProviderUse } from '@ramu/shared/chat/threadProviders'
 import type { TaskRemovalReview } from '@ramu/shared/chat/taskRemoval'
+import type { FolderChoice, FolderOutcome } from '@ramu/shared/projectFolder'
 import type { AgentSessionInfo, PausedMessages, ThreadHold, TurnPaused } from '@ramu/shared/types'
 import type { ListedSession } from '../agent/sessionStore'
 import type { Workspace } from '../workspace/workspace'
@@ -147,7 +148,7 @@ export function threadOps({
   }
   /**
    * Stops a thread's agents and commands, then deletes it; `review` approves the commands the person saw, and
-   * `discardChanges` removes its worktree with changes the person chose to lose.
+   * `discardChanges` removes its worktree with changes the person chose to lose. Returns what became of its own folder.
    */
   const deleteThread = async (
     taskId: string,
@@ -156,7 +157,8 @@ export function threadOps({
     discardChanges = false,
     /** Runs before anything stops and again before the record goes; throwing keeps the thread. */
     check?: () => Promise<void>,
-  ) => {
+    folder?: FolderChoice,
+  ): Promise<FolderOutcome | null> => {
     const covers = workspace.explorerBindings(taskId).map((binding) => binding.cwd)
     return lock.runMany([`delete-task:${taskId}`, ...covers.map((cwd) => `checkout:${cwd}`)], async () => {
       const task = workspace.getTask(taskId)
@@ -178,7 +180,7 @@ export function threadOps({
         // Its pull requests stay findable after it goes, with its title and last result.
         const links = pullRequestIndex?.linksOf(task).map((pullRequest) => pullRequest.url) ?? []
         await check?.()
-        await workspace.deleteTask(taskId, removeWorktrees, { discardChanges, links })
+        const outcome = await workspace.deleteTask(taskId, removeWorktrees, { discardChanges, links, folder })
         terminals.closeTask(taskId)
         toolOutputFiles().removeTask(taskId)
         notices?.forgetTask(taskId)
@@ -186,6 +188,7 @@ export function threadOps({
         lifecycleFacts?.forget(taskId)
         watchers.release(taskId)
         if (removeWorktrees && task.workspaceId) terminals.closeTask(`worktree:${task.workspaceId}`)
+        return outcome
       })
     })
   }

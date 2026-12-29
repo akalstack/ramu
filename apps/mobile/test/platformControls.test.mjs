@@ -274,6 +274,7 @@ function load(file, os, given = {}, globals = {}) {
     '@ramu/shared/chat/helperPresentation': helperPresentation,
     '@ramu/shared/workspace/fileLinks': realSharedModule('workspace/fileLinks'),
     '@ramu/shared/identities': realSharedModule('identities'),
+    '@ramu/shared/projectFolder': realSharedModule('projectFolder'),
     '@ramu/shared/terminalExit': terminalExit,
     '@ramu/shared/chat/toolPictures': toolPictures,
     '@ramu/shared/chat/toolLog': toolLog,
@@ -435,6 +436,13 @@ function load(file, os, given = {}, globals = {}) {
       if (id === './openRows')
         return load('components/openRows.ts', os, overrides.react ? { react: openRowsReact(overrides.react) } : {})
       if (id.endsWith('/hostSubscription')) return hostSubscription
+      if (id.endsWith('/runtime/deletedFolder') && !(id in mocks))
+        return load('runtime/deletedFolder.ts', os, {
+          '@ramu/shared/types': { NO_PROJECT: 'no-project' },
+          './feedback': { failed() {} },
+          './mediaCopy': { unknownCall: (error) => /Unknown method/.test(error.message) },
+          './toast': mocks['../runtime/toast'],
+        })
       // Read through the card's own React and store, so its answer arrives as in the app.
       if (id.endsWith('/useHostCard'))
         return load('runtime/useHostCard.ts', os, { react: overrides.react, './store': mocks['../runtime/store'] })
@@ -8408,6 +8416,41 @@ for (const os of ['ios', 'android']) {
     assert.equal(title, 'Delete project?')
     assert.ok(buttons.some((button) => button.text === 'Stop commands and delete project'))
     assert.doesNotMatch([title, message, ...buttons.map((button) => button.text)].join('\n'), /thread|worktree/i)
+  })
+  test(`${os} deleting a project asks what becomes of its folder and sends the answer`, async () => {
+    const folder = { state: 'files', path: '/r/Plans', name: 'Plans', files: 3, bytes: 2048, trashDays: 30 }
+    const answer = (impact) => async (_host, method) => {
+      if (method === 'term.background.list') return []
+      if (method !== 'tasks.folderImpact') return null
+      if (impact instanceof Error) throw impact
+      return impact
+    }
+    const ask = async (impact) => {
+      const f = deletion([], answer(impact))
+      const chat = { ...f.chat, mode: 'current', workspaceId: null, projectId: 'no-project' }
+      await f.confirmChatDeletion(f.store, chat)
+      return { ...f, message: f.alerts[0][1], buttons: f.alerts[0][2] }
+    }
+    const none = { backgroundIds: [], forgetUnknown: false }
+    for (const [label, choice] of [
+      ['Delete, keep folder', 'keep'],
+      ['Delete and trash folder', 'trash'],
+    ]) {
+      const f = await ask(folder)
+      assert.equal(f.buttons.length, 3)
+      f.buttons.find((button) => button.text === label).onPress()
+      await settle()
+      assert.deepEqual(f.calls.at(-1), ['remote', 'tasks.delete', 'task', false, none, choice])
+    }
+    assert.equal((await ask({ ...folder, state: 'none' })).buttons.length, 2)
+    const kept = await ask({ ...folder, state: 'kept', kept: 'away' })
+    assert.equal(kept.buttons.length, 2)
+    assert.match(kept.message, /Its folder/)
+    // A host from before the question deletes as it did.
+    const older = await ask(new Error('Unknown method tasks.folderImpact'))
+    older.buttons.find((button) => button.text === 'Delete').onPress()
+    await settle()
+    assert.deepEqual(older.calls.at(-1), ['remote', 'tasks.delete', 'task', false])
   })
   test(`${os} unknown ownership requires acknowledgement and never offers worktree removal`, async () => {
     const f = deletion([{ id: 'unknown', taskId: 'task', command: 'old server', state: 'unknown' }])

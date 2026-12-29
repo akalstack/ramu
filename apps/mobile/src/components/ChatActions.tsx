@@ -25,6 +25,14 @@ import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
 import { runsBy } from '../runtime/groupRuns'
 import { translate, type TranslationValues } from '@ramu/shared/i18n'
 import { readRemovalCommands, removalReview } from '@ramu/shared/chat/taskRemoval'
+import {
+  folderSizeText,
+  keptText,
+  trashKeepText,
+  type FolderChoice,
+  type FolderOutcome,
+} from '@ramu/shared/projectFolder'
+import { readFolder, tellFolder } from '../runtime/deletedFolder'
 import { useEffect, useRef, useState } from 'react'
 import { Alert } from 'react-native'
 import {
@@ -114,14 +122,14 @@ export async function confirmChatDeletion(
   isCurrent: () => boolean = () => true,
   presented?: () => void,
 ) {
-  const t = (text: string) => translate(store.language, text)
+  const t = (text: string, values?: TranslationValues) => translate(store.language, text, values)
   const viewer = () => store.computers.find((host) => host.id === chat.computerId)?.access === 'viewer'
   if (viewer() || !isCurrent()) return
   try {
-    const commands = await readRemovalCommands(
-      (method, taskId) => store.invoke(chat.computerId, method, taskId),
-      chat.taskId,
-    )
+    const [commands, folder] = await Promise.all([
+      readRemovalCommands((method, taskId) => store.invoke(chat.computerId, method, taskId), chat.taskId),
+      readFolder(() => store.invoke(chat.computerId, 'tasks.folderImpact', chat.taskId), chat.projectId),
+    ])
     if (!isCurrent() || viewer()) return
     const unknown = commands.some((command) => command.state === 'unknown')
     const live = commands.some((command) => command.state !== 'unknown')
@@ -136,17 +144,35 @@ export async function confirmChatDeletion(
     const canRemoveWorktree = chat.mode === 'worktree' && !unknown && !shared
     const noun = threadNoun(chat)
     let deleting = false
-    const remove = async (removeWorktrees: boolean) => {
+    const remove = async (removeWorktrees: boolean, choice: FolderChoice = 'trash') => {
       if (deleting || !isCurrent() || viewer()) return
       deleting = true
       try {
         // Gone from the lists at once; a refusal brings it back with the reason.
-        await store.changeChat(chat.id, { removed: true }, () =>
-          commands.length
-            ? store.invoke(chat.computerId, 'tasks.delete', chat.taskId, removeWorktrees, removalReview(commands))
-            : store.invoke(chat.computerId, 'tasks.delete', chat.taskId, removeWorktrees),
-        )
+        let outcome: FolderOutcome | null = null
+        await store.changeChat(chat.id, { removed: true }, async () => {
+          outcome = await (folder
+            ? store.invoke(
+                chat.computerId,
+                'tasks.delete',
+                chat.taskId,
+                removeWorktrees,
+                removalReview(commands),
+                choice,
+              )
+            : commands.length
+              ? store.invoke(chat.computerId, 'tasks.delete', chat.taskId, removeWorktrees, removalReview(commands))
+              : store.invoke(chat.computerId, 'tasks.delete', chat.taskId, removeWorktrees))
+        })
         done?.()
+        // What stays was already said here; only a surprise is said again.
+        if (folder)
+          tellFolder(
+            outcome,
+            folder.state === 'kept' ? undefined : choice,
+            (stepId) => store.invoke(chat.computerId, 'trash.restoreFolder', stepId),
+            t,
+          )
       } catch (error) {
         Alert.alert(
           byNoun(noun, t('Could not update project'), t('Could not update thread')),
@@ -165,6 +191,19 @@ export async function confirmChatDeletion(
             t('This removes the project from the host.'),
             t('This removes the thread from the host. Files in the checkout stay.'),
           ),
+      ...(folder?.state === 'files'
+        ? [
+            [
+              t('Choose whether its folder “{0}” ({1}) goes to the trash.', {
+                0: folder.name,
+                1: folderSizeText(folder, t),
+              }),
+              trashKeepText(folder.trashDays, t),
+            ].join(' '),
+          ]
+        : folder?.state === 'kept'
+          ? [keptText(folder, t)]
+          : []),
       ...commands.map(
         (command) =>
           `${command.command} · ${t(command.state === 'unknown' ? 'Unknown' : command.state === 'stopping' ? 'Stopping' : 'Running')}`,
@@ -193,14 +232,28 @@ export async function confirmChatDeletion(
     presented?.()
     Alert.alert(byNoun(noun, t('Delete project?'), t('Delete thread?')), message, [
       { text: t('Cancel'), style: 'cancel' },
+      ...(folder?.state === 'files'
+        ? [
+            {
+              text: t('Delete, keep folder'),
+              style: 'destructive' as const,
+              onPress: () => {
+                void remove(false, 'keep')
+              },
+            },
+          ]
+        : []),
       {
-        text: live
-          ? unknown
-            ? byNoun(noun, t('Stop known commands and delete project'), t('Stop known commands and delete thread'))
-            : byNoun(noun, t('Stop commands and delete project'), t('Stop commands and delete thread'))
-          : unknown
-            ? byNoun(noun, t('Delete project and forget records'), t('Delete thread and forget records'))
-            : t('Delete'),
+        text:
+          folder?.state === 'files'
+            ? t('Delete and trash folder')
+            : live
+              ? unknown
+                ? byNoun(noun, t('Stop known commands and delete project'), t('Stop known commands and delete thread'))
+                : byNoun(noun, t('Stop commands and delete project'), t('Stop commands and delete thread'))
+              : unknown
+                ? byNoun(noun, t('Delete project and forget records'), t('Delete thread and forget records'))
+                : t('Delete'),
         style: 'destructive',
         onPress: () => {
           void remove(false)

@@ -1,3 +1,4 @@
+import { preselected } from '@ramu/shared/storage'
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -339,6 +340,34 @@ it('shows what a finished thread left beside its worktree, and removes it only w
   expect(existsSync(folder)).toBe(false)
   expect(emptied).toBe(0)
   expect(existsSync(withTree)).toBe(true)
+})
+
+it('offers folders no project is linked to, only empty ones checked, and counts nothing as freed', async () => {
+  const ramu = join(dir, 'Ramu')
+  const folders = [
+    { path: join(ramu, 'Empty'), name: 'Empty', empty: true },
+    { path: join(ramu, 'Files'), name: 'Files', empty: false },
+    { path: join(ramu, 'Busy'), name: 'Busy', empty: false },
+  ]
+  for (const { path } of folders) mkdirSync(path, { recursive: true })
+  writeFileSync(join(ramu, 'Files', 'a.bin'), 'x'.repeat(64 * 1024))
+  const moved: unknown[] = []
+  const storage = service(undefined, {
+    unlinkedFolders: async () => folders,
+    trashUnlinked: async (chosen) => {
+      moved.push(chosen)
+      return new Map([[join(ramu, 'Busy'), 'A running program uses it.']])
+    },
+  })
+  await storage.measure()
+  const listed = storage.items().filter((item) => item.id.startsWith('unlinked:'))
+  expect(preselected(listed)).toEqual([`unlinked:${join(ramu, 'Empty')}`])
+  await storage.reclaim()
+  expect(moved).toEqual([])
+  const result = await storage.free(listed.map((item) => item.id))
+  expect(moved).toHaveLength(1)
+  expect(result).toMatchObject({ freedBytes: 0, trashed: 2, skipped: [{ reason: 'A running program uses it.' }] })
+  expect(emptied).toBe(0)
 })
 
 it('checks each item again before removing it, so figures minutes old remove nothing that changed since', async () => {
