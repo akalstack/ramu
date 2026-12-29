@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import type { Task } from '@ramu/shared/types'
 import { deletedOpenThreads, deletedThreadText, deletingHere, findThread } from '../src/navigation/findThread'
+import { withPlaced } from '../src/workspace/workspaceModel'
 
 const task = (id: string) => ({ id, title: id }) as Task
 
@@ -55,4 +56,14 @@ it('closes the tab of a thread this window deleted without saying so', () => {
 it('closes the tab of an archived thread that cleanup removed without a notice', () => {
   const archived = { ...task('old'), status: 'archived' } as Task
   expect(deletedOpenThreads(['old'], [archived], new Set())).toEqual([])
+})
+
+it('keeps a thread just started through a list read that began before it, and lets a later one take it away', () => {
+  const [started, other, gone] = [task('started'), task('other'), task('gone')]
+  const early = [other]
+  expect(withPlaced([started, other, gone], early, new Set(['started']))).toEqual([started, other])
+  expect(withPlaced([started, other], early, new Set())).toBe(early)
+  // One the list has is taken from the list.
+  const listed = [task('started'), other]
+  expect(withPlaced([started, other], listed, new Set(['started']))).toBe(listed)
 })

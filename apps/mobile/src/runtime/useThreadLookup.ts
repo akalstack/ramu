@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLatestStore } from './store'
+import { hostThreadId } from './startedHere'
 import { shouldLookUpThread, type ThreadLookup } from './conversationOpen'
 import type { ComputerStatus } from './types'
 
 /**
  * Reads a thread the phone does not hold from its host once the host can answer: an archived thread or an old finished
  * one is left out of the list the phone reads, yet a link, a notification or a tab left open still opens it. `deleted`
- * once the host says it has no such thread, `failed` when the read did not work; `again` asks once more.
+ * once the host says it deleted it, `missing` when it knows no such thread, `failed` when the read did not work; `again`
+ * asks once more. An id this phone made up for a thread it started is asked for as the thread it became, never itself.
  */
 export function useThreadLookup(
   id: string,
@@ -15,7 +17,7 @@ export function useThreadLookup(
   read: string | undefined,
 ): { lookup: ThreadLookup; again: () => void } {
   const latest = useLatestStore()
-  const [lookup, setLookup] = useState<{ id: string; state: 'reading' | 'found' | 'deleted' | 'failed' } | null>(null)
+  const [lookup, setLookup] = useState<{ id: string; state: 'found' | NonNullable<ThreadLookup> } | null>(null)
   // The newest question asked. Asking redraws this hook, so the effect's own cleanup cannot tell an answer to an
   // older question from the one being waited for.
   const question = useRef(0)
@@ -24,16 +26,17 @@ export function useThreadLookup(
   useEffect(() => {
     if (!ready) return
     const split = id.indexOf(':')
-    if (split <= 0) return setLookup({ id, state: 'deleted' })
+    const taskId = split > 0 ? hostThreadId(latest().drafts, id) : undefined
+    if (!taskId) return setLookup({ id, state: 'missing' })
     const mine = ++question.current
-    const answer = (state: 'found' | 'deleted' | 'failed') => {
+    const answer = (state: 'found' | NonNullable<ThreadLookup>) => {
       if (question.current === mine) setLookup({ id, state })
     }
     setLookup({ id, state: 'reading' })
     latest()
-      .openThread(id.slice(0, split), id.slice(split + 1))
+      .openThread(id.slice(0, split), taskId)
       .then(
-        (found) => answer(found ? 'found' : 'deleted'),
+        (found) => answer(found === 'here' ? 'found' : found),
         () => answer('failed'),
       )
   }, [ready, id, latest])

@@ -536,6 +536,10 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
         return { tasks: tasks.sort(doneOrder), remaining }
       },
     },
+    'tasks.deleted': {
+      args: z.tuple([id]),
+      run: (taskId: string) => workspace.deletedThread(taskId),
+    },
     'tasks.donePage': {
       args: z.tuple([doneCursorSchema.nullable(), z.number().int().min(0).max(50), doneFilterSchema]),
       run: async (cursor: DoneCursor | null, limit: number, filter: DoneFilter) => {

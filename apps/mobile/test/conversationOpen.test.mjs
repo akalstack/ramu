@@ -11,6 +11,9 @@ import {
   shouldLookUpThread,
   threadView,
 } from '../src/runtime/conversationOpen.ts'
+import { appModule } from './tsModule.mjs'
+
+const { hostThreadId, STARTED_THREADS_KEY, withStarted } = appModule('runtime/startedHere')
 
 const require = createRequire(import.meta.url)
 
@@ -133,6 +136,9 @@ test('a thread the phone does not hold is loading until its host has listed its 
   // Read and not listed: it is read on its own before anything says it is gone.
   assert.equal(missingThread('online', 'read'), 'loading')
   assert.equal(missingThread('online', 'read', 'deleted'), 'deleted')
+  assert.equal(missingThread('online', 'read', 'project-deleted'), 'project-deleted')
+  // A host that merely does not know it has not said that it was deleted.
+  assert.equal(missingThread('online', 'read', 'missing'), 'unknown')
   assert.equal(missingThread(undefined, undefined), 'missing')
 })
 
@@ -148,7 +154,8 @@ test('looking up a thread the phone does not hold ends in an error when it fails
 
 test('the look-up hears its own answer, though asking redraws the screen', async () => {
   for (const [answer, expected] of [
-    [() => Promise.resolve(false), 'deleted'],
+    [() => Promise.resolve('deleted'), 'deleted'],
+    [() => Promise.resolve('missing'), 'missing'],
     [() => Promise.reject(Error('no')), 'failed'],
   ]) {
     const slots = []
@@ -173,11 +180,12 @@ test('the look-up hears its own answer, though asking redraws the screen', async
       },
     }
     let asked = 0
-    const latest = () => ({ openThread: () => (asked++, answer()) })
+    const latest = () => ({ drafts: {}, openThread: () => (asked++, answer()) })
     const { useThreadLookup } = component('../runtime/useThreadLookup', {
       react,
       './store': { useLatestStore: () => latest },
       './conversationOpen': { shouldLookUpThread },
+      './startedHere': { hostThreadId },
     })
     const draw = () => {
       cursor = 0
@@ -334,4 +342,38 @@ test('rows that are only a piece of a turn are not drawn until the thread was re
   assert.equal(drawableItems(work, true), work)
   const turn = [{ kind: 'user' }, ...work]
   assert.equal(drawableItems(turn, false), turn)
+})
+
+test('an id this phone made up stands for the thread it became, and for nothing before that', () => {
+  const drafts = { [STARTED_THREADS_KEY]: withStarted(undefined, 'h:pending-1', 't1') }
+  assert.equal(hostThreadId(drafts, 'h:pending-1'), 't1')
+  assert.equal(hostThreadId(drafts, 'h:pending-2'), undefined)
+  assert.equal(hostThreadId(drafts, 'h:t9'), 't9')
+  assert.equal(hostThreadId({ [STARTED_THREADS_KEY]: '{broken' }, 'h:pending-1'), undefined)
+  let saved = drafts[STARTED_THREADS_KEY]
+  for (let at = 0; at < 200; at++) saved = withStarted(saved, `h:pending-n${at}`, `n${at}`)
+  assert.equal(JSON.parse(saved).length, 100)
+  assert.equal(hostThreadId({ [STARTED_THREADS_KEY]: saved }, 'h:pending-n199'), 'n199')
+})
+
+test('a thread that cannot be opened says why, by its own name, and leads back to the lists', () => {
+  const went = []
+  const { GoneThread, isGone, useGoneTitle } = component('GoneThread', {
+    'expo-router': { useRouter: () => ({ dismissTo: (to) => went.push(to) }) },
+    '../i18n': { useSay: () => (text) => text },
+    '../theme': { space: {} },
+    './ui': { T: 'T', Button: 'Button' },
+  })
+  const title = useGoneTitle()
+  assert.equal(title('deleted'), 'This thread was deleted')
+  assert.equal(title('project-deleted'), 'This project was deleted')
+  assert.equal(title('unknown'), 'Thread not found')
+  for (const waiting of ['loading', 'offline', 'error']) {
+    assert.equal(isGone(waiting), false)
+    assert.equal(title(waiting), '')
+  }
+  const [body, back] = GoneThread({ missing: 'project-deleted' }).props.children
+  assert.equal(body.props.children, 'This project is no longer on its host.')
+  back.props.onPress()
+  assert.deepEqual(went, ['/work'])
 })

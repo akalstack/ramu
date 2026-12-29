@@ -1,5 +1,5 @@
 import { useContext } from 'react'
-import { findThreadHost } from '@ramu/shared/threadHosts'
+import { deletedThread, findThreadHost } from '@ramu/shared/threadHosts'
 import { notifyError } from '../chat/Notifications'
 import { t } from '../i18n'
 import { errorText } from '../lib/errors'
@@ -20,13 +20,17 @@ export function useOpenThreadLink(): (taskId: string, here: () => void) => void 
   return (taskId, here) => {
     const others = elsewhere?.(id)
     let failure: unknown
-    void findThreadHost([{ id, reachable: true }, ...(others?.hosts ?? [])], async (host) => {
-      if (host !== id) return others!.has(host, taskId)
-      return findThread(ws, invoke, taskId).catch((error: unknown) => {
-        failure = error
-        throw error
-      })
-    }).then((found) => {
+    void findThreadHost(
+      [{ id, reachable: true }, ...(others?.hosts ?? [])],
+      async (host) => {
+        if (host !== id) return others!.has(host, taskId)
+        return findThread(ws, invoke, taskId).catch((error: unknown) => {
+          failure = error
+          throw error
+        })
+      },
+      async () => !!(await deletedThread(invoke, taskId)),
+    ).then((found) => {
       if (typeof found === 'object') {
         if (found.host === id) here()
         else others!.open(found.host, taskId)

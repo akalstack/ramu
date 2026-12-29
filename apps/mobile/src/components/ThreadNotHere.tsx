@@ -3,6 +3,7 @@ import { missingThread } from '../runtime/conversationOpen'
 import { useStoreFields } from '../runtime/store'
 import { useThreadLookup } from '../runtime/useThreadLookup'
 import { space } from '../theme'
+import { GoneThread, isGone, useGoneTitle } from './GoneThread'
 import { LoadingLine } from './LoadingLine'
 import { Header, Screen } from './Screen'
 import { Button, T } from './ui'
@@ -19,11 +20,11 @@ export function ThreadNotHere({ id }: { id: string }) {
   })
   const { lookup, again } = useThreadLookup(id, false, listedOn.status, listedOn.read)
   const missing = missingThread(listedOn.status, listedOn.read, lookup)
-  const title =
-    missing === 'deleted' ? say('This thread was deleted') : missing === 'missing' ? say('Thread not found') : ''
+  const titleOf = useGoneTitle()
   return (
     <Screen bg="canvas">
-      <Header title={title} name="" />
+      <Header title={titleOf(missing)} name="" />
+      {isGone(missing) ? <GoneThread missing={missing} /> : null}
       {missing === 'loading' ? <LoadingLine style={{ marginVertical: space.xl }} /> : null}
       {missing === 'offline' || missing === 'error' ? (
         <T tone="text2" style={{ textAlign: 'center', padding: space.xl }}>

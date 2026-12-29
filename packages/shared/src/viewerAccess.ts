@@ -78,6 +78,7 @@ const viewerMethods = new Set([
   'tasks.list',
   'tasks.olderDone',
   'tasks.donePage',
+  'tasks.deleted',
   'tasks.archived',
   'tasks.get',
   'tasks.bindings',

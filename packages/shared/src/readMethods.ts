@@ -134,6 +134,7 @@ const otherReads = new Set<string>([
   'storage.snapshot',
   'tasks.archived',
   'tasks.archivedRefs',
+  'tasks.deleted',
   'tasks.donePage',
   'tasks.olderDone',
   'tasks.workspaceOptions',

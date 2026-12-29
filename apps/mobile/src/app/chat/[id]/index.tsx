@@ -119,6 +119,7 @@ import { SheetGroup, SheetOption } from '../../../components/SheetOptions'
 import { ThreadChips } from '../../../components/ThreadChips'
 import type { LimitFollow } from '../../../components/LimitTray'
 import { ProjectFolderNote } from '../../../components/ProjectPlace'
+import { GoneThread, isGone, useGoneTitle } from '../../../components/GoneThread'
 import { ThreadStateStrip } from '../../../components/ThreadStateStrip'
 import { everyAgent, isOpenRequest } from '../../../runtime/threadActivity'
 import { isTestDevice } from '@ramu/shared/computerStatus'
@@ -323,7 +324,17 @@ const FADE_AFTER_MS = 600
 const PAGE_LEAVES_MS = 450
 
 export default function ChatScreen() {
-  const { id, from, started, approve, asks, view, tab, details, threads } = useLocalSearchParams<{
+  const {
+    id: routeId,
+    from,
+    started,
+    approve,
+    asks,
+    view,
+    tab,
+    details,
+    threads,
+  } = useLocalSearchParams<{
     id: string
     from?: string
     started?: ThreadArrival
@@ -342,7 +353,9 @@ export default function ChatScreen() {
   }>()
   const viewer = threadViewerParam(view)
   // A thread this phone does not hold only says that it loads, and one just started takes over from New thread as it is.
-  const chat = useChat(id)
+  const chat = useChat(routeId)
+  // A link names it by its host's id, and one started here goes by the id it opened with: both show the same page.
+  const id = chat?.id ?? routeId
   const drawn = useOpening(!!started || !chat)
   const router = useRouter()
   const navigation = useNavigation()
@@ -1586,6 +1599,7 @@ function ChatView({
     space.s,
     nextShown || syncShown || reconnectShown || (jump?.chat === id && !!jump.reading),
   )
+  const goneTitle = useGoneTitle()
   const missing = missingThread(listedOn.status, listedOn.read, lookup, late)
   const openProblem =
     openError ??
@@ -1599,23 +1613,9 @@ function ChatView({
   if (!chat) {
     return (
       <Screen>
-        <Header
-          solid
-          title={
-            missing === 'deleted'
-              ? tr('This thread was deleted')
-              : missing === 'missing'
-                ? tr('Thread not found')
-                : (listedOn.name ?? '')
-          }
-          name={listedOn.name ?? ''}
-        />
-        {missing === 'missing' || missing === 'deleted' ? (
-          <T tone="text2" style={{ textAlign: 'center', padding: space.xl }}>
-            {missing === 'deleted'
-              ? tr('This thread is no longer on its host.')
-              : tr('Pair the host this thread is on to open it.')}
-          </T>
+        <Header solid title={goneTitle(missing) || (listedOn.name ?? '')} name={listedOn.name ?? ''} />
+        {isGone(missing) ? (
+          <GoneThread missing={missing} />
         ) : (
           <ConversationState
             state={missing}

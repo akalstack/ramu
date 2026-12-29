@@ -193,6 +193,9 @@ import { replyPreview } from '@ramu/shared/chat/replyPreview'
 import { readRequestRows } from './requestRows'
 import { mergeTranscript, transcriptRows, updateThreadMetadata, readTranscriptBundle } from './transcriptChanges'
 import { buildTranscript, threadFacts, withItems, type TranscriptBuild } from './transcriptBuild'
+import { startedId, STARTED_THREADS_KEY, startingChat, restoreStarted, threadAt, withStarted } from './startedHere'
+import type { ThreadFound } from './conversationOpen'
+import { deletedThread } from '@ramu/shared/threadHosts'
 import { deliverProject, withoutStarting, type ProjectStart } from './startChat'
 import { IN_APP_CHAT_ID } from '@ramu/shared/chat/conversations'
 import { STANDALONE, type Chat, type Computer, type MobileProject } from './types'
@@ -390,10 +393,9 @@ export interface Store extends State {
   readDone(computerId: string, cursor: DoneCursor, limit: number, filter: DoneFilter): Promise<DonePage>
   /**
    * Reads a thread this phone does not hold (archived, or finished long ago) from its host into `chats`, and keeps it
-   * there while the app runs, so a link, a notification or a tab left open finds it. False when the host has no such
-   * thread: it was deleted.
+   * there while the app runs, so a link, a notification or a tab left open finds it.
    */
-  openThread(computerId: string, taskId: string): Promise<boolean>
+  openThread(computerId: string, taskId: string): Promise<ThreadFound>
   send(
     id: string,
     text: string,
@@ -620,6 +622,10 @@ const settingsFor = (provider: AgentProvider, model: string, effort: string): Ag
   autoFallback: true,
 })
 
+/** What a thread or project is called until its host names it: its first message, shortened. */
+const startTitle = ({ project, text }: Pick<OutboxItem, 'project' | 'text'>, language: Language) =>
+  project?.title ?? (visibleText(text).slice(0, 60) || translate(language, 'Discuss attachments'))
+
 /** Saves the profile and the threads that changed, without what their hosts give back. */
 const saveProfile = <T extends { chats: Chat[] }>(profile: T, options?: Parameters<typeof writeLocal>[2]) =>
   writeLocal(profile, rowsToSave<Chat['items'][number]>, options)
@@ -632,20 +638,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<State>(() => {
     const saved = readLocal(defaults)
     sendJournal = readSendJournal()
+    // An edit the app closed on is let go: the message goes out as it was, in its place.
+    const outbox = restoreUploads(
+      uniqueById(restoreOutbox(savedOutbox(readOutbox<OutboxItem>(), saved.outbox, saved.computers), sendJournal)).map(
+        ({ held: _held, ...item }) => item,
+      ),
+    )
+    // The drafts file is newer than the profile's copy whenever both exist.
+    const drafts = readDrafts() ?? saved.drafts
     return {
       ...defaults,
       ...saved,
       ready: false,
-      chats: uniqueById(saved.chats),
+      chats: uniqueById(restoreStarted(saved.chats, outbox, drafts, (item) => startTitle(item, saved.language))),
       computers: uniqueById(saved.computers).map((c) => ({ ...savedHost(c), status: restoredStatus(c.status) })),
-      // An edit the app closed on is let go: the message goes out as it was, in its place.
-      outbox: restoreUploads(
-        uniqueById(
-          restoreOutbox(savedOutbox(readOutbox<OutboxItem>(), saved.outbox, saved.computers), sendJournal),
-        ).map(({ held: _held, ...item }) => item),
-      ),
-      // The drafts file is newer than the profile's copy whenever both exist.
-      drafts: readDrafts() ?? saved.drafts,
+      outbox,
+      drafts,
     }
   })
   // The latest state, written only by `change`. Copying `state` here on render would be wrong: React can render this
@@ -692,6 +700,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   /** What each session last asked for, which says what its `needs-input` state is about. */
   const askedFor = useRef(new Map<string, 'approvals' | 'questions'>())
   const refreshing = useRef(new Map<string, Promise<void>>())
+  // A host's list says nothing of a thread that got its place here after that read of it began: how many reads had
+  // begun when each did, by its id on this phone.
+  const listReads = useRef(0)
+  const placedAt = useRef(new Map<string, number>())
   const buffers = useRef(new Map<string, PushEvents['agent:event'][]>())
   const flushing = useRef(new Set<string>())
   const changeTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
@@ -1254,6 +1266,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (heldEventApplies(payload, revisions.get(payload.sessionId) ?? 0)) applyEvent(id, payload)
     }
     const threadRead = pending.readStarted()
+    const listRead = ++listReads.current
     const orderRead = projectOrders.readStarted()
     const promise = (async () => {
       // Catalogs and usage change rarely and usage is pushed, so only a reconnect or a first read asks for them.
@@ -1481,13 +1494,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         projects: shareHostRows(s.projects, id, projectViews),
         chats: [
           ...s.chats.filter(
-            (c) => c.computerId !== id || (c.pending && !chats.some((next) => c.taskId && next.taskId === c.taskId)),
+            (c) =>
+              c.computerId !== id ||
+              ((c.pending || (placedAt.current.get(c.id) ?? 0) >= listRead) &&
+                !chats.some((next) => c.taskId && next.taskId === c.taskId)),
           ),
           // A read that finished late never brings back a state the host has since moved past: of two reads of the same
           // thread, the one with the newer `snapshotAt` stays.
           ...chats.map(({ taskId, chat }) => {
             const held = s.chats.find((c) => c.computerId === id && c.taskId === taskId)
-            return shareFields(held, newerTaskSnapshot(held, chat(held)))
+            const next = newerTaskSnapshot(held, chat(held))
+            // Its page may have opened under the id it was started with while this was read.
+            return shareFields(held, held && next.id !== held.id ? { ...next, id: held.id } : next)
           }),
         ],
         catalogs: { ...s.catalogs, [id]: catalogs },
@@ -1728,6 +1746,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         : invoke(computerId, 'issues.attach', taskId, trackedIssue)
     ).catch(() => {})
   }
+  /** A start that has its thread on the host: it stays through reads begun before, and its id leads there from now on. */
+  const placed = (chat: Chat, taskId: string) => {
+    placedAt.current.set(chat.id, listReads.current)
+    change((s) => ({
+      ...s,
+      drafts: { ...s.drafts, [STARTED_THREADS_KEY]: withStarted(s.drafts[STARTED_THREADS_KEY], chat.id, taskId) },
+      // The host's list may have brought it meanwhile; the one that was started here, and is open, stays.
+      chats: s.chats.filter((c) => c.id === chat.id || c.computerId !== chat.computerId || c.taskId !== taskId),
+    }))
+  }
   const deliver = async (waiting: OutboxItem): Promise<Promise<void> | undefined> => {
     const chat = ref.current.chats.find((c) => c.id === waiting.chatId)
     if (!chat) throw new Error('Thread not found')
@@ -1806,7 +1834,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             item.reviewedPlan,
           )
         // Persist the host task immediately; if the start fails, the thread remains reviewable.
-        const adopt = (task: Task) =>
+        const adopt = (task: Task) => {
+          placed(chat, task.id)
           change((s) => ({
             ...s,
             chats: s.chats.map((c) =>
@@ -1820,6 +1849,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
                 : c,
             ),
           }))
+        }
         // One host call creates the thread, sets a worktree up and starts the agent.
         const plan = await planned()
         const result = await invoke(
@@ -1845,12 +1875,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const session = await startAgent(item, taskId, item.settings)
         sessionId = session.id
       }
+      placed(chat, taskId)
       change((s) => ({
         ...s,
-        chats: s.chats
-          // The host's list may have brought it meanwhile; the one that was started here, and is open, stays.
-          .filter((c) => c.id === chat.id || c.computerId !== item.computerId || c.taskId !== taskId)
-          .map((c) => (c.id === chat.id ? { ...c, taskId, sessionId, pending: false } : c)),
+        chats: s.chats.map((c) => (c.id === chat.id ? { ...c, taskId, sessionId, pending: false } : c)),
       }))
     } else if (!sessionId) {
       const session = await startAgent(
@@ -2971,16 +2999,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return { tasks, remaining: page.remaining }
     },
     openThread: async (computerId, taskId) => {
-      if (ref.current.chats.some((chat) => chat.computerId === computerId && chat.taskId === taskId)) return true
+      if (ref.current.chats.some((chat) => chat.computerId === computerId && chat.taskId === taskId)) return 'here'
       const listed = await invoke(computerId, 'tasks.list', { ...threadListOptions([taskId]), recentDone: 0 })
-      if (!listed.some((task) => task.id === taskId)) return false
+      if (!listed.some((task) => task.id === taskId))
+        // Not listed is not deleted: only the host's own record of having deleted it says so.
+        return deletedThread((method, id) => invoke(computerId, method, id), taskId).then((gone) =>
+          gone ? (gone.project ? 'project-deleted' : 'deleted') : 'missing',
+        )
       const opened = openedThreads.current.get(computerId) ?? new Set<string>()
       opened.add(taskId)
       openedThreads.current.set(computerId, opened)
       // As for older finished threads: the list is read again with it kept, so it arrives as a thread like the rest.
       await refreshing.current.get(computerId)?.catch(() => {})
       await refresh(computerId)
-      return true
+      return 'here'
     },
     resolveChat: (computerId, taskId) =>
       ref.current.chats.find((c) => c.computerId === computerId && c.taskId === taskId)?.id ??
@@ -3378,34 +3410,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       )
       if (ref.current.computers.find((computer) => computer.id === computerId)?.access === 'viewer')
         throw new Error(VIEW_ONLY_WRITE_NOTICE[ref.current.language])
-      const id = scoped(computerId, `pending-${uid()}`)
-      const chat: Chat = {
-        id,
-        taskId: '',
-        sessionId: null,
-        computerId,
-        projectId: input.projectId,
-        title:
-          input.project?.title ??
-          (visibleText(input.text).slice(0, 60) || translate(ref.current.language, 'Discuss attachments')),
-        mode: input.mode,
-        workspaceId: input.workspaceId ?? null,
-        status: 'idle',
-        createdAt: Date.now(),
-        pinnedAt: null,
-        lastActiveAt: Date.now(),
-        provider: input.provider,
-        model: input.model,
-        effort: input.effort,
-        settings: { ...settingsFor(input.provider, input.model, input.effort), ...input.settings },
-        preview: 'Waiting to send',
-        items: [],
-        queue: [],
-        goal: null,
-        branch: '',
-        pending: true,
-        ...(input.project ? { channel: { id: IN_APP_CHAT_ID, name: '', inApp: true as const } } : {}),
-      }
+      const id = startedId(computerId, uid())
+      const settings = { ...settingsFor(input.provider, input.model, input.effort), ...input.settings }
       const item: OutboxItem = {
         id: correlationId(),
         chatId: id,
@@ -3443,12 +3449,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           input.mode === 'worktree' && !input.workspaceId
             ? (input.branchPrefix ?? appPreferences[computerId]?.worktreeBranchPrefix ?? 'ramu/')
             : undefined,
-        settings: { ...settingsFor(input.provider, input.model, input.effort), ...input.settings },
+        settings,
         attachments: input.attachments,
         ...filesOf(input.attachments),
         context: input.context,
         state: 'waiting',
       }
+      const chat = startingChat({ ...item, settings }, startTitle(item, ref.current.language))
       change((s) => ({ ...s, chats: [chat, ...s.chats], outbox: [...s.outbox, item] }))
       void flush(computerId)
       return id
@@ -3860,7 +3867,7 @@ export function useAppLanguage(): Store['language'] {
 /** A thread as this device shows it, with what was just done to its queue. */
 export function useChat(id?: string) {
   // The thread and the queue changes, not the whole store: another thread streaming leaves this one's screen alone.
-  const chat = useStoreValue((store) => store.chats.find((c) => c.id === id))
+  const chat = useStoreValue((store) => threadAt(store, id))
   const queueActions = useStoreValue((store) => store.queueActions)
   return useMemo(() => {
     if (!chat?.queue) return chat

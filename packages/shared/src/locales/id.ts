@@ -2830,6 +2830,11 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Its host is taking too long to answer. If the answer still comes, the conversation opens by itself.':
     'Host-nya terlalu lama menjawab. Jika jawabannya tetap datang, percakapan ini terbuka sendiri.',
   'This thread is no longer on its host.': 'Thread ini sudah tidak ada di host-nya.',
+  'This project was deleted': 'Proyek ini sudah dihapus',
+  'This project is no longer on its host.': 'Proyek ini sudah tidak ada di host-nya.',
+  'Its host does not have it under this link. If it is there, it is in your list.':
+    'Host-nya tidak punya thread ini di tautan ini. Kalau masih ada, thread-nya ada di daftarmu.',
+  'Go to threads': 'Ke daftar thread',
   'Pair the host this thread is on to open it.': 'Pasangkan host tempat thread ini berada untuk membukanya.',
   'No messages yet': 'Belum ada pesan',
   'This conversation opens by itself once the host is back.': 'Percakapan ini terbuka sendiri begitu host kembali.',
