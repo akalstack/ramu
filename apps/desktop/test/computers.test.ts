@@ -908,3 +908,11 @@ it('keeps the key an SSH pairing brought, and calls the host sealed to it', asyn
   expect(deps.invoke).toHaveBeenCalledWith(expect.objectContaining({ sealKey: key }), 'background.status')
   registry.stop()
 })
+
+it('lists this computer with the name it has in Ramu, else its own', () => {
+  const { deps } = setup()
+  const own = (ownName?: string) =>
+    new ComputerRegistry({ ...deps, ownName: () => ownName }).list('local').computers.find(({ local }) => local)
+  expect(own('Studio')).toMatchObject({ name: 'This host', ownName: 'Studio' })
+  expect(own()).toMatchObject({ name: 'This host', ownName: 'My Mac' })
+})

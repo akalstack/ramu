@@ -20,6 +20,7 @@ import { isConversation } from '@ramu/shared/chat/conversations'
 import { BOARD_VIEW, boardChoices, narrowing } from '@ramu/shared/chat/workViews'
 import { listSteps, type ListSteps } from '@ramu/shared/listSteps'
 import { isArchivedThread } from '@ramu/shared/archivedThreads'
+import { rowHostName } from '@ramu/shared/hostLabel'
 import type { Project, Task } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { ListDetail } from '@/components/list-detail'
@@ -244,7 +245,11 @@ function ThreadsList({
       ? [...sections, { group: 'done', threads: [] }]
       : sections
   const threadCount = openCount + done.part.total
-  const hostName = (id: string) => computers.find((computer) => computer.id === id)?.name ?? id
+  // As the rows name them.
+  const hostName = (id: string) => {
+    const computer = computers.find((computer) => computer.id === id)
+    return computer ? rowHostName(computer) : id
+  }
   return (
     <div role="group" aria-label={t('Threads')} className="flex min-h-0 min-w-0 flex-1 flex-col">
       <TabTools
@@ -285,7 +290,7 @@ function ThreadsList({
           ) : 'line' in item ? (
             <MoreDoneLine next={item.line} missing={item.missing} onMore={done.more} />
           ) : (
-            <ThreadLine thread={item.thread} chatHost={host} selected={item.key === openKey} open={open} />
+            <ThreadLine thread={item.thread} selected={item.key === openKey} open={open} />
           )
         }
       />
@@ -410,13 +415,11 @@ function PauseChat({ chatId, paused }: { chatId: string; paused: boolean }) {
 /** The app's thread row, acting through the thread's own host. */
 export const ThreadLine = memo(function ThreadLine({
   thread,
-  chatHost,
   selected,
   open,
   oneLine,
 }: {
   thread: PlacedThread<Task>
-  chatHost: string
   /** The one open beside the list. */
   selected: boolean
   open: (thread: PlacedThread<Task>) => void
@@ -442,8 +445,7 @@ export const ThreadLine = memo(function ThreadLine({
         oneLine={!!oneLine}
         projectName={oneLine === 'plain' ? undefined : threadProjectName(projects, task.projectId)}
         projectIcon={projectIcon}
-        hideHost
-        ofChat={host === chatHost ? 'here' : 'elsewhere'}
+        ofChat
         chat={chat}
       />
     </HostScope>

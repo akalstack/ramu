@@ -21,7 +21,7 @@ import {
 } from '@ramu/shared/chat/threadRowFact'
 import { forkedFrom } from '@ramu/shared/chat/threadFork'
 import { isConversation } from '@ramu/shared/chat/conversations'
-import { shortHostName } from '@ramu/shared/hostLabel'
+import { rowHostName, shortHostName } from '@ramu/shared/hostLabel'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
 import { animateThreadListChange } from '../../workspace/threadListMotion'
 import { listedThreadIds } from './ThreadList'
@@ -97,7 +97,7 @@ export function TaskRow({
   oneLine = false,
   chat,
   inChats = false,
-  ofChat,
+  ofChat = false,
 }: {
   task: Task
   projectName?: string
@@ -139,10 +139,10 @@ export function TaskRow({
    */
   inChats?: boolean
   /**
-   * In a chat's own list, where every thread is the chat's: whether it runs on the chat's host or on another one, which
-   * the row then names.
+   * In a chat's own list, where every thread is the chat's. With several hosts each row names its own, this computer by
+   * its real name: the list reads the same from whichever computer it is opened on.
    */
-  ofChat?: 'here' | 'elsewhere'
+  ofChat?: boolean
 }) {
   useLanguage()
   // The row reads only its own facts from its store, so another thread changing there leaves it alone.
@@ -162,7 +162,7 @@ export function TaskRow({
   const computer = computers?.computers.find((c) => c.id === host.id)
   const hostName =
     computers && (inChats || (!hideHost && showsHost(computers.computers.length))) ? computer?.name : undefined
-  // A thread's place leaves out this computer: only a thread running elsewhere names where. A chat always names its
+  // In the sidebar a thread's place leaves out this computer: only one running elsewhere names where. A chat always names its
   // host, also while it leads threads (the phone's rows do the same), and says Offline when it cannot be reached.
   const offlineHost = !onScreen && host.status !== 'connected'
   const placeHost = inChats
@@ -179,8 +179,8 @@ export function TaskRow({
       ]
         .filter(Boolean)
         .join(' · ') || undefined
-    : ofChat === 'elsewhere' && computer
-      ? shortHostName(computer.name)
+    : ofChat
+      ? hostName && computer && [rowHostName(computer), offlineHost ? t('Offline') : ''].filter(Boolean).join(' · ')
       : computer?.local
         ? undefined
         : hostName
@@ -519,7 +519,9 @@ export function TaskRow({
   // One sign of where the pull request stands: a mark after its number, which leaves its shape grey, or that shape's
   // own colour. The words are in the tooltip and the preview, so the project keeps the room for its name.
   const rowMark = fact?.kind === 'pull-request' ? pullRequestRowMark(fact.pullRequest) : null
-  const placeText = [chip, placeHost].filter(Boolean).join(' · ')
+  // In a chat's own list the host is a part of its own, which gives way after the branch and before the repository.
+  const hostText = ofChat ? placeHost : undefined
+  const placeText = [chip, hostText ? '' : placeHost].filter(Boolean).join(' · ')
   const emphasis = rowEmphasis(status, waits)
   // Work under way reads first: an idle thread steps back, and one marked done further still (its whole row fades).
   const titleTone = rowTitleBright(emphasis)
@@ -564,7 +566,17 @@ export function TaskRow({
                 <span className="truncate">{placeText}</span>
               </span>
             )}
-            {placeText && fact && (
+            {placeText && hostText && (
+              <span className="flex-none" aria-hidden="true">
+                ·
+              </span>
+            )}
+            {hostText && (
+              <span className="task-host min-w-0 flex-[0_20_auto] truncate" title={hostText}>
+                {hostText}
+              </span>
+            )}
+            {(placeText || hostText) && fact && (
               <span className="flex-none" aria-hidden="true">
                 ·
               </span>
@@ -588,7 +600,7 @@ export function TaskRow({
                 <OtherPullRequests pr={fact.pullRequest} />
               </span>
             ) : fact?.kind === 'branch' ? (
-              <BranchFact branch={fact.branch} worktree={task.mode === 'worktree'} />
+              <BranchFact branch={fact.branch} worktree={task.mode === 'worktree'} first={!!hostText} />
             ) : null}
             {/* The status word keeps its whole width: the project and the branch give way first, and only a word longer
                 than the line itself is cut. */}
@@ -782,7 +794,7 @@ export function TaskRow({
             offline={offlineCard}
             instant={hover.instant}
             onAct={hover.put}
-            listedUnderOrigin={() => !!ofChat && startedByProject(task, store())}
+            listedUnderOrigin={() => ofChat && startedByProject(task, store())}
             {...(viewOnly || unavailable || archived ? {} : { onPin: () => void togglePin() })}
             {...(viewOnly || unavailable ? {} : { onPullRequests: menu.actions.showPullRequests })}
           />
@@ -915,12 +927,18 @@ const BRANCH_TAIL = 12
 /**
  * A branch cut in the middle with one ellipsis, as the phone cuts it, so both its prefix ("feat/") and its distinctive
  * end stay readable. The end keeps its width inside the box, which clips it only on a line too narrow for it. A
- * worktree's branch says so in its icon's label.
+ * worktree's branch says so in its icon's label. `first`: it gives way before the parts beside it, down to a few letters.
  */
-function BranchFact({ branch, worktree }: { branch: string; worktree: boolean }) {
+function BranchFact({ branch, worktree, first = false }: { branch: string; worktree: boolean; first?: boolean }) {
   const cut = branch.length > BRANCH_TAIL * 2 ? branch.length - BRANCH_TAIL : branch.length
   return (
-    <span className="task-branch flex min-w-0 flex-[0_1_auto] items-center gap-0.5 overflow-hidden" title={branch}>
+    <span
+      className={cn(
+        'task-branch flex items-center gap-0.5 overflow-hidden',
+        first ? 'min-w-8 flex-[0_400_auto]' : 'min-w-0 flex-[0_1_auto]',
+      )}
+      title={branch}
+    >
       {worktree && <GitBranch size={11} className="flex-none" aria-label={t('Isolated worktree')} />}
       <span className="flex min-w-0 overflow-hidden whitespace-nowrap" aria-label={branch}>
         <span className="min-w-0 truncate" aria-hidden="true">

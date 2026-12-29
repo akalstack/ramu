@@ -302,6 +302,8 @@ export interface Computer {
   /** `local` for the computer running this app. */
   id: string
   name: string
+  /** For the computer running this app, whose `name` is "This host": the name given to it in Ramu, else its own. */
+  ownName?: string
   local: boolean
   url: string | null
   /** Other addresses this host proved it answers on, to switch networks. Saved on this device. */

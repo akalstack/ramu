@@ -42,6 +42,8 @@ export interface ComputerDeps {
   networkInterfaces?: typeof networkInterfaces
   deviceName: string
   localName: () => string
+  /** What this computer is called in Ramu, once its service has said it. */
+  ownName?: () => string | undefined
   /** This computer's own durable id, once its service has said it. */
   localHostId?: () => string | undefined
   /** The local server: a unix socket path. */
@@ -494,6 +496,7 @@ export class ComputerRegistry {
       {
         id: LOCAL,
         name: this.deps.localName(),
+        ownName: this.deps.ownName?.() || this.deps.deviceName,
         local: true,
         url: null,
         ...this.local,

@@ -207,14 +207,7 @@ export function SummaryThreadRows({ taskId }: { taskId: string }) {
   if (!all.length || listed) return null
   const named = new Set(all.map(({ host: on, task }) => `${on}:${task.projectId}`)).size > 1
   const line = (thread: PlacedThread<Task>) => (
-    <ThreadLine
-      key={keyOf(thread)}
-      thread={thread}
-      chatHost={host}
-      selected={false}
-      open={open}
-      oneLine={named ? 'named' : 'plain'}
-    />
+    <ThreadLine key={keyOf(thread)} thread={thread} selected={false} open={open} oneLine={named ? 'named' : 'plain'} />
   )
   const total = `${formatCount(all.length)}${partly ? '+' : ''}`
   return (

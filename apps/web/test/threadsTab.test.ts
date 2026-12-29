@@ -12,6 +12,7 @@ const state = vi.hoisted(() => ({
   line: null as unknown,
   asked: [] as { hosts: readonly string[]; choice: unknown; filter: unknown }[],
   panels: new Set<string>(),
+  computers: null as { computers: unknown[] } | null,
 }))
 const store = {
   projects: [
@@ -42,7 +43,7 @@ vi.mock('../src/workspace/workspace', () => ({
 }))
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'mac', invoke: vi.fn() }) }))
 vi.mock('../src/workspace/HostSelection', () => ({ useHostSelection: () => ({ select: vi.fn() }) }))
-vi.mock('../src/workspace/computers', () => ({ useComputers: () => null }))
+vi.mock('../src/workspace/computers', () => ({ useComputers: () => state.computers }))
 vi.mock('../src/workspace/pauseProject', () => ({ pauseWithUndo: vi.fn() }))
 vi.mock('../src/composer/useHostWriteAccess', () => ({ useHostWriteAccess: () => ({ viewOnly: false }) }))
 vi.mock('../src/work/useChatWork', () => ({
@@ -102,6 +103,7 @@ beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => width)
   width = 0
   state.panels.clear()
+  state.computers = null
   chat++
   state.asked = []
   state.more = 0
@@ -228,6 +230,20 @@ it('lists what an ordinary thread started, with the same search and nothing to p
   expect(screen.queryByRole('button', { name: 'Pause project' })).toBeNull()
   search('fix b')
   expect(rows()).toEqual(['Fix b'])
+})
+
+it('offers the hosts to filter by under the names the rows use', async () => {
+  state.computers = {
+    computers: [
+      { id: 'mac', name: 'This host', ownName: 'studio.local', local: true },
+      { id: 'box', name: 'build-box.example.internal' },
+    ],
+  }
+  state.tasks = [...state.tasks, { ...placed('g', 'p1'), host: 'box' }]
+  render(tab())
+  fireEvent.click(screen.getByRole('button', { name: /^Hosts/ }))
+  const names = await vi.waitFor(() => screen.getAllByRole('menuitemradio').map((item) => item.textContent))
+  expect(names).toEqual(['All hosts', 'studio', 'build-box'])
 })
 
 it('narrows by repository on the host too, and leaves the done ones out under another state', async () => {

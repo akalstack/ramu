@@ -13,6 +13,7 @@ import {
   showsListTools,
   viewBoard,
 } from '@ramu/shared/chat/workViews'
+import { shortHostName } from '@ramu/shared/hostLabel'
 import { useSay } from '../i18n'
 import { CirclePause, Play, ThreadGlyph } from '../icons'
 import { boardDone, boardRows, type BoardRow } from '../runtime/chatBoards'
@@ -211,8 +212,7 @@ function ThreadList({ id, current }: { id: string; current?: string }) {
             })}
       />
     ) : row.kind === 'thread' ? (
-      // The list is the chat's, so a row names its host only when it runs on another one.
-      <ChatRow chat={row.chat} inBoard oneHost={row.chat.computerId === host} queued={queued.get(row.chat.id)} />
+      <ChatRow chat={row.chat} inBoard queued={queued.get(row.chat.id)} />
     ) : row.kind === 'older' ? (
       <MoreDoneLine line={row.line} of={say(THREAD_BOARD_LABELS.done)} onPress={done.more} />
     ) : (
@@ -223,7 +223,7 @@ function ThreadList({ id, current }: { id: string; current?: string }) {
     done.part.total && !boardDone(board).length
       ? [...board.sections, { group: 'done' as const, threads: [] }]
       : board.sections
-  const hostName = (on: string) => computers.find((computer) => computer.id === on)?.name ?? on
+  const hostName = (on: string) => shortHostName(computers.find((computer) => computer.id === on)?.name ?? on)
   const { c } = useTheme()
   const window = useWindowDimensions()
   const keyboard = useKeyboardHeight()
