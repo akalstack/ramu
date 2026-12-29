@@ -15,6 +15,11 @@ const boxed = (node: AnchorCandidate<unknown>) => {
   return bottom > top ? { top, bottom } : null
 }
 
+/** Its content is taller than it, and is not just let out of it, as the buttons in the foot of a message are. */
+const scrollsItself = (node: AnchorCandidate<unknown>) =>
+  node.scrollHeight > node.clientHeight + 1 &&
+  !(node instanceof Element && getComputedStyle(node).overflowY === 'visible')
+
 /**
  * The element the reader is looking at: the deepest one under the view's top edge (`line`), or the first that starts
  * below it. A transcript row is a whole turn, so keeping the row's top still, as the list does, still let a reply
@@ -36,7 +41,7 @@ function deepest<T extends AnchorCandidate<T>>(row: T, line: number): T {
   let node = row
   for (let depth = 0; depth < MAX_DEPTH; depth++) {
     const box = boxed(node)
-    if (!box || box.top >= line || node.scrollHeight > node.clientHeight + 1) return node
+    if (!box || box.top >= line || scrollsItself(node)) return node
     let next: T | undefined
     for (let i = 0; i < node.children.length; i++) {
       const child = node.children[i]!
@@ -57,3 +62,34 @@ function deepest<T extends AnchorCandidate<T>>(row: T, line: number): T {
  * top and is `now`. Zero when it has not moved.
  */
 export const anchorShift = (was: number, now: number) => (Math.abs(now - was) > MOVED_PX ? now - was : 0)
+
+/**
+ * The first letter of the line at `line` in a paragraph that began above it. Text that wraps again, as when the
+ * conversation makes room for its summary, moves the lines of a long paragraph while its top stays where it was.
+ */
+export function readingLine(node: Element, line: number): Range | null {
+  let block = node
+  while (block.parentElement && getComputedStyle(block).display === 'inline') block = block.parentElement
+  if (!(block.getBoundingClientRect().top < line)) return null
+  const texts = document.createTreeWalker(block, NodeFilter.SHOW_TEXT)
+  const range = document.createRange()
+  for (let text = texts.nextNode(); text; text = texts.nextNode()) {
+    const length = text.nodeValue?.length ?? 0
+    range.selectNodeContents(text)
+    if (!length || !(range.getBoundingClientRect().bottom > line)) continue
+    // Lines follow each other down, so the first letter below the line is found by halves.
+    let low = 0
+    let high = length - 1
+    while (low < high) {
+      const middle = (low + high) >> 1
+      range.setStart(text, middle)
+      range.setEnd(text, middle + 1)
+      if (range.getBoundingClientRect().bottom > line) high = middle
+      else low = middle + 1
+    }
+    range.setStart(text, low)
+    range.setEnd(text, low + 1)
+    return range
+  }
+  return null
+}

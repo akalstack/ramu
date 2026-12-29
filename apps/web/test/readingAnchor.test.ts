@@ -1,5 +1,6 @@
-import { expect, it } from 'vitest'
-import { anchorShift, readingNode } from '../src/views/agent/lib/readingAnchor'
+// @vitest-environment jsdom
+import { expect, it, vi } from 'vitest'
+import { anchorShift, readingLine, readingNode } from '../src/views/agent/lib/readingAnchor'
 
 type Fake = {
   name: string
@@ -85,4 +86,43 @@ it('keeps the words being read still when steps above them in the same turn fold
   expect(shift).toBe(-300)
   page.scrollTop += shift
   expect(node.getBoundingClientRect().top).toBe(was)
+})
+
+it('finds the line being read inside a long paragraph, also from a link in it', () => {
+  // Ten letters a line, 20px high, from 100px above the view.
+  document.body.innerHTML = `<p>${'a'.repeat(35)}<a>${'b'.repeat(35)}</a>${'c'.repeat(30)}</p>`
+  const paragraph = document.querySelector('p')!
+  const offsetOf = (node: Node, offset: number) => {
+    const before = document.createRange()
+    before.setStart(paragraph, 0)
+    before.setEnd(node, offset)
+    return before.toString().length
+  }
+  const lineOf = (letter: number) => -100 + Math.floor(letter / 10) * 20
+  Range.prototype.getBoundingClientRect = function (this: Range) {
+    const [from, to] = [offsetOf(this.startContainer, this.startOffset), offsetOf(this.endContainer, this.endOffset)]
+    return { top: lineOf(from), bottom: lineOf(to - 1) + 20 } as DOMRect
+  }
+  paragraph.getBoundingClientRect = () => ({ top: -100, bottom: 100 }) as DOMRect
+  vi.stubGlobal('getComputedStyle', (node: Element) => ({ display: node.tagName === 'A' ? 'inline' : 'block' }))
+  for (const node of [paragraph, document.querySelector('a')!]) {
+    const line = readingLine(node, 5)!
+    expect(offsetOf(line.startContainer, line.startOffset)).toBe(50)
+    expect(line.toString()).toBe('b')
+  }
+  // A paragraph that starts in view is held by its top.
+  expect(readingLine(paragraph, -100)).toBeNull()
+  vi.unstubAllGlobals()
+})
+
+it('enters a message whose buttons hang out of its foot, which does not scroll by itself', () => {
+  document.body.innerHTML = '<div><p></p></div>'
+  const [message, paragraph] = [document.querySelector('div')!, document.querySelector('p')!]
+  for (const node of [message, paragraph]) node.getBoundingClientRect = () => ({ top: -100, bottom: 100 }) as DOMRect
+  Object.defineProperty(message, 'scrollHeight', { value: 226 })
+  Object.defineProperty(message, 'clientHeight', { value: 200 })
+  message.style.overflowY = 'auto'
+  expect(readingNode<Element>([message], 0)).toBe(message)
+  message.style.overflowY = 'visible'
+  expect(readingNode<Element>([message], 0)).toBe(paragraph)
 })

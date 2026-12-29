@@ -67,6 +67,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type CSSProperties,
   type DragEvent,
   type ReactNode,
   useMemo,
@@ -107,7 +108,16 @@ import { droppedPin, endPinDrag, isPinDrag, PinLabel, PinnedTab, UnpinGone } fro
 import { settleThreadAsked, SHOW_FILE_COLUMN, useChatHidden, useThreadAsked, useTreeHidden } from './layoutPrefs'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { useListPlace } from '../lib/listDetail'
-import { besideColumn, besideRoom, listRange, panelContent, SUMMARY_CARD_ROOM } from './paneSizes'
+import {
+  besideColumn,
+  besideRoom,
+  listRange,
+  panelContent,
+  SUMMARY_CARD_ROOM,
+  SUMMARY_ROOM,
+  SUMMARY_ROOM_CSS,
+} from './paneSizes'
+import { settleColumn } from './paneMotion'
 import { useRoom } from './useRoom'
 import { isPreviewable, isWorkspaceCtx, tabOrder, useHostRuntime, useWorkspace } from './workspace'
 import { ColumnRail, FileColumn } from './WorkspaceTools'
@@ -158,6 +168,8 @@ import { HideWorkspaceButton } from './HideWorkspaceButton'
 import { PaneBanner } from '../components/pane-banner'
 import { WindowDragArea } from '../components/window-drag-area'
 
+/** What a conversation that makes room for its summary hands its reading column and message box. */
+const MADE_ROOM = { '--chat-room': SUMMARY_ROOM_CSS, '--chat-room-edge': '20px' } as CSSProperties
 const NO_THREADS: ReturnType<ReturnType<typeof useChatWork>['of']> = []
 
 /**
@@ -418,6 +430,15 @@ export const TaskPane = memo(function TaskPane({
   // Where the chat and the panel do not both fit, the panel takes the whole work area and Show thread closes it.
   const content = panelContent(panelTabList)
   const [bothFit, measureWorkArea] = useRoom(besideRoom(content))
+  // Measured over the work area, which an opening panel leaves as it is, so the conversation is laid out once.
+  const [summaryFits, measureSummaryRoom] = useRoom(SUMMARY_ROOM)
+  const measureMain = useCallback(
+    (element: HTMLDivElement | null) => {
+      measureWorkArea(element)
+      measureSummaryRoom(element)
+    },
+    [measureWorkArea, measureSummaryRoom],
+  )
   const coversChat = editorOpen && !bothFit
   const chatAway = chatHidden || coversChat || projectAlone
   useOnScreen(visible && !chatAway && !isWorkspaceCtx(taskId), {
@@ -505,13 +526,19 @@ export const TaskPane = memo(function TaskPane({
         : [],
     ),
   ]
-  // The summary lies over the chat's top right corner and takes no room from it, so nothing moves as it opens, or as the
-  // workspace panel opens beside it. Only where the panel covers the conversation, or the conversation is a narrow one
-  // beside its project, does it wait (summaryPane.ts).
+  // The summary stands at the chat's top right corner. While the workspace panel is closed the conversation makes room
+  // for it; beside an open panel, and in a narrow chat, it lies over the messages. Only where the panel covers the
+  // conversation, or the conversation is a narrow one beside its project, does it wait (summaryPane.ts).
   const inWindow = visible && !side
   const [cardFits, measureChat] = useRoom(SUMMARY_CARD_ROOM)
   const noCard = !!side && !cardFits
   const summaryOpen = summaryWanted && !noCard
+  const roomForSummary = !side && !editorOpen && summaryFits
+  const makesRoom = roomForSummary && summaryOpen
+  // The conversation goes to its place at once, also out of a glide the sidebar started.
+  useLayoutEffect(() => {
+    if (visible && makesRoom) settleColumn()
+  }, [visible, makesRoom])
   useCoverChat(taskId, chatAway || noCard, visible)
   // Beside a project the summary's button is on the conversation, so a popover goes away with it.
   const buttonAway = !!side && chatAway
@@ -664,7 +691,7 @@ export const TaskPane = memo(function TaskPane({
         </PaneBanner>
       )}
       <div className="task-body relative flex-1 min-h-0 min-w-0 flex" ref={body}>
-        <div ref={measureWorkArea} className="task-main relative flex-1 min-h-0 min-w-0">
+        <div ref={measureMain} className="task-main relative flex-1 min-h-0 min-w-0">
           <WorkspaceSplit
             id={`${workspaceId}.editor`}
             open={editorOpen}
@@ -680,8 +707,9 @@ export const TaskPane = memo(function TaskPane({
           <div
             ref={side ? measureChat : undefined}
             data-beside-chat={side ? '' : undefined}
+            data-chat-room={makesRoom || undefined}
             className="main-chat relative isolate h-full w-full [&_>_.start-page]:flex-1 [&_>_.start-page]:min-h-0 flex-1 min-w-0 flex-col bg-surface"
-            style={{ display: 'flex' }}
+            style={{ display: 'flex', ...(makesRoom ? MADE_ROOM : {}) }}
             data-under-header={chatView ? '' : undefined}
           >
             {/* The title bar floats over the transcript, which scrolls beneath it and its soft fade. */}
@@ -691,7 +719,10 @@ export const TaskPane = memo(function TaskPane({
             >
               {side && <BesideHeader taskId={taskId} actions={side} />}
             </div>
-            {summary.shown && <SummaryPane taskId={taskId} appear={summary.props} />}
+            {/* Where the conversation made room it takes that back at once, so the card does not fade out over it. */}
+            {summary.shown && (summaryOpen || !roomForSummary) && (
+              <SummaryPane taskId={taskId} appear={summary.props} />
+            )}
             {(showLauncherMain || (editorView && !chatView)) && isWorkspaceCtx(taskId) && (
               <NewThread projectId={project?.id ?? ''} onProjectChange={(id) => ws.newTask(id)} feed={!editorView} />
             )}
@@ -1232,7 +1263,7 @@ function NewChat({ taskId, onStarted }: { taskId: string; onStarted: (s: AgentSe
   // an empty pane.
   const chat = !!task && isInAppChat(task)
   return (
-    <div className="new-chat [&_.composer]:w-full flex-1 flex overflow-auto p-6">
+    <div className="new-chat [&_.composer]:w-full flex-1 flex overflow-auto p-6 in-data-chat-room:pr-[calc(36px+var(--chat-room))] in-data-chat-room:pl-9">
       <div
         className={`new-chat-inner m-auto w-full max-w-[var(--chat-column-width)] flex flex-col gap-4 pb-[10vh] ${START_COMPOSER_CLASS}`}
       >

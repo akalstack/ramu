@@ -115,7 +115,7 @@ it('reads that one length for the fade and the scroll padding of a conversation,
   expect(PANEL_TRANSCRIPT_CLASS).not.toContain('--composer-inset')
   const dock = COMPOSER_DOCK_CLASS.split(/\s+/)
   // Clear of the pane's edges, where the scrollbar runs.
-  expect(dock).toEqual(expect.arrayContaining(['absolute', 'bottom-0', 'inset-x-2.5']))
+  expect(dock).toEqual(expect.arrayContaining(['absolute', 'bottom-0', 'left-[calc(10px+var(--chat-room-edge,0px))]']))
   expect(dock).toContain('pointer-events-none')
   expect(dock).toContain('[&>*]:pointer-events-auto')
 })
