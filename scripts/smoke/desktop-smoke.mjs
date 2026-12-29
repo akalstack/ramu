@@ -99,6 +99,33 @@ function blockedTopControls(bar) {
   })
 }
 
+/**
+ * The buttons of a row the pointer is on, each with what lies over it: a hidden time or mark can still take the pointer,
+ * and the press then opens the row. Looked at in the middle and just inside each edge.
+ */
+function coveredButtons(row) {
+  const shown = [...row.querySelectorAll('button')].filter((button) =>
+    button.checkVisibility({ visibilityProperty: true, opacityProperty: true }),
+  )
+  return {
+    shown: shown.map((button) => button.getAttribute('aria-label')),
+    covered: shown.flatMap((button) => {
+      const { left, right, top, bottom } = button.getBoundingClientRect()
+      const [x, y] = [(left + right) / 2, (top + bottom) / 2]
+      return [
+        [x, y],
+        [left + 2, y],
+        [right - 2, y],
+        [x, top + 2],
+        [x, bottom - 2],
+      ].flatMap(([px, py]) => {
+        const hit = document.elementFromPoint(px, py)
+        return button.contains(hit) ? [] : [`${button.getAttribute('aria-label')}: ${hit?.className || hit?.tagName}`]
+      })
+    }),
+  }
+}
+
 test('desktop shell starts without fatal errors', async () => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'ramu-smoke-')))
   const profile = join(dir, 'profile')
@@ -274,6 +301,55 @@ test('desktop shell starts without fatal errors', async () => {
       await page.waitForSelector(`[data-place="${place}"][aria-current="true"]`)
     }
     await topIsClear('a page')
+    // A row's buttons take the place of its time and mark, and nothing hidden may lie over them.
+    const row = page.locator('nav.app-sidebar [data-task-id]:visible', { hasText: 'hello' }).first()
+    const taskId = await row.getAttribute('data-task-id')
+    // Its fill under the pointer, and that of its button once the pointer is on it.
+    const fill = (locator) => locator.evaluate((element) => getComputedStyle(element).backgroundColor)
+    const overRow = await page.evaluate(() => {
+      const probe = document.body.appendChild(document.createElement('i'))
+      probe.style.background = 'var(--over-row)'
+      const color = getComputedStyle(probe).backgroundColor
+      probe.remove()
+      return color
+    })
+    const width = (await row.locator('.task-title').boundingBox()).width
+    for (const time of [null, '12h 40m']) {
+      if (time)
+        await row.locator('.task-rest').evaluate((rest, words) => {
+          rest.insertAdjacentHTML(
+            'beforeend',
+            `<svg data-mark width="14" height="14"><title>Working</title></svg>${words}`,
+          )
+        }, time)
+      await page.mouse.move(700, 500)
+      if (time)
+        assert.ok(
+          await row.locator('[data-mark]').evaluate((mark) => {
+            const box = mark.getBoundingClientRect()
+            return mark.contains(document.elementFromPoint(box.x + 7, box.y + 7))
+          }),
+          'at rest the mark takes the pointer, for its tooltip',
+        )
+      const title = await row.locator('.task-title').boundingBox()
+      if (!time) assert.equal(title.width, width)
+      await page.mouse.move(title.x + 4, title.y + 6)
+      const { shown, covered } = await row.evaluate(coveredButtons)
+      assert.ok(shown.length >= 2, `a row under the pointer shows its buttons: ${shown}`)
+      assert.deepEqual(covered, [], 'nothing lies over the buttons of a row')
+      assert.equal((await row.locator('.task-title').boundingBox()).width, title.width, 'nothing moves as they swap')
+      for (const button of await row.locator('.task-actions button').all()) {
+        await button.hover()
+        await page.waitForFunction(
+          ([element, color]) => getComputedStyle(element).backgroundColor === color,
+          [await button.elementHandle(), overRow],
+        )
+        assert.notEqual(await fill(row), overRow, "a button's fill is not its row's")
+      }
+    }
+    // The preview card keeps away from the buttons, however long the pointer rests there.
+    await delay(900)
+    assert.equal(await page.locator('.row-hover-card').count(), 0, "no preview card over a row's buttons")
     // The pages stay mounted behind the thread, and must take nothing from the workspace panel's own top row.
     await page.locator('[data-task-id]:visible', { hasText: 'hello' }).first().click()
     await page.click('.task-header button[aria-label="Show workspace"]')
@@ -286,6 +362,48 @@ test('desktop shell starts without fatal errors', async () => {
     await page.keyboard.press('ControlOrMeta+,')
     await page.waitForSelector('.settings-page')
     await topControlsAreClear('Settings', '.settings-page-header')
+    // The other rows that swap, drawn as list-row.tsx and AgentTaskRow.tsx do: a button over the meta, and one in its cell.
+    await page.evaluate(() => {
+      const box = document.body.appendChild(document.createElement('div'))
+      box.id = 'swap-rows'
+      box.style.cssText = 'position:fixed;left:400px;top:300px;width:300px;z-index:9999'
+      const button = '<button type="button" aria-label="Act" style="width:24px;height:24px"></button>'
+      box.innerHTML = `
+        <div class="swap-row relative flex-none"><button type="button" class="flex h-12 w-full items-start py-1.5">
+          <span class="min-w-0 flex-1">Row</span><span class="swap-rest min-w-6 text-right">12h 40m</span></button>
+          <span class="swap-actions absolute top-[3px] right-2 flex size-6">${button}</span></div>
+        <div class="swap-row flex pr-2"><span class="min-w-0 flex-1">Row</span><span class="grid justify-items-end">
+          <span class="swap-rest col-start-1 row-start-1">12h 40m</span>
+          <span class="swap-actions col-start-1 row-start-1 flex">${button}</span></span></div>`
+    })
+    for (const other of await page.locator('#swap-rows .swap-row').all()) {
+      await other.hover({ position: { x: 5, y: 5 } })
+      const { shown, covered } = await other.evaluate(coveredButtons)
+      assert.ok(shown.includes('Act'))
+      assert.deepEqual(
+        covered.filter((line) => line.startsWith('Act')),
+        [],
+        'nothing lies over the button of a list row',
+      )
+    }
+    await page.evaluate(() => document.getElementById('swap-rows').remove())
+    await page.keyboard.press('Escape')
+    // Pressing a row's own button does what it says, and leaves on screen what was there.
+    await page.click('.sidebar-place[data-place="pulls"]')
+    await page.waitForSelector('[data-place="pulls"][aria-current="true"]')
+    await row.hover()
+    const settle = row.locator('.task-actions button').last()
+    const label = await settle.getAttribute('aria-label')
+    const { x, y, width: w, height: h } = await settle.boundingBox()
+    await page.mouse.click(x + w / 2, y + h / 2)
+    await page.waitForFunction(
+      ([id, was]) => {
+        const button = document.querySelector(`nav.app-sidebar [data-task-id="${id}"] .task-actions button:last-child`)
+        return button?.getAttribute('aria-label') !== was
+      },
+      [taskId, label],
+    )
+    assert.equal(await page.locator('[data-place="pulls"][aria-current="true"]').count(), 1, `${label} opens nothing`)
     assert.equal(app.process().exitCode, null, 'Electron exited during startup')
     assert.equal(page.isClosed(), false, 'The desktop window closed during startup')
     assert.deepEqual(errors, [], 'Renderer errors during startup')

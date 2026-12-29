@@ -107,7 +107,7 @@ export function AgentTaskRow({
   return (
     <div
       className={cn(
-        'agent-task-row row-fill group/agent flex min-w-0 gap-1 rounded-(--radius-row) pr-2',
+        'agent-task-row row-fill swap-row flex min-w-0 gap-1 rounded-(--radius-row) pr-2',
         wrap ? 'items-start' : 'items-center',
       )}
       onContextMenu={context.onContextMenu}
@@ -142,7 +142,7 @@ export function AgentTaskRow({
             <span
               className={cn(
                 'col-start-1 row-start-1 self-center text-caption text-(--text-3) tabular-nums',
-                stoppable && 'group-focus-within/agent:opacity-0 group-hover/agent:opacity-0',
+                stoppable && 'swap-rest',
               )}
             >
               {time}
@@ -152,11 +152,7 @@ export function AgentTaskRow({
             <Button
               variant="ghost"
               size="icon-xs"
-              className={cn(
-                ICON_BUTTON_CLASS,
-                'col-start-1 row-start-1 text-muted-foreground',
-                time && 'opacity-0 group-focus-within/agent:opacity-100 group-hover/agent:opacity-100',
-              )}
+              className={cn(ICON_BUTTON_CLASS, 'col-start-1 row-start-1 text-muted-foreground', time && 'swap-actions')}
               aria-label={translate('Stop agent {0}', { '0': task.name })}
               title={translate('Stop this agent')}
               onClick={() => onStop(task)}

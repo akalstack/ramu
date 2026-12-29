@@ -45,15 +45,13 @@ type RowProps = {
   className?: string
 }
 
-/** The meta of a row with an action: as wide as the button at least, and away while the button shows. */
-const META_BEHIND_ACTION =
-  'min-w-6 text-right group-hover/list-row:opacity-0 group-has-focus-visible/list-row:opacity-0'
+/** The meta of a row with an action: as wide as the button at least, and away while the button shows (`swap-row`). */
+const META_BEHIND_ACTION = 'swap-rest min-w-6 text-right'
 /**
  * The button over the meta, 24px on the 20px first line and clear of the second. It lies beside the row's own button, since one
  * button can't hold another, and swaps with the meta at once: a fade would draw one over the other.
  */
-const ACTION_CLASS =
-  'row-action pointer-events-none absolute top-[3px] right-2 flex size-6 opacity-0 group-hover/list-row:pointer-events-auto group-hover/list-row:opacity-100 group-has-focus-visible/list-row:pointer-events-auto group-has-focus-visible/list-row:opacity-100'
+const ACTION_CLASS = 'row-action swap-actions absolute top-[3px] right-2 flex size-6'
 
 /**
  * The one list row (docs/contributing/ui.md "One row everywhere"): lead, title, quiet reason and right-aligned meta.
@@ -199,7 +197,7 @@ export function Row({
   )
   if (!has(action)) return button
   return (
-    <div className="group/list-row row-over relative flex-none">
+    <div className="group/list-row row-over swap-row relative flex-none">
       {button}
       <span className={ACTION_CLASS}>{action}</span>
     </div>

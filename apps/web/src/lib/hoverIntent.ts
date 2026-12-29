@@ -204,6 +204,10 @@ export function useHoverIntent(
       onPointerMove(event: PointerEvent<Element>) {
         // A held button is a drag or a selection passing over.
         if (event.pointerType === 'touch' || event.buttons) return
+        // A button on the row is reached for to press it: the card would come up over it.
+        const button = event.target instanceof Element && event.target.closest('button')
+        if (button && button !== event.currentTarget && event.currentTarget.contains(button))
+          return controller.current?.interrupt()
         rest(event.currentTarget)
       },
       onPointerLeave() {

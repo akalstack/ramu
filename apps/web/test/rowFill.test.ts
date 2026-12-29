@@ -56,6 +56,13 @@ it('keeps a row, a chosen row and a button on either apart, in dark and light', 
     }
 })
 
+it('lets the pointer through whichever of a row’s time and buttons is hidden', () => {
+  const shown = ':hover, :focus-visible, :has(:focus-visible), [data-menu-open]'
+  expect(rule(`.swap-row:not(${shown}) .swap-actions,\n.swap-row:is(${shown}) .swap-rest`)).toMatch(
+    /opacity: 0;\s+pointer-events: none;/,
+  )
+})
+
 /** The classes of every element in the markup that has one of its own words. */
 const classed = (html: string, word: string) =>
   [...html.matchAll(/<(\w+)[^>]*class="([^"]*)"/g)].filter((match) => match[2]!.split(' ').includes(word))
