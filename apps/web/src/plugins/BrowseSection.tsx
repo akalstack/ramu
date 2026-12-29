@@ -508,7 +508,9 @@ export function BrowseSection({
                     muted={!!item.refusal}
                     badge={
                       <span className="flex items-center gap-1.5">
-                        <span className="text-caption text-muted-foreground">{kindLabel(item)}</span>
+                        {kind === 'all' && (
+                          <span className="text-caption text-muted-foreground">{kindLabel(item)}</span>
+                        )}
                         {item.trust && <TrustBadge trust={item.trust} />}
                       </span>
                     }

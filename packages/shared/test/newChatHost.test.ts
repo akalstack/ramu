@@ -20,31 +20,31 @@ const where = ({
 
 describe('newChatHost', () => {
   it('opens on the host the action asked for, over the remembered one', () => {
-    expect(where({ asked: 'server' })).toEqual({ host: 'server', missed: null, standIn: false })
+    expect(where({ asked: 'server' })).toEqual({ host: 'server', standIn: false })
   })
   it('opens on the host last used for a new chat, wherever the person is', () => {
-    expect(where()).toEqual({ host: 'mini', missed: null, standIn: false })
+    expect(where()).toEqual({ host: 'mini', standIn: false })
     expect(where({ here: 'server' })?.host).toBe('mini')
   })
   it('opens where the person is without a memory, then on the first host that can', () => {
-    expect(where({ remembered: null })).toEqual({ host: 'mac', missed: null, standIn: false })
-    expect(where({ remembered: null, chats: { mac: false } })).toEqual({ host: 'mini', missed: null, standIn: false })
+    expect(where({ remembered: null })).toEqual({ host: 'mac', standIn: false })
+    expect(where({ remembered: null, chats: { mac: false } })).toEqual({ host: 'mini', standIn: false })
   })
   it('stands in for a remembered host that is away or has chats off, and goes back to it', () => {
-    const away = { host: 'mac', missed: 'mini', standIn: true }
+    const away = { host: 'mac', standIn: true }
     expect(where({ offline: ['mini'] })).toEqual(away)
     expect(where({ chats: { mini: false } })).toEqual(away)
     expect(where()?.host).toBe('mini')
   })
   it('falls from a host asked for that cannot take one to the remembered one', () => {
-    expect(where({ asked: 'server', offline: ['server'] })).toEqual({ host: 'mini', missed: 'server', standIn: false })
+    expect(where({ asked: 'server', offline: ['server'] })).toEqual({ host: 'mini', standIn: false })
   })
   it('stays with a chat already begun, unless another host is asked for', () => {
-    expect(where({ begun: 'server' })).toEqual({ host: 'server', missed: null, standIn: false })
+    expect(where({ begun: 'server' })).toEqual({ host: 'server', standIn: false })
     expect(where({ begun: 'server', asked: 'mac' })?.host).toBe('mac')
   })
   it('never uses a host that was removed', () => {
-    expect(where({ hosts: ['mac', 'server'] })).toEqual({ host: 'mac', missed: null, standIn: false })
+    expect(where({ hosts: ['mac', 'server'] })).toEqual({ host: 'mac', standIn: false })
     expect(where({ hosts: ['mac'], asked: 'mini', begun: 'server' })?.host).toBe('mac')
   })
   it('trusts the remembered host while its settings are read, but no other', () => {

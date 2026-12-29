@@ -241,6 +241,8 @@ export function GroupRow({
           flexDirection: 'row',
           alignItems: 'center',
           gap: space.m,
+          // Room above and below text of several lines; one or two lines still fit the row's own height.
+          paddingVertical: 10,
           paddingLeft: 14,
           paddingRight: action ? space.s : 14,
         }}

@@ -24,14 +24,14 @@ export function noteOpenedChat(store: Pick<Store, 'drafts'>, next: NewChatHost):
 export function draftNewChat(store: Pick<Store, 'drafts' | 'setDraft'>, host: string, text: string): void {
   const key = newChatDraftKey(host)
   store.setDraft(key, prefillPrompt(store.drafts[key] ?? '', text))
-  noteOpenedChat(store, { host, missed: null, standIn: false })
+  noteOpenedChat(store, { host, standIn: false })
 }
 
 /** Quotes `text` in New chat's message box on `host`, after anything unsent there. */
 export function quoteInNewChat(store: Pick<Store, 'drafts' | 'setDraft'>, host: string, text: string): void {
   const key = newChatDraftKey(host)
   store.setDraft(key, withQuote(store.drafts[key] ?? '', text))
-  noteOpenedChat(store, { host, missed: null, standIn: false })
+  noteOpenedChat(store, { host, standIn: false })
 }
 
 /** Where a new chat starts on this phone (`newChatHost`); null while no host keeps chats in the app. */
@@ -73,7 +73,7 @@ export function issueProjectHost(
 /** Picked in New chat's host menu: new chats start there from now on. */
 export function pickChatHost(store: Pick<Store, 'setDraft'>, host: string): void {
   store.setDraft(NEW_CHAT_HOST_KEY, host)
-  opened = { host, missed: null, standIn: false }
+  opened = { host, standIn: false }
 }
 
 /** A new chat's first message went to `at`'s host: remembered, unless it only stood in for the remembered one. */

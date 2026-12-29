@@ -54,7 +54,7 @@ export function IssueStartOptions({ row, later }: { row: IssueRow; later: (run: 
   const startProject = (whole = false) =>
     withBrief((brief) => {
       projectIssues.set(target, projectIssue(row, whole ? briefText(brief) : brief, projectIssues.get(target)))
-      noteOpenedChat(store, { host: target, missed: null, standIn: false })
+      noteOpenedChat(store, { host: target, standIn: false })
       later(() => router.push({ pathname: '/new-chat', params: { host: target } }))
     })
   const startThread = (host: string, projectId: string, plan = false) =>

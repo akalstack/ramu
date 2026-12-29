@@ -157,6 +157,18 @@ export function chatAppState(channel: ChannelInfo | null): ChatAppState {
   return { text: 'Connected as {0}', values: account, tone: 'ok', action: 'open' }
 }
 
+type Said = { text: string; values?: Record<string, string> }
+
+/**
+ * What an app's row says under its name. One nobody linked says only what it is, since its Set up button says the rest;
+ * a device that can't set it up reads that it is not.
+ */
+export function chatAppLines(channel: ChannelInfo | null, kind: ChannelKind, canSetUp: boolean): Said[] {
+  const state = chatAppState(channel)
+  if (!channel) return [{ text: canSetUp ? CHAT_APPS[kind].about : state.text }]
+  return [state, ...(channel.owner ? [whoCanWrite(channel)] : [])]
+}
+
 /** Who may write to a chat app, in one line. */
 export function whoCanWrite(channel: Pick<ChannelInfo, 'owner' | 'canAsk' | 'groups'>): {
   text: string

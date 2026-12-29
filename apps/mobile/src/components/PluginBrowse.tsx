@@ -109,44 +109,42 @@ export function CatalogRow({
 }) {
   const say = useSay()
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', paddingRight: action ? space.l : 0 }}>
-      <Row
-        style={{ flex: 1, paddingVertical: space.m, opacity: muted ? 0.6 : 1 }}
-        onPress={onPress}
-        onPressIn={onPressIn}
-        onLongPress={
-          onMenu &&
-          (() => {
-            tap()
-            onMenu()
-          })
-        }
-        delayLongPress={350}
-        accessibilityActions={onMenu ? [{ name: 'menu', label: say('More actions') }] : undefined}
-        onAccessibilityAction={onMenu}
-      >
-        <ExtensionIcon name={name} />
-        <View style={{ flex: 1, gap: 3 }}>
-          <T numberOfLines={1}>{title}</T>
-          {description ? (
-            <T size={font.caption} tone="text2" numberOfLines={2}>
-              {description}
-            </T>
-          ) : null}
-          {meta || trust ? (
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s }}>
-              {meta ? (
-                <T size={font.micro} tone="text2">
-                  {meta}
-                </T>
-              ) : null}
-              {trust ? <TrustPill trust={trust} origin={origin} /> : null}
-            </View>
-          ) : null}
-        </View>
-      </Row>
-      {action}
-    </View>
+    <Row
+      action={action}
+      style={{ paddingVertical: space.m, opacity: muted ? 0.6 : 1 }}
+      onPress={onPress}
+      onPressIn={onPressIn}
+      onLongPress={
+        onMenu &&
+        (() => {
+          tap()
+          onMenu()
+        })
+      }
+      delayLongPress={350}
+      accessibilityActions={onMenu ? [{ name: 'menu', label: say('More actions') }] : undefined}
+      onAccessibilityAction={onMenu}
+    >
+      <ExtensionIcon name={name} />
+      <View style={{ flex: 1, gap: 3 }}>
+        <T numberOfLines={1}>{title}</T>
+        {description ? (
+          <T size={font.caption} tone="text2" numberOfLines={2}>
+            {description}
+          </T>
+        ) : null}
+        {meta || trust ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s }}>
+            {meta ? (
+              <T size={font.micro} tone="text2">
+                {meta}
+              </T>
+            ) : null}
+            {trust ? <TrustPill trust={trust} origin={origin} /> : null}
+          </View>
+        ) : null}
+      </View>
+    </Row>
   )
 }
 
@@ -621,7 +619,8 @@ export function PluginBrowse({
               name={item.name}
               title={item.kind === 'plugin' ? displayName(item.name) : item.title}
               description={item.refusal ?? (item.kind === 'mcp' ? say(item.description) : item.description)}
-              meta={say(KIND_WORD[item.kind])}
+              // Under one kind's own list, saying it on every row adds nothing.
+              meta={kind === 'all' ? say(KIND_WORD[item.kind]) : undefined}
               trust={item.trust}
               muted={!!item.refusal}
               onPress={openItem(item)}

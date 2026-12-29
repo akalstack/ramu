@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { CHAT_APPS, chatAppState, whoCanWrite } from '../src/chatAppSetup'
+import { CHAT_APPS, chatAppLines, chatAppState, whoCanWrite } from '../src/chatAppSetup'
 import { CHANNEL_KINDS, type ChannelInfo } from '../src/types/channels'
 
 const channel = (change: Partial<ChannelInfo> = {}): ChannelInfo => ({
@@ -68,4 +68,12 @@ it('asks for each token an app needs in the step that says where it is', () => {
     slack: ['token', 'appToken'],
     whatsapp: [],
   })
+})
+
+it('says one short thing about an app nobody linked, and how a linked one stands and who can write to it', () => {
+  const lines = (...args: Parameters<typeof chatAppLines>) => chatAppLines(...args).map((line) => line.text)
+  expect(lines(null, 'telegram', true)).toEqual([CHAT_APPS.telegram.about])
+  expect(lines(null, 'telegram', false)).toEqual(['Not set up'])
+  expect(lines(channel({}), 'telegram', true)).toEqual(['Connected as {0}', 'Only you can write to it.'])
+  expect(lines(channel({ owner: null }), 'telegram', true)).toEqual(['{0} waits for the code from you'])
 })

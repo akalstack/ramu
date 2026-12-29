@@ -246,7 +246,7 @@ export function useComposerSuggest({
     const goTab = (to: Parameters<typeof router.navigate>[0]) => () => router.navigate(to)
     // In a project, /new starts another project on its host.
     const startProject = () => {
-      noteOpenedChat(store, { host: computerId, missed: null, standIn: false })
+      noteOpenedChat(store, { host: computerId, standIn: false })
       router.push({ pathname: '/new-chat', params: { host: computerId } })
     }
     const commands: Choice[] = [

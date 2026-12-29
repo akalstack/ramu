@@ -786,7 +786,10 @@ function nodes(tree) {
   if (!tree || typeof tree !== 'object') return []
   const { children, footer, actions, below } = tree.props ?? {}
   // A transcript row takes its buttons and what always shows under it as props.
-  const parts = tree.type === 'TranscriptRow' ? [children, actions, below] : [children, footer]
+  const parts =
+    tree.type === 'TranscriptRow'
+      ? [children, actions, below]
+      : [children, footer, tree.type === 'Row' && tree.props.action]
   return [tree, ...parts.flat(Infinity).flatMap(nodes)]
 }
 /** A chip the row above the composer takes, as the pill it is drawn as. */
@@ -19300,7 +19303,7 @@ test('Chat apps on the phone gives each app a row with its state, and sets one u
   assert.deepEqual(JSON.parse(JSON.stringify(pushed)), [
     { pathname: '/chat-app', params: { host: 'h', kind: 'telegram', id: 'tg' } },
   ])
-  assert.equal(rows[1].props.detail, 'Not set up\nAn app in your Slack workspace')
+  assert.equal(rows[1].props.detail, 'An app in your Slack workspace')
   assert.equal(rows[1].props.action.props.title, 'Set up')
   const viewer = rowsOf(false, { needsToken: true, error: 'refused' }).rows
   assert.equal(viewer[0].props.action, undefined, 'a new token is the host’s to take')
@@ -20958,7 +20961,7 @@ test('the start screen of a chat draws its greeting and no shortcut buttons', ()
   assert.doesNotMatch(drawn, /onPress/)
 })
 
-test('the greeting of a new project gives way when the message box leaves too little room', () => {
+test('the greeting of a new project is one line, and goes when the message box leaves too little room', () => {
   const hooks = hookHarness()
   const { ChatStartView } = load('components/ChatStartView.tsx', 'ios', {
     react: { ...require('react'), ...hooks.react },
@@ -20966,22 +20969,36 @@ test('the greeting of a new project gives way when the message box leaves too li
     './StartMark': { StartMark: 'StartMark' },
     './ui': { Button: 'Button', T: 'T' },
   })
-  const shown = (room) => {
-    const draw = () => hooks.render(() => ChatStartView({ room }))
-    // Each part is measured as it is drawn: 160 with the explanation, 110 without.
-    for (let pass = 0; pass < 3; pass++) {
-      const view = draw()
-      view?.props.onLayout({
-        nativeEvent: { layout: { height: JSON.stringify(view).includes('Ramu plans') ? 160 : 110 } },
-      })
-    }
-    const drawn = JSON.stringify(draw())
-    return [/What do you want/.test(drawn), /Ramu plans the work/.test(drawn)]
-  }
-  assert.deepEqual(shown(400), [true, true])
-  assert.deepEqual(shown(120), [true, false], 'the explanation goes first')
-  assert.deepEqual(shown(60), [false, false], 'nothing is cut off by the box')
-  assert.deepEqual(shown(400), [true, true], 'all of it is back with the room')
+  const draw = (room) => hooks.render(() => ChatStartView({ room }))
+  const words = nodes(draw(400)).filter((node) => node.type === 'T')
+  assert.equal(words.length, 1)
+  assert.equal(words[0].props.numberOfLines, 1)
+  assert.equal(words[0].props.adjustsFontSizeToFit, true)
+  draw(400).props.onLayout({ nativeEvent: { layout: { height: 110 } } })
+  assert.ok(draw(120))
+  assert.equal(draw(60), null, 'nothing is cut off by the box')
+  assert.ok(draw(400), 'it is back with the room')
+  hooks.dispose()
+})
+
+test('a press on a row fills its own button’s part too, and one on the button leaves the row unlit', () => {
+  const hooks = hookHarness()
+  const ui = load('components/ui.tsx', 'ios', { react: { ...require('react'), ...hooks.react } })
+  let pressed = 0
+  const beside = ui.Row({ action: 'Install', onPress() {}, onPressIn: () => pressed++, children: 'Skill' })
+  const draw = () => hooks.render(() => beside.type(beside.props))
+  const resting = draw().props.style.backgroundColor
+  const [row, action] = draw().props.children
+  assert.equal(action.props.children, 'Install')
+  row.props.onPressIn()
+  assert.equal(pressed, 1)
+  const held = draw().props.style.backgroundColor
+  assert.notEqual(held, resting)
+  // What is pressed draws no fill of its own, which would stop before the button.
+  const drawn = row.type(row.props)
+  assert.equal(Object.assign({}, ...drawn.props.style({ pressed: true }).flat()).backgroundColor, resting)
+  draw().props.children[0].props.onPressOut()
+  assert.equal(draw().props.style.backgroundColor, resting)
   hooks.dispose()
 })
 
@@ -21031,7 +21048,7 @@ test('New project names its host only with several, and its list greys out those
         chatSentOn() {},
         newChatDraftKey: (id) => `${id}:new-chat`,
         noteOpenedChat() {},
-        openedChat: () => ({ host: 'a', missed: null, standIn: false }),
+        openedChat: () => ({ host: 'a', standIn: false }),
         pickChatHost: (_store, id) => picked.push(id),
         whereNewChat: () => null,
       },

@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router'
 import { brandOf } from '@ramu/shared/brands'
-import { CHAT_APP_ACTION, CHAT_APPS, chatAppState, whoCanWrite } from '@ramu/shared/chatAppSetup'
+import { CHAT_APP_ACTION, chatAppLines, chatAppState } from '@ramu/shared/chatAppSetup'
 import { chatAppName } from '@ramu/shared/chatAppTools'
 import { administerRefusal } from '@ramu/shared/devicePermissions'
 import { CHANNEL_APP_NAMES, CHANNEL_KINDS, type ChannelInfo, type ChannelKind } from '@ramu/shared/types'
@@ -90,18 +90,16 @@ function AppRow({
 }) {
   const say = useSay()
   const state = chatAppState(channel)
-  const who = channel?.owner ? whoCanWrite(channel) : null
   const bad = state.tone === 'bad'
   const button = state.action === 'retry' || (canAdminister && state.action !== 'open')
-  const about = channel ? who && say(who.text, who.values) : say(CHAT_APPS[kind].about)
+  const lines = chatAppLines(channel, kind, canAdminister).map((line) => say(line.text, line.values))
+  if (state.detail) lines[0] += `. ${say(state.detail)}`
   return (
     <GroupRow
       icon={MARKS[kind]}
       tone={bad ? 'need' : undefined}
       title={name}
-      detail={[[say(state.text, state.values), state.detail && say(state.detail)].filter(Boolean).join('. '), about]
-        .filter(Boolean)
-        .join('\n')}
+      detail={lines.join('\n')}
       detailLines={5}
       // An app nobody linked opens its set-up, which only a device allowed to change the host's connections can do.
       onPress={channel || canAdminister ? onOpen : undefined}
