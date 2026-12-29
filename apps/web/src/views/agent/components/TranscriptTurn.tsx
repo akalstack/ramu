@@ -45,6 +45,7 @@ import { useElapsed } from '../hooks/useElapsed'
 import { useLiveSteps } from '../hooks/useLiveSteps'
 import { partAfter } from '@ramu/shared/chat/turnContinuations'
 import { turnSequences } from '../lib/derive'
+import { TURN_CLASS } from '../styles'
 import { turnParts } from '../lib/turns'
 import { agentsKey, blockOpenKeys, earlierKey, eventRunKey, hiddenTurnKey, summaryKey, useFold } from '../lib/openRows'
 import { groupToolThinking, isLiveToolGroup, type ToolEntry } from '../lib/toolThinking'
@@ -243,7 +244,7 @@ export function TurnDate({ at, now }: { at: number; now: number }) {
   useLanguage()
   const shown = formatChatDate(at, now, currentLanguage())
   return (
-    <div className="mt-5 mb-6 [.turn:first-child_&]:mt-1">
+    <div className="mb-1">
       <DividerLine label={shown}>
         <time
           dateTime={new Date(at).toISOString()}
@@ -257,6 +258,23 @@ export function TurnDate({ at, now }: { at: number; now: number }) {
   )
 }
 
+/** While a sub-agent still works, a question does not stop the turn: its clock counts on until that ends. */
+const turnActivity = ({
+  needsInput,
+  helpersWorking,
+  pauses = NO_PAUSES,
+  working,
+}: Pick<TranscriptContext, 'needsInput' | 'helpersWorking' | 'pauses' | 'working'>) => {
+  const asksWhileBusy = needsInput && helpersWorking && !pauses.some((pause) => pause.to === undefined)
+  return { needsInput: needsInput && !asksWhileBusy, working: working || asksWhileBusy }
+}
+
+/** The thread's last turn is done when the agent reported a result or nothing is running any more. */
+export const turnFinished = (turn: Turn, ctx: Parameters<typeof turnActivity>[0]) => {
+  const { needsInput, working } = turnActivity(ctx)
+  return !!turn.ended || (!working && !needsInput)
+}
+
 /**
  * One turn of the transcript: an optional day separator, the user's message, the work the agent did (folded into
  * "Worked for 35s" once it is done), its answer, and the file changes and goals that belong to the turn. Drawn again
@@ -266,6 +284,7 @@ export function TurnDate({ at, now }: { at: number; now: number }) {
 export const TranscriptTurn = memo(function TranscriptTurn({
   turn,
   isLast,
+  statusFollows = false,
   dateSeparator,
   dateNow,
   reviews,
@@ -275,6 +294,8 @@ export const TranscriptTurn = memo(function TranscriptTurn({
 }: {
   turn: Turn
   isLast: boolean
+  /** The status line is the next row, and stands in this turn's foot while the turn runs. */
+  statusFollows?: boolean
   /** When set, a day separator for this time is drawn above the turn. */
   dateSeparator: number | undefined
   dateNow: number
@@ -286,15 +307,11 @@ export const TranscriptTurn = memo(function TranscriptTurn({
 }) {
   useLanguage()
   const { blocks, pauses = NO_PAUSES } = ctx
-  // While a sub-agent still works, a question does not stop the turn: its clock counts on until that ends.
-  const asksWhileBusy = ctx.needsInput && ctx.helpersWorking && !pauses.some((pause) => pause.to === undefined)
-  const needsInput = ctx.needsInput && !asksWhileBusy
-  const working = ctx.working || asksWhileBusy
+  const { needsInput, working } = turnActivity(ctx)
   // Only the conversation: the agent's work goes, and the status line under the transcript names its latest call.
   const display = ctx.toolCalls ?? 'shown'
   const workHidden = display === 'hidden'
-  // A turn is done when the agent reported a result, a later message exists, or nothing is running any more.
-  const finished = turn.ended || !isLast || (!working && !needsInput)
+  const finished = !isLast || turnFinished(turn, ctx)
   const steps = useLiveSteps(finished)
   // Each message steered in starts a part of the turn. The part with the agent's last reply ends in the answer, with
   // what arrived after it for the person; earlier parts fold whole once the turn is done, since what the agent said there
@@ -670,7 +687,10 @@ export const TranscriptTurn = memo(function TranscriptTurn({
     return false
   }
   return (
-    <div className="turn [&_>_[data-block-index]:has(.msg.user)]:flex [&_>_[data-block-index]:has(.msg.user)]:justify-end flex flex-col gap-4 min-w-0">
+    <div
+      className={`${TURN_CLASS} [&_>_[data-block-index]:has(.msg.user)]:flex [&_>_[data-block-index]:has(.msg.user)]:justify-end`}
+      data-open-end={statusFollows && !finished ? '' : undefined}
+    >
       {dateSeparator !== undefined && <TurnDate at={dateSeparator} now={dateNow} />}
       {turn.user && renderBlock(turn.user, isLast && !answer.length && !kept.length && !folded.length)}
       {/* A turn whose only steps show outside its line keeps the line, with nothing to open. */}

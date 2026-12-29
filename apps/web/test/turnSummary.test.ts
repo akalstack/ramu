@@ -17,13 +17,13 @@ it('composes the marker and collapsible as one native keyboard-operable button',
   expect(buttons[0]).toContain('data-slot="collapsible-trigger"')
 })
 
-it('draws a hairline the width of the turn under the summary and the running line, as the phone does', () => {
+it('draws the summary and the running line alike, as wide as the turn and with no rule under them', () => {
   for (const html of [
     renderToStaticMarkup(createElement(TurnSummary, { label: 'Worked for 20s', children: 'steps' })),
     renderToStaticMarkup(createElement(TurnRunning, { label: 'Working for 12s' })),
   ]) {
     const button = html.match(/<button\b[^>]*>/)?.[0] ?? ''
-    expect(button).toMatch(/\bborder-b\b/)
+    expect(button).not.toMatch(/\bborder-b\b/)
     expect(button).toMatch(/\bw-full\b/)
   }
 })

@@ -18,7 +18,14 @@ import { t as translate, useLanguage } from '../../../i18n'
 import type { StartingThread } from '../../../workspace/startingThreads'
 import { nextTurnDate } from '../lib/derive'
 import { composerInset } from '../lib/composerInset'
-import { COMPOSER_DOCK_CLASS, LIVE_ITEM_CLASS, TRANSCRIPT_COLUMN_CLASS, TRANSCRIPT_VIEWPORT_CLASS } from '../styles'
+import {
+  COMPOSER_DOCK_CLASS,
+  LIVE_ITEM_CLASS,
+  ROW_FOOT_CLASS,
+  TRANSCRIPT_COLUMN_CLASS,
+  TRANSCRIPT_VIEWPORT_CLASS,
+  TURN_CLASS,
+} from '../styles'
 import { useUploadStep } from '../../../composer/uploads'
 import { waitingSendNote } from '../lib/messages'
 import { SentMessage, type WaitingSend } from './PendingSubmission'
@@ -37,6 +44,7 @@ export function OpeningTurn({
   now,
   start = false,
   waiting,
+  openEnd = true,
 }: {
   text: string
   /** The thread whose agent wrote it, or Ramu: drawn as the incoming message the transcript shows. */
@@ -47,10 +55,12 @@ export function OpeningTurn({
   /** Begins the sent message's rise; the copies that take its place later carry it on. */
   start?: boolean
   waiting?: WaitingSend | null
+  /** The status line is right under it. */
+  openEnd?: boolean
 }) {
   const date = nextTurnDate([], sentAt)
   return (
-    <div className="turn flex flex-col gap-4 min-w-0">
+    <div className={TURN_CLASS} data-open-end={openEnd ? '' : undefined}>
       {date !== undefined && <TurnDate at={date} now={now} />}
       {from && (from.kind === 'ramu' || messageSender(from).kind !== 'person') ? (
         <UserEntry event={{ kind: 'user', text, from, at: sentAt }} latest />
@@ -74,8 +84,8 @@ export function StartingTranscript({ thread, start = false }: { thread: Starting
             aria-label={translate('Conversation')}
             className={`${TRANSCRIPT_VIEWPORT_CLASS} pt-4 pb-[calc(var(--composer-inset,0px)+16px)]`}
           >
-            <MessageScrollerContent className={`${TRANSCRIPT_COLUMN_CLASS} gap-5`}>
-              <MessageScrollerItem messageId="opening" className={LIVE_ITEM_CLASS}>
+            <MessageScrollerContent className={`${TRANSCRIPT_COLUMN_CLASS} gap-0`}>
+              <MessageScrollerItem messageId="opening" className={`${LIVE_ITEM_CLASS} ${ROW_FOOT_CLASS}`}>
                 <OpeningTurn
                   text={thread.text}
                   from={thread.from}

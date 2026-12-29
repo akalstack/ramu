@@ -70,7 +70,7 @@
   /* Commands, output, paths and diffs: the caption step, about 0.86 of reading text as inline code in a reply is. */
   --font-code: var(--font-caption);
   /* The reading column, and the message box under it: one width, with wide empty margins beside it. */
-  --chat-column-width: 720px;
+  --chat-column-width: 800px;
   /* Text on the darkened error fill of destructive buttons; a theme does not change it, so it always reads. */
   --bad-ink: #ffffff;
   --brand-mark: #ededf0;

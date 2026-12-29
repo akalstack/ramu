@@ -51,7 +51,7 @@ export const listCss = (pane: ListPane, unit: '%' | 'cqw' = '%') =>
 /** The narrowest the chat gets beside a panel. */
 export const CHAT_MIN = 420
 /** What the chat has use for: its reading column (`--chat-column-width`) and the padding around it. */
-const CHAT_MAX = 752
+const CHAT_MAX = 832
 /** The narrowest the panel can be dragged. */
 export const PANEL_MIN = 380
 /** The narrowest a panel with files or changes stands beside the chat. */

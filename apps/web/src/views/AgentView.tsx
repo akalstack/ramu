@@ -158,7 +158,7 @@ import { isConversation } from '@ramu/shared/chat/conversations'
 import { PendingQuestionsBar } from './agent/components/PendingQuestionsBar'
 import { QueuedMessages } from './agent/components/QueuedMessages'
 import { QueuedOpening } from './agent/components/QueuedOpening'
-import { TranscriptTurn, TurnDate } from './agent/components/TranscriptTurn'
+import { TranscriptTurn, TurnDate, turnFinished } from './agent/components/TranscriptTurn'
 import { OpeningTurn } from './agent/components/StartingThread'
 import { useQueueHandover } from './agent/hooks/useQueueHandover'
 import { sameSender } from '@ramu/shared/chat/messageSender'
@@ -169,7 +169,7 @@ import { PendingSteer } from './agent/components/PendingSteer'
 import { composerInset } from './agent/lib/composerInset'
 import { findInset } from './agent/lib/findInset'
 import { WorkRowIcon } from './agent/components/ToolIcon'
-import { COMPOSER_DOCK_CLASS, TOOL_ICON_CLASS, WORKING_CLASS } from './agent/styles'
+import { COMPOSER_DOCK_CLASS, TOOL_ICON_CLASS, TURN_CLASS, WORKING_CLASS } from './agent/styles'
 import type { StartingThread } from '../workspace/startingThreads'
 import { useSettling } from './agent/hooks/useSettling'
 import { useTranscriptArrival } from './agent/hooks/useTranscriptArrival'
@@ -1687,40 +1687,8 @@ export const AgentView = memo(function AgentView({
       />
     )
   })()
-  const turnRows: TranscriptRow[] = [
-    // The first message, until the host's copy is read: the agent's rows that arrive live before that read came after it.
-    ...(openingShown
-      ? [
-          {
-            key: openingShown.messageId ? sentRowKey(openingShown.messageId) : 'opening:',
-            render: () => (
-              <OpeningTurn
-                text={openingShown.text}
-                attachments={openingShown.attachments}
-                sentAt={openingShown.sentAt}
-                now={dateNow}
-              />
-            ),
-          },
-        ]
-      : []),
-    ...pageTurns.map((turn, ti) => ({
-      key: turnKeys[ti]!,
-      render: () => (
-        <TranscriptTurn
-          turn={turn}
-          // A message just sent after a finished turn already starts the next one: until the host's copy arrives, the
-          // thread turning busy must not read as this turn resuming.
-          isLast={ti === pageTurns.length - 1 && !(transcriptSubmissions.length > 0 && turn.ended)}
-          dateSeparator={pageTurnDate(turnDates, hiddenTurns, ti)}
-          dateNow={dateNow}
-          reviews={turnReviews.get(turn.key)}
-          completedGoals={completedGoals.get(turn.key)}
-          steers={ti === pageTurns.length - 1 && steerRows.length ? steerRows : undefined}
-          ctx={transcript}
-        />
-      ),
-    })),
+  /** What stands under the turns. */
+  const laterRows: TranscriptRow[] = [
     ...(heldSettings && session
       ? [
           {
@@ -1764,17 +1732,23 @@ export const AgentView = memo(function AgentView({
     ...(!hydrating && !events.some((event) => event.kind === 'user')
       ? openingQueue.map((message) => ({
           key: `queued-opening:${message.id}`,
-          render: () => <QueuedOpening message={message} />,
+          render: () => (
+            <div className={TURN_CLASS}>
+              <QueuedOpening message={message} />
+            </div>
+          ),
         }))
       : []),
     ...transcriptSubmissions.map((item, index) => {
+      const openEnd = index === transcriptSubmissions.length - 1
       // Laid out as the turn it becomes, day separator included, so the host's copy lands in the same place instead of
       // pushing it down.
       const date = index === 0 ? nextTurnDate(turns, item.sentAt) : undefined
       return {
         key: sentRowKey(sentId(item)),
+        openEnd,
         render: () => (
-          <div className="turn flex flex-col gap-3.5 min-w-0">
+          <div className={TURN_CLASS} data-open-end={openEnd ? '' : undefined}>
             {date !== undefined && <TurnDate at={date} now={dateNow} />}
             <PendingSubmission
               submission={item}
@@ -1796,13 +1770,58 @@ export const AgentView = memo(function AgentView({
       ? []
       : steerRows.map((row) => ({
           key: `${SENT_ROW}${row.key}`,
-          render: () => <div className="turn flex flex-col gap-3.5 min-w-0">{row.node}</div>,
+          render: () => <div className={TURN_CLASS}>{row.node}</div>,
         }))),
   ]
+  const turnRows: TranscriptRow[] = [
+    // The first message, until the host's copy is read: the agent's rows that arrive live before that read came after it.
+    ...(openingShown
+      ? [
+          {
+            key: openingShown.messageId ? sentRowKey(openingShown.messageId) : 'opening:',
+            openEnd: !pageTurns.length && !laterRows.length,
+            render: () => (
+              <OpeningTurn
+                text={openingShown.text}
+                attachments={openingShown.attachments}
+                sentAt={openingShown.sentAt}
+                now={dateNow}
+                openEnd={!pageTurns.length && !laterRows.length}
+              />
+            ),
+          },
+        ]
+      : []),
+    ...pageTurns.map((turn, ti) => ({
+      key: turnKeys[ti]!,
+      openEnd: ti === pageTurns.length - 1 && !laterRows.length && !turnFinished(turn, transcript),
+      render: () => (
+        <TranscriptTurn
+          turn={turn}
+          // A message just sent after a finished turn already starts the next one: until the host's copy arrives, the
+          // thread turning busy must not read as this turn resuming.
+          isLast={ti === pageTurns.length - 1 && !(transcriptSubmissions.length > 0 && turn.ended)}
+          statusFollows={ti === pageTurns.length - 1 && !laterRows.length}
+          dateSeparator={pageTurnDate(turnDates, hiddenTurns, ti)}
+          dateNow={dateNow}
+          reviews={turnReviews.get(turn.key)}
+          completedGoals={completedGoals.get(turn.key)}
+          steers={ti === pageTurns.length - 1 && steerRows.length ? steerRows : undefined}
+          ctx={transcript}
+        />
+      ),
+    })),
+    ...laterRows,
+  ]
   // While the history is still on its way the loading shape stands: the status line alone would be drawn before it.
-  const transcriptRows = withStatusRow(turnRows, hydrating && !turnRows.length ? null : turnStatus, () => (
-    <div className={WORKING_CLASS} aria-hidden />
-  ))
+  const statusRow = (line: () => React.ReactNode) => (openEnd: boolean) => (
+    <div className={openEnd ? undefined : '-mb-6'}>{line()}</div>
+  )
+  const transcriptRows = withStatusRow(
+    turnRows,
+    turnStatus && !(hydrating && !turnRows.length) ? statusRow(turnStatus) : null,
+    statusRow(() => <div className={WORKING_CLASS} aria-hidden />),
+  )
   // A thread opening draws its message box first; its rows are built after that, in pieces the reader's next key or
   // click can come between.
   const rowsDue = useDeferredValue(transcriptRows.length > 0, false)

@@ -99,7 +99,7 @@ export const AssistantText = memo(function AssistantText({
           </BubbleContent>
         </Bubble>
         {actions && !generating && (
-          <MessageActions latest={latest} className="mt-2.5">
+          <MessageActions latest={latest}>
             {/* The time comes last, so its changing width never moves the buttons. */}
             <CopyButton text={text} markdown />
             <MessageMore text={text} chat={inChat} seq={forkSeq} />

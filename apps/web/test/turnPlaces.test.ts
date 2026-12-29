@@ -54,7 +54,7 @@ const learned = (id: string, seq: number) => ({
   proposal: null,
   changes: { memories: [{ id: 'm', title: 'Note', action: 'added', updatedAt: 1 }], skills: [] },
 })
-const render = (events: AgentEvent[], ended = true, reviews?: object[]) => {
+const render = (events: AgentEvent[], ended = true, reviews?: object[], statusFollows = false) => {
   const [user, ...items] = events.map(block)
   const turn: Turn = { key: 0, user: user!, items, ended }
   const ctx = {
@@ -81,6 +81,7 @@ const render = (events: AgentEvent[], ended = true, reviews?: object[]) => {
     createElement(TranscriptTurn, {
       turn,
       isLast: true,
+      statusFollows,
       ctx,
       dateSeparator: undefined,
       dateNow: Date.now(),
@@ -106,6 +107,15 @@ it('keeps what was learned above a message steered in after it, while that one i
     expect(rows(html)).toBe(1)
     expect(html.indexOf('Learned')).toBeLessThan(html.indexOf('Second'))
   }
+})
+
+it('leaves its foot to the status line only while it runs with that line right under it', () => {
+  jobs.current = []
+  const open = (ended: boolean, statusFollows: boolean) =>
+    render(steered, ended, undefined, statusFollows).includes('data-open-end=""')
+  expect(open(false, true)).toBe(true)
+  expect(open(false, false)).toBe(false)
+  expect(open(true, true)).toBe(false)
 })
 
 it('shows nothing learned in a conversation that was cleared', () => {
