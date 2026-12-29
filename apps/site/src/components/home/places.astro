@@ -13,7 +13,7 @@ const COMPUTERS = [
 const SAYS = 'Choose a computer for the job.|The job goes there.|It is working.|Finished, on the computer you chose.'
 ---
 
-<Demo label="Choose which computer runs a job" times="1200? 900 1700 3800?" still={3} says={SAYS} data-host="1" class="places">
+<Demo label="Choose which computer runs a job" times="1000? 800 1800 0?" still={3} says={SAYS} data-host="1" class="places">
   <p class="job-for">Run “Speed up search” on</p>
   <div class="hosts">
     <div class="job" aria-hidden="true" {...d.states('0:here 1:there')}>
@@ -30,9 +30,9 @@ const SAYS = 'Choose a computer for the job.|The job goes there.|It is working.|
   </div>
   <p class="where">
     <span {...d.at('0')}>Agents run where your code is.</span>
-    {COMPUTERS.map((computer, index) => (
-      <span {...when('host', index, 1)}><span {...d.at('1-2')}>Working on {computer.name.replace(/^[AYT]/, (first) => first.toLowerCase())}.</span></span>
-    ))}
+    <span {...d.at('1-2')}>Working on {COMPUTERS.map((computer, index) => (
+      <span {...when('host', index, 1)}>{computer.name.replace(/^[AYT]/, (first) => first.toLowerCase())}</span>
+    ))}.</span>
     <span {...d.at('3')}>Finished. The result is on your phone and in the app.</span>
   </p>
 </Demo>
@@ -96,7 +96,7 @@ const SAYS = 'Choose a computer for the job.|The job goes there.|It is working.|
     width: calc((100% - 2 * var(--gap)) / 3);
     padding: 0 14px;
     pointer-events: none;
-    transition: transform 0.8s var(--move);
+    transition: transform var(--travel) var(--settle);
   }
   .job span {
     display: flex;

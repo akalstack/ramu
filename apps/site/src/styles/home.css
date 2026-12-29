@@ -134,7 +134,7 @@
 .part .lead a {
   margin-right: 10px;
 }
-.part > :is(.track, .demo),
+.part > .demo,
 .real {
   margin-top: clamp(40px, 5vw, 64px);
 }
@@ -144,7 +144,7 @@
   gap: clamp(32px, 6vw, 96px);
   align-items: center;
 }
-.beside > .track {
+.beside > .demo {
   margin-top: 0;
 }
 .beside h2 {
