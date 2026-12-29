@@ -150,12 +150,6 @@ export const REPORT_GLYPHS: Record<ReportState, StatusKind> = {
 /** What the person is asked for: an approval to review, or a question to answer. */
 export type ReportAsk = 'approval' | 'input'
 
-/** The action each ask is offered as, as English translation keys. */
-export const REPORT_ASK_LABELS: Record<ReportAsk, string> = {
-  approval: 'Review request',
-  input: 'Answer',
-}
-
 /**
  * What a live wait asks of the person. A stopped goal (blocked, paused, at its turn limit) asks nothing to answer: its
  * thread offers Resume goal instead.

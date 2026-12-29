@@ -19,6 +19,7 @@ import { useHost } from '../workspace/HostProvider'
 import { useHostSelection } from '../workspace/HostSelection'
 import { nextPillRoom } from '../views/agent/lib/composerInset'
 import { useNextGivesWay } from './asksOnScreen'
+import { showCardOnPage } from './cardsOnPage'
 import { leadOnScreen, useConversationsOnScreen, type OnScreen } from './onScreen'
 import type { useNeedsYouItems } from './useNeedsYouItems'
 
@@ -132,7 +133,13 @@ function useNextStep(order: readonly WaitingThread[], goRef: RefObject<() => voi
       lead,
       others,
       next,
-      go: next ? () => opened.current(next.host, waitingDestination(next)) : null,
+      go: next
+        ? () => {
+            const open = () => opened.current(next.host, waitingDestination(next))
+            // Its question is answered on a card already in the window, without leaving the conversation.
+            if (!showCardOnPage(next, open)) open()
+          }
+        : null,
     }),
     [lead, others, next],
   )
@@ -178,7 +185,7 @@ export const useThreadReasons = (host: string, taskId: string | null): readonly 
 /** Where Next lands in a waiting thread: at its most urgent reason, as **Open thread** on its Needs you row does. */
 const waitingDestination = (thread: WaitingThread) => reasonDestination(thread.taskId, thread.reasons?.[0])
 
-/** Opens the next thread that waits on the person, the same one from every conversation; null when none does. */
+/** Goes to the next thread that waits on the person, the same one from every conversation; null when none does. */
 export const useGoToNextWaiting = () => useContext(NextCtx).go
 
 /**

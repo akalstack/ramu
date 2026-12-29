@@ -28,7 +28,6 @@ import { IncomingMessage } from '../../../chat/IncomingMessage'
 import { continuedFrom } from '@ramu/shared/continuation'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
 import {
-  REPORT_ASK_LABELS,
   reportDelivery,
   reportPictures,
   reportWords,
@@ -414,7 +413,9 @@ export function ThreadRow({
         asks={asks}
         asksFor={task && asks ? askKey({ host: hostId, taskId: task.id }) : undefined}
         card
-        onPress={open}
+        // With its form open here, the thread opens at that form, which takes over what is filled in.
+        onPress={answersHere ? openRequest : open}
+        data-thread-asks={task && asks && (form || action) ? askKey({ host: hostId, taskId: task.id }) : undefined}
         meta={[
           t('Thread'),
           place.project && <ThreadPlaceLine key="project" place={{ project: place.project }} project={project} />,
@@ -456,7 +457,7 @@ export function ThreadRow({
                   onClick={form ? () => setAnswering(answersHere ? null : form.requestId) : openRequest}
                   data-row-ask={view.ask!}
                 >
-                  {answersHere ? t('Hide question') : t(REPORT_ASK_LABELS[view.ask!])}
+                  {answersHere ? t('Hide question') : form ? t('Answer') : t('Open thread')}
                 </Button>
               )
             )}
@@ -471,6 +472,7 @@ export function ThreadRow({
               request={form}
               taskId={task?.id ?? named.taskId ?? ''}
               text={asked?.title ?? question?.request.questions.map((one) => one.question).join('\n\n') ?? ''}
+              onClose={() => setAnswering(null)}
               onOpenThread={openRequest}
             />
           ) : actionAsks ? (

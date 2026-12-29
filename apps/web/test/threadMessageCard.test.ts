@@ -159,7 +159,7 @@ it('says every state with the sidebar’s glyph and one state word in the same p
   expect(render(finished)).toMatch(/data-row-state="">Working again</)
 })
 
-it('offers Review request for an approval, nothing once the thread no longer waits, and no base commit as its own', () => {
+it('leads to the thread for an approval, nothing once the thread no longer waits, and no base commit as its own', () => {
   // As an older host sent it: a branch with no commits of its own, read as landed with the base's head.
   const waiting = {
     ...finished,
@@ -181,7 +181,7 @@ it('offers Review request for an approval, nothing once the thread no longer wai
   const html = render(waiting)
   expect(html).toMatch(/data-row-state="">Needs you</)
   expect(html).toContain('data-row-ask="approval"')
-  expect(html).toContain('>Review request<')
+  expect(html).toContain('>Open thread<')
   expect(html).not.toContain('>Answer<')
   expect(html).not.toContain('On main')
   expect(html).not.toContain('65d5afb')

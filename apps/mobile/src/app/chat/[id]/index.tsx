@@ -20,6 +20,9 @@ import { archivedByText } from '../../../runtime/archivedThreads'
 import { shareRows } from '../../../runtime/shareRows'
 import { latestTurnsStart } from '../../../runtime/latestTurns'
 import { quoteRow, turnsToReach } from '../../../runtime/quoteRow'
+import type { WaitingThread } from '@ramu/shared/needsYouOrder'
+import { questionCard } from '../../../runtime/questionCard'
+import { openQuestionCard } from '../../../runtime/questionForm'
 import { threadChoice } from '../../../runtime/modelPick'
 import { VIEW_ONLY_WRITE_NOTICE } from '../../../runtime/viewerAccess'
 import {
@@ -1352,6 +1355,37 @@ function ChatView({
     )
     // eslint-disable-next-line react-hooks/exhaustive-deps -- steps on when the request or the rows change; the rest is read as it is then
   }, [jump, rows, hiddenTurns, builtAt])
+  // Next goes to a waiting thread's question on its card here, and opens its form, rather than away to the thread.
+  const [cardRow, setCardRow] = useState<string | null>(null)
+  const showCard = (thread: WaitingThread) => {
+    const first = thread.reasons?.[0]
+    if (!chat || thread.host !== chat.computerId || first?.kind !== 'request' || first.blocker.kind !== 'question')
+      return false
+    const card = questionCard(chat.items ?? [], rows, { taskId: thread.taskId, requestId: first.request?.requestId })
+    if (!card) return false
+    for (const fold of card.folds) openRowsOf(chat.id).set(fold, true)
+    // Its turn may be above the ones drawn: draw down to it first.
+    if (hiddenTurns && card.index < turnStarts[hiddenTurns]!) setTurnsShown(turnsToReach(turnStarts, card.index))
+    openQuestionCard(card.question)
+    setCardRow(card.row)
+    setTimeout(() => setCardRow((row) => (row === card.row ? null : row)), 700)
+    return true
+  }
+  useEffect(() => {
+    if (!cardRow) return
+    const land = () => {
+      const index = pageRows.findIndex((row) => row.id === cardRow)
+      if (index >= 0) toTop(index, finding)
+    }
+    // A frame for rows just added to be on the list, and once more when they have their real heights.
+    const frame = requestAnimationFrame(land)
+    const settled = setTimeout(land, 350)
+    return () => {
+      cancelAnimationFrame(frame)
+      clearTimeout(settled)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs for the card asked for and once its turn is drawn; the rest is read as it is then
+  }, [cardRow, hiddenTurns])
   // Find in the loaded turns: a match scrolls into view and lights up, as a quote's source does.
   // Its folds open first, outermost first, as the person would open them; they can fold them again.
   const jumpToMatch = (match: FindMatch, query: string) => {
@@ -3057,6 +3091,7 @@ function ChatView({
                             host={chat.computerId}
                             taskId={chat.taskId}
                             goRef={nextWaitingGo}
+                            showCard={showCard}
                             onShown={setNextShown}
                           />
                         ) : null}
