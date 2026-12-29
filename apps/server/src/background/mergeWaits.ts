@@ -40,6 +40,8 @@ interface Kept extends Omit<MergeWait, 'taskId'>, PullRequestWaitPlace {
   failures: number
   /** Checks that never gave a verdict and have not passed since: none of them may be missing at the merge. */
   owed?: string[]
+  /** Checks that failed on this commit and have not passed since: one that is gone from the list is being run again. */
+  failed?: string[]
   /** Since when a check has been without a verdict. */
   noVerdictSince?: number
   /** Since when it has been on hold for the same reason. */
@@ -463,6 +465,9 @@ export class MergeWaits extends PullRequestWaits<Kept> {
       pr?.checks.filter((c) => c.state !== 'failure' && c.state !== 'pending' && !c.cancelled).map((c) => c.name),
     )
     const owed = [...new Set([...before.filter((name) => !passed.has(name)), ...(noVerdict ?? [])])]
+    const failedBefore = head === kept.head ? (kept.failed ?? []) : []
+    const failedNow = pr?.checks.filter((c) => c.state === 'failure').map((c) => c.name) ?? []
+    const failedChecks = [...new Set([...failedBefore.filter((name) => !passed.has(name)), ...failedNow])]
     // An unreadable round says nothing about when the check gets its result.
     const unread = verdict.state === 'waiting' && verdict.note.text === MERGE_WAIT.unreadable
     // Cancelled or replaced while the service was being read.
@@ -506,6 +511,7 @@ export class MergeWaits extends PullRequestWaits<Kept> {
       headAt,
       failures,
       owed,
+      failed: failedChecks,
       noVerdictSince: noVerdict ? (kept.noVerdictSince ?? this.now()) : unread ? kept.noVerdictSince : undefined,
       state: verdict.state === 'ready' ? 'waiting' : verdict.state,
       note:
@@ -623,7 +629,8 @@ export class MergeWaits extends PullRequestWaits<Kept> {
     if (unjudged.length) return this.noVerdict(kept, await forge.serviceOf(cwd), unjudged)
     if (pr.checks.some((check) => check.state === 'pending')) return waiting(MERGE_WAIT.checks)
     // A check being run again can be off the list for a moment: that is missing, not passed.
-    if (pr.headCommit === kept.head && kept.owed?.some((name) => !pr.checks.some((check) => check.name === name)))
+    const listed = new Set(pr.checks.map((check) => check.name))
+    if (pr.headCommit === kept.head && [...(kept.owed ?? []), ...(kept.failed ?? [])].some((name) => !listed.has(name)))
       return waiting(MERGE_WAIT.checks)
     if (!pr.checks.length && this.now() - headAt < CHECKS_GRACE) return waiting(MERGE_WAIT.starting)
     if (pr.mergeable === 'behind') return onHold('behind')
