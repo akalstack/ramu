@@ -5275,18 +5275,13 @@ With continue (the default), a thread with no repository moves into this reposit
   /** What this host would do with a chat continued here: the model and access it would run with, or why it cannot. */
   async prepareChat(): Promise<{
     settings: AgentSettings
-    blocked?: 'chats-off'
     host?: ContinuationHost
     instructions: true
   }> {
-    const { defaultAccess, inAppChat } = (await this.invoke('settings.app.get', [])) as Pick<
-      AppPreferences,
-      'defaultAccess' | 'inAppChat'
-    >
+    const { defaultAccess } = (await this.invoke('settings.app.get', [])) as Pick<AppPreferences, 'defaultAccess'>
     return {
       ...this.named(),
       settings: await this.defaultSettings(defaultAccess),
-      ...(inAppChat === false ? { blocked: 'chats-off' as const } : {}),
       instructions: true,
     }
   }
@@ -5696,11 +5691,10 @@ With continue (the default), a thread with no repository moves into this reposit
   }
 
   /**
-   * Starts a chat a person sent here from another host, as a chat of this host. Never as a thread: with chats off it is
-   * refused, and a start that fails leaves nothing behind, since a chat exists only with its first message.
+   * Starts a chat a person sent here from another host, as a chat of this host. Never as a thread; a
+   * start that fails leaves nothing behind, since a chat exists only with its first message.
    */
   async continueChatHere(start: ContinuationChatStart): Promise<StartedThread> {
-    if ((await this.prepareChat()).blocked) throw new Error('Projects are turned off on this host.')
     const host = clipText(start.from.hostName, 80)
     const groupId = continuationGroup(start.from.hostId, start.from.taskId, start.key)
     const [started] = await this.start(
@@ -5759,7 +5753,6 @@ With continue (the default), a thread with no repository moves into this reposit
       throw new Error(
         'Only the person can ask for a new project. Offer it with ask_user (Start, Dismiss), and start it once they choose Start.',
       )
-    if ((await this.prepareChat()).blocked) throw new Error('Projects are turned off on this host.')
     const reach = this.reach?.(sessionId)
     const projects = this.workspace.listProjects()
     const repositories = (input.repositories ?? []).map((name) => {

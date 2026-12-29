@@ -318,7 +318,7 @@ function StartPage() {
                   <StartNotice>
                     {missing === 'offline'
                       ? t('{0} is offline', { 0: runsOn.name })
-                      : t('Projects are off on {0}', { 0: runsOn.name })}
+                      : `${runsOn.name}: ${t('Needs an update')}`}
                   </StartNotice>
                 )}
                 {issue && home && !issue.placed && (home.kind !== 'unknown' || !works.length) && (
@@ -343,13 +343,13 @@ function StartPage() {
                   />
                 )}
                 <StartBar>
-                  {/* The same bar New thread has above its box: the host the chat runs on, offline hosts and those with chats turned off greyed. */}
+                  {/* The same bar New thread has above its box: the host the chat runs on, offline hosts and those too old for projects greyed. */}
                   <RunOnMenu
                     className={START_CHIP_CLASS}
                     onPick={(computer) => runOn(computer.id)}
                     unavailable={(computer) => {
                       const block = chatHostBlock(computer.status === 'connected', inAppOn(computer.id))
-                      return block === 'offline' ? t('Offline') : block === 'chats-off' ? t('Projects off') : null
+                      return block === 'offline' ? t('Offline') : block ? t('Needs an update') : null
                     }}
                   />
                   <ChatContextChip hostId={host.id} items={works} onChange={pick} />

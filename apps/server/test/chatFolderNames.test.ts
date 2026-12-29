@@ -52,7 +52,7 @@ afterEach(() => {
 const real = (path: string) => realpathSync(path)
 /** A new chat in Ramu, which works in its folder from its first message. */
 const newChat = async () => {
-  const id = await new InAppChat(db, ws, true, () => 'en').start()
+  const id = await new InAppChat(db, ws, () => 'en').start()
   const folder = ws.agentScope(id).cwd
   // Written in, so the next New chat is a chat of its own.
   db.prepare(

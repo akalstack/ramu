@@ -101,14 +101,12 @@ it('offers Start a chat on a fresh host, where chats are on and none exists yet'
   expect(html).not.toContain('aria-label="Projects actions"')
 })
 
-it('drops the heading and the chats in the app while they are off, still showing linked chat apps', () => {
-  const off = render([telegram('tg-dm')], { inAppChat: false })
+it('has no heading on a host too old for projects, still showing linked chat apps', () => {
+  const off = render([telegram('tg-dm')], {})
   expect(off.html).not.toContain('aria-label="New project"')
   expect(off.html).not.toContain('Start a project')
   expect(off.html).toContain('row:tg-dm:0')
-  // Off with no chat app conversation: nothing at all.
-  expect(render([thread('work')], { inAppChat: false }).html).toBe('')
-  // A host too old to say has no chats in the app, so no heading either.
+  // With no chat app conversation: nothing at all.
   expect(render([thread('work')], {}).html).toBe('')
 })
 
@@ -143,4 +141,8 @@ it('says that no chat matches while the list is narrowed, instead of offering to
   expect(html).toContain('No projects match these filters')
   expect(html).not.toContain('Start a project')
   expect(render([chat('plan')], { inAppChat: true }, true).html).not.toContain('No projects match these filters')
+})
+
+it('keeps the heading for an older host whose projects are off, since starting one there turns them on', () => {
+  expect(render([thread('work')], { inAppChat: false }).html).toContain('aria-label="New project"')
 })

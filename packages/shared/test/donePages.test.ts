@@ -419,7 +419,6 @@ describe('which finished threads a list shows', () => {
     expect(ids({ list: 'chat', chat: 'root' })).toEqual(['leaf'])
     expect(ids({ list: 'chat', chat: 'free' })).toEqual([])
     expect(ids({ list: 'threads', roots: ['root'] })).toEqual(['free', 'Fix login'])
-    expect(ids({ list: 'threads', inAppChats: false })).toEqual(['free', 'Fix login', 'root', 'leaf', 'own', 'deeper'])
   })
 
   it('narrows by project and by the words of a title or project', () => {

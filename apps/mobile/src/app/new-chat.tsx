@@ -241,7 +241,7 @@ export default function NewChatScreen() {
                 key={entry.id}
                 icon={Monitor}
                 title={entry.name}
-                help={block === 'chats-off' ? say('Projects off') : t[entry.status]}
+                help={block === 'too-old' ? say('Needs an update') : t[entry.status]}
                 selected={entry.id === host}
                 disabled={!!block}
                 onPress={() => runOn(entry.id)}

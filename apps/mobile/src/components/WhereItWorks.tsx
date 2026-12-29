@@ -35,7 +35,7 @@ export function useChatApps(hostId: string): ChatApp[] {
             canAsk: channel.canAsk.length > 0,
           })),
         )
-        setInApp(inAppChat === true)
+        setInApp(inAppChat !== undefined)
       },
       () => {},
     )

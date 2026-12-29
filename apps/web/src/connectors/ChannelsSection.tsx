@@ -19,7 +19,6 @@ import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
 import { SettingsEmpty } from '../settings/cards'
 import { SettingsScopeContext, useSettingsEvents, useSettingsInvoke } from '../settings/SettingsScope'
-import { ToggleRow, type DraftProps } from '../settings/ToggleRow'
 import { onOpenChannelPerson, PeopleSection } from './ChannelPeople'
 import { ChannelSettings } from './ChannelSettings'
 import { ChannelSetup } from './ChannelSetup'
@@ -29,10 +28,10 @@ import { ExtensionIcon } from './parts'
 type Shown = { setUp: ChannelKind; id: string | null } | { open: string } | null
 
 /**
- * Settings → Hosts and devices → Chat apps: Projects in Ramu, then every chat app with how it stands and the one thing
+ * Settings → Hosts and devices → Chat apps: every chat app with how it stands and the one thing
  * to do about it, then People. An app opens in the same place, set up step by step or with its settings.
  */
-export function ChannelsSection({ draft }: { draft?: DraftProps } = {}) {
+export function ChannelsSection() {
   useLanguage()
   const invoke = useSettingsInvoke()
   const on = useSettingsEvents()
@@ -110,7 +109,6 @@ export function ChannelsSection({ draft }: { draft?: DraftProps } = {}) {
             channel={channel}
             channels={summary.channels}
             canAdminister={summary.canAdminister}
-            draft={draft}
             onChange={(next) => {
               putChannel(next)
               if (!next.owner && next.linkCode) setShown({ setUp: next.kind, id: next.id })
@@ -137,14 +135,6 @@ export function ChannelsSection({ draft }: { draft?: DraftProps } = {}) {
   }
   return (
     <section className="@container flex flex-col" aria-label={t('Chat apps')}>
-      {draft && (
-        <ToggleRow
-          {...draft}
-          setting="inAppChat"
-          title="Projects in Ramu"
-          description="Talk to Ramu inside the app to get work done across your repositories: it picks repositories, starts threads and tells you how they went. Your projects are listed first under Projects. Turning it off archives them."
-        />
-      )}
       {(channels.error || error) && (
         <p role="alert" className="m-0 mb-3 text-caption text-destructive">
           {error ?? errorText(channels.error)}

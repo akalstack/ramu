@@ -74,28 +74,22 @@ export const registerChannelHandlers: RegisterHandlers = (ctx) => {
         channels: service().list(),
         canAdminister: administrator(),
         ...administerBlockField(ctx.host),
-        inAppChat: ctx.loadPreferences().inAppChat,
+        inAppChat: true,
         issueProjects: true as const,
       }),
     },
-    // Any owner device may start a chat or turn chats off: a chat is a thread like any other, sending nothing outside.
+    // Any owner device may start a chat: it is a thread like any other, sending nothing outside.
     'chats.start': {
       args: z.tuple([]),
       run: async () => {
         if (!ctx.inAppChat) throw new Error('Update this host to use projects.')
-        const preferences = ctx.loadPreferences()
-        if (!preferences.inAppChat) ctx.savePreferences({ ...preferences, inAppChat: true })
         return { taskId: await ctx.inAppChat.start() }
       },
     },
     'chats.enable': {
       args: z.tuple([z.boolean()]),
-      run: (on: boolean) => {
-        if (!ctx.inAppChat) throw new Error('Update this host to use projects.')
-        const preferences = ctx.loadPreferences()
-        if (preferences.inAppChat !== on) ctx.savePreferences({ ...preferences, inAppChat: on })
-        return { inAppChat: on }
-      },
+      // Projects are always on. An older app can still ask to turn them off, which changes nothing.
+      run: () => ({ inAppChat: true }),
     },
     'chats.clear': {
       args: z.tuple([id]),

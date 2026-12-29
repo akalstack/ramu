@@ -377,8 +377,8 @@ function MorePlaces({
 }
 
 /**
- * New, in the window bar while the sidebar is hidden: with chats on, a menu of New chat and New thread with their
- * shortcuts, so the person picks each time; with chats off, a plain button that starts a thread.
+ * New, in the window bar while the sidebar is hidden: where a host has projects, a menu of New chat and New thread with their
+ * shortcuts, so the person picks each time; with none, a plain button that starts a thread.
  */
 function NewButton({
   onNewThread,

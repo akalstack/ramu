@@ -293,7 +293,6 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
     host.send('usage:changed', usage.list())
     updates.settingsChanged()
     services.telemetry?.settingsChanged()
-    services.inAppChat?.settingsChanged(preferences.inAppChat)
     // Ordinary preference saves must not launch provider discovery for the returned settings snapshot.
     if (catalogChanged) {
       agents.invalidateCatalog()

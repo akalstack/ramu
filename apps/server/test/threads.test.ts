@@ -114,7 +114,6 @@ let calls: string[]
 let duringCall: ((method: string) => void) | null = null
 /** This host's Default access; Auto here, as on a host whose person changed it. */
 let hostDefaultAccess: AgentSettings['access']
-let hostChats: boolean
 let failStart: boolean
 let goals: { id: string; objective: string }[]
 let goalMode: 'auto' | 'manual'
@@ -237,7 +236,6 @@ beforeEach(async () => {
   calls = []
   duringCall = null
   hostDefaultAccess = 'auto'
-  hostChats = true
   failStart = false
   goals = []
   goalMode = 'auto'
@@ -436,8 +434,7 @@ beforeEach(async () => {
         defaultStepId: 'b',
         sets: [{ id: 's', steps: [{ id: 'b', provider: 'codex', model: 'gpt-5.5', effort: 'high' }] }],
       }
-    if (method === 'settings.app.get')
-      return { defaultAutoFallback: true, defaultAccess: hostDefaultAccess, inAppChat: hostChats }
+    if (method === 'settings.app.get') return { defaultAutoFallback: true, defaultAccess: hostDefaultAccess }
     if (method === 'tasks.delete') return ws.deleteTask(args[0] as string, false)
     if (method === 'agent.start') {
       if (failStart) throw new Error('No login')
@@ -1892,12 +1889,7 @@ describe('thread_start', () => {
       expect(calls.filter((call) => call === 'agent.start')).toHaveLength(1)
     })
 
-    it('is refused with chats off, before anything is made', async () => {
-      hostChats = false
-      expect(await service.prepareChat()).toMatchObject({ blocked: 'chats-off' })
-      await expect(service.continueChatHere(start)).rejects.toThrow(/turned off/)
-      expect(calls).not.toContain('tasks.create')
-      hostChats = true
+    it('says what a project continued here would run with', async () => {
       expect(await service.prepareChat()).toEqual({
         instructions: true,
         settings: expect.objectContaining({ provider: 'codex', access: 'auto' }),

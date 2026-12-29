@@ -47,7 +47,7 @@ it('lists every host with the one on screen chosen, and greys out those that can
       className: '',
       onPick: (computer) => picked.push(computer.id),
       unavailable: (computer) =>
-        computer.id === 'server' ? 'Projects off' : computer.id === 'away' ? 'Offline' : null,
+        computer.id === 'server' ? 'Needs an update' : computer.id === 'away' ? 'Offline' : null,
     }),
   )
   const hosts = state.items.map((item) => ('label' in item ? item : null)!)
@@ -56,7 +56,7 @@ it('lists every host with the one on screen chosen, and greys out those that can
     ['server', false, true],
     ['away', false, true],
   ])
-  expect(text(hosts[1]!.label)).toContain('Projects off')
+  expect(text(hosts[1]!.label)).toContain('Needs an update')
   expect(text(hosts[2]!.label)).toContain('Offline')
   hosts[0]!.onSelect?.()
   expect(picked).toEqual(['here'])

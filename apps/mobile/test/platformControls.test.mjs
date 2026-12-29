@@ -21137,8 +21137,7 @@ test('the Chats heading keeps its fold, mark and + around a note, which is what 
     '../i18n': { useSay: () => (text) => text, useT: () => ({}) },
     './ui': { IconButton: 'IconButton', Row: 'Row', Sheet: 'Sheet', T: 'T' },
   })
-  const draw = () =>
-    ChatsHead({ host: 'a', folded: true, attention: 'needs-you', chatsWithThreads: [], onStart() {}, right: 'note' })
+  const draw = () => ChatsHead({ folded: true, attention: 'needs-you', onStart() {}, right: 'note' })
   const head = draw()
   const [fold, note, add] = head.props.children
   assert.equal(note, 'note')
@@ -21148,15 +21147,16 @@ test('the Chats heading keeps its fold, mark and + around a note, which is what 
   assert.ok(nodes(fold).some((node) => node.props?.status === 'needs-you'))
   // Its long press offers Tidy up once there are enough projects to sort.
   const offered = () => nodes(draw()).some((node) => node.props?.title === 'Tidy up…')
+  assert.equal(fold.props.onLongPress, undefined)
   projects = Array(5).fill({})
   assert.equal(offered(), false)
   projects = Array(6).fill({})
   assert.equal(offered(), true)
 })
 
-test('Threads’ New offers chat or thread while chats are on, and opens New thread at once while they are off', () => {
+test('Threads’ New offers chat or thread where a host has projects, and opens New thread at once where none does', () => {
   const pushed = []
-  const newWork = (inAppChat, hosts = ['a'], preferences = { a: { inAppChat } }) =>
+  const newWork = (inAppChat, hosts = ['a'], preferences = { a: inAppChat ? { inAppChat } : {} }) =>
     load('components/ChatsSection.tsx', 'ios', {
       react: { ...require('react'), useState: () => [false, () => {}], useCallback: (callback) => callback },
       'expo-router': { useRouter: () => ({ push: (to) => pushed.push(to) }) },
@@ -21182,7 +21182,7 @@ test('Threads’ New offers chat or thread while chats are on, and opens New thr
   assert.equal(on.chats, true)
   assert.deepEqual(titles(on), ['New project', 'New thread'])
   // Several hosts add nothing: New project's own screen says where it runs and picks another.
-  const several = newWork(true, ['a', 'b', 'c'], { a: { inAppChat: true }, b: { inAppChat: false } })
+  const several = newWork(true, ['a', 'b', 'c'], { a: { inAppChat: true }, b: {} })
   assert.deepEqual(titles(several), ['New project', 'New thread'])
   assert.equal(several.sheet.props.fit, true)
   const off = newWork(false)
@@ -21409,7 +21409,7 @@ test('New project names its host only with several, and its list greys out those
     options.map(({ props }) => [props.title, props.help, props.selected, props.disabled]),
     [
       ['Mac mini', 'Online', true, false],
-      ['Server', 'Projects off', false, true],
+      ['Server', 'Needs an update', false, true],
       ['Laptop', 'Offline', false, true],
     ],
   )

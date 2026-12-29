@@ -543,7 +543,7 @@ export function SettingsPanel({
                       environment={<EnvironmentSettings environment={environment} preferences={appDraft} busy={busy} />}
                     />
                   )}
-                  {page === 'chat-apps' && <ChannelsSection draft={draftProps} />}
+                  {page === 'chat-apps' && <ChannelsSection />}
                   {page === 'notifications' && <NotificationSettings {...draftProps} />}
                   {page === 'identities' && <IdentitySettings />}
                   {page === 'system' && <SystemSettings {...draftProps} />}

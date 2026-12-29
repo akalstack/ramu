@@ -390,8 +390,7 @@ function ThreadList({
   // How each chat's threads stand, which its row says whatever the list is narrowed to.
   const allChats = quiet ? chatsSection(every, (task) => sourceOf.get(task.id)!.host) : chats
   const work = Object.assign({}, ...allChats.groups.map((group) => group.work)) as Record<string, Task[]>
-  // A chat's threads list beside the chat, not here; a narrowed list shows the ones it matches among the threads. A
-  // host with chats in the app off hides its chats, so they and their threads list under Threads.
+  // A chat's threads list beside the chat, not here; a narrowed list shows the ones it matches among the threads.
   const inChats = new Set(
     chatsLayout(chats.groups, hosts, inAppOn, host.id).groups.flatMap((group) =>
       (quiet ? group.tasks : groupRows(group).map((row) => row.task)).map((task) => task.id),
@@ -407,7 +406,6 @@ function ThreadList({
     return {
       list: quiet ? 'all' : 'threads',
       ...(quiet ? {} : { roots: startedAway(chats.groups) }),
-      ...(inAppOn(id) === false ? { inAppChats: false } : {}),
       ...(project || identity
         ? {
             projects: [...(named ?? []).map((entry) => entry.id), ...(project ? [] : [NO_PROJECT])].filter(inIdentity),
