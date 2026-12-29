@@ -824,10 +824,13 @@ export function GroupLabel({
   count,
   need,
   first,
+  strong,
 }: {
   children: ReactNode
   count?: number
   need?: boolean
+  /** Stands out from the other headings, for a folded group that holds what is open. */
+  strong?: boolean
   /** The first heading under the offline line, whose room already sets it apart from what is above. */
   first?: boolean
 }) {
@@ -835,7 +838,13 @@ export function GroupLabel({
     <View
       style={[styles.row, { gap: 6, paddingHorizontal: space.l, paddingTop: first ? space.xs : 18, paddingBottom: 6 }]}
     >
-      <T size={font.control} weight="500" tone="text3" accessibilityRole="header" style={{ flexShrink: 1 }}>
+      <T
+        size={font.control}
+        weight="500"
+        tone={strong ? 'text' : 'text3'}
+        accessibilityRole="header"
+        style={{ flexShrink: 1 }}
+      >
         {children}
       </T>
       {count ? (

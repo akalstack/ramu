@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { LegendList, type LegendListRef } from '@legendapp/list/react-native'
 import { isConversation } from '@ramu/shared/chat/conversations'
-import { THREAD_BOARD_LABELS } from '@ramu/shared/chat/threadBoard'
+import { THREAD_BOARD_GROUPS, THREAD_BOARD_LABELS, type ThreadBoardGroup } from '@ramu/shared/chat/threadBoard'
 import {
   BOARD_VIEW,
   boardChoices,
@@ -89,15 +89,15 @@ function ThreadList({ id, current }: { id: string; current?: string }) {
   const say = useSay()
   const latest = useLatestStore()
   const host = id.slice(0, Math.max(0, id.indexOf(':')))
-  // Whether Done is open, as the person left it on this phone; closed until they open it.
-  const doneKey = `${PART_KEY}chat-done:${id}`
-  const { chat, title, paused, viewOnly, online, doneOpen, outbox, computers, projects } = useStoreFields((store) => ({
+  // Which groups are open, as the person left them on this phone; Done, which is history, starts folded.
+  const foldKey = (group: ThreadBoardGroup) => `${PART_KEY}chat-${group}:${id}`
+  const { chat, title, paused, viewOnly, online, choices, outbox, computers, projects } = useStoreFields((store) => ({
     chat: store.chats.find((chat) => chat.id === id),
     title: store.chats.find((chat) => chat.id === id)?.title,
     paused: store.chats.find((chat) => chat.id === id)?.paused,
     viewOnly: store.computers?.find((computer) => computer.id === host)?.access === 'viewer',
     online: store.computers?.find((computer) => computer.id === host)?.status === 'online',
-    doneOpen: store.drafts[doneKey] === '1',
+    choices: THREAD_BOARD_GROUPS.map((group) => store.drafts[foldKey(group)] ?? '').join(),
     outbox: store.outbox,
     computers: store.computers,
     projects: store.projects,
@@ -126,7 +126,16 @@ function ThreadList({ id, current }: { id: string; current?: string }) {
   // Inside a thread marked done, the list opens on it: folded away it would not be marked.
   const currentDone = !!current && boardDone(board).some((thread) => thread.id === current)
   const [doneShown, setDoneShown] = useState(currentDone)
-  const showsDone = seeksDone || doneOpen || doneShown
+  // Then every group shows those it has, whatever is folded.
+  const showsAll = !!view.query.trim() || !!view.state
+  const isOpen = useCallback(
+    (group: ThreadBoardGroup) => {
+      const choice = choices.split(',')[THREAD_BOARD_GROUPS.indexOf(group)]
+      return showsAll || (group === 'done' ? doneShown || choice === '1' : choice !== '0')
+    },
+    [choices, showsAll, doneShown],
+  )
+  const showsDone = seeksDone || isOpen('done')
   const asked = { ...view, query }
   const hosts = useMemo(
     () =>
@@ -153,9 +162,9 @@ function ThreadList({ id, current }: { id: string; current?: string }) {
   const rows = useMemo(
     (): SheetRow[] => [
       ...(project ? [{ kind: 'project' as const, key: 'project', chat: project }] : []),
-      ...boardRows(shown, showsDone, done.part, done.missing),
+      ...boardRows(shown, isOpen, done.part, done.missing),
     ],
-    [project, shown, showsDone, done.part, done.missing],
+    [project, shown, isOpen, done.part, done.missing],
   )
   const queued = useMemo(() => queuedByThread(waitingOutbox(outbox, computers)), [outbox, computers])
   // Nothing is left to pause once every thread is finished or done; a host that cannot pause says nothing about it.
@@ -186,13 +195,18 @@ function ThreadList({ id, current }: { id: string; current?: string }) {
         title={say(THREAD_BOARD_LABELS[row.group])}
         count={row.count}
         need={row.group === 'needs-you'}
-        {...(row.folded === undefined || seeksDone
+        current={
+          row.folded &&
+          !!current &&
+          !!board.sections.find(({ group }) => group === row.group)?.threads.some((thread) => thread.id === current)
+        }
+        {...(showsAll
           ? null
           : {
               open: !row.folded,
               onToggle: () => {
-                setDoneShown(false)
-                latest().setDraft(doneKey, row.folded ? '1' : '0')
+                if (row.group === 'done') setDoneShown(false)
+                latest().setDraft(foldKey(row.group), row.folded ? '1' : '0')
               },
             })}
       />

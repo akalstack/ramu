@@ -17,6 +17,7 @@ import { formatKeys, NEXT_NEEDS_YOU_KEYS, useShortcutOverrides } from '../shortc
 import { t, useLanguage } from '../i18n'
 import { useHost } from '../workspace/HostProvider'
 import { useHostSelection } from '../workspace/HostSelection'
+import { nextGoesTo } from '../workspace/threadFolds'
 import { nextPillRoom } from '../views/agent/lib/composerInset'
 import { useNextGivesWay } from './asksOnScreen'
 import { showCardOnPage } from './cardsOnPage'
@@ -135,7 +136,10 @@ function useNextStep(order: readonly WaitingThread[], goRef: RefObject<() => voi
       next,
       go: next
         ? () => {
-            const open = () => opened.current(next.host, waitingDestination(next))
+            const open = () => {
+              nextGoesTo(`${next.host}:${next.taskId}`)
+              opened.current(next.host, waitingDestination(next))
+            }
             // Its question is answered on a card already in the window, without leaving the conversation.
             if (!showCardOnPage(next, open)) open()
           }

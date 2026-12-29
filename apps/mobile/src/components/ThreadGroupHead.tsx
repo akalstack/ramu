@@ -8,18 +8,21 @@ export function ThreadGroupHead({
   title,
   count,
   need,
+  current,
   open,
   onToggle,
 }: {
   title: string
   count: number
   need: boolean
+  /** Folded with the open thread inside, which the heading says. */
+  current?: boolean
   open?: boolean
   onToggle?: () => void
 }) {
   const { c } = useTheme()
   const label = (
-    <GroupLabel count={count} need={need}>
+    <GroupLabel count={count} need={need} strong={current}>
       {title}
     </GroupLabel>
   )
@@ -28,7 +31,7 @@ export function ThreadGroupHead({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${title}, ${count}`}
-      accessibilityState={{ expanded: !!open }}
+      accessibilityState={{ expanded: !!open, selected: !!current }}
       onPress={onToggle}
       style={({ pressed }) => ({
         minHeight: TOUCH_TARGET,

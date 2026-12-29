@@ -24,6 +24,11 @@ const shape = (rows) =>
     row.kind === 'head' ? `${row.group}:${row.count}` : row.kind === 'thread' ? row.chat.taskId : row.kind,
   )
 
+const folds =
+  (...groups) =>
+  (group) =>
+    !groups.includes(group)
+
 test('a chat’s list holds its threads on every host, Done closed to its count, archived ones left out', () => {
   const chats = [
     chat('chat', { startedElsewhere: ['away'] }),
@@ -37,7 +42,7 @@ test('a chat’s list holds its threads on every host, Done closed to its count,
   ]
   const board = chatBoard(chats, 'a:chat')
   const part = { rows: boardDone(board), total: 9, exact: true, line: { state: 'ready', count: 7 } }
-  assert.deepEqual(shape(boardRows(board, false, part, ['Mac'])), [
+  assert.deepEqual(shape(boardRows(board, folds('done'), part, ['Mac'])), [
     'needs-you:1',
     'asks',
     'working:2',
@@ -45,16 +50,23 @@ test('a chat’s list holds its threads on every host, Done closed to its count,
     'away',
     'done:9',
   ])
-  assert.deepEqual(shape(boardRows(board, true, part, ['Mac'])).slice(-5), [
+  assert.deepEqual(shape(boardRows(board, folds(), part, ['Mac'])).slice(-5), [
     'done:9',
     'old',
     'older',
     'older',
     'missing',
   ])
-  assert.equal(boardRows(board, true, { ...part, line: null }, []).at(-1).kind, 'thread')
+  assert.equal(boardRows(board, folds(), { ...part, line: null }, []).at(-1).kind, 'thread')
+  // Any group folds to its heading, which keeps its count.
+  const folded = boardRows(board, folds('needs-you', 'done'), part, [])
+  assert.deepEqual(shape(folded), ['needs-you:1', 'working:2', 'runs', 'away', 'done:9'])
+  assert.deepEqual(
+    folded.filter((row) => row.kind === 'head').map((row) => row.folded),
+    [true, false, true],
+  )
   // One whose done threads are all still on the host has its Done all the same.
-  assert.deepEqual(shape(boardRows(chatBoard([], 'a:chat'), false, { ...part, rows: [] }, [])), ['done:9'])
+  assert.deepEqual(shape(boardRows(chatBoard([], 'a:chat'), folds('done'), { ...part, rows: [] }, [])), ['done:9'])
   assert.deepEqual(
     board.status.map((part) => part.text),
     ['{0} working', '1 needs you'],

@@ -106,7 +106,7 @@ export function threadsButton(board: ChatBoard, doneHeld = true): ThreadsButtonS
 
 /** One row of the Threads list. `older` adds the next done threads; `missing` names hosts whose older ones are not here. */
 export type BoardRow =
-  | { kind: 'head'; key: string; group: ThreadBoardGroup; count: number; folded?: boolean }
+  | { kind: 'head'; key: string; group: ThreadBoardGroup; count: number; folded: boolean }
   | { kind: 'thread'; key: string; chat: Chat }
   | { kind: 'older'; key: string; line: DoneLine }
   | { kind: 'missing'; key: string; hosts: readonly string[] }
@@ -116,21 +116,25 @@ export const boardDone = ({ sections }: Pick<ChatBoard, 'sections'>): readonly C
   sections.find(({ group }) => group === 'done')?.threads ?? NONE.threads
 
 /**
- * The list as flat rows, so only those on screen are drawn. Done opens to its threads a step at a time (`done`, from
- * `useDoneList`) and closes to its heading.
+ * The list as flat rows, so only those on screen are drawn. A group folds to its heading (`isOpen`); Done opens to its
+ * threads a step at a time (`done`, from `useDoneList`).
  */
 export function boardRows(
   { sections }: Pick<ChatBoard, 'sections'>,
-  doneOpen: boolean,
+  isOpen: (group: ThreadBoardGroup) => boolean,
   done: DonePart<Chat>,
   missing: readonly string[],
 ): BoardRow[] {
+  const doneOpen = isOpen('done')
   const thread = (chat: Chat): BoardRow => ({ kind: 'thread', key: chat.id, chat })
   return [
     ...sections.flatMap(({ group, threads }): BoardRow[] =>
       group === 'done'
         ? []
-        : [{ kind: 'head', key: `head:${group}`, group, count: threads.length }, ...threads.map(thread)],
+        : [
+            { kind: 'head', key: `head:${group}`, group, count: threads.length, folded: !isOpen(group) },
+            ...(isOpen(group) ? threads.map(thread) : []),
+          ],
     ),
     ...(done.total
       ? [{ kind: 'head', key: 'head:done', group: 'done', count: done.total, folded: !doneOpen } as const]

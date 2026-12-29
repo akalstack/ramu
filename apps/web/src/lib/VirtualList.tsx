@@ -13,6 +13,8 @@ export function VirtualList<T>({
   isFocusable,
   overlay,
   virtualFrom = 100,
+  id,
+  hold,
 }: {
   items: T[]
   rowHeight: number | ((item: T) => number)
@@ -26,6 +28,10 @@ export function VirtualList<T>({
   overlay?: boolean
   /** Past this many rows only those in view are drawn; lower for a list of tall or busy rows. */
   virtualFrom?: number
+  /** The scrolled element's id, for what controls its rows. */
+  id?: string
+  /** When this changes, the rows did because something in the list was pressed: it stays where it is on screen. */
+  hold?: string
 }) {
   const root = useRef<HTMLDivElement>(null)
   const [top, setTop] = useState(0),
@@ -72,6 +78,25 @@ export function VirtualList<T>({
     if (root.current) root.current.scrollTop = 0
     setTop(0)
   }, [resetKey])
+  // Where the list was before its rows changed, and the empty room at its end that lets a shorter one stay there.
+  const place = useRef(0)
+  const room = useRef<HTMLDivElement>(null)
+  const heldFor = useRef(hold)
+  const total = offsets.at(-1)!
+  const keepRoom = (most: number) => {
+    const el = root.current
+    if (!el || !room.current) return
+    const needed = place.current > 0 ? Math.max(0, place.current + el.clientHeight - total) : 0
+    room.current.style.height = `${Math.min(most, needed)}px`
+  }
+  useLayoutEffect(() => {
+    const pressed = heldFor.current !== hold
+    heldFor.current = hold
+    if (!pressed) return keepRoom(0)
+    keepRoom(Infinity)
+    if (root.current) root.current.scrollTop = place.current
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the rows change; the place it reads is the one before that
+  }, [hold, total])
   useLayoutEffect(() => {
     if (revealKey) scrollTo(items.findIndex((item) => itemKey(item) === revealKey))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [revealKey, items, rowHeight] by design; the values it reads beyond these are current as of that run
@@ -88,6 +113,8 @@ export function VirtualList<T>({
   })
   const handlers = {
     onScroll: (event: React.UIEvent<HTMLDivElement>) => {
+      place.current = event.currentTarget.scrollTop
+      if (room.current) keepRoom(room.current.offsetHeight)
       if (virtual) setTop(event.currentTarget.scrollTop)
     },
     onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -134,7 +161,8 @@ export function VirtualList<T>({
           {renderItem(item, start + offset)}
         </div>
       ))}
-      {virtual && <div aria-hidden="true" style={{ height: offsets.at(-1)! - offsets[end]!, flex: 'none' }} />}
+      {virtual && <div aria-hidden="true" style={{ height: total - offsets[end]!, flex: 'none' }} />}
+      {hold !== undefined && <div ref={room} aria-hidden="true" className="flex-none" />}
     </>
   )
   return overlay ? (
@@ -142,12 +170,12 @@ export function VirtualList<T>({
       className={className}
       viewportClassName="max-h-[inherit]"
       viewportRef={root}
-      viewportProps={handlers}
+      viewportProps={{ ...handlers, id }}
     >
       {rows}
     </OverlayScrollArea>
   ) : (
-    <div ref={root} className={className} {...handlers}>
+    <div ref={root} id={id} className={className} {...handlers}>
       {rows}
     </div>
   )
