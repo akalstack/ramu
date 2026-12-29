@@ -454,7 +454,7 @@ The fork nests under its thread in the list and its header says **From ‹title�
 
 ## Folder, host and branch
 
-On the desktop, a row under an open thread's message box names the folder, the host and the branch it works on. Each opens a menu:
+On the desktop, a row under an open thread's message box names the folder, the host and the branch it works on. A thread in several repositories shows the branch they share and how many there are, or only the number when their branches differ; the branch menu lists each one. In a narrow window the branch shortens first, then the host, then the folder, down to their icons. Each opens a menu:
 
 - **Folder:** **Reveal in Finder** and **Copy path**, **Open terminal here**, **Change folder…**, and **Context…** for a project.
 - **Host:** in a thread, **New thread** in the same repository; in a project, **New project**. With other hosts connected, also **New thread on** one of them, in the same repository when that host has it, or **New project on** one that can start projects, and **Continue on another host…**.

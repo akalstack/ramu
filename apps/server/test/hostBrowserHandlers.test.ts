@@ -34,6 +34,7 @@ function setup(
     release: vi.fn(),
     input: vi.fn(),
     take: vi.fn(),
+    importRun: vi.fn(),
   }
   const ctx = {
     hostBrowser,
@@ -68,6 +69,13 @@ describe('host browser handlers', () => {
     const owner = setup({ admin: true })
     owner.call('hostBrowser.setup')
     expect(owner.hostBrowser.setup).toHaveBeenCalled()
+  })
+
+  it('passes on an import of more than 500 websites whole', () => {
+    const owner = setup({ admin: true })
+    const sites = Array.from({ length: 2_000 }, (_, index) => `site${index}.test`)
+    owner.call('hostBrowser.importRun', 'token', sites, 'From Chrome')
+    expect(owner.hostBrowser.importRun).toHaveBeenCalledWith('token', sites, 'From Chrome')
   })
 
   it('grants only paired owner devices, never a viewer', () => {

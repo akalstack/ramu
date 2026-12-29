@@ -824,6 +824,10 @@ export class HostGuestFactory implements GuestFactory {
     ])
   }
   /** Closes a profile's browser so what was written to it is on disk before the caller reports success. */
+  async countCookies(profileId: string): Promise<number> {
+    if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(profileId)) throw new Error('Invalid browser profile.')
+    return (await (await this.context(`persist:ramu-browser:${profileId}`)).cookies()).length
+  }
   async flushProfile(profileId: string): Promise<void> {
     if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(profileId)) throw new Error('Invalid browser profile.')
     const partition = `persist:ramu-browser:${profileId}`

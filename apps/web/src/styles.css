@@ -1023,6 +1023,10 @@ kbd,
   @apply m-[0_0_10px];
   @apply text-heading;
 }
+/* A paragraph, so without Tailwind's preflight the browser's own margins would add to the header's gap. */
+:where([data-slot='dialog-description']) {
+  @apply m-0;
+}
 [data-slot='tooltip-content'] {
   @apply z-1200;
   @apply [background:var(--raised)];

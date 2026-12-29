@@ -326,6 +326,7 @@ export class HostBrowser implements HostedBrowserBackend {
         if (!this.factory) throw new Error(this.reason)
         return this.factory.importCookie(id, cookie)
       },
+      countCookies: (id) => this.factory?.countCookies(id) ?? Promise.resolve(0),
       flush: (id) => this.factory?.flushProfile(id) ?? Promise.resolve(),
       clearData: (id) => this.clearProfileData(id),
     })
@@ -343,10 +344,10 @@ export class HostBrowser implements HostedBrowserBackend {
   importCancel(token: string) {
     this.imports().cancel(token)
   }
-  async importRun(token: string, domains: string[], name: string) {
+  async importRun(...request: Parameters<BrowserImporter['run']>) {
     // The copy writes into Chromium's own profile directory, so the browser has to be installed and running.
     await this.prepare()
-    const staged = await this.imports().run(token, domains, name)
+    const staged = await this.imports().run(...request)
     this.changed()
     return staged
   }

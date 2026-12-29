@@ -1,6 +1,12 @@
 // Pure rules for copying website sign-ins once from another browser into a new Ramu profile. Nothing here reads a file,
 // a keychain or a cookie store: readers hand over parsed cookies, and callers decide what to do with the outcome.
-import type { BrowserImportDomain, BrowserImportResult, BrowserImportSkip } from './types/browser'
+import {
+  IMPORT_AGAIN,
+  MAX_IMPORT_WEBSITES,
+  type BrowserImportDomain,
+  type BrowserImportResult,
+  type BrowserImportSkip,
+} from './types/browser'
 
 export type CookieSameSite = 'unspecified' | 'no_restriction' | 'lax' | 'strict'
 
@@ -27,6 +33,7 @@ export const SKIP_REASONS = {
   undecryptable: 'Protected by the source browser and could not be read.',
   notSelected: 'Belongs to a website you did not select.',
   invalid: 'Not a valid cookie for this browser.',
+  full: 'One browser profile cannot keep this many cookies.',
 } as const
 
 // Public suffixes with two labels that matter for the sites people sign in to. This is a grouping aid for the list, never a
@@ -81,6 +88,24 @@ export function importDomains(cookies: readonly ImportCookie[]): BrowserImportDo
   return [...counts]
     .map(([domain, cookies]) => ({ domain, cookies }))
     .sort((a, b) => b.cookies - a.cookies || a.domain.localeCompare(b.domain))
+}
+
+export interface ImportRequest {
+  token: string
+  domains: string[]
+  name: string
+}
+
+/** Checks a request to copy, for the desktop's browser and a host's alike. Every refusal says what is wrong. */
+export function importRequest(token: unknown, domains: unknown, name: unknown): ImportRequest {
+  if (typeof token !== 'string' || !token || token.length > 200) throw new Error(IMPORT_AGAIN)
+  if (!Array.isArray(domains) || !domains.length) throw new Error('Choose at least one website.')
+  if (domains.length > MAX_IMPORT_WEBSITES) throw new Error('Too many websites for one import. Choose 10,000 or fewer.')
+  if (!domains.every((domain): domain is string => typeof domain === 'string' && domain.length <= 253))
+    throw new Error('One of the chosen websites has an address that cannot be read. Choose the websites again.')
+  if (typeof name !== 'string' || !name.trim() || name.length > 80)
+    throw new Error('Give the new profile a name of 80 characters or fewer.')
+  return { token, domains, name }
 }
 
 export interface SelectedCookies {

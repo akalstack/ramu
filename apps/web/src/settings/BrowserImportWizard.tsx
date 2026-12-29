@@ -1,6 +1,5 @@
-import { SCROLL_IN_MARGIN } from '@/components/scroll-in-margin'
 import { useEffect, useMemo, useState } from 'react'
-import { BROWSER_DATA_BLOCKED } from '@ramu/shared/types/browser'
+import { BROWSER_DATA_BLOCKED, IMPORT_AGAIN, MAX_IMPORT_WEBSITES, PROFILE_COOKIES } from '@ramu/shared/types/browser'
 import { MacPermission } from './MacPermission'
 import type {
   BrowserImportDomain,
@@ -16,6 +15,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { invokeOn, ramu } from '../ipc'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
+import { VirtualList } from '../lib/VirtualList'
 import {
   IMPORT_CAVEAT,
   canImport,
@@ -146,7 +146,8 @@ export function BrowserImportWizard({
       setStep('result')
     } catch (reason) {
       setError(t(errorText(reason)))
-      setStep('review')
+      // What was read is gone, so asking again from here could only fail the same way.
+      setStep(errorText(reason) === IMPORT_AGAIN ? 'profile' : 'review')
     }
   }
 
@@ -162,6 +163,14 @@ export function BrowserImportWizard({
     }
   }
 
+  const cookies = useMemo(() => selectedCookieCount(domains, selected), [domains, selected])
+  // Beside the buttons of the step it belongs to, so it is seen where the person pressed.
+  const problem = error && (
+    <p role="alert" className="m-0 text-caption text-bad">
+      {error}
+    </p>
+  )
+
   return (
     <Dialog open onOpenChange={(open) => !open && step !== 'importing' && void finish(step === 'result')}>
       <DialogContent className="max-h-[calc(100vh-48px)] overflow-y-auto">
@@ -174,11 +183,6 @@ export function BrowserImportWizard({
             )}
           </DialogDescription>
         </DialogHeader>
-        {error && (
-          <p role="alert" className="m-0 text-caption text-bad">
-            {error}
-          </p>
-        )}
         {step === 'profile' && (
           <div className="flex flex-col gap-2">
             <span className="text-caption text-muted-foreground">{t('Choose the browser profile to copy from.')}</span>
@@ -203,6 +207,7 @@ export function BrowserImportWizard({
                 })}
               </span>
             )}
+            {problem}
           </div>
         )}
         {step === 'reading' && (
@@ -234,10 +239,22 @@ export function BrowserImportWizard({
                 </Button>
               </div>
             )}
-            <ul className={`m-0 flex max-h-64 list-none flex-col gap-1 overflow-y-auto p-0 ${SCROLL_IN_MARGIN}`}>
-              {shown.map((entry) => (
-                <li key={entry.domain}>
-                  <label className="flex cursor-default items-center gap-2 text-control">
+            {!domains.length ? (
+              <span className="text-caption">{t('This profile has no sign-in cookies to copy.')}</span>
+            ) : !shown.length ? (
+              <span className="text-caption text-muted-foreground">
+                {t('No website matches “{0}”.', { 0: search.trim() })}
+              </span>
+            ) : (
+              <VirtualList
+                items={shown}
+                rowHeight={24}
+                itemKey={(entry) => entry.domain}
+                resetKey={search}
+                overlay
+                className="max-h-64"
+                renderItem={(entry) => (
+                  <label className="flex h-full cursor-default items-center gap-2 text-control">
                     <input
                       type="checkbox"
                       checked={selected.has(entry.domain)}
@@ -246,21 +263,29 @@ export function BrowserImportWizard({
                     <span className="min-w-0 flex-1 truncate">{entry.domain}</span>
                     <span className="text-caption text-muted-foreground tabular-nums">{entry.cookies}</span>
                   </label>
-                </li>
-              ))}
-              {!domains.length && <li className="text-caption">{t('This profile has no sign-in cookies to copy.')}</li>}
-              {domains.length > 0 && !shown.length && (
-                <li className="text-caption text-muted-foreground">
-                  {t('No website matches “{0}”.', { 0: search.trim() })}
-                </li>
-              )}
-            </ul>
+                )}
+              />
+            )}
             <Input
               aria-label={t('New profile name')}
               value={name}
               maxLength={80}
               onChange={(event) => setName(event.target.value)}
             />
+            {selected.size > MAX_IMPORT_WEBSITES ? (
+              <p role="status" className="m-0 text-caption text-bad">
+                {t('One import takes up to {0} websites. Choose fewer to go on.', { 0: MAX_IMPORT_WEBSITES })}
+              </p>
+            ) : (
+              cookies > PROFILE_COOKIES && (
+                <p role="status" className="m-0 text-caption text-muted-foreground">
+                  {t(
+                    'These websites have {0} cookies, and one profile keeps about {1}. Choose fewer websites, or some of them may still ask you to sign in.',
+                    { 0: cookies, 1: PROFILE_COOKIES },
+                  )}
+                </p>
+              )
+            )}
             <div className="flex justify-end gap-2">
               <Button variant="ghost" onClick={() => void finish(false)}>
                 {t('Cancel')}
@@ -275,7 +300,7 @@ export function BrowserImportWizard({
           <div className="flex flex-col gap-2 text-control">
             <p className="m-0">
               {t('Copy {0} cookies from {1} websites into a new profile named {2} on this computer?', {
-                0: selectedCookieCount(domains, selected),
+                0: cookies,
                 1: selected.size,
                 2: name.trim(),
               })}
@@ -285,8 +310,15 @@ export function BrowserImportWizard({
                 'Agents you give this profile to can use these website sessions. Nothing is shared with other computers.',
               )}
             </p>
+            {problem}
             <div className="flex justify-end gap-2">
-              <Button variant="ghost" onClick={() => setStep('sites')}>
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setError('')
+                  setStep('sites')
+                }}
+              >
                 {t('Back')}
               </Button>
               <Button onClick={() => void run()}>{t('Import sessions')}</Button>
@@ -302,11 +334,12 @@ export function BrowserImportWizard({
           <div className="flex flex-col gap-2 text-control">
             {resultLines(staged.result).map((line) => (
               <p key={line} className="m-0">
-                {t(line)}
+                {line}
               </p>
             ))}
             <p className="m-0 text-caption text-muted-foreground">{t(IMPORT_CAVEAT)}</p>
             <p className="m-0 text-caption">{t('The new profile stays hidden from agents until you keep it.')}</p>
+            {problem}
             <div className="flex justify-end gap-2">
               <Button variant="ghost" onClick={() => void finish(true)}>
                 {t('Discard')}

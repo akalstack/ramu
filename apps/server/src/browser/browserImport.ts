@@ -2,18 +2,21 @@ import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+  SKIP_REASONS,
   importDomains,
+  importRequest,
   mergeSkips,
   selectCookies,
   toElectronCookie,
   type ElectronCookie,
   type ImportCookie,
 } from '@ramu/shared/browserImport'
-import type {
-  BrowserImportDomain,
-  BrowserImportProfile,
-  BrowserImportSkip,
-  BrowserImportStaged,
+import {
+  IMPORT_AGAIN,
+  type BrowserImportDomain,
+  type BrowserImportProfile,
+  type BrowserImportSkip,
+  type BrowserImportStaged,
 } from '@ramu/shared/types/browser'
 import type { BrowserProfiles } from './browserProfiles'
 import { CHROMIUM_BROWSERS, linuxOf, type ImportSourceId } from './chromiumBrowsers'
@@ -61,6 +64,8 @@ export interface ImporterDeps {
   home: string
   /** Sets one cookie in a profile's website data. Rejects when the browser refuses it. */
   setCookie(profileId: string, cookie: ElectronCookie): Promise<void>
+  /** How many cookies the profile holds now: a browser drops some by itself when there are too many. */
+  countCookies(profileId: string): Promise<number>
   /** Writes pending cookies to disk. A failure here means the import did not persist. */
   flush(profileId: string): Promise<void>
   /** Removes all website data of a profile. */
@@ -135,16 +140,17 @@ export class BrowserImporter {
    * Stages a new profile and copies the chosen websites' cookies into it. On a fatal failure the staged profile and its
    * data are removed. On success it stays hidden until Keep.
    */
-  async run(token: string, domains: string[], name: string): Promise<BrowserImportStaged> {
+  async run(...request: [token: unknown, domains: unknown, name: unknown]): Promise<BrowserImportStaged> {
+    const { token, domains, name } = importRequest(...request)
     this.expire()
     const pending = this.pending.get(token)
-    if (!pending) throw new Error('Choose the browser profile again.')
-    if (!domains.length) throw new Error('Choose at least one website.')
+    if (!pending) throw new Error(IMPORT_AGAIN)
     const picked = selectCookies(pending.read.cookies as ImportCookie[], domains, this.now())
     if (!picked.cookies.length) throw new Error('None of the chosen websites has a cookie that can be copied.')
     const staged = this.deps.profiles.stage(name)
     let imported = 0
     let failed = 0
+    let kept: number
     try {
       for (const cookie of picked.cookies) {
         try {
@@ -155,6 +161,7 @@ export class BrowserImporter {
         }
       }
       if (!imported) throw new Error('No cookie could be saved in the new profile.')
+      kept = Math.min(imported, await this.deps.countCookies(staged.id))
       // Only report success once the cookies are on disk.
       await this.deps.flush(staged.id)
     } catch (error) {
@@ -163,8 +170,12 @@ export class BrowserImporter {
       throw error
     }
     this.pending.delete(token)
-    const skipped: BrowserImportSkip[] = mergeSkips(pending.read.skipped, picked.skipped)
-    return { profileId: staged.id, name: staged.name, result: { imported, skipped, failed } }
+    const skipped: BrowserImportSkip[] = mergeSkips(
+      pending.read.skipped,
+      picked.skipped,
+      kept < imported ? [{ reason: SKIP_REASONS.full, count: imported - kept }] : [],
+    )
+    return { profileId: staged.id, name: staged.name, result: { imported: kept, skipped, failed } }
   }
 
   /** Makes the staged profile available to agents and the person. */
