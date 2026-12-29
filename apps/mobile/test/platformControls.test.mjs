@@ -296,6 +296,8 @@ function load(file, os, given = {}, globals = {}) {
     './usePaged': firstRows,
     '../components/usePaged': firstRows,
     './QuietLink': { QuietLink: function QuietLink() {} },
+    './TranscriptRow': new Proxy({ useQuietRow: () => 32 }, { get: (own, key) => own[key] ?? String(key) }),
+    '@ramu/shared/approvalCard': realSharedModule('approvalCard'),
     '@ramu/shared/chat/workRow': workRow,
     '@ramu/shared/chat/asideMark': asideMarks,
     '@ramu/shared/chat/threadDone': threadDone,
@@ -8124,7 +8126,7 @@ test('mobile resolved approval rows expand on tap, copy the full target, and ren
   const cardTree = typeof cardEl.type === 'function' ? hooks.render(() => cardEl.type(cardEl.props)) : cardEl
   const row = find(cardTree, 'TranscriptRow')
   assert.match(row.props.label, /^Denied · /)
-  assert.deepEqual({ ...row.props.state }, { text: 'Denied', tone: 'bad' })
+  assert.deepEqual({ ...row.props.state }, { text: 'Denied', tone: 'muted' })
   assert.equal(row.props.memoryKey, 'approval:perm-1')
   const detailEl = nodes(cardTree).find((node) => node.type?.name === 'ResolvedApprovalDetailView')
   const detailTree = hooks.render(() => detailEl.type(detailEl.props))
@@ -10930,10 +10932,17 @@ test('every kind of transcript row keeps one column of marks and words, inside o
     // The fill reaches past the mark by its own padding, so the mark stays on the transcript's edge, pressed or not.
     assert.equal(fill.marginHorizontal, -fill.paddingHorizontal, kind)
     assert.ok(fill.paddingHorizontal > 0, kind)
-    // A row of one line is as tall as a finger needs; one of more lines has the same room on every side.
-    if (kind === 'done') assert.equal(2 * button.paddingTop + title.lineHeight, 44)
+    // A row of one line keeps the step of the tool calls; one of more lines has the same room on every side.
+    if (kind === 'done') assert.equal(2 * button.paddingTop + title.lineHeight, 32)
     else assert.equal(button.paddingTop, fill.paddingHorizontal, kind)
   }
+  // A button beside the words is a finger's height and leaves the row its own.
+  const beside = nodes(draw(kinds.done)).find((node) => [node.props?.children].flat().includes('Undo')).props.style
+  assert.equal(44 + beside.marginTop + beside.marginBottom, 32)
+  // The arrow stands at the row's end, where the tool calls have theirs.
+  const small = nodes(draw({ children: 'more' }))
+  const end = small.find((node) => node.props?.style?.marginLeft === 'auto')
+  assert.ok(nodes(end).some((node) => node.type === 'Disclosure'))
   // A card's fill reaches its border on every side with the card's own corners, and its words keep their room.
   for (const props of [
     { ...press, card: true, meta: ['Thread'] },

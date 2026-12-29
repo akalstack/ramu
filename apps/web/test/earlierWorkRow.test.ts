@@ -73,7 +73,7 @@ it('draws folded earlier work exactly as the folded group of the same calls', ()
     }),
   )
   const folded = renderToStaticMarkup(createElement(EarlierWork, { event: marker, sessionId: 's', cwd }))
-  expect(trigger(group)).toContain('Ran pnpm test, Read 2 files, Edited b.ts')
+  expect(trigger(group)).toContain('Ran pnpm test, read 2 files, edited b.ts')
   expect(trigger(folded)).toBe(trigger(group))
 })
 

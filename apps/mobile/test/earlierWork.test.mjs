@@ -30,7 +30,7 @@ test('folded earlier work reads and wears the mark of the settled group of the s
   )
   const settled = settledGroupRow(group.tools, say)
   const folded = earlierWorkRow(marker, say)
-  assert.equal(settled.title, 'Ran pnpm test, Read 2 files, Edited b.ts')
+  assert.equal(settled.title, 'Ran pnpm test, read 2 files, edited b.ts')
   assert.equal(folded.title, settled.title)
   assert.equal(folded.icon, settled.icon)
 })
