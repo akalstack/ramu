@@ -171,4 +171,16 @@ describe('host browser handlers', () => {
       /cannot send or receive files/,
     )
   })
+
+  it('writes a failure the viewer has no words for to the service log, once, and still answers with it', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { call, hostBrowser } = setup()
+    hostBrowser.open.mockRejectedValue(new Error('page.goto: Strange failure at http://a.test/?key=s3cret'))
+    for (let i = 0; i < 2; i++)
+      await expect(call('hostBrowser.open', THREAD, 'http://a.test/')).rejects.toThrow('Strange failure')
+    hostBrowser.open.mockRejectedValue(new Error('That browser tab is closed.'))
+    await expect(call('hostBrowser.open', THREAD, 'http://a.test/')).rejects.toThrow('closed')
+    expect(warn.mock.calls).toEqual([['hostBrowser.open failed: page.goto: Strange failure at http://a.test/']])
+    warn.mockRestore()
+  })
 })

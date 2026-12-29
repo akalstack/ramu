@@ -36,6 +36,7 @@ import type {
   BrowserHumanInput,
   BrowserAsk,
 } from '@ramu/shared/browserBridge'
+import { isReplacedLoad } from '@ramu/shared/browserViewerProblem'
 import { BROWSER_INPUT_BUSY, BROWSER_INPUT_REFUSED } from '@ramu/shared/browserLiveViewer'
 import type { BrowserTabInfo, BrowserViewport } from '@ramu/shared/types/browser'
 import type { BrowserPickAnswer, BrowserPickResult, PickPoll, PickedElement } from '@ramu/shared/browserPick'
@@ -58,6 +59,8 @@ export interface GuestPage {
   back(): void | Promise<void>
   forward(): void | Promise<void>
   reload(): void | Promise<void>
+  /** Whether the page itself is gone (closed, or crashed for good), so a reload needs a new one. */
+  gone?(): boolean
   /** Reads the page for the agent: visible text and numbered interactive elements. Internal scripts only. */
   inspect(): Promise<PageSnapshot>
   /**
@@ -164,8 +167,11 @@ export interface GuestHandlers {
   onHumanInput?(kind?: 'press' | 'look'): void
   /** The person at this computer clicked or typed on the page while it is not theirs to use, so the pane can say why. */
   onBlockedInput?(): void
-  /** The main document navigated or replaced its DOM; invalidates element references and refreshes the pane. */
-  onDocumentChanged?(): void
+  /**
+   * The main document navigated or replaced its DOM; invalidates element references and refreshes the pane. `failed`
+   * when the page would not load and the browser shows its own error instead.
+   */
+  onDocumentChanged?(failed?: boolean): void
   /** Metadata/UI updates (title, favicon, zoom) refresh the pane without invalidating element references. */
   onChanged?(): void
 }
@@ -269,6 +275,8 @@ interface Tab {
   /** The person's device went away and did not come back: the page is free, and still theirs to return to. */
   leftByPerson?: boolean
   crashed: boolean
+  /** How many pages it has loaded, for viewers to tell that a failed action is behind them. */
+  loads: number
   /** Identifies the last inspection; element references from an older one are refused. */
   snapshot: number
   observing: boolean
@@ -310,6 +318,8 @@ interface PickRequest {
   wake: Set<() => void>
 }
 
+/** How long a new tab may take, a little over a load's own limit, which can tell that its page is already there. */
+const OPEN_WAIT_MS = 20_000
 /** A person who started picking and walked away stops picking after this long. */
 const PICK_TIMEOUT_MS = 5 * 60_000
 /** The longest one agent call waits for a pick before it asks again; the broker's own timeout is longer. */
@@ -386,6 +396,7 @@ export class BrowserRuntime {
       ...(controller.kind === 'agent' ? { agentTab: true as const } : {}),
       generation: tab.lease.generation,
       crashed: tab.crashed,
+      loads: tab.loads,
       ...(tab.pointer.current ? { pointer: tab.pointer.current } : {}),
       ...(tab.doing.current ? { doing: tab.doing.current } : {}),
       inputReady: humanInputReady(tab.lease) && !tab.replacing && !tab.respondingDialog,
@@ -481,6 +492,7 @@ export class BrowserRuntime {
       doing: new DoingHold(() => this.changed()),
       lease,
       crashed: false,
+      loads: 0,
       snapshot: 0,
       observing: false,
       replacing: false,
@@ -503,7 +515,7 @@ export class BrowserRuntime {
                   'The new browser page did not finish loading, so its tab was closed. Check the website before trying again.',
                 ),
               ),
-            15000,
+            OPEN_WAIT_MS,
           )
         }),
       ])
@@ -560,9 +572,10 @@ export class BrowserRuntime {
         return true
       },
       onOpenWindow: (next) => void this.popup(id, next),
-      onDocumentChanged: () => {
+      onDocumentChanged: (failed) => {
         const current = this.tabs.get(id)
         if (current) {
+          if (!failed) current.loads++
           // The agent acted on the page that was here before.
           current.pointer.clear()
           this.invalidate(current)
@@ -707,10 +720,37 @@ export class BrowserRuntime {
     if (!target) throw new BrowserError('bad-url', 'Only http and https pages can be opened.')
     this.requireHuman(tab)
     this.invalidate(tab)
-    await tab.page.load(target.toString())
-    tab.crashed = false
+    this.revive(tab)
+    await this.loadAsHuman(tab, () => tab.page.load(target.toString()))
     this.changed()
     return this.info(tab)
+  }
+
+  /** A load of the person's. One that another of theirs replaced is over, not failed. */
+  private async loadAsHuman(tab: Tab, load: () => void | Promise<void>) {
+    try {
+      await load()
+    } catch (error) {
+      if (tab.page.gone?.()) tab.crashed = true
+      if (!isReplacedLoad(error instanceof Error ? error.message : String(error))) throw error
+    }
+  }
+
+  /**
+   * Makes a page that stopped working usable again before it loads something. Answers with the address the tab was on
+   * when its page was gone and a new, empty one took its place, which has no history to go back in or to reload.
+   */
+  private revive(tab: Tab): string | null {
+    if (!tab.crashed) return null
+    tab.crashed = false
+    if (!tab.page.gone?.()) return null
+    const url = tab.page.url()
+    tab.page.destroy()
+    tab.page = this.createPage(tab.id, tab.partition)
+    tab.fit = tab.viewport = tab.zoom = tab.colorScheme = undefined
+    this.invalidate(tab)
+    this.syncInput(tab)
+    return allowedGuestUrl(url) ? url : null
   }
 
   private requireHuman(tab: Tab) {
@@ -1024,11 +1064,11 @@ export class BrowserRuntime {
     const tab = this.tab(id)
     this.requireHuman(tab)
     this.invalidate(tab)
-    if (direction === 'reload') tab.crashed = false
+    const lost = this.revive(tab)
     tab.replacing = true
     this.syncInput(tab)
     try {
-      await tab.page[direction]()
+      await this.loadAsHuman(tab, () => (lost ? tab.page.load(lost) : tab.page[direction]()))
     } finally {
       if (this.tabs.get(id) === tab) {
         tab.replacing = false
@@ -1530,7 +1570,8 @@ export class BrowserRuntime {
   async captureForViewer(id: string, owner: Pick<BrowserOwner, 'hostId' | 'threadId'>): Promise<BrowserScreenshot> {
     const tab = this.tab(id)
     this.assertOwner(tab, owner)
-    if (!tab.page.screenshot || tab.crashed || tab.replacing)
+    if (tab.crashed) throw new BrowserError('crashed', 'This page stopped working. Reload it.')
+    if (!tab.page.screenshot)
       throw new BrowserError('busy', 'Wait for the browser page to finish its current operation.')
     const image = await tab.page.screenshot()
     // Control changing hands meanwhile does not matter to someone watching, as with the live frames below; their input
@@ -1549,8 +1590,8 @@ export class BrowserRuntime {
     this.assertOwner(tab, owner)
     if (!tab.page.nextFrame)
       throw new BrowserError('unavailable', 'Live browser frames are unavailable. Update this host.')
-    if (tab.crashed || tab.replacing)
-      throw new BrowserError('busy', 'Wait for the browser page to finish its current operation.')
+    // A page that is loading is watched as it loads.
+    if (tab.crashed) throw new BrowserError('crashed', 'This page stopped working. Reload it.')
     const frame = await tab.page.nextFrame(after)
     if (this.tabs.get(id) !== tab) throw new BrowserError('closed', 'That browser tab is closed.')
     this.assertOwner(tab, owner)
@@ -1848,11 +1889,18 @@ export class BrowserRuntime {
     if (!url) throw new BrowserError('bad-url', 'Only http and https pages can be opened.')
     // Going to an address needs no element reference, so the run need not have read the page first.
     tab.lease = observed(tab.lease, runId)
-    return this.agentAction(id, runId, tab.lease.generation, owner, async (page) => {
-      this.invalidate(tab)
-      await page.load(url.toString())
-      return this.info(tab)
-    })
+    return this.agentAction(
+      id,
+      runId,
+      tab.lease.generation,
+      owner,
+      async (page) => {
+        this.invalidate(tab)
+        await page.load(url.toString())
+        return this.info(tab)
+      },
+      true,
+    )
   }
 
   /** Back, forward or reload for the run that controls the tab, as the person would from the toolbar. */
@@ -1865,11 +1913,18 @@ export class BrowserRuntime {
     const tab = this.tab(id)
     this.assertOwner(tab, owner)
     tab.lease = observed(tab.lease, runId)
-    return this.agentAction(id, runId, tab.lease.generation, owner, async (page) => {
-      this.invalidate(tab)
-      await page[move]()
-      return this.info(tab)
-    })
+    return this.agentAction(
+      id,
+      runId,
+      tab.lease.generation,
+      owner,
+      async (page, lost) => {
+        this.invalidate(tab)
+        await (lost ? page.load(lost) : page[move]())
+        return this.info(tab)
+      },
+      true,
+    )
   }
 
   /** Lays the page out at a phone, tablet or desktop size for the run that controls it; `null` restores it. */
@@ -1949,19 +2004,23 @@ export class BrowserRuntime {
     runId: string,
     generation: number,
     owner: Pick<BrowserOwner, 'hostId' | 'threadId'>,
-    action: (page: GuestPage) => Promise<T>,
+    /** `lost` is the address of a page that was gone, when a new one has just taken its place. */
+    action: (page: GuestPage, lost: string | null) => Promise<T>,
+    /** The action loads a page, so one that stopped working is no obstacle. */
+    loads = false,
   ): Promise<T> {
     const tab = this.tab(id)
     this.assertOwner(tab, owner)
-    if (tab.crashed) throw new BrowserError('crashed', 'This page stopped working. Reload it.')
+    if (tab.crashed && !loads) throw new BrowserError('crashed', 'This page stopped working. Reload it.')
     const admitted = admitAgentAction(tab.lease, runId, generation)
     if (!admitted.ok) throw refusedAgent(admitted.refused)
     if (tab.replacing || tab.observing || tab.lease.inFlight || tab.lease.draining || tab.humanPending)
       throw new BrowserError('busy', 'Wait for the current browser operation to finish and inspect again.')
     tab.lease = admitted.state
     this.syncInput(tab)
+    const lost = this.revive(tab)
     try {
-      return await action(tab.page)
+      return await action(tab.page, lost)
     } finally {
       const live = this.tabs.get(id)
       if (live) {
@@ -2016,7 +2075,8 @@ export class BrowserRuntime {
     const admit = () => {
       const admitted = admitHumanInput(tab.lease, deviceId, generation)
       if (!admitted.ok) throw new BrowserError(admitted.refused, BROWSER_INPUT_REFUSED)
-      if (!humanInputReady(tab.lease) || tab.observing || tab.replacing || tab.crashed)
+      if (tab.crashed) throw new BrowserError('crashed', 'This page stopped working. Reload it.')
+      if (!humanInputReady(tab.lease) || tab.observing || tab.replacing)
         throw new BrowserError('busy', BROWSER_INPUT_BUSY)
     }
     admit()

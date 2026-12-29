@@ -78,8 +78,12 @@ export function watchBrowserFrames(options: {
         if (!reduced) options.reduced?.((reduced = true))
         fallback = true
         delay = 750
-      } else if (/Browser control changed|Wait for the current browser (action|operation)/i.test(message)) {
-        // Control changed hands mid-request, or the agent is acting: the next frame comes in the new state.
+      } else if (
+        /Browser control changed|Wait for the (current browser (action|operation)|browser page to finish)/i.test(
+          message,
+        )
+      ) {
+        // Control changed hands mid-request, the agent is acting or the page is loading: the next frame comes in the new state.
         delay = 150
       } else {
         options.ready(false)

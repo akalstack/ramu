@@ -1,7 +1,8 @@
 import { assertAdminister } from '../administer'
 import { z } from 'zod'
 import { BROWSER_INPUT_KEY, BROWSER_ZOOM_LEVELS } from '@ramu/shared/browserBridge'
-import type { RegisterHandlers } from '../types'
+import type { MethodTable, RegisterHandlers } from '../types'
+import { unknownBrowserError } from '@ramu/shared/browserViewerProblem'
 import { id } from '../schemas'
 import { saveBrowserDownload } from '../../browser/download'
 import { readBrowserUpload } from '../../browser/upload'
@@ -66,6 +67,42 @@ const input = z.discriminatedUnion('kind', [
       'A letter is typed as text; as a key it needs a shortcut modifier.',
     ),
 ])
+/** The same failure is written once in this time: a viewer asks for frames several times a second. */
+const LOGGED_AGAIN_MS = 60_000
+
+/** Writes a failure the viewer can only call "could not do that" to the service log, so its cause is not lost. */
+function loggingUnknown(table: MethodTable): MethodTable {
+  const written = new Map<string, number>()
+  const note = (method: string, error: unknown): never => {
+    const cause = unknownBrowserError(error instanceof Error ? error.message : String(error))
+    if (!cause) throw error
+    const line = `${method} failed: ${cause}`
+    const now = Date.now()
+    for (const [known, at] of written) if (now - at >= LOGGED_AGAIN_MS) written.delete(known)
+    if (!written.has(line)) {
+      written.set(line, now)
+      console.warn(line)
+    }
+    throw error
+  }
+  return Object.fromEntries(
+    Object.entries(table).map(([method, handler]) => [
+      method,
+      {
+        ...handler,
+        run: (...args: Parameters<typeof handler.run>) => {
+          try {
+            const result = handler.run(...args)
+            return result instanceof Promise ? result.catch((error: unknown) => note(method, error)) : result
+          } catch (error) {
+            return note(method, error)
+          }
+        },
+      },
+    ]),
+  )
+}
+
 export const registerHostBrowserHandlers: RegisterHandlers = ({
   hostBrowser,
   browser,
@@ -112,7 +149,7 @@ export const registerHostBrowserHandlers: RegisterHandlers = ({
     workspace.getTask(threadId)
     return threadId
   }
-  return {
+  return loggingUnknown({
     'hostBrowser.status': {
       args: z.tuple([]),
       run: () => {
@@ -368,5 +405,5 @@ export const registerHostBrowserHandlers: RegisterHandlers = ({
         await viewer().disconnect(who)
       },
     },
-  }
+  })
 }

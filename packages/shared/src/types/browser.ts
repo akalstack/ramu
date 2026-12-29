@@ -60,6 +60,8 @@ export interface BrowserTabInfo {
   /** What the agent does on the page right now. Never what it types. */
   doing?: import('../control/doing').AgentDoing
   crashed: boolean
+  /** How many pages the tab has loaded: a viewer's message about a failed action is over once this changes. */
+  loads?: number
   /** A person is picking an element in the page. */
   picking?: boolean
   /** An agent waits for the person to pick an element; what it asked them to pick. */

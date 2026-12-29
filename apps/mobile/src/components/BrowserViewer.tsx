@@ -2,7 +2,14 @@ import { useTapMarks } from './TapMarks'
 import { AgentOutline, AgentPointerLayer } from './AgentPointer'
 import { LONG_PRESS_MS } from '@ramu/shared/computerControl'
 import { BrowserViewerInput, browserControlNotice, watchBrowserFrames } from '@ramu/shared/browserLiveViewer'
-import { BROWSER_NEXT_STEP_LABEL, isControlRefusal, type BrowserNextStep } from '@ramu/shared/browserViewerProblem'
+import {
+  BROWSER_NEXT_STEP_LABEL,
+  isControlRefusal,
+  isReplacedLoad,
+  loadedSince,
+  type BrowserNextStep,
+  type FailedBrowserAction,
+} from '@ramu/shared/browserViewerProblem'
 import { hasClosedTab, rememberClosedTabs, takeClosedTab } from '@ramu/shared/closedBrowserTabs'
 import { PermissionNeeded, RequestPermission } from './DevicePermissions'
 import { VIEW_ONLY_BROWSER_NOTICE } from '../runtime/viewerAccess'
@@ -166,7 +173,11 @@ export function BrowserViewer({
   draftValue.current = draft
   const keyboard = useRef<RemoteKeyboardHandle>(null)
   const [typing, setTyping] = useState(false)
-  const [error, setError] = useState('')
+  const [failed, setFailed] = useState<FailedBrowserAction | null>(null)
+  const error = failed?.error ?? ''
+  const setError = useCallback((error: string) => setFailed(error ? { error } : null), [])
+  const failedNow = useRef(failed)
+  failedNow.current = failed
   // Why the page cannot be shown, which the next read clears. An action's error (Take over, a page change) stays
   // until it is closed or the next action: the page read every 750 ms cleared it before it could be read.
   const [screenError, setScreenError] = useState('')
@@ -238,13 +249,23 @@ export function BrowserViewer({
   const readyGeneration = useRef('')
   const controlKey = tab ? `${tab.id}:${tab.generation}` : ''
   if (tab?.inputReady) readyGeneration.current = controlKey
-  const own = controlled && readyGeneration.current === controlKey && frameReady
+  const own = controlled && readyGeneration.current === controlKey && frameReady && !tab?.crashed
   // Control follows use: a tab nobody drives takes this phone's presses, and the host makes it the person's at the
   // first one. Looking at it takes nothing.
   const free = !viewOnly && !!tab?.free && store.mayUse(chat.computerId, 'browser') && active && online
   const driving = controlled || free
   const fittedPage = !!tab?.fitted
   const usable = own || (free && frameReady)
+  // The toolbar works without a picture: it is how a page that cannot be shown is left or loaded again.
+  const steers =
+    free ||
+    (controlled && readyGeneration.current === controlKey) ||
+    (!viewOnly &&
+      active &&
+      online &&
+      !!tab?.crashed &&
+      tab.controller === 'none' &&
+      store.mayUse(chat.computerId, 'browser'))
   const state = tab
     ? controlState(tab, { online: store.isOnline(chat.computerId), active, ownedGeneration: owned })
     : null
@@ -274,9 +295,19 @@ export function BrowserViewer({
     const poll = async () => {
       if (!allowed()) return
       try {
+        const failure = failedNow.current
         const listed = await io.current.invoke(chat.computerId, 'hostBrowser.list', chat.taskId!)
         if (!mounted || !allowed()) return
         setTabs(listed)
+        // A page that has loaded since puts the failure behind it.
+        if (
+          failure &&
+          loadedSince(
+            failure,
+            listed.find((entry) => entry.id === current.current?.id),
+          )
+        )
+          setFailed((now) => (now === failure ? null : now))
         setListed(true)
         if (downloadsVisible.current) {
           const entries = await io.current.invoke(chat.computerId, 'hostBrowser.downloads', chat.taskId!)
@@ -313,6 +344,10 @@ export function BrowserViewer({
       setError(t('This host is offline. Reconnect before taking this action.'))
     return false
   }
+  /** Something worked after this failure, so its message goes. */
+  const settled = (failure: FailedBrowserAction | null) => {
+    if (failure) setFailed((now) => (now === failure ? null : now))
+  }
   const act = async (work: () => Promise<unknown>) => {
     if (busy || !hostReady()) return
     setBusy(true)
@@ -320,7 +355,8 @@ export function BrowserViewer({
     try {
       await work()
     } catch (error) {
-      setError(error instanceof Error ? error.message : String(error))
+      const message = error instanceof Error ? error.message : String(error)
+      if (!isReplacedLoad(message)) setFailed({ error: message, again: () => void act(work) })
     } finally {
       setBusy(false)
     }
@@ -493,26 +529,36 @@ export function BrowserViewer({
         if (found?.editable && tap === lastTap.current && allowed()) keyboard.current?.open(found.kind)
       })
     }
+    const failure = failedNow.current
     void inputQueue.current
       ?.push(input)
       .then(() => {
+        settled(failure)
         if (input.kind === 'click' && input.button === 'left') void followFocus()
       })
       .catch((error) => {
         // Control changing hands shows in the control line; only a real failure is an error.
-        if (allowed() && !browserControlNotice(error)) setError(String(error.message ?? error))
+        if (allowed() && !browserControlNotice(error))
+          setFailed({ error: String(error.message ?? error), again: () => sendInput.current(action, page) })
       })
   }
+  const sendInput = useRef(input)
+  sendInput.current = input
   const typeKeys = (keys: RemoteKey[]) => {
     const queue = inputQueue.current
     if (!allowed() || !queue) return
+    const failure = failedNow.current
     for (const key of keys)
       void queue
         .push(key.kind === 'text' ? { kind: 'text', text: key.text.slice(0, 2000) } : { kind: 'key', key: key.key })
+        .then(() => settled(failure))
         .catch((error) => {
-          if (allowed() && !browserControlNotice(error)) setError(String(error.message ?? error))
+          if (allowed() && !browserControlNotice(error))
+            setFailed({ error: String(error.message ?? error), again: () => typeAgain.current([key]) })
         })
   }
+  const typeAgain = useRef(typeKeys)
+  typeAgain.current = typeKeys
   // Only the host-managed browser lays the page out for the phone; the desktop's own page keeps its size.
   const base = frameLayout(area, frameSize, hostManaged && phoneLayout && (own || fittedPage))
   // Pinch zooms and moves the picture on this phone only, with or without control; the website is not told.
@@ -762,9 +808,9 @@ export function BrowserViewer({
   const searchCustom = store.drafts?.[SEARCH_CUSTOM_KEY] ?? ''
   const searchTemplate = searchTemplateFrom(searchEngine, searchCustom)
   /** A tab the person opens is theirs: it starts under their control, listed at once rather than after the next poll. */
-  const openHostTab = (url: string) =>
+  const openHostTab = (url: string, as = profile) =>
     void act(async () => {
-      const result = await invoke(chat.computerId, 'hostBrowser.open', chat.taskId!, url, profile)
+      const result = await invoke(chat.computerId, 'hostBrowser.open', chat.taskId!, url, as)
       setTabs((list) => [...list.filter((entry) => entry.id !== result.tab.id), result.tab])
       setSelected(result.tab.id)
       setOwned(result.tab.generation)
@@ -978,17 +1024,25 @@ export function BrowserViewer({
         }
       />
     )
-  const editable = usable || !tab
+  const editable = steers || !tab
   // The domain stands in for the address until the person edits it or types one.
   const showDomain = !addressFocused && draft === null && !!addressLabel(tab?.url)
   const message = error || screenError || frameError
   // Someone else having the page is what the control bar says; it is not a second message.
   const problem = message && !isControlRefusal(message) ? viewerProblem(message) : null
   const runNext = (next: BrowserNextStep) => {
+    const again = failed?.again
     setError('')
-    if (next === 'reopen') return reopenClosed()
+    if (next === 'reopen') {
+      // A tab still in the list lost only its page: its address opens again, not the tab closed before it.
+      if (tab?.url) return openHostTab(tab.url, tab.profileId)
+      return reopenClosed()
+    }
+    if (next === 'reload' && tab)
+      return void act(() => invoke(chat.computerId, 'hostBrowser.history', chat.taskId!, tab.id, 'reload'))
     setScreenError('')
     setFrameError('')
+    if (next === 'retry' && again) return again()
     setAttempt((value) => value + 1)
   }
   return (
@@ -1012,7 +1066,7 @@ export function BrowserViewer({
           label={t('Back')}
           size={TOOLBAR_PILL}
           solid
-          disabled={!usable || busy}
+          disabled={!steers || busy}
           onPress={() =>
             tab && void act(() => invoke(chat.computerId, 'hostBrowser.history', chat.taskId!, tab.id, 'back'))
           }
@@ -1079,7 +1133,7 @@ export function BrowserViewer({
               icon={RotateCw}
               label={t('Reload')}
               size={TOOLBAR_PILL - 4}
-              disabled={!usable || busy}
+              disabled={!steers || busy}
               onPress={() =>
                 tab && void act(() => invoke(chat.computerId, 'hostBrowser.history', chat.taskId!, tab.id, 'reload'))
               }
@@ -1121,7 +1175,7 @@ export function BrowserViewer({
       ) : null}
       {problem ? (
         <ViewerBanner tone="bad" onDismiss={error ? () => setError('') : undefined} dismissLabel={t('Dismiss')}>
-          <T size={font.control}>{t(problem.text)}</T>
+          <T size={font.control}>{t(problem.text, problem.values)}</T>
           <RequestPermission computerId={chat.computerId} message={message} />
           {problem.next ? (
             <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>

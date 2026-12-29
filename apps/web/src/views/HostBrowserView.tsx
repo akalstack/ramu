@@ -3,7 +3,10 @@ import {
   BROWSER_NEXT_STEP_LABEL,
   browserViewerProblem,
   isControlRefusal,
+  isReplacedLoad,
+  loadedSince,
   type BrowserNextStep,
+  type FailedBrowserAction,
 } from '@ramu/shared/browserViewerProblem'
 import { ControlBar, useControlNudge } from './ControlBar'
 import { CONTROL_FIRST, controlBar, controlHolder, turnOpen } from '@ramu/shared/control/status'
@@ -85,7 +88,11 @@ export function HostBrowserView({
     setUploadPath('')
     setUploadRef('')
   }, [selected])
-  const [error, setError] = useState('')
+  const [failed, setFailed] = useState<FailedBrowserAction | null>(null)
+  const error = failed?.error ?? ''
+  const setError = useCallback((error: string) => setFailed(error ? { error } : null), [])
+  const failedNow = useRef(failed)
+  failedNow.current = failed
   // Why the page cannot be shown, which the next read clears. An action's own error stays above until the next action:
   // the page read every few hundred milliseconds cleared it before it could be read.
   const [screenError, setScreenError] = useState('')
@@ -136,7 +143,14 @@ export function HostBrowserView({
   // the first one. Looking at it takes nothing.
   const free = !viewOnly && !!tab?.free && mayControl
   const driving = controlled || free
-  const own = (free || (controlled && readyGeneration.current === controlKey)) && visible && foreground && frameReady
+  // The toolbar works without a picture: it is how a page that cannot be shown is left or loaded again.
+  const steers =
+    (free ||
+      (controlled && readyGeneration.current === controlKey) ||
+      (!viewOnly && mayControl && !!tab?.crashed && tab.controller === 'none')) &&
+    visible &&
+    foreground
+  const own = steers && !tab?.crashed && frameReady
   const scope = `${host.id}:${taskId}`
   const latest = useRef(scope)
   latest.current = scope
@@ -155,8 +169,8 @@ export function HostBrowserView({
       const result = await work()
       return allowed() ? result : undefined
     } catch (error) {
-      if (latest.current === scope) {
-        setError(errorText(error))
+      if (latest.current === scope && !isReplacedLoad(errorText(error))) {
+        setFailed({ error: errorText(error), again: () => void act(work) })
         setNeeded(refusedPermission(errorText(error)))
       }
       return undefined
@@ -227,9 +241,19 @@ export function HostBrowserView({
     const poll = async () => {
       try {
         if (document.hidden || !allowed()) return
+        const failure = failedNow.current
         const tabs = await host.invoke('hostBrowser.list', taskId)
         if (!active || !allowed()) return
         setTabs(tabs)
+        // A page that has loaded since puts the failure behind it.
+        if (
+          failure &&
+          loadedSince(
+            failure,
+            tabs.find((entry) => entry.id === current.current?.id),
+          )
+        )
+          setFailed((now) => (now === failure ? null : now))
         setListed(true)
         const wanted = takeWantedTab(view.id)
         if (wanted && wanted !== NEW_TAB) setSelected(wanted)
@@ -385,13 +409,23 @@ export function HostBrowserView({
   }
   const input = (input: BrowserHumanInput) => {
     if (!allowed() || !own || busy || (input.kind === 'scroll' && !input.x && !input.y)) return
-    void inputQueue.current?.push(input).catch((error) => {
-      // Control changing hands shows in the control line; only a real failure is an error.
-      if (allowed() && !browserControlNotice(error)) setError(errorText(error))
-    })
+    const failure = failedNow.current
+    void inputQueue.current?.push(input).then(
+      () => {
+        if (failure) setFailed((now) => (now === failure ? null : now))
+      },
+      (error) => {
+        // Control changing hands shows in the control line; only a real failure is an error.
+        if (allowed() && !browserControlNotice(error))
+          setFailed({ error: errorText(error), again: () => sendInput.current(input) })
+      },
+    )
   }
+  const sendInput = useRef(input)
+  sendInput.current = input
   const selectTab = (entry: BrowserTabInfo) => {
     if (!allowed()) return
+    setError('')
     setSelected(entry.id)
     addressEdited.current = false
     setAddress(entry.url)
@@ -537,10 +571,17 @@ export function HostBrowserView({
       if (latest.current === scope) setOwned(taken.generation)
     })
   const runNext = (next: BrowserNextStep) => {
+    const again = failed?.again
     setError('')
-    if (next === 'reopen') return void (hasClosedTab(host.id, taskId) ? reopenClosed() : newTab())
+    if (next === 'reopen') {
+      // A tab still in the strip lost only its page: its address opens again, not the tab closed before it.
+      if (tab?.url) return void open(tab.url, true, tab.profileId)
+      return void (hasClosedTab(host.id, taskId) ? reopenClosed() : newTab())
+    }
+    if (next === 'reload' && tab) return tabActions.reload(tab)
     setScreenError('')
     setFrameError('')
+    if (next === 'retry' && again) return again()
     setAttempt((value) => value + 1)
   }
   // The start page beside the thread's other tabs is a tab of its own, which closing leaves for the last of them.
@@ -611,7 +652,7 @@ export function HostBrowserView({
                 variant="ghost"
                 size="icon-sm"
                 aria-label={t(direction === 'back' ? 'Back' : direction === 'forward' ? 'Forward' : 'Reload')}
-                disabled={!own || busy}
+                disabled={!steers || busy}
                 onClick={() => tab && void act(() => host.invoke('hostBrowser.history', taskId, tab.id, direction))}
               >
                 <Icon size={14} />
@@ -635,7 +676,7 @@ export function HostBrowserView({
               addressEdited.current = true
               setAddress(event.target.value)
             }}
-            disabled={!!tab && !own}
+            disabled={!!tab && !steers}
           />
           {own && tab && (
             <Menu
@@ -722,7 +763,7 @@ export function HostBrowserView({
         ) : null}
         {!needed && problem ? (
           <div role="status" className="flex items-center gap-2 px-3 py-1 text-caption">
-            <span className="min-w-0 flex-1">{t(problem.text)}</span>
+            <span className="min-w-0 flex-1">{t(problem.text, problem.values)}</span>
             {problem.next && (
               <Button
                 type="button"

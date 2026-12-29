@@ -14,6 +14,7 @@ import type {
   BrowserTabAdjust,
 } from '@ramu/shared/browserBridge'
 import { BROWSER_INPUT_KEY } from '@ramu/shared/browserBridge'
+import { plainBrowserError } from '@ramu/shared/browserViewerProblem'
 import type { ElectronCookie } from '@ramu/shared/browserImport'
 import type { BrowserViewport } from '@ramu/shared/types/browser'
 import { browserGuestScript, type GuestSpot } from '@ramu/shared/browserGuestScript'
@@ -40,6 +41,12 @@ const LAUNCH: LaunchOptions = {
 
 /** The layout every page starts with, and has whenever no phone or agent chose another. */
 const DEFAULT_VIEWPORT = { width: 1024, height: 768 }
+/** How long a load may take before the person or agent hears about it. */
+const LOAD_WAIT_MS = 15_000
+/** Where Chromium shows that a page would not load; the address it was going to is told apart from it. */
+const ERROR_PAGE = 'chrome-error://chromewebdata/'
+/** How long that page may take to appear after the load failed; until it has, the tab takes no other load. */
+const ERROR_PAGE_MS = 1000
 /** How long a new layout waits for input that has not finished. */
 const LAYOUT_WAIT_MS = 1000
 /** About half a fingertip, in page pixels: how far beside a small control a tap still means it. */
@@ -201,7 +208,12 @@ export class HostGuestFactory implements GuestFactory {
     let url = '',
       title = '',
       destroyed = false,
-      human = false
+      human = false,
+      gone = false,
+      arrivals = 0
+    /** Loads under way, which end early when the page asks something first. */
+    const loading = new Set<() => void>()
+    let errorShown = () => {}
     let dialog: { info: BrowserDialog; native: Dialog } | null = null
     const diagnostics: BrowserDiagnostics = { console: [], network: [], truncated: false }
     const push = <T>(entries: T[], value: T) => {
@@ -302,8 +314,12 @@ export class HostGuestFactory implements GuestFactory {
         if (destroyed) throw new Error('That browser tab is closed.')
         page = await context.newPage()
         page.setDefaultTimeout(10_000)
-        page.on('crash', () => handlers.onCrash())
+        page.on('crash', () => {
+          gone = true
+          handlers.onCrash()
+        })
         page.on('close', () => {
+          gone = true
           if (!destroyed) handlers.onCrash()
         })
         page.on('dialog', (native) => {
@@ -315,6 +331,7 @@ export class HostGuestFactory implements GuestFactory {
               message: native.message().slice(0, 1000),
             },
           }
+          for (const asked of [...loading]) asked()
           handlers.onChanged?.()
         })
         // Source files belong to the execution host, so a remote phone never opens an OS picker on the wrong device.
@@ -326,9 +343,15 @@ export class HostGuestFactory implements GuestFactory {
         })
         page.on('framenavigated', (frame) => {
           if (frame !== page!.mainFrame()) return
-          url = frame.url()
           frameId = undefined
-          if (!handlers.onNavigate(url) && url !== 'about:blank') void page!.close().catch(() => {})
+          const failed = frame.url() === ERROR_PAGE
+          if (failed) errorShown()
+          if (!failed) {
+            url = frame.url()
+            arrivals++
+            if (!handlers.onNavigate(url) && url !== 'about:blank') void page!.close().catch(() => {})
+          }
+          handlers.onDocumentChanged?.(failed)
           void page!
             .title()
             .then((value) => {
@@ -385,7 +408,14 @@ export class HostGuestFactory implements GuestFactory {
         }
         bindDownload((await cdp.send('Page.getFrameTree')).frameTree.frame.id)
         cdp.on('Page.frameNavigated', (event) => {
-          if (!event.frame.parentId) bindDownload(event.frame.id)
+          if (event.frame.parentId) return
+          bindDownload(event.frame.id)
+          // The tab stays where it was going, so a reload tries that address again.
+          const { unreachableUrl } = event.frame
+          if (unreachableUrl && allowedGuestUrl(unreachableUrl)) {
+            url = unreachableUrl
+            handlers.onChanged?.()
+          }
         })
         if (destroyed) {
           await page.close()
@@ -393,7 +423,9 @@ export class HostGuestFactory implements GuestFactory {
         }
         return page
       })
-    ready.catch(() => {})
+    ready.catch(() => {
+      gone = true
+    })
     const isolated = async <T>(
       operation: 'inspect' | 'read' | 'act' | 'focus' | 'probe' | 'remember' | 'relocate',
       action?: Parameters<GuestPage['act']>[0] | GuestSpot,
@@ -471,20 +503,49 @@ export class HostGuestFactory implements GuestFactory {
       await cdp!.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints })
       await cdp!.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     }
+    /**
+     * Waits for a load. One that put its page up is done even when that page never finishes loading, and so is one the
+     * page answers with a question, which is the person's or the agent's to answer.
+     */
+    const arrive = async (
+      address: string,
+      start: (options: { waitUntil: 'domcontentloaded'; timeout: number }) => Promise<unknown>,
+    ) => {
+      const before = arrivals
+      let asked = () => {}
+      const question = new Promise<void>((resolve) => (asked = resolve))
+      loading.add(asked)
+      const failing = new Promise<void>((resolve) => (errorShown = resolve))
+      const work = start({ waitUntil: 'domcontentloaded', timeout: LOAD_WAIT_MS })
+      work.catch(() => {})
+      try {
+        await Promise.race([work, question])
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        if (gone) throw new Error('This page stopped working. Reload it.', { cause: error })
+        if (arrivals !== before && /Timeout \d+ms exceeded/.test(message)) return
+        if (/net::ERR_(?!ABORTED)/.test(message))
+          await Promise.race([failing, new Promise((resolve) => setTimeout(resolve, ERROR_PAGE_MS))])
+        const plain = plainBrowserError(message, address)
+        throw plain ? new Error(plain, { cause: error }) : error
+      } finally {
+        loading.delete(asked)
+      }
+    }
     const history = async (kind: 'back' | 'forward' | 'reload') => {
       const page = await ready
-      const options = { waitUntil: 'domcontentloaded' as const, timeout: 15_000 }
-      if (kind === 'back') await page.goBack(options)
-      else if (kind === 'forward') await page.goForward(options)
-      else await page.reload(options)
+      await arrive(url, (options) =>
+        kind === 'back' ? page.goBack(options) : kind === 'forward' ? page.goForward(options) : page.reload(options),
+      )
     }
     return {
       load: async (address) => {
         const page = await ready
-        await page.goto(address, { waitUntil: 'domcontentloaded', timeout: 15_000 })
-        url = page.url()
-        title = (await page.title()).slice(0, 1000)
+        await arrive(address, (options) => page.goto(address, options))
+        // A page that asks something, or is busy with its own script, answers nothing until it is done.
+        title = ((dialog ? null : await pageAnswer(page.title())) ?? title).slice(0, 1000)
       },
+      gone: () => gone,
       url: () => url,
       title: () => title,
       favicon: () => {

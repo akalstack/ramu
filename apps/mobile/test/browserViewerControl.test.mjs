@@ -542,3 +542,29 @@ test('in Desktop layout the page goes once to where the host says the field is, 
   const [x, y] = [left + 0.2 * width, top + 0.825 * height]
   assert.ok(x > 0 && x < 400 && y > 0 && y < 160, `the field is at ${x}, ${y}`)
 })
+
+test('a failed action’s message goes once a page loads, and Retry repeats that action', async () => {
+  const moves = []
+  const viewer = harness(
+    { controller: 'human', controlledHere: true, generation: 1, loads: 1 },
+    {
+      answers: {
+        'hostBrowser.history': (move) => {
+          moves.push(move)
+          throw new Error('Nothing answers at a.test:4399. Is the server running?')
+        },
+      },
+    },
+  )
+  await viewer.draw()
+  viewer.button('Back').props.onPress()
+  await viewer.draw()
+  assert.ok(viewer.says('Nothing answers at a.test:4399. Is the server running?'))
+  viewer.node('Button', 'Retry').props.onPress()
+  await viewer.draw()
+  assert.deepEqual(moves, ['back', 'back'])
+  assert.ok(viewer.node('Button', 'Retry'))
+  viewer.state.tab = { ...viewer.state.tab, loads: 2 }
+  await viewer.draw()
+  assert.equal(viewer.node('Button', 'Retry'), undefined)
+})

@@ -90,7 +90,8 @@ export function BrowserActivity({
         (reason) => {
           if (!active) return
           setTabs([])
-          setStatus(browserViewerProblem(reason instanceof Error ? reason.message : String(reason)).text)
+          const { text, values } = browserViewerProblem(reason instanceof Error ? reason.message : String(reason))
+          setStatus(translate(latest().language, text, values))
         },
       )
     return () => {

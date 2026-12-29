@@ -15,6 +15,9 @@ import {
   BROWSER_NEXT_STEP_LABEL,
   browserViewerProblem,
   isControlRefusal,
+  isReplacedLoad,
+  loadedSince,
+  type FailedBrowserAction,
   type BrowserViewerProblem,
 } from '@ramu/shared/browserViewerProblem'
 import { addressFrom } from '@ramu/shared/browserLinks'
@@ -143,15 +146,22 @@ export function LocalBrowserView({
   // A failure keeps its next step (Retry, Open again); a plain notice has none.
   const [problem, setProblem] = useState<BrowserViewerProblem | null>(null)
   const error = problem?.text ?? null
-  const setError = useCallback((text: string | null) => setProblem(text === null ? null : { text, next: null }), [])
+  // The action behind that failure, for Retry to repeat and for a page that loads later to clear.
+  const failed = useRef<FailedBrowserAction | null>(null)
+  const setError = useCallback((text: string | null) => {
+    failed.current = null
+    setProblem(text === null ? null : { text, next: null })
+  }, [])
   const [nudged, nudge] = useControlNudge()
   const fail = useCallback(
-    (reason: unknown) => {
+    (reason: unknown, again?: () => void) => {
       const text = errorText(reason)
+      if (isReplacedLoad(text)) return
       // Someone else having the page is what the control bar says; it stands out instead of a second message.
       if (isControlRefusal(text)) return nudge()
       const found = browserViewerProblem(text)
-      setProblem({ text: t(found.text), next: found.next })
+      failed.current = { error: text, again }
+      setProblem({ text: t(found.text, found.values), next: found.next })
     },
     [nudge],
   )
@@ -189,7 +199,7 @@ export function LocalBrowserView({
         const result = await work()
         return latestScope.current === scope && viewEpoch.current === epoch ? result : undefined
       } catch (reason) {
-        if (latestScope.current === scope && viewEpoch.current === epoch) fail(reason)
+        if (latestScope.current === scope && viewEpoch.current === epoch) fail(reason, () => void run(work))
         return undefined
       } finally {
         if (latestScope.current === scope && viewEpoch.current === epoch) setBusy(false)
@@ -245,8 +255,19 @@ export function LocalBrowserView({
     const refresh = async () => {
       const mine = ++revision
       try {
+        const failure = failed.current
         const tabs = await ramu.invoke('browser.list', host, taskId)
         if (!active || mine !== revision) return
+        // A page that has loaded since puts the failure behind it.
+        if (
+          failure &&
+          failure === failed.current &&
+          loadedSince(
+            failure,
+            tabs.find((entry) => entry.id === tabId),
+          )
+        )
+          setError(null)
         setThreadTabs(tabs)
         setListed(true)
         setListError(null)
@@ -288,7 +309,7 @@ export function LocalBrowserView({
       } catch (reason) {
         if (active && mine === revision) {
           const found = browserViewerProblem(errorText(reason))
-          setListError({ text: t(found.text), next: found.next })
+          setListError({ text: t(found.text, found.values), next: found.next })
         }
       }
     }
@@ -304,7 +325,7 @@ export function LocalBrowserView({
       offWanted()
       offNavigation()
     }
-  }, [host, taskId, tabId, visible, view.id, view.tabId, view.url, profile, run, setTab, attempt])
+  }, [host, taskId, tabId, visible, view.id, view.tabId, view.url, profile, run, setTab, setError, attempt])
 
   // Restored panes retain their address without loading a website.
   useEffect(() => {
@@ -457,8 +478,11 @@ export function LocalBrowserView({
     ? {
         label: t(BROWSER_NEXT_STEP_LABEL[failedStep]),
         run: () => {
+          const again = failed.current?.again
           setError(null)
           if (failedStep === 'reopen') return void (tabActions.reopenClosed ?? newTab)()
+          if (failedStep === 'reload' && tab) return tabActions.reload(tab)
+          if (failedStep === 'retry' && again) return again()
           setAttempt((value) => value + 1)
         },
       }

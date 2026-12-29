@@ -4,6 +4,7 @@ import { ElectronGuestFactory } from '../src/main/electronGuest'
 const mock = vi.hoisted(() => ({
   listeners: new Map<string, (...args: any[]) => void>(),
   execute: vi.fn(),
+  reload: vi.fn(),
   permission: vi.fn(),
   check: vi.fn(),
   command: vi.fn(),
@@ -31,6 +32,9 @@ vi.mock('electron', () => ({
       setWindowOpenHandler() {},
       on: (event: string, listener: (...args: any[]) => void) => mock.listeners.set(event, listener),
       executeJavaScriptInIsolatedWorld: mock.execute,
+      once: (event: string, listener: (...args: any[]) => void) => mock.listeners.set(event, listener),
+      removeListener: (event: string) => mock.listeners.delete(event),
+      reload: mock.reload,
       debugger: { on() {}, isAttached: () => true, sendCommand: mock.command },
     }
   },
@@ -177,4 +181,20 @@ it('executes fixed inspection/action code in a separate world with caller text e
   expect(scripts).toHaveLength(1)
   expect(scripts[0].code).toContain(JSON.stringify(text))
   expect(scripts[0].code).not.toContain('require(')
+})
+
+it('says why a reload failed, and counts a page that is up but goes on loading as loaded', async () => {
+  vi.useFakeTimers()
+  const page = create()
+  const refused = page.reload()
+  mock.listeners.get('did-fail-load')!({}, -102, 'ERR_CONNECTION_REFUSED', 'http://localhost:5173/', true)
+  await expect(refused).rejects.toThrow('Nothing answers at localhost:5173. Is the server running?')
+  const slow = page.reload()
+  mock.listeners.get('did-navigate')!()
+  await vi.advanceTimersByTimeAsync(15_000)
+  await slow
+  const none = expect(page.reload()).rejects.toThrow('The page took too long to answer. Try again.')
+  await vi.advanceTimersByTimeAsync(15_000)
+  await none
+  vi.useRealTimers()
 })
