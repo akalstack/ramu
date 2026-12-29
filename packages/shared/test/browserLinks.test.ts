@@ -103,7 +103,11 @@ it('an issue link names the issue however its address spells it, and what its tr
     'ABC-9',
     'jira',
   ])
-  expect(of('https://linear.app/acme/issue/ENG-4/login-fails')).toEqual(['linear.app/acme/issue/eng-4', 'ENG-4', 'linear'])
+  expect(of('https://linear.app/acme/issue/ENG-4/login-fails')).toEqual([
+    'linear.app/acme/issue/eng-4',
+    'ENG-4',
+    'linear',
+  ])
   for (const url of [
     'https://github.com/o/r/pull/12',
     'https://github.com/o/r/issues',

@@ -12249,6 +12249,55 @@ test('the Routines tab searches and filters as the desktop does, and says when n
   sheet.dispose()
 })
 
+/** The Issues list over stubbed lists; `extra` stands in for more of its modules. */
+function issuesList(hooks, status, issues, extra = {}) {
+  return load('components/WorkIssues.tsx', 'ios', {
+    react: hooks.react,
+    '../runtime/store': {
+      useStore: () => ({ language: 'en', computers: [{ id: 'a', name: 'Mini', status }], projects: [] }),
+    },
+    '../runtime/issues': {
+      rememberIssue() {},
+      useHostIssues: () => ({
+        capped: [],
+        reading: [],
+        ...issues,
+        reload: async () => new Map(),
+      }),
+      useIssuePages: (lists) => ({ lists, more: false, loading: false, error: null, loadMore() {}, refresh() {} }),
+      useIssueSearch: () => ({ answered: [], failed: [], searching: false, reload: async () => {} }),
+    },
+    './LoadMoreRow': { LoadMoreRow: 'LoadMoreRow' },
+    './ListSearch': { ListSearch: 'ListSearch' },
+    './Spinner': { Spinner: 'Spinner' },
+    '../runtime/identities': {
+      useIdentityView: () => ({ choices: [], only: null, toggle() {}, shows: () => true }),
+    },
+
+    '@ramu/shared/issues': load('../../../packages/shared/src/issues.ts', 'ios', {
+      './chat/visibleMessage': { withHiddenContext: (text) => text },
+    }),
+    './Overlays': { useTabActions: () => null },
+    './Screen': {
+      Screen: 'Screen',
+      Header: 'Header',
+      LargeTitle: 'LargeTitle',
+      PageScrollView: 'PageScrollView',
+      useScrolledUnderBar: () => ({ scrolled: false }),
+    },
+    '../runtime/useLoadState': {
+      useLoadState: (input) => ({
+        state: load('../../../packages/shared/src/loadState.ts', 'ios', {}).loadState(input),
+        slow: false,
+        refreshing: false,
+      }),
+    },
+    '../i18n': { useSay: () => (text) => text, ago: () => '' },
+    'react-native': { RefreshControl: 'RefreshControl', Linking: { openURL: async () => {} }, View: 'View' },
+    ...extra,
+  }).WorkIssues
+}
+
 test('the Issues tab says why it is empty: an older host, every host offline, or no tracker connected', () => {
   const list = (available, issues = []) => ({ available, trackers: [], projects: [], issues, total: 0, errors: [] })
   const cases = [
@@ -12267,50 +12316,8 @@ test('the Issues tab says why it is empty: an older host, every host offline, or
   ]
   for (const { status, issues, title } of cases) {
     const hooks = hookHarness()
-    const { WorkIssues } = load('components/WorkIssues.tsx', 'ios', {
-      react: hooks.react,
-      '../runtime/store': {
-        useStore: () => ({ language: 'en', computers: [{ id: 'a', name: 'Mini', status }], projects: [] }),
-      },
-      '../runtime/issues': {
-        useHostIssues: () => ({
-          capped: [],
-          reading: [],
-          ...issues,
-          reload: async () => new Map(),
-        }),
-        useIssuePages: (lists) => ({ lists, more: false, loading: false, error: null, loadMore() {}, refresh() {} }),
-        useIssueSearch: () => ({ answered: [], failed: [], searching: false, reload: async () => {} }),
-      },
-      './LoadMoreRow': { LoadMoreRow: 'LoadMoreRow' },
-      './ListSearch': { ListSearch: 'ListSearch' },
-      './Spinner': { Spinner: 'Spinner' },
-      '../runtime/identities': {
-        useIdentityView: () => ({ choices: [], only: null, toggle() {}, shows: () => true }),
-      },
-
-      '@ramu/shared/issues': load('../../../packages/shared/src/issues.ts', 'ios', {
-        './chat/visibleMessage': { withHiddenContext: (text) => text },
-      }),
-      './Overlays': { useTabActions: () => null },
-      './Screen': {
-        Screen: 'Screen',
-        Header: 'Header',
-        LargeTitle: 'LargeTitle',
-        PageScrollView: 'PageScrollView',
-        useScrolledUnderBar: () => ({ scrolled: false }),
-      },
-      '../runtime/useLoadState': {
-        useLoadState: (input) => ({
-          state: load('../../../packages/shared/src/loadState.ts', 'ios', {}).loadState(input),
-          slow: false,
-          refreshing: false,
-        }),
-      },
-      '../i18n': { useSay: () => (text) => text, ago: () => '' },
-      'react-native': { RefreshControl: 'RefreshControl', Linking: { openURL: async () => {} }, View: 'View' },
-    })
-    const tree = hooks.render(() => WorkIssues())
+    const WorkIssues = issuesList(hooks, status, issues)
+    const tree = hooks.render(() => WorkIssues({}))
     assert.equal(find(tree, 'Header').props.title, 'Issues')
     assert.equal(find(tree, 'Header').props.back, false)
     const empty = nodes(tree).filter((node) => node.type?.name === 'Nothing' || node.type === 'Nothing')
@@ -12318,6 +12325,44 @@ test('the Issues tab says why it is empty: an older host, every host offline, or
     assert.equal(empty[0].props.title, title)
     hooks.dispose()
   }
+})
+
+test('a tap on a listed issue opens its page, holding it offers its actions, and beside an open issue it takes its place', () => {
+  const issue = {
+    id: 'i',
+    url: 'https://github.com/o/r/issues/12',
+    tracker: 'github',
+    key: 'o/r#12',
+    title: 'Login fails',
+    state: 'open',
+    status: '',
+    threads: [],
+    pullRequests: [],
+    updatedAt: 1,
+  }
+  const list = { available: true, trackers: [], projects: [], issues: [issue], total: 1, errors: [] }
+  const issues = { lists: [{ host: 'a', list, stale: false }], loaded: true, available: true }
+  const opened = []
+  const hooks = hookHarness()
+  const WorkIssues = issuesList(hooks, 'online', issues, {
+    'expo-router': { useRouter: () => ({ push: (route) => opened.push(plain(route)) }) },
+    './ListPane': { ListPane: 'ListPane' },
+    '../runtime/openIssue': { issueRoute: (url) => ({ pathname: '/issue', params: { url } }) },
+    './IssueStartOptions': { IssueStartOptions: 'IssueStartOptions' },
+  })
+  const draw = (props = {}) => hooks.render(() => WorkIssues(props))
+  find(draw(), 'Row').props.onPress()
+  assert.deepEqual(opened, [{ pathname: '/issue', params: { url: issue.url } }])
+  assert.ok(!find(draw(), 'IssueStartOptions'))
+  find(draw(), 'Row').props.onLongPress()
+  assert.equal(find(draw(), 'IssueStartOptions').props.row.issue.key, 'o/r#12')
+
+  const pane = draw({ pane: { openUrl: issue.url, open: (url) => opened.push(url) } })
+  assert.equal(pane.type, 'ListPane')
+  const row = find(pane, 'Row')
+  assert.equal(row.props.accessibilityState.selected, true)
+  row.props.onPress()
+  assert.equal(opened[1], issue.url)
 })
 
 /** The issue page with a stubbed row, detail and actions; renders the page a shown issue draws. */
@@ -12372,7 +12417,10 @@ function issuePage({ found = {}, detail = {}, actions = {}, computers, os = 'ios
     },
     './IssueStartOptions': {
       useIssueActions: () => ({
-        actions: [action('project', 'Start project', { disabled: !!actions.away }), action('plan', 'Start with plan first')],
+        actions: [
+          action('project', 'Start project', { disabled: !!actions.away }),
+          action('plan', 'Start with plan first'),
+        ],
         busy: false,
         away: null,
         ...actions,
@@ -12410,7 +12458,12 @@ const drawnParts = (tree) => [
 const drawnText = (tree) =>
   drawnParts(tree)
     .filter((node) => node.type === 'T')
-    .map((node) => [node.props.children].flat(Infinity).filter((part) => typeof part === 'string').join(''))
+    .map((node) =>
+      [node.props.children]
+        .flat(Infinity)
+        .filter((part) => typeof part === 'string')
+        .join(''),
+    )
 
 test('an issue’s page draws at once from its row, and fills in as its tracker answers', () => {
   const opening = issuePage({ detail: { loading: true } })
@@ -12482,7 +12535,10 @@ test('an issue’s page says why it shows only the start: offline, an older Ramu
   failed.again.props.onPress()
   assert.deepEqual(failed.calls, ['reload'])
 
-  const empty = issuePage({ found: { issue: { excerpt: '' } }, detail: { detail: { body: '', assignees: [], labels: [], comments: [] } } })
+  const empty = issuePage({
+    found: { issue: { excerpt: '' } },
+    detail: { detail: { body: '', assignees: [], labels: [], comments: [] } },
+  })
   assert.ok(drawnText(empty.render()).includes('No description.'))
 })
 

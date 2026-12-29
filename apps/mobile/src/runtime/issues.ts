@@ -35,8 +35,17 @@ export function rememberIssue(row: IssueRow): void {
   for (const listener of openedListeners) listener()
 }
 
+/** The last answer below: an open page asks on every draw, and the lists can hold thousands of issues. */
+let lastKept: { key: string; row: IssueRow | null } | null = null
+
 /** The issue at `url` as this phone last read it, from a list or on its own. */
 export function keptIssue(hosts: readonly string[], url: string): IssueRow | null {
+  const asked = [issues.version(), openedVersion, url, ...hosts].join('\n')
+  if (lastKept?.key !== asked) lastKept = { key: asked, row: readKept(hosts, url) }
+  return lastKept.row
+}
+
+function readKept(hosts: readonly string[], url: string): IssueRow | null {
   const lists = hosts.flatMap((host) =>
     (['all', 'open', 'closed'] as const).flatMap((state) => {
       const list = issues.get(host, state)
