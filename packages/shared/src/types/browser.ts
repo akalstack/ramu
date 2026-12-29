@@ -114,6 +114,12 @@ export interface BrowserImportSkip {
   reason: string
   count: number
 }
+/** Far above any real browser profile: it only stops a request that makes no sense. */
+export const MAX_IMPORT_WEBSITES = 10_000
+/** About how many cookies Chromium keeps in one profile. Past it the browser drops the oldest ones by itself. */
+export const PROFILE_COOKIES = 3_300
+/** What was read from the source browser is gone, so an import has to start from its profile again. */
+export const IMPORT_AGAIN = 'Choose the browser profile again.'
 /** What an import did. Counts and reasons only. */
 export interface BrowserImportResult {
   imported: number

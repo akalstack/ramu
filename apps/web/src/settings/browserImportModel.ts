@@ -1,4 +1,10 @@
-import type { BrowserImportDomain, BrowserImportResult, BrowserProfileInfo } from '@ramu/shared/types/browser'
+import {
+  MAX_IMPORT_WEBSITES,
+  type BrowserImportDomain,
+  type BrowserImportResult,
+  type BrowserProfileInfo,
+} from '@ramu/shared/types/browser'
+import { t } from '../i18n'
 
 /** A profile name that is unused, based on where the sessions come from. */
 export function defaultImportName(source: string, profile: string, existing: readonly BrowserProfileInfo[]): string {
@@ -11,10 +17,10 @@ export function defaultImportName(source: string, profile: string, existing: rea
   return name.slice(0, 80)
 }
 
-/** Nothing is preselected. Import needs at least one site and a valid name. */
+/** Nothing is preselected. Import needs at least one site, no more than one import takes, and a valid name. */
 export function canImport(selected: ReadonlySet<string>, name: string): boolean {
   const trimmed = name.trim()
-  return selected.size > 0 && trimmed.length > 0 && trimmed.length <= 80
+  return selected.size > 0 && selected.size <= MAX_IMPORT_WEBSITES && trimmed.length > 0 && trimmed.length <= 80
 }
 
 /** Sites whose address contains the search, as typed; an empty search keeps them all. */
@@ -47,9 +53,11 @@ export function selectedCookieCount(domains: readonly BrowserImportDomain[], sel
 
 /** Plain lines for the result step. Counts and reasons only. */
 export function resultLines(result: BrowserImportResult): string[] {
-  const lines = [`Copied ${result.imported} sign-in cookie${result.imported === 1 ? '' : 's'}.`]
-  for (const skip of result.skipped) lines.push(`Skipped ${skip.count}: ${skip.reason}`)
-  if (result.failed) lines.push(`${result.failed} could not be saved.`)
+  const lines = [
+    result.imported === 1 ? t('Copied 1 sign-in cookie.') : t('Copied {0} sign-in cookies.', { 0: result.imported }),
+  ]
+  for (const skip of result.skipped) lines.push(t('Skipped {0}: {1}', { 0: skip.count, 1: t(skip.reason) }))
+  if (result.failed) lines.push(t('{0} could not be saved.', { 0: result.failed }))
   return lines
 }
 

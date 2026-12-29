@@ -24,6 +24,9 @@ it('preselects nothing and needs a site and a name', () => {
   expect(canImport(new Set(['a.com']), '   ')).toBe(false)
   expect(canImport(new Set(['a.com']), 'x'.repeat(81))).toBe(false)
   expect(canImport(new Set(['a.com']), 'From Chrome')).toBe(true)
+  const sites = (count: number) => new Set(Array.from({ length: count }, (_, index) => `site${index}.test`))
+  expect(canImport(sites(10_000), 'From Chrome')).toBe(true)
+  expect(canImport(sites(10_001), 'From Chrome')).toBe(false)
 })
 
 it('toggles sites without changing the original selection', () => {

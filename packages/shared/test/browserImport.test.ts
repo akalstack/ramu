@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   SKIP_REASONS,
+  importRequest,
   importDomains,
   mergeSkips,
   selectCookies,
@@ -124,5 +125,23 @@ describe('mergeSkips', () => {
       { reason: 'a', count: 3 },
       { reason: 'b', count: 1 },
     ])
+  })
+})
+
+describe('a request to copy', () => {
+  const sites = (count: number) => Array.from({ length: count }, (_, index) => `site${index}.test`)
+
+  it('takes every website of a large profile', () => {
+    expect(importRequest('token', sites(501), 'From Chrome').domains).toHaveLength(501)
+    expect(importRequest('token', sites(10_000), 'From Chrome').domains).toHaveLength(10_000)
+  })
+
+  it('says what is wrong with one it refuses', () => {
+    expect(() => importRequest('', sites(1), 'x')).toThrow('Choose the browser profile again.')
+    expect(() => importRequest('token', [], 'x')).toThrow('Choose at least one website.')
+    expect(() => importRequest('token', sites(10_001), 'x')).toThrow('Choose 10,000 or fewer.')
+    expect(() => importRequest('token', ['a'.repeat(254)], 'x')).toThrow('Choose the websites again.')
+    expect(() => importRequest('token', [1], 'x')).toThrow('Choose the websites again.')
+    expect(() => importRequest('token', sites(1), ' ')).toThrow('Give the new profile a name')
   })
 })

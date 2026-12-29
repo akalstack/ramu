@@ -1440,6 +1440,7 @@ async function main() {
     profiles: browserProfiles,
     home: homedir(),
     setCookie: (id, cookie) => guestPartition(id).cookies.set(cookie),
+    countCookies: async (id) => (await guestPartition(id).cookies.get({})).length,
     flush: (id) => guestPartition(id).cookies.flushStore(),
     clearData: (id) => browserGuests.clearProfile(id),
   })
@@ -1844,20 +1845,14 @@ async function main() {
           return value as ImportSourceId
         }
         const text = (value: unknown, max = 200) => {
-          if (typeof value !== 'string' || !value || value.length > max) throw new Error('Invalid import request')
+          if (typeof value !== 'string' || !value || value.length > max)
+            throw new Error('Choose the browser profile again.')
           return value
         }
         if (method === 'browser.import.profiles') return browserImporter.profiles(source(args[1]))
         if (method === 'browser.import.inspect') return browserImporter.inspect(source(args[1]), text(args[2]))
         if (method === 'browser.import.run') {
-          const domains = args[2]
-          if (
-            !Array.isArray(domains) ||
-            domains.length > 500 ||
-            domains.some((entry) => typeof entry !== 'string' || entry.length > 253)
-          )
-            throw new Error('Invalid import request')
-          const staged = await browserImporter.run(text(args[1]), domains as string[], text(args[3], 80))
+          const staged = await browserImporter.run(args[1], args[2], args[3])
           if (!win.isDestroyed()) win.webContents.send('browser:changed', {})
           return staged
         }
