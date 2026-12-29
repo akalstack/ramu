@@ -5623,7 +5623,7 @@ function registerTestDeviceTools(
     'test_device_open',
     {
       description:
-        'Give this thread a fresh test device of its own, beside any computer and browser it uses; test_device_observe and the other test_device tools then work on it. Waits in line while the host is full. Name a model and system from test_device_list only when one matters. The first opening may ask the person.',
+        'Give this thread a fresh test device of its own, beside any computer and browser it uses; test_device_observe and the other test_device tools then work on it. Waits in line while the host is full. Name a model and system from test_device_list only when one matters. For a sub-agent the person is asked first.',
       inputSchema: {
         platform,
         model: z.string().min(1).max(120).optional(),
@@ -5638,12 +5638,13 @@ function registerTestDeviceTools(
     ({ platform: chosen, model, os, fresh, reason }) =>
       guard(async () => {
         const session = live()
-        const refused = deviceRefusal(testDeviceScreens, session.id)
+        // Before asking: allowing it could not open a device either.
+        const refused = deviceRefusal(testDeviceScreens, session.id) ?? testDevices.refusal(chosen)
         if (refused) throw new Error(refused)
-        const automatic = !session.parentId && workspace.getAppState<boolean>('test-devices:enabled', false) === true
+        // The host's own setting lets threads open one, in every access mode. Helpers ask, as for the computer.
         const what = model ?? (chosen === 'ios' ? 'an iPhone' : 'an Android phone')
         if (
-          !automatic &&
+          session.parentId &&
           !(await agents.requestPermission(
             source.id,
             'Test device',

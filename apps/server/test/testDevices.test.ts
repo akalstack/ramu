@@ -470,6 +470,13 @@ it('does not take a device for a thread stopped before its request was made', as
   expect((await testDevices.status().catch(() => ({ inUse: [] }))).inUse).toEqual([])
 })
 
+it('says why no device can open before anyone is asked to allow one', () => {
+  const off = new TestDevices(() => false, { host, newSession: () => session, platform: 'darwin', arch: 'arm64' })
+  expect(off.refusal('ios')).toContain('Settings → Test devices')
+  expect(devices({ platform: 'linux' }).refusal('ios')).toContain('only on a Mac')
+  expect(devices().refusal('ios')).toBeNull()
+})
+
 it('leaves Simlock alone when the status is read with test devices off', async () => {
   const off = new TestDevices(() => false, { host, newSession: () => session, platform: 'darwin', arch: 'arm64' })
   const status = await off.status()
