@@ -10,6 +10,7 @@ vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'mac' })
 vi.mock('../src/workspace/HostSelection', () => ({ useHostSelection: () => ({ select: state.select }) }))
 
 const { NextWaitingPill, WaitingThreadsProvider, useGoToNextWaiting } = await import('../src/needs-you/NextWaiting')
+const { useCardsOnPage } = await import('../src/needs-you/cardsOnPage')
 const { useOnScreen, useSpeaksForHost } = await import('../src/needs-you/onScreen')
 
 type Items = ComponentProps<typeof WaitingThreadsProvider>['items']
@@ -127,4 +128,36 @@ it('gives way while the card it leads to, or anything being answered, is on scre
   // The shortcut still goes on.
   act(() => state.go.current())
   expect(state.select).toHaveBeenCalled()
+})
+
+it('goes to the question on a card in the conversation on screen, and to its thread when no card asks it', () => {
+  const asking = (kind: string) => {
+    const items = waiting('a')
+    for (const row of Object.values(items.groups).flat()) Object.assign(row, { blocker: { kind } })
+    return items
+  }
+  const show = vi.fn((_taskId: string, _missing: () => void) => true)
+  function Cards({ seen }: { seen: boolean }) {
+    useCardsOnPage('mac', seen, show)
+    return null
+  }
+  const draw = (items: Items, seen = true) => render(el('div', {}, el(Cards, { seen }), window_(items, [project])))
+  draw(asking('question'))
+  act(() => state.go.current())
+  expect(show.mock.calls.map(([taskId]) => taskId)).toEqual(['a'])
+  expect(state.select).not.toHaveBeenCalled()
+  // It turned out not to be drawn, such as in a fold: the thread opens after all.
+  show.mock.calls[0]![1]()
+  expect(state.select).toHaveBeenCalledTimes(1)
+  // No card asks it, an approval, which only its thread can take, or a conversation behind something else.
+  show.mockReturnValueOnce(false)
+  act(() => state.go.current())
+  cleanup()
+  draw(asking('approval'))
+  act(() => state.go.current())
+  cleanup()
+  draw(asking('question'), false)
+  act(() => state.go.current())
+  expect(state.select).toHaveBeenCalledTimes(4)
+  expect(show).toHaveBeenCalledTimes(2)
 })

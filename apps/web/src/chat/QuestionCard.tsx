@@ -23,13 +23,15 @@ import { useHost } from '../workspace/HostProvider'
 import { errorText } from '../workspace/TaskPane'
 import { MarkdownText } from './MarkdownText'
 import { QuestionMarkdown } from './QuestionMarkdown'
+import { useQuestionDrafts, useQuestionForm } from './questionForms'
 
 const EMPTY: QuestionState = { answers: {}, drafts: {}, waiting: false }
 
 /**
  * Questions waiting for the user are the first row of the tray the message box rests on, with goals and queued messages:
  * one question at a time, numbered options, and the transcript keeps a row where the agent asked. `inCard` leaves out
- * the tray's own line, for a card that already says who asks and has the width of its own.
+ * the tray's own line, for a card that already says who asks and has the width of its own. The question shown has one
+ * open form in the window: opening it here folds the other, and `shown` says whether the person can see this one.
  */
 export function QuestionDock({
   sessionId,
@@ -40,6 +42,7 @@ export function QuestionDock({
   onOpenChange,
   focus,
   inCard = false,
+  shown = true,
 }: {
   sessionId: string
   /** The thread, so a question asking the person to act can open its browser, computer or device. */
@@ -50,20 +53,27 @@ export function QuestionDock({
   onOpenChange: (open: boolean) => void
   focus: { requestId: string; at: number } | null
   inCard?: boolean
+  shown?: boolean
 }) {
   useLanguage()
   const [currentId, setCurrentId] = useState<string | null>(null)
-  useEffect(() => {
-    if (focus) {
-      setCurrentId(focus.requestId)
-      onOpenChange(true)
-    }
-  }, [focus, onOpenChange])
   const index = Math.max(
     0,
     requests.findIndex((request) => request.requestId === currentId),
   )
   const request = requests[index]
+  const { elsewhere, take } = useQuestionForm(request?.requestId ?? null, open && shown, () => {
+    // A form on a card is closed by the card; the one above the message box waits folded.
+    if (inCard) onOpenChange(false)
+  })
+  useEffect(() => {
+    if (focus) {
+      setCurrentId(focus.requestId)
+      onOpenChange(true)
+      take()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each time it is asked for; a redraw must not take the form back
+  }, [focus])
   if (!request) return null
   const status = states.get(request.requestId) ?? EMPTY
   const blocking = request.responseMode !== 'message' || status.waiting
@@ -118,8 +128,11 @@ export function QuestionDock({
       className={`question-dock${blocking ? ' blocking' : ''}`}
       role="region"
       aria-label={t('Questions from the agent')}
-      open={open}
-      onOpenChange={onOpenChange}
+      open={open && !elsewhere}
+      onOpenChange={(next) => {
+        onOpenChange(next)
+        if (next) take()
+      }}
       icon={<ShieldQuestion />}
       title={
         blocking
@@ -152,7 +165,9 @@ function QuestionForm({
 }) {
   useLanguage()
   const { invoke } = useHost()
-  const [drafts, setDrafts] = useState<Record<string, string>>(status.drafts)
+  const [drafts, setDrafts] = useQuestionDrafts(request.requestId, status.drafts, async (next) =>
+    invoke('agent.questionDraft', sessionId, request.requestId, next),
+  )
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const together = request.grouping !== 'independent'
@@ -168,12 +183,6 @@ function QuestionForm({
   useEffect(() => {
     if (focusAt) root.current?.focus({ preventScroll: true })
   }, [focusAt])
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      void invoke('agent.questionDraft', sessionId, request.requestId, drafts).catch(() => {})
-    }, 250)
-    return () => clearTimeout(timer)
-  }, [drafts, sessionId, request.requestId, invoke])
   // Options a question keeps under "More options" stay folded until the person opens them.
   const [showMore, setShowMore] = useState(false)
   const q = questions[Math.min(page, questions.length - 1)]!
@@ -334,7 +343,8 @@ function QuestionForm({
                       <OptionRow
                         key={option.label}
                         multi={q.multiSelect}
-                        name={`${request.requestId}:${key}`}
+                        // Named for this form too: a folded one of the same question stays in the page, and would share its choice.
+                        name={`${askedId}:${request.requestId}:${key}`}
                         checked={selected.has(option.label)}
                         onChange={() => choose(option.label)}
                         hotkey={index < 9 ? index + 1 : undefined}

@@ -8,13 +8,7 @@ import { questionPreview } from '@ramu/shared/chat/questions'
 import { requestHeadline, requestProgress, requestSections } from '@ramu/shared/chat/requestReport'
 import { pullRequestRepo, threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import { threadQuestionEnd } from '@ramu/shared/chat/threadQuestions'
-import {
-  REPORT_ASK_LABELS,
-  reportDelivery,
-  reportPictures,
-  reportPullRequests,
-  reportWords,
-} from '@ramu/shared/chat/threadReport'
+import { reportDelivery, reportPictures, reportPullRequests, reportWords } from '@ramu/shared/chat/threadReport'
 import { collapseReports, earlierReportLines, reportsHeadline } from '@ramu/shared/chat/threadReports'
 import { startedHeading } from '@ramu/shared/chat/threadRow'
 import {
@@ -31,6 +25,7 @@ import { useSay } from '../i18n'
 import { useAccountLabel } from '../runtime/accountNames'
 import { cardTask } from '../runtime/chatSettings'
 import { openLink } from '../runtime/feedback'
+import { useQuestionCardAsked, useQuestionForm } from '../runtime/questionForm'
 import { reportPlacesOf } from '../runtime/reportPlaces'
 import {
   STOP_STARTED_MAX,
@@ -480,6 +475,8 @@ function ThreadRow({
   const asks = writable && !!view.ask && !!(form || goAnswer)
   const small = later && !asks
   const answersHere = !!form && !action && answering === inPlace?.requestId
+  useQuestionForm(inPlace?.requestId ?? '', answersHere, () => setAnswering(null))
+  useQuestionCardAsked(asks && form ? inPlace?.id : undefined, () => setAnswering(inPlace!.requestId))
   // A place to go to has no form, so its whole question stands on the card over its buttons.
   const actionAsks = asks && action ? inPlace?.questions[0]?.question || asked!.title : ''
   const runs = runsAbove ? null : threadRunsOn(cardTask(live), thread ?? {}, say)
@@ -517,7 +514,8 @@ function ThreadRow({
           host && say('on {0}', { 0: host }),
         ]}
         runs={small ? null : runs}
-        onPress={go}
+        // With its form open here, the thread opens at the question, whose form takes over what is filled in.
+        onPress={answersHere ? goAnswer : go}
         hint={go ? say('Open thread') : undefined}
         note={note}
         ongoing={view.ongoing}
@@ -538,7 +536,7 @@ function ThreadRow({
               <ActionAnswers request={action} live={live} />
             ) : asks ? (
               <RowAction
-                label={answersHere ? say('Hide question') : say(REPORT_ASK_LABELS[view.ask!])}
+                label={answersHere ? say('Hide question') : form ? say('Answer') : say('Open thread')}
                 tone={answersHere ? 'text2' : 'need'}
                 primary={!answersHere}
                 expanded={form ? answersHere : undefined}

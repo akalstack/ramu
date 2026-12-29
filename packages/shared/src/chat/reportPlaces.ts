@@ -143,6 +143,20 @@ export function reportEntry<K>(key: K, event: AgentEvent): ReportEntry<K> | null
   return messageEntry(key, event.from, event.at)
 }
 
+/** Whether an event draws a card of a thread on this host. */
+export function showsThread(event: AgentEvent, taskId: string): boolean {
+  const entry = reportEntry(null, event)
+  const threads =
+    entry?.kind === 'started'
+      ? entry.threads
+      : entry?.kind === 'reports'
+        ? entry.reports
+        : entry?.kind === 'question'
+          ? [entry.question]
+          : []
+  return threads.some((thread) => threadKey(thread) === threadKey({ taskId }))
+}
+
 /** The same for a message, by who sent it. */
 export function messageEntry<K>(
   key: K,

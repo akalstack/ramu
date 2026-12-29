@@ -40,7 +40,7 @@ it('gives what a card asks its whole width, and leads its second line with the s
     )
   const room = (html: string) => html.match(/<div class="([^"]*)"><form>/)![1]!.split(' ')
   const asks = render({ asks: true, card: true })
-  expect(room(asks)).toContain('px-2')
+  expect(room(asks)).toContain('px-3')
   expect(room(asks)).not.toContain('pl-8')
   expect(asks.indexOf('Needs you')).toBeGreaterThan(asks.indexOf('data-row-meta'))
   expect(asks.indexOf('Needs you')).toBeLessThan(asks.indexOf('Thread'))

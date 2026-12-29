@@ -254,6 +254,7 @@ function load(file, os, given = {}, globals = {}) {
     // Rows here are in no list to measure them.
     './useRowResize': { useRowResize() {} },
     './useAskOnScreen': { useAskOnScreen() {} },
+    '../runtime/questionForm': { useQuestionForm() {}, useQuestionCardAsked() {}, openQuestionCard() {} },
     '../runtime/scrollSurface': scrollSurface,
     // What a closing sheet keeps is drawn by React in test/sheetSlot.test.mjs.
     './SheetSlot': {
@@ -7651,16 +7652,16 @@ test('mobile answered questions keep the bold answer outside the collapsed origi
   assert.equal(find(history, 'Pressable').props.accessibilityState.expanded, true)
 })
 
-function questionView({ inline = false } = {}) {
+function questionView({ inline = false, drafts = {}, effects = false } = {}) {
   let states = []
   const componentStates = new Map()
   let cursor = 0
   const sent = []
   const store = {
     language: 'en',
-    drafts: {},
+    drafts,
     chats: [{ id: 'chat', computerId: 'host', sessionId: 's' }],
-    setDraft() {},
+    setDraft: (key, text) => void (drafts[key] = text),
     answer: (chat, request, answers) => sent.push({ chat, request, answers }),
   }
   const react = require('react')
@@ -7685,7 +7686,13 @@ function questionView({ inline = false } = {}) {
         if (!(at in states)) states[at] = { current: initial }
         return states[at]
       },
-      useEffect() {},
+      useEffect(run, deps) {
+        const own = states
+        const at = cursor++
+        if (!effects || own[at]?.every((dep, index) => Object.is(dep, deps?.[index]))) return
+        own[at] = deps
+        run()
+      },
       useCallback: (callback) => callback,
       useSyncExternalStore: (_subscribe, snapshot) => snapshot(),
       // Only the request surface is set here; every other context reads as its default.
@@ -7811,6 +7818,29 @@ test('a question’s choices are one list per heading, and its header shows only
     [['Compact', 'Wide'], ['Custom']],
   )
   assert.ok(words(formOf([layout, { ...layout, id: 'size', header: 'Size' }])).includes('Layout'))
+})
+
+test("what is picked and typed on a thread's card is in the thread's own form", () => {
+  const drafts = {}
+  const item = {
+    ...waitingQuestion,
+    questions: [
+      { id: 'name', question: 'What should it be called?', multiSelect: false, options: [] },
+      { id: 'where', question: 'Where?', multiSelect: false, options: [{ label: 'Here' }, { label: 'There' }] },
+    ],
+  }
+  const stateOf = (view, tree) => nodes(tree).find((node) => node.type?.name === 'QuestionForm').props.state
+  const card = questionView({ inline: true, drafts, effects: true })
+  const inline = card.card(item)
+  let form = stateOf(card, card.invoke(inline))
+  form.type(item.questions[0], 'Heron')
+  form.pick(item.questions[1], 'There')
+  card.invoke(inline)
+
+  const thread = questionView({ drafts, effects: true })
+  form = stateOf(thread, thread.invoke(thread.card(item)))
+  assert.equal(form.other.name, 'Heron')
+  assert.deepEqual([...form.picked.where], ['There'])
 })
 
 test('a choice is pressed across its whole row, tall enough for a finger, with its description under the radio', () => {
@@ -10824,6 +10854,134 @@ test('every kind of transcript row keeps one column of marks and words, inside o
   // Opening a row leaves its first line where it was.
   for (const props of [{ children: 'more' }, kinds.message])
     assert.equal(layout(draw({ ...props, startsOpen: true })).button.paddingTop, layout(draw(props)).button.paddingTop)
+  hooks.dispose()
+})
+
+test('nothing a card holds below its title is inside what opens it, nor changes its pressed look', () => {
+  const hooks = hookHarness()
+  const { TranscriptRow } = load('components/TranscriptRow.tsx', 'ios', {
+    react: { ...require('react'), ...hooks.react, useContext: () => new openFolds.OpenMemory() },
+    './Motion': { Collapse: 'Collapse', Disclosure: 'Disclosure' },
+    './ui': { T: 'T', tap() {}, paletteTone: (tone) => tone },
+  })
+  let opened = 0
+  const form = { type: 'Form', props: {} }
+  const draw = () =>
+    hooks.render(() =>
+      TranscriptRow({ label: 'Row', title: 'Pay', card: true, asks: true, onPress: () => opened++, below: form }),
+    )
+  const pressables = nodes(draw()).filter((node) => node.props?.onPress || node.props?.onPressIn)
+  assert.ok(pressables.length > 0)
+  for (const pressable of pressables) assert.ok(!nodes(pressable).includes(form))
+  assert.ok(nodes(draw()).includes(form))
+  // The fill never covers the form, even while the title is held.
+  const before = JSON.stringify(nodes(draw()).map((node) => node.props?.style?.backgroundColor))
+  pressables[0].props.onPressIn()
+  assert.equal(JSON.stringify(nodes(draw()).map((node) => node.props?.style?.backgroundColor)), before)
+  pressables[0].props.onPress()
+  assert.equal(opened, 1)
+  hooks.dispose()
+})
+
+test("a started thread's question is answered on its card, with one open form, and its title opens the thread", () => {
+  const real = {}
+  for (const path of [
+    'asksOnScreen',
+    'chat/eventMarks',
+    'chat/questionForms',
+    'chat/threadCard',
+    'chat/reportPlaces',
+    'chat/threadLifecycle',
+    'chat/threadReport',
+    'chat/threadReports',
+    'chat/threadRow',
+    'chat/threadRowView',
+    'pullRequestCreation',
+    'workspace/followTargets',
+  ])
+    real[`@ramu/shared/${path}`] = realSharedModule(path)
+  const forms = real['@ramu/shared/chat/questionForms']
+  const hooks = hookHarness()
+  const react = { ...hooks.react, useLayoutEffect: hooks.react.useEffect }
+  const cardForm = load('runtime/questionForm.ts', 'ios', { react, '@ramu/shared/chat/questionForms': forms })
+  const pushed = []
+  const live = {
+    id: 'host/t1',
+    computerId: 'host',
+    taskId: 't1',
+    title: 'Pay the bill',
+    status: 'needs-input',
+    inputSummary: {
+      count: 1,
+      approvals: 0,
+      connectors: 0,
+      requests: [{ sessionId: 's', requestId: 'r', kind: 'question', title: 'Which account?' }],
+    },
+  }
+  const store = {
+    language: 'en',
+    chats: [live],
+    computers: [{ id: 'host', access: 'full' }],
+    resolveChat: (host, task) => `${host}/${task}`,
+  }
+  const { ThreadQuestionRow } = load('components/StartedThreads.tsx', 'ios', {
+    ...real,
+    react,
+    '../runtime/questionForm': cardForm,
+    '../runtime/startedThreads': appModule('runtime/startedThreads'),
+    '../runtime/reportPlaces': {
+      reportPlacesOf: () => ({ rows: new Map(), left: new Map(), asked: new Set(), later: new Map() }),
+    },
+    'expo-router': { useRouter: () => ({ push: (route) => pushed.push(route.params) }) },
+    '../i18n': { useSay: () => (text) => text },
+    '../runtime/store': { useStore: () => store, useLatestStore: () => () => store },
+    '../runtime/accountNames': { useAccountLabel: () => () => '' },
+    '../runtime/pullRequestCreations': { usePullRequestCreations: () => [[], () => {}] },
+    './CreatePullRequest': { CreatePullRequest: 'CreatePullRequest' },
+    './ui': { T: 'T', tap() {} },
+    './ThreadPlaceLine': { ThreadPlaceLine: 'ThreadPlaceLine', useThreadPlace: () => ({ place: {} }) },
+    './ThreadNotes': { UndoNote: 'UndoNote', useNotedThreads: () => ({ viewer: false, undo: async () => {} }) },
+    './TranscriptRow': {
+      cardTone: (tone) => tone,
+      RowAction: 'RowAction',
+      TranscriptRow: 'TranscriptRow',
+      TranscriptRowGroup: 'TranscriptRowGroup',
+    },
+  })
+  const chat = { id: 'host/starter', computerId: 'host', taskId: 'starter', items: [] }
+  const item = { kind: 'thread-question', id: 'q', taskId: 't1', title: 'Pay the bill', open: true, requestId: 'r' }
+  item.questions = [{ question: 'Which account?', options: [] }]
+  const element = ThreadQuestionRow({ item, chat, answerForm: () => 'the form' })
+  const draw = () =>
+    find(
+      hooks.render(() => element.type(element.props)),
+      'TranscriptRow',
+    ).props
+  const button = (row) => nodes(row.actions).find((node) => node.type === 'RowAction').props
+
+  assert.equal(button(draw()).label, 'Answer')
+  button(draw()).onPress()
+  assert.equal(draw().below, 'the form')
+  assert.equal(button(draw()).label, 'Hide question')
+  assert.deepEqual(pushed, [])
+  // The thread opens at the question from here, and its own form folds this one.
+  draw().onPress()
+  assert.deepEqual(plain(pushed), [{ id: 'host/t1', asks: '1' }])
+  const leave = forms.holdQuestionForm('r', {})
+  draw()
+  assert.equal(draw().below, undefined)
+  leave()
+  assert.equal(draw().below, undefined)
+  // Next opens the form on this card, once.
+  cardForm.openQuestionCard('another')
+  draw()
+  assert.equal(draw().below, undefined)
+  cardForm.openQuestionCard('q')
+  draw()
+  assert.equal(draw().below, 'the form')
+  // What it cannot take here says where it leads.
+  live.inputSummary.requests[0] = { ...live.inputSummary.requests[0], requestId: 'newer' }
+  assert.equal(button(draw()).label, 'Open thread')
   hooks.dispose()
 })
 

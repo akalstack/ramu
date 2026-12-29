@@ -29,12 +29,15 @@ export function RowQuestion({
   request,
   taskId,
   text,
+  onClose,
   onOpenThread,
 }: {
   request: AskedRequest
   taskId: string
   /** What it asks, for while the form cannot be shown. */
   text: string
+  /** The form opened in the thread itself, so the card's folds. */
+  onClose: () => void
   onOpenThread?: () => void
 }) {
   const { events, hydrating, catchingUp, loadError, error, setError, retry } = useAgentStream(request.sessionId)
@@ -55,7 +58,7 @@ export function RowQuestion({
         requests={[question]}
         states={states}
         open
-        onOpenChange={() => {}}
+        onOpenChange={(open) => !open && onClose()}
         focus={focus}
         inCard
       />
