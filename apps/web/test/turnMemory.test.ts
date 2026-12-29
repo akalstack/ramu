@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { createElement } from 'react'
-import { QueryClientProvider } from '@tanstack/react-query'
+import { notifyManager, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { ChatBlock } from '@ramu/shared/chat/chatFolding'
@@ -82,8 +82,12 @@ const draw = async (props: object = {}) => {
       }),
     ),
   )
-  // The host's notes and reviews are read, which the query client reports on a later tick.
-  await act(() => new Promise((resolve) => setTimeout(resolve, 5)))
+  // The host's notes and reviews are read, and the query client tells the row in the order it was asked to, so what is
+  // asked of it once nothing is being read any more runs after the row has them.
+  await act(async () => {
+    await vi.waitFor(() => expect(queryClient.isFetching()).toBe(0))
+    await new Promise<void>((resolve) => notifyManager.schedule(resolve))
+  })
 }
 const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>('button', { name })
 /** A disabled button with a tooltip stays reachable, so it says so in ARIA instead. */
