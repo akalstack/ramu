@@ -53,7 +53,6 @@ vi.mock('../src/workspace/workspace', () => ({
 }))
 vi.mock('../src/chat/openActionPlace', () => ({ openActionPlace: seen.place }))
 vi.mock('../src/chat/QuestionCard', () => ({
-  actionAnswerLabel: (label: string) => label,
   QuestionDock: ({ focus, requests }: { focus: { requestId: string }; requests: { requestId: string }[] }) =>
     createElement('form', { 'data-form': requests[0]!.requestId, 'data-focus': focus.requestId }),
 }))
@@ -155,10 +154,33 @@ it('offers a sign-in its own steps, with no Answer first', async () => {
   expect(seen.invoke).toHaveBeenCalledWith('agent.replyQuestion', 's', 'q', { 0: 'Done' })
   // Pressed once; the thread's own word changes the card.
   expect(button("I can't")!.disabled).toBe(true)
+  await press('Sending…')
+  expect(seen.invoke).toHaveBeenCalledTimes(1)
+})
+
+it('puts the place first, then Done once it was opened, and says why an answer failed beside them', async () => {
+  seen.tasks = [asks({ ...signIn, requestId: 'failing' })]
+  draw()
+  const row = () => box.querySelector('[data-action-answers]')!
+  const looks = () => [...row().querySelectorAll('button')].map((each) => each.className.includes('bg-primary'))
+  expect([...row().querySelectorAll('button')].map((each) => each.textContent)).toEqual([
+    'Open sign-in',
+    'Done',
+    "I can't",
+  ])
+  expect(looks()).toEqual([true, false, false])
+  await press('Open sign-in')
+  expect(looks()).toEqual([false, true, false])
+  seen.invoke.mockRejectedValueOnce(new Error('The host did not answer.'))
+  await press('Done')
+  expect(row().querySelector('[role="alert"]')?.textContent).toContain('The host did not answer.')
+  await press('Done')
+  expect(seen.invoke).toHaveBeenCalledTimes(2)
+  expect(row().querySelector('[role="alert"]')).toBeNull()
 })
 
 it('changes at once when it is answered on another device', () => {
-  seen.tasks = [asks(signIn)]
+  seen.tasks = [asks({ ...signIn, requestId: 'elsewhere' })]
   const passedOn = { taskId: 't', title: 'Pay the bill', sessionId: 's', open: true, request: question } as never
   draw({ question: passedOn })
   expect(button('Done')).toBeDefined()

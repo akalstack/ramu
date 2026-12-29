@@ -148,6 +148,7 @@ export function BrowserActivity({
                     ) : null}
                     {externalURLs.includes(tab.url) && canOpenBrowserLinkOnDevice(tab.url) ? (
                       <Button
+                        size="sm"
                         kind="secondary"
                         title={t('Open in system browser')}
                         disabled={!online}
@@ -162,6 +163,7 @@ export function BrowserActivity({
                 ))}
                 {!status && online && !tabs.length ? <T tone="text2">{t('No browser tabs in this thread.')}</T> : null}
                 <Button
+                  size="sm"
                   kind="ghost"
                   title={t('Refresh')}
                   disabled={!online}

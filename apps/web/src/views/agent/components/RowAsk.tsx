@@ -1,16 +1,11 @@
 import { useMemo, useState } from 'react'
 import type { QuestionRequest } from '@ramu/shared/chat/questions'
 import { threadQuestionEnd } from '@ramu/shared/chat/threadQuestions'
-import type { RowActionRequest } from '@ramu/shared/chat/threadRowView'
 import { Button } from '@/components/desktop-button'
 import { LoadingLine } from '@/components/loading-line'
-import { ActionPlaceButton } from '../../../chat/ActionPlaceButton'
-import { notifyError } from '../../../chat/Notifications'
-import { actionAnswerLabel, QuestionDock } from '../../../chat/QuestionCard'
+import { QuestionDock } from '../../../chat/QuestionCard'
 import { QuestionMarkdown } from '../../../chat/QuestionMarkdown'
 import { t } from '../../../i18n'
-import { errorText } from '../../../lib/errors'
-import { useHost } from '../../../workspace/HostProvider'
 import { useAgentStream } from '../hooks/useAgentStream'
 import { outcomesOf, questionStatesOf } from '../lib/derive'
 
@@ -91,46 +86,5 @@ export function RowQuestion({
         )
       )}
     </div>
-  )
-}
-
-/** A thread that asks the person to act somewhere: the button that takes them there, then its own answers. */
-export function RowActionButtons({
-  request,
-  taskId,
-  onOpenThread,
-}: {
-  request: RowActionRequest
-  taskId: string
-  onOpenThread?: () => void
-}) {
-  const { invoke } = useHost()
-  // The answer sent, until the thread itself says it no longer asks.
-  const [sent, setSent] = useState<string | null>(null)
-  const answer = (option: string) => {
-    setSent(request.requestId)
-    void invoke('agent.replyQuestion', request.sessionId, request.requestId, { [request.key]: option }).catch(
-      (error: unknown) => {
-        setSent(null)
-        notifyError(errorText(error))
-      },
-    )
-  }
-  return (
-    <>
-      <ActionPlaceButton size="xs" place={request.place} taskId={taskId} showThread={onOpenThread} />
-      {request.answers.map((option) => (
-        <Button
-          key={option}
-          variant="secondary"
-          size="xs"
-          disabled={sent === request.requestId}
-          onClick={() => answer(option)}
-          data-row-answer={option}
-        >
-          {actionAnswerLabel(option)}
-        </Button>
-      ))}
-    </>
   )
 }

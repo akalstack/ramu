@@ -367,7 +367,8 @@ test('one control, in the bar, with a page dialog open and a tap on a page the a
   await viewer.draw()
   assert.equal(viewer.controls().length, 1)
   assert.equal(viewer.controls()[0].props.title, 'Take over')
-  assert.ok(viewer.controls()[0].props.style.minHeight >= 44)
+  // A small button, as beside any words: its touch area reaches 44pt by its slop.
+  assert.equal(viewer.controls()[0].props.size, 'sm')
   assert.ok(viewer.says('To answer it yourself, take over in the toolbar first.'))
   assert.equal(viewer.count('hostBrowser.take'), 0)
   assert.equal(viewer.count('hostBrowser.input'), 0)

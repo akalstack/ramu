@@ -226,9 +226,9 @@ export function LearningReviewActions({
     <View style={{ gap: space.m }}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
         {writesScripts(job.proposal) ? null : (
-          <Button title={say('Apply')} disabled={disabled} onPress={() => run('apply')} />
+          <Button size="sm" title={say('Apply')} disabled={disabled} onPress={() => run('apply')} />
         )}
-        <Button kind="secondary" title={say('Dismiss')} disabled={disabled} onPress={() => run('dismiss')} />
+        <Button size="sm" kind="secondary" title={say('Dismiss')} disabled={disabled} onPress={() => run('dismiss')} />
         <LearningDetails
           computerId={computerId}
           jobId={job.id}

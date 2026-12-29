@@ -51,7 +51,8 @@ import { cn } from 'cn'
 import { providerName } from '@ramu/shared/providers/providers'
 import { ThreadPlaceLine } from '../../../chat/ThreadPlaceLine'
 import { RowDetailsButton, TONE, TranscriptRow, TranscriptRowGroup } from '../../../chat/TranscriptRow'
-import { RowActionButtons, RowQuestion } from './RowAsk'
+import { ActionAnswers } from '../../../chat/ActionAnswers'
+import { RowQuestion } from './RowAsk'
 import { UndoNote } from './UndoNote'
 import type {
   MessageOrigin,
@@ -446,7 +447,7 @@ export function ThreadRow({
               </RowDetailsButton>
             )}
             {asks && action ? (
-              <RowActionButtons request={action} taskId={task!.id} onOpenThread={open} />
+              <ActionAnswers request={action} taskId={task!.id} onOpenThread={open} />
             ) : (
               asks && (
                 <Button

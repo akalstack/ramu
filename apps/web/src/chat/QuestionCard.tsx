@@ -4,6 +4,7 @@ import { Textarea } from '@/components/desktop-input'
 import { OptionList, OptionRow } from '@/components/option-list'
 import { cn } from 'cn'
 import { Fragment, useEffect, useId, useRef, useState } from 'react'
+import { actionRequest, answersFitRow } from '@ramu/shared/chat/answerRow'
 import { questionOptionRows } from '@ramu/shared/questionOptions'
 import { InlineAction } from '@/components/inline-action'
 import { ChevronLeft, ChevronRight, ShieldQuestion } from '@/icons'
@@ -11,15 +12,15 @@ import { ComposerTraySection } from '../composer/ComposerTraySection'
 import { Pill } from '@/components/tone'
 import { Button } from '@/components/desktop-button'
 import {
-  ACTION_CANT,
-  ACTION_DONE,
   questionKey,
   questionAnswer,
   questionPreview,
   type QuestionRequest,
   type QuestionState,
 } from '@ramu/shared/chat/questions'
-import { ActionPlaceButton } from './ActionPlaceButton'
+import { ActionAnswers } from './ActionAnswers'
+import { Folded } from './FoldedText'
+import type { RowActionRequest } from '@ramu/shared/chat/threadRowView'
 import { useHost } from '../workspace/HostProvider'
 import { errorText } from '../workspace/TaskPane'
 import { MarkdownText } from './MarkdownText'
@@ -106,7 +107,10 @@ export function QuestionDock({
       </Button>
     </span>
   )
-  const form = (
+  const action = taskId ? actionRequest(sessionId, request.requestId, request.questions) : null
+  const form = action ? (
+    <ActionCard key={request.requestId} request={request} action={action} taskId={taskId!} inCard={inCard} />
+  ) : (
     <QuestionForm
       key={request.requestId}
       sessionId={sessionId}
@@ -146,6 +150,43 @@ export function QuestionDock({
     >
       {form}
     </ComposerTraySection>
+  )
+}
+
+/** Something to go and do: what and why, then the place and the answers in one row, with nothing to fill in or send. */
+function ActionCard({
+  request,
+  action,
+  taskId,
+  inCard,
+}: {
+  request: QuestionRequest
+  action: RowActionRequest
+  taskId: string
+  inCard: boolean
+}) {
+  const { question, detail } = request.questions[0]!
+  return (
+    <div
+      className={cn('question-card question-dock-card', inCard && 'in-card')}
+      data-question-request={request.requestId}
+    >
+      <div className={cn('question-dock-body', !inCard && `scroll-fade-y ${SCROLL_IN_MARGIN}`)}>
+        <QuestionMarkdown taskId={taskId} className="question-asked">
+          {question}
+        </QuestionMarkdown>
+        {detail && (
+          <div className="question-detail text-caption text-muted-foreground">
+            <Folded text={detail} lines={4} memoryKey={`why:${request.requestId}`}>
+              <MarkdownText density="compact" className="[font-size:inherit] text-inherit">
+                {detail}
+              </MarkdownText>
+            </Folded>
+          </div>
+        )}
+      </div>
+      <ActionAnswers request={action} taskId={taskId} />
+    </div>
   )
 }
 
@@ -325,11 +366,6 @@ function QuestionForm({
               {q.detail}
             </MarkdownText>
           )}
-          {q.open && taskId && (
-            <div className="question-open pb-2">
-              <ActionPlaceButton place={q.open} taskId={taskId} />
-            </div>
-          )}
           {q.options.length > 0 && (
             <div className="question-options grid gap-2">
               {optionGroups.map(({ heading, rows }) => (
@@ -339,7 +375,7 @@ function QuestionForm({
                       {heading}
                     </span>
                   )}
-                  <OptionList>
+                  <OptionList row={answersFitRow(questions)}>
                     {rows.map(({ option, index }) => (
                       <OptionRow
                         key={option.label}
@@ -357,7 +393,7 @@ function QuestionForm({
                           )
                         }
                       >
-                        {q.open ? actionAnswerLabel(option.label) : option.label}
+                        {option.label}
                         {q.recommended === option.label && (
                           <Pill className="ml-1.5 align-middle">{t('Recommended')}</Pill>
                         )}
@@ -452,7 +488,3 @@ function QuestionForm({
 
 /** Where the agent asked, in the transcript. While it waits, a click opens the question above the message box. */
 export { QuestionRow } from './QuestionRow'
-
-/** A `request_action` question's answers reach the agent in English, and read in the person's language. */
-export const actionAnswerLabel = (label: string) =>
-  label === ACTION_DONE ? t('Done') : label === ACTION_CANT ? t("I can't") : label

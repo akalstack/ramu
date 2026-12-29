@@ -352,14 +352,19 @@ function PairingRequests({
             </T>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
               {request.kind === 'host' ? (
-                <Button title={say('Allow')} onPress={() => onAnswer(request.id, 'owner', true)} />
+                <Button size="sm" title={say('Allow')} onPress={() => onAnswer(request.id, 'owner', true)} />
               ) : (
                 <>
-                  <Button title={say('Full access')} onPress={() => onAnswer(request.id, 'owner')} />
-                  <Button kind="secondary" title={say('View only')} onPress={() => onAnswer(request.id, 'viewer')} />
+                  <Button size="sm" title={say('Full access')} onPress={() => onAnswer(request.id, 'owner')} />
+                  <Button
+                    size="sm"
+                    kind="secondary"
+                    title={say('View only')}
+                    onPress={() => onAnswer(request.id, 'viewer')}
+                  />
                 </>
               )}
-              <Button kind="ghost" title={say('Deny')} onPress={() => onAnswer(request.id, 'deny')} />
+              <Button size="sm" kind="ghost" title={say('Deny')} onPress={() => onAnswer(request.id, 'deny')} />
             </View>
           </View>
         ))}

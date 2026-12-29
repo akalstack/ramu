@@ -44,7 +44,7 @@ import { creationFor } from '@ramu/shared/pullRequestCreation'
 import { usePullRequestCreations } from '../runtime/pullRequestCreations'
 import { EventIcon } from './EventIcon'
 import { startLimitWords, startMoveWords } from './LimitMoves'
-import { ActionPlaceButton, actionAnswerLabel, OpenThreadViewer } from './ActionPlaceButton'
+import { ActionAnswers, OpenThreadViewer } from './ActionPlaceButton'
 import { Markdown, MarkdownThumbnail } from './Markdown'
 import { useOpenThread } from './paneContext'
 import { ChecksChip } from './PullRequestParts'
@@ -283,22 +283,16 @@ function FixAction({ live, fix }: { live: Chat; fix: Extract<NonNullable<ThreadR
   )
 }
 
-/** A thread that asks the person to act somewhere: the button that takes them there, then its own answers. */
-function ActionAnswers({ request, live }: { request: RowActionRequest; live: Chat }) {
-  const say = useSay()
-  const store = useStore()
+/** A thread that asks the person to act somewhere: what it asks, then where to go and its own answers. */
+function ThreadAction({ text, request, live }: { text: string; request: RowActionRequest; live: Chat }) {
   const openThread = useOpenThread()
   return (
     // The place is the asking thread's browser or screen, not this one's.
     <OpenThreadViewer.Provider value={(viewer, tabId) => openThread(live.id, { viewer, tabId })}>
-      <ActionPlaceButton place={request.place} computerId={live.computerId} />
-      {request.answers.map((answer) => (
-        <RowAction
-          key={answer}
-          label={actionAnswerLabel(answer, say)}
-          onPress={() => store.answer(live.id, request.requestId, { [request.key]: answer })}
-        />
-      ))}
+      <View style={{ gap: space.s }}>
+        {text ? <Markdown text={text} density="compact" /> : null}
+        <ActionAnswers request={request} computerId={live.computerId} />
+      </View>
     </OpenThreadViewer.Provider>
   )
 }
@@ -478,7 +472,8 @@ function ThreadRow({
   useQuestionForm(inPlace?.requestId ?? '', answersHere, () => setAnswering(null))
   useQuestionCardAsked(asks && form ? inPlace?.id : undefined, () => setAnswering(inPlace!.requestId))
   // A place to go to has no form, so its whole question stands on the card over its buttons.
-  const actionAsks = asks && action ? inPlace?.questions[0]?.question || asked!.title : ''
+  const acting = asks && live ? action : null
+  const actionAsks = acting ? inPlace?.questions[0]?.question || asked!.title : ''
   const runs = runsAbove ? null : threadRunsOn(cardTask(live), thread ?? {}, say)
   const switched = switchedFrom(cardTask(live), thread ?? {}, say)
   const notedThreads = useNotedThreads(chat)
@@ -532,9 +527,7 @@ function ThreadRow({
             {acts?.kind === 'review' ? (
               <DetailsAction label={say('Review {0} pull requests', { 0: acts.count })} />
             ) : null}
-            {asks && action && live ? (
-              <ActionAnswers request={action} live={live} />
-            ) : asks ? (
+            {asks && !acting ? (
               <RowAction
                 label={answersHere ? say('Hide question') : form ? say('Answer') : say('Open thread')}
                 tone={answersHere ? 'text2' : 'need'}
@@ -553,7 +546,9 @@ function ThreadRow({
             ) : null}
           </>
         }
-        below={answersHere ? form : actionAsks ? <Markdown text={actionAsks} density="compact" /> : undefined}
+        below={
+          answersHere ? form : acting ? <ThreadAction text={actionAsks} request={acting} live={live!} /> : undefined
+        }
         memoryKey={`${chat.id}:${thread ? 'start' : report ? `report:${at ?? ''}` : 'asks'}:${threadKey(named)}`}
         hold={hold}
       >

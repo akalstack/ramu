@@ -139,10 +139,11 @@ export function ControlBar({
       {action ? (
         <Button
           kind="secondary"
+          size="sm"
           title={t(CONTROL_ACTION_LABEL[action])}
           disabled={disabled}
           onPress={action === 'take' ? onTake : onRelease}
-          style={{ minHeight: TOUCH, flexShrink: 0 }}
+          style={{ flexShrink: 0 }}
         />
       ) : null}
     </View>

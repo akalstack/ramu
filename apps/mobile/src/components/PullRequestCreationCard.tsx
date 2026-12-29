@@ -58,12 +58,13 @@ export function PullRequestCreationCard({
       </View>
       {failed && !readOnly ? (
         <View style={{ flexDirection: 'row', gap: space.s }}>
-          <Button kind="secondary" title={say('Try again')} style={{ flex: 1 }} onPress={onRetry} />
-          <Button kind="ghost" title={say('Dismiss')} disabled={dismissing} onPress={dismiss} />
+          <Button size="sm" kind="secondary" title={say('Try again')} style={{ flex: 1 }} onPress={onRetry} />
+          <Button size="sm" kind="ghost" title={say('Dismiss')} disabled={dismissing} onPress={dismiss} />
         </View>
       ) : null}
       {creation.url ? (
         <Button
+          size="sm"
           kind="secondary"
           icon={GitPullRequest}
           title={say('Open pull request')}

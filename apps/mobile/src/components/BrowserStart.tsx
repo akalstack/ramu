@@ -105,6 +105,7 @@ export function BrowserStart({
       {current ? (
         <View style={{ alignItems: 'flex-start', paddingHorizontal: space.s, paddingTop: space.m }}>
           <Button
+            size="sm"
             kind="ghost"
             title={say('On {0}: {1} profile', { 0: hostName, 1: nameOf(current) })}
             onPress={() => setPicking(true)}

@@ -8,17 +8,15 @@ export type ActionPlaceStep =
   | { kind: 'settings'; section: string | null }
   /** The thread on screen opens its own viewer. */
   | { kind: 'viewer'; viewer: ThreadViewer; tabId?: string }
-  /** Away from the thread (Needs you), the thread opens with that viewer up. */
-  | { kind: 'thread'; viewer: ThreadViewer; tabId?: string }
   | { kind: 'unavailable'; reason: string }
 
 /**
- * The step for a place. `viewerHere` is whether the thread's viewers are on screen; `threadReachable` whether the thread
- * can be opened from here; `knownSection` whether a Settings section id exists on this phone.
+ * The step for a place. `viewerHere` is whether the thread's viewers can open from here, on its own screen or by opening
+ * the thread with them; `knownSection` whether a Settings section id exists on this phone.
  */
 export function actionPlaceStep(
   place: ActionPlace,
-  where: { viewerHere: boolean; threadReachable: boolean; knownSection(id: string): boolean },
+  where: { viewerHere: boolean; knownSection(id: string): boolean },
 ): ActionPlaceStep {
   if (place.kind === 'url') {
     // The host only sends https pages; anything else would hand the system an app link the agent chose.
@@ -29,7 +27,6 @@ export function actionPlaceStep(
     return { kind: 'settings', section: place.section && where.knownSection(place.section) ? place.section : null }
   const tab = place.kind === 'browser' && place.tabId ? { tabId: place.tabId } : {}
   if (where.viewerHere) return { kind: 'viewer', viewer: place.kind, ...tab }
-  if (where.threadReachable) return { kind: 'thread', viewer: place.kind, ...tab }
   return { kind: 'unavailable', reason: 'Open this thread to continue.' }
 }
 

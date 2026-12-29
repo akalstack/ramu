@@ -343,6 +343,7 @@ export function CurrentPullRequest({
       {/* The card's title opens the pull request; a button only calls out replies waiting there. */}
       {draftsReady ? (
         <Button
+          size="sm"
           kind="secondary"
           icon={PanelRight}
           title={say('Replies ready · open pull request')}
@@ -353,6 +354,7 @@ export function CurrentPullRequest({
         <View style={{ flexDirection: 'row', gap: space.s }}>
           {failing ? (
             <Button
+              size="sm"
               kind="secondary"
               icon={Wrench}
               title={starting === 'checks' ? say('Starting…') : say('Fix failing checks')}
@@ -364,6 +366,7 @@ export function CurrentPullRequest({
           ) : null}
           {turn.canAddress ? (
             <Button
+              size="sm"
               kind="secondary"
               icon={MessageSquare}
               title={starting === 'reviews' ? say('Starting…') : say('Address review comments')}

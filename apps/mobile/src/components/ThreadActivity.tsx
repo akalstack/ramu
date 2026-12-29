@@ -31,6 +31,7 @@ const KIND_ICON: Record<ActivityKind | 'more', Icon> = {
   more: Ellipsis,
 }
 import { HelperOpener, HelperRoster } from './Helpers'
+import { LeaveSheet } from './ActionPlaceButton'
 import { InputRequests } from './InputRequests'
 import { GoalQueueTray, type QueuedEdit } from './Composer'
 import { confirmClearGoal } from './confirmClearGoal'
@@ -273,7 +274,11 @@ export function ThreadActivity({
             </View>
           </HelperOpener.Provider>
         ) : null}
-        {opened === 'input' ? <InputRequests chat={chat} /> : null}
+        {opened === 'input' ? (
+          <LeaveSheet.Provider value={() => setOpened(null)}>
+            <InputRequests chat={chat} />
+          </LeaveSheet.Provider>
+        ) : null}
         {(opened === 'goal' || opened === 'queue') && !online ? (
           <View style={{ padding: space.m }}>
             <T tone="text2">{say('Reconnect to use these controls.')}</T>

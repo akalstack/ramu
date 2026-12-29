@@ -19,7 +19,7 @@ import { usePresentation } from '../runtime/usePresentation'
 import { TOUCH_TARGET, control, font, radius, space, useTheme } from '../theme'
 import { Glass } from './Glass'
 import { SheetSlot } from './SheetSlot'
-import { IconButton, T, tap, type Icon } from './ui'
+import { IconButton, T, tap, type Icon, SmallButtons } from './ui'
 
 /** Full-screen viewers (browser, computer) share one chrome: close on the left, the page title centred, one action right. */
 export function ViewerHeader({
@@ -165,7 +165,9 @@ export function ViewerBanner({
         ...(tone === 'need' ? { borderLeftWidth: 2, borderLeftColor: c.need } : null),
       }}
     >
-      <View style={{ flex: 1, gap: space.s }}>{children}</View>
+      <View style={{ flex: 1, gap: space.s }}>
+        <SmallButtons.Provider value>{children}</SmallButtons.Provider>
+      </View>
       {onDismiss ? (
         <IconButton
           icon={X}

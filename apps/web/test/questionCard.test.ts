@@ -19,7 +19,10 @@ vi.mock('../src/workspace/TaskPane', () => ({ errorText: String }))
 vi.mock('../src/chat/ChatCodeBlock', () => ({ chatCodeComponents: {} }))
 vi.mock('../src/ipc', () => ({ copyText: vi.fn() }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
-vi.mock('../src/chat/ActionPlaceButton', () => ({ ActionPlaceButton: () => null }))
+vi.mock('../src/chat/ActionAnswers', () => ({
+  ActionAnswers: ({ request }: { request: object }) =>
+    createElement('div', { 'data-actions': JSON.stringify(request) }),
+}))
 // A link in agent text opens files through the workspace, which needs a browser.
 vi.mock('../src/chat/ChatReferences', () => ({ ChatLink: () => null }))
 
@@ -302,4 +305,45 @@ it('scrolls into the margin beside the message box, and shows whole in a card of
   expect(body(false)).toContain(SCROLL_IN_MARGIN)
   expect(body(false)).toContain('scroll-fade-y')
   expect(body(true)).toBe('question-dock-body')
+})
+
+const dock = (question: object) =>
+  renderToStaticMarkup(
+    createElement(QuestionDock, {
+      sessionId: 's',
+      taskId: 't',
+      requests: [{ ...request, questions: [{ id: 'q', header: '', multiSelect: false, ...question }] } as never],
+      states: new Map(),
+      open: true,
+      onOpenChange: () => {},
+      focus: null,
+    }),
+  )
+const short = [
+  { label: 'Done', description: '' },
+  { label: "I can't", description: '' },
+]
+
+it('asks someone to act with one row, and nothing to pick, type, send or dismiss', () => {
+  const html = dock({
+    question: 'Sign in to the bank',
+    detail: 'The payment needs it.',
+    options: short,
+    open: { kind: 'browser', label: 'Open sign-in' },
+  })
+  expect(html).toContain('Sign in to the bank')
+  expect(html).toContain('The payment needs it.')
+  expect(html).toContain('data-actions=')
+  expect(html).not.toMatch(/<(input|textarea|fieldset|kbd)/)
+  expect(html).not.toMatch(/>(Send answer|Dismiss)</)
+})
+
+it('puts two short answers side by side, still picked first and sent after, and lists ones to read about', () => {
+  const beside = dock({ question: 'Approved?', options: short, recommended: 'Done' })
+  expect(beside).toContain('data-option-list="row"')
+  expect(beside).toContain('Recommended')
+  expect(beside).toContain('Send answer')
+  expect(beside).toContain('type="radio"')
+  const described = [{ label: 'Done', description: 'Publishes it.' }, short[1]]
+  expect(dock({ question: 'Approved?', options: described })).toContain('data-option-list=""')
 })
