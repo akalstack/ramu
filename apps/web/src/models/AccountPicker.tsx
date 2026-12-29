@@ -109,7 +109,7 @@ export function AccountList({
       .map((id) => {
         const line = choices.line(id)
         const usage = choices.usage(id)
-        const bar = accountUsageBar(usage)
+        const bar = accountUsageBar(usage, currentLanguage())
         return {
           key: id,
           selected: !choices.undecided && id === choices.current,
@@ -126,12 +126,15 @@ export function AccountList({
                     {line}
                   </span>
                 )}
+                {bar?.markText && <span className="sr-only">{bar.markText}</span>}
                 {bar && (
-                  // The line says the same in words.
+                  // The line, and the mark's text above, say the same in words.
                   <span aria-hidden="true" className="mt-1 mb-0.5 flex">
                     <MarkedBar
                       inline
                       value={bar.left}
+                      mark={bar.mark}
+                      title={bar.markText ?? undefined}
                       fillClassName={toneBar[bar.tone]}
                       className="h-[3px] max-w-none! flex-1"
                     />

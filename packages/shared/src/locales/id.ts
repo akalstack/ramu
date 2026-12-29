@@ -11741,6 +11741,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Waiting for the message above': 'Menunggu pesan di atas',
   'The host did not confirm it yet. Ramu sends it again by itself, and the host never takes it twice.':
     'Host belum mengonfirmasinya. Ramu mengirimnya lagi secara otomatis, dan host tidak pernah menerimanya dua kali.',
+  '{0}% of the window passed': '{0}% waktu berlalu',
   '{0}% of the window passed, {1}% left': '{0}% waktu berlalu, {1}% tersisa',
   'File contents no longer kept': 'Isi file tidak lagi disimpan',
   'Ramu keeps the files of recent runs in open threads. This run’s files, line counts and comments are still here, but its diffs can’t be shown or undone.':

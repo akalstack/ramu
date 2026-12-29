@@ -4857,7 +4857,10 @@ test('each account shows its room and reset over a thin bar, and the closed row 
   assert.equal(line(room('work')).numberOfLines, undefined, 'the reset time wraps and is never cut')
   const hidden = nodes(room('work')).find((node) => node.props?.accessibilityElementsHidden)
   const bar = find(hidden, 'MarkedBar').props
-  assert.deepEqual([bar.value, bar.mark, bar.accessibilityLabel], [42, undefined, undefined])
+  assert.deepEqual([bar.value, bar.accessibilityLabel], [42, undefined])
+  assert.ok(bar.mark > 0 && bar.mark < 100, 'where an even use of the window would stand')
+  assert.match(line(room('work')).accessibilityLabel, /^42% weekly left · resets .*, \d+% of the window passed$/)
+  assert.equal(find(room('full'), 'MarkedBar').props.mark, null)
   assert.match(line(room('full')).children, /^Weekly limit reached · resets /)
   assert.equal(find(room('full'), 'MarkedBar').props.value, 0)
   assert.match(line(room('told')).children, /^Weekly limit reached · resets /)
@@ -14957,6 +14960,22 @@ test('plan usage lists each login once with its windows, and its eye toggle hide
       .filter((text) => typeof text === 'string')
   assert.ok(words(logins(tree)[0]).includes('Selected'))
   assert.ok(words(logins(tree)[1]).includes('In use'))
+  // Each limit's bar marks where an even use of its window would stand, and none where that cannot be told.
+  const [card] = logins(tree)
+  const limit = nodes(card.type(card.props)).find((node) => node.type?.name === 'PlanUsageReading')
+  const mark = (over) => {
+    const reading = {
+      provider: 'claude-code',
+      window: 'five_hour',
+      usedPercent: 20,
+      status: 'ok',
+      updatedAt: Date.now(),
+    }
+    return find(limit.type({ reading: { ...reading, ...over } }), 'MarkedBar').props.mark
+  }
+  assert.equal(Math.round(mark({ resetsAt: Date.now() + 2.5 * 3_600_000 })), 50)
+  assert.equal(mark({}), null)
+  assert.equal(mark({ usedPercent: 100, status: 'limited', resetsAt: Date.now() + 3_600_000 }), null)
   hooks.dispose()
 })
 

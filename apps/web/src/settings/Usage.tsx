@@ -287,7 +287,14 @@ function WindowMeter({ reading }: { reading: UsageReading }) {
             {window.name}
           </span>
         </div>
-        {window.left !== null && <MarkedBar value={window.left} fillClassName={toneBar[window.tone]} />}
+        {window.left !== null && (
+          <MarkedBar
+            value={window.left}
+            mark={window.mark}
+            fillClassName={toneBar[window.tone]}
+            title={window.markText ?? undefined}
+          />
+        )}
         <span
           className={cn(
             'text-micro leading-4',

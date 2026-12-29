@@ -61,13 +61,17 @@ it('shows each login’s room and reset over a thin bar, with those at their lim
   render(createElement(Picker))
   const rows = screen.getAllByRole('menuitemradio')
   expect(rows.map((row) => row.textContent)).toEqual([
-    expect.stringMatching(/^work42% weekly left · resets \w{3}\s/),
+    expect.stringMatching(/^work42% weekly left · resets \w{3}\s.*57% of the window passed$/),
     'key',
     expect.stringMatching(/^defaultWeekly limit reached · resets \w{3}\s/),
     expect.stringMatching(/^toldWeekly limit reached · resets \w{3}\s/),
   ])
   expect(fill(rows[0]!)!.style.width).toBe('42%')
   expect(fill(rows[0]!)!.closest('[aria-hidden="true"]')).not.toBeNull()
+  // Three of the seven days are left; a login at its limit has nothing to pace.
+  const mark = (row: HTMLElement) => fill(row)!.parentElement!.querySelector<HTMLElement>('.bg-foreground')
+  expect(mark(rows[0]!)!.style.left).toContain('42.8')
+  expect(mark(rows[2]!)).toBeNull()
   expect(fill(rows[2]!)!.style.width).toBe('0%')
   expect(fill(rows[2]!)!.className).toContain('tone-bad')
   // A login billed by key and a limit known only from a notice have no measured percentage.

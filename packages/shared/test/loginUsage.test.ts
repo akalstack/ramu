@@ -1,3 +1,4 @@
+import { planWindow } from '../src/usage/planLimits'
 import { describe, expect, it } from 'vitest'
 import {
   accountUsageBar,
@@ -83,11 +84,27 @@ describe('login usage', () => {
   })
 
   it('draws a bar only for a measured percentage', () => {
-    const bar = (over: Partial<UsageReading>) => accountUsageBar({ limited: false, reading: reading(over) })
-    expect(bar({ usedPercent: 58 })).toEqual({ left: 42, tone: 'ok' })
-    expect(bar({ usedPercent: 92 })).toEqual({ left: 8, tone: 'bad' })
-    expect(bar({ usedPercent: 100, status: 'limited' })).toEqual({ left: 0, tone: 'bad' })
+    const bar = (over: Partial<UsageReading>) => accountUsageBar({ limited: false, reading: reading(over) }, 'en', now)
+    expect(bar({ usedPercent: 58 })).toMatchObject({ left: 42, tone: 'ok' })
+    expect(bar({ usedPercent: 92 })).toMatchObject({ left: 8, tone: 'bad' })
+    expect(bar({ usedPercent: 100, status: 'limited' })).toMatchObject({ left: 0, tone: 'bad', mark: null })
     expect(bar({ usedPercent: 100, status: 'limited', source: 'notice' })).toBeNull()
-    expect(accountUsageBar(null)).toBeNull()
+    expect(accountUsageBar(null, 'en', now)).toBeNull()
+  })
+
+  it('marks where an even use would stand, as Plan limits does, and nowhere it cannot be told', () => {
+    const half = { window: 'five_hour' as const, resetsAt: now + 2.5 * 3_600_000 }
+    const bar = (over: Partial<UsageReading>, limited = false) =>
+      accountUsageBar({ limited, reading: reading({ ...half, ...over }) }, 'en', now)
+    for (const usedPercent of [20, 50, 80])
+      expect(bar({ usedPercent })).toMatchObject({ mark: 50, markText: '50% of the window passed' })
+    expect(bar({ usedPercent: 50 })?.mark).toBe(planWindow(reading({ ...half, usedPercent: 50 }), 'en', now).mark)
+    for (const none of [
+      bar({ usedPercent: 100, status: 'limited' }, true),
+      bar({ resetsAt: undefined }),
+      bar({ resetsAt: now - 1 }),
+      bar({ window: 'quota' }),
+    ])
+      expect(none).toMatchObject({ mark: null, markText: null })
   })
 })
