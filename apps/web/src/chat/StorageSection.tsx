@@ -20,6 +20,7 @@ import { LoadingLine } from '@/components/loading-line'
 import { MeterTrack } from '@/components/meter'
 import { Pill } from '@/components/tone'
 import { FreeUpSpace } from './FreeUpSpace'
+import { TrashedFolders } from './TrashedFolders'
 import { notifyError } from './Notifications'
 import { t, useLanguage } from '../i18n'
 import { invokeOn } from '../ipc'
@@ -229,6 +230,7 @@ export function StorageSection({ hostId, focus }: { hostId: string; focus?: numb
               {t('Free up space')}
             </Button>
           )}
+          <TrashedFolders hostId={hostId} measuredAt={data.measuredAt} />
         </>
       )}
     </section>

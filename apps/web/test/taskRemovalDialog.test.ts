@@ -25,6 +25,7 @@ const state = vi.hoisted(() => ({
   effects: [] as (() => void)[],
   host: { id: 'a', status: 'connected', invoke: vi.fn() },
   deleted: vi.fn(async () => {}),
+  told: vi.fn(),
 }))
 vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
@@ -57,16 +58,17 @@ vi.mock('../src/composer/useViewOnly', () => ({ useViewOnly: () => state.viewer 
 vi.mock('../src/Menu', () => ({ Dialog: 'dialog' }))
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => state.host }))
 vi.mock('../src/workspace/workspace', () => ({ useRowStore: () => null }))
+vi.mock('../src/chat/deletedFolder', () => ({ tellFolder: state.told }))
 vi.mock('../src/i18n', () => ({ useLanguage() {}, t: (text: string) => text }))
 vi.mock('@/components/desktop-button', () => ({ Button: 'button' }))
 vi.mock('@/components/desktop-checkbox', () => ({ Checkbox: 'checkbox' }))
 const task = { id: 'task', title: 'Keep files', mode: 'worktree' } as Task
 const row = (id: string, status: BackgroundTerminalInfo['state'] = 'running') =>
   ({ id, taskId: 'task', command: `command-${id}`, state: status }) as BackgroundTerminalInfo
-function render() {
+function render(shown = task) {
   state.cursor = 0
   return DeleteThreadDialog({
-    task,
+    task: shown,
     sharedWorktree: false,
     onDeleted: state.deleted,
     onCancel() {},
@@ -97,6 +99,7 @@ beforeEach(() => {
   state.effects = []
   state.host = { id: 'a', status: 'connected', invoke: vi.fn() }
   state.deleted.mockClear()
+  state.told.mockClear()
 })
 afterEach(() => {
   for (const slot of state.slots) (slot as EffectSlot | undefined)?.cleanup?.()
@@ -186,4 +189,62 @@ it('refuses a retained deletion approval after viewer access or a disconnect, an
   render()
   await approved()
   expect(state.host.invoke).not.toHaveBeenCalled()
+})
+
+const project = { id: 'task', title: 'Taxes', projectId: 'no-project', mode: 'current' } as Task
+const folder = { state: 'files', path: '/r/Taxes', name: 'Taxes', files: 3, bytes: 2048, trashDays: 30 }
+const answers = (impact: unknown, outcome: unknown = null) =>
+  state.host.invoke.mockImplementation(async (method: string) => {
+    if (method === 'term.background.list') return []
+    if (method === 'tasks.folderImpact') {
+      if (impact instanceof Error) throw impact
+      return impact
+    }
+    return outcome
+  })
+const none = { backgroundIds: [], forgetUnknown: false }
+
+it('offers to move a project’s folder to the trash, on from the start, and keeps it when unchecked', async () => {
+  const outcome = { state: 'trashed', path: '/r/Taxes', name: 'Taxes', stepId: 's1' }
+  answers(folder, outcome)
+  expect(render(project).props.confirmDisabled).toBe(true)
+  await flush()
+  const dialog = render(project)
+  expect(dialog.props.confirmDisabled).toBe(false)
+  expect(text(dialog)).toContain('Also move its folder to the trash')
+  const box = find(dialog, 'checkbox')!.props as { checked: boolean; onCheckedChange(value: boolean): void }
+  expect(box.checked).toBe(true)
+  await dialog.props.onConfirm()
+  expect(state.host.invoke).toHaveBeenLastCalledWith('tasks.delete', 'task', false, none, 'trash')
+  expect(state.told).toHaveBeenLastCalledWith(outcome, 'trash', expect.any(Function))
+  box.onCheckedChange(false)
+  const off = render(project)
+  expect(text(off)).toContain('The folder stays where it is.')
+  await off.props.onConfirm()
+  expect(state.host.invoke).toHaveBeenLastCalledWith('tasks.delete', 'task', false, none, 'keep')
+})
+
+it('shows no folder checkbox for an empty folder, and says why another stays', async () => {
+  answers({ ...folder, state: 'none' })
+  render(project)
+  await flush()
+  expect(find(render(project), 'checkbox')).toBeUndefined()
+  state.slots = []
+  answers({ ...folder, state: 'kept', kept: 'away' })
+  render(project)
+  await flush()
+  const kept = render(project)
+  expect(find(kept, 'checkbox')).toBeUndefined()
+  expect(text(kept)).toContain('Its folder “{0}” stays: {1}.')
+})
+
+it('deletes as before on a host that does not know about folders', async () => {
+  answers(new Error('Unknown method tasks.folderImpact'))
+  render(project)
+  await flush()
+  const dialog = render(project)
+  expect(dialog.props.confirmDisabled).toBe(false)
+  expect(find(dialog, 'checkbox')).toBeUndefined()
+  await dialog.props.onConfirm()
+  expect(state.host.invoke).toHaveBeenLastCalledWith('tasks.delete', 'task', false)
 })

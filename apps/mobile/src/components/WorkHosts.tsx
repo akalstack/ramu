@@ -18,6 +18,7 @@ import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { font, space, useTheme } from '../theme'
 import { FreeSpace } from './FreeSpace'
+import { TrashedFolders } from './TrashedFolders'
 import { Button, Sheet, T, tap } from './ui'
 
 /** Hosts reads its disk less often than the Resources sheet, since the tab can stay open all day. */
@@ -247,6 +248,7 @@ export function HostStorage({
           ))}
         </>
       )}
+      {canAct ? <TrashedFolders hostId={hostId} measuredAt={data.measuredAt} /> : null}
       <Sheet open={sizing} onClose={() => setSizing(false)} title={say('Free up space')}>
         {sizing ? <FreeSpace hostId={hostId} held={data} onFree={free} /> : null}
       </Sheet>

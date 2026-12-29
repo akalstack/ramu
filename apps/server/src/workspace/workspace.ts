@@ -32,6 +32,18 @@ import {
   threadFolderKey,
   type FolderNaming,
 } from './ramuFolder'
+import {
+  claimOn,
+  folderClaims,
+  inRamuFolder,
+  measureFolder,
+  removeEmptyTree,
+  unlinkedFolders,
+  unlinkedStays,
+  type UnlinkedFolder,
+} from './projectFolder'
+import { foldersInUse } from '../background/worktreeOwners'
+import type { FolderChoice, FolderOutcome, ProjectFolder } from '@ramu/shared/projectFolder'
 import { KeyedLock } from '../ipc/keyedLock'
 import { eachLimited } from '../eachLimited'
 import { randomUUID } from 'node:crypto'
@@ -1219,12 +1231,13 @@ export class Workspace {
    * removeWorktrees, task-owned worktrees are removed first, and only if they have no
    * uncommitted changes unless `discardChanges` says the person chose to lose them; their branches are kept. Callers
    * stop agents and terminals first. A small record (title, project, last result, `links`) stays for session search.
+   * The thread's own folder goes to the trash unless `folder` keeps it; returns what became of it, null without one.
    */
   async deleteTask(
     id: string,
     removeWorktrees: boolean,
-    options: { discardChanges?: boolean; links?: string[]; remember?: boolean } = {},
-  ): Promise<void> {
+    options: { discardChanges?: boolean; links?: string[]; remember?: boolean; folder?: FolderChoice } = {},
+  ): Promise<FolderOutcome | null> {
     const chat = this.getTask(id)
     this.keepConversation(id)
     const workspaceId = chat.workspaceId
@@ -1251,7 +1264,8 @@ export class Workspace {
       }
       for (const b of owned) await this.removeCheckout(this.getRepository(b.repoId).root, b.cwd, options.discardChanges)
     }
-    const folder = this.getAppState<string | null>(threadFolderKey(id), null)
+    // Before its records go: a folder of its own Context inside it keeps it too.
+    const folder = await this.ownProjectFolder(id)
     const result = this.db
       .prepare(
         `SELECT json_extract(e.event, '$.text') AS text FROM agent_sessions s JOIN agent_events e ON e.session_id = s.id
@@ -1342,11 +1356,91 @@ export class Workspace {
       .remove(id)
       .catch((error: unknown) => console.error('Removing a deleted thread’s scratchpad:', error))
     // The thread's own folder in the Ramu folder stays recoverable from the trash rather than lingering or vanishing.
-    if (folder && (await pathExists(folder)))
-      await this.trash
-        .trash(id, [folder], `Folder of the deleted thread "${chat.title}"`, null)
-        .catch((error: unknown) => console.error('Moving a deleted thread’s folder to the trash:', error))
+    // Left behind, the person is told where; callers with nobody waiting leave it to the log.
+    return folder ? this.giveUpFolder(id, chat.title, folder, options.folder ?? 'trash') : null
   }
+
+  private async giveUpFolder(
+    id: string,
+    title: string,
+    folder: ProjectFolder,
+    choice: FolderChoice,
+  ): Promise<FolderOutcome | null> {
+    const outcome = { path: folder.path, name: folder.name }
+    if (folder.state === 'kept')
+      return { ...outcome, state: 'kept', kept: folder.kept, ...(folder.by ? { by: folder.by } : {}) }
+    try {
+      // Read again: its agent may have written there while it was stopped.
+      const { files, more } = await measureFolder(folder.path, 1)
+      if (!files && !more) {
+        await removeEmptyTree(folder.path)
+        return null
+      }
+      if (choice === 'keep') return { ...outcome, state: 'kept' }
+      const step = await this.trash.trashFolders(id, [folder.path], `Folder of the deleted thread "${title}"`)
+      return { ...outcome, state: 'trashed', stepId: step.id }
+    } catch (error) {
+      console.error('Moving a deleted thread’s folder to the trash:', error)
+      const reason = error instanceof Error && error.cause ? error.cause : error
+      return { ...outcome, state: 'failed', error: reason instanceof Error ? reason.message : String(reason) }
+    }
+  }
+
+  /**
+   * What deleting the thread would do with its own folder: only one Ramu made for it, still in the Ramu folder and
+   * needed by nothing else, may go. Null when it has none.
+   */
+  async ownProjectFolder(taskId: string): Promise<ProjectFolder | null> {
+    const path = this.getAppState<string | null>(threadFolderKey(taskId), null)
+    if (!path) return null
+    const folder = {
+      path,
+      name: basename(path),
+      files: 0,
+      bytes: 0,
+      trashDays: this.trash.keepDays(),
+    }
+    if (!(await pathExists(path))) return driveAway(path) ? { ...folder, state: 'kept', kept: 'away' } : null
+    if (!inRamuFolder(path)) return { ...folder, state: 'kept', kept: 'place' }
+    const claim = claimOn(path, folderClaims(this.db, this.runningInRamuFolder()), taskId)
+    if (claim) return { ...folder, state: 'kept', kept: claim.why, ...(claim.by ? { by: claim.by } : {}) }
+    // One that cannot be read is not empty as far as Ramu knows.
+    const { more, ...held } = await measureFolder(path).catch(() => ({ files: 0, bytes: 0, more: true }))
+    return { ...folder, ...held, ...(more ? { more } : {}), state: held.files || more ? 'files' : 'none' }
+  }
+
+  /** Folders in the Ramu folder nothing is linked to, for Free up space. */
+  unlinkedFolders(now = Date.now()): Promise<UnlinkedFolder[]> {
+    return unlinkedFolders(folderClaims(this.db, this.runningInRamuFolder(), true), now)
+  }
+
+  /** Moves leftover folders to the trash, each with files as a step of its own; returns why any stayed, by path. */
+  async trashUnlinked(folders: readonly UnlinkedFolder[], now = Date.now()): Promise<Map<string, string>> {
+    const stayed = new Map<string, string>()
+    const claims = folderClaims(this.db, this.runningInRamuFolder(), true)
+    const inUse = await foldersInUse(folders.map(({ path }) => path))
+    const going: UnlinkedFolder[] = []
+    for (const folder of folders) {
+      const why = inUse?.has(folder.path) ? 'A running program uses it.' : await unlinkedStays(folder, claims, now)
+      if (why) stayed.set(folder.path, why)
+      else going.push(folder)
+    }
+    const empty = going.filter((folder) => folder.empty).map(({ path }) => path)
+    for (const paths of [
+      ...(empty.length ? [empty] : []),
+      ...going.filter((folder) => !folder.empty).map(({ path }) => [path]),
+    ])
+      try {
+        await this.trash.trashFolders('', paths, 'Folders not linked to any project')
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error)
+        for (const path of paths) if (await pathExists(path)) stayed.set(path, reason)
+      }
+    return stayed
+  }
+
+  /** Commands and programs running inside the Ramu folder. Set by the host, which owns the terminals. */
+  runningInRamuFolder: () => { taskId: string; cwd: string; what: string }[] = () => []
 
   renameProject(id: string, name: string): Project {
     const n = cleanLabel(name)

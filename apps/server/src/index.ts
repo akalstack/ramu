@@ -167,7 +167,17 @@ import { besideOwnCopy, mcpReplacements, recordSharedBefore } from './connectors
 import { createServer, type ServerResponse } from 'node:http'
 import { createServer as createHttpsServer } from 'node:https'
 import type { PullRequestRead } from '@ramu/shared/threadCleanup'
-import { chmodSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync, rmSync, statSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  unlinkSync,
+  writeFileSync,
+  rmSync,
+  statSync,
+} from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { availableParallelism, homedir, totalmem, uptime as systemUptime } from 'node:os'
 import { NeedsYouNotices } from './background/notices'
@@ -1374,6 +1384,10 @@ const chatFolders = new ChatFolderNames(db, workspace, {
     send('term:changed', { taskId })
   },
 })
+workspace.runningInRamuFolder = () => {
+  const folder = ramuFolder()
+  return terminals.runningIn([folder, ...(existsSync(folder) ? [realpathSync(folder)] : [])])
+}
 workspace.folderMade = () => send('workspace:changed', {})
 workspace.titled = (taskId, kind) => {
   if (chatFolders.titled(taskId, kind)) threadWork.wake()
@@ -1735,6 +1749,8 @@ const storage = new StorageService({
   worktreeMakers: (folders) => worktreeMakers(db, folders, knownMakers),
   worktreeUses: (paths) => worktreeUses(db, paths, openThreadsNow(), Date.now()),
   trashRoot: join(ramuFolder(), '.trash'),
+  unlinkedFolders: () => workspace.unlinkedFolders(),
+  trashUnlinked: (folders) => workspace.trashUnlinked(folders),
   otherCaches: () => workspace.landerRoots(),
   threads: () => {
     const tasks = workspace.listTasks()

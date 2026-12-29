@@ -4,6 +4,7 @@ import { memorySize } from '@ramu/shared/resources'
 import {
   hasUnsavedWork,
   isLeftoverItem,
+  isUnlinkedItem,
   isScratchpadItem,
   isSafeToFree,
   isLooseWorktree,
@@ -67,7 +68,9 @@ const describe = (item: StorageItem, caller: StorageCaller) => ({
   ...(item.busy ? { busy: true } : {}),
   removable: item.removable,
   safe: isSafeToFree(item),
-  afterRemoval: STORAGE_UNDO_TEXT[item.undo],
+  afterRemoval: isUnlinkedItem(item)
+    ? 'Goes to Ramu’s trash, where the person can restore it'
+    : STORAGE_UNDO_TEXT[item.undo],
   youMay: item.removable ? storageFreeDecision(caller, item) : 'refuse',
 })
 
@@ -136,7 +139,13 @@ export function registerStorageTools(server: McpServer, storage: StorageService,
               refused.push({ id, reason: 'It holds work that is not committed or pushed. Tell the person instead.' })
             else allowed.push(id)
           } else if (decision === 'ask') asks.push(item)
-          else refused.push({ id, reason: 'Ramu does not remove this from here.' })
+          else
+            refused.push({
+              id,
+              reason: isUnlinkedItem(item)
+                ? 'It may be the person’s own folder, so they choose it in Free up space.'
+                : 'Ramu does not remove this from here.',
+            })
         }
         let confirmed: string[] = []
         if (asks.length) {

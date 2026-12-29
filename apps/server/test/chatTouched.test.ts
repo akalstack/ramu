@@ -16,6 +16,8 @@ let tmp: string
 let ws: Workspace
 let db: ReturnType<typeof openDb>
 
+const saved = process.env.RAMU_FOLDER
+
 beforeEach(() => {
   tmp = mkdtempSync(join(tmpdir(), 'ramu-touched-'))
   process.env.RAMU_FOLDER = join(tmp, 'Ramu')
@@ -23,7 +25,7 @@ beforeEach(() => {
   ws = new Workspace(db, join(tmp, 'worktrees'))
 })
 afterEach(() => {
-  delete process.env.RAMU_FOLDER
+  process.env.RAMU_FOLDER = saved
   rmSync(tmp, { recursive: true, force: true })
 })
 

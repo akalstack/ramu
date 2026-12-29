@@ -1802,7 +1802,15 @@ export interface RamuMethods extends ArtifactMethods {
     taskId: string,
     removeWorktrees: boolean,
     review?: import('./chat/taskRemoval').TaskRemovalReview,
-  ): void
+    /** What becomes of the project's own folder; without it, it goes to the trash. */
+    folder?: import('./projectFolder').FolderChoice,
+  ): import('./projectFolder').FolderOutcome | null
+  /** A project's own folder and whether it can go when the project is deleted; null when it has none. */
+  'tasks.folderImpact'(taskId: string): import('./projectFolder').ProjectFolder | null
+  /** Folders of deleted projects, and leftovers, still in Ramu's trash. */
+  'trash.folders'(): import('./projectFolder').TrashedFolder[]
+  /** Puts one of them back where it was. */
+  'trash.restoreFolder'(stepId: string): import('./projectFolder').RestoredFolder
   /** Threads past their cleanup time that cleanup left alone because their work is not committed and pushed. */
   'threads.held'(): import('./threadCleanup').HeldThread[]
   /** **Keep**: cleanup never touches the thread again. */

@@ -2,7 +2,6 @@ import { useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { memorySize } from '@ramu/shared/resources'
 import {
   checkedItems,
-  isScratchpadItem,
   preselected,
   type FreeChoice,
   type StorageFreeResult,
@@ -12,6 +11,7 @@ import {
 import {
   chosenCount,
   chosenSize,
+  countsEach,
   diskLabel,
   FREE_GROUP,
   foldRows,
@@ -278,7 +278,7 @@ export function FreeUpSpace({
                 {title}
               </span>
             )}
-            {row.items.some(isScratchpadItem) ? (
+            {countsEach(row) ? (
               <span className="flex-none text-caption tabular-nums text-(--text-3)">{row.items.length}</span>
             ) : (
               about && <span className="min-w-0 truncate text-caption text-(--text-3)">{about}</span>
@@ -459,6 +459,7 @@ export function FreeUpSpace({
                     ? t('The changes of 1 worktree that is not pushed are kept in Git.')
                     : t('The changes of {0} worktrees that are not pushed are kept in Git.', { 0: request.unsaved })
                 }`}
+              {request.trashed > 0 && ` ${t('Leftover project folders go to Ramu’s trash instead.')}`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <ConfirmFooter label={remove} destructive onConfirm={() => void free()} />

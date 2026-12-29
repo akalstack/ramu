@@ -5,6 +5,7 @@ import { homedir } from 'node:os'
 import { basename, dirname, join, parse, resolve } from 'node:path'
 import { z } from 'zod'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import type { RestoredFolder, TrashedFolder } from '@ramu/shared/projectFolder'
 import type { ChoreStep } from '@ramu/shared/types'
 import type { Db } from '../db'
 import { isInside, ramuFolder } from '../workspace/ramuFolder'
@@ -18,7 +19,10 @@ interface Entry {
   original: string
   stored: string
 }
-type StepRecord = ChoreStep & { dir: string }
+/** `folder` marks a step of the host's own that took whole folders of the Ramu folder, which the person can restore. */
+type StepRecord = ChoreStep & { dir: string; folder?: true }
+/** How such steps were told apart before they were marked. */
+const FOLDER_WHY = 'Folder of the deleted thread "'
 /** Asks the person about a large step; resolves false when they decline. */
 type Confirm = (count: number, detail: string) => Promise<boolean>
 
@@ -117,9 +121,24 @@ export class ChoreTrash {
 
   /**
    * Moves files and folders into the trash and returns the step. More than {@link ASK_ABOVE} files ask the person
-   * through `confirm`; `null` is the host's own step (a deleted thread's folder), which asks nobody.
+   * through `confirm`; `null` asks nobody.
    */
   async trash(taskId: string, paths: string[], why: string, confirm: Confirm | null): Promise<ChoreStep> {
+    return this.visible(await this.take(taskId, paths, why, confirm))
+  }
+
+  /** The host's own step: whole folders of the Ramu folder, listed by {@link folders} until they go for good. */
+  async trashFolders(taskId: string, paths: string[], why: string): Promise<ChoreStep> {
+    return this.visible(await this.take(taskId, paths, why, null, true))
+  }
+
+  private async take(
+    taskId: string,
+    paths: string[],
+    why: string,
+    confirm: Confirm | null,
+    folder = false,
+  ): Promise<StepRecord> {
     const targets = await this.targets(paths)
     if (confirm) {
       const count = await countEntries(targets, ASK_ABOVE + 1)
@@ -130,7 +149,7 @@ export class ChoreTrash {
           throw new Error('The person chose not to move these files to the trash. Do not retry.')
       }
     }
-    const step = await this.begin(taskId, 'trash', why)
+    const step: StepRecord = { ...(await this.begin(taskId, 'trash', why)), ...(folder ? { folder } : {}) }
     const entries: Entry[] = []
     try {
       for (const [index, target] of targets.entries()) {
@@ -147,7 +166,7 @@ export class ChoreTrash {
     }
     const done = { ...step, count: entries.length }
     await this.save(done, entries)
-    return this.visible(done)
+    return done
   }
 
   /** Copies originals into the trash before they are changed; undoing the step copies them back. */
@@ -189,12 +208,7 @@ export class ChoreTrash {
     const step = this.record(stepId)
     if (!step) throw new Error('That step is no longer in the trash.')
     if (step.undone) throw new Error('That step was already undone.')
-    let entries: Entry[]
-    try {
-      entries = (JSON.parse(await readFile(join(step.dir, 'manifest.json'), 'utf8')) as { entries: Entry[] }).entries
-    } catch (error) {
-      throw new Error('That step’s files are no longer in the trash.', { cause: error })
-    }
+    const entries = await this.entries(step)
     if (step.kind === 'trash') {
       const taken: string[] = []
       for (const entry of entries)
@@ -239,6 +253,47 @@ export class ChoreTrash {
     return rows.map((row) => this.visible(JSON.parse(row.value) as StepRecord))
   }
 
+  /** Folders of deleted projects and leftovers the person can still restore, newest first. */
+  async folders(limit = 200): Promise<TrashedFolder[]> {
+    const rows = this.db
+      .prepare(
+        `SELECT value FROM app_state WHERE key LIKE '${STEP_KEY}%' AND json_extract(value, '$.kind') = 'trash'
+         AND json_extract(value, '$.undone') = 0
+         AND (json_extract(value, '$.folder') = 1 OR substr(json_extract(value, '$.why'), 1, ?) = ?)
+         ORDER BY json_extract(value, '$.at') DESC LIMIT ?`,
+      )
+      .all(FOLDER_WHY.length, FOLDER_WHY, limit) as { value: string }[]
+    const days = this.keepDays()
+    const found: TrashedFolder[] = []
+    for (const { value } of rows) {
+      const step = JSON.parse(value) as StepRecord
+      const [first, ...more] = await this.entries(step).catch(() => [])
+      // Its files may be gone without Ramu: the trash is a folder the person can open.
+      if (!first || !existsSync(first.stored)) continue
+      found.push({
+        stepId: step.id,
+        name: basename(first.original),
+        path: first.original,
+        count: more.length + 1,
+        at: step.at,
+        goesAt: days ? step.at + days * DAY : null,
+      })
+    }
+    return found
+  }
+
+  /** Puts folders that {@link folders} lists back where they were; an agent's own steps are not restored from here. */
+  async restoreFolder(stepId: string): Promise<RestoredFolder> {
+    const step = this.record(stepId)
+    if (!step || step.undone || !(step.folder || step.why.startsWith(FOLDER_WHY)))
+      throw new Error('That folder is no longer in the trash.')
+    const entries = await this.entries(step)
+    const taken = entries.find((entry) => existsSync(entry.original))
+    if (taken) return { state: 'taken', path: taken.original }
+    await this.undo(stepId)
+    return { state: 'restored', path: entries[0]!.original }
+  }
+
   /** Removes trash older than `days` and the records of its steps. */
   async sweep(now = Date.now(), days = this.keepDays()): Promise<void> {
     if (!days) return
@@ -261,13 +316,21 @@ export class ChoreTrash {
     }
   }
 
+  private async entries(step: StepRecord): Promise<Entry[]> {
+    try {
+      return (JSON.parse(await readFile(join(step.dir, 'manifest.json'), 'utf8')) as { entries: Entry[] }).entries
+    } catch (error) {
+      throw new Error('That step’s files are no longer in the trash.', { cause: error })
+    }
+  }
+
   private record(stepId: string): StepRecord | null {
     const row = this.db.prepare('SELECT value FROM app_state WHERE key = ?').get(STEP_KEY + stepId) as
       { value: string } | undefined
     return row ? (JSON.parse(row.value) as StepRecord) : null
   }
 
-  private visible({ dir: _, ...step }: StepRecord): ChoreStep {
+  private visible({ dir: _, folder: _folder, ...step }: StepRecord): ChoreStep {
     return step
   }
 }

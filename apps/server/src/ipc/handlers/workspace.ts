@@ -1,3 +1,5 @@
+import type { TaskRemovalReview } from '@ramu/shared/chat/taskRemoval'
+import type { FolderChoice } from '@ramu/shared/projectFolder'
 import { CHAT_INSTRUCTIONS_MAX } from '@ramu/shared/chat/chatInstructions'
 import { archivedOrder, archivedThreadsPage, type ArchivedBy, type ArchivedCursor } from '@ramu/shared/archivedThreads'
 import { resolveWorkModel, withWorkModel, type WorkModel } from '@ramu/shared/providers/workModel'
@@ -783,8 +785,16 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
         z
           .object({ backgroundIds: z.array(z.string().uuid()).max(2000), forgetUnknown: z.boolean().optional() })
           .optional(),
+        z.enum(['trash', 'keep']).optional(),
       ]),
-      run: deleteThread,
+      run: (taskId: string, removeWorktrees: boolean, review?: TaskRemovalReview, folder?: FolderChoice) =>
+        deleteThread(taskId, removeWorktrees, review, false, undefined, folder),
+    },
+    'tasks.folderImpact': { args: z.tuple([id]), run: (taskId: string) => workspace.ownProjectFolder(taskId) },
+    'trash.folders': { args: z.tuple([]), run: () => workspace.trash.folders() },
+    'trash.restoreFolder': {
+      args: z.tuple([z.string().uuid()]),
+      run: (stepId: string) => workspace.trash.restoreFolder(stepId),
     },
     'chats.chosen': {
       args: z.tuple([

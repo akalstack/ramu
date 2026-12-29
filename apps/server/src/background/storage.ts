@@ -10,6 +10,9 @@ import {
   isSafeToFree,
   isLeftoverItem,
   isScratchpadItem,
+  isUnlinkedItem,
+  freedBytes,
+  UNLINKED,
   LEFTOVER,
   parseDu,
   preselected,
@@ -39,6 +42,7 @@ import { folderBytes } from './threadCleanup'
 import { ownerName, type Claim } from '../workspace/ownership'
 import { deleteTree, finishRemovals, removeWorktree } from '../workspace/worktreeRemoval'
 import { ownEntries, skillExportRoot } from '../workspace/threadFolder'
+import type { UnlinkedFolder } from '../workspace/projectFolder'
 
 const run = promisify(execFile)
 
@@ -93,6 +97,10 @@ export interface StorageHost {
   /** Every worktrees folder, the default one and those on other volumes; the default alone when not given. */
   worktreeRoots?(): string[]
   trashRoot: string
+  /** Folders in the Ramu folder that no project or thread is linked to. */
+  unlinkedFolders?(): Promise<UnlinkedFolder[]>
+  /** Moves those to the trash, checked again first; returns why any stayed, by path. */
+  trashUnlinked?(folders: readonly UnlinkedFolder[]): Promise<Map<string, string>>
   /** Folders Ramu keeps beside its worktrees, such as the lander's checkouts, counted as caches. */
   otherCaches(): string[]
   threads(): StorageThread[]
@@ -603,6 +611,8 @@ export class StorageService {
       )),
     )
 
+    for (const item of await this.unlinked()) items.push({ ...item, disk: await add('trash', item.bytes, item.path) })
+
     const data = this.host.userData
     const names = await readdir(data).catch(() => [] as string[])
     for (const name of names.filter((entry) => LOG.test(entry))) {
@@ -951,6 +961,23 @@ export class StorageService {
     }
   }
 
+  /** Folders in the Ramu folder no project is linked to; the person's own look the same, so only empty ones are safe. */
+  private async unlinked(): Promise<StorageItem[]> {
+    const found = (await this.host.unlinkedFolders?.()) ?? []
+    const measured = await this.measureSizes(found.filter(({ empty }) => !empty).map(({ path }) => path))
+    return found.map(({ path, name, empty }) => ({
+      id: `${UNLINKED}${path}`,
+      category: 'trash' as const,
+      label: name,
+      path,
+      bytes: measured.get(path) ?? 0,
+      thread: 'none' as const,
+      ...(empty ? { empty } : {}),
+      removable: true,
+      undo: 'none' as const,
+    }))
+  }
+
   /**
    * Threads' folders with files in them but no worktree: a clone, pictures or notes an agent left beside its checkout.
    * Nothing removes one by itself; Free up space shows what it holds and the person decides.
@@ -1102,6 +1129,15 @@ export class StorageService {
     const measured = this.last.items
     let threads = new Map<string, StorageThread>()
     let readAt = -Infinity
+    const unlinked: StorageItem[] = []
+    const done = (item: StorageItem, kept?: string | null) =>
+      result.removed.push({
+        id: item.id,
+        label: item.label,
+        bytes: item.bytes,
+        undo: item.undo,
+        ...(kept ? { keptAt: kept } : {}),
+      })
     for (const id of new Set(ids)) {
       const item = measured.find((entry) => entry.id === id)
       if (Date.now() - readAt >= THREADS_FRESH_MS) {
@@ -1115,6 +1151,10 @@ export class StorageService {
       const skip = (reason: string) => result.skipped.push({ id, label: item.label, reason })
       if (!item.removable) {
         skip('Ramu does not remove this from here.')
+        continue
+      }
+      if (isUnlinkedItem(item)) {
+        unlinked.push(item)
         continue
       }
       // The trash is emptied by its own owner, never by path.
@@ -1133,20 +1173,25 @@ export class StorageService {
           skip(kept.slice(5))
           continue
         }
-        result.freedBytes += item.bytes
-        result.removed.push({
-          id,
-          label: item.label,
-          bytes: item.bytes,
-          undo: item.undo,
-          ...(kept ? { keptAt: kept } : {}),
-        })
+        done(item, kept)
       } catch (error) {
         skip(error instanceof Error ? error.message : String(error))
       }
     }
+    // Together, so the folders with nothing in them are one step in the trash.
+    if (unlinked.length && this.host.trashUnlinked) {
+      const stayed = await this.host.trashUnlinked(
+        unlinked.map((item) => ({ path: item.path, name: item.label, empty: !!item.empty })),
+      )
+      for (const item of unlinked) {
+        const reason = stayed.get(item.path)
+        if (reason) result.skipped.push({ id: item.id, label: item.label, reason })
+        else done(item)
+      }
+      result.trashed = unlinked.length - stayed.size
+    }
     // A cache inside a removed worktree went with it.
-    result.freedBytes = selectedBytes(
+    result.freedBytes = freedBytes(
       measured,
       result.removed.map((entry) => entry.id),
     )
