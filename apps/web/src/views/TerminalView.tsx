@@ -1,3 +1,4 @@
+import { fullPath } from '../sidebar/explorer/paths'
 import { terminalTheme } from '../theme/terminalTheme'
 import { exitClosesTab } from '@ramu/shared/terminalExit'
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
@@ -628,7 +629,7 @@ export function TerminalView({
               const cwd = item.repoId ? ws.binding(taskId, item.repoId)?.cwd : undefined
               if (cwd)
                 for (const entry of item.items?.length ? item.items : item.path ? [{ path: item.path }] : [])
-                  paths.push(`${cwd}/${entry.path}`)
+                  paths.push(fullPath(cwd, entry.path))
             } catch {
               /* not ours */
             }

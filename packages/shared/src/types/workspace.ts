@@ -531,7 +531,10 @@ export interface TransferChunk {
   bytes: number
 }
 
-/** What a copy reads from: items in a project on that host, or absolute paths on that host (a desktop drop). */
+/**
+ * What a copy reads from: items as a thread on that host shows them (in its folders, or outside them as
+ * `HOST_FILES_REPO`), or absolute paths on that host (a desktop drop).
+ */
 export type TransferSource = { taskId: string; repoId: string; paths: string[] } | { paths: string[] }
 
 /** Where a copy lands: a folder of a project, or that host's Downloads folder. */

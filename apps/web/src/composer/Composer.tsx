@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import type { Attachment, FileContext } from '@ramu/shared/types'
 import { invoke as ownInvoke, ramu } from '../ipc'
+import { HOST_FILES_REPO, shownFilePath } from '@ramu/shared/workspace/fileLinks'
 import {
   ComposerSuggestions,
   FILE_DRAG_TYPE,
@@ -346,6 +347,17 @@ export function Composer({
   const uploadQueue = useRef(Promise.resolve())
   const pendingUploads = useRef(0)
   const pastedCount = useRef(0)
+  /** Folders dropped here are named by their paths, a line each at the cursor. */
+  const insertFolders = (paths: string[]) => {
+    const input = ref.current
+    if (!input) return
+    const text = paths.map((path) => JSON.stringify(path)).join('\n')
+    const start = input.selectionStart
+    const insertion = `${start && !/\s$/.test(input.value.slice(0, start)) ? '\n' : ''}${text}\n`
+    input.setRangeText(insertion, start, input.selectionEnd, 'end')
+    setCaret(start + insertion.length)
+    input.focus()
+  }
   const importFiles = (given?: File[], dropped = false): Promise<boolean> => {
     if (viewOnly || !onAttachmentsChange) return Promise.resolve(false)
     if (attachBlocked) {
@@ -395,16 +407,7 @@ export function Composer({
           const paths = files.map((file) => ramu.pathForFile(file))
           const info = await ramu.invoke('files.dropInfo', paths.filter(Boolean))
           const folders = new Set(info.filter((entry) => entry.kind === 'dir').map((entry) => entry.path))
-          const input = ref.current
-          if (folders.size && input) {
-            const text = [...folders].map((path) => JSON.stringify(path)).join('\n')
-            const start = input.selectionStart,
-              end = input.selectionEnd
-            const insertion = `${start && !/\s$/.test(input.value.slice(0, start)) ? '\n' : ''}${text}\n`
-            input.setRangeText(insertion, start, end, 'end')
-            setCaret(start + insertion.length)
-            input.focus()
-          }
+          if (folders.size) insertFolders([...folders])
           files = files.filter((_, index) => !folders.has(paths[index]!))
         }
         if (
@@ -723,10 +726,16 @@ export function Composer({
               ? [{ path: item.path, kind: item.kind }]
               : []
           const picked: { repoId: string; path: string }[] = []
+          const folders: string[] = []
           let all: { repoId: string; path: string }[] | null = null
           for (const entry of list) {
             if (entry.kind !== 'dir') {
               picked.push({ repoId: item.repoId, path: entry.path })
+              continue
+            }
+            // A folder outside the thread's own is named by its path, as one from Finder is.
+            if (item.repoId === HOST_FILES_REPO) {
+              folders.push(shownFilePath(item.repoId, entry.path))
               continue
             }
             // A folder adds the files inside it.
@@ -734,7 +743,9 @@ export function Composer({
             const prefix = entry.path ? `${entry.path}/` : ''
             picked.push(...all.filter((file) => file.repoId === item.repoId && file.path.startsWith(prefix)))
           }
+          if (folders.length) insertFolders(folders)
           if (!picked.length) {
+            if (folders.length) return
             setAttachmentError(t('Nothing to add: those folders have no files.'))
             return
           }

@@ -1,15 +1,15 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { useQueries } from '@tanstack/react-query'
-import { ArrowUp, Copy } from '@/icons'
+import { ArrowUp } from '@/icons'
 import { TreeLoading } from './TreeLoading'
 import { Button } from '@/components/desktop-button'
-import { HOST_FILES_REPO } from '@ramu/shared/workspace/fileLinks'
+import { HOST_FILES_REPO, hostFilesBinding } from '@ramu/shared/workspace/fileLinks'
 import type { DirEntry } from '@ramu/shared/types'
 import { t, useLanguage } from '../../i18n'
 import { copyText } from '../../ipc'
 import { useContextMenu } from '../../Menu'
 import { notifyError } from '../../chat/Notifications'
-import { fileActionEntries, fileActions } from '../../views/fileActions'
+import { endPinDrag } from '../../workspace/pinned'
 import { errorText } from '../../workspace/TaskPane'
 import { useHost } from '../../workspace/HostProvider'
 import { useWorkspace } from '../../workspace/workspace'
@@ -17,14 +17,18 @@ import { useListPicked } from '../../lib/listDetail'
 import { ipcQueryKeyOn } from '../../dataQueries'
 import { queryInvokerFor } from '../../git/hostQuery'
 import { ICON_BUTTON_CLASS, REPO_TREE_CLASS, TREE_CHILDREN_CLASS, TREE_ROOT_CLASS } from './constants'
-import { isWithin, parentOf } from './paths'
+import { explorerMenuEntries } from './menuEntries'
+import { fullPath, isWithin, parentOf } from './paths'
+import { explorerClipboard } from './shared'
+import { copyItems, downloadItems, dragItems } from './treeItems'
+import { useTreePick } from './treePick'
 import { TreeCaret } from './TreeCaret'
 import { TreeRow, type TreeRowHandlers } from './TreeRow'
 import { useKeptState } from '../../lib/folds'
 import { useExplorerReveal } from './explorerReveal'
 import { GrowingRows } from '@/components/growing-rows'
 
-const absolute = (path: string) => `/${path}`
+const absolute = (path: string) => fullPath('/', path)
 const ignore = () => {}
 
 /** Opens `dir` and every folder above it. */
@@ -40,8 +44,8 @@ const withParents = (current: Set<string>, dir: string) => {
 /**
  * The host's disk around a place outside the thread's folders: a file the thread opened, such as a report an agent
  * wrote to a temp folder, or a folder shown in Files, such as a repository an agent cloned on another host. It starts
- * at that place's folder and can step up toward `/`; it only browses, since changes to files outside the thread's
- * folders go through the editor.
+ * at that place's folder and can step up toward `/`. Its rows pick, copy and drag as a repository's do, but nothing here
+ * changes what is there: that goes through the editor.
  */
 export function HostFolderTree({
   taskId,
@@ -64,8 +68,7 @@ export function HostFolderTree({
     () => new Set([parentOf(filePath ?? folder ?? '')]),
   )
   const [opened, setOpened] = useKeptState<string | null>(`host-tree-file:${treeKey}`, null)
-  const [target, setTarget] = useState<DirEntry | null>(null)
-  const [picked, setPicked] = useState<string | null>(null)
+  const [target, setTarget] = useState<DirEntry>({ name: absolute(root), path: root, kind: 'dir' })
   const selectedRow = useRef<HTMLButtonElement>(null)
   const pickedRow = useRef<HTMLButtonElement>(null)
   const scrollToPicked = useRef(false)
@@ -80,13 +83,6 @@ export function HostFolderTree({
     setRoot((current) => (current === '' || isWithin(dir, current) ? current : dir))
     setOpen((current) => withParents(current, dir))
   }, [filePath, opened, setOpened, setRoot, setOpen])
-  // A folder shown in Files opens here, selected, with the folder above it as the root unless the view holds it.
-  useExplorerReveal(host.id, ws.workspaceOf(taskId), HOST_FILES_REPO, (path) => {
-    setRoot((current) => (current === '' || (path !== current && isWithin(path, current)) ? current : parentOf(path)))
-    setOpen((current) => withParents(current, path))
-    setPicked(path)
-    scrollToPicked.current = true
-  })
   const directories = [...open].filter((dir) => root === '' || isWithin(dir, root))
   const listings = useQueries({
     queries: directories.map((dir) => ({
@@ -100,6 +96,45 @@ export function HostFolderTree({
     const listing = listings[index]
     if (listing?.data) children[dir] = listing.data
     else if (listing?.error) children[dir] = listing.error
+  })
+  const toggle = (dir: string) =>
+    setOpen((current) => {
+      const next = new Set(current)
+      if (next.has(dir)) next.delete(dir)
+      else next.add(dir)
+      return next
+    })
+  const {
+    picked,
+    pickedEntries,
+    showFolderSelection,
+    setShowFolderSelection,
+    pick,
+    pickRow,
+    pickForMenu,
+    pickForDrag,
+    onPickKey,
+  } = useTreePick({
+    repoId: HOST_FILES_REPO,
+    root,
+    entriesOf: (dir) => {
+      const listing = children[dir]
+      return listing instanceof Error ? undefined : listing?.entries
+    },
+    open,
+    toggle,
+  })
+  useLayoutEffect(() => {
+    // Another tab takes the selection along, as in the repository's tree.
+    pick(filePath ? [filePath] : [])
+  }, [filePath, pick])
+  // A folder shown in Files opens here, selected, with the folder above it as the root unless the view holds it.
+  useExplorerReveal(host.id, ws.workspaceOf(taskId), HOST_FILES_REPO, (path) => {
+    setRoot((current) => (current === '' || (path !== current && isWithin(path, current)) ? current : parentOf(path)))
+    setOpen((current) => withParents(current, path))
+    setShowFolderSelection(true)
+    pick([path])
+    scrollToPicked.current = true
   })
   // Scroll the opened file into view once its row has rendered, then leave scrolling to the person.
   const revealed = useRef<string | null>(null)
@@ -119,65 +154,65 @@ export function HostFolderTree({
     return () => window.removeEventListener('ramu:refresh-explorer', refresh)
   })
 
-  const toggle = (dir: string) =>
-    setOpen((current) => {
-      const next = new Set(current)
-      if (next.has(dir)) next.delete(dir)
-      else next.add(dir)
-      return next
-    })
   const listPicked = useListPicked()
   const openFile = (path: string, preview: boolean) => {
     ws.openView(taskId, { kind: 'file', repoId: HOST_FILES_REPO, path, preview })
     listPicked()
   }
-  const copy = (path: string) =>
-    void copyText(absolute(path)).catch((reason) => notifyError(errorText(reason), 'Files'))
-  const context = useContextMenu('File actions', [
-    // Finder shows only this computer's disk; a file on another host is downloaded instead.
-    ...(target && (host.isLocal || target.kind === 'file')
-      ? fileActionEntries(
-          fileActions(host, taskId, HOST_FILES_REPO, target.path).filter(
-            (action) => action.key === 'reveal' || target.kind === 'file',
-          ),
-        )
-      : []),
-    {
-      key: 'copy-path',
-      label: (
-        <>
-          <Copy size={14} />
-          {t('Copy path')}
-        </>
-      ),
-      onSelect: () => target && copy(target.path),
-    },
-  ])
+  const fail = (reason: unknown) => notifyError(errorText(reason), 'Files')
+  const binding = hostFilesBinding(taskId)
+  const here = { hostId: host.id, taskId, repoId: HOST_FILES_REPO, cwd: binding.cwd }
+  const setClip = (paths: string[], cut: boolean) => copyItems(here, host.isLocal, paths, cut)
+  const multi = picked.length > 1 && picked.includes(target.path)
+  const context = useContextMenu(
+    'File actions',
+    explorerMenuEntries({
+      ws,
+      hostId: host.id,
+      isLocal: host.isLocal,
+      taskId,
+      binding,
+      target,
+      targets: multi ? pickedEntries : [target],
+      multi,
+      busy: false,
+      setClip,
+      download: (entries) => void downloadItems(here, entries).catch(fail),
+      copy: (text) => copyText(text).catch(fail),
+    }),
+  )
+  const targetRoot = () => setTarget({ name: absolute(root), path: root, kind: 'dir' })
   const handlers: TreeRowHandlers = {
     onContextMenu: (event, entry) => {
+      pickForMenu(entry)
       setTarget(entry)
       context.onContextMenu(event)
     },
     onContextKey: (event, entry) => {
-      setTarget(entry)
-      context.onKeyDown(event)
+      if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+        setTarget(entry)
+        context.onKeyDown(event)
+      }
     },
     onDragOver: ignore,
     onDragLeave: ignore,
     onDrop: ignore,
-    onDragEnd: ignore,
-    onDragStart: (event) => event.preventDefault(),
+    onDragEnd: () => {
+      endPinDrag()
+      explorerClipboard.dragging = null
+    },
+    onDragStart: (event, entry) => dragItems(event, here, entry, pickForDrag(entry), taskId),
     onOpenPinned: (entry) => {
       if (entry.kind === 'file') openFile(entry.path, false)
     },
-    onClick: (_event, entry) => {
-      setPicked(entry.kind === 'dir' ? entry.path : null)
+    onClick: (event, entry) => {
+      if (pickRow(entry, event)) return
       if (entry.kind === 'dir') toggle(entry.path)
       else openFile(entry.path, true)
     },
   }
 
-  const needed = [picked, filePath].filter((path): path is string => !!path)
+  const needed = [picked.at(-1), filePath].filter((path): path is string => !!path)
   const needsRow = (entry: DirEntry) =>
     needed.some((path) => path === entry.path || (entry.kind === 'dir' && path.startsWith(`${entry.path}/`)))
   const render = (dir: string, depth: number) => {
@@ -202,10 +237,14 @@ export function HostFolderTree({
                   repoId={HOST_FILES_REPO}
                   isOpen={open.has(entry.path)}
                   isSelected={isFile && entry.path === filePath}
-                  isPicked={entry.path === picked}
+                  isPicked={picked.includes(entry.path) && (isFile || showFolderSelection)}
                   isDropTarget={false}
                   rowRef={
-                    isFile && entry.path === filePath ? selectedRow : entry.path === picked ? pickedRow : undefined
+                    isFile && entry.path === filePath
+                      ? selectedRow
+                      : entry.path === picked.at(-1)
+                        ? pickedRow
+                        : undefined
                   }
                   handlers={handlers}
                 />
@@ -231,7 +270,15 @@ export function HostFolderTree({
   }
 
   return (
-    <div className={REPO_TREE_CLASS}>
+    <div
+      className={REPO_TREE_CLASS}
+      onKeyDown={(event) => {
+        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'c' && picked.length) {
+          event.preventDefault()
+          setClip(picked, false)
+        } else onPickKey(event)
+      }}
+    >
       {context.menu}
       <div className="flex items-center gap-0.5">
         <Button
@@ -239,8 +286,14 @@ export function HostFolderTree({
           className={`${TREE_ROOT_CLASS} min-w-0 flex-1`}
           onClick={() => toggle(root)}
           onContextMenu={(event) => {
-            setTarget({ name: absolute(root), path: root, kind: 'dir' })
+            targetRoot()
             context.onContextMenu(event)
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+              targetRoot()
+              context.onKeyDown(event)
+            }
           }}
           title={absolute(root)}
         >
