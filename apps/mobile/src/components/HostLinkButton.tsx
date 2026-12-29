@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { linkNamedHost, type LinkProgress } from '@ramu/shared/hostLinkFlow'
 import { plainLinkError } from '@ramu/shared/hostLinks'
@@ -7,6 +7,7 @@ import { peerHost, useLinkTransport } from '../runtime/hostLinking'
 import { useStore } from '../runtime/store'
 import { showError } from '../runtime/toast'
 import { font, space } from '../theme'
+import { AskActions } from './RequestCard'
 import { Button, T, Toggle } from './ui'
 
 /**
@@ -18,12 +19,15 @@ export function HostLinkButton({
   fromName,
   hostId,
   onLinked,
+  children,
 }: {
   name: string
   fromName?: string
   /** The host the thread runs on. */
   hostId?: string
   onLinked: () => void
+  /** The other answer, beside Link. */
+  children?: ReactNode
 }) {
   const say = useSay()
   const { computers } = useStore()
@@ -88,11 +92,14 @@ export function HostLinkButton({
           {error}
         </T>
       ) : null}
-      <Button
-        title={progress ? say('Linking…') : error ? say('Try again') : say('Link')}
-        disabled={!!progress || !source}
-        onPress={link}
-      />
+      <AskActions start>
+        <Button
+          title={progress ? say('Linking…') : error ? say('Try again') : say('Link')}
+          disabled={!!progress || !source}
+          onPress={link}
+        />
+        {children}
+      </AskActions>
     </>
   )
 }

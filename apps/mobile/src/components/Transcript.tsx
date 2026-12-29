@@ -151,7 +151,7 @@ import {
 } from '@ramu/shared/chat/resolvedApprovals'
 import { elicitationAnswers, elicitationOutcome, secretFields, secretOutcome } from '@ramu/shared/chat/resolvedRequests'
 import type { ApprovalFact } from '@ramu/shared/types'
-import { AskActions, AskCard, FactChip, RequestCard, RequestCode, RequestDetails } from './RequestCard'
+import { ApprovalAnswers, AskActions, AskCard, FactChip, RequestCard, RequestCode, RequestDetails } from './RequestCard'
 import { ResolvedBox, ResolvedPart } from './ResolvedDetail'
 import {
   ROW_FILL,
@@ -288,7 +288,7 @@ import { LearningSuggestion } from './LearningReviews'
 import { SplitCard } from './SplitCard'
 import { RoutineCard } from './RoutineCard'
 import { useReadingScale } from '../runtime/useReadingScale'
-import { actionRequest, answersFitRow } from '@ramu/shared/chat/answerRow'
+import { actionRequest, answersFitRow, labelsFitRow } from '@ramu/shared/chat/answerRow'
 import { ActionAnswers, OpenThreadViewer } from './ActionPlaceButton'
 import { useOpenThread } from './paneContext'
 import { afterDismissals, whenUncovered } from '../runtime/presentation'
@@ -3648,6 +3648,7 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
         { text: say('Cancel'), style: 'cancel' as const },
       ])
   }
+  const notNow = <Button kind="secondary" title={say('Not now')} onPress={() => decide(chatId, item.id, 'deny')} />
   // An outward action's card shows its content in full, so a clipped summary of it would only repeat it.
   const summary = item.outward && view.summary?.kind === 'text' ? null : view.summary
   const details = view.details ?? (item.outward && item.command ? { kind: 'code' as const, text: item.command } : null)
@@ -3689,30 +3690,25 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
               fromName={item.hostLink.fromName}
               hostId={chat?.computerId}
               onLinked={() => decide(chatId, item.id, 'allow')}
-            />
+            >
+              {notNow}
+            </HostLinkButton>
           ) : item.projectLocation ? (
-            <Button title={say('Create repository')} onPress={createProject} />
+            <AskActions start>
+              <Button title={say('Create repository')} onPress={createProject} />
+              {notNow}
+            </AskActions>
           ) : (
-            <Button
-              title={say('Allow once')}
-              accessibilityLabel={`${say('Allow once')}. ${say('Applies to this request only.')}`}
-              disabled={sensitive && !confirmed}
-              onPress={() => decide(chatId, item.id, 'allow')}
-            />
+            <ApprovalAnswers
+              item={item}
+              allowDisabled={sensitive && !confirmed}
+              onAllow={() => decide(chatId, item.id, 'allow')}
+              onAlways={() => decide(chatId, item.id, 'allow', 'thread')}
+              onDeny={() => decide(chatId, item.id, 'deny')}
+            >
+              {always.length ? <Button kind="ghost" title={say('Always allow…')} onPress={chooseAlways} /> : null}
+            </ApprovalAnswers>
           )}
-          {item.inThread ? (
-            <Button
-              kind="secondary"
-              title={say(item.productionDeploy ? 'Allow production deploys in this thread' : 'Always in this thread')}
-              onPress={() => decide(chatId, item.id, 'allow', 'thread')}
-            />
-          ) : null}
-          <Button
-            kind="secondary"
-            title={say(item.projectLocation || item.hostLink ? 'Not now' : 'Deny')}
-            onPress={() => decide(chatId, item.id, 'deny')}
-          />
-          {always.length ? <Button kind="ghost" title={say('Always allow…')} onPress={chooseAlways} /> : null}
           {sensitive ? (
             <T size={font.caption} tone="text2">
               {say('Sensitive data is never allowed in advance; each send asks.')}
@@ -3767,6 +3763,7 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
           {chat && !viewer ? (
             <Button
               kind="ghost"
+              size="sm"
               title={say('Change…')}
               accessibilityLabel={say('Change where the repository goes')}
               onPress={() =>
@@ -4119,7 +4116,10 @@ function ElicitationCard({ item, chatId }: { item: Extract<TranscriptItem, { kin
   const [answers, setAnswers] = useState<Record<string, string>>(() =>
     Object.fromEntries(item.request.fields.map((f) => [f.id, f.defaultValue ?? ''])),
   )
+  const [opened, setOpened] = useState(false)
   if (item.outcome) return <ResolvedElicitation item={item} />
+  const link =
+    item.request.mode === 'url' && /^https?:\/\//i.test(item.request.url ?? '') ? new URL(item.request.url!) : null
   return (
     <TranscriptRow
       label={`${item.request.serverName}, ${say('Waiting for your input')}`}
@@ -4131,14 +4131,10 @@ function ElicitationCard({ item, chatId }: { item: Extract<TranscriptItem, { kin
       below={
         <View style={{ gap: space.m }}>
           <T>{item.request.message}</T>
-          {item.request.mode === 'url' && item.request.url ? (
-            <Button
-              title={say('Open request')}
-              onPress={() => {
-                const url = item.request.url!
-                if (/^https?:\/\//i.test(url)) void openLink(url)
-              }}
-            />
+          {link ? (
+            <T size={font.caption} tone="text2">
+              {link.host} · {say('Complete the request in your browser, then continue here.')}
+            </T>
           ) : null}
           {item.request.fields.map((f) => (
             <View key={f.id} style={{ gap: space.s }}>
@@ -4158,14 +4154,26 @@ function ElicitationCard({ item, chatId }: { item: Extract<TranscriptItem, { kin
               />
             </View>
           ))}
-          <AskActions>
+          <AskActions start={!!link}>
+            {/* As a request to act does: the page first, and once it has been opened, saying it is done. */}
+            {link ? (
+              <Button
+                kind={opened ? 'secondary' : 'primary'}
+                title={say('Open request')}
+                onPress={() => {
+                  setOpened(true)
+                  void openLink(link.href)
+                }}
+              />
+            ) : null}
             <Button
               kind="secondary"
               title={say('Decline')}
               onPress={() => elicitation(chatId, item.id, 'decline', {})}
             />
             <Button
-              title={say('Submit')}
+              kind={link && !opened ? 'secondary' : 'primary'}
+              title={say(item.request.mode === 'url' ? 'Continue' : 'Submit')}
               disabled={item.request.fields.some((f) => f.required && !elicitationAnswered(f, answers[f.id] ?? ''))}
               onPress={() => elicitation(chatId, item.id, 'accept', answers)}
             />
@@ -4185,6 +4193,7 @@ function SecretCard({ item, chatId }: { item: Extract<TranscriptItem, { kind: 's
   const { answerSecret } = useStore()
   const fields = [item.request, ...(item.request.more ?? [])]
   const several = fields.length > 1
+  const links = [...new Set(fields.flatMap((field) => (field.url ? [field.url] : [])))]
   const [secrets, setSecrets] = useState<string[]>(() => fields.map(() => ''))
   const filled = fields.every((_, index) => !!secrets[index]?.trim())
   if (item.outcome) return <ResolvedSecret item={item} />
@@ -4199,14 +4208,18 @@ function SecretCard({ item, chatId }: { item: Extract<TranscriptItem, { kind: 's
       below={
         <View style={{ gap: space.m }}>
           <T>{item.request.reason}</T>
-          {[...new Set(fields.flatMap((field) => (field.url ? [field.url] : [])))].map((url) => (
-            <Button
-              key={url}
-              kind="secondary"
-              title={say('Open {0}', { 0: new URL(url).host })}
-              onPress={() => void openLink(url)}
-            />
-          ))}
+          {links.length ? (
+            <AskActions start>
+              {links.map((url) => (
+                <Button
+                  key={url}
+                  kind="secondary"
+                  title={say('Open {0}', { 0: new URL(url).host })}
+                  onPress={() => void openLink(url)}
+                />
+              ))}
+            </AskActions>
+          ) : null}
           {fields.map((field, index) => (
             <View key={index} style={{ gap: space.xs }}>
               {/* With one value the card's title names it; with several each field says which it is. */}
@@ -4384,6 +4397,7 @@ function ElicitationInput({
   onChange(value: string): void
 }) {
   const say = useSay()
+  const scale = useReadingScale()
   const choices =
     field.type === 'boolean'
       ? [
@@ -4394,7 +4408,16 @@ function ElicitationInput({
   if (choices.length) {
     const selected = field.type === 'array' ? selectedChoices(value) : []
     return (
-      <OptionGroup radio={field.type !== 'array'}>
+      <OptionGroup
+        radio={field.type !== 'array'}
+        row={
+          field.type !== 'array' &&
+          labelsFitRow(
+            choices.map((choice) => choice.label),
+            scale,
+          )
+        }
+      >
         {choices.map((choice) => {
           const on = field.type === 'array' ? selected.includes(choice.value) : value === choice.value
           return (
