@@ -126,6 +126,69 @@ function coveredButtons(row) {
   }
 }
 
+/**
+ * Pages that stopped their process in Electron 45.8.1 and 45.8.2, the second one only with a screen reader on
+ * (https://github.com/electron/electron/issues/56405). Ramu's own window uses the same CSS, so an Electron that stops
+ * on them must not ship.
+ */
+const stylePages = {
+  plain: `<!doctype html><title>loading</title>
+<style>.c { container-type: inline-size; display: inline-block; content-visibility: auto; }</style><body><script>
+const all = [0, 1, 2].map(() => {
+  const box = document.createElement('span'); box.className = 'c';
+  const child = document.createElement('span'); box.append(child); document.body.append(box);
+  return child;
+});
+const read = (one) => [one.checkVisibility(), getComputedStyle(one).width];
+all.forEach(read);
+document.body.style.fontSize = '14px';
+all.forEach(read);
+document.title = 'survived';
+</script>`,
+  screenReader: `<!doctype html><title>loading</title>
+<style>.card { container-type: inline-size; content-visibility: auto; }</style><body>
+<div style="height: 5000px"></div><div class="card"><span id="child">a</span><p id="text">b</p></div><script>
+const frames = () => new Promise((next) => requestAnimationFrame(() => requestAnimationFrame(next)));
+(async () => {
+  document.body.offsetTop;
+  await frames();
+  child.offsetTop;
+  text.firstChild.data = 'updated';
+  document.body.offsetTop;
+  child.style.color = 'red';
+  document.body.style.outlineOffset = '1px';
+  getComputedStyle(document.body).outlineOffset;
+  document.title = 'survived';
+})();
+</script>`,
+}
+
+/** Runs in the app: loads one page in a hidden window of its own and says how it went. */
+async function stylePageResult({ app, BrowserWindow }, { html, screenReader }) {
+  if (screenReader)
+    app.setAccessibilitySupportFeatures([
+      'nativeAPIs',
+      'webContents',
+      'inlineTextBoxes',
+      'extendedProperties',
+      'screenReader',
+    ])
+  // A session of its own, since the app's runs no inline scripts.
+  const webPreferences = { backgroundThrottling: false, partition: 'style-pages' }
+  const window = new BrowserWindow({ show: false, webPreferences })
+  try {
+    return await new Promise((done) => {
+      window.webContents.on('render-process-gone', (_event, { reason, exitCode }) => done(`${reason} ${exitCode}`))
+      window.webContents.on('page-title-updated', (_event, title) => title === 'survived' && done(title))
+      setTimeout(() => done('no answer'), 10_000)
+      void window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`).catch(() => {})
+    })
+  } finally {
+    window.destroy()
+    if (screenReader) app.setAccessibilitySupportFeatures([])
+  }
+}
+
 test('desktop shell starts without fatal errors', async () => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'ramu-smoke-')))
   const profile = join(dir, 'profile')
@@ -445,6 +508,34 @@ test('desktop shell starts without fatal errors', async () => {
       [taskId, label],
     )
     assert.equal(await page.locator('[data-place="pulls"][aria-current="true"]').count(), 1, `${label} opens nothing`)
+    // A page whose process stops is loaded again in the same window. Playwright lets go of a page that crashed, so
+    // the new one is read through the app.
+    const processId = () =>
+      app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getOSProcessId())
+    const before = await processId()
+    await app.evaluate(({ BrowserWindow }) => {
+      setTimeout(() => BrowserWindow.getAllWindows()[0].webContents.forcefullyCrashRenderer())
+    })
+    let reopened = false
+    for (const until = Date.now() + 20_000; !reopened && Date.now() < until; await delay(200)) {
+      const now = await processId()
+      if (!now || now === before) continue
+      reopened = await app
+        .evaluate(({ BrowserWindow }) =>
+          BrowserWindow.getAllWindows()[0].webContents.executeJavaScript(
+            `!!document.querySelector('.shell .sidebar-place')`,
+          ),
+        )
+        // The page is still being replaced.
+        .catch(() => false)
+    }
+    assert.equal(reopened, true, 'A page that crashed opens again')
+    for (const [name, html] of Object.entries(stylePages))
+      assert.equal(
+        await app.evaluate(stylePageResult, { html, screenReader: name === 'screenReader' }),
+        'survived',
+        `This Electron stops on the ${name} page of electron/electron#56405`,
+      )
     assert.equal(app.process().exitCode, null, 'Electron exited during startup')
     assert.equal(page.isClosed(), false, 'The desktop window closed during startup')
     assert.deepEqual(errors, [], 'Renderer errors during startup')

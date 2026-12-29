@@ -3876,6 +3876,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Nothing to review': 'Tidak ada yang perlu ditinjau',
   'or drop a folder here': 'atau seret folder ke sini',
   'Quit Ramu': 'Keluar dari Ramu',
+  'This window stopped working': 'Jendela ini berhenti bekerja',
+  'Your threads keep running in the background. Each stop is noted under Settings → About → Problems.':
+    'Thread Anda tetap berjalan di latar belakang. Setiap kejadian dicatat di Pengaturan → Tentang → Masalah.',
   Today: 'Hari ini',
   Yesterday: 'Kemarin',
   Daily: 'Harian',

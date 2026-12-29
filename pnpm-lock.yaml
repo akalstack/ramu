@@ -192,8 +192,8 @@ catalogs:
       specifier: ^19.3.0
       version: 19.3.0
     electron:
-      specifier: 45.8.2
-      version: 45.8.2
+      specifier: 45.8.0
+      version: 45.8.0
     luxon:
       specifier: ^3.7.2
       version: 3.7.2
@@ -258,7 +258,7 @@ importers:
         version: 10.0.1(eslint@10.17.0(jiti@2.7.0)(supports-color@8.1.1))
       electron:
         specifier: 'catalog:'
-        version: 45.8.2(supports-color@8.1.1)
+        version: 45.8.0(supports-color@8.1.1)
       eslint:
         specifier: ^10.17.0
         version: 10.17.0(jiti@2.7.0)(supports-color@8.1.1)
@@ -403,7 +403,7 @@ importers:
         version: 1.0.0
       electron:
         specifier: 'catalog:'
-        version: 45.8.2(supports-color@8.1.1)
+        version: 45.8.0(supports-color@8.1.1)
       electron-vite:
         specifier: 6.0.0
         version: 6.0.0(supports-color@8.1.1)(vite@8.4.5(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1))
@@ -5765,8 +5765,8 @@ packages:
     resolution: {integrity: sha512-j9ETcBGJaXxAY/b6UBpR7LZfjdU4BAO+yvr4ifqHEdyuc3UNCy91PDGkWKY5UQ4coHNYfnwFggrqD6QPeFGAlg==}
     engines: {node: '>=8.0.0'}
 
-  electron@45.8.2:
-    resolution: {integrity: sha512-m8Nk0X0bvjDBzMiFaOAW55ZuL/Bd8E76RpWfKCLDnQSNck+pVjAVybLfSAd5ju6boPpZsetOKpTs/7/RND9mTQ==}
+  electron@45.8.0:
+    resolution: {integrity: sha512-gbNQuhxd9nqOG43MJyKs2AXjFuPlDcD3mVQAz/k6/fKuwV0xvKl8J4bikC/+b483WCcH/uy+RXtgw6BJ0k/mTQ==}
     engines: {node: '>= 22.12.0'}
     hasBin: true
 
@@ -15214,7 +15214,7 @@ snapshots:
       - supports-color
     optional: true
 
-  electron@45.8.2(supports-color@8.1.1):
+  electron@45.8.0(supports-color@8.1.1):
     dependencies:
       '@electron-internal/extract-zip': 1.0.8
       '@electron/get': 5.1.0(supports-color@8.1.1)

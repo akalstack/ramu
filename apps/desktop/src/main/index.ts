@@ -53,11 +53,12 @@ import { voiceErrorMessage } from '@ramu/shared/voice/bridge'
 import { newerVersion } from '@ramu/shared/version'
 import { DesktopUpdater, UPDATE_FAILED } from './desktopUpdater'
 import { markUpdateRestart, startsQuietly, takeUpdateRestart } from './updateRestart'
-import { whileStarting } from './startupWindow'
+import { plainPage, whileStarting } from './startupWindow'
 import { serviceIsIdle } from '@ramu/shared/serviceIdle'
 import { ServiceRestart } from './serviceRestart'
 import { ServiceWatch } from './serviceWatch'
 import { AppDialogs } from './appDialogs'
+import { OPEN_AGAIN_URL, recoverPage } from './pageRecovery'
 import { UNATTENDED_IDLE_SECONDS, installsAtLaunch, mayInstallUnattended } from './unattendedUpdate'
 import { rememberBounds, savedBounds } from './windowBounds'
 import { runtimeBuild } from '@ramu/server/build'
@@ -531,9 +532,11 @@ async function main() {
         client: { kind: 'desktop', version: app.getVersion(), platform: process.platform },
       },
     ]).catch(() => {})
-  app.on('render-process-gone', (_event, _contents, details) => {
+  app.on('render-process-gone', (_event, contents, details) => {
+    // Only the built-in browser's pages keep a session of their own; a website that stops is not Ramu's window.
+    const what = contents.session === session.defaultSession ? 'A window' : 'A page in the built-in browser'
     if (details.reason !== 'clean-exit')
-      desktopCrash(`A window stopped: ${details.reason} (exit code ${details.exitCode})`, '')
+      desktopCrash(`${what} stopped: ${details.reason} (exit code ${details.exitCode})`, '')
   })
   app.on('child-process-gone', (_event, details) => {
     if (details.reason !== 'clean-exit' && details.reason !== 'killed')
@@ -932,6 +935,25 @@ async function main() {
     process.env.ELECTRON_RENDERER_URL
       ? window.loadURL(`${process.env.ELECTRON_RENDERER_URL}?${new URLSearchParams(query)}`)
       : window.loadFile(join(import.meta.dirname, '../renderer/index.html'), { query })
+  const loadShell = () =>
+    process.env.ELECTRON_RENDERER_URL ? win.loadURL(process.env.ELECTRON_RENDERER_URL) : loadRenderer(win, {})
+  /** Loads `window`'s page again if its process stops, and shows a plain page once it keeps stopping. */
+  const keepPageOpen = (window: BrowserWindow, load: () => unknown) =>
+    recoverPage(window, {
+      load,
+      showStopped: () =>
+        window.loadURL(
+          plainPage({
+            title: t('This window stopped working'),
+            detail: t(
+              'Your threads keep running in the background. Each stop is noted under Settings → About → Problems.',
+            ),
+            background: windowColor(),
+            action: { label: t('Open again'), url: OPEN_AGAIN_URL },
+          }),
+        ),
+    })
+  keepPageOpen(win, loadShell)
   // On Windows a Squirrel install starts through Update.exe, which follows the app across updates; a launcher that
   // named the versioned Ramu.exe would break after the next one.
   const squirrelUpdate = join(dirname(process.execPath), '..', 'Update.exe')
@@ -970,6 +992,7 @@ async function main() {
         // Opened only for this artifact, Ramu goes away with its last artifact window, as an app would.
         if (!win.isDestroyed() && !win.isVisible() && artifactWindows.all().length === 0) app.quit()
       })
+      keepPageOpen(window, () => loadRenderer(window, query))
       await loadRenderer(window, query)
     },
     icon: (hostId, artifactId) => {
@@ -1554,10 +1577,11 @@ async function main() {
   const liveWindow = new LiveWindow({
     file: liveWindowFile(userData),
     preload: join(import.meta.dirname, '../preload/index.cjs'),
-    load: (window) =>
-      process.env.ELECTRON_RENDERER_URL
-        ? window.loadURL(`${process.env.ELECTRON_RENDERER_URL}?live=1`)
-        : window.loadFile(join(import.meta.dirname, '../renderer/index.html'), { query: { live: '1' } }),
+    load: (window) => {
+      const load = () => loadRenderer(window, { live: '1' })
+      keepPageOpen(window, load)
+      return load()
+    },
     closed: () => sendTo(LOCAL, 'live:closed', {}),
   })
   const routing = (self: string) => ({
@@ -2429,8 +2453,8 @@ async function main() {
     // The dev server versions its pre-bundled packages (`?v=<hash>`) and answers a stale one with 504 "Outdated Optimize
     // Dep". Modules kept from earlier runs in this profile's HTTP cache hold old hashes, so start every dev run clean.
     await win.webContents.session.clearCache()
-    await win.loadURL(process.env.ELECTRON_RENDERER_URL)
-  } else await win.loadFile(join(import.meta.dirname, '../renderer/index.html'))
+  }
+  await loadShell()
 
   openArtifactWindow = (hostId, artifactId) => artifactWindows.open(hostId, artifactId)
   for (const { hostId, artifactId } of queuedArtifacts.splice(0)) artifactWindows.open(hostId, artifactId)
