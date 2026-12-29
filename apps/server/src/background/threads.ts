@@ -138,7 +138,14 @@ import { askedMessage } from '@ramu/shared/chat/visibleMessage'
 import { threadLinkTaskId } from '@ramu/shared/chat/chatReferences'
 import { linkChips } from '@ramu/shared/chat/linkChips'
 import { WRITING_STATES } from '../agent/constants'
-import { isHelperThread, isReadOnlyThread, markHelper, markReadOnly, refuseInHelper } from '../agent/readOnlyThreads'
+import {
+  isHelperThread,
+  isReadOnlyThread,
+  markHelper,
+  markReadOnly,
+  refuseInHelper,
+  TERMINAL_DEVICE,
+} from '../agent/readOnlyThreads'
 import { exemptForAnswer, exemptFromPause, heldByPause } from '../workspace/chatPause'
 import { conversationApp, isConversationThread, isInAppChat, markInAppChat } from '../workspace/channelThreads'
 import {
@@ -336,7 +343,6 @@ const PARENT_FOLDER = z
   .describe(
     'Absolute host folder to put it in, only when the person names one; defaults to where they keep their repositories.',
   )
-const TERMINAL_DEVICE = 'terminal'
 const TERMINAL_GROUP = 'terminal:'
 
 /** The process a terminal call came from, so one an agent here started is known as that agent's. */

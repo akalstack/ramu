@@ -1,4 +1,5 @@
 import type {
+  McpApprovalsBefore,
   McpConnectorConnection,
   McpConnectorGrant,
   McpConnectorInspection,
@@ -8,6 +9,7 @@ import type {
   McpConnectorProviderAccount,
   McpConnectorSelection,
   McpScope,
+  McpServerChoice,
   ToolPlace,
 } from '@ramu/shared/mcp'
 import { CLAUDE_CREDENTIAL_PROBLEM, claudeCredential } from '@ramu/shared/providers/claudeCredentials'
@@ -127,6 +129,10 @@ export class McpConnectorService {
       accounts: state.accounts,
       connections: state.connections.map((connection) => {
         const check = this.checks.get(connection.id)
+        // Who has it now: grants for an older revision of the server no longer apply.
+        const grants = state.grants.filter(
+          (grant) => grant.connectionId === connection.id && grant.revision === connection.revision,
+        )
         return {
           connection,
           status: !connection.enabled
@@ -139,16 +145,16 @@ export class McpConnectorService {
             ? { reason: check.reason, problem: check.problem, toolCount: check.toolCount }
             : {}),
           ...(!connection.enabled && leftWithoutLogin(connection) ? { reason: LOGINS_REMOVED } : {}),
-          // Who has it now: grants for an older revision of the server no longer apply.
-          granted: state.grants
-            .filter((grant) => grant.connectionId === connection.id && grant.revision === connection.revision)
-            .flatMap((grant) =>
-              grant.accountIds.map((accountId) => ({
-                provider: grant.provider,
-                accountId,
-                tools: grant.tools.map((tool) => ({ name: tool.name, approval: tool.approval })),
-              })),
-            ),
+          granted: grants.flatMap((grant) =>
+            grant.accountIds.map((accountId) => ({
+              provider: grant.provider,
+              accountId,
+              tools: grant.tools.map((tool) => ({ name: tool.name, approval: tool.approval })),
+            })),
+          ),
+          ...(grants.length && grants.every((grant) => grant.off)
+            ? { off: [...new Set(grants.flatMap((grant) => grant.off!))] }
+            : {}),
         }
       }),
       readiness: this.readiness(state),
@@ -746,9 +752,28 @@ export class McpConnectorService {
     return asked
   }
 
-  /** Always allow from a tool's approval card: the tool runs without asking from now on, for every login. */
-  allowTool(connectionId: string, toolName: string) {
-    this.policy.allowTool(connectionId, toolName)
+  /** Always allow from an approval card, for one tool or the whole server: no card from now on, for every login. */
+  allowTools(connectionId: string, toolName?: string) {
+    this.policy.allowTools(connectionId, toolName)
+    this.changed()
+  }
+
+  /** One choice for every tool that is on, for these servers and their identity accounts, or every server. */
+  setApprovals(connectionIds: readonly string[] | null, choice: McpServerChoice): McpApprovalsBefore {
+    const ids = this.policy
+      .snapshot()
+      .connections.filter(
+        (entry) =>
+          !connectionIds || connectionIds.includes(entry.id) || connectionIds.includes(entry.split?.base ?? ''),
+      )
+      .map((entry) => entry.id)
+    const before = this.policy.setApprovals(ids, choice)
+    this.changed()
+    return before
+  }
+
+  restoreApprovals(before: McpApprovalsBefore) {
+    this.policy.restoreApprovals(before)
     this.changed()
   }
 
@@ -939,6 +964,7 @@ export class McpConnectorService {
     session: ExternalMcpSession,
     approve: ExternalMcpGatewayHost['approve'],
     closed?: () => void,
+    asks?: ExternalMcpGatewayHost['asks'],
   ) {
     return new ExternalMcpGateway(sessionId, session, this.policy, {
       connect: async (...args) => {
@@ -956,6 +982,7 @@ export class McpConnectorService {
       // A check records what it finds itself; only it is given `closed`.
       ...(closed ? {} : { found: (connection, failure) => this.noteSession(connection, failure) }),
       approve,
+      ...(asks ? { asks } : {}),
     })
   }
 

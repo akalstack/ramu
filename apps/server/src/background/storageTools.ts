@@ -23,6 +23,8 @@ export interface StorageToolHost {
   caller(): StorageCaller
   /** The person's approval card; resolves false when they decline. */
   ask(detail: string, signal: AbortSignal): Promise<boolean>
+  /** Whether the thread acts without asking (Full access): what still needs the person's word is left alone. */
+  actsFreely(): boolean
 }
 
 /** Items a status lists at most, biggest first; the rest are counted in the totals. */
@@ -108,7 +110,7 @@ export function registerStorageTools(server: McpServer, storage: StorageService,
     'storage_free',
     {
       description:
-        "Free up space by removing items storage_status listed, by id. Worktrees are removed with their thread kept (its agent then reads the repository's checkout); a worktree holding work not committed or pushed has that work kept in Git under refs/ramu/kept/ first. Build caches are folders Git ignores, made again by the next install or build. You free your own build caches and safe items of threads you started or follow by yourself; anything else, and anything with unsaved work, asks the person on an approval card, and if they decline do not retry. Nothing outside Ramu's own folders is touched.",
+        "Free up space by removing items storage_status listed, by id. Worktrees are removed with their thread kept (its agent then reads the repository's checkout); a worktree holding work not committed or pushed has that work kept in Git under refs/ramu/kept/ first. Build caches are folders Git ignores, made again by the next install or build. You free your own build caches and safe items of threads you started or follow by yourself; in Full access the rest too, except what holds unsaved work, which stays and is reported as skipped; in other modes anything else asks the person on an approval card, and if they decline do not retry. Nothing outside Ramu's own folders is touched.",
       inputSchema: {
         ids: z.array(z.string().min(1).max(4096)).min(1).max(200).describe('Item ids from storage_status.'),
         why: z.string().min(1).max(500).describe('One line the person reads, such as "The disk is nearly full".'),
@@ -117,6 +119,7 @@ export function registerStorageTools(server: McpServer, storage: StorageService,
     ({ ids, why }, extra) =>
       result(async () => {
         const caller = host.caller()
+        const free = host.actsFreely()
         const allowed: string[] = []
         const asks: StorageItem[] = []
         const refused: { id: string; reason: string }[] = []
@@ -128,7 +131,11 @@ export function registerStorageTools(server: McpServer, storage: StorageService,
           }
           const decision = storageFreeDecision(caller, item)
           if (decision === 'allow') allowed.push(id)
-          else if (decision === 'ask') asks.push(item)
+          else if (decision === 'ask' && free) {
+            if (hasUnsavedWork(item))
+              refused.push({ id, reason: 'It holds work that is not committed or pushed. Tell the person instead.' })
+            else allowed.push(id)
+          } else if (decision === 'ask') asks.push(item)
           else refused.push({ id, reason: 'Ramu does not remove this from here.' })
         }
         let confirmed: string[] = []

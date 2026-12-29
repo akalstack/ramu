@@ -35,6 +35,7 @@ import {
   type AgentRunner,
   type AgentRunnerFactory,
   type NativeGoalControl,
+  type ConnectorCalls,
   type SubagentControl,
 } from '../agent/agentRunner'
 import { GoalReports } from '../agent/nativeGoals'
@@ -386,6 +387,11 @@ export class CursorSession implements AgentRunner {
           },
         }
       : undefined
+  }
+
+  /** Auto-review judges each MCP call in Auto and refuses what it does not allow; Grok Build asks nobody itself. */
+  setConnectorCalls(calls: ConnectorCalls): void {
+    calls.setReviewed(this.settings.access === 'auto' && !this.readOnly)
   }
 
   private subagents?: SubagentControl

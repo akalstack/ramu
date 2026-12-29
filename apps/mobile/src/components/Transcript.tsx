@@ -3547,7 +3547,15 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
         })
       : []),
     ...(item.always && !sensitive
-      ? ([[say('Always allow'), () => decide(chatId, item.id, 'allow', 'user')]] as [string, () => void][])
+      ? ([[say('Always allow this tool'), () => decide(chatId, item.id, 'allow', 'user')]] as [string, () => void][])
+      : []),
+    ...(item.alwaysServer && !sensitive
+      ? ([
+          [
+            say('Always allow all tools of {0}, later ones too', { 0: item.alwaysServer }),
+            () => decide(chatId, item.id, 'allow', 'server'),
+          ],
+        ] as [string, () => void][])
       : []),
   ]
   const chooseAlways = () => {

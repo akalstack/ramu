@@ -1,3 +1,4 @@
+import { markReadOnly } from '../src/agent/readOnlyThreads'
 import { viewerMayInvoke } from '@ramu/shared/viewerAccess'
 import type { MessageDispatcher } from '../src/agent/messageDispatcher'
 import { threadOutcome } from '../src/background/threadOutcome'
@@ -154,6 +155,34 @@ beforeEach(() => {
 afterEach(() => rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }))
 
 describe('AgentService', () => {
+  it('asks for nothing Ramu does itself in Full access, unless the thread works for someone else', async () => {
+    const svc = new AgentService(db, (id, event) => events.push({ id, event }), demoQuery)
+    const start = async (task: string, access: 'full' | 'edits') => {
+      const session = svc.start(task, scopeOf(cwd), 'hello', { ...DEFAULT_AGENT_SETTINGS, access })
+      await until(() => svc.get(session.id).state === 'idle')
+      return session.id
+    }
+    const cards = () => events.filter(({ event }) => event.kind === 'permission-request').length
+    const mine = await start('t', 'full')
+    await expect(svc.askUnlessFree(mine, 'Moving files to the trash', 'Many files')).resolves.toBe(true)
+    expect(cards()).toBe(0)
+
+    // Another host's agent started the thread that started this one.
+    db.exec(`INSERT INTO tasks (id, project_id, title, mode, status, created_at) VALUES ('t3', 'p', 'T3', 'current', 'idle', 0);
+      INSERT INTO thread_links (id, group_id, source_task_id, target_task_id, depth, created_at, source_device) VALUES
+      ('a', 'g', NULL, 't2', 1, 0, 'other-host'), ('b', 'g', 't2', 't3', 2, 0, NULL)`)
+    const theirs = await start('t3', 'full')
+    expect(svc.actsFreely(theirs)).toBe(false)
+    void svc.askUnlessFree(theirs, 'Moving files to the trash', 'Many files').catch(() => {})
+    expect(cards()).toBe(1)
+    // One started from a terminal on this computer is the person's own.
+    db.exec("UPDATE thread_links SET source_device = 'terminal' WHERE id = 'a'")
+    expect(svc.actsFreely(theirs)).toBe(true)
+    markReadOnly(db, 't')
+    expect(svc.actsFreely(mine)).toBe(false)
+    svc.stopAll()
+  })
+
   it('keeps a completed turn idle when its attached provider is stopped during shutdown', async () => {
     const svc = new AgentService(db, () => {}, demoQuery)
     const session = svc.start('t', scopeOf(cwd), 'hello', DEFAULT_AGENT_SETTINGS)

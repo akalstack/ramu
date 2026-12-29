@@ -492,7 +492,7 @@ function Permissions({ review }: { review: PluginReview }) {
         </p>
       )}
       <p className="m-0 text-caption text-muted-foreground">
-        {t('Its tools still ask before they run, as any connector or server does, until you let them.')}
+        {t('Its tools follow each thread’s access mode, like any connector’s or server’s.')}
       </p>
     </>
   )

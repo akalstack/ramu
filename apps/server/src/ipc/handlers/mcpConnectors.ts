@@ -1,13 +1,15 @@
 import { administerBlockField, assertAdminister } from '../administer'
 import { z } from 'zod'
-import { defaultToolChoice, type McpConnectorToolChoice } from '@ramu/shared/mcp'
+import { savedToolChoice, type McpConnectorToolChoice } from '@ramu/shared/mcp'
 import type { AgentProvider } from '@ramu/shared/types'
 import type {
+  McpApprovalsBefore,
   McpConnectorConnection,
   McpConnectorGrant,
   McpConnectorProviderAccount,
   McpConnectorSelection,
   McpScope,
+  McpServerChoice,
 } from '@ramu/shared/mcp'
 import {
   mcpConnectorAccount,
@@ -92,6 +94,7 @@ export const registerMcpConnectorHandlers: RegisterHandlers = (ctx) => {
         return {
           ...list,
           loginChoice: true,
+          accessModes: true,
           connections: list.connections.map((entry) => {
             const connector = owners.get(entry.connection.id)
             const needs = missingNeeds(entry.connection, imports[entry.connection.id]?.needs)
@@ -205,28 +208,44 @@ export const registerMcpConnectorHandlers: RegisterHandlers = (ctx) => {
           ...logins[0]!,
           projectId: connection.scope.hostWide ? null : (connection.scope.projectIds[0] ?? null),
         })
-        const tools = inspection.tools.flatMap((tool) => {
-          const choice = choices[tool.name] ?? (others === 'off' ? 'off' : defaultToolChoice(tool))
-          return choice === 'off'
-            ? []
-            : [
-                {
-                  name: tool.name,
-                  action: 'write' as const,
-                  approval: choice === 'allow' ? ('connection' as const) : ('always' as const),
-                },
-              ]
-        })
-        if (!tools.length) throw new Error('Leave at least one tool on, or turn the server off instead.')
-        for (const login of logins) {
-          // Turning it on again replaces the login's earlier choices: an older, stricter grant would otherwise win.
-          for (const earlier of manager.policy.snapshot().grants)
-            if (
-              earlier.connectionId === connectionId &&
-              earlier.provider === login.provider &&
-              earlier.accountIds.includes(login.accountId)
+        // Turned on again, each login keeps what was chosen for it, and a tool turned off stays off.
+        const next = logins.map((login) => {
+          const earlier = manager.policy
+            .snapshot()
+            .grants.filter(
+              (entry) =>
+                entry.connectionId === connectionId &&
+                entry.provider === login.provider &&
+                entry.accountIds.includes(login.accountId),
             )
-              manager.policy.revoke(earlier.id)
+          const wasOff = earlier.every((entry) => entry.off) ? earlier.flatMap((entry) => entry.off!) : undefined
+          const chosen = inspection.tools.map(({ name }) => ({
+            name,
+            choice: choices[name] ?? (others === 'off' ? 'off' : savedToolChoice(name, earlier, wasOff)),
+          }))
+          const tools = chosen.flatMap(({ name, choice }) =>
+            choice === 'off'
+              ? []
+              : [
+                  {
+                    name,
+                    action: 'write' as const,
+                    approval: choice === 'allow' ? ('connection' as const) : ('always' as const),
+                  },
+                ],
+          )
+          if (!tools.length) throw new Error('Leave at least one tool on, or turn the server off instead.')
+          return {
+            login,
+            earlier,
+            tools,
+            off: chosen.filter((tool) => tool.choice === 'off').map((tool) => tool.name),
+          }
+        })
+        for (const { login, earlier, tools, off } of next) {
+          // An older, stricter grant would otherwise win.
+          for (const entry of earlier)
+            if (manager.policy.snapshot().grants.some((grant) => grant.id === entry.id)) manager.policy.revoke(entry.id)
           manager.approve({
             connectionId,
             revision: inspection.revision,
@@ -235,12 +254,24 @@ export const registerMcpConnectorHandlers: RegisterHandlers = (ctx) => {
             accountId: login.accountId,
             scope: connection.scope,
             tools,
+            off,
           })
         }
         importApplied(connectionId)
         takeChoices(ctx.workspace, connectionId)
         return inspection
       },
+    },
+    /** Every tool that is on, of these servers or of all, by the access mode or always allowed; tools turned off stay off. */
+    'mcpConnectors.setApprovals': {
+      args: z.tuple([z.array(id).min(1).max(1000).nullable(), z.enum(['ask', 'allow'])]),
+      run: (connectionIds: string[] | null, choice: McpServerChoice) => admin().setApprovals(connectionIds, choice),
+    },
+    'mcpConnectors.restoreApprovals': {
+      args: z.tuple([
+        z.array(z.strictObject({ grantId: id, allowed: z.array(z.string().max(200)).max(2000) })).max(10_000),
+      ]),
+      run: (before: McpApprovalsBefore) => admin().restoreApprovals(before),
     },
     'mcpConnectors.recheckAccount': {
       args: z.tuple([mcpConnectorAccount.shape.provider, id, id.nullable()]),

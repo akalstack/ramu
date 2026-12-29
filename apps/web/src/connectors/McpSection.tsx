@@ -1,3 +1,4 @@
+import { ToolsChoice } from './ToolsChoice'
 import { LoadingLine } from '@/components/loading-line'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Download, Plug, Plus } from '@/icons'
@@ -67,7 +68,7 @@ const addressOf = ({ transport }: McpConnectorConnection) =>
 
 /**
  * MCP servers: each one is turned on for every agent in one step (checked once, every login given its tools), with
- * each tool asking on every call unless the person lets it run. Recommended servers add in one click.
+ * each tool following the thread's access mode unless the person always allows it. Recommended servers add in one click.
  */
 export function McpSection({
   open: requested,
@@ -218,7 +219,7 @@ export function McpSection({
     })
   /**
    * Who uses a server and where. Logins that keep it keep their tools; ones just added get the tools the others have,
-   * each asking before it runs.
+   * each following the access mode.
    */
   const changeUse = (entry: Entry, use: UseChoice) => {
     const { connection } = entry
@@ -379,7 +380,7 @@ export function McpSection({
     <div className="flex flex-col">
       <ToolSettingsHeader
         title={t('MCP servers')}
-        description={t('Tools from other services, for every agent. Each tool asks before it runs unless you let it.')}
+        description={t('Tools from other services, for every agent. They follow each thread’s access mode.')}
         query={query}
         onQuery={setQuery}
         placeholder={t('Search MCP servers')}
@@ -420,6 +421,14 @@ export function McpSection({
                   if (here) void act(entry.key, () => invoke('mcpConnectors.remove', here.connection.id))
                 }}
               />
+              {status.accessModes && !query && (
+                <ToolsChoice
+                  every
+                  entries={status.connections}
+                  disabled={!canAdminister || busy !== null}
+                  onChanged={load}
+                />
+              )}
               <SectionTitle title={t('Your servers')} count={connections.length} />
               {connections.length ? (
                 <ExtensionGrid label={t('Your servers')}>
@@ -559,6 +568,8 @@ export function McpSection({
             error={error?.id === open.connection.id ? error.text : null}
             told={told}
             canAdminister={canAdminister}
+            accessModes={status?.accessModes === true}
+            onChanged={load}
             logins={mcpLogins(preferences, open.connection)}
             {...(loginsOf ? { loginsOf } : {})}
             {...(openFound ? { found: openFound } : {})}
@@ -748,13 +759,10 @@ function AddRecommended({
         />
         <p className="m-0 text-caption text-muted-foreground">
           {server.signIn
-            ? t(
-                'Hosted by {0}. You sign in with your own account next; every tool asks before it runs until you let it.',
-                {
-                  0: server.title,
-                },
-              )
-            : t('Hosted by {0}. Every tool asks before it runs until you let it.', { 0: server.title })}
+            ? t('Hosted by {0}. You sign in with your own account next. Its tools follow each thread’s access mode.', {
+                0: server.title,
+              })
+            : t('Hosted by {0}. Its tools follow each thread’s access mode.', { 0: server.title })}
         </p>
       </div>
     </Dialog>
@@ -812,7 +820,9 @@ function ReceivedServer({
         <p className="m-0">
           {on.length
             ? t('Turned on with the same tools as there: {0}', {
-                0: on.map(([name, choice]) => (choice === 'allow' ? name : `${name} (${t('asks')})`)).join(', '),
+                0: on
+                  .map(([name, choice]) => (choice === 'allow' ? name : `${name} (${t('follows the access mode')})`))
+                  .join(', '),
               })
             : t('Its tools are chosen here once it connects.')}
         </p>

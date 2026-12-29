@@ -4,8 +4,13 @@ import { ActionError } from './Screen'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, View } from 'react-native'
 import { administerRefusal, type AdministerBlock } from '@ramu/shared/devicePermissions'
-import { mcpServerIsOn, mcpSwitchStep } from '@ramu/shared/mcp'
-import type { McpConnectorConnection, McpConnectorInspection, McpConnectorManagement } from '@ramu/shared/mcp'
+import { mcpServerIsOn, mcpSwitchStep, savedToolChoice } from '@ramu/shared/mcp'
+import type {
+  McpConnectorToolChoice,
+  McpConnectorConnection,
+  McpConnectorInspection,
+  McpConnectorManagement,
+} from '@ramu/shared/mcp'
 import { RECOMMENDED_MCP_SERVERS, recommendedConnection, serverAddress } from '@ramu/shared/mcpCatalog'
 import {
   askingChoices,
@@ -42,7 +47,8 @@ import type { CustomizeRequest } from './PluginBrowse'
 import { useChatApps, WhereItWorks } from './WhereItWorks'
 import { placeOfScope, scopeForPlace, withChatApp, withOthers } from '@ramu/shared/chatAppTools'
 import type { McpScope } from '@ramu/shared/mcp'
-import { Hint, RowLabel } from './SettingRows'
+import { ChoiceRow, Hint, RowLabel } from './SettingRows'
+import { ToolsChoice } from './ToolsChoice'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { Button, Card, Divider, Row, RowAction, SectionLabel, Sheet, T, TextField, Toggle } from './ui'
 import { saysChanged } from '../runtime/hostSubscription'
@@ -228,7 +234,7 @@ export function McpServers({
     })
   /**
    * Who uses a server: logins that keep it keep their tools, and ones just added get the tools the others have, each
-   * asking before it runs.
+   * following the access mode.
    */
   const changeUsers = (entry: Entry, use: McpUsersChoice) => {
     const { connection } = entry
@@ -295,6 +301,15 @@ export function McpServers({
     )
   return (
     <View>
+      {status?.accessModes ? (
+        <ToolsChoice
+          every
+          hostId={hostId}
+          entries={status.connections}
+          disabled={!canAdminister}
+          onChanged={() => void load()}
+        />
+      ) : null}
       <SectionLabel
         right={
           <View style={{ flexDirection: 'row', gap: space.s }}>
@@ -484,6 +499,19 @@ export function McpServers({
             working={busy === open.connection.id}
             logins={loginsFor(open.connection)}
             loginChoice={status?.loginChoice === true}
+            accessModes={status?.accessModes === true}
+            onTool={(tool, choice) =>
+              void act(open.connection.id, () => {
+                const all = loginsFor(open.connection)
+                const waits = loginsWaiting(open.granted, all)
+                return call(
+                  'mcpConnectors.turnOn',
+                  open.connection.id,
+                  all.filter((login) => !waits.includes(login)),
+                  { [tool]: choice },
+                )
+              })
+            }
             found={found?.servers.find((server) => server.connectionId === open.connection.id)}
             onUsers={(use) => changeUsers(open, use)}
             onTurnOnWaiting={(logins) =>
@@ -535,6 +563,8 @@ function ServerDetail({
   working,
   logins,
   loginChoice,
+  accessModes,
+  onTool,
   found,
   onUsers,
   onTurnOnWaiting,
@@ -556,10 +586,13 @@ function ServerDetail({
   logins: Logins
   /** Whether the host keeps a choice of logins per server. */
   loginChoice: boolean
+  /** The host lets tools follow the access mode, and keeps every other tool's choice when one changes. */
+  accessModes: boolean
+  onTool: (tool: string, choice: McpConnectorToolChoice) => void
   /** The same server in the person's own files, when it is there. */
   found: FoundMcpServer | undefined
   onUsers: (use: McpUsersChoice) => void
-  /** Gives the logins that lack it the tools the others have, each asking before it runs. */
+  /** Gives the logins that lack it the tools the others have, each following the access mode. */
   onTurnOnWaiting: (waiting: Logins) => void
   onStopSharing: (key: string) => void
   onEnabled: (enabled: boolean) => void
@@ -808,6 +841,9 @@ function ServerDetail({
           />
         </View>
       ) : null}
+      {accessModes ? (
+        <ToolsChoice hostId={hostId} entries={[entry]} disabled={!canAdminister || working} onChanged={onChanged} />
+      ) : null}
       <SectionLabel
         right={
           <Button
@@ -832,9 +868,24 @@ function ServerDetail({
             {paged.shown.map((tool, index) => (
               <View key={tool.name}>
                 {index ? <Divider inset={space.l} /> : null}
-                <Row style={{ paddingVertical: space.s }}>
-                  <RowLabel title={tool.name} description={tool.description ?? ''} />
-                </Row>
+                {accessModes && turnedOn ? (
+                  <ChoiceRow
+                    title={tool.name}
+                    help={tool.description}
+                    value={savedToolChoice(tool.name, entry.granted, entry.off)}
+                    options={[
+                      { value: 'ask', label: say('Follow access mode') },
+                      { value: 'allow', label: say('Always allow') },
+                      { value: 'off', label: say('Off') },
+                    ]}
+                    disabled={!canAdminister || working}
+                    onChange={(choice) => onTool(tool.name, choice as McpConnectorToolChoice)}
+                  />
+                ) : (
+                  <Row style={{ paddingVertical: space.s }}>
+                    <RowLabel title={tool.name} description={tool.description ?? ''} />
+                  </Row>
+                )}
               </View>
             ))}
           </Card>

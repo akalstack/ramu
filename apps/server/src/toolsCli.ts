@@ -197,7 +197,7 @@ async function addServer(entry: WaitingTool, call: ToolsCall, io: ToolsTerminal)
   io.print(
     `${tool.name} from ${entry.from}\n${transport.type === 'http' ? transport.url : [transport.command, ...transport.args].join(' ')}\n${
       on.length
-        ? `Tools on there: ${on.map(([name, choice]) => (choice === 'allow' ? name : `${name} (asks)`)).join(', ')}`
+        ? `Tools on there: ${on.map(([name, choice]) => (choice === 'allow' ? name : `${name} (follows the access mode)`)).join(', ')}`
         : 'Its tools are chosen once it connects.'
     }`,
   )

@@ -600,8 +600,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Ditambahkan saat peluncuran; runtime ini tidak melaporkan servernya.',
   "Copied into this login's skill export for new threads. Ramu cannot see whether the model reads a skill.":
     'Disalin ke ekspor skill login ini untuk thread baru. Ramu tidak bisa melihat apakah model membaca skill.',
-  'Checked and approved for this login. Its approved tools reach the thread through the shared_mcp server, and each call asks first.':
-    'Sudah diperiksa dan disetujui untuk login ini. Tool yang disetujui masuk ke thread lewat server shared_mcp, dan setiap panggilan minta izin dulu.',
+  'Checked and approved for this login. Its approved tools reach the thread through the shared_mcp server, and follow the thread’s access mode.': 'Sudah diperiksa dan disetujui untuk login ini. Tool yang disetujui sampai ke thread melalui server shared_mcp dan mengikuti mode akses thread.',
   'Review access for this login in Customize → MCP servers.':
     'Tinjau akses untuk login ini di Kustomisasi → Server MCP.',
   'Sign in to the service in Customize → MCP servers.': 'Login ke layanan di Kustomisasi → Server MCP.',
@@ -8136,8 +8135,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'The most installed skills in the open directory.': 'Skill yang paling banyak dipasang di direktori terbuka.',
   'The steps an agent follows, in plain sentences': 'Langkah yang diikuti agent, dalam kalimat sederhana',
   Tools: 'Alat',
-  'Tools from other services, for every agent. Each tool asks before it runs unless you let it.':
-    'Alat dari layanan lain, untuk setiap agent. Setiap alat bertanya sebelum berjalan kecuali kamu mengizinkannya.',
+  'Tools from other services, for every agent. They follow each thread’s access mode.': 'Tool dari layanan lain, untuk setiap agen. Tool mengikuti mode akses setiap thread.',
   'Update {name}': 'Perbarui {name}',
   'When an agent should use it, in one sentence': 'Kapan agent harus memakainya, dalam satu kalimat',
   'Write a skill': 'Tulis skill',
@@ -8195,7 +8193,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Always allow lets this tool run without asking. Change it back in Customize.':
     'Selalu izinkan membuat tool ini berjalan tanpa bertanya. Ubah kembali di Kustomisasi.',
   'Choose tools': 'Pilih tool',
-  'Choose which tools ask before they run': 'Pilih tool mana yang bertanya sebelum berjalan',
+  'Choose which tools agents get and which always run': 'Pilih tool mana yang didapat agen dan mana yang selalu berjalan',
   'Its MCP servers': 'Server MCP-nya',
   'No file changes': 'Tidak ada perubahan file',
   Connector: 'Konektor',
@@ -8624,7 +8622,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Turned on with the same tools as there: {0}': 'Dinyalakan dengan alat yang sama seperti di sana: {0}',
   'Waiting for review on {0}: {1}': 'Menunggu tinjauan di {0}: {1}',
   'Waiting for review there': 'Menunggu tinjauan di sana',
-  asks: 'bertanya',
   'including ones you connect later': 'termasuk yang kamu hubungkan nanti',
   '{0} from {1} is ready to review': '{0} dari {1} siap ditinjau',
   '{0} is not on this host. It is added turned off; install it, then turn the server on.':
@@ -8656,10 +8653,22 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Every agent': 'Semua agent',
   'Have AI read its instructions, scripts and commands for anything risky.':
     'Minta AI membaca instruksi, skrip, dan perintahnya untuk mencari yang berisiko.',
-  'Hosted by {0}. Every tool asks before it runs until you let it.':
-    'Di-host oleh {0}. Setiap alat bertanya sebelum berjalan sampai kamu mengizinkannya.',
-  'Hosted by {0}. You sign in with your own account next; every tool asks before it runs until you let it.':
-    'Di-host oleh {0}. Berikutnya kamu masuk dengan akunmu sendiri; setiap alat bertanya sebelum berjalan sampai kamu mengizinkannya.',
+  'All tools': 'Semua tool',
+  'Mixed': 'Campuran',
+  'Follow access mode': 'Ikuti mode akses',
+  'follows the access mode': 'mengikuti mode akses',
+  'Always allow this tool': 'Selalu izinkan tool ini',
+  'Always allow all tools of {0}, later ones too': 'Selalu izinkan semua tool {0}, termasuk yang ditambahkan nanti',
+  'Tools you turned off stay off. Change it back in Customize.': 'Tool yang Anda matikan tetap mati. Ubah lagi di Kustomisasi.',
+  'Tools always allowed': 'Tool selalu diizinkan',
+  'Tools follow the access mode': 'Tool mengikuti mode akses',
+  'Always allow the tools of every server?': 'Selalu izinkan tool dari semua server?',
+  'They run without asking in every access mode, tools that change or delete things included.': 'Tool berjalan tanpa bertanya di setiap mode akses, termasuk tool yang mengubah atau menghapus sesuatu.',
+  '1 tool stays off.': '1 tool tetap mati.',
+  '{0} tools stay off.': '{0} tool tetap mati.',
+  'Follow uses the thread’s access mode, so Full access never asks. Allow runs without asking in every mode. Off hides it.': 'Ikuti memakai mode akses thread, jadi Akses penuh tidak pernah bertanya. Izinkan berjalan tanpa bertanya di setiap mode. Mati menyembunyikannya.',
+  'Hosted by {0}. Its tools follow each thread’s access mode.': 'Dihosting oleh {0}. Tool-nya mengikuti mode akses setiap thread.',
+  'Hosted by {0}. You sign in with your own account next. Its tools follow each thread’s access mode.': 'Dihosting oleh {0}. Setelah ini Anda masuk dengan akun Anda sendiri. Tool-nya mengikuti mode akses setiap thread.',
   'It comes with 1 script its instructions call. Ramu never runs it itself.':
     'Skill ini membawa 1 skrip yang dipanggil instruksinya. Ramu tidak pernah menjalankannya sendiri.',
   'It comes with {0} scripts its instructions call. Ramu never runs them itself.':
@@ -9876,8 +9885,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   '1 skill from a turned-off connector is hidden.': '1 skill dari konektor yang dimatikan disembunyikan.',
   'Bring theme, models, rules, commit style, identities, skills and MCP servers to this host from another, or move them with a file. Credentials and paths never move.':
     'Bawa tema, model, aturan, gaya commit, identitas, skill, dan server MCP ke host ini dari host lain, atau pindahkan dengan file. Kredensial dan path tidak pernah ikut pindah.',
-  'Connector · MCP server. Choose which tools ask before they run.':
-    'Konektor · server MCP. Pilih alat mana yang bertanya sebelum berjalan.',
+  'Connector · MCP server. Choose which tools agents get and which always run.': 'Konektor · Server MCP. Pilih tool mana yang didapat agen dan mana yang selalu berjalan.',
   'Copied {0} settings. {1} skills and servers wait for your review in Skills and MCP servers.':
     '{0} pengaturan disalin. {1} skill dan server menunggu tinjauanmu di Skill dan Server MCP.',
   'Loading services…': 'Memuat layanan…',
@@ -10348,8 +10356,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Halaman dan dokumen yang disimpan di Ramu. Memublikasikannya tetap bertanya.',
   'Notes agents keep for later threads; each can be edited or forgotten in Settings.':
     'Catatan yang disimpan agent untuk thread berikutnya; masing-masing bisa diubah atau dilupakan di Pengaturan.',
-  'Moves files to Ramu’s trash or backs them up; Undo restores them. Frees safe disk space; anything with unsaved work asks you.':
-    'Memindahkan file ke tempat sampah Ramu atau mencadangkannya; Undo memulihkannya. Mengosongkan ruang disk yang aman; apa pun yang berisi pekerjaan belum tersimpan akan menanyakan kamu dulu.',
+  'Moves files to Ramu’s trash or backs them up; Undo restores them. Frees safe disk space. Unsaved work asks you, and in Full access it is left alone.':
+    'Memindahkan file ke tempat sampah Ramu atau mencadangkannya; Undo memulihkannya. Mengosongkan ruang disk yang aman. Pekerjaan yang belum tersimpan akan menanyakan kamu dulu, dan di Akses penuh dibiarkan.',
   'Runs one of the person’s routines once, as it is.': 'Menjalankan salah satu rutinitas orang itu sekali, apa adanya.',
   'Reads Ramu’s own records: repositories, models, settings, skills, tools, pull requests, disk use and the problem log.':
     'Membaca catatan Ramu sendiri: repositori, model, pengaturan, skill, alat, pull request, pemakaian disk, dan log masalah.',
@@ -11636,8 +11644,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'It adds nothing Ramu runs.': 'Plugin ini tidak menambahkan apa pun yang dijalankan Ramu.',
   'It asks for more than before; review what changes.':
     'Plugin ini meminta lebih banyak dari sebelumnya; tinjau apa yang berubah.',
-  'Its tools still ask before they run, as any connector or server does, until you let them.':
-    'Alatnya tetap bertanya sebelum berjalan, seperti konektor atau server lain, sampai Anda mengizinkannya.',
+  'Its tools follow each thread’s access mode, like any connector’s or server’s.': 'Tool-nya mengikuti mode akses setiap thread, seperti tool konektor atau server lain.',
   'Listed but not reviewed. Read what it adds before you install it.':
     'Terdaftar tetapi belum ditinjau. Baca apa yang ditambahkannya sebelum Anda memasangnya.',
   'Loading the catalogue…': 'Memuat katalog…',

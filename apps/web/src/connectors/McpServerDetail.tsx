@@ -1,10 +1,10 @@
 import { SCROLL_IN_MARGIN } from '@/components/scroll-in-margin'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { Globe, Plug, SquareTerminal, X } from '@/icons'
+import { ChevronRight, Globe, Plug, SquareTerminal, X } from '@/icons'
 import { LoadingIcon } from '@/components/loading-icon'
 import { RefreshIcon } from '@/components/refresh-icon'
 import {
-  defaultToolChoice,
+  savedToolChoice,
   mcpServerIsOn,
   type McpConnectorConnection,
   type McpConnectorInspection,
@@ -32,6 +32,7 @@ import { openToolSettings } from './openToolSettings'
 import { AvailableOn, RemoveElsewhere, useRemoveElsewhere, type useToolSync } from './toolSync'
 import { SafetyCheck } from './SafetyCheck'
 import { PasteSignInAddress } from './PasteSignInAddress'
+import { ToolsChoice } from './ToolsChoice'
 import { ServerAccounts } from './ServerAccounts'
 import { UseFor, type ChatAppChoice, type UseChoice } from './UseFor'
 import { ExtensionIcon } from './parts'
@@ -130,8 +131,8 @@ function NeededKeys({
 }
 
 /**
- * One server, beside the list: whether it is on, which agents use it and where, and its tools, each asking before it
- * runs, running without asking, or left off. Check connection reads the tools again from the server.
+ * One server, beside the list: whether it is on, which agents use it and where, and its tools, each following the
+ * thread's access mode, always allowed, or left off. Check connection reads the tools again from the server.
  */
 export function McpServerDetail({
   entry,
@@ -143,6 +144,8 @@ export function McpServerDetail({
   error,
   told,
   canAdminister,
+  accessModes,
+  onChanged,
   logins,
   loginsOf,
   found,
@@ -171,6 +174,10 @@ export function McpServerDetail({
   error: string | null
   told: (id: string, text: string) => Promise<boolean>
   canAdminister: boolean
+  /** The host lets tools follow the access mode; an older one asks on every call. */
+  accessModes: boolean
+  /** Reads the servers again after a change made here. */
+  onChanged: () => void
   logins: { provider: AgentProvider; accountId: string }[]
   /** Each agent's logins; undefined on a host that keeps no choice of them. */
   loginsOf?: LoginNames
@@ -185,7 +192,7 @@ export function McpServerDetail({
   /** Set while this server's sign-in is open here but returns to another computer. */
   onPasteAddress?: (address: string) => void
   onApply: (choices: Record<string, McpConnectorToolChoice>) => void
-  /** Gives the logins that lack it the tools the others have, each asking before it runs. */
+  /** Gives the logins that lack it the tools the others have, each following the access mode. */
   onTurnOnWaiting: (waiting: { provider: AgentProvider; accountId: string }[]) => void
   onStopSharing: (key: string) => void
   /** Runs a change to this server, showing it as busy and any failure beside it. */
@@ -202,6 +209,8 @@ export function McpServerDetail({
   const [checking, setChecking] = useState(false)
   const [checkError, setCheckError] = useState<string | null>(null)
   const [choices, setChoices] = useState<Record<string, McpConnectorToolChoice>>({})
+  // One choice covers them all, so the list opens only when asked; a server not on yet shows what it would get.
+  const [showTools, setShowTools] = useState(!entry.granted?.length || !accessModes)
   const [confirmRemove, setConfirmRemove] = useState(false)
   const granted = entry.granted?.[0]
   const problem = mcpProblemView(entry, t)
@@ -241,16 +250,9 @@ export function McpServerDetail({
   }, [entry.status, entry.granted, check])
   // A server copied from another host starts on that host's choices, the rest off.
   const asThere = sync?.asThere[connection.id]
-  const current = (name: string, tool: McpConnectorInspection['tools'][number]): McpConnectorToolChoice =>
+  const current = (name: string): McpConnectorToolChoice =>
     choices[name] ??
-    (granted
-      ? (() => {
-          const kept = granted.tools.find((entry) => entry.name === name)
-          return kept ? (kept.approval === 'connection' ? 'allow' : 'ask') : 'off'
-        })()
-      : asThere
-        ? (asThere[name] ?? 'off')
-        : defaultToolChoice(tool))
+    (!granted && asThere ? (asThere[name] ?? 'off') : savedToolChoice(name, granted && [granted], entry.off))
   const agents = [...new Set((entry.granted ?? []).map((login) => login.provider))]
   const waiting = loginsWaiting(entry.granted, logins)
   const waitingNames = waiting.map(
@@ -457,14 +459,35 @@ export function McpServerDetail({
         onSignIn={onSignInAccount}
       />
       <div className="mt-0.5 flex items-center gap-2">
-        <span className="text-caption font-semibold text-(--text-3)">{t('Tools')}</span>
-        {tools && <span className="text-micro font-medium text-(--text-3) tabular-nums">{tools.length}</span>}
+        <Button
+          size="sm"
+          variant="ghost"
+          className="-ml-2 gap-1.5"
+          aria-expanded={showTools}
+          disabled={!tools}
+          onClick={() => setShowTools(!showTools)}
+        >
+          <ChevronRight size={12} className={showTools && tools ? 'rotate-90' : undefined} aria-hidden />
+          {t('Tools')}
+          {tools && <span className="text-micro font-medium text-(--text-3) tabular-nums">{tools.length}</span>}
+        </Button>
         <span className="min-w-0 flex-1" />
         <Button size="sm" variant="outline" disabled={checking || !connection.enabled} onClick={() => void check()}>
           <RefreshIcon busy={checking} />
           {t('Check connection')}
         </Button>
       </div>
+      {accessModes && (
+        <ToolsChoice
+          entries={[entry]}
+          disabled={!canAdminister || busy !== null}
+          onChanged={() => {
+            // What was drafted for single tools is replaced, except those turned off.
+            setChoices((all) => Object.fromEntries(Object.entries(all).filter(([, choice]) => choice === 'off')))
+            onChanged()
+          }}
+        />
+      )}
       {checkError ? (
         <p role="alert" className="m-0 text-caption text-bad">
           {checkError}
@@ -473,7 +496,7 @@ export function McpServerDetail({
         <p className="m-0 text-caption text-(--text-3)">
           {checking ? t('Connecting…') : t('Check the connection to see its tools.')}
         </p>
-      ) : (
+      ) : !showTools ? null : (
         <>
           <ul
             className={`m-0 flex max-h-[420px] list-none flex-col overflow-auto p-0 ${SCROLL_IN_MARGIN}`}
@@ -490,15 +513,23 @@ export function McpServerDetail({
                 <SegmentedControl
                   size="sm"
                   aria-label={t('{0}: when it runs', { '0': tool.name })}
-                  value={[current(tool.name, tool)]}
+                  value={[current(tool.name)]}
                   onValueChange={(values) =>
                     values[0] && setChoices({ ...choices, [tool.name]: values[0] as McpConnectorToolChoice })
                   }
                 >
-                  <SegmentedItem value="ask" className={TOOL_CHOICE_CLASS} title={t('Asks you before each call')}>
-                    {t('Ask')}
+                  <SegmentedItem
+                    value="ask"
+                    className={TOOL_CHOICE_CLASS}
+                    title={accessModes ? t('Follow access mode') : t('Asks you before each call')}
+                  >
+                    {accessModes ? t('Follow') : t('Ask')}
                   </SegmentedItem>
-                  <SegmentedItem value="allow" className={TOOL_CHOICE_CLASS} title={t('Runs without asking')}>
+                  <SegmentedItem
+                    value="allow"
+                    className={TOOL_CHOICE_CLASS}
+                    title={accessModes ? t('Always allow') : t('Runs without asking')}
+                  >
                     {t('Allow')}
                   </SegmentedItem>
                   <SegmentedItem value="off" className={TOOL_CHOICE_CLASS} title={t('Agents do not get it')}>
@@ -509,7 +540,11 @@ export function McpServerDetail({
             ))}
           </ul>
           <p className="m-0 border-t border-line pt-1 text-caption text-(--text-3)">
-            {t('Ask asks before each call, Allow runs without asking, Off hides it.')}
+            {accessModes
+              ? t(
+                  'Follow uses the thread’s access mode, so Full access never asks. Allow runs without asking in every mode. Off hides it.',
+                )
+              : t('Ask asks before each call, Allow runs without asking, Off hides it.')}
           </p>
         </>
       )}
@@ -539,9 +574,7 @@ export function McpServerDetail({
           size="sm"
           variant="default"
           disabled={!canAdminister || !connection.enabled || !tools?.length || working}
-          onClick={() =>
-            onApply(Object.fromEntries((tools ?? []).map((tool) => [tool.name, current(tool.name, tool)])))
-          }
+          onClick={() => onApply(Object.fromEntries((tools ?? []).map((tool) => [tool.name, current(tool.name)])))}
         >
           {working && <LoadingIcon />}
           {granted ? t('Save') : t('Turn on')}

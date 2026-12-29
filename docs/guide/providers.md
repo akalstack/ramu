@@ -103,7 +103,17 @@ Pick a thread's mode beside the message box. It applies from the next step. New 
 
 - **Allow edits:** the agent edits repository files and asks before other actions.
 - **Auto:** Ramu's own tools run without asking; everything else follows the provider's automatic review, so risky commands still ask.
-- **Full access:** commands, edits, deploys, pull request writes and starts on other hosts run without asking; Ramu shows no approval cards except for a connector tool you set to **Ask**. The agent still asks you its own questions and plans. Use it only for work you trust.
+- **Full access:** commands, edits, deploys, pull request writes and starts on other hosts run without asking; Ramu shows no approval cards, connector tools included. The agent still asks you its own questions and plans, and a connector tool whose maker says a person must take part in every call still asks. Use it only for work you trust.
+
+### Connector tools
+
+Tools of connectors, MCP servers and plugins follow the same modes, unless you set one to always run or turn it off in [**Customize**](connectors.md#mcp-servers):
+
+- **Allow edits:** every call asks. **Always allow** on the card covers that tool, or every tool of that server, ones it adds later too.
+- **Auto:** the agent's own reviewer decides, on Claude Code and on Grok Build signed in through the browser. Codex decides where its own setup sends approvals to its reviewer. Codex without that, OpenCode, Antigravity and Grok Build with the grok command have no reviewer for these calls, so there a call asks only when the server marks the tool destructive. That mark is the server's word: a tool that deletes things without saying so runs.
+- **Full access:** no call asks.
+
+Production deploys keep [their own card](deploy.md) outside Full access. A thread that answers someone else in a chat app, or that another host's agent started, asks as **Allow edits** does in every mode.
 
 In every mode and on every provider, a command that only reads inside the thread's folder or one of your repositories (such as `rg`, `ls`, `cat`, or `git status`, `diff` and `log`) runs without a card.
 

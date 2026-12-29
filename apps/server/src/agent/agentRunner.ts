@@ -85,6 +85,8 @@ export interface AgentRunner {
   setCommandGate?(gate: import('./commandGate').CommandGate): void
   /** What the person's Subagents setting and the host allow this process; absent where the provider gives no control. */
   setSubagents?(control: SubagentControl): void
+  /** Tells Ramu which MCP server calls the agent judges itself in Auto; see `ConnectorCalls`. */
+  setConnectorCalls?(calls: ConnectorCalls): void
   start(prompt: string, resume: string | null, attachments?: Attachment[]): Promise<void>
   send(prompt: string, attachments?: Attachment[]): Promise<void>
   steer(prompt: string, attachments?: Attachment[]): Promise<void>
@@ -94,6 +96,17 @@ export interface AgentRunner {
   replyElicitation?(id: string, action: ElicitationAction, answers: Record<string, string>): void
   replyQuestion(id: string, answers: Record<string, string>): void
 }
+/**
+ * Who decides a call to one of Ramu's MCP servers in Auto. An agent with its own reviewer judges each call before it
+ * reaches Ramu, which then asks only for those the reviewer leaves to the person.
+ */
+export interface ConnectorCalls {
+  /** Whether the agent running now judges these calls itself. Off until it says so. */
+  setReviewed(reviewed: boolean): void
+  /** The reviewer left this call to the person, so Ramu's card asks when it arrives. */
+  escalate(tool: string, input: unknown): void
+}
+
 /** How far a runner may let its provider start subagents. */
 export interface SubagentControl {
   /** False leaves the provider's subagent tool out of this process. */

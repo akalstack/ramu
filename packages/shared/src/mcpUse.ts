@@ -93,8 +93,8 @@ export const loginsAdded = (before: readonly Login[], after: readonly Login[]) =
   after.filter((login) => !before.some((had) => had.provider === login.provider && had.accountId === login.accountId))
 
 /**
- * The tool choices for a login a server is widened to: the tools others have on, each asking before every call. What
- * another login may run without asking never carries over.
+ * The tool choices for a login a server is widened to: the tools others have on, each following the access mode.
+ * What another login always allows never carries over.
  */
 export function askingChoices(granted: Granted): Record<string, 'ask'> {
   const lists = (granted ?? []).map((login) => login.tools.map((tool) => tool.name))

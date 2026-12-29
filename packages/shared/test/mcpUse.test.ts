@@ -13,6 +13,7 @@ import {
   tidyLogins,
   toggleLogin,
 } from '../src/mcpUse'
+import { savedToolChoice, sharedToolChoice } from '../src/mcp'
 import { AGENT_PROVIDERS } from '../src/providers/providers'
 
 const t = (text: string, values: Record<string, string | number> = {}) =>
@@ -52,7 +53,7 @@ describe('which logins use a server', () => {
   })
 })
 
-it('gives a login added later the tools every other one has, each asking first', () => {
+it('gives a login added later the tools every other one has, by the access mode', () => {
   const granted = [
     { provider: 'codex' as const, accountId: 'a', tools: [{ name: 'read', approval: 'connection' as const }] },
     {
@@ -83,4 +84,38 @@ it('starts an import where each server was found', () => {
 it('says which agent keeps its own copy', () => {
   expect(ownCopyText({ own: [] }, t)).toBeNull()
   expect(ownCopyText({ own: ['codex'] }, t)).toContain('settings of Codex, and loaded from there')
+})
+
+describe('one choice for every tool', () => {
+  const login = (...tools: [string, 'always' | 'connection'][]) => ({
+    tools: tools.map(([name, approval]) => ({ name, approval })),
+  })
+  const follows = login(['read', 'always'], ['write', 'always'])
+  const allowed = login(['read', 'connection'], ['write', 'connection'])
+  const differs = login(['read', 'connection'], ['write', 'always'])
+
+  it('is what they share, or mixed', () => {
+    expect([[follows], [allowed], [differs], [follows, allowed], []].map(sharedToolChoice)).toEqual([
+      'ask',
+      'allow',
+      'mixed',
+      'mixed',
+      null,
+    ])
+  })
+
+  it('gives a tool added later what the others share, and keeps one turned off off', () => {
+    expect(savedToolChoice('new', [allowed], [])).toBe('allow')
+    expect(savedToolChoice('new', [follows], [])).toBe('ask')
+    expect(savedToolChoice('new', [differs], [])).toBe('ask')
+    expect(savedToolChoice('new', [allowed], ['new'])).toBe('off')
+    expect(savedToolChoice('read', [differs], [])).toBe('allow')
+  })
+
+  it('reads an approval saved before the access modes as it was: a missing tool may have been turned off', () => {
+    expect(savedToolChoice('read', [differs])).toBe('allow')
+    expect(savedToolChoice('write', [differs])).toBe('ask')
+    expect(savedToolChoice('missing', [differs])).toBe('off')
+    expect(savedToolChoice('anything', undefined)).toBe('ask')
+  })
 })

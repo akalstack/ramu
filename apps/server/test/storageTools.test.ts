@@ -49,7 +49,7 @@ const items: StorageItem[] = [
   },
 ]
 
-function setup(caller: Parameters<typeof registerStorageTools>[2]['caller'], answer: boolean) {
+function setup(caller: Parameters<typeof registerStorageTools>[2]['caller'], answer: boolean, full = false) {
   const handlers = new Map<string, Handler>()
   const server = { registerTool: (name: string, _: unknown, handler: Handler) => handlers.set(name, handler) }
   const free = vi.fn(async (ids: readonly string[], confirmed: readonly string[] = []) => ({
@@ -60,7 +60,11 @@ function setup(caller: Parameters<typeof registerStorageTools>[2]['caller'], ans
   }))
   const storage = { item: (id: string) => items.find((item) => item.id === id) ?? null, free }
   const ask = vi.fn(async (_detail: string, _signal: AbortSignal) => answer)
-  registerStorageTools(server as unknown as McpServer, storage as unknown as StorageService, { caller, ask })
+  registerStorageTools(server as unknown as McpServer, storage as unknown as StorageService, {
+    caller,
+    ask,
+    actsFreely: () => full,
+  })
   const call = async (ids: string[]) =>
     handlers.get('storage_free')!({ ids, why: 'Disk is full' }, { signal: new AbortController().signal })
   return { call, free, ask }
@@ -97,6 +101,14 @@ it('asks the person before removing unpushed work, and confirms only that item',
   expect(ask).toHaveBeenCalledOnce()
   expect(ask.mock.calls[0]![0]).toContain('not committed or pushed')
   expect(free).toHaveBeenCalledWith(['mine', 'unpushed'], ['unpushed'])
+})
+
+it('asks nothing in Full access, and leaves unsaved work and what Ramu protects', async () => {
+  const { call, free, ask } = setup(() => ({ taskId: 'thread', related: new Set<string>() }), false, true)
+  const result = await call(['cache', 'mine', 'unpushed'])
+  expect(ask).not.toHaveBeenCalled()
+  expect(free).toHaveBeenCalledWith(['cache', 'mine'], [])
+  expect(result.content[0]!.text).toContain('not committed or pushed')
 })
 
 it('removes nothing when the person declines', async () => {
@@ -151,6 +163,7 @@ it('reads every disk, and says of a worktree of no thread why it stays', async (
   registerStorageTools(server as unknown as McpServer, storage as unknown as StorageService, {
     caller: chat,
     ask: async () => false,
+    actsFreely: () => false,
   })
   const answer = await handlers.get('storage_status')!({}, { signal: new AbortController().signal })
   const read = JSON.parse(answer.content[0]!.text) as { disks: object[]; items?: object[] }

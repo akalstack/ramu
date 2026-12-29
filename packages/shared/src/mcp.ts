@@ -78,7 +78,10 @@ export interface McpConnectorGrant {
   shared: boolean
   /** A grant can narrow, but never broaden, the connection's scope. */
   scope: McpScope
+  /** `always` follows the thread's access mode; `connection` is always allowed, in every mode. */
   tools: { name: string; action: 'read' | 'write'; approval: 'always' | 'connection' }[]
+  /** Tools the person turned off, by name, so one the server adds later is told apart. Absent on older approvals. */
+  off?: string[]
 }
 
 export interface McpConnectorPolicyState {
@@ -107,15 +110,48 @@ export interface McpConnectorInspection {
   }[]
 }
 
-/** How one tool of a server is used once it is turned on. */
+/**
+ * How one tool of a server is used once it is turned on: `ask` follows the thread's access mode, `allow` never asks in
+ * any mode, `off` hides it from agents. The names are kept from when `ask` asked in every mode.
+ */
 export type McpConnectorToolChoice = 'ask' | 'allow' | 'off'
+/** One choice for every tool that is on. */
+export type McpServerChoice = Exclude<McpConnectorToolChoice, 'off'>
+
+type GrantedTools = readonly { tools: readonly { name: string; approval: 'always' | 'connection' }[] }[] | undefined
+
+/** What the tools that are on share, `mixed` where they differ, or null while none is on. */
+export function sharedToolChoice(granted: GrantedTools): McpServerChoice | 'mixed' | null {
+  const tools = (granted ?? []).flatMap((login) => login.tools)
+  if (!tools.length) return null
+  const allowed = tools.filter((tool) => tool.approval === 'connection').length
+  return !allowed ? 'ask' : allowed === tools.length ? 'allow' : 'mixed'
+}
 
 /**
- * The default for a tool when a server is turned on: one the server marks read-only runs without a card, every other
- * asks on each call. The person sees and can change each before or after.
+ * A tool's choice from what was saved: as it is, off where the person turned it off, and for one the server added since,
+ * what all its other tools share, else the access mode. Before anything is saved, it follows the access mode.
  */
-export const defaultToolChoice = (tool: McpConnectorInspection['tools'][number]): McpConnectorToolChoice =>
-  tool.annotations?.readOnlyHint === true && tool.annotations.destructiveHint !== true ? 'allow' : 'ask'
+export function savedToolChoice(name: string, granted: GrantedTools, off?: readonly string[]): McpConnectorToolChoice {
+  const kept = (granted ?? []).flatMap((login) => login.tools.filter((tool) => tool.name === name))
+  if (kept.length) return kept.every((tool) => tool.approval === 'connection') ? 'allow' : 'ask'
+  const shared = sharedToolChoice(granted)
+  if (!shared) return 'ask'
+  // An approval from before Ramu kept what was off: a missing tool may be one the person turned off.
+  if (!off || off.includes(name)) return 'off'
+  return shared === 'allow' ? 'allow' : 'ask'
+}
+
+/** How many tools of these servers the person turned off, as far as the host has kept it. */
+export const toolsOff = (entries: readonly { off?: readonly string[] }[]) =>
+  entries.reduce((count, entry) => count + (entry.off?.length ?? 0), 0)
+
+/** What a change for all tools leaves alone, or null when nothing is off. */
+export const toolsOffText = (count: number, say: (text: string, values?: Record<string, string | number>) => string) =>
+  !count ? null : count === 1 ? say('1 tool stays off.') : say('{0} tools stay off.', { 0: count })
+
+/** The approvals a change for all tools replaced, to undo it: the tools each one always allowed. */
+export type McpApprovalsBefore = { grantId: string; allowed: string[] }[]
 
 /**
  * Whether one provider login can use the shared connections that apply to its provider. A grant, a provider sign-in or a
@@ -153,12 +189,14 @@ export interface McpConnectorManagement {
     /** Why it cannot be used; absent when nothing failed, for a local command, and from an older host. */
     problem?: McpConnectionProblem
     toolCount?: number
-    /** The logins it is turned on for, and each tool's choice: asked on every call, or run without asking. */
+    /** The logins it is turned on for, and each tool's choice: by the access mode, or always allowed. */
     granted?: {
       provider: AgentProvider
       accountId: string
       tools: { name: string; approval: 'always' | 'connection' }[]
     }[]
+    /** The tools the person turned off; absent while none is on, and where the host has not kept them. */
+    off?: string[]
     /** The built-in connector that added it, by name: removing, editing or turning it off belongs to the connector. */
     connector?: { id: string; name: string }
     /** Headers or variables an imported server had a value for in its own file, still to be entered here. */
@@ -166,6 +204,8 @@ export interface McpConnectorManagement {
   }[]
   /** This host keeps a login choice per server and imports declared ones; older hosts leave it out. */
   loginChoice?: true
+  /** Tools follow the thread's access mode here and can be set all at once; on older hosts `ask` asks in every mode. */
+  accessModes?: true
   /** One entry per provider login set up for shared approvals. */
   readiness: McpConnectorAccountReadiness[]
   uncertainCalls: number

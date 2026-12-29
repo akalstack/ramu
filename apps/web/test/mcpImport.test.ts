@@ -14,6 +14,7 @@ vi.mock('../src/i18n', () => ({
   t: (text: string, values?: Record<string, unknown>) => words(text, values),
 }))
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'local', invoke: vi.fn() }) }))
+vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
 vi.mock('../src/ipc', () => ({ ramu: { invoke: vi.fn() } }))
 vi.mock('../src/settings/administerNote', () => ({ useAdminister: () => ({ note: '' }) }))
 vi.mock('../src/connectors/ServerAccounts', () => ({ ServerAccounts: () => null }))
@@ -127,6 +128,8 @@ const detail = (overrides: Partial<Parameters<typeof McpServerDetail>[0]> = {}) 
       ],
       loginsOf,
       signingIn: false,
+      accessModes: true,
+      onChanged: () => {},
       onClose: () => {},
       onEdit: () => {},
       onSignIn: () => {},
@@ -157,4 +160,23 @@ it('explains the copy an agent loads itself, and asks for keys that were not cop
   expect(html).toContain('Ramu did not copy these from the original file.')
   expect(html).toMatch(/type="password"/)
   expect(html).toContain('Sign in instead')
+})
+
+it('sets every tool at once by the access mode or always allowed, saying where they differ and what stays off', () => {
+  const pressed = (html: string) =>
+    ['Follow access mode', 'Always allow'].filter((label) =>
+      new RegExp(`<button[^>]*aria-pressed="true"[^>]*>${label}<`).test(html),
+    )
+  expect(pressed(detail())).toEqual(['Follow access mode'])
+  const tools = [
+    { name: 'read', approval: 'connection' as const },
+    { name: 'write', approval: 'always' as const },
+  ]
+  const granted = [{ provider: 'claude-code' as const, accountId: 'work', tools }]
+  const mixed = detail({ entry: { ...entry, granted, off: ['remove'] } })
+  expect(mixed).toContain('Mixed')
+  expect(pressed(mixed)).toEqual([])
+  expect(mixed).toContain('1 tool stays off.')
+  // An older host asks in every mode, so it gets no choice that means something else there.
+  expect(detail({ accessModes: false })).not.toContain('Follow access mode')
 })

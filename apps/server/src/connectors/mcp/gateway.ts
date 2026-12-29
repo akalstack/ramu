@@ -4,6 +4,7 @@ import type { CallToolResult, Tool } from '@modelcontextprotocol/sdk/types.js'
 import { toolDeploy } from '@ramu/shared/deployActions'
 import type { McpConnectorConnection } from '@ramu/shared/mcp'
 import { McpConnectorPolicy, mcpConnectorCatalogRevision, type ExternalMcpSession } from './policy'
+import { needsPerson } from './asks'
 import { connectionProblem, McpConnectorConnectionError } from './errors'
 
 export interface ExternalMcpCall {
@@ -36,8 +37,13 @@ export interface ExternalMcpGatewayHost {
   /** Told what a connection attempt or tool listing found: why the server cannot be used, or null once it answers. */
   found?(connection: McpConnectorConnection, failure: McpConnectorConnectionError | null): void
   /**
-   * Asks the person. A production deploy comes here even when the tool is set to Allow: it asks outside Full access,
-   * and offers nothing lasting.
+   * Whether a call waits for the person, by the session's access mode. Without it, every tool that is not always allowed
+   * asks.
+   */
+  asks?(tool: Tool, alwaysAllowed: boolean): boolean
+  /**
+   * Asks the person. A production deploy comes here even when the tool is always allowed: it asks outside Full access,
+   * and offers nothing lasting. `everyCall` is a tool whose maker wants a person in each call, so it offers none either.
    */
   approve(input: {
     call: ExternalMcpCall
@@ -45,6 +51,7 @@ export interface ExternalMcpGatewayHost {
     arguments: Record<string, unknown>
     signal: AbortSignal
     production: boolean
+    everyCall: boolean
     /** Called once the person's card is shown, with its request ID. */
     onShown?: (requestId: string) => void
   }): Promise<boolean>
@@ -229,6 +236,8 @@ export class ExternalMcpGateway {
     args: Record<string, unknown>,
     signal?: AbortSignal,
     onShown?: (requestId: string) => void,
+    /** The agent's own reviewer left this call to the person. */
+    leftToPerson = false,
   ): Promise<CallToolResult> {
     // Do not pass a mutable arguments object to an asynchronous approval or upstream call.
     const argumentsCopy = structuredClone(args)
@@ -246,7 +255,10 @@ export class ExternalMcpGateway {
       if (!tool) throw new Error('Unknown upstream tool')
       const permission = this.policy.authorize(this.session, connectionId, catalogRevision, toolName)
       const production = toolDeploy(tool, argumentsCopy) === 'production'
-      const asks = permission.requiresApproval || production
+      const rule = (alwaysAllowed: boolean) =>
+        (leftToPerson && !alwaysAllowed) ||
+        (this.host.asks?.(tool, alwaysAllowed) ?? (!alwaysAllowed || needsPerson(tool)))
+      const asks = rule(permission.alwaysAllowed) || production
       const call: ExternalMcpCall = {
         id: randomUUID(),
         sessionId: this.sessionId,
@@ -270,6 +282,7 @@ export class ExternalMcpGateway {
           arguments: structuredClone(argumentsCopy),
           signal: requestSignal,
           production,
+          everyCall: needsPerson(tool),
           ...(onShown ? { onShown } : {}),
         }))
       )
@@ -285,7 +298,8 @@ export class ExternalMcpGateway {
       if (
         checked.revision !== call.revision ||
         checked.action !== permission.action ||
-        checked.requiresApproval !== permission.requiresApproval
+        // Always allow may have been chosen on the card itself; a stricter choice or mode since then still counts.
+        (!asks && rule(checked.alwaysAllowed))
       )
         throw new Error('Connection or tool permissions changed during approval')
       this.host.record(structuredClone(call))

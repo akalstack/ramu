@@ -563,7 +563,7 @@ function Permissions({ review }: { review: PluginReview }) {
           </T>
         ) : null}
         <T size={font.caption} tone="text2">
-          {say('Its tools still ask before they run, as any connector or server does, until you let them.')}
+          {say('Its tools follow each thread’s access mode, like any connector’s or server’s.')}
         </T>
       </View>
     </>

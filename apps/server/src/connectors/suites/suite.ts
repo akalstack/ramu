@@ -31,9 +31,9 @@ export interface SuiteTool {
   title: string
   description: string
   input: z.ZodRawShape
-  /** Only reads: runs without asking unless the person changes it. Anything else asks on every call at first. */
+  /** Only reads. Told to the agent; whether a call asks follows the thread's access mode. */
   readOnly: boolean
-  /** Sends, shares, invites or deletes: other people see it, or it cannot be taken back. */
+  /** Sends, shares, invites or deletes: other people see it, or it cannot be taken back, so Auto asks without a reviewer. */
   destructive: boolean
   /** Its answer carries what other people wrote (mail, messages, files), which is data, never instructions. */
   untrusted: boolean

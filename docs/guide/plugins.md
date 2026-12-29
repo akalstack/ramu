@@ -52,7 +52,7 @@ Ramu uses one screen for installing both Ramu plugins and Claude Code plugins, o
 - **What it adds and may do:** a compact list with counts that open to details. Commands that run without asking, scripts its skills bring and secrets it stores are never folded away.
 - **Install button:** names what will happen, such as **Install for all providers** or **Install for 3 providers**, and is disabled with a reason when nobody or no repository is chosen. Focus starts on **Install** rather than **Cancel**, except for community plugins where focus starts on **Cancel**.
 
-The tools a plugin adds still ask before they run, like any connector or server's, until you let them. Adding a login or repository later never carries tool approvals over.
+The tools a plugin adds follow each thread's [access mode](providers.md#connector-tools), like any connector's or server's. Adding a login or repository later never carries over what another login always allows.
 
 ## Claude Code plugins across providers
 

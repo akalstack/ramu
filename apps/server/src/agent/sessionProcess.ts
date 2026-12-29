@@ -173,6 +173,7 @@ export interface SessionProcessHost
   /** What a command is, as every provider's commands are judged. */
   heavyKind: NonNullable<AgentService['heavyKind']>
   subagentGate(): AgentService['subagents']
+  connectorCalls(id: string): ReturnType<NonNullable<AgentService['connectorCalls']>> | undefined
 }
 
 /**
@@ -860,6 +861,10 @@ export class SessionProcess {
         )
         if (connection) runner.setTools?.(connection)
         if (gate) runner.setCommandGate?.(gate)
+        // Until the agent says it judges these calls itself, Ramu's own rule stands.
+        const connectorCalls = this.host.connectorCalls(id)
+        connectorCalls?.setReviewed(false)
+        if (connectorCalls) runner.setConnectorCalls?.(connectorCalls)
         const subagents = this.host.subagentGate()
         const offered = this.subagentsOffered(s, !!connection?.helper, prompt, from)
         runner.setSubagents?.({
@@ -938,6 +943,9 @@ export class SessionProcess {
     const input = new InputQueue()
     const abort = new AbortController()
     const pending = new Map<string, PendingRequest>()
+    // Claude's classifier judges every call in Auto, these included, before it would ask here.
+    const connectorCalls = this.host.connectorCalls(id)
+    connectorCalls?.setReviewed(s.settings.access === 'auto' && !readOnly)
     const canUseTool = createCanUseTool({
       settings: s.settings,
       pending,
@@ -949,6 +957,7 @@ export class SessionProcess {
       projectRoots: () => projectRoots(this.db),
       savedOutput: (path) => toolOutputFiles().holds(s.taskId, path),
       ...(scratchpad ? { scratchpad } : {}),
+      ...(connectorCalls ? { escalate: connectorCalls.escalate } : {}),
     })
     const subagents = this.host.subagentGate()
     const subagentsOff = !connection?.helper && this.host.preferences()?.subagents === 'off'
