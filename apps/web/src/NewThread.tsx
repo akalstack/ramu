@@ -1324,7 +1324,7 @@ function NewThreadPage({ projectId, onProjectChange, feed = true }: NewThreadPro
         className={
           pending
             ? COMPOSER_DOCK_CLASS
-            : 'start-dock [&_.composer]:relative [&_.composer]:z-1 flex-none flex flex-col gap-2 w-full m-[0_auto] p-[0_20px_22px] max-w-[780px] pb-3.5'
+            : 'start-dock [&_.composer]:relative [&_.composer]:z-1 flex-none flex flex-col gap-2 w-full m-[0_auto] p-[0_20px_22px] max-w-[calc(var(--chat-column-width)+40px)] pb-3.5'
         }
       >
         {!pending && (

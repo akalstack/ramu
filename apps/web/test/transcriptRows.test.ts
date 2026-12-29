@@ -84,6 +84,18 @@ it('keeps the status line in its place between a turn ending and a queued messag
   expect(keys(between)).toEqual(keys(working))
   expect(working.at(-1)!.render()).toBe('Working')
   expect(between.at(-1)!.render()).toBe('idle')
+  // It knows whether the row above left its foot to it.
+  const line = (openEnd: boolean) => (openEnd ? 'in the foot' : 'under it')
+  expect(
+    withStatusRow([{ ...row('turn:1'), openEnd: true }], line, idle)
+      .at(-1)!
+      .render(),
+  ).toBe('in the foot')
+  expect(
+    withStatusRow([row('turn:1')], line, idle)
+      .at(-1)!
+      .render(),
+  ).toBe('under it')
   // A thread with nothing to draw still reads as empty.
   expect(withStatusRow([], null, idle)).toEqual([])
 })

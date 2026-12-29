@@ -306,7 +306,9 @@ function StartPage() {
       ) : (
         <div className="flex flex-1 min-h-0 overflow-auto p-[0_24px_24px]">
           {/* Sits a little above the middle, where the eye lands. */}
-          <div className={`m-auto flex w-full max-w-[720px] flex-col gap-4 pb-[10vh] ${START_COMPOSER_CLASS}`}>
+          <div
+            className={`m-auto flex w-full max-w-(--chat-column-width) flex-col gap-4 pb-[10vh] ${START_COMPOSER_CLASS}`}
+          >
             <ChatGreeting />
             <ComposerStack className="chat-composer-glide">
               <ComposerTray className="start-chips">

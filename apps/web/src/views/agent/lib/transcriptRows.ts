@@ -3,7 +3,12 @@ import type { AgentEvent } from '@ramu/shared/types'
 import type { Turn } from '../types'
 
 /** One row of the transcript list. Keys start with the row's kind and a colon (`turn:12`, `steering:<id>`). */
-export type TranscriptRow = { key: string; render: () => ReactNode }
+export type TranscriptRow = {
+  key: string
+  render: () => ReactNode
+  /** Nearly all of its foot is left to the status line right under it (`TURN_CLASS`). */
+  openEnd?: boolean
+}
 
 /** The row at the top of the view and how far it is scrolled past, so a reopened thread shows the same lines. */
 export type TranscriptAnchor = { key: string; offset: number }
@@ -39,15 +44,17 @@ export function turnRowKey(turn: Pick<Turn, 'key' | 'user' | 'items'>, sequences
 /**
  * The rows with the turn's status line at their end. The line keeps its place while there is nothing to say: a turn that
  * ends with a message queued reads idle until that message starts the next one, and a line that left and came back moved
- * the whole chat down and up. A thread with nothing to draw keeps none, so it still reads as empty.
+ * the whole chat down and up. It gets whether the row above left its foot to it: after one that did not, it takes no room of
+ * its own, so the chat is as tall while a turn runs as once it has ended. A thread with nothing to draw keeps none, so it still reads as empty.
  */
 export function withStatusRow(
   rows: TranscriptRow[],
-  status: (() => ReactNode) | null,
-  idle: () => ReactNode,
+  status: ((openEnd: boolean) => ReactNode) | null,
+  idle: (openEnd: boolean) => ReactNode,
 ): TranscriptRow[] {
   if (!status && !rows.length) return rows
-  return [...rows, { key: 'status:', render: status ?? idle }]
+  const openEnd = !!rows.at(-1)?.openEnd
+  return [...rows, { key: 'status:', render: () => (status ?? idle)(openEnd) }]
 }
 
 /**

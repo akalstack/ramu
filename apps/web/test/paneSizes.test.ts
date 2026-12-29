@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 import {
   besideColumn,
@@ -85,15 +86,29 @@ it('gives every pane a size that suits the window', () => {
         "sideBySide": true,
       },
       "3440": {
-        "chat": 752,
+        "chat": 756,
         "files": 320,
-        "panel": 2346,
+        "panel": 2342,
         "side": 340,
         "sideBySide": true,
       },
       "900": "covers",
     }
   `)
+})
+
+it('leaves a short panel half of the work area, and one with files most of it, however wide the reading column', () => {
+  for (let room = 1200; room < 3600; room += 50) {
+    expect(panelWidth(room, 'compact', null)).toBeGreaterThanOrEqual(room / 2)
+    expect(panelWidth(room, 'wide', null) / room).toBeGreaterThan(0.6)
+  }
+})
+
+it('gives the chat no more than the reading column and the padding around it', () => {
+  const column = Number(
+    readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8').match(/--chat-column-width: (\d+)px/)![1],
+  )
+  expect(5000 - panelWidth(5000, 'compact', null)).toBe(column + 32)
 })
 
 it('adds up in every window, whatever was dragged', () => {

@@ -40,6 +40,7 @@ import { anchorShift, readingNode } from '../lib/readingAnchor'
 import { rowType, transcriptOpening, type TranscriptAnchor, type TranscriptRow } from '../lib/transcriptRows'
 import {
   PANEL_TRANSCRIPT_CLASS,
+  ROW_FOOT_CLASS,
   TRANSCRIPT_COLUMN_CLASS,
   TRANSCRIPT_VIEWPORT_CLASS,
   UNDER_COMPOSER_CLASS,
@@ -74,7 +75,7 @@ const ESTIMATED_ROW_PX = 160
 const EARLIER_WITHIN = 1
 /**
  * How the list sits in its place: the thread's centred reading column, a sub-agent's conversation in the narrow panel
- * beside it, both turns spaced alike, or an aside's closer set questions and answers under its message box.
+ * beside it, or an aside's closer set questions and answers under its message box.
  */
 const LAYOUT = {
   // The chat's title bar floats over the view's top, as the message box does over its foot.
@@ -82,14 +83,14 @@ const LAYOUT = {
     viewport: `${TRANSCRIPT_VIEWPORT_CLASS} scroll-pt-(--pane-bar-h) [--scrollbar-head:var(--chat-find-foot,var(--pane-bar-h,0px))]`,
     column: TRANSCRIPT_COLUMN_CLASS,
     head: 'pt-[calc(var(--pane-bar-h,0px)+16px)]',
-    gap: 'pt-5',
+    foot: ROW_FOOT_CLASS,
   },
-  panel: { viewport: PANEL_TRANSCRIPT_CLASS, column: 'min-w-0', head: 'pt-4', gap: 'pt-5' },
+  panel: { viewport: PANEL_TRANSCRIPT_CLASS, column: 'min-w-0', head: 'pt-4', foot: ROW_FOOT_CLASS },
   aside: {
     viewport: `${PANEL_TRANSCRIPT_CLASS} ${UNDER_COMPOSER_CLASS}`,
     column: 'min-w-0',
     head: 'pt-3.5',
-    gap: 'pt-2.5',
+    foot: 'pb-2.5',
   },
 }
 
@@ -579,12 +580,12 @@ export function TranscriptList({
   ]
 
   const renderItem = useCallback(
-    ({ item, index }: { item: TranscriptRow; index: number }) => (
-      <div ref={observeRow} data-transcript-row={item.key} className={index ? `min-w-0 ${place.gap}` : 'min-w-0'}>
+    ({ item }: { item: TranscriptRow }) => (
+      <div ref={observeRow} data-transcript-row={item.key} className={`min-w-0 ${place.foot}`}>
         <LatestRow row={item} />
       </div>
     ),
-    [observeRow, place.gap],
+    [observeRow, place.foot],
   )
 
   return (
@@ -596,8 +597,8 @@ export function TranscriptList({
             data={data}
             keyExtractor={keyExtractor}
             getItemType={typeOf}
-            // The space between rows: the list places rows itself, so a CSS gap would not reach them, and its own gap
-            // leaves one more below the last row.
+            // The space between rows is each row's own foot: the list places rows itself, so a CSS gap would not reach
+            // them.
             renderItem={renderItem}
             estimatedItemSize={ESTIMATED_ROW_PX}
             initialScrollAtEnd={opening.end}

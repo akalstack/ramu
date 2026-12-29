@@ -6,12 +6,9 @@ export { GHOST_TEXT_BUTTON_CLASS, GHOST_ICON_BUTTON_CLASS as ICON_BUTTON_CLASS }
 export const QUEUED_MESSAGE_CLASS =
   'queued-message flex items-center text-control gap-2 min-h-8 [&_button]:flex-none [&_.queued-text]:flex-1 [&_.queued-text]:min-w-0 [&_.queued-text]:truncate [&_.queued-text]:text-foreground [&_.queued-mode]:flex-none [&_.queued-mode]:whitespace-nowrap [&_.queued-mode]:text-caption [&_.queued-mode]:text-muted-foreground'
 
-/**
- * The "Working" status line. With the space above it, it is as tall as a finished reply's actions, so when those take its
- * place the conversation does not move.
- */
+/** The "Working" status line, as tall as the row of actions that takes its place under a finished reply. */
 export const WORKING_CLASS =
-  'working [&_.shimmer]:text-chat [&_.shimmer]:leading-[inherit] text-chat leading-[inherit] -mt-2.5 h-6 flex items-center'
+  'working [&_.shimmer]:text-chat [&_.shimmer]:leading-[inherit] text-chat leading-[inherit] h-6 flex items-center'
 
 /** Disclosure caret (right arrow) that turns down when its collapsible is open. */
 export const CARET_CLASS =
@@ -113,11 +110,22 @@ export const COMPOSER_OVER_CLASS =
   "absolute inset-x-2.5 bottom-0 z-1 pointer-events-none [&>*]:pointer-events-auto before:absolute before:inset-0 before:-z-1 before:mx-auto before:max-w-(--chat-column-width) before:pointer-events-auto before:content-['']"
 
 /**
- * The transcript's scrolling area and its reading column. The column is padded 16px above, turns 20px apart. The title
+ * The transcript's scrolling area and its reading column. The column is padded 16px above. The title
  * bar over its top brings its own fade, so the scroller, the longest in the app, runs none of its own there.
  */
 export const TRANSCRIPT_VIEWPORT_CLASS = `${UNDER_COMPOSER_CLASS} [animation:none] px-5 sm:px-9 outline-none focus-visible:shadow-[inset_0_0_0_1px_var(--line)]`
 export const TRANSCRIPT_COLUMN_CLASS = 'transcript-col mx-auto max-w-[var(--chat-column-width)]'
+
+/**
+ * The space under every row of a transcript, whatever the row ends with: a last message's time and actions stand in it.
+ * It belongs to the row above, so nothing of the next row lies over those buttons.
+ */
+export const ROW_FOOT_CLASS = 'pb-7'
+/**
+ * One turn, or the sent message that will start one. `data-open-end` is set while the status line follows it directly: that
+ * line then stands in the turn's foot, where the actions of the finished reply will be, so finishing moves nothing.
+ */
+export const TURN_CLASS = 'turn flex flex-col gap-4 min-w-0 data-[open-end]:-mb-6'
 
 /** The strip over the transcript's foot that holds a chat's message box. */
 export const COMPOSER_DOCK_CLASS = `${COMPOSER_OVER_CLASS} composer-dock [&_.error]:mb-1.5 [&_.error]:text-control p-[0_calc(6px_+_var(--chat-scrollbar-width,_0px))_10px_6px]`
@@ -141,7 +149,6 @@ export const WORK_ROW_TAG_CLASS =
   'tool-state flex-none text-caption font-normal text-muted-foreground active:bg-muted active:text-foreground aria-busy:pointer-events-none'
 
 /**
- * A sent message and its row of time and actions, stacked at the right. The row keeps its height while hidden, so
- * showing it on hover moves nothing. The host's copy and the pending one share this, so neither shifts on the swap.
+ * A sent message and its row of time and actions, stacked at the right. The host's copy and the pending one share this, so neither shifts on the swap.
  */
-export const SENT_MESSAGE_CLASS = 'mt-1 data-[align=end]:flex-col items-end gap-1.5'
+export const SENT_MESSAGE_CLASS = 'mt-1 data-[align=end]:flex-col items-end gap-0'

@@ -9,6 +9,7 @@ import { sameValue } from '../../../lib/shareValues'
 export interface TurnProps {
   turn: Turn
   isLast: boolean
+  statusFollows?: boolean
   dateSeparator: number | undefined
   dateNow: number
   reviews: readonly unknown[] | undefined
@@ -82,6 +83,7 @@ export function sameTurnProps(a: TurnProps, b: TurnProps): boolean {
   if (
     a.turn !== b.turn ||
     a.isLast !== b.isLast ||
+    a.statusFollows !== b.statusFollows ||
     a.dateSeparator !== b.dateSeparator ||
     a.dateNow !== b.dateNow ||
     !sameItems(a.reviews, b.reviews) ||
