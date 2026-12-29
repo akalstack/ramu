@@ -1,16 +1,129 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { AppState } from 'react-native'
-import { ISSUE_SEARCH_DEBOUNCE, issueSearchTerm, type IssueList, type IssuePageFilter } from '@ramu/shared/issues'
+import {
+  ISSUE_SEARCH_DEBOUNCE,
+  issueSearchTerm,
+  type IssueList,
+  type IssuePageFilter,
+  type IssueRow,
+} from '@ramu/shared/issues'
+import { issueLinkOf } from '@ramu/shared/browserLinks'
 import { ISSUE_LIST_LIMIT, issuePagesKey, issuePagesOf, type IssuePages } from '@ramu/shared/issuePages'
 import { followIssueList } from '@ramu/shared/listParts'
 import { contentStorage } from '../storage'
 import { issueLists, type IssueListState } from './issueLists'
-import { useLatestStore, useStore } from './store'
+import { issueInLists, searchIssue, type FoundIssue } from './issuePlace'
+import { useLatestStore, useStore, type Store } from './store'
 
 /** The hosts keep their own short cache; this only decides how often the phone asks them again. */
 const EVERY = 120_000
 
 const issues = issueLists(contentStorage)
+
+/** Issues opened or found past the lists (a search, Load more, a link), for their page while the app runs. */
+const opened = new Map<string, FoundIssue>()
+const OPENED_KEPT = 50
+const openedListeners = new Set<() => void>()
+let openedVersion = 0
+
+/** Keeps an issue's row for its page, which then draws at once. */
+export function rememberIssue(row: IssueRow): void {
+  opened.delete(row.issue.url)
+  opened.set(row.issue.url, { row, at: Date.now() })
+  if (opened.size > OPENED_KEPT) opened.delete(opened.keys().next().value!)
+  openedVersion++
+  for (const listener of openedListeners) listener()
+}
+
+/** The issue at `url` as this phone last read it, from a list or on its own. */
+export function keptIssue(hosts: readonly string[], url: string): IssueRow | null {
+  const lists = hosts.flatMap((host) =>
+    (['all', 'open', 'closed'] as const).flatMap((state) => {
+      const list = issues.get(host, state)
+      return list ? [{ host, list, at: issues.savedAt(host, state) ?? 0 }] : []
+    }),
+  )
+  const listed = issueInLists(lists, url)
+  const key = issueLinkOf(url)?.key
+  const own =
+    opened.get(url) ?? [...opened.values()].find(({ row }) => key && issueLinkOf(row.issue.url)?.key === key) ?? null
+  // A host removed since has no page to read from.
+  const kept = own && hosts.includes(own.row.host) ? own : null
+  return (listed && kept ? (kept.at > listed.at ? kept : listed) : (listed ?? kept))?.row ?? null
+}
+
+/** Whether a host may have the issue: not one whose list says it has no such tracker. */
+export function mayHaveIssue(host: string, url: string): boolean {
+  const list = issues.get(host, 'open')
+  const trackers = issueLinkOf(url)?.trackers ?? []
+  return !list || list.trackers.some((tracker) => trackers.includes(tracker.kind))
+}
+
+/** Asks these hosts for the issue at `url`, and keeps what they say. */
+export async function findIssue(
+  store: Pick<Store, 'invoke'>,
+  hosts: readonly string[],
+  url: string,
+): Promise<IssueRow | null> {
+  const row = await searchIssue(hosts, (host, term) => store.invoke(host, 'issues.search', term, 'all', true), url)
+  if (row) rememberIssue(row)
+  return row
+}
+
+/**
+ * One issue for its page: what this phone has of it at once, else asked of the online hosts. `look` asks them again,
+ * such as after a pull to refresh.
+ */
+export function useIssueRow(url: string) {
+  const store = useStore()
+  const latest = useLatestStore()
+  useSyncExternalStore(issues.subscribe, issues.version)
+  useSyncExternalStore(
+    (listener) => {
+      openedListeners.add(listener)
+      return () => void openedListeners.delete(listener)
+    },
+    () => openedVersion,
+  )
+  const online = store.computers
+    .filter((pc) => pc.status === 'online')
+    .map((pc) => pc.id)
+    .join('\n')
+  const row = keptIssue(
+    store.computers.map((pc) => pc.id),
+    url,
+  )
+  const [answer, setAnswer] = useState<{ url: string; error: string | null } | null>(null)
+  const look = useCallback(async () => {
+    const hosts = online.split('\n').filter((host) => host && mayHaveIssue(host, url))
+    setAnswer(null)
+    try {
+      await findIssue(latest(), hosts, url)
+      setAnswer({ url, error: null })
+    } catch (error) {
+      setAnswer({ url, error: error instanceof Error ? error.message : String(error) })
+    }
+  }, [online, url, latest])
+  const wanted = !row && !!online
+  useEffect(() => {
+    if (wanted) void look()
+  }, [wanted, look])
+  const answered = answer?.url === url ? answer : null
+  return {
+    row,
+    state: row
+      ? ('shown' as const)
+      : !online
+        ? ('offline' as const)
+        : !answered
+          ? ('loading' as const)
+          : answered.error
+            ? ('failed' as const)
+            : ('missing' as const),
+    error: answered?.error ?? null,
+    look,
+  }
+}
 
 /**
  * Every paired host's issues for one state as this phone last read them, read again from the online hosts every couple

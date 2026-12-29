@@ -1,4 +1,5 @@
 import type { LinkTarget } from './browser'
+import type { IssueTrackerKind } from './issues'
 
 /** Device-state key (device-wide, kept by the desktop shell) for where clicked web links open. */
 export const LINK_TARGET_KEY = 'ramu.browser.linkTarget'
@@ -40,6 +41,47 @@ export function pullRequestLinkKey(url: string): string | null {
     return path ? `${parsed.hostname}${path}`.toLowerCase() : null
   } catch {
     return null
+  }
+}
+
+/** What an issue's web address says: the issue, however the address spells it, and what to look for it by. */
+export interface IssueLink {
+  /** `host/path/to/issue` in lower case, so a comment's link and a Linear address with a title compare equal. */
+  key: string
+  /** What its tracker's search finds it by: `12` for a forge's, `ABC-123` for Jira's and Linear's. */
+  term: string
+  trackers: IssueTrackerKind[]
+}
+
+const FORGE_ISSUE = /^(\/.+?)(\/-)?\/(?:issues|work_items)\/(\d{1,9})(?:\/|$)/i
+const KEYED_ISSUE = /^(.*?\/(browse|issue)\/([a-z][a-z0-9_]*-\d{1,9}))(?:\/|$)/i
+
+/** The issue a web address points at on GitHub, GitLab, Jira or Linear; null for any other page. */
+export function issueLinkOf(url: string): IssueLink | null {
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    return null
+  }
+  if (!['http:', 'https:'].includes(parsed.protocol)) return null
+  const forge = FORGE_ISSUE.exec(parsed.pathname)
+  if (forge) {
+    const [, place, gitlab, number] = forge as unknown as [string, string, string | undefined, string]
+    return {
+      key: `${parsed.hostname}${place}/issues/${number}`.toLowerCase(),
+      term: number,
+      trackers: gitlab ? ['gitlab'] : ['github', 'gitlab'],
+    }
+  }
+  const keyed = KEYED_ISSUE.exec(parsed.pathname)
+  if (!keyed) return null
+  const linear = parsed.hostname === 'linear.app'
+  if (linear !== (keyed[2]!.toLowerCase() === 'issue')) return null
+  return {
+    key: `${parsed.hostname}${keyed[1]}`.toLowerCase(),
+    term: keyed[3]!.toUpperCase(),
+    trackers: [linear ? 'linear' : 'jira'],
   }
 }
 

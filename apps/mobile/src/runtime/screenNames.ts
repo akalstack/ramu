@@ -63,6 +63,7 @@ export const SCREEN_KINDS: Record<string, string> = {
   folders: 'Clone a repository',
   'host-files': 'Files',
   instructions: 'Project instructions',
+  issue: 'Issue',
   memory: 'Memory',
   new: 'New thread',
   'new-chat': 'New project',

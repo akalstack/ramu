@@ -176,6 +176,7 @@ function Navigator() {
           <Stack.Screen name="customize" />
           <Stack.Screen name="routines/[id]" />
           <Stack.Screen name="pull-request" />
+          <Stack.Screen name="issue" />
           <Stack.Screen name="chat/[id]/conflict" />
           <Stack.Screen name="new" options={{ presentation: 'card' }} />
           <Stack.Screen name="new-chat" />

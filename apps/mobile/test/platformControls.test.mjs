@@ -12320,6 +12320,239 @@ test('the Issues tab says why it is empty: an older host, every host offline, or
   }
 })
 
+/** The issue page with a stubbed row, detail and actions; renders the page a shown issue draws. */
+function issuePage({ found = {}, detail = {}, actions = {}, computers, os = 'ios' } = {}) {
+  const calls = []
+  const row = {
+    host: 'a',
+    projectName: 'r',
+    issue: {
+      id: 'i',
+      url: 'https://github.com/o/r/issues/12',
+      tracker: 'github',
+      key: 'o/r#12',
+      title: 'Login fails',
+      state: 'open',
+      status: '',
+      excerpt: 'It starts so',
+      threads: [],
+      pullRequests: [],
+      ...found.issue,
+    },
+  }
+  const hosts = computers ?? [{ id: 'a', name: 'Mini', status: 'online' }]
+  const action = (key, title, over) => ({ key, title, disabled: false, run: () => calls.push(key), ...over })
+  const hooks = hookHarness()
+  const { IssuePage } = load('components/IssuePage.tsx', os, {
+    react: hooks.react,
+    'expo-router': { useRouter: () => ({ push: (route) => calls.push(route) }) },
+    'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 0 }) },
+    '../runtime/store': {
+      useStore: () => ({
+        language: 'en',
+        computers: hosts,
+        chats: [{ id: 'a:t', computerId: 'a', taskId: 't' }],
+        drafts: {},
+        isOnline: (id) => hosts.some((host) => host.id === id && host.status === 'online'),
+        resolveChat: (host, task) => `${host}:${task}`,
+      }),
+    },
+    '../runtime/issues': {
+      useIssueRow: () => ({ row, state: 'shown', error: null, look: async () => calls.push('look'), ...found.answer }),
+    },
+    '../runtime/issueDetail': {
+      useIssueDetail: () => ({
+        detail: undefined,
+        error: null,
+        old: false,
+        loading: false,
+        reload: async () => calls.push('reload'),
+        ...detail,
+      }),
+    },
+    './IssueStartOptions': {
+      useIssueActions: () => ({
+        actions: [action('project', 'Start project', { disabled: !!actions.away }), action('plan', 'Start with plan first')],
+        busy: false,
+        away: null,
+        ...actions,
+      }),
+    },
+    '../runtime/openIssue': { openIssueLink() {} },
+    '../runtime/openPullRequest': { openPullRequestLink: (_store, _router, host, url) => calls.push([host, url]) },
+    '../runtime/feedback': {
+      openLink: async (url) => calls.push(['browser', url]),
+      copyText: async (url) => calls.push(['copy', url]),
+      shareContent: async ({ url }) => calls.push(['share', url]),
+    },
+    '@ramu/shared/issues': realSharedModule('issues'),
+    '@ramu/shared/pullRequestState': realSharedModule('pullRequestState'),
+    '../i18n': { useSay: () => english, ago: () => '2d' },
+    './TrackerMark': { TrackerMark: 'TrackerMark', trackerName: () => 'GitHub' },
+  })
+  const render = () => {
+    const outer = IssuePage({ url: row.issue.url })
+    return outer.type?.name === 'IssueView' ? hooks.render(() => outer.type(outer.props)) : outer
+  }
+  return { render, calls, hooks }
+}
+/** What a page's own small components draw, in place. */
+const drawnParts = (tree) => [
+  // What a small component wraps is in the page already, so it counts once.
+  ...new Set(
+    nodes(tree).flatMap((node) =>
+      typeof node.type === 'function' && /^(Heading|IssueFacts|WorkOnIssue|Fact)$/.test(node.type.name)
+        ? drawnParts(node.type(node.props))
+        : [node],
+    ),
+  ),
+]
+const drawnText = (tree) =>
+  drawnParts(tree)
+    .filter((node) => node.type === 'T')
+    .map((node) => [node.props.children].flat(Infinity).filter((part) => typeof part === 'string').join(''))
+
+test('an issue’s page draws at once from its row, and fills in as its tracker answers', () => {
+  const opening = issuePage({ detail: { loading: true } })
+  const tree = opening.render()
+  assert.equal(find(tree, 'Header').props.title, '#12')
+  assert.equal(find(tree, 'Header').props.subtitle, 'o/r')
+  assert.ok(drawnText(tree).includes('Login fails'))
+  // The start of the text stands until the whole of it comes, under the same name, so nothing jumps.
+  assert.equal(find(tree, 'PullRequestMarkdown').props.text, 'It starts so')
+  assert.ok(find(tree, 'LoadingLine'))
+  assert.ok(!find(tree, 'PullRequestNote'))
+
+  const full = issuePage({
+    detail: {
+      detail: {
+        body: 'It starts so and goes on',
+        author: { name: 'Ana' },
+        createdAt: 1,
+        assignees: [{ name: 'Budi' }],
+        labels: [{ name: 'bug', color: 'ff0000' }],
+        milestone: null,
+        priority: null,
+        comments: [{ id: 'c', author: { name: 'Citra' }, body: 'Same here', at: 1, url: null }],
+        more: true,
+      },
+    },
+  })
+  const parts = drawnParts(full.render())
+  const texts = drawnText(full.render())
+  assert.deepEqual(
+    parts.filter((node) => node.type === 'PullRequestMarkdown').map((node) => node.props.text),
+    ['It starts so and goes on', 'Same here'],
+  )
+  assert.deepEqual(
+    parts.filter((node) => node.type === 'Choice').map((node) => node.props.option.label),
+    ['Budi', 'bug'],
+  )
+  assert.ok(texts.some((text) => text.includes('Opened by Ana')))
+  // Only the facts the issue has.
+  assert.ok(!texts.includes('Milestone') && !texts.includes('Priority') && !texts.includes('Work on this issue'))
+  const rest = parts.find((node) => node.type === 'Button' && node.props.title === 'Read the rest on GitHub')
+  rest.props.onPress()
+  assert.deepEqual(full.calls, [['browser', 'https://github.com/o/r/issues/12']])
+})
+
+test('an issue’s page says why it shows only the start: offline, an older Ramu, or a failed read with Try again', () => {
+  const note = (options) => {
+    const page = issuePage(options)
+    const tree = page.render()
+    return {
+      ...page,
+      text: find(tree, 'PullRequestNote').props.children,
+      again: nodes(tree).find((node) => node.type === 'Button' && node.props.title === 'Try again'),
+      bar: find(tree, 'PullRequestActionBar').props,
+    }
+  }
+  const offline = note({ computers: [{ id: 'a', name: 'Mini', status: 'offline' }], actions: { away: 'a' } })
+  assert.equal(offline.text, 'Mini is offline, so this is only the start of the issue.')
+  assert.ok(!offline.again)
+  assert.equal(offline.bar.primary, null)
+  assert.equal(offline.bar.note.text, 'Work can start once Mini is back online.')
+
+  const old = note({ detail: { error: 'Unknown method: issues.read', old: true } })
+  assert.equal(old.text, 'Update Ramu on Mini to read the whole issue here.')
+  assert.ok(!old.again)
+
+  const failed = note({ detail: { error: 'Rate limited' } })
+  assert.match(failed.text, /Rate limited/)
+  failed.again.props.onPress()
+  assert.deepEqual(failed.calls, ['reload'])
+
+  const empty = issuePage({ found: { issue: { excerpt: '' } }, detail: { detail: { body: '', assignees: [], labels: [], comments: [] } } })
+  assert.ok(drawnText(empty.render()).includes('No description.'))
+})
+
+for (const os of ['ios', 'android'])
+  test(`${os} issue page keeps its main action at the bottom and the rest in its menu`, () => {
+    const page = issuePage({ os })
+    const bar = find(page.render(), 'PullRequestActionBar').props
+    assert.equal(bar.primary.title, 'Start project')
+    bar.primary.onPress()
+    const menu = find(page.render(), 'Header').props.right.props
+    assert.deepEqual(
+      Array.from(menu.actions, (entry) => entry.label),
+      ['Start with plan first', 'Open on GitHub', 'Copy link', 'Share'],
+    )
+    menu.actions[0].onPress()
+    // Holding the key offers only what the link can do.
+    find(page.render(), 'Chip').props.onLongPress()
+    const held = nodes(page.render()).filter((node) => node.type === 'SheetOption')
+    assert.deepEqual(
+      held.map((node) => node.props.title),
+      ['Open on GitHub', 'Copy link', 'Share'],
+    )
+    held[1].props.onPress()
+    assert.deepEqual(page.calls, ['project', 'plan', ['copy', 'https://github.com/o/r/issues/12']])
+  })
+
+test('the work on an issue opens from its page, a thread this phone has as its own row', () => {
+  const page = issuePage({
+    found: {
+      issue: {
+        threads: [
+          { taskId: 't', title: 'Fix it' },
+          { taskId: 'u', title: 'Elsewhere', host: 'b' },
+        ],
+        pullRequests: [{ url: 'https://github.com/o/r/pull/7', number: 7, title: 'Fix login', state: 'merged' }],
+      },
+    },
+  })
+  const parts = drawnParts(page.render())
+  assert.equal(parts.find((node) => node.type === 'ChatRow').props.chat.id, 'a:t')
+  const rows = parts.filter((node) => node.type === 'Row')
+  assert.deepEqual(
+    rows.map((node) => node.props.accessibilityLabel),
+    ['Elsewhere', '#7 Fix login, Merged'],
+  )
+  for (const row of rows) row.props.onPress()
+  assert.deepEqual(plain(page.calls), [
+    { pathname: '/chat/[id]', params: { id: 'b:u' } },
+    ['a', 'https://github.com/o/r/pull/7'],
+  ])
+})
+
+test('an issue opened without its row loads, or says why it can’t be shown with a way on', () => {
+  const at = (answer) => issuePage({ found: { answer: { row: null, ...answer } } })
+  assert.ok(find(at({ state: 'loading' }).render(), 'LoadingLine'))
+  for (const [state, heading] of [
+    ['offline', 'This issue could not be read'],
+    ['failed', 'This issue could not be read'],
+    ['missing', 'Issue not found'],
+  ]) {
+    const page = at({ state, error: state === 'failed' ? 'Timed out' : null })
+    const tree = page.render()
+    const texts = drawnText(tree)
+    assert.equal(texts[0], heading)
+    if (state === 'failed') assert.equal(texts[1], 'Timed out')
+    for (const button of nodes(tree).filter((node) => node.type === 'Button')) button.props.onPress()
+    assert.deepEqual(page.calls, [['browser', 'https://github.com/o/r/issues/12'], 'look'])
+  }
+})
+
 for (const os of ['ios', 'android']) {
   test(`${os} viewer side questions stay readable and refuse retained ask/delete callbacks`, async () => {
     const hooks = hookHarness(),

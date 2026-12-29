@@ -21,8 +21,9 @@ import { linkedTitle, PullRequestOpeningCard } from '../../../components/PullReq
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { copyText, openLink as openOutside, shareContent } from '../../../runtime/feedback'
 import { openLinkMenu, PULL_REQUEST_LINKS_DRAFT } from '../../../runtime/linkMenu'
-import { pullRequestLinksFrom } from '@ramu/shared/browserLinks'
 import { openPullRequestLink } from '../../../runtime/openPullRequest'
+import { openIssueLink } from '../../../runtime/openIssue'
+import { issueLinkOf, pullRequestLinksFrom } from '@ramu/shared/browserLinks'
 import { ThreadReply } from '../../../components/ThreadReply'
 import { CommentAvatar } from '../../../components/CommentAvatar'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -992,9 +993,9 @@ export default function PullRequestScreen() {
   }
 
   // Links in the description, comments and threads open what they point at here when the app has it: this pull
-  // request's files, another pull request it lists, or a file or folder in this repository's checkout.
+  // request's files, another pull request it lists, an issue, or a file or folder in this repository's checkout.
   const openLink = (href: string) => {
-    const browser = () => void openOutside(href)
+    const browser = () => (issueLinkOf(href) ? openIssueLink(latestStore(), router, href, say) : void openOutside(href))
     const link = pr ? parseForgeLink(href, { url: pr.url, ref: pr.headBranch }) : null
     const own = pr ? forgeRepoOf(pr.url) : null
     if (!pr || !link || !own) return browser()
@@ -1068,6 +1069,7 @@ export default function PullRequestScreen() {
       linkMenu: (url) =>
         openLinkMenu(url, {
           openPullRequest: (link) => openPullRequestLink(latestStore(), router, computerId, link, say),
+          openIssue: (link) => openIssueLink(latestStore(), router, link, say),
         }),
     }),
     [computerId, latestStore, router, say],

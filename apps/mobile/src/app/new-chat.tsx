@@ -11,6 +11,7 @@ import { ChatStartView } from '../components/ChatStartView'
 import { useInAppChat } from '../components/ChatsSection'
 import { Composer } from '../components/Composer'
 import { IssueNotice } from '../components/IssueNotice'
+import { issueRoute } from '../runtime/openIssue'
 import { KeyboardPadding } from '../components/Keyboard'
 import { ReadableColumn } from '../components/ReadableColumn'
 import { Header, Screen } from '../components/Screen'
@@ -201,6 +202,7 @@ export default function NewChatScreen() {
                         Alert.alert(issue.row.issue.key, issue.row.issue.title, [
                           { text: say('Cancel'), style: 'cancel' },
                           { text: say('Start without it'), onPress: dropIssue },
+                          { text: say('Open issue'), onPress: () => router.push(issueRoute(issue.row.issue.url)) },
                         ])
                       }
                     />

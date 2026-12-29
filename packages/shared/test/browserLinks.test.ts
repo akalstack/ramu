@@ -3,6 +3,7 @@ import {
   browserFaviconFrom,
   canOpenBrowserLinkOnDevice,
   isWebLink,
+  issueLinkOf,
   isHostLoopbackPage,
   linkTargetFrom,
   phoneBrowserUrl,
@@ -82,4 +83,33 @@ it('opens a host forward on the address the phone reaches the host at, never on 
   expect(phoneForwardUrl('http://127.0.0.1:7788', 51234, '/__ramu/open?t=abc')).toBeNull()
   expect(phoneForwardUrl('http://192.168.1.5:7788', 51234, '//evil.example/x')).toBeNull()
   expect(phoneForwardUrl('not a url', 51234, '/x')).toBeNull()
+})
+
+it('an issue link names the issue however its address spells it, and what its tracker finds it by', () => {
+  const of = (url: string) => {
+    const link = issueLinkOf(url)
+    return link && [link.key, link.term, ...link.trackers]
+  }
+  expect(of('https://github.com/O/r/issues/12#issuecomment-1')).toEqual([
+    'github.com/o/r/issues/12',
+    '12',
+    'github',
+    'gitlab',
+  ])
+  expect(of('https://gitlab.com/g/sub/p/-/issues/3')).toEqual(['gitlab.com/g/sub/p/issues/3', '3', 'gitlab'])
+  expect(of('https://gitlab.com/g/sub/p/-/work_items/3')).toEqual(['gitlab.com/g/sub/p/issues/3', '3', 'gitlab'])
+  expect(of('https://acme.atlassian.net/browse/ABC-9?focusedId=1')).toEqual([
+    'acme.atlassian.net/browse/abc-9',
+    'ABC-9',
+    'jira',
+  ])
+  expect(of('https://linear.app/acme/issue/ENG-4/login-fails')).toEqual(['linear.app/acme/issue/eng-4', 'ENG-4', 'linear'])
+  for (const url of [
+    'https://github.com/o/r/pull/12',
+    'https://github.com/o/r/issues',
+    'https://example.com/issue/ENG-4',
+    'ramu://issues/12',
+    'no address',
+  ])
+    expect(issueLinkOf(url)).toBeNull()
 })

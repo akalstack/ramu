@@ -1,6 +1,6 @@
 import { createContext, useState, useSyncExternalStore } from 'react'
 import { Platform } from 'react-native'
-import { Copy, ExternalLink, GitPullRequest, Globe } from '../icons'
+import { CircleDot, Copy, ExternalLink, GitPullRequest, Globe } from '../icons'
 import { useSay } from '../i18n'
 import { copyText, openLink } from '../runtime/feedback'
 import {
@@ -29,10 +29,17 @@ export const linkHold = (onHold: () => void) =>
       }
     : { onLongPress: onHold }
 
-const ICONS = { 'pull-request': GitPullRequest, 'ramu-browser': Globe, browser: ExternalLink, copy: Copy }
+const ICONS = {
+  'pull-request': GitPullRequest,
+  issue: CircleDot,
+  'ramu-browser': Globe,
+  browser: ExternalLink,
+  copy: Copy,
+}
 
 function run(key: LinkChoice['key'], request: LinkMenuRequest) {
   if (key === 'pull-request') request.openPullRequest?.(request.url)
+  else if (key === 'issue') request.openIssue?.(request.url)
   else if (key === 'ramu-browser') request.openInRamuBrowser?.(request.url)
   else if (key === 'browser') void openLink(request.url)
   else void copyText(request.url)
