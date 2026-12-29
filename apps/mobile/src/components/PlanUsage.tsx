@@ -1,40 +1,33 @@
 import { CutText } from './CutText'
 import { LoadingLine } from './LoadingLine'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ProviderIcon } from './Logos'
-import { Pressable, View } from 'react-native'
+import { LoginBadge } from './LoginBadge'
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { ChartColumn, Settings } from '../icons'
 import { useRouter } from 'expo-router'
 import type { UsageReading } from '@ramu/shared/types'
-import { AGENT_PROVIDERS, planName, providerEnabled, type AccountLogin } from '@ramu/shared/providers/providers'
+import { AGENT_PROVIDERS, providerEnabled, type AccountLogin } from '@ramu/shared/providers/providers'
 import { nearLimit, ownPeak } from '@ramu/shared/providers/routing'
 import {
   chosenFirst,
-  hostLine,
   loginRows,
-  loginsWithRoom,
   providerLoginRows,
   type ChosenPlan,
   type LoginRow,
 } from '@ramu/shared/usageAcrossHosts'
-import {
-  groupReadingsByPlan,
-  usageLeftPercent,
-  usagePace,
-  usageStale,
-  usageTone,
-  usageWindow,
-} from '@ramu/shared/usage/presentation'
+import { groupReadingsByPlan, usageStale } from '@ramu/shared/usage/presentation'
+import { loginCount, loginMark, loginLine, planWindow } from '@ramu/shared/usage/planLimits'
+import { loginBadge, type LoginBadge as Badge } from '@ramu/shared/providers/loginBadge'
 import { useStore } from '../runtime/store'
 import { useAccountLogins } from '../runtime/useAccountLogins'
 import { useAccountUsage } from '../runtime/useAccountUsage'
-import { useAccountLabel } from '../runtime/accountNames'
+import { useAccountLabel, useAccountNamesShown } from '../runtime/accountNames'
 import { AccountNamesToggle } from './AccountNamesToggle'
 import { useSay } from '../i18n'
 import { providerNames } from '../runtime/types'
 import { font, space, useTheme } from '../theme'
 import { RefreshIcon } from './RefreshIcon'
-import { Card, Chip, MarkedBar, Pill, SectionLabel, Sheet, T } from './ui'
+import { Card, Chip, MarkedBar, SectionLabel, Sheet, T } from './ui'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { afterDismissals } from '../runtime/presentation'
 import { saysChanged } from '../runtime/hostSubscription'
@@ -62,83 +55,40 @@ export function useNearLimit(computerId: string, choice: ModelChoice, enabled: b
   return peak && nearLimit(peak) ? peak : null
 }
 
-/** One limit window inside a login's card, which names the plan and how fresh its readings are once for all of them. */
-function PlanUsageReading({ reading: r, hideScope = false }: { reading: UsageReading; hideScope?: boolean }) {
+/** One limit window of a login: how much is left, a bar of it, and when it resets or what to look at. */
+function PlanUsageReading({ reading }: { reading: UsageReading }) {
   const { c } = useTheme()
   const { language } = useStore()
   const say = useSay()
-  const now = Date.now()
-  const left = usageLeftPercent(r)
-  const tone = usageTone(r)
-  const pace = usagePace(r, now)
-  const barLabel = pace
-    ? say('{0}% of the window passed, {1}% left', { 0: pace.elapsedPercent, 1: pace.leftPercent })
-    : undefined
-  const value =
-    left === null
-      ? r.source === 'notice'
-        ? say('Limit reported, usage unavailable')
-        : say('Not reported')
-      : say('{0}% left', { 0: left })
-  const id = language === 'id'
-  const color = left === null ? c.text2 : tone === 'bad' ? c.bad : tone === 'warn' ? c.need : c.primary
-  // How long until it resets reads at a glance; the exact time stays for when it is far off.
-  const until = r.resetsAt ? r.resetsAt - now : null
-  const reset =
-    until === null
-      ? say('No reset time reported')
-      : until <= 0
-        ? say('Awaiting the reset')
-        : until < 24 * 60 * 60_000
-          ? say('Resets in {0}', { 0: duration(until, say) })
-          : say('Resets {0}', {
-              0: new Date(r.resetsAt!).toLocaleString(id ? 'id-ID' : 'en-US', {
-                weekday: 'short',
-                hour: 'numeric',
-                minute: '2-digit',
-              }),
-            })
+  const window = planWindow(reading, language)
+  const tones = { ok: c.text, quiet: c.text2, warn: c.need, bad: c.bad }
   return (
-    <View style={{ paddingHorizontal: space.m, paddingVertical: space.s, gap: space.s }}>
+    <View accessible accessibilityLabel={window.label} style={{ gap: space.xs }}>
       <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.s }}>
-        <CutText size={font.cardTitle} weight="500" fill>
-          {usageWindow(hideScope ? { ...r, scope: undefined } : r, false, language)}
-        </CutText>
-        {left === null ? (
-          <T tone="text2" size={font.caption}>
-            {value}
-          </T>
-        ) : (
-          <T weight="700" size={font.body} style={{ color, fontVariant: ['tabular-nums'] }}>
-            {left}%
+        {window.left === null ? null : (
+          <T weight="700" size={font.body} style={{ color: tones[window.tone], fontVariant: ['tabular-nums'] }}>
+            {window.left}%
+            <T size={font.caption} tone="text2">
+              {` ${say('left')}`}
+            </T>
           </T>
         )}
+        <CutText size={font.caption} tone="text2" fill>
+          {window.missing ? `${window.missing} · ${window.name}` : window.name}
+        </CutText>
       </View>
-      {left !== null ? (
+      {window.left !== null ? (
         <MarkedBar
-          value={left > 0 ? Math.max(2, left) : 0}
-          mark={pace ? pace.expectedLeftPercent : null}
-          color={color}
-          height={6}
-          accessibilityLabel={barLabel ?? value}
+          value={window.left > 0 ? Math.max(2, window.left) : 0}
+          color={window.tone === 'ok' ? c.primary : tones[window.tone]}
+          height={5}
         />
       ) : null}
-      <T tone="text2" size={font.caption}>
-        {reset}
+      <T size={font.caption} style={{ color: tones[window.noteTone] }}>
+        {window.note}
       </T>
     </View>
   )
-}
-
-/** "2 h 15 min", "45 min": how long until a limit resets. */
-function duration(ms: number, say: ReturnType<typeof useSay>): string {
-  const minutes = Math.max(1, Math.round(ms / 60_000))
-  const hours = Math.floor(minutes / 60)
-  return hours
-    ? minutes % 60
-      ? say('{0} h {1} min', { 0: hours, 1: minutes % 60 })
-      : say('{0} h', { 0: hours })
-    : say('{0} min', { 0: minutes })
 }
 
 function relative(at: number, say: ReturnType<typeof useSay>, id: boolean): string {
@@ -173,8 +123,8 @@ const emailsOf = (logins: Record<string, Record<string, AccountLogin>> | undefin
   )
 
 /**
- * Plan usage for every login on the given hosts: one section per provider, one card per login with all its windows,
- * the login threads use marked. Opened for a thread or a choice of model, its plan leads and is marked, and every other
+ * Plan usage for every login on the given hosts: one card per provider, a row for each login with all its
+ * windows, the login threads use marked. Opened for a thread or a choice of model, its plan leads and is marked, and every other
  * plan follows. Labels and emails stay hidden until asked for, since the phone may be showing its screen to others.
  * Readings refresh only while it is shown.
  */
@@ -193,6 +143,7 @@ export function PlanLimits({
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const label = useAccountLabel(undefined, 'usage')
+  const namesShown = useAccountNamesShown('usage')
   const say = useSay()
   const { c } = useTheme()
   const hostKey = hostList.join('\n')
@@ -343,46 +294,44 @@ export function PlanLimits({
           <View key={section.provider}>
             <SectionLabel
               right={
-                section.rows.length > 1 ? (
+                loginCount(section.rows, store.language) ? (
                   <T size={font.caption} tone="text2">
-                    {say('{0} logins · {1} with room', {
-                      0: section.rows.length,
-                      1: loginsWithRoom(section.rows),
-                    })}
+                    {loginCount(section.rows, store.language)}
                   </T>
                 ) : undefined
               }
             >
               {providerNames[section.provider]}
             </SectionLabel>
-            <View style={{ gap: space.s }}>
-              {section.rows.map((row) => {
+            <Card style={{ marginHorizontal: space.l }}>
+              {section.rows.map((row, index) => {
                 const source = row.namedBy.hostId
-                const login = logins[source]?.[row.provider]?.[row.namedBy.accountId]
+                const known = logins[source]?.[row.provider]?.[row.namedBy.accountId]
+                // The host that names it may not know the email another host has for the same account.
+                const login = known?.email || !row.email ? known : { ...known, email: row.email }
                 // A host with a single login of the provider names it by the provider alone, as everywhere else.
                 const title =
-                  label(
-                    row.provider,
-                    row.namedBy.accountId,
-                    // The host that names it may not know the email another host has for the same account.
-                    login?.email || !row.email ? login : { ...login, email: row.email },
-                    config(source),
-                  ) ?? providerNames[row.provider]
+                  label(row.provider, row.namedBy.accountId, login, config(source)) ?? providerNames[row.provider]
                 return (
-                  <Card
+                  <View
                     key={row.email ?? `${row.places[0]?.hostId}/${row.places[0]?.accountId}`}
-                    style={{ marginHorizontal: space.l }}
+                    style={index ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line } : undefined}
                   >
                     <LoginCard
                       row={row}
                       title={title}
+                      badge={
+                        section.rows.length > 1
+                          ? loginBadge(config(source), row.provider, row.namedBy.accountId, login, namesShown)
+                          : null
+                      }
                       multiHost={multiHost}
                       offline={row.where.every((place) => !store.isOnline(place.hostId))}
                     />
-                  </Card>
+                  </View>
                 )
               })}
-            </View>
+            </Card>
           </View>
         ))
       ) : firstRead ? (
@@ -450,107 +399,84 @@ export function PlanUsageSheet({
   )
 }
 
-/**
- * Where a login is signed in, on one line that wraps: every host while there are few, otherwise the one using it and a
- * count of the rest that opens the full list, so a login on many hosts keeps its card short.
- */
-function LoginHosts({ login, where }: { login: string; where: LoginRow['where'] }) {
-  const { c } = useTheme()
-  const say = useSay()
-  const [expanded, setExpanded] = useKeptState(`usage-hosts:${login}`, false)
-  const { shown, hidden } = hostLine(where)
-  const places = expanded ? [...shown, ...hidden] : shown
-  return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.m, rowGap: 2 }}>
-      {places.map((place) => (
-        <View
-          key={place.hostId}
-          accessibilityLabel={place.host}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, flexShrink: 1 }}
-        >
-          <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.line2 }} />
-          <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
-            {place.host}
-          </T>
-        </View>
-      ))}
-      {hidden.length ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ expanded }}
-          accessibilityHint={expanded ? undefined : hidden.map((place) => place.host).join(', ')}
-          hitSlop={8}
-          onPress={() => setExpanded(!expanded)}
-        >
-          <T size={font.caption} tone="accent">
-            {expanded ? say('Fewer hosts') : say('+{0} hosts', { 0: hidden.length })}
-          </T>
-        </Pressable>
-      ) : null}
-    </View>
-  )
-}
+/** What a window needs beside another one, at the normal text size. */
+const WINDOW_WIDTH = 132
 
-/** One login: its name, whether it was chosen and its plan, where it is signed in, then each limit window. */
+/** One login of a provider's card: its name and whether it is in use, its plan and hosts, then its limit windows. */
 function LoginCard({
   row,
   title,
+  badge,
   multiHost,
   offline,
 }: {
   row: LoginRow & { chosen: boolean }
   title: string
+  /** Which login it is, where the provider has several. */
+  badge: Badge | null
   multiHost: boolean
   offline: boolean
 }) {
-  const { c } = useTheme()
   const { language } = useStore()
   const say = useSay()
+  const { width, fontScale } = useWindowDimensions()
+  const [expanded, setExpanded] = useKeptState(`usage-hosts:${row.provider}:${row.email ?? title}`, false)
   const now = Date.now()
   const stale = offline || row.readings.every((reading) => usageStale(reading, now))
-  const groups = groupReadingsByPlan(row.readings)
+  const mark = loginMark(row)
+  const line = loginLine(row, { own: null, hosts: multiHost, language })
+  const windows = groupReadingsByPlan(row.readings).flatMap((group) => group.readings)
+  // The card's margins and padding, and the gap between two windows, leave this much for each of a pair.
+  const paired = (width - 2 * space.l - 2 * space.m - space.l) / 2 >= WINDOW_WIDTH * fontScale
   return (
-    <View style={{ paddingVertical: space.s }}>
-      <View style={{ paddingHorizontal: space.m, paddingTop: space.xs, gap: space.xs }}>
+    <View style={{ paddingHorizontal: space.m, paddingVertical: space.m, gap: space.s }}>
+      <View style={{ gap: 2 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-          <ProviderIcon provider={row.provider} size={16} />
+          {badge ? <LoginBadge badge={badge} size={16} /> : null}
           <CutText size={font.cardTitle} weight="600" style={{ flexShrink: 1 }}>
             {title}
           </CutText>
-          {row.chosen ? (
-            <Pill tone="accent" wash={c.accentSoft}>
-              {say('Selected')}
-            </Pill>
+          {mark ? (
+            <T size={font.caption} tone="accent">
+              {say(mark)}
+            </T>
           ) : null}
-          {row.plan ? <Pill>{planName(row.plan)}</Pill> : null}
         </View>
-        {multiHost ? <LoginHosts login={`${row.provider}:${row.email ?? title}`} where={row.where} /> : null}
+        {line ? (
+          line.more ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ expanded }}
+              accessibilityLabel={line.all}
+              hitSlop={8}
+              onPress={() => setExpanded(!expanded)}
+            >
+              <T size={font.caption} tone="text2">
+                {expanded ? line.all : line.text}
+              </T>
+            </Pressable>
+          ) : (
+            <T size={font.caption} tone="text2">
+              {line.text}
+            </T>
+          )
+        ) : null}
         {stale ? (
           <T size={font.caption} tone="need">
             {say('Updated {0}', { 0: relative(row.newest, say, language === 'id') })}
           </T>
         ) : null}
       </View>
-      {groups.map((group) => (
-        <View key={group.scope ?? '__default'}>
-          {group.scope ? (
-            <View style={{ paddingHorizontal: space.m, paddingTop: space.s }}>
-              <CutText size={font.caption} weight="600">
-                {group.scope}
-              </CutText>
-            </View>
-          ) : null}
-          {/* Two limits in a plan, the short window and the weekly one, sit side by side as on the desktop: both read
-              at a glance and the card is half as tall. More than two, or a wide text size, stack. */}
-          <View style={group.readings.length === 2 ? { flexDirection: 'row' } : undefined}>
-            {group.readings.map((reading, index) => (
-              <View key={`${reading.window}:${index}`} style={group.readings.length === 2 ? { flex: 1 } : undefined}>
-                <PlanUsageReading reading={reading} hideScope={group.scope !== null} />
-              </View>
-            ))}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: space.m, marginHorizontal: -space.l / 2 }}>
+        {windows.map((reading) => (
+          <View
+            key={`${reading.window}:${reading.scope ?? ''}`}
+            style={{ width: paired ? '50%' : '100%', paddingHorizontal: space.l / 2 }}
+          >
+            <PlanUsageReading reading={reading} />
           </View>
-        </View>
-      ))}
+        ))}
+      </View>
     </View>
   )
 }

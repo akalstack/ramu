@@ -1,14 +1,13 @@
 import { useShownModels } from '../models/shownModel'
 import { LoginBadge } from '../models/LoginBadge'
 import { barsWithRoom, usageBars, type UsageBarEntry } from './usageBars'
-import { loginBadge } from '@ramu/shared/providers/loginBadge'
+import { loginBadge, type LoginBadge as Badge } from '@ramu/shared/providers/loginBadge'
+import { loginCount, loginMark, loginLine, planCells, planColumns, planWindow } from '@ramu/shared/usage/planLimits'
 import { useModelLimits } from './modelLimits'
 import { keepReading, lastReading } from '../lib/lastReading'
 import {
   chosenFirst,
-  hostLine,
   loginRows,
-  loginsWithRoom,
   providerLoginRows,
   type ChosenPlan,
   type HostLogins as SharedHostLogins,
@@ -22,7 +21,6 @@ import {
   usagePercent,
   usageOnlyAtLimit,
   usagePace,
-  type UsagePace,
 } from '@ramu/shared/usage/presentation'
 export { usageTone } from '@ramu/shared/usage/presentation'
 import { t, useLanguage, formatLocale } from '../i18n'
@@ -35,7 +33,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 import type { AgentProvider, ContextUsage, UsageReading } from '@ramu/shared/types'
 import { threadCostWords, type ThreadCost } from '@ramu/shared/usageCost'
 import { useThreadCostShown } from '../usage/threadCostDisplay'
-import { planName, providerEnabled, providerName, type AccountLogin } from '@ramu/shared/providers/providers'
+import { providerEnabled, providerName, type AccountLogin } from '@ramu/shared/providers/providers'
 import { bridge, invokeOn, invokerFor, ramu } from '../ipc'
 import { ownHostId } from '../hosts'
 import { showUsage } from '../usage/showUsage'
@@ -48,8 +46,6 @@ import { useAccountLabel, useAccountNamesShown } from './accountNames'
 import { workspaceVisible, onWorkspaceVisibility } from '../workspace/workspaceLifetime'
 import { LoadingLine } from '@/components/loading-line'
 import { onHostChanges } from '../workspace/hostChanges'
-import { Pill } from '@/components/tone'
-import { useKeptState } from '../lib/folds'
 
 // One shared usage subscription per host; provider logins and reset times belong to that host.
 const usageStores = new Map<string, ReturnType<typeof createUsageStore>>()
@@ -238,10 +234,6 @@ const toneText: Record<UsageTone, string> = { ok: 'text-muted-foreground', warn:
 export const toneBar: Record<UsageTone, string> = { ok: 'bg-brand', warn: 'bg-need', bad: 'bg-bad' }
 const toneStroke: Record<UsageTone, string> = { ok: 'stroke-brand', warn: 'stroke-need', bad: 'stroke-bad' }
 
-function paceSummary(pace: UsagePace): string {
-  return t('{0}% of the window passed, {1}% left', { 0: pace.elapsedPercent, 1: pace.leftPercent })
-}
-
 /** A 14px ring for status-bar meters: a faint track and a filled arc. */
 function Ring({ percent, className }: { percent: number; className: string }) {
   const r = 5.5,
@@ -271,34 +263,40 @@ export function usageStatusText(reading: UsageReading): string {
         : t('{0}% left', { '0': usageLeftPercent(reading)! })
 }
 
-function UsageBar({ reading, tone, pace }: { reading: UsageReading; tone: UsageTone; pace: UsagePace | null }) {
-  const detail = pace ? paceSummary(pace) : undefined
-  const label = detail ? `${windowLabel(reading)}: ${detail}` : windowLabel(reading)
+/** One limit window of a login: how much is left, a bar of it, and when it resets or what to look at. */
+function WindowMeter({ reading }: { reading: UsageReading }) {
+  const window = planWindow(reading, useLanguage())
+  const tone = window.tone === 'ok' ? 'text-foreground' : toneText[window.tone]
   return (
-    <MarkedBar
-      value={usageLeftPercent(reading)!}
-      mark={pace ? pace.expectedLeftPercent : null}
-      fillClassName={toneBar[tone]}
-      label={label}
-      title={detail}
-    />
-  )
-}
-
-/** One limit window of a login: its name and how much is used, a bar with a pace tick, and when it resets. */
-function WindowMeter({ reading, includeScope = true }: { reading: UsageReading; includeScope?: boolean }) {
-  const tone = usageTone(reading),
-    reset = resetText(reading.resetsAt),
-    pace = usagePace(reading),
-    label = windowLabel(reading, false, includeScope)
-  return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <div className="flex items-baseline justify-between gap-2 text-caption">
-        <span className="truncate text-muted-foreground">{label}</span>
-        <span className={cn('flex-none tabular-nums', toneText[tone])}>{usageStatusText(reading)}</span>
+    <div className="min-w-0 py-1">
+      <span className="sr-only">{window.label}</span>
+      <div aria-hidden="true" className="flex min-w-0 flex-col gap-1">
+        <div className="flex min-w-0 items-baseline gap-1.5 leading-[18px]">
+          {window.left === null ? (
+            window.missing && (
+              <span className="min-w-0 truncate text-caption text-muted-foreground" title={window.missing}>
+                {window.missing}
+              </span>
+            )
+          ) : (
+            <span className={cn('flex-none text-control font-semibold tabular-nums', tone)}>
+              {window.left}%<span className="ml-1 text-caption font-normal text-muted-foreground">{t('left')}</span>
+            </span>
+          )}
+          <span className="min-w-0 truncate text-caption text-muted-foreground" title={window.name}>
+            {window.name}
+          </span>
+        </div>
+        {window.left !== null && <MarkedBar value={window.left} fillClassName={toneBar[window.tone]} />}
+        <span
+          className={cn(
+            'text-micro leading-4',
+            window.noteTone === 'quiet' ? 'text-muted-foreground' : toneText[window.noteTone],
+          )}
+        >
+          {window.note}
+        </span>
       </div>
-      {usagePercent(reading) !== null && <UsageBar reading={reading} tone={tone} pace={pace} />}
-      {reset && <span className="truncate text-micro leading-4 text-muted-foreground">{reset}</span>}
     </div>
   )
 }
@@ -373,161 +371,93 @@ function useHostLogins(open: boolean, only?: readonly string[]): HostLogins[] | 
   return hosts
 }
 
-/**
- * Where a login is signed in: every host while there are few, otherwise this host or the one using it and a count of
- * the rest, which opens the full list. A login can be signed in on any number of hosts; its row stays the same height.
- */
-function LoginHosts({
-  login,
-  where,
-  compact,
-}: {
-  /** Names the login whatever hosts have answered so far. */
-  login: string
-  where: LoginRow['where']
-  compact: boolean
-}) {
-  const [expanded, setExpanded] = useKeptState(`usage-hosts:${login}`, false)
-  const { shown, hidden } = hostLine(where, ownHostId())
-  const places = expanded ? [...shown, ...hidden] : shown
-  return (
-    <span className={cn('flex min-w-0', compact ? 'flex-wrap items-center gap-1.5' : 'flex-col gap-0.5')}>
-      {places.map((place) => (
-        <Pill key={place.hostId} className="self-start">
-          {place.host}
-        </Pill>
-      ))}
-      {hidden.length > 0 && (
-        <Button
-          variant="link"
-          size="xs"
-          className="self-start text-caption text-muted-foreground"
-          aria-expanded={expanded}
-          title={expanded ? undefined : hidden.map((place) => place.host).join(', ')}
-          onClick={() => setExpanded(!expanded)}
-        >
-          {expanded ? t('Fewer hosts') : t('+{0} hosts', { 0: hidden.length })}
-        </Button>
-      )}
-    </span>
-  )
-}
-
 /** One login seen across hosts, named for the dialog. */
-type LoginRow = SharedLoginRow & { name: string }
+type LoginRow = SharedLoginRow & { name: string; badge: Badge }
 
 /** Where a provider shows plan usage itself, for the providers Ramu learns about only at a limit. */
 const OWN_USAGE_PAGE: Partial<Record<AgentProvider, string>> = { cursor: 'https://grok.com/dashboard/usage' }
 
 /**
- * Every login of one provider: the one this host uses first, then the ones with the most room. A login signed in on
- * several hosts shows once with every host named, since its quota is the same wherever it runs.
+ * One provider's logins as rows of a single panel: the login on the left, its windows on the right in the columns all
+ * the rows share, so the bars line up down the panel. In a narrow place, such as a hover card, the login stands above
+ * its windows. A login signed in on several hosts shows once, since its quota is the same wherever it runs.
  */
 function ProviderLogins({
   provider,
   rows,
   chosen,
   multiHost,
-  compact,
 }: {
   provider: AgentProvider
   rows: (LoginRow & { chosen: boolean })[]
   /** The provider was chosen: its section leads the list and says so. */
   chosen: boolean
   multiHost: boolean
-  compact: boolean
 }) {
-  useLanguage()
-  const withRoom = loginsWithRoom(rows)
+  const language = useLanguage()
+  const count = loginCount(rows, language)
+  const columns = planColumns(rows)
   return (
-    <section className="flex min-w-0 flex-col gap-2" aria-label={providerName(provider)}>
+    <section className="@container flex min-w-0 flex-col gap-2" aria-label={providerName(provider)}>
       <header className="flex min-w-0 items-center gap-2">
         <ProviderIcon provider={provider} size={16} />
         <h3 className="m-0 text-control font-semibold">{providerName(provider)}</h3>
         {chosen && !rows.some((row) => row.chosen) && <span className="text-caption text-brand">{t('Selected')}</span>}
-        {rows.length > 1 && (
-          <span className="ml-auto text-caption text-muted-foreground">
-            {t('{0} logins · {1} with room', { 0: rows.length, 1: withRoom })}
-          </span>
-        )}
+        {count && <span className="ml-auto text-caption text-muted-foreground">{count}</span>}
       </header>
-      <div className="flex min-w-0 flex-col gap-2">
+      <ul className="m-0 flex list-none flex-col divide-y divide-line rounded-(--radius-m) bg-fill p-0">
         {rows.map((row) => {
-          const groups = groupReadingsByPlan(row.readings)
-          const unscoped = groups.find((group) => group.scope === null)
-          const scoped = groups.filter((group) => group.scope !== null)
+          const mark = loginMark(row)
+          const line = loginLine(row, { own: ownHostId(), hosts: multiHost, language })
+          const stale = row.readings.length > 0 && Date.now() - row.newest > STALE_MS
           return (
-            <div
+            <li
               key={row.email ?? `${row.places[0]?.hostId}/${row.places[0]?.accountId}`}
-              className={cn(
-                'grid grid-cols-1 items-start rounded-(--radius-m) bg-fill',
-                compact
-                  ? 'gap-2 px-3 py-2.5'
-                  : 'gap-x-6 gap-y-2.5 px-4 py-3.5 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]',
-              )}
+              className="grid grid-cols-1 items-start gap-x-6 gap-y-2 px-3 py-2 @[640px]:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] @[640px]:px-4"
             >
-              <div
-                className={cn('flex min-w-0', compact ? 'flex-wrap items-center gap-x-2 gap-y-1' : 'flex-col gap-1')}
-              >
-                <span className="truncate text-control" title={row.name}>
-                  {row.name}
-                </span>
-                {/* The plan and whether it was chosen, as pills like the phone's. */}
-                {(row.chosen || row.plan) && (
-                  <span className={cn('flex items-center gap-1.5', compact ? 'flex-none' : 'min-w-0 flex-wrap')}>
-                    {row.chosen && <Pill tone="accent">{t('Selected')}</Pill>}
-                    {row.plan && <Pill>{planName(row.plan)}</Pill>}
+              <div className="flex min-w-0 items-start gap-2">
+                {rows.length > 1 && (
+                  <span className="mt-px flex flex-none">
+                    <LoginBadge badge={row.badge} size={16} />
                   </span>
                 )}
-                {multiHost && (
-                  <LoginHosts login={`${provider}:${row.email ?? row.name}`} where={row.where} compact={compact} />
-                )}
-                {row.readings.length > 0 && Date.now() - row.newest > STALE_MS && (
-                  <span className="text-caption text-need" title={t('Refreshes when this provider next runs.')}>
-                    {t('Updated')} {ageText(row.newest)}
-                  </span>
-                )}
-              </div>
-              {groups.length ? (
-                <div className={cn('flex min-w-0 flex-col', compact ? 'gap-2.5' : 'gap-4')}>
-                  {unscoped && (
-                    // Two even columns on desktop so a lone weekly window lines up with the others; stacks on narrow screens.
-                    <div
-                      className={cn(
-                        'grid gap-y-3',
-                        !compact
-                          ? 'grid-cols-1 gap-x-6 sm:grid-cols-2'
-                          : unscoped.readings.length > 1
-                            ? 'grid-cols-2 gap-x-4'
-                            : 'grid-cols-1',
+                <div className="min-w-0 flex-1">
+                  <div className="flex min-w-0 items-baseline gap-2 leading-[18px]">
+                    <span className="truncate text-control" title={row.name}>
+                      {row.name}
+                    </span>
+                    {mark && <span className="flex-none text-caption text-brand">{t(mark)}</span>}
+                  </div>
+                  {(line || stale) && (
+                    <div className="mt-0.5 flex min-w-0 flex-wrap gap-x-2 text-caption leading-4 text-muted-foreground">
+                      {line && (
+                        <span className="max-w-full truncate" title={line.all}>
+                          <span aria-hidden={line.more ? true : undefined}>{line.text}</span>
+                          {line.more > 0 && <span className="sr-only">{line.all}</span>}
+                        </span>
                       )}
-                    >
-                      {unscoped.readings.map((reading, index) => (
-                        <WindowMeter key={`${reading.window}:${index}`} reading={reading} />
-                      ))}
+                      {stale && (
+                        <span className="text-need" title={t('Refreshes when this provider next runs.')}>
+                          {t('Updated')} {ageText(row.newest)}
+                        </span>
+                      )}
                     </div>
                   )}
-                  {scoped.length > 0 && (
-                    // Each plan group keeps its windows together (shortest first) and flows by group, stacking when narrow.
-                    <div
-                      className={cn(
-                        'grid gap-y-4',
-                        compact ? 'grid-cols-2 gap-x-4' : 'grid-cols-1 gap-x-6 md:grid-cols-2',
-                      )}
-                    >
-                      {scoped.map((group) => (
-                        <div key={group.scope} className="flex min-w-0 flex-col gap-2.5">
-                          <div className="truncate text-caption font-medium text-foreground" title={group.scope!}>
-                            {group.scope}
-                          </div>
-                          <div className="flex flex-col gap-3">
-                            {group.readings.map((reading, index) => (
-                              <WindowMeter key={`${reading.window}:${index}`} reading={reading} includeScope={false} />
-                            ))}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
+                </div>
+              </div>
+              {row.readings.length ? (
+                // As many columns as have room, the same in every row; the rest go to a second line of the row, whose
+                // height comes from its windows, so a line of empty places takes none.
+                <div
+                  className="-my-1 grid min-w-0 grid-cols-2 gap-x-5 @[640px]:grid-cols-[repeat(auto-fit,minmax(10.5rem,1fr))]"
+                  style={{ maxWidth: `${Math.max(2, columns.length) * 20}rem` }}
+                >
+                  {planCells(row.readings, columns).map((reading, index) =>
+                    reading ? (
+                      <WindowMeter key={columns[index]} reading={reading} />
+                    ) : (
+                      <span key={columns[index]} aria-hidden="true" />
+                    ),
                   )}
                 </div>
               ) : usageOnlyAtLimit(provider) ? (
@@ -552,10 +482,10 @@ function ProviderLogins({
                   {t('No usage yet. It appears after this login runs again.')}
                 </span>
               )}
-            </div>
+            </li>
           )
         })}
-      </div>
+      </ul>
     </section>
   )
 }
@@ -575,7 +505,6 @@ export function usePlanLimits(enabled: boolean) {
   const known = hosts?.map((entry) =>
     entry.hostId === host.id ? { ...entry, config: preferences.providerBinaries } : entry,
   )
-  // "This host" is this computer, whichever host's threads are being worked on; another host goes by its name.
   const own = ownHostId()
   // Read from this computer's side whichever host is on screen, as Resources is: the same logins, under the same
   // names and in the same order.
@@ -599,7 +528,7 @@ export function usePlanLimits(enabled: boolean) {
             login?.email || !row.email ? login : { ...login, email: row.email },
             source?.config,
           ) ?? providerName(provider),
-        where: row.where.map((place) => (place.hostId === own ? { ...place, host: t('This host') } : place)),
+        badge: loginBadge(source?.config, provider, row.namedBy.accountId, login, reveal),
       }
     })
     return named.length ? [{ provider, rows: named }] : []
@@ -609,16 +538,14 @@ export function usePlanLimits(enabled: boolean) {
 
 /**
  * The plan limits `usePlanLimits` read, every plan, or what stands in for them while reading or before any provider
- * ran. A chosen provider or login leads the list and is marked; the others follow it. `compact` fits it in a small card.
+ * ran. A chosen provider or login leads the list and is marked; the others follow it.
  */
 export function PlanLimitList({
   limits,
   chosen,
-  compact = false,
 }: {
   limits: ReturnType<typeof usePlanLimits>
   chosen?: ChosenPlan | null
-  compact?: boolean
 }) {
   useLanguage()
   // A first reading only: once read, the limits stay on screen while they are read again.
@@ -641,7 +568,7 @@ export function PlanLimitList({
   return (
     <>
       {chosenFirst(limits.sections, chosen).map((section) => (
-        <ProviderLogins key={section.provider} {...section} multiHost={limits.multiHost} compact={compact} />
+        <ProviderLogins key={section.provider} {...section} multiHost={limits.multiHost} />
       ))}
     </>
   )

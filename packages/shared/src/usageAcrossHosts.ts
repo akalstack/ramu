@@ -145,8 +145,8 @@ export function loginRows(hosts: readonly HostLogins[], currentHostId?: string):
 }
 
 /**
- * One provider's logins in the order to read them: the one in use first, then ones some host uses, then the ones with
- * the most room.
+ * One provider's logins in the order to read them: the one in use first, then ones some host uses and the ones with
+ * the most room, and those at their limit last.
  */
 export function providerLoginRows(rows: readonly LoginRow[], provider: AgentProvider): LoginRow[] {
   return rows
@@ -154,6 +154,7 @@ export function providerLoginRows(rows: readonly LoginRow[], provider: AgentProv
     .sort(
       (a, b) =>
         Number(b.inUse) - Number(a.inUse) ||
+        Number(loginsWithRoom([b])) - Number(loginsWithRoom([a])) ||
         Number(b.where.some((place) => place.inUse)) - Number(a.where.some((place) => place.inUse)) ||
         (peakOf(a)?.usedPercent ?? 0) - (peakOf(b)?.usedPercent ?? 0),
     )
@@ -271,16 +272,13 @@ export function usageWarning(
 
 const URGENCY = { reached: 2, near: 1, ok: 0 }
 
-/** The plan list with the logins at a limit first, then the ones close to it, and otherwise in the order given. */
+/** The plan list with the providers that have a login at its limit first, then those with one close to it. Rows stay. */
 export function limitsFirst<R, S extends { rows: readonly R[] }>(
   sections: readonly S[],
   standing: (row: R) => LimitStanding,
-): (S & { rows: R[] })[] {
-  const urgency = (row: R) => URGENCY[standing(row) ?? 'ok']
-  const most = (rows: readonly R[]) => Math.max(0, ...rows.map(urgency))
-  return sections
-    .map((section) => ({ ...section, rows: [...section.rows].sort((a, b) => urgency(b) - urgency(a)) }))
-    .sort((a, b) => most(b.rows) - most(a.rows))
+): S[] {
+  const most = (rows: readonly R[]) => Math.max(0, ...rows.map((row) => URGENCY[standing(row) ?? 'ok']))
+  return [...sections].sort((a, b) => most(b.rows) - most(a.rows))
 }
 
 /** One host's finished turns on one day for one provider; cost and tokens only where the provider reports them. */

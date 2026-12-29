@@ -105,7 +105,7 @@ it('marks the login threads use, on the current host or on any host', () => {
   expect(loginRows(hosts).find((row) => row.email === 'two@x.io')!.inUse).toBe(true)
 })
 
-it('lists the login in use first, then the ones another host uses, then the most room', () => {
+it('lists the login in use first, then the ones another host uses, then the most room, and those at a limit last', () => {
   const hosts = [
     hostLogins(
       'a',
@@ -251,7 +251,7 @@ it('says a provider has room only for another login of it on the same host whose
   expect(usageWarning([login('near'), login('ok')])?.withRoom).toEqual([])
 })
 
-it('lists logins at their limit first, then close ones, leaving the rest in order', () => {
+it('lists providers with a login at its limit first, then with a close one, leaving each list in order', () => {
   const sections = [
     { provider: 'claude-code', rows: ['ok-1', 'near-1', 'ok-2'] },
     { provider: 'codex', rows: ['ok-3', 'near-2', 'reached-1'] },
@@ -262,8 +262,8 @@ it('lists logins at their limit first, then close ones, leaving the rest in orde
     return kind === 'reached' || kind === 'near' || kind === 'ok' ? kind : null
   })
   expect(ordered.map((section) => section.rows)).toEqual([
-    ['reached-1', 'near-2', 'ok-3'],
-    ['near-1', 'ok-1', 'ok-2'],
+    ['ok-3', 'near-2', 'reached-1'],
+    ['ok-1', 'near-1', 'ok-2'],
     ['unknown'],
   ])
 })

@@ -469,6 +469,8 @@ function load(file, os, given = {}, globals = {}) {
           useAccountLabel: () => () => null,
         }
       if (id === '@ramu/shared/usageAcrossHosts') return usageAcrossHosts
+      if (id === '@ramu/shared/usage/planLimits' || id === '@ramu/shared/providers/loginBadge')
+        return realSharedModule(id.slice('@ramu/shared/'.length))
       if (id.endsWith('/runtime/places')) return places
       if (id === '@ramu/shared/workThreads') return workThreads
       if (id === '@ramu/shared/chat/threadFold') return sharedModule('chat/threadFold')
@@ -14827,12 +14829,14 @@ test('plan usage lists each login once with its windows, and its eye toggle hide
     '@ramu/shared/providers/providers': providers,
     '../runtime/store': { useStore: () => store },
     '../runtime/types': { providerNames: { 'claude-code': 'Claude Code' } },
+    '../runtime/keptState': { useKeptState: (_key, value) => [value, () => {}] },
     '../runtime/useAccountLogins': {
       useAccountLogins: () => ({ host: { 'claude-code': { [account]: { email: 'me@work.com', apiKey: true } } } }),
     },
     '../runtime/accountNames': {
       useAccountLabel: (_host, place) => (provider, accountId, login, config) =>
         accountLabel({ config, provider, accountId, login, shown, place, say: english }),
+      useAccountNamesShown: () => shown,
     },
     './AccountNamesToggle': { AccountNamesToggle: 'AccountNamesToggle' },
   })
@@ -14879,12 +14883,12 @@ test('plan usage lists each login once with its windows, and its eye toggle hide
       ['me@work.com · API key', false, true],
     ],
   )
-  const marks = (card) =>
+  const words = (card) =>
     nodes(card.type(card.props))
-      .filter((node) => node.type === 'Pill')
-      .map((node) => node.props.children)
-  assert.deepEqual(marks(logins(tree)[0]), ['Selected'])
-  assert.deepEqual(marks(logins(tree)[1]), [])
+      .map((node) => node.props?.children)
+      .filter((text) => typeof text === 'string')
+  assert.ok(words(logins(tree)[0]).includes('Selected'))
+  assert.ok(words(logins(tree)[1]).includes('In use'))
   hooks.dispose()
 })
 

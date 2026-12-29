@@ -186,13 +186,13 @@ it('says in the card and to a screen reader how many logins are near or at their
   }
 })
 
-it('lists the login at its limit first and says when another one can go on', () => {
+it('keeps the list in its own order and says when another login can go on', () => {
   state.usage = [reading(100, 'limited')]
   state.logins = [
     { name: 'free', readings: [reading(10)] },
     { name: 'full', readings: [reading(100, 'limited')] },
   ]
-  expect(render()).toContain('full|free')
+  expect(render()).toContain('free|full')
   expect(render()).toContain('still has a login with room')
   state.logins = [{ name: 'full', readings: [reading(100, 'limited')] }]
   expect(render()).not.toContain('still has a login with room')
