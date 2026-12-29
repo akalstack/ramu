@@ -1,3 +1,4 @@
+import { SCROLL_IN_MARGIN } from '@/components/scroll-in-margin'
 import { t, useLanguage } from '../i18n'
 import { Textarea } from '@/components/desktop-input'
 import { OptionList, OptionRow } from '@/components/option-list'
@@ -293,7 +294,7 @@ function QuestionForm({
           {t('Question {0} of {1}', { '0': page + 1, '1': questions.length })}
         </div>
       )}
-      <div className="question-dock-body">
+      <div className={cn('question-dock-body', !inCard && `scroll-fade-y ${SCROLL_IN_MARGIN}`)}>
         {request.dependsOn && (
           <p className="small text-caption question-dock-needed m-0">
             <span className="muted text-muted-foreground">{t('Answer needed for: ')}</span>

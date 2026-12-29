@@ -1,4 +1,5 @@
 import { rowText } from './rowText'
+import { SCROLL_IN_MARGIN } from '../src/components/scroll-in-margin'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, expect, it, vi } from 'vitest'
@@ -279,4 +280,26 @@ it('draws a question and its choices as Markdown, and lists the open one as plai
     }),
   )
   expect(row).toContain('Which layout? compact wide')
+})
+
+it('scrolls into the margin beside the message box, and shows whole in a card of the conversation', () => {
+  const body = (inCard: boolean) =>
+    /class="(question-dock-body[^"]*)"/.exec(
+      renderToStaticMarkup(
+        createElement(QuestionDock, {
+          sessionId: 's',
+          taskId: 't',
+          requests: [request],
+          states: new Map(),
+          open: true,
+          onOpenChange: () => {},
+          focus: null,
+          shown: true,
+          inCard,
+        } as unknown as React.ComponentProps<typeof QuestionDock>),
+      ),
+    )![1]!
+  expect(body(false)).toContain(SCROLL_IN_MARGIN)
+  expect(body(false)).toContain('scroll-fade-y')
+  expect(body(true)).toBe('question-dock-body')
 })

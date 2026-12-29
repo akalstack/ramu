@@ -1,3 +1,4 @@
+import { SCROLL_IN_MARGIN } from '@/components/scroll-in-margin'
 import { Plus } from '@/icons'
 import { Input, Textarea } from '@/components/desktop-input'
 import { SkillCopyUpdateReview } from './SkillCopyUpdateReview'
@@ -239,7 +240,7 @@ export function InstalledSkills() {
                 <details className="text-caption text-muted-foreground">
                   <summary className="cursor-default">{t('Supporting files')}</summary>
                   <p>{t('Approved files stay in this copy. Source updates never replace them.')}</p>
-                  <ul className="max-h-32 overflow-auto font-mono">
+                  <ul className={`max-h-32 overflow-auto font-mono ${SCROLL_IN_MARGIN}`}>
                     {Object.keys(skill.bundle.files)
                       .filter((path) => path !== 'SKILL.md')
                       .sort()
@@ -528,7 +529,9 @@ export function InstalledSkills() {
           )}
           <details>
             <summary>{t('Skill instructions')}</summary>
-            <pre className="whitespace-pre-wrap max-h-60 overflow-auto text-caption">{preview.markdown}</pre>
+            <pre className={`whitespace-pre-wrap max-h-60 overflow-auto text-caption ${SCROLL_IN_MARGIN}`}>
+              {preview.markdown}
+            </pre>
           </details>
         </Dialog>
       )}

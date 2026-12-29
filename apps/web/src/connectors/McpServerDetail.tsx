@@ -1,3 +1,4 @@
+import { SCROLL_IN_MARGIN } from '@/components/scroll-in-margin'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Globe, Plug, SquareTerminal, X } from '@/icons'
 import { LoadingIcon } from '@/components/loading-icon'
@@ -474,7 +475,10 @@ export function McpServerDetail({
         </p>
       ) : (
         <>
-          <ul className="m-0 flex max-h-[420px] list-none flex-col overflow-auto p-0" aria-label={t('Tools')}>
+          <ul
+            className={`m-0 flex max-h-[420px] list-none flex-col overflow-auto p-0 ${SCROLL_IN_MARGIN}`}
+            aria-label={t('Tools')}
+          >
             {tools.map((tool) => (
               <li key={tool.name} className="flex h-[30px] flex-none items-center gap-2">
                 <span
