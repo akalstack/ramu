@@ -416,6 +416,11 @@ export class SessionStore {
         .run(without(row.additional_dirs), without(row.covers), row.id)
   }
 
+  /** Whether the chat still exists: one deleted meanwhile is ordinary for work that wakes later. */
+  has(id: string): boolean {
+    return !!eventWrites(this.db).read('SELECT 1 FROM agent_sessions WHERE id = ?').get(id)
+  }
+
   get(id: string): AgentSessionInfo {
     // Read beside the batch writer's held row updates, not through `db.prepare`, which writes them all first: this runs
     // several times per recorded event, and every such write undid the merging of a reply's or tool's updates.

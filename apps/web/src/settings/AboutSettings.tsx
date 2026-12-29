@@ -198,7 +198,7 @@ function About({ draft, onChange, busy }: AboutProps) {
       <ShowAccountNamesRow />
 
       <SettingsGroupTitle className="mt-4">{t('Diagnostics')}</SettingsGroupTitle>
-      <ProblemsSettings invoke={invoke} />
+      <ProblemsSettings invoke={invoke} hostName={chosen?.name ?? t('This host')} viewOnly={access.viewOnly} />
       <ToggleRow
         draft={draft}
         onChange={onChange}

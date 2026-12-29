@@ -78,7 +78,9 @@ let moving = 0
 
 /** Same-document view transition: the box glides from the middle to the thread's place instead of jumping there. */
 function moveComposer(update: () => void) {
-  const doc = document as Document & { startViewTransition?: (callback: () => void) => { finished: Promise<void> } }
+  const doc = document as Document & {
+    startViewTransition?: (callback: () => void) => { ready: Promise<void>; finished: Promise<void> }
+  }
   if (!doc.startViewTransition || reducedMotion()) return update()
   // Named only while it moves: a named box keeps the blur of its menus from reaching the page behind them.
   const root = document.documentElement
@@ -87,7 +89,10 @@ function moveComposer(update: () => void) {
   const settled = () => {
     if (!--moving) delete root.dataset.composerMoving
   }
-  const { finished } = doc.startViewTransition(() => flushSync(update))
+  const { ready, finished } = doc.startViewTransition(() => flushSync(update))
+  // The browser skips the glide when another begins or the window is hidden; the box is in its place either way. An
+  // update that throws still counts as a crash: it rejects `updateCallbackDone` too.
+  ready.catch(() => {})
   void finished.then(settled, settled)
 }
 

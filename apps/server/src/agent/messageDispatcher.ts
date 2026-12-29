@@ -124,7 +124,7 @@ export interface MessageDispatcherHost
     Pick<GoalManagerHost, 'admitStart'>,
     Pick<SessionProcess, 'fail'>,
     Pick<SessionStarter, 'send'>,
-    Pick<SessionStore, 'get' | 'isRecoveryPending' | 'latestEvent' | 'queuePaused' | 'queued' | 'threadDone'> {
+    Pick<SessionStore, 'get' | 'has' | 'isRecoveryPending' | 'latestEvent' | 'queuePaused' | 'queued' | 'threadDone'> {
   shutdown(): AgentService['shutdown']
   /** The session rests after a turn the person stopped. */
   stoppedByPerson(id: string): boolean
@@ -1169,7 +1169,8 @@ export class MessageDispatcher {
   }
 
   async dispatchQueued(id: string, resumeStopped = false, folderSettled = false): Promise<void> {
-    if (this.host.shutdown()) return
+    // Wakes come late: from timers, freed room and settled work. Its thread may have been deleted meanwhile.
+    if (this.host.shutdown() || !this.host.has(id)) return
     // A thread stays idle while its next turn starts (limits are checked and its files read first), so its state alone would let a second
     // message out into the same turn.
     if (this.startingSends.has(id)) {

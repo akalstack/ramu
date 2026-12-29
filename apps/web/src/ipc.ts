@@ -9,6 +9,7 @@ import { CancelledError } from '@tanstack/react-query'
 import type { RamuMethods } from '@ramu/shared/api'
 import { queryClient, ipcQueryKeyOn, isDataQuery, invalidateDataOn } from './dataQueries'
 import { ownHostId } from './hosts'
+import { noteHostCall } from './lib/errors'
 import { awaitRead, readForQuery } from './leftReads'
 import { ownHostOnly } from './workspace/hostEvents'
 
@@ -76,10 +77,16 @@ function callBridge<M extends keyof RamuMethods>(
       : host === ownHostId()
         ? ramu.invoke(method, ...args)
         : ramu.invokeOn(host, method, ...args)
-  return pending.then((value) => {
-    if (method === 'background.status') rememberHostAccess(host, value as unknown as BackgroundStatus, request!)
-    return value
-  })
+  return pending.then(
+    (value) => {
+      if (method === 'background.status') rememberHostAccess(host, value as unknown as BackgroundStatus, request!)
+      return value
+    },
+    (error: unknown) => {
+      noteHostCall(error, method)
+      throw error
+    },
+  )
 }
 
 function callOn<M extends keyof RamuMethods>(host: string, method: M, args: Parameters<RamuMethods[M]>) {

@@ -201,7 +201,8 @@ export const TaskPane = memo(function TaskPane({
   const { card: summaryWanted } = useSummaryOpen(taskId)
   const { closePopover } = useSummaryActions(taskId)
   useEffect(() => {
-    void ws.refreshBindings(workspaceId)
+    // A worktree deleted while its thread was open has nothing to read; the lists drop it on their next refresh.
+    void ws.refreshBindings(workspaceId).catch(() => {})
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [workspaceId, ws.refreshBindings] by design; the values it reads beyond these are current as of that run
   }, [workspaceId, ws.refreshBindings])
   const state = ws.taskUi[taskId] ?? { views: [], activeViewId: null }

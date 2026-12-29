@@ -58,3 +58,14 @@ export function isOfflineError(e: unknown): boolean {
     )
   )
 }
+
+/** The method a failed host call was for. The bridge hands errors over without a stack, so nothing else names it. */
+const hostCalls = new WeakMap<Error, string>()
+
+/** Notes which method failed, never its arguments: they can hold private text. */
+export function noteHostCall(error: unknown, method: string) {
+  if (error instanceof Error && !hostCalls.has(error)) hostCalls.set(error, method)
+}
+
+export const hostCallOf = (error: unknown): string | undefined =>
+  error instanceof Error ? hostCalls.get(error) : undefined

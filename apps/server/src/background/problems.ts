@@ -14,6 +14,7 @@ import {
 import { join } from 'node:path'
 import {
   PROBLEM_STACK_MAX,
+  PROBLEMS_KEPT,
   redactDiagnostics,
   sortProblems,
   stackHash,
@@ -29,8 +30,6 @@ import {
 } from '@ramu/shared/problems'
 import { redactSecrets } from '@ramu/shared/secrets'
 
-/** Entries kept; the oldest fixed ones go first, then the oldest open ones. */
-const KEPT = 300
 const LOG_LINES = 500
 /** How much of the end of the log is read for its last lines. */
 const LOG_BYTES = 256 * 1024
@@ -151,13 +150,18 @@ export class ProblemLog {
   }
 
   private prune() {
-    if (this.entries.length <= KEPT) return
+    if (this.entries.length <= PROBLEMS_KEPT) return
     const order = [...this.entries].sort((a, b) =>
       a.status === b.status ? a.lastAt - b.lastAt : a.status === 'fixed' ? -1 : 1,
     )
-    const gone = new Set(order.slice(0, this.entries.length - KEPT).map((entry) => entry.id))
+    this.drop(new Set(order.slice(0, this.entries.length - PROBLEMS_KEPT).map((entry) => entry.id)))
+  }
+
+  /** Takes entries off the log, with their diagnostics and screenshots. */
+  private drop(gone: ReadonlySet<string>) {
+    const dropped = this.entries.filter((entry) => gone.has(entry.id))
     this.entries = this.entries.filter((entry) => !gone.has(entry.id))
-    for (const id of gone)
+    for (const { id } of dropped)
       for (const extension of ['json', 'png', 'jpg']) rmSync(this.file(id, extension), { force: true })
   }
 
@@ -319,6 +323,16 @@ export class ProblemLog {
     const entry = this.entries.find((item) => item.id === id)
     if (!entry) throw new Error(`There is no problem ${id}. problems_list lists them.`)
     return entry
+  }
+
+  /**
+   * The person clears entries, by id so that one added since they looked stays. One already gone is no error. Returns
+   * what is left, newest first.
+   */
+  remove(ids: readonly string[]): ProblemSummary[] {
+    this.drop(new Set(ids))
+    this.save()
+    return this.list()
   }
 
   read(id: string): Problem {

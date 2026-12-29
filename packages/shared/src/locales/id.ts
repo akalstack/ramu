@@ -11397,6 +11397,20 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Reported problems and caught crashes, kept on the host':
     'Masalah yang dilaporkan dan crash yang tertangkap, disimpan di host',
   'Loading problems…': 'Memuat masalah…',
+  'Their notes, diagnostics and screenshots are deleted. This can’t be undone.':
+    'Catatan, diagnostik, dan tangkapan layarnya dihapus. Ini tidak bisa diurungkan.',
+  'Its note, diagnostics and screenshot are deleted. This can’t be undone.':
+    'Catatan, diagnostik, dan tangkapan layarnya dihapus. Ini tidak bisa diurungkan.',
+  'Remove this problem from {0}?': 'Hapus masalah ini dari {0}?',
+  'Clear 1 fixed problem on {0}?': 'Hapus 1 masalah yang sudah diperbaiki di {0}?',
+  'Clear {0} fixed problems on {1}?': 'Hapus {0} masalah yang sudah diperbaiki di {1}?',
+  'Clear 1 problem on {0}?': 'Hapus 1 masalah di {0}?',
+  'Clear all {0} problems on {1}?': 'Hapus semua {0} masalah di {1}?',
+  'Clear problems on {0}?': 'Hapus masalah di {0}?',
+  'Clear fixed': 'Hapus yang sudah diperbaiki',
+  'Clear fixed ({0})': 'Hapus yang sudah diperbaiki ({0})',
+  'Clear all ({0})': 'Hapus semua ({0})',
+  'Update Ramu on {0} to remove problems from its log.': 'Perbarui Ramu di {0} untuk menghapus masalah dari lognya.',
   'Loading problem…': 'Memuat masalah…',
   'Fixed in (commit or link)': 'Diperbaiki di (commit atau tautan)',
   'Mark fixed': 'Tandai sudah diperbaiki',
