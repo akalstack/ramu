@@ -92,7 +92,7 @@ export interface HostDirectionState {
   /** Why toggling is unavailable right now, when `canToggle` is false. */
   unavailableReason?: 'offline' | 'needs-update' | 'ssh-only' | 'connect-first' | 'permission-required' | 'view-only'
   /** The most access threads started by this host get on the receiving host (for the incoming direction). */
-  ceiling?: { id: string; maxAccess: 'edits' | 'auto' | 'full' }
+  ceiling?: { id: string; maxAccess: 'edits' | 'auto' | 'full'; readsThreads?: boolean }
   /** Pending incoming Agents permission requests from this host (legacy / account requests). */
   pendingRequests: NetworkStatus['permissionRequests']
 }
@@ -579,7 +579,11 @@ export function linkedHostRows(input: {
       bucket.incomingDevices.find((device) => device.kind === 'host' || !!device.agentHost) ??
       bucket.incomingDevices[0]
     const ceiling = ceilingDevice
-      ? (ceilingDevice.agentHost ?? { id: ceilingDevice.id, maxAccess: ceilingDevice.maxAccess ?? 'edits' })
+      ? (ceilingDevice.agentHost ?? {
+          id: ceilingDevice.id,
+          maxAccess: ceilingDevice.maxAccess ?? 'edits',
+          ...(ceilingDevice.readsThreads ? { readsThreads: true } : {}),
+        })
       : undefined
 
     const outgoingCanToggle = (() => {

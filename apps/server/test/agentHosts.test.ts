@@ -282,9 +282,9 @@ it('gets nothing until a person at the other host approves, and tells an agent w
   expect(stored).toEqual([])
 
   // Approved later: the link that was left waiting finishes by itself.
-  other.pairing.approve(request!.id, 'viewer')
+  other.pairing.approve(request!.id, 'viewer', undefined, true)
   await vi.waitFor(() => expect(hosts.list()).toHaveLength(1))
-  expect(other.devices.list()[0]).toMatchObject({ kind: 'host', maxAccess: 'edits' })
+  expect(other.devices.list()[0]).toMatchObject({ kind: 'host', maxAccess: 'edits', readsThreads: true })
 })
 
 it('refuses an answer from a host other than the one the account listed', async () => {

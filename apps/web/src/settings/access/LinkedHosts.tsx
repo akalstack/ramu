@@ -31,7 +31,7 @@ import type { LinkProgress } from '@ramu/shared/hostLinkFlow'
 import { callHost, linkDirection, unlinkDirection } from '../../workspace/linkHost'
 import { onHostEvent } from '../../workspace/workspace'
 import { SETTINGS_CARD_LINE, SettingsCard, SettingsCardList, SettingsEmpty } from '../cards'
-import { HostCeiling, RequestAnswers, type PermissionInvoke } from '../DevicePermissions'
+import { HostCeiling, HostReadsThreads, RequestAnswers, type PermissionInvoke } from '../DevicePermissions'
 import { useSettingsEvents, useSettingsInvoke } from '../SettingsScope'
 import { AccessSection } from './AccessSection'
 
@@ -425,10 +425,25 @@ function HostLinkCard({
           </div>
         ))}
       {change && row.incoming.linked && !row.incoming.pendingRequests.length && row.incoming.ceiling && (
-        <div className={SETTINGS_CARD_LINE}>
-          <span className="min-w-0 flex-1 truncate text-control">{t('Most access for its threads')}</span>
-          <HostCeiling deviceId={row.incoming.ceiling.id} value={row.incoming.ceiling.maxAccess} invoke={change} />
-        </div>
+        <>
+          <div className={SETTINGS_CARD_LINE}>
+            <span className="min-w-0 flex-1 truncate text-control">{t('Most access for its threads')}</span>
+            <HostCeiling deviceId={row.incoming.ceiling.id} value={row.incoming.ceiling.maxAccess} invoke={change} />
+          </div>
+          <div className={SETTINGS_CARD_LINE}>
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="text-control">{t('Can read threads here by link')}</span>
+              <span className="text-caption text-muted-foreground">
+                {t('Only a thread whose link its agent was given. It can’t list or search threads.')}
+              </span>
+            </span>
+            <HostReadsThreads
+              deviceId={row.incoming.ceiling.id}
+              value={!!row.incoming.ceiling.readsThreads}
+              invoke={change}
+            />
+          </div>
+        </>
       )}
     </SettingsCard>
   )

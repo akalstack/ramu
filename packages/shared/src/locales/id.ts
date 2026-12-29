@@ -3102,6 +3102,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Keep a helper ready': 'Siapkan satu helper',
   "Threads can start threads in any repository, here or on a linked host, and a linked host's threads can start them here. Turn off so only you start threads: a thread then asks you to start that work yourself.":
     'Thread bisa memulai thread di repositori mana pun, di sini atau di host yang ditautkan, dan thread dari host yang ditautkan bisa memulainya di sini. Matikan agar hanya kamu yang memulai thread: thread lalu memintamu memulai pekerjaan itu sendiri.',
+  'Can read threads here by link': 'Bisa membaca thread di sini lewat tautan',
+  'Only a thread whose link its agent was given. It can’t list or search threads.':
+    'Hanya thread yang tautannya diberikan ke agent-nya. Host itu tidak bisa melihat daftar atau mencari thread.',
   'Most access for its threads': 'Akses maksimal untuk thread-nya',
   'Threads this host’s agents start here never get more access, whatever they ask for.':
     'Thread yang dimulai agent host ini di sini tidak pernah mendapat akses lebih, apa pun permintaannya.',
@@ -11930,8 +11933,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Izinkan komputer ini di {name}, atau di perangkat yang sudah dipasangkan dengannya, saat menampilkan {code}.',
   'Asked through your Ramu account. Allow it only if you just started this and it shows this number.':
     'Diminta lewat akun Ramu kamu. Izinkan hanya jika kamu baru saja memulainya dan di sana tampil angka ini.',
-  'Its agents could start threads here, up to the access you set for it. It can’t read your files or threads.':
-    'Agent-nya bisa memulai thread di sini, sampai batas akses yang kamu atur untuknya. Ia tidak bisa membaca file atau thread kamu.',
+  'Its agents could start threads here, up to the access you set for it, and read a thread here when given its link. They can’t list your threads or read your files.':
+    'Agent-nya bisa memulai thread di sini, sampai batas akses yang kamu atur untuknya, dan membaca thread di sini kalau diberi tautannya. Agent-nya tidak bisa melihat daftar thread atau membaca file kamu.',
   'This computer’s Ramu Link address is held under another key. Release it, then turn Ramu Link on again for a new address. If you did not expect this, check who is signed in to your Ramu account.':
     'Alamat Ramu Link komputer ini dipegang dengan kunci lain. Lepaskan, lalu nyalakan lagi Ramu Link untuk alamat baru. Jika ini di luar dugaan, periksa siapa saja yang masuk ke akun Ramu kamu.',
   'Release the address': 'Lepaskan alamatnya',

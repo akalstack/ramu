@@ -5,6 +5,7 @@ import {
   LinkedThreads,
   linkedThreadRead,
   readRefusal,
+  THREADS_CLOSED,
   ThreadReadsForHosts,
   type ThreadReader,
 } from '../src/background/linkedThreads'
@@ -152,6 +153,24 @@ describe('a thread on a linked host', () => {
     )
     hosts = {}
     await expect(linked().status(THREAD, 'here', 'all')).rejects.toThrow('no other host is linked')
+  })
+
+  it('names the switch to turn on when a host does not let this one read threads', async () => {
+    const birch = hosts.birch!
+    hosts.birch = () => {
+      throw new Error(THREADS_CLOSED)
+    }
+    await expect(linked().status(THREAD, 'p', 'repository')).rejects.toThrow(
+      /may be on birch, which doesn't let this host read threads yet\. .*on birch, turn on "Can read threads here by link"/,
+    )
+    // Turned off after the thread was found there.
+    hosts.birch = birch
+    const reader = linked()
+    await reader.status(THREAD, 'p', 'repository')
+    hosts.birch = () => {
+      throw new Error(THREADS_CLOSED)
+    }
+    await expect(reader.status(THREAD, 'p', 'repository')).rejects.toThrow(/turn on "Can read threads here by link"/)
   })
 
   it('names the host it was found on before when that host is away', async () => {

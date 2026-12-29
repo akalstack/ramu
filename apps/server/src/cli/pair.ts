@@ -43,8 +43,9 @@ export const pairCommand = leaf('pair', {
     }
     if (args.approve) {
       const request = findRequest(await waitingRequests(), args.approve)
-      await invoke('network.approveRequest', [request.id, args.role])
-      if (request.kind === 'host') console.log('Linked. Its agents can start threads here.')
+      await invoke('network.approveRequest', [request.id, args.role, true])
+      if (request.kind === 'host')
+        console.log('Linked. Its agents can start threads here, and read one when given its link.')
       else console.log(args.role === 'viewer' ? 'Paired, view only.' : 'Paired, with full access.')
       return
     }
@@ -108,7 +109,9 @@ export function findRequest(requests: WaitingRequest[], named: string): WaitingR
 
 const requestSummary = (request: WaitingRequest) =>
   `${request.name || 'A device'} (${request.viaAccount ? 'through your Ramu account' : request.address})` +
-  (request.kind === 'host' ? ' wants its agents to work here' : ' wants to pair')
+  (request.kind === 'host'
+    ? ' wants its agents to work here: start threads, and read a thread when given its link'
+    : ' wants to pair')
 
 function parseUrl(given: string): string {
   try {
@@ -170,7 +173,7 @@ async function answerNearby(offerId: string, as: 'owner' | 'viewer') {
     })
     if (isCancel(allow)) process.exit(130)
     if (allow)
-      await runtimeInvoke(config().socketPath, 'network.approveRequest', [request.id, as]).catch((error) =>
+      await runtimeInvoke(config().socketPath, 'network.approveRequest', [request.id, as, true]).catch((error) =>
         console.log(error instanceof Error ? error.message : String(error)),
       )
     else await runtimeInvoke(config().socketPath, 'network.denyRequest', [request.id]).catch(() => {})

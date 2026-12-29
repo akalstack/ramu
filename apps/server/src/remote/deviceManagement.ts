@@ -79,7 +79,7 @@ export interface DeviceManagementHost {
   cancelOffer(id: string): boolean
   /** Nearby devices waiting to pair, by the name each gave. */
   requests(): { id: string; name: string }[]
-  approve(requestId: string, access: DeviceRole, ceiling: DevicePermission[]): DeviceInfo
+  approve(requestId: string, access: DeviceRole, ceiling: DevicePermission[], readsThreads: boolean): DeviceInfo
   deny(requestId: string): void
   /** Ends what the removed devices still hold here: open connections, forwards, invitations. */
   removed(ids: string[]): void
@@ -169,7 +169,7 @@ export class RemoteDeviceManagement {
     }
     if (method === 'network.approveRequest') {
       const requestId = id.parse(args[0])
-      const device = this.host.approve(requestId, role.parse(args[1]), this.heldBy(caller))
+      const device = this.host.approve(requestId, role.parse(args[1]), this.heldBy(caller), args[2] === true)
       this.host.changes.record({
         action: 'connected',
         byId: caller.id,

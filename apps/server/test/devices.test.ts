@@ -328,6 +328,23 @@ it('keeps the ceiling chosen for a computer before its agents pair, and the two 
   expect(devices.list().find((entry) => entry.id === laptop)!.maxAccess).toBe('full')
 })
 
+it('lets a host read threads by link only once told to, and keeps a computer and its agents the same', () => {
+  const { devices } = store()
+  const box = devices.redeem(devices.createCode().code, 'Build box (agents)', undefined, 'host')!.device.id
+  expect(devices.readsThreads(box)).toBe(false)
+  devices.setReadsThreads(box, true)
+  expect(devices.readsThreads(box)).toBe(true)
+  const laptop = devices.redeem(devices.createCode().code, 'Laptop')!.device.id
+  devices.describe(laptop, { os: 'macos', form: 'computer' })
+  devices.setPermission(laptop, 'agents', { until: null })
+  devices.setReadsThreads(laptop, true)
+  const agents = devices.redeem(devices.agentPairingCode(laptop), 'Laptop (agents)', undefined, 'host')!.device.id
+  expect(devices.readsThreads(agents)).toBe(true)
+  expect(devices.panel().find((entry) => entry.id === laptop)?.agentHost).toMatchObject({ readsThreads: true })
+  devices.setReadsThreads(agents, false)
+  expect(devices.readsThreads(laptop)).toBe(false)
+})
+
 it('refuses to turn a view-only code into a host pairing, and leaves the code usable', () => {
   const { devices } = store()
   const { code } = devices.createCode(Date.now(), 'viewer')

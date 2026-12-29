@@ -9,6 +9,8 @@ import { recallKinds, type SessionSearch } from '../memory/sessionSearch'
 const NAME_HOST_MS = 2000
 /** How many threads this host remembers the host of, so the next read asks that host first. */
 const REMEMBERED = 500
+/** What this host answers a linked host it was not told may read threads: nothing about the thread asked for. */
+export const THREADS_CLOSED = 'This host does not let you read its threads by link.'
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 const LINK = /ramu-thread:[^\s<>()[\]"'`]+/g
 
@@ -119,7 +121,9 @@ export function wholeThreadId(reference: string): { threadId: string; sessionId?
 
 const list = (names: string[]) => names.join(', ')
 
-type Found = { host: { id: string; name: string } } | { host: null; answered: string[]; away: string[]; old: string[] }
+type Found =
+  | { host: { id: string; name: string } }
+  | { host: null; answered: string[]; away: string[]; old: string[]; closed: string[] }
 
 /** The asking side: finds which linked host holds a thread that is not here, and reads it there without changing it. */
 export class LinkedThreads {
@@ -147,10 +151,11 @@ export class LinkedThreads {
     const answered: string[] = []
     const away: string[] = []
     const old: string[] = []
+    const closed: string[] = []
     return await new Promise((resolve) => {
       let waiting = linked.length
       const settle = () => {
-        if (!waiting) resolve({ host: null, answered, away, old })
+        if (!waiting) resolve({ host: null, answered, away, old, closed })
       }
       settle()
       for (const host of linked)
@@ -162,7 +167,7 @@ export class LinkedThreads {
               this.remember(threadId, host.id)
               resolve({ host })
             },
-            (error: unknown) => void (isOld(error) ? old : away).push(host.name),
+            (error: unknown) => void (isOld(error) ? old : isClosed(error) ? closed : away).push(host.name),
           )
           .finally(() => {
             waiting--
@@ -197,9 +202,11 @@ export class LinkedThreads {
       ])) as LinkedThreadAnswer
     } catch (error) {
       throw new Error(
-        isOld(error)
-          ? `That thread is on the linked host ${name}, which runs an earlier Ramu that can't show it here. Ask the person to update Ramu there.`
-          : `That thread is on the linked host ${name}, which can't be reached now (${error instanceof Error ? error.message : String(error)}). Try again once it is online.`,
+        isClosed(error)
+          ? `That thread is on the linked host ${name}. ${askToOpen(name)}`
+          : isOld(error)
+            ? `That thread is on the linked host ${name}, which runs an earlier Ramu that can't show it here. Ask the person to update Ramu there.`
+            : `That thread is on the linked host ${name}, which can't be reached now (${error instanceof Error ? error.message : String(error)}). Try again once it is online.`,
         { cause: error },
       )
     }
@@ -259,7 +266,12 @@ export class LinkedThreads {
 /** The host answered, but knows no such call: it runs a version from before linked hosts could read threads. */
 const isOld = (error: unknown) => /Unknown method|A paired host may only/.test(String(error))
 
-function missing({ answered, away, old }: Extract<Found, { host: null }>, alone: boolean): string {
+const isClosed = (error: unknown) => String(error).includes(THREADS_CLOSED)
+/** The switch the person turns on, on the host that has the thread. */
+const askToOpen = (names: string) =>
+  `The person can let this host read it: on ${names}, turn on "Can read threads here by link" for this host in Settings → Hosts and phones.`
+
+function missing({ answered, away, old, closed }: Extract<Found, { host: null }>, alone: boolean): string {
   if (alone)
     return "That thread isn't on this host, and no other host is linked for agents. It was deleted, or it is on a host the person can link in Settings → Hosts and phones."
   return [
@@ -268,7 +280,12 @@ function missing({ answered, away, old }: Extract<Found, { host: null }>, alone:
     old.length
       ? `It may be on ${list(old)}, which ${old.length > 1 ? 'run' : 'runs'} an earlier Ramu that can't be asked; the person can update Ramu there.`
       : '',
-    away.length || old.length ? '' : 'It was deleted, or it is on a host that is not linked for agents.',
+    closed.length
+      ? `It may be on ${list(closed)}, which ${closed.length > 1 ? "don't" : "doesn't"} let this host read threads yet. ${askToOpen(list(closed))}`
+      : '',
+    away.length || old.length || closed.length
+      ? ''
+      : 'It was deleted, or it is on a host that is not linked for agents.',
   ]
     .filter(Boolean)
     .join(' ')

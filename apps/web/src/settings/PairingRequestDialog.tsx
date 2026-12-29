@@ -54,7 +54,9 @@ export function PairingRequestDialog() {
   const answer = (allow: boolean) => {
     setBusy(true)
     setError(null)
-    const done = allow ? invoke('network.approveRequest', request.id, role) : invoke('network.denyRequest', request.id)
+    const done = allow
+      ? invoke('network.approveRequest', request.id, role, request.kind === 'host')
+      : invoke('network.denyRequest', request.id)
     void Promise.resolve(done).then(
       () => setRequests((current) => current.filter((entry) => entry.id !== request.id)),
       (e) => {
@@ -91,7 +93,7 @@ export function PairingRequestDialog() {
         {host ? (
           <p className="m-0 text-caption text-muted-foreground">
             {t(
-              'Its agents could start threads here, up to the access you set for it. It can’t read your files or threads.',
+              'Its agents could start threads here, up to the access you set for it, and read a thread here when given its link. They can’t list your threads or read your files.',
             )}
           </p>
         ) : (
