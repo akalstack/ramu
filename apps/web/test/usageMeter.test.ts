@@ -118,176 +118,87 @@ it('names and marks each login when two of a provider are on screen, and neither
   readings.splice(0, readings.length, ...saved)
 })
 
-it('draws a pace tick, label and accessible summary on plan usage windows with a known reset, and hides it otherwise', () => {
-  const now = Date.now()
-  const hour = 3_600_000
-  const html = renderToStaticMarkup(
+const now = Date.now()
+const hour = 3_600_000
+const list = (provider: 'claude-code' | 'antigravity', logins: { name: string; readings: Partial<UsageReading>[] }[]) =>
+  renderToStaticMarkup(
     createElement(PlanLimitList, {
       limits: {
-        hosts: [
-          {
-            hostId: 'local',
-            host: 'This host',
-            readings: [],
-            emails: {},
-            accountKeys: {},
-            logins: {},
-            config: undefined,
-          },
-        ],
+        hosts: [],
         multiHost: false,
         reveal: true,
         sections: [
           {
-            provider: 'claude-code',
-            rows: [
-              {
-                provider: 'claude-code',
-                name: 'Claude',
-                email: null,
-                hosts: ['This host'],
-                places: [{ hostId: 'local', accountId: 'default' }],
-                namedBy: { hostId: 'local', accountId: 'default' },
-                where: [{ hostId: 'local', host: 'This host', inUse: true }],
-                inUse: true,
-                newest: now,
-                readings: [
-                  {
-                    provider: 'claude-code',
-                    window: 'five_hour',
-                    usedPercent: 40,
-                    resetsAt: now + Math.round(0.38 * 5 * hour),
-                    status: 'ok',
-                    updatedAt: now,
-                  },
-                  {
-                    provider: 'claude-code',
-                    window: 'quota',
-                    usedPercent: 30,
-                    resetsAt: now + 2 * hour,
-                    status: 'ok',
-                    updatedAt: now,
-                  },
-                ],
-              },
-            ],
+            provider,
+            rows: logins.map(({ name, readings: own }, index) => ({
+              provider,
+              name,
+              badge: { letter: name[0]!, color: index },
+              email: name,
+              hosts: ['Mac'],
+              places: [{ hostId: 'local', accountId: name }],
+              namedBy: { hostId: 'local', accountId: name },
+              where: [{ hostId: 'local', host: 'Mac', inUse: index === 0 }],
+              inUse: index === 0,
+              newest: now,
+              readings: own.map((reading) => ({
+                provider,
+                window: 'weekly' as const,
+                usedPercent: 10,
+                status: 'ok' as const,
+                updatedAt: now,
+                ...reading,
+              })),
+            })),
           },
         ],
       },
     }),
   )
-  expect(html).toContain('62% of the window passed, 60% left')
-  expect(html).not.toContain('Under pace')
-  expect(html).not.toContain('Ahead of pace')
-  expect(html).not.toContain('On pace')
-  expect(html).toMatch(/clamp\(0px, calc\((?:38|37\.9\d*)% - 1px\), calc\(100% - 2px\)\)/)
-  // Quota window has unknown length: bar renders, but no pace tick or label for 70% left.
-  expect(html).toContain('70% left')
-  expect(html).not.toContain('70% left"')
+
+it('says when a login may run out early in words, with no tick on the bar', () => {
+  const html = list('claude-code', [
+    {
+      name: 'Claude',
+      readings: [
+        { window: 'five_hour', usedPercent: 60, resetsAt: now + 0.6 * 5 * hour },
+        { window: 'quota', usedPercent: 30, resetsAt: now + 2 * hour },
+      ],
+    },
+  ])
+  expect(html).toContain('May run out before')
+  expect(html).toContain('70%<span')
+  expect(html).not.toContain('clamp(')
+  // A single login needs no badge and no count.
+  expect(html).not.toContain('data-login-badge')
+  expect(html).not.toContain('1 logins')
 })
 
-it('groups scoped plan bars by plan with 5-hour before weekly and keeps each plan together', () => {
-  const now = Date.now()
-  const hour = 3_600_000
-  const longName = 'A Very Long Plan Name That Should Truncate Cleanly Without Breaking Layout'
-  const html = renderToStaticMarkup(
-    createElement(PlanLimitList, {
-      limits: {
-        hosts: [
-          {
-            hostId: 'local',
-            host: 'This host',
-            readings: [],
-            emails: {},
-            accountKeys: {},
-            logins: {},
-            config: undefined,
-          },
-        ],
-        multiHost: false,
-        reveal: true,
-        sections: [
-          {
-            provider: 'antigravity',
-            rows: [
-              {
-                provider: 'antigravity',
-                name: 'Antigravity',
-                email: null,
-                hosts: ['This host'],
-                places: [{ hostId: 'local', accountId: 'default' }],
-                namedBy: { hostId: 'local', accountId: 'default' },
-                where: [{ hostId: 'local', host: 'This host', inUse: true }],
-                inUse: true,
-                newest: now,
-                readings: [
-                  {
-                    provider: 'antigravity',
-                    scope: 'Claude and GPT',
-                    window: 'five_hour',
-                    usedPercent: 100,
-                    resetsAt: now + 2 * hour,
-                    status: 'limited',
-                    updatedAt: now,
-                  },
-                  {
-                    provider: 'antigravity',
-                    scope: 'Gemini',
-                    window: 'weekly',
-                    usedPercent: 68,
-                    resetsAt: now + 72 * hour,
-                    status: 'ok',
-                    updatedAt: now,
-                  },
-                  {
-                    provider: 'antigravity',
-                    scope: 'Gemini',
-                    window: 'five_hour',
-                    usedPercent: 9,
-                    resetsAt: now + 4 * hour,
-                    status: 'ok',
-                    updatedAt: now,
-                  },
-                  {
-                    provider: 'antigravity',
-                    scope: 'Claude and GPT',
-                    window: 'weekly',
-                    usedPercent: 50,
-                    resetsAt: now + 96 * hour,
-                    status: 'ok',
-                    updatedAt: now,
-                  },
-                  {
-                    provider: 'antigravity',
-                    scope: longName,
-                    window: 'weekly',
-                    usedPercent: 22,
-                    resetsAt: now + 48 * hour,
-                    status: 'ok',
-                    updatedAt: now,
-                  },
-                ],
-              },
-            ],
-          },
-        ],
-      },
-    }),
-  )
-  const claudePos = html.indexOf('>Claude and GPT<')
-  const limitPos = html.indexOf('Limit reached')
-  const fiftyPos = html.indexOf('50% left')
-  const geminiPos = html.indexOf('>Gemini<')
-  const ninePos = html.indexOf('91% left')
-  const thirtyTwoPos = html.indexOf('32% left')
-  const longPos = html.indexOf(`>${longName}<`)
-  const seventyEightPos = html.indexOf('78% left')
-  expect(claudePos).toBeGreaterThan(-1)
-  expect(claudePos).toBeLessThan(limitPos)
-  expect(limitPos).toBeLessThan(fiftyPos)
-  expect(fiftyPos).toBeLessThan(geminiPos)
-  expect(geminiPos).toBeLessThan(ninePos)
-  expect(ninePos).toBeLessThan(thirtyTwoPos)
-  expect(thirtyTwoPos).toBeLessThan(longPos)
-  expect(longPos).toBeLessThan(seventyEightPos)
+it('keeps one place for each window down the panel, empty where a login has none', () => {
+  const html = list('antigravity', [
+    {
+      name: 'first',
+      readings: [
+        { scope: 'Gemini', window: 'weekly', usedPercent: 68 },
+        { scope: 'Gemini', window: 'five_hour', usedPercent: 9 },
+      ],
+    },
+    {
+      name: 'second',
+      readings: [
+        { scope: 'Claude and GPT', window: 'weekly', usedPercent: 100, status: 'limited', resetsAt: now + 2 * hour },
+        { scope: 'Gemini', window: 'weekly', usedPercent: 20 },
+      ],
+    },
+  ])
+  const [, first, second] = html.split('<li')
+  const windows = (row: string) =>
+    [...row.matchAll(/class="sr-only">([^:]+):|<span aria-hidden="true"><\/span>/g)].map((m) => m[1] ?? null)
+  expect(windows(first!)).toEqual(['5-hour · Gemini', 'Weekly · Gemini', null])
+  expect(windows(second!)).toEqual([null, 'Weekly · Gemini', 'Weekly · Claude and GPT'])
+  expect(first).toContain('In use')
+  expect(second).not.toContain('In use')
+  expect(second).toContain('Limit reached · back in 2h')
+  expect(html.match(/data-login-badge/g)).toHaveLength(2)
+  expect(html).toContain('2 logins · 1 with room')
 })

@@ -128,7 +128,7 @@ const TABS = ['limits', 'cost'] as const
 type UsageTab = (typeof TABS)[number]
 
 interface UsageView {
-  /** Plan limits now, or what the work cost over a period. */
+  /** The plan limits, or what the work cost over a period. */
   tab: UsageTab
   days: Range
   filter: CostFilter
@@ -248,7 +248,6 @@ export function CostPage({ usage, onClose }: { usage: CostView; onClose?: () => 
         <div className="mx-auto flex w-full max-w-[1240px] flex-col gap-6 px-5 pt-5 pb-10">
           {view.tab === 'limits' ? (
             <section aria-label={t('Plan limits')} className="flex flex-col gap-5">
-              <h2 className="m-0 text-control font-semibold text-foreground">{t('Plan limits now')}</h2>
               {/* Every plan, with the provider or login chosen in the list first and marked. */}
               <PlanLimitList
                 limits={limits}

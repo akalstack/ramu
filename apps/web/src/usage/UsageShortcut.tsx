@@ -103,7 +103,7 @@ export function UsageShortcut({ open, onClick }: { open: boolean; onClick: () =>
           ))}
         </div>
         <div className="flex min-h-0 flex-col gap-3 overflow-y-auto px-3 pb-3">
-          <PlanLimitList limits={{ ...limits, sections: limitsFirst(limits.sections, standing) }} compact />
+          <PlanLimitList limits={{ ...limits, sections: limitsFirst(limits.sections, standing) }} />
         </div>
       </HoverCardContent>
     </HoverCard>
