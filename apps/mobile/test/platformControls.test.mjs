@@ -20206,14 +20206,12 @@ test('copying, opening a link and sharing say when they worked or failed', async
   ])
 })
 
-test('the image viewer says an image was saved or copied, or why not, above the image', async () => {
-  const toasts = []
-  let saved = 'saved'
-  const { ImageViewer } = load('components/ImageViewer.tsx', 'ios', {
+const loadImageViewer = (toasts = [], saved = () => 'saved') =>
+  load('components/ImageViewer.tsx', 'ios', {
     react: hookHarness().react,
     './ui': { T: 'T', tap() {}, succeeded() {} },
     './UndoToast': { UndoToast: 'UndoToast' },
-    './imageActions': { saveImage: async () => saved, shareImage: async () => false, copyImage: async () => {} },
+    './imageActions': { saveImage: async () => saved(), shareImage: async () => false, copyImage: async () => {} },
     '../i18n': { useSay: () => (text) => text },
     '../runtime/toast': { showToast: (message) => toasts.push(message) },
     '../runtime/feedback': { failed: (error) => toasts.push(`failed: ${error}`) },
@@ -20236,6 +20234,11 @@ test('the image viewer says an image was saved or copied, or why not, above the 
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
     '../runtime/imageGallery': { restBox: (screen) => screen, fitBox: (rest) => rest, maxScale: () => 5 },
   })
+
+test('the image viewer says an image was saved or copied, or why not, above the image', async () => {
+  const toasts = []
+  let saved = 'saved'
+  const { ImageViewer } = loadImageViewer(toasts, () => saved)
   const press = async (label) => {
     const tree = nodes(hookHarness().render(() => ImageViewer({ images: [{ uri: 'a' }], index: 0, onClose() {} })))
     assert.ok(tree.some((node) => node.type === 'UndoToast'))
@@ -20253,6 +20256,31 @@ test('the image viewer says an image was saved or copied, or why not, above the 
     'failed: Sharing is not available on this device.',
     'copied',
   ])
+})
+
+test('the image viewer steps with an arrow at each side, only while there is a picture that way', () => {
+  const { ImageViewer } = loadImageViewer()
+  const images = ['a', 'b', 'c'].map((uri) => ({ uri }))
+  const tree = (index, count = 3) =>
+    nodes(hookHarness().render(() => ImageViewer({ images: images.slice(0, count), index, onClose() {} })))
+  const steps = (tree) =>
+    tree.filter((node) => / image$/.test(node.props?.label ?? '') && node.type.name === 'StepButton')
+  assert.deepEqual(
+    [tree(0), tree(1), tree(2), tree(0, 1)].map((shown) => steps(shown).map((node) => node.props.label)),
+    [['Next image'], ['Previous image', 'Next image'], ['Previous image'], []],
+  )
+  const middle = tree(1)
+  const at = (label) => middle.findIndex((node) => node.props?.label === label)
+  const picture = middle.findIndex((node) => node.type === 'GestureDetector')
+  // The order a screen reader reaches them in, with the arrows outside what the picture's gestures cover.
+  assert.ok(at('Previous image') < picture && picture < at('Next image') && at('Next image') < at('Share'))
+  assert.ok(!nodes(middle[picture]).some((node) => /Previous|Next/.test(node.props?.label ?? '')))
+  const placed = middle
+    .filter((node) => node.type === 'AnimatedView' && nodes(node).some((child) => child.type.name === 'StepButton'))
+    .map((node) => node.props.style[0])
+  assert.equal(placed.length, 2)
+  assert.ok('left' in placed[0] && 'right' in placed[1])
+  assert.equal(placed[0].top, placed[1].top)
 })
 
 test("useNearLimit reads the next message's limit only while the host answers", () => {

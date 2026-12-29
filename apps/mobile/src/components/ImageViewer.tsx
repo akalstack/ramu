@@ -38,7 +38,7 @@ import {
   type GalleryImage,
 } from '../runtime/imageGallery'
 import { RELEASE_SPRING, rubberband, SETTLE_SPRING } from '../runtime/motionPhysics'
-import { font, space } from '../theme'
+import { font, radius, space } from '../theme'
 import { copyImage, saveImage, shareImage } from './imageActions'
 import { shareMedia } from '../runtime/mediaKeep'
 import { failed } from '../runtime/feedback'
@@ -112,8 +112,8 @@ type PagerProps = {
 
 /**
  * A thread's images full screen: each rests between a bar that names it and one with what can be done with it. Swipe
- * sideways between them or tap the arrows in the bottom bar, pinch or double-tap to zoom and drag to look around; tap
- * for the bars, and swipe down to close.
+ * sideways between them or tap the arrows at the sides, pinch or double-tap to zoom and drag to look around; tap for the
+ * bars, and swipe down to close.
  * The bars change only when tapped, never because of a zoom or a drag.
  */
 export function ImageViewer({
@@ -272,16 +272,40 @@ export function ImageViewer({
     }
   }
   if (!current) return null
-  const several = images.length > 1
   const waiting = busy || !current.uri
   // Only this page and the ones beside it are drawn: each holds its picture at full size.
   const shown = [page - 1, page, page + 1].filter((at) => at >= 0 && at < images.length)
+  // With several pictures, the previous and next are a tap away at the sides. Each shows only while there is a picture
+  // that way, and comes and goes with the bars. They are outside the picture's gestures, so a press only turns the page.
+  const step = (direction: 1 | -1) =>
+    chrome && images[page + direction] ? (
+      <Reanimated.View
+        pointerEvents="box-none"
+        style={[
+          {
+            position: 'absolute',
+            // Drawn over the picture though a screen reader reaches the previous one before it.
+            zIndex: 1,
+            top: height / 2 - 22,
+            ...(direction < 0 ? { left: insets.left + space.s } : { right: insets.right + space.s }),
+          },
+          bars,
+        ]}
+      >
+        <StepButton
+          icon={direction < 0 ? ChevronLeft : ChevronRight}
+          label={say(direction < 0 ? 'Previous image' : 'Next image')}
+          onPress={() => turn(direction)}
+        />
+      </Reanimated.View>
+    ) : null
   const content = (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <Reanimated.View
         pointerEvents="none"
         style={[{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: '#000' }, backdrop]}
       />
+      {step(-1)}
       <GestureDetector gesture={gestures}>
         <View collapsable={false} style={{ flex: 1, overflow: 'hidden' }}>
           <Reanimated.View style={[{ position: 'absolute', top: 0, left: 0, width, height }, strip]}>
@@ -305,6 +329,7 @@ export function ImageViewer({
           </Reanimated.View>
         </View>
       </GestureDetector>
+      {step(1)}
       {chrome ? (
         <>
           {embedded ? null : (
@@ -369,25 +394,6 @@ export function ImageViewer({
               bars,
             ]}
           >
-            {several ? (
-              <>
-                <View pointerEvents="box-none" style={{ flexDirection: 'row' }}>
-                  <BarButton
-                    icon={ChevronLeft}
-                    label={say('Previous image')}
-                    disabled={page <= 0}
-                    onPress={() => turn(-1)}
-                  />
-                  <BarButton
-                    icon={ChevronRight}
-                    label={say('Next image')}
-                    disabled={page >= images.length - 1}
-                    onPress={() => turn(1)}
-                  />
-                </View>
-                <View pointerEvents="none" style={{ width: 1, height: 24, backgroundColor: DIVIDER }} />
-              </>
-            ) : null}
             {current.failed && onRetry ? (
               <BarButton icon={RotateCw} label={say('Retry')} text={say('Retry')} onPress={onRetry} />
             ) : (
@@ -396,7 +402,6 @@ export function ImageViewer({
                   icon={ShareIcon}
                   label={say('Share')}
                   text={say('Share')}
-                  compact={several}
                   disabled={waiting}
                   onPress={() => void run('share')}
                 />
@@ -404,7 +409,6 @@ export function ImageViewer({
                   icon={Copy}
                   label={say('Copy image')}
                   text={say('Copy')}
-                  compact={several}
                   disabled={waiting}
                   onPress={() => void run('copy')}
                 />
@@ -412,11 +416,10 @@ export function ImageViewer({
                   icon={Download}
                   label={say('Save to Photos')}
                   text={say('Save')}
-                  compact={several}
                   disabled={waiting}
                   onPress={() => void run('save')}
                 />
-                {action ? <BarButton {...action} compact={several} /> : null}
+                {action ? <BarButton {...action} /> : null}
               </>
             )}
           </Reanimated.View>
@@ -717,23 +720,46 @@ function useViewerGestures(
   }, [view, onTap, onDismiss, closable, start, focal, pinching, rebase, mode, from])
 }
 
-/** The bars are black in both themes, so their quiet text and dividers are not the theme's. */
+/** Steps to the previous or next picture: round, so it reads over the picture as well as over the black around it. */
+function StepButton({ icon: I, label, onPress }: { icon: LucideIcon; label: string; onPress(): void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      hitSlop={8}
+      onPress={() => {
+        tap()
+        onPress()
+      }}
+      style={({ pressed }) => ({
+        width: 44,
+        height: 44,
+        borderRadius: radius.full,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: BAR_COLOR,
+        opacity: pressed ? 0.6 : 1,
+      })}
+    >
+      <I size={22} color="#fff" strokeWidth={1.8} />
+    </Pressable>
+  )
+}
+
+/** The bars are black in both themes, so their quiet text is not the theme's. */
 const QUIET = 'rgba(255,255,255,0.66)'
-const DIVIDER = 'rgba(255,255,255,0.18)'
 
 /** A bar's control; `text` names it under its icon. */
 function BarButton({
   icon: I,
   label,
   text,
-  compact,
   onPress,
   disabled,
 }: {
   icon: LucideIcon
   label: string
   text?: string
-  compact?: boolean
   onPress(): void
   disabled?: boolean
 }) {
@@ -749,7 +775,7 @@ function BarButton({
         onPress()
       }}
       style={({ pressed }) => ({
-        minWidth: text ? (compact ? 64 : 80) : 44,
+        minWidth: text ? 80 : 44,
         height: text ? 52 : 44,
         gap: 4,
         alignItems: 'center',
