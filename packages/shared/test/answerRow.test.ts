@@ -6,6 +6,7 @@ import {
   actionRequest,
   actionRowFits,
   answersFitRow,
+  labelsFitRow,
   sendAction,
 } from '../src/chat/answerRow'
 import type { AgentQuestion } from '../src/types/agent'
@@ -91,5 +92,15 @@ describe('answers side by side', () => {
       [signIn],
     ])
       expect(answersFitRow(questions)).toBe(false)
+  })
+})
+
+describe('the choices of a form field', () => {
+  it('stand side by side when there are two or three short ones', () => {
+    expect(labelsFitRow(['Yes', 'No'])).toBe(true)
+    expect(labelsFitRow(['Yes'])).toBe(false)
+    expect(labelsFitRow(['One', 'Two', 'Three', 'Four'])).toBe(false)
+    expect(labelsFitRow(['Only this repository', 'Every repository on this host'])).toBe(false)
+    expect(labelsFitRow(['Yes, always', 'Not this time'], 2)).toBe(false)
   })
 })

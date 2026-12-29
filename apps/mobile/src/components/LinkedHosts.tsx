@@ -22,6 +22,7 @@ import type { Computer } from '../runtime/types'
 import { useHostChanges } from '../runtime/useHostChanges'
 import { font, space } from '../theme'
 import { CutText } from './CutText'
+import { AskActions } from './RequestCard'
 import { Hint, ToggleRow } from './SettingRows'
 import { Button, Card, Divider, Pill, SectionLabel, T } from './ui'
 
@@ -304,7 +305,9 @@ function DirectionRow({
           <T size={font.caption} tone="bad" accessibilityRole="alert">
             {failure.text}
           </T>
-          <Button kind="secondary" title={say('Try again')} onPress={() => run(failure.next)} />
+          <AskActions start>
+            <Button kind="secondary" title={say('Try again')} onPress={() => run(failure.next)} />
+          </AskActions>
         </View>
       ) : null}
     </>

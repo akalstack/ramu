@@ -3,6 +3,7 @@ import { Input } from '@/components/desktop-input'
 import { Button } from '@/components/desktop-button'
 import { OptionList, OptionRow } from '@/components/option-list'
 import { Check, ExternalLink, X } from '@/icons'
+import { labelsFitRow } from '@ramu/shared/chat/answerRow'
 import type { AgentElicitation, ElicitationAction } from '@ramu/shared/types'
 import type { QuestionState } from '@ramu/shared/chat/questions'
 import { elicitationAnswers, elicitationOutcome } from '@ramu/shared/chat/resolvedRequests'
@@ -115,7 +116,7 @@ export function ElicitationCard({
                   )}
                   {choices.length ? (
                     <>
-                      <OptionList>
+                      <OptionList row={field.type !== 'array' && labelsFitRow(choices.map((choice) => choice.label))}>
                         {choices.map((choice) => (
                           <OptionRow
                             key={choice.value}

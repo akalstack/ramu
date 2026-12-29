@@ -2678,6 +2678,46 @@ test('the approval sheet shows the full card of an approval the thread screen le
   assert.equal(find(scope, 'TranscriptItemView').props.item.id, 'outward')
 })
 
+test('an approval has the same answers in one row wherever it shows, and names a production deploy', () => {
+  const { ApprovalAnswers, AskActions } = load('components/RequestCard.tsx', 'ios', {})
+  const pressed = []
+  const answers = (item, more = {}) => {
+    const row = ApprovalAnswers({
+      item,
+      onAllow: () => pressed.push('allow'),
+      onAlways: () => pressed.push('always'),
+      onDeny: () => pressed.push('deny'),
+      ...more,
+    })
+    assert.equal(row.type, AskActions)
+    assert.equal(AskActions(row.props).props.value, true)
+    return nodes(row).filter((node) => node.type === 'Button')
+  }
+  const all = answers({ inThread: true })
+  assert.deepEqual(
+    all.map((button) => button.props.title),
+    ['Allow once', 'Always in this thread', 'Deny'],
+  )
+  for (const button of all) {
+    assert.equal(button.props.size, undefined)
+    button.props.onPress()
+  }
+  assert.deepEqual(pressed, ['allow', 'always', 'deny'])
+  assert.deepEqual(
+    answers({}).map((button) => button.props.title),
+    ['Allow once', 'Deny'],
+  )
+  assert.equal(
+    answers({ inThread: true, productionDeploy: true })[1].props.title,
+    'Allow production deploys in this thread',
+  )
+  // What goes out has to be checked first; it can still be denied.
+  assert.deepEqual(
+    answers({}, { allowDisabled: true }).map((button) => !!button.props.disabled),
+    [true, false],
+  )
+})
+
 test('Needs you request cards retain their host and request identity and become read-only offline', async () => {
   const { pendingRequest } = await import('../src/runtime/threadActivity.ts')
   let online = true

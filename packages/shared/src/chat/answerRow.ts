@@ -28,6 +28,12 @@ const ROW_LETTERS = 44
 const ANSWER_PADDING = 4
 const RECOMMENDED_MARK = 13
 
+/** Whether two or three choices are short enough to stand side by side. `extra` is room for a mark beside one. */
+export function labelsFitRow(labels: readonly string[], scale = 1, extra = 0): boolean {
+  if (labels.length < 2 || labels.length > 3) return false
+  return labels.reduce((sum, label) => sum + label.length + ANSWER_PADDING, extra) * scale <= ROW_LETTERS
+}
+
 /**
  * Whether a question's answers stand side by side: two or three short ones to choose one from, with nothing to read
  * under them. `scale` is how much larger than usual the person reads.
@@ -36,10 +42,12 @@ export function answersFitRow(questions: readonly AgentQuestion[], scale = 1): b
   const [question] = questions
   if (questions.length !== 1 || !question || question.open || question.multiSelect) return false
   const { options, recommended } = question
-  if (options.length < 2 || options.length > 3) return false
   if (options.some((option) => option.description?.trim() || option.group || option.more)) return false
-  const letters = options.reduce((sum, option) => sum + option.label.length + ANSWER_PADDING, 0)
-  return (letters + (recommended ? RECOMMENDED_MARK : 0)) * scale <= ROW_LETTERS
+  return labelsFitRow(
+    options.map((option) => option.label),
+    scale,
+    recommended ? RECOMMENDED_MARK : 0,
+  )
 }
 
 /** The least of a place's label that still says where it goes, with its icon. */
