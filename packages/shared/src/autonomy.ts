@@ -160,7 +160,6 @@ export const AUTONOMY_POLICY: readonly AutonomyGroup[] = [
       'browser_forward',
       'browser_reload',
       'browser_snapshot',
-      'browser_screenshot',
       'browser_pick',
       'browser_click',
       'browser_type',

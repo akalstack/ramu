@@ -64,6 +64,22 @@ describe('tools called by an old name', () => {
   })
 })
 
+it('turns a call of a merged tool into the call that does the same', () => {
+  const look = { name: 'browser_snapshot', args: { tabId: 't', picture: true, outline: false } }
+  expect(currentToolCall('browser_screenshot', { tabId: 't' })).toEqual(look)
+  expect(currentToolCall('browser_screenshot', undefined).args).toEqual({ picture: true, outline: false })
+  expect(currentToolCall('browser_snapshot', { tabId: 't' }).args).toEqual({ tabId: 't' })
+  expect(autonomyGroup('browser_screenshot')).toBe(autonomyGroup('browser_snapshot'))
+  const said = (name: string, input: object) =>
+    describeRamuTool(ramuTool({ name: `mcp__ramu__${name}`, summary: '', input: JSON.stringify(input) })!).done
+  expect(said('browser_screenshot', {})).toBe('Looked at the page')
+  expect(said('browser_snapshot', { save: true })).toBe('Looked at the page')
+  expect(said('browser_snapshot', {})).toBe('Read the page')
+  // Neither tool was the other's old name, so an approval of one is never taken for the other.
+  for (const tool of ['mcp__ramu__browser_snapshot', 'mcp__ramu__browser_screenshot'])
+    expect(savedToolCall(tool, {})).toEqual({ tool, input: {} })
+})
+
 it('gives a call the key it was approved under before the rename', () => {
   const old = { tool: 'mcp__ramu__project_add', input: { path: '/work/shop' } }
   expect(savedToolCall('mcp__ramu__repository_add', old.input)).toEqual(old)
