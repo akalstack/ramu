@@ -319,6 +319,7 @@ function DeviceRow({
           </CutText>
         </View>
         <Button
+          size="sm"
           kind="secondary"
           title={waiting ? say('Stop waiting') : say('Stop')}
           accessibilityLabel={say('Stop {0}', { 0: title })}
@@ -327,7 +328,7 @@ function DeviceRow({
         />
       </View>
       {onSave ? (
-        <Button kind="secondary" title={say('Save as starting point')} disabled={disabled} onPress={onSave} />
+        <Button size="sm" kind="secondary" title={say('Save as starting point')} disabled={disabled} onPress={onSave} />
       ) : null}
     </View>
   )
@@ -532,6 +533,7 @@ export function TestDeviceSettings({ hostId }: { hostId: string }) {
                     ) : null}
                   </View>
                   <Button
+                    size="sm"
                     kind="secondary"
                     title={say('Remove')}
                     accessibilityLabel={say('Remove the starting point of {0}', {

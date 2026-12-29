@@ -1,14 +1,23 @@
 import type { ReactNode } from 'react'
+import { cn } from 'cn'
 import { Kbd } from '@/components/ui/kbd'
 
-/** The choices of one question as one list, parted by hairlines, so they read as one thing to answer. */
-export function OptionList({ children }: { children: ReactNode }) {
+/**
+ * The choices of one question as one list, parted by hairlines, so they read as one thing to answer. A few short ones
+ * (`row`) stand side by side where the card is wide enough.
+ */
+export function OptionList({ children, row = false }: { children: ReactNode; row?: boolean }) {
   return (
-    <div
-      className="flex min-w-0 flex-col overflow-hidden rounded-(--radius-s) border border-(--line-2) [&>*+*]:border-t [&>*+*]:border-(--line)"
-      data-option-list=""
-    >
-      {children}
+    <div className="@container min-w-0">
+      <div
+        className={cn(
+          'flex min-w-0 flex-col overflow-hidden rounded-(--radius-s) border border-(--line-2) [&>*+*]:border-t [&>*+*]:border-(--line)',
+          row && '@md:flex-row @md:[&>*]:flex-auto @md:[&>*+*]:border-t-0 @md:[&>*+*]:border-l',
+        )}
+        data-option-list={row ? 'row' : ''}
+      >
+        {children}
+      </div>
     </div>
   )
 }

@@ -110,6 +110,7 @@ const find = (node, type) =>
 const button = (time, place, { viewerHere = true } = {}) => {
   const opened = []
   const alerts = []
+  const visits = []
   const view = mount(time, '../src/components/ActionPlaceButton.tsx', 'ActionPlaceButton', {
     '../runtime/actionPlace': { actionPlaceStep, stepLeavesSheet },
     '../runtime/settingsModel': { settingsRouteFor: () => ({ kind: 'section' }) },
@@ -118,10 +119,14 @@ const button = (time, place, { viewerHere = true } = {}) => {
     '../i18n': { useSay: () => (text) => text },
     '../runtime/store': { useStore: () => ({}) },
     '../runtime/hostSettingsLink': { hostSettingsLink: (_store, host, section) => ({ host, section }) },
-    './ui': { Button: 'Button', SHEET_SETTLE_MS: 400 },
+    './ui': { Button: 'Button', T: 'T', tap() {} },
   })
   if (viewerHere) view.exports.OpenThreadViewer.value = (viewer, tabId) => opened.push({ viewer, tabId })
-  return { view, opened, alerts }
+  const press = (props, leave) => {
+    view.exports.LeaveSheet.value = leave
+    find(view.draw({ onOpened: () => visits.push(props.place.kind), ...props }), 'Button').props.onPress()
+  }
+  return { view, opened, alerts, visits, press }
 }
 
 for (const place of [
@@ -132,14 +137,14 @@ for (const place of [
 ])
   test(`${place.kind}: a button in a sheet opens only once the sheet has really gone`, () => {
     const time = clock()
-    const { view, opened } = button(time, place)
+    const { view, opened, press } = button(time, place)
     const sheet = view.presentation.presentSurface('sheet')
     let closed = false
     const onLeave = () => {
       closed = true
       sheet.closing(1500)
     }
-    find(view.draw({ place, onLeave }), 'Button').props.onPress()
+    press({ place }, onLeave)
     assert.equal(closed, true)
     // Longer than the old fixed wait, with the sheet still on screen.
     time.tick(1000)
@@ -151,26 +156,28 @@ for (const place of [
 
 test('a Settings place opens for the host of the thread that asks', () => {
   const place = { kind: 'settings', section: 'git', label: 'Open' }
-  const { view, opened } = button(clock(), place)
-  find(view.draw({ place, computerId: 'server' }), 'Button').props.onPress()
+  const { opened, press } = button(clock(), place)
+  press({ place, computerId: 'server' })
   assert.deepEqual(opened, [{ host: 'server', section: 'git' }])
 })
 
 test('a press still opens when the system never reports the sheet gone', () => {
   const time = clock()
   const place = { kind: 'browser', label: 'Open' }
-  const { view, opened } = button(time, place)
+  const { view, opened, press } = button(time, place)
   const sheet = view.presentation.presentSurface('sheet')
-  find(view.draw({ place, onLeave: () => sheet.closing(10_000) }), 'Button').props.onPress()
+  press({ place }, () => sheet.closing(10_000))
   time.tick(3000)
   assert.equal(opened.length, 1)
 })
 
 test('a press that cannot open anything says why where it can be seen over a sheet', () => {
   const place = { kind: 'browser', label: 'Open' }
-  const { view, alerts } = button(clock(), place, { viewerHere: false })
-  find(view.draw({ place, onLeave: () => assert.fail('the sheet stays') }), 'Button').props.onPress()
+  const { alerts, visits, press } = button(clock(), place, { viewerHere: false })
+  press({ place }, () => assert.fail('the sheet stays'))
   assert.deepEqual(alerts, ['Open this thread to continue.'])
+  // Nobody went anywhere, so going there is still the next step.
+  assert.deepEqual(visits, [])
 })
 
 test('a viewer asked for while a sheet is leaving is not presented until it has gone', () => {

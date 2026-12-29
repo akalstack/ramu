@@ -31,7 +31,7 @@ import { pullRequestRoute } from '../runtime/splitLayout'
 import { useStore } from '../runtime/store'
 import { font, radius, space, useTheme } from '../theme'
 import { InputRequests } from './InputRequests'
-import { ActionPlaceButton, actionAnswerLabel } from './ActionPlaceButton'
+import { LeaveSheet, OpenThreadViewer } from './ActionPlaceButton'
 import { runChatAction } from '../runtime/threadActions'
 import { ActionCancelled, type ThreadPatch } from '@ramu/shared/chat/pendingChanges'
 import { useOpenThread } from './paneContext'
@@ -251,19 +251,11 @@ export function useBriefRow(row: BriefRow, acted?: () => void) {
     <Button title={say('Allow once')} disabled={off} onPress={() => allow('once')} />
   ) : request?.choices ? (
     <>
-      {request.open ? (
-        <ActionPlaceButton
-          place={request.open}
-          computerId={hostId}
-          onLeave={acted}
-          openThread={chat ? (viewer, tabId) => openThread(chat.id, { viewer, tabId }) : undefined}
-        />
-      ) : null}
       {request.choices.options.map((option) => (
         <Button
           key={option}
           kind="secondary"
-          title={request.open ? actionAnswerLabel(option, say) : option}
+          title={option}
           disabled={off}
           onPress={() =>
             act(
@@ -313,6 +305,7 @@ export function useBriefRow(row: BriefRow, acted?: () => void) {
 export function BriefRowSheet({ row, acted }: { row: BriefRow; acted: () => void }) {
   const { say, c, store, chat, request, title, detail, Mark, toneColor, actions, go, off, viewOnly, allow, deny } =
     useBriefRow(row, acted)
+  const openThread = useOpenThread()
   const permission =
     request?.kind === 'approval'
       ? chat?.items.find(
@@ -394,7 +387,12 @@ export function BriefRowSheet({ row, acted }: { row: BriefRow; acted: () => void
           </View>
         </View>
       ) : request && chat ? (
-        <InputRequests chat={chat} />
+        // A place it asks the person to go opens in the thread, once this sheet has gone.
+        <LeaveSheet.Provider value={acted}>
+          <OpenThreadViewer.Provider value={(viewer, tabId) => openThread(chat.id, { viewer, tabId })}>
+            <InputRequests chat={chat} />
+          </OpenThreadViewer.Provider>
+        </LeaveSheet.Provider>
       ) : actions ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>{actions}</View>
       ) : null}

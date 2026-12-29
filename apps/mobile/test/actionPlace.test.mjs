@@ -3,9 +3,8 @@ import assert from 'node:assert/strict'
 import { actionPlaceStep, stepLeavesSheet, threadViewerParam } from '../src/runtime/actionPlace.ts'
 import { sectionById } from '../src/runtime/settingsModel.ts'
 
-const inThread = { viewerHere: true, threadReachable: false, knownSection: (id) => id === 'browser' }
-const inNeedsYou = { viewerHere: false, threadReachable: true, knownSection: () => true }
-const nowhere = { viewerHere: false, threadReachable: false, knownSection: () => true }
+const inThread = { viewerHere: true, knownSection: (id) => id === 'browser' }
+const nowhere = { viewerHere: false, knownSection: () => true }
 
 test('a sign-in tab opens the thread’s browser on that tab, after the question sheet has gone', () => {
   const step = actionPlaceStep({ kind: 'browser', tabId: 'tab-7', label: 'Open LinkedIn' }, inThread)
@@ -14,17 +13,9 @@ test('a sign-in tab opens the thread’s browser on that tab, after the question
   assert.deepEqual(actionPlaceStep({ kind: 'browser', label: 'Open' }, inThread), { kind: 'viewer', viewer: 'browser' })
 })
 
-test('the computer and test device open their viewers in the thread, or the thread with them from Needs you', () => {
-  assert.deepEqual(actionPlaceStep({ kind: 'computer', label: 'Open' }, inThread), {
-    kind: 'viewer',
-    viewer: 'computer',
-  })
-  assert.deepEqual(actionPlaceStep({ kind: 'device', label: 'Open' }, inNeedsYou), { kind: 'thread', viewer: 'device' })
-  assert.deepEqual(actionPlaceStep({ kind: 'browser', tabId: 't', label: 'Open' }, inNeedsYou), {
-    kind: 'thread',
-    viewer: 'browser',
-    tabId: 't',
-  })
+test('the computer and test device open their viewers', () => {
+  for (const kind of ['computer', 'device'])
+    assert.deepEqual(actionPlaceStep({ kind, label: 'Open' }, inThread), { kind: 'viewer', viewer: kind })
 })
 
 test('with no thread to open, the button says so instead of doing nothing', () => {

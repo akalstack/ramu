@@ -286,7 +286,9 @@ import { TurnMemoryRow } from './TurnMemoryRow'
 import { LearningSuggestion } from './LearningReviews'
 import { SplitCard } from './SplitCard'
 import { RoutineCard } from './RoutineCard'
-import { ActionPlaceButton, actionAnswerLabel, OpenThreadViewer } from './ActionPlaceButton'
+import { useReadingScale } from '../runtime/useReadingScale'
+import { actionRequest, answersFitRow } from '@ramu/shared/chat/answerRow'
+import { ActionAnswers, OpenThreadViewer } from './ActionPlaceButton'
 import { useOpenThread } from './paneContext'
 import { afterDismissals, whenUncovered } from '../runtime/presentation'
 import { SmoothImage } from './SmoothImage'
@@ -2843,6 +2845,8 @@ type QuestionItem = Extract<TranscriptItem, { kind: 'question' }>
 
 /** How tall a picture on a question draws: the choices under it stay on screen, and a tap opens it whole. */
 const QUESTION_PICTURE_HEIGHT = 200
+/** What of a reason shows before Show more: about four lines on a phone. */
+const REASON_LETTERS = 180
 
 /** What was asked, drawn as a reply is. */
 function QuestionText({ text, muted }: { text: string; muted?: boolean }) {
@@ -2932,6 +2936,7 @@ function ThreadQuestionForm({ item, asking }: { item: ThreadQuestionItem; asking
 function QuestionCard({ item, chatId }: { item: QuestionItem; chatId: string }) {
   const inline = useContext(InlineRequests)
   if (item.answers) return <QuestionHistory item={item} chatId={chatId} />
+  if (actionRequest('', item.id, item.questions)) return <ActionCard item={item} chatId={chatId} />
   return inline ? <QuestionInline item={item} chatId={chatId} /> : <QuestionPrompt item={item} chatId={chatId} />
 }
 
@@ -2942,6 +2947,59 @@ function QuestionCard({ item, chatId }: { item: QuestionItem; chatId: string }) 
 function QuestionFiles({ chatId, children }: { chatId: string; children: ReactNode }) {
   const chat = useStoreValue((store) => store.chats.find((entry) => entry.id === chatId))
   return chat ? <ChatReferences chat={chat}>{children}</ChatReferences> : children
+}
+
+/**
+ * Something to go and do, whole on its card wherever it shows: what and why, then the place and the answers in one row,
+ * with nothing to fill in or send.
+ */
+function ActionCard({ item, chatId }: { item: QuestionItem; chatId: string }) {
+  const chat = useStoreValue((store) => store.chats.find((entry) => entry.id === chatId))
+  const [open, setOpen] = useRememberedOpen(`why:${item.id}`)
+  const { question, detail } = item.questions[0]!
+  const request = chat?.sessionId ? actionRequest(chat.sessionId, item.id, item.questions) : null
+  return (
+    <AskCard gap={space.s}>
+      <QuestionFiles chatId={chatId}>
+        <QuestionText text={question} />
+        {detail ? <ActionReason text={detail} open={open} onToggle={() => setOpen(!open)} /> : null}
+      </QuestionFiles>
+      {request && chat ? <ActionAnswers request={request} computerId={chat.computerId} /> : null}
+    </AskCard>
+  )
+}
+
+/** Why the person is asked, small and quiet; a long one shows its start until it is opened. */
+function ActionReason({ text, open, onToggle }: { text: string; open: boolean; onToggle: () => void }) {
+  const say = useSay()
+  const { c } = useTheme()
+  useRowResize(open)
+  if (text.trim().length <= REASON_LETTERS) return <Markdown text={text} density="compact" muted />
+  return (
+    <View style={{ gap: space.xs }}>
+      {open ? (
+        <Markdown text={text} density="compact" muted />
+      ) : (
+        <T size={font.control} tone="text2">
+          {questionPreview(text, REASON_LETTERS)}
+        </T>
+      )}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        hitSlop={8}
+        onPress={() => {
+          tap()
+          onToggle()
+        }}
+        style={{ alignSelf: 'flex-start' }}
+      >
+        <T size={font.control} weight="500" style={{ color: c.accent }}>
+          {open ? say('Show less') : say('Show more')}
+        </T>
+      </Pressable>
+    </View>
+  )
 }
 
 /** The picks and typed answers for one request, kept as a draft until it is answered. */
@@ -2963,7 +3021,6 @@ function useQuestionAnswer(item: QuestionItem, chatId: string) {
   const answered = (q: AgentQuestion) => (picked[key(q)]?.length ?? 0) > 0 || Boolean(other[key(q)]?.trim())
   const value = (q: AgentQuestion) => [...(picked[key(q)] ?? []), other[key(q)]?.trim()].filter(Boolean).join(', ')
   return {
-    computerId: chat?.computerId ?? store.selected,
     /** Takes what another form of the same question left, for one that stayed drawn meanwhile. */
     reread() {
       setPicked(draft.picked ?? {})
@@ -3108,7 +3165,7 @@ function QuestionPrompt({ item, chatId }: { item: QuestionItem; chatId: string }
         <SheetScrollView ref={form} style={{ flexGrow: 0 }}>
           <View style={{ paddingHorizontal: space.l, gap: space.l }}>
             <QuestionFiles chatId={chatId}>
-              <QuestionForm item={item} state={state} onLeave={close} />
+              <QuestionForm item={item} state={state} />
             </QuestionFiles>
             <QuestionActions state={state} onDone={close} />
           </View>
@@ -3138,10 +3195,13 @@ function QuestionInline({ item, chatId, framed = true }: { item: QuestionItem; c
  */
 function QuestionOptions({
   q,
+  row,
   picked,
   onPick,
 }: {
   q: AgentQuestion
+  /** Short answers stand side by side. */
+  row: boolean
   picked: readonly string[]
   onPick: (label: string) => void
 }) {
@@ -3164,11 +3224,11 @@ function QuestionOptions({
               {heading}
             </T>
           ) : null}
-          <OptionGroup radio={!q.multiSelect}>
+          <OptionGroup radio={!q.multiSelect} row={row}>
             {options.map((option) => (
               <Option
                 key={option.label}
-                label={q.open ? actionAnswerLabel(option.label, say) : option.label}
+                label={option.label}
                 {...(q.recommended === option.label ? { tag: say('Recommended') } : {})}
                 description={optionDescription(option.description)}
                 multi={q.multiSelect}
@@ -3190,17 +3250,9 @@ function QuestionOptions({
   )
 }
 
-function QuestionForm({
-  item,
-  state,
-  onLeave,
-}: {
-  item: QuestionItem
-  state: QuestionAnswer
-  /** Closes the sheet the form is in, so a place a question names can open over the thread. */
-  onLeave?: () => void
-}) {
+function QuestionForm({ item, state }: { item: QuestionItem; state: QuestionAnswer }) {
   const say = useSay()
+  const scale = useReadingScale()
   const { c } = useTheme()
   // The last question left is sent with Submit, so it needs no button of its own.
   const separate = item.grouping === 'independent' && item.questions.length > 1
@@ -3230,8 +3282,12 @@ function QuestionForm({
                 <Markdown text={q.detail} density="compact" />
               </ScrollView>
             ) : null}
-            {q.open ? <ActionPlaceButton place={q.open} computerId={state.computerId} onLeave={onLeave} /> : null}
-            <QuestionOptions q={q} picked={state.picked[key] ?? []} onPick={(label) => state.pick(q, label)} />
+            <QuestionOptions
+              q={q}
+              row={answersFitRow(item.questions, scale)}
+              picked={state.picked[key] ?? []}
+              onPick={(label) => state.pick(q, label)}
+            />
             <TextField
               placeholder={say(q.options.length ? 'Other answer…' : 'Your answer…')}
               value={state.other[key] ?? ''}

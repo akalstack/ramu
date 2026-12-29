@@ -299,11 +299,12 @@ export function Button({
   onPressIn,
   onLongPress,
   kind = 'primary',
-  size = 'default',
+  size: asked,
   disabled,
   busy,
   style,
   decision,
+  oneLine,
 }: {
   title: string
   accessibilityLabel?: string
@@ -322,9 +323,13 @@ export function Button({
   style?: StyleProp<ViewStyle>
   /** The button answers an approval: it gives that decision's feel instead of a tap's. */
   decision?: 'allow' | 'deny'
+  /** Words someone else wrote shorten to the room they have instead of wrapping. */
+  oneLine?: boolean
 }) {
   const { c, textSize } = useTheme()
   const inside = useContext(InSheet)
+  const small = useContext(SmallButtons)
+  const size = asked ?? (small ? 'sm' : 'default')
   const link = kind === 'link'
   const height = control.height[size]
   const held = Boolean(disabled || busy)
@@ -383,6 +388,7 @@ export function Button({
       {lead?.({ size: control.icon[size], color: fg, strokeWidth: 2 })}
       {I ? <I size={control.icon[size]} color={fg} strokeWidth={2} /> : null}
       <Text
+        numberOfLines={oneLine ? 1 : undefined}
         maxFontSizeMultiplier={BUTTON_FONT_LIMIT}
         style={{
           color: fg,
@@ -787,7 +793,7 @@ export function Row({
         style,
       ]}
     >
-      {children}
+      <SmallButtons.Provider value>{children}</SmallButtons.Provider>
     </Pressable>
   )
 }
@@ -1094,7 +1100,11 @@ export function Notice({
             {children}
           </T>
         ) : null}
-        {actions ? <View style={{ marginTop: space.s, gap: space.s }}>{actions}</View> : null}
+        {actions ? (
+          <View style={{ marginTop: space.s, gap: space.s }}>
+            <SmallButtons.Provider value>{actions}</SmallButtons.Provider>
+          </View>
+        ) : null}
       </View>
     </View>
   )
@@ -1274,7 +1284,17 @@ export const SHEET_SETTLE_MS = 400
 
 /** True inside a sheet or dialog, so its cards, buttons and fields take `surfaceRadius`. */
 const InSheet = createContext(false)
-const inSheet = (content: ReactNode) => content && <InSheet.Provider value>{content}</InSheet.Provider>
+/**
+ * Set by a row, a notice and a viewer's banner: a button beside or under their words is a small one unless it says
+ * otherwise, so none stands taller than its neighbours.
+ */
+export const SmallButtons = createContext(false)
+const inSheet = (content: ReactNode) =>
+  content && (
+    <InSheet.Provider value>
+      <SmallButtons.Provider value={false}>{content}</SmallButtons.Provider>
+    </InSheet.Provider>
+  )
 
 export function Sheet(given: SheetProps) {
   const shown = useSheetContent(given)

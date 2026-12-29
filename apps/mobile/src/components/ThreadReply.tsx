@@ -61,9 +61,10 @@ export function ThreadReply({
   if (!open)
     return (
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
-        <Button kind="secondary" title={say('Reply')} disabled={disabled} onPress={() => setOpen(true)} />
+        <Button size="sm" kind="secondary" title={say('Reply')} disabled={disabled} onPress={() => setOpen(true)} />
         {resolvable && onStatus ? (
           <Button
+            size="sm"
             kind="ghost"
             title={resolved ? say('Reopen') : say('Resolve')}
             disabled={disabled}
@@ -71,7 +72,13 @@ export function ThreadReply({
           />
         ) : null}
         {resolvable && !resolved && closeAs.length ? (
-          <Button kind="ghost" title={say('Close thread as…')} disabled={disabled} onPress={() => setChoosing(true)} />
+          <Button
+            size="sm"
+            kind="ghost"
+            title={say('Close thread as…')}
+            disabled={disabled}
+            onPress={() => setChoosing(true)}
+          />
         ) : null}
         <SheetSlot>
           {choosing ? (

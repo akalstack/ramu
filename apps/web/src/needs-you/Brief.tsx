@@ -17,8 +17,8 @@ import { BriefMarkIcon, NeedsYouDetail, NeedsYouRow, BRIEF_TONE_TEXT } from './N
 import { notifyError } from '../chat/Notifications'
 import { useViewOnly } from '../composer/useViewOnly'
 import { PendingInput } from './PendingInput'
-import { ActionPlaceButton } from '../chat/ActionPlaceButton'
-import { actionAnswerLabel } from '../chat/QuestionCard'
+import { ActionAnswers } from '../chat/ActionAnswers'
+import { rowActionRequest } from '@ramu/shared/chat/threadRowView'
 import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
 import { HostProvider, useHost } from '../workspace/HostProvider'
@@ -89,6 +89,7 @@ function BriefRowView({
       ? { sessionId: row.chat.sessionId, taskId: row.chat.taskId, kind: row.blocker.kind }
       : null
   const atTurnLimit = goal?.kind === 'turn-limit'
+  const action = rowActionRequest(request)
   const actions =
     viewOnly || answering ? null : row.kind === 'failure' ? (
       <>
@@ -184,17 +185,16 @@ function BriefRowView({
       >
         {t('Allow once')}
       </Button>
+    ) : action && content.taskId ? (
+      <ActionAnswers
+        request={action}
+        taskId={content.taskId}
+        ws={hostId === activeHost ? ws : null}
+        onOpenThread={open}
+        disabled={disabled}
+      />
     ) : request?.choices ? (
       <>
-        {request.open && content.taskId && (
-          <ActionPlaceButton
-            size="xs"
-            place={request.open}
-            taskId={content.taskId}
-            ws={hostId === activeHost ? ws : null}
-            showThread={open}
-          />
-        )}
         {request.choices.options.map((option) => (
           <Button
             key={option}
@@ -207,7 +207,7 @@ function BriefRowView({
               )
             }
           >
-            {request.open ? actionAnswerLabel(option) : option}
+            {option}
           </Button>
         ))}
       </>

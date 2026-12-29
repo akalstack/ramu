@@ -283,6 +283,8 @@ function load(file, os, given = {}, globals = {}) {
     '@ramu/shared/chat/resolvedRequests': resolvedRequests,
     '@ramu/shared/chat/noticeRouting': noticeRouting,
     '@ramu/shared/questionOptions': questionOptions,
+    '@ramu/shared/chat/answerRow': realSharedModule('chat/answerRow.ts'),
+    '../runtime/useReadingScale': { useReadingScale: () => 1 },
     '../runtime/shareRows': rowSharing,
     '../runtime/useMinute': { useMinute: () => 0 },
     '../runtime/awayHosts': awayHostsStub,
@@ -7710,11 +7712,12 @@ function questionView({ inline = false, drafts = {}, effects = false } = {}) {
       // Only the request surface is set here; every other context reads as its default.
       useContext: (context) => (context === component.InlineRequests ? inline : (context._currentValue ?? (() => {}))),
     },
-    '../runtime/store': { useStore: () => store },
+    '../runtime/store': { useStore: () => store, useStoreValue: (read) => read(store) },
     '../i18n': { useT: () => ({}), useSay: () => (text) => text, fill: (text) => text },
     './ui': { ...components, tap() {}, T: 'T', Card: 'Card', Button: 'Button', Sheet: 'Sheet', TextField: 'TextField' },
     './Motion': { Collapse: 'Collapse', Disclosure: 'Disclosure', Arrive: 'Arrive' },
     './ChoiceOption': { Option: 'Option', OptionGroup: 'OptionGroup' },
+    './ActionPlaceButton': { ActionAnswers: 'ActionAnswers', OpenThreadViewer: react.createContext(null) },
   })
   const invoke = (node) => {
     states = componentStates.get(node.type) ?? []
@@ -7830,6 +7833,50 @@ test('a question’s choices are one list per heading, and its header shows only
     [['Compact', 'Wide'], ['Custom']],
   )
   assert.ok(words(formOf([layout, { ...layout, id: 'size', header: 'Size' }])).includes('Layout'))
+})
+
+test('something to go and do is whole on its card, with its answers in one row and nothing to fill in', () => {
+  const place = { kind: 'browser', label: 'Open sign-in' }
+  const options = [{ label: 'Done' }, { label: "I can't" }]
+  const ask = {
+    id: '0',
+    question: 'Sign in to the bank',
+    header: 'Needs you',
+    multiSelect: false,
+    options,
+    open: place,
+  }
+  for (const inline of [false, true]) {
+    const view = questionView({ inline })
+    const card = view.card({ kind: 'question', id: 'act', questions: [ask] })
+    const tree = view.invoke(card)
+    for (const other of ['Sheet', 'TextField', 'RowAction']) assert.equal(find(tree, other), undefined)
+    const row = nodes(tree).find((node) => node.type === 'ActionAnswers')
+    assert.deepEqual(JSON.parse(JSON.stringify(row.props.request)), {
+      sessionId: 's',
+      requestId: 'act',
+      place,
+      key: '0',
+      answers: ['Done', "I can't"],
+    })
+    assert.equal(row.props.computerId, 'host')
+  }
+})
+
+test('two or three short answers stand side by side; ones to read about stay a list', () => {
+  const view = questionView({ inline: true })
+  const beside = (options) => {
+    const card = view.card({
+      kind: 'question',
+      id: 'q',
+      questions: [{ id: 'ok', question: 'Approved?', header: '', multiSelect: false, options }],
+    })
+    const form = view.invoke(nodes(view.invoke(card)).find((node) => node.type?.name === 'QuestionForm'))
+    const list = view.invoke(nodes(form).find((node) => node.type?.name === 'QuestionOptions'))
+    return find(list, 'OptionGroup').props.row
+  }
+  assert.equal(beside([{ label: 'Approved' }, { label: "I can't now" }]), true)
+  assert.equal(beside([{ label: 'Approved', description: 'Publishes it.' }, { label: "I can't now" }]), false)
 })
 
 test("what is picked and typed on a thread's card is in the thread's own form", () => {

@@ -1,21 +1,39 @@
 import { Children, Fragment, isValidElement, type ReactNode } from 'react'
-import { Pressable, View } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
 import { Check } from '../icons'
 import { font, radius, space, TOUCH_TARGET, useTheme } from '../theme'
 import { Divider, T, tap } from './ui'
 
-/** The choices of one question as one list, parted by hairlines, so they read as one thing to answer. */
-export function OptionGroup({ children, radio = false }: { children: ReactNode; radio?: boolean }) {
+/**
+ * The choices of one question as one list, parted by hairlines, so they read as one thing to answer. A few short ones
+ * (`row`) stand side by side.
+ */
+export function OptionGroup({
+  children,
+  radio = false,
+  row: beside = false,
+}: {
+  children: ReactNode
+  radio?: boolean
+  row?: boolean
+}) {
   const { c } = useTheme()
   return (
     <View
       accessibilityRole={radio ? 'radiogroup' : undefined}
-      style={{ borderWidth: 1, borderColor: c.line2, borderRadius: radius.control, overflow: 'hidden' }}
+      style={{
+        borderWidth: 1,
+        borderColor: c.line2,
+        borderRadius: radius.control,
+        overflow: 'hidden',
+        ...(beside ? { flexDirection: 'row' } : null),
+      }}
     >
       {Children.toArray(children).map((row, index) => (
         <Fragment key={isValidElement(row) && row.key !== null ? row.key : index}>
-          {index ? <Divider /> : null}
-          {row}
+          {index && !beside ? <Divider /> : null}
+          {index && beside ? <View style={{ width: StyleSheet.hairlineWidth, backgroundColor: c.line2 }} /> : null}
+          {beside ? <View style={{ flexGrow: 1, flexShrink: 1 }}>{row}</View> : row}
         </Fragment>
       ))}
     </View>
@@ -77,7 +95,7 @@ export function Option({
         >
           {selected ? <Check size={11} color={c.primaryInk} strokeWidth={3} /> : null}
         </View>
-        <T size={font.body} weight="500" style={{ flex: 1, minWidth: 0 }}>
+        <T size={font.body} weight="500" style={{ flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
           {label}
           {tag ? (
             <T size={font.caption} tone="text2" weight="400">
