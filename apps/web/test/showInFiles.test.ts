@@ -150,15 +150,17 @@ it('leaves Reveal in Finder out of a remote tree’s menu and keeps it for this 
       multi: false,
       busy: false,
       isLocal,
-      pasteDir: 'src',
       setClip: () => {},
-      begin: () => {},
-      deletePicked: () => {},
-      placeInto: () => Promise.resolve(true),
-      paste: () => Promise.resolve(),
       download: () => {},
-      systemFiles: [],
       copy: () => Promise.resolve(),
+      change: {
+        pasteDir: 'src',
+        begin: () => {},
+        deletePicked: () => {},
+        placeInto: () => Promise.resolve(true),
+        paste: () => Promise.resolve(),
+        systemFiles: [],
+      },
     })
   expect(keys(menu(false))).not.toContain('reveal')
   choose(menu(true), 'reveal')

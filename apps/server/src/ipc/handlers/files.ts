@@ -1,4 +1,4 @@
-import { rm, stat } from 'node:fs/promises'
+import { realpath, rm, stat } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 import { z } from 'zod'
 import { editorConfigFor } from '../../workspace/editorconfig'
@@ -26,10 +26,8 @@ import type { HandlerContext, RegisterHandlers } from '../types'
 
 const MAX_QUICK_OPEN_FILES = 50_000
 const droppedPaths = z.string().min(1).max(4096)
-const transferSource = z.union([
-  z.object({ taskId: id, repoId: id, paths: z.array(relPath.min(1)).min(1).max(100) }).strict(),
-  z.object({ paths: z.array(droppedPaths).min(1).max(100) }).strict(),
-])
+const threadSource = z.object({ taskId: id, repoId: id, paths: z.array(relPath.min(1)).min(1).max(100) }).strict()
+const transferSource = z.union([threadSource, z.object({ paths: z.array(droppedPaths).min(1).max(100) }).strict()])
 const transferTarget = z.union([
   z.object({ taskId: id, repoId: id, dir: relPath }).strict(),
   z.object({ downloads: z.literal(true) }).strict(),
@@ -89,10 +87,23 @@ export const registerFileHandlers: RegisterHandlers = (ctx) => {
     }
     return paths
   }
+  /**
+   * An item outside the thread's folders, to copy from only. It passes the guard its reads do, and a folder holding what
+   * that guard keeps back is refused whole, since a copy would carry it along.
+   */
+  const outsideItem = async (taskId: string, path: string) => {
+    const absolute = await files.resolveEntryInRoot(editorCwdOf(taskId, HOST_FILES_REPO, path), path)
+    if (withheld().some((folder) => withheldPath(folder, [absolute])))
+      throw new Error('This folder holds Ramu’s own data, so it cannot be copied whole. Choose what is inside it.')
+    // A folder reached through a link, as /tmp is on a Mac, is copied as the folder it shows.
+    return (await stat(absolute).catch(() => null))?.isDirectory() ? realpath(absolute) : absolute
+  }
   const inbox = new TransferInbox()
   /** The chosen items of a copy, as absolute paths. Project items stay inside their checkout. */
   const sourceRoots = (source: z.infer<typeof transferSource>): Promise<string[]> => {
     if (!('taskId' in source)) return Promise.resolve(outsideRamuData(source.paths))
+    if (source.repoId === HOST_FILES_REPO)
+      return Promise.all(source.paths.map((path) => outsideItem(source.taskId, path)))
     const cwd = cwdOf(source.taskId, source.repoId)
     return Promise.all(
       source.paths.map(async (path) => {
@@ -127,9 +138,11 @@ export const registerFileHandlers: RegisterHandlers = (ctx) => {
         inCheckout(ctx, t, r, (cwd) => files.copyEntry(cwd, path, destination)),
     },
     'files.import': {
-      args: z.tuple([id, id, relPath, z.array(droppedPaths).min(1).max(100)]),
-      run: (t: string, r: string, dir: string, paths: string[]) =>
-        inCheckout(ctx, t, r, (cwd) => files.importEntries(cwd, dir, outsideRamuData(paths))),
+      args: z.tuple([id, id, relPath, z.union([z.array(droppedPaths).min(1).max(100), threadSource])]),
+      run: async (t: string, r: string, dir: string, from: string[] | z.infer<typeof threadSource>) => {
+        const paths = await sourceRoots(Array.isArray(from) ? { paths: from } : from)
+        return inCheckout(ctx, t, r, (cwd) => files.importEntries(cwd, dir, paths))
+      },
     },
     'files.transfer.manifest': {
       args: z.tuple([transferSource]),

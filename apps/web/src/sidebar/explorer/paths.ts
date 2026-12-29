@@ -1,5 +1,10 @@
 export const baseName = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 export const parentOf = (path: string) => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '')
+/** An entry's whole path on its host. The files outside a thread's folders are named from the disk's root, `/`. */
+export const fullPath = (cwd: string, path: string) => (path ? `${cwd.replace(/\/$/, '')}/${path}` : cwd)
+/** A picked folder already carries what is picked inside it. */
+export const outermost = (paths: string[]) =>
+  paths.filter((path) => !paths.some((parent) => path !== parent && path.startsWith(`${parent}/`)))
 export const joinPath = (dir: string, name: string) => (dir ? `${dir}/${name}` : name)
 
 /** "name copy.ext", "name copy 2.ext" … until the name is free. */
