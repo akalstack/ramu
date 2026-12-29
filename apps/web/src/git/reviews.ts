@@ -48,50 +48,72 @@ export function openReview(
  * threads work, and every consumer hears each one; one read after the burst serves them all.
  */
 const REVIEWS_SETTLE_MS = 750
-const resources = new Map<
-  string,
-  ReturnType<typeof createSharedResource<ChangeReview[]>> & { invalidateSoon: () => void; reconnected: () => void }
->()
-/** One cached review list per host, following only that host's events. */
-export function useReviews() {
+/** Threads whose reviews stay read after they are left, so going back shows them at once. */
+const KEPT_THREADS = 40
+type ReviewsResource = ReturnType<typeof createSharedResource<ChangeReview[]>> & {
+  invalidateSoon: () => void
+  reconnected: () => void
+  /** How many places show it. */
+  shown: number
+}
+const resources = new Map<string, ReviewsResource>()
+const noReviews = createSharedResource<ChangeReview[]>(async () => [], [])
+
+function resourceOf(host: string, taskId: string): ReviewsResource {
+  const key = `${host} ${taskId}`
+  const known = resources.get(key)
+  if (known) return known
+  const reader = reviewListReader(invokerFor(host), taskId)
+  const shared = createSharedResource<ChangeReview[]>(reader.load, [])
+  let timer: ReturnType<typeof setTimeout> | null = null
+  const resource: ReviewsResource = {
+    ...shared,
+    shown: 0,
+    invalidateSoon: () => {
+      timer ??= setTimeout(() => {
+        timer = null
+        shared.invalidate()
+      }, REVIEWS_SETTLE_MS)
+    },
+    reconnected: () => {
+      reader.reset()
+      shared.invalidate()
+    },
+  }
+  if (resources.size >= KEPT_THREADS)
+    for (const [old, entry] of resources)
+      if (!entry.shown) {
+        resources.delete(old)
+        break
+      }
+  resources.set(key, resource)
+  return resource
+}
+
+/** One thread's cached reviews, newest first, following only its host's events; none without a thread. */
+export function useReviews(taskId: string | null | undefined) {
   const host = useHost().id
   const { on } = useHostRuntime()
-  let resource = resources.get(host)
-  if (!resource) {
-    const reader = reviewListReader(invokerFor(host))
-    const shared = createSharedResource<ChangeReview[]>(reader.load, [])
-    let timer: ReturnType<typeof setTimeout> | null = null
-    resource = {
-      ...shared,
-      invalidateSoon: () => {
-        timer ??= setTimeout(() => {
-          timer = null
-          shared.invalidate()
-        }, REVIEWS_SETTLE_MS)
-      },
-      reconnected: () => {
-        reader.reset()
-        shared.invalidate()
-      },
-    }
-    resources.set(host, resource)
-  }
-  const summaries = resource
+  const resource = taskId ? resourceOf(host, taskId) : null
   const subscribe = useCallback(
     (listener: () => void) => {
-      const changed = on('background:changed', summaries.invalidateSoon)
+      if (!resource) return () => {}
+      resource.shown += 1
+      const changed = on('background:changed', resource.invalidateSoon)
       const connection = on('background:connection', ({ connected, resumed }) => {
-        if (connected && !resumed) summaries.reconnected()
+        if (connected && !resumed) resource.reconnected()
       })
-      const off = summaries.subscribe(listener)
+      const off = resource.subscribe(listener)
       return () => {
+        resource.shown -= 1
         changed()
         connection()
         off()
       }
     },
-    [on, summaries],
+    [on, resource],
   )
-  const snapshot = useSyncExternalStore(subscribe, summaries.getSnapshot)
-  return { reviews: snapshot.value, loaded: snapshot.loaded, error: snapshot.error, reload: summaries.reload }
+  const shown = resource ?? noReviews
+  const snapshot = useSyncExternalStore(subscribe, shown.getSnapshot)
+  return { reviews: snapshot.value, loaded: snapshot.loaded, error: snapshot.error, reload: shown.reload }
 }

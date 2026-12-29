@@ -1,12 +1,9 @@
-import { execFile } from 'node:child_process'
+import { runApart as exec } from '../runApart'
 import { watch as fsWatch, type FSWatcher } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { promisify } from 'node:util'
 import type { AgentEvent } from '@ramu/shared/types'
 import { readsOnly } from '../agent/autoCommandRules'
-
-const exec = promisify(execFile)
 
 type ToolUse = Extract<AgentEvent, { kind: 'tool-use' }>
 type ToolResult = Extract<AgentEvent, { kind: 'tool-result' }>

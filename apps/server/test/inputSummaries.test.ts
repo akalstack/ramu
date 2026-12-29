@@ -76,6 +76,7 @@ it('returns bounded identity/origin summaries through agent lists and task RPC w
     workspace: {
       getAppState: (_key: string, fallback: unknown) => fallback,
       listTasks: () => [{ id: 't', title: 'Thread' }],
+      writes: () => 0,
       threadBranches: async () => new Map(),
     },
     agents: {
@@ -127,6 +128,7 @@ it('exposes bounded goal context, and nothing of a check an earlier release stor
     workspace: {
       getAppState: (_key: string, fallback: unknown) => fallback,
       listTasks: () => [{ id: 't' }],
+      writes: () => 0,
       threadBranches: async () => new Map(),
     },
     agents: {
@@ -253,6 +255,7 @@ it("sends a chat's latest message with the list, read from its newest messages a
     workspace: {
       getAppState: (_key: string, fallback: unknown) => fallback,
       listTasks: () => listed,
+      writes: () => 0,
       threadBranches: async () => new Map(),
     },
     agents: {
@@ -301,6 +304,7 @@ it('sends the threads a thread waits on with their titles and where they stand, 
     workspace: {
       getAppState: (_key: string, fallback: unknown) => fallback,
       listTasks: () => listed,
+      writes: () => 0,
       threadBranches: async () => new Map(),
     },
     agents: {
@@ -375,6 +379,7 @@ it('lists a thread whose agent has not started with what it starts on, never the
   const dispatcher = createDispatcher({ userData: '/tmp/ramu-parked-settings', native: async () => null, send() {} }, {
     workspace: {
       getAppState: (_key: string, fallback: unknown) => fallback,
+      writes: () => 0,
       listTasks: () => [
         { id: 'parked', title: 'Waits for room', projectId: 'p', status: 'idle' },
         { id: 'plain', title: 'Never waited', projectId: 'p', status: 'idle' },

@@ -1,3 +1,4 @@
+import { setImmediate as nextTurn } from 'node:timers/promises'
 import { RepeatedFailures } from './repeatedFailures'
 import { eachLimited, limiter } from '../eachLimited'
 import { FollowedReads, PartialRead } from './partialRead'
@@ -1235,6 +1236,8 @@ export class PullRequestIndex {
       ])
       const readAt = Date.now()
       for (const [position, { repoId, slug }] of chunk.entries()) {
+        // Dozens of repositories are answered at once: calls are answered between them.
+        if (position) await nextTurn()
         const read = lists.get(slug.toLowerCase())
         if (!read || changes.get(repoId) !== this.changesOf(repoId)) continue
         const list = this.answeredList(read, askedAt)
@@ -1370,7 +1373,7 @@ export class PullRequestIndex {
         const pr = entry.repoId === repoId ? byUrl.get(entry.url) : undefined
         return pr ? { ...entry, snapshot: snapshotOf(pr, entry.snapshot) } : entry
       })
-    const tasks = this.workspace.listTasks().filter((task) => task.status !== 'archived')
+    const tasks = this.workspace.tasksOn(repoId)
     let shared: { task: Task; pr: PullRequestSummary } | null = null
     for (const task of tasks) {
       let binding: RepositoryBinding | undefined

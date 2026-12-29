@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef } from 'react'
+import { useEffect, useMemo, useReducer, useRef } from 'react'
 import type { AgentEvent, QueuedMessage } from '@ramu/shared/types'
 import { messageIds } from '@ramu/shared/chat/messageIds'
 import { QUEUE_HANDOVER_MS, forgetQueued, queueHandover, queueRows } from '@ramu/shared/chat/queueHandover'
@@ -13,7 +13,10 @@ export function useQueueHandover(
 ): { rows: QueuedMessage[]; leaving: ReadonlySet<string>; forget(id: string): void } {
   const state = useRef(queueHandover())
   const [, redraw] = useReducer((count: number) => count + 1, 0)
-  const sent = events.flatMap((event) => (event.kind === 'user' && !event.agentId ? [{ ids: messageIds(event) }] : []))
+  const sent = useMemo(
+    () => events.flatMap((event) => (event.kind === 'user' && !event.agentId ? [{ ids: messageIds(event) }] : [])),
+    [events],
+  )
   const { rows, waiting } = queueRows(state.current, queue, sent, performance.now())
   useEffect(() => {
     if (!waiting) return

@@ -84,46 +84,67 @@ export function isHostDestination(value: unknown): value is HostDestination {
   }
 }
 
+const priority = (agent: AgentSessionInfo) =>
+  agent.state === 'needs-input' || agent.pendingInput
+    ? 2
+    : agent.state === 'running' || agent.state === 'starting' || agent.waitingUntil
+      ? 1
+      : 0
+
+function chatsOf(id: string, { tasks, agents }: HostOverview) {
+  const byTask = new Map<string, AgentSessionInfo[]>()
+  for (const agent of agents) {
+    const sessions = byTask.get(agent.taskId)
+    if (sessions) sessions.push(agent)
+    else byTask.set(agent.taskId, [agent])
+  }
+  return tasks.map((task) => {
+    const sessions = byTask.get(task.id) ?? []
+    let session: AgentSessionInfo | undefined
+    for (const agent of sessions)
+      if (!session || (priority(agent) - priority(session) || agent.createdAt - session.createdAt) > 0) session = agent
+    const needsInput = sessions.some((agent) => priority(agent) === 2)
+    const running = sessions.some(
+      (agent) => agent.state === 'running' || agent.state === 'starting' || agent.waitingUntil,
+    )
+    return {
+      id: JSON.stringify([id, task.id]),
+      computerId: id,
+      taskId: task.id,
+      status:
+        task.status === 'archived'
+          ? task.status
+          : needsInput
+            ? ('needs-input' as const)
+            : running
+              ? ('running' as const)
+              : task.status,
+      inputSummary: task.inputSummary,
+      failure: task.failure ?? null,
+      goalState: task.goalState,
+      lastActiveAt: task.lastActiveAt,
+      sessionId: session?.nativeTask ? (session.parentId ?? null) : (session?.id ?? null),
+      doneAt: task.doneAt,
+      pullRequest: task.pullRequest ?? null,
+      projectId: task.projectId,
+    }
+  })
+}
+
+/** A window asks again on every render, and a host's threads and agents are the same lists until they are read again. */
+const known = new WeakMap<Task[], { id: string; agents: AgentSessionInfo[]; chats: ReturnType<typeof chatsOf> }>()
+function chatsOnce(id: string, data: HostOverview) {
+  const kept = known.get(data.tasks)
+  if (kept?.id === id && kept.agents === data.agents) return kept.chats
+  const chats = chatsOf(id, data)
+  known.set(data.tasks, { id, agents: data.agents, chats })
+  return chats
+}
+
 /** Translate host-owned tasks into the same Needs you model used on mobile. IDs remain scoped without parsing them. */
 export function needsYouInput(hosts: { id: string; data?: HostOverview }[]) {
   return {
-    chats: hosts.flatMap(({ id, data }) =>
-      (data?.tasks ?? []).map((task) => {
-        const sessions = data!.agents.filter((agent) => agent.taskId === task.id)
-        const priority = (agent: AgentSessionInfo) =>
-          agent.state === 'needs-input' || agent.pendingInput
-            ? 2
-            : agent.state === 'running' || agent.state === 'starting' || agent.waitingUntil
-              ? 1
-              : 0
-        const session = [...sessions].sort((a, b) => priority(b) - priority(a) || b.createdAt - a.createdAt)[0]
-        const needsInput = sessions.some((agent) => agent.state === 'needs-input' || agent.pendingInput)
-        const running = sessions.some(
-          (agent) => agent.state === 'running' || agent.state === 'starting' || agent.waitingUntil,
-        )
-        return {
-          id: JSON.stringify([id, task.id]),
-          computerId: id,
-          taskId: task.id,
-          status:
-            task.status === 'archived'
-              ? task.status
-              : needsInput
-                ? ('needs-input' as const)
-                : running
-                  ? ('running' as const)
-                  : task.status,
-          inputSummary: task.inputSummary,
-          failure: task.failure ?? null,
-          goalState: task.goalState,
-          lastActiveAt: task.lastActiveAt,
-          sessionId: session?.nativeTask ? (session.parentId ?? null) : (session?.id ?? null),
-          doneAt: task.doneAt,
-          pullRequest: task.pullRequest ?? null,
-          projectId: task.projectId,
-        }
-      }),
-    ),
+    chats: hosts.flatMap(({ id, data }) => (data ? chatsOnce(id, data) : [])),
     lowMemory: hosts.flatMap(({ id, data }) => {
       const low = data?.resources?.low
       return low ? [{ computerId: id, low }] : []

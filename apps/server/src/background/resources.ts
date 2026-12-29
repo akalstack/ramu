@@ -1,7 +1,6 @@
-import { execFile } from 'node:child_process'
+import { runApart as run } from '../runApart'
 import { readFile } from 'node:fs/promises'
 import { availableParallelism, cpus, freemem, loadavg, totalmem } from 'node:os'
-import { promisify } from 'node:util'
 import type { LowDisk } from '@ramu/shared/storage'
 import {
   attributeProcesses,
@@ -32,7 +31,6 @@ import {
   type ThreadResources,
 } from '@ramu/shared/resources'
 
-const run = promisify(execFile)
 const FRESH_MS = 2000
 const LOW_CHECK_MS = 60_000
 /** How often the cores' times are read; reading them costs nothing, unlike `ps`. */

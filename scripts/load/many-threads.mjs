@@ -2,7 +2,10 @@
 // Measures what many open threads, and threads waiting for pull request checks, cost a Ramu service.
 //
 //   pnpm --filter @ramu/server build
+//   pnpm perf:service                 about a minute: fails when the service pauses longer than its budget
 //   node scripts/load/many-threads.mjs --threads 150 --waiting 50 --label before
+//   node scripts/load/many-threads.mjs --threads 190 --worktrees 46 --reviews 35 --projects 25 --working 3 --desktop .
+//                                     the built desktop app on the same service: opening it, threads and pages
 //
 // It starts its own service on a profile it creates and removes (never the installed one), with the test agent and a
 // GitHub answered inside the process, so it uses no model, account or network. One thread made through the service is
@@ -12,8 +15,8 @@
 //   working  `--working` threads run short turns one after another for `--work` seconds
 //   calls    each list asked `--asks` times on its own
 // `--profile <folder>` keeps a CPU profile of each phase. Run one at a time; other work on the machine skews pauses.
-import { execFileSync, spawn } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
+import { createHash, randomUUID } from 'node:crypto'
 import {
   chmodSync,
   existsSync,
@@ -32,12 +35,16 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { connect, percentile, round } from '../perf/lib.mjs'
+import { openDesktop } from './window.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const { values: args } = parseArgs({
   options: {
     threads: { type: 'string', default: '50' },
     waiting: { type: 'string', default: '10' },
+    // How many have a worktree of their own, the first ones; the rest share their project's checkout. All by default.
+    worktrees: { type: 'string' },
+    projects: { type: 'string', default: '3' },
     events: { type: 'string', default: '440' },
     // The history of the threads that work, as the chat a person talks to most is far longer than the rest.
     long: { type: 'string', default: '20000' },
@@ -49,12 +56,22 @@ const { values: args } = parseArgs({
     working: { type: 'string', default: '1' },
     asks: { type: 'string', default: '5' },
     label: { type: 'string', default: 'run' },
+    // Judge the reading by budgets.json, with the sizes of a busy real host: `pnpm perf:service`.
+    check: { type: 'boolean', default: false },
+    // A checkout whose built app opens on this service instead of the made-up clients, to read what the window takes.
+    desktop: { type: 'string' },
+    attempt: { type: 'string', default: '1' },
     out: { type: 'string' },
     profile: { type: 'string' },
     // Another checkout's built service, to compare two versions with the same test.
     server: { type: 'string', default: join(here, '../../apps/server/dist/cli.js') },
   },
 })
+if (args.check)
+  Object.assign(args, {
+    ...{ threads: '190', waiting: '20', worktrees: '46', reviews: '35', settle: '8', idle: '10' },
+    ...{ work: '14', working: '3', asks: '2' },
+  })
 const [
   threads,
   waiting,
@@ -80,6 +97,7 @@ const [
   args.working,
   args.asks,
 ].map(Number)
+const isolated = Math.max(waiting, Number(args.worktrees ?? threads))
 const entry = resolve(args.server)
 if (!existsSync(entry)) {
   console.error('Build the service first: pnpm --filter @ramu/server build')
@@ -89,7 +107,7 @@ if (!existsSync(entry)) {
 // A socket path has a short limit, which macOS's own temporary folder nearly uses up.
 const base = mkdtempSync(join(process.platform === 'win32' ? tmpdir() : '/tmp', 'ramu-many-'))
 const at = (...parts) => join(base, ...parts)
-const REPOS = 3
+const REPOS = Number(args.projects)
 const slug = (repo) => `load/repo-${repo}`
 const branch = (n) => `load/thread-${n}`
 const git = (cwd, ...params) =>
@@ -115,7 +133,10 @@ const env = {
   TMPDIR: base,
   RAMU_USER_DATA: at('profile'),
   RAMU_WORKTREES: at('worktrees'),
-  RAMU_SOCKET: at('s.sock'),
+  // Where the app looks for the service of this profile.
+  RAMU_SOCKET: at(
+    `ramu-${process.getuid?.()}-${createHash('sha256').update(at('profile')).digest('hex').slice(0, 20)}.sock`,
+  ),
   RAMU_FAKE_AGENT: '1',
   RAMU_FAKE_AGENT_DELAY: '1000',
   RAMU_E2E_HEADLESS: '1',
@@ -207,30 +228,33 @@ function seed({ projects, taskId, sessionId }) {
   db.exec('BEGIN')
   for (let n = 0; n < threads; n += 1) {
     const project = projects[n % REPOS]
-    const cwd = at('worktrees', `repo-${n % REPOS}`, `thread-${n}`)
-    git(project.root, 'worktree', 'add', '-q', '-b', branch(n), cwd)
+    const own = n < isolated
+    const cwd = own ? at('worktrees', `repo-${n % REPOS}`, `thread-${n}`) : project.root
+    if (own) git(project.root, 'worktree', 'add', '-q', '-b', branch(n), cwd)
     const ids = { task: randomUUID(), session: randomUUID(), workspace: randomUUID() }
     copies.push({ ...ids, cwd })
-    insert('workspaces', { id: ids.workspace, project_id: project.id, name: `thread-${n}`, created_at: now - n })
+    if (own)
+      insert('workspaces', { id: ids.workspace, project_id: project.id, name: `thread-${n}`, created_at: now - n })
     insert('tasks', {
       ...task,
       id: ids.task,
       project_id: project.id,
       title: `Thread ${n}`,
-      mode: 'worktree',
-      workspace_id: ids.workspace,
+      mode: own ? 'worktree' : 'current',
+      workspace_id: own ? ids.workspace : null,
       created_at: now - n * 60_000,
     })
-    insert('bindings', {
-      task_id: ids.workspace,
-      repo_id: project.repoId,
-      mode: 'worktree',
-      cwd,
-      task_branch: branch(n),
-      base_ref: 'main',
-      setup_state: 'ready',
-      setup_error: null,
-    })
+    if (own)
+      insert('bindings', {
+        task_id: ids.workspace,
+        repo_id: project.repoId,
+        mode: 'worktree',
+        cwd,
+        task_branch: branch(n),
+        base_ref: 'main',
+        setup_state: 'ready',
+        setup_error: null,
+      })
     insert('agent_sessions', {
       ...session,
       id: ids.session,
@@ -374,16 +398,29 @@ const EVENTS = {
 const LIST = { recentDone: 20, keep: [] }
 
 /** A connected client that reads again on events; `reads` counts every call it made. */
+/** Calls whose answer was more than a client accepts, so the window never got it. */
+const tooLarge = new Set()
+
 async function client(subscription, onEvent) {
   const reads = {}
   const timers = new Map()
-  const connection = await connect(env.RAMU_SOCKET, subscription, (channel, payload) => onEvent(self, channel, payload))
+  // An event can come while the connection is still being made.
+  let ready = false
+  const connection = await connect(
+    env.RAMU_SOCKET,
+    subscription,
+    (channel, payload) => ready && onEvent(self, channel, payload),
+  )
   const self = {
     reads,
-    read: (method, ...params) => {
+    ask: (method, ...params) => {
       reads[method] = (reads[method] ?? 0) + 1
-      return connection.invoke(method, ...params).catch(() => null)
+      return connection.invoke(method, ...params).catch((error) => {
+        if (/too large/.test(error.message)) tooLarge.add(method)
+        throw error
+      })
     },
+    read: (method, ...params) => self.ask(method, ...params).catch(() => null),
     soon: (name, ms, run, restart = true) => {
       if (timers.has(name)) {
         if (!restart) return
@@ -403,23 +440,28 @@ async function client(subscription, onEvent) {
       connection.close()
     },
   }
+  ready = true
   return self
 }
 
 /** The desktop window: `workspace.tsx`, `git/reviews.ts` and the Pull requests page's timer. */
 function openWindow(open) {
   let threadsOnly = true
-  let revision
-  let whole = false
-  // A service from before `reviews.changes` is read the way the window of its time did, so both can be compared.
+  // A window reads the reviews of the threads it shows, and before that could be asked, every thread's.
+  const revisions = new Map()
+  let ways = ['reviews.threadChanges', 'reviews.changes', 'reviews.list']
   const readReviews = async (self) => {
-    if (whole) return self.read('reviews.list')
-    try {
-      revision = (await self.read('reviews.changes', ...(revision ? [revision] : []))).revision
-    } catch {
-      whole = true
-      await self.read('reviews.list')
-    }
+    for (const task of ways[0] === 'reviews.threadChanges' ? open.map((copy) => copy.task) : [null])
+      try {
+        const since = revisions.get(task)
+        const answer = await self.ask(ways[0], ...(task ? [task] : []), ...(since ? [since] : []))
+        if (ways[0] !== 'reviews.list') revisions.set(task, answer.revision)
+      } catch (error) {
+        if (/Unknown method/.test(error.message)) {
+          ways = ways.slice(1)
+          return readReviews(self)
+        }
+      }
   }
   const refresh = async (self) => {
     const [projects] = await Promise.all([
@@ -522,28 +564,18 @@ const since = (before, clients) =>
 let host
 let clients = []
 let summary
+let desktop
 try {
   host = await start()
   const made = await template(host)
   await stop(host)
   const copies = seed(made)
   host = await start()
-  const open = copies.slice(0, tabs)
-  clients = [
-    ['window', await openWindow(open)],
-    ['phone', await openPhone()],
-  ]
-  // Work the start itself causes (the first look at every repository) is over before anything is read.
-  await delay(settleSeconds * 1000)
-  let before = snapshotOf(clients)
-  const idle = { ...(await measured(() => delay(idleSeconds * 1000))), clients: since(before, clients) }
-  before = snapshotOf(clients)
   let turns = 0
-  const work = await measured(async () => {
-    const until = Date.now() + workSeconds * 1000
+  const keepWorking = async (until) => {
     await Promise.all(
       copies.slice(-working).map(async (copy) => {
-        while (Date.now() < until) {
+        while (Date.now() < until()) {
           await host.invoke('agent.send', copy.session, '[slow] go on')
           turns += 1
           for (let attempt = 0; attempt < 100; attempt += 1) {
@@ -553,32 +585,106 @@ try {
         }
       }),
     )
-  })
-  const workResult = { turns, ...work, clients: since(before, clients) }
-  const calls = {}
-  for (const [method, ...params] of [
-    ['tasks.list', LIST],
-    ['agent.all'],
-    ['reviews.list'],
-    ['agent.nextRoute', copies[0].session],
-    ['tasks.bindings', copies[0].task],
-    ['tasks.workspaceOptions', made.projects[0].id],
-    ['forge.allPullRequests', false, false],
-  ]) {
-    const times = []
-    for (let ask = 0; ask < asks; ask += 1) {
-      const started = performance.now()
-      await host.invoke(method, ...params)
-      times.push(performance.now() - started)
-    }
-    calls[method] = { p50Ms: round(percentile(times, 0.5)), maxMs: round(Math.max(...times)) }
   }
-  summary = { label: args.label, threads, waiting, load1: round(loadavg()[0]), idle, working: workResult, calls }
+  if (args.desktop) {
+    await delay(settleSeconds * 1000)
+    const opening = await measured(async () => {
+      desktop = await openDesktop(
+        resolve(args.desktop),
+        { ...env, RAMU_EXIT_WITH_PID: String(process.pid) },
+        args.profile &&
+          ((name, profile, trace) => {
+            mkdirSync(args.profile, { recursive: true })
+            writeFileSync(join(args.profile, `${args.label}-window-${name}.cpuprofile`), JSON.stringify(profile))
+            writeFileSync(join(args.profile, `${args.label}-window-${name}.trace.json`), JSON.stringify(trace))
+          }),
+      )
+      await delay(5000)
+    })
+    const { startMs, rowsMs, startTasks } = desktop
+    const atStart = await desktop.memory()
+    await desktop.listMore(16)
+    const rows = await desktop.visible()
+    // Each round with what the service itself did meanwhile.
+    const readRound = async (name, cold) => {
+      let window
+      const service = await measured(async () => (window = await desktop.round(name, cold)))
+      return { ...window, service }
+    }
+    const quiet = await readRound('quiet', rows.slice(0, 8))
+    const afterQuiet = await desktop.memory()
+    let ends = Infinity
+    const load = keepWorking(() => ends)
+    // A failure in the window ends the service under this, and is the one to report.
+    load.catch(() => {})
+    await delay(1500)
+    const busy = await readRound('busy', rows.slice(8, 16))
+    ends = 0
+    await load
+    const memory = { atStart, afterQuiet, afterBusy: await desktop.memory() }
+    const { errors } = desktop
+    const said = log.split('\n').filter((line) => /^The (service|computer)/.test(line))
+    summary = {
+      label: args.label,
+      said,
+      rows: rows.length,
+      opening,
+      startMs,
+      rowsMs,
+      startTasks,
+      quiet,
+      busy,
+      memory,
+      errors,
+    }
+  } else {
+    const open = copies.slice(0, tabs)
+    clients = [
+      ['window', await openWindow(open)],
+      ['phone', await openPhone()],
+    ]
+    // Work the start itself causes (the first look at every repository) is over before anything is read.
+    await delay(settleSeconds * 1000)
+    let before = snapshotOf(clients)
+    const idle = { ...(await measured(() => delay(idleSeconds * 1000))), clients: since(before, clients) }
+    before = snapshotOf(clients)
+    const work = await measured(async () => {
+      const until = Date.now() + workSeconds * 1000
+      await keepWorking(() => until)
+    })
+    const workResult = { turns, ...work, clients: since(before, clients) }
+    const calls = {}
+    for (const [method, ...params] of [
+      ['tasks.list', LIST],
+      ['agent.all'],
+      ['reviews.threadChanges', copies[0].task],
+      ['agent.nextRoute', copies[0].session],
+      ['tasks.bindings', copies[0].task],
+      ['tasks.workspaceOptions', made.projects[0].id],
+      ['forge.allPullRequests', false, false],
+    ]) {
+      const times = []
+      let refused
+      for (let ask = 0; ask < asks; ask += 1) {
+        const started = performance.now()
+        // One too large to send is a finding, not the end of the run.
+        await host.invoke(method, ...params).catch((error) => (refused = error.message))
+        times.push(performance.now() - started)
+      }
+      calls[method] = {
+        p50Ms: round(percentile(times, 0.5)),
+        maxMs: round(Math.max(...times)),
+        ...(refused ? { refused } : {}),
+      }
+    }
+    summary = { label: args.label, threads, waiting, load1: round(loadavg()[0]), idle, working: workResult, calls }
+  }
 } catch (error) {
   console.error(log.slice(-3000))
   throw error
 } finally {
   for (const [, self] of clients) self.close()
+  await desktop?.close()
   await stop(host)
   if (args.profile) {
     mkdirSync(args.profile, { recursive: true })
@@ -591,4 +697,21 @@ if (args.out) {
   mkdirSync(args.out, { recursive: true })
   writeFileSync(join(args.out, `${args.label}-${threads}-${waiting}.json`), JSON.stringify(summary, null, 2))
 }
-console.log(JSON.stringify(summary, null, 2))
+if (!args.check) console.log(JSON.stringify(summary, null, 2))
+else {
+  const budgets = JSON.parse(readFileSync(join(here, '../perf/budgets.json'), 'utf8'))
+  const limit = budgets.serviceBlockMs.limit * budgets.checkHeadroom.limit
+  const longest = Math.max(summary.idle.pauses.maxMs, summary.working.pauses.maxMs)
+  console.log(
+    `The service's longest pause with ${threads} threads: ${Math.round(longest)} ms (fails above ${limit} ms). ` +
+      `Processor while ${working} work: ${summary.working.cpuPercent}%.`,
+  )
+  if (tooLarge.size) console.log(`Answers too large for a window: ${[...tooLarge].join(', ')}.`)
+  const failed = longest > limit || tooLarge.size > 0
+  // One slow moment of the computer is not the service's: a second reading decides.
+  if (failed && args.attempt === '1') {
+    console.log('Reading once more…')
+    const again = spawnSync(process.execPath, [...process.argv.slice(1), '--attempt', '2'], { stdio: 'inherit' })
+    process.exitCode = again.status ?? 1
+  } else process.exitCode = failed ? 1 : 0
+}

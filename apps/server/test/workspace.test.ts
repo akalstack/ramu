@@ -430,6 +430,26 @@ describe('isolated worktrees (optional)', () => {
     }
   })
 
+  it('names the threads that work on a repository as reading every thread’s folders does', async () => {
+    const { project } = await ws.addFolder(web)
+    const other = await ws.addFolder(api)
+    const [repo] = ws.listRepositories(project.id)
+    const here = await ws.createTask({ projectId: project.id, title: 'Here', mode: 'current' })
+    const plan = await ws.planWorktrees(project.id, 'Own', [repo!.id])
+    const own = await ws.createTask({ projectId: project.id, title: 'Own', mode: 'worktree' }, plan)
+    await ws.setupTask(own.id)
+    const old = await ws.createTask({ projectId: project.id, title: 'Old', mode: 'current' })
+    db.prepare("UPDATE tasks SET status = 'archived' WHERE id = ?").run(old.id)
+    await ws.createTask({ projectId: other.project.id, title: 'Elsewhere', mode: 'current' })
+    const read = ws
+      .listTasks()
+      .filter((task) => task.status !== 'archived')
+      .filter((task) => ws.listBindings(task.id).some((binding) => binding.repoId === repo!.id))
+    expect(ws.tasksOn(repo!.id)).toEqual(read)
+    expect(read.map((task) => task.id).sort()).toEqual([here.id, own.id].sort())
+    expect(() => ws.listBindings('none')).toThrow('Unknown thread none')
+  })
+
   it('records a partial setup failure and retries only unfinished repositories', async () => {
     const project = ws.createProject('Shop')
     const rWeb = await ws.addRepository(project.id, web)

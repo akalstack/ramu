@@ -7,7 +7,7 @@ import { isProtectedBranch, syncConfirmationMessage, type SyncApproval } from '@
 import { existsSync } from 'node:fs'
 import { lstat, readFile, stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { spawn } from 'node:child_process'
+import { spawnCommand } from '../agent/spawnWorker'
 import { reviewImageType } from '@ramu/shared/review/reviewImages'
 import { environmentFor } from '../userEnvironment'
 import { pushRunningHooks } from './pushHooks'
@@ -77,7 +77,8 @@ function gitOnce(cwd: string, args: string[], opts: GitOptions): Promise<string>
   // Its own process group, so stopping it also ends the ssh, credential helper or hook it started.
   const group = limit !== undefined && process.platform !== 'win32'
   return new Promise((resolve, reject) => {
-    const child = spawn('git', args, {
+    const child = spawnCommand('git', args, {
+      stderr: true,
       cwd,
       detached: group,
       // Never let Git block on an interactive prompt or open an editor.
@@ -118,7 +119,7 @@ function gitOnce(cwd: string, args: string[], opts: GitOptions): Promise<string>
       } else into.push(chunk)
     }
     child.stdout.on('data', collect(out))
-    child.stderr.on('data', collect(err))
+    child.stderr!.on('data', collect(err))
     child.on('error', (error) => fail(`git ${args[0]} failed: ${error.message}`, null, ''))
     child.on('close', (code, signal) => {
       if (settled) return

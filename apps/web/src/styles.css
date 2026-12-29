@@ -1777,22 +1777,20 @@ button.ghost.danger-text {
   @apply select-text;
 }
 [data-slot='toast-content'] {
-  @apply p-[14px_14px_14px_16px];
+  padding: var(--toast-room, 14px 14px 14px 16px);
   @apply items-center;
 }
-/* A one-line toast (a title, no description or actions) is compact and centred; it keeps the same corner. */
-[data-slot='toast']:not(:has([data-slot='toast-description'], [data-slot='toast-action'], [role='progressbar']))
-  [data-slot='toast-content'] {
-  @apply p-[8px_8px_8px_16px];
-}
-[data-slot='toast']:not(:has([data-slot='toast-description'], [data-slot='toast-action'], [role='progressbar']))
-  :is([data-slot='toast-icon'], [data-slot='toast-close']) {
-  @apply self-center;
-  @apply mt-0;
+/* A one-line toast (a title, no description or actions) is compact and centred; it keeps the same corner. Its parts read
+   that from these variables: a rule that goes on past a `:has()` to a part named by attribute or tag has Chromium look
+   through the whole window for such parts whenever an element is added (`check-built-styles.mjs` refuses those). */
+[data-slot='toast']:not(:has([data-slot='toast-description'], [data-slot='toast-action'], [role='progressbar'])) {
+  --toast-room: 8px 8px 8px 16px;
+  --toast-icon-at: center;
+  --toast-icon-top: 0;
 }
 [data-slot='toast-icon'] {
-  @apply self-start;
-  @apply mt-0.5;
+  align-self: var(--toast-icon-at, flex-start);
+  margin-top: var(--toast-icon-top, 2px);
   @apply text-muted-foreground;
 }
 [data-slot='toast-title'],

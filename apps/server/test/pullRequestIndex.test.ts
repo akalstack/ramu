@@ -83,6 +83,7 @@ beforeEach(() => {
     'new-shared': { mode: 'current', taskBranch: null },
   }
   vi.spyOn(ws, 'listTasks').mockImplementation(() => tasks)
+  vi.spyOn(ws, 'tasksOn').mockImplementation(() => tasks.filter((entry) => entry.status !== 'archived'))
   vi.spyOn(ws, 'listTaskBasics').mockImplementation(() => tasks)
   vi.spyOn(ws, 'listBindings').mockImplementation((id: string) => [
     { repoId: 'repo', cwd: '/repo', setupState: 'ready', ...bindings[id] } as RepositoryBinding,

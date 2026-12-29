@@ -195,10 +195,12 @@ export function threadOps({
     read: () => HostTask[] = () => workspace.listTasks(),
   ) => {
     // Branches are read first: everything after the snapshot is read without yielding, so it is one moment.
+    const writes = workspace.writes()
     const listed = pick(read())
     const branches = listed.length ? await workspace.threadBranches(listed) : new Map<string, string>()
     const snapshotAt = nextSnapshotAt()
-    const tasks = pick(read())
+    // The same threads, unless something was written while the branches were read.
+    const tasks = workspace.writes() === writes ? listed : pick(read())
     const helpers = tasks.length ? agents.helperSummaries() : new Map<string, never>()
     const sessionsByTask = tasks.length ? agents.listByTask() : new Map<string, ListedSession[]>()
     const uses = tasks.length ? agents.providerUses() : new Map<string, ProviderUse[]>()

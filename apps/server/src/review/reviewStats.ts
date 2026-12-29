@@ -1,9 +1,7 @@
-import { execFile } from 'node:child_process'
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { promisify } from 'node:util'
 import type { ChangeFile } from '@ramu/shared/types'
-const exec = promisify(execFile)
+import { runApart as exec } from '../runApart'
 
 /** Git computes counts from the saved texts, never from the current checkout. */
 export async function reviewLineStats(files: ChangeFile[], directory: string): Promise<ChangeFile[]> {

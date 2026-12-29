@@ -55,7 +55,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const draw = () => {
+const draw = async () => {
   const { container } = render(
     createElement(
       'div',
@@ -64,6 +64,8 @@ const draw = () => {
       createElement('button'),
     ),
   )
+  // The first fades of a list show together, still before it is painted.
+  await Promise.resolve()
   const box = container.querySelector('.fade-text')!
   return {
     row: container.querySelector('.task-row')!,
@@ -78,8 +80,8 @@ const resize = (width: number) => {
 }
 const wait = () => act(() => vi.advanceTimersByTime(400))
 
-it('fades both edges while the title moves, and the right one goes only at its real end', () => {
-  const { row, fades } = draw()
+it('fades both edges while the title moves, and the right one goes only at its real end', async () => {
+  const { row, fades } = await draw()
   expect(fades()).toEqual(['right'])
   fireEvent.mouseEnter(row)
   expect(fades()).toEqual(['right'])
@@ -91,8 +93,8 @@ it('fades both edges while the title moves, and the right one goes only at its r
   expect(fades()).toEqual(['right'])
 })
 
-it('goes on from where it is to the new end when the box narrows in the middle of a slide', () => {
-  const { row, line, fades } = draw()
+it('goes on from where it is to the new end when the box narrows in the middle of a slide', async () => {
+  const { row, line, fades } = await draw()
   fireEvent.mouseEnter(row)
   wait()
   slides[0]!.currentTime = slideDuration(40)
@@ -108,9 +110,9 @@ it('goes on from where it is to the new end when the box narrows in the middle o
   expect(slides).toHaveLength(2)
 })
 
-it('moves a title that fits until the row shows its buttons', () => {
+it('moves a title that fits until the row shows its buttons', async () => {
   textWidth = 190
-  const { row, fades } = draw()
+  const { row, fades } = await draw()
   expect(fades()).toEqual([])
   fireEvent.mouseEnter(row)
   wait()
@@ -120,8 +122,8 @@ it('moves a title that fits until the row shows its buttons', () => {
   expect(fades()).toEqual(['left', 'right'])
 })
 
-it('keeps the title in place while keyboard focus moves within the row', () => {
-  const { row, button, fades } = draw()
+it('keeps the title in place while keyboard focus moves within the row', async () => {
+  const { row, button, fades } = await draw()
   fireEvent.focusIn(row)
   wait()
   fireEvent.focusOut(row, { relatedTarget: button })
@@ -132,9 +134,9 @@ it('keeps the title in place while keyboard focus moves within the row', () => {
   expect(fades()).toEqual(['right'])
 })
 
-it('shows the end at once with Reduce Motion, and follows a resize', () => {
+it('shows the end at once with Reduce Motion, and follows a resize', async () => {
   reduced = true
-  const { row, line, fades } = draw()
+  const { row, line, fades } = await draw()
   fireEvent.mouseEnter(row)
   expect(line.style.transform).toBe('translateX(-100px)')
   expect(fades()).toEqual(['left'])

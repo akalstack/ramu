@@ -30,7 +30,7 @@ export function ChangeReviewTab({
 }) {
   useLanguage()
   const ws = useWorkspace(),
-    { reviews } = useReviews()
+    { reviews } = useReviews(view.taskId)
   const { invoke } = useHost()
   const { on } = useHostRuntime()
   const id = view.reviewId

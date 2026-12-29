@@ -76,7 +76,8 @@ export interface StoredCostRow {
  * apart, by what they were for.
  */
 export function storedCostRows(db: DatabaseSync, since: number, sessions?: readonly string[]): StoredCostRow[] {
-  // With `sessions`, only those threads' turns count (a routine's runs), and none of Ramu's own work.
+  // With `sessions`, only those threads' turns count (a routine's runs), and none of Ramu's own work: they are read
+  // by their own rows, never by going through every thread's.
   const only = sessions ? JSON.stringify(sessions) : null
   const rows = db
     .prepare(
@@ -95,8 +96,7 @@ export function storedCostRows(db: DatabaseSync, since: number, sessions?: reado
            -- each of them whole, since its first turn there takes its share from the one before.
            SELECT *, COALESCE(LAG(cost) OVER (PARTITION BY session_id ORDER BY seq), 0) AS previous
            FROM turn_costs
-           WHERE session_id IN (SELECT session_id FROM turn_costs WHERE at >= ?)
-             AND (? IS NULL OR session_id IN (SELECT value FROM json_each(?)))
+           WHERE ${only ? 'session_id IN (SELECT value FROM json_each(?))' : 'session_id IN (SELECT session_id FROM turn_costs WHERE at >= ?)'}
          )
          WHERE at >= ?
          UNION ALL
@@ -106,7 +106,7 @@ export function storedCostRows(db: DatabaseSync, since: number, sessions?: reado
        )
        GROUP BY day, provider, model, accountId, purpose, unsplit ORDER BY day`,
     )
-    .all(since, only, only, since, since, only) as unknown as (Omit<StoredCostRow, 'purpose' | 'unsplit'> & {
+    .all(only ?? since, since, since, only) as unknown as (Omit<StoredCostRow, 'purpose' | 'unsplit'> & {
     purpose: string | null
     unsplit: number
   })[]

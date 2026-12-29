@@ -91,6 +91,27 @@ describe('the list of reviews as changes', () => {
     expect(gone.reviews).toEqual([])
     expect([...gone.removed].sort()).toEqual([review.id, empty].sort())
   })
+  it('sends one thread its own reviews only, whatever other clients read', async () => {
+    const other = await ws.createTask({
+      projectId: ws.getTask(review.taskId).projectId,
+      title: 'Other',
+      mode: 'current',
+    })
+    const mine = service.changes(undefined, review.taskId)
+    expect(mine).toMatchObject({ full: true, removed: [] })
+    expect(mine.reviews.map((entry) => entry.id)).toEqual([review.id])
+    const theirs = service.changes(undefined, other.id)
+    expect(theirs.reviews).toEqual([])
+    human()
+    // The whole list was read first, and the thread still hears of the change.
+    service.changes()
+    expect(service.changes(mine.revision, review.taskId).reviews).toHaveLength(1)
+    expect(service.changes(theirs.revision, other.id)).toMatchObject({ full: false, reviews: [], removed: [] })
+    const { revision } = service.changes(undefined, review.taskId)
+    db.prepare('DELETE FROM change_reviews WHERE id=?').run(review.id)
+    expect(service.changes(theirs.revision, other.id).removed).toEqual([])
+    expect(service.changes(revision, review.taskId).removed).toEqual([review.id])
+  })
   it('sends everything to a client whose revision came from another run of the service', () => {
     const { revision } = service.changes()
     expect(service.changes(`other:${revision.split(':')[1]}`)).toMatchObject({ full: true, removed: [] })

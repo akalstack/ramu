@@ -24,6 +24,8 @@ export interface ProviderSpawnOptions {
   cwd?: string
   env?: NodeJS.ProcessEnv
   windowsHide?: boolean
+  /** In a process group of its own, so everything it starts can be stopped with it. */
+  detached?: boolean
   signal?: AbortSignal
   /** Whether to keep the process's error output; it is discarded otherwise. */
   stderr: boolean
@@ -193,11 +195,11 @@ class SpawnWorker {
   private next = 0
   closed = false
 
-  constructor() {
-    this.worker = new Worker(WORKER_SOURCE, { eval: true, name: 'provider processes' })
+  constructor(name: string) {
+    this.worker = new Worker(WORKER_SOURCE, { eval: true, name })
     this.worker.on('message', (message: FromWorker) => this.receive(message))
     this.worker.on('error', (error) => this.fail(error instanceof Error ? error : new Error(String(error))))
-    this.worker.on('exit', () => this.fail(new Error('The thread that runs provider processes stopped.')))
+    this.worker.on('exit', () => this.fail(new Error(`The thread that runs ${name} stopped.`)))
     this.worker.unref()
   }
 
@@ -274,7 +276,6 @@ class SpawnWorker {
   private fail(error: Error): void {
     if (this.closed) return
     this.closed = true
-    if (launcher === this) launcher = undefined
     void this.worker.terminate()
     console.error(`[ramu] ${error.message}`)
     for (const child of this.children.values()) {
@@ -293,7 +294,20 @@ class SpawnWorker {
   }
 }
 
-let launcher: SpawnWorker | undefined
+type Launcher = 'provider processes' | 'short commands'
+const launchers = new Map<Launcher, SpawnWorker>()
+
+function launch(on: Launcher, command: string, args: readonly string[], options: ProviderSpawnOptions): ProviderChild {
+  let launcher = launchers.get(on)
+  if (!launcher || launcher.closed)
+    try {
+      launcher = new SpawnWorker(on)
+      launchers.set(on, launcher)
+    } catch {
+      return spawnHere(command, args, options)
+    }
+  return launcher.spawn(command, args, options)
+}
 
 /**
  * Starts a provider's process on a thread of its own that reads its output the moment it is written, as T3 Code does
@@ -301,15 +315,17 @@ let launcher: SpawnWorker | undefined
  * records and sends what came before. Where no thread can be started it is started here instead.
  */
 export function spawnProvider(command: string, args: readonly string[], options: ProviderSpawnOptions): ProviderChild {
-  if (!launcher || launcher.closed)
-    try {
-      launcher = new SpawnWorker()
-    } catch {
-      launcher = undefined
-    }
-  const child = launcher ? launcher.spawn(command, args, options) : spawnHere(command, args, options)
+  const child = launch('provider processes', command, args, options)
   child.once('spawn', () => lowerPriority(child.pid))
   return child
+}
+
+/**
+ * Starts a short command such as `git status`. Starting a process holds the thread that does it, longer the busier the
+ * computer is, and lists start dozens at once: another thread starts them, apart from the one providers wait on.
+ */
+export function spawnCommand(command: string, args: readonly string[], options: ProviderSpawnOptions): ProviderChild {
+  return launch('short commands', command, args, options)
 }
 
 function spawnHere(command: string, args: readonly string[], options: ProviderSpawnOptions): ProviderChild {

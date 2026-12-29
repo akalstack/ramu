@@ -66,6 +66,13 @@ export const registerReviewHandlers: RegisterHandlers = (ctx) => {
         return { ...changes, reviews: changes.reviews.map(listed) }
       },
     },
+    'reviews.threadChanges': {
+      args: z.tuple([id, z.string().max(100).optional()]),
+      run: (taskId: string, since?: string) => {
+        const changes = reviews.changes(since, taskId)
+        return { ...changes, reviews: changes.reviews.map(listed) }
+      },
+    },
     'reviews.viewed': { args: z.tuple([viewedList]), run: (list: string) => reviews.viewed(list) },
     'reviews.setViewed': {
       args: z.tuple([viewedList, z.array(z.string().min(1).max(5000)).min(1).max(1000), z.boolean()]),

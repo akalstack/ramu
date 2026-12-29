@@ -57,7 +57,7 @@ export class LifecycleFactsService {
    * answered; whether checks passed is read before it, so a thread that just came to rest is never listed with the last
    * turn's verdict and then corrected.
    */
-  refresh(tasks: readonly Task[], sessionsOf?: (taskId: string) => AgentSessionInfo[]): void {
+  refresh(tasks: readonly Task[], sessionsOf?: (taskId: string) => (AgentSessionInfo & { lastSeq?: number })[]): void {
     const due = tasks.flatMap((task) => {
       if (task.status === 'archived') return []
       // A list that already read every thread's sessions hands them over, instead of one read per thread here.
@@ -70,7 +70,9 @@ export class LifecycleFactsService {
     const read = due.map((item) => {
       const { task, mains, key, known } = item
       // A thread never looked at has no earlier verdict to correct.
-      if (!known || known.checked === key) return { ...item, verdict: undefined }
+      if (!known) return { ...item, verdict: undefined }
+      // Nothing was written since its checks were read, so only Git is asked again.
+      if (known.checked === key) return { ...item, verdict: { verified: known.facts.verified } }
       const { verified: _last, ...rest } = known.facts
       const verified = this.verified(mains)
       this.facts.set(task.id, { ...known, checked: key, facts: { ...rest, ...(verified ? { verified } : {}) } })
@@ -102,8 +104,10 @@ export class LifecycleFactsService {
     this.facts.delete(taskId)
   }
 
-  private keyOf(mains: readonly AgentSessionInfo[]): string {
-    return mains.map((session) => `${session.id}:${session.state}:${this.host.agents.lastSeq(session.id)}`).join(',')
+  private keyOf(mains: readonly (AgentSessionInfo & { lastSeq?: number })[]): string {
+    return mains
+      .map((session) => `${session.id}:${session.state}:${session.lastSeq ?? this.host.agents.lastSeq(session.id)}`)
+      .join(',')
   }
 
   /** Reads the facts now, for one thread. */

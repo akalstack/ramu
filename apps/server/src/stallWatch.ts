@@ -1,4 +1,4 @@
-import { monitorEventLoopDelay, performance } from 'node:perf_hooks'
+import { monitorEventLoopDelay, performance, PerformanceObserver } from 'node:perf_hooks'
 import { NOTICEABLE_PAUSE_MS as PAUSE_MS, type ServiceResponsiveness } from '@ramu/shared/resources'
 
 /** From this long a window may show "Reconnecting…", so the pause is logged in seconds as such. */
@@ -8,6 +8,8 @@ const EVERY_MS = 3000
 const WINDOW = 20
 /** How finely the loop's delay is measured: finer wakes the process more often for little more to see. */
 const RESOLUTION_MS = 20
+/** How often the main thread's processor time is noted, so a pause can be compared with what was used during it. */
+const BEAT_MS = 100
 
 /** One interval of the main loop: how late it ran, in milliseconds, and the share of the time it was busy. */
 export type LoopSample = ServiceResponsiveness
@@ -36,6 +38,52 @@ function nodeMonitor(resolutionMs: number): LoopMonitor {
     },
     stop: () => delay.disable(),
   }
+}
+
+/** The longest gap between two beats since the last reading, and the main thread's processor time within it. */
+export type PauseCost = { gapMs: number; usedMs: number }
+export type BeatMonitor = { read(): PauseCost | null; stop(): void }
+
+/**
+ * Notes the main thread's processor time ten times a second. A pause in which the thread hardly ran is the computer's:
+ * other programs had the processors, or the disk was awaited. Null where Node cannot read one thread's time.
+ */
+function nodeBeats(everyMs: number): BeatMonitor {
+  if (typeof process.threadCpuUsage !== 'function') return { read: () => null, stop: () => {} }
+  const used = () => {
+    const { user, system } = process.threadCpuUsage()
+    return (user + system) / 1000
+  }
+  let at = performance.now()
+  let cpu = used()
+  let worst: PauseCost | null = null
+  const beat = () => {
+    const now = performance.now()
+    const spent = used()
+    if (!worst || now - at > worst.gapMs) worst = { gapMs: now - at, usedMs: spent - cpu }
+    at = now
+    cpu = spent
+  }
+  const timer = setInterval(beat, everyMs)
+  timer.unref()
+  return {
+    read() {
+      beat()
+      const read = worst
+      worst = null
+      return read
+    },
+    stop: () => clearInterval(timer),
+  }
+}
+
+/** Tells `held` about each garbage collection, which stops the service without any call being the cause. */
+export function watchCollections(held: (what: string, ms: number) => void): () => void {
+  const observer = new PerformanceObserver((list) => {
+    for (const entry of list.getEntries()) held('garbage collection', entry.duration)
+  })
+  observer.observe({ entryTypes: ['gc'] })
+  return () => observer.disconnect()
 }
 
 /**
@@ -80,7 +128,8 @@ export function watchResponsiveness(
     now = Date.now,
     everyMs = EVERY_MS,
     monitor = nodeMonitor(RESOLUTION_MS),
-  }: { now?: () => number; everyMs?: number; monitor?: LoopMonitor } = {},
+    beats = nodeBeats(BEAT_MS),
+  }: { now?: () => number; everyMs?: number; monitor?: LoopMonitor; beats?: BeatMonitor } = {},
 ): { summary(): ServiceResponsiveness | null; stop(): void } {
   const window = new LoopWindow()
   let last = now()
@@ -88,6 +137,7 @@ export function watchResponsiveness(
     const since = last
     last = now()
     const sample = monitor.read()
+    const cost = beats.read()
     if (!sample) return
     window.add(sample)
     if (sample.maxMs < PAUSE_MS) return
@@ -96,8 +146,13 @@ export function watchResponsiveness(
     const holding = calls.heldSince?.(since) ?? []
     const pause =
       sample.maxMs >= LONG_PAUSE_MS ? `${(sample.maxMs / 1000).toFixed(1)} s` : `${Math.round(sample.maxMs)} ms`
+    // The beat that saw this pause, not a shorter gap from another moment.
+    const used = cost && cost.gapMs >= sample.maxMs / 2 ? Math.round(cost.usedMs) : null
+    const computers = used !== null && used < sample.maxMs / 2
     log(
-      `The service paused for ${pause}. Calls running: ${running.length ? running.join(', ') : 'none'}.` +
+      (computers ? `The computer kept the service waiting for ${pause}.` : `The service paused for ${pause}.`) +
+        (used === null ? '' : ` Processor time used: ${used} ms.`) +
+        ` Calls running: ${running.length ? running.join(', ') : 'none'}.` +
         (ended.length ? ` Slow calls that ended: ${ended.join(', ')}.` : '') +
         (holding.length ? ` Held the service: ${holding.join(', ')}.` : ''),
     )
@@ -108,6 +163,7 @@ export function watchResponsiveness(
     stop: () => {
       clearInterval(timer)
       monitor.stop()
+      beats.stop()
     },
   }
 }

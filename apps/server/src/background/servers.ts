@@ -1,6 +1,5 @@
-import { execFile } from 'node:child_process'
+import { runApart as run } from '../runApart'
 import { readFile } from 'node:fs/promises'
-import { promisify } from 'node:util'
 import type { ProcessRoot } from '@ramu/shared/resources'
 import {
   attributeServers,
@@ -28,7 +27,6 @@ import { personApps } from './personApps'
 import { readMemoryProcesses, readProcesses } from './resources'
 import { stopProcess } from '../ramuDaemons'
 
-const run = promisify(execFile)
 /** A list in progress this long is answered with the last one. */
 const LATE_MS = 1500
 const FRESH_MS = 1500

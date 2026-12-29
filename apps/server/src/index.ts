@@ -398,7 +398,8 @@ import { CALENDAR_SERVERS, MAIL_SERVERS, meetingsSoon, newMail } from './connect
 import { IdentityService } from './identities/service'
 import { ProjectPlaces } from './identities/places'
 import { setFolderEnvironment } from './userEnvironment'
-import { RunningCalls, watchResponsiveness } from './stallWatch'
+import { RunningCalls, watchCollections, watchResponsiveness } from './stallWatch'
+import { onSlowStatement } from './preparedStatements'
 import { limitLog } from './background/logLimit'
 import { ensureToolsOnPath, setAccountRestriction } from './providers/providerBinaries'
 import { accountKey } from '@ramu/shared/identities'
@@ -5058,6 +5059,8 @@ const socketOptions = {
   track: (method: string) => runningCalls.start(method),
   held: (what: string, ms: number) => runningCalls.held(what, ms),
 }
+watchCollections((what, ms) => runningCalls.held(what, ms))
+onSlowStatement((what, ms) => runningCalls.held(what, ms))
 const responsiveness = watchResponsiveness(runningCalls, (message) => console.error(message))
 resources.responsiveness = () => responsiveness.summary()
 resources.memoryLevel = () => readMemoryPressure()

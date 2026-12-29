@@ -210,6 +210,16 @@ it('lists a session’s own helpers without reading transcripts that belong to n
   ).toEqual(['main', 'native:main:h1'])
 })
 
+it('reads one thread’s sessions as reading every thread’s does', () => {
+  session('one', 't1', 'idle')
+  session('two', 't1', 'running')
+  session('helper', 't1', 'running', 'one')
+  session('other', 't2', 'idle')
+  save('one', [{ kind: 'user', text: 'Go', at: 1 }])
+  expect(svc.listByTask('t1')).toEqual(new Map([['t1', svc.listByTask().get('t1')!]]))
+  expect(svc.listByTask('none').size).toBe(0)
+})
+
 it('reads the checks a thread ran exactly as reading every tool call and result does', async () => {
   const { observedChecks } = await import('@ramu/shared/workCards')
   for (let seed = 1; seed <= 300; seed++) {

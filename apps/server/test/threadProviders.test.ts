@@ -18,6 +18,7 @@ it('lists every agent that worked in a thread, from handoffs and helpers, with t
     workspace: {
       getAppState: (_key: string, fallback: unknown) => fallback,
       listTasks: () => [{ id: 't' }, { id: 'quiet' }],
+      writes: () => 0,
       threadBranches: async () => new Map([['t', 'ramu/fix-login']]),
     },
     agents: {
