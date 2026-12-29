@@ -97,10 +97,16 @@ describe.skipIf(!existsSync(executable))('loading pages by hand', () => {
     const id = await open()
     const errors: string[] = []
     const failed = (of: string) => (error: unknown) => void errors.push(`${of}: ${String(error)}`)
+    let pictures = 0
+    /** A person acts on a page they can see; Chromium drops a click on one it has not drawn yet. */
+    const drawn = async () => {
+      const before = pictures
+      await expect.poll(() => pictures, { timeout: 5000 }).toBeGreaterThan(before)
+    }
     const stopWatching = watchBrowserFrames({
       next: (after) => browser.nextFrame(ME, THREAD, id, after),
       fallback: () => browser.frame(ME, THREAD, id),
-      show: () => {},
+      show: () => void pictures++,
       ready: () => {},
       error: (message) => message && errors.push(`frame: ${message}`),
     })
@@ -110,21 +116,25 @@ describe.skipIf(!existsSync(executable))('loading pages by hand', () => {
       resume: async () => browser.take(ME, THREAD, id),
     })
     let asking = true
-    const ask = async (of: string, call: () => unknown) => {
+    let title = ''
+    const ask = async (of: string, call: () => unknown, pause = 10) => {
       while (asking) {
         await Promise.resolve().then(call).catch(failed(of))
-        await new Promise((resolve) => setTimeout(resolve, 10))
+        await new Promise((resolve) => setTimeout(resolve, pause))
       }
     }
     const beside = [
       ask('focus', () => browser.focus(ME, THREAD, id)),
       ask('probe', () => browser.probe(ME, THREAD, id, { x: 0.1, y: 0.1 })),
       ask('dialog', () => browser.dialog(ME, THREAD, id)),
-      ask('read', () => readSettled(() => browser.read(ME, THREAD, id))),
-      ask('scroll', () => viewer.push({ kind: 'scroll', x: 0, y: 1, at: { x: 0.9, y: 0.9 } })),
+      ask('read', async () => {
+        title = (await readSettled(() => browser.read(ME, THREAD, id))).title
+      }),
+      ask('scroll', () => viewer.push({ kind: 'scroll', x: 0, y: 1, at: { x: 0.9, y: 0.9 } }), 150),
     ]
     for (let round = 0; round < 5; round++) {
       await browser.navigate(ME, THREAD, id, address('/start')).catch(failed('open'))
+      await drawn()
       await viewer.push({ kind: 'click', x: 0.1, y: 0.05, button: 'left', clickCount: 1 }).catch(failed('click'))
       await expect.poll(() => tabOf(id).url).toBe(address('/linked'))
       for (const [move, path] of [
@@ -135,9 +145,10 @@ describe.skipIf(!existsSync(executable))('loading pages by hand', () => {
         await browser.history(ME, THREAD, id, move).catch(failed(move))
         expect(tabOf(id).url).toBe(address(path))
       }
+      await drawn()
       await viewer.push({ kind: 'click', x: 0.05, y: 0.4, button: 'left', clickCount: 1 }).catch(failed('focusing'))
       await viewer.push({ kind: 'text', text: 'typed' }).catch(failed('typing'))
-      await expect.poll(async () => (await readSettled(() => browser.read(ME, THREAD, id))).title).toBe('typed')
+      await expect.poll(() => title, { timeout: 5000 }).toBe('typed')
     }
     asking = false
     await Promise.all(beside)

@@ -34,8 +34,8 @@ export async function readSettled<T>(
     try {
       return await read()
     } catch (error) {
-      if (attempt >= 6 || !PAGE_CHANGING.test(messageOf(error))) throw error
-      await wait(100 * attempt)
+      if (attempt >= 12 || !PAGE_CHANGING.test(messageOf(error))) throw error
+      await wait(Math.min(100 * attempt, 500))
     }
   }
 }
