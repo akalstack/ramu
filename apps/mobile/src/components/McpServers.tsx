@@ -354,31 +354,31 @@ export function McpServers({
           return (
             <View key={connection.id}>
               {index ? <Divider {...EXTENSION_ROW_DIVIDER} /> : null}
-              <View style={{ flexDirection: 'row', alignItems: 'center', paddingRight: space.l }}>
-                <Row
-                  accessibilityLabel={`${connection.name}, ${describe(entry)}`}
-                  accessibilityHint={say('Opens its sign-in, tools and keys')}
-                  style={{ flex: 1, paddingVertical: space.m }}
-                  onPress={() => setOpenId(connection.id)}
-                >
-                  <ExtensionIcon name={connection.name} />
-                  <RowLabel
-                    title={connection.name}
-                    help={[
-                      describe(entry),
-                      entry.connector ? say('From {0}', { 0: displayName(entry.connector.name) }) : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
+              <Row
+                accessibilityLabel={`${connection.name}, ${describe(entry)}`}
+                accessibilityHint={say('Opens its sign-in, tools and keys')}
+                style={{ paddingVertical: space.m }}
+                action={
+                  <Toggle
+                    accessibilityLabel={say('Use {name}', { name: connection.name })}
+                    value={on}
+                    disabled={!canAdminister}
+                    onValueChange={(value) => toggle(entry, value)}
                   />
-                </Row>
-                <Toggle
-                  accessibilityLabel={say('Use {name}', { name: connection.name })}
-                  value={on}
-                  disabled={!canAdminister}
-                  onValueChange={(value) => toggle(entry, value)}
+                }
+                onPress={() => setOpenId(connection.id)}
+              >
+                <ExtensionIcon name={connection.name} />
+                <RowLabel
+                  title={connection.name}
+                  help={[
+                    describe(entry),
+                    entry.connector ? say('From {0}', { 0: displayName(entry.connector.name) }) : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
                 />
-              </View>
+              </Row>
             </View>
           )
         })}

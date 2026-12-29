@@ -238,23 +238,23 @@ export function ConnectorSettings({ hostId, ask, onTaken }: { hostId: string } &
           return (
             <View key={connector.id}>
               {index ? <Divider {...EXTENSION_ROW_DIVIDER} /> : null}
-              <View style={{ flexDirection: 'row', alignItems: 'center', paddingRight: space.l }}>
-                <Row
-                  accessibilityLabel={[connector.label, help].filter(Boolean).join(', ')}
-                  accessibilityHint={say('Opens its sign-in and keys')}
-                  style={{ flex: 1, paddingVertical: space.m }}
-                  onPress={() => setOpenId(connector.id)}
-                >
-                  <ExtensionIcon name={connector.name} />
-                  <RowLabel title={connector.label} description={connector.description} help={help || undefined} />
-                </Row>
-                <Toggle
-                  accessibilityLabel={say('Use {name}', { name: connector.label })}
-                  value={connectorIsOn({ ...connector, enabled })}
-                  disabled={!canAdminister}
-                  onValueChange={(value) => toggle(connector, value)}
-                />
-              </View>
+              <Row
+                accessibilityLabel={[connector.label, help].filter(Boolean).join(', ')}
+                accessibilityHint={say('Opens its sign-in and keys')}
+                style={{ paddingVertical: space.m }}
+                action={
+                  <Toggle
+                    accessibilityLabel={say('Use {name}', { name: connector.label })}
+                    value={connectorIsOn({ ...connector, enabled })}
+                    disabled={!canAdminister}
+                    onValueChange={(value) => toggle(connector, value)}
+                  />
+                }
+                onPress={() => setOpenId(connector.id)}
+              >
+                <ExtensionIcon name={connector.name} />
+                <RowLabel title={connector.label} description={connector.description} help={help || undefined} />
+              </Row>
             </View>
           )
         })}

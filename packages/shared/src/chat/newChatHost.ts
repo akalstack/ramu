@@ -1,10 +1,8 @@
 import { chatHostBlock, chatHostOf } from './conversations'
 
-/** Where a new chat opens, and what that says about the hosts it would rather have used. */
+/** Where a new chat opens. */
 export interface NewChatHost {
   host: string
-  /** The host wanted first that cannot take a chat now, so the screen can say why another is used; null when none. */
-  missed: string | null
   /** Used only while the remembered host cannot take a chat: sending here leaves the memory as it is. */
   standIn: boolean
 }
@@ -47,7 +45,6 @@ export function newChatHost({
   const passed = order.slice(0, order.indexOf(host))
   return {
     host,
-    missed: passed.find((entry) => (entry === asked || entry === remembered) && blocked(entry)) ?? null,
     standIn: passed.some((entry) => entry === remembered && blocked(entry)),
   }
 }

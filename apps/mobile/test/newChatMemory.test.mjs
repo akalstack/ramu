@@ -39,7 +39,7 @@ test('an offline remembered host is stood in for, kept, and used again once it i
   const { store, away, where, press } = phone()
   pickChatHost(store, 'c')
   away.add('c')
-  assert.deepEqual({ ...where() }, { host: 'a', missed: 'c', standIn: true })
+  assert.deepEqual({ ...where() }, { host: 'a', standIn: true })
   press()
   chatSentOn(store, openedChat())
   assert.equal(store.drafts[NEW_CHAT_HOST_KEY], 'c')

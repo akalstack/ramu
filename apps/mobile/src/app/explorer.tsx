@@ -834,35 +834,33 @@ export default function Explorer() {
                 {workspaces
                   .filter((workspace) => !removedWorktrees.has(workspace.id))
                   .map((workspace) => (
-                    <View key={`${workspace.id}:row`} style={{ flexDirection: 'row', alignItems: 'center' }}>
-                      <Row
-                        key={workspace.id}
-                        style={{ flex: 1 }}
-                        onPress={() =>
-                          setScope({
-                            host: project.computerId,
-                            context: `worktree:${workspace.id}`,
-                            label: `${project.name} · ${workspace.name}`,
-                          })
-                        }
-                      >
-                        <GitBranch size={18} color={c.text2} />
-                        <View style={{ flex: 1 }}>
-                          <T>{workspace.name}</T>
-                          <WorktreePlace worktree={workspace} />
-                        </View>
-                      </Row>
-                      {store.isOnline(project.computerId) &&
-                      store.computers.find((computer) => computer.id === project.computerId)?.access !== 'viewer' ? (
-                        <IconButton
-                          icon={Trash2}
-                          label={say('Remove {0}', { 0: workspace.name })}
-                          size={control.height.default}
-                          style={{ marginRight: space.s }}
-                          onPress={() => removeWorktree(project.computerId, workspace)}
-                        />
-                      ) : null}
-                    </View>
+                    <Row
+                      key={workspace.id}
+                      action={
+                        store.isOnline(project.computerId) &&
+                        store.computers.find((computer) => computer.id === project.computerId)?.access !== 'viewer' ? (
+                          <IconButton
+                            icon={Trash2}
+                            label={say('Remove {0}', { 0: workspace.name })}
+                            size={control.height.default}
+                            onPress={() => removeWorktree(project.computerId, workspace)}
+                          />
+                        ) : null
+                      }
+                      onPress={() =>
+                        setScope({
+                          host: project.computerId,
+                          context: `worktree:${workspace.id}`,
+                          label: `${project.name} · ${workspace.name}`,
+                        })
+                      }
+                    >
+                      <GitBranch size={18} color={c.text2} />
+                      <View style={{ flex: 1 }}>
+                        <T>{workspace.name}</T>
+                        <WorktreePlace worktree={workspace} />
+                      </View>
+                    </Row>
                   ))}
               </>
             ) : (

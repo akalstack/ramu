@@ -561,32 +561,34 @@ function OrderedRow({
   onRemove: () => void
 }) {
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', paddingRight: space.s }}>
-      <Row
-        accessibilityLabel={`${labels.open}, ${label}`}
-        disabled={disabled}
-        style={{ flex: 1, paddingVertical: space.m, opacity: disabled ? control.disabledOpacity : 1 }}
-        onPress={onOpen}
-      >
-        <T size={font.caption} tone="text2" style={{ width: 18, textAlign: 'center' }}>
-          {index + 1}
+    <Row
+      accessibilityLabel={`${labels.open}, ${label}`}
+      disabled={disabled}
+      style={{ paddingVertical: space.m, opacity: disabled ? control.disabledOpacity : 1 }}
+      action={
+        <>
+          <IconButton icon={ArrowUp} label={labels.up} disabled={disabled || index === 0} onPress={() => onMove(-1)} />
+          <IconButton
+            icon={ArrowDown}
+            label={labels.down}
+            disabled={disabled || index === count - 1}
+            onPress={() => onMove(1)}
+          />
+          <IconButton icon={Trash2} label={labels.remove} disabled={disabled || !canRemove} onPress={onRemove} />
+        </>
+      }
+      onPress={onOpen}
+    >
+      <T size={font.caption} tone="text2" style={{ width: 18, textAlign: 'center' }}>
+        {index + 1}
+      </T>
+      <View style={{ flex: 1, gap: 2 }}>
+        <T numberOfLines={2}>{label}</T>
+        <T size={font.caption} tone="text2" numberOfLines={1}>
+          {detail}
         </T>
-        <View style={{ flex: 1, gap: 2 }}>
-          <T numberOfLines={2}>{label}</T>
-          <T size={font.caption} tone="text2" numberOfLines={1}>
-            {detail}
-          </T>
-        </View>
-      </Row>
-      <IconButton icon={ArrowUp} label={labels.up} disabled={disabled || index === 0} onPress={() => onMove(-1)} />
-      <IconButton
-        icon={ArrowDown}
-        label={labels.down}
-        disabled={disabled || index === count - 1}
-        onPress={() => onMove(1)}
-      />
-      <IconButton icon={Trash2} label={labels.remove} disabled={disabled || !canRemove} onPress={onRemove} />
-    </View>
+      </View>
+    </Row>
   )
 }
 

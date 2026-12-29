@@ -91,12 +91,10 @@ it('uses another host while the remembered one is offline, keeps the memory and 
   pickChatHost('mini')
   state.status.mini = 'offline'
   expect(press()).toBe('mac')
-  expect(screen('mac')).toBe('mini')
   chatSentOn('mac')
   expect(state.memory.get(KEY)).toBe('mini')
   state.status.mini = 'connected'
   expect(press()).toBe('mini')
-  expect(screen('mini')).toBeNull()
 })
 
 it('comes back to a chat already begun when the remembered host returns, still as its stand-in', () => {

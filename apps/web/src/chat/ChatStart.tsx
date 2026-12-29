@@ -53,6 +53,7 @@ import { sendingThreads, useShownSend, useStartPage, type SendingThread } from '
 import { beginChat } from './beginChat'
 import { IssueNotice } from './IssueNotice'
 import { projectIssues, useProjectIssue } from './issueProject'
+import { ownHostId } from '../hosts'
 import { chatSentOn, pickChatHost, useOpenedChat } from './newChat'
 import { useWorkspace } from '../workspace/workspace'
 import { NEW_CHAT } from '../workspace/workspaceModel'
@@ -148,9 +149,10 @@ function StartPage() {
   const { select } = useHostSelection()
   const computers = useComputers()?.computers ?? []
   const inAppOn = useInAppChatHosts(computers.map((computer) => computer.id))
-  const missed = useOpenedChat(host.id, !!prompt.trim() || attachments.length > 0)
-  const wanted = computers.find((computer) => computer.id === missed)
-  const missing = wanted && chatHostBlock(wanted.status === 'connected', inAppOn(wanted.id))
+  useOpenedChat(host.id, !!prompt.trim() || attachments.length > 0)
+  // Only the host the project would run on is worth a line: another one being away changes nothing here.
+  const runsOn = computers.find((computer) => computer.id === host.id)
+  const missing = runsOn && chatHostBlock(host.id === ownHostId() || runsOn.status === 'connected', inAppOn(host.id))
 
   const issue = useProjectIssue(host.id)
   const others = useHostThreads(computers.filter((computer) => computer.id !== host.id))
@@ -312,11 +314,11 @@ function StartPage() {
             <ChatGreeting />
             <ComposerStack className="chat-composer-glide">
               <ComposerTray className="start-chips">
-                {wanted && missing && (
+                {runsOn && missing && (
                   <StartNotice>
                     {missing === 'offline'
-                      ? t('{0} is offline', { 0: wanted.name })
-                      : t('Projects are off on {0}', { 0: wanted.name })}
+                      ? t('{0} is offline', { 0: runsOn.name })
+                      : t('Projects are off on {0}', { 0: runsOn.name })}
                   </StartNotice>
                 )}
                 {issue && home && !issue.placed && (home.kind !== 'unknown' || !works.length) && (

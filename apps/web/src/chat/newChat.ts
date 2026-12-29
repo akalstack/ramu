@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect } from 'react'
 import { newChatHost, type NewChatHost } from '@ramu/shared/chat/newChatHost'
 import { deviceStorage } from '../deviceStorage'
 import { ownHostId } from '../hosts'
@@ -17,14 +17,10 @@ interface OpenedChat extends NewChatHost {
   begun: boolean
 }
 let opened: OpenedChat | null = null
-const listeners = new Set<() => void>()
-const setOpened = (next: OpenedChat | null) => {
-  opened = next
-  for (const listener of listeners) listener()
-}
+const setOpened = (next: OpenedChat | null) => void (opened = next)
 
 /** Notes that New chat opens on `host` because the person chose it or continues a chat there. */
-export const openedChatOn = (host: string) => setOpened({ host, missed: null, standIn: false, begun: false })
+export const openedChatOn = (host: string) => setOpened({ host, standIn: false, begun: false })
 
 /** Picked in New chat's host menu: new chats start there from now on. */
 export function pickChatHost(host: string): void {
@@ -39,24 +35,14 @@ export function chatSentOn(host: string): void {
 }
 
 /**
- * For New chat's screen on `host`: keeps whether it holds anything unsent, so New chat comes back to it, and returns the
- * host it was meant for when that one could not take it.
+ * For New chat's screen on `host`: keeps whether it holds anything unsent, so New chat comes back to it.
  */
-export function useOpenedChat(host: string, begun: boolean): string | null {
-  const current = useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener)
-      return () => void listeners.delete(listener)
-    },
-    () => opened,
-    () => opened,
-  )
+export function useOpenedChat(host: string, begun: boolean): void {
   useEffect(() => {
     // While another host's New chat is on its way, this screen is the one being left.
-    if (!opened) setOpened({ host, missed: null, standIn: false, begun })
+    if (!opened) setOpened({ host, standIn: false, begun })
     else if (opened.host === host && opened.begun !== begun) setOpened({ ...opened, begun })
   }, [host, begun])
-  return current?.host === host ? current.missed : null
 }
 
 /**

@@ -1,7 +1,7 @@
 import { useContext, useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { administerRefusal } from '@ramu/shared/devicePermissions'
-import { CHAT_APP_ACTION, CHAT_APPS, chatAppState, whoCanWrite } from '@ramu/shared/chatAppSetup'
+import { CHAT_APP_ACTION, chatAppLines, chatAppState } from '@ramu/shared/chatAppSetup'
 import { chatAppName } from '@ramu/shared/chatAppTools'
 import {
   CHANNEL_APP_NAMES,
@@ -213,7 +213,8 @@ function AppRow({
   onOpen?: () => void
 }) {
   const { action } = chatAppState(channel)
-  const who = channel?.owner ? whoCanWrite(channel) : null
+  // The line after how it stands, or the only one of an app nobody linked.
+  const about = chatAppLines(channel, kind, canAdminister)[channel ? 1 : 0]
   // Setting one up, or signing it in again, changes who the host talks to, so only the host itself does that.
   const allowed = canAdminister || action === 'open' || action === 'retry'
   return (
@@ -222,10 +223,8 @@ function AppRow({
         <ExtensionIcon name={kind} size={28} />
         <span className="min-w-0">
           <strong>{name}</strong>
-          <StateLine channel={channel} />
-          <span className="block text-caption text-muted-foreground">
-            {channel ? who && t(who.text, who.values) : t(CHAT_APPS[kind].about)}
-          </span>
+          {channel && <StateLine channel={channel} />}
+          {about && <span className="block text-caption text-muted-foreground">{t(about.text, about.values)}</span>}
         </span>
       </span>
       <span className="flex flex-none items-center gap-1.5">

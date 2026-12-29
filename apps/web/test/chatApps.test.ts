@@ -94,7 +94,9 @@ it('has one row for every chat app, with how it stands and one thing to do', () 
   expect(html).toContain('Connected as @ramu_bot')
   expect(html).toContain('You can write to it, and people you allowed: 1.')
   expect(html).toContain('aria-label="Open: Telegram"')
-  expect(html.match(/Not set up/g)).toHaveLength(3)
+  // One nobody linked says what it is; its button says it is not set up.
+  expect(html).not.toContain('Not set up')
+  expect(html).toContain('An app in your Slack workspace')
   expect(html).toContain('aria-label="Set up: Slack"')
 })
 

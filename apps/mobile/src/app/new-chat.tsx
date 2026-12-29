@@ -16,7 +16,6 @@ import { ReadableColumn } from '../components/ReadableColumn'
 import { Header, Screen } from '../components/Screen'
 import { SheetGroup, SheetOption } from '../components/SheetOptions'
 import { TrayButton } from '../components/TrayButton'
-import { T } from '../components/ui'
 import { useSay, useT } from '../i18n'
 import { CircleDot, Layers, Monitor } from '../icons'
 import { choiceSettings, draftChoice } from '../runtime/modelPick'
@@ -33,7 +32,7 @@ import {
 import { startChat } from '../runtime/startChat'
 import { scoped, useLatestStore, useStore } from '../runtime/store'
 import { useAgentDraft } from '../runtime/useAgentDraft'
-import { font, space } from '../theme'
+import { space } from '../theme'
 import { PickSheet } from '../components/PickSheet'
 
 /**
@@ -68,22 +67,19 @@ export default function NewChatScreen() {
       ? settled
       : (whereNewChat(store, inAppOn, store.selected, params.host ?? null) ?? {
           host: ids[0] ?? '',
-          missed: null,
           standIn: false,
         })
-  const { host, missed, standIn } = at
+  const { host, standIn } = at
   const computer = computers.find((entry) => entry.id === host)
   const offline = !store.isOnline(host)
   const draftKey = newChatDraftKey(host)
   const begun = !!store.drafts[draftKey]?.trim()
   useEffect(() => {
     if (settled?.host === host || !begun) return
-    const next = { host, missed, standIn }
+    const next = { host, standIn }
     noteOpenedChat(latest(), next)
     setSettled(next)
-  }, [settled, host, missed, standIn, begun, latest])
-  const wanted = computers.find((entry) => entry.id === missed)
-  const missing = wanted && chatHostBlock(store.isOnline(wanted.id), inAppOn(wanted.id))
+  }, [settled, host, standIn, begun, latest])
   const preset = store.defaults[host]
   const agentDraft = useAgentDraft(host, null, draftKey, preset ?? DEFAULT_AGENT_SETTINGS, !!preset)
   const model = draftChoice(agentDraft.settings)
@@ -124,7 +120,7 @@ export default function NewChatScreen() {
   const runOn = (next: string) => {
     setPicking(false)
     pickChatHost(latest(), next)
-    setSettled({ host: next, missed: null, standIn: false })
+    setSettled({ host: next, standIn: false })
     if (next === host) return
     const text = latest().drafts[draftKey] ?? ''
     if (issue) {
@@ -185,7 +181,7 @@ export default function NewChatScreen() {
             }
             onContext={host ? addContext : undefined}
             header={
-              host && (computers.length > 1 || works.length || issue || (wanted && missing)) ? (
+              host && (computers.length > 1 || works.length || issue) ? (
                 <>
                   {computers.length > 1 ? (
                     <TrayButton icon={Monitor} label={computer?.name ?? t.computers} onPress={() => setPicking(true)} />
@@ -208,13 +204,6 @@ export default function NewChatScreen() {
                         ])
                       }
                     />
-                  ) : null}
-                  {wanted && missing ? (
-                    <T size={font.caption} tone="text2" accessibilityLiveRegion="polite" style={{ flexShrink: 1 }}>
-                      {missing === 'offline'
-                        ? say('{0} is offline', { 0: wanted.name })
-                        : say('Projects are off on {0}', { 0: wanted.name })}
-                    </T>
                   ) : null}
                 </>
               ) : undefined

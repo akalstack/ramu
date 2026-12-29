@@ -775,12 +775,55 @@ export function CountBadge({ count }: { count: number }) {
   )
 }
 
-export function Row({
+type RowProps = PressableProps & {
+  children: ReactNode
+  style?: StyleProp<ViewStyle>
+  /** Its own button, switch or buttons at the end, outside the row's press; the row's fill still covers them. */
+  action?: ReactNode
+}
+
+export function Row({ action, ...row }: RowProps) {
+  return action ? <RowBeside action={action} {...row} /> : <PlainRow {...row} />
+}
+
+/** A row with something of its own at its end: a press on the row fills all of it, one on that thing only the thing. */
+function RowBeside({ action, onPress, onPressIn, onPressOut, style, ...row }: RowProps) {
+  const { c } = useTheme()
+  const [pressed, setPressed] = useState(false)
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: pressed && onPress ? c.pressed : 'transparent',
+      }}
+    >
+      <PlainRow
+        {...row}
+        unfilled
+        onPress={onPress}
+        onPressIn={(event) => {
+          setPressed(true)
+          onPressIn?.(event)
+        }}
+        onPressOut={(event) => {
+          setPressed(false)
+          onPressOut?.(event)
+        }}
+        style={[{ flex: 1 }, style]}
+      />
+      <View style={{ flexDirection: 'row', alignItems: 'center', paddingRight: space.l }}>{action}</View>
+    </View>
+  )
+}
+
+function PlainRow({
   children,
   onPress,
   style,
+  unfilled,
   ...rest
-}: PressableProps & { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+}: Omit<RowProps, 'action'> & { /** What holds it draws the fill. */ unfilled?: boolean }) {
   const { c } = useTheme()
   return (
     <Pressable
@@ -789,7 +832,7 @@ export function Row({
       onPress={onPress}
       style={({ pressed }) => [
         styles.listRow,
-        { backgroundColor: pressed && onPress ? c.pressed : 'transparent' },
+        { backgroundColor: pressed && onPress && !unfilled ? c.pressed : 'transparent' },
         style,
       ]}
     >

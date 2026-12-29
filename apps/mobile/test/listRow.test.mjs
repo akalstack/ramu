@@ -131,3 +131,14 @@ test('a press fills a grouped row under its own button too, and a press on that 
   button(draw()).props.onPressOut()
   assert.equal(draw().props.style.backgroundColor, 'transparent')
 })
+
+test('a grouped row keeps room above and below text of several lines, and one line stays as tall as before', () => {
+  const GroupRow = load('default', 1, 'GroupRow')
+  const press = flat(GroupRow({ icon: 'Icon', title: 'Telegram', detail: 'One\nTwo\nThree', detailLines: 5 })).find(
+    (node) => node.type === 'Pressable',
+  )
+  assert.equal(press.props.style.minHeight, tokens.ROW_HEIGHT.phone)
+  assert.ok(press.props.style.paddingVertical >= 8)
+  // The icon tile and the row's padding stay under its height, so padding never makes a short row taller.
+  assert.ok(press.props.style.paddingVertical * 2 + 32 <= tokens.ROW_HEIGHT.phone)
+})
