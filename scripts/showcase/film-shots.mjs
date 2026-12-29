@@ -9,8 +9,8 @@ import { MESSAGE, PROJECT, PROJECT_STEPS, THREADS } from './story.mjs'
 import { openWorld } from './world.mjs'
 
 /** The part of the window where the message is typed, and the part with the thread cards, in points. */
-const TYPING = { x: 470, y: 230, width: 750, height: 350 }
-const CARDS = { x: 470, y: 230, width: 750, height: 240 }
+const TYPING = { x: 430, y: 230, width: 830, height: 350 }
+const CARDS = { x: 430, y: 230, width: 830, height: 240 }
 const PULSE_FRAMES = 40
 
 export async function takeShots(out) {
@@ -132,6 +132,8 @@ export async function takeShots(out) {
     world.cue('pricing:ask')
     await world.state(pricing.title, 'asking')
     await Promise.all([desktop, phone].map((page) => seen(page, 'What should people get').first().waitFor()))
+    // The phone's card offers its thread until the question itself has loaded, and grows when it has.
+    await seen(phone, 'Answer', { exact: true }).last().waitFor()
     await both('asking')
     await cards('asking')
     boxes.notice = await box(seen(phone, 'Needs your input').last(), 300, 40)
