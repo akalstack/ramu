@@ -491,6 +491,9 @@
     "Todo: (BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause",
     "Todo: (BuildHIR::lowerStatement) Handle TryStatement without a catch clause"
   ],
+  "src/runtime/useDelayedStatus.ts": [
+    "Suppression: React Compiler has skipped optimizing this component because one or more React ESLint rules were disabled"
+  ],
   "src/runtime/useDictation.ts": [
     "Refs: Cannot access refs during render",
     "Todo: Support value blocks (conditional, logical, optional chaining, etc) within a try/catch statement"
