@@ -3,6 +3,7 @@ const { join } = require('node:path')
 
 // Packaging runs from a staged copy of apps/desktop (see scripts/release/desktop-package.mjs); branding and output stay at the repository root.
 const repoRoot = process.env.RAMU_REPO_ROOT || join(__dirname, '..', '..')
+const { removeBuildLeftovers } = require(join(repoRoot, 'scripts', 'release', 'build-leftovers.cjs'))
 
 // Shared by the deb, rpm and AppImage makers. The npm name (@ramu/desktop) is not a package or executable name; the binary is packagerConfig.executableName.
 const linuxPackage = {
@@ -129,6 +130,7 @@ module.exports = {
           else candidates.push(join(prebuilds, name, 'spawn-helper'))
         }
       for (const file of candidates) if (existsSync(file)) chmodSync(file, 0o755)
+      removeBuildLeftovers(root)
     },
   },
 }

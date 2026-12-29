@@ -212,11 +212,14 @@ test('desktop shell starts without fatal errors', async () => {
   let page
   let logs = ''
   rmSync(output, { recursive: true, force: true })
+  // A stand-in keychain: macOS asks for a password before a build signed differently from the installed Ramu may read
+  // Ramu's own entry, and the app would wait behind that prompt.
+  const args = ['--use-mock-keychain']
   try {
     app = await electron.launch({
       ...(env.RAMU_PACKAGED_EXECUTABLE
-        ? { executablePath: env.RAMU_PACKAGED_EXECUTABLE, args: [] }
-        : { args: [join(root, 'apps/desktop')] }),
+        ? { executablePath: env.RAMU_PACKAGED_EXECUTABLE, args }
+        : { args: [join(root, 'apps/desktop'), ...args] }),
       cwd: join(root, 'apps/desktop'),
       env,
       timeout: 30_000,

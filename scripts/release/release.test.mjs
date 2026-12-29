@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
@@ -14,6 +14,7 @@ import {
   windowsChecksums,
   withCredits,
 } from './release.mjs'
+import { removeBuildLeftovers } from './build-leftovers.cjs'
 import { importedPackages, npmManifest } from './npm-package.mjs'
 
 test('rejects malformed versions and tag/path injection', () => {
@@ -205,6 +206,45 @@ test('lists every Windows file’s checksum for the release notes, and nothing w
     assert.match(section, /^## Windows checksums\n/)
     assert.ok(section.includes(`\`\`\`\n${setup}\n\`\`\`\n`))
     assert.ok(!section.includes('darwin'))
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+test('a packaged native module keeps its programs and loses what the build tool wrote beside them', () => {
+  const root = mkdtempSync(join(tmpdir(), 'ramu-native-'))
+  try {
+    const kept = [
+      'LICENSE',
+      'build/Release/conpty/OpenConsole.exe',
+      'build/Release/conpty/conpty.dll',
+      'build/Release/pty.node',
+      'build/Release/spawn-helper',
+      'build/Release/winpty.dll',
+      'lib/index.js',
+      'prebuilds/darwin-arm64/pty.node',
+    ]
+    const leftovers = [
+      'build/Makefile',
+      'build/config.gypi',
+      'build/gyp-mac-tool',
+      'build/pty.target.mk',
+      'build/pty.vcxproj',
+      'build/Release/.deps/Release/pty.o.d',
+      'build/Release/obj/pty/pty.tlog/CL.command.1.tlog',
+      'build/Release/obj.target/pty/pty.o',
+      'build/Release/node-addon-api/node_addon_api.stamp',
+      'build/Release/pty.pdb',
+      'node-addon-api/node_addon_api.Makefile',
+    ]
+    for (const file of [...kept, ...leftovers]) {
+      mkdirSync(join(root, file, '..'), { recursive: true })
+      writeFileSync(join(root, file), file)
+    }
+    removeBuildLeftovers(root)
+    const left = readdirSync(root, { recursive: true, withFileTypes: true })
+    const files = left.filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name))
+    assert.deepEqual(files.sort(), kept.map((file) => join(root, file)).sort())
+    assert.ok(!left.some((entry) => entry.name === 'node-addon-api'))
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
