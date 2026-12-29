@@ -1,4 +1,7 @@
-import { useShownModel } from '../models/shownModel'
+import { useShownModels } from '../models/shownModel'
+import { LoginBadge } from '../models/LoginBadge'
+import { barsWithRoom, usageBars, type UsageBarEntry } from './usageBars'
+import { loginBadge } from '@ramu/shared/providers/loginBadge'
 import { useModelLimits } from './modelLimits'
 import { keepReading, lastReading } from '../lib/lastReading'
 import {
@@ -28,7 +31,7 @@ import { STATUS_BUTTON_CLASS } from '@/components/button-classes'
 import { InlineLink } from '@/components/inline-action'
 import { MarkedBar } from '@/components/meter'
 import { cn } from 'cn'
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { AgentProvider, ContextUsage, UsageReading } from '@ramu/shared/types'
 import { threadCostWords, type ThreadCost } from '@ramu/shared/usageCost'
 import { useThreadCostShown } from '../usage/threadCostDisplay'
@@ -311,11 +314,13 @@ export const limitLines = (readings: readonly UsageReading[]): string =>
 
 type HostLogins = SharedHostLogins & { logins: Record<string, Record<string, AccountLogin>> }
 
-/** Every connected host's logins and readings, read while the dialog is open. */
-function useHostLogins(open: boolean): HostLogins[] | null {
+/** The logins and readings of every connected host, or of the ones in `only`, read while `open`. */
+function useHostLogins(open: boolean, only?: readonly string[]): HostLogins[] | null {
   const computers = useComputers()
   const [hosts, setHosts] = useState<HostLogins[] | null>(null)
-  const list = (computers?.computers ?? []).filter((computer) => computer.status === 'connected')
+  const list = (computers?.computers ?? []).filter(
+    (computer) => computer.status === 'connected' && (!only || only.includes(computer.id)),
+  )
   const key = list.map((computer) => computer.id).join(',')
   useEffect(() => {
     if (!open) return
@@ -351,10 +356,13 @@ function useHostLogins(open: boolean): HostLogins[] | null {
         }),
       ).then((next) => live && setHosts(next))
     load()
+    const changed = (_: unknown, from?: string) => {
+      if (list.some((computer) => computer.id === (from ?? ownHostId()))) load()
+    }
     const offs = [
-      bridge.on('usage:changed', load),
-      bridge.on('logins:changed', load),
-      bridge.on('settings:changed', load),
+      bridge.on('usage:changed', changed),
+      bridge.on('logins:changed', changed),
+      bridge.on('settings:changed', changed),
     ]
     return () => {
       live = false
@@ -656,72 +664,140 @@ function backIn(at: number | undefined, now = Date.now()): string | null {
       : `${Math.round(minutes / 1440)}d`
 }
 
+/** Gap between two bars of the meter, in px: the button's `gap-3`. */
+const BAR_GAP = 12
+
 /**
- * Plan usage at the start of the status bar, on every page: one bar per signed-in provider filled with what its fullest
- * window has used, as on the Usage page, or when a provider at its limit comes back. A click opens Usage on every
- * login's plan limits.
+ * Plan usage at the start of the status bar, on every page: one bar for each login a message box on screen uses and one
+ * for every other signed-in provider, filled with what is left of its limit, or when a login at its limit comes back.
+ * Bars that do not fit make room whole. A click opens Usage on every login's plan limits.
  */
 export function UsageMeter() {
   useLanguage()
-  const all = useVisibleUsage()
-  const accounts = useAccountUsage()
-  const shown = useShownModel()
+  const selected = useVisibleUsage()
+  const shown = useShownModels()
   const { id: hostId } = useHost()
+  const { preferences } = useAppSettings()
   const limits = useModelLimits()
+  const read = useHostLogins(true, [hostId, ...shown.map((box) => box.hostId)]) ?? []
+  const namesShown = useAccountNamesShown('picker')
+  const nameLogin = useAccountLabel('picker')
+  const config = preferences.providerBinaries
+  const here = read.find((host) => host.hostId === hostId)
+  const hosts: HostLogins[] = [
+    // Its settings open here can be newer than the copy it answered with, and until it answers the logins it uses do.
+    { ...(here ?? { hostId, host: '', readings: selected, emails: {}, accountKeys: {}, logins: {} }), config },
+    ...read.filter((host) => host.hostId !== hostId),
+  ]
   // In the same provider order everywhere (Claude, Codex, …), so each one stays in its place as usage changes.
-  const peaks = ORDER.flatMap((provider) => {
-    const selected = shown?.hostId === hostId && shown.provider === provider ? shown : null
-    // The thread on show may run on a login other than the provider's current one.
-    const login =
-      selected?.accountId && all.some((reading) => reading.provider === provider)
-        ? accounts.filter((r) => r.provider === provider && (r.accountId ?? 'default') === selected.accountId)
-        : []
-    const readings = login.length ? login : all.filter((reading) => reading.provider === provider)
-    const peak = (selected && limits.model(readings, provider, selected.model)) ?? limits.provider(readings, provider)
-    return peak ? [{ provider, peak, readings }] : []
+  const bars = usageBars({ order: ORDER, shown, hosts, selected, limits })
+  const acrossHosts = new Set(bars.flatMap((bar) => (bar.marked ? [bar.login!.hostId] : []))).size > 1
+  const named = bars.map((bar) => {
+    if (!bar.marked) return { ...bar, badge: null, name: providerName(bar.provider) }
+    const { hostId: on, accountId } = bar.login!
+    const host = hosts.find((entry) => entry.hostId === on)
+    const login = host?.logins[bar.provider]?.[accountId]
+    const words = [
+      providerName(bar.provider),
+      nameLogin(bar.provider, accountId, login, host?.config) ?? (namesShown ? login?.email : undefined),
+      acrossHosts ? host?.host : undefined,
+    ]
+    return {
+      ...bar,
+      badge: loginBadge(host?.config, bar.provider, accountId, login, namesShown),
+      name: words.filter(Boolean).join(' · '),
+    }
   })
-  if (!peaks.length) return null
-  const label = peaks
-    .map(({ provider, peak }) => `${providerName(provider)}: ${windowLabel(peak)} ${usageStatusText(peak)}`)
-    .join('; ')
+  const { ref, buttonRef, kept, tight } = useBarRoom(bars)
+  const label = named.map(({ name, peak }) => `${name}: ${windowLabel(peak)} ${usageStatusText(peak)}`).join('; ')
+  // It takes the bar's free room even with nothing to show, which keeps the rest of the status bar at the end.
   return (
-    <>
-      <Button
-        type="button"
-        variant="ghost"
-        className={`${STATUS_BUTTON_CLASS} gap-3`}
-        aria-haspopup="dialog"
-        aria-label={t('Plan usage. {0}', { '0': label })}
-        onClick={() => showUsage('limits')}
-      >
-        {peaks.map(({ provider, peak, readings }) => {
-          const tone = usageTone(peak)
-          const left = usageLeftPercent(peak)
-          const pace = usagePace(peak)
-          const back = peak.status === 'limited' ? backIn(peak.resetsAt) : null
-          return (
-            <span
-              key={provider}
-              className="flex items-center gap-1.5"
-              title={[providerName(provider), limitLines(readings)].join('\n')}
-            >
-              <ProviderIcon provider={provider} size="calc(var(--font-caption) + 1px)" />
-              <MarkedBar
-                inline
-                value={left ?? 0}
-                mark={pace ? pace.expectedLeftPercent : null}
-                fillClassName={toneBar[tone]}
-                className="w-12 bg-foreground/10"
-              />
-              <span className={cn('tabular-nums', toneText[tone])}>
-                {back ?? (peak.status === 'limited' ? t('Limited') : left === null ? '–' : t('{0}% left', { 0: left }))}
+    <div ref={ref} className="flex min-w-0 flex-1">
+      {bars.length > 0 && (
+        <Button
+          ref={buttonRef}
+          type="button"
+          variant="ghost"
+          className={`${STATUS_BUTTON_CLASS} relative gap-3`}
+          aria-haspopup="dialog"
+          aria-label={t('Plan usage. {0}', { '0': label })}
+          onClick={() => showUsage('limits')}
+        >
+          {named.map(({ key, provider, peak, readings, badge, name }, index) => {
+            const tone = usageTone(peak)
+            const left = usageLeftPercent(peak)
+            const pace = usagePace(peak)
+            const back = peak.status === 'limited' ? backIn(peak.resetsAt) : null
+            return (
+              <span
+                key={key}
+                data-usage-bar=""
+                className={cn(
+                  'flex flex-none items-center gap-1.5',
+                  // Still laid out, to know when there is room for it again.
+                  kept[index] === false && 'invisible absolute',
+                )}
+                title={[name, limitLines(readings)].join('\n')}
+              >
+                <ProviderIcon provider={provider} size="calc(var(--font-caption) + 1px)" />
+                {badge && <LoginBadge badge={badge} size={13} />}
+                {!tight && (
+                  <MarkedBar
+                    inline
+                    value={left ?? 0}
+                    mark={pace ? pace.expectedLeftPercent : null}
+                    fillClassName={toneBar[tone]}
+                    className="w-12 bg-foreground/10"
+                  />
+                )}
+                <span className={cn('tabular-nums', toneText[tone])}>
+                  {back ??
+                    (peak.status === 'limited' ? t('Limited') : left === null ? '–' : t('{0}% left', { 0: left }))}
+                </span>
               </span>
-            </span>
-          )
-        })}
-      </Button>
-    </>
+            )
+          })}
+        </Button>
+      )}
+    </div>
   )
+}
+
+/** The graphic of a bar with the gap before it, in px: `w-12` and `gap-1.5`. */
+const GRAPHIC_WIDTH = 54
+
+/** Which of the meter's bars fit beside the rest of the status bar, measured again as either changes. */
+function useBarRoom(bars: readonly UsageBarEntry[]) {
+  const ref = useRef<HTMLDivElement>(null)
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const [fit, setFit] = useState<{ kept: boolean[]; tight: boolean }>({ kept: [], tight: false })
+  const latest = useRef({ bars, tight: fit.tight })
+  latest.current = { bars, tight: fit.tight }
+  const measure = useCallback(() => {
+    const button = buttonRef.current
+    if (!ref.current?.clientWidth || !button) return
+    const { bars: entries, tight } = latest.current
+    const drawn = [...button.querySelectorAll<HTMLElement>('[data-usage-bar]')]
+    if (drawn.length !== entries.length) return
+    const style = getComputedStyle(button)
+    const next = barsWithRoom(
+      entries.map((bar, index) => ({
+        width: drawn[index]!.offsetWidth + (tight ? GRAPHIC_WIDTH : 0),
+        onScreen: bar.login !== null,
+      })),
+      ref.current.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0),
+      BAR_GAP,
+    )
+    setFit((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next))
+  }, [])
+  useLayoutEffect(measure)
+  useEffect(() => {
+    if (!ref.current || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(ref.current)
+    return () => observer.disconnect()
+  }, [measure])
+  return { ref, buttonRef, ...fit }
 }
 
 /** The chat's latest context reading, kept current as the host reports new ones. */
