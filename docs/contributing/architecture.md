@@ -195,7 +195,7 @@ Teach `packages/shared/src/deployActions.ts` the platform CLI's preview and prod
 
 [`scripts/perf/budgets.json`](../../scripts/perf/budgets.json) holds what Ramu must stay within on a 16 GB Mac:
 
-- idle CPU under 2% for the desktop app and its service together;
+- idle CPU under 2% for the desktop app and its service together, read without the check's own timers and calls;
 - under 1.5 GB resident memory for both with five threads open;
 - a thread opens (click to transcript painted) in under 100 ms at the 95th percentile, and one of some 5,000 events opened for the first time in under 130 ms;
 - while three threads stream, a key press reaches the screen in under 50 ms at the 95th percentile, and no task in the window runs over 100 ms;

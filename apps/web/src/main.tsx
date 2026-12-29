@@ -25,6 +25,7 @@ import { installAppearance } from './appearance'
 import { installFloatingScrollbars } from './lib/floatingScrollbars'
 import { installKeyboardIntent } from './lib/keyboardIntent'
 import { installPulseClock } from './lib/pulseClock'
+import { installRestingCaret } from './lib/restingCaret'
 import { installSelectionDismiss } from './lib/selectionDismiss'
 import { installTheme } from './theme/themes'
 import { installThemeSync } from './theme/themeSync'
@@ -115,6 +116,7 @@ installTheme()
 installThemeSync()
 installFloatingScrollbars()
 installKeyboardIntent()
+installRestingCaret()
 installPulseClock()
 installSelectionDismiss()
 

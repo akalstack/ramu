@@ -207,8 +207,8 @@ async function loads() {
   await app.evaluate(() => {
     const { monitorEventLoopDelay } = process.getBuiltinModule('node:perf_hooks')
     globalThis.perfLoop = monitorEventLoopDelay({ resolution: 10 })
-    globalThis.perfLoop.enable()
   })
+  const watchMainLoop = (on) => app.evaluate((_, on) => globalThis.perfLoop[on ? 'enable' : 'disable'](), on)
   const mainLoop = () =>
     app.evaluate(() => {
       const loop = globalThis.perfLoop
@@ -357,6 +357,10 @@ async function loads() {
   /** Reads one load: CPU and memory per process, both loops, service call latency and, with a phone, its socket. */
   async function phase(name, seconds, during = async () => {}) {
     log(`${name} for ${seconds}s`)
+    // Reading the main process's loop wakes it 100 times a second and the calls wake the service twice, so an idle
+    // reading takes neither: together they used about as much as the idle app.
+    const watched = name !== 'idle'
+    await watchMainLoop(watched)
     await mainLoop()
     await page.evaluate(() => {
       window.perf.longTasks = []
@@ -366,7 +370,7 @@ async function loads() {
     const before = reading(electronPid, servicePid)
     const writtenBefore = writtenMb(servicePid)
     const calls = []
-    let calling = true
+    let calling = watched
     const pinging = (async () => {
       while (calling) {
         const began = performance.now()
@@ -438,7 +442,9 @@ async function loads() {
     result.phases[name] = {
       ...usage,
       serviceWritesMbPerHour: written,
-      mainLoop: await mainLoop().then((loop) => ({ p99Ms: round(loop.p99Ms), maxMs: round(loop.maxMs) })),
+      mainLoop: watched
+        ? await mainLoop().then((loop) => ({ p99Ms: round(loop.p99Ms), maxMs: round(loop.maxMs) }))
+        : null,
       serviceLoop: snapshot?.responsiveness ?? null,
       load1: round(loadavg()[0]),
       serviceCallP50Ms: round(percentile(calls, 0.5)),
