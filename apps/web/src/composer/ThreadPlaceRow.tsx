@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import type { RepositoryBinding, Task } from '@ramu/shared/types'
 import { sameProjectOn } from '@ramu/shared/repositoryIdentity'
+import { rowHostName } from '@ramu/shared/hostLabel'
 import { folderName } from '@ramu/shared/workspace/hostFolders'
 import {
   ArrowUpRight,
@@ -18,6 +19,7 @@ import {
   RepositoryGlyph,
   SquareTerminal,
 } from '@/icons'
+import { MiddleCut } from '@/components/middle-cut'
 import { openChatContext } from '../chat/openInstructions'
 import { useStartProjectOn } from '../chat/newChat'
 import { notifyError } from '../chat/Notifications'
@@ -41,6 +43,19 @@ import { openWorktreeManager } from '../workspace/WorktreeManagerHost'
 const CHIP =
   'ghost h-6 min-w-0 max-w-full flex-initial justify-start gap-1.5 rounded-(--radius-s) border-transparent bg-transparent px-1.5 text-caption font-normal text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover popup-open:text-foreground'
 
+/** A name about this long never needs cutting, so its chip keeps its width; 80px holds fewer letters than this. */
+const SHORT_NAME = 14
+/**
+ * The folder and the host: whole up to 220px, and cut no further than 80px of text beside the icon. Before that they
+ * go down to the icon, the host first, at the row widths where both would no longer have their least.
+ */
+const placeChip = (name: string, least: string) =>
+  `${CHIP} ${name.length > SHORT_NAME ? `${least} max-w-[220px]` : 'flex-none!'}`
+const HOST_LEAST = 'min-w-[113px] @max-[266px]:min-w-[26px]'
+const HOST_NAME = 'min-w-0 truncate @max-[266px]:hidden'
+const FOLDER_LEAST = 'min-w-[113px] @max-[174px]:min-w-[26px]'
+const FOLDER_NAME = 'min-w-0 truncate @max-[174px]:hidden'
+
 const row = (key: string, icon: ReactNode, label: string, onSelect: () => void): MenuEntry => ({
   key,
   label: (
@@ -58,8 +73,11 @@ const row = (key: string, icon: ReactNode, label: string, onSelect: () => void):
 export function ThreadPlaceRow({ task }: { task: Task }) {
   useLanguage()
   return (
-    // Without room the folder and the branch give way before the host, whose name is short.
-    <div className="-mx-2.5 flex min-w-0 flex-1 items-center gap-0.5" data-thread-place-row="">
+    // Without room the branch gives way first, down to its icon, then the host, then the folder.
+    <div
+      className="@container -mx-2.5 flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden"
+      data-thread-place-row=""
+    >
       <FolderMenu task={task} />
       <HostMenu task={task} />
       <BranchMenu task={task} />
@@ -123,11 +141,11 @@ function FolderMenu({ task }: { task: Task }) {
     <>
       <Menu
         label={path ? `${t('Folder')}: ${path}` : t('Folder')}
-        className={CHIP}
+        className={placeChip(name, FOLDER_LEAST)}
         icon={
           <>
             <Folder size={13} className="flex-none" aria-hidden="true" />
-            <span className="min-w-0 truncate">{name}</span>
+            <span className={FOLDER_NAME}>{name}</span>
           </>
         }
         items={items}
@@ -147,6 +165,7 @@ function HostMenu({ task }: { task: Task }) {
   const conversation = isConversation(task)
   const projects = useStartProjectOn(conversation ? others.map((computer) => computer.id) : [])
   const Icon = !current || current.local ? Monitor : Network
+  const name = current ? rowHostName(current) : t('This computer')
   /** New thread on another host, in the repository there that is this thread's, when that host has it. */
   const startThreadOn = async (host: string) => {
     const here = ws.projectOf(task.id)
@@ -190,13 +209,12 @@ function HostMenu({ task }: { task: Task }) {
   ]
   return (
     <Menu
-      label={`${t('Host')}: ${current?.name ?? t('This computer')}`}
-      // The host keeps its name while the longer folder and branch are cut.
-      className={`${CHIP} [flex-shrink:0.25]!`}
+      label={`${t('Host')}: ${current?.ownName ?? current?.name ?? name}`}
+      className={placeChip(name, HOST_LEAST)}
       icon={
         <>
           <Icon size={13} className="flex-none" aria-hidden="true" />
-          <span className="min-w-0 truncate">{current?.name ?? t('This computer')}</span>
+          <span className={HOST_NAME}>{name}</span>
         </>
       }
       items={items}
@@ -223,6 +241,10 @@ function BranchMenu({ task }: { task: Task }) {
   const shown = places
     .map(({ binding, branch }) => (several ? `${binding.repoName}: ${named(branch)}` : named(branch)))
     .join(', ')
+  // The menu lists each repository with its branch, so the row says only how many there are and what they share.
+  const [first] = places
+  const shared = places.every(({ branch }) => branch === first!.branch)
+  const count = several ? t('{count} repositories', { count: places.length }) : ''
   const items = (): MenuEntry[] =>
     places.flatMap(({ binding, branch }): MenuEntry[] => [
       ...(several ? [{ key: `repo-${binding.repoId}`, heading: `${binding.repoName} · ${named(branch)}` }] : []),
@@ -239,17 +261,25 @@ function BranchMenu({ task }: { task: Task }) {
     ])
   return (
     <>
-      <Menu
-        label={`${t('Branch')}: ${shown}`}
-        className={CHIP}
-        icon={
-          <>
-            <GitBranch size={13} className="flex-none" aria-hidden="true" />
-            <span className="min-w-0 truncate">{shown}</span>
-          </>
-        }
-        items={items}
-      />
+      {/* What the folder and the host leave, so the chip inside knows its room and is only as wide as its name. */}
+      <div className="@container/branch flex min-w-[26px] flex-1">
+        <Menu
+          label={`${t('Branch')}: ${shown}`}
+          className={CHIP}
+          icon={
+            <>
+              <GitBranch size={13} className="flex-none" aria-hidden="true" />
+              <span className="flex min-w-0 @max-[110px]/branch:hidden">
+                {shared ? <MiddleCut text={named(first!.branch)} tail={8} /> : count}
+                {shared && several && (
+                  <span className="flex-none whitespace-pre @max-[220px]/branch:hidden"> · {count}</span>
+                )}
+              </span>
+            </>
+          }
+          items={items}
+        />
+      </div>
       {switching && <SwitchBranch taskId={task.id} binding={switching} onClose={() => setSwitching(null)} />}
     </>
   )

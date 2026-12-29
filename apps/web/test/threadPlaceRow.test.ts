@@ -19,9 +19,9 @@ const state = vi.hoisted(() => ({
 }))
 vi.mock('../src/Menu', () => ({
   afterMenuCloses: (open: () => void) => open(),
-  Menu: ({ label, items }: { label: string; items: () => MenuEntry[] }) => {
+  Menu: ({ label, icon, items }: { label: string; icon: ReactNode; items: () => MenuEntry[] }) => {
     state.menus[label] = items()
-    return label
+    return createElement('button', { 'aria-label': label }, icon)
   },
 }))
 vi.mock('../src/i18n', async (original) => ({
@@ -111,6 +111,16 @@ const draw = (task: Task) => {
     Object.entries(state.menus).map(([label, items]) => [
       label,
       items.filter((item) => !item.separator).map((item) => item.key),
+    ]),
+  )
+}
+/** What each chip says, by the first word of its label. */
+const says = (task: Task) => {
+  const html = renderToStaticMarkup(createElement(ThreadPlaceRow, { task }))
+  return Object.fromEntries(
+    [...html.matchAll(/<button aria-label="(\w+)[^"]*">(.*?)<\/button>/g)].map(([, chip, inside]) => [
+      chip,
+      inside!.replace(/<[^>]+>/g, ''),
     ]),
   )
 }
@@ -251,4 +261,29 @@ it('names each repository’s branch where a thread works in several', () => {
   ])
   choose(label, 'copy-branch-a')
   expect(state.events).toEqual(['copy dev'])
+})
+
+it('counts several repositories in place of listing them, with the branch they share', () => {
+  const long = 'ramu/water-the-tomatoes-before-the-sun-is-high'
+  const beds = ['garden', 'orchard', 'greenhouse'].map((repoName) => ({
+    ...binding,
+    repoId: repoName,
+    repoName,
+    cwd: `/code/${repoName}`,
+    checkedOut: long,
+  }))
+  state.bindings = beds
+  expect(says(thread)).toMatchObject({ Branch: `${long} · 3 repositories` })
+  // The label and its tooltip still name them all.
+  expect(Object.keys(draw(thread)).at(-1)).toBe(`Branch: garden: ${long}, orchard: ${long}, greenhouse: ${long}`)
+  state.bindings = [beds[0], { ...beds[1], checkedOut: 'main' }]
+  expect(says(thread)).toMatchObject({ Branch: '2 repositories' })
+  state.bindings = [binding]
+  expect(says(thread)).toMatchObject({ Folder: 'garden', Host: 'Mac mini', Branch: 'main' })
+})
+
+it('names the host in the row as lists do, and whole in its label', () => {
+  state.computers = [{ id: 'here', name: 'This host', ownName: 'potting-shed.local', local: true, status: 'connected' }]
+  expect(says(thread)).toMatchObject({ Host: 'potting-shed' })
+  expect(Object.keys(draw(thread))).toContain('Host: potting-shed.local')
 })
