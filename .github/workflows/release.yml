@@ -75,7 +75,8 @@ jobs:
             platform: linux
             arch: arm64
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    # The Intel Mac runners are the slowest: a job that passes takes 38 to 40 minutes, more on a slow one.
+    timeout-minutes: 60
     env:
       MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
       MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
