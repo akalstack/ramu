@@ -134,10 +134,10 @@ describe('merge when checks pass without the service’s auto merge', () => {
       note: { text: MERGE_WAIT.holdFailedMore, values: { '0': 'Tests (3 of 3)', '1': '1' } },
       hold: { reason: 'checks', checks: [{ name: 'Tests (3 of 3)' }, { name: 'Lint' }] },
     })
-    pr = { ...pr, checks: [check('pending')] }
+    pr = { ...pr, checks: [named('Tests (3 of 3)', 'pending'), named('Lint', 'pending')] }
     await later()
     expect(waits.current(url)?.hold).toBeUndefined()
-    pr = { ...pr, checks: [check('success')] }
+    pr = { ...pr, checks: [named('Tests (3 of 3)', 'success'), named('Lint', 'success')] }
     await later()
     await later()
     expect(merges()).toHaveLength(1)
@@ -329,6 +329,28 @@ describe('a check that never gave a verdict', () => {
     await results(named('Lint', 'success'))
     expect(merges()).toEqual([])
     await results(named(macos, 'success'), named('Lint', 'success'))
+    expect(merges()).toHaveLength(1)
+  })
+
+  it('does not merge while the re-run of a failed check is missing from the list, also after a restart', async () => {
+    await waits.act(place, url, ask)
+    await results(named('Tests'), named('Lint', 'success'))
+    expect(waits.current(url)).toMatchObject({ hold: { reason: 'checks', checks: [{ name: 'Tests' }] } })
+    await results(named('Lint', 'success'))
+    expect(merges()).toEqual([])
+    start()
+    await later()
+    expect(merges()).toEqual([])
+    await results(named('Tests', 'success'), named('Lint', 'success'))
+    expect(merges()).toHaveLength(1)
+  })
+
+  it('does not wait on new commits for a check that only failed on the ones before', async () => {
+    await waits.act(place, url, ask)
+    await results(named('Tests'), named('Lint', 'success'))
+    pr = { ...pr, headCommit: 'bbb' }
+    await results(named('Lint', 'success'))
+    await later()
     expect(merges()).toHaveLength(1)
   })
 
