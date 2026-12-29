@@ -2023,7 +2023,13 @@ export interface RamuMethods extends ArtifactMethods {
   'files.create'(taskId: string, repoId: string, path: string, kind: 'file' | 'dir'): void
   'files.rename'(taskId: string, repoId: string, path: string, destination: string): void
   'files.copy'(taskId: string, repoId: string, path: string, destination: string): void
-  'files.import'(taskId: string, repoId: string, dir: string, paths: string[]): string[]
+  /** Copies items of this host into a folder: by absolute path, or as a thread shows them, in or outside its folders. */
+  'files.import'(
+    taskId: string,
+    repoId: string,
+    dir: string,
+    from: string[] | Extract<TransferSource, { taskId: string }>,
+  ): string[]
   'files.dropInfo'(paths: string[]): { path: string; kind: 'file' | 'dir' }[]
   /** Every file, folder and link a copy to another host will send. */
   'files.transfer.manifest'(source: TransferSource): TransferManifest

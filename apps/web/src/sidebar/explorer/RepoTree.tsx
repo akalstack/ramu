@@ -4,32 +4,26 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { TreeLoading } from './TreeLoading'
 import { Button } from '@/components/desktop-button'
 import type { DirEntry, RepositoryBinding } from '@ramu/shared/types'
+import { HOST_FILES_REPO } from '@ramu/shared/workspace/fileLinks'
 import { t, useLanguage } from '../../i18n'
 import { useContextMenu } from '../../Menu'
-import { endPinDrag, startPinDrag } from '../../workspace/pinned'
+import { endPinDrag } from '../../workspace/pinned'
 import { isPinned } from '../../workspace/workspaceModel'
 import { notifyError } from '../../chat/Notifications'
 import { errorText } from '../../workspace/TaskPane'
 import { ramu, copyText, invoke as ownInvoke } from '../../ipc'
 import { LOCAL_HOST } from '../../hosts'
 import { useComputers } from '../../workspace/computers'
-import { FILE_DRAG_TYPE } from '../../composer/ComposerSuggestions'
 import { changesKey, chooseChanges } from '../../changes/changesChoice'
 import { useWorkspace } from '../../workspace/workspace'
 import { useListPicked } from '../../lib/listDetail'
 import { ActionDialog } from './ActionDialog'
 import { REPO_TREE_CLASS, TREE_CHILDREN_CLASS, TREE_ROOT_CLASS } from './constants'
 import { explorerMenuEntries } from './menuEntries'
-import { baseName, freeName, isValidEntryName, isWithin, joinPath, parentOf } from './paths'
-import {
-  explorerClipboard,
-  sharedForHost,
-  type Clip,
-  type PlaceSource,
-  type TreeAction,
-  type TreeItems,
-} from './shared'
-import { downloadToThisComputer } from './download'
+import { baseName, freeName, isValidEntryName, isWithin, joinPath, outermost, parentOf } from './paths'
+import { explorerClipboard, sharedForHost, type PlaceSource, type TreeAction, type TreeItems } from './shared'
+import { copyItems, downloadItems, dragItems } from './treeItems'
+import { useTreePick } from './treePick'
 import { copyBetweenHosts } from './transfer'
 import { withTransferToast } from './transferToast'
 import { TreeCaret } from './TreeCaret'
@@ -86,9 +80,6 @@ export function RepoTree({
   const [target, setTarget] = useState<DirEntry>({ name: binding.repoName, path: '', kind: 'dir' })
   const [action, setAction] = useState<TreeAction | null>(null)
   const [name, setName] = useState('')
-  const [picked, setPicked] = useState<string[]>([])
-  const [showFolderSelection, setShowFolderSelection] = useState(true)
-  const anchor = useRef<string | null>(null)
   const [dropDir, setDropDir] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -115,11 +106,6 @@ export function RepoTree({
     selected.repoId === binding.repoId
       ? selected.path
       : null
-  useLayoutEffect(() => {
-    // Tab changes replace the previous tree selection as well as the active-file highlight.
-    setPicked(selectedPath ? [selectedPath] : [])
-    anchor.current = selectedPath
-  }, [selectedPath])
   const { open, setOpen, children, load, toggle, reloadAll, revealPath } = useRepoListing(
     taskId,
     binding,
@@ -127,6 +113,21 @@ export function RepoTree({
     selectedRow,
     nested,
   )
+  const {
+    picked,
+    pickedEntries,
+    showFolderSelection,
+    setShowFolderSelection,
+    pick,
+    pickRow,
+    pickForMenu,
+    pickForDrag,
+    onPickKey,
+  } = useTreePick({ repoId: binding.repoId, root: '', entriesOf: (dir) => children[dir], open, toggle })
+  useLayoutEffect(() => {
+    // Tab changes replace the previous tree selection as well as the active-file highlight.
+    pick(selectedPath ? [selectedPath] : [])
+  }, [selectedPath, pick])
   // Folded as a root row earlier: without that row nothing else would open it.
   const closed = rootless && !open.has('')
   useEffect(() => {
@@ -136,18 +137,10 @@ export function RepoTree({
     revealPath(path, isFile)
     if (!path) return
     setShowFolderSelection(true)
-    setPicked([path])
-    anchor.current = path
+    pick([path])
   })
 
   // ---- selection, clipboard, drag and drop ----
-  const entryAt = (path: string): DirEntry | undefined =>
-    (children[parentOf(path)] ?? []).find((entry) => entry.path === path)
-  const visible = (dir: string): DirEntry[] =>
-    (children[dir] ?? []).flatMap((entry) =>
-      entry.kind === 'dir' && open.has(entry.path) ? [entry, ...visible(entry.path)] : [entry],
-    )
-  const pickedEntries = picked.map(entryAt).filter((entry): entry is DirEntry => !!entry)
   const deletePicked = (clicked?: DirEntry) => {
     const entries =
       clicked && !picked.includes(clicked.path)
@@ -172,31 +165,12 @@ export function RepoTree({
     )
   const hasDirty = (paths: string[], owner?: { taskId: string; repoId: string }) =>
     viewsWithin(paths, owner).some((view) => ws.dirty[view.id])
-  const absolute = (path: string) => (path ? `${binding.cwd}/${path}` : binding.cwd)
-  /** A picked folder already carries what is picked inside it. */
-  const outermost = (paths: string[]) =>
-    paths.filter((path) => !paths.some((parent) => path !== parent && path.startsWith(`${parent}/`)))
-  const here: TreeItems = { hostId: host.id, taskId, repoId: binding.repoId, cwd: binding.cwd, paths: [] }
+  const here = { hostId: host.id, taskId, repoId: binding.repoId, cwd: binding.cwd }
   /** Where picked items are now: a chat's folder may have taken the chat's title since they were picked. */
   const cwdOf = (items: TreeItems) =>
     (items.hostId === host.id && ws.binding(items.taskId, items.repoId)?.cwd) || items.cwd
   const sameCheckout = (items: TreeItems) => items.hostId === host.id && cwdOf(items) === binding.cwd
-  const setClip = (paths: string[], cut: boolean) => {
-    if (!paths.length) return
-    const clip: Clip = { ...here, paths, cut }
-    explorerClipboard.clip = clip
-    // Copies of this computer's files also go to the system clipboard, so Finder can paste them too.
-    const system = host.isLocal && !cut ? outermost(paths).map(absolute) : null
-    if (system) {
-      clip.systemFiles = system.join('\n')
-      void ownInvoke('clipboard.writeFiles', system).catch(() => {})
-    } else
-      void ownInvoke('clipboard.readFiles')
-        .catch(() => [])
-        .then((files) => {
-          if (explorerClipboard.clip === clip) clip.systemFiles = files.join('\n')
-        })
-  }
+  const setClip = (paths: string[], cut: boolean) => copyItems(here, host.isLocal, paths, cut)
   const [systemFiles, setSystemFiles] = useState<string[]>([])
   const readSystemFiles = () =>
     ownInvoke('clipboard.readFiles').then(
@@ -222,10 +196,7 @@ export function RepoTree({
   const placed = async (dir: string, done: string[]) => {
     setOpen((current) => new Set([...current, dir]))
     await reloadAll()
-    if (done.length) {
-      setPicked(done)
-      anchor.current = done[0]!
-    }
+    if (done.length) pick(done)
     window.dispatchEvent(new Event('ramu:git-updated'))
   }
   /** Rearranges items inside this checkout: a copy gets a free name, a cut moves (and keeps its name). */
@@ -285,7 +256,11 @@ export function RepoTree({
           taskId,
           binding.repoId,
           dir,
-          source.kind === 'system' ? paths : paths.map((path) => `${cwdOf(source)}/${path}`),
+          source.kind === 'system'
+            ? paths
+            : source.repoId === HOST_FILES_REPO
+              ? { taskId: source.taskId, repoId: source.repoId, paths }
+              : paths.map((path) => `${cwdOf(source)}/${path}`),
         )
         if (move && owner) {
           const affected = viewsWithin(paths, owner)
@@ -336,15 +311,7 @@ export function RepoTree({
       return false
     }
   }
-  /** Saves items of this remote host to this computer's Downloads: one file on its own, others as one copy. */
-  const download = (entries: DirEntry[]) => {
-    const [only, ...others] = entries
-    const started =
-      only?.kind === 'file' && !others.length
-        ? ownInvoke('hostDownloads.start', host.id, taskId, binding.repoId, only.path)
-        : downloadToThisComputer(host.id, taskId, binding.repoId, outermost(entries.map((entry) => entry.path)))
-    void started.catch(fail)
-  }
+  const download = (entries: DirEntry[]) => void downloadItems(here, entries).catch(fail)
   // Hovering a closed folder while dragging opens it, so a drop can reach any depth.
   const springTimer = useRef<{ path: string; timer: number } | null>(null)
   const cancelSpring = () => {
@@ -395,43 +362,10 @@ export function RepoTree({
     void placeInto(dir, { kind: 'system', paths })
   }
   const dirOfTarget = (entry: DirEntry) => (entry.kind === 'dir' ? entry.path : parentOf(entry.path))
-  const selectRow = (entry: DirEntry, event: { metaKey: boolean; ctrlKey: boolean; shiftKey: boolean }): boolean => {
-    shared.lastRepo = binding.repoId
-    setShowFolderSelection(true)
-    if (event.metaKey || event.ctrlKey) {
-      setPicked((current) =>
-        current.includes(entry.path) ? current.filter((path) => path !== entry.path) : [...current, entry.path],
-      )
-      anchor.current = entry.path
-      return true
-    }
-    if (event.shiftKey && anchor.current) {
-      const order = visible('').map((item) => item.path),
-        a = order.indexOf(anchor.current),
-        b = order.indexOf(entry.path)
-      if (a >= 0 && b >= 0) {
-        setPicked(order.slice(Math.min(a, b), Math.max(a, b) + 1))
-        return true
-      }
-    }
-    // Keep the folder as the target for file commands without showing expansion as selection.
-    setShowFolderSelection(entry.kind !== 'dir')
-    setPicked([entry.path])
-    anchor.current = entry.path
-    return false
-  }
-  const moveFocus = (path: string) =>
-    requestAnimationFrame(() =>
-      document
-        .querySelector<HTMLElement>(`.repo-tree [data-path="${CSS.escape(`${binding.repoId}:${path}`)}"]`)
-        ?.focus(),
-    )
   const onTreeKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.target instanceof Element && event.target.closest('input, textarea')) return
     const mod = event.metaKey || event.ctrlKey,
       key = event.key.toLowerCase()
-    if (['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(event.key) || (mod && key === 'a'))
-      setShowFolderSelection(true)
     if (mod && key === 'c' && picked.length) {
       event.preventDefault()
       setClip(picked, false)
@@ -442,42 +376,13 @@ export function RepoTree({
       event.preventDefault()
       const entry = pickedEntries[0]
       void paste(entry ? dirOfTarget(entry) : '')
-    } else if (mod && key === 'a') {
-      event.preventDefault()
-      setPicked(visible('').map((entry) => entry.path))
     } else if (event.key === 'Delete' || (event.metaKey && event.key === 'Backspace')) {
       event.preventDefault()
       deletePicked()
     } else if (event.key === 'F2' && pickedEntries.length === 1) {
       event.preventDefault()
       begin({ type: 'rename', entry: pickedEntries[0]! })
-    } else if (event.key === 'Escape' && picked.length > 1) setPicked(picked.slice(-1))
-    else if (['ArrowDown', 'ArrowUp'].includes(event.key)) {
-      event.preventDefault()
-      const order = visible('').map((entry) => entry.path),
-        current = order.indexOf(picked.at(-1) ?? ''),
-        next = order[Math.max(0, Math.min(order.length - 1, current + (event.key === 'ArrowDown' ? 1 : -1)))]
-      if (!next) return
-      if (event.shiftKey && anchor.current) {
-        const a = order.indexOf(anchor.current),
-          b = order.indexOf(next)
-        setPicked(order.slice(Math.min(a, b), Math.max(a, b) + 1))
-      } else {
-        setPicked([next])
-        anchor.current = next
-      }
-      moveFocus(next)
-    } else if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
-      const entry = pickedEntries.at(-1)
-      if (!entry) return
-      event.preventDefault()
-      if (entry.kind === 'dir' && (event.key === 'ArrowRight') !== open.has(entry.path)) toggle(entry.path)
-      else if (event.key === 'ArrowLeft' && parentOf(entry.path)) {
-        setPicked([parentOf(entry.path)])
-        anchor.current = parentOf(entry.path)
-        moveFocus(parentOf(entry.path))
-      }
-    }
+    } else onPickKey(event)
   }
   // "New file" and "New folder" in the panel header go to the tree used last, inside the selected folder.
   useEffect(() => {
@@ -518,21 +423,15 @@ export function RepoTree({
       ws,
       taskId,
       viewTaskId,
-      terminalTitle,
       binding,
       target,
       targets,
       multi,
       busy,
-      pasteDir,
       setClip,
-      begin,
-      deletePicked,
-      placeInto,
-      paste,
       download,
-      systemFiles,
       copy,
+      change: { terminalTitle, pasteDir, begin, deletePicked, placeInto, paste, systemFiles },
     }),
   )
   const confirmAction = async () => {
@@ -565,7 +464,7 @@ export function RepoTree({
           taskId,
           affected.map((view) => view.id).filter((id) => !isPinned(pinnedIn, id)),
         )
-        setPicked([])
+        pick([])
         await Promise.all([...new Set(action.entries.map((entry) => parentOf(entry.path)))].map(load))
       } else {
         const affected = (ws.taskUi[ws.workspaceOf(taskId)]?.views ?? []).filter(
@@ -588,7 +487,7 @@ export function RepoTree({
             ),
           )
           setOpen(expanded)
-          setPicked([destination])
+          pick([destination])
           await Promise.all([...expanded].map(load))
         }
       }
@@ -603,12 +502,8 @@ export function RepoTree({
 
   const handlers: TreeRowHandlers = {
     onContextMenu: (event, e) => {
-      setShowFolderSelection(true)
       shared.lastRepo = binding.repoId
-      if (!picked.includes(e.path)) {
-        setPicked([e.path])
-        anchor.current = e.path
-      }
+      pickForMenu(e)
       setTarget(e)
       void readSystemFiles()
       context.onContextMenu(event)
@@ -635,38 +530,13 @@ export function RepoTree({
       cancelSpring()
       setDropDir(null)
     },
-    onDragStart: (event, e) => {
-      setShowFolderSelection(true)
-      // Dragging a selected row takes the whole selection; any other row is dragged alone.
-      const group = picked.includes(e.path) && pickedEntries.length > 1 ? pickedEntries : [e]
-      if (group.length === 1) {
-        setPicked([e.path])
-        anchor.current = e.path
-      }
-      explorerClipboard.dragging = { ...here, paths: group.map((entry) => entry.path) }
-      event.dataTransfer.setData(
-        FILE_DRAG_TYPE,
-        JSON.stringify({
-          repoId: binding.repoId,
-          path: e.path,
-          kind: e.kind,
-          items: group.map((entry) => ({ path: entry.path, kind: entry.kind })),
-        }),
-      )
-      if (group.length === 1 && e.kind === 'file')
-        startPinDrag(event, {
-          kind: 'file',
-          repoId: binding.repoId,
-          path: e.path,
-          ...(viewTaskId !== taskId ? { taskId } : {}),
-        })
-      event.dataTransfer.effectAllowed = 'copyMove'
-    },
+    onDragStart: (event, e) => dragItems(event, here, e, pickForDrag(e), viewTaskId),
     onOpenPinned: (e) => {
       if (e.kind === 'file') openFile(e.path, false)
     },
     onClick: (event, e) => {
-      if (selectRow(e, event)) return
+      shared.lastRepo = binding.repoId
+      if (pickRow(e, event)) return
       if (e.kind === 'dir') toggle(e.path)
       else openFile(e.path, true)
     },

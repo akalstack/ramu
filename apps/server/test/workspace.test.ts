@@ -16,6 +16,7 @@ import { openDb } from '../src/db'
 import { PathEscapeError, listFolderFiles, readText, resolveInRoot, writeText } from '../src/workspace/files'
 import { withContext } from '../src/context'
 import { createDispatcher, type Services } from '../src/ipc'
+import { KeyedLock } from '../src/ipc/keyedLock'
 import { NO_PROJECT, type WorktreePlanEntry } from '@ramu/shared/types'
 import { HOST_FILES_REPO } from '@ramu/shared/workspace/fileLinks'
 import * as git from '../src/workspace/git'
@@ -219,6 +220,57 @@ describe('project-free thread files', () => {
         await expect(call('files.import', [task.id, binding.repoId, '', paths])).rejects.toThrow('data folder')
       }
       await expect(call('files.transfer.manifest', [{ paths: [join(outside, 'notes.md')] }])).resolves.toBeTruthy()
+    } finally {
+      dispatcher.close()
+    }
+  })
+
+  it('copies files from outside a thread’s folders into them, but nothing Ramu keeps or a folder holding it', async () => {
+    const task = await ws.createTask({ projectId: NO_PROJECT, title: 'Copy in', mode: 'current' })
+    const outside = realpathSync(tmp)
+    mkdirSync(join(outside, 'profile'))
+    writeFileSync(join(outside, 'profile', 'ramu.db'), 'private')
+    mkdirSync(join(outside, 'reports'))
+    writeFileSync(join(outside, 'reports', 'summary.md'), 'Summary')
+    symlinkSync(join(outside, 'reports'), join(outside, 'shown'))
+    symlinkSync(join(outside, 'profile'), join(outside, 'hidden'))
+    const [managed] = ws.managedFolders()
+    mkdirSync(managed!, { recursive: true })
+    const dispatcher = createDispatcher(
+      { userData: join(outside, 'profile'), send: () => {}, native: async () => undefined },
+      { workspace: ws, lock: new KeyedLock(), agents: { activeWriter: () => null } } as unknown as Services,
+    )
+    const binding = ws.fileBindings(task.id)[0]!
+    const call = (method: string, args: unknown[]) => Promise.resolve().then(() => dispatcher.invoke(method, args))
+    const from = (...paths: string[]) => ({
+      taskId: task.id,
+      repoId: HOST_FILES_REPO,
+      paths: paths.map((path) => path.slice(1)),
+    })
+    try {
+      const refused = ['profile', 'profile/ramu.db', 'hidden'].map((path) => join(outside, path))
+      for (const path of [...refused, managed!, outside]) {
+        await expect(call('files.transfer.manifest', [from(path)])).rejects.toThrow(/outside the folders|own data/)
+        await expect(call('files.transfer.read', [from(path), 0, 'ramu.db', 0])).rejects.toThrow(
+          /outside the folders|own data/,
+        )
+        await expect(call('files.import', [task.id, binding.repoId, '', from(path)])).rejects.toThrow(
+          /outside the folders|own data/,
+        )
+      }
+      const manifest = (await call('files.transfer.manifest', [from(join(outside, 'shown'))])) as {
+        entries: { path: string }[]
+      }
+      expect(manifest.entries.map((entry) => entry.path)).toEqual(['reports', 'reports/summary.md'])
+      expect(await call('files.import', [task.id, binding.repoId, '', from(join(outside, 'reports'))])).toEqual([
+        'reports',
+      ])
+      expect(readFileSync(join(binding.cwd, 'reports', 'summary.md'), 'utf8')).toBe('Summary')
+      expect(existsSync(join(outside, 'reports', 'summary.md'))).toBe(true)
+      // Only a source: the folder outside takes nothing.
+      await expect(
+        call('files.import', [task.id, HOST_FILES_REPO, outside.slice(1), [join(outside, 'reports')]]),
+      ).rejects.toThrow()
     } finally {
       dispatcher.close()
     }

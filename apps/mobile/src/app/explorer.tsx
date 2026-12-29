@@ -1,7 +1,6 @@
 import { LoadingLine } from '../components/LoadingLine'
 import { ProjectIcon } from '../components/ProjectIcon'
 import { Spinner } from '../components/Spinner'
-import { copyText } from '../runtime/feedback'
 import { BottomSearch } from '../components/BottomSearch'
 import { ExplorerContentSearch } from '../components/ExplorerContentSearch'
 import { FileIcon } from '../components/FileIcon'
@@ -27,7 +26,6 @@ import {
   RefreshCw,
   RepositoryGlyph,
   Search,
-  Share2,
   SlidersHorizontal,
   Trash2,
 } from '../icons'
@@ -52,7 +50,7 @@ import { projectSettingsHref } from '../runtime/projectSettingsModel'
 import { useWorkspaces } from '../runtime/useWorkspaces'
 import { fill, useSay, useT } from '../i18n'
 import { duplicateName, explorerActions, planMove, planNewEntry, planRename } from '../runtime/explorerActions'
-import { shareDownloadedFile } from '../runtime/explorerShare'
+import { FileReadingActions } from '../components/FileReadingActions'
 import { HostError } from '../runtime/transport'
 import {
   explorerCrumbs,
@@ -235,21 +233,6 @@ export default function Explorer() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs on [acting?.repoId, acting?.entry.path] by design; the values it reads beyond these are current as of that run
   }, [acting?.repoId, acting?.entry.path])
-  /** Reads a file's text from the host (bounded there) and hands it to the device's clipboard or share sheet. */
-  const withContents = async (consume: (text: string) => Promise<unknown> | void) => {
-    if (!scope || !acting || acted) return
-    setActed(true)
-    setActionError('')
-    try {
-      const file = await store.invoke(scope.host, 'files.read', scope.context, acting.repoId, acting.entry.path)
-      await consume(file.content)
-      closeActions()
-    } catch (cause) {
-      setActionError(`${t.explorerUnreadable} ${String(cause instanceof Error ? cause.message : cause)}`)
-    } finally {
-      setActed(false)
-    }
-  }
   /** Runs a change on the host, then reloads only the folder it touched. A failure keeps the sheet open to retry. */
   const change = async (work: () => Promise<unknown>, folder: string, repoId: string) => {
     if (!scope || acted) return
@@ -1236,43 +1219,17 @@ export default function Explorer() {
               })()
             ) : renameDraft === null ? (
               <>
-                <SheetGroup>
-                  {available.includes('copy-path') && (
-                    <SheetOption
-                      icon={Copy}
-                      title={t.explorerCopyPath}
-                      help={fill(
-                        t.explorerCopyPathNote,
-                        store.computers.find((pc) => pc.id === scope.host)?.name ?? '',
-                      )}
-                      onPress={() => {
-                        void copyText(acting.entry.path)
-                        closeActions()
-                      }}
-                    />
-                  )}
-                  {available.includes('copy-contents') && (
-                    <SheetOption
-                      icon={FileText}
-                      title={t.explorerCopyContents}
-                      disabled={acted}
-                      onPress={() => void withContents((text) => copyText(text))}
-                    />
-                  )}
-                  {available.includes('share') && (
-                    <SheetOption
-                      icon={Share2}
-                      title={t.explorerShare}
-                      disabled={acted}
-                      onPress={() =>
-                        void withContents(async (text) => {
-                          if (!(await shareDownloadedFile(acting.entry.name, text)))
-                            throw new Error(t.explorerShareUnavailable)
-                        })
-                      }
-                    />
-                  )}
-                </SheetGroup>
+                <FileReadingActions
+                  computerId={scope.host}
+                  contextId={scope.context}
+                  repoId={acting.repoId}
+                  entry={acting.entry}
+                  path={acting.entry.path}
+                  busy={acted}
+                  setBusy={setActed}
+                  onError={setActionError}
+                  onDone={closeActions}
+                />
                 <SheetGroup>
                   {available.includes('duplicate') && (
                     <SheetOption
