@@ -225,14 +225,9 @@ export function PullRequestTotals({ totals }: { totals: readonly PullRequestTota
 }
 
 /** The quiet line under a pull request's title in a sheet: the thread it came from, when that says something, and its state. */
-export function PullRequestFoot({ state, thread }: { state: PullRequestBadge; thread?: string }) {
+export function PullRequestFoot({ state }: { state: PullRequestBadge }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-      {thread ? (
-        <T size={font.caption} tone="text2" numberOfLines={1} style={{ flexShrink: 1, minWidth: 0 }}>
-          {thread}
-        </T>
-      ) : null}
       <StateBadge state={state} />
     </View>
   )

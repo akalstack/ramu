@@ -9318,7 +9318,16 @@ for (const os of ['ios', 'android']) {
     assert.ok(says('ramu · mac-mini · Offline'))
     assert.match(find(tree, 'Row').props.accessibilityLabel, /ramu · mac-mini · Offline, main/)
     host = 'online'
+    // A project's own list names the host in a part of its own, on the project's host too: the branch gives way first,
+    // then the host, and a pull request's number stays whole.
+    const shrink = (row, text) =>
+      nodes(row).find((node) => node.props?.shrink !== undefined && node.props.children === text)?.props.shrink
+    tree = ChatRow({ chat: placed, inBoard: true })
+    assert.match(find(tree, 'Row').props.accessibilityLabel, /ramu · mac-mini, main/)
+    assert.ok(shrink(tree, 'main') > shrink(tree, 'mac-mini') && shrink(tree, 'mac-mini') > shrink(tree, 'ramu'))
     hosts = []
+    tree = ChatRow({ chat: placed, inBoard: true })
+    assert.ok(says('ramu') && !says('mac-mini'))
     // Under Chats a conversation leaves its chat app's name out, since its group names it, and is two lines tall
     // whatever it carries, its second naming its host, with one host too; listed among threads it names its app.
     const telegram = {
@@ -10311,13 +10320,11 @@ test('the details sheet lists the thread’s parts in the summary’s order and 
     went.length = 0
     sources.props.onPress()
     assert.deepEqual(went, ['sources'])
-    // Every row is from another thread, so each says which.
+    // A row says where its pull request stands, not which thread it is from.
     const pulls = nodes(groupOf(trees, 'Pull requests')).filter((node) => node.props?.foot)
-    assert.equal(new Set(pulls.map((node) => node.props.foot.props.thread)).size, Math.min(count, 3))
+    assert.equal(pulls.length, Math.min(count, 3))
+    for (const row of pulls) assert.deepEqual(Object.keys(row.props.foot.props), ['state'])
   }
-  // All of them from one thread: its name on every row would say nothing.
-  const one = await draw({ ...chat, threads: [chat.threads[0]] }, newer)
-  assert.equal(nodes(groupOf(one, 'Pull requests')).find((node) => node.props?.foot).props.foot.props.thread, undefined)
 })
 
 test('a project’s Context and a thread’s sources past the first few open on a page with a search', () => {
@@ -10558,6 +10565,10 @@ test('a project’s pull requests, artifacts and routines open on a page of thei
   }
   const shown = () => draw().props.data.map((row) => row.pullRequest.number)
   assert.deepEqual([...shown()], [0, 1, 2, 3, 4, 5])
+  // Under its title a row has its repository and number, without the thread it came from.
+  const words = nodes(draw().props.renderItem({ item: draw().props.data[0] })).map((node) => node.props?.children)
+  assert.ok(words.includes('acme/api #0'), JSON.stringify(words))
+  assert.ok(!words.some((text) => typeof text === 'string' && text.includes('Thread 0')))
   const tools = () => nodes(draw().props.ListHeaderComponent).find((node) => node.type === 'ListTools').props
   assert.deepEqual([...tools().filters.map(({ key }) => key)], ['state'])
   const more = () => draw().props.ListFooterComponent.props
@@ -16065,8 +16076,8 @@ test('a chat’s Threads list draws its groups through the virtual list, names o
   const { list, rows } = draw()
   assert.equal(list.type, 'LegendList')
   assert.deepEqual(
-    rows.map((row) => row.title ?? [row.chat.taskId, row.oneHost]).map((row) => JSON.stringify(row)),
-    ['"Working"', '["here",true]', '["away",false]', '"Done"'],
+    rows.map((row) => row.title ?? [row.chat.taskId, !!row.oneHost]).map((row) => JSON.stringify(row)),
+    ['"Working"', '["here",false]', '["away",false]', '"Done"'],
   )
   assert.equal(rows[3].open, false)
   rows[3].onToggle()

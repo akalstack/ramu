@@ -12,6 +12,7 @@ const state = vi.hoisted(() => ({
   line: null as unknown,
   asked: [] as { hosts: readonly string[]; choice: unknown; filter: unknown }[],
   panels: new Set<string>(),
+  computers: null as { computers: unknown[] } | null,
 }))
 const store = {
   projects: [
@@ -42,7 +43,7 @@ vi.mock('../src/workspace/workspace', () => ({
 }))
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'mac', invoke: vi.fn() }) }))
 vi.mock('../src/workspace/HostSelection', () => ({ useHostSelection: () => ({ select: vi.fn() }) }))
-vi.mock('../src/workspace/computers', () => ({ useComputers: () => null }))
+vi.mock('../src/workspace/computers', () => ({ useComputers: () => state.computers }))
 vi.mock('../src/workspace/pauseProject', () => ({ pauseWithUndo: vi.fn() }))
 vi.mock('../src/composer/useHostWriteAccess', () => ({ useHostWriteAccess: () => ({ viewOnly: false }) }))
 vi.mock('../src/work/useChatWork', () => ({
@@ -102,6 +103,7 @@ beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => width)
   width = 0
   state.panels.clear()
+  state.computers = null
   chat++
   state.asked = []
   state.more = 0
@@ -230,6 +232,20 @@ it('lists what an ordinary thread started, with the same search and nothing to p
   expect(rows()).toEqual(['Fix b'])
 })
 
+it('offers the hosts to filter by under the names the rows use', async () => {
+  state.computers = {
+    computers: [
+      { id: 'mac', name: 'This host', ownName: 'studio.local', local: true },
+      { id: 'box', name: 'build-box.example.internal' },
+    ],
+  }
+  state.tasks = [...state.tasks, { ...placed('g', 'p1'), host: 'box' }]
+  render(tab())
+  fireEvent.click(screen.getByRole('button', { name: /^Hosts/ }))
+  const names = await vi.waitFor(() => screen.getAllByRole('menuitemradio').map((item) => item.textContent))
+  expect(names).toEqual(['All hosts', 'studio', 'build-box'])
+})
+
 it('narrows by repository on the host too, and leaves the done ones out under another state', async () => {
   open()
   fireEvent.click(screen.getByRole('button', { name: /^State/ }))
@@ -246,6 +262,24 @@ it('shares the edges of the other tabs: tools, headings, Pause project and rows'
   expect(screen.getByRole('textbox').closest('.h-11')!.className).toContain('px-5')
   for (const heading of screen.getAllByRole('heading')) expect(heading.className).toContain('px-2')
   expect(screen.getByRole('button', { name: 'Pause project' }).closest('.px-3')).toBe(area)
+})
+
+it('folds a group from its whole heading without filling it, the focus ring around its words alone', () => {
+  open()
+  const button = screen.getByRole('button', { name: /^Working/ })
+  expect(button.className).toMatch(/(^|\s)flex-1(\s|$)/)
+  expect(button.className).toContain('hover:bg-transparent')
+  expect(button.className).not.toMatch(/hover:bg-fill-hover|focus-visible:ring-3/)
+  const words = button.firstElementChild!
+  expect(words.textContent).toBe('Working1')
+  expect(words.className).toContain('group-focus-visible/fold:ring-2')
+  expect(words.querySelector('svg')).toBeTruthy()
+  const drawn = words.className
+  // A search opens every group, and its headings keep the same box without the button.
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Fix a' } })
+  const heading = screen.getByRole('heading', { name: /^Working/ })
+  expect(heading.querySelector('[aria-expanded]')).toBeNull()
+  expect(heading.firstElementChild!.className).toBe(drawn)
 })
 
 const place = () => document.querySelector('[data-list-place]')!.getAttribute('data-list-place')

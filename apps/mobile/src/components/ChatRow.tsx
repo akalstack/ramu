@@ -216,6 +216,8 @@ export const ChatRow = memo(function ChatRow({
   const hostPart = [placeHost ? shortHostName(placeHost) : '', online ? '' : strings.offline]
     .filter(Boolean)
     .join(' · ')
+  // In a chat's own list the host is a part of its own, which gives way after the branch and before the repository.
+  const ownPart = inBoard && !!placeHost
   const where = [projectName ?? (inChats ? '' : say('No repository')), hostPart].filter(Boolean).join(' · ')
   // Every agent that has worked here, named to VoiceOver only: the desktop's thread list draws no agent marks, and the
   // same mark on every row said nothing.
@@ -453,7 +455,7 @@ export const ChatRow = memo(function ChatRow({
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
                 <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                   {[
-                    projectName || hostPart ? (
+                    projectName || (hostPart && !ownPart) ? (
                       <Fact
                         key="project"
                         size={font.control}
@@ -467,10 +469,20 @@ export const ChatRow = memo(function ChatRow({
                         }
                         // The project is read first, so it keeps its name and the fact after it is shortened instead;
                         // alone it takes the line up to the status word.
-                        max={fact ? '45%' : undefined}
-                        grow={!fact}
+                        max={fact && !ownPart ? '45%' : undefined}
+                        shrink={ownPart || !fact ? 1 : 0}
                       >
-                        {[projectName, hostPart].filter(Boolean).join(' · ')}
+                        {[projectName, ownPart ? '' : hostPart].filter(Boolean).join(' · ')}
+                      </Fact>
+                    ) : null,
+                    ownPart ? (
+                      <Fact
+                        key="host"
+                        size={font.control}
+                        icon={!online && !projectName ? <CloudOff size={11} color={c.text2} /> : undefined}
+                        shrink={20}
+                      >
+                        {hostPart}
                       </Fact>
                     ) : null,
                     fact?.kind === 'pull-request' ? (
@@ -478,7 +490,13 @@ export const ChatRow = memo(function ChatRow({
                         key="fact"
                         accessible
                         accessibilityLabel={prLabel ?? undefined}
-                        style={{ flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 1, minWidth: 0 }}
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 3,
+                          flexShrink: ownPart ? 0 : 1,
+                          minWidth: 0,
+                        }}
                       >
                         {prGlyph}
                         <T
@@ -497,7 +515,14 @@ export const ChatRow = memo(function ChatRow({
                         ) : null}
                       </View>
                     ) : fact?.kind === 'branch' ? (
-                      <Fact key="fact" size={font.control} icon={<GitBranch size={11} color={c.text2} />} grow middle>
+                      <Fact
+                        key="fact"
+                        size={font.control}
+                        icon={<GitBranch size={11} color={c.text2} />}
+                        shrink={ownPart ? 400 : 1}
+                        min={ownPart ? 40 : 0}
+                        middle
+                      >
                         {fact.branch}
                       </Fact>
                     ) : null,
@@ -532,13 +557,14 @@ export const ChatRow = memo(function ChatRow({
   )
 }, sameRow)
 
-/** One fact on a thread's detail line: an optional small mark and a word or two. `grow` lets a long one take the spare width. */
+/** One fact on a thread's detail line: an optional small mark and a word or two. `shrink` is how readily it gives way. */
 function Fact({
   icon,
   label,
   tone = 'text2',
   size = font.caption,
-  grow,
+  shrink = 0,
+  min = 0,
   max,
   middle,
   children,
@@ -547,7 +573,9 @@ function Fact({
   label?: string
   tone?: 'accent' | 'need' | 'bad' | 'text2'
   size?: number
-  grow?: boolean
+  shrink?: number
+  /** The width it keeps however narrow the line. */
+  min?: number
   /** Keeps its words before the ones after it, up to this share of the line. */
   max?: `${number}%`
   /** Cuts the middle rather than the end, so a branch keeps its distinctive end. */
@@ -562,8 +590,8 @@ function Fact({
         flexDirection: 'row',
         alignItems: 'center',
         gap: 4,
-        flexShrink: grow ? 1 : 0,
-        minWidth: 0,
+        flexShrink: shrink,
+        minWidth: min,
         ...(max ? { maxWidth: max } : null),
       }}
     >

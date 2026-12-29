@@ -754,20 +754,41 @@ it('lets go of the focus after a mouse click, and keeps it after a key press', (
   expect(blur).toHaveBeenCalledOnce()
 })
 
-it('names the host of a thread in its chat’s list only when it runs elsewhere, and not that the chat started it', () => {
-  state.computers = {
-    computers: [
-      { id: 'b', name: 'This host', local: true },
-      { id: state.host.id, name: 'mac-mini' },
-    ],
-  } as typeof state.computers
+it('leaves out that the project started a thread in its own list', () => {
   const started = { ...task, startedFrom: { groupId: 'g', taskId: 'chat', title: 'Plan' } } as Task
-  const draw = (ofChat?: 'here' | 'elsewhere') =>
-    TaskRow({ task: started, projectName: 'ramu', wide: true, hideHost: true, ofChat })
-  expect(renderToStaticMarkup(draw('elsewhere'))).toContain('mac-mini')
-  expect(renderToStaticMarkup(draw('here'))).not.toContain('mac-mini')
-  const marked = (ofChat?: 'here') =>
+  const marked = (ofChat?: boolean) =>
     elements(TaskRow({ task: started, projectName: 'ramu', ofChat })).some((node) => node.type === GitFork)
-  expect(marked('here')).toBe(false)
+  expect(marked(true)).toBe(false)
   expect(marked()).toBe(true)
+})
+
+it('names every host in a project’s list by its real name, whichever computer it is read on', () => {
+  const pullRequest = { number: 568, state: 'open', stage: 'review-required', url: 'u' } as Task['pullRequest']
+  const text = (more: Partial<Task> = {}) =>
+    renderToStaticMarkup(TaskRow({ task: { ...task, ...more }, projectName: 'ramu', wide: true, ofChat: true }))
+      .match(/task-detail.*/)![0]
+      .replace(/<[^>]*>/g, '')
+  const on = (own: { name: string; local?: boolean; ownName?: string }, ...others: { name: string }[]) => {
+    state.computers = {
+      computers: [{ id: state.host.id, ...own }, ...others.map((host) => ({ id: host.name, ...host }))],
+    } as typeof state.computers
+  }
+  // On the computer the thread runs on, then on another one that is paired with it.
+  on({ name: 'This host', local: true, ownName: 'studio.local' }, { name: 'laptop' })
+  expect(text({ pullRequest })).toMatch(/ramu·studio·.*#568/)
+  on({ name: 'studio.local' }, { name: 'This host' })
+  expect(text({ pullRequest })).toMatch(/ramu·studio·.*#568/)
+  expect(text({ branch: 'fix/login' })).toMatch(/ramu·studio·.*fix\/login/)
+  // Nothing better is known for it.
+  on({ name: 'This host', local: true }, { name: 'laptop' })
+  expect(text()).toContain('ramu·This host')
+  // One host: the same name on every row would say nothing.
+  on({ name: 'This host', local: true, ownName: 'studio' })
+  expect(text()).not.toMatch(/studio|This host/)
+  state.host = { id: 'remote', status: 'offline' }
+  on({ name: 'studio' }, { name: 'laptop' })
+  expect(text()).toContain('ramu·studio · Offline')
+  // The project summary's one line stays short.
+  const short = renderToStaticMarkup(TaskRow({ task, projectName: 'ramu', oneLine: true, ofChat: true }))
+  expect(short).not.toContain('studio')
 })

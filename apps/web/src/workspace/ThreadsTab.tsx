@@ -20,6 +20,7 @@ import { isConversation } from '@ramu/shared/chat/conversations'
 import { BOARD_VIEW, boardChoices, narrowing } from '@ramu/shared/chat/workViews'
 import { listSteps, type ListSteps } from '@ramu/shared/listSteps'
 import { isArchivedThread } from '@ramu/shared/archivedThreads'
+import { rowHostName } from '@ramu/shared/hostLabel'
 import type { Project, Task } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { ListDetail } from '@/components/list-detail'
@@ -244,7 +245,11 @@ function ThreadsList({
       ? [...sections, { group: 'done', threads: [] }]
       : sections
   const threadCount = openCount + done.part.total
-  const hostName = (id: string) => computers.find((computer) => computer.id === id)?.name ?? id
+  // As the rows name them.
+  const hostName = (id: string) => {
+    const computer = computers.find((computer) => computer.id === id)
+    return computer ? rowHostName(computer) : id
+  }
   return (
     <div role="group" aria-label={t('Threads')} className="flex min-h-0 min-w-0 flex-1 flex-col">
       <TabTools
@@ -285,7 +290,7 @@ function ThreadsList({
           ) : 'line' in item ? (
             <MoreDoneLine next={item.line} missing={item.missing} onMore={done.more} />
           ) : (
-            <ThreadLine thread={item.thread} chatHost={host} selected={item.key === openKey} open={open} />
+            <ThreadLine thread={item.thread} selected={item.key === openKey} open={open} />
           )
         }
       />
@@ -333,8 +338,9 @@ function GroupHead({
   /** What the list as a whole offers, at the end of its first heading. */
   end?: ReactNode
 }) {
+  // One box whether it folds or not, so the name stands in the same place. Its negative margin is the ring's room.
   const words = (
-    <>
+    <span className="-mx-1 flex h-6 min-w-0 items-center gap-1.5 rounded-(--radius-control) px-1 group-focus-visible/fold:ring-2 group-focus-visible/fold:ring-ring/50 group-focus-visible/fold:ring-inset">
       <span className="truncate">{t(THREAD_BOARD_LABELS[group])}</span>
       <span
         className={cn(
@@ -344,7 +350,17 @@ function GroupHead({
       >
         {formatCount(count)}
       </span>
-    </>
+      {open !== undefined && (
+        <ChevronDown
+          size={12}
+          aria-hidden="true"
+          className={cn(
+            'flex-none',
+            open ? 'opacity-0 group-hover/fold:opacity-100 group-focus-visible/fold:opacity-100' : '-rotate-90',
+          )}
+        />
+      )}
+    </span>
   )
   return (
     <div
@@ -358,8 +374,9 @@ function GroupHead({
         <Button
           variant="ghost"
           size="xs"
+          // A heading, not a row: the whole line folds it, but only its words answer the pointer and hold the focus ring.
           className={cn(
-            'group/fold -ml-2 min-w-0 flex-1 justify-start gap-1.5 text-caption font-medium text-muted-foreground aria-[current=true]:text-foreground',
+            'group/fold -ml-2 min-w-0 flex-1 justify-start border-0 hover:bg-transparent focus-visible:ring-0 text-caption font-medium text-muted-foreground aria-[current=true]:text-foreground',
             !end && '-mr-2',
           )}
           aria-expanded={open}
@@ -368,13 +385,6 @@ function GroupHead({
           onClick={onToggle}
         >
           {words}
-          <ChevronDown
-            size={12}
-            aria-hidden="true"
-            className={
-              open ? 'opacity-0 group-hover/fold:opacity-100 group-focus-visible/fold:opacity-100' : '-rotate-90'
-            }
-          />
         </Button>
       )}
       {end}
@@ -410,13 +420,11 @@ function PauseChat({ chatId, paused }: { chatId: string; paused: boolean }) {
 /** The app's thread row, acting through the thread's own host. */
 export const ThreadLine = memo(function ThreadLine({
   thread,
-  chatHost,
   selected,
   open,
   oneLine,
 }: {
   thread: PlacedThread<Task>
-  chatHost: string
   /** The one open beside the list. */
   selected: boolean
   open: (thread: PlacedThread<Task>) => void
@@ -442,8 +450,7 @@ export const ThreadLine = memo(function ThreadLine({
         oneLine={!!oneLine}
         projectName={oneLine === 'plain' ? undefined : threadProjectName(projects, task.projectId)}
         projectIcon={projectIcon}
-        hideHost
-        ofChat={host === chatHost ? 'here' : 'elsewhere'}
+        ofChat
         chat={chat}
       />
     </HostScope>

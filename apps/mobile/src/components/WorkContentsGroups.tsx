@@ -43,8 +43,6 @@ export function WorkContentsGroups({
   const { list: pullList, hosts: pullHosts, total: pullTotal } = contents.pullRequests
   const pulls = isConversation(chat) ? pullList.view(pullHosts, {}).rows : []
   const pullsShown = pulls.slice(0, SUMMARY_SHOWN)
-  // One thread's name on every row would say nothing.
-  const severalThreads = new Set(pullsShown.map(({ host, threadId }) => `${host}:${threadId}`)).size > 1
   const { list: artifactList, hosts: artifactHosts, total: artifactTotal } = contents.artifacts
   const artifacts = artifactList.view(artifactHosts, {}).rows
   const { routines } = contents.routines
@@ -54,19 +52,12 @@ export function WorkContentsGroups({
     <>
       {pulls.length ? (
         <Group foldKey="info-pulls" title={say('Pull requests')} total={pullTotal} onAll={all('pulls')}>
-          {pullsShown.map(({ host, pullRequest, threadId, threadTitle }) => (
+          {pullsShown.map(({ host, pullRequest }) => (
             <SheetOption
               key={pullRequest.url}
               icon={GitPullRequest}
               title={`#${pullRequest.number} ${pullRequest.title}`}
-              foot={
-                <PullRequestFoot
-                  state={taskPullRequestState(pullRequest)}
-                  {...(severalThreads && !(host === chat.computerId && threadId === chat.taskId)
-                    ? { thread: threadTitle }
-                    : {})}
-                />
-              }
+              foot={<PullRequestFoot state={taskPullRequestState(pullRequest)} />}
               onPress={() => leave(() => openPullRequestLink(latest(), router, host, pullRequest.url, say))}
             />
           ))}

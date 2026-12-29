@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { followHostName, looksAutoNamed, shortHostName } from '../src/hostLabel'
+import { followHostName, looksAutoNamed, rowHostName, shortHostName } from '../src/hostLabel'
 
 describe('shortHostName', () => {
   it('keeps the first label of a network name', () => {
@@ -22,6 +22,12 @@ describe('looksAutoNamed', () => {
       expect(looksAutoNamed(name)).toBe(true)
     for (const name of ['Build box', 'studio', 'ip-box', 'v1.2']) expect(looksAutoNamed(name)).toBe(false)
   })
+})
+
+it('names a host in a mixed list by what it is called, else by what the device lists it as', () => {
+  expect(rowHostName({ name: 'This host', ownName: 'studio.local' })).toBe('studio')
+  expect(rowHostName({ name: 'This host', ownName: ' ' })).toBe('This host')
+  expect(rowHostName({ name: 'build-box.example.internal' })).toBe('build-box')
 })
 
 describe('followHostName', () => {

@@ -11,6 +11,13 @@ export function shortHostName(name: string): string {
 }
 
 /**
+ * A host as a list that mixes hosts names it. The desktop lists the computer it runs on as "This host", which does not
+ * say which one that is, so its own name is used where it is known.
+ */
+export const rowHostName = (host: { name: string; ownName?: string }): string =>
+  shortHostName(host.ownName?.trim() || host.name)
+
+/**
  * A name a computer was left with because nobody chose one: a cloud machine's `ip-172-31-5-9`, a bare address, or
  * `localhost`. Such a host is worth a name of its own.
  */

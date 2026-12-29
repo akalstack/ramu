@@ -1304,6 +1304,13 @@ async function main() {
   let thisDevice: DeviceOs | undefined
   // The id other devices know it by, which a thread continued from or to it is linked with.
   let thisHostId: string | undefined
+  // What it is called in Ramu, which lists that mix hosts name it by.
+  let thisName: string | undefined
+  const noteOwnName = ({ name }: { name: string }) => {
+    if (name === thisName) return
+    thisName = name
+    announce()
+  }
   void runtimeInvoke(runtime, 'background.status')
     .then((status) => {
       thisDevice = status.os
@@ -1316,6 +1323,7 @@ async function main() {
     ssh,
     deviceName: systemHostName(),
     localName: () => t('This host'),
+    ownName: () => thisName,
     localHostId: () => thisHostId,
     local: runtime,
     follow: (target, sessionIds) =>
@@ -1362,8 +1370,14 @@ async function main() {
       (hosts) => computers.useListing(hosts),
       () => {},
     )
-  void readAccountHosts()
-  setInterval(() => void readAccountHosts(), 5 * 60_000).unref()
+  // Another device may rename this computer too, so its name is read again with the listing.
+  const readOwnName = () => runtimeInvoke(runtime, 'host.name').then(noteOwnName, () => {})
+  const readNames = () => {
+    void readAccountHosts()
+    void readOwnName()
+  }
+  readNames()
+  setInterval(readNames, 5 * 60_000).unref()
   const overviewReads = new HostOverviewQueue(async (id) => {
     if (!computers.exists(id) || computers.status(id) !== 'connected') throw new Error('That host is not connected')
     const endpoint = computers.endpoint(id)
@@ -2362,7 +2376,9 @@ async function main() {
       await desktopUpdater.prepare(updateStatus!)
       return updateView(updateStatus!)
     }
-    return runtimeInvokeRecoverable(target, method, args, keyed)
+    const result = await runtimeInvokeRecoverable(target, method, args, keyed)
+    if (method === 'network.renameHost' && !remote) void readOwnName()
+    return result
   }
   // Reads a window can still give up, by window and the number it gave them.
   const waitingReads = new Map<string, AbortController>()
