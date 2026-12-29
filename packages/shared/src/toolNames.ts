@@ -13,6 +13,11 @@ const RENAMED_TOOLS: Readonly<Record<string, string>> = {
   list_projects: 'list_repositories',
 }
 
+/** Tools that became one way to call another. They are kept apart from the renamed: the other tool has its own calls. */
+const MERGED_TOOLS: Readonly<Record<string, { name: string; args: Fields }>> = {
+  browser_screenshot: { name: 'browser_snapshot', args: { picture: true, outline: false } },
+}
+
 interface RenamedInput {
   /** Where the input sits: nothing for the call itself, `x` for an object in it, `x[]` for each entry of a list. */
   in?: string
@@ -47,8 +52,10 @@ type Fields = Record<string, unknown>
 const isFields = (value: unknown): value is Fields => !!value && typeof value === 'object' && !Array.isArray(value)
 
 /** The name a tool has now, for one an agent, a saved approval or an old transcript may still call by its old name. */
-export const currentToolName = (name: string): string =>
-  Object.hasOwn(RENAMED_TOOLS, name) ? RENAMED_TOOLS[name]! : name
+export const currentToolName = (name: string): string => mergedTool(name)?.name ?? renamedTool(name)
+
+const renamedTool = (name: string): string => (Object.hasOwn(RENAMED_TOOLS, name) ? RENAMED_TOOLS[name]! : name)
+const mergedTool = (name: string) => (Object.hasOwn(MERGED_TOOLS, name) ? MERGED_TOOLS[name]! : undefined)
 
 /** Applies `rename` where the input sits in a call. */
 function atInput(args: Fields, place: string | undefined, rename: (fields: unknown) => unknown): Fields {
@@ -75,7 +82,9 @@ function renameInput(args: Fields, { in: place, old, now }: RenamedInput): Field
  * either could be the one meant.
  */
 export function currentToolCall(tool: string, input: unknown): { name: string; args: unknown } {
-  const name = currentToolName(tool)
+  const merged = mergedTool(tool)
+  if (merged) return { name: merged.name, args: { ...(isFields(input) ? input : {}), ...merged.args } }
+  const name = renamedTool(tool)
   if (!isFields(input)) return { name, args: input }
   const renamed = Object.hasOwn(RENAMED_INPUTS, name) ? renameInput(input, RENAMED_INPUTS[name]!) : input
   return {
@@ -96,7 +105,7 @@ export function savedToolCall(tool: string, input: unknown): { tool: string; inp
   const [, prefix, name] = RAMU_TOOL.exec(tool) ?? []
   if (!prefix || !name) return { tool, input }
   const before = (called: string, args: unknown): { name: string; args: unknown } => {
-    const now = currentToolName(called)
+    const now = renamedTool(called)
     const was = OLD_NAMES.get(now) ?? now
     if (!isFields(args)) return { name: was, args }
     const renamed = Object.hasOwn(RENAMED_INPUTS, now) ? RENAMED_INPUTS[now]! : null

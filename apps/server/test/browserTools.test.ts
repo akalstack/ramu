@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { mkdtemp, writeFile, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
@@ -7,16 +7,25 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { DesktopBrowserBroker } from '../src/browser/desktopBroker'
 import { registerBrowserTools } from '../src/browser/tools'
+import { acceptOldToolNames } from '../src/agent/toolRegistry'
 import type { AgentSessionInfo } from '@ramu/shared/types'
 import type { BrowserBridgeRequest } from '@ramu/shared/browserBridge'
 
+const PAGE = [{ depth: 0, role: 'button', name: 'Go', ref: 1 }]
 const cleanup: (() => Promise<void>)[] = []
 let runs = 0
 afterEach(async () => {
   for (const close of cleanup.splice(0)) await close()
 })
 async function setup(
-  options: { integrated?: boolean; helper?: boolean; cwd?: string; access?: 'edits' | 'full'; approve?: boolean } = {},
+  options: {
+    integrated?: boolean
+    helper?: boolean
+    cwd?: string
+    access?: 'edits' | 'full'
+    approve?: boolean
+    page?: boolean
+  } = {},
 ) {
   const messages: BrowserBridgeRequest[] = []
   let token = ''
@@ -44,7 +53,9 @@ async function setup(
                         element: { selector: '#save', label: '<button#save>' },
                         image: { mimeType: 'image/jpeg', data: 'AA==', width: 1, height: 1 },
                       }
-                  : { accepted: true },
+                  : message.command.kind === 'snapshot' && options.page
+                    ? { snapshot: 1, url: 'https://a.test', title: 'A', nodes: PAGE }
+                    : { accepted: true },
       ),
     )
     return true
@@ -69,6 +80,7 @@ async function setup(
   // The host builds a new tool server for every request a provider makes; `connect` stands for one of them.
   const connect = async () => {
     const server = new McpServer({ name: 'ramu', version: 'test' })
+    acceptOldToolNames(server)
     registerBrowserTools(
       server,
       broker,
@@ -282,8 +294,48 @@ it('rejects invalid element references and oversized text before dispatch', asyn
   expect(messages).toEqual([])
 })
 
-it('returns a browser screenshot through MCP image content and keeps named profile ids as metadata', async () => {
+it('answers an unread page with its outline and a picture, and a read one with the picture alone', async () => {
+  const { client, messages } = await setup({ page: true })
+  const tabId = '8b360495-a21b-4bf6-9970-bc05cc2c1183'
+  const look = async (args: object) => {
+    const answer = await client.callTool({ name: 'browser_snapshot', arguments: { tabId, ...args } })
+    return (answer.content as { type: string }[]).map(({ type }) => type)
+  }
+  expect(await look({ picture: true })).toEqual(['text', 'text', 'image', 'text'])
+  expect(await look({ picture: true })).toEqual(['image', 'text'])
+  expect(await look({ picture: true, outline: true })).toEqual(['text', 'text', 'image', 'text'])
+  expect(await look({ picture: true, find: 'Go' })).toEqual(['text', 'text', 'image', 'text'])
+  expect(await look({})).toEqual(['text', 'text'])
+  // A point on the picture can be clicked however it was taken.
+  await client.callTool({ name: 'browser_click', arguments: { tabId, x: 0, y: 0 } })
+  expect(messages.find(({ command }) => command.kind === 'click')?.command).toMatchObject({ x: 0, y: 0 })
+  await client.callTool({ name: 'browser_navigate', arguments: { tabId, url: 'https://b.test' } })
+  expect(await look({ picture: true })).toEqual(['image', 'text'])
+})
+
+it('keeps a picture the person asked for as a file, and only then', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'ramu-picture-'))
+  vi.stubEnv('HOME', home)
+  vi.stubEnv('USERPROFILE', home)
+  cleanup.push(async () => {
+    vi.unstubAllEnvs()
+    await rm(home, { recursive: true, force: true })
+  })
+  const { client } = await setup()
+  const tabId = '8b360495-a21b-4bf6-9970-bc05cc2c1183'
+  await client.callTool({ name: 'browser_snapshot', arguments: { tabId, picture: true } })
+  expect(await readdir(home)).toEqual([])
+  const answer = await client.callTool({ name: 'browser_snapshot', arguments: { tabId, outline: false, save: true } })
+  const [image, facts] = answer.content as { type: string; text: string }[]
+  expect(image!.type).toBe('image')
+  const { path } = JSON.parse(facts!.text) as { path: string }
+  expect(path.startsWith(join(home, 'Ramu-screenshots', 'thread'))).toBe(true)
+  expect((await readFile(path)).toString('base64')).toBe('AA==')
+})
+
+it('answers the old browser_screenshot without listing it, and keeps named profile ids as metadata', async () => {
   const { client, messages } = await setup()
+  expect((await client.listTools()).tools.map(({ name }) => name)).not.toContain('browser_screenshot')
   const tabId = '8b360495-a21b-4bf6-9970-bc05cc2c1183'
   const image = await client.callTool({ name: 'browser_screenshot', arguments: { tabId } })
   expect(image.content).toEqual([

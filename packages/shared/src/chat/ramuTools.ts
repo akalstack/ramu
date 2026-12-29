@@ -88,7 +88,6 @@ const KNOWN = new Set([
   'browser_pick',
   'browser_resize',
   'browser_save_download',
-  'browser_screenshot',
   'browser_scroll',
   'browser_select',
   'browser_set_appearance',
@@ -1049,7 +1048,6 @@ const SURFACE_TOOLS: Record<string, [done: string, running: string, icon: RamuTo
   browser_navigate: ['Navigated browser', 'Navigating browser', 'wrench'],
   browser_list: ['Listed browser tabs', 'Listing browser tabs', 'search'],
   browser_snapshot: ['Read the page', 'Reading the page', 'search'],
-  browser_screenshot: ['Looked at the page', 'Looking at the page', 'search'],
   browser_pick: ['Got the element you picked', 'Waiting for you to pick an element', 'search'],
   browser_click: ['Clicked in browser', 'Clicking in browser', 'wrench'],
   browser_type: ['Typed in browser', 'Typing in browser', 'wrench'],
@@ -1099,7 +1097,7 @@ function describeSurfaceTool(
   const entry = SURFACE_TOOLS[name]
   if (!entry) return null
   // A read that also took a picture is one that looked.
-  const [done, running, icon] = (args.picture === true && LOOKED[name]) || entry
+  const [done, running, icon] = ((args.picture === true || args.save === true) && LOOKED[name]) || entry
   // An app is named, and read unless its picture came with it.
   if ((name === 'computer_observe' || name === 'test_device_observe') && text(data.app)) {
     const seen = data.picture === true
