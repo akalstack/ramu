@@ -56,7 +56,7 @@ rl.on('line', line => {
   if (m.method === 'thread/fork' && m.params.threadId === 'archived-thread' && !globalThis.unarchived) { send({id:m.id,error:{code:-32600,message:'session archived-thread is archived. Run \\\`codex unarchive archived-thread\\\` to unarchive it first.'}}); return; }
   if (m.method === 'thread/unarchive') { globalThis.unarchived = true; send({id:m.id,result:{}}); return; }
   if (m.method === 'thread/fork') send({id:m.id,result:{thread:{id:'fork-1'}}});
-  if (m.method === 'thread/start' || m.method === 'thread/resume') send({id:m.id,result:{thread:{id:'thread-1'},model:'codex-wire'}});
+  if (m.method === 'thread/start' || m.method === 'thread/resume') send({id:m.id,result:{thread:{id:'thread-1'},model:'codex-wire',approvalsReviewer:process.env.RAMU_REVIEWER || 'user'}});
   if (m.method === 'thread/read') {
     const id = m.params.threadId;
     if (id === 'missing') { send({id:m.id,error:{message:'Missing helper history'}}); return; }
@@ -280,6 +280,24 @@ describe('Codex app-server wire adapter', () => {
       } finally {
         await runner.stop()
       }
+    }
+  })
+  it.each([
+    ['user', 'auto', false],
+    ['auto_review', 'auto', true],
+    ['guardian_subagent', 'auto', true],
+    ['auto_review', 'edits', false],
+  ] as const)('says whether Codex reviews connector calls itself: %s in %s', async (reviewer, access, expected) => {
+    vi.stubEnv('RAMU_REVIEWER', reviewer)
+    const setReviewed = vi.fn()
+    const runner = createCodexRunner(scope, { ...DEFAULT_AGENT_SETTINGS, provider: 'codex', access }, () => {})
+    runner.setConnectorCalls!({ setReviewed, escalate: () => {} })
+    try {
+      await runner.start('hello', null)
+      expect(setReviewed).toHaveBeenLastCalledWith(expected)
+    } finally {
+      await runner.stop()
+      vi.stubEnv('RAMU_REVIEWER', undefined)
     }
   })
   it('declares the always-loaded Ramu tools as dynamic tools and answers their calls through Ramu’s endpoint', async () => {

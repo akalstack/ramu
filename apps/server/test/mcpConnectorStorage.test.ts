@@ -79,8 +79,8 @@ it('retains host identity and approvals in real SQLite and marks interrupted cal
         connection.id,
         'catalog',
         'read',
-      ).requiresApproval,
-    ).toBe(false)
+      ).alwaysAllowed,
+    ).toBe(true)
   } finally {
     db.close()
     rmSync(directory, { recursive: true, force: true })

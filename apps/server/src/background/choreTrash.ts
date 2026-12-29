@@ -9,7 +9,7 @@ import type { ChoreStep } from '@ramu/shared/types'
 import type { Db } from '../db'
 import { isInside, ramuFolder } from '../workspace/ramuFolder'
 
-/** Moving more than this many files at once asks the person first, in every access mode. */
+/** Moving more than this many files at once asks the person first, outside Full access. */
 const ASK_ABOVE = 20
 const STEP_KEY = 'chore-step:'
 const DAY = 86_400_000
@@ -300,7 +300,7 @@ export function registerChoreTools(server: McpServer, trash: ChoreTrash, host: C
   server.registerTool(
     'files_trash',
     {
-      description: `Delete files or folders by moving them to Ramu's trash (~/Ramu/.trash, kept for the days the person chose, 30 by default), where the person can undo it. Use this instead of rm whenever you delete something the person may want back. More than ${ASK_ABOVE} files at once ask the person first; if they decline, do not retry. Returns the step id that files_undo takes.`,
+      description: `Delete files or folders by moving them to Ramu's trash (~/Ramu/.trash, kept for the days the person chose, 30 by default), where the person can undo it. Use this instead of rm whenever you delete something the person may want back. More than ${ASK_ABOVE} files at once ask the person first outside Full access; if they decline, do not retry. Returns the step id that files_undo takes.`,
       inputSchema: { paths: PATHS, why: WHY },
     },
     ({ paths, why }, extra) =>

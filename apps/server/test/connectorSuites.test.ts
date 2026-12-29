@@ -8,6 +8,7 @@ import { HostCredentialStore } from '../src/credentials/store'
 import { ConnectorService } from '../src/connectors/service'
 import { McpConnectorService } from '../src/connectors/mcp/service'
 import { McpConnectorStorage } from '../src/connectors/mcp/storage'
+import { callAsks } from '../src/connectors/mcp/asks'
 import type { ExternalMcpSession } from '../src/connectors/mcp/policy'
 import { registerMcpConnectorHandlers } from '../src/ipc/handlers/mcpConnectors'
 import type { HandlerContext } from '../src/ipc/types'
@@ -188,14 +189,16 @@ describe('the built-in Google connector', () => {
     const status = h.invoke('mcpConnectors.status') as McpConnectorManagement
     const gmailTools = status.connections.find((entry) => entry.connection.id === server('gmail'))!.granted![0]!.tools
     const choice = (name: string) => gmailTools.find((tool) => tool.name === name)?.approval
-    expect(choice('gmail_search')).toBe('connection')
-    expect(choice('gmail_read')).toBe('connection')
+    // Every tool follows the thread's access mode until the person chooses otherwise.
+    expect(choice('gmail_search')).toBe('always')
     expect(choice('gmail_send')).toBe('always')
     expect(choice('gmail_draft')).toBe('always')
 
     // "Summarize my unread mail every morning": a routine's run reads without a card…
     const approve = vi.fn(async () => false)
-    const gateway = h.manager.gateway('routine-run', h.session, approve)
+    const gateway = h.manager.gateway('routine-run', h.session, approve, undefined, (tool, alwaysAllowed) =>
+      callAsks(tool, alwaysAllowed, { access: 'auto', reviewed: false }),
+    )
     cleanup.push(() => gateway.close())
     const gmail = await gateway.discover(server('gmail'))
     expect(gmail.tools.map((tool) => tool.name)).toContain('gmail_search')
@@ -331,7 +334,13 @@ describe('the built-in Microsoft connector', () => {
     const status = h.invoke('mcpConnectors.status') as McpConnectorManagement
     const tools = status.connections.find((entry) => entry.connection.id === outlook)!.granted![0]!.tools
     expect(tools.find((tool) => tool.name === 'outlook_send')?.approval).toBe('always')
-    const gateway = h.manager.gateway('thread', h.session, async () => false)
+    const gateway = h.manager.gateway(
+      'thread',
+      h.session,
+      async () => false,
+      undefined,
+      () => false,
+    )
     cleanup.push(() => gateway.close())
     const catalog = await gateway.discover(outlook)
     const unread = await gateway.invoke(outlook, catalog.catalogRevision, 'outlook_search', { unread: true })

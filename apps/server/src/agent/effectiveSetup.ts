@@ -110,7 +110,7 @@ function hiddenOrBoth(
 
 const connectionReasons: Record<McpConnectorAccountReadiness['status'], string> = {
   ready:
-    'Checked and approved for this login. Its approved tools reach the thread through the shared_mcp server, and each call asks first.',
+    'Checked and approved for this login. Its approved tools reach the thread through the shared_mcp server, and follow the thread’s access mode.',
   'approval-needed': 'Review access for this login in Customize → MCP servers.',
   'sign-in-required': 'Sign in to the service in Customize → MCP servers.',
   unsupported: 'This connection cannot be used from this provider.',

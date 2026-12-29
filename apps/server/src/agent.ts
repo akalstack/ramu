@@ -21,7 +21,7 @@ import {
 import { claudeExecutable, identityConfiguration } from './providers/providerBinaries'
 import { DEFAULT_RUNNERS, sameRunnerForAll } from './providers/runners'
 import { providerAdapter } from './providers/adapters'
-import type { AgentRunnerFactory, ProviderRunners } from './agent/agentRunner'
+import type { AgentRunnerFactory, ConnectorCalls, ProviderRunners } from './agent/agentRunner'
 import type { Db } from './db'
 import type {
   ContextUsage,
@@ -89,6 +89,7 @@ import { isQuietReply } from '@ramu/shared/chat/quietReply'
 import type { CommandQueue } from './background/commandQueue'
 import type { AskedCommand } from './background/heavyRecognition'
 import type { HeavyKind } from '@ramu/shared/heavyCommands'
+import { actsForOthers } from './agent/readOnlyThreads'
 import type { SubagentGate } from './background/subagentGate'
 import { ContextUsageTracker } from './agent/contextUsage'
 import type { AgentHost, Collaborators } from './agent/hosts'
@@ -244,6 +245,8 @@ export class AgentService {
   commandWakes?: CommandWakes
   /** Decides which subagents and helpers may start; set by the host. */
   subagents?: SubagentGate
+  /** Where a session's agent says which MCP server calls it judges itself; see `ConnectorCalls`. */
+  connectorCalls?: (sessionId: string) => ConnectorCalls
   /** Told when a native subagent ended, so a start waiting for room is looked at again. */
   subagentFreed?: () => void
   /** Where agents' heavy commands (installs, test suites, builds) wait for room on the host; set by the host. */
@@ -487,6 +490,7 @@ export class AgentService {
       takeHeldClaudeTokens: () => this.takeHeldClaudeTokens?.() ?? [],
       settleTasks: (...a) => parts.tasks.settleTasks(...a),
       subagentGate: () => this.subagents,
+      connectorCalls: (id) => this.connectorCalls?.(id),
       commandQueue: () => this.commandQueue,
       heavyKind: (asked) => this.heavyKind?.(asked) ?? null,
       backgroundCommandEnded: (id, agentId, toolUseId) => this.commandQueue?.taskEnded(id, agentId, toolUseId),
@@ -1019,6 +1023,18 @@ export class AgentService {
   }
   requestPermission(...args: Parameters<UserRequests['requestPermission']>) {
     return this.parts.requests.requestPermission(...args)
+  }
+  /**
+   * Whether the thread does what it is asked without Ramu asking first: Full access, except for a thread that answers
+   * someone else (a read-only one) or that another host's agent started, here or further up.
+   */
+  actsFreely(id: string): boolean {
+    const session = this.get(id)
+    return session.settings.access === 'full' && !actsForOthers(this.db, session.taskId)
+  }
+  /** Asks the person unless the thread acts freely. */
+  askUnlessFree(...args: Parameters<UserRequests['requestPermission']>): Promise<boolean> {
+    return this.actsFreely(args[0]) ? Promise.resolve(true) : this.requestPermission(...args)
   }
   /** The thread is being deleted: its cards expire, even those that outlive a process. */
   expireRequests(id: string): void {

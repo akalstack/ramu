@@ -117,7 +117,7 @@ export function BuiltInConnectors({
   /**
    * Once signed in: a suite's parts come on together and its card stays open; a service that signs in with its own
    * account opens that sign-in, as a key would be asked for; else choosing what its first MCP server's tools may do,
-   * since some of its tools should ask before they run.
+   * since the person may want some of its tools off.
    */
   const nextStep = (connector: InstalledConnector) => {
     if (connector.parts) {
@@ -445,7 +445,7 @@ function ConnectorDetail({
                   <span className="truncate text-control text-foreground">{part.label}</span>
                   <span className="text-muted-foreground">
                     {part.on
-                      ? t('Choose which tools ask before they run')
+                      ? t('Choose which tools agents get and which always run')
                       : t('Off: threads and routines do not get its tools.')}
                   </span>
                 </span>
@@ -482,7 +482,7 @@ function ConnectorDetail({
                       <span className="flex min-w-0 flex-col">
                         <span className="truncate text-control text-foreground">{server.name}</span>
                         <span className="text-muted-foreground">
-                          {t('Connector · MCP server. Choose which tools ask before they run.')}
+                          {t('Connector · MCP server. Choose which tools agents get and which always run.')}
                         </span>
                       </span>
                     </span>

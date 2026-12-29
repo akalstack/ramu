@@ -340,7 +340,7 @@ import { scratchpadUses } from './background/scratchpadUses'
 import { worktreeMakers, worktreeUses } from './background/worktreeOwners'
 import { describeDisks, registerStorageTools } from './background/storageTools'
 import { removalCommands } from '@ramu/shared/chat/taskRemoval'
-import { isHelperThread, isReadOnlyThread } from './agent/readOnlyThreads'
+import { actsForOthers, isHelperThread, isReadOnlyThread } from './agent/readOnlyThreads'
 import { LIVE_PULL_REQUEST_PATH, LivePullRequests } from './background/livePullRequests'
 import { GithubAppEvents } from './background/githubAppEvents'
 import { kindOfOrigin } from './workspace/forge/route'
@@ -2875,7 +2875,7 @@ const issueWriteBack = new IssueWriteBack({
   ask: (taskId, subject, detail) => {
     const session = agents.list(taskId).findLast((entry) => !entry.parentId)
     if (!session || !['starting', 'running'].includes(session.state)) return null
-    return agents.requestPermission(session.id, subject, detail)
+    return agents.askUnlessFree(session.id, subject, detail)
   },
   link: (tracker, issue, pr) => connectors.linkPullRequest(tracker, issue, pr),
   getState: (key, fallback) => workspace.getAppState(key, fallback),
@@ -3012,7 +3012,16 @@ const externalTools = new ExternalSessionTools(
     allowed: (sessionId) => agents.launchSettings(sessionId).asyncQuestions,
     deliver: (sessionId, text, from) => agents.deliverUpdate(sessionId, text, from),
   },
+  // A thread that works for someone else asks as Allow edits does, whatever its own access.
+  (sessionId) => {
+    const { taskId, settings } = agents.get(sessionId)
+    return actsForOthers(db, taskId) ? 'edits' : settings.access
+  },
 )
+agents.connectorCalls = (sessionId) => ({
+  setReviewed: (reviewed) => externalTools.setReviewed(sessionId, reviewed),
+  escalate: (tool, input) => externalTools.escalate(sessionId, tool, input),
+})
 /** What each session's agent loads from its own files, read when it launches, since that is when the agent reads them. */
 const ownServers = new Map<string, { login: string; servers: Declared[] }>()
 const mcpConfigDirsOf = (session: AgentSessionInfo) => {
@@ -4527,7 +4536,7 @@ const mcpHttp = createServer(async (req, res) => {
   resourceTools.register(
     server,
     () => agents.get(source.id),
-    (detail, signal) => agents.requestPermission(source.id, 'Stopping resources', detail, signal),
+    (detail, signal) => agents.askUnlessFree(source.id, 'Stopping resources', detail, signal),
   )
   const chore = isChoreThread(db, source.taskId)
   // Cards belong to the thread the person reads, not to a helper's own transcript.
@@ -4543,12 +4552,13 @@ const mcpHttp = createServer(async (req, res) => {
         ),
       }),
       ask: (detail, signal) => agents.requestPermission(source.id, 'Free up space', detail, signal),
+      actsFreely: () => agents.actsFreely(source.id),
     })
   if (chore && !isReadOnlyThread(db, source.taskId))
     registerChoreTools(server, workspace.trash, {
       taskId: source.taskId,
       cwd: () => agents.get(source.id).cwd,
-      ask: (detail, signal) => agents.requestPermission(source.id, 'Moving files to the trash', detail, signal),
+      ask: (detail, signal) => agents.askUnlessFree(source.id, 'Moving files to the trash', detail, signal),
     })
   // Cards belong to the thread the person reads, not to a helper's own transcript.
   if (!source.parentId && suggestions.service) registerSuggestTool(server, suggestions.service, source.id)

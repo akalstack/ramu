@@ -145,7 +145,7 @@ export class PermissionApprovals {
   private key(
     provider: AgentProvider,
     action: string,
-    scope: Exclude<PermissionScope, 'once' | 'thread'>,
+    scope: Exclude<PermissionScope, 'once' | 'thread' | 'server'>,
     project?: string,
   ) {
     if (scope === 'project' && !project) throw new Error('Choose a repository to save a repository approval.')
@@ -154,7 +154,7 @@ export class PermissionApprovals {
   remember(
     provider: AgentProvider,
     action: string,
-    scope: Exclude<PermissionScope, 'once' | 'thread'>,
+    scope: Exclude<PermissionScope, 'once' | 'thread' | 'server'>,
     project?: string,
     metadata?: {
       label: string
@@ -203,7 +203,7 @@ export class PermissionApprovals {
     provider: AgentProvider,
     action: string,
     project?: string,
-  ): Exclude<PermissionScope, 'once' | 'thread'> | undefined {
+  ): Exclude<PermissionScope, 'once' | 'thread' | 'server'> | undefined {
     for (const scope of ['project', 'user'] as const) {
       if (scope === 'project' && !project) continue
       if (this.db.prepare('SELECT 1 FROM app_state WHERE key = ?').get(this.key(provider, action, scope, project)))
@@ -214,7 +214,7 @@ export class PermissionApprovals {
   forget(
     provider: AgentProvider,
     action: string,
-    scope: Exclude<PermissionScope, 'once' | 'thread'>,
+    scope: Exclude<PermissionScope, 'once' | 'thread' | 'server'>,
     project?: string,
   ): void {
     this.db.prepare('DELETE FROM app_state WHERE key = ?').run(this.key(provider, action, scope, project))

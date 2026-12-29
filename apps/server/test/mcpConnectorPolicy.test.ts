@@ -81,7 +81,7 @@ describe('MCP connector account consent', () => {
     const restarted = new McpConnectorPolicy('host-a', storage)
     for (const accountId of ['account-a', 'account-b'])
       expect(restarted.authorize({ ...session, accountId }, connection.id, catalog, 'read_issue')).toMatchObject({
-        requiresApproval: false,
+        alwaysAllowed: true,
         action: 'read',
       })
   })
@@ -151,7 +151,7 @@ describe('MCP connector authorization boundary', () => {
     approve()
     expect(policy.authorize(session, connection.id, catalog, 'update_issue')).toMatchObject({
       action: 'write',
-      requiresApproval: true,
+      alwaysAllowed: false,
     })
     for (const name of ['mcp__ramu__read_issue', 'tool_invoke', 'unknown', 'read_issue;update_issue'])
       expect(() => policy.authorize(session, connection.id, catalog, name)).toThrow('outside approved')
@@ -199,8 +199,60 @@ describe('MCP connector authorization boundary', () => {
     })
     expect(policy.authorize(session, connection.id, catalog, 'update_issue')).toMatchObject({
       action: 'write',
-      requiresApproval: true,
+      alwaysAllowed: false,
     })
+  })
+})
+
+describe('one choice for every tool of a server', () => {
+  const tools = (policy: McpConnectorPolicy) =>
+    policy.snapshot().grants.map((grant) => grant.tools.map((tool) => [tool.name, tool.approval]))
+  const mixed = [
+    ['read_issue', 'connection'],
+    ['update_issue', 'always'],
+  ]
+
+  it('replaces mixed choices in every login, leaves what is off off, and undoes to what each had', () => {
+    const { policy, connection, addAccount, approve, storage } = setup()
+    addAccount('account-a', false)
+    addAccount('account-b', false)
+    addAccount('account-c', false, 'codex')
+    approve()
+    approve('account-b')
+    approve('account-c', 'codex')
+    const before = policy.setApprovals([connection.id], 'allow')
+    const allowed = mixed.map(([name]) => [name, 'connection'])
+    expect(tools(policy)).toEqual([allowed, allowed, allowed])
+    expect(tools(new McpConnectorPolicy('host-a', storage))).toEqual([allowed, allowed, allowed])
+    // A tool with no approval is off, whatever the choice for all.
+    expect(() => policy.authorize(session, connection.id, catalog, 'delete_issue')).toThrow('outside approved')
+    policy.restoreApprovals(before)
+    expect(tools(policy)).toEqual([mixed, mixed, mixed])
+  })
+
+  it('leaves other servers alone and restores nothing onto an approval made since', () => {
+    const { policy, connection, addAccount, approve } = setup()
+    addAccount('account-a')
+    approve()
+    expect(policy.setApprovals(['another'], 'allow')).toEqual([])
+    expect(tools(policy)).toEqual([mixed])
+    const before = policy.setApprovals([connection.id], 'ask')
+    policy.revoke(policy.snapshot().grants[0]!.id)
+    approve()
+    policy.setApprovals([connection.id], 'allow')
+    policy.restoreApprovals(before)
+    expect(tools(policy)[0]!.every(([, approval]) => approval === 'connection')).toBe(true)
+  })
+
+  it('always allows one tool, or all that are on, from a card', () => {
+    const { policy, connection, addAccount, approve } = setup()
+    addAccount('account-a')
+    approve()
+    policy.allowTools(connection.id, 'update_issue')
+    expect(policy.authorize(session, connection.id, catalog, 'update_issue')).toMatchObject({ alwaysAllowed: true })
+    policy.setApprovals([connection.id], 'ask')
+    policy.allowTools(connection.id)
+    expect(policy.authorize(session, connection.id, catalog, 'read_issue')).toMatchObject({ alwaysAllowed: true })
   })
 })
 

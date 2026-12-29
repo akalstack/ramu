@@ -3,12 +3,14 @@ import { isAbsolute } from 'node:path'
 import { z } from 'zod'
 import {
   scopeReaches,
+  type McpApprovalsBefore,
   type McpConnectorConnection,
   type McpConnectorGrant,
   type McpConnectorPolicyState,
   type McpConnectorProviderAccount,
   type McpConnectorAccess,
   type McpScope,
+  type McpServerChoice,
   type ToolPlace,
 } from '@ramu/shared/mcp'
 import { forLogin, leftWithoutLogin, tidyLogins, type McpLoginChoice, type McpUse } from '@ramu/shared/mcpUse'
@@ -82,6 +84,8 @@ const grant = z.strictObject({
   shared: z.boolean(),
   scope,
   tools: z.array(toolPermission).max(2000),
+  // Optional so approvals from before it was kept load and read as they did.
+  off: z.array(id).max(2000).optional(),
 })
 const stateSchema = z.strictObject({
   connections: z.array(definition.extend({ id, hostId: id, revision: id })).max(1000),
@@ -116,7 +120,7 @@ export interface McpConnectorPolicyStorage {
   save(state: McpConnectorPolicyState): void
 }
 
-const canonical = (value: unknown): string => {
+export const canonical = (value: unknown): string => {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`
   if (value && typeof value === 'object')
     return `{${Object.entries(value)
@@ -389,8 +393,8 @@ export class McpConnectorPolicy {
     return structuredClone(approved)
   }
 
-  /** Lets one tool run without asking in every grant of a connection, as choosing Allow for it in its settings does. */
-  allowTool(connectionId: string, toolName: string) {
+  /** Always allows one tool, or every tool that is on, in every grant of a connection. */
+  allowTools(connectionId: string, toolName?: string) {
     this.commit({
       ...this.state,
       grants: this.state.grants.map((entry) =>
@@ -398,11 +402,46 @@ export class McpConnectorPolicy {
           ? {
               ...entry,
               tools: entry.tools.map((tool) =>
-                tool.name === toolName ? { ...tool, approval: 'connection' as const } : tool,
+                toolName === undefined || tool.name === toolName ? { ...tool, approval: 'connection' as const } : tool,
               ),
             }
           : entry,
       ),
+    })
+  }
+
+  /** Sets every tool that is on, in every grant of these connections, and returns what each always allowed before. */
+  setApprovals(connectionIds: readonly string[], choice: McpServerChoice): McpApprovalsBefore {
+    const chosen = this.state.grants.filter((entry) => connectionIds.includes(entry.connectionId))
+    this.restoreApprovals(
+      chosen.map((entry) => ({
+        grantId: entry.id,
+        allowed: choice === 'allow' ? entry.tools.map((tool) => tool.name) : [],
+      })),
+    )
+    return chosen.map((entry) => ({
+      grantId: entry.id,
+      allowed: entry.tools.filter((tool) => tool.approval === 'connection').map((tool) => tool.name),
+    }))
+  }
+
+  /** Always allows exactly these tools in each named grant; the rest that are on follow the access mode. */
+  restoreApprovals(before: McpApprovalsBefore) {
+    const allowed = new Map(before.map((entry) => [entry.grantId, new Set(entry.allowed)]))
+    this.commit({
+      ...this.state,
+      grants: this.state.grants.map((entry) => {
+        const names = allowed.get(entry.id)
+        return names
+          ? {
+              ...entry,
+              tools: entry.tools.map((tool) => ({
+                ...tool,
+                approval: names.has(tool.name) ? ('connection' as const) : ('always' as const),
+              })),
+            }
+          : entry
+      }),
     })
   }
 
@@ -487,7 +526,10 @@ export class McpConnectorPolicy {
     )
   }
 
-  /** Call immediately before dispatch as well as discovery. Full/Auto access never bypass this check. */
+  /**
+   * Call immediately before dispatch as well as discovery. It says what a session may use, in every access mode; whether
+   * the person is asked about a call is decided apart from it (asks.ts).
+   */
   authorize(session: ExternalMcpSession, connectionId: string, catalogRevision: string, toolName: string) {
     const access = this.access(session, connectionId, catalogRevision)
     if (access.status !== 'approved') throw new Error(access.reason)
@@ -495,10 +537,10 @@ export class McpConnectorPolicy {
       entry.tools.filter((tool) => tool.name === toolName),
     )
     if (!permissions.length) throw new Error('Tool is outside approved MCP connector access')
-    // An explicit per-call review cannot be bypassed by another grant's broader approval.
+    // Always allowed only where every grant says so.
     return {
       action: permissions.some((tool) => tool.action === 'write') ? ('write' as const) : ('read' as const),
-      requiresApproval: permissions.some((tool) => tool.approval === 'always'),
+      alwaysAllowed: permissions.every((tool) => tool.approval === 'connection'),
       revision: access.revision,
       catalogRevision,
     }

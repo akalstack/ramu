@@ -244,7 +244,7 @@ Any agent can call `resources_status` to see what Ramu's work uses on each host 
 
 `resources_free` stops idle agents (as **Stop idle agents** does), one thread's agent, the dev servers and idle build daemons a thread left running, or one process `resources_status` listed. It reports what it stopped and the memory that freed. Stopping an idle agent only frees its memory: the threads it started keep working, and one agent that cannot be stopped never leaves the others running.
 
-- A thread you started stops its own processes and servers and what belongs to threads it started or follows on its own host. Anything else asks you first with an approval card.
+- A thread you started stops its own processes and servers and what belongs to threads it started or follows on its own host. Outside Full access, anything else asks you first with an approval card.
 - A read-only thread, or one another thread started, stops only its own processes and servers.
-- A working agent turn, and a terminal you opened, stop only after you approve.
+- A working agent turn, and a terminal you opened, stop only after you approve, or at the agent's word in Full access.
 - Processes Ramu didn't start are never touched.

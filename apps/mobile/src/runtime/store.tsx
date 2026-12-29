@@ -199,7 +199,7 @@ import { deletedThread } from '@ramu/shared/threadHosts'
 import { deliverProject, withoutStarting, type ProjectStart } from './startChat'
 import { STANDALONE, type Chat, type Computer, type MobileProject } from './types'
 import { followedName, savedHost } from './hostName'
-import type { Task } from '@ramu/shared/types'
+import type { PermissionScope, Task } from '@ramu/shared/types'
 import { attachmentsOf } from './attachmentPreviews'
 import {
   arrivedAs,
@@ -448,13 +448,7 @@ export interface Store extends State {
    * Answers an approval; `project` or `user` also saves it, for this exact request or the chosen `pattern`, and `thread`
    * allows that kind of request until the thread ends.
    */
-  decide(
-    id: string,
-    request: string,
-    decision: 'allow' | 'deny',
-    scope?: 'once' | 'thread' | 'project' | 'user' | 'destination',
-    pattern?: string,
-  ): void
+  decide(id: string, request: string, decision: 'allow' | 'deny', scope?: PermissionScope, pattern?: string): void
   /** Removes a saved approval, so the same request asks again. */
   forgetApproval(id: string, request: string, scope: 'project' | 'user' | 'destination'): void
   elicitation(

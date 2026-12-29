@@ -87,6 +87,8 @@ export interface UserRequestsHost
 export interface PermissionOptions {
   /** Always allow: runs this instead of saving an approval rule, such as switching an MCP tool to Allow. */
   always?: () => void
+  /** Always allow for every tool of the server, by the server's name on the card. */
+  alwaysServer?: { name: string; allow: () => void }
   /** A production deploy: the card offers Allow production deploys in this thread, and nothing lasting. */
   productionDeploy?: boolean
   /** A new project: the card shows where its folder goes and lets the person change it; `parent` holds their choice. */
@@ -182,6 +184,7 @@ export class UserRequests {
     const outward = options.outward ? checkedOutward(this.db, id, this.host.get(id).cwd, options.outward) : undefined
     // Sensitive data always asks, and a connector tool's Always allow would let the next one go out unseen.
     const always = outward?.sensitive.length ? undefined : options.always
+    const alwaysServer = always ? options.alwaysServer?.name : undefined
     if (
       outward &&
       !outward.sensitive.length &&
@@ -230,6 +233,7 @@ export class UserRequests {
         detail,
         approvalOnceOnly: true,
         ...(always ? { approvalAlways: toolName } : {}),
+        ...(alwaysServer ? { approvalAlwaysServer: alwaysServer } : {}),
         ...(outward ? { outward } : {}),
         ...(options.productionDeploy ? { productionDeploy: true as const } : {}),
         ...(options.projectLocation ? { projectLocation: { ...options.projectLocation } } : {}),
@@ -772,10 +776,12 @@ export class UserRequests {
           ? !request.outward || request.outward.sensitive.length > 0
           : scope === 'thread'
             ? !request.productionDeploy && (!request.approvalKey || !!request.outward?.sensitive.length)
-            : request.productionDeploy || (!request.approvalKey && !(scope === 'user' && request.approvalAlways))))
+            : scope === 'server'
+              ? !request.approvalAlwaysServer
+              : request.productionDeploy || (!request.approvalKey && !(scope === 'user' && request.approvalAlways))))
     )
       throw new Error('This request can only be approved once.')
-    if (scope === 'user' && request.approvalAlways && request.outward?.sensitive.length)
+    if ((scope === 'user' || scope === 'server') && request.approvalAlways && request.outward?.sensitive.length)
       throw new Error('This request can only be approved once.')
     if (pattern && (scope === 'once' || !matchesCommand(pattern, request.approvalCommand)))
       throw new Error('Choose an offered command pattern.')
@@ -786,6 +792,7 @@ export class UserRequests {
         if (request.productionDeploy || appPermission.options.productionDeploy) this.productionAllowed.add(id)
         else this.allowInThread(id, request, pattern)
       else if (allow && scope === 'user') appPermission.options.always?.()
+      else if (allow && scope === 'server') appPermission.options.alwaysServer?.allow()
       appPermission.finish(allow)
       if (allow && scope === 'destination') this.rememberDestination(id, requestId, request)
       return

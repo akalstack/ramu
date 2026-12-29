@@ -9,6 +9,7 @@ import type { AgentEvent, AgentQuestion, AgentSessionState, AgentSettings } from
 import { summarizeInput } from './toolSummaries'
 import { toolApprovalBrief } from '@ramu/shared/approvalBrief'
 import type { PendingRequest } from './types'
+import type { ConnectorCalls } from './agentRunner'
 import { mcpCallSkipsCard } from './toolApprovals'
 import { claudeMcpCall, type OwnServers } from './ownServers'
 import { redactKnownDeep } from './secretGuard'
@@ -33,6 +34,8 @@ export interface PermissionHost {
   savedOutput?: (path: string) => boolean
   /** The thread's scratchpad, where its file tools write without a card in every access mode. */
   scratchpad?: string
+  /** Told of an MCP server call that Claude's reviewer left to the person in Auto. */
+  escalate?: ConnectorCalls['escalate']
 }
 
 /**
@@ -197,6 +200,7 @@ export function createCanUseTool({
   projectRoots,
   savedOutput,
   scratchpad,
+  escalate,
 }: PermissionHost): CanUseTool {
   return (
     toolName,
@@ -215,8 +219,11 @@ export function createCanUseTool({
       // The same rule every provider follows: Auto and Full trust Ramu's own server, a tool that asks the person itself
       // needs no second card, and MCP connector calls are asked for by their gateway. See toolApprovals.ts.
       const { server, tool } = claudeMcpCall(toolName, ownServers, mcpServer)
-      if (mcpCallSkipsCard(settings.access, server, tool, toolInput))
+      if (mcpCallSkipsCard(settings.access, server, tool, toolInput)) {
+        // In Auto, Claude asks here only for what its classifier does not allow.
+        if (server === 'shared_mcp' && settings.access === 'auto') escalate?.(tool, toolInput)
         return resolve({ behavior: 'allow', updatedInput: toolInput })
+      }
       // A command that only reads inside the workspace needs no card in any mode, as on every other provider.
       if (
         toolName === 'Bash' &&

@@ -6,7 +6,11 @@ import { DEFAULT_AGENT_SETTINGS, type AgentEvent, type AgentSettings, type Agent
 import { claudeHooks, createCanUseTool, readOnlyBashHooks, readsInWorkspace } from '../src/agent/permissions'
 import type { PendingRequest } from '../src/agent/types'
 
-function fixture(access: AgentSettings['access'], ownServers: { externalUrl?: string } | null = {}) {
+function fixture(
+  access: AgentSettings['access'],
+  ownServers: { externalUrl?: string } | null = {},
+  escalate?: (tool: string, input: unknown) => void,
+) {
   const pending = new Map<string, PendingRequest>()
   const events: AgentEvent[] = []
   const states: AgentSessionState[] = []
@@ -16,6 +20,7 @@ function fixture(access: AgentSettings['access'], ownServers: { externalUrl?: st
     record: (event) => events.push(event),
     setState: (state) => states.push(state),
     ...(ownServers ? { ownServers } : {}),
+    ...(escalate ? { escalate } : {}),
   })
   const call = (name: string, input: Record<string, unknown> = {}, mcpServer?: { name: string; source: string }) =>
     canUseTool(name, input, {
@@ -41,6 +46,19 @@ it('Auto permits direct and discovered Ramu tools without interrupting the turn'
   expect(pending.size).toBe(0)
   expect(events).toEqual([])
   expect(states).toEqual([])
+})
+
+it('hands a connector call Claude’s reviewer left to the person to that call’s own card, in Auto only', async () => {
+  const name = 'mcp__shared_mcp__Linear-abc123__delete_issue'
+  for (const access of ['auto', 'edits', 'full'] as const) {
+    const left: unknown[] = []
+    const own = { externalUrl: 'http://127.0.0.1:1/mcp/external' }
+    const { call, pending } = fixture(access, own, (tool, input) => left.push([tool, input]))
+    const from = { name: 'shared_mcp', source: 'dynamic' }
+    expect(await call(name, { id: 'one' }, from)).toMatchObject({ behavior: 'allow' })
+    expect(pending.size).toBe(0)
+    expect(left).toEqual(access === 'auto' ? [['Linear-abc123__delete_issue', { id: 'one' }]] : [])
+  }
 })
 
 describe('servers that look like Ramu’s own', () => {

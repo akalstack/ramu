@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { PermissionOptions } from '../../agent/userRequests'
-import { connectionApplies } from './policy'
+import { callAsks, type CallMode } from './asks'
+import { canonical, connectionApplies } from './policy'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
@@ -132,7 +133,37 @@ export class ExternalSessionTools {
       allowed(sessionId: string): boolean
       deliver(sessionId: string, text: string, from: MessageOrigin): void
     },
+    /** The access the thread acts with; without it, every tool that is not always allowed asks. */
+    private readonly access: (sessionId: string) => CallMode['access'] = () => 'edits',
   ) {}
+
+  /** The sessions whose agent has its own reviewer judging these calls (see `setReviewed`). */
+  private reviewed = new Set<string>()
+  /** Calls an agent's reviewer left to the person, by session: the tool's name and its arguments. */
+  private escalated = new Map<string, { name: string; args: string }[]>()
+
+  /** Whether the running agent judges MCP calls with its own reviewer, as told when it starts. */
+  setReviewed(sessionId: string, reviewed: boolean) {
+    this.escalated.delete(sessionId)
+    if (reviewed) this.reviewed.add(sessionId)
+    else this.reviewed.delete(sessionId)
+  }
+
+  /**
+   * The agent's reviewer would not decide this call, so it waits for the person on Ramu's own card. Until that very call
+   * comes, any other of the same tool asks too, so a changed argument never slips past.
+   */
+  escalate(sessionId: string, name: string, args: unknown) {
+    const waiting = this.escalated.get(sessionId) ?? []
+    this.escalated.set(sessionId, [...waiting, { name, args: canonical(args ?? {}) }].slice(-100))
+  }
+
+  private wasEscalated(sessionId: string, name: string, args: unknown): boolean {
+    const waiting = this.escalated.get(sessionId) ?? []
+    const same = waiting.findIndex((call) => call.name === name && call.args === canonical(args))
+    if (same >= 0) this.escalated.set(sessionId, waiting.toSpliced(same, 1))
+    return same >= 0 || waiting.some((call) => call.name === name)
+  }
 
   private session(source: ExternalSessionSource): ExternalMcpSession {
     return {
@@ -176,7 +207,7 @@ export class ExternalSessionTools {
     const gateway = service.gateway(
       source.sessionId,
       this.session(source),
-      async ({ call, serverName, arguments: args, signal, production, onShown }) => {
+      async ({ call, serverName, arguments: args, signal, production, everyCall, onShown }) => {
         const title = `${serverName}: ${call.toolName}`
         // The arguments in full up to the card's limit, credentials and sensitive values masked; an outward action's
         // recipients are listed on their own and never cut.
@@ -190,14 +221,25 @@ export class ExternalSessionTools {
         ].join('\n')
         const outward = describeOutward(call.toolName, args, { server: serverName, action: call.action })
         // Always allow would let production change without a person, so a production deploy never offers it.
-        return production
+        return production && !everyCall
           ? this.approveProduction(source.sessionId, title, detail, signal)
           : this.approve(source.sessionId, title, detail, signal, {
-              always: () => service.allowTool(call.connectionId, call.toolName),
+              ...(everyCall
+                ? {}
+                : {
+                    always: () => service.allowTools(call.connectionId, call.toolName),
+                    alwaysServer: { name: serverName, allow: () => service.allowTools(call.connectionId) },
+                  }),
               ...(outward ? { outward } : {}),
               ...(onShown ? { onShown } : {}),
             })
       },
+      undefined,
+      (tool, alwaysAllowed) =>
+        callAsks(tool, alwaysAllowed, {
+          access: this.access(source.sessionId),
+          reviewed: this.reviewed.has(source.sessionId),
+        }),
     )
     this.gateways.set(key, { gateway, timer: this.expire(key) })
     return gateway
@@ -220,6 +262,7 @@ export class ExternalSessionTools {
 
   /** Ends every upstream session a chat holds; called when it stops, fails or is deleted. */
   async closeSession(sessionId: string) {
+    this.escalated.delete(sessionId)
     await Promise.allSettled(
       [...this.gateways.keys()].filter((key) => JSON.parse(key)[0] === sessionId).map((key) => this.closeKey(key)),
     )
@@ -254,7 +297,8 @@ export class ExternalSessionTools {
   }
 
   /**
-   * One call by the provider-safe name the agent sees. Every call goes through the chat's gateway, which checks the grant and catalog revision and asks the person when the tool needs it.
+   * One call by the provider-safe name the agent sees. Every call goes through the chat's gateway, which checks the grant and catalog
+   * revision and asks the person when the thread's access mode or the tool calls for it.
    */
   async invokeByName(
     source: ExternalSessionSource,
@@ -276,6 +320,7 @@ export class ExternalSessionTools {
       args,
       signal,
       onShown,
+      this.wasEscalated(source.sessionId, name, args),
     )
   }
 

@@ -233,7 +233,13 @@ export async function codexUsage(accountId?: string): Promise<UsageReading[]> {
   }
 }
 
-import type { AgentRunner, AgentRunnerFactory, NativeGoalControl, SubagentControl } from '../agent/agentRunner'
+import type {
+  AgentRunner,
+  AgentRunnerFactory,
+  ConnectorCalls,
+  NativeGoalControl,
+  SubagentControl,
+} from '../agent/agentRunner'
 import { SessionInUse, TurnEnded } from '../agent/agentRunner'
 import { codexGoalReport, GoalReports } from '../agent/nativeGoals'
 import { deliverLoopbackCallback, loopbackRedirect } from '../agent/mcpCallback'
@@ -291,6 +297,18 @@ class CodexSession implements AgentRunner {
       toolUseId?: string
     }
   >()
+  private connectorCalls?: ConnectorCalls
+  setConnectorCalls(calls: ConnectorCalls): void {
+    this.connectorCalls = calls
+  }
+  /** Codex sends approvals to its own reviewer only where it says so; on others they come to Ramu for the person. */
+  private noteReviewer(reviewer: unknown): void {
+    this.connectorCalls?.setReviewed(
+      this.settings.access === 'auto' &&
+        !this.readOnly &&
+        (reviewer === 'auto_review' || reviewer === 'guardian_subagent'),
+    )
+  }
   private subagents?: SubagentControl
   setSubagents(control: SubagentControl): void {
     this.subagents = control
@@ -491,6 +509,7 @@ class CodexSession implements AgentRunner {
         throw e
       })
     this.threadId = result.thread.id
+    this.noteReviewer(result.approvalsReviewer)
     this.emit({
       kind: 'init',
       mcpServers: configuredMcpStatus(this.scope, this.connection, true, {
@@ -957,6 +976,8 @@ class CodexSession implements AgentRunner {
     }
     if (this.liveTool(this.threadId, m.method, p)) return
     if (m.method === 'account/rateLimits/updated') this.reportUsage(p.rateLimits)
+    if (m.method === 'thread/settings/updated' && p.threadId === this.threadId)
+      this.noteReviewer(p.threadSettings?.approvalsReviewer)
     if (m.method === 'thread/goal/updated' && p.threadId === this.threadId) this.reportGoal(p.goal)
     if (m.method === 'thread/goal/cleared' && p.threadId === this.threadId) this.goalReports.send(null)
     // The app-server's thread name, only for this conversation's own thread and never a sub-agent's.

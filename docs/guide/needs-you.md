@@ -86,7 +86,7 @@ Choosing an issue shows it in full, with its formatting: who opened it, assignee
 
 Once a project or thread is on the issue, the button opens it instead (**Open project** or **Open thread**). The **⋯** menu (the issue's sheet on the phone) has the rest: **Start another project**, **Edit brief…**, **Copy prompt**, **Start in another repository** and, for a small issue whose repository is on the host, **Start thread** and **Start with plan first**. A host that runs an older Ramu, or has projects turned off, starts threads only.
 
-Work started from an issue stays linked: a thread's pull request closes a GitHub or GitLab issue, or names any other issue in its description. A Jira or Linear issue also gets a link to the pull request, after the connector's **Ask** or **Allow**.
+Work started from an issue stays linked: a thread's pull request closes a GitHub or GitLab issue, or names any other issue in its description. A Jira or Linear issue also gets a link to the pull request, by the thread's access mode or the connector's own choice.
 
 ## Needs you
 

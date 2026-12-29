@@ -299,6 +299,16 @@ export function PermissionRequestCard({
           },
         ]
       : []),
+    ...(e.approvalAlwaysServer && !sensitive
+      ? [
+          {
+            key: 'always-server',
+            label: translate('Always allow all tools of {0}, later ones too', { '0': e.approvalAlwaysServer }),
+            title: translate('Tools you turned off stay off. Change it back in Customize.'),
+            onSelect: () => void act(true, 'server'),
+          },
+        ]
+      : []),
   ]
   // An outward action's card shows its content in full, so a clipped summary of it would only repeat it.
   const summary = e.outward && view.summary?.kind === 'text' ? null : view.summary

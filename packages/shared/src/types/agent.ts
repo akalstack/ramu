@@ -189,7 +189,7 @@ export interface ApprovalBrief {
  * How far an approval reaches: this request, the thread (for Ramu's own asks that offer it), a project, the user, or
  * every later action to this exact destination (an outward action's card).
  */
-export type PermissionScope = 'once' | 'thread' | 'project' | 'user' | 'destination'
+export type PermissionScope = 'once' | 'thread' | 'project' | 'user' | 'destination' | 'server'
 
 export interface SavedPermissionRule {
   id: string
@@ -851,8 +851,10 @@ type AgentEventBody =
       title: string
       detail: string
       approvalReviewRule?: string
-      /** An MCP tool set to Ask: Always allow switches it to Allow in its server's settings, where it can be changed back. */
+      /** An MCP tool: Always allow sets it to Always allow in its server's settings, where it can be changed back. */
       approvalAlways?: string
+      /** The MCP server's name, when Always allow can cover all its tools too. */
+      approvalAlwaysServer?: string
       /**
        * A production deploy: the card offers Allow once and Allow production deploys in this thread, never a saved rule.
        */

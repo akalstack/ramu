@@ -594,6 +594,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         ...(e.approvalReviewRule ? { reviewRule: e.approvalReviewRule } : {}),
         ...(e.approvalFullAccess ? { fullAccess: e.approvalFullAccess } : {}),
         ...(e.approvalAlways ? { always: true } : {}),
+        ...(e.approvalAlwaysServer ? { alwaysServer: e.approvalAlwaysServer } : {}),
         ...(e.productionDeploy ? { productionDeploy: true } : {}),
         ...(approvalInThread(e) ? { inThread: true } : {}),
         ...(e.projectLocation ? { projectLocation: e.projectLocation } : {}),

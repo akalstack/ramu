@@ -315,6 +315,8 @@ export type TranscriptItem = (
       fullAccess?: { reason?: string }
       /** An MCP tool set to Ask: Always allow switches it to Allow. */
       always?: boolean
+      /** The MCP server whose tools can all be always allowed with it. */
+      alwaysServer?: string
       /** A production deploy: Allow production deploys in this thread is offered beside Allow once. */
       productionDeploy?: boolean
       /** Always in this thread is offered: the host lets this request through without asking until the thread ends. */

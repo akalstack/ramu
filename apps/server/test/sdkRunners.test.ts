@@ -92,6 +92,10 @@ describe('Cursor SDK runner', () => {
       false,
       sdk,
     )
+    const reviewed: boolean[] = []
+    runner.setConnectorCalls({ setReviewed: (value) => void reviewed.push(value), escalate: () => {} })
+    // Auto-review, turned on below, judges these calls too.
+    expect(reviewed).toEqual([true])
     runner.setTools({ url: 'http://127.0.0.1:1/mcp', token: 't' })
     await runner.start('hi', null)
     await settle(events)
