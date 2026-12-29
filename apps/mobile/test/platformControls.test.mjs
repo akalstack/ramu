@@ -10902,7 +10902,7 @@ test("a started thread's question is answered on its card, with one open form, a
     real[`@ramu/shared/${path}`] = realSharedModule(path)
   const forms = real['@ramu/shared/chat/questionForms']
   const hooks = hookHarness()
-  const react = { ...hooks.react, useLayoutEffect: hooks.react.useEffect }
+  const react = { ...hooks.react, useLayoutEffect: hooks.react.useEffect, useEffectEvent: (run) => run }
   const cardForm = load('runtime/questionForm.ts', 'ios', { react, '@ramu/shared/chat/questionForms': forms })
   const pushed = []
   const live = {

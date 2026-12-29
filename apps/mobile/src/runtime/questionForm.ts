@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import { holdQuestionForm, questionFormPlace, subscribeQuestionForms } from '@ramu/shared/chat/questionForms'
 
 /**
@@ -10,10 +10,12 @@ export function useQuestionForm(question: string, open: boolean, onElsewhere?: (
   const holder = useSyncExternalStore(subscribeQuestionForms, () => questionFormPlace(question))
   useLayoutEffect(() => (open ? holdQuestionForm(question, place) : undefined), [question, open, place])
   const elsewhere = open && !!holder && holder !== place
-  useEffect(() => {
+  const left = useEffectEvent(() => {
     // Read again: one that has just taken the form was drawn before it had it.
-    if (elsewhere && questionFormPlace(question) !== place) onElsewhere?.()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the form goes elsewhere; the callback is read as it is then
+    if (questionFormPlace(question) !== place) onElsewhere?.()
+  })
+  useEffect(() => {
+    if (elsewhere) left()
   }, [elsewhere])
 }
 
@@ -40,10 +42,10 @@ export const openQuestionCard = (item: string) => ask(item)
 /** Runs `open` when Next asks for this card's form. */
 export function useQuestionCardAsked(item: string | undefined, open: () => void) {
   const mine = useSyncExternalStore(subscribe, () => asked) === item && !!item
+  const answer = useEffectEvent(open)
   useEffect(() => {
     if (!mine) return
     ask(null)
-    open()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when it is asked for; the callback is read as it is then
+    answer()
   }, [mine])
 }
