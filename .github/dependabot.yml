@@ -10,6 +10,9 @@ updates:
       minor-and-patch:
         update-types: [minor, patch]
     ignore:
+      # 45.8.1 and later stop pages that use size containers, Ramu's own window included, and 46 still does with a screen
+      # reader on. Remove this once https://github.com/electron/electron/issues/56405 names a fixed release.
+      - dependency-name: electron
       # Expo SDK 58 decides these versions; move them with `npx expo install --fix` when Expo releases.
       - dependency-name: expo
       - dependency-name: 'expo-*'
