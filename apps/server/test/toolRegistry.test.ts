@@ -247,3 +247,31 @@ it('answers a tool by its old name and inputs without listing them, through ever
     }
   }
 })
+
+it('says what to use instead of a tool that is gone, without listing it', async () => {
+  for (const deferred of [false, true]) {
+    const server = new McpServer({ name: 'ramu', version: 'test' })
+    const registry = new ToolRegistry(server, deferred)
+    registry.server.registerTool('thread_list', { inputSchema: {} }, () => ({ content: [] }))
+    registry.expose()
+    const client = new Client({ name: 'test', version: '1' })
+    const [left, right] = InMemoryTransport.createLinkedPair()
+    await Promise.all([server.connect(left), client.connect(right)])
+    try {
+      const listed = (await client.listTools()).tools.map((tool) => tool.name)
+      for (const [name, instead] of [
+        ['thread_board', 'Use thread_list'],
+        ['run_script', 'Call the MCP connector tools directly'],
+      ] as const) {
+        expect(listed).not.toContain(name)
+        const answer = await client.callTool(
+          deferred ? { name: 'tool_invoke', arguments: { name, arguments: {} } } : { name, arguments: {} },
+        )
+        expect(answer).toMatchObject({ isError: true, content: [{ text: expect.stringContaining(instead) }] })
+      }
+    } finally {
+      await client.close()
+      await server.close()
+    }
+  }
+})

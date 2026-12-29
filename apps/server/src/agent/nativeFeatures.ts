@@ -35,11 +35,6 @@ export function usesRamuQuestionTools(asyncQuestions: boolean, s: AgentSessionIn
   return asyncQuestions || !providerAdapter(s.provider).native?.blockingQuestions
 }
 
-/** Ramu's run_script serves a chat unless its provider already runs code that calls MCP tools. */
-export function usesRamuToolScripts(s: AgentSessionInfo): boolean {
-  return !providerAdapter(s.provider).native?.toolScripts
-}
-
 /** Whether the provider finds MCP tools on demand itself, so Ramu lists its tools directly. */
 export const nativeToolSearch = (s: AgentSessionInfo): boolean => !!providerAdapter(s.provider).native?.toolSearch
 

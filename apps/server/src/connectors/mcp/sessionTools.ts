@@ -254,8 +254,7 @@ export class ExternalSessionTools {
   }
 
   /**
-   * One call by the provider-safe name the agent sees, from the agent directly or from its `run_script`. Every call goes
-   * through the chat's gateway, which checks the grant and catalog revision and asks the person when the tool needs it.
+   * One call by the provider-safe name the agent sees. Every call goes through the chat's gateway, which checks the grant and catalog revision and asks the person when the tool needs it.
    */
   async invokeByName(
     source: ExternalSessionSource,

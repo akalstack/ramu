@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_APP_PREFERENCES, type AgentSessionInfo, type AppPreferences } from '@ramu/shared/types'
-import {
-  nativeAdvisorModel,
-  usesRamuQuestionTools,
-  usesRamuToolScripts,
-  usesRamuToolSearch,
-} from '../src/agent/nativeFeatures'
+import { nativeAdvisorModel, usesRamuQuestionTools, usesRamuToolSearch } from '../src/agent/nativeFeatures'
 
 const chat = (provider: AgentSessionInfo['provider'], parentId?: string) =>
   ({ provider, settings: {}, ...(parentId ? { parentId } : {}) }) as AgentSessionInfo
@@ -42,10 +37,5 @@ describe('native-first provider features', () => {
     for (const provider of ['antigravity', 'cursor'] as const)
       expect(usesRamuToolSearch(true, chat(provider)), provider).toBe(true)
     expect(usesRamuToolSearch(false, chat('cursor'))).toBe(false)
-  })
-
-  it('offers run_script except where the provider already scripts MCP calls', () => {
-    expect(usesRamuToolScripts(chat('claude-code'))).toBe(true)
-    expect(usesRamuToolScripts(chat('opencode'))).toBe(false)
   })
 })

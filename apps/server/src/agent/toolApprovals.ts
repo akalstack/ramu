@@ -2,9 +2,12 @@
 // policy (packages/shared/src/autonomy.ts). A call skips it when Ramu already decides on the host: the policy runs it
 // by itself or with Undo, the tool's handler asks the person itself, or the person's access mode trusts Ramu's server.
 import { autonomyGroup, autonomyTier } from '@ramu/shared/autonomy'
+import { removedTool } from '@ramu/shared/toolNames'
 import type { AgentSettings } from '@ramu/shared/types'
 
 const gated = (name: string, input?: unknown) => {
+  // It only answers that it is gone, which nobody needs to allow.
+  if (removedTool(name)) return true
   if (autonomyTier(name, input) !== 'ask') return true
   // Going ahead anyway (force, a publish) waits for the person even where the handler would show its own card.
   const args = input && typeof input === 'object' ? (input as Record<string, unknown>) : {}

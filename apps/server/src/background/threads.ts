@@ -114,7 +114,7 @@ import {
   providerAllowed,
   startedThreadRules,
 } from '@ramu/shared/startedThreads'
-import { threadLifecycle, type LifecycleState, type ThreadLifecycle } from '@ramu/shared/chat/threadLifecycle'
+import { threadLifecycle, type ThreadLifecycle } from '@ramu/shared/chat/threadLifecycle'
 import { routeProject } from '../workspace/projectRouter'
 import { commitBranchInfo, continuationFacts, git, status as gitStatus } from '../workspace/git'
 import { ownCheckoutFacts } from './checkoutWork'
@@ -2302,7 +2302,7 @@ export class ThreadService {
       'thread_list',
       {
         description:
-          'List the threads on this host by most recent activity, for questions such as "what is running?", "what is waiting on me?" or "what did I do in shop yesterday?". Each has its id, title, repository (null for one with none), state (running, needs-input when it waits for the person, idle, failed, done), its latest report, lifecycle: its one state (queued, running, waiting with waiting.on person, thread, checks, room or limit, verified when Ramu saw its checks pass after the last change, delivered with how and its link, archived), plus outcome finished, failed or stopped on a run that ended, and path, the folder it works in (its worktree, with branch, or the repository’s checkout it shares; checkouts when it spans several repositories), which you may read. repository narrows to one by name; state "done" lists finished threads instead of active ones. Threads with their own checkout also have head (commit), pushed, and files they changed against their base (up to 30, moreFiles for the rest): compare them before starting work on the same files, and use after to build on one. A thread or card part that has not started has waiting: reason (held-card, approval, admission, after-thread or host-offline), detail and, in a line, position. Parts of your cards nobody started are listed first as card:<cardId>:<partId>, which thread_message and card_update accept. Read-only.',
+          'List the threads on this host by most recent activity, for questions such as "what is running?", "what is waiting on me?" or "what did I do in shop yesterday?". Each has its id, title, repository (null for one with none), state (running, needs-input when it waits for the person, idle, failed, done), its latest report, lifecycle: its one state (queued, running, waiting with waiting.on person, thread, checks, room or limit, verified when Ramu saw its checks pass after the last change, delivered with how and its link, archived), plus outcome finished, failed or stopped on a run that ended, and path, the folder it works in (its worktree, with branch, or the repository’s checkout it shares; checkouts when it spans several repositories), which you may read. repository narrows to one by name; state "done" lists finished threads instead of active ones. Threads with their own checkout also have head (commit), pushed, and files they changed against their base (up to 30, moreFiles for the rest): compare them, and scope (the files it said it would change), before starting work on the same files, and use after to build on one. A thread or card part that has not started has waiting: reason (held-card, approval, admission, after-thread or host-offline), detail and, in a line, position. Parts of your cards nobody started are listed first as card:<cardId>:<partId>, which thread_message and card_update accept. Read-only.',
         inputSchema: {
           repository: z.string().min(1).max(200).optional(),
           state: z.enum(['active', 'done']).optional(),
@@ -2957,15 +2957,6 @@ With continue (the default), a thread with no repository moves into this reposit
             ...remoteRows,
           ].map(inRepository)
         }),
-    )
-    server.registerTool(
-      'thread_board',
-      {
-        description:
-          'The threads of this host, or of one repository by name, as a board: grouped by lifecycle state (queued, running, waiting, verified, delivered), each with its title, repository, branch, declared scope, what it does right now (now), what it waits on (waiting: person, thread, checks, room or limit) and what it delivered (pushed, or its pull request). Read-only; use it to see what runs in parallel before starting more.',
-        inputSchema: { repository: z.string().max(200).optional() },
-      },
-      ({ repository }) => result(async () => this.board(this.agents.get(sessionId).taskId, repository)),
     )
     server.registerTool(
       'thread_message',
@@ -7783,8 +7774,10 @@ With continue (the default), a thread with no repository moves into this reposit
         const lifecycle = lifecycles.get(task.id)
         if (brief) return { ...this.briefRow(task, lifecycle), ...(state === 'done' ? { state: 'done' } : {}) }
         const { relation: _relation, ...row } = this.status(task.id, '', reportChars)
+        const scope = scopeOf(this.workspace, task.id)
         return {
           ...row,
+          ...(scope.length ? { scope } : {}),
           ...this.waitingMessages(task.id, { why: false }),
           ...(lifecycle ? { lifecycle } : {}),
           ...this.threadPlace(task.id),
@@ -7797,53 +7790,6 @@ With continue (the default), a thread with no repository moves into this reposit
       threads: [...pending.map((part) => ({ ...part, state: 'not started' })), ...rows],
       ...(threads.length > offset + limit ? { more: threads.length - offset - limit } : {}),
     }
-  }
-
-  /**
-   * The board `thread_board` returns: active threads grouped by lifecycle state with what each does and waits on.
-   */
-  private async board(callerTaskId: string, projectName?: string) {
-    const wanted = projectName?.trim().toLowerCase()
-    const projects = this.workspace.listProjects()
-    const project = wanted
-      ? projects.find((entry) => entry.id === projectName || entry.name.toLowerCase() === wanted)
-      : null
-    if (wanted && !project)
-      throw new Error(
-        `No repository named "${projectName}" on this host. Repositories: ${projects.map((entry) => entry.name).join(', ') || 'none'}.`,
-      )
-    const tasks = ((await this.invoke('tasks.list', [{ recentDone: 0 }])) as Task[]).filter(
-      (task) =>
-        task.id !== callerTaskId &&
-        !task.doneAt &&
-        task.status !== 'archived' &&
-        (!project || task.projectId === project.id),
-    )
-    const names = new Map(projects.map((entry) => [entry.id, entry.name]))
-    const columns: Record<Exclude<LifecycleState, 'archived'>, unknown[]> = {
-      queued: [],
-      running: [],
-      waiting: [],
-      verified: [],
-      delivered: [],
-    }
-    for (const task of tasks.sort((a, b) => b.lastActiveAt - a.lastActiveAt).slice(0, 60)) {
-      const lifecycle = task.lifecycle ?? threadLifecycle(task, task.goalState)
-      if (lifecycle.state === 'archived') continue
-      const scope = scopeOf(this.workspace, task.id)
-      columns[lifecycle.state].push({
-        threadId: task.id,
-        title: task.title,
-        repository: names.get(task.projectId) ?? null,
-        ...(task.branch ? { branch: task.branch } : {}),
-        ...(scope.length ? { scope } : {}),
-        ...(task.step ? { now: [task.step.label, task.step.detail].filter(Boolean).join(' ') } : {}),
-        ...(lifecycle.waiting ? { waiting: lifecycle.waiting } : {}),
-        ...(lifecycle.outcome ? { outcome: lifecycle.outcome } : {}),
-        ...(lifecycle.delivered ? { delivered: lifecycle.delivered } : {}),
-      })
-    }
-    return { columns }
   }
 
   /**

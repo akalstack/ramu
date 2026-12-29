@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { toolQuery, toolResultLimit } from '../toolInputs'
-import { currentToolCall, currentToolName } from '@ramu/shared/toolNames'
+import { currentToolCall, currentToolName, removedTool } from '@ramu/shared/toolNames'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { CallToolRequestSchema, type CallToolRequest, type CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 
@@ -27,8 +27,6 @@ export const ALWAYS_LOADED: ReadonlySet<string> = new Set([
   // Only registered where the provider runs background commands Ramu tracks. It is called as a reply ends, when an
   // agent that has to search for it ends the reply without it.
   'background_wait',
-  // Only registered when the chat has MCP connector tools; an agent that never finds it makes one call per turn.
-  'run_script',
   // The session's instructions are short because this has the rest; an agent that cannot find it would guess.
   'tool_guide',
 ])
@@ -108,6 +106,9 @@ export function acceptOldToolNames(target: McpServer): void {
       schema !== CallToolRequestSchema
         ? handler
         : (request: CallToolRequest, extra: unknown) => {
+            // A session that began before it was removed still lists it.
+            const removed = removedTool(request.params.name)
+            if (removed) return refused(removed)
             let call: ReturnType<typeof currentToolCall>
             try {
               call = currentToolCall(request.params.name, request.params.arguments)
@@ -191,7 +192,7 @@ export class ToolRegistry {
     try {
       const call = currentToolCall(name, args)
       const entry = this.entries.get(call.name)
-      if (!entry) throw new Error('Unknown or unavailable Ramu tool. Search again.')
+      if (!entry) throw new Error(removedTool(name) ?? 'Unknown or unavailable Ramu tool. Search again.')
       return await this.run(call.name, entry.handler, entry.schema.parse(call.args), extra)
     } catch (error) {
       return refused(error)

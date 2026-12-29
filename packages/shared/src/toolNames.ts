@@ -18,6 +18,15 @@ const MERGED_TOOLS: Readonly<Record<string, { name: string; args: Fields }>> = {
   browser_screenshot: { name: 'browser_snapshot', args: { picture: true, outline: false } },
 }
 
+/** Tools that are gone, with what to do instead: a thread that began before still has them in its list. */
+const REMOVED_TOOLS: Readonly<Record<string, string>> = {
+  run_script: 'The tool run_script was removed. Call the MCP connector tools directly.',
+  thread_board: 'The tool thread_board was removed. Use thread_list.',
+}
+/** What a call of a removed tool is answered with; undefined for any other. */
+export const removedTool = (name: string): string | undefined =>
+  Object.hasOwn(REMOVED_TOOLS, name) ? REMOVED_TOOLS[name] : undefined
+
 interface RenamedInput {
   /** Where the input sits: nothing for the call itself, `x` for an object in it, `x[]` for each entry of a list. */
   in?: string
