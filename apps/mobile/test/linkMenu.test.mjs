@@ -56,3 +56,16 @@ test('a tapped pull request follows the phone’s setting, Ramu unless the servi
   // The long press offers Ramu whatever a tap does.
   assert.equal(linkChoices(PULL, places)[0].key, 'pull-request')
 })
+
+test('an issue link opens in Ramu where the place can show one, and the menu offers both', () => {
+  const issue = 'https://github.com/akalstack/ramu/issues/12'
+  const opened = []
+  const open = (url, offered) => openWebLink(url, offered, (link) => opened.push(['browser', link]))
+  open(issue, { openIssue: (link) => opened.push(['ramu', link]) })
+  open(issue, {})
+  assert.deepEqual(opened, [
+    ['ramu', issue],
+    ['browser', issue],
+  ])
+  assert.deepEqual(keys(issue, { ...places, openIssue() {} }), ['issue', 'browser', 'copy'])
+})

@@ -3,7 +3,7 @@
 On the desktop, one sidebar runs down the left edge:
 
 - At the top: **Search** (⌘K, [below](#search)).
-- Rows: **New project**, with a **New thread** button at its end (while projects are off, the row itself is **New thread**), **Needs you**, **Pull requests**, **Issues**, **Customize** ([Connectors](connectors.md), MCP servers and [Skills](memory-and-learning.md#skills)) and **More**, which holds **Routines**, **Artifacts**, [Usage and limits](providers.md#usage) and **Customize sidebar…**, where you choose which places are rows.
+- Rows: **New project**, with a **New thread** button at its end (when your hosts all run a Ramu too old for projects, the row itself is **New thread**), **Needs you**, **Pull requests**, **Issues**, **Customize** ([Connectors](connectors.md), MCP servers and [Skills](memory-and-learning.md#skills)) and **More**, which holds **Routines**, **Artifacts**, [Usage and limits](providers.md#usage) and **Customize sidebar…**, where you choose which places are rows.
 - Your [projects and threads](#projects-and-threads).
 - At the foot: the [hosts footer](#hosts-footer).
 
@@ -77,6 +77,8 @@ Filter by state, tracker, repository and identity. **Clear filters** (⌥⌘F, o
 
 Choosing an issue shows it in full, with its formatting: who opened it, assignees, priority, labels and milestone, its description, and its latest comments, with a link to the rest on the tracker. When the tracker or the host can't be reached, the start of the description still shows.
 
+On the phone an issue opens on its own page: the title, its key (which opens it on the tracker; hold it for **Copy link** and **Share**), its facts, the projects, threads and pull requests already on it, then its description and comments. The main action stays at the bottom, and the **⋯** menu has the rest. Hold an issue in the list for the same actions without opening it. A link to an issue in a thread, a pull request or another issue opens this page too; one none of your hosts can find opens in the browser. On a wide tablet the list stays beside the issue.
+
 **Start project**, there and on the issue's row, opens [New project](channels.md) with the issue written in the message box and its full text as context. Nothing is sent until you send it, and the project takes the issue's title. Ramu looks for the issue's repository among your hosts by its Git remote, never by its name:
 
 - **On this host:** it is added to the project as context, so the threads it starts work there.
@@ -84,7 +86,7 @@ Choosing an issue shows it in full, with its formatting: who opened it, assignee
 - **On none:** the page offers **Clone repository** and **Use an existing clone**. You can plan in the meantime; nothing is cloned until you ask.
 - **An issue that names no repository**, such as one in Jira or Linear: add a repository as context, or go on without one.
 
-Once a project or thread is on the issue, the button opens it instead (**Open project** or **Open thread**). The **⋯** menu (the issue's sheet on the phone) has the rest: **Start another project**, **Edit brief…**, **Copy prompt**, **Start in another repository** and, for a small issue whose repository is on the host, **Start thread** and **Start with plan first**. A host that runs an older Ramu, or has projects turned off, starts threads only.
+Once a project or thread is on the issue, the button opens it instead (**Open project** or **Open thread**). The **⋯** menu has the rest: **Start another project**, **Edit brief…**, **Copy prompt**, **Start in another repository** and, for a small issue whose repository is on the host, **Start thread** and **Start with plan first**. A host that runs an older Ramu starts threads only.
 
 Work started from an issue stays linked: a thread's pull request closes a GitHub or GitLab issue, or names any other issue in its description. A Jira or Linear issue also gets a link to the pull request, by the thread's access mode or the connector's own choice.
 

@@ -1,7 +1,8 @@
 import { useLoadState } from '../runtime/useLoadState'
 import { LoadingLine } from './LoadingLine'
 import { useMemo, useState } from 'react'
-import { View } from 'react-native'
+import { ScrollView, View } from 'react-native'
+import { useRouter } from 'expo-router'
 import { CircleDot, ExternalLink, X } from '../icons'
 import {
   issueSearchUnsupported,
@@ -14,11 +15,11 @@ import {
   type IssueState,
 } from '@ramu/shared/issues'
 import { issuePageFilter } from '@ramu/shared/issuePages'
-import { forgeBrand } from '@ramu/shared/brands'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import { font, space, useTheme } from '../theme'
 import { useStore } from '../runtime/store'
-import { useHostIssues, useIssuePages, useIssueSearch } from '../runtime/issues'
+import { rememberIssue, useHostIssues, useIssuePages, useIssueSearch } from '../runtime/issues'
+import { issueRoute } from '../runtime/openIssue'
 import { useIdentityView } from '../runtime/identities'
 import { translate } from '@ramu/shared/i18n'
 import { ago, useSay } from '../i18n'
@@ -26,10 +27,10 @@ import { Header, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from 
 import { Nothing } from './NeedsYouParts'
 import { useTabActions } from './Overlays'
 import { Chip, GroupLabel, Row, Sheet, T } from './ui'
-import { BrandIcon } from './Logos'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { IssueStartOptions } from './IssueStartOptions'
-import { IssueText } from './IssueText'
+import { TrackerMark } from './TrackerMark'
+import { ListPane } from './ListPane'
 import { LoadMoreRow } from './LoadMoreRow'
 import { StillReading } from './StillReading'
 import { ROW_HEIGHT, ROW_LINE_GAP } from '@ramu/shared/tokens'
@@ -44,17 +45,30 @@ import { PickSheet } from './PickSheet'
 
 const ALL = ''
 
+// Remembered for the session, so the list beside an open issue shows the filters you left.
+let last: { state: IssueState | 'all'; tracker: string; project: string } = {
+  state: 'open',
+  tracker: ALL,
+  project: ALL,
+}
+
 /**
  * The Issues tab: issues from every connected tracker on the paired hosts in one list, grouped as pull requests are
- * (assigned to you, in your repositories, then elsewhere), each with its tracker's mark; its sheet starts a project or thread on it.
+ * (assigned to you, in your repositories, then elsewhere), each with its tracker's mark. A row opens the issue's page;
+ * holding it offers what the page's menu does. As a pane it sits beside the open issue on a wide window, marks it, and
+ * opens another in its place.
  */
-export function WorkIssues() {
+export function WorkIssues({ pane }: { pane?: { openUrl: string; open(url: string): void } }) {
   const say = useSay()
+  const { c } = useTheme()
   const store = useStore()
   const edge = useScrolledUnderBar(40)
-  const [state, setState] = useState<IssueState | 'all'>('open')
-  const [tracker, setTracker] = useState(ALL)
-  const [project, setProject] = useState(ALL)
+  const router = useRouter()
+  const [{ state, tracker, project }, setFilters] = useState(last)
+  const filter = (change: Partial<typeof last>) => {
+    last = { ...last, ...change }
+    setFilters(last)
+  }
   const [picking, setPicking] = useState<'state' | 'tracker' | 'project' | null>(null)
   const [menu, setMenu] = useState<IssueRow | null>(null)
   const [refreshing, setRefreshing] = useState(false)
@@ -128,237 +142,228 @@ export function WorkIssues() {
   const errors = [...unsearched, ...new Map(failures.map((error) => [error.key, error])).values()]
   const cappedMatches = [...new Set(remote.answered.flatMap(({ list }) => list.capped ?? []))]
   const stateLabel = { open: say('Open issues'), closed: say('Closed issues'), all: say('All issues') }
+  const open = (row: IssueRow) => {
+    rememberIssue(row)
+    if (pane) pane.open(row.issue.url)
+    else router.push(issueRoute(row.issue.url))
+  }
   const later = (run: () => void) => {
     setMenu(null)
     // iOS presents what comes next only once this sheet has gone.
     afterDismissals(run)
   }
-  return (
-    <Screen>
-      <Header back={false} large scrollEdge collapsed={edge.scrolled} title={say('Issues')} right={actions} />
-      <PageScrollView
-        ref={edge.ref}
-        fullWidth
-        contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ paddingBottom: space.xl * 2 }}
-        onScroll={edge.onScroll}
-        scrollEventThrottle={16}
-        refreshControl={
-          <PullRefresh
-            refreshing={refreshing}
-            onRefresh={() => {
-              setRefreshing(true)
-              void Promise.all([reload().then(paged.refresh), remote.reload()]).finally(() => setRefreshing(false))
+  const refresh = (
+    <PullRefresh
+      refreshing={refreshing}
+      onRefresh={() => {
+        setRefreshing(true)
+        void Promise.all([reload().then(paged.refresh), remote.reload()]).finally(() => setRefreshing(false))
+      }}
+    />
+  )
+  const body = (
+    <>
+      {available || searching ? (
+        <ListSearch
+          value={search}
+          onChangeText={setSearch}
+          label={say('Search issues')}
+          trailing={remote.searching ? <Spinner accessibilityLabel={say('Searching…')} /> : null}
+        />
+      ) : null}
+      <View
+        style={{
+          flexDirection: 'row',
+          flexWrap: 'wrap',
+          gap: space.s,
+          paddingHorizontal: space.l,
+          paddingTop: space.m,
+          paddingBottom: space.m,
+        }}
+      >
+        <Chip label={stateLabel[state]} accessibilityLabel={say('State')} chevron onPress={() => setPicking('state')} />
+        {trackers.length > 1 ? (
+          <Chip
+            label={tracker === ALL ? say('All trackers') : (trackers.find((e) => e.id === tracker)?.name ?? '')}
+            accessibilityLabel={say('Tracker')}
+            chevron
+            onPress={() => setPicking('tracker')}
+          />
+        ) : null}
+        {projects.length ? (
+          <Chip
+            label={project === ALL ? say('All repositories') : project}
+            accessibilityLabel={say('Repository')}
+            chevron
+            onPress={() => setPicking('project')}
+          />
+        ) : null}
+        {identities.choices.map((identity) => (
+          <Chip
+            key={identity.key}
+            label={translate(store.language, 'Only {name}', { name: identity.label })}
+            selected={identities.only?.key === identity.key}
+            onPress={() => identities.toggle(identity.key)}
+          />
+        ))}
+        {tracker !== ALL || project !== ALL || identities.only ? (
+          <Chip
+            icon={X}
+            label={say('Clear filters')}
+            onPress={() => {
+              setSearch('')
+              filter({ tracker: ALL, project: ALL })
+              if (identities.only) identities.toggle(identities.only.key)
             }}
           />
-        }
-      >
-        <LargeTitle>{say('Issues')}</LargeTitle>
-        {available || searching ? (
-          <ListSearch
-            value={search}
-            onChangeText={setSearch}
-            label={say('Search issues')}
-            trailing={remote.searching ? <Spinner accessibilityLabel={say('Searching…')} /> : null}
-          />
         ) : null}
-        <View
-          style={{
-            flexDirection: 'row',
-            flexWrap: 'wrap',
-            gap: space.s,
-            paddingHorizontal: space.l,
-            paddingTop: space.m,
-            paddingBottom: space.m,
-          }}
+      </View>
+      {errors.map((error) => (
+        <T
+          key={error.key}
+          tone="text2"
+          size={font.control}
+          style={{ paddingHorizontal: space.l, paddingBottom: space.m }}
         >
-          <Chip
-            label={stateLabel[state]}
-            accessibilityLabel={say('State')}
-            chevron
-            onPress={() => setPicking('state')}
-          />
-          {trackers.length > 1 ? (
-            <Chip
-              label={tracker === ALL ? say('All trackers') : (trackers.find((e) => e.id === tracker)?.name ?? '')}
-              accessibilityLabel={say('Tracker')}
-              chevron
-              onPress={() => setPicking('tracker')}
-            />
-          ) : null}
-          {projects.length ? (
-            <Chip
-              label={project === ALL ? say('All repositories') : project}
-              accessibilityLabel={say('Repository')}
-              chevron
-              onPress={() => setPicking('project')}
-            />
-          ) : null}
-          {identities.choices.map((identity) => (
-            <Chip
-              key={identity.key}
-              label={translate(store.language, 'Only {name}', { name: identity.label })}
-              selected={identities.only?.key === identity.key}
-              onPress={() => identities.toggle(identity.key)}
-            />
-          ))}
-          {tracker !== ALL || project !== ALL || identities.only ? (
-            <Chip
-              icon={X}
-              label={say('Clear filters')}
-              onPress={() => {
-                setSearch('')
-                setTracker(ALL)
-                setProject(ALL)
-                if (identities.only) identities.toggle(identities.only.key)
-              }}
-            />
-          ) : null}
-        </View>
-        {errors.map((error) => (
-          <T
-            key={error.key}
-            tone="text2"
-            size={font.control}
-            style={{ paddingHorizontal: space.l, paddingBottom: space.m }}
-          >
-            {error.text}
-          </T>
-        ))}
-        <OfflineHostsLine
-          {...offline}
-          note={searching ? say('Search finds only the issues already loaded from it.') : undefined}
-        />
-        <View>
-          {issuesByOwner(shown).map((group, index) => (
-            <View key={group.group}>
-              <GroupLabel count={group.rows.length} first={!index}>
-                {say(ISSUE_GROUP_LABEL[group.group])}
-              </GroupLabel>
-              {group.rows.map((row) => (
-                <View key={row.issue.url}>
-                  <Row
-                    accessibilityLabel={`${row.issue.key}: ${row.issue.title}${away.has(row.host) ? `, ${say('Offline')}` : ''}`}
-                    onPress={() => setMenu(row)}
-                    style={{ minHeight: ROW_HEIGHT.phone }}
-                  >
-                    <View style={{ flex: 1, minWidth: 0, gap: ROW_LINE_GAP }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.s }}>
-                        <T
-                          weight="500"
-                          tone={away.has(row.host) ? 'text2' : 'text'}
-                          numberOfLines={1}
-                          style={{ flex: 1 }}
-                        >
-                          {row.issue.title}
-                        </T>
-                        <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
-                          {row.issue.updatedAt ? ago(row.issue.updatedAt) : ''}
-                        </T>
-                      </View>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-                        <TrackerMark tracker={row.issue.tracker} />
-                        <T size={font.control} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
-                          {/* Who it is for, its pull requests and threads are in its sheet; the row says what and where. */}
-                          {[
-                            row.issue.key,
-                            issueStatusWord(row.issue),
-                            issueProjectWord(row.issue.key, row.projectName),
-                            multi ? shortHostName(store.computers.find((pc) => pc.id === row.host)?.name ?? '') : null,
-                          ]
-                            .filter(Boolean)
-                            .join(' · ')}
-                        </T>
-                        {away.has(row.host) ? <OfflineMark /> : null}
-                      </View>
+          {error.text}
+        </T>
+      ))}
+      <OfflineHostsLine
+        {...offline}
+        note={searching ? say('Search finds only the issues already loaded from it.') : undefined}
+      />
+      <View>
+        {issuesByOwner(shown).map((group, index) => (
+          <View key={group.group}>
+            <GroupLabel count={group.rows.length} first={!index}>
+              {say(ISSUE_GROUP_LABEL[group.group])}
+            </GroupLabel>
+            {group.rows.map((row) => (
+              <View key={row.issue.url}>
+                <Row
+                  accessibilityLabel={`${row.issue.key}: ${row.issue.title}${away.has(row.host) ? `, ${say('Offline')}` : ''}`}
+                  accessibilityState={pane?.openUrl === row.issue.url ? { selected: true } : undefined}
+                  accessibilityHint={say('Hold for more actions')}
+                  onPress={() => open(row)}
+                  onLongPress={() => setMenu(row)}
+                  style={{
+                    minHeight: ROW_HEIGHT.phone,
+                    ...(pane?.openUrl === row.issue.url ? { backgroundColor: c.accentSoft } : {}),
+                  }}
+                >
+                  <View style={{ flex: 1, minWidth: 0, gap: ROW_LINE_GAP }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.s }}>
+                      <T
+                        weight="500"
+                        tone={away.has(row.host) ? 'text2' : 'text'}
+                        numberOfLines={1}
+                        style={{ flex: 1 }}
+                      >
+                        {row.issue.title}
+                      </T>
+                      <T size={font.caption} tone="text2" style={{ fontVariant: ['tabular-nums'] }}>
+                        {row.issue.updatedAt ? ago(row.issue.updatedAt) : ''}
+                      </T>
                     </View>
-                  </Row>
-                </View>
-              ))}
-            </View>
-          ))}
-        </View>
-        {remote.searching && !shown.length ? (
-          <T size={font.control} tone="text2" style={{ paddingHorizontal: space.l, paddingTop: space.m }}>
-            {say('Searching…')}
-          </T>
-        ) : null}
-        {load.state === 'first-load' ? (
-          remote.searching ? null : (
-            <LoadingLine />
-          )
-        ) : offlineEmpty ? (
-          offlineEmpty
-        ) : !lists.length ? (
-          // A host in reach gave no list: it runs a Ramu too old to list issues. One still connecting may give one.
-          store.computers.some((pc) => pc.status === 'online') ? (
-            <Nothing
-              icon={CircleDot}
-              title={say('Issues need a newer Ramu')}
-              detail={say('Update Ramu on the host to list its issues here.')}
-            />
-          ) : (
-            <LoadingLine />
-          )
-        ) : !available ? (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                      <TrackerMark tracker={row.issue.tracker} />
+                      <T size={font.control} tone="text2" numberOfLines={1} style={{ flexShrink: 1 }}>
+                        {/* Who it is for, its pull requests and threads are on its page; the row says what and where. */}
+                        {[
+                          row.issue.key,
+                          issueStatusWord(row.issue),
+                          issueProjectWord(row.issue.key, row.projectName),
+                          multi ? shortHostName(store.computers.find((pc) => pc.id === row.host)?.name ?? '') : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </T>
+                      {away.has(row.host) ? <OfflineMark /> : null}
+                    </View>
+                  </View>
+                </Row>
+              </View>
+            ))}
+          </View>
+        ))}
+      </View>
+      {remote.searching && !shown.length ? (
+        <T size={font.control} tone="text2" style={{ paddingHorizontal: space.l, paddingTop: space.m }}>
+          {say('Searching…')}
+        </T>
+      ) : null}
+      {load.state === 'first-load' ? (
+        remote.searching ? null : (
+          <LoadingLine />
+        )
+      ) : offlineEmpty ? (
+        offlineEmpty
+      ) : !lists.length ? (
+        // A host in reach gave no list: it runs a Ramu too old to list issues. One still connecting may give one.
+        store.computers.some((pc) => pc.status === 'online') ? (
           <Nothing
             icon={CircleDot}
-            title={say('No issue tracker connected')}
-            detail={say(
-              'Connect GitHub, GitLab, Jira or Linear on the computer running Ramu, and your issues are listed here.',
-            )}
+            title={say('Issues need a newer Ramu')}
+            detail={say('Update Ramu on the host to list its issues here.')}
           />
-        ) : !shown.length && searching ? (
-          remote.searching ? null : (
-            <Nothing
-              icon={CircleDot}
-              title={say('No issues match “{0}”', { 0: search.trim() })}
-              detail={say('Try other words, or another state.')}
-            />
-          )
-        ) : !shown.length ? (
+        ) : (
+          <LoadingLine />
+        )
+      ) : !available ? (
+        <Nothing
+          icon={CircleDot}
+          title={say('No issue tracker connected')}
+          detail={say(
+            'Connect GitHub, GitLab, Jira or Linear on the computer running Ramu, and your issues are listed here.',
+          )}
+        />
+      ) : !shown.length && searching ? (
+        remote.searching ? null : (
           <Nothing
             icon={CircleDot}
-            title={
-              state === 'open' ? say('No open issues') : state === 'closed' ? say('No closed issues') : say('No issues')
-            }
-            detail={say('Issues assigned to you, mentioning you or in your repositories are listed here.')}
+            title={say('No issues match “{0}”', { 0: search.trim() })}
+            detail={say('Try other words, or another state.')}
           />
-        ) : null}
-        {searching ? (
-          cappedMatches.map((name) => (
-            <T key={name} size={font.control} tone="text2" style={{ paddingHorizontal: space.l, paddingTop: space.m }}>
-              {say('Showing only the first matches from {0}', { 0: name })}
-            </T>
-          ))
-        ) : lists.length && available ? (
-          <LoadMoreRow
-            label={say('Load more issues')}
-            more={paged.more}
-            loading={paged.loading}
-            error={paged.error}
-            notes={capped.map((name) => say('Showing only the first issues from {0}', { 0: name }))}
-            onLoadMore={() => void paged.loadMore()}
-          />
-        ) : null}
-        <StillReading names={reading} />
-        {loaded && available && !trackers.some((entry) => entry.kind === 'jira' || entry.kind === 'linear') ? (
-          // Jira and Linear keys are kept only on the host, so signing in to them happens on its computer.
-          <T size={font.control} tone="text2" style={{ paddingHorizontal: space.l, paddingTop: space.m }}>
-            {say(
-              'To list Jira or Linear issues here, sign in to them in Customize → Connectors on the computer running Ramu.',
-            )}
+        )
+      ) : !shown.length ? (
+        <Nothing
+          icon={CircleDot}
+          title={
+            state === 'open' ? say('No open issues') : state === 'closed' ? say('No closed issues') : say('No issues')
+          }
+          detail={say('Issues assigned to you, mentioning you or in your repositories are listed here.')}
+        />
+      ) : null}
+      {searching ? (
+        cappedMatches.map((name) => (
+          <T key={name} size={font.control} tone="text2" style={{ paddingHorizontal: space.l, paddingTop: space.m }}>
+            {say('Showing only the first matches from {0}', { 0: name })}
           </T>
-        ) : null}
-      </PageScrollView>
+        ))
+      ) : lists.length && available ? (
+        <LoadMoreRow
+          label={say('Load more issues')}
+          more={paged.more}
+          loading={paged.loading}
+          error={paged.error}
+          notes={capped.map((name) => say('Showing only the first issues from {0}', { 0: name }))}
+          onLoadMore={() => void paged.loadMore()}
+        />
+      ) : null}
+      <StillReading names={reading} />
+      {loaded && available && !trackers.some((entry) => entry.kind === 'jira' || entry.kind === 'linear') ? (
+        // Jira and Linear keys are kept only on the host, so signing in to them happens on its computer.
+        <T size={font.control} tone="text2" style={{ paddingHorizontal: space.l, paddingTop: space.m }}>
+          {say(
+            'To list Jira or Linear issues here, sign in to them in Customize → Connectors on the computer running Ramu.',
+          )}
+        </T>
+      ) : null}
+    </>
+  )
+  const sheets = (
+    <>
       <Sheet open={!!menu} onClose={() => setMenu(null)} title={menu?.issue.title}>
-        {menu && (menu.issue.assignedToMe || menu.issue.pullRequests.length) ? (
-          <T size={font.control} tone="text2" style={{ paddingHorizontal: space.l, paddingBottom: space.s }}>
-            {[menu.issue.assignedToMe ? say('Yours') : null, ...menu.issue.pullRequests.map((pr) => `#${pr.number}`)]
-              .filter(Boolean)
-              .join(' · ')}
-          </T>
-        ) : null}
         {menu ? (
           <SheetGroup>
             <IssueStartOptions row={menu} later={later} />
@@ -369,7 +374,6 @@ export function WorkIssues() {
             />
           </SheetGroup>
         ) : null}
-        {menu ? <IssueText key={menu.issue.url} row={menu} online={!away.has(menu.host)} /> : null}
       </Sheet>
       <PickSheet open={picking !== null} onClose={() => setPicking(null)} title={say('Issues')}>
         <SheetGroup>
@@ -380,7 +384,7 @@ export function WorkIssues() {
                   title={stateLabel[entry]}
                   selected={state === entry}
                   onPress={() => {
-                    setState(entry)
+                    filter({ state: entry })
                     setPicking(null)
                   }}
                 />
@@ -393,7 +397,7 @@ export function WorkIssues() {
                   title={entry.name}
                   selected={tracker === entry.id}
                   onPress={() => {
-                    setTracker(entry.id)
+                    filter({ tracker: entry.id })
                     setPicking(null)
                   }}
                 />
@@ -406,7 +410,7 @@ export function WorkIssues() {
                   title={entry || say('All repositories')}
                   selected={project === entry}
                   onPress={() => {
-                    setProject(entry)
+                    filter({ project: entry })
                     setPicking(null)
                   }}
                 />
@@ -414,6 +418,37 @@ export function WorkIssues() {
             : null}
         </SheetGroup>
       </PickSheet>
+    </>
+  )
+  if (pane)
+    return (
+      <ListPane title={say('Issues')}>
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          refreshControl={refresh}
+          contentContainerStyle={{ paddingBottom: space.xl * 2 }}
+        >
+          {body}
+        </ScrollView>
+        {sheets}
+      </ListPane>
+    )
+  return (
+    <Screen>
+      <Header back={false} large scrollEdge collapsed={edge.scrolled} title={say('Issues')} right={actions} />
+      <PageScrollView
+        ref={edge.ref}
+        fullWidth
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={{ paddingBottom: space.xl * 2 }}
+        onScroll={edge.onScroll}
+        scrollEventThrottle={16}
+        refreshControl={refresh}
+      >
+        <LargeTitle>{say('Issues')}</LargeTitle>
+        {body}
+      </PageScrollView>
+      {sheets}
     </Screen>
   )
 }
@@ -424,12 +459,3 @@ const ISSUE_GROUP_LABEL = {
   repositories: 'In your repositories',
   elsewhere: 'Elsewhere, involving you',
 } as const
-
-/** The tracker's own mark before an issue's key: GitHub, GitLab, Jira or Linear; another connector's is a plain issue dot. */
-function TrackerMark({ tracker }: { tracker: string }) {
-  const { c } = useTheme()
-  if (tracker === 'github' || tracker === 'gitlab') return <BrandIcon brand={forgeBrand(tracker)} size={12} />
-  if (tracker === 'jira' || tracker === 'linear')
-    return <BrandIcon brand={tracker === 'jira' ? 'atlassian' : 'linear'} size={12} />
-  return <CircleDot size={12} color={c.text3} />
-}

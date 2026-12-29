@@ -358,6 +358,9 @@ export function pullRequestStageBadge(stage: PullRequestStage): PullRequestBadge
   return badge(STAGE_BADGE[stage] ?? 'open')
 }
 
+/** The badge of a pull request only known to be open, merged or closed, such as one linked to an issue. */
+export const pullRequestLinkBadge = (state: PullRequestSummary['state']): PullRequestBadge => badge(state)
+
 /**
  * The badge of the pull request a thread works on, as its row shows it. Its author's thread reads its stage; a thread
  * reviewing someone else's reads the person's review stage.

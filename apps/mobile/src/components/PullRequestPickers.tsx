@@ -44,8 +44,8 @@ export const pickerText = (kind: PullRequestPickerKind) => TEXT[kind]
 const byValue = (options: readonly PullRequestPickerOption[], value: string): PullRequestPickerOption =>
   options.find((option) => option.value.toLowerCase() === value.toLowerCase()) ?? { value, label: value }
 
-/** A chosen entry as a small chip: a label in its colour, a person with their picture, a milestone by its title. */
-function Choice({
+/** A chosen entry as a small chip: a label in its colour, a person with their picture, a milestone by its title. One that only reads shows its whole name. */
+export function Choice({
   computerId,
   kind,
   option,
@@ -78,7 +78,7 @@ function Choice({
       ) : kind === 'reviewers' || kind === 'assignees' ? (
         <CommentAvatar computerId={computerId} name={option.label} url={option.avatarUrl} size={16} />
       ) : null}
-      <T size={font.caption} numberOfLines={1} style={{ flexShrink: 1 }}>
+      <T size={font.caption} numberOfLines={onRemove ? 1 : undefined} style={{ flexShrink: 1 }}>
         {option.label}
       </T>
       {onRemove ? (
