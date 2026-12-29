@@ -10717,6 +10717,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'The page may have changed. Check it before acting again.':
     'Halaman mungkin sudah berubah. Periksa dulu sebelum bertindak lagi.',
   'The page did not load. Try again.': 'Halaman tidak termuat. Coba lagi.',
+  'Nothing answers at {0}. Is the server running?': 'Tidak ada yang menjawab di {0}. Apakah servernya berjalan?',
+  'The page took too long to answer. Try again.': 'Halaman terlalu lama menjawab. Coba lagi.',
   'The browser is busy. Try again in a moment.': 'Browser sedang sibuk. Coba lagi sebentar lagi.',
   'The browser could not do that. Try again.': 'Browser tidak bisa melakukannya. Coba lagi.',
   'Open again': 'Buka lagi',

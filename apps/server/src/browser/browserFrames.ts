@@ -116,6 +116,8 @@ export class BrowserFrames {
     try {
       await this.stopping
       if (this.closed) throw new Error('That browser tab is closed.')
+      // Asked by a viewer of the page that was here before this one, whose pictures were numbered on their own.
+      if (after > this.sequence) after = 0
       this.running ??= this.start()
       await this.running
       if (this.closed) throw new Error('That browser tab is closed.')

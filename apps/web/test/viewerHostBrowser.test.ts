@@ -469,3 +469,53 @@ it('shows the start page for a new tab, runs nothing for it, and opens its first
   expect(state.invoke).toHaveBeenCalledWith('hostBrowser.open', 'task', 'http://localhost:3000', 'work')
   expect(methods()).not.toContain('hostBrowser.navigate')
 })
+
+it('clears a failed action’s message once a page loads, and Retry repeats that action', async () => {
+  const tab = {
+    id: 'tab',
+    url: 'https://a.test/',
+    title: 'A',
+    controller: 'human',
+    controlledHere: true,
+    inputReady: true,
+  }
+  let loads = 1
+  const moves: string[] = []
+  state.invoke.mockImplementation(async (method: string, ...args: any[]) => {
+    if (method === 'hostBrowser.list') return [{ ...tab, generation: 1, loads }]
+    if (method === 'hostBrowser.nextFrame') return new Promise(() => {})
+    if (method !== 'hostBrowser.history') return null
+    moves.push(args[2])
+    throw new Error('Nothing answers at a.test. Is the server running?')
+  })
+  const draw = async () => {
+    RenderBrowser()
+    await flush()
+    return nodes(RenderBrowser())
+  }
+  const button = (tree: Node[], label: string) =>
+    tree.find((node) => node.type === 'Button' && [node.props['aria-label'], node.props.children].includes(label))
+  let tree = await draw()
+  // The picture never came, and the toolbar still works.
+  expect(button(tree, 'Forward')!.props.disabled).toBe(false)
+  button(tree, 'Forward')!.props.onClick()
+  await flush()
+  tree = await draw()
+  button(tree, 'Retry')!.props.onClick()
+  await flush()
+  expect(moves).toEqual(['forward', 'forward'])
+  await vi.advanceTimersByTimeAsync(800)
+  expect(button(await draw(), 'Retry')).toBeDefined()
+  loads++
+  await vi.advanceTimersByTimeAsync(800)
+  expect(button(await draw(), 'Retry')).toBeUndefined()
+  // A load the person replaced with another is no failure.
+  state.invoke.mockImplementation(async (method: string) => {
+    if (method === 'hostBrowser.list') return [{ ...tab, generation: 1, loads }]
+    if (method === 'hostBrowser.history') throw new Error('page.reload: net::ERR_ABORTED')
+    return null
+  })
+  button(await draw(), 'Reload')!.props.onClick()
+  await flush()
+  expect(button(await draw(), 'Retry')).toBeUndefined()
+})

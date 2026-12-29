@@ -27,6 +27,11 @@ import { browserPickComponentScript, browserPickScript, pickedComponent, type Pi
 import { browserFaviconFrom } from '@ramu/shared/browserLinks'
 import { copyLinkItems } from './editMenu'
 import { t } from './localization'
+import { plainBrowserError } from '@ramu/shared/browserViewerProblem'
+
+/** A load's failure in plain words where its cause is known. */
+const loadError = (reason: string, address?: string) =>
+  new Error(plainBrowserError(reason, address) ?? reason, { cause: reason })
 
 const PARKED = { x: -20000, y: -20000, width: 1280, height: 800 }
 const SHORTCUT_KEYS = new Set(['`', 'j', 'b', 'l', 'p'])
@@ -95,6 +100,8 @@ export class ElectronGuestFactory implements GuestFactory {
     const contents = view.webContents
     ElectronGuestFactory.downloadHandlers.set(contents, handlers)
     let favicon: string | null = null
+    /** How many pages have been put up here. */
+    let arrivals = 0
     contents.on('page-favicon-updated', (_event, icons) => {
       const next = icons.map((icon) => browserFaviconFrom(contents.getURL(), icon)).find((icon) => !!icon) ?? null
       if (next === favicon) return
@@ -194,6 +201,7 @@ export class ElectronGuestFactory implements GuestFactory {
     contents.on('will-navigate', check)
     contents.on('will-redirect', check)
     contents.on('did-navigate', () => {
+      arrivals++
       favicon = null
       handlers.onDocumentChanged?.()
     })
@@ -233,17 +241,24 @@ export class ElectronGuestFactory implements GuestFactory {
         const finish = (error?: Error) => {
           clearTimeout(timer)
           contents.removeListener('did-stop-loading', loaded)
+          contents.removeListener('did-fail-load', failed)
           contents.removeListener('destroyed', closed)
           if (error) reject(error)
           else resolve()
         }
         const loaded = () => finish()
         const closed = () => finish(new Error('The browser tab closed during navigation.'))
+        const failed = (_event: unknown, _code: number, reason: string, address: string, main: boolean) => {
+          if (main) finish(loadError(`${reason} loading '${address}'`, address))
+        }
+        const before = arrivals
         const timer = setTimeout(
-          () => finish(new Error('Browser navigation timed out. Inspect the page before continuing.')),
+          // A page that is up but goes on loading is there to use.
+          () => finish(arrivals === before ? loadError('ERR_TIMED_OUT') : undefined),
           15_000,
         )
         contents.once('did-stop-loading', loaded)
+        contents.on('did-fail-load', failed)
         contents.once('destroyed', closed)
         try {
           if (direction === 'reload') contents.reload()
@@ -261,7 +276,9 @@ export class ElectronGuestFactory implements GuestFactory {
         const loaded = contents.loadURL(url)
         loaded.catch(() => {})
         await debuggerForPage().ensure()
-        await loaded
+        await loaded.catch((error: unknown) => {
+          throw loadError(error instanceof Error ? error.message : String(error), url)
+        })
         // A page whose pane is hidden has no visible area, so it would lay out at 0×0 and taps from a phone would hit
         // nothing. It keeps a fixed desktop-sized viewport until its pane shows it.
         if (!shown) await debuggerForPage().parkedViewport(PARKED)

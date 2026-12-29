@@ -49,6 +49,7 @@ There is no switch to let agents use the browser: the thread's access mode decid
 - An agent can ask you to pick an element. The tab's pane then shows what it asks for, with **Pick element** and **Not now**, and the element goes straight to the agent, which gets the tab back.
 - **With Ramu closed**, agents and your phone use the host's Chromium in the background. An agent whose tabs were in the app when it closed is told that they are gone, opens a new one, and stays in the background browser until that turn ends. That browser has its own sign-ins. The first time, Ramu downloads it, which can take a few minutes.
 - Right-click a tab for **Reopen closed tab**.
+- When a page does not load, the message above it says why, such as **Nothing answers at localhost:5173. Is the server running?**, and **Retry** does the same thing again. The tab stays open, and the message goes once a page loads.
 - An agent reads a page as an outline: its headings, lists, tables, dialogs and controls with their state, also inside frames from other sites, such as a payment form. On a long page it can search, or read one part at a time. After a click or typing it is told what changed. It takes a picture only when the look matters, and can click a point on one for what has no control, such as a map or a canvas. It never reads passwords, one-time codes, cookies or what a form is filled with.
 - **Downloads** need your approval and never open automatically. **Uploads** take files from the workspace.
 
