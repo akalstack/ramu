@@ -14,7 +14,7 @@ import {
   type ResourceSnapshot,
   type ThreadResources,
 } from '@ramu/shared/resources'
-import type { ThreadServer } from '@ramu/shared/servers'
+import { parseRestarted, type ThreadServer } from '@ramu/shared/servers'
 import { NO_PROJECT, type AgentSessionInfo, type Task } from '@ramu/shared/types'
 import { z } from 'zod'
 import type { IdleStop } from './idleAgents'
@@ -352,8 +352,10 @@ export class ResourceTools {
           try {
             await this.deps.stopServer(threadId, server.pid, server.port)
             stopped.push({ threadId, title, what: `${agentSafeName(server.process)} on port ${server.port}` })
-          } catch {
-            // Stopped already, or it was one process listening on several ports.
+          } catch (error) {
+            // Otherwise it stopped already, or it was one process listening on several ports.
+            const why = error instanceof Error ? error.message : ''
+            if (parseRestarted(why)) kept.push({ threadId, title, why })
           }
         }
         const daemons = await this.deps.stopDaemons(threadId).catch(() => ({ stopped: 0, busy: 0 }))

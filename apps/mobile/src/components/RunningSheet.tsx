@@ -410,7 +410,7 @@ export function RunningSheet({
               <Button kind="ghost" title={t('Try again')} disabled={!online} onPress={() => void list.refresh()} />
             </View>
           )}
-          {servers.error ? <T tone="bad">{servers.error}</T> : null}
+          {servers.error ? <T tone="bad">{plainErrorText(servers.error, t)}</T> : null}
           {running.servers.length ? (
             <View style={{ gap: space.xs }}>
               {heading('Servers')}

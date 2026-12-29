@@ -2390,6 +2390,8 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Open in the browser pane. ⌘-click for your browser.': 'Buka di panel browser. ⌘-klik untuk browser kamu.',
   'Open in the browser pane.': 'Buka di panel browser.',
   'Not a web page': 'Bukan halaman web',
+  'Ramu stopped it, but another program started it again on port {0}. Quit that program to stop it.':
+    'Ramu sudah menghentikannya, tapi program lain langsung menjalankannya lagi di port {0}. Tutup program itu untuk menghentikannya.',
   'Outlived what started it': 'Masih berjalan setelah pemulainya berhenti',
   'Other apps': 'Aplikasi lain',
   'Ramu’s share of all CPU cores': 'Bagian Ramu dari semua inti CPU',

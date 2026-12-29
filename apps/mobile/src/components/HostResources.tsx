@@ -30,6 +30,8 @@ import { pausedReason, roomAction, roomActionLabel, waitDuration } from '@ramu/s
 import type { ThreadLeftover, ThreadServer } from '@ramu/shared/servers'
 import { stopIdleThreads } from '@ramu/shared/chat/threadActions'
 import { failed } from '../runtime/feedback'
+import { plainErrorText } from '../runtime/plainError'
+import { showError } from '../runtime/toast'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
 import { canWriteHost } from '../runtime/viewerAccess'
@@ -399,7 +401,12 @@ function ThreadRow({
     })
   }
   const stopServer = (server: ThreadServer) =>
-    run(invoke(hostId, 'servers.stop', server.taskId, server.pid, server.port))
+    invoke(hostId, 'servers.stop', server.taskId, server.pid, server.port)
+      .catch((error: unknown) =>
+        showError(plainErrorText(error instanceof Error ? error.message : String(error), say), { again: true }),
+      )
+      // Read again also after a failure: a server started anew is another process by now.
+      .finally(onStopped)
   const confirmStopServer = (server: ThreadServer) => {
     const address = `localhost:${server.port}`
     confirmStop(say('Stop {0}?', { 0: address }), say('Stop {0}', { 0: address }), () => void stopServer(server))

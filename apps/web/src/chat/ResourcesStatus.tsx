@@ -389,9 +389,10 @@ function ThreadRow({
   const { local, open: openServer } = useOpenServer(hostId)
   const ws = useWorkspace()
   const stopServer = (server: ThreadServer) =>
-    void anyHost(hostId, 'servers.stop', server.taskId, server.pid, server.port).then(onStopped, (error) =>
-      notifyError(errorText(error)),
-    )
+    void anyHost(hostId, 'servers.stop', server.taskId, server.pid, server.port)
+      .catch((error) => notifyError(errorText(error)))
+      // Read again also after a failure: a server started anew is another process by now.
+      .finally(onStopped)
   const [open, setOpen] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [stopping, setStopping] = useState(false)
