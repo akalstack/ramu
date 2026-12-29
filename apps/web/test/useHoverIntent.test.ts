@@ -47,6 +47,29 @@ it('stays away when the pressed row loses focus under the pointer, as opening it
   expect(view.result.current.open).toBe(true)
 })
 
+it('keeps away from a button on the row, and comes back once the pointer is on the row again', () => {
+  const { view, row, move, wait } = setup()
+  const button = row.appendChild(document.createElement('button'))
+  const reach = () =>
+    act(() =>
+      view.result.current.triggerProps.onPointerMove({
+        target: button,
+        currentTarget: row,
+        pointerType: 'mouse',
+        buttons: 0,
+      } as never),
+    )
+  move()
+  reach()
+  wait()
+  expect(view.result.current.open).toBe(false)
+  move()
+  wait()
+  expect(view.result.current.open).toBe(true)
+  reach()
+  expect(view.result.current.open).toBe(false)
+})
+
 it('does not open for a drag passing over', () => {
   const { view, move, wait } = setup()
   move(1)

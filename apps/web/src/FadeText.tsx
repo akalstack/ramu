@@ -1,7 +1,7 @@
 import { reducedMotion } from './workspace/panelMotion'
 import { useLayoutEffect, useRef } from 'react'
 
-const ROW = '.project-row, .task-row'
+const ROW = '.task-row'
 /** Every title moves at this one speed, in pixels a second, however much of it is hidden. */
 const SPEED = 60
 /** A pointer passing over the list moves no titles. */

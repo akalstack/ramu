@@ -1267,10 +1267,6 @@ function NewChat({ taskId, onStarted }: { taskId: string; onStarted: (s: AgentSe
   )
 }
 
-/** The end of a tab's name fades where its close button comes over it. A tab that can't be closed keeps its whole name. */
-const NAME_UNDER_CLOSE =
-  '[&:not(.active):hover_.tab-face]:[mask-image:linear-gradient(to_left,transparent_12px,black_22px)] [&:not(.active):has(.tab-close:focus-visible)_.tab-face]:[mask-image:linear-gradient(to_left,transparent_12px,black_22px)]'
-
 function FileTab({
   taskId,
   view,
@@ -1460,7 +1456,7 @@ function FileTab({
         data-view-id={view.id}
         tabIndex={active ? 0 : -1}
         aria-selected={active}
-        className={`view-tab row-over bg-transparent [&:not(.active):active]:bg-accent [&:hover_.tab-close]:opacity-100 [&:not(.active)_.tab-close]:absolute [&:not(.active)_.tab-close]:right-[3px] ${pinned ? '[&_.tab-face]:max-w-[140px] [&_.tab-face]:overflow-hidden' : ''} [&_.tab-title]:max-w-[180px] [&_.tab-repo]:min-w-0 [&_.tab-repo]:max-w-[140px] [&_.tab-repo]:truncate [&:not(.active):hover]:bg-fill-hover [&:not(.active):hover]:text-muted-foreground relative [&.active]:text-foreground [&.active]:bg-(--selected) [&.active:hover]:bg-(--selected-hover) [&.active]:[box-shadow:none] [&_.kind:not(.file-kind)]:text-muted-foreground [&_.kind]:flex-none [&.partner]:text-muted-foreground [&.partner]:[box-shadow:inset_0_-2px_0_var(--line-2)] [&.pinned]:font-medium [&.active_.kind:not(.file-kind)]:text-foreground [&.preview_.tab-label]:[font-style:italic] [&.preview_.view-label]:[font-style:italic] [&.preview]:[font-style:italic] [border-color:transparent] [&:hover:not(:disabled)]:[border-color:transparent] [&:focus-visible]:[outline-color:var(--line-2)] [&_.tab-close]:w-[18px] [&_.tab-close]:h-[18px] [&_.tab-close]:min-w-[18px] [&_.tab-close]:min-h-[18px] [&_.tab-close]:p-0 [&_.tab-close]:inline-grid [&_.tab-close]:place-items-center [&_.tab-close]:rounded-(--radius-xs) [&_.tab-close]:bg-transparent [&_.tab-close]:[border:0] [&_.tab-close]:[box-shadow:none] [&_.tab-close]:flex-none [&_.tab-close:hover:not(:disabled)]:bg-(--over-row) [&_.tab-close:hover:not(:disabled)]:text-foreground [&_.tab-close_svg]:w-3 [&_.tab-close_svg]:h-3 flex items-center gap-1.5 cursor-default whitespace-nowrap text-muted-foreground text-control h-[27px] rounded-(--radius-s) ${fixed || pinned || !active ? 'px-[9px]' : 'p-[0_5px_0_9px]'} ${fixed || pinned ? '' : NAME_UNDER_CLOSE} ${active ? ' active' : ''}${isPreviewable(view) && view.preview ? ' preview' : ''}`}
+        className={`view-tab row-over bg-transparent [&:not(.active):active]:bg-accent [&:hover_.tab-close]:opacity-100 ${pinned ? '[&_.tab-face]:max-w-[140px] [&_.tab-face]:overflow-hidden' : ''} [&_.tab-title]:max-w-[180px] [&_.tab-repo]:min-w-0 [&_.tab-repo]:max-w-[140px] [&_.tab-repo]:truncate [&:not(.active):hover]:bg-fill-hover [&:not(.active):hover]:text-muted-foreground relative [&.active]:text-foreground [&.active]:bg-(--selected) [&.active:hover]:bg-(--selected-hover) [&.active]:[box-shadow:none] [&_.kind:not(.file-kind)]:text-muted-foreground [&_.kind]:flex-none [&.partner]:text-muted-foreground [&.partner]:[box-shadow:inset_0_-2px_0_var(--line-2)] [&.pinned]:font-medium [&.active_.kind:not(.file-kind)]:text-foreground [&.preview_.tab-label]:[font-style:italic] [&.preview_.view-label]:[font-style:italic] [&.preview]:[font-style:italic] [border-color:transparent] [&:hover:not(:disabled)]:[border-color:transparent] [&:focus-visible]:[outline-color:var(--line-2)] [&_.tab-close]:w-[18px] [&_.tab-close]:h-[18px] [&_.tab-close]:min-w-[18px] [&_.tab-close]:min-h-[18px] [&_.tab-close]:p-0 [&_.tab-close]:inline-grid [&_.tab-close]:place-items-center [&_.tab-close]:rounded-(--radius-xs) [&_.tab-close]:bg-transparent [&_.tab-close]:[border:0] [&_.tab-close]:[box-shadow:none] [&_.tab-close]:flex-none [&_.tab-close:hover:not(:disabled)]:bg-(--over-row) [&_.tab-close:hover:not(:disabled)]:text-foreground [&_.tab-close_svg]:w-3 [&_.tab-close_svg]:h-3 flex items-center gap-1.5 cursor-default whitespace-nowrap text-muted-foreground text-control h-[27px] rounded-(--radius-s) ${fixed || pinned ? 'px-[9px]' : 'p-[0_5px_0_9px]'} ${active ? ' active' : ''}${isPreviewable(view) && view.preview ? ' preview' : ''}`}
         title={tabTitle}
         onDoubleClick={() => ws.keepView(taskId, view.id)}
         onContextMenu={context.onContextMenu}
@@ -1494,8 +1490,8 @@ function FileTab({
             />
           )}
         </span>
-        {/* Room for it only in the shown tab; on another it comes over the end of the name, so no tab moves. */}
         {pinned && <Pin size={10} className="flex-none text-(--text-3)" aria-label={t('Pinned')} />}
+        {/* It keeps its room while hidden, so the name is whole and no tab moves. */}
         {!fixed && !pinned && (
           <Button
             variant="secondary"
@@ -1636,7 +1632,8 @@ function ViewLabel({
   useLanguage()
   const ws = useWorkspace()
   if (v.kind === 'agent') return <>{t('Thread')}</>
-  if (v.kind === 'artifact' || v.kind === 'routine') return <span className="truncate">{v.title}</span>
+  if (v.kind === 'artifact' || v.kind === 'routine')
+    return <span className="tab-title min-w-0 truncate">{v.title}</span>
   if (v.kind === 'terminal') return <>{terminalPlaceName(v, ws.bindings[taskId] ?? []) ?? t('Terminal')}</>
   if (v.kind === 'browser') return <>{t('Browser')}</>
   if (v.kind === 'threads' || v.kind === 'started') return <>{t('Threads')}</>

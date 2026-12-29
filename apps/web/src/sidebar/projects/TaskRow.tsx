@@ -530,11 +530,13 @@ export function TaskRow({
   const ownWord =
     state?.word && (!summary || (!waits && (state.tone === 'need' || state.tone === 'bad'))) ? state : null
   // The end of the first line is one slot as wide as the wider of its two contents, so the title keeps its width and
-  // nothing moves as they swap. The mark and time only turn transparent: a screen reader on the row still hears them.
+  // nothing moves as they swap (`swap-row`). A screen reader on the row still hears the mark and time.
   const lineEnd = (rest: ReactNode) => (
     <span className="task-end grid h-5 flex-none items-center justify-items-end self-center *:[grid-area:1/1]">
-      <span className={cn('task-rest flex items-center gap-1.5', !viewOnly && REST_CLASS)}>{rest}</span>
-      {!viewOnly && <span className={ACTIONS_CLASS}>{actionButtons}</span>}
+      <span className={cn('task-rest flex items-center gap-1.5', !viewOnly && 'swap-rest')}>{rest}</span>
+      {!viewOnly && (
+        <span className="task-actions swap-actions flex items-center gap-1 [&>button]:size-5">{actionButtons}</span>
+      )}
     </span>
   )
   const wideContent = (
@@ -653,7 +655,7 @@ export function TaskRow({
           aria-selected={selectable ? selected : undefined}
           onContextMenu={menuOpens ? contextMenu.onContextMenu : undefined}
           data-menu-open={contextMenu.menu ? '' : undefined}
-          className={`task-row row-over group/row [&:is(:hover,[data-menu-open])]:bg-(--row-hover) [&:is(:hover,[data-menu-open])]:text-foreground [&.active]:text-foreground [&.active]:bg-(--row-selected) [&.active:is(:hover,[data-menu-open])]:bg-(--row-selected-hover) [&.active]:[box-shadow:none] [&.archived]:[opacity:0.6] [&.done:not(.active):not(:hover):not([data-menu-open]):not(:focus-visible):not(:has(:focus-visible))]:[opacity:0.65] [&_>_:not(.task-title)]:mt-0 flex items-center gap-2 text-muted-foreground cursor-default ${wide ? WIDE_ROW_CLASS : oneLine ? 'h-8 min-h-8 text-control' : `text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'}`} rounded-(--radius-s) py-0 pr-2 pl-2 relative ${active ? ' active' : ''}${selected ? ' selected bg-accent' : ''}${archived ? ' archived' : done ? ' done' : ''}`}
+          className={`task-row row-over swap-row [&:is(:hover,[data-menu-open])]:bg-(--row-hover) [&:is(:hover,[data-menu-open])]:text-foreground [&.active]:text-foreground [&.active]:bg-(--row-selected) [&.active:is(:hover,[data-menu-open])]:bg-(--row-selected-hover) [&.active]:[box-shadow:none] [&.archived]:[opacity:0.6] [&.done:not(.active):not(:hover):not([data-menu-open]):not(:focus-visible):not(:has(:focus-visible))]:[opacity:0.65] [&_>_:not(.task-title)]:mt-0 flex items-center gap-2 text-muted-foreground cursor-default ${wide ? WIDE_ROW_CLASS : oneLine ? 'h-8 min-h-8 text-control' : `text-body leading-5 ${context ? 'min-h-11' : 'min-h-[30px]'}`} rounded-(--radius-s) py-0 pr-2 pl-2 relative ${active ? ' active' : ''}${selected ? ' selected bg-accent' : ''}${archived ? ' archived' : done ? ' done' : ''}`}
           role="button"
           tabIndex={0}
           aria-disabled={!openable || undefined}
@@ -794,14 +796,6 @@ export function TaskRow({
 
 /** The list's two-line row, whose height never changes. */
 const WIDE_ROW_CLASS = 'h-12 min-h-12 items-start! py-1.5! text-control leading-5'
-
-/**
- * The end of a row's first line, on hover, keyboard focus and for as long as its menu is open: the state mark and time
- * give way to the actions. The hidden actions take no focus and no clicks.
- */
-const REST_CLASS = 'group-[:is(:hover,:focus-visible,:has(:focus-visible),[data-menu-open])]/row:opacity-0'
-const ACTIONS_CLASS =
-  'task-actions invisible flex items-center gap-1 [&>button]:size-5 group-[:is(:hover,:focus-visible,:has(:focus-visible),[data-menu-open])]/row:visible'
 
 /** A status word's colour: amber when it needs the person, red when it failed, the run colour while it works. */
 const wordTone = (tone: 'need' | 'bad' | 'run' | 'held' | 'ok' | 'accent' | undefined) =>

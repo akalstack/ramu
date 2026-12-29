@@ -505,17 +505,13 @@ it('ends a wide row’s first line in one slot, where the actions take the place
   expect(html).toMatch(/A long title.*task-end.*task-rest.*task-time.*task-actions.*Mark thread done.*ramu/)
   // Both stay laid out in one grid cell, so the slot is as wide at rest as on hover; hidden actions take no focus.
   expect(html).toMatch(/task-end grid[^"]*\*:\[grid-area:1\/1\]/)
-  const shown = 'group-[:is(:hover,:focus-visible,:has(:focus-visible),[data-menu-open])]/row:'
-  const classOf = (name: string) =>
-    new RegExp(`class="(${name}[^"]*)"`).exec(html)![1]!.replaceAll('&gt;', '>').replaceAll('&amp;', '&')
-  expect(classOf('task-rest').split(' ')).toContain(`${shown}opacity-0`)
-  expect(classOf('task-actions').split(' ')).toEqual(expect.arrayContaining(['invisible', `${shown}visible`]))
+  expect(html).toMatch(/task-row [^"]*swap-row.*task-rest [^"]*swap-rest.*task-actions swap-actions/)
   // A mouse click focuses what it hits; that alone must not keep the buttons out.
   expect(html).not.toContain('focus-within')
   // A device that may only read the host has no actions, so its mark and time stay.
   state.viewOnly = true
   expect(draw()).not.toContain('task-actions')
-  expect(draw()).not.toContain('row:opacity-0')
+  expect(draw()).not.toContain('swap-rest')
 })
 
 it('ends a wide row’s second line with its state word in its colour, after its project and fact', () => {

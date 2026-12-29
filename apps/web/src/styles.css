@@ -973,6 +973,23 @@ kbd,
   --fill-hover: var(--over-row);
 }
 
+/* `swap-row`: a row whose buttons (`swap-actions`) take the place of its time or mark (`swap-rest`) while it is pointed
+   at, has keyboard focus or has its menu open. Both stay readable for a screen reader, so they only turn transparent, and
+   whichever is hidden lets the pointer through: it would otherwise lie over the other and take its presses. The buttons
+   have a layer of their own in the row, since they are taller than its first line and the second would cover their edge.
+   A click focuses what it hits, and that alone must not keep the buttons out. */
+.swap-row {
+  isolation: isolate;
+}
+.swap-row .swap-actions {
+  z-index: 1;
+}
+.swap-row:not(:hover, :focus-visible, :has(:focus-visible), [data-menu-open]) .swap-actions,
+.swap-row:is(:hover, :focus-visible, :has(:focus-visible), [data-menu-open]) .swap-rest {
+  opacity: 0;
+  pointer-events: none;
+}
+
 /* Menus, selects and popovers open above dialogs (1000/1001). shadcn's positioners use z-50, so the layer is set here, not in components/ui. */
 :where(div):has(
   > :is(
@@ -1249,15 +1266,6 @@ body {
 /* components/refresh-icon.tsx, which stops it at the end of a turn. */
 .refresh-turn {
   animation: spin 0.8s linear infinite;
-}
-
-/* Pin and archive appear on hover, in place of the time or state, like Codex. */
-.task-actions button {
-  @apply text-muted-foreground;
-}
-.task-actions button:hover:not(:disabled) {
-  @apply text-foreground;
-  @apply [background:var(--pressed)];
 }
 
 /* Hovering a message reveals its time and a copy button, like Codex. */
@@ -1658,7 +1666,6 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .task-body,
   .shell,
-  .project-row,
   .task-row,
   .workspace-tool-buttons .icon,
   .overlay-scroll-area > [data-slot='scroll-area-scrollbar'] {
@@ -2016,18 +2023,6 @@ html[data-workspace-hidden] * {
    focus ring, shadow or highlight off at the row's edges. The margin lets them show while keeping the containment. */
 .legend-list-content-container > div > div {
   overflow-clip-margin: 8px;
-}
-
-/* A project row naming its host keeps the name flush right: its actions take no room until the row is pointed at,
-   focused or has a menu open, and then they take the name's place. */
-.project-row:has(.host-mark) .row-actions {
-  display: none;
-}
-.project-row:has(.host-mark):is(:hover, :focus-within, :has([aria-expanded='true'])) .row-actions {
-  display: flex;
-}
-.project-row:has(.host-mark):is(:hover, :focus-within, :has([aria-expanded='true'])) .host-mark {
-  display: none;
 }
 
 /* A theme background: the picture (or, with no picture, the desktop through a see-through window) tinted toward the

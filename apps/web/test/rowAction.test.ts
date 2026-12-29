@@ -34,15 +34,14 @@ it('keeps a row’s button beside the row’s own button, so each press does one
   expect(open).toHaveBeenCalledOnce()
 })
 
-it('swaps the time for the button at once and on the same terms, so the two are never drawn together', () => {
+it('swaps the time for the button at once, so the two are never drawn together', () => {
   show()
   const time = document.querySelector('.row-meta')!,
     action = document.querySelector('.row-action')!
-  const when = (element: Element, look: string) =>
-    [...element.classList].filter((name) => name.endsWith(`:${look}`)).map((name) => name.slice(0, -look.length - 1))
-  expect(when(time, 'opacity-0')).toEqual(when(action, 'opacity-100'))
-  expect(when(action, 'pointer-events-auto')).toEqual(when(action, 'opacity-100'))
-  expect(when(time, 'opacity-0').length).toBeGreaterThan(0)
+  expect(time.classList).toContain('swap-rest')
+  expect(action.classList).toContain('swap-actions')
+  expect(time.closest('.swap-row')).toBe(action.closest('.swap-row'))
+  expect(time.closest('.swap-row')).not.toBeNull()
   expect(`${time.className} ${action.className}`).not.toContain('transition')
 })
 
