@@ -71,6 +71,9 @@ export const useRowDetails = () => useContext(RowDetails)
 const TOUCH_PAD = (TOUCH_TARGET - ROW.first) / 2
 const QUIET_PAD = (ROW.quiet - ROW.first) / 2
 
+/** The height of a small row, the step every one of them keeps, which the device's text size grows. */
+export const useQuietRow = () => useFirstLine().beside + 2 * QUIET_PAD
+
 /**
  * The one row everything in a transcript beside messages and tools is drawn as, and its shape says what it is, as on
  * the desktop: `asks` is a filled card with one main button that waits on the person, `card` is a quiet card with a
@@ -206,7 +209,7 @@ export function TranscriptRow({
   const under = !!preview || !!below || !!status || (foldable && open) || (boxed && !!actions)
   // Told by what the row has rather than what shows now, so opening it never moves its first line.
   const strong = asks || ongoing
-  const pad = second || line || below || status ? ROW.pad : press || hold || actions ? TOUCH_PAD : QUIET_PAD
+  const pad = second || line || below || status ? ROW.pad : boxed ? TOUCH_PAD : QUIET_PAD
   return (
     <View accessibilityRole={alert ? 'alert' : undefined} style={surface}>
       <RowDetails.Provider value={toggle}>
@@ -261,7 +264,7 @@ export function TranscriptRow({
                     </View>
                   </>
                 )}
-                {foldable && !opens ? (
+                {boxed && foldable && !opens ? (
                   <OnFirstLine>
                     <Disclosure open={open} size={13} color={c.text3} />
                   </OnFirstLine>
@@ -272,11 +275,19 @@ export function TranscriptRow({
                     <OnFirstLine>{stateWord}</OnFirstLine>
                   </View>
                 ) : null}
-                {!boxed && at !== undefined ? (
-                  <View style={{ marginLeft: 'auto', flexShrink: 0 }}>
-                    <OnFirstLine>
-                      <RowTime at={at} />
-                    </OnFirstLine>
+                {!boxed && (at !== undefined || (foldable && !opens)) ? (
+                  // The arrow stands at the row's end, in one column with those of the tool calls.
+                  <View style={{ marginLeft: 'auto', flexShrink: 0, flexDirection: 'row', gap: ROW.gap }}>
+                    {at !== undefined ? (
+                      <OnFirstLine>
+                        <RowTime at={at} />
+                      </OnFirstLine>
+                    ) : null}
+                    {foldable && !opens ? (
+                      <OnFirstLine>
+                        <Disclosure open={open} color={c.text2} />
+                      </OnFirstLine>
+                    ) : null}
                   </View>
                 ) : null}
               </View>
@@ -333,7 +344,7 @@ export function TranscriptRow({
                   // Its buttons' words end on the transcript's edge, and what is under the title starts right under it.
                   marginRight: -ROW.pad,
                   marginTop: pad - TOUCH_PAD,
-                  marginBottom: under ? -TOUCH_PAD : 0,
+                  marginBottom: under ? -TOUCH_PAD : pad - TOUCH_PAD,
                 }}
               >
                 {actions}
@@ -462,7 +473,7 @@ export function TranscriptRowGroup({
           }}
           style={({ pressed }) => ({
             gap: ROW.line,
-            paddingVertical: flags.length ? ROW.pad : TOUCH_PAD,
+            paddingVertical: flags.length ? ROW.pad : asks ? TOUCH_PAD : QUIET_PAD,
             ...ROW_FILL,
             backgroundColor: pressed ? c.pressed : undefined,
           })}
@@ -472,9 +483,11 @@ export function TranscriptRowGroup({
             <T size={font.cardTitle} tone="text2" numberOfLines={2} style={{ flexShrink: 1, lineHeight: first.words }}>
               {title}
             </T>
-            <OnFirstLine>
-              <Disclosure open={open} size={13} color={c.text3} />
-            </OnFirstLine>
+            <View style={{ marginLeft: 'auto' }}>
+              <OnFirstLine>
+                <Disclosure open={open} color={c.text2} />
+              </OnFirstLine>
+            </View>
           </View>
           {flags.length ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: ROW.gap, paddingLeft: ROW.indent }}>
@@ -490,7 +503,7 @@ export function TranscriptRowGroup({
       </View>
     )
   const under = !!note || !!runs
-  const pad = under ? ROW.pad : TOUCH_PAD
+  const pad = under ? ROW.pad : asks ? TOUCH_PAD : QUIET_PAD
   return (
     <View accessibilityLabel={title} style={card}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
@@ -518,7 +531,9 @@ export function TranscriptRowGroup({
           ) : null}
         </View>
         {actions ? (
-          <View style={{ flexDirection: 'row', marginRight: -ROW.pad, marginTop: pad - TOUCH_PAD }}>{actions}</View>
+          <View style={{ flexDirection: 'row', marginRight: -ROW.pad, marginVertical: pad - TOUCH_PAD }}>
+            {actions}
+          </View>
         ) : null}
       </View>
       {rows}

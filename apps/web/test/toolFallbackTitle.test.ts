@@ -66,7 +66,7 @@ describe('describeTools', () => {
         false,
         '/repo',
       ),
-    ).toBe('Read 4 files, Ran 3 commands')
+    ).toBe('Read 4 files, ran 3 commands')
 
     expect(
       describeTools(
@@ -75,6 +75,6 @@ describe('describeTools', () => {
         false,
         '/repo',
       ),
-    ).toBe('Read package.json, Ran git status')
+    ).toBe('Read package.json, ran git status')
   })
 })

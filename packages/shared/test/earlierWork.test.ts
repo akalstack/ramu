@@ -212,7 +212,7 @@ describe('the summary a marker carries', () => {
     const marker = markerIn(leaveOutWork(rows, 10, none))
     expect(earlierWorkRow(marker, words)).toEqual({
       icon: 'edit',
-      title: 'Ran pnpm test, Read 2 files, Edited b.ts',
+      title: 'Ran pnpm test, read 2 files, edited b.ts',
       thought: false,
     })
     // Only one call of each part is sent, and none of the input it does not need.

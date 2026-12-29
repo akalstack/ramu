@@ -126,11 +126,11 @@ export function GoalPanel({
   )
 }
 
-/** Opens the goal from its row in the transcript. */
+/** Opens the goal, at the foot of its opened row in the transcript. */
 const openGoalAction = (onOpenGoal: (() => void) | undefined) =>
   onOpenGoal && (
-    <Button variant="ghost" size="xs" title={t('Open goal')} onClick={onOpenGoal}>
-      {t('Goal')}
+    <Button variant="ghost" size="xs" className="-ml-2 self-start" onClick={onOpenGoal}>
+      {t('Open goal')}
     </Button>
   )
 
@@ -143,9 +143,9 @@ export function GoalDone({ goal, onOpenGoal }: { goal: ChatGoal; onOpenGoal?: ()
       glyph="done"
       state={{ text: t('Goal completed'), tone: 'good' }}
       title={goal.objective}
-      actions={openGoalAction(onOpenGoal)}
     >
       <GoalDetails goal={goal} />
+      {openGoalAction(onOpenGoal)}
     </TranscriptRow>
   )
 }
@@ -186,7 +186,6 @@ export function GoalNote({
       state={{ text: t(...goalNoteCopy(change)), tone: 'muted' }}
       title={change.goal.objective}
       aside={run && <span className={run.troubled ? 'text-need' : undefined}>{t(run.text, run.values)}</span>}
-      actions={openGoalAction(onOpenGoal)}
     >
       <GoalDetails goal={change.goal} />
       {earlier.length > 0 && (
@@ -196,6 +195,7 @@ export function GoalNote({
           ))}
         </ul>
       )}
+      {openGoalAction(onOpenGoal)}
     </TranscriptRow>
   )
 }

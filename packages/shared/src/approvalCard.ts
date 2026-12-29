@@ -219,6 +219,15 @@ export function approvalView(event: PermissionEvent): ApprovalView {
   }
 }
 
+/** What a settled request was for, after a word such as "Allowed" that its "Allow …?" would repeat. */
+export function settledApprovalSubject(
+  { question, subject, label }: ApprovalView,
+  say: (text: string, values?: Record<string, string>) => string,
+): string {
+  const named = (text: string) => text.replace(/^Allow (.+)\?$/s, '$1')
+  return subject ? `${named(say(question.text, question.values)).replace(/\?$/, '')}: ${subject}` : named(label)
+}
+
 const summaryLine = (summary: ApprovalSummary | null) =>
   !summary ? '' : summary.kind === 'file' ? summary.path : clip(summary.text.split('\n')[0]!, 120)
 

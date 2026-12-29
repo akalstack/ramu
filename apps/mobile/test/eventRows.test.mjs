@@ -9,7 +9,7 @@ registerHooks({
       ? next(`${specifier}.ts`, context)
       : next(specifier, context),
 })
-const { closeRows, followingRows, stepRows, withEventRuns } = await import('../src/runtime/eventRows.ts')
+const { followingRows, rowGap, rowGaps, rowShape, withEventRuns } = await import('../src/runtime/eventRows.ts')
 const { findInRows } = await import('../src/runtime/chatFind.ts')
 const { openKeysOf } = await import('../src/runtime/openFolds.ts')
 
@@ -60,10 +60,13 @@ test('a start after a wait is not told twice under the row that started the thre
   assert.deepEqual(shape([note('n', 'thread-room-started', 'task-a')]), ['n'])
 })
 
+const spaced = (rows, items = rows) => Object.fromEntries(rowGaps(rows, items))
+
 test('event rows right under each other take no gap, and a row that draws nothing leaves none', () => {
   const hidden = { kind: 'user', id: 'h', text: 'x', from: { kind: 'thread-report', taskId: 'task-a', title: 'a' } }
   const rows = [text('x'), note('n'), start('a'), hidden, goal('g', 'resumed'), text('y')]
-  assert.deepEqual([...closeRows(rows, rows)].sort(), ['a', 'h', 'n'])
+  // `a` is a started thread's card, which keeps a little room from the small lines.
+  assert.deepEqual(spaced(rows), { x: 16, n: 4, a: 4, h: 0, g: 16 })
 })
 
 test('Find looks inside a folded run and opens it', () => {
@@ -85,7 +88,7 @@ test('a message with nothing for the person draws no row and leaves no gap; one 
   }
   const picture = { ...resume, id: 'p', attachments: [{ id: 'f', name: 'a.png', mimeType: 'image/png' }] }
   const rows = [text('a'), resume, { ...resume, id: 'r2' }, picture, text('b')]
-  assert.deepEqual([...closeRows(rows, rows)], ['r', 'r2'])
+  assert.deepEqual(spaced(rows), { a: 16, r: 0, r2: 0, p: 16 })
 })
 
 test('three small lines of different kinds fold into one, and what needs the person never does', () => {
@@ -130,9 +133,9 @@ test('what happened to the thread between two messages is one divider, which sma
 test('settings changed and changed back leave no divider and no gap, and what else happened stays', () => {
   const back = [change('a', opus, high), change('b', high, opus)]
   const gone = [text('x'), ...back, text('y')]
-  assert.deepEqual([...closeRows(draw(gone), gone)], ['a'])
+  assert.deepEqual(spaced(draw(gone), gone), { x: 16, a: 0 })
   const kept = [text('x'), back[0], compacted, back[1], text('y')]
-  assert.deepEqual([...closeRows(draw(kept), kept)], [])
+  assert.deepEqual(spaced(draw(kept), kept), { x: 16, a: 16 })
   // Before anything was said, the conversation simply starts on them.
   assert.deepEqual(shape([change('a', opus, high), text('x')]), ['x'])
 })
@@ -152,8 +155,68 @@ test('messages from one sender with nothing between them share its header', () =
   assert.deepEqual(following([own('a'), own('b')]), [])
 })
 
-test('the line that folds older steps stands close to whatever follows it', () => {
+test('the line that folds older steps is one of the small rows it stands among', () => {
   const top = { kind: 'summary', id: 'top', live: { from: 'm' }, items: [] }
   const earlier = { kind: 'summary', id: 'earlier', earlier: { open: 'x' }, items: [text('x')] }
-  assert.deepEqual(stepRows([top, { kind: 'user', id: 'm', text: 'Go' }, earlier, note('n')]), ['earlier'])
+  const rows = [top, { kind: 'user', id: 'm', text: 'Go' }, earlier, note('n')]
+  assert.deepEqual(spaced(rows), { top: 16, m: 16, earlier: 0 })
+})
+
+/** One of every row a person sees as a small line, and of the others. */
+const answered = {
+  kind: 'user',
+  id: 'answer',
+  text: '',
+  raw: 'Answer to your earlier question (request q1). Apply it.\n\nWhich pump?\nThe old one',
+}
+const allowed = { kind: 'permission', id: 'ok', outcome: 'allowed' }
+const SMALL = [
+  { kind: 'tool', id: 'tool' },
+  { kind: 'tools', id: 'tools', tools: [], entries: [] },
+  { kind: 'thinking', id: 'thought', text: 'Hm' },
+  { kind: 'earlier-work', id: 'work' },
+  { kind: 'summary', id: 'older', earlier: { open: 'x' }, items: [] },
+  { kind: 'note', id: 'command', title: 'Command finished', command: { text: 'ls', state: 'done' } },
+  { kind: 'goal', id: 'goal', objective: 'Ship', turns: 1 },
+  { kind: 'memory', id: 'memory', used: [] },
+  note('done'),
+  goal('set', 'set'),
+  answered,
+  allowed,
+  { ...allowed, id: 'no', outcome: 'denied' },
+]
+const APART = [
+  text('reply'),
+  { kind: 'user', id: 'me', text: 'Go' },
+  { kind: 'permission', id: 'asks' },
+  { kind: 'question', id: 'question', questions: [] },
+  { kind: 'secret', id: 'secret', request: {} },
+  { kind: 'error', id: 'error', message: 'No' },
+]
+
+test('every small row stands one step from the next, whatever the two are', () => {
+  for (const above of SMALL)
+    for (const below of SMALL) assert.equal(rowGap(rowShape(above), rowShape(below)), 0, `${above.id} over ${below.id}`)
+})
+
+test('a message, and what waits for the person, keeps its room from a small row on both sides', () => {
+  for (const apart of APART)
+    for (const small of SMALL) {
+      assert.equal(rowGap(rowShape(apart), rowShape(small)), 16, `${apart.id} over ${small.id}`)
+      assert.equal(rowGap(rowShape(small), rowShape(apart)), 16, `${small.id} over ${apart.id}`)
+    }
+})
+
+test('the line over a turn stands clear of its first row, and settled cards a little apart from small rows', () => {
+  const top = { kind: 'summary', id: 'top', live: { from: 'set' }, items: [] }
+  const card = { kind: 'question', id: 'q', questions: [], outcome: 'answered' }
+  assert.deepEqual(spaced([top, goal('set', 'set'), { kind: 'tool', id: 'tool' }, card]), { top: 12, set: 0, tool: 4 })
+})
+
+test('what the agent says stays close to its calls while the turn works and once it is folded', () => {
+  const top = { kind: 'summary', id: 'top', live: { from: 'x' }, items: [] }
+  const steps = [text('x'), { kind: 'tool', id: 'tool' }, text('y')]
+  assert.deepEqual(spaced([top, ...steps]), { top: 16, x: 8, tool: 8 })
+  assert.deepEqual(Object.fromEntries(rowGaps(steps, steps, true)), { x: 8, tool: 8 })
+  assert.deepEqual(spaced(steps), { x: 16, tool: 16 })
 })
