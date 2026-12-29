@@ -1,3 +1,4 @@
+import { SCROLL_IN_MARGIN } from '@/components/scroll-in-margin'
 import { useContext, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { providerName } from '@ramu/shared/providers/providers'
@@ -112,7 +113,9 @@ export function NativeInstructions({ projects }: { projects: { id: string; name:
                     ? ` · ${t('Frontmatter: {0}', { '0': file.frontmatterKeys.join(', ') })}`
                     : ''}
                 </summary>
-                <pre className="m-0 mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words text-caption">
+                <pre
+                  className={`m-0 mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words text-caption ${SCROLL_IN_MARGIN}`}
+                >
                   {file.text}
                   {file.truncated ? `\n…${t('Shortened here. The provider reads the whole file.')}` : ''}
                 </pre>

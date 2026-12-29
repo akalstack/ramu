@@ -1,3 +1,4 @@
+import { SCROLL_IN_MARGIN } from '@/components/scroll-in-margin'
 import { useCallback, useState } from 'react'
 import { DateTime } from 'luxon'
 import { BookOpen } from '@/icons'
@@ -115,7 +116,9 @@ export function LearnedSkillDetail({
           </span>
         </div>
         {showText ? (
-          <pre className="m-0 max-h-72 overflow-auto whitespace-pre-wrap text-caption text-muted-foreground">
+          <pre
+            className={`m-0 max-h-72 overflow-auto whitespace-pre-wrap text-caption text-muted-foreground ${SCROLL_IN_MARGIN}`}
+          >
             {skill.content}
           </pre>
         ) : (

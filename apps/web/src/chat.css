@@ -258,6 +258,8 @@
   display: flex;
   flex-direction: column;
   max-height: 168px;
+  /* Its card has no margin of its own, so the rows' buttons leave the scrollbar its room here. */
+  padding-right: 8px;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -313,15 +315,17 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  max-height: min(52vh, 460px);
-  overflow: hidden;
+  /* Most of a tall window, with the conversation still in view above it. */
+  max-height: min(60vh, 640px);
+  /* The section's 8px and the tray's 6px beside it: the options' scrollbar runs along the tray's edge. No overflow of
+     its own, which would cut that bar off. */
+  --scroll-margin: 14px;
   padding: 4px 0 0;
   outline: none;
 }
 /* In a card of the conversation, which scrolls by itself, the whole question shows. */
 .question-dock-card.in-card {
   max-height: none;
-  overflow: visible;
   padding: 0;
 }
 /* The options scroll; the header and the answer buttons stay in view. */
@@ -418,7 +422,10 @@
   display: block;
   min-height: 26px;
   max-height: 240px;
-  padding: 2px 4px 6px 0;
+  /* Out to the box's edge and back by the same 10px of its padding, so a long draft's scrollbar runs beside the text. */
+  width: calc(100% + 10px);
+  margin-right: -10px;
+  padding: 2px 14px 6px 0;
   border: 0 !important;
   background: transparent !important;
   box-shadow: none !important;
@@ -616,7 +623,6 @@
 }
 
 .composer [data-composer-input] {
-  width: 100%;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   overflow-y: auto;

@@ -1,3 +1,4 @@
+import { SCROLL_IN_MARGIN } from '@/components/scroll-in-margin'
 import { useRef, useState } from 'react'
 import { Download, Upload } from '@/icons'
 import {
@@ -222,7 +223,7 @@ export function SettingsTransfer() {
               ))}
             </div>
             {review.changes.length ? (
-              <ul className="m-0 max-h-72 overflow-auto pl-4">
+              <ul className={`m-0 max-h-72 overflow-auto pl-4 ${SCROLL_IN_MARGIN}`}>
                 {review.changes.map((change) => (
                   <li key={`${change.group}:${change.label}`} className="break-all">
                     <strong>{change.label}</strong>: {change.before === null ? t('new') : change.before} →{' '}

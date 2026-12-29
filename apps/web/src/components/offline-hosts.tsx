@@ -1,3 +1,4 @@
+import { SCROLL_IN_MARGIN } from '@/components/scroll-in-margin'
 import type { ReactNode } from 'react'
 import { WifiOff } from '@/icons'
 import {
@@ -78,7 +79,7 @@ export function OfflineHostsLine({
             <p className="m-0 text-caption text-muted-foreground">
               {[t(OFFLINE_LISTS_NOTE), note].filter(Boolean).join(' ')}
             </p>
-            <ul className="m-0 flex max-h-64 list-none flex-col gap-1 overflow-y-auto p-0">
+            <ul className={`m-0 flex max-h-64 list-none flex-col gap-1 overflow-y-auto p-0 ${SCROLL_IN_MARGIN}`}>
               {offline.map((host) => (
                 <OfflineHostRow key={host.id} host={host} />
               ))}

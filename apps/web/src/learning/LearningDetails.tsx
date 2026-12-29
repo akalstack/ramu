@@ -1,3 +1,4 @@
+import { SCROLL_IN_MARGIN } from '@/components/scroll-in-margin'
 import { readLearningProposal, type LearningProposal } from '@ramu/shared/learningReviews'
 import { isScriptFile } from '@ramu/shared/skillBundle'
 import type { LearningJob, ManagedSkill } from '@ramu/shared/types'
@@ -50,7 +51,7 @@ function ProposalChanges({ proposal, skills }: { proposal: LearningProposal; ski
               {isScriptFile(file.path, file.content) && (
                 <span className="text-need"> · {t('A script: agents may be told to run it. Read it first.')}</span>
               )}
-              <pre className="max-h-80 overflow-auto whitespace-pre-wrap">{file.content}</pre>
+              <pre className={`max-h-80 overflow-auto whitespace-pre-wrap ${SCROLL_IN_MARGIN}`}>{file.content}</pre>
             </div>
           ))}
           {!!skill.removeFiles?.length && (

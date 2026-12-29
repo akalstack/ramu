@@ -1,3 +1,4 @@
+import { SCROLL_IN_MARGIN } from '@/components/scroll-in-margin'
 import { useEffect, useMemo, useState } from 'react'
 import { BROWSER_DATA_BLOCKED } from '@ramu/shared/types/browser'
 import { MacPermission } from './MacPermission'
@@ -233,7 +234,7 @@ export function BrowserImportWizard({
                 </Button>
               </div>
             )}
-            <ul className="m-0 flex max-h-64 list-none flex-col gap-1 overflow-y-auto p-0">
+            <ul className={`m-0 flex max-h-64 list-none flex-col gap-1 overflow-y-auto p-0 ${SCROLL_IN_MARGIN}`}>
               {shown.map((entry) => (
                 <li key={entry.domain}>
                   <label className="flex cursor-default items-center gap-2 text-control">

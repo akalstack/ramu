@@ -1,3 +1,4 @@
+import { SCROLL_IN_MARGIN } from '@/components/scroll-in-margin'
 import { useState, type ReactNode } from 'react'
 import { cn } from 'cn'
 import { EMOJI_GROUPS } from '@ramu/shared/emojiChoices'
@@ -61,7 +62,7 @@ export function EmojiPicker({
         sideOffset={6}
         className="w-[300px] gap-2 rounded-(--radius-m) bg-card p-2.5 text-control text-foreground shadow-(--shadow-float) ring-0"
       >
-        <div className="flex max-h-[260px] flex-col gap-2 overflow-y-auto">
+        <div className={`flex max-h-[260px] flex-col gap-2 overflow-y-auto ${SCROLL_IN_MARGIN}`}>
           {EMOJI_GROUPS.map((group) => (
             <div key={group.label} role="group" aria-label={t(group.label)} className="flex flex-col gap-1">
               <span className="px-0.5 text-caption text-muted-foreground">{t(group.label)}</span>

@@ -1,3 +1,4 @@
+import { SCROLL_IN_MARGIN } from '@/components/scroll-in-margin'
 import { useEffect, useState } from 'react'
 import {
   contextKey,
@@ -174,7 +175,9 @@ function ChatContextDialog({
       {listHasSearch(folders.length + repositories.length) && (
         <SearchField value={query} onChange={setQuery} label={t('Search repositories and folders…')} />
       )}
-      <div className="flex max-h-[min(50vh,420px)] flex-col gap-0.5 overflow-y-auto overscroll-contain">
+      <div
+        className={`flex max-h-[min(50vh,420px)] flex-col gap-0.5 overflow-y-auto overscroll-contain ${SCROLL_IN_MARGIN}`}
+      >
         {rows.map(({ item, name, path }) => {
           const on = ticked.has(contextKey(item))
           return (

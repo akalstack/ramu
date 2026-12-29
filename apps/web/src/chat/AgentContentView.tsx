@@ -1,3 +1,4 @@
+import { SCROLL_IN_MARGIN } from '@/components/scroll-in-margin'
 import { chatMarkdownComponents } from './ChatMarkdown'
 import { MarkdownText } from './MarkdownText'
 import { agentUrlTransform } from './agentUrlTransform'
@@ -281,7 +282,9 @@ export function AgentContentView({
                 <SquareTerminal size={14} />
                 {t('Terminal')} {item.terminalId}
               </span>
-              <pre className="m-0 max-h-64 overflow-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-mono text-caption">
+              <pre
+                className={`m-0 max-h-64 overflow-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-mono text-caption ${SCROLL_IN_MARGIN}`}
+              >
                 {item.output ?? t('The provider sent a terminal reference with no output.')}
               </pre>
             </div>
@@ -293,7 +296,9 @@ export function AgentContentView({
               </span>
               {item.description && <p className="m-0 text-muted-foreground">{item.description}</p>}
               {item.text !== undefined && (
-                <pre className="m-0 max-h-64 overflow-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-mono text-caption">
+                <pre
+                  className={`m-0 max-h-64 overflow-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-mono text-caption ${SCROLL_IN_MARGIN}`}
+                >
                   {item.text}
                 </pre>
               )}
