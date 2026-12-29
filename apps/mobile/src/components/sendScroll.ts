@@ -1,5 +1,7 @@
-import { useEffect, useRef, type RefObject } from 'react'
-import { useKeyboardScrollToEnd } from '@legendapp/list/keyboard'
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
+import { Platform } from 'react-native'
+import { KeyboardController } from 'react-native-keyboard-controller'
+import type { SharedValue } from 'react-native-reanimated'
 import type { LegendListRef } from '@legendapp/list/react-native'
 
 /**
@@ -7,53 +9,76 @@ import type { LegendListRef } from '@legendapp/list/react-native'
  * few points short of the end, where a row's growth or the message box's new size left them, is still followed.
  */
 export const FOLLOW_END_THRESHOLD = 0.02
-/** How long a send waits for its own row to reach the list before it stops waiting. */
-const SENT_ROW_WAIT_MS = 3_000
-/** Time for the sent row, the smaller message box and the closing keyboard to settle before the last look. */
-const SENT_ROW_SETTLE_MS = 250
+/** How long the keyboard waits for the sent row; a message that adds none (one that waits in the queue) closes it then. */
+const SENT_ROW_WAIT_MS = 150
 
 /**
- * Sending brings the transcript's end into view and closes the keyboard as one step the list runs itself. It holds the
- * list's keyboard lift while the keys go down, so the list does not move once for the closing keyboard and again for the
- * new row and the smaller message box, which bounced the conversation up and down for up to a second after Send. The
- * list gets `freeze`.
+ * Sending keeps the end of the conversation right above the message box, on every frame until the reply comes.
  *
- * The scroll at Send reaches the end as it was then: the sent row is added after it, and the message box shrinks as it
- * clears. A reader who was a pixel off the end by then (a reply streaming, the box changing size) was no longer followed,
- * so the sent row could land below the screen. Whatever the scroll position, the send therefore scrolls to the end
- * again once its row is in the list (`sentRows`, the count of the list's rows of messages from the person, has grown
- * after a commit), on the next frame and once more after the layout settles.
+ * One thing moves the list at a time. At Send it goes to its end as it stands, over the open keys. The list then follows
+ * the sent row by itself, as it follows any row at its end. Only once that is on screen does the keyboard close, and the
+ * list goes down with it in the keyboard's own movement. Scrolling to where the end will be with the keys gone, while
+ * they are still there, throws the conversation back up by their height, and scrolling again as things settle fights
+ * the list for the same end.
+ *
+ * `sentRows` is the count of the list's rows of messages from the person, as the screen last drew them.
  */
 export function useSendScroll(
   list: RefObject<LegendListRef | null>,
-  keyboardOpen: boolean,
+  end: {
+    /** What the list keeps clear at its end with the keyboard away: the message box and the gap above it. */
+    inset: SharedValue<number>
+    keyboardHeight: number
+    /** How much of the keyboard covers no part of the list (its `keyboardOffset`). */
+    keyboardSlack: number
+  },
   sentRows: RefObject<number>,
 ) {
-  const { freeze, scrollMessageToEnd } = useKeyboardScrollToEnd({ listRef: list })
-  const awaiting = useRef<{ rows: number; until: number } | null>(null)
-  const timers = useRef<{ frame?: number; settle?: ReturnType<typeof setTimeout> }>({})
+  const awaiting = useRef<{ rows: number; timer: ReturnType<typeof setTimeout> } | null>(null)
+  const frame = useRef<number>(undefined)
+  const open = useRef(false)
+  useLayoutEffect(() => {
+    open.current = end.keyboardHeight > 0
+  }, [end.keyboardHeight])
+  const closeKeyboard = () => {
+    clearTimeout(awaiting.current?.timer)
+    awaiting.current = null
+    if (!open.current) return
+    // The list follows the row on the next frame, and a scroll of its own would cut the keyboard's movement short.
+    frame.current = requestAnimationFrame(() => {
+      frame.current = requestAnimationFrame(() => void KeyboardController.dismiss())
+    })
+  }
   const toEnd = () => {
-    awaiting.current = { rows: sentRows.current, until: Date.now() + SENT_ROW_WAIT_MS }
-    // At once: a glide would head for the end as it was before the message was added.
-    void scrollMessageToEnd({ animated: false, closeKeyboard: keyboardOpen })
+    clearTimeout(awaiting.current?.timer)
+    awaiting.current = { rows: sentRows.current, timer: setTimeout(closeKeyboard, SENT_ROW_WAIT_MS) }
+    void list.current?.scrollToEnd({ animated: false })
   }
   // After every commit: the screen counts its rows while it draws them.
-  useEffect(() => {
-    const sent = awaiting.current
-    if (!sent || sentRows.current <= sent.rows) return
-    awaiting.current = null
-    if (Date.now() > sent.until) return
-    const again = () => void list.current?.scrollToEnd({ animated: false })
-    if (timers.current.frame !== undefined) cancelAnimationFrame(timers.current.frame)
-    if (timers.current.settle !== undefined) clearTimeout(timers.current.settle)
-    timers.current = { frame: requestAnimationFrame(again), settle: setTimeout(again, SENT_ROW_SETTLE_MS) }
+  useLayoutEffect(() => {
+    if (awaiting.current && sentRows.current > awaiting.current.rows) closeKeyboard()
   })
   useEffect(
     () => () => {
-      if (timers.current.frame !== undefined) cancelAnimationFrame(timers.current.frame)
-      if (timers.current.settle !== undefined) clearTimeout(timers.current.settle)
+      clearTimeout(awaiting.current?.timer)
+      if (frame.current !== undefined) cancelAnimationFrame(frame.current)
     },
     [],
   )
-  return { freeze, toEnd }
+  /**
+   * The message box is about to get shorter by `by` points, as Send empties it: the end moves down with it at once. The
+   * list hears of it here too. By itself it learns a new end a frame later, and would first follow the sent row to the
+   * old one, leaving a strip of nothing above the box.
+   */
+  const boxShrinks = (by: number, least = 0) => {
+    const next = Math.max(least, end.inset.get() - Math.max(0, by))
+    end.inset.set(next)
+    if (Platform.OS === 'web') return next
+    const keys = open.current ? Math.max(0, end.keyboardHeight - end.keyboardSlack) : 0
+    // `restBottom` is our patch's: the end with the keyboard away, for the space above a chat shorter than the screen.
+    const insets = { bottom: next + keys, restBottom: next }
+    list.current?.reportContentInset(insets)
+    return next
+  }
+  return { toEnd, boxShrinks }
 }

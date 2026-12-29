@@ -687,11 +687,9 @@ function ChatView({
   // Send empties a box of several lines: the end moves down with it at once, not a few frames later when the box has
   // measured itself, which moved the conversation up for the new message and then down for the smaller box.
   const onComposerClearing = (shrinkBy: number) => {
-    if (shrinkBy > 0) {
-      const next = Math.max(pillRow + FEED_END_GAP, endInset.get() - shrinkBy)
-      endInset.set(next)
-      if (Platform.OS === 'web') setWebEndInset(next)
-    }
+    if (shrinkBy <= 0) return
+    const next = sendScroll.boxShrinks(shrinkBy, pillRow + FEED_END_GAP)
+    if (Platform.OS === 'web') setWebEndInset(next)
   }
   // The message box's home-indicator padding hides behind the keys, so the keyboard covers that much less of the list
   // (KeyboardLift lifts the box by the same amount). Android reports the keys without the navigation bar.
@@ -711,7 +709,11 @@ function ChatView({
   }
   // How many of the list's rows are the person's messages, counted as it draws them (see `useSendScroll`).
   const sentRows = useRef(0)
-  const sendScroll = useSendScroll(scroll, keyboard.height > 0, sentRows)
+  const sendScroll = useSendScroll(
+    scroll,
+    { inset: endInset, keyboardHeight: keyboard.height, keyboardSlack },
+    sentRows,
+  )
   /**
    * Sending closes the keyboard and brings the end into view, so the message just sent (a steer
    * included) is seen at once even by a reader who had scrolled up; the list then follows the reply.
@@ -2515,7 +2517,6 @@ function ChatView({
                               webEndInset={webEndInset}
                               keyboardOffset={keyboardSlack}
                               keyboardLiftBehavior="whenAtEnd"
-                              freeze={sendScroll.freeze}
                               // RN 0.81+ drops touches in the inset area, which left the blank room after sending unscrollable.
                               applyWorkaroundForContentInsetHitTestBug
                               // A thread with no rows yet shows its first message while its agent waits to start, or how its conversation is loading.

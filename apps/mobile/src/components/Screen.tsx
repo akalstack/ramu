@@ -365,7 +365,6 @@ export function PageKeyboardLegendList<T>({
       automaticallyAdjustsScrollIndicatorInsets: _autoIndicator,
       contentInsetAdjustmentBehavior: _insetBehavior,
       contentInsetEndAdjustment,
-      freeze: _freeze,
       keyboardDismissMode: _dismissMode,
       keyboardLiftBehavior: _lift,
       keyboardOffset: _offset,
