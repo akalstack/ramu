@@ -338,8 +338,9 @@ function GroupHead({
   /** What the list as a whole offers, at the end of its first heading. */
   end?: ReactNode
 }) {
+  // One box whether it folds or not, so the name stands in the same place. Its negative margin is the ring's room.
   const words = (
-    <>
+    <span className="-mx-1 flex h-6 min-w-0 items-center gap-1.5 rounded-(--radius-control) px-1 group-focus-visible/fold:ring-2 group-focus-visible/fold:ring-ring/50 group-focus-visible/fold:ring-inset">
       <span className="truncate">{t(THREAD_BOARD_LABELS[group])}</span>
       <span
         className={cn(
@@ -349,7 +350,17 @@ function GroupHead({
       >
         {formatCount(count)}
       </span>
-    </>
+      {open !== undefined && (
+        <ChevronDown
+          size={12}
+          aria-hidden="true"
+          className={cn(
+            'flex-none',
+            open ? 'opacity-0 group-hover/fold:opacity-100 group-focus-visible/fold:opacity-100' : '-rotate-90',
+          )}
+        />
+      )}
+    </span>
   )
   return (
     <div
@@ -363,8 +374,9 @@ function GroupHead({
         <Button
           variant="ghost"
           size="xs"
+          // A heading, not a row: the whole line folds it, but only its words answer the pointer and hold the focus ring.
           className={cn(
-            'group/fold -ml-2 min-w-0 flex-1 justify-start gap-1.5 text-caption font-medium text-muted-foreground aria-[current=true]:text-foreground',
+            'group/fold -ml-2 min-w-0 flex-1 justify-start border-0 hover:bg-transparent focus-visible:ring-0 text-caption font-medium text-muted-foreground aria-[current=true]:text-foreground',
             !end && '-mr-2',
           )}
           aria-expanded={open}
@@ -373,13 +385,6 @@ function GroupHead({
           onClick={onToggle}
         >
           {words}
-          <ChevronDown
-            size={12}
-            aria-hidden="true"
-            className={
-              open ? 'opacity-0 group-hover/fold:opacity-100 group-focus-visible/fold:opacity-100' : '-rotate-90'
-            }
-          />
         </Button>
       )}
       {end}
