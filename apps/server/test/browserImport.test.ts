@@ -36,7 +36,15 @@ function make(overrides: Partial<ConstructorParameters<typeof BrowserImporter>[0
   const set = vi.fn(async (_profile: string, _cookie: unknown) => {})
   const flush = vi.fn(async () => {})
   const clear = vi.fn(async () => {})
-  const importer = new BrowserImporter({ profiles, home, setCookie: set, flush, clearData: clear, ...overrides })
+  const importer = new BrowserImporter({
+    profiles,
+    home,
+    setCookie: set,
+    countCookies: async () => Infinity,
+    flush,
+    clearData: clear,
+    ...overrides,
+  })
   return { importer, profiles, set, flush, clear }
 }
 
@@ -135,6 +143,48 @@ describe('browser import', () => {
     time += 11 * 60_000
     await expect(importer.run(first.token, ['example.com'], 'x')).rejects.toThrow(/Choose the browser profile again/)
     await expect(importer.inspect('firefox', 'Profiles/abc.default')).resolves.toBeTruthy()
+  })
+
+  /** A made-up Firefox profile with `cookies` spread over `sites` websites. */
+  function bigFixture(sites: number, cookies: number) {
+    firefoxFixture()
+    const db = new DatabaseSync(join(sourceRoot('firefox', home), 'Profiles/abc.default/cookies.sqlite'))
+    db.exec('DELETE FROM moz_cookies; BEGIN')
+    const insert = db.prepare('INSERT INTO moz_cookies VALUES (?,?,?,?,?,?,?,?,?)')
+    for (let index = 0; index < cookies; index++)
+      insert.run(`.site${index % sites}.test`, `c${index}`, 'secret-value', '/', 4_000_000_000, 1, 1, 1, '')
+    db.exec('COMMIT')
+    db.close()
+  }
+
+  it('copies every website of a large profile', async () => {
+    bigFixture(2_000, 15_000)
+    const { importer, set } = make()
+    const { token, domains } = await importer.inspect('firefox', 'Profiles/abc.default')
+    expect(domains).toHaveLength(2_000)
+    const staged = await importer.run(
+      token,
+      domains.map((entry) => entry.domain),
+      'Everything',
+    )
+    expect(staged.result).toEqual({ imported: 15_000, skipped: [], failed: 0 })
+    expect(set).toHaveBeenCalledTimes(15_000)
+  })
+
+  it('counts only the cookies the browser kept', async () => {
+    bigFixture(501, 4_000)
+    const { importer } = make({ countCookies: async () => 3_000 })
+    const { token, domains } = await importer.inspect('firefox', 'Profiles/abc.default')
+    const staged = await importer.run(
+      token,
+      domains.map((entry) => entry.domain),
+      'Too many',
+    )
+    expect(staged.result).toEqual({
+      imported: 3_000,
+      skipped: [{ reason: 'One browser profile cannot keep this many cookies.', count: 1_000 }],
+      failed: 0,
+    })
   })
 
   it('reads a Chromium profile after the keychain allows it, and reports a refusal', async () => {
