@@ -31,6 +31,7 @@ import { pullRequestRoute } from '../runtime/splitLayout'
 import { useStore } from '../runtime/store'
 import { font, radius, space, useTheme } from '../theme'
 import { InputRequests } from './InputRequests'
+import { ApprovalAnswers, AskActions } from './RequestCard'
 import { LeaveSheet, OpenThreadViewer } from './ActionPlaceButton'
 import { runChatAction } from '../runtime/threadActions'
 import { ActionCancelled, type ThreadPatch } from '@ramu/shared/chat/pendingChanges'
@@ -361,31 +362,13 @@ export function BriefRowSheet({ row, acted }: { row: BriefRow; acted: () => void
       ) : null}
       {plain && shown?.why ? <T tone="text2">{shown.why}</T> : null}
       {request?.kind === 'approval' && plain && !viewOnly ? (
-        <View style={{ gap: space.s }}>
-          <Button size="lg" title={say('Allow once')} disabled={off} onPress={() => allow('once')} />
-          <View style={{ flexDirection: 'row', gap: space.s }}>
-            {permission?.inThread ? (
-              <Button
-                kind="secondary"
-                size="lg"
-                title={say(
-                  permission.productionDeploy ? 'Allow production deploys in this thread' : 'Always in this thread',
-                )}
-                disabled={off}
-                onPress={() => allow('thread')}
-                style={{ flex: 1 }}
-              />
-            ) : null}
-            <Button
-              kind="destructive"
-              size="lg"
-              title={say('Deny')}
-              disabled={off}
-              onPress={deny}
-              style={{ flex: 1 }}
-            />
-          </View>
-        </View>
+        <ApprovalAnswers
+          item={permission!}
+          disabled={off}
+          onAllow={() => allow('once')}
+          onAlways={() => allow('thread')}
+          onDeny={deny}
+        />
       ) : request && chat ? (
         // A place it asks the person to go opens in the thread, once this sheet has gone.
         <LeaveSheet.Provider value={acted}>
@@ -394,7 +377,7 @@ export function BriefRowSheet({ row, acted }: { row: BriefRow; acted: () => void
           </OpenThreadViewer.Provider>
         </LeaveSheet.Provider>
       ) : actions ? (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>{actions}</View>
+        <AskActions start>{actions}</AskActions>
       ) : null}
       {chat ? (
         <Button

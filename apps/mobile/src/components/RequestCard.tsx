@@ -4,7 +4,7 @@ import { ChevronRight } from '../icons'
 import { font, radius, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { CutText } from './CutText'
-import { Card, T, tap, type Icon } from './ui'
+import { Button, Card, SmallButtons, T, tap, type Icon } from './ui'
 import { GalleryItem } from './ImageGallery'
 import { useRememberedOpen } from './openRows'
 import { ProviderIcon } from './Logos'
@@ -17,10 +17,72 @@ export function AskCard({ children, gap }: { children: ReactNode; gap: number })
   return <Card style={{ padding: space.m, gap, borderWidth: 1, borderColor: c.line2 }}>{children}</Card>
 }
 
-/** The buttons under what is asked, the one that answers last; they wrap when large text leaves no room for one line. */
-export function AskActions({ children }: { children: ReactNode }) {
+/**
+ * The answers to what is asked, in one row of small buttons; they wrap when large text leaves no room for one line. A
+ * form's sit at its end with the one that sends it last; with `start` they sit under the words, the main one first.
+ */
+export function AskActions({ children, start = false }: { children: ReactNode; start?: boolean }) {
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s, justifyContent: 'flex-end' }}>{children}</View>
+    <SmallButtons.Provider value>
+      <View
+        style={{
+          flexDirection: 'row',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          // Half the gap reaches each button's touch area to 44pt without it covering the one beside it.
+          gap: space.m,
+          paddingVertical: space.xs,
+          justifyContent: start ? 'flex-start' : 'flex-end',
+        }}
+      >
+        {children}
+      </View>
+    </SmallButtons.Provider>
+  )
+}
+
+/** An approval's answers, the same in the thread, its sheet, Needs you and a notification. */
+export function ApprovalAnswers({
+  item,
+  onAllow,
+  onAlways,
+  onDeny,
+  disabled,
+  allowDisabled,
+  children,
+}: {
+  item: { inThread?: boolean; productionDeploy?: boolean }
+  onAllow: () => void
+  onAlways: () => void
+  onDeny: () => void
+  disabled?: boolean
+  /** Holds only Allow once, until the person has checked what goes out. */
+  allowDisabled?: boolean
+  /** Quieter choices after Deny. */
+  children?: ReactNode
+}) {
+  const say = useSay()
+  return (
+    <AskActions start>
+      <Button
+        title={say('Allow once')}
+        accessibilityLabel={`${say('Allow once')}. ${say('Applies to this request only.')}`}
+        decision="allow"
+        disabled={disabled || allowDisabled}
+        onPress={onAllow}
+      />
+      {item.inThread ? (
+        <Button
+          kind="secondary"
+          title={say(item.productionDeploy ? 'Allow production deploys in this thread' : 'Always in this thread')}
+          decision="allow"
+          disabled={disabled}
+          onPress={onAlways}
+        />
+      ) : null}
+      <Button kind="secondary" title={say('Deny')} decision="deny" disabled={disabled} onPress={onDeny} />
+      {children}
+    </AskActions>
   )
 }
 

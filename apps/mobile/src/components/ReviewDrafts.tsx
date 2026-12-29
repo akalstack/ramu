@@ -1,4 +1,5 @@
 import { CutText } from './CutText'
+import { AskActions } from './RequestCard'
 import { ActionError } from './Screen'
 import { PullRequestMarkdown } from './PullRequestMarkdown'
 import { useState } from 'react'
@@ -231,16 +232,22 @@ function Replies({
                   'The remote branch has new commits that conflict with yours. Nothing was changed, pushed or replied. Resolve it in the thread or Changes, or reply without pushing.',
                 )}
           </T>
-          {rejection.reason === 'behind' ? (
-            <Button title={say('Update branch and push')} busy={busy} onPress={() => void send(true, true)} />
-          ) : null}
-          <Button kind="secondary" title={say('Reply without pushing')} busy={busy} onPress={() => void send(false)} />
-          <Button
-            kind="ghost"
-            size="sm"
-            title={showDetails ? say('Hide details') : say('Details')}
-            onPress={() => setShowDetails(!showDetails)}
-          />
+          <AskActions start>
+            {rejection.reason === 'behind' ? (
+              <Button title={say('Update branch and push')} busy={busy} onPress={() => void send(true, true)} />
+            ) : null}
+            <Button
+              kind="secondary"
+              title={say('Reply without pushing')}
+              busy={busy}
+              onPress={() => void send(false)}
+            />
+            <Button
+              kind="ghost"
+              title={showDetails ? say('Hide details') : say('Details')}
+              onPress={() => setShowDetails(!showDetails)}
+            />
+          </AskActions>
           {showDetails ? (
             <T size={font.caption} tone="text2">
               {rejection.details}
@@ -254,24 +261,22 @@ function Replies({
         </T>
       ) : null}
       {readOnly ? null : (
-        <View style={{ flexDirection: 'row', gap: space.s, alignItems: 'center' }}>
+        <AskActions start>
           <Button
             icon={push ? Upload : Send}
             title={busy ? say('Sending…') : push ? say('Push and reply') : say('Reply')}
             busy={busy}
             disabled={!sending.length}
             onPress={() => void send()}
-            style={{ flex: 1 }}
           />
-          <IconButton
+          <Button
+            kind="ghost"
             icon={Trash2}
-            label={say('Discard')}
-            tone="text2"
-            size={44}
+            title={say('Discard')}
             disabled={busy}
             onPress={() => confirmDiscard(say, discard)}
           />
-        </View>
+        </AskActions>
       )}
     </Card>
   )
@@ -538,7 +543,7 @@ function Review({
       )}
       {error ? <ActionError size={font.caption}>{error}</ActionError> : null}
       {readOnly ? null : (
-        <View style={{ flexDirection: 'row', gap: space.s, alignItems: 'center' }}>
+        <AskActions start>
           <Button
             icon={Send}
             title={busy ? say('Posting…') : say('Post review')}
@@ -547,17 +552,15 @@ function Review({
               empty || (!body.trim() && !comments.length && !answers.some(answerSends) && verdict === 'comment')
             }
             onPress={() => void post()}
-            style={{ flex: 1 }}
           />
-          <IconButton
+          <Button
+            kind="ghost"
             icon={Trash2}
-            label={say('Discard')}
-            tone="text2"
-            size={44}
+            title={say('Discard')}
             disabled={busy}
             onPress={() => confirmDiscard(say, discard)}
           />
-        </View>
+        </AskActions>
       )}
     </Card>
   )
