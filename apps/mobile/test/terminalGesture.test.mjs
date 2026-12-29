@@ -2,7 +2,13 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
-import { TerminalGesture, pinchFontSize, terminalFontSize, textHoldMs } from '../src/runtime/terminalGesture.ts'
+import {
+  TerminalGesture,
+  pinchFontSize,
+  terminalFontSize,
+  terminalSteerMessage,
+  textHoldMs,
+} from '../src/runtime/terminalGesture.ts'
 
 /** Longer than any phone waits. */
 const HELD = 500
@@ -55,7 +61,7 @@ test('farther dragging repeats faster, diagonal drift is stable, returning to ce
   gesture.move(200, 100, 11000)
   assert.equal(gesture.tick(11000).direction, null)
 })
-function surface() {
+function surface({ steers = false, mouse = 'none' } = {}) {
   let now = 0,
     frame = null
   const events = new Map(),
@@ -85,6 +91,7 @@ function surface() {
   const terminal = {
     clearSelection() {},
     options: {},
+    modes: { mouseTrackingMode: mouse },
     blurred: 0,
     blur() {
       this.blurred++
@@ -97,10 +104,16 @@ function surface() {
     pinchFontSize,
     () => {},
     {
-      holdAt: (x, y) => calls.push(['hold', x, y]),
+      holdAt: (x, y) => {
+        calls.push(['hold', x, y])
+        return steers
+      },
       dragTo: (x, y) => calls.push(['drag', x, y]),
       drop: () => calls.push(['drop']),
+      clear: () => calls.push(['clear']),
     },
+    new TerminalGesture(),
+    (key) => messages.push({ kind: 'key', key }),
   )
   return {
     terminal,
@@ -157,6 +170,93 @@ test('a held finger selects before it lifts, dragging on stretches it, and lifti
     view.messages.map((message) => message.kind),
     ['hold'],
   )
+})
+
+test('a drag from a hold that steers shows the pad and sends arrows, and leaves no menu behind', () => {
+  for (const [direction, x, y] of [
+    ['left', 60, 100],
+    ['right', 140, 100],
+    ['up', 100, 60],
+    ['down', 100, 140],
+  ]) {
+    const view = surface({ steers: true })
+    view.event('pointerdown')
+    view.advance(HELD)
+    // The menu is up by now; the same touch goes on.
+    view.event('pointermove', x, 1, y)
+    assert.deepEqual(view.calls, [['hold', 100, 100], ['clear']], direction)
+    view.advance(HELD + 16)
+    const pad = view.messages.find((message) => message.kind === 'gesture')
+    assert.equal(pad.direction, direction)
+    assert.ok(pad.speed > 0)
+    assert.deepEqual(
+      view.messages.filter((message) => message.kind === 'key').map((message) => message.key),
+      [direction],
+    )
+    assert.equal(view.event('touchmove', x, 1, y), true)
+    view.event('pointerup', x, 1, y)
+    assert.deepEqual({ ...view.messages.at(-1) }, { kind: 'gesture', active: false })
+    const sent = view.messages.length
+    view.advance(HELD + 2000)
+    assert.equal(view.messages.length, sent)
+    assert.equal(view.calls.filter(([name]) => name === 'hold').length, 1)
+  }
+})
+
+test('a hold that could steer keeps its menu when it lifts without a drag, however unsteady the finger', () => {
+  const view = surface({ steers: true })
+  view.event('pointerdown')
+  view.advance(HELD)
+  view.event('pointermove', 106, 1, 104)
+  view.event('pointerup', 106, 1, 104)
+  assert.deepEqual(view.calls, [['hold', 100, 100], ['drop']])
+  assert.deepEqual(
+    view.messages.map((message) => message.kind),
+    ['hold'],
+  )
+})
+
+test('nothing steers a terminal that takes no input or a program that reads the touch itself', () => {
+  const ended = surface({ steers: true })
+  ended.control(false)
+  const mouse = surface({ steers: true, mouse: 'any' })
+  for (const view of [ended, mouse]) {
+    view.event('pointerdown')
+    view.advance(HELD)
+    view.event('pointermove', 160)
+    view.advance(HELD + 16)
+    view.event('pointerup', 160)
+    assert.deepEqual(
+      view.messages.map((message) => message.kind),
+      ['hold'],
+    )
+    assert.ok(!view.calls.some(([name]) => name === 'clear'))
+  }
+})
+
+test('a second finger, the background and a lost terminal put the pad away', () => {
+  for (const stop of ['multi', 'background', 'blur', 'cancel', 'ended']) {
+    const view = surface({ steers: true })
+    view.event('pointerdown')
+    view.advance(HELD)
+    view.event('pointermove', 160)
+    view.advance(HELD + 16)
+    if (stop === 'multi') view.event('pointerdown', 212, 2)
+    if (stop === 'background') view.hide()
+    if (stop === 'blur') view.blur()
+    if (stop === 'cancel') view.event('pointercancel')
+    if (stop === 'ended') view.control(false)
+    assert.deepEqual({ ...view.messages.at(-1) }, { kind: 'gesture', active: false }, stop)
+  }
+})
+
+test('the phone takes only a pad it can draw from the terminal page', () => {
+  const pad = { kind: 'gesture', active: true, direction: 'left', speed: 0.5 }
+  assert.deepEqual(terminalSteerMessage(pad), { direction: 'left', speed: 0.5 })
+  assert.deepEqual(terminalSteerMessage({ ...pad, direction: null, speed: 0 }), { direction: null, speed: 0 })
+  assert.equal(terminalSteerMessage({ kind: 'gesture', active: false }), null)
+  for (const other of [null, { kind: 'input' }, { ...pad, direction: 'in' }, { ...pad, speed: 2 }])
+    assert.equal(terminalSteerMessage(other), undefined)
 })
 
 test('a tap and a swipe select nothing, and a swipe is left to scroll', () => {

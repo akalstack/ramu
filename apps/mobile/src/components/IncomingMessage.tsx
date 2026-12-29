@@ -4,10 +4,12 @@ import { withoutSenderOpening } from '@ramu/shared/chat/eventMarks'
 import { messagePreview } from '@ramu/shared/chat/messagePreview'
 import { useSay } from '../i18n'
 import { phoneProse } from '../runtime/prose'
+import { foldsText } from '../runtime/textClamp'
 import { markSource } from '../runtime/textMark'
 import { font, radius, slopFor, space, TEXT_SCALE, useTheme } from '../theme'
 import { Markdown } from './Markdown'
 import { useRememberedOpen } from './openRows'
+import { clearOf, gradientStyle } from './OverflowRow'
 import { TextMarkContext } from './NativeMarkdown'
 import { RowTime } from './TranscriptRow'
 import { T, tap } from './ui'
@@ -64,13 +66,15 @@ export function IncomingMessage({
   // Words a find or a quote led to show at once, or they would be highlighted out of sight.
   const reveal = useMemo(() => Boolean(marks?.length && markSource(words, marks) !== null), [marks, words])
   const open = asked || reveal
-  const [height, setHeight] = useState(0)
-  const limit = LINES * phoneProse('reply', TEXT_SCALE[textSize], font).lineHeight * Math.max(1, fontScale)
-  // A line's rounding is no reason to offer more.
-  const long = !!read || height > limit + 2
-  useRowResize(`${open}:${long}`)
+  const [height, setHeight] = useState<number | null>(null)
+  const line = phoneProse('reply', TEXT_SCALE[textSize], font).lineHeight * Math.max(1, fontScale)
+  const preview = useMemo(() => messagePreview(words), [words])
+  const folds = preview !== null || foldsText(words, height, LINES, line)
+  const long = !!read || folds
+  const folded = folds && !open
+  useRowResize(`${open}:${long}:${folds}`)
   // Past a few thousand points iOS leaves a text blank, so a closed one draws only its beginning.
-  const shown = open ? words : (messagePreview(words) ?? words)
+  const shown = open ? words : (preview ?? words)
   const more = open ? say('Show less') : say('Show more')
   return (
     <View style={{ alignSelf: 'flex-end', maxWidth: '86%', alignItems: 'flex-end' }}>
@@ -121,19 +125,22 @@ export function IncomingMessage({
         <View
           accessible={follows}
           accessibilityLabel={follows ? `${label}: ${words}` : undefined}
-          style={open ? undefined : { maxHeight: limit, overflow: 'hidden' }}
+          // Both clip; with `hidden` iOS would also hold the words' own measured height to the limit, so a long message
+          // never looked long.
+          style={folded ? { maxHeight: LINES * line, overflow: 'scroll' } : undefined}
         >
-          <View
-            onLayout={
-              open
-                ? undefined
-                : (event) => {
-                    setHeight(event.nativeEvent.layout.height)
-                  }
-            }
-          >
+          <View onLayout={(event) => setHeight(event.nativeEvent.layout.height)}>
             <Markdown text={shown} />
           </View>
+          {folded ? (
+            <View
+              pointerEvents="none"
+              style={[
+                { position: 'absolute', left: 0, right: 0, bottom: 0, height: line * 1.2 },
+                gradientStyle(`linear-gradient(to bottom, ${clearOf(c.window)}, ${c.window})`),
+              ]}
+            />
+          ) : null}
         </View>
         {read && open ? <Markdown text={read} density="compact" muted /> : null}
         {long && !(reveal && !asked) ? (

@@ -1,7 +1,7 @@
 import { useLoadState } from '../runtime/useLoadState'
 import { LoadingLine } from './LoadingLine'
 import { useMemo, useState } from 'react'
-import { Linking, View } from 'react-native'
+import { View } from 'react-native'
 import { CircleDot, ExternalLink, X } from '../icons'
 import {
   issueSearchUnsupported,
@@ -39,6 +39,7 @@ import { OfflineHostsLine, OfflineMark, useOfflineEmpty } from './OfflineHosts'
 import { useAwayHosts } from '../runtime/awayHosts'
 import { Spinner } from './Spinner'
 import { afterDismissals } from '../runtime/presentation'
+import { openLink } from '../runtime/feedback'
 import { PickSheet } from './PickSheet'
 
 const ALL = ''
@@ -364,7 +365,7 @@ export function WorkIssues() {
             <SheetOption
               icon={ExternalLink}
               title={say('Open {0} in the browser', { 0: menu.issue.key })}
-              onPress={() => later(() => void Linking.openURL(menu.issue.url).catch(() => {}))}
+              onPress={() => later(() => void openLink(menu.issue.url))}
             />
           </SheetGroup>
         ) : null}

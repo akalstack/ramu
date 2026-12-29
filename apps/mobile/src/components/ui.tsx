@@ -5,7 +5,7 @@ import type { SheetSearchProps } from './NativeSheet'
 import { NativeSheet } from './NativeSheet'
 import { SheetFooter } from './SheetFooter'
 import { pastScrollEdge } from '../runtime/scrollSurface'
-import { clampToggle } from '../runtime/textClamp'
+import { clampText } from '../runtime/textClamp'
 import { useSwitch } from '../runtime/useSwitch'
 import {
   Children,
@@ -49,7 +49,7 @@ import {
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Pressable as GesturePressable } from 'react-native-gesture-handler'
 import * as Haptics from 'expo-haptics'
-import { ChevronDown, ChevronsUpDown, X, type LucideProps, ChevronLeft } from '../icons'
+import { ChevronDown, ChevronsUpDown, ExternalLink, X, type LucideProps, ChevronLeft } from '../icons'
 import {
   ROW_FONT_LIMIT,
   control,
@@ -174,7 +174,7 @@ export function ClampedText({
   const [open, setOpen] = useState(false)
   useRowResize(open)
   const [measured, setMeasured] = useState<number | null>(null)
-  const toggle = clampToggle(measured, lines, open)
+  const { cut, toggle } = clampText(text, measured, lines, open)
   return (
     <View>
       {/* The whole text laid out unseen at the same width counts its lines, which the clamped copy cannot report. */}
@@ -189,7 +189,7 @@ export function ClampedText({
       >
         {text}
       </T>
-      <T {...props} selectable numberOfLines={open ? undefined : lines}>
+      <T {...props} selectable numberOfLines={cut ? lines : undefined}>
         {text}
       </T>
       {toggle ? (
@@ -648,6 +648,7 @@ export function Chip({
   icon: I,
   lead,
   chevron,
+  outside,
   small,
   maxLabelWidth,
   accessibilityLabel,
@@ -670,6 +671,8 @@ export function Chip({
   /** A mark drawn where the icon goes when a still icon cannot say it, such as a spinner. */
   lead?: ReactNode
   chevron?: boolean
+  /** It opens something outside the app, and says so with the arrow every such button has. */
+  outside?: boolean
   small?: boolean
   maxLabelWidth?: number
   accessibilityLabel?: string
@@ -733,6 +736,7 @@ export function Chip({
         </T>
       ) : null}
       {chevron ? <ChevronDown size={markSize} color={selected ? c.accent : c.text2} /> : null}
+      {outside ? <ExternalLink size={markSize} color={selected ? c.accent : c.text2} /> : null}
     </Pressable>
   )
 }

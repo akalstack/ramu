@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import { UNFOLD_EVENT, unfoldAround } from '../src/chat/unfold'
-import { Folded, FoldedText } from '../src/chat/FoldedText'
+import { Folded, FoldedText, worthFolding } from '../src/chat/FoldedText'
 
 vi.mock('../src/i18n', () => ({ useLanguage() {}, t: (text: string) => text }))
 vi.mock('../src/chat/ChatReferences', () => ({
@@ -48,4 +48,12 @@ it('keeps four lines of a message from someone else, however short its source is
   expect(html).toContain('max-h-[4lh]')
   // Show more waits for the measured height, so a message that fits offers nothing.
   expect(html).not.toContain('Show more')
+})
+
+it('folds only when it hides more than the control under it takes', () => {
+  expect(worthFolding(12 * 20, 20, 12)).toBe(false)
+  expect(worthFolding(13 * 20, 20, 12)).toBe(false)
+  expect(worthFolding(14 * 20, 20, 12)).toBe(true)
+  expect(worthFolding(5 * 20, 20, 4)).toBe(false)
+  expect(worthFolding(6 * 20, 20, 4)).toBe(true)
 })

@@ -33,6 +33,9 @@ import { Glass } from './Glass'
 import { GlassButton } from './Screen'
 import { ReadableColumn } from './ReadableColumn'
 
+/** What a caption line needs above and below it to reach the touch target. */
+const TOUCH_ROOM = 14
+
 /** A branch name that copies itself on tap, as the services let you grab it. */
 function BranchName({ name }: { name: string }) {
   const say = useSay()
@@ -41,7 +44,7 @@ function BranchName({ name }: { name: string }) {
       accessibilityRole="button"
       accessibilityLabel={say('Copy branch {0}', { 0: name })}
       // A caption line, reaching the touch target.
-      hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }}
+      hitSlop={{ top: TOUCH_ROOM, bottom: TOUCH_ROOM, left: 8, right: 8 }}
       onPress={() => {
         void copyText(name)
       }}
@@ -55,12 +58,40 @@ function BranchName({ name }: { name: string }) {
   )
 }
 
-/** The `·` between details, which a screen reader skips. */
-function Dot() {
+/** The room before each detail of the headline, which holds its `·`. */
+const DOT_ROOM = 14
+
+/**
+ * One detail of the headline with the `·` before it, which a screen reader skips. The details stand `DOT_ROOM` too far
+ * left in a box that cuts there, so the first of each line shows without its dot and no line ends in one.
+ */
+function Fact({ dot = true, children }: { dot?: boolean; children: ReactNode }) {
   return (
-    <T size={font.caption} tone="text3" accessibilityElementsHidden importantForAccessibility="no">
-      ·
-    </T>
+    <View style={{ flexDirection: 'row', alignItems: 'center', maxWidth: '100%' }}>
+      <View
+        style={{ width: DOT_ROOM, alignItems: 'center' }}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        {dot ? (
+          <T size={font.caption} tone="text3">
+            ·
+          </T>
+        ) : null}
+      </View>
+      <View
+        style={{
+          flexShrink: 1,
+          flexDirection: 'row',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          columnGap: 6,
+          rowGap: space.xs,
+        }}
+      >
+        {children}
+      </View>
+    </View>
   )
 }
 
@@ -94,58 +125,74 @@ export function PullRequestHeadline({
           {pullRequestRef(service, pr.number)}
         </T>
       </T>
-      <View
-        style={{
-          flexDirection: 'row',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          columnGap: 6,
-          rowGap: space.xs,
-          paddingTop: space.s,
-          borderTopWidth: 1,
-          borderTopColor: c.line,
-        }}
-      >
-        {pr.author || pr.assignees?.length ? (
-          <>
-            <PullRequestOwners computerId={computerId} pr={pr} />
-            <Dot />
-          </>
-        ) : null}
-        <BranchName name={pr.headBranch} />
-        <T size={font.caption} tone="text3" accessibilityLabel={say('into')}>
-          →
-        </T>
-        <BranchName name={pr.baseBranch} />
-        {sized ? (
-          <>
-            <Dot />
-            <T
-              size={font.caption}
-              accessibilityLabel={say('{0} lines added, {1} removed', { 0: pr.additions ?? 0, 1: pr.deletions ?? 0 })}
-              style={{ fontVariant: ['tabular-nums'] }}
-            >
-              <T size={font.caption} tone="ok">{`+${diffCount(pr.additions ?? 0)}`}</T>
-              <T size={font.caption} tone="bad">{` −${diffCount(pr.deletions ?? 0)}`}</T>
-            </T>
-          </>
-        ) : null}
-        <Dot />
-        <T size={font.caption} tone="text3">
-          {say('Updated {0}', { 0: ago(pr.updatedAt) })}
-        </T>
-        {pr.fork ? (
-          <>
-            <Dot />
-            <T size={font.caption} tone="text3">
-              {say('From a fork')}
-            </T>
-          </>
-        ) : null}
-        {/* The app's one badge, each kept to the line so a long label cannot run off it. */}
-        {pr.labels?.map((label) => (
-          <Pill key={label}>{label}</Pill>
-        ))}
+      <View style={{ borderTopWidth: 1, borderTopColor: c.line }}>
+        <View
+          // Room for the branches' touch target, which the cut below would take.
+          pointerEvents="box-none"
+          style={{ overflow: 'hidden', marginTop: space.s - TOUCH_ROOM, marginBottom: -TOUCH_ROOM }}
+        >
+          <View
+            pointerEvents="box-none"
+            style={{
+              flexDirection: 'row',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              rowGap: space.xs,
+              marginLeft: -DOT_ROOM,
+              paddingVertical: TOUCH_ROOM,
+            }}
+          >
+            {pr.author || pr.assignees?.length ? (
+              <Fact>
+                <PullRequestOwners computerId={computerId} pr={pr} />
+              </Fact>
+            ) : null}
+            <Fact>
+              <BranchName name={pr.headBranch} />
+              <View style={{ flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <T size={font.caption} tone="text3" accessibilityLabel={say('into')}>
+                  →
+                </T>
+                <BranchName name={pr.baseBranch} />
+              </View>
+            </Fact>
+            {sized ? (
+              <Fact>
+                <T
+                  size={font.caption}
+                  accessibilityLabel={say('{0} lines added, {1} removed', {
+                    0: pr.additions ?? 0,
+                    1: pr.deletions ?? 0,
+                  })}
+                  style={{ fontVariant: ['tabular-nums'] }}
+                >
+                  <T size={font.caption} tone="ok">{`+${diffCount(pr.additions ?? 0)}`}</T>
+                  <T size={font.caption} tone="bad">{` −${diffCount(pr.deletions ?? 0)}`}</T>
+                </T>
+              </Fact>
+            ) : null}
+            <Fact>
+              <T size={font.caption} tone="text3">
+                {say('Updated {0}', { 0: ago(pr.updatedAt) })}
+              </T>
+            </Fact>
+            {pr.fork ? (
+              <Fact>
+                <T size={font.caption} tone="text3">
+                  {say('From a fork')}
+                </T>
+              </Fact>
+            ) : null}
+            {/* The app's one badge, each kept to the line so a long label cannot run off it. */}
+            {pr.labels?.length ? (
+              <Fact dot={false}>
+                {pr.labels.map((label) => (
+                  <Pill key={label}>{label}</Pill>
+                ))}
+              </Fact>
+            ) : null}
+          </View>
+        </View>
       </View>
     </View>
   )

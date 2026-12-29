@@ -1,6 +1,6 @@
 import type { LegendListRef } from '@legendapp/list/react-native'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Linking, ScrollView, View } from 'react-native'
+import { ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import {
@@ -39,7 +39,7 @@ import {
 import { groupPullRequestRows, inPullRequestFilter } from '@ramu/shared/pullRequestCategories'
 import { needsAccess } from '@ramu/shared/pullRequestAccess'
 import { shortHostName } from '@ramu/shared/hostLabel'
-import { copyText } from '../runtime/feedback'
+import { copyText, openLink } from '../runtime/feedback'
 import { font, radius, space, useTheme } from '../theme'
 import { useSay } from '../i18n'
 import { useStore } from '../runtime/store'
@@ -792,7 +792,7 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
               <SheetOption
                 icon={ExternalLink}
                 title={say('Open on {0}', { 0: FORGE_NAMES[menu.service] })}
-                onPress={() => later(() => void Linking.openURL(menu.pr.url).catch(() => {}))}
+                onPress={() => later(() => void openLink(menu.pr.url))}
               />
               <SheetOption
                 icon={Copy}

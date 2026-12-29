@@ -6,6 +6,7 @@ import { terminalHtml } from '../assets/terminal'
 import { useSay } from '../i18n'
 import type { TerminalLinkKind } from '@ramu/shared/workspace/terminalLinks'
 import { terminalLinkMessage } from '../runtime/terminalLinkMessage'
+import { terminalSteerMessage, type TerminalGestureState } from '../runtime/terminalGesture'
 import type { TerminalPaste } from '../runtime/terminalMenu'
 import { terminalCopyMessage, type TerminalCopyChoices } from '../runtime/terminalCopy'
 export interface TerminalViewProps {
@@ -17,6 +18,8 @@ export interface TerminalViewProps {
   keyAction?: { sequence: number; key: string }
   onInput(data: string): void
   onResize(cols: number, rows: number): void
+  /** A drag from an empty place or the cursor steers the cursor: where to and how fast, and null when the finger lifts. */
+  onSteer?(state: Pick<TerminalGestureState, 'direction' | 'speed'> | null): void
   /** Text size this phone remembers for terminals; pinching changes it and reports the new size. */
   fontSize?: number
   onFontSize?(size: number): void
@@ -41,6 +44,7 @@ export default function TerminalView({
   cursor,
   onInput,
   onResize,
+  onSteer,
   enabled = true,
   keyboardAction,
   keyAction,
@@ -51,8 +55,8 @@ export default function TerminalView({
 }: TerminalViewProps) {
   const say = useSay()
   const frame = useRef<HTMLIFrameElement>(null)
-  const callbacks = useRef({ onInput, onResize, onLink, onCapture, enabled })
-  callbacks.current = { onInput, onResize, onLink, onCapture, enabled }
+  const callbacks = useRef({ onInput, onResize, onSteer, onLink, onCapture, enabled })
+  callbacks.current = { onInput, onResize, onSteer, onLink, onCapture, enabled }
   const consumedPaste = useRef<number | undefined>(undefined)
   const [ready, setReady] = useState(false)
   const previous = useRef<TerminalOutputState>({ output: '' })
@@ -66,6 +70,8 @@ export default function TerminalView({
         if (callbacks.current.enabled && value.kind === 'input' && typeof value.data === 'string')
           callbacks.current.onInput(value.data)
         if (value.kind === 'resize') callbacks.current.onResize(value.cols, value.rows)
+        const steered = terminalSteerMessage(value)
+        if (steered !== undefined) callbacks.current.onSteer?.(steered)
         const link = terminalLinkMessage(value)
         if (link) callbacks.current.onLink?.(link.kind, link.text)
         const capture = terminalCopyMessage(value)
@@ -73,7 +79,10 @@ export default function TerminalView({
       } catch {}
     }
     window.addEventListener('message', receive)
-    return () => window.removeEventListener('message', receive)
+    return () => {
+      window.removeEventListener('message', receive)
+      callbacks.current.onSteer?.(null)
+    }
   }, [])
   useEffect(() => {
     if (!ready) return

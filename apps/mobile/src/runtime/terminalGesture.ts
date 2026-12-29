@@ -18,7 +18,7 @@ const SLOWEST_REPEAT_MS = 450
 const FASTEST_REPEAT_MS = 70
 
 /**
- * Steers the cursor from a held arrow key. A direction sends one key at once; distance then sets the repeat rate. It
+ * Steers the cursor from a held arrow key, or from a hold beside the text of a terminal. A direction sends one key at once; distance then sets the repeat rate. It
  * begins where the finger is when the hold takes.
  */
 export class TerminalGesture {
@@ -87,6 +87,21 @@ export class TerminalGesture {
     this.lastTick = now
     return { direction: this.direction, speed: this.speed, progress: steps ? 1 : this.progress, steps }
   }
+}
+
+const DIRECTIONS: readonly unknown[] = ['left', 'right', 'up', 'down'] satisfies Direction[]
+
+/** What the pad shows while the terminal page steers, null once the finger lifts, and undefined for any other message. */
+export function terminalSteerMessage(
+  value: unknown,
+): Pick<TerminalGestureState, 'direction' | 'speed'> | null | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const { kind, active, direction, speed } = value as Record<string, unknown>
+  if (kind !== 'gesture') return undefined
+  if (active !== true) return null
+  if (typeof speed !== 'number' || !(speed >= 0 && speed <= 1)) return undefined
+  if (direction !== null && !DIRECTIONS.includes(direction)) return undefined
+  return { direction: direction as Direction | null, speed }
 }
 
 /** The phone terminal's text sizes; pinching moves between them and the phone remembers the choice. */

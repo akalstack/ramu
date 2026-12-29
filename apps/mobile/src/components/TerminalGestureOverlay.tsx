@@ -24,7 +24,7 @@ const keys: Record<Direction, { left: number; top: number }> = {
 const chevrons = { up: ChevronUp, down: ChevronDown, left: ChevronLeft, right: ChevronRight }
 
 /**
- * The cursor pad shown while a held arrow key steers the terminal's cursor: a plain glass panel with an arrow on each
+ * The cursor pad shown while a held arrow key or a hold in the terminal steers its cursor: a plain glass panel with an arrow on each
  * side, fixed on the right edge. The arrow being sent turns the accent color and stacks more chevrons as the cursor speeds
  * up, on the glass itself rather than a disc of its own, so how far the finger has travelled reads at a glance without following it. On Android, which has
  * no glass, it is a raised surface over the terminal.

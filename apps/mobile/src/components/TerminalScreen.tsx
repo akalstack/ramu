@@ -594,6 +594,7 @@ export function TerminalScreen({
                 setLatch(null)
                 void write(data)
               }}
+              onSteer={(state) => pad.current?.show(state)}
               onResize={(cols, rows) => {
                 if (cols >= 2 && rows >= 2) size.current = { cols, rows }
                 if (chat && connected && cols >= 2 && rows >= 2)

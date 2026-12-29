@@ -157,10 +157,18 @@ function installTerminalSelect(term, post, blocks, terminalBlockAt, terminalLink
     const sign = line && /^.*?[$%#>❯➜λ»](?=\s|$)/u.exec(line.translateToString(true))
     return !!sign && cell.col < sign[0].length
   }
-  /** A finger held still: the link or word there is selected, and anywhere else the phone shows its menu. */
+  /** Whether a cell holds the cursor or is right beside it, where people reach to move it. */
+  function byCursor(cell) {
+    const { baseY = 0, cursorX = -2, cursorY = -1 } = buffer()
+    return cell.row === baseY + cursorY && Math.abs(cell.col - cursorX) <= 1
+  }
+  /**
+   * A finger held still: the link or word there is selected, and anywhere else the phone shows its menu. Says whether a
+   * drag from there steers the cursor rather than selecting more.
+   */
   function holdAt(x, y) {
     const cell = cellAt(x, y)
-    if (!cell) return
+    if (!cell) return false
     const found = terminalLinkAt({ row: cell.row, column: cell.col }, (row) => buffer().getLine(row))
     if (found) {
       selection = {
@@ -168,10 +176,12 @@ function installTerminalSelect(term, post, blocks, terminalBlockAt, terminalLink
         end: { col: found.end.column, row: found.end.row },
       }
     } else if (onPrompt(cell) || !selectWordAt(cell)) {
-      return openMenu(x, y)
+      openMenu(x, y)
+      return true
     }
     drag = { origin: selection, from: { x, y }, x, y, shift: 0, moving: false }
     apply(found)
+    return byCursor(cell)
   }
   function openMenu(x, y) {
     clear()
@@ -330,5 +340,5 @@ function installTerminalSelect(term, post, blocks, terminalBlockAt, terminalLink
   }
   window.addEventListener('message', receive)
   document.addEventListener('message', receive)
-  return { holdAt, dragTo, drop }
+  return { holdAt, dragTo, drop, clear }
 }

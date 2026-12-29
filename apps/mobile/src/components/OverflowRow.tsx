@@ -29,6 +29,9 @@ export const gradientStyle = (gradient: string): ViewStyle =>
     ? ({ backgroundImage: gradient } as ViewStyle)
     : ({ experimental_backgroundImage: gradient } as ViewStyle)
 
+/** A colour see-through, to fade from: a six-digit one takes a zero alpha so the fade does not pass through grey. */
+export const clearOf = (color: string): string => (/^#[0-9a-f]{6}$/i.test(color) ? `${color}00` : 'transparent')
+
 /**
  * A sideways row of pills in floating chrome (see `ChromeScroll`) that says when some are out of sight, as the
  * desktop's tray does: the row fades out at each end that has more, instead of a button over the pills. Without it a
@@ -48,9 +51,8 @@ export function OverflowRow({
   const { c } = useTheme()
   const [size, setSize] = useState({ offset: 0, content: 0, viewport: 0 })
   const edges = rowOverflow(size)
-  // The window's colour, see-through at the pills' side: a six-digit colour takes a zero alpha so the fade does not
-  // pass through grey.
-  const clear = /^#[0-9a-f]{6}$/i.test(c.window) ? `${c.window}00` : 'transparent'
+  // The window's colour, see-through at the pills' side.
+  const clear = clearOf(c.window)
   const fade = (toward: 'before' | 'after') => (
     <View
       testID={`row-fade-${toward}`}

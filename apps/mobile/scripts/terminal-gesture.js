@@ -1,11 +1,13 @@
 // Runs inside the bundled terminal surface; no host credentials or network calls.
 // A finger held still selects what is under it at once, as in any text, and dragging on from there stretches the
-// selection until the finger lifts (terminal-select.js). A swipe scrolls and two fingers change the text size. All of it
-// works in a terminal that takes no input too.
+// selection until the finger lifts (terminal-select.js). Dragging from an empty place, the prompt or the cursor steers the
+// cursor instead, in a terminal that takes input. A swipe scrolls and two fingers change the text size.
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- injected into the terminal bundle as source text by gen-terminal.mjs
-function installTerminalGesture(term, post, holdMs, pinchFontSize, refit, selecting) {
+function installTerminalGesture(term, post, holdMs, pinchFontSize, refit, selecting, steering, press) {
   /** How far a finger may drift before it is a swipe rather than a hold. */
   const DRIFT = 8
+  /** How often the pad is redrawn, besides at each arrow sent. */
+  const PAD_MS = 32
   const pointers = new Set()
   // Two fingers pinch the text size; the phone stores the size it ends at.
   const positions = new Map()
@@ -18,6 +20,9 @@ function installTerminalGesture(term, post, holdMs, pinchFontSize, refit, select
     pointer = null,
     frame = 0,
     held = false,
+    steers = false,
+    steered = false,
+    shownAt = 0,
     suppressClickUntil = 0,
     byMouse = false
   const previousSelection = document.body.style.userSelect
@@ -28,7 +33,9 @@ function installTerminalGesture(term, post, holdMs, pinchFontSize, refit, select
       selecting.drop()
       suppressClickUntil = performance.now() + 200
     }
-    held = false
+    if (steered) post({ kind: 'gesture', active: false })
+    steering.cancel()
+    held = steers = steered = false
     pointer = null
     document.body.style.userSelect = previousSelection
   }
@@ -46,7 +53,21 @@ function installTerminalGesture(term, post, holdMs, pinchFontSize, refit, select
       pointer.target.setPointerCapture(pointer.id)
     } catch {}
     term.clearSelection()
-    selecting.holdAt(pointer.x, pointer.y)
+    const { x, y } = positions.get(pointer.id) || pointer
+    // A program that reads the touch itself moves its own cursor.
+    const taken = !!term.modes && term.modes.mouseTrackingMode !== 'none'
+    steers = selecting.holdAt(pointer.x, pointer.y) && enabled && !taken
+    if (steers) steering.begin(x, y, now)
+  }
+  /** Sends arrows and tells the phone what its pad shows, until the finger lifts. */
+  function steer(now) {
+    const state = steering.tick(now)
+    if (state.steps && state.direction) press(state.direction)
+    if (state.steps || now - shownAt >= PAD_MS) {
+      shownAt = now
+      post({ kind: 'gesture', active: true, direction: state.direction, speed: state.speed })
+    }
+    frame = requestAnimationFrame(steer)
   }
   document.addEventListener(
     'pointerdown',
@@ -88,7 +109,15 @@ function installTerminalGesture(term, post, holdMs, pinchFontSize, refit, select
         if (Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) > DRIFT) cancel()
         return
       }
-      selecting.dragTo(event.clientX, event.clientY)
+      if (steers) {
+        steering.move(event.clientX, event.clientY, performance.now())
+        if (!steered && steering.steering) {
+          steered = true
+          // The menu or the word the hold brought up gives way to the pad.
+          selecting.clear()
+          frame = requestAnimationFrame(steer)
+        }
+      } else selecting.dragTo(event.clientX, event.clientY)
       event.preventDefault()
       event.stopImmediatePropagation()
     },
