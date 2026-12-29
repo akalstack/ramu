@@ -36,7 +36,7 @@ import {
   scrolled,
   wentToEnd,
 } from '../lib/followIntent'
-import { anchorShift, readingNode } from '../lib/readingAnchor'
+import { anchorShift, readingLine, readingNode } from '../lib/readingAnchor'
 import { rowType, transcriptOpening, type TranscriptAnchor, type TranscriptRow } from '../lib/transcriptRows'
 import {
   PANEL_TRANSCRIPT_CLASS,
@@ -223,25 +223,34 @@ export function TranscriptList({
     const inside = (event: Event) => event.target instanceof Node && viewport.contains(event.target)
     // What the reader is looking at while they are away from the end, and how far below the view's top it was: whatever
     // changes height around it (a reply streaming, an image loading, steps folding) leaves it where it was.
-    let reading: { node: Element; top: number } | null = null
+    let reading: { node: Element; top: number; line: Range | null; lineTop: number } | null = null
     // Where the view was put to keep it there, so that move is not taken for the reader's.
     let ownTop: number | null = null
-    const below = (node: Element) => node.getBoundingClientRect().top - viewport.getBoundingClientRect().top
+    const below = (node: Element | Range) => node.getBoundingClientRect().top - viewport.getBoundingClientRect().top
     const read = (node?: Element) => {
-      const viewTop = viewport.getBoundingClientRect().top
-      const found = state.released && viewport.clientHeight ? (node ?? readingNode(rowElements.current, viewTop)) : null
-      reading = found ? { node: found, top: below(found) } : null
+      reading = null
+      if (!state.released || !viewport.clientHeight) return
+      // The title bar covers the view's top, so the first line in sight is the one under it.
+      const top = clearView(viewport).top
+      const found = node ?? readingNode(rowElements.current, top)
+      if (!found) return
+      const line = node ? null : readingLine(found, top)
+      reading = { node: found, top: below(found), line, lineTop: line ? below(line) : 0 }
     }
     const keepReading = () => {
       if (!reading || !state.released || state.hiddenTop !== null || !viewport.clientHeight) return
       // Folded away or drawn again: what took its place is what is read from now on.
       if (!reading.node.isConnected) return read()
-      const shift = anchorShift(reading.top, below(reading.node))
+      // Text written anew empties the range, and its paragraph's top is what is left to go by.
+      if (reading.line && (reading.line.collapsed || !reading.line.startContainer.isConnected)) reading.line = null
+      const { line } = reading
+      const shift = line ? anchorShift(reading.lineTop, below(line)) : anchorShift(reading.top, below(reading.node))
       if (!shift) return
       viewport.scrollTop += shift
       ownTop = viewport.scrollTop
       state.lastTop = ownTop
       reading.top = below(reading.node)
+      if (line) reading.lineTop = below(line)
     }
     // Told after the list has placed its rows and made its own correction for the same change, before the frame is
     // painted: the list keeps the first row wholly in view still, which is not always where the reader is.

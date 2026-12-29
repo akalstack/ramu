@@ -4,10 +4,11 @@ import { useHost } from './HostProvider'
 import type { ThreadPlace } from './besideThreads'
 
 /**
- * Whether a conversation's summary is open. It is a card that lies over the top right of the conversation: in a wide
- * chat in the empty margin beside the messages, in a narrow one over them, and nothing under it moves. It stays until
- * the person closes it, whatever the workspace panel does. Where a conversation has no place for the card, because a
- * panel covers it or it is a narrow one beside its project, the summary's button opens it as a popover.
+ * Whether a conversation's summary is open. It is a card at the top right of the conversation, which makes room for it
+ * while the workspace panel is closed (`SUMMARY_ROOM_CSS`). Beside an open panel, in a narrow chat and in a thread open
+ * beside its project, it lies over the messages and nothing under it moves. It stays until the person closes it,
+ * whatever the workspace panel does. Where a conversation has no place for the card, because a panel covers it or it is
+ * a narrow one beside its project, the summary's button opens it as a popover.
  *
  * A project and the thread open beside it are both on screen, so what belongs to one of them is kept by its host and
  * id. The card is one choice for whatever fills the window, not saved, and one for the thread beside a project, saved

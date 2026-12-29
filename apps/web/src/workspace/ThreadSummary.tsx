@@ -49,8 +49,8 @@ function inAnotherLayer({ target }: Event, popup: HTMLElement | null) {
 }
 
 /**
- * The summary's button in the title bar. The summary is a card over the conversation (see SummaryPane); while the panel
- * covers that, the button opens it as a popover. Either stays until this button or Escape closes it.
+ * The summary's button in the title bar. The summary is a card at the conversation's top right (see SummaryPane); while
+ * the panel covers that, the button opens it as a popover. Either stays until this button or Escape closes it.
  */
 export function ThreadSummary({ taskId }: { taskId: string }) {
   useLanguage()
@@ -201,9 +201,9 @@ function SummaryRows({ taskId }: { taskId: string }) {
 }
 
 /**
- * The summary's card over the top right of the chat, between the title bar, or the find bar while that is open, and the
- * message box. It takes no room from the
- * conversation, so opening it moves nothing, and in a very narrow chat it leaves a strip of the messages in view.
+ * The summary's card at the top right of the chat, between the title bar, or the find bar while that is open, and the
+ * message box. Where the conversation makes room for it (`data-chat-room`) it is a quiet card of the page; elsewhere it
+ * lies over the messages, and in a very narrow chat it leaves a strip of them in view.
  */
 export function SummaryPane({
   taskId,
@@ -252,7 +252,7 @@ export function SummaryPane({
     >
       <div
         {...appear}
-        className="pointer-events-auto flex min-h-0 max-h-full flex-col rounded-(--radius-m) bg-popover text-popover-foreground ring-1 ring-foreground/10"
+        className="pointer-events-auto flex min-h-0 max-h-full flex-col rounded-(--radius-m) bg-popover text-popover-foreground ring-1 ring-foreground/10 in-data-chat-room:bg-card in-data-chat-room:ring-(--line)"
       >
         <SummaryRows taskId={taskId} />
       </div>

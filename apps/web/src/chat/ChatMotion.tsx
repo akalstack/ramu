@@ -176,7 +176,7 @@ function WorkingClock({ since, timed }: { since: number; timed: (elapsed: string
 export function ChatSyncStatus({ label }: { label: string }) {
   return (
     <div
-      className="pointer-events-none absolute top-2 left-1/2 z-10 -translate-x-1/2"
+      className="pointer-events-none absolute top-2 left-[calc((100%-var(--chat-room,0px))/2)] z-10 -translate-x-1/2"
       role="status"
       aria-live="polite"
       data-chat-sync
