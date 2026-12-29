@@ -24,7 +24,8 @@ import { PAIR_REQUEST_PATH, PAIR_REVEAL_PATH, PAIR_WAIT_PATH } from '@ramu/share
 import { PairingError, type PairingRequests } from './pairingRequests'
 
 /**
- * Everything a paired host may call here: start, check, message and stop the threads it started, read how its parts of
+ * Everything a paired host may call here: start, check, message and stop the threads it started, read
+ * one other thread by its whole id where this host's identity rules allow it (its state, report and conversation), read how its parts of
  * a request across projects stand (branch, checks, diff of the shared files, whether two of them merge) and link their
  * pull requests, send its threads' checkpoints so they can continue here, list projects to name them by name and models to pick one, read the host's resources with only its own threads named, offer its tools for a review here, keep,
  * move and watch over its routines, and agree which host tells the person about an event both saw. Nothing that reads
@@ -33,6 +34,8 @@ import { PairingError, type PairingRequests } from './pairingRequests'
 export const HOST_METHODS: ReadonlySet<string> = new Set([
   'hostThreads.start',
   'hostThreads.status',
+  'hostThreads.find',
+  'hostThreads.read',
   'hostThreads.message',
   'hostThreads.queue',
   'hostThreads.projects',
@@ -74,7 +77,7 @@ export function remoteRefusal(
 ): string | null {
   if (!deviceMayInvoke(device, method))
     return device?.kind === 'host'
-      ? 'A paired host may only start, check and message the threads it starts here, read this host’s resources, follow and link its parts of a request across repositories, list repositories and models, offer its tools, hand over its routines and settle which host sends a notice.'
+      ? 'A paired host may only start, check and message the threads it starts here, read a thread it names, read this host’s resources, follow and link its parts of a request across repositories, list repositories and models, offer its tools, hand over its routines and settle which host sends a notice.'
       : method.startsWith('hostThreads.') ||
           method.startsWith('hostTools.') ||
           method.startsWith('hostRoutines.') ||

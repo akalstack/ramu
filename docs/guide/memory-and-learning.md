@@ -91,3 +91,5 @@ Every skill is checked for credentials before it can be saved. What agents learn
 ## Recalling past work
 
 **Recall past conversations** (on by default) lets agents search earlier threads in the repository and open the original messages. It searches locally, with no model call, and each thread it finds comes with the request that thread started with and its latest report, so the agent knows what the thread was about before opening it.
+
+Give an agent a link to a thread on a [linked host](remote-hosts.md#from-the-desktop-app) and it reads the thread there, without changing it: its state and latest report, and its messages when **Recall past conversations** is on at both hosts. Your message tells the agent which host has it. Both hosts' [identities](identities.md) apply, and secrets are removed before anything is sent. Search stays on this host. When the thread can't be read, the agent is told why: the host can't be reached or needs an update, the thread belongs to another identity, or no linked host has it.

@@ -6,6 +6,7 @@ import { TRIM_MARKER_TITLE } from '@ramu/shared/chat/messageJump'
 import { clipText } from '@ramu/shared/text'
 import { parseThreadReference, threadLinkTaskId, threadReference } from '@ramu/shared/chat/chatReferences'
 import type { Db } from '../db'
+import type { LinkedThreads, RecallWanted } from '../background/linkedThreads'
 import { REPOSITORY_INPUT, type RepositoryReach } from '../workspace/agentRepositories'
 
 /** How much of a thread's first request and latest report a search result carries. */
@@ -88,6 +89,10 @@ export class SessionSearch {
     private readonly enabled: () => boolean = () => true,
   ) {}
 
+  on(): boolean {
+    return this.enabled()
+  }
+
   private checkEnabled() {
     if (!this.enabled()) throw new Error('Recall past conversations is turned off in Settings → Memory and learning.')
   }
@@ -106,6 +111,9 @@ export class SessionSearch {
    * search never returns a personal one.
    */
   sameIdentity: (projectId: string) => string[] | null = () => null
+
+  /** Reads threads of linked hosts, for one that is not here; absent where this host has none to ask. */
+  linked: Pick<LinkedThreads, 'recall'> | undefined
 
   /** The repositories a session's tools may name, and a project's own Context; absent where only the thread's own is. */
   reach: ((sessionId: string) => RepositoryReach) | undefined
@@ -264,32 +272,72 @@ export class SessionSearch {
     }
   }
 
+  /** Another thread's events: from this host, or from the linked host that has the thread when this one does not. */
+  async recallAnywhere(...asked: Parameters<SessionSearch['recall']>) {
+    const [sourceId, reference, scope, startSeq, limit, narrowing] = asked
+    this.checkEnabled()
+    const source = this.source(sourceId)
+    if (!source || !this.linked || this.source(this.resolve(reference).sessionId, true)) return this.recall(...asked)
+    return await this.linked.recall(reference, source.projectId, scope, {
+      ...(narrowing as Omit<RecallWanted, 'startSeq' | 'limit'>),
+      startSeq,
+      limit,
+    })
+  }
+
   recall(
     sourceId: string,
     reference: string,
     scope: HistoryScope,
     startSeq: number,
     limit: number,
-    { kinds, last, maxChars }: RecallNarrowing = {},
+    narrowing: RecallNarrowing = {},
     repository?: string,
   ) {
     this.checkEnabled()
     const { sessionId: targetId, sessions } = this.resolve(reference)
     const source = this.source(sourceId),
       target = this.source(targetId, true)
-    const peers = source ? this.sameIdentity(source.projectId) : null
-    const crossProjectAllowed = scope === 'all' || this.searchedAll.has(targetId)
-    const readable = source
-      ? [source.projectId, ...this.readable(sourceId, source.projectId, repository), ...this.named]
-      : []
-    if (
-      !source ||
-      !target ||
-      (!readable.includes(target.projectId) && (!crossProjectAllowed || (peers && !peers.includes(target.projectId))))
-    )
+    if (!source) throw new Error("This thread's own record is gone, so it can't read others.")
+    if (!target)
       throw new Error(
-        'Thread is unavailable in this search scope. Use scope all only when cross-repository recall is intended.',
+        `No thread on this host matches "${clipText(reference, 200)}". It was deleted, or it never existed here.`,
       )
+    const readable = [source.projectId, ...this.readable(sourceId, source.projectId, repository), ...this.named]
+    if (!readable.includes(target.projectId)) {
+      const peers = this.sameIdentity(source.projectId)
+      if (peers && !peers.includes(target.projectId))
+        throw new Error('That thread belongs to another identity, so this thread may not read it.')
+      if (scope !== 'all' && !this.searchedAll.has(targetId))
+        throw new Error(
+          'That thread is in another repository. Pass scope "all" if you mean to read across repositories.',
+        )
+    }
+    return this.read(targetId, target, sessions, startSeq, limit, narrowing)
+  }
+
+  /** One thread's events for a linked host, which this host's own rules let read it; null when it has none here. */
+  readThread(
+    threadId: string,
+    sessionId: string | undefined,
+    startSeq: number,
+    limit: number,
+    narrowing: RecallNarrowing,
+  ) {
+    const sessions = this.threadSessions(threadId)
+    const targetId = sessionId && sessions.includes(sessionId) ? sessionId : sessions.at(-1)
+    const target = targetId ? this.source(targetId, true) : undefined
+    return targetId && target ? this.read(targetId, target, sessions, startSeq, limit, narrowing) : null
+  }
+
+  private read(
+    targetId: string,
+    target: Source,
+    sessions: string[] | undefined,
+    startSeq: number,
+    limit: number,
+    { kinds, last, maxChars }: RecallNarrowing,
+  ) {
     const ofKinds = kinds ? `AND json_extract(event, '$.kind') IN (${kinds.map(() => '?').join(', ')})` : ''
     const rows = (
       last

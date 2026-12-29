@@ -121,7 +121,7 @@ it('prefers the project skill when it shares a name with a global one', () => {
   expect(readFileSync(file, 'utf8')).toContain('Project steps.')
 })
 
-it('removes disabled tools from new registrations and rejects an earlier search without affecting same-thread recall', () => {
+it('removes disabled tools from new registrations and rejects an earlier search without affecting same-thread recall', async () => {
   const handlers = new Map<string, (args: Record<string, unknown>) => unknown>()
   const server = {
     registerTool: (name: string, _config: unknown, handler: never) => handlers.set(name, handler),
@@ -131,8 +131,8 @@ it('removes disabled tools from new registrations and rejects an earlier search 
     recall = handlers.get('session_recall')!
   workspace.setAppState('app-preferences', { intelligence: { crossThreadRecall: false } })
   expect(() => search({ query: 'test', scope: 'repository', limit: 5, offset: 0 })).toThrow('turned off')
-  expect(() => recall({ threadId: 'other', scope: 'all', startSeq: 1, limit: 5 })).toThrow('turned off')
-  expect(() => recall({ startSeq: 1, limit: 5 })).not.toThrow()
+  await expect(recall({ threadId: 'other', scope: 'all', startSeq: 1, limit: 5 })).rejects.toThrow('turned off')
+  await expect(recall({ startSeq: 1, limit: 5 })).resolves.toBeDefined()
   handlers.clear()
   service.register(server, 's')
   expect([...handlers.keys()]).toEqual(['session_recall'])

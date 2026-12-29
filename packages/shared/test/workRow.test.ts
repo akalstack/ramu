@@ -34,7 +34,13 @@ it('says how a call that is not running stands', () => {
   expect(toolWorkRow({ ...call, ended: true })).toMatchObject({ state: 'done', shimmer: false })
   expect(toolWorkRow({ ...call, pending: true })).toMatchObject({ state: 'pending', tag: { label: 'Pending' } })
   expect(toolWorkRow({ ...call, ended: false })).toMatchObject({ state: 'stopped', tag: { label: 'Stopped' } })
-  expect(toolWorkRow({ ...call, failed: true, ended: true })).toMatchObject({ state: 'failed', icon: 'execute' })
+  expect(toolWorkRow({ ...call, failed: true, ended: true })).toMatchObject({
+    state: 'failed',
+    icon: 'execute',
+    tag: { label: 'Failed' },
+  })
+  // "Couldn’t run …" says it in the title.
+  expect(toolWorkRow({ ...call, failed: true, failureSaid: true }).tag).toBeUndefined()
 })
 
 it('reads a finished thought as one line: Thought and its first sentence', () => {

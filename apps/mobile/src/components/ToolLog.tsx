@@ -137,7 +137,6 @@ function LogPart({
   label,
   preview,
   command = false,
-  failed = false,
   color,
   onCopy,
   onOpen,
@@ -147,7 +146,6 @@ function LogPart({
   preview: ToolPreview
   /** With the prompt before it. */
   command?: boolean
-  failed?: boolean
   /** The colours of the text shown; without it, or where it finds none, the text stays plain. */
   color?: (text: string) => Token[][] | null
   onCopy: () => void
@@ -160,7 +158,7 @@ function LogPart({
     <T
       size={font.caption}
       mono
-      tone={failed ? 'bad' : command || tokens ? 'text' : 'text2'}
+      tone={command || tokens ? 'text' : 'text2'}
       accessibilityLabel={`${label}. ${preview.text}`}
       accessibilityActions={[{ name: 'copy', label: say('Copy') }]}
       onAccessibilityAction={onCopy}
@@ -283,7 +281,7 @@ export function toolLogParts({
   const part = (
     tab: LogTab,
     preview: ToolPreview,
-    look: { command?: boolean; failed?: boolean; color?: (text: string) => Token[][] | null },
+    look: { command?: boolean; color?: (text: string) => Token[][] | null },
   ) => (
     <LogPart
       key={tab}
@@ -317,7 +315,7 @@ export function toolLogParts({
     ),
   ]
   const printed =
-    !!returned.text.trim() && part('output', returned, { failed, color: kind && ((text) => colorOutput(text, kind)) })
+    !!returned.text.trim() && part('output', returned, { color: kind && ((text) => colorOutput(text, kind)) })
   return [...asked, printed]
 }
 

@@ -198,6 +198,13 @@ export class RemoteThreads {
     }
   }
 
+  /** The linked host this host started a thread on, by the thread's id there. */
+  startedOn(threadId: string): string | null {
+    const row = this.db.prepare('SELECT host_id FROM remote_threads WHERE remote_task_id = ?').get(threadId) as
+      { host_id: string } | undefined
+    return row?.host_id ?? null
+  }
+
   /** Remote threads this thread started, for thread_status and thread_message. */
   startedBy(taskId: string): Row[] {
     return this.db

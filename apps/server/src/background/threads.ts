@@ -150,6 +150,7 @@ import {
 } from '../workspace/chatInstructions'
 import { ADVISOR_TOOL_DESCRIPTION, ASK_MODEL_TOOL_DESCRIPTION, advisorBrief } from '../agent/advisor'
 import { remoteThreadId, type RemoteRequest, type RemoteStatus, type RemoteThreads } from './remoteThreads'
+import { ThreadNotFound, wholeThreadId, type LinkedThreads } from './linkedThreads'
 import type { DeviceInfo } from '../remote/devices'
 import { hostDisplayName } from '../remote/hostName'
 import { roomNeeded, type HostResources } from '@ramu/shared/resources'
@@ -2847,7 +2848,7 @@ With continue (the default), a thread with no repository moves into this reposit
       'thread_status',
       {
         description:
-          'Check on threads: without ids, those related to this one (those it started, the thread that started it, those it follows and those whose reply it awaits); with threadId, any thread on this host (from thread_list, or a ramu-thread: link the person gave). Returns each one’s state, its latest report (the whole report for threads asked for by id, with reportChars its full length; reports that wake you are one line, so read them here when you need them), whether it waits for the person and, for a thread on this host, lifecycle: its one state (queued, running, waiting with waiting.on person, thread, checks, room or limit, verified when Ramu saw its checks pass after the last change, delivered with how and its link, archived), plus outcome finished, failed or stopped on a run that ended; a thread on this host also has path, the folder it works in, and branch when it has its own worktree. waitingMessages says how many messages wait for a thread’s agent and why; asked for by id, yours lists the ones you sent (thread_queue changes or takes them back). To wait for threads to finish, do not call this in a loop: end your turn, and each thread’s report wakes you.',
+          'Check on threads: without ids, those related to this one (those it started, the thread that started it, those it follows and those whose reply it awaits); with threadId, any thread on this host (from thread_list, or a ramu-thread: link the person gave), or one on a linked host by its link or whole id, to read only. Returns each one’s state, its latest report (the whole report for threads asked for by id, with reportChars its full length; reports that wake you are one line, so read them here when you need them), whether it waits for the person and, for a thread on this host, lifecycle: its one state (queued, running, waiting with waiting.on person, thread, checks, room or limit, verified when Ramu saw its checks pass after the last change, delivered with how and its link, archived), plus outcome finished, failed or stopped on a run that ended; a thread on this host also has path, the folder it works in, and branch when it has its own worktree. waitingMessages says how many messages wait for a thread’s agent and why; asked for by id, yours lists the ones you sent (thread_queue changes or takes them back). To wait for threads to finish, do not call this in a loop: end your turn, and each thread’s report wakes you.',
         inputSchema: {
           threadId: z.string().max(100).optional(),
           threadIds: z.array(z.string().min(1).max(100)).min(1).max(50).optional().describe('Several threads at once.'),
@@ -2882,11 +2883,16 @@ With continue (the default), a thread with no repository moves into this reposit
           ]
           let chosen: { taskId: string; relation: string }[] = related
           let chosenRemote = remote
+          const linked: string[] = []
           if (ids.length) {
             chosen = []
             chosenRemote = []
             for (const id of ids) {
               const away = remote.filter((row) => remoteThreadId(row.id) === id)
+              if (!away.length && !this.exists(id) && this.linked && wholeThreadId(id)) {
+                linked.push(id)
+                continue
+              }
               if (!away.length && !this.exists(id)) throw this.unknownThread(taskId, id)
               const local = this.reachable(taskId, id, related)
               if (!local.length && !away.length)
@@ -2909,7 +2915,19 @@ With continue (the default), a thread with no repository moves into this reposit
             chosenRemote = chosenRemote.slice(0, limit - chosen.length)
           }
           const lifecycles = await this.lifecycles(chosen.map((entry) => entry.taskId))
-          const remoteRows = await Promise.all(chosenRemote.map((row) => this.remote!.status(row)))
+          const remoteRows = await Promise.all([
+            ...chosenRemote.map((row) => this.remote!.status(row)),
+            // A thread that keeps to its own project here keeps to its own repository there.
+            ...linked.map((id) =>
+              this.linked!.status(
+                id,
+                this.workspace.getTask(taskId).projectId,
+                this.manages(taskId) ? 'all' : 'repository',
+              ).catch((error: unknown) => {
+                throw error instanceof ThreadNotFound ? new Error(`${error.message}${this.nearThreads(taskId)}`) : error
+              }),
+            ),
+          ])
           if (brief)
             return [
               ...chosen.map((entry) => ({
@@ -4632,6 +4650,12 @@ With continue (the default), a thread with no repository moves into this reposit
     }
   }
 
+  /** One thread as a linked host's agent may see it: its state and latest report, never its path, branch or requests. */
+  statusForReader(taskId: string): Omit<RemoteStatus, 'step' | 'tools'> {
+    const { title, project, state, error, latest } = this.status(taskId, 'unrelated', REPORT_FULL_LIMIT) as RemoteStatus
+    return { threadId: taskId, title, project, state, ...(error ? { error } : {}), latest: latest ?? '' }
+  }
+
   /** The state of threads this pairing started here, one or all; never anything else on this host. */
   statusForHost(device: DeviceInfo, taskId?: string | null): RemoteStatus[] {
     if (device.kind !== 'host') throw new Error('Only a paired host can ask this way.')
@@ -5289,6 +5313,9 @@ With continue (the default), a thread with no repository moves into this reposit
   }
 
   /** The Git author email a thread commits as on this host, for a project or for where a clone would land. */
+  /** Reads threads on linked hosts that are not here; absent where this host has none to ask. */
+  linked: Pick<LinkedThreads, 'status'> | undefined
+
   gitEmail: (place: { projectId?: string; folder?: string; remote?: string }) => string | null = () => null
 
   /** Each project with a single repository, with every remote it has: a fork may call the shared one upstream. */
@@ -7674,15 +7701,18 @@ With continue (the default), a thread with no repository moves into this reposit
     }
   }
 
-  /** A refusal for a thread name that matched nothing, listing the threads the caller may mean. */
-  private unknownThread(callerTaskId: string, named: string): Error {
+  /** The threads a caller may have meant by an id that matched nothing, as a sentence; empty when it has none. */
+  private nearThreads(callerTaskId: string): string {
     const near = this.related(callerTaskId)
       .slice(-6)
       .map((entry) => `${entry.taskId} ("${this.lookupTitle(entry.taskId)}", ${entry.relation})`)
+    return near.length ? ` The threads related to this one are ${near.join(', ')}.` : ''
+  }
+
+  /** A refusal for a thread name that matched nothing, listing the threads the caller may mean. */
+  private unknownThread(callerTaskId: string, named: string): Error {
     return new Error(
-      `That thread was deleted or never existed on this host: no thread matches "${named}". Copy the full threadId from thread_start, a report or thread_list${
-        near.length ? `; the threads related to this one are ${near.join(', ')}` : ''
-      }.`,
+      `That thread was deleted or never existed on this host: no thread matches "${named}". Copy the full threadId from thread_start, a report or thread_list.${this.nearThreads(callerTaskId)}`,
     )
   }
 

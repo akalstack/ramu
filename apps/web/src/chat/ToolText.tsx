@@ -289,7 +289,7 @@ export function PrintedText({ text }: { text: string }) {
   return parts
 }
 
-/** What a call printed, plain but for JSON and diffs, with its copy button. A failure shows how it ended first, in the error colour. */
+/** What a call printed, plain but for JSON and diffs, with its copy button. A failure shows how it ended first; the row says it failed. */
 export function ToolPrinted({
   text,
   failed = false,
@@ -308,7 +308,7 @@ export function ToolPrinted({
         limit={PRINTED_LINES}
         prose={language ? false : undefined}
         start={failed ? failureText(text, PRINTED_LINES * ROOM) : undefined}
-        className={cn('tool-printed py-[7px] pr-9 pl-2.5', failed ? 'text-bad' : 'text-muted-foreground', className)}
+        className={cn('tool-printed py-[7px] pr-9 pl-2.5 text-muted-foreground', className)}
       >
         {(shown) => (language ? <ToolCode text={shown} language={language} /> : <PrintedText text={shown} />)}
       </CutText>

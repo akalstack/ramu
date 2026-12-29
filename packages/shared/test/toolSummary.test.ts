@@ -183,6 +183,7 @@ describe('toolRowWords', () => {
       verb: 'Couldn’t run',
       subject: 'pnpm test',
       code: true,
+      failureSaid: true,
     })
     expect(
       toolRowWords({ name: 'Bash', title: 'Run checks', summary: 'pnpm test' }, 'execute', false, say, true),
