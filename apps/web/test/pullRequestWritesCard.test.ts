@@ -10,7 +10,10 @@ vi.mock('../src/workspace/workspace', () => ({
   useHostRuntime: () => ({ on: () => () => {} }),
   useWorkspace: () => ({ openTask: vi.fn() }),
 }))
-vi.mock('../src/models/ModelSets', () => ({ useModelSets: () => ({ initialSettings: {} }) }))
+vi.mock('../src/models/ModelSets', () => ({
+  useModelSets: () => ({ initialSettings: {} }),
+  useInitialSettingsReader: () => () => ({}),
+}))
 vi.mock('../src/workspace/TaskPane', () => ({ errorText: String }))
 vi.mock('../src/i18n', () => ({
   useLanguage: () => {},

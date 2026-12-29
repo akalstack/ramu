@@ -29,8 +29,8 @@ it('shows the actions under a message without changing any size', () => {
 
 it('keeps the actions inside the space under the message, clear of what comes next', () => {
   const foot = px(ROW_FOOT_CLASS, 'pb')
-  const mid = pulled('.turn > :has(~ :not(:empty))')
-  const end = pulled('.turn:not([data-open-end])')
+  const mid = pulled(':is(.turn > *):has(~ :not(:empty))')
+  const end = pulled(':is(.turn:not([data-open-end]) > *)')
   // From the end of a reply to the next sent message, and from a sent message to what follows it in its turn.
   expect(height - end + foot + px(SENT_MESSAGE_CLASS, 'mt')).toBe(32)
   expect(height - mid + px(TURN_CLASS, 'gap')).toBe(24)

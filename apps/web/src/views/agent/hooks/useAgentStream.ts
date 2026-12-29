@@ -13,6 +13,8 @@ import { errorText } from '../../../workspace/TaskPane'
 import { useHost } from '../../../workspace/HostProvider'
 import { useHostRuntime } from '../../../workspace/workspace'
 import { heldTranscript, holdTranscript, lastSeqOf } from '../lib/heldTranscripts'
+import { savedChat } from './useChatPresentation'
+import { transcriptsAhead } from '../lib/transcriptsAhead'
 import { followThread } from '../lib/threadFollow'
 import { createRowList, createStreamRefresh, sameRows, streamWait } from '../lib/streamRefresh'
 import { createTranscriptKeeper } from '../lib/keptTranscripts'
@@ -35,18 +37,25 @@ globalThis.document?.addEventListener('visibilitychange', () => {
 })
 
 /**
- * What a chat shows first: the rows this client holds in memory, else the query cache (which has no host sequence
- * numbers), else the rows kept on disk (read in full once the host answers, as they carry no change cursor).
+ * What a chat shows first: the rows this client holds in memory, else its last turns read ahead (`tail`), else the query
+ * cache (which has no host sequence numbers), else the rows kept on disk (read in full once the host answers, as they
+ * carry no change cursor).
  */
 function seedOf(host: string, sessionId: string) {
   const held = heldTranscript(host, sessionId)
   if (held) return { events: eventsOf(held.rows), rows: held.rows, cursor: held.cursor }
+  // One left higher up opens where it was read, which its last turns may not reach.
+  const left = savedChat(sessionId, host)
+  const ahead = left && !left.stick ? undefined : transcriptsAhead.tail(host, sessionId)
+  if (ahead) return { events: eventsOf(ahead.rows), rows: ahead.rows, cursor: 0, tail: true }
   const events = cachedDataOn(host, 'agent.events', sessionId)
   if (events) return { events, rows: new Map(events.map((event, index) => [index + 1, { event }])), cursor: 0 }
   const saved = kept.read(host, sessionId)
   if (!saved?.rows.size) return null
   return { events: eventsOf(saved.rows), rows: saved.rows, cursor: 0 }
 }
+
+const WORKING: readonly (AgentSessionState | undefined)[] = ['starting', 'running', 'needs-input']
 
 /**
  * A chat's session and events: seeded from the query cache, hydrated from the host, then kept current by live
@@ -79,6 +88,13 @@ export function useAgentStream(sessionId: string, visible = true) {
     notifyOnChangeProps: [],
   })
   const [initial] = useState(() => seedOf(host, sessionId))
+  // Another host leaves out most of what a thread that is not on screen writes while it works.
+  const [fresh] = useState(
+    () =>
+      !!initial &&
+      transcriptsAhead.isCurrent(host, sessionId) &&
+      (own || !WORKING.includes(cachedDataOn(host, 'agent.get', sessionId)?.state)),
+  )
   const [eventSequences, setEventSequences] = useState<Map<AgentEvent, number>>(
     () => new Map([...(initial?.rows ?? [])].map(([seq, item]) => [item.event, seq])),
   )
@@ -204,12 +220,13 @@ export function useAgentStream(sessionId: string, visible = true) {
         }
       if (result.reset || result.events.length) rowsChanged()
       cursor = result.cursor
+      transcriptsAhead.opened(host, sessionId)
       newest = lastSeqOf(stored)
       tailShown = false
       return count ? brought : result.reset || result.events.length > 0
     }
     // A long thread shows its last turns first; the full read below completes it and carries the cursor.
-    let tailShown = false
+    let tailShown = !!cached && 'tail' in cached
     const showTail = async () => {
       const tail = await Promise.resolve(invoke('agent.tail', sessionId, 'later')).catch(() => null)
       if (cancelled || !tail || tail.complete || cursor || stored.size) return
@@ -403,17 +420,19 @@ export function useAgentStream(sessionId: string, visible = true) {
     })
     return () => {
       cancelled = true
+      const behind = missed.pending()
       missed.stop()
       globalThis.removeEventListener?.('focus', onReturn)
       globalThis.document?.removeEventListener?.('visibilitychange', onReturn)
       // Rows that arrived in the last frame still belong to what this client holds.
       if (refresh.pending()) refreshEvents()
       else if (stored.size) holdTranscript(host, sessionId, { rows: stored, cursor })
+      if (own && cursor && !behind) transcriptsAhead.upToDate(host, sessionId)
       off()
       rewound()
       reconnect()
     }
-  }, [sessionId, host, invoke, on])
+  }, [sessionId, host, invoke, on, own])
 
   useEffect(() => {
     if (!session) return
@@ -444,6 +463,8 @@ export function useAgentStream(sessionId: string, visible = true) {
     catchingUp,
     /** The view opened on rows kept here, which the first read may add to. */
     seeded: !!initial,
+    /** Those rows are all there is, as far as this window was told: nothing to wait for. */
+    fresh,
     syncing,
     error,
     setError,

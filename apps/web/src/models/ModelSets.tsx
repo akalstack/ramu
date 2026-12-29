@@ -55,6 +55,9 @@ const Context = stableContext<{
   initialSettings: AgentSettings
 } | null>('ModelSets', null)
 
+/** The settings a new thread starts with, read when called. The object lasts as long as the window. */
+const InitialSettings = stableContext<{ current: AgentSettings } | null>('InitialSettings', null)
+
 export function ModelSetsProvider({ children }: { children: ReactNode }) {
   const { id: hostId, invoke } = useHost()
   const app = useAppSettings()
@@ -128,6 +131,7 @@ export function ModelSetsProvider({ children }: { children: ReactNode }) {
       }),
     [hostId],
   )
+  const latestInitial = useRef<AgentSettings>(DEFAULT_AGENT_SETTINGS)
   if (!preferences) return <BootScreen />
   const selected =
     preferences.sets
@@ -135,21 +139,23 @@ export function ModelSetsProvider({ children }: { children: ReactNode }) {
       ?.steps.find((step) => step.id === preferences.defaultStepId) ?? preferences.sets[0]!.steps[0]!
   // A model chosen directly wins over the default step.
   const start = preferences.defaultModel ?? selected
+  const initialSettings: AgentSettings = {
+    ...DEFAULT_AGENT_SETTINGS,
+    access: app.preferences.defaultAccess,
+    autoFallback: app.preferences.defaultAutoFallback,
+    provider: start.provider,
+    model: start.model,
+    effort: start.effort,
+    ...(start.accountId ? { accountId: start.accountId } : {}),
+  }
+  latestInitial.current = initialSettings
   return (
     <Context.Provider
       value={{
         preferences,
         catalogs,
         error,
-        initialSettings: {
-          ...DEFAULT_AGENT_SETTINGS,
-          access: app.preferences.defaultAccess,
-          autoFallback: app.preferences.defaultAutoFallback,
-          provider: start.provider,
-          model: start.model,
-          effort: start.effort,
-          ...(start.accountId ? { accountId: start.accountId } : {}),
-        },
+        initialSettings,
         save: async (value) => {
           const request = requests.current
           const snapshot = await invoke('settings.app.snapshot')
@@ -200,9 +206,15 @@ export function ModelSetsProvider({ children }: { children: ReactNode }) {
         },
       }}
     >
-      {children}
+      <InitialSettings.Provider value={latestInitial}>{children}</InitialSettings.Provider>
     </Context.Provider>
   )
+}
+/** `useModelSets().initialSettings` for a handler: every thread row has one, and none is drawn again as models change. */
+export function useInitialSettingsReader(): () => AgentSettings {
+  const latest = useContext(InitialSettings)
+  if (!latest) throw new Error('ModelSetsProvider missing')
+  return () => latest.current
 }
 export function useModelSets() {
   const value = useContext(Context)

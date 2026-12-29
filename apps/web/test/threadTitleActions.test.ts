@@ -39,6 +39,7 @@ vi.mock('../src/workspace/workspace', () => {
 vi.mock('../src/models/LoginPicker', () => ({ LoginPicker: () => null }))
 vi.mock('../src/models/ModelSets', () => ({
   useModelSets: () => ({ initialSettings: { provider: 'codex', model: 'chosen' } }),
+  useInitialSettingsReader: () => () => ({ provider: 'codex', model: 'chosen' }),
 }))
 vi.mock('../src/sidebar/projects/ThreadSelectionBar', () => ({ useBulkActionsContext: () => null }))
 vi.mock('../src/sidebar/projects/threadSelection', () => ({

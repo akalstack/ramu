@@ -106,6 +106,8 @@ export function createMissedRows(deps: MissedRowsDeps, now: () => number = Date.
       returnedAt = now()
       plan(0, 'return', false)
     },
+    /** Rows known or suspected to be missing have not been read yet. */
+    pending: () => running || next !== null,
     stop() {
       stopped = true
       clearTimeout(timer)

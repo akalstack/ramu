@@ -47,17 +47,18 @@ const subscribe = (listener: () => void) => {
 
 /** Whether to draw `key` as chosen: what was just picked, or `active` once that is open. */
 export function useChosen(group: string | undefined, key: string, active: boolean): boolean {
-  const picked = useSyncExternalStore(
+  // Read as the answer itself, so a click draws the two rows it changes and not every other one of the list as well.
+  const chosen = useSyncExternalStore(
     subscribe,
     () => {
       const pick = group === undefined ? undefined : picks.get(group)
-      return pick && (pick.key === key ? 'this' : 'other')
+      return pick ? pick.key === key : active
     },
-    () => undefined,
+    () => active,
   )
   useLayoutEffect(() => {
     // The selection has landed, here or wherever else the app went since.
     if (active && group !== undefined && picks.get(group)?.opened) release(group)
   }, [active, group])
-  return picked ? picked === 'this' : active
+  return chosen
 }

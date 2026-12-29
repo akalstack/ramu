@@ -12,6 +12,18 @@
     "limit": 130,
     "note": "The same for a conversation of some 5,000 events opened for the first time, the slower of two. With checkHeadroom, nothing over 200 ms passes."
   },
+  "switchAgainP95Ms": {
+    "limit": 100,
+    "note": "perf:switching: click on a project or thread opened before in this window, or on a tab of its panel, to its content painted, 95th percentile, with 190 threads and two hosts, the service at rest and stopped for 400 ms at the click."
+  },
+  "switchFirstP95Ms": {
+    "limit": 130,
+    "note": "perf:switching: the same for a project or thread of the sidebar opened for the first time, and a thread opened beside its project."
+  },
+  "switchHostP95Ms": {
+    "limit": 170,
+    "note": "perf:switching: a project on another host than the one on screen, opened before or not. Every row and the panels around the conversation change host with it."
+  },
   "typingInputToPaintP95Ms": {
     "limit": 50,
     "note": "Key press in the composer to the next paint while 3 threads stream, 95th percentile."
@@ -70,6 +82,9 @@
     "rssMbFiveThreads": 1536,
     "threadOpenP95Ms": 600,
     "longThreadOpenMs": 700,
+    "switchAgainP95Ms": 700,
+    "switchFirstP95Ms": 800,
+    "switchHostP95Ms": 1000,
     "typingInputToPaintP95Ms": 100,
     "typingLongTaskMaxMs": 300
   }

@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { fadesWithoutTimeline, foldedTimelines, hasReachingWide, replacedKeyframes } from './check-built-styles.mjs'
+import {
+  fadesWithoutTimeline,
+  foldedTimelines,
+  hasAskedOfAnything,
+  hasReachingWide,
+  replacedKeyframes,
+} from './check-built-styles.mjs'
 
 test('finds a timeline folded into the animation shorthand', () => {
   const folded = '.a{animation:1ms ease-in-out t scroll(self y),1ms b scroll(self y);animation-fill-mode:both}'
@@ -39,4 +45,14 @@ test('finds rules that reach past :has() to a part without a class of its own', 
   )
   assert.equal(wide('.row:has(:focus-visible){color:red}.row:has(>svg) .icon,.row:hover svg{color:red}'), 0)
   assert.equal(wide('@media (hover:hover){.turn>:has(~:not(:empty)) .message-actions{opacity:1}}'), 0)
+})
+
+test('finds rules that ask :has() of an element they have not named', () => {
+  const asked = (css) => hasAskedOfAnything(css).length
+  assert.equal(asked('.turn>:has(~:not(:empty)) .message-actions{margin:0}'), 1)
+  assert.equal(asked('.turn>:not(:has(~:not(:empty))) .message-actions{margin:0}'), 1)
+  assert.equal(asked(':where(div):has(>[data-slot=popover-content]){z-index:1}'), 1)
+  assert.equal(asked(':is(.turn>*):not(:has(~:not(:empty))) .message-actions{margin:0}'), 0)
+  assert.equal(asked('.row:not(:hover,:has(:focus-visible)) .rest,[data-open]:has(>svg){margin:0}'), 0)
+  assert.equal(asked(String.raw`:is(:where(.group\/head):has(:focus-visible) .x){opacity:1}`), 0)
 })

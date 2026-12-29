@@ -1,5 +1,5 @@
 /** How many thread panes stay mounted, those on screen included. */
-export const KEPT_PANES = 8
+export const KEPT_PANES = 12
 
 /** One mounted thread pane. A pane belongs to a checkout, so its threads take turns in it. */
 export interface KeptPane {

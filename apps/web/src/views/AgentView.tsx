@@ -287,6 +287,7 @@ export const AgentView = memo(function AgentView({
     hydrating,
     catchingUp,
     seeded,
+    fresh,
     syncing,
     error,
     setError,
@@ -1824,9 +1825,10 @@ export const AgentView = memo(function AgentView({
     turnStatus && !(hydrating && !turnRows.length) ? statusRow(turnStatus) : null,
     statusRow(() => <div className={WORKING_CLASS} aria-hidden />),
   )
-  // A thread opening draws its message box first; its rows are built after that, in pieces the reader's next key or
-  // click can come between.
-  const rowsDue = useDeferredValue(transcriptRows.length > 0, false)
+  // A thread that waits for its host draws its message box first; its rows are built after that, in pieces the reader's
+  // next key or click can come between. Rows held here come with the box: what the host answers meanwhile would
+  // otherwise start them over, and the reader looks at an empty pane until then.
+  const rowsDue = useDeferredValue(transcriptRows.length > 0, seeded)
   // With nothing of the chat to draw, the pane shows the chat's shape while it loads, why it failed, or that its host is
   // away; never an empty column.
   const loadState = conversationLoad({
@@ -2031,7 +2033,7 @@ export const AgentView = memo(function AgentView({
                                     pinned={foundRow ?? pinned}
                                     working={working}
                                     scrollToEnd={scrollToEnd}
-                                    behind={seeded && catchingUp}
+                                    behind={seeded && !fresh && catchingUp}
                                     onViewport={attach}
                                     jumpSlot={scrollButtonSlot}
                                     conversation={chatKey}
