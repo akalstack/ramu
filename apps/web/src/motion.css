@@ -247,3 +247,8 @@
     --scroll-fade-e: 0px;
   }
 }
+
+/* A caret nobody types at stands still (lib/restingCaret.ts): each blink draws the window again. */
+[data-caret-rests] {
+  caret-animation: manual;
+}
