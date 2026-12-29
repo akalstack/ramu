@@ -55,12 +55,14 @@ export interface DeviceInfo {
    * is what the agent pairing that follows its Agents permission gets, so it can be chosen before that pairing exists.
    */
   maxAccess?: HostAccess
+  /** Its agents may read a thread here by its link. Kept on a computer and on the agent pairing that follows it alike. */
+  readsThreads?: boolean
   /** How long this device stays paired without use, overriding the host's default; absent uses the default. */
   lifetimeDays?: number | 'never'
   /** The device's own OS, as it described itself when it connected. Absent until it does. */
   os?: import('@ramu/shared/types').DeviceOs
   /** The agent pairing that follows this device's Agents permission. */
-  agentHost?: { id: string; maxAccess: HostAccess }
+  agentHost?: { id: string; maxAccess: HostAccess; readsThreads?: boolean }
   /** The name the device gave itself when it paired, kept once it was renamed so the rename can be undone. */
   pairedName?: string
   /** It was turned away for connecting without end-to-end encryption, and has not connected with it since. */
@@ -96,6 +98,7 @@ function foldSameComputer(file: { devices: DeviceRecord[] }, record: DeviceRecor
     }
     record.lifetimeDays ??= old.lifetimeDays
     record.maxAccess ??= old.maxAccess
+    record.readsThreads ??= old.readsThreads
     record.agentHost ??= old.agentHost
     record.os ??= old.os
     if (old.agentsOff) record.agentsOff = true
@@ -450,6 +453,20 @@ export class DeviceStore {
    */
   setMaxAccess(id: string, access: HostAccess): void {
     if (!isHostAccess(access)) throw new Error('Invalid access')
+    this.setForAgents(id, { maxAccess: access })
+  }
+
+  /** Lets a host's agents read a thread here by its link, or stops it. Host-only, and kept as the access ceiling is. */
+  setReadsThreads(id: string, readsThreads: boolean): void {
+    this.setForAgents(id, { readsThreads })
+  }
+
+  /** Read afresh, so turning it off holds for a host that is connected now. */
+  readsThreads(id: string): boolean {
+    return this.read().devices.find((entry) => entry.id === id)?.readsThreads === true
+  }
+
+  private setForAgents(id: string, change: Pick<DeviceRecord, 'maxAccess' | 'readsThreads'>): void {
     const file = this.read()
     const device = file.devices.find((entry) => entry.id === id)
     if (!device) throw new Error('That device is no longer paired')
@@ -460,7 +477,7 @@ export class DeviceStore {
       ...file,
       devices: file.devices.map((entry) =>
         entry.id === id || entry.id === owner || (owner !== null && entry.agentsOf === owner)
-          ? { ...entry, maxAccess: access }
+          ? { ...entry, ...change }
           : entry,
       ),
     })
@@ -699,6 +716,7 @@ export class DeviceStore {
       return null
     }
     const lifetime = this.lifetimeOf(file)
+    const follows = match.agentsOf ? file.devices.find((entry) => entry.id === match.agentsOf) : undefined
     const record: DeviceRecord = {
       id: randomUUID().slice(0, 8),
       name: cleanName(name),
@@ -713,8 +731,8 @@ export class DeviceStore {
       ...(kind === 'host'
         ? {
             kind,
-            maxAccess:
-              (match.agentsOf && file.devices.find((entry) => entry.id === match.agentsOf)?.maxAccess) || 'edits',
+            maxAccess: follows?.maxAccess ?? 'edits',
+            ...(follows?.readsThreads !== undefined ? { readsThreads: follows.readsThreads } : {}),
           }
         : {}),
       ...(match.agentsOf ? { agentsOf: match.agentsOf } : {}),
@@ -911,7 +929,11 @@ export class DeviceStore {
         const refused = device.refused ?? agents.refused
         return {
           ...device,
-          agentHost: { id: agents.id, maxAccess: agents.maxAccess ?? 'edits' },
+          agentHost: {
+            id: agents.id,
+            maxAccess: agents.maxAccess ?? 'edits',
+            ...(agents.readsThreads ? { readsThreads: true } : {}),
+          },
           ...(refused ? { refused } : {}),
         }
       })
@@ -964,6 +986,7 @@ const strip = ({
   blocked,
   kind,
   maxAccess,
+  readsThreads,
   lifetimeDays,
   os,
   pairedName,
@@ -976,6 +999,7 @@ const strip = ({
   ...(os ? { os } : {}),
   ...(blocked?.length ? { blocked } : {}),
   ...(kind === 'host' ? { kind, maxAccess: maxAccess ?? 'edits' } : maxAccess ? { maxAccess } : {}),
+  ...(readsThreads ? { readsThreads } : {}),
   id,
   name,
   createdAt,

@@ -2213,10 +2213,13 @@ function toolWords(
   item: ToolItem,
   language: Language,
   running: boolean,
-): { verb: string; subject: string; code?: string } {
+): { verb: string; subject: string; code?: string; failureSaid?: boolean } {
   const failed = item.status === 'failed'
   if (item.ramu)
-    return { verb: translate(language, running ? item.ramu.running : item.ramu.done), subject: item.ramu.subject ?? '' }
+    return {
+      verb: translate(language, running || failed ? item.ramu.running : item.ramu.done),
+      subject: item.ramu.subject ?? '',
+    }
   const say = (text: string, values?: Record<string, string | number>) => translate(language, text, values)
   // Reads, edits and writes name the file; every other call reads as the desktop's row does.
   if (item.file)
@@ -2224,9 +2227,15 @@ function toolWords(
       verb: say(toolVerb(item.verb, running, failed)),
       subject: `${item.file.name}${item.file.others ? ` ${say('+{count} more', { count: item.file.others })}` : ''}`,
       code: item.file.name,
+      failureSaid: true,
     }
   const words = toolRowWords(item.source, item.source.kind, running, say, failed)
-  return { verb: words.verb, subject: words.subject, ...(words.code ? { code: words.subject } : {}) }
+  return {
+    verb: words.verb,
+    subject: words.subject,
+    ...(words.failureSaid ? { failureSaid: true } : {}),
+    ...(words.code ? { code: words.subject } : {}),
+  }
 }
 
 /** `live`: the newest group of a running turn, so its headline names the latest call, as the desktop's does. */
@@ -2486,6 +2495,7 @@ function ToolRow({
     ramu: !!item.ramu,
     image: images.length > 0,
     failed,
+    failureSaid: words.failureSaid,
     running,
     ended: !running,
     movable,
@@ -2531,18 +2541,17 @@ function ToolRow({
             accessibilityLabel={say(approvalInfo.label)}
             style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}
           >
-            {approvalInfo.state === 'allowed' ? (
-              <Check size={12} color={c.ok} />
-            ) : (
-              <X size={12} color={approvalInfo.state === 'denied' ? c.bad : c.text2} />
-            )}
-            <T
-              size={font.caption}
-              tone={approvalInfo.state === 'allowed' ? 'ok' : approvalInfo.state === 'denied' ? 'bad' : 'text2'}
-            >
+            {approvalInfo.state === 'allowed' ? <Check size={12} color={c.ok} /> : <X size={12} color={c.text2} />}
+            <T size={font.caption} tone={approvalInfo.state === 'allowed' ? 'ok' : 'text2'}>
               {say(approvalInfo.markLabel)}
             </T>
           </View>
+        ) : null}
+        {failed && model.tag ? (
+          // The mark's own label already says it to a screen reader.
+          <T size={font.caption} tone="text2" accessibilityElementsHidden importantForAccessibility="no">
+            {say(model.tag.label)}
+          </T>
         ) : null}
         {openable ? <Disclosure open={open} color={c.text2} /> : null}
       </Pressable>

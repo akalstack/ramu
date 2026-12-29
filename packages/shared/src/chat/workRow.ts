@@ -13,7 +13,7 @@ export type WorkRowIcon = AgentToolKind | 'image' | 'message' | 'pull-request' |
 export type WorkRowState = 'running' | 'queued' | 'pending' | 'stopped' | 'failed' | 'done'
 
 /** A quiet word beside the row's line. `action` marks one the person can press, which still reads as a tag. */
-export type WorkRowTag = { label: 'Pending' | 'Stopped' | 'Run in background'; action?: 'background' }
+export type WorkRowTag = { label: 'Failed' | 'Pending' | 'Stopped' | 'Run in background'; action?: 'background' }
 
 export interface WorkRow {
   icon: WorkRowIcon
@@ -106,6 +106,8 @@ export function toolWorkRow(tool: {
   ramu?: boolean
   image?: boolean
   failed?: boolean
+  /** The title already says it failed ("Couldn’t run …"), so the row needs no mark for it. */
+  failureSaid?: boolean
   running?: boolean
   queued?: boolean
   pending?: boolean
@@ -125,13 +127,17 @@ export function toolWorkRow(tool: {
           ? 'stopped'
           : 'done'
   const tag: WorkRowTag | undefined =
-    state === 'pending'
-      ? { label: 'Pending' }
-      : state === 'stopped'
-        ? { label: 'Stopped' }
-        : state === 'running' && tool.movable
-          ? { label: 'Run in background', action: 'background' }
-          : undefined
+    state === 'failed'
+      ? tool.failureSaid
+        ? undefined
+        : { label: 'Failed' }
+      : state === 'pending'
+        ? { label: 'Pending' }
+        : state === 'stopped'
+          ? { label: 'Stopped' }
+          : state === 'running' && tool.movable
+            ? { label: 'Run in background', action: 'background' }
+            : undefined
   return {
     icon: workRowIcon(tool),
     title: tool.title,

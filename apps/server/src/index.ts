@@ -139,7 +139,7 @@ import { ResourceTools } from './agent/resourceTools'
 import { CommandWakes } from './agent/commandWakes'
 import { registerBackgroundWaitTools } from './agent/backgroundWaitTools'
 import { registerUserTerminalTools } from './agent/userTerminalTools'
-import { acceptOffer } from './toolSync'
+import { acceptOffer, projectRemoteKeys } from './toolSync'
 import { startToolDelivery } from './toolDelivery'
 import { toolOfferSchema } from '@ramu/shared/toolSync'
 import { setAcpTerminalService } from './providers/acpTerminals'
@@ -308,6 +308,13 @@ import {
   updatedRoutine,
   type ToolPlace,
 } from './background/routineToolTarget'
+import {
+  LinkedThreads,
+  linkedThreadRead,
+  ThreadReadsForHosts,
+  THREADS_CLOSED,
+  type ThreadReader,
+} from './background/linkedThreads'
 import { ThreadCheckpoints } from './background/threadCheckpoints'
 import { ForgeTriggers } from './background/forgeTriggers'
 import { CheckTriggers, projectCheckRepositories } from './background/checkTriggers'
@@ -3112,6 +3119,23 @@ const threads = new ThreadService(
   changed,
   remoteThreads,
 )
+// An agent given a link to a thread on a linked host reads it there; that host answers by its own rules.
+const threadReader = (projectId: string): ThreadReader => {
+  const identity = identities.forProject(projectId === NO_PROJECT ? null : projectId)
+  return {
+    remotes: projectId === NO_PROJECT ? [] : projectRemoteKeys(workspace, projectId).slice(0, 20),
+    identity: identity && { id: identity.id, name: identity.name, email: identity.gitAuthor.email },
+    separate: identities.settings().identities.length >= 2,
+  }
+}
+const linkedThreads = new LinkedThreads(agentHosts, threadReader, (threadId) => remoteThreads.startedOn(threadId))
+learning.linkedThreads = threads.linked = linkedThreads
+const readsForHosts = new ThreadReadsForHosts({
+  projectOf: (threadId) => workspace.tasksById([threadId])[0]?.projectId ?? null,
+  readerOf: threadReader,
+  status: (threadId) => threads.statusForReader(threadId),
+  history: learning.sessionSearch(),
+})
 const chatPause = new ChatPause(db, {
   agents,
   workspace,
@@ -3667,6 +3691,7 @@ const dispatcher = createDispatcher(
     publicPageTunnel,
     routines,
     routineFailover,
+    linkedThreads,
     threadCheckpoints,
     connectorTriggers,
     pullRequestWatches,
@@ -4081,6 +4106,11 @@ async function performInvoke(
       value = operationKey ? await runOnce(operations, device.id, operationKey, method, args, start) : await start()
     } else if (method === 'hostThreads.status')
       value = threads.statusForHost(device, z.string().max(100).nullish().parse(args?.[0]))
+    // One thread named by its whole id, for an agent there that was given a link to it.
+    else if ((method === 'hostThreads.find' || method === 'hostThreads.read') && !devices.readsThreads(device.id))
+      throw new InvokeRefused(THREADS_CLOSED)
+    else if (method === 'hostThreads.find') value = readsForHosts.has(z.string().min(1).max(100).parse(args?.[0]))
+    else if (method === 'hostThreads.read') value = readsForHosts.read(linkedThreadRead.parse(args?.[0]))
     // A linked host's thread, kept so this host can continue it if that host goes offline.
     else if (method === 'hostThreads.checkpoint') value = await threadCheckpoints.receive(device, args?.[0])
     // The host's name and durable id ride along, so a host that starts threads here calls it what it calls itself.
@@ -5172,8 +5202,8 @@ const deviceManagement = new RemoteDeviceManagement({
     return cancelled
   },
   requests: () => pairingRequests.list(),
-  approve: (requestId, access, ceiling) => {
-    const device = pairingRequests.approve(requestId, access, ceiling)
+  approve: (requestId, access, ceiling, readsThreads) => {
+    const device = pairingRequests.approve(requestId, access, ceiling, readsThreads)
     syncDiscovery()
     return device
   },
@@ -5225,6 +5255,12 @@ async function networkMethod(method: string, args: unknown[]) {
     const [deviceId, access] = args
     if (typeof deviceId !== 'string' || !isHostAccess(access)) throw new Error('Invalid access')
     devices.setMaxAccess(deviceId, access)
+    send('agentHosts:changed', null)
+    return networkStatus()
+  }
+  if (method === 'network.setHostReadsThreads') {
+    const [deviceId, readsThreads] = z.tuple([z.string().min(1).max(100), z.boolean()]).parse(args)
+    devices.setReadsThreads(deviceId, readsThreads)
     send('agentHosts:changed', null)
     return networkStatus()
   }
@@ -5353,7 +5389,7 @@ async function networkMethod(method: string, args: unknown[]) {
   if (method === 'network.approveRequest') {
     if (typeof args[0] !== 'string') throw new Error('Invalid pairing request')
     if (args[1] !== 'owner' && args[1] !== 'viewer') throw new Error('Invalid device access')
-    pairingRequests.approve(args[0], args[1])
+    pairingRequests.approve(args[0], args[1], undefined, args[2] === true)
     syncDiscovery()
     return networkStatus()
   }

@@ -280,6 +280,7 @@ it('lets a full-access device with settings manage linked hosts while refusing v
 
   // How much access a linked host's threads get stays with the host itself.
   expect(DEVICE_MANAGEMENT_METHODS.has('network.setHostAccess')).toBe(false)
+  expect(DEVICE_MANAGEMENT_METHODS.has('network.setHostReadsThreads')).toBe(false)
   devices.setState(phone.id, 'settings', 'ask')
   const refusal = remoteRefusal(phone, 'network.agentHosts', allows)
   expect(refusal && refusedPermission(refusal)).toBe('settings')

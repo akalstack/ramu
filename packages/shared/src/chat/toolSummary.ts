@@ -329,13 +329,14 @@ export function toolRowWords(
   running: boolean,
   say: Say,
   failed = false,
-): { verb: string; subject: string; code?: boolean } {
+): { verb: string; subject: string; code?: boolean; failureSaid?: boolean } {
   const title = tool.title?.trim()
   if (title) return { verb: '', subject: title }
   return (
     fallbackWords(tool, running, say) ?? {
       verb: say(toolVerb(toolRowVerb(tool.name, kind), running, failed)),
       subject: tool.summary,
+      ...(failed ? { failureSaid: true } : {}),
       ...(rowSubjectIsCode(tool.name, kind) ? { code: true } : {}),
     }
   )

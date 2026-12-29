@@ -84,11 +84,16 @@ const homeRelative = (folder: string) => {
 const remotesOf = (root: string) =>
   repositoryRemoteUrls(root).map((url) => remoteKey(url.replace(/\/\/[^/@\s]+@/, '//')))
 
+/** The remotes of a project's one repository; none for a project with several, whose threads are not one repository's. */
+export function projectRemoteKeys(workspace: Workspace, projectId: string): string[] {
+  const repositories = workspace.listRepositories(projectId)
+  return repositories.length === 1 ? remotesOf(repositories[0]!.root) : []
+}
+
 /** Each project with a single repository and the remotes it has, the way Continue on another host matches projects. */
 function projectRemotes(workspace: Workspace) {
   return workspace.listProjects().flatMap((project) => {
-    const repositories = workspace.listRepositories(project.id)
-    const keys = repositories.length === 1 ? remotesOf(repositories[0]!.root) : []
+    const keys = projectRemoteKeys(workspace, project.id)
     return keys.length ? [{ id: project.id, name: project.name, root: project.root, keys }] : []
   })
 }

@@ -33,7 +33,7 @@ const list = leaf('devices list', {
         )
       if (device.kind === 'host')
         console.log(
-          `          a paired host: starts and follows threads only, at most ${device.maxAccess ?? 'edits'} access`,
+          `          a paired host: starts and follows threads only, at most ${device.maxAccess ?? 'edits'} access; ${device.readsThreads ? 'can' : "can't"} read a thread by its link`,
         )
       else if (device.role !== 'viewer') {
         const held = store().permissionsOf(device.id)
@@ -112,6 +112,21 @@ const access = leaf('devices access', {
   },
 })
 
+const threadLinks = leaf('devices thread-links', {
+  meta: { name: 'thread-links', description: "Whether a paired host's agents may read a thread here by its link" },
+  args: {
+    id: { type: 'positional', required: true, description: 'A paired host ID from ramu devices' },
+    allow: { type: 'positional', required: true, valueHint: 'on|off', description: 'on or off' },
+  },
+  run: async ({ args }) => {
+    if (args.allow !== 'on' && args.allow !== 'off') fail('Say on or off.')
+    const on = args.allow === 'on'
+    const running = await tryInvoke('network.setHostReadsThreads', [args.id, on])
+    if (!running) attempt(() => store().setReadsThreads(args.id, on))
+    console.log(`Agents on ${args.id} ${on ? 'can' : "can't"} read a thread here when given its link.`)
+  },
+})
+
 const offers = leaf('devices offers', {
   meta: { name: 'offers', description: 'List unused pairing offers (never their codes)' },
   run: () => {
@@ -141,6 +156,7 @@ export const devicesCommand = defineCommand({
     ask: permissionCommand('ask', 'Take a permission away; the device can ask for it again'),
     block: permissionCommand('block', "Take it away and decline that device's requests for it"),
     access,
+    'thread-links': threadLinks,
     offers,
     cancel,
   },

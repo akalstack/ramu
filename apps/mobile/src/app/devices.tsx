@@ -172,11 +172,11 @@ export default function Devices() {
             )}
             <PairingRequests
               status={status}
-              onAnswer={(requestId, answer) =>
+              onAnswer={(requestId, answer, readsThreads = false) =>
                 void call(() =>
                   answer === 'deny'
                     ? invoke(host.id, 'network.denyRequest', requestId)
-                    : invoke(host.id, 'network.approveRequest', requestId, answer),
+                    : invoke(host.id, 'network.approveRequest', requestId, answer, readsThreads),
                 )
               }
             />
@@ -317,7 +317,7 @@ function PairingRequests({
   onAnswer,
 }: {
   status: NetworkStatus
-  onAnswer: (requestId: string, answer: Role | 'deny') => void
+  onAnswer: (requestId: string, answer: Role | 'deny', readsThreads?: boolean) => void
 }) {
   const say = useSay()
   if (!status.requests.length) return null
@@ -340,12 +340,19 @@ function PairingRequests({
                   : say('Allow it only if it shows:')
               }
             />
+            {request.kind === 'host' ? (
+              <T size={font.caption} tone="text2" style={{ lineHeight: 18 }}>
+                {say(
+                  'Its agents could start threads here, up to the access you set for it, and read a thread here when given its link. They can’t list your threads or read your files.',
+                )}
+              </T>
+            ) : null}
             <T mono weight="700" size={font.title} accessibilityLabel={request.code} style={{ letterSpacing: 3 }}>
               {request.code}
             </T>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
               {request.kind === 'host' ? (
-                <Button title={say('Allow')} onPress={() => onAnswer(request.id, 'owner')} />
+                <Button title={say('Allow')} onPress={() => onAnswer(request.id, 'owner', true)} />
               ) : (
                 <>
                   <Button title={say('Full access')} onPress={() => onAnswer(request.id, 'owner')} />

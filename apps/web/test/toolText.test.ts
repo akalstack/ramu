@@ -66,11 +66,11 @@ it('cuts a long part to its start with one control for the rest, and keeps its l
   expect(screen.queryByRole('button', { name: /^Show/ })).toBeNull()
 })
 
-it('shows how a failure ended first, in the error colour', () => {
+it('shows how a failure ended first, in the same quiet colour as any output', () => {
   const log = ['Exit code 1', ...Array.from({ length: 40 }, (_, at) => `step ${at}`), 'boom'].join('\n')
   render(createElement(ToolPrinted, { text: log, failed: true }))
   const printed = document.querySelector('.tool-printed')!
-  expect(printed.className).toContain('text-bad')
+  expect(printed.className).not.toContain('text-bad')
   expect(printed.textContent).toMatch(/^Exit code 1\n[^]*boom$/)
   expect(printed.textContent).not.toContain('step 0\n')
 })

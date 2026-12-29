@@ -80,7 +80,7 @@ it('shows facts above what came back without duplicating failed output', () => {
   )
   expect(html).not.toContain('<details')
   expect(html).toContain('Need Jira issues')
-  expect(html).toContain('text-bad')
+  expect(html).not.toContain('text-bad')
   expect(html.split('Unknown server id').length - 1).toBe(1)
 })
 

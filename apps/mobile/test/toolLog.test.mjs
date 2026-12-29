@@ -302,14 +302,14 @@ test('code keeps its lines and scrolls sideways, sentences wrap, and a command n
   assert.ok(one(code.tree, 'ScrollView').props.directionalLockEnabled)
 })
 
-test('a failure shows how it ended first, in the error colour, and its whole output still opens', () => {
+test('a failure shows how it ended first, in plain colour, and its whole output still opens', () => {
   const { parts } = opened({
     output: { parts: [{ text: 'start\nmiddle\nend' }] },
     summary: 'Exit code 1\nend',
     failed: true,
   })
   assert.equal(parts[0].preview.text, 'Exit code 1\nend')
-  assert.equal(all(parts[0].tree, (node) => node.type === 'T' && node.props.tone === 'bad').length, 1)
+  assert.equal(all(parts[0].tree, (node) => node.type === 'T' && node.props.tone === 'bad').length, 0)
   assert.ok(showAll(parts[0].tree))
 })
 

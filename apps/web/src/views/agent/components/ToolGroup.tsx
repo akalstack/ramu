@@ -87,14 +87,16 @@ export function toolRow(rawTool: ToolUse, r: ToolResult | undefined, cwd: string
     fileTitle ??
     imageTitle ??
     (row
-      ? `${translate(toolRunning ? row.running : row.done)}${row.subject ? ` ${row.subject}` : ''}`
+      ? `${translate(toolRunning || failed ? row.running : row.done)}${row.subject ? ` ${row.subject}` : ''}`
       : ((t.title?.trim() || toolFallbackTitle(t, toolRunning)) ?? undefined))
   const line =
     humanTitle ?? `${translate(toolVerb(TOOL_VERB[t.name] ?? KIND_VERB[toolKind(t)], toolRunning, failed))} ${summary}`
   // What the machine was given reads in monospace: the file a file tool touched, or an untitled call's command,
   // path or pattern. A provider's title and Ramu's own words stay in the row's sans.
   const code = file ? file.name : !humanTitle && rowSubjectIsCode(t.name, toolKind(t)) ? summary : undefined
-  return { toolRunning, summary, row, sent, details, file, imageTitle, humanTitle, line, code }
+  // Only the verbs of a file or untitled call have a failed form ("Couldn’t run …"); other titles need the word beside them.
+  const failureSaid = !!fileTitle || !humanTitle
+  return { toolRunning, summary, row, sent, details, file, imageTitle, humanTitle, line, code, failureSaid }
 }
 
 /**
@@ -384,7 +386,7 @@ const ToolCall = memo(function ToolCall({
   const t = normalizeToolUse(rawTool)
   const r = results.get(t.toolUseId)
   const shown = toolRow(t, r, cwd, active)
-  const { toolRunning, summary, file, line, code } = shown
+  const { toolRunning, summary, file, line, code, failureSaid } = shown
   const failed = failedResult(t, r)
   const queued = toolRunning ? queuedCall(hold, t.toolUseId) : null
   const movable = !!onBackground && toolRunning && isMovableCall(t.name, !!queued)
@@ -397,6 +399,7 @@ const ToolCall = memo(function ToolCall({
     ramu: !!ramuTool(t),
     image: !!(r?.content ?? t.content)?.some((c) => c.type === 'image'),
     failed,
+    failureSaid,
     running: toolRunning,
     queued: !!queued,
     pending: t.status === 'pending' && active,
@@ -421,8 +424,6 @@ const ToolCall = memo(function ToolCall({
           content={r?.content ?? t.content}
           className={failed ? TOOL_FAILED_ICON_CLASS : TOOL_ICON_CLASS}
         />
-        {/* A titled call keeps its title when it fails, so the failure is also said for a screen reader. */}
-        {failed && <span className="sr-only">{translate('Failed')}</span>}
         <ActivityText active={model.shimmer} className={TOOL_SUMMARY_CLASS}>
           <RowWords title={model.title} code={model.code} />
         </ActivityText>
@@ -430,11 +431,7 @@ const ToolCall = memo(function ToolCall({
         {approvalInfo && (
           <span
             className={`tool-state inline-flex flex-none items-center gap-1 text-caption ${
-              approvalInfo.state === 'allowed'
-                ? 'text-ok'
-                : approvalInfo.state === 'denied'
-                  ? 'text-bad'
-                  : 'text-muted-foreground'
+              approvalInfo.state === 'allowed' ? 'text-ok' : 'text-muted-foreground'
             }`}
             title={translate(approvalInfo.label)}
             data-tool-approval={approvalInfo.state}

@@ -93,6 +93,7 @@ export interface Services {
   submittedRequests?: import('../agent/submittedRequests').SubmittedRequests
   routines: RoutineService
   /** Standby copies, takeovers and moves of routines between linked hosts. */
+  linkedThreads?: Pick<import('../background/linkedThreads').LinkedThreads, 'hint'>
   routineFailover?: import('../background/routineFailover').RoutineFailover
   /** Threads' checkpoints, and other hosts' threads this host can continue from theirs. */
   threadCheckpoints?: import('../background/threadCheckpoints').ThreadCheckpoints

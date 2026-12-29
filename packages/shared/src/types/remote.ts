@@ -101,8 +101,10 @@ export interface NetworkDevice {
   kind?: 'host'
   /** The most access threads started by its agents get here; on a computer, what its agent pairing will get. */
   maxAccess?: 'edits' | 'auto' | 'full'
+  /** Its agents may read a thread here by its link. */
+  readsThreads?: boolean
   /** The agent pairing that follows this device's Agents permission. Shown with the device, not as one of its own. */
-  agentHost?: { id: string; maxAccess: 'edits' | 'auto' | 'full' }
+  agentHost?: { id: string; maxAccess: 'edits' | 'auto' | 'full'; readsThreads?: boolean }
   /** This device's own pairing lifetime, when it differs from the host's default. */
   lifetimeDays?: number | 'never'
   /** What the device runs on, once it described itself. */

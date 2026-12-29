@@ -273,9 +273,10 @@ export class PairingRequests {
   /**
    * Pairs the device with the given access. It goes through a one-time offer like a typed code, so the device is
    * created in the same single write. A host pairing has one kind of access, so `access` does not apply to it.
-   * `ceiling` caps the permissions of a device another paired device lets in.
+   * `ceiling` caps the permissions of a device another paired device lets in. `readsThreads` lets a host's agents read
+   * a thread here by its link, for an approval that said so.
    */
-  approve(id: string, access: DeviceRole, ceiling?: DevicePermission[]): DeviceInfo {
+  approve(id: string, access: DeviceRole, ceiling?: DevicePermission[], readsThreads = false): DeviceInfo {
     this.sweep()
     const request = this.requests.get(id)
     if (!request || request.state !== 'revealed') throw new Error('That request expired. Ask the device to try again.')
@@ -290,6 +291,7 @@ export class PairingRequests {
       request.kind,
     )
     if (!device) throw new Error('That request expired. Ask the device to try again.')
+    if (device.kind === 'host' && readsThreads) this.options.devices.setReadsThreads(device.id, true)
     const fields = {
       deviceId: device.id,
       role: device.role ?? ('owner' as const),

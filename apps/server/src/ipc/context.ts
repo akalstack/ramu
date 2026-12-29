@@ -146,8 +146,18 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
       return ''
     }
   }
-  const withContext = (ws: Workspace, taskId: string, prompt: string, context?: FileContext[]) =>
-    withFileContext(ws, taskId, prompt, context, managedSkills(taskId), memoryHint(ws, taskId, prompt))
+  // A linked thread that lives on another host comes with that host's name, so the agent does not look for it here.
+  const linkedThreads = async (prompt: string) =>
+    (await services.linkedThreads?.hint(prompt, (id) => workspace.tasksById([id]).length > 0)) ?? ''
+  const withContext = async (ws: Workspace, taskId: string, prompt: string, context?: FileContext[]) =>
+    withFileContext(
+      ws,
+      taskId,
+      prompt,
+      context,
+      managedSkills(taskId),
+      [memoryHint(ws, taskId, prompt), await linkedThreads(prompt)].filter(Boolean).join('\n'),
+    )
   const providers = new ProviderService(
     () => ({ ...DEFAULT_APP_PREFERENCES, ...storedPreferences() }),
     (key, fallback) => workspace.getAppState(key, fallback),

@@ -1,5 +1,4 @@
 import { Button } from '@/components/desktop-button'
-import { Switch } from '@/components/ui/switch'
 import {
   AUTOMATIC_PERMISSIONS,
   DEVICE_PERMISSIONS,
@@ -26,6 +25,7 @@ import { onHostEvent, useHostRuntime } from '../workspace/workspace'
 import { errorText } from '../lib/errors'
 import { useStagedValue } from './stagedChanges'
 import { Checkbox } from '@/components/desktop-checkbox'
+import { Switch } from '@/components/ui/switch'
 import { t } from '../i18n'
 import { onHostChanges } from '../workspace/hostChanges'
 
@@ -36,6 +36,7 @@ export type PermissionInvoke = (
     | 'network.decidePermission'
     | 'network.setDefaultPermissions'
     | 'network.setHostAccess'
+    | 'network.setHostReadsThreads'
     | 'network.setDeviceExpiry'
     | 'network.setDeviceLifetime'
     | 'network.revoke'
@@ -248,6 +249,22 @@ export function HostCeiling({
       )}
     </>
   )
+}
+
+/** Whether a linked host's agents may read a thread here by its link, set on the host that has the threads. */
+export function HostReadsThreads({
+  deviceId,
+  value,
+  invoke,
+}: {
+  deviceId: string
+  value: boolean
+  invoke: PermissionInvoke
+}) {
+  const [on, stage] = useStagedValue<boolean>(`reads-threads:${deviceId}`, value, (next) =>
+    invoke('network.setHostReadsThreads', deviceId, next),
+  )
+  return <Switch aria-label={t('Can read threads here by link')} checked={on} onCheckedChange={stage} />
 }
 
 /** What this device holds on another host, followed while a request waits for that host's answer. */

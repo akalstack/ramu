@@ -1257,7 +1257,8 @@ export interface RamuMethods extends ArtifactMethods {
   /** What became of one offer: pending, redeemed by a device, cancelled or expired. */
   'network.offer'(offerId: string): PairingOfferStatus
   /** Pairs a device that asked, spending the given open offer (and its access). */
-  'network.approveRequest'(requestId: string, access: 'owner' | 'viewer'): NetworkStatus
+  /** `readsThreads` lets a host's agents read a thread here by its link; pass it only where the approval says so. */
+  'network.approveRequest'(requestId: string, access: 'owner' | 'viewer', readsThreads?: boolean): NetworkStatus
   'network.denyRequest'(requestId: string): NetworkStatus
   /** Stops the Ramu service holding this host's port, when Settings offered to (`errorHolder.stoppable`). */
   'network.stopPortHolder'(pid: number): NetworkStatus
@@ -1320,6 +1321,8 @@ export interface RamuMethods extends ArtifactMethods {
   'host.name'(): HostNameInfo
   /** Hosts only: the most access threads that paired host starts here may have. */
   'network.setHostAccess'(deviceId: string, access: 'edits' | 'auto' | 'full'): NetworkStatus
+  /** Hosts only: whether that paired host's agents may read a thread here by its link. */
+  'network.setHostReadsThreads'(deviceId: string, readsThreads: boolean): NetworkStatus
   /** Other hosts this host's agents may start threads on. */
   'network.agentHosts'(): import('./types').AgentHostSummary[]
   /** Pairs this host with another as a host pairing, using a code from `ramu pair` there. */
