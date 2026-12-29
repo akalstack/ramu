@@ -21,6 +21,42 @@ export function browserControlNotice(error: unknown): boolean {
   )
 }
 
+/** Refusals of a page read that ran nothing: the page was changing, or something else was reading or acting. */
+const PAGE_CHANGING =
+  /Wait for the (current )?browser|page or its controller changed|Cannot find context|context was destroyed/i
+
+/** Reads the page, again after a moment when it changed meanwhile: the person asked for the page, whichever is there. */
+export async function readSettled<T>(
+  read: () => Promise<T>,
+  wait: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await read()
+    } catch (error) {
+      if (attempt >= 6 || !PAGE_CHANGING.test(messageOf(error))) throw error
+      await wait(100 * attempt)
+    }
+  }
+}
+
+/**
+ * Counts what a viewer reads by itself, such as pictures and the list of tabs. One miss is a page that changed at that
+ * moment and is read again quietly; only a second in a row is something to tell the person.
+ */
+export class QuietReads {
+  private missed = false
+  worked() {
+    this.missed = false
+  }
+  /** Whether to say so. */
+  failed(): boolean {
+    const again = this.missed
+    this.missed = true
+    return again
+  }
+}
+
 /** How long a viewer shows screenshots before it asks for live frames again. */
 const LIVE_RETRY_MS = 10_000
 
@@ -39,6 +75,7 @@ export function watchBrowserFrames(options: {
   let fallback = false
   let fallbackSince = 0
   let hasFrame = false
+  const reads = new QuietReads()
   // Said once when screenshots take over, and once when a live frame comes back, so a retry that fails does not blink.
   let reduced = false
   let watchdog: ReturnType<typeof setTimeout>
@@ -57,6 +94,7 @@ export function watchBrowserFrames(options: {
     try {
       const frame = fallback ? await options.fallback() : await options.next(after)
       if (stopped) return
+      reads.worked()
       if (frame) {
         if ('sequence' in frame && typeof frame.sequence === 'number') after = frame.sequence
         options.show(frame)
@@ -85,7 +123,8 @@ export function watchBrowserFrames(options: {
       ) {
         // Control changed hands mid-request, the agent is acting or the page is loading: the next frame comes in the new state.
         delay = 150
-      } else {
+      } else if (!reads.failed()) delay = 150
+      else {
         options.ready(false)
         options.error(message)
         delay = 750

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright-core'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { watchBrowserFrames } from '@ramu/shared/browserLiveViewer'
+import { BrowserViewerInput, readSettled, watchBrowserFrames } from '@ramu/shared/browserLiveViewer'
 import { HostBrowser } from '../src/browser/hostBrowser'
 
 const executable = process.env.RAMU_BROWSER_EXECUTABLE || chromium.executablePath()
@@ -25,7 +25,9 @@ describe.skipIf(!existsSync(executable))('loading pages by hand', () => {
     server = createServer((request, response) => {
       if (request.url === '/never.js' || (mode === 'hangs' && request.url === '/silent')) return void held.add(response)
       if (request.url === '/') hits++
-      response.setHeader('Content-Type', 'text/html').end(`<!doctype html><title>${request.url}</title><h1>Page</h1>
+      response.setHeader('Content-Type', 'text/html')
+        .end(`<!doctype html><title>${request.url}</title><style>body{margin:0}</style>
+        <a href="/linked" style="display:block;height:200px">Link</a><input style="height:200px" oninput="document.title = value">
         ${mode === 'hangs' ? '<script src="/never.js"></script>' : ''}
         ${mode === 'asks' ? '<script>confirm("Sure?")</script>' : ''}`)
     })
@@ -90,6 +92,58 @@ describe.skipIf(!existsSync(executable))('loading pages by hand', () => {
     stopWatching()
     expect(errors).toEqual([])
   }, 30_000)
+
+  it('leaves no error behind while the page changes under everything a viewer asks', async () => {
+    const id = await open()
+    const errors: string[] = []
+    const failed = (of: string) => (error: unknown) => void errors.push(`${of}: ${String(error)}`)
+    const stopWatching = watchBrowserFrames({
+      next: (after) => browser.nextFrame(ME, THREAD, id, after),
+      fallback: () => browser.frame(ME, THREAD, id),
+      show: () => {},
+      ready: () => {},
+      error: (message) => message && errors.push(`frame: ${message}`),
+    })
+    const viewer = new BrowserViewerInput(tabOf(id).generation, {
+      send: (generation, input) => browser.input(ME, THREAD, id, generation, input),
+      tab: async () => tabOf(id),
+      resume: async () => browser.take(ME, THREAD, id),
+    })
+    let asking = true
+    const ask = async (of: string, call: () => unknown) => {
+      while (asking) {
+        await Promise.resolve().then(call).catch(failed(of))
+        await new Promise((resolve) => setTimeout(resolve, 10))
+      }
+    }
+    const beside = [
+      ask('focus', () => browser.focus(ME, THREAD, id)),
+      ask('probe', () => browser.probe(ME, THREAD, id, { x: 0.1, y: 0.1 })),
+      ask('dialog', () => browser.dialog(ME, THREAD, id)),
+      ask('read', () => readSettled(() => browser.read(ME, THREAD, id))),
+      ask('scroll', () => viewer.push({ kind: 'scroll', x: 0, y: 1, at: { x: 0.9, y: 0.9 } })),
+    ]
+    for (let round = 0; round < 5; round++) {
+      await browser.navigate(ME, THREAD, id, address('/start')).catch(failed('open'))
+      await viewer.push({ kind: 'click', x: 0.1, y: 0.05, button: 'left', clickCount: 1 }).catch(failed('click'))
+      await expect.poll(() => tabOf(id).url).toBe(address('/linked'))
+      for (const [move, path] of [
+        ['reload', '/linked'],
+        ['back', '/start'],
+        ['forward', '/linked'],
+      ] as const) {
+        await browser.history(ME, THREAD, id, move).catch(failed(move))
+        expect(tabOf(id).url).toBe(address(path))
+      }
+      await viewer.push({ kind: 'click', x: 0.05, y: 0.4, button: 'left', clickCount: 1 }).catch(failed('focusing'))
+      await viewer.push({ kind: 'text', text: 'typed' }).catch(failed('typing'))
+      await expect.poll(async () => (await readSettled(() => browser.read(ME, THREAD, id))).title).toBe('typed')
+    }
+    asking = false
+    await Promise.all(beside)
+    stopWatching()
+    expect(errors).toEqual([])
+  }, 40_000)
 
   it('is done with a page that is up but never finishes loading, and says when none came', async () => {
     const up = await open()

@@ -1,4 +1,10 @@
-import { BrowserViewerInput, browserControlNotice, watchBrowserFrames } from '@ramu/shared/browserLiveViewer'
+import {
+  BrowserViewerInput,
+  browserControlNotice,
+  QuietReads,
+  readSettled,
+  watchBrowserFrames,
+} from '@ramu/shared/browserLiveViewer'
 import {
   BROWSER_NEXT_STEP_LABEL,
   browserViewerProblem,
@@ -238,6 +244,7 @@ export function HostBrowserView({
     let active = true
     let timer: ReturnType<typeof setTimeout>
     let requested = false
+    const reads = new QuietReads()
     const poll = async () => {
       try {
         if (document.hidden || !allowed()) return
@@ -302,9 +309,10 @@ export function HostBrowserView({
             return dialog
           })
         } else setImage(null)
+        reads.worked()
         setScreenError('')
       } catch (error) {
-        if (active) setScreenError(errorText(error))
+        if (active && reads.failed()) setScreenError(errorText(error))
       } finally {
         requested = false
         if (active && allowed())
@@ -709,7 +717,7 @@ export function HostBrowserView({
               disabled={busy}
               onClick={() =>
                 void act(async () => {
-                  const snapshot = await host.invoke('hostBrowser.read', taskId, tab.id)
+                  const snapshot = await readSettled(() => host.invoke('hostBrowser.read', taskId, tab.id))
                   const field = snapshot.elements.find((element) => element.type === 'file')
                   if (!field) throw new Error('This page has no file field.')
                   setObservation(snapshot)

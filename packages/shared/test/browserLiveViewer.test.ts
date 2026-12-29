@@ -5,6 +5,7 @@ import {
   BrowserInputQueue,
   BrowserViewerInput,
   browserControlNotice,
+  readSettled,
   watchBrowserFrames,
 } from '../src/browserLiveViewer'
 import type { BrowserTabInfo } from '../src/types/browser'
@@ -269,4 +270,31 @@ it('takes the next frame without an error when control changes during a frame re
   stop()
   expect(calls).toBeGreaterThanOrEqual(2)
   expect(errors.filter(Boolean)).toEqual([])
+})
+
+it('takes a missed picture again quietly, and says so only when the next one fails too', async () => {
+  const error = vi.fn()
+  const late = new Error('page.screenshot: Timeout 5000ms exceeded.')
+  const next = vi.fn().mockRejectedValue(new Error('Live browser frames are unavailable'))
+  const fallback = vi.fn().mockRejectedValueOnce(late).mockResolvedValueOnce(image).mockRejectedValue(late)
+  const stop = watchBrowserFrames({ next, fallback, show: vi.fn(), ready: vi.fn(), error })
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(fallback).toHaveBeenCalledTimes(2)
+  expect(error.mock.calls.filter(([message]) => message)).toEqual([])
+  await vi.advanceTimersByTimeAsync(2000)
+  expect(error).toHaveBeenCalledWith(late.message)
+  stop()
+})
+
+it('reads a page again when it changed meanwhile, and passes any other refusal on at once', async () => {
+  const wait = async () => {}
+  const read = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('The page or its controller changed. Take a new snapshot first.'))
+    .mockRejectedValueOnce(new Error('Wait for the current browser operation to finish, then inspect again.'))
+    .mockResolvedValue('page')
+  await expect(readSettled(read, wait)).resolves.toBe('page')
+  const refused = vi.fn().mockRejectedValue(new Error('This tab was closed.'))
+  await expect(readSettled(refused, wait)).rejects.toThrow('This tab was closed.')
+  expect(refused).toHaveBeenCalledTimes(1)
 })

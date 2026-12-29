@@ -1,7 +1,13 @@
 import { useTapMarks } from './TapMarks'
 import { AgentOutline, AgentPointerLayer } from './AgentPointer'
 import { LONG_PRESS_MS } from '@ramu/shared/computerControl'
-import { BrowserViewerInput, browserControlNotice, watchBrowserFrames } from '@ramu/shared/browserLiveViewer'
+import {
+  BrowserViewerInput,
+  browserControlNotice,
+  QuietReads,
+  readSettled,
+  watchBrowserFrames,
+} from '@ramu/shared/browserLiveViewer'
 import {
   BROWSER_NEXT_STEP_LABEL,
   isControlRefusal,
@@ -292,6 +298,7 @@ export function BrowserViewer({
     if (viewOnly || !active || !chat.taskId || !online) return
     let mounted = true
     let timer: ReturnType<typeof setTimeout>
+    const reads = new QuietReads()
     const poll = async () => {
       if (!allowed()) return
       try {
@@ -323,9 +330,10 @@ export function BrowserViewer({
           setFrame('')
           setDialog(null)
         }
+        reads.worked()
         setScreenError('')
       } catch (error) {
-        if (mounted) setScreenError(error instanceof Error ? error.message : String(error))
+        if (mounted && reads.failed()) setScreenError(error instanceof Error ? error.message : String(error))
       } finally {
         if (mounted && allowed()) timer = setTimeout(() => void poll(), 750)
       }
@@ -889,7 +897,9 @@ export function BrowserViewer({
     setObservation(null)
     setPanel('upload')
     if (!tab) return
-    void act(async () => setObservation(await invoke(chat.computerId, 'hostBrowser.read', chat.taskId!, tab.id)))
+    void act(async () =>
+      setObservation(await readSettled(() => invoke(chat.computerId, 'hostBrowser.read', chat.taskId!, tab.id))),
+    )
   }
   const phoneUrl = tab && computer ? phoneBrowserUrl(tab.url, computer.address) : null
   const fileInputs = observation?.elements.filter((element) => element.type === 'file') ?? []
