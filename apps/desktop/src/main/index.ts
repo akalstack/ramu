@@ -58,7 +58,7 @@ import { serviceIsIdle } from '@ramu/shared/serviceIdle'
 import { ServiceRestart } from './serviceRestart'
 import { ServiceWatch } from './serviceWatch'
 import { AppDialogs } from './appDialogs'
-import { OPEN_AGAIN_URL, recoverPage, stopConditions } from './pageRecovery'
+import { OPEN_AGAIN_URL, recoverPage, stopConditions, unexpectedStop } from './pageRecovery'
 import { UNATTENDED_IDLE_SECONDS, installsAtLaunch, mayInstallUnattended } from './unattendedUpdate'
 import { rememberBounds, savedBounds } from './windowBounds'
 import { runtimeBuild } from '@ramu/server/build'
@@ -207,12 +207,19 @@ const ask = (window: BrowserWindow | null, options: Electron.MessageBoxOptions) 
     options,
     { response: options.cancelId ?? 0, checkboxChecked: false },
   )
+/** When the app was last asked to quit, for as long as a quit takes: one that was called off no longer counts. */
+let quitAskedAt = 0
+const QUIT_TAKES_MS = 30_000
 // The first listener: whatever asks the app to quit (the menu, the Dock, AppleScript, SIGTERM) is not held behind a
 // question still waiting for an answer.
-app.on('before-quit', () => dialogs.closeAll())
+app.on('before-quit', () => {
+  quitAskedAt = Date.now()
+  dialogs.closeAll()
+})
 // SIGTERM (`kill`, a script, the system shutting down) quits as the menu does: windows close, cleanup runs and, with
 // Keep running off, the service stops first. One that still has not quit in a while exits outright.
 process.on('SIGTERM', () => {
+  quitAskedAt = Date.now()
   dialogs.closeAll()
   app.quit()
   setTimeout(() => app.exit(0), 20_000).unref()
@@ -545,11 +552,17 @@ async function main() {
       freeBytes: freemem(),
       totalBytes: totalmem(),
     })
+  let shuttingDown = false
+  powerMonitor.on('shutdown', () => (shuttingDown = true))
+  const quitting = () => shuttingDown || desktopUpdater.installing || Date.now() - quitAskedAt < QUIT_TAKES_MS
   app.on('render-process-gone', (_event, contents, details) => {
     // Only the built-in browser's pages keep a session of their own; a website that stops is not Ramu's window.
     const what = contents.session === session.defaultSession ? 'A window' : 'A page in the built-in browser'
-    if (details.reason !== 'clean-exit')
-      desktopCrash(`${what} stopped: ${details.reason} (exit code ${details.exitCode})`, conditions())
+    const at = conditions()
+    void unexpectedStop(details.reason, quitting).then(
+      (unexpected) =>
+        unexpected && desktopCrash(`${what} stopped: ${details.reason} (exit code ${details.exitCode})`, at),
+    )
   })
   app.on('child-process-gone', (_event, details) => {
     if (details.reason !== 'clean-exit' && details.reason !== 'killed')

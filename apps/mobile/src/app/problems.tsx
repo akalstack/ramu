@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import { View } from 'react-native'
+import { Alert, View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { PROBLEM_CATEGORY_LABEL, problemBrief, type ProblemSummary } from '@ramu/shared/problems'
+import { PROBLEM_CATEGORY_LABEL, problemBrief, problemClearingText, type ProblemSummary } from '@ramu/shared/problems'
+import { isUnknownMethodError } from '@ramu/shared/unknownMethod'
 import { ago, useSay } from '../i18n'
 import { space } from '../theme'
 import { useStoreFields } from '../runtime/store'
@@ -21,7 +22,8 @@ import { usePaged } from '../components/usePaged'
 
 /**
  * Settings › Problems on the phone: the host's problem log, newest first. A problem opens in place with Copy for an
- * agent and Mark fixed; its full diagnostics are read on the desktop or by an agent with problem_read.
+ * agent, Mark fixed and Remove; its full diagnostics are read on the desktop or by an agent with problem_read. The
+ * header clears the fixed ones or the whole log.
  */
 export default function ProblemsScreen() {
   const params = useLocalSearchParams<{ host?: string }>()
@@ -37,6 +39,7 @@ function ProblemLog({ host: chosen, subtitle, sheet }: ReturnType<typeof useHost
   const { computers, invoke } = useStoreFields((store) => ({ computers: store.computers, invoke: store.invoke }))
   const computer = computers.find((pc) => pc.id === chosen)
   const host = computer?.status === 'online' && computer.access !== 'viewer' ? chosen : undefined
+  const hostName = computer?.name ?? ''
   const [problems, setProblems] = useState<ProblemSummary[] | null>(null)
   const paged = usePaged(problems ?? [])
   const [loading, setLoading] = useState(true)
@@ -78,12 +81,70 @@ function ProblemLog({ host: chosen, subtitle, sheet }: ReturnType<typeof useHost
       setFixedIn('')
     }, failed)
   }
+  const remove = (ids: string[]) => {
+    if (!host) return
+    void invoke(host, 'problems.remove', ids).then(
+      (left) => {
+        setProblems(left)
+        setOpen(null)
+        setFixedIn('')
+      },
+      (reason) =>
+        failed(
+          isUnknownMethodError(reason)
+            ? new Error(say('Update Ramu on {0} to remove problems from its log.', { 0: hostName }))
+            : reason,
+        ),
+    )
+  }
+  const askRemove = (entry: ProblemSummary) => {
+    const text = problemClearingText({ what: 'one', ids: [entry.id] }, hostName, say)
+    Alert.alert(text.title, text.detail, [
+      { text: say('Cancel'), style: 'cancel' },
+      { text: text.confirm, style: 'destructive', onPress: () => remove([entry.id]) },
+    ])
+  }
+  // One question for both: how many each choice takes is on its button.
+  const askClear = () => {
+    const all = (problems ?? []).map((entry) => entry.id)
+    const fixed = (problems ?? []).filter((entry) => entry.status === 'fixed').map((entry) => entry.id)
+    const text = problemClearingText({ what: 'all', ids: all }, hostName, say)
+    const some = fixed.length > 0 && fixed.length < all.length
+    Alert.alert(some ? say('Clear problems on {0}?', { 0: hostName }) : text.title, text.detail, [
+      { text: say('Cancel'), style: 'cancel' },
+      ...(some
+        ? [
+            {
+              text: say('Clear fixed ({0})', { 0: fixed.length }),
+              style: 'destructive' as const,
+              onPress: () => remove(fixed),
+            },
+          ]
+        : []),
+      {
+        text: some ? say('Clear all ({0})', { 0: all.length }) : text.confirm,
+        style: 'destructive',
+        onPress: () => remove(all),
+      },
+    ])
+  }
   const copy = (entry: ProblemSummary) =>
     host && void invoke(host, 'problems.read', entry.id).then((problem) => copyText(problemBrief(problem)), failed)
 
   return (
     <Screen>
-      <Header large scrollEdge collapsed={edge.scrolled} title={say('Problems')} subtitle={subtitle} />
+      <Header
+        large
+        scrollEdge
+        collapsed={edge.scrolled}
+        title={say('Problems')}
+        subtitle={subtitle}
+        right={
+          host && problems?.length ? (
+            <Button kind="ghost" size="sm" title={say('Clear')} onPress={askClear} />
+          ) : undefined
+        }
+      />
       <PageScrollView
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
@@ -159,7 +220,7 @@ function ProblemLog({ host: chosen, subtitle, sheet }: ReturnType<typeof useHost
                             onChangeText={setFixedIn}
                           />
                         ) : null}
-                        <View style={{ flexDirection: 'row', gap: space.s }}>
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s }}>
                           <Button
                             kind="secondary"
                             size="sm"
@@ -171,6 +232,7 @@ function ProblemLog({ host: chosen, subtitle, sheet }: ReturnType<typeof useHost
                             title={entry.status === 'fixed' ? say('Reopen') : say('Mark fixed')}
                             onPress={() => setStatus(entry)}
                           />
+                          <Button kind="ghost" size="sm" title={say('Remove')} onPress={() => askRemove(entry)} />
                         </View>
                       </View>,
                     ]

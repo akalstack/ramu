@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
-import { PROBLEM_CATEGORY_LABEL, problemBrief, type Problem, type ProblemSummary } from '@ramu/shared/problems'
-import { Bug, Copy } from '@/icons'
+import {
+  PROBLEM_CATEGORY_LABEL,
+  problemBrief,
+  problemClearingText,
+  type Problem,
+  type ProblemClearing,
+  type ProblemSummary,
+} from '@ramu/shared/problems'
+import { Bug, Copy, Trash2 } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
 import { Row } from '@/components/list-row'
@@ -23,14 +30,26 @@ const when = (at: number) => new Date(at).toLocaleString()
 
 /**
  * Settings › About › Diagnostics › Problems: the host's problem log, newest first. Each entry opens with its diagnostics,
- * can be marked fixed with the commit that fixed it, and copies as a brief for an agent.
+ * can be marked fixed with the commit that fixed it, and copies as a brief for an agent. Entries leave the log one by
+ * one, all the fixed ones or all at once, each after a question.
  */
-export function ProblemsSettings({ invoke }: { invoke: Invoke }) {
+export function ProblemsSettings({
+  invoke,
+  hostName,
+  viewOnly = false,
+}: {
+  invoke: Invoke
+  /** The host whose log this is, named before entries are cleared from it. */
+  hostName: string
+  /** A view-only device changes nothing here; the host refuses it too. */
+  viewOnly?: boolean
+}) {
   useLanguage()
   const [problems, setProblems] = useState<ProblemSummary[] | null>(null)
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
+  const [clearing, setClearing] = useState<ProblemClearing | null>(null)
   const read = useCallback(() => {
     setLoading(true)
     void invoke('problems.list')
@@ -57,6 +76,7 @@ export function ProblemsSettings({ invoke }: { invoke: Invoke }) {
   }, [on, read])
   const { state, slow } = useLoadState({ hasData: problems !== null, loading, error: failed })
   const openCount = problems?.filter((entry) => entry.status === 'open').length ?? 0
+  const fixedIds = problems?.filter((entry) => entry.status === 'fixed').map((entry) => entry.id) ?? []
 
   return (
     <div className="mb-4 flex flex-col gap-1.5">
@@ -67,10 +87,26 @@ export function ProblemsSettings({ invoke }: { invoke: Invoke }) {
             <span className="ml-1.5 text-caption text-muted-foreground">{t('{0} open', { 0: openCount })}</span>
           )}
         </span>
-        <Button variant="outline" size="sm" onClick={() => openReportProblem()}>
-          <Bug size={13} />
-          {t('Report a problem…')}
-        </Button>
+        <div className="flex items-center gap-1.5">
+          {!viewOnly && fixedIds.length > 0 && (
+            <Button variant="ghost" size="sm" onClick={() => setClearing({ what: 'fixed', ids: fixedIds })}>
+              {t('Clear fixed')}
+            </Button>
+          )}
+          {!viewOnly && !!problems?.length && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setClearing({ what: 'all', ids: problems.map((entry) => entry.id) })}
+            >
+              {t('Clear all')}
+            </Button>
+          )}
+          <Button variant="outline" size="sm" onClick={() => openReportProblem()}>
+            <Bug size={13} />
+            {t('Report a problem…')}
+          </Button>
+        </div>
       </div>
       {state === 'first-load' ? (
         slow ? (
@@ -91,6 +127,7 @@ export function ProblemsSettings({ invoke }: { invoke: Invoke }) {
           <GrowingRows items={problems} itemKey={(entry) => entry.id}>
             {(entry) => (
               <Row
+                lines={2}
                 lead={
                   <StatusGlyph
                     status={entry.status === 'fixed' ? 'done' : entry.category === 'crash' ? 'failed' : 'needs-you'}
@@ -104,6 +141,19 @@ export function ProblemsSettings({ invoke }: { invoke: Invoke }) {
                 }`}
                 meta={timeAgo(entry.lastAt)}
                 tooltip={when(entry.lastAt)}
+                action={
+                  viewOnly ? undefined : (
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label={t('Remove')}
+                      title={t('Remove')}
+                      onClick={() => setClearing({ what: 'one', ids: [entry.id] })}
+                    >
+                      <Trash2 />
+                    </Button>
+                  )
+                }
                 onClick={() => setOpen(entry.id)}
               />
             )}
@@ -118,9 +168,72 @@ export function ProblemsSettings({ invoke }: { invoke: Invoke }) {
             setProblems((list) => list?.map((entry) => (entry.id === changed.id ? changed : entry)) ?? list)
           }
           onClose={() => setOpen(null)}
+          {...(viewOnly
+            ? {}
+            : {
+                onRemove: () => {
+                  setOpen(null)
+                  setClearing({ what: 'one', ids: [open] })
+                },
+              })}
+        />
+      )}
+      {clearing && (
+        <ClearProblemsDialog
+          clearing={clearing}
+          hostName={hostName}
+          invoke={invoke}
+          onCleared={setProblems}
+          onClose={() => setClearing(null)}
         />
       )}
     </div>
+  )
+}
+
+function ClearProblemsDialog({
+  clearing,
+  hostName,
+  invoke,
+  onCleared,
+  onClose,
+}: {
+  clearing: ProblemClearing
+  hostName: string
+  invoke: Invoke
+  onCleared: (left: ProblemSummary[]) => void
+  onClose: () => void
+}) {
+  useLanguage()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const text = problemClearingText(clearing, hostName, t)
+  const clear = () => {
+    setBusy(true)
+    setError(null)
+    void invoke('problems.remove', clearing.ids).then(
+      (left) => {
+        onCleared(left)
+        onClose()
+      },
+      (reason) => {
+        setError(errorText(reason))
+        setBusy(false)
+      },
+    )
+  }
+  return (
+    <Dialog
+      title={text.title}
+      confirmLabel={text.confirm}
+      danger
+      busy={busy}
+      error={error}
+      onConfirm={clear}
+      onCancel={onClose}
+    >
+      <p className="m-0">{text.detail}</p>
+    </Dialog>
   )
 }
 
@@ -128,11 +241,13 @@ function ProblemDialog({
   id,
   invoke,
   onChanged,
+  onRemove,
   onClose,
 }: {
   id: string
   invoke: Invoke
   onChanged: (entry: ProblemSummary) => void
+  onRemove?: () => void
   onClose: () => void
 }) {
   useLanguage()
@@ -179,6 +294,13 @@ function ProblemDialog({
       error={error}
       onConfirm={setStatus}
       onCancel={onClose}
+      footerLeading={
+        onRemove && (
+          <Button size="sm" variant="ghost" className="hover:text-bad" disabled={busy} onClick={onRemove}>
+            {t('Remove')}
+          </Button>
+        )
+      }
       extraActions={
         <Button
           variant="outline"

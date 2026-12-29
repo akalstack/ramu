@@ -7,7 +7,12 @@ import { TurnEnded } from '../src/agent/agentRunner'
 vi.mock('../src/workspace/git', () => ({ currentBranch: vi.fn() }))
 
 describe('what becomes of a message sent to a thread', () => {
-  let state: string, paused: boolean, stopped: boolean, messages: QueuedMessage[], recorded: AgentEvent[]
+  let state: string,
+    exists: boolean,
+    paused: boolean,
+    stopped: boolean,
+    messages: QueuedMessage[],
+    recorded: AgentEvent[]
   let steer: ReturnType<typeof vi.fn>, send: ReturnType<typeof vi.fn>
   let room: boolean, wake: (() => void) | undefined
   let activeTools: Map<string, Set<string>>
@@ -20,13 +25,18 @@ describe('what becomes of a message sent to a thread', () => {
     messages = []
     recorded = []
     room = true
+    exists = true
     wake = undefined
     activeTools = new Map()
     steer = vi.fn().mockResolvedValue(undefined)
     send = vi.fn().mockResolvedValue(undefined)
     dispatcher = new MessageDispatcher({
       shutdown: () => false,
-      get: () => ({ id: 'session', state, provider: 'codex', covers: ['/repo'] }),
+      has: () => exists,
+      get: () => {
+        if (!exists) throw new Error('Unknown agent session session')
+        return { id: 'session', state, provider: 'codex', covers: ['/repo'] }
+      },
       queued: () => messages,
       queuePaused: () => paused,
       stoppedByPerson: () => stopped,
@@ -50,6 +60,15 @@ describe('what becomes of a message sent to a thread', () => {
       },
       send,
     } as unknown as MessageDispatcherHost)
+  })
+
+  it('lets a wake go by that comes after its thread was deleted', async () => {
+    room = false
+    const from = { kind: 'thread-message' as const, taskId: 'peer', title: 'Peer' }
+    await dispatcher.submit('session', 'Do this too', 'queue', [], undefined, false, from)
+    exists = false
+    await expect(dispatcher.dispatchQueued('session', true)).resolves.toBeUndefined()
+    expect(send).not.toHaveBeenCalled()
   })
 
   it('starts a new turn on an idle thread', async () => {

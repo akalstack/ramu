@@ -6,6 +6,7 @@ import {
   PROBLEM_OUTBOX_MAX,
   PROBLEM_SCREENSHOT_MAX,
   PROBLEM_STACK_MAX,
+  PROBLEMS_KEPT,
   type ProblemCrashInput,
   type ProblemReportInput,
   type ProblemStatus,
@@ -93,6 +94,10 @@ export const registerProblemHandlers: RegisterHandlers = ({ problems }) => {
         z.tuple([id, z.enum(['open', 'fixed']), z.string().trim().max(500)]),
       ]),
       run: (problem: string, status: ProblemStatus, fixedIn?: string) => log().setStatus(problem, status, fixedIn),
+    },
+    'problems.remove': {
+      args: z.tuple([z.array(id).min(1).max(PROBLEMS_KEPT)]),
+      run: (ids: string[]) => log().remove(ids),
     },
   }
 }

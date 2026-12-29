@@ -344,6 +344,7 @@ export class AgentService {
         return parts.process.goalPolicySent
       },
       halt: (...a) => parts.process.halt(...a),
+      has: (...a) => parts.store.has(...a),
       hasBlockingQuestions: (...a) => parts.requests.hasBlockingQuestions(...a),
       hasRunningTasks: (...a) => parts.store.hasRunningTasks(...a),
       hasRunningEditors: (...a) => parts.store.hasRunningEditors(...a),

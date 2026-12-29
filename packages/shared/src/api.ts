@@ -804,6 +804,8 @@ export interface RamuMethods extends ArtifactMethods {
     status: import('./problems').ProblemStatus,
     fixedIn?: string,
   ): import('./problems').ProblemSummary
+  /** Takes these entries off the log for good, with their diagnostics and screenshots; answers with what is left. */
+  'problems.remove'(ids: string[]): import('./problems').ProblemSummary[]
   /** Anonymous usage sharing: whether this build can send, whether the person turned it on, and the last send. */
   'telemetry.status'(): { available: boolean; enabled: boolean; lastSentAt: number | null }
   /** The exact JSON the next send would post, for "Show what's sent". */

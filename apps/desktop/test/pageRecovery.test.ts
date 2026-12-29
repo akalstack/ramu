@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { OPEN_AGAIN_URL, recoverPage, stopConditions } from '../src/main/pageRecovery'
+import { OPEN_AGAIN_URL, recoverPage, stopConditions, unexpectedStop } from '../src/main/pageRecovery'
 
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
@@ -132,4 +132,19 @@ it('notes what the computer was like, without anything of the person’s', () =>
     'Ramu had been open for 10 min\nThe computer had been awake for 2 min\n1.5 GB of 16.0 GB memory was free',
   )
   expect(stopConditions({ ...at, wokeMs: null })).toContain('had not slept since then')
+})
+
+it('keeps an unexpected kill for the problem log, and leaves out one that is part of quitting', async () => {
+  let quitting = false
+  const asked = () => quitting
+  const wait = vi.fn(async () => {})
+  expect(await unexpectedStop('killed', asked, wait)).toBe(true)
+  expect(wait).toHaveBeenCalledOnce()
+  // The page and the app are ended at once, and the app says so a moment after the page is gone.
+  expect(await unexpectedStop('killed', asked, async () => void (quitting = true))).toBe(false)
+  expect(await unexpectedStop('killed', asked, wait)).toBe(false)
+  // A page that crashes as Ramu quits is still a crash.
+  expect(await unexpectedStop('crashed', asked, wait)).toBe(true)
+  expect(await unexpectedStop('oom', asked, wait)).toBe(true)
+  expect(await unexpectedStop('clean-exit', () => false, wait)).toBe(false)
 })
