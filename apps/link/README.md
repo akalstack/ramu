@@ -14,9 +14,14 @@ through its tunnel, never through this Worker.
   with the slot the first time it is offered, replacing a tunnel made without one, and refuses any other request for
   that host with `not-this-host`, so another sign-in to the account cannot receive the host's traffic. Releasing the
   slot forgets the hash and the address. Hosts that send none keep working until one binds the slot.
-- **Tunnels and DNS records exist only while hosts are online.** Cloudflare allows 1,000 tunnels per account, idle
-  ones included, so a host's tunnel and its CNAME are deleted on a clean shutdown or after 10 minutes down, and made
-  again under the same address when the host returns.
+- **Tunnels exist only while hosts are online.** Cloudflare allows 1,000 tunnels per account, idle ones included, so a
+  host's tunnel is deleted on a clean shutdown or after 10 minutes down, and a new one made under the same address when
+  the host returns.
+- **DNS records outlast a short absence.** A name looked up while its CNAME is missing is remembered as missing by DNS
+  caches for up to half an hour, so the record stays when a host goes offline and points to the new tunnel when it
+  returns. It is deleted after 7 days offline, when the address is released, or, longest offline first, when the relay's
+  records come close to its capacity. Cloudflare limits a zone to 200 records on a free plan (1,000 if the zone
+  is from before September 2024) and 3,500 on Pro and Business.
 - **Capacity counts hosts online at once.** An account keeps its address while its host is off, and that takes no room,
   so the relay holds far more addresses than its capacity of hosts online.
 - **A waitlist when full.** When the relay already has as many hosts online as its capacity, a host waits its turn,
@@ -39,7 +44,7 @@ All bodies are JSON of at most 4 KB. Host requests carry `Authorization: Bearer 
 | --- | --- |
 | `GET /v1/pool` | `{ capacity, used, waiting }`, where `used` is hosts online; cached for a minute |
 | `POST /v1/links` with `{ hostId, name, port, https, secret }` | `active` (200) with `hostname`, `token`, `releasesAt` and `usage`; `waitlisted` (200) with `position`; `taken` (409) with `hosts`, the account's hosts holding its slots; `suspended` (403) with `until`; `unavailable` (400, 401, 403, 429 or 503) with a `reason` |
-| `DELETE /v1/links/:hostId/online` | 204: the tunnel and its DNS record are deleted, the slot and address kept |
+| `DELETE /v1/links/:hostId/online` | 204: the tunnel is deleted; the slot, address and DNS record are kept |
 | `DELETE /v1/links/:hostId` | 204: that host's slot is released, or it leaves the waitlist; any of the account's hosts may name another |
 | `POST /v1/links/:hostId/seen` | 204: a paired device used the link; counted at most once an hour |
 
@@ -53,7 +58,8 @@ The same Worker runs on a free Cloudflare account, so a host can use Ramu Link w
 1. Add a domain to your Cloudflare account. Hosts get `ramu-<slug>.<your domain>`.
 2. Create an API token with **Account → Cloudflare Tunnel → Edit** and **Zone → DNS → Edit** plus **Zone → Analytics → Read** for that zone.
 3. In `wrangler.jsonc`, set `ZONE` to your domain and replace the `routes` entry with your own hostname for the relay
-   (or remove it, set `workers_dev` to `true` and use the `workers.dev` address). Lower `CAPACITY` if you want fewer slots.
+   (or remove it, set `workers_dev` to `true` and use the `workers.dev` address). Lower `CAPACITY` if you want fewer slots,
+   and to below 200 if your zone may hold only 200 DNS records.
 4. Set the secrets and deploy:
 
    ```sh

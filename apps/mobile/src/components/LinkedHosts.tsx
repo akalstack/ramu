@@ -5,7 +5,7 @@ import { linkDirection, unlinkDirection, type LinkProgress } from '@ramu/shared/
 import {
   agentSenders,
   directionNote,
-  HOST_STATE_LABEL,
+  hostRowLabel,
   isNeedsUpdateError,
   linkedHostRows,
   plainLinkError,
@@ -179,7 +179,7 @@ function HostLinkCard({
           {row.name}
         </CutText>
         <Pill tone={row.state === 'linked' ? 'ok' : row.state === 'needs-update' ? 'need' : 'text2'} shrink={false}>
-          {say(HOST_STATE_LABEL[row.state])}
+          {say(hostRowLabel(row))}
         </Pill>
       </View>
       <Divider inset={space.l} />

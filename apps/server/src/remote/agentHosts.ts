@@ -3,7 +3,8 @@ import { fetchHost, forgetHostSocket, runtimeInvoke, runtimePair, runtimeRenew }
 import { findPairLink, parsePairInput } from '@ramu/contracts'
 import type { ListedHostInfo } from '@ramu/shared/account'
 import { findLinkedHost, normalizeHostName } from '@ramu/shared/hostLinks'
-import { verifyHost } from '@ramu/shared/hostProof'
+import { learnedRoutes, verifyHost } from '@ramu/shared/hostProof'
+import { fallbackRoutes } from '@ramu/shared/networkLabel'
 import { requestPairing } from '@ramu/shared/pairRequest'
 import { onOwnNetwork } from '@ramu/shared/sealed'
 import type { AgentHostSummary } from '@ramu/shared/types'
@@ -32,6 +33,8 @@ interface AgentHost {
   hostId?: string
   /** That host's key: every call to it is sealed to this, and never falls back. Absent until it is known. */
   sealKey?: string
+  /** Its other addresses, as it named them itself, tried when the saved one leads nowhere. */
+  routes?: string[]
   /** That host turned this link away since: its pairing was removed there, or it needs a key this host never got. */
   refused?: true
 }
@@ -50,6 +53,14 @@ const AGENT_WAIT_MS = 20_000
 
 /** How often a host whose key is not known is asked for it, while calls to it work without. */
 const KEY_RETRY_MS = 10 * 60_000
+
+/** How long calls go to another address of a host before its saved one is tried first again. */
+const DETOUR_MS = 10 * 60_000
+/** How often a host that answers is asked for its addresses. */
+const ROUTES_READ_MS = 60 * 60_000
+
+/** The call never left this host, so sending it another way cannot run it twice. */
+const neverSent = (error: unknown) => (error as { notSent?: unknown } | null)?.notSent === true
 
 const NAME_MAX = 80
 const FORMER_NAMES_KEPT = 5
@@ -187,7 +198,12 @@ export class AgentHostService {
   /** Closes the connection still open with a link's token, then drops the token itself. */
   private async dropCredential(index: Index, host: AgentHost) {
     const token = await this.credentials.read(this.scope(index, host), host.credential).catch(() => null)
-    if (token) forgetHostSocket(endpointOf(host, token))
+    const detour = this.detours.get(host.id)
+    this.detours.delete(host.id)
+    this.routesRead.delete(host.id)
+    if (token)
+      for (const address of [host.address, ...(detour ? [detour.address] : [])])
+        forgetHostSocket(endpointOf({ ...host, address }, token))
     await this.credentials.remove(this.scope(index, host), host.credential).catch(() => {})
   }
 
@@ -381,10 +397,86 @@ export class AgentHostService {
         expiresAt: paired.expiresAt ?? null,
         listedId: listed.id,
         hostId: paired.hostId,
+        routes: learnedRoutes(addresses),
         ...(paired.sealKey ? { sealKey: paired.sealKey } : {}),
       },
       paired.token,
     )
+  }
+
+  private readonly detours = new Map<string, { address: string; until: number }>()
+  private readonly routesRead = new Map<string, number>()
+
+  private prove(host: AgentHost, token: string, address: string) {
+    return verifyHost({
+      fetch: fetchHost,
+      baseUrl: address,
+      deviceId: host.deviceId,
+      token,
+      ...(host.hostId ? { expectedHostId: host.hostId } : {}),
+      challenge: randomBytes(16).toString('hex'),
+      signal: AbortSignal.timeout(4000),
+    })
+  }
+
+  /**
+   * Makes a call at the host's saved address, or at another of its addresses while the saved one leads nowhere, as when
+   * its name cannot be looked up. Only a call that was never sent goes the other way.
+   */
+  private async byRoute<T>(host: AgentHost, token: string, call: (address: string) => Promise<T>): Promise<T> {
+    const detour = this.detours.get(host.id)
+    if (detour) {
+      if (Date.now() < detour.until) {
+        try {
+          return await call(detour.address)
+        } catch (error) {
+          if (!neverSent(error)) throw error
+        }
+      }
+      this.detours.delete(host.id)
+      forgetHostSocket(endpointOf({ ...host, address: detour.address }, token))
+    }
+    try {
+      return await call(host.address)
+    } catch (error) {
+      if (!neverSent(error)) throw error
+      const address = await this.otherRoute(host, token)
+      if (!address) throw error
+      this.detours.set(host.id, { address, until: Date.now() + DETOUR_MS })
+      return call(address)
+    }
+  }
+
+  /**
+   * Another address on this host's own network where the same host proves itself, or null. Only for a link that knows
+   * its host's id and key: calls there are sealed to that key, so the token never crosses the network in clear.
+   */
+  private async otherRoute(host: AgentHost, token: string): Promise<string | null> {
+    if (!host.sealKey || !host.hostId) return null
+    const others = fallbackRoutes(host.routes ?? []).filter(
+      (address) => address !== host.address && onOwnNetwork(address),
+    )
+    return Promise.any(
+      others.map(async (address) => {
+        if ((await this.prove(host, token, address)).state !== 'verified') throw new Error('Not that host')
+        return address
+      }),
+    ).catch(() => null)
+  }
+
+  /** Keeps the addresses a host that just answered names for itself, for when this one stops working. */
+  private async learnRoutes(host: AgentHost, token: string): Promise<void> {
+    if (!host.hostId || Date.now() - (this.routesRead.get(host.id) ?? -Infinity) < ROUTES_READ_MS) return
+    this.routesRead.set(host.id, Date.now())
+    const answer = await this.prove(host, token, this.detours.get(host.id)?.address ?? host.address)
+    if (answer.state !== 'verified') return
+    const index = this.index()
+    const known = index.hosts.find((entry) => entry.id === host.id)
+    if (!known || !answer.routes.length || known.routes?.join() === answer.routes.join()) return
+    this.workspace.setAppState(KEY, {
+      ...index,
+      hosts: index.hosts.map((entry) => (entry.id === host.id ? { ...entry, routes: answer.routes } : entry)),
+    })
   }
 
   private readonly keyAsked = new Map<string, number>()
@@ -398,16 +490,7 @@ export class AgentHostService {
     if (host.sealKey) return host
     const now = Date.now()
     if (!host.refused && now - (this.keyAsked.get(host.id) ?? -Infinity) < KEY_RETRY_MS) return host
-    const ask = (address: string) =>
-      verifyHost({
-        fetch: fetchHost,
-        baseUrl: address,
-        deviceId: host.deviceId,
-        token,
-        ...(host.hostId ? { expectedHostId: host.hostId } : {}),
-        challenge: randomBytes(16).toString('hex'),
-        signal: AbortSignal.timeout(4000),
-      })
+    const ask = (address: string) => this.prove(host, token, address)
     const first = await ask(host.address)
     if (first.state === 'mismatch')
       throw new Error(`Another host answers at the address of ${host.name}. Link it again; only a person can.`)
@@ -489,10 +572,12 @@ export class AgentHostService {
     if (!saved) throw new Error('That host is no longer added for agents.')
     const host = await this.sealed(saved, await this.credentials.read(this.scope(index, saved), saved.credential))
     const token = await this.credentials.read(this.scope(index, host), host.credential)
-    const answer = await runtimeInvoke(endpointOf(host, token), method, args, {
-      timeoutMs: 30_000,
-      ...(operationKey ? { operationKey } : {}),
-    }).catch((error: unknown) => {
+    const answer = await this.byRoute(host, token, (address) =>
+      runtimeInvoke(endpointOf({ ...host, address }, token), method, args, {
+        timeoutMs: 30_000,
+        ...(operationKey ? { operationKey } : {}),
+      }),
+    ).catch((error: unknown) => {
       const status = (error as { status?: number } | null)?.status
       // The host was updated since it was last asked: ask again before the next call.
       if (status === 426) this.keyAsked.delete(id)
@@ -501,6 +586,7 @@ export class AgentHostService {
       throw this.notAccepted(host)
     })
     this.setRefused(id, false)
+    void this.learnRoutes(host, token).catch(() => {})
     // The host names itself in its project list; an older host does not, and keeps the name it was added under.
     if (method === 'hostThreads.projects' && answer && typeof answer === 'object')
       this.follow(id, (answer as { hostName?: unknown }).hostName)

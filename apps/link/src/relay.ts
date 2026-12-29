@@ -15,6 +15,7 @@ import {
   promoteWaiting,
   releasesAt,
   rollMonth,
+  sparableRecords,
   type Slot,
   type Store,
 } from './pool'
@@ -92,27 +93,27 @@ export function createRelay(deps: RelayDeps) {
   }
 
   /**
-   * Takes a host offline: its tunnel and its DNS record go, so neither counts against the account's limits, and the
-   * slot keeps its address for when the host comes back.
+   * Takes a host offline: its tunnel goes, so it does not count against the account's limit, and the slot keeps its
+   * address for when the host comes back. The DNS record stays, so nobody is told meanwhile that the name does not
+   * exist; it leads to no tunnel until the host returns.
    */
   async function removeTunnel(slot: Slot): Promise<Slot> {
-    let next = slot
-    if (next.tunnelId) {
-      await cf.deleteTunnel(next.tunnelId)
-      store.setDownSince(next.tunnelId, null)
-      next = { ...next, tunnelId: null }
-      store.putSlot(next)
-    }
-    if (next.dnsRecordId) {
-      await cf.deleteRecord(next.dnsRecordId)
-      next = { ...next, dnsRecordId: null }
-      store.putSlot(next)
-    }
+    if (!slot.tunnelId) return slot
+    await cf.deleteTunnel(slot.tunnelId)
+    store.setDownSince(slot.tunnelId, null)
+    const next = { ...slot, tunnelId: null, lastOnlineAt: deps.now() }
+    store.putSlot(next)
     return next
   }
 
+  async function removeRecord(slot: Slot) {
+    if (!slot.dnsRecordId) return
+    await cf.deleteRecord(slot.dnsRecordId)
+    store.putSlot({ ...slot, dnsRecordId: null })
+  }
+
   async function release(slot: Slot) {
-    await removeTunnel(slot)
+    await removeRecord(await removeTunnel(slot))
     store.deleteSlot(slot.userId, slot.hostId)
   }
 
@@ -282,6 +283,15 @@ export function createRelay(deps: RelayDeps) {
       } catch (error) {
         console.error('link: release failed', (error as Error).message)
       }
+    }
+    for (const spare of sparableRecords(store, deps.capacity, started)) {
+      if (!budget()) break
+      // In its account's turn, so a host coming back right now never loses the record it just got.
+      await serial(spare.userId, async () => {
+        const slot = store.slotOf(spare.userId, spare.hostId)
+        if (slot && !slot.tunnelId) await removeRecord(slot)
+      }).catch((error: Error) => console.error('link: record removal failed', error.message))
+      summary.deleted++
     }
     summary.promoted = promoteWaiting(store, deps.capacity, started).promoted
     const lastCount = store.meta('usage_at')

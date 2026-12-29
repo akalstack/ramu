@@ -150,6 +150,8 @@ it('deletes the tunnel on a clean shutdown and makes a new one under the same ad
   await ask(relay, 'token-alice', host('mac'))
   expect((await send(relay, 'token-alice', 'DELETE', '/v1/links/mac/online')).status).toBe(204)
   expect(cf.tunnels.size).toBe(0)
+  // The name still exists meanwhile, so no DNS cache remembers it as missing.
+  expect([...cf.records.values()].map((record) => record.name)).toEqual(['ramu-slug1.akalstack.com'])
   const back = await ask(relay, 'token-alice', host('mac', 7790))
   expect(back.body).toMatchObject({
     state: 'active',
@@ -161,14 +163,14 @@ it('deletes the tunnel on a clean shutdown and makes a new one under the same ad
     service: 'http://localhost:7790',
   })
   expect([...cf.records.values()]).toEqual([{ name: 'ramu-slug1.akalstack.com', target: 'tunnel-3.cfargotunnel.com' }])
+  expect(cf.calls.filter((call) => call.startsWith('delete-record'))).toEqual([])
 })
 
-it('keeps an offline host’s address without a tunnel or DNS record, so only hosts online fill the relay', async () => {
+it('keeps an offline host’s address without a tunnel, so only hosts online fill the relay', async () => {
   const relay = relayWith(1)
   await ask(relay, 'token-alice', host('mac'))
   expect((await send(relay, 'token-alice', 'DELETE', '/v1/links/mac/online')).status).toBe(204)
   expect(cf.tunnels.size).toBe(0)
-  expect(cf.records.size).toBe(0)
   // Alice's address is kept, but takes no room: Bob comes online.
   expect((await ask(relay, 'token-bob', host('b'))).body).toMatchObject({ state: 'active' })
   const pool = (await (await relay.handle(new Request('https://ramu-link.akalstack.com/v1/pool'))).json()) as LinkPool
@@ -182,7 +184,44 @@ it('keeps an offline host’s address without a tunnel or DNS record, so only ho
     hostname: 'ramu-slug1.akalstack.com',
   })
   expect(store.waiting()).toEqual([])
-  expect([...cf.records.values()].map((record) => record.name)).toEqual(['ramu-slug1.akalstack.com'])
+})
+
+it('deletes the DNS record of a host that stays away for a week, counted from when it went, never of one online', async () => {
+  const relay = relayWith(100)
+  await ask(relay, 'token-alice', host('mac'))
+  await ask(relay, 'token-bob', host('b'))
+  now += 10 * DAY
+  await send(relay, 'token-alice', 'DELETE', '/v1/links/mac/online')
+  await relay.sweep()
+  now += 6 * DAY
+  await relay.sweep()
+  expect(cf.records.size).toBe(2)
+  now += DAY
+  await relay.sweep()
+  expect([...cf.records.values()].map((record) => record.name)).toEqual(['ramu-slug2.akalstack.com'])
+  expect(store.slotOf('alice', 'mac')).toMatchObject({ slug: 'slug1', dnsRecordId: null })
+  expect((await ask(relay, 'token-alice', host('mac'))).body).toMatchObject({ hostname: 'ramu-slug1.akalstack.com' })
+  expect(cf.records.size).toBe(2)
+})
+
+it('gives up the records of the hosts offline longest when they near the capacity', async () => {
+  const relay = relayWith(3)
+  for (const [token, id] of [
+    ['token-alice', 'a'],
+    ['token-bob', 'b'],
+    ['token-carol', 'c'],
+  ] as const) {
+    await ask(relay, token, host(id))
+    now += 1000
+  }
+  await send(relay, 'token-bob', 'DELETE', '/v1/links/b/online')
+  now += 1000
+  await send(relay, 'token-alice', 'DELETE', '/v1/links/a/online')
+  await relay.sweep()
+  expect([...cf.records.values()].map((record) => record.name)).toEqual([
+    'ramu-slug1.akalstack.com',
+    'ramu-slug3.akalstack.com',
+  ])
 })
 
 it('reports a relay error without losing the slot when Cloudflare fails', async () => {

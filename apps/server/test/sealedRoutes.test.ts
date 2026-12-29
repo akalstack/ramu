@@ -71,7 +71,10 @@ async function startHost({ old = false, pairingOpen = true, browserOrigins = [] 
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const seen: Buffer[] = []
   const carrier = createTcp((from) => {
-    const to = connect((server.address() as AddressInfo).port, '127.0.0.1')
+    // A linked host asks for the other addresses after its call, which may be once the test has closed this host.
+    const listening = server.address() as AddressInfo | null
+    if (!listening) return void from.destroy()
+    const to = connect(listening.port, '127.0.0.1')
     from.on('data', (data: Buffer) => seen.push(data))
     to.on('data', (data: Buffer) => seen.push(data))
     from.pipe(to).pipe(from)

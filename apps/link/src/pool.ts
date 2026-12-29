@@ -9,6 +9,11 @@ export const NEVER_CONNECTED_MS = 60 * 60_000
 export const SEEN_EVERY_MS = 60 * 60_000
 /** A waitlisted host that was offered a slot and did not take it within this long loses its place. */
 export const PROMOTION_EXPIRES_MS = DAY_MS
+/**
+ * How long an offline host's DNS record stays. A name looked up while it has no record is remembered as missing by DNS
+ * caches (for up to the zone's negative time, half an hour), so a restart must never leave a gap.
+ */
+export const RECORD_KEPT_MS = 7 * DAY_MS
 /** Tunnels the relay owns are named with this, so a sweep never touches the account's other tunnels. */
 export const TUNNEL_PREFIX = 'ramu-link-'
 
@@ -26,6 +31,7 @@ export interface Slot {
   /** The idle clock: the last time a paired device reached the host through the link. */
   lastSeenAt: number
   seenReportedAt: number
+  /** When it last got its tunnel, and once that is gone, when it went. */
   lastOnlineAt: number
   warnedAt: number | null
   suspendedUntil: number | null
@@ -69,8 +75,8 @@ export type Admission =
   | { kind: 'wait'; position: number }
 
 /**
- * Hosts online through the relay: each holds one Cloudflare Tunnel and one DNS record, which is what the account's
- * limits count. A slot whose host is offline keeps only its address, which costs neither.
+ * Hosts online through the relay: each holds one Cloudflare Tunnel, which is what the account's limit counts. A slot
+ * whose host is offline keeps its address, and for a while its DNS record, which `sparableRecords` gives up for room.
  */
 export function online(store: Store): number {
   return store.slots().filter((slot) => slot.tunnelId !== null).length
@@ -128,6 +134,18 @@ export function newSlot(userId: string, hostId: string, hostName: string, slug: 
     countedAt: now,
     secretHash: null,
   }
+}
+
+/**
+ * Offline hosts' DNS records to delete, longest offline first: those kept long enough, and as many more as it takes to
+ * leave a twentieth of `capacity` free for hosts that come online before the next sweep. A zone's records are limited
+ * too (200 on a new free zone, up to 3,500 on a paid one), so there are no more than there may be hosts online.
+ */
+export function sparableRecords(store: Store, capacity: number, now: number): Slot[] {
+  const held = store.slots().filter((slot) => slot.dnsRecordId !== null)
+  const offline = held.filter((slot) => slot.tunnelId === null).sort((a, b) => a.lastOnlineAt - b.lastOnlineAt)
+  const over = held.length - (capacity - Math.ceil(capacity / 20))
+  return offline.filter((slot, index) => index < over || now - slot.lastOnlineAt >= RECORD_KEPT_MS)
 }
 
 /** The day an unused address is released. */
