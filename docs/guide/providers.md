@@ -115,6 +115,8 @@ An approval for something that leaves your computer (a message, mail, comment, p
 
 Open **Usage** from **Usage and limits** under **More** in the sidebar, the command palette, or the usage meter in the status bar. On the phone, it is **Settings → Usage and limits**. With several logins on, the model picker's account list leads to it too. In a project or thread on the phone, **⋯ → Plan usage** and the model picker's **Account** show every plan's limits, with the one in use marked. Narrow it by period, host, provider or login.
 
+The usage meter at the start of the desktop's status bar has one bar for each login the threads on screen use, and one for every other signed-in provider. With a project and a thread open side by side on two logins of one provider, it shows both, the project's first, each with its login's badge.
+
 - **Plan limits:** one row per login across your hosts, with each limit window and its reset time. Account names and emails stay masked until you choose **Show account**. Claude, Codex and Antigravity report their own usage. OpenCode and Grok Build show a limit only once it is reached.
 - **Cost & tokens:** what agents and Ramu's own model calls would cost at public API prices, beside what API keys were really billed, with tokens and cost by model. Models with no published price count in tokens only.
 

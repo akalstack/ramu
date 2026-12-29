@@ -28,8 +28,13 @@ vi.mock('../src/settings/AppSettings', () => ({
   useAppSettings: () => ({ preferences: DEFAULT_APP_PREFERENCES }),
 }))
 vi.mock('../src/models/ProviderIcon', () => ({ ProviderIcon: () => null }))
-const shown = vi.hoisted(() => ({ model: null as null | { hostId: string; provider: string; model: string } }))
-vi.mock('../src/models/shownModel', () => ({ useShownModel: () => shown.model }))
+const shown = vi.hoisted(() => ({
+  model: null as null | { hostId: string; provider: string; model: string },
+  models: [] as { hostId: string; provider: string; model: string; accountId?: string; beside: boolean }[],
+}))
+vi.mock('../src/models/shownModel', () => ({
+  useShownModels: () => (shown.model ? [{ ...shown.model, beside: false }] : shown.models),
+}))
 vi.mock('../src/models/ModelSets', () => ({
   useModelSets: () => ({
     catalogs: [
@@ -77,6 +82,39 @@ it('shows the limit of the model on show, lists the rest on hover, and is limite
   expect(html).toContain('>60% left<')
   expect(html).toContain('Claude and GPT weekly · Limit reached')
   shown.model = null
+  readings.splice(0, readings.length, ...saved)
+})
+
+it('names and marks each login when two of a provider are on screen, and neither when there is one', () => {
+  const saved = readings.splice(
+    0,
+    readings.length,
+    { provider: 'claude-code', window: 'weekly', usedPercent: 36, status: 'ok', updatedAt: 0 },
+    { provider: 'claude-code', accountId: 'work', window: 'weekly', usedPercent: 5, status: 'ok', updatedAt: 0 },
+  )
+  const before = DEFAULT_APP_PREFERENCES.providerBinaries
+  DEFAULT_APP_PREFERENCES.providerBinaries = {
+    ...before,
+    'claude-code': { ...before?.['claude-code'], accounts: [{ id: 'work', name: 'Work' }] },
+  } as typeof before
+  const box = { hostId: 'local', provider: 'claude-code', model: 'claude-sonnet-5-5' }
+  const render = () => renderToStaticMarkup(createElement(UsageMeter))
+  shown.models = [
+    { ...box, accountId: 'work', beside: false },
+    { ...box, accountId: 'default', beside: true },
+  ]
+  const two = render()
+  expect(two.match(/data-login-badge/g)).toHaveLength(2)
+  expect(two).toMatch(
+    /aria-label="Plan usage\. Claude[^"]* · Work: Weekly 95% left; Claude[^"]* · [^"]+: Weekly 64% left"/,
+  )
+  expect(two.indexOf('>95% left<')).toBeLessThan(two.indexOf('>64% left<'))
+  shown.models = [shown.models[0]!]
+  const one = render()
+  expect(one).not.toContain('data-login-badge')
+  expect(one).not.toContain('Work')
+  shown.models = []
+  DEFAULT_APP_PREFERENCES.providerBinaries = before
   readings.splice(0, readings.length, ...saved)
 })
 

@@ -1340,7 +1340,6 @@ function StatusBar() {
   return (
     <footer className={STATUS_BAR_CLASS}>
       <UsageMeter />
-      <span className="grow flex-1 min-w-0 text-left" />
       {/* What comes and goes (the update, the running label) sits left of the fixed icons, so they never move. */}
       <AppUpdateButton />
       <BackgroundActivity pinned={<ResourcesStatus />} />
