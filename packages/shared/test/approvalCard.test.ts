@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { approvalInThread, approvalView, approvalWhere, firstParagraph } from '../src/approvalCard'
+import {
+  approvalInThread,
+  approvalView,
+  approvalWhere,
+  firstParagraph,
+  settledApprovalSubject,
+} from '../src/approvalCard'
 import { threadStartBrief, toolApprovalBrief } from '../src/approvalBrief'
 import type { AgentEvent } from '../src/types'
 
@@ -21,6 +27,20 @@ const PROMPT = `Add a thread_board tool so agents can read the threads they star
 
 ## Done when
 Tests pass.`
+
+describe('settledApprovalSubject', () => {
+  const say = (text: string, values: Record<string, string> = {}) =>
+    text.replace(/\{(\w+)\}/g, (_match, key: string) => values[key] ?? '')
+  const settled = (fields: Partial<Request>) => settledApprovalSubject(approvalView(request(fields)), say)
+
+  it('names what was asked for without the “Allow …?” that the outcome before it says', () => {
+    expect(settled({ toolName: 'mcp__maps__search', title: 'Allow maps: search?' })).toBe('maps: search')
+    expect(
+      settled({ toolName: 'mcp__maps__search', title: 'Allow maps: search?', brief: { subject: 'Bandung' } }),
+    ).toBe('maps: search: Bandung')
+    expect(settled({ toolName: 'Bash', title: 'Run the tests', approvalCommand: 'pnpm test' })).toBe('pnpm test')
+  })
+})
 
 describe('firstParagraph', () => {
   it('keeps the first paragraph of prose and leaves headings out', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { summarizeTools, toolRowWords, type SummaryTool } from '../src/chat/toolSummary'
+import { compactTools, summarizeTools, toolRowWords, type SummaryTool } from '../src/chat/toolSummary'
 
 // Translation left out: the keys are the English copy, with their values filled in.
 const say = (text: string, values: Record<string, string | number> = {}) =>
@@ -13,7 +13,7 @@ describe('summarizeTools', () => {
         [call('Bash'), call('Read'), call('Bash'), call('Read'), call('Read'), call('Edit'), call('WebSearch')],
         say,
       ),
-    ).toBe('Ran 2 commands, Read 3 files, Edited 1 file, Searched the web')
+    ).toBe('Ran 2 commands, read 3 files, edited 1 file, searched the web')
   })
 
   it('reads a lone call the agent gave a reason for as that reason, not its command', () => {
@@ -28,14 +28,14 @@ describe('summarizeTools', () => {
         [call('Bash', { subject: 'pnpm test', title: 'Run the tests' }), call('Read', { subject: 'a.ts' })],
         say,
       ),
-    ).toBe('Run the tests, Read a.ts')
+    ).toBe('Run the tests, read a.ts')
     // Two commands are counted; their reasons are in the rows inside.
     expect(summarizeTools([call('Bash', { title: 'One' }), call('Bash', { title: 'Two' })], say)).toBe('Ran 2 commands')
   })
 
   it('reads a kind still running in the present', () => {
     expect(summarizeTools([call('Bash'), call('Bash', { running: true }), call('Grep')], say)).toBe(
-      'Running 2 commands, Searched 1 pattern',
+      'Running 2 commands, searched 1 pattern',
     )
   })
 
@@ -49,7 +49,7 @@ describe('summarizeTools', () => {
         ],
         say,
       ),
-    ).toBe('Ran pnpm test, Read 2 files')
+    ).toBe('Ran pnpm test, read 2 files')
     expect(summarizeTools([call('Bash', { running: true, subject: 'pnpm build' })], say)).toBe('Running pnpm build')
     expect(summarizeTools([call('Bash', { subject: `echo ${'word '.repeat(20)}` })], say)).toMatch(
       /^Ran echo word( word)*…$/,
@@ -89,7 +89,7 @@ describe('summarizeTools', () => {
         ],
         say,
       ),
-    ).toBe('Read 4 files, Ran 3 commands')
+    ).toBe('Read 4 files, ran 3 commands')
     expect(
       summarizeTools(
         [
@@ -145,7 +145,7 @@ describe('summarizeTools', () => {
         say,
       ),
     ).toBe(
-      'Read 2 files, Ran 2 commands, Edited 2 files, Wrote new.ts, Searched TODO, Listed **/*.ts, Fetched https://example.com, Searched the web',
+      'Read 2 files, ran 2 commands, edited 2 files, wrote new.ts, searched TODO, listed **/*.ts, fetched https://example.com, searched the web',
     )
     expect(summarizeTools([call('delete', { subject: 'a.log' }), call('delete', { subject: 'b.log' })], say)).toBe(
       'Deleted 2 files',
@@ -153,6 +153,28 @@ describe('summarizeTools', () => {
     expect(summarizeTools([call('move', { subject: 'a.ts' }), call('rename', { subject: 'b.ts' })], say)).toBe(
       'Moved 2 files',
     )
+  })
+})
+
+describe('skills and tool searches in a summary', () => {
+  it('names the one skill used, even from input cut short, and counts several', () => {
+    const skill = (name: string) => call('Skill', { subject: `{"skill":"${name}","args":"a long requ` })
+    expect(summarizeTools([skill('review')], say)).toBe('Used skill review')
+    expect(summarizeTools([call('Skill', { running: true, input: '{"skill":"review"}' })], say)).toBe(
+      'Using skill review',
+    )
+    expect(summarizeTools([skill('review'), skill('deploy')], say)).toBe('Used 2 skills')
+    expect(summarizeTools([call('Skill')], say)).toBe('Used a skill')
+    expect(summarizeTools(compactTools([skill('review')]), say)).toBe('Used skill review')
+  })
+
+  it('writes later parts in lower case, leaves names as they are, and says tools were loaded', () => {
+    expect(summarizeTools([call('Bash'), call('Bash'), call('ToolSearch'), call('Skill')], say)).toBe(
+      'Ran 2 commands, loaded tools, used a skill',
+    )
+    expect(
+      summarizeTools([call('Read', { subject: 'A.md' }), call('Bash', { title: 'GitHub checks', subject: 'gh' })], say),
+    ).toBe('Read A.md, GitHub checks')
   })
 })
 
@@ -198,6 +220,11 @@ describe('toolRowWords', () => {
       undefined,
     )
     expect(toolRowWords({ name: 'mcp__jira__addWorklog', summary: 'A-1' }, 'other', false, say).code).toBeUndefined()
+  })
+
+  it('names the skill a call used', () => {
+    expect(words({ name: 'Skill', summary: '{"skill":"review"}' })).toEqual({ verb: 'Used skill', subject: 'review' })
+    expect(words({ name: 'Skill', summary: 'review' }, true)).toEqual({ verb: 'Using skill', subject: 'review' })
   })
 
   it('says what a tool search looked for, and names a tool whose summary is only its input', () => {

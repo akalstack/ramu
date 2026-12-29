@@ -25,7 +25,13 @@ import {
   Target,
   X,
 } from '@/icons'
-import { approvalInThread, approvalView, TRANSLATED_FACTS, type ApprovalIcon } from '@ramu/shared/approvalCard'
+import {
+  approvalInThread,
+  approvalView,
+  settledApprovalSubject,
+  TRANSLATED_FACTS,
+  type ApprovalIcon,
+} from '@ramu/shared/approvalCard'
 import { approvalOutcome } from '@ramu/shared/chat/resolvedApprovals'
 import { FactChip, RequestCode, RequestDetails } from '@/components/request-card'
 import { ApprovalCard, type ApprovalKeys } from '@/components/approval-card'
@@ -194,9 +200,7 @@ export function PermissionRequestCard({
   const question = translate(view.question.text, view.question.values)
   const doneSubject = e.outward
     ? `${e.outward.destination}${e.outward.recipients.length ? ` → ${e.outward.recipients.join(', ')}` : ''}`
-    : view.subject
-      ? `${question.replace(/\?$/, '')}: ${view.subject}`
-      : view.label
+    : settledApprovalSubject(view, translate)
   const resolvedRow = (icon: ReactNode, state: { text: string; tone: ReportTone }) => (
     <ResolvedRequestRow
       openKey={`approval:${e.requestId}`}
@@ -236,12 +240,9 @@ export function PermissionRequestCard({
   )
   // Answered: one expandable line saying what it was and how it ended, opening to its full detail, with Forget for a saved rule.
   if (outcome && outcomeInfo.state === 'allowed')
-    return resolvedRow(<Check size={13} className="text-ok" />, { text: translate(outcomeInfo.label), tone: 'good' })
+    return resolvedRow(<Check size={13} />, { text: translate(outcomeInfo.label), tone: 'muted' })
   if (!pending || expired || outcome)
-    return resolvedRow(<X size={13} className={outcomeInfo.state === 'denied' ? 'text-bad' : undefined} />, {
-      text: translate(outcomeInfo.label),
-      tone: outcomeInfo.state === 'denied' ? 'bad' : 'muted',
-    })
+    return resolvedRow(<X size={13} />, { text: translate(outcomeInfo.label), tone: 'muted' })
   if (docked)
     return (
       <TranscriptRow

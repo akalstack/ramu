@@ -13,7 +13,7 @@ const { NOTES_CASES } = await import('../../../packages/shared/test/fixtures/pro
 const { transcript } = await import('../src/runtime/transcript.ts')
 const { foldTurns, openStep } = await import('../src/runtime/turns.ts')
 const { conversationRows } = await import('../src/runtime/toolCallRows.ts')
-const { stepRows } = await import('../src/runtime/eventRows.ts')
+const { rowGaps } = await import('../src/runtime/eventRows.ts')
 const { replyFooters } = await import('../src/runtime/replyFooters.ts')
 
 // The notes an agent writes between its calls, drawn on the phone as the desktop draws them.
@@ -81,8 +81,9 @@ test('a note stays the same row when the next one begins, and as an opened step 
   const before = foldTurns(items.slice(0, 3), true, false)
   const after = foldTurns(items, true, false)
   assert.equal(after[2], before[2])
-  assert.ok(stepRows(before).includes(before[2].id))
-  assert.ok(stepRows(after).includes(before[2].id))
+  // Close to the step under it in both, so the note does not move.
+  assert.ok(rowGaps(before, before).get(before[2].id) <= 8)
+  assert.ok(rowGaps(after, after).get(before[2].id) <= 8)
   const folded = rowsOf(events('finished turn'), 'idle').find((row) => row.kind === 'summary').items
   assert.deepEqual(words(folded).slice(0, 2), ['Note 1', '#c1'])
   // The note a turn was cut off on is one row each time, so the list does not draw it again.
@@ -101,5 +102,6 @@ test('only an answer offers its time and Copy, never the note a turn stopped on'
 })
 
 test('a finished turn is not spaced as one at work', () => {
-  assert.deepEqual(stepRows(rowsOf(events('finished turn'), 'idle')), [])
+  const rows = rowsOf(events('finished turn'), 'idle')
+  assert.ok([...rowGaps(rows, rows).values()].every((gap) => gap === 16))
 })

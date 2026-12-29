@@ -10,7 +10,7 @@ export const toolMark = (item: TranscriptTool): WorkRowIcon =>
   workRowIcon({ name: item.source.name, kind: item.source.kind, ramu: !!item.ramu, image: !!item.images?.length })
 
 /**
- * A settled group's headline and mark, as the desktop's: "Ran pnpm test, Read 3 files", wearing the mark of what it
+ * A settled group's headline and mark, as the desktop's: "Ran pnpm test, read 3 files", wearing the mark of what it
  * changed (one that also wrote files is not a terminal), or Ramu's when all its calls are Ramu's own.
  */
 export function settledGroupRow(tools: TranscriptTool[], say: Say): { title: string; icon: WorkRowIcon } {

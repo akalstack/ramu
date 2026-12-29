@@ -15,7 +15,7 @@ export function toolFallbackTitle(tool: ToolUse, running: boolean): string | nul
   return tool.title?.trim() ? null : toolFallbackLine(tool, running, translate)
 }
 
-/** A one-line summary of tool calls, like "Ran pnpm test, Read 3 files"; the phone builds the same line. */
+/** A one-line summary of tool calls, like "Ran pnpm test, read 3 files"; the phone builds the same line. */
 export function describeTools(tools: ToolUse[], results: Map<string, ToolResult>, active: boolean, cwd = ''): string {
   return summarizeTools(
     tools.map((rawTool) => {

@@ -8,7 +8,7 @@ import { planDone } from '@ramu/shared/chat/planSteps'
 import { PlanSteps } from './PlanSteps'
 import { ramuMessageShown } from '@ramu/shared/chat/ramuMessages'
 import { RESUME_PROMPT } from '@ramu/shared/chat/visibleMessage'
-import { itemMessageShown } from '../runtime/eventRows'
+import { itemMessageShown, rowGaps } from '../runtime/eventRows'
 import { inlineMedia } from '@ramu/shared/chat/agentContent'
 import { changedLogin } from '@ramu/shared/chat/settingsChanges'
 import { DIFF_LINES, toolOutput } from '@ramu/shared/chat/toolLog'
@@ -143,7 +143,7 @@ import {
   X,
   type LucideIcon,
 } from '../icons'
-import { TRANSLATED_FACTS, type ApprovalIcon } from '@ramu/shared/approvalCard'
+import { settledApprovalSubject, TRANSLATED_FACTS, type ApprovalIcon } from '@ramu/shared/approvalCard'
 import {
   approvalOutcome,
   resolvedApprovalDetail,
@@ -161,6 +161,7 @@ import {
   RowText,
   TranscriptRow,
   TranscriptRowGroup,
+  useQuietRow,
 } from './TranscriptRow'
 import { pickFolder } from '../runtime/folderPick'
 import { QuietText, TEXT_SCALE, control, font, radius, space, transcriptRow, useTheme } from '../theme'
@@ -1335,15 +1336,7 @@ function TranscriptBlock({ item, chat, meta }: { item: TranscriptItem; chat: Cha
           inside={openKeysOf(item).slice(1)}
           computerId={chat.computerId}
         >
-          {item.items.map((child, index) => (
-            <TranscriptItemView
-              key={child.id}
-              item={child}
-              chat={chat}
-              // As outside the line: the newest step of a running turn is live.
-              meta={meta?.streaming && index === item.items.length - 1 ? LIVE_STEP : undefined}
-            />
-          ))}
+          <FoldedSteps items={item.items} chat={chat} streaming={meta?.streaming} />
         </TurnSummary>
       )
     case 'events':
@@ -1749,6 +1742,29 @@ function NoteRow({ item }: { item: Extract<TranscriptItem, { kind: 'note' }> }) 
   )
 }
 
+/** The steps behind a turn's line, spaced by the rule the conversation's own rows keep. */
+function FoldedSteps({
+  items,
+  chat,
+  streaming = false,
+}: {
+  items: readonly TranscriptItem[]
+  chat: Chat
+  streaming?: boolean
+}) {
+  const gaps = rowGaps(items, chat.items, true)
+  return items.map((child, index) => (
+    <View key={child.id} style={{ marginBottom: gaps.get(child.id) ?? 0 }}>
+      <TranscriptItemView
+        item={child}
+        chat={chat}
+        // As outside the line: the newest step of a running turn is live.
+        meta={streaming && index === items.length - 1 ? LIVE_STEP : undefined}
+      />
+    </View>
+  ))
+}
+
 /** "Worked for 12m 48s": a finished turn's routine steps, collapsed until tapped. */
 function TurnSummary({
   label,
@@ -1780,6 +1796,7 @@ function TurnSummary({
   children: ReactNode
 }) {
   const say = useSay()
+  const quietRow = useQuietRow()
   const { c } = useTheme()
   // A step the person opened while the turn ran keeps the steps in view when it ends.
   const [open, setOpen] = useFold([`summary:${memoryKey}`], inside)
@@ -1796,7 +1813,7 @@ function TurnSummary({
     return () => clearInterval(timer)
   }, [since, still])
   return (
-    <View style={{ gap: space.m }}>
+    <View style={{ gap: earlier ? 0 : space.m }}>
       <Pressable
         accessibilityRole={empty ? 'text' : 'button'}
         accessibilityState={empty ? undefined : { expanded: open }}
@@ -1820,7 +1837,7 @@ function TurnSummary({
           alignItems: 'center',
           gap: 4,
           ...(earlier
-            ? { paddingVertical: 4 }
+            ? { minHeight: quietRow }
             : {
                 paddingTop: 6,
                 paddingBottom: 8,
@@ -1846,8 +1863,7 @@ function TurnSummary({
         {empty ? null : <Disclosure open={open} color={c.text2} />}
       </Pressable>
       <Collapse open={open && !empty}>
-        {/* Folded steps read as one list, as tool rows inside a group do. */}
-        <View style={{ gap: space.xs }}>{children}</View>
+        <View>{children}</View>
       </Collapse>
     </View>
   )
@@ -2248,6 +2264,7 @@ function ToolGroup({
   chat: Chat
   live: boolean
 }) {
+  const quietRow = useQuietRow()
   const { c } = useTheme()
   const language = useAppLanguage()
   const say = useSay()
@@ -2274,7 +2291,7 @@ function ToolGroup({
       ? say(queued.full, queued.values)
       : live || running || failed
         ? `${words?.verb ?? ''} ${words?.subject ?? ''}`.trim()
-        : // A settled group reads as the desktop's does: "Ran pnpm test, Read 3 files".
+        : // A settled group reads as the desktop's does: "Ran pnpm test, read 3 files".
           settled.title
   // While it works the group wears its newest call's mark; settled, its own (see `settledGroupRow`).
   const markIcon: WorkRowMark = live || running ? (shown ? toolMark(shown) : 'other') : settled.icon
@@ -2282,7 +2299,7 @@ function ToolGroup({
   const tint = c.text2
   const failedLabel = failed > 1 ? say('{0} failed', { 0: failed }) : failed ? say('Failed') : undefined
   return (
-    <View style={{ gap: space.xs }}>
+    <View>
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
@@ -2290,7 +2307,7 @@ function ToolGroup({
           tap()
           setOpen(!open)
         }}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: WORK_ROW }}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: space.s, minHeight: quietRow }}
       >
         <WorkRowIcon icon={thought ? 'think' : markIcon} color={tint} failedLabel={thought ? undefined : failedLabel} />
         <View style={{ flex: 1, minWidth: 0 }}>
@@ -2305,9 +2322,13 @@ function ToolGroup({
       {/* While the group is live its latest thought stays under the headline. The line is kept even when empty, so the
           end of the chat does not move as thoughts and steps come and go; it leaves with the newer row that ends the
           group's turn. */}
-      {!open && live ? <LiveLine thought={lastThoughtLine} /> : null}
+      {!open && live ? (
+        <View style={{ marginTop: space.xs }}>
+          <LiveLine thought={lastThoughtLine} />
+        </View>
+      ) : null}
       <Collapse open={open}>
-        <View style={{ gap: space.xs }}>
+        <View>
           {item.entries.map((entry, index) => (
             <FindStep key={entry.id} item={entry.id}>
               {entry.kind === 'thinking' ? (
@@ -2360,9 +2381,6 @@ function ToolRefusal({ output }: { output: string | undefined }) {
 
 /** Where no host can be asked, an output left on it cannot be read. */
 const noToolText = () => Promise.resolve(null)
-
-/** The height of a closed row of work in the transcript: a call, a thought or a group. */
-const WORK_ROW = transcriptRow.quiet
 
 /** An opened thought, under its row's words, with more room after it than before. */
 const THOUGHT_BODY = { paddingTop: space.xs, paddingBottom: space.m, paddingLeft: transcriptRow.indent } as const
@@ -2436,6 +2454,7 @@ function ToolRow({
   live?: boolean
 }) {
   const say = useSay()
+  const quietRow = useQuietRow()
   const { c } = useTheme()
   const storeLanguage = useAppLanguage()
   const [open, setOpen] = useRememberedOpen(`tool:${item.id}`)
@@ -2517,7 +2536,7 @@ function ToolRow({
           flexDirection: 'row',
           alignItems: 'center',
           gap: space.s,
-          minHeight: WORK_ROW,
+          minHeight: quietRow,
         }}
       >
         {/* The call's own mark, running or done, as on the desktop: only its words shimmer while it runs. */}
@@ -2690,28 +2709,30 @@ function AgentsGroup({ item, chat }: { item: Extract<TranscriptItem, { kind: 'ag
  * card, then each question with the answer given under it, so the thread reads what was decided without scrolling up.
  */
 function AnsweredNote({ requestId, body }: { requestId: string; body: string }) {
+  const quietRow = useQuietRow()
   const { c } = useTheme()
   const say = useSay()
   const menu = useContext(MessageMenu)
   const pairs = answerPairs(body)
   return (
-    <View style={{ gap: space.xs, maxWidth: '100%' }}>
+    <View style={{ maxWidth: '100%', paddingBottom: space.s }}>
       <Pressable
         accessibilityRole="button"
         accessibilityHint={say('Show the question')}
-        hitSlop={6}
         onPress={() => {
           menu?.goTo(requestId)
         }}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 28 }}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: transcriptRow.gap, minHeight: quietRow }}
       >
-        <MessageCircleQuestion size={14} color={c.text2} />
+        <View style={{ width: transcriptRow.mark, alignItems: 'center' }}>
+          <MessageCircleQuestion size={14} color={c.text2} />
+        </View>
         <T size={font.control} tone="text2">
           {pairs.length === 1 ? say('Answered 1 question') : say('Answered {0} questions', { 0: pairs.length })}
         </T>
         <ArrowUp size={13} color={c.text2} />
       </Pressable>
-      <View style={{ gap: space.s, paddingLeft: 20 }}>
+      <View style={{ gap: space.s, paddingLeft: transcriptRow.indent }}>
         {pairs.map((pair, index) => (
           <View key={index} style={{ gap: 2, minWidth: 0 }}>
             {pair.question ? (
@@ -3486,17 +3507,14 @@ function PermissionCard({ item, chatId }: { item: Extract<TranscriptItem, { kind
   if (resolvedOutcome) {
     const outcomeInfo = approvalOutcome(resolvedOutcome, item.pattern)
     const allowed = outcomeInfo.state === 'allowed'
-    const denied = outcomeInfo.state === 'denied'
     const what = item.outward
       ? `${item.outward.destination}${item.outward.recipients.length ? ` → ${item.outward.recipients.join(', ')}` : ''}`
-      : view.subject
-        ? `${question.replace(/\?$/, '')}: ${view.subject}`
-        : view.label
+      : settledApprovalSubject(view, say)
     return (
       <TranscriptRow
         label={`${say(outcomeInfo.label)} · ${what}`}
-        icon={allowed ? <Check size={14} color={c.ok} /> : <X size={14} color={denied ? c.bad : c.text2} />}
-        state={{ text: say(outcomeInfo.label), tone: allowed ? 'good' : denied ? 'bad' : 'muted' }}
+        icon={allowed ? <Check size={14} color={c.text2} /> : <X size={14} color={c.text2} />}
+        state={{ text: say(outcomeInfo.label), tone: 'muted' }}
         title={what}
         memoryKey={`approval:${item.id}`}
         actions={
@@ -3995,7 +4013,6 @@ function GoalNote({
         ) : undefined
       }
       memoryKey={`goal:${id ?? item.id}`}
-      actions={openGoal ? <RowAction label={say('Goal')} hint={say('Open goal')} onPress={openGoal} /> : null}
     >
       {item.objective ? <ClampedText text={item.objective} /> : null}
       {item.detail ? <ClampedText text={item.detail} size={font.caption} tone={warn ? 'need' : 'text2'} /> : null}
@@ -4006,6 +4023,11 @@ function GoalNote({
               {goalNoteTitle(each, say)}
             </T>
           ))}
+        </View>
+      ) : null}
+      {openGoal ? (
+        <View style={BLOCK_ACTION}>
+          <QuietLink label={say('Open goal')} onPress={openGoal} />
         </View>
       ) : null}
     </TranscriptRow>
@@ -4023,10 +4045,14 @@ function GoalDone({ item }: { item: Extract<TranscriptItem, { kind: 'goal' }> })
       state={{ text: say('Goal completed'), tone: 'good' }}
       title={item.objective}
       memoryKey={`goal:${item.id}`}
-      actions={openGoal ? <RowAction label={say('Goal')} hint={say('Open goal')} onPress={openGoal} /> : null}
     >
       <ClampedText text={item.objective} />
       {item.detail ? <ClampedText text={item.detail} size={font.caption} tone="text2" /> : null}
+      {openGoal ? (
+        <View style={BLOCK_ACTION}>
+          <QuietLink label={say('Open goal')} onPress={openGoal} />
+        </View>
+      ) : null}
     </TranscriptRow>
   )
 }
@@ -4460,6 +4486,7 @@ function RamuEventRow({
  * says it is loading, and one that fails says so with a way to try again.
  */
 function EarlierWork({ item, chat }: { item: Extract<TranscriptItem, { kind: 'earlier-work' }>; chat: Chat }) {
+  const quietRow = useQuietRow()
   const { c } = useTheme()
   const say = useSay()
   const store = useLatestStore()
@@ -4499,7 +4526,7 @@ function EarlierWork({ item, chat }: { item: Extract<TranscriptItem, { kind: 'ea
   const icon = item.tools?.length && item.tools.every((tool) => tool.ramu) ? 'ramu' : row.icon
   const loaded = Array.isArray(work) ? work : null
   return (
-    <View style={{ gap: row.thought ? 0 : space.xs }}>
+    <View>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={row.title}
@@ -4512,7 +4539,7 @@ function EarlierWork({ item, chat }: { item: Extract<TranscriptItem, { kind: 'ea
           flexDirection: 'row',
           alignItems: 'center',
           gap: space.s,
-          minHeight: WORK_ROW,
+          minHeight: quietRow,
         }}
       >
         <WorkRowIcon icon={icon} color={c.text2} />
@@ -4530,7 +4557,7 @@ function EarlierWork({ item, chat }: { item: Extract<TranscriptItem, { kind: 'ea
               </FindStep>
             </View>
           ) : (
-            <View style={{ gap: space.xs }}>
+            <View>
               {loaded.map((step) =>
                 step.kind === 'tool' ? (
                   <FindStep key={step.id} item={step.id}>
@@ -4545,7 +4572,7 @@ function EarlierWork({ item, chat }: { item: Extract<TranscriptItem, { kind: 'ea
             </View>
           )
         ) : work === 'failed' ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: WORK_ROW }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: quietRow }}>
             <T size={font.caption} tone="text2">
               {say('Couldn’t load')} ·
             </T>
@@ -4565,6 +4592,7 @@ function EarlierWork({ item, chat }: { item: Extract<TranscriptItem, { kind: 'ea
  * only its label and the whole thought follows inline.
  */
 function ThinkingRow({ id, text, live, alone = false }: { id: string; text: string; live: boolean; alone?: boolean }) {
+  const quietRow = useQuietRow()
   const { c } = useTheme()
   const say = useSay()
   // Named by its item, so it stays as the person left it when its turn folds or its row is drawn again.
@@ -4586,7 +4614,7 @@ function ThinkingRow({ id, text, live, alone = false }: { id: string; text: stri
           flexDirection: 'row',
           alignItems: 'center',
           gap: space.s,
-          minHeight: WORK_ROW,
+          minHeight: quietRow,
         }}
       >
         <WorkRowIcon icon={row.icon} color={c.text2} />

@@ -2,6 +2,8 @@ import { foldEventRuns, foldUpdates, LOUD_GOALS, type EventFamily } from '@ramu/
 import { dividerShown, withoutOpeningChanges, type DividerEvent } from '@ramu/shared/chat/threadDivider'
 import { sameSender } from '@ramu/shared/chat/messageSender'
 import { userMessageShown } from '@ramu/shared/chat/messageShown'
+import { parseAnswerMessage } from '@ramu/shared/chat/questions'
+import { space } from '../theme/scale'
 import { reportPlacesOf } from './reportPlaces'
 import type { TranscriptItem } from './types'
 
@@ -86,33 +88,6 @@ export function withEventRuns(
   })
 }
 
-/** Rows one line tall that bring their own room, being tall enough for a finger. */
-const compact = (item: TranscriptItem) =>
-  (item.kind === 'note' && !item.divider) ||
-  (item.kind === 'events' && item.family !== 'divider') ||
-  item.kind === 'updates' ||
-  item.kind === 'threads' ||
-  item.kind === 'goal'
-
-/**
- * The rows with no gap under them: an event row with another right after it, and whatever draws nothing, which would
- * otherwise leave the gap of a whole message behind.
- */
-export function closeRows(rows: readonly TranscriptItem[], items: readonly TranscriptItem[]): ReadonlySet<string> {
-  const places = reportPlacesOf(items)
-  const close = new Set<string>()
-  let last: TranscriptItem | undefined
-  for (const row of rows) {
-    if (drawsNothing(row, places)) {
-      close.add(row.id)
-      continue
-    }
-    if (last && compact(last) && compact(row)) close.add(last.id)
-    last = row
-  }
-  return close
-}
-
 /** The messages right under another from the same sender, whose header names both. */
 export function followingRows(rows: readonly TranscriptItem[], items: readonly TranscriptItem[]): ReadonlySet<string> {
   const places = reportPlacesOf(items)
@@ -126,23 +101,108 @@ export function followingRows(rows: readonly TranscriptItem[], items: readonly T
   return following
 }
 
-/** The agent's words and work, which sit close together while its turn is at work. */
-const step = (item: TranscriptItem) =>
-  ['text', 'thinking', 'tool', 'tools', 'agents', 'earlier-work'].includes(item.kind) ||
-  (item.kind === 'summary' && !!item.earlier)
+/**
+ * How a row stands among the ones around it: a `line` is one small row of the shared step, a `card` a quiet bordered
+ * one, a `block` a message, a picture or what waits for the person, and a `heading` the line over a turn's work.
+ */
+type RowShape = 'line' | 'card' | 'block' | 'heading'
+
+const settled = (done: unknown): RowShape => (done ? 'card' : 'block')
+
+/** Every kind of row chooses here, so a new one cannot be drawn without saying how much room it takes. */
+const ROW_SHAPES: {
+  [K in TranscriptItem['kind']]: RowShape | ((item: Extract<TranscriptItem, { kind: K }>) => RowShape)
+} = {
+  tool: 'line',
+  tools: 'line',
+  thinking: 'line',
+  'earlier-work': 'line',
+  updates: 'line',
+  goal: 'line',
+  memory: 'line',
+  'project-started': 'line',
+  'project-chosen': 'line',
+  'project-context': 'line',
+  'repository-rename': 'line',
+  // What happened to the thread is a rule across the conversation, which keeps its room.
+  note: (item) => (item.divider ? 'block' : 'line'),
+  events: (item) => (item.family === 'divider' ? 'block' : item.family === 'started' ? 'card' : 'line'),
+  permission: (item) => (item.outcome || item.decision ? 'line' : 'block'),
+  // An answer the person sent is a small line, not one of their messages.
+  user: (item) => (parseAnswerMessage(item.raw ?? item.text) ? 'line' : 'block'),
+  summary: (item) => (item.earlier ? 'line' : 'heading'),
+  threads: 'card',
+  agents: 'card',
+  report: 'card',
+  plan: 'card',
+  routine: 'card',
+  question: (item) => settled(item.outcome || item.answers),
+  'thread-question': (item) => settled(!item.open),
+  elicitation: (item) => settled(item.outcome),
+  secret: (item) => settled(item.outcome),
+  text: 'block',
+  error: 'block',
+  interactive: 'block',
+  image: 'block',
+  theme: 'block',
+  'inline-ui': 'block',
+  'pull-request-writes': 'block',
+  'work-split': 'block',
+  'review-draft': 'block',
+  recording: 'block',
+  'settings-change': 'block',
+  'tool-suggestion': 'block',
+  continued: 'block',
+  'checkout-clash': 'block',
+  'turn-diff': 'block',
+  changes: 'block',
+  learning: 'block',
+  end: 'block',
+}
+
+export function rowShape(item: TranscriptItem): RowShape {
+  const shape = ROW_SHAPES[item.kind] as RowShape | ((item: TranscriptItem) => RowShape)
+  return typeof shape === 'function' ? shape(item) : shape
+}
+
+/** The room between two rows of these shapes. Small rows bring their own and stand one step apart, as calls in a group. */
+export function rowGap(above: RowShape, below: RowShape, close = false): number {
+  const small = (shape: RowShape) => shape === 'line' || shape === 'card'
+  if (above === 'line' && below === 'line') return 0
+  if (small(above) && small(below)) return space.xs
+  if (above === 'heading' && small(below)) return space.m
+  return close ? space.s : space.l
+}
+
+/** The agent's words and work, which sit close together while its turn is at work and folded under its line. */
+const step = (item: TranscriptItem) => item.kind === 'text' || rowShape(item) === 'line' || rowShape(item) === 'card'
 
 /**
- * The rows with a small gap under them: a step of the turn at work with another right after it, so they read as one
- * block, and the line that folds the older steps, which stands closer to what follows than to the message above.
+ * The room under each row but the last. A row that draws nothing leaves none, and the row above it stands as if the next
+ * one were right there. `folded` rows are the steps of a finished turn, which all read as one block.
  */
-export function stepRows(rows: readonly TranscriptItem[]): string[] {
+export function rowGaps(
+  rows: readonly TranscriptItem[],
+  items: readonly TranscriptItem[],
+  folded = false,
+): ReadonlyMap<string, number> {
+  const places = reportPlacesOf(items)
   const top = rows.findLastIndex((row) => row.kind === 'summary' && !!row.live)
   const live = rows[top]
   const from = live?.kind === 'summary' ? live.live?.from : undefined
-  const at = from === undefined ? -1 : rows.findIndex((row, index) => index > top && row.id === from)
-  if (at < 0) return []
-  return rows.flatMap((row, index) => {
-    const next = rows[index + 1]
-    return index >= at && next && step(row) && (step(next) || row.kind === 'summary') ? [row.id] : []
+  const steps = folded ? 0 : from === undefined ? -1 : rows.findIndex((row, at) => at > top && row.id === from)
+  const gaps = new Map<string, number>()
+  let above: { row: TranscriptItem; at: number } | undefined
+  rows.forEach((row, at) => {
+    if (drawsNothing(row, places)) {
+      gaps.set(row.id, 0)
+      return
+    }
+    if (above) {
+      const working = steps >= 0 && above.at >= steps && step(above.row) && step(row)
+      gaps.set(above.row.id, rowGap(rowShape(above.row), rowShape(row), working))
+    }
+    above = { row, at }
   })
+  return gaps
 }

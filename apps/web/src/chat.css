@@ -713,6 +713,16 @@ button.chat-activity-row:hover {
   ) {
   margin-top: -10px;
 }
+/* Folded, they keep the same step as in the turn. */
+:is(.turn-summary-body, .turn-steps)
+  > [data-block-index]:has(:is(.chat-activity-row, .tool-group, [data-transcript-card])):not(
+    :has(.msg, .question-card, .agent-group, pre)
+  )
+  + [data-block-index]:has(:is(.chat-activity-row, .tool-group, [data-transcript-card])):not(
+    :has(.msg, .question-card, .agent-group, pre)
+  ) {
+  margin-top: -2px;
+}
 .chat-activity-row .caret {
   color: var(--text-2);
 }

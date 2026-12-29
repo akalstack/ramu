@@ -192,6 +192,22 @@ function singleCategorySummary(first: SummaryTool, category: Category, verb: str
 /** MCP tools arrive as mcp__server__tool (Antigravity: mcp_server_tool); show the tool's own words. */
 export const toolLabel = (name: string) => mcpToolWords(name, '').verb
 
+/** The skill a `Skill` call used, from its input, which may have been cut short. */
+function usedSkill(tool: Pick<SummaryTool, 'name' | 'subject' | 'input'>): string | undefined {
+  if (tool.name !== 'Skill') return undefined
+  for (const given of [tool.input, tool.subject]) {
+    const text = given?.trim()
+    if (!text) continue
+    const name = /^[{[]/.test(text) ? /"(?:skill|command)"\s*:\s*"([^"\\]+)"/.exec(text)?.[1] : text
+    const plain = name?.trim().replace(/^\//, '')
+    if (plain && !/\s/.test(plain)) return plain
+  }
+  return undefined
+}
+
+/** A summary's later part: its first word in lower case, unless it is a name written its own way (GitHub, MCP). */
+const laterPart = (text: string) => text.replace(/^\p{Lu}(?=\p{Ll}*(?:\s|$))/u, (letter) => letter.toLowerCase())
+
 /** Calls that read as one part of a summary: of the same Ramu tool, pictures, or of one category or tool. */
 function keyOf(tool: SummaryTool): string {
   if (tool.ramu) return `ramu:${tool.ramu.key}`
@@ -214,7 +230,8 @@ export function compactTools(tools: SummaryTool[]): SummaryTool[] {
   return [...parts.values()].map((calls) => {
     const first = calls[0]!
     const category = toolCategory(first)
-    const subject = calls.length === 1 && category ? firstLine(extractedSubject(first, category)) : undefined
+    const subject =
+      calls.length > 1 ? undefined : category ? firstLine(extractedSubject(first, category)) : usedSkill(first)
     const title = calls.length === 1 ? firstLine(first.title) : undefined
     return {
       name: first.name,
@@ -238,7 +255,7 @@ export function compactTools(tools: SummaryTool[]): SummaryTool[] {
 }
 
 /**
- * One line for a group of tool calls, the same on the desktop and the phone: "Ran pnpm test, Read 3 files". Calls of
+ * One line for a group of tool calls, the same on the desktop and the phone: "Ran pnpm test, read 3 files". Calls of
  * one tool are counted together, in the order each tool first appears, and a kind still running reads in the present.
  * A tool called once names what it acted on, since "Ran 1 command" says nothing the icon does not, or the reason the
  * agent gave for it.
@@ -259,6 +276,13 @@ export function summarizeTools(tools: SummaryTool[], say: Say): string {
         return `${say(running ? 'Viewing' : 'Viewed')} ${subject ?? say('{count} images', { count: n })}`
       }
       const category = toolCategory(first)
+      if (first.name === 'Skill') {
+        if (n > 1) return say(running ? 'Using {0} skills' : 'Used {0} skills', { 0: n })
+        const skill = usedSkill(first)
+        if (skill) return say(running ? 'Using skill {0}' : 'Used skill {0}', { 0: skill })
+        return say(running ? 'Using a skill' : 'Used a skill')
+      }
+      if (first.name === 'ToolSearch') return say(running ? 'Loading tools' : 'Loaded tools')
       if (!category)
         return say('Used {name}{count}', { name: toolLabel(otherToolName(first)), count: n > 1 ? ` ×${n}` : '' })
       const verbs = CATEGORY_VERBS[category]
@@ -267,6 +291,7 @@ export function summarizeTools(tools: SummaryTool[], say: Say): string {
       if (n > 1) return say('{verb} {count} {unit}', { verb, count: n, unit: say(verbs[2]) })
       return singleCategorySummary(first, category, verb, verbs[1], say)
     })
+    .map((part, index) => (index ? laterPart(part) : part))
     .join(', ')
 }
 
@@ -289,7 +314,8 @@ function toolRowVerb(name: string, kind: AgentToolKind): string {
 }
 
 /**
- * The words for a tool the provider gave no title: tool search says what it looked for, and a tool whose summary is
+ * The words for a tool the provider gave no title: tool search says what it looked for, a
+ * skill its name, and a tool whose summary is
  * just its JSON input shows its name instead. Null leaves the usual "verb + summary".
  */
 function fallbackWords(
@@ -297,6 +323,8 @@ function fallbackWords(
   running: boolean,
   say: Say,
 ): { verb: string; subject: string } | null {
+  const skill = usedSkill({ name: tool.name, subject: tool.summary })
+  if (skill) return { verb: say(running ? 'Using skill' : 'Used skill'), subject: skill }
   if (tool.name === 'ToolSearch') {
     const query = /^"?query"?\s*[:=]\s*"?([^"}]*)/.exec(tool.summary)?.[1] ?? tool.summary
     const picked = /^select:(.+)$/.exec(query.trim())?.[1]
