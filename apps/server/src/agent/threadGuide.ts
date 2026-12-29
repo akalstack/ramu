@@ -7,7 +7,7 @@ import { RESOURCES_GUIDE } from './resourceTools'
  */
 export const THREADS_GUIDE = `Managing threads
 A repository is a code folder on a host; a project is one of the person's long conversations with Ramu and holds no code itself. From a project, or a thread with no repository, always pass repository (repository_list first). Without it Ramu picks one from the brief when it is clear, otherwise starts nothing and lists candidates: ask the person with ask_user. scratch true only when they want a thread with no repository.
-thread_list, thread_board and repository_list read where threads and repositories stand (state, branch, head, pushed); read files in their folders directly instead of searching the disk.
+thread_list and repository_list read where threads and repositories stand (state, branch, head, pushed); read files in their folders directly instead of searching the disk.
 When you mention a thread to the person, link it as [its title](ramu-thread:<threadId>) so they can open it. A thread on another host has a remote: threadId, which is not a link: use the link thread_status gives for it once it has started.
 
 When to start one

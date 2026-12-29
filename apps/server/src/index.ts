@@ -129,7 +129,6 @@ import type {
 } from '@ramu/shared/types'
 import type { InstalledApp } from '@ramu/shared/updates'
 import { readPicture, registerThemeTools } from './themeTools'
-import { registerScriptTools } from './agent/scriptTools'
 import { RepositorySettings } from './settings/repositorySettings'
 import { SettingsChanges } from './settings/settingsChanges'
 import { registerSettingsTools } from './settings/settingsTools'
@@ -188,12 +187,7 @@ import { registerSecretTools } from './agent/secretTools'
 import { registerScratchpadTools } from './agent/scratchpadTools'
 import { usesScratchpad } from '@ramu/shared/workspace/scratchpad'
 import { SecretFiles } from './agent/secretFiles'
-import {
-  tracksBackgroundCommands,
-  usesRamuQuestionTools,
-  usesRamuToolScripts,
-  usesRamuToolSearch,
-} from './agent/nativeFeatures'
+import { tracksBackgroundCommands, usesRamuQuestionTools, usesRamuToolSearch } from './agent/nativeFeatures'
 import { registerGoalTools } from './agent/goals'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { z } from 'zod'
@@ -4448,11 +4442,6 @@ const mcpHttp = createServer(async (req, res) => {
     },
   )
   registerSettingsTools(server, source.id, settingsChanges, () => reachOf(source))
-  // Only where a script has something to call: MCP connector tools this chat may use, on a provider without its own scripts.
-  if (usesRamuToolScripts(source) && hasExternalConnections(getMcpConnector(), externalSource(source)))
-    registerScriptTools(server, (name, args, signal) =>
-      externalTools.invokeByName(externalSource(source), name, args, signal),
-    )
   registerBrowserTools(
     server,
     browserBroker,

@@ -672,7 +672,7 @@ describe('requests across projects', () => {
     expect(service.waitsOn(footer)).toBeNull()
   })
 
-  it('shows one project’s threads as a board with scope and branch', async () => {
+  it('lists one repository’s threads with the scope each was given', async () => {
     await ramuChat()
     const out = await tools('chat')('thread_start', {
       threads: [
@@ -687,12 +687,11 @@ describe('requests across projects', () => {
       ],
     })
     const header = out.started[0].threadId as string
-    const board = await tools('chat')('thread_board', { repository: 'web' })
-    expect(Object.keys(board.columns)).toEqual(['queued', 'running', 'waiting', 'verified', 'delivered'])
-    expect(Object.values(board.columns).flat()).toEqual([
+    const listed = await tools('chat')('thread_list', { repository: 'web' })
+    expect(listed.threads).toEqual([
       expect.objectContaining({ threadId: header, title: 'Header', repository: 'web', scope: ['src/header/**'] }),
     ])
-    await expect(tools('chat')('thread_board', { repository: 'nope' })).rejects.toThrow(/No repository named/)
+    await expect(tools('chat')('thread_list', { repository: 'nope' })).rejects.toThrow(/No repository named/)
   })
 
   it('lets threads of one project message each other, labelled with the sender, and keeps a started thread to those', async () => {

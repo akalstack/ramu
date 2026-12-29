@@ -48,7 +48,6 @@ export const opencodeAdapter = defineAdapter({
   },
   loginArgs: ['auth', 'login'],
   native: {
-    toolScripts: true,
     toolSearch: true,
   },
   // OpenCode's `skills` setting lists extra folders; it travels in the inline config, not the user's config files.

@@ -535,7 +535,7 @@ describe('a chat', () => {
     const asChat = tools('caller')
     expect(asChat.registered).not.toHaveProperty('thread_continue_in_worktree')
     expect(asChat.registered).not.toHaveProperty('review_before_pull_request')
-    for (const kept of ['thread_start', 'thread_message', 'thread_status', 'thread_list', 'thread_board'])
+    for (const kept of ['thread_start', 'thread_message', 'thread_status', 'thread_list'])
       expect(asChat.registered, kept).toHaveProperty(kept)
     await expect(asChat.call('thread_done', {})).rejects.toThrow('This is a project’s conversation')
   })

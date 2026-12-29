@@ -100,11 +100,6 @@ export interface NativeFeatures {
    */
   backgroundCommands?: boolean
   /**
-   * The runtime runs code that calls MCP tools itself (OpenCode's `execute`). Ramu's `run_script` would only run nested
-   * inside it, so the thread keeps its own.
-   */
-  toolScripts?: boolean
-  /**
    * The runtime keeps MCP tools out of the prompt and finds them on demand itself (Claude's ToolSearch, Codex's
    * tool_search, OpenCode's execute catalog). Ramu then lists its tools directly instead of behind its own tool_search,
    * which would only add a second search and hide each tool's name from the runtime's approvals.
