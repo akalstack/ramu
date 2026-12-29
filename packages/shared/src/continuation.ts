@@ -226,8 +226,7 @@ export type ChatBlock = 'chats-off' | 'too-old'
 
 /** The words for each, with the host's name; phrases to translate. */
 export const CHAT_BLOCKS: Record<ChatBlock, string> = {
-  'chats-off':
-    'Unavailable: projects are turned off on {0}. Turn on Projects in Ramu there, under Settings → Chat apps, first.',
+  'chats-off': 'Unavailable: projects are turned off on {0}. Update Ramu there, which turns them on.',
   'too-old': 'Unavailable: {0} runs an older Ramu that cannot take a project. Update Ramu there first.',
 }
 

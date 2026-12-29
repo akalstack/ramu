@@ -188,7 +188,11 @@ export const appPreferences = z.object({
   defaultAutoFallback: z.boolean().default(DEFAULT_APP_PREFERENCES.defaultAutoFallback),
   busyMessageAction: z.enum(['queue', 'steer']).default('steer'),
   threadsStartThreads: z.boolean().default(true).meta(personOnly),
-  inAppChat: z.boolean().default(true),
+  // Always on; an older app can still save it off, and an earlier version may have.
+  inAppChat: z
+    .boolean()
+    .default(true)
+    .transform(() => true),
   chatHistoryDays: z.number().int().min(0).max(3650).default(DEFAULT_APP_PREFERENCES.chatHistoryDays),
   toolDetailsDays: z.number().int().min(0).max(3650).default(DEFAULT_APP_PREFERENCES.toolDetailsDays),
   threadsPerRequest: z.number().int().min(0).max(100).default(12).meta(personOnly),

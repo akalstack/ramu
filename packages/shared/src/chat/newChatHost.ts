@@ -8,7 +8,7 @@ export interface NewChatHost {
 }
 
 /**
- * The host a new chat opens on: the first that is online with chats on, among the one asked for in that action, the one
+ * The host a new chat opens on: the first that is online and has chats, among the one asked for in that action, the one
  * whose New chat already holds unsent words, the one last used for a new chat on this device, the one the person is at,
  * then the rest in their order. Hosts merely looked at never count. When none can take a chat now, one that keeps chats
  * is still offered, the one asked for or at hand first; null while no host is known to keep them.

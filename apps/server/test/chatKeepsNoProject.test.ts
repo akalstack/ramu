@@ -25,7 +25,7 @@ afterEach(() => {
 
 describe('a chat is never given a project', () => {
   it('refuses to move a chat into a project and leaves it a chat', async () => {
-    const chat = await new InAppChat(db, ws, true, () => 'en').start()
+    const chat = await new InAppChat(db, ws, () => 'en').start()
     expect(() => ws.moveTaskToProject(chat, 'any-project')).toThrow(CHAT_PROJECT_REFUSAL)
     expect(ws.getTask(chat).projectId).toBe(NO_PROJECT)
   })
@@ -36,7 +36,7 @@ describe('a chat is never given a project', () => {
   })
 
   it('makes a bound chat a chat again, and refuses a thread that was never a chat', async () => {
-    const chat = await new InAppChat(db, ws, true, () => 'en').start()
+    const chat = await new InAppChat(db, ws, () => 'en').start()
     db.prepare('UPDATE tasks SET project_id = ? WHERE id = ?').run('some-project', chat)
     expect(ws.returnTaskToChat(chat).projectId).toBe(NO_PROJECT)
     expect(() => ws.returnTaskToChat(chat)).toThrow('already a project')

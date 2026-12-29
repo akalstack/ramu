@@ -28,7 +28,6 @@ export const RESET_KEYS: Partial<Record<SettingsSection, (keyof AppPreferences)[
   ],
   editor: ['defaultMarkdownView', 'previewTabs', 'editorFontSize', 'terminalFontSize'],
   'agent-setup': ['defaultAccess', 'autonomy'],
-  'chat-apps': ['inAppChat'],
   browser: ['agentBrowser'],
   models: [
     'modelPerTask',

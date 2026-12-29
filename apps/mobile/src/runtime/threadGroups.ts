@@ -111,7 +111,7 @@ export function inIdentityView(identity: string | undefined, only: IdentityChoic
 
 /** One row of the Chats section that leads the Threads tab. */
 export type ChatsRow<T> =
-  /** The "Chats" heading: folds, starts a chat on `host` and turns chats off there. Folded, it carries `attention`. */
+  /** The "Chats" heading: folds and starts a chat. Folded, it carries `attention`. */
   | { kind: 'chats-head'; host: string; folded: boolean; attention: 'needs-you' | 'running' | null }
   /**
    * One linked chat app's heading: its name, mark and `count`, which folds its conversations away. Folded, it carries
@@ -146,7 +146,7 @@ export type ChatsRow<T> =
  * (`groupFolded`, by the group's id), then each linked chat app's
  * conversations under a heading that folds (`appFolded`, by the group's key). Every conversation stays here whatever it
  * is doing, pinned or done, as one row; the threads it leads (`threadsOf`) are in its own Threads list, so they are in
- * neither. The "Chats" heading shows while a shown host keeps chats in the app; with chats off, linked chat apps'
+ * neither. The "Chats" heading shows while a shown host keeps chats in the app; with none that does, linked chat apps'
  * conversations still lead the list without it. `quiet` (a status or project filter) leaves out Start a chat and an
  * empty section altogether, shows a folded group's matches, and leaves every matching thread for the list below, a
  * chat's own too, so a filter never hides one. `needOf` is `workGroup`, passed in because its imports do not load

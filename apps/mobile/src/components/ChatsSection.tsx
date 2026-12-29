@@ -7,22 +7,10 @@ import type { ProjectGroup } from '@ramu/shared/types'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import type { ChannelKind } from '@ramu/shared/types/channels'
 import { useSay } from '../i18n'
-import {
-  ArrowDown,
-  ArrowUp,
-  LayoutList,
-  MessagesSquare,
-  NewThreadGlyph,
-  Pencil,
-  Plus,
-  Power,
-  ProjectGlyph,
-  X,
-} from '../icons'
+import { ArrowDown, ArrowUp, LayoutList, MessagesSquare, NewThreadGlyph, Pencil, Plus, ProjectGlyph, X } from '../icons'
 import { noteOpenedChat, whereNewChat } from '../runtime/newChat'
 import { groupBeside, groupsOf, removeGroup, swapGroups, tidiedProjects } from '../runtime/projectGroups'
 import { useLatestStore, useStore } from '../runtime/store'
-import { showError } from '../runtime/toast'
 import type { Chat } from '../runtime/types'
 import { font, space, useTheme } from '../theme'
 import { BrandIcon } from './Logos'
@@ -38,14 +26,15 @@ export const CHATS_FOLDED_KEY = 'pref-device:chatsFolded'
 
 /**
  * Whether each host keeps chats in the app, from the settings the phone already reads: undefined until a host's
- * settings arrive, and false on a host too old to have chats (its settings do not name them).
+ * settings arrive, and false on a host too old to have chats (its settings do not name them). An older host with them
+ * off has them too, since starting one there turns them on.
  */
 export function useInAppChat(): (host: string) => boolean | undefined {
   const preferences = useStore().appPreferences
   return useCallback(
     (host: string) => {
       const known = preferences[host]
-      return known ? known.inAppChat === true : undefined
+      return known ? known.inAppChat !== undefined : undefined
     },
     [preferences],
   )
@@ -82,8 +71,8 @@ export function useChannelKinds(
 }
 
 /**
- * New, where the Threads tab starts work: with chats on for one of `hosts`, its press opens a sheet offering New chat
- * and New thread, so the person picks each time, as on the desktop; with chats off it opens New thread at once. The chat
+ * New, where the Threads tab starts work: with a host among `hosts` that has chats, its press opens a sheet offering New chat
+ * and New thread, so the person picks each time, as on the desktop; with none it opens New thread at once. The chat
  * opens where `newChatHost` says, with a list narrowed to one host asking for that one, and its own screen lets the
  * person pick another; `here` is the phone's selected host.
  */
@@ -126,20 +115,16 @@ export function useNewWork(
 }
 
 /**
- * The "Chats" heading that leads the Threads tab: a tap folds it, and folded it carries the mark of a chat that needs
- * the person or works. "+" starts a chat; a long press on the heading (or VoiceOver's actions) offers Collapse all or
- * Expand all for the chats with threads under them, Tidy up, and turning chats off on that host, which are rare enough not to
- * need buttons of their own.
+ * The "Projects" heading that leads the Threads tab: a tap folds it, and folded it carries the mark of a project that
+ * needs the person or works. "+" starts one; with enough of them to sort, a long press (or VoiceOver's actions) offers
+ * Tidy up.
  */
 export function ChatsHead({
-  host,
   folded,
   attention,
   onStart,
   right,
 }: {
-  /** Where Turn off turns chats off. */
-  host: string
   folded: boolean
   attention: 'needs-you' | 'running' | null
   /** Opens New chat where one starts. */
@@ -152,11 +137,10 @@ export function ChatsHead({
   const router = useRouter()
   const store = useStore()
   const [menu, setMenu] = useState(false)
-  const turnOff = () => {
+  const tidies = tidiedProjects(store.chats).length >= TIDY_UP_MIN
+  const tidyUp = () => {
     setMenu(false)
-    store
-      .invoke(host, 'chats.enable', false)
-      .catch((error: unknown) => showError(error instanceof Error ? error.message : String(error), { again: true }))
+    afterDismissals(() => router.push('/tidy-up'))
   }
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', paddingRight: space.s, paddingTop: space.s }}>
@@ -165,10 +149,10 @@ export function ChatsHead({
         accessibilityLabel={say('Projects')}
         accessibilityState={{ expanded: !folded }}
         onPress={() => store.setDraft(CHATS_FOLDED_KEY, folded ? '0' : '1')}
-        onLongPress={() => setMenu(true)}
-        accessibilityActions={[{ name: 'turnOff', label: say('Turn off projects in Ramu') }]}
+        onLongPress={tidies ? () => setMenu(true) : undefined}
+        accessibilityActions={tidies ? [{ name: 'tidyUp', label: say('Tidy up…') }] : undefined}
         onAccessibilityAction={(event) => {
-          if (event.nativeEvent.actionName === 'turnOff') setMenu(true)
+          if (event.nativeEvent.actionName === 'tidyUp') tidyUp()
         }}
         style={({ pressed }) => ({
           // Keeps its own width, so a long note beside it shortens rather than the heading.
@@ -200,21 +184,13 @@ export function ChatsHead({
       </Pressable>
       {right}
       <IconButton icon={Plus} size={32} label={say('New project')} onPress={onStart} />
-      <Sheet open={menu} onClose={() => setMenu(false)} title={say('Projects')}>
-        <SheetGroup>
-          {tidiedProjects(store.chats).length >= TIDY_UP_MIN ? (
-            <SheetOption
-              icon={LayoutList}
-              title={say('Tidy up…')}
-              onPress={() => {
-                setMenu(false)
-                afterDismissals(() => router.push('/tidy-up'))
-              }}
-            />
-          ) : null}
-          <SheetOption icon={Power} title={say('Turn off projects in Ramu')} onPress={turnOff} />
-        </SheetGroup>
-      </Sheet>
+      {tidies ? (
+        <Sheet open={menu} onClose={() => setMenu(false)} title={say('Projects')}>
+          <SheetGroup>
+            <SheetOption icon={LayoutList} title={say('Tidy up…')} onPress={tidyUp} />
+          </SheetGroup>
+        </Sheet>
+      ) : null}
     </View>
   )
 }

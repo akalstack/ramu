@@ -1523,6 +1523,7 @@ export interface RamuMethods extends ArtifactMethods {
   /** The model and access a chat continued here would run with, and why this host cannot take it when it cannot. */
   'threads.prepareChat'(): {
     settings: AgentSettings
+    /** Only from an older host, whose chats in the app can be turned off. */
     blocked?: 'chats-off'
     host?: import('./continuation').ContinuationHost
     /** Absent from a host before chat instructions. */
@@ -2337,10 +2338,10 @@ export interface RamuMethods extends ArtifactMethods {
   'channels.learned.undo'(id: string): ChannelPeople
   /**
    * A chat with Ramu inside the app to open, a long-lived thread with no project listed under Chats: one opened and never
-   * written in, or a new one. Turns Chat in Ramu on when it is off.
+   * written in, or a new one. An older host turns its chats in the app on when they are off.
    */
   'chats.start'(): { taskId: string }
-  /** Turns Chat in Ramu on or off on this host; off archives its open chats. */
+  /** For older apps: chats in the app are always on, so this changes nothing and answers true. */
   'chats.enable'(on: boolean): { inAppChat: boolean }
   /**
    * Clear chat: deletes a chat's conversation so far (in the app or a chat app's conversation), which starts fresh in

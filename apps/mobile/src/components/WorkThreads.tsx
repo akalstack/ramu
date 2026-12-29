@@ -18,7 +18,7 @@ import {
 import { collapseRoutineRuns } from '@ramu/shared/chat/routineRuns'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { staysInView, workGroup } from '@ramu/shared/workGroups'
-import { isConversation, isInAppChat, type ConversationGroup } from '@ramu/shared/chat/conversations'
+import { isConversation, type ConversationGroup } from '@ramu/shared/chat/conversations'
 import type { ProjectGroup } from '@ramu/shared/types'
 import { startedAway, type DoneFilter } from '@ramu/shared/donePages'
 import { BackHandler, Platform, Pressable, ScrollView as HScroll, View } from 'react-native'
@@ -320,12 +320,7 @@ export function WorkThreads() {
   const { open, done } = useMemo(() => splitDone(chatsPart.rest), [chatsPart.rest])
   // The same threads as `done`, for each host to count and page its own.
   const doneFilter = (host: string): DoneFilter => {
-    const leads = chats.filter(
-      (chat) =>
-        isConversation(chat) &&
-        shownHosts.includes(chat.computerId) &&
-        !(isInAppChat(chat) && inAppOn(chat.computerId) === false),
-    )
+    const leads = chats.filter((chat) => isConversation(chat) && shownHosts.includes(chat.computerId))
     const inView = (projectId: string) => inIdentityView(identityOfProject(identities, host, projectId), only)
     return {
       list: shownProject === null ? 'threads' : 'all',
@@ -511,7 +506,7 @@ export function WorkThreads() {
     chats,
   ])
   // A list read again says so once, on whatever heading leads: Chats while it shows, else the Threads label, else the
-  // first label (only pinned or filtered threads), else a chat app's heading (chats off and nothing below them).
+  // first label (only pinned or filtered threads), else a chat app's heading (no host with projects, and nothing below them).
   const syncAt = (
     rows.find((row) => row.kind === 'chats-head') ??
     rows.find((row) => row.key === 'label:open') ??
@@ -572,7 +567,6 @@ export function WorkThreads() {
         <MissingDone hosts={row.hosts} />
       ) : row.kind === 'chats-head' ? (
         <ChatsHead
-          host={row.host}
           folded={row.folded}
           attention={row.attention}
           onStart={newWork.startChat}

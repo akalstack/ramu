@@ -21,8 +21,6 @@ export interface DoneFilter {
   chat?: string
   /** Threads that chats on other hosts started here: with what those started, part of a chat's list and not of Threads. */
   roots?: string[]
-  /** False when the host's chats in the app are off, so their threads list with the others. */
-  inAppChats?: boolean
   /** Only threads of these projects. */
   projects?: string[]
   /** Only threads whose title or project holds these words, ignoring case. */
@@ -84,7 +82,7 @@ export function doneThreadsIn<T extends Indexed>(
     (!projects || projects.has(task.projectId)) &&
     threadMatches(task, projectName(task.projectId), filter.query)
   if (filter.list === 'all') return tasks.filter(wanted)
-  const { groups, rest, chatThreads } = listsIn(tasks, filter)
+  const { rest, chatThreads } = listsIn(tasks, filter)
   const leader = tasks.find((task) => task.id === filter.chat)
   const listed =
     filter.list === 'chat'
@@ -92,12 +90,7 @@ export function doneThreadsIn<T extends Indexed>(
         leader && !isConversation(leader)
         ? threadsOf(leader.id, tasks)
         : chatThreads
-      : [
-          ...rest,
-          ...(filter.inAppChats === false
-            ? groups.flatMap((group) => (group.kind === 'in-app' ? Object.values(group.work).flat() : []))
-            : []),
-        ]
+      : rest
   return (listed as T[]).filter(wanted)
 }
 

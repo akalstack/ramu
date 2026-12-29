@@ -513,7 +513,7 @@ function Shell() {
   }
   const latestShowThreadPane = useRef(showThreadPane)
   latestShowThreadPane.current = showThreadPane
-  // Undefined with chats off on every host, so only threads are offered.
+  // Undefined when no host has projects, so only threads are offered.
   const openNewChat = useStartChat()
   const canChat = !!openNewChat
   const latestStartChat = useRef(() => {})

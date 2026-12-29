@@ -173,13 +173,6 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   },
   {
     section: 'chat-apps',
-    title: 'Projects in Ramu',
-    path: 'inAppChat',
-    help: 'Talk to Ramu inside the app to get work done across your repositories: it picks repositories, starts threads and tells you how they went. Your projects are listed first under Projects. Turning it off archives them.',
-    words: 'chat in app conversation orchestrate assistant talk ask ramu chats chat apps channels',
-  },
-  {
-    section: 'chat-apps',
     title: 'Linked chat apps',
     words:
       'telegram discord slack whatsapp chat app bot token channel allowlist owner can ask people group reactions mute unlink link',

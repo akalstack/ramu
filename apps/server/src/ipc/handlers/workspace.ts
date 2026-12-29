@@ -79,6 +79,7 @@ const doneFilterSchema = z
     list: z.enum(['all', 'threads', 'chat']),
     chat: id.optional(),
     roots: z.array(id).max(2000).optional(),
+    // Sent by an older app for a host whose projects were off; they are always on, so it changes nothing.
     inAppChats: z.boolean().optional(),
     projects: z.array(id).max(2000).optional(),
     query: z.string().max(200).optional(),

@@ -13,7 +13,6 @@ export type ToggleKey =
   | 'addressReviewComments'
   | 'autoTitles'
   | 'threadsStartThreads'
-  | 'inAppChat'
   | 'modelPerTask'
   | 'neverPaidOverage'
   | 'deleteMergedBranches'

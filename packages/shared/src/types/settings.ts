@@ -152,7 +152,7 @@ export interface AppPreferences extends WorkspaceDefaults {
   busyMessageAction: 'queue' | 'steer'
   /** Agents may start threads the person owns, here and on other hosts, and a paired host's agents may start them here. */
   threadsStartThreads: boolean
-  /** Chats with Ramu inside the app, listed first under Chats, to orchestrate threads as a chat app does; on by default. */
+  /** Always true: chats in the app can't be turned off. Kept for older apps, which read it and can still save it. */
   inAppChat: boolean
   /** Days a chat's history is kept (in the app or a chat app's conversation); older rows are deleted. 0 keeps it. */
   chatHistoryDays: number
