@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { OPEN_AGAIN_URL, recoverPage } from '../src/main/pageRecovery'
+import { OPEN_AGAIN_URL, recoverPage, stopConditions } from '../src/main/pageRecovery'
 
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
 
 function setup(options: { url?: string } = {}) {
-  const listeners: Record<string, (event: never, detail: never) => void> = {}
+  const listeners: Record<string, (...details: never[]) => void> = {}
   const reload = vi.fn()
+  const stop = vi.fn()
+  const failed = vi.fn()
   const window = {
     destroyed: false,
     isDestroyed(): boolean {
@@ -15,12 +17,13 @@ function setup(options: { url?: string } = {}) {
     webContents: {
       getURL: () => options.url ?? 'file:///app/index.html',
       reload,
-      on: (event: string, listener: (event: never, detail: never) => void) => (listeners[event] = listener),
+      stop,
+      on: (event: string, listener: (...details: never[]) => void) => (listeners[event] = listener),
     },
   }
   const load = vi.fn()
   const showStopped = vi.fn()
-  recoverPage(window, { load, showStopped })
+  recoverPage(window, { load, showStopped, failed })
   const crash = async (reason = 'crashed') => {
     listeners['render-process-gone']!({} as never, { reason } as never)
     await vi.advanceTimersByTimeAsync(1)
@@ -30,7 +33,14 @@ function setup(options: { url?: string } = {}) {
     listeners['will-navigate']!({ preventDefault } as never, url as never)
     return preventDefault
   }
-  return { window, load, showStopped, crash, navigate, reload }
+  const startLoad = (isMainFrame = true) =>
+    listeners['did-start-navigation']!({ isMainFrame, isSameDocument: false } as never)
+  const shown = () => listeners['did-navigate']!()
+  const fail = async (code = -6, isMainFrame = true) => {
+    listeners['did-fail-load']!({} as never, code as never, 'ERR' as never, '' as never, isMainFrame as never)
+    await vi.advanceTimersByTimeAsync(1)
+  }
+  return { startLoad, shown, fail, stop, failed, window, load, showStopped, crash, navigate, reload }
 }
 
 it('loads the page again after its process stops, however it stopped', async () => {
@@ -82,4 +92,44 @@ it('keeps loading a page whose stops are minutes apart', async () => {
   }
   expect(reload).toHaveBeenCalledTimes(6)
   expect(showStopped).not.toHaveBeenCalled()
+})
+
+it('loads a page that could not be loaded again, then lets the person decide', async () => {
+  const { fail, load, showStopped, failed } = setup()
+  await fail()
+  await fail()
+  expect(load).toHaveBeenCalledTimes(2)
+  expect(failed).toHaveBeenLastCalledWith('A window could not load its page: ERR (-6)')
+  await fail()
+  expect(load).toHaveBeenCalledTimes(2)
+  expect(showStopped).toHaveBeenCalledOnce()
+})
+
+it('leaves a load alone that another one replaced, or that was of a frame in the page', async () => {
+  const { fail, load, failed } = setup()
+  await fail(-3)
+  await fail(-6, false)
+  expect(load).not.toHaveBeenCalled()
+  expect(failed).not.toHaveBeenCalled()
+})
+
+it('starts a load over that never begins to show, and no other', async () => {
+  const { startLoad, shown, load, stop } = setup()
+  startLoad()
+  shown()
+  startLoad(false)
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(load).not.toHaveBeenCalled()
+  startLoad()
+  await vi.advanceTimersByTimeAsync(20_001)
+  expect(stop).toHaveBeenCalledOnce()
+  expect(load).toHaveBeenCalledOnce()
+})
+
+it('notes what the computer was like, without anything of the person’s', () => {
+  const at = { startedMs: 600_000, freeBytes: 1.5 * 1024 ** 3, totalBytes: 16 * 1024 ** 3 }
+  expect(stopConditions({ ...at, wokeMs: 120_000 })).toBe(
+    'Ramu had been open for 10 min\nThe computer had been awake for 2 min\n1.5 GB of 16.0 GB memory was free',
+  )
+  expect(stopConditions({ ...at, wokeMs: null })).toContain('had not slept since then')
 })

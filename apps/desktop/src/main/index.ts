@@ -58,7 +58,7 @@ import { serviceIsIdle } from '@ramu/shared/serviceIdle'
 import { ServiceRestart } from './serviceRestart'
 import { ServiceWatch } from './serviceWatch'
 import { AppDialogs } from './appDialogs'
-import { OPEN_AGAIN_URL, recoverPage } from './pageRecovery'
+import { OPEN_AGAIN_URL, recoverPage, stopConditions } from './pageRecovery'
 import { UNATTENDED_IDLE_SECONDS, installsAtLaunch, mayInstallUnattended } from './unattendedUpdate'
 import { rememberBounds, savedBounds } from './windowBounds'
 import { runtimeBuild } from '@ramu/server/build'
@@ -69,7 +69,7 @@ import { missedRowsLine } from '@ramu/shared/chat/missedRows'
 import type { AppUpdateStatus } from '@ramu/shared/updates'
 import { configureDesktopLanguage, desktopLanguage, t } from './localization'
 import { existsSync, writeFileSync } from 'node:fs'
-import { homedir, release } from 'node:os'
+import { freemem, homedir, release, totalmem } from 'node:os'
 import { systemHostName } from '@ramu/server/hostName'
 import { type AppPreferences } from '@ramu/shared/types'
 import { basename, dirname, isAbsolute, join, resolve as resolvePath } from 'node:path'
@@ -403,12 +403,15 @@ async function main() {
         cancelId: 1,
       })
     ).response === 0
+  const startingWords = {
+    title: t('Starting Ramu…'),
+    detail: t('The first start after installing or updating can take up to a minute.'),
+  }
   const runtime =
     e2eHeadless || launchedForPairing || quietStart
       ? await ensureRuntime(userData, daemonPath, process.execPath, 120_000, async () => updateRestart)
       : await whileStarting(() => ensureRuntime(userData, daemonPath, process.execPath, 120_000, replaceOutdated), {
-          title: t('Starting Ramu…'),
-          detail: t('The first start after installing or updating can take up to a minute.'),
+          ...startingWords,
           background: loaderBackground,
         })
   const serviceIdle = () =>
@@ -532,15 +535,28 @@ async function main() {
         client: { kind: 'desktop', version: app.getVersion(), platform: process.platform },
       },
     ]).catch(() => {})
+  const openedAt = Date.now()
+  let wokeAt: number | null = null
+  powerMonitor.on('resume', () => (wokeAt = Date.now()))
+  const conditions = () =>
+    stopConditions({
+      startedMs: Date.now() - openedAt,
+      wokeMs: wokeAt === null ? null : Date.now() - wokeAt,
+      freeBytes: freemem(),
+      totalBytes: totalmem(),
+    })
   app.on('render-process-gone', (_event, contents, details) => {
     // Only the built-in browser's pages keep a session of their own; a website that stops is not Ramu's window.
     const what = contents.session === session.defaultSession ? 'A window' : 'A page in the built-in browser'
     if (details.reason !== 'clean-exit')
-      desktopCrash(`${what} stopped: ${details.reason} (exit code ${details.exitCode})`, '')
+      desktopCrash(`${what} stopped: ${details.reason} (exit code ${details.exitCode})`, conditions())
   })
   app.on('child-process-gone', (_event, details) => {
     if (details.reason !== 'clean-exit' && details.reason !== 'killed')
-      desktopCrash(`The ${details.type} process stopped: ${details.reason} (exit code ${details.exitCode})`, '')
+      desktopCrash(
+        `The ${details.type} process stopped: ${details.reason} (exit code ${details.exitCode})`,
+        conditions(),
+      )
   })
   process.on('uncaughtExceptionMonitor', (error) =>
     desktopCrash(error instanceof Error ? `${error.name}: ${error.message}` : String(error), error?.stack ?? ''),
@@ -941,6 +957,7 @@ async function main() {
   const keepPageOpen = (window: BrowserWindow, load: () => unknown) =>
     recoverPage(window, {
       load,
+      failed: (message) => desktopCrash(message, conditions()),
       showStopped: () =>
         window.loadURL(
           plainPage({
@@ -954,6 +971,11 @@ async function main() {
         ),
     })
   keepPageOpen(win, loadShell)
+  // The window is on screen before the app is ready to load its page. Should that take a moment, it says so instead of
+  // standing empty; loading the page takes this one's place.
+  const preparing = setTimeout(() => {
+    win.loadURL(plainPage({ ...startingWords, background: windowColor() })).catch(() => {})
+  }, 1000)
   // On Windows a Squirrel install starts through Update.exe, which follows the app across updates; a launcher that
   // named the versioned Ramu.exe would break after the next one.
   const squirrelUpdate = join(dirname(process.execPath), '..', 'Update.exe')
@@ -2454,7 +2476,9 @@ async function main() {
     // Dep". Modules kept from earlier runs in this profile's HTTP cache hold old hashes, so start every dev run clean.
     await win.webContents.session.clearCache()
   }
-  await loadShell()
+  clearTimeout(preparing)
+  // A load that fails is tried again (`recoverPage`), so it does not end the start.
+  await loadShell().catch((error: unknown) => console.warn('[ramu] the window did not load', error))
 
   openArtifactWindow = (hostId, artifactId) => artifactWindows.open(hostId, artifactId)
   for (const { hostId, artifactId } of queuedArtifacts.splice(0)) artifactWindows.open(hostId, artifactId)
