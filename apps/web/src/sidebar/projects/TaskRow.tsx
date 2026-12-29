@@ -57,6 +57,7 @@ import { FadeText } from '../../FadeText'
 import { ICON_BUTTON_CLASS } from './constants'
 import { InlineEdit } from './InlineEdit'
 import { TaskEnd, useStateIconIsPullRequest } from './TaskStateIcon'
+import { useRowStatus, useRowWaiting } from './useRowStatus'
 import { rowWaits } from './WaitedThreads'
 import type { WaitedThreadsLine } from '@ramu/shared/chat/waitedThreads'
 import type { ThreadBoardCount } from '@ramu/shared/chat/threadBoard'
@@ -72,7 +73,7 @@ import { readCardAhead } from './hoverCardData'
 import { rowRequest, rowRequestText } from './rowRequest'
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card'
 import { HOVER_OPEN_DELAY_MS, useHoverIntent } from '../../lib/hoverIntent'
-import { statusKind, threadStatus, type ThreadStatus } from '@ramu/shared/chat/threadStatus'
+import { statusKind, type ThreadStatus } from '@ramu/shared/chat/threadStatus'
 import { threadSelection, useThreadSelection } from './threadSelection'
 import { useBulkActionsContext } from './ThreadSelectionBar'
 import { hasOfflineCopy } from '../../workspace/offlineCopy'
@@ -238,11 +239,8 @@ export function TaskRow({
   // right edge: after the time on a one-line row, under it on the context line of a two-line row.
   const outboxed = useWaitingMessages(task.id, host.id)
   const unsent = useUnsentMessages(task.id, host.id)
-  const waitingCount = (outboxed?.count ?? 0) + unsent.waiting + unsent.failed
-  const waiting = waitingCount > 0 && {
-    count: waitingCount,
-    attention: !!outboxed?.attention || unsent.failed > 0,
-  }
+  // A host whose state is not known yet is taken as reachable, as its outbox does.
+  const waiting = useRowWaiting(task.id, { outboxed, unsent }, !host.status || host.status === 'connected')
   const waitingLabel =
     waiting &&
     t(waiting.count === 1 ? '1 message waiting to send' : '{0} messages waiting to send', { '0': waiting.count })
@@ -409,8 +407,7 @@ export function TaskRow({
       if (!offlineCard) readCardAhead(host.id, task, viewOnly)
     },
   })
-  // Done says all there is to say of it, as its check mark does.
-  const status = done ? null : threadStatus(task, unread, task.goalState)
+  const status = useRowStatus(task, unread, done)
   const actionButtons = (
     <>
       <Button

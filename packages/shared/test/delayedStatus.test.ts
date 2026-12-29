@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { delayedStatusDeadline, shownDelayedStatus, stepDelayedStatus } from '../src/chat/delayedStatus'
+import {
+  delayedStatusDeadline,
+  shownDelayedStatus,
+  stepDelayedStatus,
+  waitDelay,
+  WAIT_SHOW_DELAY_MS,
+} from '../src/chat/delayedStatus'
 
 describe('delayed status', () => {
   it('never shows a sync that finishes quickly', () => {
@@ -31,5 +37,20 @@ describe('delayed status', () => {
     const other = stepDelayedStatus(shown, 'b', 'syncing', 450)
     expect(shownDelayedStatus(other)).toBeNull()
     expect(shownDelayedStatus(stepDelayedStatus(shown, 'b', null, 450))).toBeNull()
+  })
+
+  it('shows at once without a delay, also when the reason for one goes while it waits', () => {
+    expect(shownDelayedStatus(stepDelayedStatus(null, 'a', 'waiting', 0, 0))).toBe('waiting')
+    const pending = stepDelayedStatus(null, 'a', 'waiting', 0, 3000)
+    expect(shownDelayedStatus(stepDelayedStatus(pending, 'a', 'waiting', 100, 0))).toBe('waiting')
+  })
+
+  it('leaves a wait unsaid for the rest of its delay, and says one that is already old', () => {
+    expect(waitDelay(undefined, 10_000)).toBe(WAIT_SHOW_DELAY_MS)
+    expect(waitDelay(10_000, 10_000)).toBe(WAIT_SHOW_DELAY_MS)
+    expect(waitDelay(9000, 10_000)).toBe(WAIT_SHOW_DELAY_MS - 1000)
+    expect(waitDelay(1000, 10_000)).toBe(0)
+    // A host whose clock runs ahead never makes it longer.
+    expect(waitDelay(60_000, 10_000)).toBe(WAIT_SHOW_DELAY_MS)
   })
 })

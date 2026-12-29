@@ -1,7 +1,8 @@
 import { threadTime } from '@ramu/shared/doneThreads'
 import { rowEmphasis, rowStateWord, showsStateWord, threadRowState } from '@ramu/shared/chat/threadRowFact'
 import { threadLifecycle } from '@ramu/shared/chat/threadLifecycle'
-import { threadStatus } from '@ramu/shared/chat/threadStatus'
+import { threadStatus, turnWait, WORKING_STATUS } from '@ramu/shared/chat/threadStatus'
+import { waitDelay } from '@ramu/shared/chat/delayedStatus'
 import { waitedThreadsLine } from '@ramu/shared/chat/waitedThreads'
 import { pausedHeadline, workingHeadline } from '@ramu/shared/chat/turnHeadline'
 import { workClock, workedFor } from '@ramu/shared/chat/turnPauses'
@@ -11,6 +12,7 @@ import { View } from 'react-native'
 import { ago, useSay, useT, type Strings } from '../i18n'
 import { Check, CircleHelp, Clock, GitPullRequest } from '../icons'
 import { rowGoal } from '../runtime/rowGoal'
+import { useDelayedStatus } from '../runtime/useDelayedStatus'
 import type { Chat } from '../runtime/types'
 import { font, useTheme } from '../theme'
 import { StatusGlyph } from './StatusGlyph'
@@ -38,11 +40,16 @@ const SHORT = {
 export function useThreadRowState(chat: Chat, { unread, done }: { unread: boolean; done: boolean }) {
   const say = useSay()
   const strings = useT()
+  // A turn just sent reads as work until its wait for room has lasted, as on the desktop.
+  const wait = chat.pending || done ? null : turnWait(chat, rowGoal(chat))
+  const waitShows = useDelayedStatus(chat.id, wait && 'waiting', wait ? waitDelay(wait.since, Date.now()) : undefined)
   // Done says all there is to say of it, as its check mark does.
   const status =
     chat.pending || done
       ? null
-      : threadStatus(chat, unread && (chat.status === 'idle' || chat.status === 'ready-for-review'), rowGoal(chat))
+      : wait && !waitShows
+        ? WORKING_STATUS
+        : threadStatus(chat, unread && (chat.status === 'idle' || chat.status === 'ready-for-review'), rowGoal(chat))
   // While its agent waits on threads still at work it names them or counts them, in the colour of what they ask.
   const waits = status ? waitedThreadsLine(threadLifecycle(chat, rowGoal(chat)).waiting, chat.waitingOn) : null
   // A wait for the host names what it waits for and its place in line, so it is worded from its values.
@@ -79,14 +86,18 @@ export function ThreadRowMark({
   chat,
   state: { mark, status, fullText },
   hidePull = false,
+  starting = false,
 }: {
   chat: Chat
   state: ThreadRowState
   hidePull?: boolean
+  /** A new thread on its way to a host that is there: it starts, it does not wait. */
+  starting?: boolean
 }) {
   const say = useSay()
   const { c } = useTheme()
-  if (chat.pending) return <Clock size={13} color={c.text2} />
+  if (chat.pending)
+    return starting ? <StatusGlyph status="running" label={say('Starting…')} /> : <Clock size={13} color={c.text2} />
   const pull = mark === 'checks-failed' || mark === 'checks-running'
   if (!mark || (hidePull && pull)) return null
   if (mark === 'running' || mark === 'failed' || mark === 'held')

@@ -256,10 +256,14 @@ it("counts a thread's waiting messages, across a restart, and says when one fail
   box.add('a', 'bad', [], [], 'task')
   box.add('a', 'after', [], [], 'task')
   box.add('b', 'elsewhere', [], [], 'other')
-  expect(waitingMessages(box.snapshot(), 'task')).toEqual({ count: 2, attention: false })
-  expect(waitingMessages(setup({ store }).box.snapshot(), 'task')).toEqual({ count: 2, attention: false })
+  expect(waitingMessages(box.snapshot(), 'task')).toEqual({ count: 2, attention: false, since: expect.any(Number) })
+  expect(waitingMessages(setup({ store }).box.snapshot(), 'task')).toEqual({
+    count: 2,
+    attention: false,
+    since: expect.any(Number),
+  })
   await goOnline()
-  expect(waitingMessages(box.snapshot(), 'task')).toEqual({ count: 2, attention: true })
+  expect(waitingMessages(box.snapshot(), 'task')).toEqual({ count: 2, attention: true, since: expect.any(Number) })
   expect(waitingMessages(box.snapshot(), 'other')).toBeNull()
 })
 
