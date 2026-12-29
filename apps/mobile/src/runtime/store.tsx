@@ -373,7 +373,7 @@ export interface Store extends State {
    * failed, or null.
    */
   caughtUp(computerId: string, sessionId: string): Promise<string | null>
-  /** Whether this transcript has been read from its host since the app started, even if it turned out to be empty. */
+  /** Whether this phone holds the whole transcript as its host last gave it, even if that turned out to be empty. */
   transcriptRead(computerId: string, sessionId: string): boolean
   /** Reads an open thread again after its opening read failed; resolves as `caughtUp` does. */
   rereadThread(computerId: string, sessionId: string): Promise<string | null>
@@ -675,6 +675,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const written = useRef(new Map<string, Set<number>>())
   // The host's change counter for each transcript held in `eventRows`, so a refresh reads only what changed.
   const changeCursors = useRef(new Map<string, number>())
+  // How often each transcript was read by itself or let go of, so a host read that began earlier leaves it alone.
+  const transcriptMoves = useRef(new Map<string, number>())
+  const transcriptMoved = (key: string) => transcriptMoves.current.set(key, (transcriptMoves.current.get(key) ?? 0) + 1)
   // Threads on screen, by scoped session id: they always read in full.
   const shownSessions = useRef(new Set<string>())
   // How many screens show each of them: a helper's screen closing over its thread leaves the thread on screen.
@@ -1290,6 +1293,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const listedState = task.executionState ?? newestSessions.get(task.id)?.state
         const mark = transcriptMark({ ...task, mainSession }, appRelease())
         const known = ref.current.chats.find((c) => c.computerId === id && c.taskId === task.id)
+        const ownKey = session && scoped(id, session.id)
+        const movesBefore = ownKey && transcriptMoves.current.get(ownKey)
+        /** Opening the thread read it meanwhile, or is reading it: that has more of it than this read of the host. */
+        const readApart = () =>
+          !!ownKey && (threadsReading.current.has(ownKey) || transcriptMoves.current.get(ownKey) !== movesBefore)
         const listed = (known: Chat, sessionId: string, fields: Partial<Chat> = {}) => {
           if (!current()) return
           const place = {
@@ -1318,10 +1326,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             awaitingDelivery,
             staleWork,
           })
-          // The event stream already keeps this transcript current; only the task's own fields (title, pin, branch) may differ.
-          if (!reads && streamed) return listed(known, session.id)
+          const shown = shownSessions.current.has(key)
+          // The event stream already keeps this transcript current; only the task's own fields (title, pin, branch) may
+          // differ. One on screen that was never read whole, as after a dropped connection, is read again here.
+          if (!reads && streamed && !(shown && !changeCursors.current.has(key))) return listed(known, session.id)
           // The thread on screen and one asked for are read by themselves, once, whichever asks first.
-          if (shownSessions.current.has(key) || (typeof depth === 'object' && depth.has(task.id))) {
+          if (shown || (typeof depth === 'object' && depth.has(task.id))) {
             if (!mainSession || threadsReading.current.has(key) || connection.read.get(key) !== mainSession.cursor)
               await readThread(id, task.id, session.id)
             return listed(known, session.id)
@@ -1334,6 +1344,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             return {
               revision: 0,
               cursor: undefined as number | undefined,
+              reset: true,
               events: [] as { seq: number; event: AgentEvent }[],
             }
           const key = scoped(id, session.id)
@@ -1342,18 +1353,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           const focused = typeof depth === 'object' && depth.has(task.id)
           if (!focused && !changeCursors.current.has(key) && !shownSessions.current.has(key)) {
             const tail = await read('agent.tail', session.id, 'later')
-            return { revision: 0, cursor: undefined, events: tail.events }
+            return { revision: 0, cursor: undefined, reset: true, events: tail.events }
           }
           const held = eventRows.current.get(key)
           const lastSeq = held ? Math.max(0, ...held.keys()) : 0
-          const result = await readTranscriptChanges(
+          return readTranscriptChanges(
             (from, after) => read('agent.changes', session.id, from, lastSeq, true, after, 'later'),
             held ? (changeCursors.current.get(key) ?? 0) : 0,
           )
-          // Rows that arrived live while this read was in flight are in the map now; apply over those.
-          const rows = mergeTranscript(eventRows.current.get(key), result)
-          return { revision: result.revision, cursor: result.cursor, events: transcriptRows(rows) }
         }
+        let events: AgentEvent[] = []
+        let seqs: number[] = []
+        let apart = false as boolean
         const bundle = await readTranscriptBundle(
           [
             readTranscript(),
@@ -1363,8 +1374,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           current,
           (snapshot) => {
             if (!session) return
+            if ((apart = readApart())) return
             const key = scoped(id, session.id)
-            eventRows.current.set(key, new Map(snapshot.events.map((x) => [x.seq, x.event])))
+            // Applied to the rows held now, with what arrived live while this read was in flight.
+            const rows = transcriptRows(mergeTranscript(eventRows.current.get(key), { ...snapshot, cursor: 0 }))
+            events = rows.map((x) => x.event)
+            seqs = rows.map((x) => x.seq)
+            eventRows.current.set(key, new Map(rows.map((x) => [x.seq, x.event])))
             if (snapshot.cursor !== undefined) changeCursors.current.set(key, snapshot.cursor)
             revisions.set(session.id, snapshot.revision)
           },
@@ -1373,15 +1389,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         // A long thread's rows take the JavaScript thread for a moment, which a screen sliding in needs.
         await screenSlide.rest()
         if (!current()) return
-        const [snapshot, bindings, goal] = bundle
-        const events = snapshot.events.map((x) => x.event)
+        const reading = apart && ref.current.chats.find((c) => c.computerId === id && c.sessionId === session?.id)
+        if (reading) return listed(reading, reading.sessionId!)
+        const [, bindings, goal] = bundle
         const queue = [...events].reverse().find((e) => e.kind === 'queue')
         const text = [...events].reverse().find((e) => e.kind === 'text' || e.kind === 'user')
         const reply = events.findLast((e) => e.kind === 'text' && !e.agentId)
         // The host's own reading, as the desktop uses it: the main session's state and the task's status. Rebuilding
         // them from events disagreed with it, since hosts do not record a state event for every run and finish.
         const sessionState = listedState
-        const seqs = snapshot.events.map((x) => x.seq)
         const completeBlocksOnly = sessionState === 'running' || sessionState === 'starting'
         const key = session ? scoped(id, session.id) : undefined
         const held = key ? eventRows.current.get(key) : undefined
@@ -1433,7 +1449,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           // A worktree's own branch, or the branch its checkout has out; a current-checkout thread has none of its own.
           branch: bindings ? (bindings[0]?.taskBranch ?? bindings[0]?.checkedOut ?? '') : (task.branch ?? ''),
         }
-        chats.push({ taskId: task.id, chat: () => chat })
+        chats.push({
+          taskId: task.id,
+          // The rest of the host may take long enough for the person to open the thread and read all of it.
+          chat: (held) =>
+            held && held.sessionId === chat.sessionId && readApart()
+              ? listedThread(held, task, {
+                  id: held.id,
+                  sessionId: held.sessionId,
+                  projectId: chat.projectId,
+                  computerId: id,
+                })
+              : chat,
+        })
       })
       if (!current()) return
       // Both are pushed as they change; only a reconnect can have missed anything.
@@ -1557,6 +1585,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       eventRows.current.set(key, rows)
       changeCursors.current.set(key, result.cursor)
+      transcriptMoved(key)
+      // This read has what a read of the host still holds back; applied later, it would put older text back.
+      const buffered = buffers.current.get(id)
+      if (buffered)
+        buffers.current.set(
+          id,
+          buffered.filter((payload) => payload.sessionId !== sessionId || payload.event.kind === 'state'),
+        )
       connection.read.set(key, result.cursor)
       if (!changed.length && !result.reset && !reading.live.length) return
       if (result.reset) {
@@ -1587,6 +1623,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     clearTimeout(rebuilds.current.get(key)?.timer)
     rebuilds.current.delete(key)
     for (const held of [eventRows, builds, written, changeCursors, rebuildCosts]) held.current.delete(key)
+    transcriptMoved(key)
     for (const connection of connections.current.values()) connection.read.delete(key)
     openedSessions.current.delete(key)
   }
@@ -1623,6 +1660,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!chat?.sessionId) return false
     const { computerId: id, sessionId } = chat
     const key = scoped(id, sessionId)
+    // Its opening read brings the request too, and more.
+    await threadsReading.current.get(key)?.done.catch(() => {})
+    const moves = transcriptMoves.current.get(key)
     const read = await readRequestRows({
       held: eventRows.current.get(key),
       cursor: changeCursors.current.get(key),
@@ -1631,6 +1671,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       tail: () => invoke(id, 'agent.tail', sessionId, 'later'),
       changes: (from, lastSeq, after) => invoke(id, 'agent.changes', sessionId, from, lastSeq, true, after, 'later'),
     })
+    // Opened or let go of meanwhile: these rows would be put on a transcript they were not read for.
+    if (threadsReading.current.has(key) || transcriptMoves.current.get(key) !== moves) return readRequests(chatId)
     eventRows.current.set(key, read.apply(eventRows.current.get(key)))
     if (read.cursor !== undefined) changeCursors.current.set(key, read.cursor)
     // Rows were put in from outside the live stream, so the next build starts over.
@@ -3239,7 +3281,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     },
     changeChat: (id, patch, call, key) => changeRow(pending, id, patch, call, key),
     caughtUp: (id, sessionId) => catchUps.current.get(scoped(id, sessionId)) ?? Promise.resolve(null),
-    transcriptRead: (id, sessionId) => eventRows.current.has(scoped(id, sessionId)),
+    transcriptRead: (id, sessionId) => changeCursors.current.has(scoped(id, sessionId)),
     rereadThread: (id, sessionId) => readOpened(id, sessionId) ?? Promise.resolve(null),
     loadRequests: (chatId) => latestCalls.current.readRequests(chatId),
     subscribe: stableCalls.subscribe,

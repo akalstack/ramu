@@ -195,3 +195,146 @@ test('an open thread whose reply was left out reads it when the row after it arr
   assert.equal(phone.asked(from)['agent.changes'].times, 1, 'a row in turn reads nothing')
   close()
 })
+
+/** A thread whose last turn is longer than the last rows a host sends first, so those are only its work. */
+const longTurn = (id) => {
+  const events = transcriptOf(900)
+  for (const row of events)
+    if (row.seq > 441)
+      row.event = { kind: 'tool-use', toolUseId: `u${row.seq}`, name: 'Bash', summary: 'ls', input: 'ls' }
+  events[440].event = { kind: 'user', text: 'The long task', at: 1_790_000_000_000, messageId: 'long' }
+  events[899].event = { kind: 'text', text: 'The long task is done' }
+  return { id, events }
+}
+const isWhole = (phone, id) =>
+  ['Question 0.', 'The long task"', 'The long task is done'].every((text) => said(phone, id).includes(text)) &&
+  phone.store.transcriptRead('h', `s-${id}`)
+const whole = (phone, id) => until(() => isWhole(phone, id), 'its first message, its last one and its reply', 2000)
+/** A host whose answers to `method` wait until `release`, as they were when asked. */
+const holding = (threads, method, only = () => true) => {
+  const host = hostOf(threads)
+  const held = []
+  return {
+    held,
+    release: () => held.splice(0).forEach((go) => go()),
+    /** Lets every answer through until `done`. */
+    async let(done) {
+      const timer = setInterval(() => this.release(), 1)
+      await done.finally(() => clearInterval(timer))
+    },
+    answer: async (asked, args) => {
+      const result = structuredClone(await host(asked, args))
+      if (asked === method && only(args)) await new Promise((resolve) => held.push(resolve))
+      return result
+    },
+  }
+}
+
+test('opened during a start, a thread keeps all it read when the last rows the start asked for come later', async (t) => {
+  const threads = [longTurn('t0'), ...threadsOf(3).slice(1)]
+  const host = holding(threads, 'agent.tail', ([session]) => session === 's-t0')
+  // The phone knows the thread from before, without its rows, as after a cold start from a notification.
+  const first = await phoneStore(t, { answer: hostOf(threads) })
+  await listed(first)
+  const saved = await savedCopy(first)
+  await first.close()
+  const profile = { ...saved, chats: saved.chats.map((entry) => ({ ...entry, items: [], readMark: undefined })) }
+  const phone = await phoneStore(t, { answer: host.answer, profile })
+  await until(() => host.held.length, 'the last rows to be asked for')
+  assert.equal(phone.store.transcriptRead('h', 's-t0'), false)
+  const close = open(phone, 't0')
+  assert.equal(await phone.store.caughtUp('h', 's-t0'), null)
+  await whole(phone, 't0')
+  host.release()
+  await listed(phone)
+  await wait(150)
+  assert.ok(isWhole(phone, 't0'), 'still whole')
+  close()
+})
+
+test('opened while the rest of its host is still read, a thread keeps all it read when the list lands', async (t) => {
+  const threads = [longTurn('t0'), ...threadsOf(3).slice(1)]
+  const first = await phoneStore(t, { answer: hostOf(threads) })
+  await listed(first)
+  const saved = await savedCopy(first)
+  await first.close()
+  const profile = { ...saved, chats: saved.chats.map((entry) => ({ ...entry, items: [], readMark: undefined })) }
+  const host = holding(threads, 'agent.tail', ([session]) => session === 's-t2')
+  const phone = await phoneStore(t, { answer: host.answer, profile })
+  await until(() => host.held.length, 'another thread to be slow')
+  await wait(10)
+  const close = open(phone, 't0')
+  assert.equal(await phone.store.caughtUp('h', 's-t0'), null)
+  await whole(phone, 't0')
+  host.release()
+  await listed(phone)
+  await wait(150)
+  assert.ok(isWhole(phone, 't0'), 'still whole')
+
+  // What streams afterwards adds to it.
+  phone.push('agent:event', add(threads[0], reply('And one more thing')))
+  await until(() => said(phone, 't0').includes('And one more thing'), 'the live event')
+  await whole(phone, 't0')
+  close()
+})
+
+test('the last rows alone do not count as read, and a failed or dropped read of the rest is made again', async (t) => {
+  const threads = [longTurn('t0'), ...threadsOf(2).slice(1)]
+  const host = hostOf(threads)
+  let broken = true
+  const phone = await phoneStore(t, {
+    answer: (method, args) => {
+      if (method === 'agent.changes' && broken) throw new Error('The host took too long')
+      return host(method, args)
+    },
+  })
+  await listed(phone)
+  assert.ok(chat(phone, 't0').items.length, 'its last rows')
+  const close = open(phone, 't0')
+  assert.match(await phone.store.caughtUp('h', 's-t0'), /took too long/)
+  assert.equal(phone.store.transcriptRead('h', 's-t0'), false)
+  // A row written now does not make it whole.
+  phone.push('agent:event', add(threads[0], reply('Written meanwhile')))
+  await wait(10)
+  assert.equal(phone.store.transcriptRead('h', 's-t0'), false)
+  broken = false
+  await phone.store.refresh('h')
+  await until(() => phone.store.transcriptRead('h', 's-t0'), 'the thread to be read again')
+  await whole(phone, 't0')
+  assert.match(said(phone, 't0'), /Written meanwhile/)
+  close()
+})
+
+test('a request asked for as its thread opens does not put its last rows in place of the whole thread', async (t) => {
+  const threads = [longTurn('t0'), ...threadsOf(2).slice(1)]
+  const host = holding(threads, 'agent.tail')
+  const phone = await phoneStore(t, { answer: host.answer })
+  const chats = () => phone.store.chats.find((entry) => entry.taskId === 't0')
+  await until(() => host.held.length, 'the start to ask')
+  await host.let(listed(phone))
+  const asked = phone.store.loadRequests(chats().id)
+  await until(() => host.held.length, 'the last rows to be asked for')
+  const close = open(phone, 't0')
+  await phone.store.caughtUp('h', 's-t0')
+  await whole(phone, 't0')
+  await host.let(asked)
+  await wait(150)
+  assert.ok(isWhole(phone, 't0'), 'still whole')
+  close()
+})
+
+test('coming back after long away with another long turn shows all of it', async (t) => {
+  const threads = [longTurn('t0'), ...threadsOf(2).slice(1)]
+  const phone = await phoneStore(t, { answer: hostOf(threads) })
+  await listed(phone)
+  const close = open(phone, 't0')
+  await phone.store.caughtUp('h', 's-t0')
+  await away(phone, () => {
+    add(threads[0], { kind: 'user', text: 'Asked meanwhile', at: 1_790_000_900_000, messageId: 'later' })
+    for (let at = 0; at < 400; at++) add(threads[0], reply(`Part ${at}`))
+  })
+  await until(() => said(phone, 't0').includes('Part 399'), 'what it missed')
+  await whole(phone, 't0')
+  assert.match(said(phone, 't0'), /Asked meanwhile/)
+  close()
+})

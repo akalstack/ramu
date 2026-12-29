@@ -21,10 +21,12 @@ export function threadsToLetGo(
 export const isAtWork = (state: AgentSessionState | undefined) =>
   state === 'starting' || state === 'running' || state === 'needs-input'
 
-/** The last rows of a thread let go, from the start of a turn where there is one. */
+/** The last rows of a thread let go, from the start of a turn: more than `limit` when the last turn alone is longer. */
 export function rowsLeft<T extends { kind: string }>(items: readonly T[], limit = ROWS_LEFT): readonly T[] {
   if (items.length <= limit) return items
   const last = items.slice(-limit)
   const turn = last.findIndex((item) => item.kind === 'user')
-  return turn > 0 ? last.slice(turn) : last
+  if (turn >= 0) return last.slice(turn)
+  const start = items.findLastIndex((item) => item.kind === 'user')
+  return start < 0 ? last : items.slice(start)
 }
