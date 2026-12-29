@@ -712,12 +712,22 @@ export function plainLinkError(
   return { text: 'Could not link {0}. Make sure both hosts are online, then try again.', values: { 0: hostName } }
 }
 
-/** The words for a row's one state, the same on the desktop and the phone. */
-export const HOST_STATE_LABEL: Record<HostRowState, string> = {
+const HOST_STATE_LABEL: Record<HostRowState, string> = {
   linked: 'Linked',
   'not-linked': 'Not linked',
   offline: 'Offline',
   'needs-update': 'Needs an update',
+}
+
+/**
+ * The words for a card's one state, the same on the desktop and the phone. A link in one direction alone says so, unless
+ * the other direction could not be read.
+ */
+export function hostRowLabel(row: LinkedHostRow): string {
+  const oneWay =
+    row.state === 'linked' &&
+    [row.outgoing, row.incoming].some((direction) => !direction.linked && direction.check.state === 'not-linked')
+  return oneWay ? 'Linked one way' : HOST_STATE_LABEL[row.state]
 }
 
 /** Why a direction's switch is off or cannot be used, in words to translate; null when nothing needs saying. */
@@ -735,6 +745,9 @@ export function directionNote(
     return { text: 'Allow Change settings on {0} to change this.', values: { 0: names.viewed } }
   if (reason === 'view-only') return { text: 'View-only access cannot change linked hosts.' }
   if (!direction.check.ok && direction.check.reason === 'revoked-on-target')
-    return { text: '{0} ended this link. Turn it on to link again.', values: { 0: names.receiver } }
+    // Turned on at the host that turned it off, it is allowed at once; from the other one, that host is asked first.
+    return names.receiver === names.viewed
+      ? { text: 'Turned off on {0}. Turn it on to allow it again.', values: { 0: names.receiver } }
+      : { text: 'Turned off on {0}, which has to allow it again. Turn it on to ask.', values: { 0: names.receiver } }
   return null
 }

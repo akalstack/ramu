@@ -9291,7 +9291,10 @@ export const indonesian: Readonly<Record<string, string>> = {
   '{0} declined the link request.': '{0} menolak permintaan tautan.',
   '{0} did not approve the link in time. Try again and allow it there.': '{0} tidak menyetujui tautan tepat waktu. Coba lagi dan izinkan di sana.',
   '{0} does not accept link requests from your Ramu account. Turn that on in its Linked hosts settings, or connect to {0} directly.': '{0} tidak menerima permintaan tautan dari akun Ramu-mu. Nyalakan di pengaturan Host yang ditautkan miliknya, atau hubungkan langsung ke {0}.',
-  '{0} ended this link. Turn it on to link again.': '{0} mengakhiri tautan ini. Nyalakan untuk menautkan lagi.',
+  'Linked one way': 'Tertaut satu arah',
+  'Turned off on {0}. Turn it on to allow it again.': 'Dimatikan di {0}. Nyalakan untuk mengizinkannya lagi.',
+  'Turned off on {0}, which has to allow it again. Turn it on to ask.':
+    'Dimatikan di {0}, yang harus mengizinkannya lagi. Nyalakan untuk meminta.',
   '{0} is connected over SSH, which other hosts cannot use. Add it by its network address first.': '{0} terhubung lewat SSH, yang tidak bisa dipakai host lain. Tambahkan lewat alamat jaringannya dulu.',
   '{0} running threads depend on this link. Turning it off stops their sending host from following them; they keep running where they started.': '{0} thread yang berjalan bergantung pada tautan ini. Jika dimatikan, host pengirimnya berhenti mengikutinya; semuanya tetap berjalan di tempatnya dimulai.',
   '{0} runs an older Ramu. Update Ramu on {0} to view or change its linked hosts from here.': '{0} menjalankan Ramu versi lama. Perbarui Ramu di {0} untuk melihat atau mengubah host yang ditautkannya dari sini.',

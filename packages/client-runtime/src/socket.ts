@@ -128,6 +128,9 @@ export interface SocketInvokeOptions {
   unsent?: AbortSignal
 }
 
+/** The failure a view or an agent reads when a host's name was not found. It says "not reachable" so it counts as offline. */
+const ADDRESS_NOT_FOUND = 'This host is not reachable yet: its address could not be looked up'
+
 /** Shaped like a socket-level failure so `isTransportFailure` treats it as one: the outcome of the call is unknown. */
 const lost = (message: string, notSent = false) =>
   Object.assign(new Error(message), { code: 'ECONNRESET', ...(notSent ? { notSent: true } : {}) })
@@ -766,7 +769,7 @@ export class RuntimeSocket {
         else if (this.closed) finish(lost('The connection was closed', true))
         // A host known to be away answers a read at once; what is on screen stays, and it is read again when it is back.
         else if (options.read && this.downSince && Date.now() - this.downSince > AWAY_MS)
-          finish(lost('The host did not answer in time', true))
+          finish(lost(this.away(), true))
         // A one-shot caller (the CLI, the app starting its service) wants to know at once that nothing is listening.
         else if (options.failFast && !this.everReady && this.state === 'closed')
           finish(
@@ -776,10 +779,17 @@ export class RuntimeSocket {
       const onAbort = () => finish(new DOMException('Aborted', 'AbortError'))
       if (signal?.aborted) return onAbort()
       signal?.addEventListener('abort', onAbort, { once: true })
-      wait.timer = setTimeout(() => finish(lost('The host did not answer in time', true)), timeoutMs)
+      wait.timer = setTimeout(() => finish(lost(this.away(), true)), timeoutMs)
       this.waiters.add(check)
       check()
     })
+  }
+
+  /** Why the host could not be reached: its name was not found, which says nothing about the host, or it was silent. */
+  private away(): string {
+    return this.lastCode === 'ENOTFOUND' || this.lastCode === 'EAI_AGAIN'
+      ? ADDRESS_NOT_FOUND
+      : 'The host did not answer in time'
   }
 
   /** Drops the connection and stops reconnecting until `resume`, for a device with no usable network. */

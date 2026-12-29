@@ -686,6 +686,24 @@ it('answers a read at once while the host is known to be away, and still waits f
   socket.close()
 })
 
+it('says when a host’s address could not be looked up, and when the host was only silent', async () => {
+  const { socket, opened } = make()
+  socket.start()
+  const waiting = socket.whenReady(5000).catch((error: unknown) => error)
+  opened[0]!.handlers.onclose({ code: 'ENOTFOUND' })
+  await vi.advanceTimersByTimeAsync(5001)
+  expect(await waiting).toMatchObject({
+    message: 'This host is not reachable yet: its address could not be looked up',
+    notSent: true,
+  })
+  expect(isTransportFailure(await waiting)).toBe(true)
+  opened.at(-1)!.handlers.onclose({ code: 'ETIMEDOUT' })
+  const silent = socket.whenReady(100).catch((error: Error) => error.message)
+  await vi.advanceTimersByTimeAsync(101)
+  expect(await silent).toBe('The host did not answer in time')
+  socket.close()
+})
+
 it('a host that never answers does not slow another host', async () => {
   const silent = connected({ maxInFlight: 2 })
   const quick = connected({ maxInFlight: 2 })

@@ -189,7 +189,7 @@ export class RemoteThreads {
       // A host that cannot be reached is tried again until the start expires; an answer from the host is final.
       if (isTransportFailure(error) || /not connect|timed out|unreachable|ENOTFOUND|EHOSTUNREACH/i.test(message)) {
         this.db.prepare('UPDATE remote_threads SET error = ? WHERE id = ?').run(message, row.id)
-        return { pending: true }
+        return { pending: true, note: `It waits and is tried again by itself. ${message}` }
       }
       this.db
         .prepare("UPDATE remote_threads SET state = 'failed', request = NULL, error = ? WHERE id = ?")

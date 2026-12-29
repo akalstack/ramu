@@ -4,7 +4,7 @@ import type { AccountStatus, ListedHostInfo } from '@ramu/shared/account'
 import {
   agentSenders,
   directionNote,
-  HOST_STATE_LABEL,
+  hostRowLabel,
   isNeedsUpdateError,
   isPermissionError,
   linkedHostRows,
@@ -372,7 +372,7 @@ function HostLinkCard({
   }
 
   return (
-    <SettingsCard title={row.name} badges={<Pill tone={STATE_TONE[row.state]}>{t(HOST_STATE_LABEL[row.state])}</Pill>}>
+    <SettingsCard title={row.name} badges={<Pill tone={STATE_TONE[row.state]}>{t(hostRowLabel(row))}</Pill>}>
       <DirectionRow
         label={outLabel}
         note={note(out.work, row.outgoing, row.name)}

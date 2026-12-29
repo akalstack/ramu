@@ -3,7 +3,9 @@ import type { ListedHostInfo } from '../src/account'
 import type { AgentHostSummary, NetworkDevice } from '../src/types'
 import {
   canAgentsWorkOn,
+  directionNote,
   findLinkedHost,
+  hostRowLabel,
   linkedHostRows,
   normalizeHostName,
   linkTargetNamed,
@@ -229,6 +231,36 @@ describe('linkedHostRows', () => {
     expect(rows).toHaveLength(1)
     expect(rows[0]!.outgoing.check).toMatchObject({ ok: false, reason: 'revoked-on-target' })
     expect(rows[0]!.outgoing.canToggle).toBe(true)
+    expect(directionNote(rows[0]!.outgoing, { host: 'Mini', viewed: 'MacBook', receiver: 'Mini' })).toEqual({
+      text: 'Turned off on {0}, which has to allow it again. Turn it on to ask.',
+      values: { 0: 'Mini' },
+    })
+    expect(hostRowLabel(rows[0]!)).toBe('Not linked')
+  })
+
+  it('says a link works one way while the other host turned the other direction off', () => {
+    const row = (refused: boolean) =>
+      linkedHostRows({
+        viewedHost: { id: 'local', name: 'MacBook', status: 'connected', local: true },
+        computers: [{ id: 'c-mini', name: 'Mini', url: 'http://10.0.0.2:7788', status: 'connected' }],
+        hosts: [
+          {
+            id: 'l',
+            name: 'Mini',
+            address: 'http://x:1',
+            deviceId: 'd',
+            expiresAt: null,
+            addedAt: 1,
+            ...(refused ? { refused: true as const } : {}),
+          },
+        ],
+        listed: [],
+        incoming: [{ id: 'in', name: 'Mini (agents)', kind: 'host', maxAccess: 'edits', createdAt: 1, lastSeenAt: 1 }],
+      })[0]!
+    expect(row(false).state).toBe('linked')
+    expect(hostRowLabel(row(false))).toBe('Linked')
+    expect(row(true).incoming.linked).toBe(true)
+    expect(hostRowLabel(row(true))).toBe('Linked one way')
   })
 
   it('keeps a link of a host this app cannot reach linked, and lets it be turned off', () => {

@@ -1,10 +1,11 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { AUTH_SCHEME } from '@ramu/contracts'
 import type { ListedHostInfo } from '@ramu/shared/account'
 import { PAIR_REQUEST_PATH, PAIR_REVEAL_PATH } from '@ramu/shared/pairRequest'
+import { deviceProofKey, hostProof } from '@ramu/shared/hostProof'
 import type { HostCredentialStore } from '../src/credentials/store'
 import type { Workspace } from '../src/workspace/workspace'
 
@@ -21,6 +22,7 @@ vi.mock('@ramu/client-runtime', () => ({
   // A host from before identity checks, as these links without a host id are.
   fetchHost: vi.fn(async () => new Response(null, { status: 404 })),
 }))
+const { fetchHost } = await import('@ramu/client-runtime')
 const { AgentHostService } = await import('../src/remote/agentHosts')
 const { DeviceStore } = await import('../src/remote/devices')
 const { PairingError, PairingRequests } = await import('../src/remote/pairingRequests')
@@ -74,6 +76,80 @@ it('keeps its name when the host does not say one or another added host already 
   runtime.answer = [{ hostName: 'Other' }]
   await hosts.invoke(studio.id, 'hostThreads.status', [])
   expect(hosts.list().map((host) => host.name)).toEqual(['Studio', 'Build box'])
+})
+
+describe('when the saved address of a linked host leads nowhere', () => {
+  const LINK = 'https://ramu-example.akalstack.com'
+  const HOME = 'http://192.168.1.20:7788'
+  const answers = (url: string) =>
+    (runtime.runtimeInvoke.mock.calls as unknown as [{ url: string; sealKey?: string }][]).filter(
+      ([to]) => to.url === url,
+    )
+  const notFound = Object.assign(new Error('This host is not reachable yet: its address could not be looked up'), {
+    notSent: true,
+  })
+  /** A host linked over Ramu Link that also listens at home, where `at` says which host answers. */
+  const linked = async (at: string, extra: { sealKey?: string } = { sealKey: 'a'.repeat(64) }) => {
+    runtime.runtimePair.mockResolvedValueOnce({
+      token: 'token',
+      deviceId: 'device-1',
+      expiresAt: null,
+      hostId: 'studio-host',
+      ...extra,
+    } as never)
+    vi.mocked(fetchHost).mockImplementation(async (input) => {
+      const url = new URL(String(input))
+      const hostId = url.origin === LINK ? 'studio-host' : at
+      return Response.json({
+        hostId,
+        proof: hostProof(deviceProofKey('token'), hostId, url.searchParams.get('challenge')!),
+        routes: [LINK, HOME, 'http://203.0.113.9:7788'],
+      })
+    })
+    const hosts = service()
+    const { id } = await hosts.add(LINK, 'ABCDE-FGHJK', 'Studio')
+    await hosts.invoke(id, 'hostThreads.status', [])
+    // Its addresses are read after the answer, without holding it up.
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    runtime.runtimeInvoke.mockClear()
+    vi.mocked(fetchHost).mockClear()
+    return { hosts, id }
+  }
+  const down = (error: Error) =>
+    runtime.runtimeInvoke.mockImplementation((async (to: { url: string }) => {
+      if (to.url === LINK) throw error
+      return ['home']
+    }) as never)
+  afterEach(() => {
+    runtime.runtimeInvoke.mockImplementation(async () => runtime.answer)
+    vi.mocked(fetchHost).mockImplementation(async () => new Response(null, { status: 404 }))
+  })
+
+  it('reaches it at home once it proves itself there, sealed, and goes on there for the next calls', async () => {
+    const { hosts, id } = await linked('studio-host')
+    down(notFound)
+    await expect(hosts.invoke(id, 'hostThreads.status', [])).resolves.toEqual(['home'])
+    await expect(hosts.invoke(id, 'hostThreads.status', [])).resolves.toEqual(['home'])
+    expect(answers(LINK)).toHaveLength(1)
+    expect(answers(HOME)).toHaveLength(2)
+    expect(answers(HOME)[0]![0]).toMatchObject({ sealKey: 'a'.repeat(64) })
+    // An address on the public internet over plain HTTP is never tried.
+    expect(vi.mocked(fetchHost).mock.calls.every(([url]) => String(url).startsWith(HOME))).toBe(true)
+  })
+
+  it('sends nothing to another host that answers there, and says what was wrong', async () => {
+    const { hosts, id } = await linked('someone-else')
+    down(notFound)
+    await expect(hosts.invoke(id, 'hostThreads.status', [])).rejects.toThrow('its address could not be looked up')
+    expect(answers(HOME)).toHaveLength(0)
+  })
+
+  it('never repeats a call that may have reached the host', async () => {
+    const { hosts, id } = await linked('studio-host')
+    down(new Error('Connection lost before the host answered'))
+    await expect(hosts.invoke(id, 'hostThreads.start', [])).rejects.toThrow('Connection lost')
+    expect(answers(HOME)).toHaveLength(0)
+  })
 })
 
 const dirs: string[] = []
