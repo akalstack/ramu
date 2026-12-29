@@ -262,6 +262,17 @@ export function attributeServers(
 export const serverUrl = (server: Pick<ThreadServer, 'port' | 'host'>) =>
   server.host === '::1' ? `http://[::1]:${server.port}` : `http://localhost:${server.port}`
 
+const RESTARTED = 'Ramu stopped it, but another program started it again on port {0}. Quit that program to stop it.'
+
+/** What a host answers when a server it stopped is back at once, started by something else. */
+export const restartedMessage = (port: number) => RESTARTED.replace('{0}', String(port))
+
+/** That answer as a text to translate, or null for any other. */
+export function parseRestarted(message: string): { text: string; values: { 0: string } } | null {
+  const port = /started it again on port (\d+)\. Quit that program/.exec(message)?.[1]
+  return port ? { text: RESTARTED, values: { 0: port } } : null
+}
+
 /** Linux without `lsof`: `ss -Hltnp` lines such as `LISTEN 0 511 *:5173 *:* users:(("node",pid=12,fd=21))`. */
 export function parseSs(text: string): ListeningSocket[] {
   const lines: string[] = []

@@ -1,5 +1,6 @@
 // Plain words for a raw system error on the phone. No React Native in here, so it runs under node --test.
 import { parsePushHookMessage } from '@ramu/shared/pushHook'
+import { parseRestarted } from '@ramu/shared/servers'
 import { plainSystemError, systemErrorKind } from '@ramu/shared/systemErrors'
 
 /**
@@ -12,6 +13,8 @@ export function plainErrorText(
 ): string {
   const hook = parsePushHookMessage(message)
   if (hook) return `${say(hook.text, hook.values)}${hook.detail}`
+  const restarted = parseRestarted(message)
+  if (restarted) return say(restarted.text, restarted.values)
   const plain = systemErrorKind(message) === 'unknown' ? null : plainSystemError(message)
   return plain ? say(plain.text, plain.values) : message
 }

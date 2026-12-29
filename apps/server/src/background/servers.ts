@@ -16,6 +16,7 @@ import {
   parseListening,
   parseSs,
   processOwners,
+  restartedMessage,
   serverUrl,
   threadContainers,
   type InspectedContainer,
@@ -23,6 +24,7 @@ import {
   type ThreadLeftover,
   type ThreadServer,
 } from '@ramu/shared/servers'
+import { personApps } from './personApps'
 import { readMemoryProcesses, readProcesses } from './resources'
 import { stopProcess } from '../ramuDaemons'
 
@@ -32,6 +34,8 @@ const LATE_MS = 1500
 const FRESH_MS = 1500
 const WEB_CACHE_MS = 15_000
 const STOP_WAIT_MS = 3000
+/** When a stopped server's port is looked at again: a program that watches another starts it anew within a moment. */
+const RETAKEN_LOOKS_MS = [300, 700, 1000]
 
 async function readListening(): Promise<ListeningSocket[]> {
   if (process.platform === 'win32') return []
@@ -326,6 +330,8 @@ export interface ServerSources {
   daemons: typeof readDaemons
   cpuTimes: typeof readCpuTimes
   leftovers: typeof readLeftovers
+  /** Which processes are the person's own installed apps, whoever opened them; absent in tests about other things. */
+  personApps?: typeof personApps
   containers?: typeof readContainers
   containerMemory?: typeof readContainerMemory
   stopContainer?: typeof stopContainer
@@ -365,8 +371,8 @@ export class ServerService {
   private cached: { at: number; value: ThreadServer[] } | null = null
   // Each lists every process on the host with its environment. Finishing twenty threads at once asked for forty such
   // lists together, and starting that many processes held up everything else the service does.
-  private readonly scanDaemons = sharedRead(() => this.sources.daemons())
-  private readonly scanLeftovers = sharedRead(() => this.sources.leftovers())
+  private readonly scanDaemons = sharedRead(async () => this.withoutPersonApps(await this.sources.daemons()))
+  private readonly scanLeftovers = sharedRead(async () => this.withoutPersonApps(await this.sources.leftovers()))
   private reading: Promise<ThreadServer[]> | null = null
   private readonly web = new Map<string, { at: number; web: boolean }>()
   /** Each server's name by process and port: a program's arguments never change, so it is worked out once. */
@@ -388,6 +394,7 @@ export class ServerService {
       daemons: readDaemons,
       cpuTimes: readCpuTimes,
       leftovers: readLeftovers,
+      personApps,
       containers: readContainers,
       containerMemory: readContainerMemory,
       stopContainer,
@@ -400,6 +407,18 @@ export class ServerService {
    * what this service remembers is lost when it restarts, and a leftover outlives that.
    */
   taskOf?: (owner: string) => string | null
+
+  /**
+   * Leaves out the person's own apps. An app an agent's command opened carries the thread's name in its environment,
+   * and stopping it with the thread would take down the person's Docker or editor. Every list goes through here, so
+   * nothing below can stop what it does not show.
+   */
+  private async withoutPersonApps<T extends { pid: number }>(entries: T[]): Promise<T[]> {
+    if (!entries.length || !this.sources.personApps) return entries
+    const roots = new Set([process.pid, ...this.roots().map((root) => root.pid)])
+    const theirs = await this.sources.personApps([...new Set(entries.map((entry) => entry.pid))], roots)
+    return entries.filter((entry) => !theirs.has(entry.pid))
+  }
 
   private threadOf(owner: string): string | null {
     return this.ended.get(owner)?.taskId ?? this.taskOf?.(owner) ?? null
@@ -566,15 +585,24 @@ export class ServerService {
 
   /**
    * Stops one server a thread started: SIGTERM, then SIGKILL if it is still there after a moment. Only a process this
-   * thread owns and that is listening on that port right now; never Ramu itself or an agent.
+   * thread owns and that is listening on that port right now; never Ramu itself or an agent. When another process has
+   * the port right after, this throws: a row that came back without a word reads as a Stop that does nothing.
    */
   async stop(taskId: string, pid: number, port: number): Promise<void> {
     this.cached = null
     const server = (await this.list(taskId)).find((entry) => entry.pid === pid && entry.port === port)
     if (!server || pid === process.pid || this.roots().some((root) => root.pid === pid && root.item.kind === 'agent'))
       throw new Error('That server has already stopped, or it is not one this thread started.')
+    const onPort = async () =>
+      (await this.sources.listening()).filter((socket) => socket.port === port).map((socket) => socket.pid)
+    // Several processes may share a port; only one that was not there before took it again.
+    const before = new Set(await onPort())
     await terminate(pid)
     this.cached = null
+    for (const wait of RETAKEN_LOOKS_MS) {
+      await new Promise((resolve) => setTimeout(resolve, wait))
+      if ((await onPort()).some((other) => !before.has(other))) throw new Error(restartedMessage(port))
+    }
   }
 
   /**
@@ -620,7 +648,9 @@ export class ServerService {
     const owners = processOwners(rows, roots)
     const detached = [...new Set(sockets.map((socket) => socket.pid).filter((pid) => !owners.has(pid)))]
     const { owners: environment, daemons } = await this.sources.detached(detached)
-    const found = attributeServers(sockets, owners, roots, environment, this.ended, daemons)
+    const found = await this.withoutPersonApps(
+      attributeServers(sockets, owners, roots, environment, this.ended, daemons),
+    )
     const now = Date.now()
     const keyOf = (server: { pid: number; port: number }) => `${server.pid}:${server.port}`
     const present = new Set(found.map(keyOf))
