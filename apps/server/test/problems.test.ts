@@ -6,6 +6,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { problemBrief } from '@ramu/shared/problems'
+import { viewerMayInvoke } from '@ramu/shared/viewerAccess'
 import { ProblemLog, type ProblemReaders } from '../src/background/problems'
 import { registerProblemTools } from '../src/background/problemTools'
 import { ToolRegistry } from '../src/agent/toolRegistry'
@@ -155,6 +156,51 @@ describe('ProblemLog', () => {
     expect(log.list()).toHaveLength(300)
     expect(log.list().some((item) => item.id === fixed.id)).toBe(false)
     expect(readdirSync(options.dir).some((name) => name.startsWith(fixed.id))).toBe(false)
+  })
+
+  describe('clearing', () => {
+    const screenshot = { data: Buffer.from('picture').toString('base64'), type: 'image/png' as const }
+    const three = async () => {
+      const made = setup()
+      const ids: string[] = []
+      for (const note of ['one', 'two', 'three']) {
+        made.tick(1)
+        ids.push((await made.log.report({ note, category: 'other', screenshot, client })).id)
+      }
+      return { ...made, ids, files: () => readdirSync(made.options.dir).filter((name) => name !== 'index.jsonl') }
+    }
+
+    it('removes one with its diagnostics and screenshot, for good', async () => {
+      const { log, options, ids, files } = await three()
+      expect(log.remove([ids[1]!]).map((entry) => entry.note)).toEqual(['three', 'one'])
+      expect(files()).toHaveLength(4)
+      expect(files().some((name) => name.startsWith(ids[1]!))).toBe(false)
+      expect(new ProblemLog(options).list().map((entry) => entry.id)).toEqual([ids[2], ids[0]])
+      expect(() => log.read(ids[1]!)).toThrow('no problem')
+    })
+
+    it('keeps what was added since the person looked, and minds nothing already gone', async () => {
+      const { log, ids, files } = await three()
+      log.setStatus(ids[0]!, 'fixed')
+      expect(log.remove([ids[0]!]).every((entry) => entry.status === 'open')).toBe(true)
+      expect(log.remove(ids.slice(0, 2)).map((entry) => entry.id)).toEqual([ids[2]])
+      expect(log.remove(ids)).toEqual([])
+      expect(files()).toEqual([])
+    })
+
+    it('adds a removed crash as a new problem when it happens again', () => {
+      const { log } = setup()
+      const first = log.crash('server', 'Error: broke', 'Error: broke\n at run (a.js:1:1)')
+      log.crash('server', 'Error: broke', 'Error: broke\n at run (a.js:1:1)')
+      log.remove([first.id])
+      const again = log.crash('server', 'Error: broke', 'Error: broke\n at run (a.js:1:1)')
+      expect(again.id).not.toBe(first.id)
+      expect(again.count).toBe(1)
+    })
+
+    it('is refused to a view-only device', () => {
+      expect(viewerMayInvoke('problems.remove')).toBe(false)
+    })
   })
 
   it('refuses an id that is not one of its entries', () => {

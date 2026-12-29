@@ -289,12 +289,12 @@ describe('chatHostOf', () => {
 })
 
 describe('chatHostBlock', () => {
-  it('offers an online host with chats on or not yet known', () => {
+  it('offers an online host that has chats, or is not yet known to', () => {
     expect(chatHostBlock(true, true)).toBeNull()
     expect(chatHostBlock(true, undefined)).toBeNull()
   })
-  it('says why a host cannot take a new chat, away before chats off', () => {
-    expect(chatHostBlock(true, false)).toBe('chats-off')
+  it('says why a host cannot take a new chat, away before too old', () => {
+    expect(chatHostBlock(true, false)).toBe('too-old')
     expect(chatHostBlock(false, true)).toBe('offline')
     expect(chatHostBlock(false, false)).toBe('offline')
   })

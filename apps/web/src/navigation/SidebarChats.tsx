@@ -43,13 +43,14 @@ export const CHATS_FOLDED_KEY = 'ramu.chats-folded'
 
 /**
  * Whether each host keeps chats in the app, read with its chat apps and read again when its settings change; undefined
- * while unknown or offline, and false on a host too old to have them.
+ * while unknown or offline, and false on a host too old to have them. An older host with them off has them too, since
+ * starting one there turns them on.
  */
 export function useInAppChatHosts(hosts: readonly string[]): (host: string) => boolean | undefined {
   const summaryOf = useChannelSummaries(hosts)
   return (host) => {
     const summary = summaryOf(host)
-    return summary ? summary.inAppChat === true : undefined
+    return summary ? summary.inAppChat !== undefined : undefined
   }
 }
 
@@ -58,7 +59,7 @@ export function useIssueProjectHosts(hosts: readonly string[]): (host: string) =
   const summaryOf = useChannelSummaries(hosts)
   return (host) => {
     const summary = summaryOf(host)
-    return summary ? summary.inAppChat === true && summary.issueProjects === true : undefined
+    return summary ? summary.inAppChat !== undefined && summary.issueProjects === true : undefined
   }
 }
 

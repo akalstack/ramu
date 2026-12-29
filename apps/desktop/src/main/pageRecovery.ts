@@ -96,6 +96,25 @@ export function recoverPage(
   })
 }
 
+/** How long a page ended from outside waits for the app to say it is quitting: both are often ended at the same moment. */
+export const QUIT_SAID_WITHIN_MS = 2_000
+
+/**
+ * Whether a stopped page is for the problem log. One that ended by itself on purpose is not, and neither is one ended
+ * from outside (`killed`) while Ramu quits, updates or restarts, or the computer shuts down. Any other kill is.
+ */
+export async function unexpectedStop(
+  reason: string,
+  quitting: () => boolean,
+  wait: (ms: number) => Promise<unknown> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+): Promise<boolean> {
+  if (reason === 'clean-exit') return false
+  if (reason !== 'killed') return true
+  if (quitting()) return false
+  await wait(QUIT_SAID_WITHIN_MS)
+  return !quitting()
+}
+
 /** What this computer was like as a window stopped, as lines for the problem log; it groups repeats without them. */
 export function stopConditions(at: {
   startedMs: number

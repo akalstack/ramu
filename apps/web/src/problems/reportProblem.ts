@@ -1,5 +1,6 @@
 import { PROBLEM_STACK_MAX, stackHash, type ProblemClient } from '@ramu/shared/problems'
 import { invoke } from '../ipc'
+import { hostCallOf } from '../lib/errors'
 
 /** What a report is about: the host that keeps it and, from a thread's menu, the thread it names. */
 export interface ReportTarget {
@@ -37,7 +38,11 @@ export function reportCrash(error: unknown, extra = '') {
   try {
     const message =
       error instanceof Error ? `${error.name}: ${error.message}` : typeof error === 'string' ? error : String(error)
-    const stack = `${error instanceof Error ? (error.stack ?? '') : ''}${extra ? `\n${extra}` : ''}`
+    const call = hostCallOf(error)
+    // First, so a crash of one method is not counted with another's behind the same few lines of the bridge.
+    const stack = [call && `at host call ${call}`, error instanceof Error ? error.stack : '', extra]
+      .filter(Boolean)
+      .join('\n')
     const hash = stackHash(message, stack)
     const last = sent.get(hash)
     if ((last !== undefined && Date.now() - last < REPEAT_MS) || total >= MOST) return

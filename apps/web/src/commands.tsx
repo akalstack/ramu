@@ -226,7 +226,7 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       when: () => true,
     },
     {
-      // A chat with Ramu inside the app, under Chats; offered only where a host keeps chats on.
+      // A chat with Ramu inside the app, under Chats; offered only where a host has them.
       id: 'chats.new',
       title: t('New project'),
       category: t('Projects'),

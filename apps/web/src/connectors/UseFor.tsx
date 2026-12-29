@@ -47,7 +47,7 @@ export function useChatApps(invoke: (method: 'channels.list') => Promise<Channel
           setApps([
             ...linked.map((channel) => ({ id: channel.id, name: chatAppName(channel, linked) })),
             // The person's chats inside the app are a chat place too, so a server or skill can be kept to them.
-            ...(inAppChat ? [{ id: IN_APP_CHAT_ID, name: t('Projects in Ramu') }] : []),
+            ...(inAppChat !== undefined ? [{ id: IN_APP_CHAT_ID, name: t('Projects in Ramu') }] : []),
           ])
       },
       () => {},

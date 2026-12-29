@@ -202,12 +202,8 @@ test('rows take the shared catalog’s wording, Automatic goals is a switch and 
   assert.equal(row('notifications.quietHours.start'), undefined)
 })
 
-test('Chats on the phone turns chat in Ramu on or off, and Cleanup holds every limit in the desktop’s words', () => {
-  const rows = SETTINGS_ROWS['chat-apps'].flatMap((group) => group.rows)
-  assert.deepEqual(
-    rows.map((row) => [row.path, row.kind, row.title]),
-    [['inAppChat', 'toggle', 'Projects in Ramu']],
-  )
+test('Chat apps on the phone has no switch of its own, and Cleanup holds every limit in the desktop’s words', () => {
+  assert.equal(SETTINGS_ROWS['chat-apps'], undefined)
   const cleanup = SETTINGS_ROWS.threads.find((group) => group.title === 'Cleanup').rows
   assert.deepEqual(
     cleanup.map((row) => row.title),
@@ -231,7 +227,5 @@ test('Chats on the phone turns chat in Ramu on or off, and Cleanup holds every l
     cleanup[0].options.map((option) => option.label),
     ['3 days', '7 days', '14 days', '30 days', 'Never'],
   )
-  // A host from before chats in the app offers no switch, so the page shows none.
   assert.deepEqual(visibleGroups('chat-apps', [setting('autoTitles', true)]), [])
-  assert.equal(visibleGroups('chat-apps', [setting('inAppChat', true)])[0].rows.length, 1)
 })

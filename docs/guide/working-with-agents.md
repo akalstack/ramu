@@ -494,7 +494,7 @@ The same entry continues a project, which arrives as a project, listed under **P
 
 The original project stays where it is and is not archived. Both link to each other, and **Bring back result** queues the latest reply from there in the original. Like a thread, a project that is working has to be stopped first. A conversation in a linked chat app goes on as a project in Ramu, while the app's messages keep coming to the original.
 
-A host where **Projects in Ramu** is off, or whose Ramu is too old to take a project, shows as unavailable with the reason. A project has no Git checkpoint, so unlike a thread it can't continue while its own host is offline.
+A host whose Ramu is too old to take a project shows as unavailable with the reason. A project has no Git checkpoint, so unlike a thread it can't continue while its own host is offline.
 
 ### When the thread's host is offline
 

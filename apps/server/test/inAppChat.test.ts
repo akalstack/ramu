@@ -9,6 +9,7 @@ import { InAppChat } from '../src/connectors/channels/inAppChat'
 import { chatPlaces } from '../src/connectors/channels/chatPlaces'
 import { isConversationThread, isInAppChat, openInAppChats, threadChatApp } from '../src/workspace/channelThreads'
 import { CHAT_APP_GUIDANCE, IN_APP_CHAT_GUIDANCE, sessionGuidance } from '../src/agent/guidance'
+import { registerChannelHandlers } from '../src/ipc/handlers/channels'
 import { appPreferences } from '../src/ipc/preferences'
 import { DEFAULT_AGENT_SETTINGS, DEFAULT_APP_PREFERENCES } from '@ramu/shared/types'
 
@@ -18,7 +19,7 @@ let workspace: Workspace
 let changed: ReturnType<typeof vi.fn<() => void>>
 let language: 'en' | 'id'
 
-const chats = (on: boolean) => new InAppChat(db, workspace, on, () => language, changed)
+const chats = () => new InAppChat(db, workspace, () => language, changed)
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'ramu-in-app-chat-'))
@@ -41,7 +42,7 @@ const session = (taskId: string) =>
 
 describe('Projects in Ramu', () => {
   it('never hands out a chat that is arriving from another host, before its agent has started', async () => {
-    const chat = chats(true)
+    const chat = chats()
     const arriving = await chat.start()
     db.prepare('INSERT INTO thread_links (id, group_id, target_task_id, depth, created_at) VALUES (?, ?, ?, ?, ?)').run(
       'link',
@@ -54,7 +55,7 @@ describe('Projects in Ramu', () => {
   })
 
   it('makes no chat until the person starts one, then a conversation thread with no project marked as in the app', async () => {
-    const chat = chats(true)
+    const chat = chats()
     expect(openInAppChats(db)).toEqual([])
     const [taskId, again] = await Promise.all([chat.start(), chat.start()])
     expect(again).toBe(taskId)
@@ -73,7 +74,7 @@ describe('Projects in Ramu', () => {
   })
 
   it('opens the chat never written in again, and adds another once the first has a conversation', async () => {
-    const chat = chats(true)
+    const chat = chats()
     const first = await chat.start()
     expect(await chat.start()).toBe(first)
     session(first)
@@ -83,7 +84,7 @@ describe('Projects in Ramu', () => {
   })
 
   it('starts and lists chats without reading any transcript or making an agent', async () => {
-    const chat = chats(true)
+    const chat = chats()
     const prepare = vi.spyOn(db, 'prepare')
     const taskId = await chat.start()
     session(taskId)
@@ -94,27 +95,35 @@ describe('Projects in Ramu', () => {
     expect(db.prepare('SELECT COUNT(*) AS n FROM agent_sessions').get()).toEqual({ n: 1 })
   })
 
-  it('archives the open chats when turned off, and makes none when turned on again', async () => {
-    const chat = chats(true)
+  it('changes nothing when an older app asks to turn them off', async () => {
+    const chat = chats()
     const first = await chat.start()
-    chat.settingsChanged(false)
-    expect(workspace.getTask(first).status).toBe('archived')
-    expect(openInAppChats(db)).toEqual([])
-    chat.settingsChanged(true)
-    expect(openInAppChats(db)).toEqual([])
-    // An archived chat stays one, so bringing it back lists it under Chats again.
-    expect(isInAppChat(db, first)).toBe(true)
+    session(first)
+    const save = vi.fn()
+    const handlers = registerChannelHandlers({
+      inAppChat: chat,
+      savePreferences: save,
+      channels: { list: () => [] },
+      host: {},
+    } as never)
+    const answer = async (method: 'chats.enable' | 'channels.list', ...args: never[]) =>
+      (handlers[method]!.run as (...args: never[]) => unknown)(...args)
+    expect(await answer('chats.enable', false as never)).toEqual({ inAppChat: true })
+    expect(await answer('channels.list')).toMatchObject({ inAppChat: true })
+    expect(save).not.toHaveBeenCalled()
+    expect(openInAppChats(db)).toEqual([first])
   })
 
   it('names a new chat in the host’s language', async () => {
     language = 'id'
-    const taskId = await chats(true).start()
+    const taskId = await chats().start()
     expect(workspace.getTask(taskId).title).toBe('Proyek baru')
     expect(workspace.getTask(taskId).channel?.name).toBe('Proyek')
   })
 
-  it('is on by default for new and updated hosts', () => {
+  it('is always on, also on a host where it was saved off', () => {
     expect(appPreferences.parse({}).inAppChat).toBe(true)
+    expect(appPreferences.parse({ inAppChat: false }).inAppChat).toBe(true)
     expect(DEFAULT_APP_PREFERENCES.inAppChat).toBe(true)
   })
 

@@ -23,6 +23,7 @@ let send: ReturnType<typeof vi.fn>
 function start() {
   dispatcher = new MessageDispatcher({
     shutdown: () => false,
+    has: () => true,
     get: () => ({ id: 'session', taskId: 'task', state, provider: 'claude-code', covers: [cwd] }),
     queued: () => messages,
     queuePaused: () => paused,

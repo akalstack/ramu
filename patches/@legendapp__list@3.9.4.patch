@@ -61,7 +61,7 @@ index f662b799069ad5c63efc3ffb6a1bdd04034b157a..f1c52d5f47c20b72ba11ba0f2181a2c2
  function updateContentMetricsState(ctx) {
    var _a4;
 diff --git a/react.js b/react.js
-index 4089a9c08b4acffb1093837fcecfa68e37b5e129..e09cc3ffeae169ab70df90fb22b2d3b6aa5a5d0b 100644
+index 4089a9c08b4acffb1093837fcecfa68e37b5e129..8dc27c3ddf95a854ecc767e30bd30387aa54dce4 100644
 --- a/react.js
 +++ b/react.js
 @@ -5696,6 +5696,9 @@ function maybeUpdateAnchoredEndSpace(ctx) {
@@ -83,7 +83,17 @@ index 4089a9c08b4acffb1093837fcecfa68e37b5e129..e09cc3ffeae169ab70df90fb22b2d3b6
      if (!state.scheduledWork.has("mvcpRecalculate")) {
        state.scheduledWork.frame(
          () => calculateItemsInView(ctx, { doMVCP: true, mvcpAdjustmentSource: "item-size" }),
-@@ -6476,16 +6479,21 @@ var globalResizeObserver = null;
+@@ -5980,6 +5983,9 @@ function measureContainersInLayoutEffect(ctx, targetContainerIds = null) {
+     if (itemKey !== void 0 && element && isContainerItemCurrent(ctx, containerId, itemKey)) {
+       const generation = (_b = ctx.state.containerItemGenerations[containerId]) != null ? _b : 0;
+       const size = measureContainerLayoutSize(element);
++      // Nothing is laid out in a hidden page (`display: none`), so rows keep the sizes they had, as the ResizeObserver
++      // leaves them: rows of no height make room for more in the same commit, until React stops the page.
++      if (size.width === 0 && size.height === 0) continue;
+       setContainerLayoutBaseline(element, size);
+       measurements.push({
+         containerId,
+@@ -6476,16 +6482,21 @@ var globalResizeObserver = null;
  function getGlobalResizeObserver() {
    if (!globalResizeObserver) {
      globalResizeObserver = new ResizeObserver((entries) => {
@@ -113,7 +123,7 @@ index 4089a9c08b4acffb1093837fcecfa68e37b5e129..e09cc3ffeae169ab70df90fb22b2d3b6
      });
    }
    return globalResizeObserver;
-@@ -6630,7 +6638,7 @@ function processContainerLayout({ containerId, ctx, rectangle, ref, state }) {
+@@ -6630,7 +6641,7 @@ function processContainerLayout({ containerId, ctx, rectangle, ref, state }) {
        size: layout
      });
    };
@@ -123,7 +133,7 @@ index 4089a9c08b4acffb1093837fcecfa68e37b5e129..e09cc3ffeae169ab70df90fb22b2d3b6
      scheduleWebShrinkMeasurement(state, () => {
        if (state.itemKey === currentItemKey) {
 diff --git a/react.mjs b/react.mjs
-index ec2bd5d89ead3dd78fecd2d228a163bdb952f248..91bf263b1f57f26508c2c997ef01303f7ec6fcf7 100644
+index ec2bd5d89ead3dd78fecd2d228a163bdb952f248..74f67509bdbf97e2c9b4ced12ef94b28a2c3058a 100644
 --- a/react.mjs
 +++ b/react.mjs
 @@ -5675,6 +5675,9 @@ function maybeUpdateAnchoredEndSpace(ctx) {
@@ -145,7 +155,17 @@ index ec2bd5d89ead3dd78fecd2d228a163bdb952f248..91bf263b1f57f26508c2c997ef01303f
      if (!state.scheduledWork.has("mvcpRecalculate")) {
        state.scheduledWork.frame(
          () => calculateItemsInView(ctx, { doMVCP: true, mvcpAdjustmentSource: "item-size" }),
-@@ -6455,16 +6458,21 @@ var globalResizeObserver = null;
+@@ -5959,6 +5962,9 @@ function measureContainersInLayoutEffect(ctx, targetContainerIds = null) {
+     if (itemKey !== void 0 && element && isContainerItemCurrent(ctx, containerId, itemKey)) {
+       const generation = (_b = ctx.state.containerItemGenerations[containerId]) != null ? _b : 0;
+       const size = measureContainerLayoutSize(element);
++      // Nothing is laid out in a hidden page (`display: none`), so rows keep the sizes they had, as the ResizeObserver
++      // leaves them: rows of no height make room for more in the same commit, until React stops the page.
++      if (size.width === 0 && size.height === 0) continue;
+       setContainerLayoutBaseline(element, size);
+       measurements.push({
+         containerId,
+@@ -6455,16 +6461,21 @@ var globalResizeObserver = null;
  function getGlobalResizeObserver() {
    if (!globalResizeObserver) {
      globalResizeObserver = new ResizeObserver((entries) => {
@@ -175,7 +195,7 @@ index ec2bd5d89ead3dd78fecd2d228a163bdb952f248..91bf263b1f57f26508c2c997ef01303f
      });
    }
    return globalResizeObserver;
-@@ -6609,7 +6617,7 @@ function processContainerLayout({ containerId, ctx, rectangle, ref, state }) {
+@@ -6609,7 +6620,7 @@ function processContainerLayout({ containerId, ctx, rectangle, ref, state }) {
        size: layout
      });
    };

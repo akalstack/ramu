@@ -183,7 +183,7 @@ export interface ChannelsSummary {
   canAdminister: boolean
   /** Why not, when not: older hosts leave it out. */
   administerBlock?: AdministerBlock
-  /** Whether the host keeps chats inside the app (Chat in Ramu); absent on a host too old to have them. */
+  /** Whether the host keeps chats inside the app; only an older host says false, and starting one there turns them on. Absent on a host too old to have them. */
   inAppChat?: boolean
   /** Set by a host whose projects can start from an issue; an older one starts only threads from it. */
   issueProjects?: true

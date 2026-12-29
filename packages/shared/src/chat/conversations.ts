@@ -218,15 +218,15 @@ export function chatsAttention<T>(tasks: readonly T[], needOf: (task: T) => Need
 
 /** How the Chats section draws, from its groups and which shown hosts keep chats in the app. */
 export interface ChatsLayout<T> {
-  /** False with chats off everywhere shown and no chat app conversation: the section is not drawn at all. */
+  /** False when no shown host has chats and there is no chat app conversation: the section is not drawn at all. */
   shown: boolean
   /** The "Chats" heading, with its fold, "+" and menu, while a shown host keeps chats in the app. */
   heading: boolean
-  /** The host the section stands for, where Turn off turns chats off: the preferred one when it keeps them. */
+  /** The host the section stands for: the preferred one when it keeps chats. */
   chatHost: string | null
-  /** The quiet 'Start a project' row: chats are on and there is none yet. */
+  /** The quiet 'Start a project' row: there is no chat yet. */
   startRow: boolean
-  /** A host's chats in the app show only while it keeps them on; a host that cannot say (too old) has none. */
+  /** A host too old for chats in the app has none. */
   groups: ConversationGroup<T>[]
 }
 
@@ -244,12 +244,12 @@ export function chatHostOf(
 }
 
 /**
- * Why a host cannot take a new chat, for the host choice on New chat: away, or chats turned off there; null when it
+ * Why a host cannot take a new chat, for the host choice on New chat: away, or too old to have chats; null when it
  * can. A host whose chat setting is not read yet counts as able, and says otherwise when the chat starts.
  */
-export function chatHostBlock(online: boolean, inAppOn: boolean | undefined): 'offline' | 'chats-off' | null {
+export function chatHostBlock(online: boolean, inAppOn: boolean | undefined): 'offline' | 'too-old' | null {
   if (!online) return 'offline'
-  return inAppOn === false ? 'chats-off' : null
+  return inAppOn === false ? 'too-old' : null
 }
 
 /**

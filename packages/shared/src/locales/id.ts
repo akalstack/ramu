@@ -334,8 +334,8 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Host ini menjalankan Ramu versi lama yang tidak bisa melanjutkan proyek di tempat lain. Perbarui Ramu di host ini dulu.',
   'Stop this project first. A running agent cannot move.':
     'Hentikan proyek ini dulu. Agent yang sedang berjalan tidak bisa dipindah.',
-  'Unavailable: projects are turned off on {0}. Turn on Projects in Ramu there, under Settings → Chat apps, first.':
-    'Tidak tersedia: proyek dimatikan di {0}. Nyalakan dulu Proyek di Ramu di sana, di Setelan → Aplikasi chat.',
+  'Unavailable: projects are turned off on {0}. Update Ramu there, which turns them on.':
+    'Tidak tersedia: proyek dimatikan di {0}. Perbarui Ramu di sana, dan proyek akan menyala.',
   'Unavailable: {0} runs an older Ramu that cannot take a project. Update Ramu there first.':
     'Tidak tersedia: {0} menjalankan Ramu versi lama yang tidak bisa menerima proyek. Perbarui Ramu di sana dulu.',
   '1 thread it started is still running. It keeps running here and reports to this project.':
@@ -11156,9 +11156,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'New project or thread': 'Proyek atau thread baru',
   'Start a project': 'Mulai proyek',
   'Projects in Ramu': 'Proyek di Ramu',
-  'Turn off projects in Ramu': 'Matikan proyek di Ramu',
-  'Talk to Ramu inside the app to get work done across your repositories: it picks repositories, starts threads and tells you how they went. Your projects are listed first under Projects. Turning it off archives them.':
-    'Bicara dengan Ramu di dalam aplikasi untuk menyelesaikan pekerjaan di semua repositorimu: Ramu memilih repositori, memulai thread, dan memberi tahu hasilnya. Proyekmu tampil paling atas di Proyek. Jika dimatikan, semuanya diarsipkan.',
   'Projects actions': 'Tindakan proyek',
   'A conversation needs you': 'Ada percakapan yang membutuhkanmu',
   'A conversation is working': 'Ada percakapan yang sedang berjalan',
@@ -11400,6 +11397,20 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Reported problems and caught crashes, kept on the host':
     'Masalah yang dilaporkan dan crash yang tertangkap, disimpan di host',
   'Loading problems…': 'Memuat masalah…',
+  'Their notes, diagnostics and screenshots are deleted. This can’t be undone.':
+    'Catatan, diagnostik, dan tangkapan layarnya dihapus. Ini tidak bisa diurungkan.',
+  'Its note, diagnostics and screenshot are deleted. This can’t be undone.':
+    'Catatan, diagnostik, dan tangkapan layarnya dihapus. Ini tidak bisa diurungkan.',
+  'Remove this problem from {0}?': 'Hapus masalah ini dari {0}?',
+  'Clear 1 fixed problem on {0}?': 'Hapus 1 masalah yang sudah diperbaiki di {0}?',
+  'Clear {0} fixed problems on {1}?': 'Hapus {0} masalah yang sudah diperbaiki di {1}?',
+  'Clear 1 problem on {0}?': 'Hapus 1 masalah di {0}?',
+  'Clear all {0} problems on {1}?': 'Hapus semua {0} masalah di {1}?',
+  'Clear problems on {0}?': 'Hapus masalah di {0}?',
+  'Clear fixed': 'Hapus yang sudah diperbaiki',
+  'Clear fixed ({0})': 'Hapus yang sudah diperbaiki ({0})',
+  'Clear all ({0})': 'Hapus semua ({0})',
+  'Update Ramu on {0} to remove problems from its log.': 'Perbarui Ramu di {0} untuk menghapus masalah dari lognya.',
   'Loading problem…': 'Memuat masalah…',
   'Fixed in (commit or link)': 'Diperbaiki di (commit atau tautan)',
   'Mark fixed': 'Tandai sudah diperbaiki',
@@ -11839,8 +11850,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Recent projects and threads': 'Proyek dan thread terbaru',
   'No projects, threads or messages match.': 'Tidak ada proyek, thread, atau pesan yang cocok.',
   'No projects or threads yet': 'Belum ada proyek atau thread',
-  'Projects off': 'Proyek mati',
-  'Projects are off on {0}': 'Proyek mati di {0}',
   'Start from a template': 'Mulai dari template',
   Template: 'Template',
   Blank: 'Kosong',

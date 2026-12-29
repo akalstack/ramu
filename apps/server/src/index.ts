@@ -2748,6 +2748,8 @@ const pageAi = new PageAi(
 const appPreferences = (): AppPreferences => ({
   ...DEFAULT_APP_PREFERENCES,
   ...workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}),
+  // An earlier version could turn it off.
+  inAppChat: true,
 })
 const heldFiles = new HeldFiles((sessionId) => agents.eventsOfKinds(sessionId, ['user']), attachmentStore)
 const notifyPage = (page: ArtifactInfo, title: string, body: string) => {
@@ -3411,13 +3413,7 @@ agents.turnNote = (session) => {
   )
 }
 // Chat in Ramu: the person's chats inside the app, made as a chat app's conversations are.
-const inAppChat = new InAppChat(
-  db,
-  workspace,
-  workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).inAppChat !== false,
-  channelLanguage,
-  () => send('workspace:changed', {}),
-)
+const inAppChat = new InAppChat(db, workspace, channelLanguage, () => send('workspace:changed', {}))
 agents.threadCommand = (sessionId, text) =>
   threadClear.command(sessionId, text, (error) => console.error('Clearing a thread:', error))
 const channelBridge = new ChatBridge(

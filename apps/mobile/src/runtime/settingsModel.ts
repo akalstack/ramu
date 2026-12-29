@@ -605,19 +605,6 @@ const ROWS: Partial<Record<SettingsSection, RowGroup[]>> = {
       ],
     },
   ],
-  // Projects in Ramu; the chat apps themselves are a list of their own on the page (`ChatApps`).
-  'chat-apps': [
-    {
-      rows: [
-        {
-          kind: 'toggle',
-          path: 'inAppChat',
-          title: 'Projects in Ramu',
-          words: 'chat in app conversation orchestrate assistant talk ask ramu chats chat apps channels',
-        },
-      ],
-    },
-  ],
   models: [
     {
       title: 'Choosing a model',
@@ -1015,7 +1002,6 @@ const FROM_CATALOG = new Set([
   'toolDetailsDays',
   'memory.staleAfterDays',
   'intelligence.archiveSkillDays',
-  'inAppChat',
   'chatHistoryDays',
   'threadsPerRequest',
   'startedThreads.switchProviders',

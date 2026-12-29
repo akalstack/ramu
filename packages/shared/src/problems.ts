@@ -109,6 +109,9 @@ export interface ProblemCrashInput {
   client: ProblemClient
 }
 
+/** Entries a host keeps; past it the oldest fixed ones go first, then the oldest open ones. */
+export const PROBLEMS_KEPT = 300
+
 export interface ProblemSummary {
   id: string
   /** When it was first reported. */
@@ -262,4 +265,40 @@ export function problemBrief(problem: Problem): string {
   if (d.openings?.length) section('Phone screen openings (ms from the tap)', json(d.openings, 4000), 'json')
   if (d.log.length) section('Service log (last 80 lines)', d.log.slice(-80).join('\n'))
   return lines.join('\n')
+}
+
+/** What the person asked to take off a problem log. */
+export type ProblemClearing = { what: 'one' | 'fixed' | 'all'; ids: string[] }
+
+/** The question before clearing: how many entries go, and from which host. */
+export function problemClearingText(
+  clearing: ProblemClearing,
+  host: string,
+  say: (text: string, values?: Record<string, string | number>) => string,
+): { title: string; detail: string; confirm: string } {
+  const detail = say('Their notes, diagnostics and screenshots are deleted. This can’t be undone.')
+  const count = clearing.ids.length
+  if (clearing.what === 'one')
+    return {
+      title: say('Remove this problem from {0}?', { 0: host }),
+      detail: say('Its note, diagnostics and screenshot are deleted. This can’t be undone.'),
+      confirm: say('Remove'),
+    }
+  if (clearing.what === 'fixed')
+    return {
+      title:
+        count === 1
+          ? say('Clear 1 fixed problem on {0}?', { 0: host })
+          : say('Clear {0} fixed problems on {1}?', { 0: count, 1: host }),
+      detail,
+      confirm: say('Clear fixed'),
+    }
+  return {
+    title:
+      count === 1
+        ? say('Clear 1 problem on {0}?', { 0: host })
+        : say('Clear all {0} problems on {1}?', { 0: count, 1: host }),
+    detail,
+    confirm: say('Clear all'),
+  }
 }
