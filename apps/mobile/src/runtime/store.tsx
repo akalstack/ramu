@@ -197,7 +197,6 @@ import { startedId, STARTED_THREADS_KEY, startingChat, restoreStarted, threadAt,
 import type { ThreadFound } from './conversationOpen'
 import { deletedThread } from '@ramu/shared/threadHosts'
 import { deliverProject, withoutStarting, type ProjectStart } from './startChat'
-import { IN_APP_CHAT_ID } from '@ramu/shared/chat/conversations'
 import { STANDALONE, type Chat, type Computer, type MobileProject } from './types'
 import { followedName, savedHost } from './hostName'
 import type { Task } from '@ramu/shared/types'
