@@ -832,7 +832,8 @@ export function describeRamuTool(call: RamuToolCall, result?: RamuToolResult): R
       ])
     case 'update_goal': {
       // Only a refusal or an error means the status it asked for did not happen; an unreadable result does not.
-      if (failed) return reply('Goal not updated', 'Updating the goal', 'sparkles')
+      // A failed call's row takes the words for one that has not finished; here those say it as well.
+      if (failed) return reply('Goal not updated', 'Goal not updated', 'sparkles')
       const status = data.waiting ? 'waiting' : (text(data.status) ?? text(args.status))
       const reason = text(args.reason) ?? text(data.reason)
       const objective = text(data.objective)
