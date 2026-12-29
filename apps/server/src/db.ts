@@ -8,7 +8,7 @@ import { isBuiltInConnector } from '@ramu/shared/builtInConnectors'
 import { TRIM_MARKER_TITLE } from '@ramu/shared/chat/messageJump'
 import { commitArtifactFolders } from './interactive/folders'
 import { V1_LAST_RELEASE, convertV1Profile, isV1Schema, keepV1Copy, v1CopyOf } from './v1Profile'
-import { bodiesPathOf, keepBodiesApart } from './agent/eventBodies'
+import { bodiesPathOf, keepBodiesApart, SORT_IN_MEMORY } from './agent/eventBodies'
 
 /**
  * `PRAGMA user_version` of a 2.0 profile: 2000 plus the migrations below it has run. 1.x stamped 36 to 44, so a number
@@ -852,7 +852,7 @@ function openSchema(path: string, migrations: Migration[]): Db {
   if ((db.prepare('PRAGMA page_count').get() as { page_count: number }).page_count === 0)
     db.exec('PRAGMA auto_vacuum = INCREMENTAL')
   // In WAL a commit then waits for no flush to disk: a power loss can drop the last commits, never corrupt the file.
-  db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = OFF;')
+  db.exec(`PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = OFF; ${SORT_IN_MEMORY}`)
   const version = (db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version
   const latest = BASELINE + migrations.length
   const refuse = (message: string) => {

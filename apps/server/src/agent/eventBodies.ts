@@ -56,6 +56,12 @@ type ToWorker =
   | 'close'
 type FromWorker = { type: 'saved'; nonces: string[] } | { type: 'failed'; nonces: string[]; error: string }
 
+/**
+ * A sort larger than SQLite's page cache otherwise goes through a temporary file: reading a long list then writes it to
+ * disk each time. Nothing saved is in there, so memory is as safe a place for it.
+ */
+export const SORT_IN_MEMORY = 'PRAGMA temp_store = MEMORY;'
+
 // Inline so it runs the same from source, from the bundle and inside the packaged app, with nothing to resolve.
 const WORKER_SOURCE = `
 const { parentPort, workerData } = require('node:worker_threads')

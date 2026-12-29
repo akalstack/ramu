@@ -8,6 +8,7 @@
 //   node scripts/perf/perf.mjs --baseline --out output/perf --label before
 //   node scripts/perf/perf.mjs --long                    days of use in some ten minutes, against its own limits
 //   pnpm perf:growth                                     the same kind of use for a few minutes; fails when it adds up
+//   pnpm perf:writes                                     about a minute: only what the service writes to disk
 //   node scripts/perf/perf.mjs --startup 10              only starts the app, ten times, and reads how long each took
 //
 // It starts the app on a profile it creates and removes, never the installed one. Run it alone: other work on the
@@ -32,6 +33,8 @@ import {
   selectPerfRunner,
   startupReading,
   usageBetween,
+  writesPerHour,
+  writtenMb,
 } from './lib.mjs'
 import { countTimers, longSession } from './longSession.mjs'
 
@@ -45,13 +48,14 @@ const value = (name, fallback) => {
 const baseline = flag('baseline')
 const short = flag('growth')
 const longRun = short || flag('long')
+const writesOnly = flag('writes')
 const label = value('label', baseline ? 'baseline' : short ? 'growth' : 'check')
 const out = resolve(value('out', join(root, 'output/perf')))
 const budgets = JSON.parse(readFileSync(join(import.meta.dirname, 'budgets.json'), 'utf8'))
 // Seconds each load is read for: the baseline's are long enough to average out, the check's short enough to gate.
 const span = baseline
   ? { settle: 20, idle: 60, stream: 30, seed: 10 }
-  : { settle: 25, idle: Number(value('idle', 15)), stream: 10, seed: 4 }
+  : { settle: flag('writes') ? 8 : 25, idle: Number(value('idle', 15)), stream: flag('writes') ? 20 : 10, seed: 4 }
 
 // Other work on the host is part of every reading: with --calm <seconds>, wait that long at most for the load average to
 // fall under half the cores before starting.
@@ -360,6 +364,7 @@ async function loads() {
     })
     const phoneBefore = phone ? { ...phone.counts, channels: { ...phone.counts.channels } } : null
     const before = reading(electronPid, servicePid)
+    const writtenBefore = writtenMb(servicePid)
     const calls = []
     let calling = true
     const pinging = (async () => {
@@ -423,6 +428,7 @@ async function loads() {
     await pinging
     const after = reading(electronPid, servicePid)
     const usage = usageBetween(before, after)
+    const written = writesPerHour(writtenBefore, writtenMb(servicePid), usage.seconds)
     const window = await page.evaluate(() => ({
       longTaskMaxMs: Math.max(0, ...window.perf.longTasks),
       longTasks: window.perf.longTasks.length,
@@ -431,6 +437,7 @@ async function loads() {
     const snapshot = await host.invoke('resources.snapshot').catch(() => null)
     result.phases[name] = {
       ...usage,
+      serviceWritesMbPerHour: written,
       mainLoop: await mainLoop().then((loop) => ({ p99Ms: round(loop.p99Ms), maxMs: round(loop.maxMs) })),
       serviceLoop: snapshot?.responsiveness ?? null,
       load1: round(loadavg()[0]),
@@ -462,6 +469,7 @@ async function loads() {
 
   await phase('stream1', span.stream, () => stream(1, span.stream + 2).then(() => undefined))
   await settled()
+  if (writesOnly) return
 
   // The phone follows one thread's transcript in full, by the agent session that streams it, as its thread screen does;
   // every other thread arrives in brief.
@@ -574,6 +582,10 @@ const growth = {
   growthListeners: long?.growth?.listeners,
   growthKept: long?.growth?.kept,
 }
+const writes = {
+  idleWritesMbPerHour: p.idle?.serviceWritesMbPerHour,
+  streamWritesMbPerHour: p.stream1?.serviceWritesMbPerHour,
+}
 const measured = short
   ? growth
   : longRun
@@ -586,14 +598,17 @@ const measured = short
         longBlockMs: long?.longestBlockMs,
         longIdleCpuPercent: long?.idle.cpuPercent,
       }
-    : {
-        idleCpuPercent: p.idle?.cpuPercent,
-        rssMbFiveThreads: p.stream5Open?.rssMb,
-        threadOpenP95Ms: p.stream5Open?.threadOpen?.p95Ms,
-        longThreadOpenMs: result.longThreadOpen && Math.max(...result.longThreadOpen.coldMs),
-        typingInputToPaintP95Ms: p.stream3Typing?.typing?.inputToPaintP95Ms,
-        typingLongTaskMaxMs: p.stream3Typing?.typing?.longTaskMaxMs,
-      }
+    : writesOnly
+      ? writes
+      : {
+          ...writes,
+          idleCpuPercent: p.idle?.cpuPercent,
+          rssMbFiveThreads: p.stream5Open?.rssMb,
+          threadOpenP95Ms: p.stream5Open?.threadOpen?.p95Ms,
+          longThreadOpenMs: result.longThreadOpen && Math.max(...result.longThreadOpen.coldMs),
+          typingInputToPaintP95Ms: p.stream3Typing?.typing?.inputToPaintP95Ms,
+          typingLongTaskMaxMs: p.stream3Typing?.typing?.longTaskMaxMs,
+        }
 const { headroom, results: evaluated } = evaluateBudgets(measured, budgets, { baseline, runner })
 result.budgets = result.startup ? {} : evaluated
 result.rendererErrors = errors

@@ -20,6 +20,14 @@
     "limit": 100,
     "note": "Longest renderer task while typing in the composer during the same load."
   },
+  "idleWritesMbPerHour": {
+    "limit": 60,
+    "note": "What the service writes to disk while nothing runs, at the pace of the idle window. macOS reports a process that writes 2,147 MB in a day."
+  },
+  "streamWritesMbPerHour": {
+    "limit": 700,
+    "note": "The same while one thread streams its reply without a pause, which no thread does for a whole hour."
+  },
   "longHeapGrowthMb": {
     "limit": 15,
     "note": "--long: memory the window's code still holds after hundreds of thread switches, beyond what it held after opening each thread twice."

@@ -392,6 +392,7 @@ import { IdentityService } from './identities/service'
 import { ProjectPlaces } from './identities/places'
 import { setFolderEnvironment } from './userEnvironment'
 import { RunningCalls, watchResponsiveness } from './stallWatch'
+import { limitLog } from './background/logLimit'
 import { ensureToolsOnPath, setAccountRestriction } from './providers/providerBinaries'
 import { accountKey } from '@ramu/shared/identities'
 import { setConnectionIdentityScope } from './connectors/mcp/policy'
@@ -1990,6 +1991,7 @@ const threadTitleOf = (taskId: string) => {
     return undefined
   }
 }
+limitLog(join(userData, 'background.log'))
 const problems = new ProblemLog({
   dir: join(userData, 'problems'),
   logPath: join(userData, 'background.log'),
