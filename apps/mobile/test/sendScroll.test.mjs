@@ -1,134 +1,175 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { runInNewContext } from 'node:vm'
-import ts from 'typescript'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { phoneList } from './listHarness.mjs'
+
+const HOOK = fileURLToPath(new URL('../src/components/sendScroll.ts', import.meta.url))
+const BOX = 140
+const LINE = 20
+const SLACK = 26
+const KEYS = 336
 
 /**
- * The hook with React reduced to what it uses: refs that live for the test, and effects run as a commit would run them,
- * when `commit()` is called. Frames and timers run when `frames()` and `settle()` are called.
+ * A chat on the pretend iPhone of `listHarness`, set up as the thread's own list is, with Ramu's send. Every frame it
+ * hands back says how far the conversation's end is from the message box: above zero a strip of nothing shows there,
+ * below zero the end is hidden.
  */
-function load() {
-  const calls = { hook: [], scroll: [], listScroll: [] }
-  const freeze = { value: false }
-  const module = { exports: {} }
-  const refs = []
-  let effects = []
-  let frameQueue = []
-  let timerQueue = []
-  let render = 0
-  const code = ts.transpileModule(readFileSync(new URL('../src/components/sendScroll.ts', import.meta.url), 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText
-  runInNewContext(code, {
-    exports: module.exports,
-    module,
-    Date,
-    requestAnimationFrame: (fn) => frameQueue.push(fn),
-    cancelAnimationFrame: () => {},
-    setTimeout: (fn) => timerQueue.push(fn),
-    clearTimeout: () => {},
-    require: (id) => {
-      if (id === 'react')
-        return {
-          useRef: (initial) => {
-            const index = render++
-            refs[index] ??= { current: initial }
-            return refs[index]
-          },
-          useEffect: (effect, deps) => {
-            if (!deps || deps.length) effects.push(effect)
-          },
-        }
-      if (id !== '@legendapp/list/keyboard') throw new Error(`unexpected import ${id}`)
-      return {
-        useKeyboardScrollToEnd: (options) => {
-          calls.hook.push(options)
-          return {
-            freeze,
-            scrollMessageToEnd: async (request) => {
-              // Copied into this realm: the module runs in its own.
-              calls.scroll.push({ ...request })
-            },
-          }
-        },
-      }
-    },
-  })
-  const list = { current: { scrollToEnd: (request) => calls.listScroll.push({ ...request }) } }
-  const sentRows = { current: 0 }
-  /** Draws the screen once: the hook, then its effects after the commit. */
-  const draw = (keyboardOpen = false) => {
-    render = 0
-    effects = []
-    const hook = module.exports.useSendScroll(list, keyboardOpen, sentRows)
-    for (const effect of effects) effect()
-    return hook
+async function chat(t, { rows: count = 30 } = {}) {
+  let inset
+  const phone = await phoneList({ keyboardHeight: KEYS, slack: SLACK, box: () => inset?.value ?? BOX })
+  t.after(phone.close)
+  const { h, React, View } = phone
+  const { KeyboardAwareLegendList } = phone.load('@legendapp/list/keyboard')
+  const { useSendScroll, FOLLOW_END_THRESHOLD } = phone.file(path.resolve(HOOK))
+  inset = phone.shared(BOX)
+  const list = React.createRef()
+  let send
+  let rows = Array.from({ length: count }, (_, at) => ({
+    id: `r${at}`,
+    kind: at % 2 ? 'reply' : 'user',
+    height: at % 2 ? 300 : 60,
+  }))
+  let open = false
+  const Row = ({ item }) => h(View, { style: { height: item.height } })
+  function Screen() {
+    const sentRows = React.useRef(0)
+    sentRows.current = rows.filter((row) => row.kind === 'user').length
+    send = useSendScroll(list, { inset, keyboardHeight: open ? KEYS : 0, keyboardSlack: SLACK }, sentRows)
+    return h(KeyboardAwareLegendList, {
+      ref: list,
+      data: rows,
+      keyExtractor: (row) => row.id,
+      getItemType: (row) => row.kind,
+      renderItem: ({ item }) => h(Row, { item }),
+      estimatedItemSize: 260,
+      drawDistance: 400,
+      keyboardOffset: SLACK,
+      keyboardLiftBehavior: 'whenAtEnd',
+      contentInsetEndAdjustment: inset,
+      maintainVisibleContentPosition: true,
+      initialScrollAtEnd: true,
+      alignItemsAtEnd: true,
+      maintainScrollAtEnd: {
+        animated: false,
+        on: { dataChange: true, itemLayout: true, footerLayout: true, layout: true },
+      },
+      maintainScrollAtEndThreshold: FOLLOW_END_THRESHOLD,
+      contentContainerStyle: { padding: 16 },
+      ListFooterComponent: h(View, { style: { height: 30 } }),
+    })
   }
-  const frames = () => (frameQueue.splice(0).forEach((fn) => fn()), undefined)
-  const settle = () => (timerQueue.splice(0).forEach((fn) => fn()), undefined)
-  return { ...module.exports, calls, freeze, list, sentRows, draw, frames, settle }
+  const draw = () => phone.render(h(Screen))
+  await draw()
+  await phone.frames(40)
+  const at = {
+    phone,
+    look: phone.look,
+    frames: phone.frames,
+    /** Opens the keyboard with `lines` more lines typed than one. */
+    async type(lines = 0) {
+      inset.set(BOX + lines * LINE)
+      await phone.frames(5)
+      await phone.turn(() => void phone.keyboard.show())
+      open = true
+      await draw()
+      return phone.frames(30)
+    },
+    async readUp(by) {
+      await phone.turn(() => list.current.scrollToOffset({ offset: phone.native.offset - by, animated: false }))
+      await phone.frames(20)
+    },
+    /** Presses Send with `lines` more than one in the box. */
+    press: (lines = 0) =>
+      phone.turn(() => {
+        if (lines) send.boxShrinks(lines * LINE)
+        send.toEnd()
+      }),
+    async change(next) {
+      rows = next(rows)
+      await draw()
+    },
+    addSent: (height = 60) => at.change((all) => [...all, { id: `sent-${all.length}`, kind: 'user', height }]),
+  }
+  return at
 }
 
-test('sending with the keyboard open lets the list close it while it holds the end, without a glide', () => {
-  const { calls, freeze, list, draw } = load()
-  const send = draw(true)
-  // The list gets the same hold the send uses, so it stops lifting for the keyboard while the keys go down.
-  assert.equal(send.freeze, freeze)
-  assert.equal(calls.hook[0].listRef, list)
-  send.toEnd()
-  assert.deepEqual(calls.scroll, [{ animated: false, closeKeyboard: true }])
+const steady = (frames) =>
+  assert.deepEqual(
+    frames.map((frame) => Math.round(frame.past)).filter((past) => past !== 0),
+    [],
+    'the end left the message box',
+  )
+/** The one movement a send makes once its row is there: down with the keys, never up and never back. */
+const oneMovement = (frames) => {
+  const moves = frames.slice(1).map((frame, at) => frame.offset - frames[at].offset)
+  assert.ok(
+    moves.every((move) => move <= 0.01),
+    `it turned back: ${moves.map(Math.round)}`,
+  )
+}
+
+const cases = {
+  'a long chat': {},
+  'a chat shorter than the screen': { rows: 2 },
+  'a message of several lines': { lines: 4 },
+  'a sent message taller than what the keys leave free': { height: 600 },
+  'a reader far up': { up: 3_000 },
+  'a turn that folds as the next begins': { fold: 250 },
+  'a row that reaches the list two frames late': { late: 2 },
+}
+for (const [name, { rows, lines = 0, height, up, fold, late }] of Object.entries(cases))
+  test(`with the keyboard open, a send holds the end at the message box on every frame: ${name}`, async (t) => {
+    const at = await chat(t, { rows })
+    steady(await at.type(lines))
+    if (up) await at.readUp(up)
+    await at.press(lines)
+    if (late) steady(await at.frames(late))
+    if (fold)
+      await at.change((all) =>
+        all.map((row, i) => (i === all.length - 1 ? { ...row, height: row.height - fold } : row)),
+      )
+    await at.addSent(height)
+    const frames = await at.frames(45)
+    steady(frames)
+    oneMovement(frames)
+    assert.equal(at.look().keyboard, 0)
+  })
+
+for (const lines of [0, 4])
+  test(`with the keyboard away, a send lands on its row at once and stays: ${lines + 1} lines`, async (t) => {
+    const at = await chat(t)
+    await at.press(lines)
+    await at.addSent()
+    const frames = await at.frames(30)
+    steady(frames)
+    assert.equal(new Set(frames.map((frame) => frame.offset)).size, 1)
+  })
+
+test('a message sent while the agent works stays at the end as the reply grows', async (t) => {
+  const at = await chat(t)
+  await at.type()
+  await at.press()
+  await at.addSent()
+  await at.frames(30)
+  for (let grown = 1; grown < 8; grown++) {
+    await at.change((all) => all.map((row, i) => (i === all.length - 1 ? { ...row, height: row.height + 24 } : row)))
+    await at.frames(3)
+    assert.equal(Math.round(at.look().past), 0)
+  }
 })
 
-test('sending with the keyboard closed only brings the end into view', () => {
-  const { calls, draw } = load()
-  draw(false).toEnd()
-  assert.deepEqual(calls.scroll, [{ animated: false, closeKeyboard: false }])
+test('a message that adds no row still closes the keyboard, and the end stays', async (t) => {
+  const at = await chat(t)
+  await at.type()
+  await at.press()
+  steady(await at.frames(45))
+  assert.equal(at.look().keyboard, 0)
 })
 
-test('an idle send scrolls to the end again once its row is drawn, and after the layout settles', () => {
-  const { calls, sentRows, draw, frames, settle } = load()
-  sentRows.current = 3
-  draw().toEnd()
-  // The row is not in the list yet: nothing more until it is.
-  draw()
-  frames()
-  assert.deepEqual(calls.listScroll, [])
-  sentRows.current = 4
-  draw()
-  frames()
-  assert.deepEqual(calls.listScroll, [{ animated: false }])
-  settle()
-  assert.deepEqual(calls.listScroll, [{ animated: false }, { animated: false }])
-  // Done: later rows (the reply) are the list's to follow, not the send's.
-  sentRows.current = 5
-  draw()
-  frames()
-  assert.equal(calls.listScroll.length, 2)
-})
-
-test('a send while the agent works waits through the streaming rows for its own', () => {
-  const { calls, sentRows, draw, frames } = load()
-  sentRows.current = 1
-  draw().toEnd()
-  // The reply grows and a tool row joins before the sent message reaches the list.
-  draw()
-  draw()
-  frames()
-  assert.deepEqual(calls.listScroll, [])
-  sentRows.current = 2
-  draw()
-  frames()
-  assert.deepEqual(calls.listScroll, [{ animated: false }])
-})
-
-test('a send with the keyboard open closes it and still lands on the sent row', () => {
-  const { calls, sentRows, draw, frames, settle } = load()
-  draw(true).toEnd()
-  assert.deepEqual(calls.scroll, [{ animated: false, closeKeyboard: true }])
-  sentRows.current = 1
-  draw(false)
-  frames()
-  settle()
-  assert.deepEqual(calls.listScroll, [{ animated: false }, { animated: false }])
+test('without a send, the keyboard opens and closes with the end at the message box, in a short chat too', async (t) => {
+  const at = await chat(t, { rows: 2 })
+  steady(await at.type())
+  await at.phone.turn(() => void at.phone.keyboard.hide())
+  steady(await at.frames(30))
 })

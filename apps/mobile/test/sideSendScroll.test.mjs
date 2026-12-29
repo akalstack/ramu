@@ -27,6 +27,7 @@ function fakeReact() {
       useMemo: (make) => make(),
       useCallback: (callback) => callback,
       useEffect: (effect) => effects.push(effect),
+      useLayoutEffect: (effect) => effects.push(effect),
     },
     draw(component) {
       index = 0
@@ -68,11 +69,11 @@ function open(path, mocks) {
     })
     return module.exports
   }
-  const freeze = {}
   const sendScroll = run('../src/components/sendScroll.ts', {
     react,
-    '@legendapp/list/keyboard': {
-      useKeyboardScrollToEnd: () => ({ freeze, scrollMessageToEnd: async () => void scrolls.push('send') }),
+    'react-native': { Platform: { OS: 'ios' } },
+    'react-native-keyboard-controller': {
+      KeyboardController: { dismiss: async () => void scrolls.push('keyboard closes') },
     },
   })
   const screen = run(path, {
@@ -82,7 +83,7 @@ function open(path, mocks) {
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 0 }) },
     'react-native-reanimated': { useSharedValue: (value) => ({ value, set() {} }) },
     '../../../theme': { font: {}, radius: {}, space: { s: 8, m: 12, l: 16 }, useTheme: () => ({ c: {} }) },
-    '../../../components/Keyboard': { useKeyboardHeight: () => ({ height: 0 }) },
+    '../../../components/Keyboard': { useKeyboardHeight: () => ({ height: 336 }) },
     '../../../components/Screen': { PageKeyboardLegendList: 'List', Screen: 'Screen', Header: 'Header' },
     '../../../components/Composer': { Composer: 'Composer' },
     '../../../components/sendScroll': sendScroll,
@@ -90,11 +91,10 @@ function open(path, mocks) {
   }).default
   return {
     scrolls,
-    freeze,
     draw() {
       const tree = draw(screen)
       const list = find(tree, 'List').props
-      if (list.ref) list.ref.current = { scrollToEnd: () => void scrolls.push('row') }
+      if (list.ref) list.ref.current = { scrollToEnd: () => void scrolls.push('end') }
       return { list, composer: find(tree, 'Composer').props }
     },
   }
@@ -172,11 +172,10 @@ for (const [name, screen] of [
     const before = view.draw()
     assert.deepEqual(view.scrolls, [])
     void before.composer.onSend('And the tests?', 'send', [])
-    // At once, and again when its row is in the list.
-    assert.deepEqual(view.scrolls, ['send'])
+    assert.deepEqual(view.scrolls, ['end'])
+    // The list follows the new row itself; the keyboard closes once that is there.
     const after = view.draw()
-    assert.equal(view.scrolls[1], 'row')
-    assert.equal(after.list.freeze, view.freeze)
+    assert.deepEqual(view.scrolls, ['end', 'keyboard closes'])
     // The same nudge of the end as the thread's transcript still counts as there.
     assert.equal(after.list.maintainScrollAtEndThreshold, 0.02)
     assert.equal(after.list.maintainScrollAtEnd.on.footerLayout, true)

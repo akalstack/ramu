@@ -77,11 +77,11 @@ export default function AgentScreen() {
   // Sending goes to the end and follows from there, as in the thread (see `useSendScroll`).
   const list = useRef<LegendListRef>(null)
   const sentRows = useRef(0)
-  const sendScroll = useSendScroll(list, keyboard.height > 0, sentRows)
   const [composerHeight, setComposerHeight] = useState(96)
   const endInset = useSharedValue(96 + space.s)
   const ios = Platform.OS === 'ios'
   const keyboardSlack = ios ? Math.max(0, insets.bottom - space.s) : -space.s
+  const sendScroll = useSendScroll(list, { inset: endInset, keyboardHeight: keyboard.height, keyboardSlack }, sentRows)
   // The thread's rows are rebuilt whenever its events change, so its own conversation is read again with them.
   const conversation = useMemo(
     () => (chat?.sessionId && task ? helperConversation(store.eventsOf(chat.computerId, chat.sessionId), task) : []),
@@ -217,7 +217,6 @@ export default function AgentScreen() {
         <RowsConversation.Provider value={`${chat.id}:agent:${agent}`}>
           <PageKeyboardLegendList
             ref={list}
-            freeze={sendScroll.freeze}
             data={rows}
             keyExtractor={(item) => item.id}
             extraData={liveRow}
@@ -284,6 +283,7 @@ export default function AgentScreen() {
                   model={{ provider: task.provider ?? chat.provider, model: task.model ?? chat.model, effort: '' }}
                   onModel={() => {}}
                   onSend={(text) => send(text)}
+                  onClearing={(by) => void sendScroll.boxShrinks(by)}
                   placeholder={say('Message {0}', { 0: task.name })}
                 />
               ) : (

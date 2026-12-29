@@ -305,7 +305,7 @@ function load(file, os, given = {}, globals = {}) {
     // These screens' tests look at what is drawn; test/sideSendScroll.test.mjs covers where a send takes the list.
     '../../../components/sendScroll': {
       FOLLOW_END_THRESHOLD: 0.02,
-      useSendScroll: () => ({ freeze: { value: false }, toEnd() {} }),
+      useSendScroll: () => ({ toEnd() {}, boxShrinks: () => 0 }),
     },
     '../runtime/threadGroups': threadGroups,
     '../runtime/threadSort': appModule('runtime/threadSort'),

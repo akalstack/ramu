@@ -64,7 +64,7 @@ export default function AsideScreen() {
   // Sending goes to the end and follows from there, as in the thread (see `useSendScroll`).
   const list = useRef<LegendListRef>(null)
   const sentRows = useRef(0)
-  const sendScroll = useSendScroll(list, keyboard.height > 0, sentRows)
+  const sendScroll = useSendScroll(list, { inset: endInset, keyboardHeight: keyboard.height, keyboardSlack }, sentRows)
   const [busy, setBusy] = useState(false)
   // Shown as asked while it is on its way, as a thread's messages are.
   const [asking, setAsking] = useState<PendingQuestion | null>(null)
@@ -273,7 +273,6 @@ export default function AsideScreen() {
       <View style={{ flex: 1 }}>
         <PageKeyboardLegendList
           ref={list}
-          freeze={sendScroll.freeze}
           data={messages}
           keyExtractor={(m) => m.id}
           renderItem={({ item: m, index }) =>
@@ -374,6 +373,7 @@ export default function AsideScreen() {
                 model={picked ?? thread}
                 onModel={setPicked}
                 onSend={(text, _mode, attachments) => ask(text, attachments)}
+                onClearing={(by) => void sendScroll.boxShrinks(by)}
                 placeholder={say(messages.length ? 'Ask a follow-up' : 'Ask a side question')}
               />
             </View>
