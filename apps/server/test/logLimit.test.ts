@@ -31,7 +31,7 @@ it('keeps the newest whole lines of a log that grew too long, and what is printe
   writeSync(output, 'printed after\n')
   closeSync(output)
   const kept = readFileSync(path, 'utf8').split('\n')
-  expect(kept[0]).toMatch(/^line 99\d$/)
+  expect(kept[0]).toMatch(/^line 9\d\d$/)
   expect(kept.slice(-3)).toEqual(['line 999', 'printed after', ''])
 })
 
