@@ -639,6 +639,17 @@ describe('projects from folders', () => {
   })
 })
 
+it('writes a remembered value only when it is a new one', () => {
+  const changes = () => (db.prepare('SELECT total_changes() AS n').get() as { n: number }).n
+  ws.setAppState('reading', { at: 1 })
+  const before = changes()
+  ws.setAppState('reading', { at: 1 })
+  expect(changes()).toBe(before)
+  ws.setAppState('reading', { at: 2 })
+  expect(changes()).toBe(before + 1)
+  expect(ws.getAppState('reading', null)).toEqual({ at: 2 })
+})
+
 describe('task lifecycle', () => {
   it('renames, archives and deletes a current-checkout task without touching the repository', async () => {
     const before = fingerprint(web)

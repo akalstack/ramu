@@ -673,3 +673,9 @@ it('takes the branches Ramu made from the worktrees it still has, not from their
   ])
   db.close()
 })
+
+it('sorts in memory, so reading a long list writes nothing to disk', () => {
+  const db = openDb(profile())
+  expect(db.prepare('PRAGMA temp_store').get()).toEqual({ temp_store: 2 })
+  db.close()
+})

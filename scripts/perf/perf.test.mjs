@@ -3,7 +3,7 @@ import { growthBetween } from './longSession.mjs'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
-import { evaluateBudgets, formatBudgetLines, selectPerfRunner, startupReading } from './lib.mjs'
+import { evaluateBudgets, formatBudgetLines, selectPerfRunner, startupReading, writesPerHour } from './lib.mjs'
 
 const budgets = JSON.parse(readFileSync(join(import.meta.dirname, 'budgets.json'), 'utf8'))
 
@@ -119,4 +119,16 @@ test('use that adds up fails, and what only the first rounds opened does not', (
   const leaking = growthBetween({ rounds1: at(50, 14), rounds2: at(60, 20), rounds3: at(70, 45) })
   assert.deepEqual(judge(leaking), [false, true, true, false])
   assert.equal(growthBetween({ rounds1: at(50, 14) }), null)
+})
+
+test('what a process wrote is read as a pace and judged, and a reading that could not be taken fails', () => {
+  assert.equal(writesPerHour(10, 10.5, 15), 120)
+  assert.equal(writesPerHour(null, 10.5, 15), null)
+  const judge = (idle, stream) =>
+    Object.values(evaluateBudgets({ idleWritesMbPerHour: idle, streamWritesMbPerHour: stream }, budgets).results).map(
+      (entry) => entry.pass,
+    )
+  assert.deepEqual(judge(20, 450), [true, true])
+  assert.deepEqual(judge(3400, 9000), [false, false])
+  assert.deepEqual(judge(null, 450), [false, true])
 })

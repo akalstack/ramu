@@ -42,7 +42,7 @@ The phone asks separately during setup and has its own switch under **Settings â
 
 Two plain-text logs stay in Ramu's folder (`~/Library/Application Support/Ramu` on macOS, `~/.config/Ramu` on Linux, `%APPDATA%\Ramu` on Windows):
 
-- `background.log`: what the background service prints, such as its address, connecting devices and each pause a window could notice, with the calls that were running and the call that held the service.
+- `background.log`: what the background service prints, such as its address, connecting devices and each pause a window could notice, with the calls that were running and the call that held the service. Past 8 MB, Ramu keeps only its newest 2 MB.
 - `desktop-errors.log`: each failed call from the desktop window, with time, method, host and error, never its content. A line that a conversation was behind its host says Ramu noticed missing replies and read them again. It rotates at 2 MB.
 
 A service started with `ramu up` logs to the system log: `journalctl --user -u ramu` on Linux, Console on macOS.

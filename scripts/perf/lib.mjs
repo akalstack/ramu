@@ -1,6 +1,7 @@
 // What the performance harness measures outside the window: each process's CPU time and memory, read from `ps`, and
 // the service's own socket, as a phone uses it.
 import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 
@@ -113,6 +114,29 @@ export function startupReading(events) {
     readyMs: ms(began, ready.ts),
   }
 }
+
+/**
+ * Megabytes a process has asked the system to write to disk since it started; null where that cannot be read. On macOS
+ * these are the "logical writes" its disk-writes reports count, of which 2,147 MB a day is too much.
+ */
+export function writtenMb(pid) {
+  try {
+    if (process.platform === 'linux')
+      return Number(/^write_bytes: (\d+)$/m.exec(readFileSync(`/proc/${pid}/io`, 'utf8'))[1]) / 1e6
+    // RUSAGE_INFO_V4: a 16-byte id, then 64-bit counters, of which ri_logical_writes is the 28th.
+    const script = `import ctypes
+usage = (ctypes.c_uint64 * 64)()
+if ctypes.CDLL('/usr/lib/libproc.dylib').proc_pid_rusage(${Number(pid)}, 4, ctypes.byref(usage)): raise SystemExit(1)
+print(usage[29])`
+    return Number(execFileSync('python3', ['-c', script], { encoding: 'utf8' })) / 1e6
+  } catch {
+    return null
+  }
+}
+
+/** What was written between two readings, as megabytes an hour at that pace. */
+export const writesPerHour = (before, after, seconds) =>
+  before === null || after === null ? null : round(((after - before) / seconds) * 3600)
 
 export const round = (value) => (value === null || value === undefined ? null : Math.round(value * 10) / 10)
 

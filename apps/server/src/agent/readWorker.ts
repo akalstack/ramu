@@ -3,13 +3,13 @@
 import { DatabaseSync } from 'node:sqlite'
 import { parentPort, workerData } from 'node:worker_threads'
 import { runRead } from './readQueries'
-import { readBodiesFrom } from './eventBodies'
+import { readBodiesFrom, SORT_IN_MEMORY } from './eventBodies'
 import type { WorkerAnswer, WorkerRequest } from './readPool'
 
 const port = parentPort!
 const { path } = workerData as { path: string }
 const db = new DatabaseSync(path, { readOnly: true })
-db.exec('PRAGMA busy_timeout = 2000')
+db.exec(`PRAGMA busy_timeout = 2000; ${SORT_IN_MEMORY}`)
 readBodiesFrom(db, path)
 
 port.on('message', (request: WorkerRequest) => {

@@ -162,6 +162,8 @@ interface Registration extends MobileLiveActivityRegistration {
  */
 export class MobileLiveActivities {
   private registrations: Registration[] = []
+  /** The file's text as last written here. */
+  private saved: string | undefined
   private timer: ReturnType<typeof setTimeout> | undefined
   private busy = false
   /** Until when sending is off, after the route said it cannot send (Link with no Apple key). */
@@ -204,9 +206,13 @@ export class MobileLiveActivities {
     )
   }
   private save() {
+    const text = JSON.stringify(this.registrations)
+    // Every look at the running work ends here, and most find nothing to send.
+    if (text === this.saved) return
     const temp = `${this.path}.tmp`
-    writeFileSync(temp, JSON.stringify(this.registrations), { mode: 0o600 })
+    writeFileSync(temp, text, { mode: 0o600 })
     renameSync(temp, this.path)
+    this.saved = text
   }
   /** `value` arrives from the phone unvalidated; it is checked here before anything is stored. */
   async register(deviceId: string, value: unknown) {

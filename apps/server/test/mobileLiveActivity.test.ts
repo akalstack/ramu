@@ -135,6 +135,17 @@ it('sends only status, deduplicates unchanged work and ends completed activity',
   await f.service.flush()
   expect(f.sender).toHaveBeenCalledTimes(sent)
 })
+it('writes its file only when something in it changed', async () => {
+  const f = fixture()
+  await f.service.register('phone-a', f.registration)
+  await f.service.flush()
+  writeFileSync(f.path, 'untouched')
+  await f.service.flush()
+  expect(readFileSync(f.path, 'utf8')).toBe('untouched')
+  f.counts.needsInput = 1
+  await f.service.flush()
+  expect(JSON.parse(readFileSync(f.path, 'utf8'))).toHaveLength(1)
+})
 it('immediately dismisses revoked or expired activities', async () => {
   vi.useFakeTimers()
   const f = fixture()

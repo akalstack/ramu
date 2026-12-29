@@ -2143,7 +2143,10 @@ export class Workspace {
     if (this.settingsStore && key === 'app-preferences') return this.settingsStore.set(value)
     if (this.settingsStore && key === 'model-preferences') return this.settingsStore.set(undefined, value)
     this.db
-      .prepare('INSERT INTO app_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+      // The same value again changes nothing, so it does not write the page to disk either.
+      .prepare(
+        'INSERT INTO app_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE value IS NOT excluded.value',
+      )
       .run(key, JSON.stringify(value))
   }
 }

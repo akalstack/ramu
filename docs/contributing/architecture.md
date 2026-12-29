@@ -198,7 +198,8 @@ Teach `packages/shared/src/deployActions.ts` the platform CLI's preview and prod
 - idle CPU under 2% for the desktop app and its service together;
 - under 1.5 GB resident memory for both with five threads open;
 - a thread opens (click to transcript painted) in under 100 ms at the 95th percentile, and one of some 5,000 events opened for the first time in under 130 ms;
-- while three threads stream, a key press reaches the screen in under 50 ms at the 95th percentile, and no task in the window runs over 100 ms.
+- while three threads stream, a key press reaches the screen in under 50 ms at the 95th percentile, and no task in the window runs over 100 ms;
+- the service writes little to disk, both idle and while one thread streams (`idleWritesMbPerHour`, `streamWritesMbPerHour`), counted the way macOS counts for its disk-writes reports.
 
 `pnpm perf:check` starts the built app on a throwaway profile with the test agent streaming (`RAMU_FAKE_AGENT=1`, no model usage) and opens two very long conversations and reads five loads in some two minutes: idle, one thread streaming, a phone-like socket client following it, three streaming while it types in the composer, and five streaming while it switches threads. It fails when a reading passes its budget by more than the file's `checkHeadroom` factor twice in a row, and writes every reading to `output/perf/check.json`. CI runs it on macOS after the desktop smoke test, once a day and in runs started by hand; on a Mac it is run before a change to the desktop app, the server or the web app merges.
 
@@ -207,6 +208,8 @@ The top-level limits in `scripts/perf/budgets.json` remain the real target on a 
 `node scripts/perf/perf.mjs --long`, after `pnpm build`, squeezes days of use into some ten minutes: it opens 30 worktree threads, three of them very long, switches between them 500 times, opens Files, Changes and other pages, and then goes through a few hundred rounds of ordinary use (open a thread, Find, Files, Changes, terminal, workspace, a browser tab, Settings) while a reply is being written. After each block of rounds it reads what is still held after a forced garbage collection: memory, page elements and nodes off the page that something still holds, listeners, timers, observers, cached reads, and the memory of every process. It also reads the longest time each action held the window up and the idle processor use afterwards, and fails above the `long…` and `growth…` limits in the same file. Memory, element and listener counts hold on a busy machine. Run it for changes to what stays mounted, cached or subscribed. CI does not run it.
 
 `pnpm perf:growth` is its short form: four blocks of nine rounds in ten threads, judged only by what the last block still held beyond the second (the first opens each thing once, which stays for the next time). It takes about four minutes after `pnpm build`; run it on a Mac for a change to what stays mounted, cached or subscribed, and before a release.
+
+`pnpm perf:writes`, after `pnpm build`, reads only the disk writes, in about a minute. Run it for a change to what the service saves, how often, or how it reads long lists.
 
 For a fuller reading, `node scripts/perf/perf.mjs --baseline --visible --calm 120` reads each load for 30 to 60 seconds with the window on screen, after waiting up to two minutes for the host to go quiet. `--profile` also saves a CPU profile of the window, the main process and the service for each load, to open in Chrome DevTools' Performance panel; profiling slows the app, so read budgets from a run without it. Run one measurement at a time: other work on the host is part of what it reads.
 
