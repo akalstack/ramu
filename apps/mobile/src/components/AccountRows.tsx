@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { View } from 'react-native'
 import { ChevronRight, Gauge } from '../icons'
 import { providerAccountOrder, providerName } from '@ramu/shared/providers/providers'
 import type { AgentProvider } from '@ramu/shared/types'
@@ -10,12 +11,42 @@ import { loginBadge, threadLogin } from '@ramu/shared/providers/loginBadge'
 import { LoginBadge } from './LoginBadge'
 import { AccountNamesToggle } from './AccountNamesToggle'
 import { useAccountUsage } from '../runtime/useAccountUsage'
-import { loginUsage, loginUsageLine } from '@ramu/shared/providers/loginUsage'
-import { useTheme } from '../theme'
+import { accountUsageBar, accountUsageLine, loginUsage, type LoginUsage } from '@ramu/shared/providers/loginUsage'
+import { font, space, useTheme } from '../theme'
 import { SheetGroup, SheetOption } from './SheetOptions'
-import { Row, T } from './ui'
+import { MarkedBar, Row, T } from './ui'
 import { PickGroup } from './PickSheet'
 import { PlanUsageSheet } from './PlanUsage'
+
+/** How much room a login has, in words that wrap rather than cut the reset time, over a thin bar of the same limit. */
+function LoginRoom({ usage }: { usage: LoginUsage | null }) {
+  const { language } = useStore()
+  const { c } = useTheme()
+  const line = accountUsageLine(usage, language)
+  const bar = accountUsageBar(usage)
+  if (!line) return null
+  return (
+    <>
+      <T size={font.caption} tone="text2" style={{ lineHeight: 17 }}>
+        {line}
+      </T>
+      {bar ? (
+        // The line says the same in words, so a screen reader hears it once.
+        <View
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={{ marginTop: space.xs }}
+        >
+          <MarkedBar
+            value={bar.left > 0 ? Math.max(2, bar.left) : 0}
+            color={bar.tone === 'bad' ? c.bad : bar.tone === 'warn' ? c.need : c.primary}
+            height={3}
+          />
+        </View>
+      ) : null}
+    </>
+  )
+}
 
 /**
  * Which login of the provider the thread runs on, as on the desktop: in the model sheet, each with how much room it has
@@ -64,7 +95,7 @@ export function AccountRows({
         // No provider gives a picture of its login, so each shows its initial in its own color.
         leading={<LoginBadge badge={loginBadge(config, provider, id, logins[id], shown)} size={28} />}
         title={name(id)}
-        help={loginUsageLine(loginUsage(readings, provider, id, model), store.language)}
+        foot={<LoginRoom usage={loginUsage(readings, provider, id, model)} />}
         selected={id === selected}
         onPress={() => {
           if (id !== selected) onPick(id)
@@ -95,17 +126,19 @@ export function AccountRows({
 }
 
 /**
- * The login the model runs on, as one row that opens the list of them. Shown only while the model's provider has
- * several logins on: with one there is nothing to choose or tell apart, as on the desktop.
+ * The login the model runs on and its room for that model, as one row that opens the list of them. Shown only while the
+ * model's provider has several logins on: with one there is nothing to choose or tell apart, as on the desktop.
  */
 export function AccountRow({
   computerId,
   provider,
+  model,
   accountId,
   onPress,
 }: {
   computerId: string
   provider: AgentProvider
+  model: string
   accountId?: string
   onPress: () => void
 }) {
@@ -116,17 +149,26 @@ export function AccountRow({
   const order = providerAccountOrder(config, provider)
   const several = order.length > 1
   const logins = useAccountLogins([computerId], several)[computerId]?.[provider] ?? {}
+  const readings = useAccountUsage(computerId, several)
   const label = useAccountLabel(computerId, 'picker')
   const shown = useAccountNamesShown('picker')
   const selected = threadLogin(config, provider, accountId)
   if (!selected) return null
   const name = label(provider, selected, logins[selected]) ?? providerName(provider)
+  const line = accountUsageLine(loginUsage(readings, provider, selected, model), store.language)
   return (
-    <Row accessibilityLabel={`${say('Account')}: ${name}`} onPress={onPress}>
+    <Row accessibilityLabel={[`${say('Account')}: ${name}`, line].filter(Boolean).join(', ')} onPress={onPress}>
       <T>{say('Account')}</T>
-      <T tone="text2" numberOfLines={1} style={{ flex: 1, textAlign: 'right' }}>
-        {name}
-      </T>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <T tone="text2" numberOfLines={1} style={{ textAlign: 'right' }}>
+          {name}
+        </T>
+        {line ? (
+          <T tone="text2" size={font.caption} style={{ textAlign: 'right' }}>
+            {line}
+          </T>
+        ) : null}
+      </View>
       <LoginBadge badge={loginBadge(config, provider, selected, logins[selected], shown)} size={18} />
       <ChevronRight size={15} color={c.text3} />
     </Row>

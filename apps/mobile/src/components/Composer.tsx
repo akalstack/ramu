@@ -585,6 +585,7 @@ export function ModelChip({
                   <AccountRow
                     computerId={hostId}
                     provider={value.provider}
+                    model={current?.model ?? value.model}
                     accountId={value.settings?.accountId}
                     onPress={() => {
                       tap()

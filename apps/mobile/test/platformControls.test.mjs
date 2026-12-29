@@ -4627,8 +4627,10 @@ test('the account row shows only while the model’s provider has several logins
   const accounts = { 'claude-code': ['work', 'home'], codex: ['default'] }
   const { AccountRow } = load('components/AccountRows.tsx', 'ios', {
     '../runtime/store': { useStore: () => ({ appPreferences: { a: { providerBinaries: {} } } }) },
+    '../runtime/useAccountUsage': { useAccountUsage: () => [] },
     '../runtime/useAccountLogins': { useAccountLogins: () => ({}) },
     '../runtime/accountNames': { useAccountLabel: () => (_provider, id) => id, useAccountNamesShown: () => true },
+    '@ramu/shared/providers/loginUsage': realSharedModule('providers/loginUsage'),
     './AccountNamesToggle': { AccountNamesToggle: 'AccountNamesToggle' },
     '../i18n': { useSay: () => (text) => text },
     '@ramu/shared/providers/providers': {
@@ -4640,7 +4642,7 @@ test('the account row shows only while the model’s provider has several logins
       loginBadge: (_config, _provider, id) => ({ letter: id[0].toUpperCase(), color: 0 }),
     },
   })
-  const row = (provider) => AccountRow({ computerId: 'a', provider, onPress() {} })
+  const row = (provider) => AccountRow({ computerId: 'a', provider, model: 'opus', onPress() {} })
   assert.equal(row('claude-code').props.accessibilityLabel, 'Account: work')
   assert.equal(typeof row('claude-code').props.onPress, 'function')
   // The login's badge, the same one the composer's chip and the thread's details show.
@@ -4751,9 +4753,9 @@ test('the account list carries the picker’s eye toggle and names each login as
       useAccountLabel: () => (_provider, id) => (id === 'default' ? 'Main login' : 'Login 2'),
       useAccountNamesShown: () => true,
     },
+    '@ramu/shared/providers/loginUsage': realSharedModule('providers/loginUsage'),
     './AccountNamesToggle': { AccountNamesToggle: 'AccountNamesToggle' },
     '../i18n': { useSay: () => (text, values) => text.replace('{0}', values?.['0'] ?? '') },
-    '@ramu/shared/providers/loginUsage': { loginUsage: () => null, loginUsageLine: () => '' },
     '@ramu/shared/providers/providers': {
       providerName: () => 'Claude',
       providerAccountOrder: () => ['default', 'work'],
@@ -4790,6 +4792,73 @@ test('the account list carries the picker’s eye toggle and names each login as
   assert.deepEqual({ ...usage().chosen }, { provider: 'claude-code', accountId: 'default' })
   usage().onLeave()
   assert.equal(left, 1)
+})
+
+test('each account shows its room and reset over a thin bar, and the closed row the line alone', () => {
+  const hooks = hookHarness()
+  const reading = (accountId, over) => ({
+    provider: 'claude-code',
+    accountId,
+    window: 'weekly',
+    usedPercent: 58,
+    status: 'ok',
+    updatedAt: Date.now(),
+    resetsAt: Date.now() + 3 * 86_400_000,
+    ...over,
+  })
+  const readings = [
+    reading('full', { usedPercent: 100, status: 'limited' }),
+    reading('told', { usedPercent: 100, status: 'limited', source: 'notice' }),
+    reading('work'),
+  ]
+  const { AccountRow, AccountRows } = load('components/AccountRows.tsx', 'ios', {
+    react: hooks.react,
+    './PickSheet': { PickGroup: 'PickGroup' },
+    './PlanUsage': { PlanUsageSheet: 'PlanUsageSheet' },
+    '../runtime/store': { useStore: () => ({ appPreferences: { a: { providerBinaries: {} } }, language: 'en' }) },
+    '../runtime/useAccountLogins': { useAccountLogins: () => ({}) },
+    '../runtime/useAccountUsage': { useAccountUsage: () => readings },
+    '../runtime/accountNames': { useAccountLabel: () => (_provider, id) => id, useAccountNamesShown: () => true },
+    './AccountNamesToggle': { AccountNamesToggle: 'AccountNamesToggle' },
+    '../i18n': { useSay: () => (text) => text },
+    '@ramu/shared/providers/loginUsage': realSharedModule('providers/loginUsage'),
+    '@ramu/shared/providers/providers': {
+      providerName: () => 'Claude',
+      providerAccountOrder: () => ['full', 'told', 'work', 'key'],
+    },
+    '@ramu/shared/providers/loginBadge': { threadLogin: () => 'work', loginBadge: () => ({ letter: 'W', color: 0 }) },
+  })
+  const place = { computerId: 'a', provider: 'claude-code', model: 'opus' }
+  const options = find(
+    hooks.render(() => AccountRows({ ...place, onPick() {}, onLeave() {} })),
+    'PickGroup',
+  ).props.children
+  // Those at their limit come last.
+  assert.deepEqual(
+    Array.from(options, (option) => option.props.title),
+    ['work', 'key', 'full', 'told'],
+  )
+  const room = (title) => {
+    const { foot } = options.find((option) => option.props.title === title).props
+    return foot.type(foot.props)
+  }
+  const line = (node) => find(node, 'T').props
+  assert.match(line(room('work')).children, /^42% weekly left · resets \w{3}\s/)
+  assert.equal(line(room('work')).numberOfLines, undefined, 'the reset time wraps and is never cut')
+  const hidden = nodes(room('work')).find((node) => node.props?.accessibilityElementsHidden)
+  const bar = find(hidden, 'MarkedBar').props
+  assert.deepEqual([bar.value, bar.mark, bar.accessibilityLabel], [42, undefined, undefined])
+  assert.match(line(room('full')).children, /^Weekly limit reached · resets /)
+  assert.equal(find(room('full'), 'MarkedBar').props.value, 0)
+  assert.match(line(room('told')).children, /^Weekly limit reached · resets /)
+  assert.equal(find(room('told'), 'MarkedBar'), undefined, 'no percentage was measured')
+  assert.equal(room('key'), null)
+
+  const closed = AccountRow({ ...place, onPress() {} })
+  assert.match(closed.props.accessibilityLabel, /^Account: work, 42% weekly left · resets /)
+  assert.ok(nodes(closed).some((node) => /^42% weekly left/.test(node.props?.children)))
+  assert.equal(find(closed, 'MarkedBar'), undefined)
+  hooks.dispose()
 })
 
 test('/secret is offered where the phone can send, and choosing it opens the sheet in place of the typed command', async () => {
