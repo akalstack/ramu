@@ -74,6 +74,7 @@ vi.mock('../src/views/agent/lib/threadFollow', () => ({
 vi.mock('../src/hostStorage', () => ({ storeForHost: () => null }))
 vi.mock('../src/workspace/offlineCopy', () => ({ keepsOfflineCopy: () => false }))
 
+const { transcriptsAhead } = await import('../src/views/agent/lib/transcriptsAhead')
 const { heldTranscript, holdTranscript } = await import('../src/views/agent/lib/heldTranscripts')
 const { useEarlierWork } = await import('../src/views/agent/hooks/useEarlierWork')
 const { useAgentStream } = await import('../src/views/agent/hooks/useAgentStream')
@@ -81,9 +82,10 @@ const { useAgentStream } = await import('../src/views/agent/hooks/useAgentStream
 let root: Root | null = null
 let stream: ReturnType<typeof useAgentStream> | null = null
 let earlier: ReturnType<typeof useEarlierWork> | null = null
+let sessionId = 's'
 function Harness({ searching = false }: { searching?: boolean }) {
-  stream = useAgentStream('s')
-  earlier = useEarlierWork('s', stream.events, searching, () => {})
+  stream = useAgentStream(sessionId)
+  earlier = useEarlierWork(sessionId, stream.events, searching, () => {})
   return null
 }
 async function open() {
@@ -170,6 +172,29 @@ it('is catching up until the first read returns when it opens on a kept copy', a
   expect(stream!.catchingUp).toBe(true)
   await release()
   expect(stream!.catchingUp).toBe(false)
+})
+
+it('draws a thread read ahead before its host answers, and keeps those rows as the rest arrives', async () => {
+  const row = (seq: number, text: string) => ({ seq, event: { kind: 'text', text } as never })
+  const tail = vi.spyOn(transcriptsAhead, 'tail')
+  tail.mockReturnValue({ rows: new Map([[2, row(2, 'end')]]), cursor: 0 })
+  const current = vi.spyOn(transcriptsAhead, 'isCurrent').mockReturnValue(true)
+  let answer = () => {}
+  state.gate = new Promise((resolve) => (answer = resolve))
+  state.rows = [row(1, 'start'), row(2, 'end')]
+  // One this window holds nothing of.
+  sessionId = 'ahead'
+  await open()
+  expect(stream).toMatchObject({ hydrating: false, seeded: true, fresh: true })
+  const [shown] = stream!.events
+  expect(shown).toMatchObject({ text: 'end' })
+  answer()
+  for (let turn = 0; turn < 5; turn++) await act(async () => {})
+  expect(stream!.events).toMatchObject([{ text: 'start' }, { text: 'end' }])
+  expect(stream!.events[1]).toBe(shown)
+  tail.mockRestore()
+  current.mockRestore()
+  sessionId = 's'
 })
 
 it('is catching up from a dropped connection until what it missed is read', async () => {

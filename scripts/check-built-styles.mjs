@@ -88,6 +88,49 @@ export function hasReachingWide(css) {
   return [...wide]
 }
 
+/** A class, an id, an attribute, or a tag a window has few of. */
+const NAMED = /[.#[]|^(?!(?:a|button|div|p|path|span|svg)(?![\w-]))[a-z]/
+
+/**
+ * Selectors that ask `:has()` of an element before saying which one, such as `.turn > :has(+ p)` or `div:has(> a)`.
+ * Chromium reads each compound from its left, so it asks every element it tries, up to the page's root, and from then
+ * on restyles those with every element added inside them. With the name first (`:is(.turn > *):has(+ p)`) it asks only
+ * the ones that are meant.
+ */
+export function hasAskedOfAnything(css) {
+  const plain = css.replace(/\/\*[\s\S]*?\*\//g, '')
+  const found = new Set()
+  for (const [, list] of plain.matchAll(/([^{}]+)\{/g)) {
+    if (!list.includes(':has(') || list.trim().startsWith('@')) continue
+    for (const selector of cut(list.slice(list.lastIndexOf(';') + 1), (char) => char === ',')) {
+      const text = selector.replace(/\\./g, '_')
+      for (const { index } of text.matchAll(/:has\(/g)) if (!NAMED.test(namedBefore(text, index))) found.add(selector)
+    }
+  }
+  return [...found]
+}
+
+/** What names the element `:has()` is asked of at `end`: its own compound, out through a `:not(` or `:is(` around it. */
+function namedBefore(text, end) {
+  let depth = 0
+  let named = ''
+  // The other choices of a list, as in `:not(.a, :has(p))`, name nothing.
+  let choice = false
+  for (let at = end - 1; at >= 0; at -= 1) {
+    const char = text[at]
+    if (')]'.includes(char)) depth += 1
+    else if ('(['.includes(char)) {
+      // Inside another `:has()` the elements asked are those of that one, which was looked at by itself.
+      if (!depth && text.slice(0, at).endsWith(':has')) return '.'
+      if (!depth) choice = false
+      depth = Math.max(0, depth - 1)
+    } else if (!depth && char === ',') choice = true
+    else if (!depth && !choice && /[\s>+~]/.test(char)) break
+    if (!choice) named = char + named
+  }
+  return named
+}
+
 function main() {
   const folder = join(root, STYLES)
   const files = readdirSync(folder).filter((name) => name.endsWith('.css'))
@@ -105,6 +148,14 @@ function main() {
     console.error(wide.join('\n'))
     console.error(
       'These rules make Chromium restyle the whole window whenever an element is added. Have the element with :has() set a variable that the part reads, or give the part a class; see the toast in apps/web/src/styles.css.',
+    )
+    process.exitCode = 1
+  }
+  const anything = hasAskedOfAnything(all)
+  if (anything.length) {
+    console.error(anything.join('\n'))
+    console.error(
+      'These rules ask :has() of every element before naming one, so each element added restyles all around it. Put the class or attribute first; see `.message-actions` in apps/web/src/chat.css.',
     )
     process.exitCode = 1
   }

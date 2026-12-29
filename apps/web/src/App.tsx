@@ -812,14 +812,21 @@ function Shell() {
   }
   const keptPanes = keepPanes(recentPanes, onScreenPanes, holdsEdits)
   if (keptPanes !== recentPanes) setRecentPanes(keptPanes)
-  const mountedPanes = keptPanes
-    .filter(
-      (pane) =>
-        onScreenPanes.some((shown) => shown.key === pane.key) ||
-        (pane.host === shownHost
-          ? panes.has(ws.workspaceOf(pane.taskId)) || (pane.beside && !!ws.task(pane.taskId))
-          : holdsEdits(pane)),
+  /** Whether a kept pane's thread is still open on its host, on screen or not: another host's panes stay as they were. */
+  const stillOpen = (pane: KeptPane) => {
+    if (pane.host === shownHost)
+      return panes.has(ws.workspaceOf(pane.taskId)) || (pane.beside && !!ws.task(pane.taskId))
+    const store = publishedStore(pane.host)
+    if (!store) return false
+    const workspace = store.workspaceOf(pane.taskId)
+    return (
+      store.ui.openTaskIds.some((id) => store.workspaceOf(id) === workspace) ||
+      (pane.beside && !!store.task(pane.taskId)) ||
+      holdsEdits(pane)
     )
+  }
+  const mountedPanes = keptPanes
+    .filter((pane) => onScreenPanes.some((shown) => shown.key === pane.key) || stillOpen(pane))
     // In one order, so coming on screen never moves a pane among the others.
     .sort((a, b) => (a.key < b.key ? -1 : 1))
   const besideKey = beside ? paneKey(beside.host, beside.workspace) : null

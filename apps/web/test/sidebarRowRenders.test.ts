@@ -43,7 +43,10 @@ vi.mock('../src/composer/useHostWriteAccess', () => ({
   useHostWriteAccess: () => ({ viewOnly: false, canWrite: () => true }),
 }))
 vi.mock('../src/models/LoginPicker', () => ({ LoginPicker: () => null }))
-vi.mock('../src/models/ModelSets', () => ({ useModelSets: () => ({ initialSettings: {} }) }))
+vi.mock('../src/models/ModelSets', () => ({
+  useModelSets: () => ({ initialSettings: {} }),
+  useInitialSettingsReader: () => () => ({}),
+}))
 vi.mock('../src/sidebar/projects/ThreadSelectionBar', () => ({ useBulkActionsContext: () => null }))
 vi.mock('../src/sidebar/projects/threadSelection', () => ({
   threadSelection: { toggle() {}, range() {}, clear() {} },

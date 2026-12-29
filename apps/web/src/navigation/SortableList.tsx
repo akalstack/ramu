@@ -1,4 +1,4 @@
-import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
+import { useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import {
   closestCenter,
   DndContext,
@@ -85,6 +85,16 @@ export function SortableArea({
   )
 }
 
+/** The same array while it holds the same ids: a new one draws every row of the list again. */
+function useSteadyIds(ids: string[]): string[] {
+  const [kept, setKept] = useState(ids)
+  const same = kept.length === ids.length && kept.every((id, index) => id === ids[index])
+  if (!same) setKept(ids)
+  return same ? kept : ids
+}
+
+const noStrategy = () => null
+
 /** One list of an area. The rows make room for the one dragged; headings stay, as their own rows lie between them. */
 export function SortableRows({
   ids,
@@ -96,7 +106,7 @@ export function SortableRows({
   children: ReactNode
 }) {
   return (
-    <SortableContext items={ids} strategy={headings ? () => null : verticalListSortingStrategy}>
+    <SortableContext items={useSteadyIds(ids)} strategy={headings ? noStrategy : verticalListSortingStrategy}>
       {children}
     </SortableContext>
   )

@@ -1,4 +1,4 @@
-import { Fragment, memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, memo, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { cn } from 'cn'
 import { NO_PROJECT, type Computer, type Project, type Task } from '@ramu/shared/types'
 import { isDoneThread } from '@ramu/shared/doneThreads'
@@ -547,7 +547,9 @@ function ThreadList({
 const ThreadRow = memo(function ThreadRow({
   task,
   host,
-  projects,
+  projectName,
+  iconId,
+  iconName,
   summary,
   inChats = false,
   many,
@@ -556,7 +558,10 @@ const ThreadRow = memo(function ThreadRow({
 }: {
   task: Task
   host: string
-  projects: HostThreads['projects']
+  /** Its project as words: the list of projects is a new one after every refresh. */
+  projectName: ReturnType<typeof threadProjectName>
+  iconId: string | undefined
+  iconName: string | undefined
   /** A conversation's own row in the Chats section. */
   inChats?: boolean
   /** How the threads a chat started stand. */
@@ -565,9 +570,6 @@ const ThreadRow = memo(function ThreadRow({
   chosen: boolean
   open: (task: Task) => void
 }) {
-  const icon = threadProjectIcon(projects, task.projectId)
-  const iconId = icon?.id
-  const iconName = icon?.name
   const projectIcon = useMemo(
     () => (iconId === undefined || iconName === undefined ? undefined : { id: iconId, name: iconName }),
     [iconId, iconName],
@@ -580,7 +582,7 @@ const ThreadRow = memo(function ThreadRow({
         task={task}
         // Every row reads in up to three lines, as on the phone: title, project and state, then what it is on.
         wide
-        projectName={threadProjectName(projects, task.projectId)}
+        projectName={projectName}
         projectIcon={projectIcon}
         // With several hosts each row says which one it is on, since the list no longer groups them.
         hideHost={!many}
@@ -592,24 +594,51 @@ const ThreadRow = memo(function ThreadRow({
   )
 })
 
+type RowProps = ComponentProps<typeof ThreadRow>
+
+/** The thread row in its place in the list, which can be dragged. Drawn again only when its thread changes, as the row is. */
+const DraggableRow = memo(function DraggableRow({
+  fixed,
+  byKeyboard,
+  counts,
+  ...row
+}: Omit<RowProps, 'summary' | 'inChats'> & {
+  fixed: boolean
+  byKeyboard: boolean
+  /** A chat's row: how its threads stand, written out, so it is the same while the counts hold. */
+  counts?: string
+}) {
+  const summary = useMemo(() => (counts ? (JSON.parse(counts) as ThreadBoardCount[]) : []), [counts])
+  return (
+    <SortableItem id={row.task.id} title={row.task.title} disabled={fixed} byKeyboard={byKeyboard}>
+      <ThreadRow {...row} inChats={counts !== undefined} summary={summary.length ? summary : undefined} />
+    </SortableItem>
+  )
+})
+
 /** The row of one listed thread, given only what it needs of its host. */
-function threadRow(
+function draggableRow(
   task: Task,
-  { sourceOf, many, selected, open }: Pick<ListProps, 'sourceOf' | 'many' | 'selected' | 'open'>,
-  chatRow?: { summary?: ThreadBoardCount[] },
+  { sourceOf, many, selected, open, sort, onReorder }: ListProps,
+  { fixed = false, counts }: { fixed?: boolean; counts?: string } = {},
 ) {
   const source = sourceOf.get(task.id)
   if (!source) return null
+  const icon = threadProjectIcon(source.projects, task.projectId)
   return (
-    <ThreadRow
-      key={`${source.host}:${task.id}`}
+    <DraggableRow
+      key={task.id}
       task={task}
       host={source.host}
-      projects={source.projects}
+      projectName={threadProjectName(source.projects, task.projectId)}
+      iconId={icon?.id}
+      iconName={icon?.name}
       many={many}
       chosen={selected === task.id}
       open={open}
-      {...(chatRow ? { inChats: true, summary: chatRow.summary } : {})}
+      fixed={fixed || !onReorder}
+      byKeyboard={sort === 'manual'}
+      counts={counts}
     />
   )
 }
@@ -663,17 +692,8 @@ function ThreadRows({
     list.live.findIndex((task) => task.id === selected),
   )
   // Every row is wrapped, so one that finishes, or a list being filtered, keeps its place in the tree; done rows stay put.
-  const thread = (task: Task, fixed = false) => (
-    <SortableItem
-      key={task.id}
-      id={task.id}
-      title={task.title}
-      disabled={fixed || !onReorder}
-      byKeyboard={sort === 'manual'}
-    >
-      {threadRow(task, { sourceOf, many, selected, open })}
-    </SortableItem>
-  )
+  const thread = (task: Task, fixed = false) =>
+    draggableRow(task, { sourceOf, many, query, selected, open, sort, onReorder }, { fixed })
   // One keyed list rather than one per section: a thread that finishes or starts again moves within it, so its row,
   // and a rename or delete dialog open from it, stay mounted instead of closing and reopening.
   const rows = [
@@ -743,13 +763,10 @@ function ChatRows({
   const shown = chatsShown(rows, { sort, more, filtering, selected })
   useRevealOnArrival(selected, !!shown.fold?.more?.current, () => setMore(true))
   const chats = chatsOf(shown.rows)
-  const row = (chat: Task) => <ChatLine key={chat.id} chat={chat} threads={work[chat.id]} {...props} />
   const ids = chats.map((chat) => chat.id)
-  const items = chats.map((chat) => (
-    <SortableItem key={chat.id} id={chat.id} title={chat.title} disabled={!onReorder} byKeyboard={sort === 'manual'}>
-      {row(chat)}
-    </SortableItem>
-  ))
+  const items = chats.map((chat) =>
+    draggableRow(chat, props, { counts: JSON.stringify(threadBoardStatus(threadBoard(work[chat.id] ?? []))) }),
+  )
   const fold = <ThreadFoldLine fold={shown.fold} place="chats" onMore={() => setMore(!more)} />
   return (
     <>
@@ -764,12 +781,4 @@ function ChatRows({
       {fold}
     </>
   )
-}
-
-/** A chat's one row. Its status keeps its identity while its counts hold, so the memoized row is not drawn again. */
-function ChatLine({ chat, threads = [], ...props }: ListProps & { chat: Task; threads?: Task[] }) {
-  const parts = threadBoardStatus(threadBoard(threads))
-  const key = JSON.stringify(parts)
-  const summary = useMemo(() => JSON.parse(key) as ThreadBoardCount[], [key])
-  return threadRow(chat, props, { summary: summary.length ? summary : undefined })
 }

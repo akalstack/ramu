@@ -15,7 +15,9 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+const drawn: string[] = []
 function Row({ name, active, group }: { name: string; active: boolean; group: string }) {
+  drawn.push(name)
   const chosen = useChosen(group, name, active)
   return createElement('div', { 'data-row': name }, chosen && createElement('mark'))
 }
@@ -42,6 +44,15 @@ it('lights the pick before opening it, and a second pick takes its place', () =>
   expect(first).not.toHaveBeenCalled()
   expect(second).toHaveBeenCalledOnce()
   expect(lit()).toEqual(['thread'])
+})
+
+it('draws only the row left and the row picked', () => {
+  render(sidebar('f', 'pulls'))
+  drawn.length = 0
+  act(() => pickThen('f', 'issues', () => {}))
+  expect(drawn.toSorted()).toEqual(['issues', 'pulls'])
+  act(() => void vi.advanceTimersByTime(2000))
+  expect(drawn).not.toContain('thread')
 })
 
 it('gives the highlight back when what was picked never opens', () => {

@@ -64,7 +64,10 @@ vi.mock('../src/workspace/workspace', () => {
     useRowStoreReader: () => () => store,
   }
 })
-vi.mock('../src/models/ModelSets', () => ({ useModelSets: () => ({ initialSettings: {} }) }))
+vi.mock('../src/models/ModelSets', () => ({
+  useModelSets: () => ({ initialSettings: {} }),
+  useInitialSettingsReader: () => () => ({}),
+}))
 vi.mock('../src/sidebar/projects/ThreadSelectionBar', () => ({ useBulkActionsContext: () => ({}) }))
 vi.mock('../src/sidebar/projects/threadSelection', () => ({
   threadSelection: {},

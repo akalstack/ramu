@@ -682,12 +682,13 @@ button.chat-activity-row:hover {
  * A message's time and actions are 24px tall, shown or not, and stand inside the space under the message instead of adding
  * to it: with something after them in the turn that leaves 24px, and at the turn's end they are in the row's foot
  * (`ROW_FOOT_CLASS`). A block with nothing to draw is empty and does not count. Another message from the same sender
- * closes up to the one above by itself.
+ * closes up to the one above by itself. The part's place in its turn comes first in each selector: asked after `:has()`,
+ * every ancestor up to the page's root is looked into, and each added element then restyles the window.
  */
-.turn > :has(~ :not(:empty)):not(:has(+ [data-incoming-follows], + * [data-incoming-follows])) .message-actions {
+:is(.turn > *):has(~ :not(:empty)):not(:has(+ [data-incoming-follows], + * [data-incoming-follows])) .message-actions {
   margin-bottom: -16px;
 }
-.turn:not([data-open-end]) > :not(:has(~ :not(:empty))) .message-actions {
+:is(.turn:not([data-open-end]) > *):not(:has(~ :not(:empty))) .message-actions {
   margin-bottom: -24px;
 }
 /* The notes and calls of a turn at work read as one block. */

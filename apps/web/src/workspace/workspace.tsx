@@ -122,6 +122,7 @@ import { bringOnScreen } from './hostOnScreen'
 import { sendingThreads } from './startingThreads'
 import { chatWork } from '../work/chatWork'
 import { hotState } from '../lib/hotState'
+import { useTranscriptsAhead } from '../views/agent/lib/transcriptsAhead'
 import { stableContext } from '../lib/stableContext'
 import { PaneLiveCtx } from '../lib/paneLive'
 import { deletedOpenThreads, sayThreadDeleted } from '../navigation/findThread'
@@ -625,6 +626,7 @@ function ShownHost({ host, children }: { host: string; children: (loaded: boolea
 const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: string; active: boolean }) {
   const runtime = runtimes.get(hostId)
   const { invoke, storage } = runtime
+  useTranscriptsAhead(runtime)
   const activeRef = useRef(active)
   activeRef.current = active
   useLayoutEffect(() => runtime.setActive(active), [runtime, active])

@@ -45,7 +45,7 @@ import {
   Trash2,
   X,
 } from '@/icons'
-import { Fragment, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { NO_PROJECT, type Task, type TaskPullRequest, type ThreadInputRequest } from '@ramu/shared/types'
 import { formatCount, t, useLanguage } from '../../i18n'
 import { useContextMenu, type MenuEntry } from '../../Menu'
@@ -70,6 +70,8 @@ import { type ThreadPatch } from '@ramu/shared/chat/pendingChanges'
 import { ThreadHoverCard } from './ThreadHoverCard'
 import { ProjectHoverCard } from './ProjectHoverCard'
 import { readCardAhead } from './hoverCardData'
+import { transcriptsAhead } from '../../views/agent/lib/transcriptsAhead'
+import { whileInSight } from '../../lib/whileInSight'
 import { rowRequest, rowRequestText } from './rowRequest'
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card'
 import { HOVER_OPEN_DELAY_MS, useHoverIntent } from '../../lib/hoverIntent'
@@ -401,10 +403,18 @@ export function TaskRow({
   const offlineCard = !onScreen && host.status !== 'connected'
   const contextMenu = useContextMenu(`${task.title} actions`, group && !viewOnly ? groupItems : menu.entries)
 
+  // Whatever is in sight may be opened next, so its last turns are read while the window is idle.
+  const rowElement = useRef<HTMLDivElement>(null)
+  useEffect(
+    () => (unavailable ? undefined : whileInSight(rowElement.current, () => transcriptsAhead.listed(host.id, task.id))),
+    [unavailable, host.id, task.id],
+  )
   // The preview stays away while the row is being renamed or its menu is open.
   const hover = useHoverIntent(renaming || !!contextMenu.menu, {
     onNear: () => {
-      if (!offlineCard) readCardAhead(host.id, task, viewOnly)
+      if (offlineCard) return
+      transcriptsAhead.near(host.id, task.id)
+      readCardAhead(host.id, task, viewOnly)
     },
   })
   const status = useRowStatus(task, unread, done)
@@ -657,7 +667,7 @@ export function TaskRow({
           // It goes as the pointer leaves; on the way into the card it stays.
           closeDelay={0}
           {...hover.triggerProps}
-          render={<div />}
+          render={<div ref={rowElement} />}
           data-thread-motion-row=""
           data-task-row=""
           data-task-id={task.id}

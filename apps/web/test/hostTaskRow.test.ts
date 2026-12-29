@@ -71,7 +71,10 @@ vi.mock('../src/navigation/channelKinds', () => ({ useChannelKind: () => undefin
 vi.mock('../src/composer/outbox', () => ({ useWaitingMessages: () => state.waiting }))
 vi.mock('../src/views/agent/lib/unsentSubmissions', () => ({ useUnsentMessages: () => ({ waiting: 0, failed: 0 }) }))
 vi.mock('../src/models/LoginPicker', () => ({ LoginPicker: () => null }))
-vi.mock('../src/models/ModelSets', () => ({ useModelSets: () => ({ initialSettings: DEFAULT_AGENT_SETTINGS }) }))
+vi.mock('../src/models/ModelSets', () => ({
+  useModelSets: () => ({ initialSettings: DEFAULT_AGENT_SETTINGS }),
+  useInitialSettingsReader: () => () => DEFAULT_AGENT_SETTINGS,
+}))
 vi.mock('../src/Menu', () => ({
   useContextMenu: (_name: string, items: () => typeof state.menu) => {
     state.menu = items()

@@ -990,8 +990,9 @@ kbd,
   pointer-events: none;
 }
 
-/* Menus, selects and popovers open above dialogs (1000/1001). shadcn's positioners use z-50, so the layer is set here, not in components/ui. */
-:where(div):has(
+/* Menus, selects and popovers open above dialogs (1000/1001). shadcn's positioners use z-50, so the layer is set here, not in components/ui.
+   Named by their own classes: asked of every div, each added element restyled everything around it. */
+:where(.isolate.z-50):has(
   > :is(
     [data-slot='dropdown-menu-content'],
     [data-slot='dropdown-menu-sub-content'],
@@ -1001,7 +1002,7 @@ kbd,
 ) {
   @apply z-1100;
 }
-:where(div):has(> [data-slot='hover-card-content']) {
+:where(.isolate.z-50):has(> [data-slot='hover-card-content']) {
   @apply z-1200;
 }
 /* Dialogs and their dim fade with transitions (motion.css). */

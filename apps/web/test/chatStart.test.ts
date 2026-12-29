@@ -21,7 +21,10 @@ vi.mock('../src/composer/drafts', () => ({
   saveDraft: () => {},
   useDraftPersistence: () => () => {},
 }))
-vi.mock('../src/models/ModelSets', () => ({ useModelSets: () => ({ initialSettings: {} }) }))
+vi.mock('../src/models/ModelSets', () => ({
+  useModelSets: () => ({ initialSettings: {} }),
+  useInitialSettingsReader: () => () => ({}),
+}))
 vi.mock('../src/navigation/SidebarChats', () => ({
   useInAppChatHosts: () => () => true,
   useIssueProjectHosts: () => () => true,

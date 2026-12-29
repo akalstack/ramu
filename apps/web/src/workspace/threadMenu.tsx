@@ -79,7 +79,7 @@ import { allGroups, moveToGroup, moveToNewGroup } from '../navigation/projectGro
 import { useHostWriteAccess } from '../composer/useHostWriteAccess'
 import { openThreadPullRequest } from '../git/openThreadPullRequest'
 import { ThreadPullRequestsDialog } from '../git/ThreadPullRequestsDialog'
-import { useModelSets } from '../models/ModelSets'
+import { useInitialSettingsReader } from '../models/ModelSets'
 import type { RoutineThread } from '../routines/RoutinesPage'
 import { offerThreadUndo } from '../sidebar/projects/threadUndo'
 import { errorText } from '../lib/errors'
@@ -182,7 +182,7 @@ export function useThreadMenu(input: ThreadMenuInput): {
 } {
   const { task, host, store, onScreen, unavailable } = input
   const { viewOnly, canWrite } = useHostWriteAccess()
-  const { initialSettings } = useModelSets()
+  const initialSettings = useInitialSettingsReader()
   const [managingPullRequests, setManagingPullRequests] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [naming, setNaming] = useState(false)
@@ -254,7 +254,7 @@ export function useThreadMenu(input: ThreadMenuInput): {
     if (!canWrite()) throw new Error(t(VIEW_ONLY_WRITE_NOTICE))
     setNaming(true)
     try {
-      const named = await host.invoke('tasks.generateTitle', task.id, initialSettings, true)
+      const named = await host.invoke('tasks.generateTitle', task.id, initialSettings(), true)
       await refresh()
       return named.title
     } finally {
