@@ -137,7 +137,7 @@ export function PullRequestsTab({ taskId, items }: { taskId: string; items: Work
           )}
         >
           {list.rows.map((row) => {
-            const { host: on, pullRequest, threadId, threadTitle, updatedAt } = row
+            const { host: on, pullRequest, threadId, updatedAt } = row
             const read =
               on === host
                 ? readsThrough(ws, {
@@ -165,12 +165,7 @@ export function PullRequestsTab({ taskId, items }: { taskId: string; items: Work
                     selected={pullRequest.url === open?.url}
                     lead={<PullRequestStateMark {...threadPullRequestMark(pullRequest)} />}
                     title={pullRequest.title}
-                    reason={[
-                      `${pullRepository(pullRequest.url)} #${pullRequest.number}`.trim(),
-                      on === host && threadId === taskId ? null : threadTitle,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
+                    reason={`${pullRepository(pullRequest.url)} #${pullRequest.number}`.trim()}
                     aside={
                       <>
                         {/* Checks that failed or still run are what the state already says. */}

@@ -180,6 +180,14 @@ it('lists pull requests of threads the window does not hold, open first, and nar
   render(createElement(PullRequestsTab, { taskId: 't', items: pullItems() }))
   await settle()
   expect(titles()).toEqual([2, 6, 5, 4, 3, 1, 0].map((n) => `Change ${n}`))
+  // A row has its repository and number, not the thread it came from, which a search still finds it by.
+  expect(screen.getByRole('button', { name: /Change 5/ }).textContent).toContain('acme/web #5')
+  expect(screen.queryByText(/Thread \d/)).toBeNull()
+  search('Thread 5')
+  await settle()
+  expect(titles()).toEqual(['Change 5'])
+  search('')
+  await settle()
   // Only the open one has checks to tell, and one value would change nothing.
   expect(screen.queryByRole('button', { name: /^Checks/ })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: /^State/ }))

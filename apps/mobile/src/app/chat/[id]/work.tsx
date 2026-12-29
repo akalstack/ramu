@@ -260,7 +260,7 @@ function PullList({ id, contents }: ListProps) {
     <WorkRows
       rows={list.rows}
       keyOf={({ pullRequest }) => pullRequest.url}
-      draw={({ host, pullRequest, threadId, threadTitle }) => (
+      draw={({ host, pullRequest }) => (
         <Row
           accessibilityLabel={`#${pullRequest.number} ${pullRequest.title}`}
           onPress={() => openPullRequestLink(latest(), router, host, pullRequest.url, say)}
@@ -272,12 +272,7 @@ function PullList({ id, contents }: ListProps) {
             </T>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
               <T size={font.control} tone="text2" numberOfLines={1} style={{ flex: 1 }}>
-                {[
-                  `${pullRepository(pullRequest.url)} #${pullRequest.number}`.trim(),
-                  `${host}:${threadId}` === id ? null : threadTitle,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
+                {`${pullRepository(pullRequest.url)} #${pullRequest.number}`.trim()}
               </T>
               {/* Checks that failed or still run are what the state already says. */}
               {pullRequestChecksChip(pullRequest)?.state === 'success' ? <ChecksChip pr={pullRequest} /> : null}
