@@ -1,0 +1,280 @@
+---
+/* The same conversation in each chat app Ramu answers in, with the answers as that app gets them. */
+import { brandMark } from '@/lib/brands'
+import { demo, REQUESTS, RUNS, when } from '@/lib/demo'
+import { REPO } from '@/lib/site'
+import Demo from './app/demo.astro'
+
+const GUIDE = `${REPO}/blob/main/docs/guide/channels.md`
+const d = demo(4)
+const { question, answers } = REQUESTS[0]!
+const { repository, pull } = RUNS[2]!
+const APPS = [
+  {
+    name: 'WhatsApp',
+    needs: 'WhatsApp needs a separate number, linked as a device. Its terms don’t allow automated devices and it can ban the number, so never use your own.',
+  },
+  { name: 'Telegram', needs: 'Telegram needs a bot, which you make by messaging @BotFather.' },
+  { name: 'Slack', needs: 'Slack needs an app in your workspace. Ramu gives you the manifest to make it from.' },
+  { name: 'Discord', needs: 'Discord needs a bot in a server you’re in.' },
+]
+const SAYS = 'You ask for something.|Ramu started a thread.|The thread asks a question. Pick an answer.|Answered.|The thread is finished and its pull request is open.'
+---
+
+<Demo label="Ramu in a chat app" times="700 1300 1700 1000 0?" still={4} says={SAYS} class="chats">
+  <div class="sides">
+    <div class="apps" role="group" aria-label="Chat app">
+      {APPS.map(({ name }, index) => (
+        <button type="button" data-set={`app:${index}`} data-go="4" aria-pressed={index === 0 ? 'true' : 'false'}>
+          <img src={brandMark(name)?.logoLight} alt="" width="24" height="24" loading="lazy" />{name}
+        </button>
+      ))}
+    </div>
+    <div class="chat app">
+      <header>
+        {APPS.map(({ name }, index) => <img src={brandMark(name)?.logoLight} alt={name} width="20" height="20" loading="lazy" {...when('app', index)} />)}
+        <b>Ramu</b>
+      </header>
+      <div class="talk">
+        <div class="said mine"><span class="who">You</span><p>Add yearly plans to pricing.</p></div>
+        <div class="said" {...d.at('1-')}><span class="who">Ramu</span><p>I started a thread for it in {repository}. I’ll tell you how it goes.</p></div>
+        <div class="said" {...d.at('2-')}>
+          <span class="who">Ramu</span>
+          <div class="asked">
+            <p>{question}</p>
+            <div class="picks">
+              {answers.map((answer, value) => (
+                <button type="button" data-set={`answer:${value}`} data-go="3" aria-pressed={value === 0 ? 'true' : 'false'}><span class="number">{value + 1}. </span>{answer}</button>
+              ))}
+            </div>
+            <p class="number">Reply with the number.</p>
+          </div>
+        </div>
+        <div class="said mine number" {...d.at('3-')}><p>{answers.map((_, value) => <span {...when('answer', value)}>{value + 1}</span>)}</p></div>
+        <div class="said" {...d.at('4')}>
+          <span class="who">Ramu</span>
+          <p>Yearly plans are done, with {answers.map((answer, value) => <span {...when('answer', value)}>{answer.charAt(0).toLowerCase() + answer.slice(1)}</span>)}. Pull request #{pull} is open and its checks passed.</p>
+        </div>
+      </div>
+    </div>
+    <div class="know">
+      <ul>
+        <li><b>Only you give it work.</b> People you allow can ask questions. Anyone else gets no reply.</li>
+        <li><b>It answers in groups too.</b> Allow a group, then mention Ramu there.</li>
+        <li><b>It runs on your computer.</b> A routine can post its result in the chat as well.</li>
+      </ul>
+      <p class="needs each">{APPS.map(({ needs }, index) => <span {...when('app', index)}>{needs}</span>)}</p>
+      <p class="needs">
+        <a href={`${GUIDE}#setting-up-a-chat-app`}>Set up a chat app</a>
+      </p>
+      <p class="needs">None of these companies makes or endorses Ramu.</p>
+    </div>
+  </div>
+</Demo>
+
+<style>
+  .sides {
+    display: grid;
+    grid-template: 'apps chat' auto 'know chat' 1fr / minmax(0, 5fr) minmax(0, 6fr);
+    gap: 32px clamp(32px, 6vw, 96px);
+  }
+  .apps {
+    grid-area: apps;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .apps button {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    min-height: 46px;
+    padding: 0 18px 0 12px;
+    border: 0;
+    border-radius: 23px;
+    background: var(--fill);
+    color: var(--soft);
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .apps button:hover {
+    background: var(--fill-hover);
+  }
+  .apps button[aria-pressed='true'] {
+    background: var(--fill-hover);
+    color: var(--text);
+    box-shadow: inset 0 0 0 1.5px var(--line-strong);
+  }
+  img {
+    flex: none;
+    object-fit: contain;
+  }
+  .know {
+    grid-area: know;
+    color: var(--muted);
+  }
+  .know ul {
+    display: grid;
+    gap: 18px;
+  }
+  .know b {
+    display: block;
+    color: var(--text);
+    font-size: 20px;
+    letter-spacing: -0.02em;
+  }
+  .needs {
+    margin-top: 22px;
+    font-size: 15px;
+  }
+  .needs + .needs {
+    margin-top: 8px;
+  }
+  /* Each app's note keeps the room of the longest, so nothing below moves when another app is chosen. */
+  .each {
+    display: grid;
+  }
+  .each span {
+    grid-area: 1 / 1;
+  }
+  .each span[hidden] {
+    display: block !important;
+    visibility: hidden;
+  }
+
+  .chat {
+    /* What the person wrote, in the app's own colour. */
+    --mine: light-dark(#d9fdd3, #134d37);
+    grid-area: chat;
+    height: 516px;
+    overflow: hidden;
+    border-radius: 20px;
+    background: var(--app-window);
+    box-shadow:
+      0 0 0 1px light-dark(rgb(23 19 46 / 0.14), rgb(255 255 255 / 0.13)),
+      0 40px 80px -36px rgb(10 4 50 / 0.5);
+    font-size: 15px;
+  }
+  .chats[data-app='1'] .chat {
+    --mine: light-dark(#d5ecff, #1d4a6b);
+  }
+  header {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    height: 54px;
+    padding: 0 20px;
+    border-bottom: 1px solid var(--app-line);
+    background: var(--app-surface);
+  }
+  .talk {
+    display: grid;
+    gap: 10px;
+    padding: 18px 20px;
+  }
+  .said {
+    justify-self: start;
+    max-width: 86%;
+  }
+  .said:not([data-on])[data-at] {
+    transform: translateY(8px);
+  }
+  .said > :is(p, .asked) {
+    padding: 9px 13px;
+    border-radius: 14px;
+    background: var(--app-raised);
+    box-shadow: 0 0 0 1px var(--app-line);
+  }
+  .mine {
+    justify-self: end;
+  }
+  .mine > p {
+    background: var(--mine);
+    box-shadow: none;
+  }
+  .who {
+    display: none;
+    font-weight: 600;
+  }
+  .picks {
+    display: grid;
+    margin: 10px 0;
+  }
+  .picks button {
+    min-height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    text-align: left;
+  }
+  .picks button:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  /* Telegram, Slack and Discord show the answers as buttons. */
+  .chats:is([data-app='1'], [data-app='2'], [data-app='3']) .number {
+    display: none;
+  }
+  .chats:is([data-app='1'], [data-app='2'], [data-app='3']) .picks {
+    gap: 6px;
+    margin-bottom: 2px;
+  }
+  .chats:is([data-app='1'], [data-app='2'], [data-app='3']) .picks button {
+    min-height: 40px;
+    padding: 0 14px;
+    border-radius: 8px;
+    background: var(--app-fill);
+    box-shadow: inset 0 0 0 1px var(--app-line);
+    font-weight: 500;
+    text-align: center;
+  }
+  .chats:is([data-app='1'], [data-app='2'], [data-app='3']) .picks button:hover {
+    text-decoration: none;
+    box-shadow: inset 0 0 0 1.5px var(--app-text-3);
+  }
+
+  /* Slack and Discord write in lines, not bubbles. */
+  .chats:is([data-app='2'], [data-app='3']) .talk {
+    gap: 16px;
+  }
+  .chats:is([data-app='2'], [data-app='3']) .said {
+    justify-self: stretch;
+    max-width: none;
+  }
+  .chats:is([data-app='2'], [data-app='3']) .said > :is(p, .asked) {
+    padding: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .chats:is([data-app='2'], [data-app='3']) .who {
+    display: block;
+  }
+  .chats:is([data-app='2'], [data-app='3']) .picks {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  @media (max-width: 860px) {
+    .sides {
+      grid-template: 'apps' 'chat' 'know' / minmax(0, 1fr);
+      gap: 20px;
+    }
+    .chat {
+      height: 536px;
+    }
+    .know {
+      margin-top: 12px;
+    }
+    .picks button {
+      min-height: 40px;
+    }
+  }
+  @media (max-width: 480px) {
+    .chat {
+      height: 660px;
+    }
+  }
+</style>

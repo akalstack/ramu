@@ -1,6 +1,7 @@
 ---
 import '@/styles/home.css'
 import '@/styles/demo.css'
+import Chats from '@/components/home/chats.astro'
 import Film from '@/components/home/film.astro'
 import Hero from '@/components/home/hero.astro'
 import Linked from '@/components/home/linked.astro'
@@ -27,7 +28,7 @@ const latest = await fetchReleases(
 
 const title = 'Ramu — One chat for every coding agent'
 const description =
-  'Say what you want and Ramu starts a thread for each job on Claude Code, Codex and your other coding agents. Free and open source, on your own computers.'
+  'Say what you want, in the app or on WhatsApp, Telegram, Slack or Discord. Ramu starts a thread for each job on Claude Code, Codex and more, on your own computers.'
 const canonical = new URL('/', Astro.site)
 // Shorter copy for link previews (WhatsApp, Slack, X...), which cut the description after a line or two.
 const shareTitle = 'Ramu: one chat for every coding agent'
@@ -111,9 +112,14 @@ const HERO_PHONE = 'The same project in the phone app, with the same three threa
     <h2>Carry on from your phone.</h2>
     <p class="lead">
       Answer on either screen. The other knows at once. <a href="/docs/phone">Set up the phone</a>
-      <a href={`${GUIDE}/channels.md#setting-up-a-chat-app`}>Or use a chat app</a>
     </p>
     <Linked />
+  </section>
+
+  <section class="wrap part" id="chat">
+    <h2>Or just send it a message.</h2>
+    <p class="lead">Ramu answers on WhatsApp, Telegram, Slack and Discord, and starts the work from there.</p>
+    <Chats />
   </section>
 
   <section class="wrap part" id="control">
