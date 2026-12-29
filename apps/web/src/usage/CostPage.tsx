@@ -5,11 +5,9 @@ import type { AgentProvider, ProviderCatalog } from '@ramu/shared/types'
 import { planName, providerName } from '@ramu/shared/providers/providers'
 import { modelLabel } from '@ramu/shared/providers/modelLabel'
 import {
-  assumesStandardSeat,
   ALL_COSTS,
   costAccounts,
   costSummary,
-  dayRange,
   defaultSelectedDay,
   filterCostReports,
   formatMoney,
@@ -19,7 +17,11 @@ import {
   type CostFilter,
   type CostReport,
   type CostSummary,
+  type PlanValue,
+  type UnpricedPlan,
 } from '@ramu/shared/usageCost'
+import { planRow } from '@ramu/shared/usage/planRow'
+import { MiddleCut } from '@/components/middle-cut'
 import { ChevronDown, Gauge, X } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { deviceStorage } from '../deviceStorage'
@@ -701,92 +703,104 @@ function Plans({ summary, currency, reveal }: { summary: CostSummary; currency: 
           {t('Work at API prices against each plan’s price for the days it was used')}
         </span>
       </div>
-      {summary.plans.length ? (
-        <>
-          <div className="mt-3 flex flex-col gap-4">
-            {summary.plans.map((plan) => {
-              const multiple = plan.planUsd > 0 ? plan.valueUsd / plan.planUsd : 0
-              const paid = plan.savedUsd >= 0
-              // The bar runs to the larger of the two; the mark is the plan's price.
-              const end = Math.max(plan.valueUsd, plan.planUsd)
-              return (
-                <div
-                  key={`${plan.provider}:${plan.accountId}`}
-                  className="grid grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2"
-                >
-                  <ProviderIcon provider={plan.provider} size={15} />
-                  <div className="min-w-0">
-                    <div className="truncate text-control">
-                      {providerName(plan.provider)} {planName(plan.plan)}
-                    </div>
-                    <div className="truncate text-caption text-muted-foreground">
-                      {[
-                        named(plan),
-                        dayRange(plan.from, plan.to, formatLocale()),
-                        t('{0}/mo', { 0: money(plan.monthlyUsd) }),
-                        assumesStandardSeat(plan.provider, plan.plan) ? t('Standard seat assumed') : null,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </div>
-                  </div>
-                  <div className="text-right tabular-nums">
-                    <div className="text-control" title={currency.local(plan.valueUsd) ?? undefined}>
-                      {money(plan.valueUsd)}
-                    </div>
-                    <div className={cn('text-caption', paid ? 'text-ok' : 'text-need')}>
-                      {paid
-                        ? t('Saved {0} · {1}×', { 0: money(plan.savedUsd), 1: multiple.toFixed(1) })
-                        : t('{0} short · {1}×', { 0: money(-plan.savedUsd), 1: multiple.toFixed(1) })}
-                    </div>
-                  </div>
-                  <MarkedBar
-                    value={end > 0 ? (plan.valueUsd / end) * 100 : 0}
-                    mark={end > 0 ? (plan.planUsd / end) * 100 : 0}
-                    fillClassName={paid ? 'bg-ok' : 'bg-need'}
-                    className="col-start-2 col-end-4 bg-fill"
-                    markTitle={t('Plan price')}
-                  />
-                </div>
-              )
-            })}
-          </div>
-          <p className="mt-3 mb-0 text-caption text-muted-foreground">
-            {t('The mark on each line is the plan’s price; past it, the plan has paid for itself.')}
-          </p>
-        </>
-      ) : (
-        !summary.unpricedPlans.length && (
-          <p className="m-0 text-caption text-muted-foreground">
-            {t('No subscription with a known price did work in this period.')}
-          </p>
-        )
-      )}
-      {/* Work on a plan with no known price is in the value at API prices but in no saving, so it is named here. */}
-      {summary.unpricedPlans.length > 0 && (
-        <div className="mt-4 flex flex-col gap-3">
-          {summary.unpricedPlans.map((plan) => (
-            <div
+      {all.length ? (
+        <div className="mt-3 flex flex-col gap-6">
+          {all.map((plan) => (
+            <PlanLine
               key={`${plan.provider}:${plan.accountId}`}
-              className="grid grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-x-3"
-            >
-              <ProviderIcon provider={plan.provider} size={15} />
-              <div className="min-w-0">
-                <div className="truncate text-control">
-                  {providerName(plan.provider)} {plan.plan ? planName(plan.plan) : t('Subscription')}
-                </div>
-                <div className="truncate text-caption text-muted-foreground">
-                  {[named(plan), t('No known plan price')].filter(Boolean).join(' · ')}
-                </div>
-              </div>
-              <div className="text-right text-control tabular-nums" title={currency.local(plan.valueUsd) ?? undefined}>
-                {money(plan.valueUsd)}
-              </div>
-            </div>
+              plan={plan}
+              login={named(plan)}
+              local={currency.local(plan.valueUsd)}
+            />
           ))}
         </div>
+      ) : (
+        <p className="m-0 text-caption text-muted-foreground">
+          {t('No subscription with a known price did work in this period.')}
+        </p>
       )}
     </section>
+  )
+}
+
+/** A part of a line that wraps, after a dot; at a line's start the dot lies outside the line, which clips it. */
+const DOTTED = "flex min-w-0 max-w-full before:w-3 before:flex-none before:text-center before:content-['·']"
+
+/** One plan: what it is and whether it paid for itself, then the two amounts its bar compares. */
+function PlanLine({
+  plan,
+  login,
+  local,
+}: {
+  plan: PlanValue | UnpricedPlan
+  login: string | null | undefined
+  /** The work in the person's own currency. */
+  local: string | null
+}) {
+  const row = planRow(plan, { login, locale: formatLocale(), money, say: t })
+  const tone = !row.bar ? 'text-muted-foreground' : row.bar.paid ? 'text-ok' : 'text-need'
+  return (
+    <div className="grid grid-cols-[20px_minmax(0,1fr)] gap-x-3 tabular-nums" data-plan-line="">
+      <span className="flex h-5 items-center">
+        <ProviderIcon provider={plan.provider} size={15} />
+      </span>
+      <div className="flex min-w-0 flex-col gap-2">
+        {/* The saving goes under the plan only where a very narrow pane has no room beside it. */}
+        <div className="flex flex-wrap gap-x-4 gap-y-1">
+          <div className="min-w-0 flex-[1_1_170px]">
+            <div className="text-control leading-5">
+              {row.name}
+              {row.price && (
+                <>
+                  {' · '}
+                  <span className="whitespace-nowrap">{row.price}</span>
+                </>
+              )}
+            </div>
+            <div className="overflow-hidden text-caption text-muted-foreground">
+              <div className="-ml-3 flex flex-wrap">
+                {/* A long login gives way in its middle; the dates stay whole. */}
+                <span className={cn(DOTTED, 'whitespace-nowrap')}>
+                  {row.login ? (
+                    <>
+                      <MiddleCut text={row.login} title={row.login} />
+                      <span className="flex-none whitespace-pre"> · {row.days}</span>
+                    </>
+                  ) : (
+                    row.days
+                  )}
+                </span>
+                {row.note && <span className={DOTTED}>{row.note}</span>}
+              </div>
+            </div>
+          </div>
+          <div className={cn('ml-auto text-right', tone)}>
+            <div className={row.bar ? 'text-control leading-5 font-medium' : 'text-caption leading-5'}>
+              {row.outcome}
+            </div>
+            {row.multiple && <div className="text-caption">{row.multiple}</div>}
+          </div>
+        </div>
+        {row.bar && (
+          <MarkedBar
+            value={row.bar.value}
+            mark={row.bar.mark}
+            fillClassName={row.bar.paid ? 'bg-ok' : 'bg-need'}
+            className="bg-fill"
+            markTitle={t('Plan price')}
+          />
+        )}
+        <div
+          className={cn(
+            'flex flex-wrap gap-x-4 text-caption text-muted-foreground',
+            row.cost ? 'justify-between' : 'justify-end',
+          )}
+        >
+          {row.cost && <span>{row.cost}</span>}
+          <span title={local ?? undefined}>{row.work}</span>
+        </div>
+      </div>
+    </div>
   )
 }
 

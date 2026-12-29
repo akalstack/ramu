@@ -174,9 +174,18 @@ it('lists subscription work no priced plan covers, so the value adds up to plans
     },
   ])
   expect(summary.plans.map((plan) => plan.accountId)).toEqual(['ultra'])
+  const { from, to } = summary.plans[0]!
   expect(summary.unpricedPlans).toEqual([
-    { provider: 'claude-code', accountId: '@me@example.com', plan: 'free', name: 'me@example.com', valueUsd: 400 },
-    { provider: 'codex', accountId: 'default', plan: null, valueUsd: 2 },
+    {
+      provider: 'claude-code',
+      accountId: '@me@example.com',
+      plan: 'free',
+      name: 'me@example.com',
+      from,
+      to,
+      valueUsd: 400,
+    },
+    { provider: 'codex', accountId: 'default', plan: null, from, to, valueUsd: 2 },
   ])
   const unpriced = summary.unpricedPlans.reduce((sum, plan) => sum + plan.valueUsd, 0)
   expect(summary.plans[0]!.valueUsd + unpriced + summary.billedUsd).toBe(summary.estimatedUsd)

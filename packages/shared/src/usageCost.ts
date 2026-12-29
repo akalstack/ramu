@@ -337,6 +337,9 @@ export interface UnpricedPlan {
   /** The plan as the provider reports it (`team`, `free`); null when it did not say. */
   plan: string | null
   name?: string
+  /** The first and last local day it is counted for, as a priced plan's. */
+  from: string
+  to: string
   /** The login's work at API prices in the period. */
   valueUsd: number
 }
@@ -572,6 +575,9 @@ export function costSummary(reports: readonly CostReport[]): CostSummary {
     const login = logins.get(key)
     if (login?.billed) continue
     const monthlyUsd = planMonthlyPrice(provider, login?.plan)
+    // A plan first used partway through the period is counted from that day, not for days before it was in use.
+    const from = loginStart.get(key) ?? periodDays[0] ?? ''
+    const to = periodEnd || from
     if (!login?.plan || monthlyUsd === null) {
       // Without a price the work cannot be weighed against its plan, but it is still part of the value shown.
       if (valueUsd > 0)
@@ -580,12 +586,12 @@ export function costSummary(reports: readonly CostReport[]): CostSummary {
           accountId,
           plan: login?.plan ?? null,
           ...(login?.name ? { name: login.name } : {}),
+          from,
+          to,
           valueUsd,
         })
       continue
     }
-    // A plan first used partway through the period is counted from that day, not for days before it was in use.
-    const from = loginStart.get(key) ?? periodDays[0] ?? ''
     const days = Math.max(1, periodDays.filter((day) => day >= from).length)
     const planUsd = (monthlyUsd * days) / 30
     plans.push({
@@ -594,7 +600,7 @@ export function costSummary(reports: readonly CostReport[]): CostSummary {
       plan: login.plan,
       ...(login.name ? { name: login.name } : {}),
       from,
-      to: periodEnd || from,
+      to,
       planUsd,
       monthlyUsd,
       valueUsd,
