@@ -20,6 +20,10 @@
     "limit": 100,
     "note": "Longest renderer task while typing in the composer during the same load."
   },
+  "serviceBlockMs": {
+    "limit": 60,
+    "note": "perf:service: the longest the service answers nobody, with 190 threads and 6,650 saved reviews while three threads work."
+  },
   "idleWritesMbPerHour": {
     "limit": 60,
     "note": "What the service writes to disk while nothing runs, at the pace of the idle window. macOS reports a process that writes 2,147 MB in a day."

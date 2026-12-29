@@ -1299,8 +1299,8 @@ export class AgentService {
     return this.parts.store.providerUses()
   }
 
-  listByTask() {
-    return this.parts.store.listByTask()
+  listByTask(taskId?: string) {
+    return this.parts.store.listByTask(taskId)
   }
 
   /**
@@ -1308,7 +1308,7 @@ export class AgentService {
    * (completed only when its checks passed), so nothing continues until the person reopens the thread.
    */
   holdThread(taskId: string): void {
-    for (const session of this.listByTask().get(taskId) ?? []) {
+    for (const session of this.listByTask(taskId).get(taskId) ?? []) {
       // A done thread waits on nothing: a usage-limit wait would resume it at the reset, and keeps its tray showing.
       this.parts.providerWaits.clearProviderWait(session.id)
       this.parts.dispatcher.pauseQueue(session.id)
@@ -1321,7 +1321,7 @@ export class AgentService {
    * it again on the same conversation. A turn or helper still running, or a message about to go out, keeps it.
    */
   releaseIdle(taskId: string): void {
-    for (const session of this.listByTask().get(taskId) ?? [])
+    for (const session of this.listByTask(taskId).get(taskId) ?? [])
       if (
         !session.parentId &&
         session.state === 'idle' &&
@@ -1361,7 +1361,7 @@ export class AgentService {
 
   /** A reopened thread gets the goal closed with it back, paused: it never restarts by itself. */
   reopenThread(taskId: string): void {
-    for (const session of this.listByTask().get(taskId) ?? [])
+    for (const session of this.listByTask(taskId).get(taskId) ?? [])
       if (!session.parentId) this.parts.goals.reopenAfterDone(session.id)
   }
 

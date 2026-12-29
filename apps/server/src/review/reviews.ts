@@ -43,8 +43,8 @@ import {
   type ReviewFileState,
   type ReviewBranchState,
 } from '@ramu/shared/types'
+import { runApart as exec } from '../runApart'
 
-const exec = promisify(execFile)
 /** Recent turns read to tell whose an uncommitted file is; older ones were most likely committed already. */
 const OWNER_REVIEWS = 200
 interface SnapshotFile {
@@ -542,33 +542,32 @@ export class ReviewService {
     return reviews
   }
   /** What `changes` last knew of each review of a listed thread; a written review is dropped and read again. */
-  private readonly listed = new Map<string, { revision: number; shown: boolean; uncounted: boolean }>()
+  private readonly listed = new Map<string, { taskId: string; revision: number; shown: boolean; uncounted: boolean }>()
   /** Reviews that left the list, such as with a deleted thread, and when. */
-  private readonly unlisted = new Map<string, number>()
+  private readonly unlisted = new Map<string, { taskId: string; revision: number }>()
   private listRevision = 0
   /** Tells a client's revision from one an earlier run of this service gave. */
   private readonly listRun = randomUUID()
   /**
    * The list of every thread's reviews as what differs from `since`, the revision a client's last read returned;
    * everything when that is missing or came from another run. Thousands of saved turns are then sent once, not after
-   * each turn of any thread.
+   * each turn of any thread. With `taskId`, one thread's reviews only, which is all a window that shows it needs.
    */
-  changes(since?: string): ReviewListChanges {
+  changes(since?: string, taskId?: string): ReviewListChanges {
     const [run, at] = since?.split(':') ?? []
     const from = run === this.listRun && /^\d+$/.test(at ?? '') ? Number(at) : null
-    const ids = (
-      this.db
-        .prepare(
-          'SELECT id FROM change_reviews WHERE task_id IN (SELECT id FROM tasks) ORDER BY created_at DESC, rowid DESC',
-        )
-        .all() as { id: string }[]
-    ).map((row) => row.id)
-    const current = new Set(ids)
+    const rows = this.db
+      .prepare(
+        `SELECT id, task_id AS taskId FROM change_reviews WHERE ${taskId === undefined ? '' : 'task_id = ? AND '}task_id IN (SELECT id FROM tasks) ORDER BY created_at DESC, rowid DESC`,
+      )
+      .all(...(taskId === undefined ? [] : [taskId])) as { id: string; taskId: string }[]
+    const inScope = (entry: { taskId: string }) => taskId === undefined || entry.taskId === taskId
+    const current = new Set(rows.map((row) => row.id))
     const next = this.listRevision + 1
-    for (const id of this.listed.keys())
-      if (!current.has(id)) {
+    for (const [id, known] of this.listed)
+      if (inScope(known) && !current.has(id)) {
         this.listed.delete(id)
-        this.unlisted.set(id, next)
+        this.unlisted.set(id, { taskId: known.taskId, revision: next })
       }
     const summaryRow = this.db.prepare('SELECT summary FROM change_review_summaries WHERE id=?')
     const read = (id: string): ChangeReview => {
@@ -578,12 +577,12 @@ export class ReviewService {
     }
     const reviews: ChangeReview[] = []
     const removed: string[] = []
-    for (const id of ids) {
+    for (const { id, taskId: owner } of rows) {
       let known = this.listed.get(id)
       let review: ChangeReview | undefined
       if (!known) {
         review = read(id)
-        known = { revision: next, shown: review.files.length > 0, uncounted: this.needsCount(review) }
+        known = { taskId: owner, revision: next, shown: review.files.length > 0, uncounted: this.needsCount(review) }
         this.listed.set(id, known)
         this.unlisted.delete(id)
       }
@@ -591,9 +590,10 @@ export class ReviewService {
       if (known.shown) reviews.push(review ?? read(id))
       else if (from !== null) removed.push(id)
     }
-    if (from !== null) for (const [id, left] of this.unlisted) if (left > from) removed.push(id)
+    if (from !== null)
+      for (const [id, left] of this.unlisted) if (inScope(left) && left.revision > from) removed.push(id)
     this.listRevision = next
-    this.countLines(ids.find((id) => this.listed.get(id)?.uncounted && !this.uncounted.has(id)))
+    this.countLines(rows.find(({ id }) => this.listed.get(id)?.uncounted && !this.uncounted.has(id))?.id)
     return { revision: `${this.listRun}:${next}`, full: from === null, reviews, removed }
   }
   private needsCount(review: ChangeReview): boolean {

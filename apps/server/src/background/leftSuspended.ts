@@ -1,9 +1,6 @@
-import { execFile } from 'node:child_process'
+import { runApart as run } from '../runApart'
 import { readdir, readFile } from 'node:fs/promises'
-import { promisify } from 'node:util'
 import { ownerFromEnvironment } from '@ramu/shared/servers'
-
-const run = promisify(execFile)
 
 /** A process the system holds stopped, and the session or terminal its environment names as its owner. */
 export interface StoppedProcess {

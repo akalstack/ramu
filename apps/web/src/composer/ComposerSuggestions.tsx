@@ -25,6 +25,7 @@ import { notifyError } from '../chat/Notifications'
 import { useAppSettings } from '../settings/AppSettings'
 import { openToolSettings } from '../connectors/openToolSettings'
 import { openReview } from '../git/reviews'
+import { threadReviews } from '../git/reviewList'
 
 /** Drag payload for a file dragged from the Explorer into a composer: JSON `{ repoId, path }`. */
 export const FILE_DRAG_TYPE = 'application/x-ramu-file'
@@ -239,8 +240,7 @@ export function useComposerSuggestions(
         description: t("Open the thread's changed files"),
         kind: 'Command',
         action: () => {
-          void invoke('reviews.list').then((reviews) => {
-            const review = reviews.find((r) => r.taskId === scope)
+          void (scope ? threadReviews(invoke, scope).catch(() => []) : Promise.resolve([])).then(([review]) => {
             if (review) openReview(ws, { id: review.id, taskId: review.taskId })
             else notifyError('This thread has no recorded file changes yet.', 'Changes')
           })

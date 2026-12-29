@@ -272,7 +272,6 @@ export const AgentView = memo(function AgentView({
   const { invoke } = host
   const viewOnly = useViewOnly()
   const { preferences } = useAppSettings()
-  const { reviews } = useReviews()
   const {
     openQuotedWork,
     readHistory,
@@ -295,6 +294,7 @@ export const AgentView = memo(function AgentView({
     sessionError,
     retry: retryLoad,
   } = useAgentStream(view.sessionId, visible)
+  const { reviews } = useReviews(session?.taskId)
   useThreadViewing(host.id, view.sessionId, visible)
   // Something the person did here that failed is a notice, as every other failure is: it is read once and goes,
   // instead of a card above the message box that stayed until the next send or a trip to another thread.
@@ -1553,9 +1553,11 @@ export const AgentView = memo(function AgentView({
       .map((task) => ({ name: task.name, isCommand: task.taskType === 'local_bash' }))
     return list.length ? list : undefined
   }, [allTasks])
-  const liveTurnStart = thread?.turnStartedAt ?? turnStartedAt(events)
+  const turnStart = useMemo(() => turnStartedAt(events), [events])
+  const liveTurnStart = thread?.turnStartedAt ?? turnStart
   const heldPauses = useRef(NO_PAUSES)
-  heldPauses.current = keepPauses(heldPauses.current, turnPauses(events))
+  const eventPauses = useMemo(() => turnPauses(events), [events])
+  heldPauses.current = keepPauses(heldPauses.current, eventPauses)
   const pauses = heldPauses.current
   const lastTurnPaused =
     liveTurnStart === null ? null : (pausedSince(pauses, liveTurnStart) ?? thread?.turnPaused ?? null)

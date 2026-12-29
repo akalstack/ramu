@@ -1,8 +1,5 @@
-import { execFile } from 'node:child_process'
+import { runApart as run } from '../runApart'
 import { readdir, readFile } from 'node:fs/promises'
-import { promisify } from 'node:util'
-
-const run = promisify(execFile)
 
 /** What one process has used since it started. */
 export interface ProcessUse {

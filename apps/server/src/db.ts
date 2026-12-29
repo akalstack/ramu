@@ -112,6 +112,7 @@ CREATE INDEX IF NOT EXISTS routine_runs_by_task ON routine_runs(task_id);`
  * and are read only when one review is opened. Writing `data` drops the row's summary, so a writer that does not keep
  * it leaves it to be made again instead of stale.
  */
+const REVIEWS_BY_THREAD = 'CREATE INDEX IF NOT EXISTS reviews_by_thread ON change_reviews(task_id, created_at);'
 const CHANGE_REVIEW_SUMMARIES = `CREATE TABLE IF NOT EXISTS change_review_summaries (id TEXT PRIMARY KEY, summary TEXT NOT NULL);
 CREATE TRIGGER IF NOT EXISTS change_review_summary_stale AFTER UPDATE OF data ON change_reviews BEGIN
     DELETE FROM change_review_summaries WHERE id = OLD.id;
@@ -351,6 +352,8 @@ DELETE FROM app_state WHERE key IN ('ship-runs', 'ship-activity', 'ship-delivery
         WHERE json_valid(data) AND json_extract(data, '$.status') IN ('queued', 'running', 'failed', 'pending')
         AND json_extract(data, '$.inUse') IS NULL;
       DELETE FROM app_state WHERE key = 'learning-review-times' OR key LIKE 'input-gate:learning:%'`),
+  // A window reads the reviews of the threads it shows, one thread at a time.
+  (db) => db.exec(REVIEWS_BY_THREAD),
 ]
 
 /** Overwrites the values rather than only unlinking them, so they do not stay readable in the file's free space. */
@@ -781,6 +784,8 @@ CREATE INDEX run_queue ON routine_runs(status, retry_at);
 CREATE INDEX reviews_by_session ON change_reviews(session_id, created_at);
 
 CREATE INDEX reviews_by_time ON change_reviews(created_at);
+
+${REVIEWS_BY_THREAD}
 
 CREATE INDEX sessions_by_parent ON agent_sessions(parent_session_id);
 

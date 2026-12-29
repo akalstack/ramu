@@ -13,6 +13,7 @@ import type { RegisterHandlers } from '../types'
 import { MAX_API_KEY_LENGTH } from '@ramu/shared/providers/apiKeys'
 import { MAX_COST_DAYS, threadCost } from '@ramu/shared/usageCost'
 import { costReport } from '../../agent/costReport'
+import { StaleRead } from '../../background/staleRead'
 import { signalKey } from '../../providers/modelSignals'
 import { ExchangeRateSource } from '../../providers/exchangeRates'
 import { join } from 'node:path'
@@ -45,11 +46,16 @@ const antigravitySignIn = z.object({
 export const registerProviderHandlers: RegisterHandlers = (ctx) => {
   const { host, environment, apiKeys, providers, usage, agents, accountUsage, usageConfigurationChanged } = ctx
   const exchangeRates = new ExchangeRateSource(join(host.userData, 'exchange-rates.json'))
+  // Asking every provider's program can take many seconds, and what a thread cost barely depends on it.
+  const lastStatuses = new StaleRead(() => providers.status().catch(() => [] as ProviderStatus[]), {
+    freshMs: 0,
+    lateMs: 300,
+  })
   // Model prices, and plans and API keys as the logins report them; without a status, every login counts as a
   // subscription.
   const valuing = async (): Promise<Pick<Parameters<typeof costReport>[0], 'price' | 'login'>> => {
     const signals = agents.modelSignals?.() ?? {}
-    const statuses = await providers.status().catch(() => [] as ProviderStatus[])
+    const statuses = await lastStatuses.get()
     return {
       price: (_provider, model) => signals[signalKey(model)]?.price ?? null,
       login: (provider, accountId) => {

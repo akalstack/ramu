@@ -714,6 +714,10 @@ export class Workspace {
   }
 
   listWorkspaces(projectId?: string): WorktreeWorkspace[] {
+    return projectId ? this.readWorkspaces('WHERE w.project_id = ?', projectId) : this.readWorkspaces('')
+  }
+
+  private readWorkspaces(where: string, ...values: string[]): WorktreeWorkspace[] {
     // A worktree's repositories share its branch name, so the first one set says it.
     const rows = this.db
       .prepare(
@@ -723,9 +727,9 @@ export class Workspace {
             WHERE b.task_id = w.id AND c.from_title = 1) AS branchFromTitle,
           (SELECT b.cwd FROM bindings b WHERE b.task_id = w.id AND b.mode = 'worktree' ORDER BY b.repo_id LIMIT 1) AS cwd,
           (SELECT COUNT(*) FROM bindings b WHERE b.task_id = w.id AND b.mode = 'worktree') AS checkouts
-        FROM workspaces w ${projectId ? 'WHERE w.project_id = ?' : ''} ORDER BY w.created_at DESC`,
+        FROM workspaces w ${where} ORDER BY w.created_at DESC`,
       )
-      .all(...(projectId ? [projectId] : [])) as unknown as (Omit<WorktreeWorkspace, 'branch' | 'branchFromTitle'> & {
+      .all(...values) as unknown as (Omit<WorktreeWorkspace, 'branch' | 'branchFromTitle'> & {
       branch: string | null
       branchFromTitle: number
       cwd: string | null
@@ -755,7 +759,7 @@ export class Workspace {
   }
 
   getWorktreeWorkspace(id: string): WorktreeWorkspace {
-    const workspace = this.listWorkspaces().find((w) => w.id === id)
+    const workspace = this.readWorkspaces('WHERE w.id = ?', id)[0]
     if (!workspace) throw new Error('Unknown isolated workspace')
     return workspace
   }
@@ -849,7 +853,15 @@ export class Workspace {
       ? this.getWorktreeWorkspace(ctx.slice(WORKTREE_PREFIX.length)).id
       : isProjectCtx(ctx) || isFolderCtx(ctx)
         ? null
-        : this.getTask(ctx).workspaceId
+        : this.taskPlace(ctx).workspaceId
+  }
+
+  /** Where a thread belongs, alone: asked for every thread at once, and a whole thread takes a dozen reads. */
+  private taskPlace(id: string): { projectId: string; workspaceId: string | null } {
+    const row = this.db.prepare('SELECT project_id AS projectId, workspace_id AS workspaceId FROM tasks WHERE id = ?')
+    const place = row.get(id) as { projectId: string; workspaceId: string | null } | undefined
+    if (!place) throw new Error(`Unknown thread ${id}`)
+    return place
   }
 
   // ---- Chats ----
@@ -860,10 +872,27 @@ export class Workspace {
     return this.withPause(((projectId ? stmt.all(projectId) : stmt.all()) as unknown as Task[]).map(taskOf))
   }
 
+  /** Grows with every row this service writes, so a read made again can tell that nothing changed since. */
+  writes(): number {
+    return (this.db.prepare('SELECT total_changes() AS writes').get() as { writes: number }).writes
+  }
+
   /** These threads as `listTasks` gives them, for a page of a long list. */
   tasksById(ids: readonly string[]): Task[] {
     const sql = `SELECT ${TASK_COLUMNS} FROM tasks t WHERE t.id IN (SELECT value FROM json_each(?)) ORDER BY created_at`
     return this.withPause((this.db.prepare(sql).all(JSON.stringify(ids)) as unknown as Task[]).map(taskOf))
+  }
+
+  /** The threads that are not archived and may work in this repository: in a worktree of it, or in its project's folders. */
+  tasksOn(repoId: string): Task[] {
+    const rows = this.db
+      .prepare(
+        `SELECT id FROM tasks WHERE status != 'archived' AND (
+           (workspace_id IS NULL AND project_id = (SELECT project_id FROM repositories WHERE id = ?1))
+           OR workspace_id IN (SELECT task_id FROM bindings WHERE repo_id = ?1))`,
+      )
+      .all(repoId) as { id: string }[]
+    return rows.length ? this.tasksById(rows.map((row) => row.id)) : []
   }
 
   /** What decides which list each thread that is not archived is in, and when it was done: a fraction of `listTasks`. */
@@ -1876,7 +1905,7 @@ export class Workspace {
   projectIdOf(ctx: string): string {
     if (this.contextFolder(ctx)) return NO_PROJECT
     if (isWorktreeCtx(ctx)) return this.getWorktreeWorkspace(ctx.slice(WORKTREE_PREFIX.length)).projectId
-    return isProjectCtx(ctx) ? this.getProject(ctx.slice(PROJECT_PREFIX.length)).id : this.getTask(ctx).projectId
+    return isProjectCtx(ctx) ? this.getProject(ctx.slice(PROJECT_PREFIX.length)).id : this.taskPlace(ctx).projectId
   }
 
   /**

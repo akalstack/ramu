@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { fadesWithoutTimeline, foldedTimelines, replacedKeyframes } from './check-built-styles.mjs'
+import { fadesWithoutTimeline, foldedTimelines, hasReachingWide, replacedKeyframes } from './check-built-styles.mjs'
 
 test('finds a timeline folded into the animation shorthand', () => {
   const folded = '.a{animation:1ms ease-in-out t scroll(self y),1ms b scroll(self y);animation-fill-mode:both}'
@@ -26,4 +26,17 @@ test('names keyframes the package has put its own version back over', () => {
   const theirs = '@keyframes f{0%{--t:0px}to{--t:12px}}'
   assert.deepEqual(replacedKeyframes(theirs + own, ['f']), [])
   assert.deepEqual(replacedKeyframes(own + theirs, ['f', 'gone']), ['f', 'gone'])
+})
+
+test('finds rules that reach past :has() to a part without a class of its own', () => {
+  const wide = (css) => hasReachingWide(css).length
+  assert.equal(wide('.row:has(:focus-visible)>button{opacity:1}'), 1)
+  assert.equal(wide('[data-slot=toast]:not(:has([data-slot=a],[role=b])) [data-slot=c]{margin:0}'), 1)
+  assert.equal(wide(String.raw`.menu .\[\&\:has\(\.a\)_\>_svg\]\:mt-1:has(.a)>svg,.other{margin:0}`), 1)
+  assert.equal(
+    wide(String.raw`:is(:where(.group\/head):has(:focus-visible) .x\:\[\&\>button\]) > button{opacity:1}`),
+    1,
+  )
+  assert.equal(wide('.row:has(:focus-visible){color:red}.row:has(>svg) .icon,.row:hover svg{color:red}'), 0)
+  assert.equal(wide('@media (hover:hover){.turn>:has(~:not(:empty)) .message-actions{opacity:1}}'), 0)
 })

@@ -34,7 +34,7 @@ import {
   type TranscriptRow,
 } from './transcriptQueries'
 import { toolKind } from '@ramu/shared/chat/agentTools'
-import { checkCallCommand } from '@ramu/shared/workCards'
+import { checkCallCommand, checkRunName } from '@ramu/shared/workCards'
 import { isStaleProgress, latestTasks } from '@ramu/shared/chat/agentTasks'
 import { withoutToolPictures } from '@ramu/shared/chat/toolPictures'
 import { titleOf, toInfo, TITLE_SQL, type SessionRow } from './sessionRow'
@@ -85,7 +85,8 @@ interface HelperCards {
 interface CheckTrail {
   revision: number
   rewinds: number
-  calls: Map<number, ToolCall>
+  /** `check` names the check a call ran; an edit has none. */
+  calls: Map<number, { call: ToolCall; check: string | null }>
   edited: { seq: number; toolUseId: string } | null
 }
 /** An answer read from a session's rows, and the revision and rewinds it was read at. */
@@ -201,13 +202,14 @@ export class SessionStore {
     return bySession
   }
 
-  listByTask(): Map<string, ListedSession[]> {
+  /** Every thread's own sessions, or one thread's. */
+  listByTask(taskId?: string): Map<string, ListedSession[]> {
     const rows = this.db
       .prepare(
         `SELECT s.*, ${REVISION_SQL}, (SELECT MAX(seq) FROM agent_events r WHERE r.session_id = s.id) AS last_seq
-         FROM agent_sessions s WHERE parent_session_id IS NULL ORDER BY created_at`,
+         FROM agent_sessions s WHERE parent_session_id IS NULL ${taskId === undefined ? '' : 'AND task_id = ?'} ORDER BY created_at`,
       )
-      .all() as unknown as (RevisedRow & { last_seq: number | null })[]
+      .all(...(taskId === undefined ? [] : [taskId])) as unknown as (RevisedRow & { last_seq: number | null })[]
     const digests = this.digestsOf(rows)
     const byTask = new Map<string, ListedSession[]>()
     for (const row of rows) {
@@ -801,8 +803,10 @@ export class SessionStore {
       for (const row of calls) {
         const call = JSON.parse(row.event) as ToolCall
         // An edit counts for its place alone, so what it wrote is not kept.
-        if (EDIT_KINDS.has(toolKind(call))) trail.calls.set(row.seq, { ...call, input: undefined, content: undefined })
-        else if (checkCallCommand(call)) trail.calls.set(row.seq, call)
+        const command = EDIT_KINDS.has(toolKind(call)) ? null : checkCallCommand(call)
+        if (command) trail.calls.set(row.seq, { call, check: checkRunName(command) })
+        else if (EDIT_KINDS.has(toolKind(call)))
+          trail.calls.set(row.seq, { call: { ...call, input: undefined, content: undefined }, check: null })
         else trail.calls.delete(row.seq)
       }
       // Newest first, so a thread that edits files stops at its latest edit; the text test spares parsing the rest.
@@ -820,14 +824,19 @@ export class SessionStore {
       this.trails.set(id, trail)
       if (this.trails.size > MAX_TRAILS) this.trails.delete(this.trails.keys().next().value!)
     }
-    const found = new Map<number, AgentEvent>(trail.calls)
+    // Only a check's newest run counts, so a thread that ran one a thousand times has one result read, not a thousand.
+    const newest = new Map<string, number>()
+    for (const [seq, { check }] of trail.calls)
+      if (check !== null && seq > (newest.get(check) ?? -1)) newest.set(check, seq)
+    const found = new Map<number, AgentEvent>()
+    for (const [seq, { call, check }] of trail.calls)
+      if (check === null || newest.get(check) === seq) found.set(seq, call)
     const result = this.db.prepare(
       "SELECT seq, event FROM agent_events WHERE session_id = ? AND json_extract(event, '$.toolUseId') = ? AND json_extract(event, '$.kind') = 'tool-result'",
     )
-    for (const call of trail.calls.values())
-      if (!EDIT_KINDS.has(toolKind(call)))
-        for (const row of result.all(id, call.toolUseId) as { seq: number; event: string }[])
-          found.set(row.seq, JSON.parse(row.event) as AgentEvent)
+    for (const seq of newest.values())
+      for (const row of result.all(id, trail.calls.get(seq)!.call.toolUseId) as { seq: number; event: string }[])
+        found.set(row.seq, JSON.parse(row.event) as AgentEvent)
     if (trail.edited && !found.has(trail.edited.seq))
       found.set(trail.edited.seq, {
         kind: 'tool-result',

@@ -48,6 +48,7 @@
     "test:browser-page": "node --test --test-timeout=60000 scripts/smoke/browser-page.mjs",
     "perf:check": "node --no-warnings scripts/perf/perf.mjs --attempts 2",
     "perf:writes": "node --no-warnings scripts/perf/perf.mjs --writes --attempts 2",
+    "perf:service": "node --no-warnings scripts/load/many-threads.mjs --check",
     "perf:growth": "node --no-warnings scripts/perf/perf.mjs --growth --attempts 2"
   },
   "devDependencies": {

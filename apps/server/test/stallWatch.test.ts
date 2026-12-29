@@ -30,6 +30,7 @@ it('logs a pause long enough to notice with the calls running and the slow ones 
   const logged: string[] = []
   const watch = watchResponsiveness(calls, (line) => logged.push(line), {
     everyMs: 1000,
+    beats: { read: () => null, stop: () => {} },
     monitor: readings(sample(1, 5, 150), null, sample(2, 240, 320), sample(3, 400, 8000)),
   })
   const done = calls.start('agent.events')
@@ -70,6 +71,7 @@ it('names what held the service, the longest first, and counts a service that ke
   const logged: string[] = []
   const watch = watchResponsiveness(calls, (line) => logged.push(line), {
     everyMs: 1000,
+    beats: { read: () => null, stop: () => {} },
     monitor: readings(sample(2, 900, 1200), sample(2, 900, 1500), sample(2, 100, 150), sample(2, 900, 2000)),
   })
   calls.held('tasks.list', 40)
@@ -81,4 +83,26 @@ it('names what held the service, the longest first, and counts a service that ke
   )
   await vi.advanceTimersByTimeAsync(3000)
   watch.stop()
+})
+
+it('says whether the service worked through a pause or waited for the computer', async () => {
+  const logged: string[] = []
+  const costs = [
+    { gapMs: 640, usedMs: 40.4 },
+    { gapMs: 610, usedMs: 590 },
+    { gapMs: 100, usedMs: 5 },
+  ]
+  const watch = watchResponsiveness(new RunningCalls(), (line) => logged.push(line), {
+    everyMs: 1000,
+    monitor: readings(sample(2, 500, 600), sample(2, 500, 600), sample(2, 500, 600)),
+    beats: { read: () => costs.shift() ?? null, stop: () => {} },
+  })
+  await vi.advanceTimersByTimeAsync(3000)
+  watch.stop()
+  expect(logged).toEqual([
+    'The computer kept the service waiting for 600 ms. Processor time used: 40 ms. Calls running: none.',
+    'The service paused for 600 ms. Processor time used: 590 ms. Calls running: none.',
+    // No beat saw this pause, so nothing is claimed about it.
+    'The service paused for 600 ms. Calls running: none.',
+  ])
 })

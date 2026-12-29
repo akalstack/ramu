@@ -10,7 +10,7 @@ import {
   statSync,
 } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
-import { delimiter, dirname, isAbsolute, join, posix, win32 } from 'node:path'
+import { basename, delimiter, dirname, isAbsolute, join, posix, win32 } from 'node:path'
 import type { AgentProvider, AgentSettings } from '@ramu/shared/types'
 import type { ProviderConfiguration } from '@ramu/shared/providers/providers'
 import { supportsProviderAccounts, usableAccountId } from '@ramu/shared/providers/providers'
@@ -285,11 +285,32 @@ function nvmDefaultBin(): string[] {
   return [join(root, 'versions/node', match ?? versions[0]!, 'bin')]
 }
 
+/**
+ * What each folder on the PATH holds, for lookups made in one go: every provider looks for several names in some
+ * thirty folders, and asking the disk about each name in each held the service. Read again the next moment.
+ */
+const heldNames = new Map<string, Set<string> | null>()
+function mayHold(path: string): boolean {
+  const folder = dirname(path)
+  let names = heldNames.get(folder)
+  if (names === undefined) {
+    if (!heldNames.size) setImmediate(() => heldNames.clear())
+    try {
+      names = new Set(readdirSync(folder).map((name) => name.toLowerCase()))
+    } catch (error) {
+      // A folder that may be used but not listed is asked about each name.
+      names = (error as NodeJS.ErrnoException).code === 'EACCES' ? null : new Set()
+    }
+    heldNames.set(folder, names)
+  }
+  return !names || names.has(basename(path).toLowerCase())
+}
+
 export function findExecutable(command: string): string | null {
   const candidates = isAbsolute(command)
     ? executableFiles('', command)
     : [...new Set([...(process.env.PATH ?? '').split(delimiter).filter(Boolean), ...usualToolDirs()])].flatMap((dir) =>
-        executableFiles(dir, command),
+        executableFiles(dir, command).filter(mayHold),
       )
   return (
     candidates.find((path) => {

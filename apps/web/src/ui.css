@@ -5,6 +5,10 @@
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
 @source "./";
+/* For a part of shadcn's Field that Ramu does not use; as rules they would make every added element restyle the window
+   (see the toast in styles.css). */
+@source not inline("has-[>[data-slot=field-content]]:[&>[role=checkbox],[role=radio]]:mt-px");
+@source not inline("@md/field-group:has-[>[data-slot=field-content]]:[&>[role=checkbox],[role=radio]]:mt-px");
 /* A button whose menu, list or dialog is open. A fold, a section or a panel toggle is `aria-expanded` too, but opens in
    place, so it takes no fill for it. */
 @custom-variant popup-open (&[aria-haspopup][aria-expanded='true']);

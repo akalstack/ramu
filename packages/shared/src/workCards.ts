@@ -545,6 +545,9 @@ export function checkCallCommand(event: Extract<AgentEvent, { kind: 'tool-use' }
   return command && runsCheck(command) ? command : null
 }
 
+/** What `observedChecks` names the check a command ran, which a later run of the same check replaces. */
+export const checkRunName = (command: string): string => oneLine(checkName(command))
+
 /**
  * The checks a thread ran, from its tool calls' exit codes, newest run of each command, oldest first. `events` are the
  * thread's sessions' events in order; edits by its helpers count, since they change the same files.
@@ -586,7 +589,7 @@ export function observedChecks(events: readonly AgentEvent[]): WorkCheck[] {
                 ? 'stale'
                 : 'passed'
     // A run is named by its checks, so the same check run again in another command line replaces it.
-    const command = oneLine(checkName(call.command))
+    const command = checkRunName(call.command)
     latest.delete(command)
     latest.set(command, {
       command,

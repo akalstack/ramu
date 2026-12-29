@@ -1109,6 +1109,8 @@ export interface RamuMethods extends ArtifactMethods {
   'reviews.list'(sessionId?: string): ChangeReview[]
   /** The same list for every thread, as what changed after `since`: the `revision` the last read returned. */
   'reviews.changes'(since?: string): ReviewListChanges
+  /** `reviews.changes` for one thread, which is what a window reads: a host's whole list can be too large to send. */
+  'reviews.threadChanges'(taskId: string, since?: string): ReviewListChanges
   'reviews.get'(id: string): ChangeReview
   'reviews.branches'(id: string): ReviewBranchState[]
   'reviews.inspect'(id: string): ReviewFileState[]

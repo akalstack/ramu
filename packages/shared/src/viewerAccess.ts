@@ -119,6 +119,7 @@ const viewerMethods = new Set([
   'forge.avatar',
   'reviews.list',
   'reviews.changes',
+  'reviews.threadChanges',
   'reviews.get',
   'reviews.viewed',
   'reviews.branches',

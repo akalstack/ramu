@@ -1,8 +1,6 @@
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
 import { readFile, stat } from 'node:fs/promises'
 import { hashOf, resolveInRoot } from '../workspace/files'
-const exec = promisify(execFile)
+import { runApart as exec } from '../runApart'
 
 export interface ReviewCheckout {
   head?: string

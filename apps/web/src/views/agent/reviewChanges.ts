@@ -5,6 +5,7 @@ import { parentThreadId } from '@ramu/shared/workThreads'
 import type { RamuBridge } from '@ramu/shared/api'
 import type { ChangeFile, ChangeReview, ViewDescriptor } from '@ramu/shared/types'
 import { openReview, useReviews } from '../../git/reviews'
+import { threadReviews } from '../../git/reviewList'
 import { useGitChanges } from '../../git/useGitChangeCount'
 import { notifyError } from '../../chat/Notifications'
 import { errorText } from '../../lib/errors'
@@ -17,7 +18,7 @@ import { useWorkspace, type WorkspaceApi } from '../../workspace/workspace'
  */
 export function useReviewChanges(sessionId: string, taskId: string | undefined) {
   const ws = useWorkspace()
-  const { reviews } = useReviews()
+  const { reviews } = useReviews(taskId)
   const review = reviews.find((entry) => entry.sessionId === sessionId && entry.files.length > 0)
   const checkout = useGitChanges(taskId ?? null, taskId ? (ws.bindings[taskId] ?? []) : [])
   const open = review
@@ -42,7 +43,7 @@ function openThreadChanges(ws: WorkspaceApi, taskId: string, review: ChangeRevie
  */
 export function useThreadChanges(taskId: string | null) {
   const ws = useWorkspace()
-  const { reviews } = useReviews()
+  const { reviews } = useReviews(taskId)
   const review = taskId ? latestReview(reviews, taskId) : undefined
   const task = taskId ? ws.tasks.find((entry) => entry.id === taskId) : undefined
   // A thread without a review can still have uncommitted work, such as while its first turn runs. A chat's checkout
@@ -107,10 +108,9 @@ export function reviewStartedThread(
   const last = opened?.chat === chat && opened.newest === newest ? opened.thread : null
   const from = threads.findIndex((thread) => thread.id === last) + 1
   void (async () => {
-    const reviews = await invoke('reviews.list')
     for (let step = 0; step < threads.length; step++) {
       const thread = threads[(from + step) % threads.length]!
-      const review = latestReview(reviews, thread.id)
+      const review = latestReview(await threadReviews(invoke, thread.id), thread.id)
       // One thread whose checkout cannot be read, such as a removed worktree, does not stop the search.
       if (!review && !(await hasCheckoutChanges(invoke, thread.id).catch(() => false))) continue
       opened = { chat, thread: thread.id, review: review?.id ?? null, newest }

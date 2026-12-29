@@ -514,28 +514,16 @@ export function MenuItems({ items, close }: { items: MenuEntry[]; close: () => v
     <>
       {items.map((it) => {
         if (it.separator)
-          return (
-            <Separator
-              key={it.key}
-              className="menu-sep [.project-switch-menu_&]:m-[4px_0] h-px [background:var(--line-2)] m-[4px_6px]"
-            />
-          )
+          return <Separator key={it.key} className="menu-sep h-px [background:var(--line-2)] m-[4px_6px]" />
         if (it.heading !== undefined)
           return (
-            <div
-              key={it.key}
-              className="menu-title [.chat-switch-menu_&]:pt-[7px] text-caption text-muted-foreground p-[4px_7px_2px]"
-            >
+            <div key={it.key} className="menu-title text-caption text-muted-foreground p-[4px_7px_2px]">
               {it.heading}
             </div>
           )
         const hasSub = !!it.submenu?.length
         return (
-          <div
-            key={it.key}
-            className="menu-item-wrap [.project-switch-menu_&]:block [.chat-switch-menu_&]:block relative"
-            onMouseEnter={() => setOpenSub(hasSub ? it.key : null)}
-          >
+          <div key={it.key} className="menu-item-wrap relative" onMouseEnter={() => setOpenSub(hasSub ? it.key : null)}>
             <Button
               variant="secondary"
               role={it.selected !== undefined ? 'menuitemradio' : 'menuitem'}
@@ -546,7 +534,7 @@ export function MenuItems({ items, close }: { items: MenuEntry[]; close: () => v
               disabled={it.disabled}
               // Arrow keys and the opening focus skip items by `:disabled`, so a disabled item stays natively disabled.
               focusableWhenDisabled={false}
-              className={`menu-item [&_svg]:w-3.5 [&_svg]:h-3.5 [&_svg]:[stroke-width:1.6] [&_svg]:flex-none [&_svg]:text-muted-foreground [&:hover:not(:disabled)]:bg-hover [&:hover:not(:disabled)]:[border:none] [&:focus-visible]:bg-hover [&:focus-visible]:[border:none] [&:disabled]:[opacity:0.4] [&_.muted]:ml-auto [&_.muted]:text-caption [&_.muted]:pl-2.5 [&_.block]:text-caption [&_.block]:leading-[16px] [&_.block]:font-normal [&_.block]:m-[1px_0_0] [&_.block]:pl-0 [&_.block]:whitespace-normal [&_.block]:max-w-[225px] [&.danger]:text-bad [&.danger_svg]:text-bad [.model-menu_&]:whitespace-normal [.dropdown-menu_&]:gap-2 [&.selected]:bg-accent [&.selected:hover:not(:disabled)]:bg-accent [&.selected:focus-visible]:bg-accent [.access-menu_&]:p-2 [.access-menu_&]:whitespace-normal [.access-menu_&_.block]:max-w-[none] [.access-menu_&_.block]:m-0 [.access-menu_&_.block]:leading-[18px] [.project-switch-menu_&]:min-h-[30px] [.project-switch-menu_&]:p-[6px_8px] [.project-switch-menu_&]:gap-2.5 [.project-switch-menu_&]:items-center [.chat-switch-menu_&]:min-h-[30px] [.chat-switch-menu_&]:p-[6px_8px] [.chat-switch-menu_&]:gap-2.5 [.chat-switch-menu_&]:items-center [.project-switch-menu_&:has(.block)]:items-start [.project-switch-menu_&:has(.block)]:min-h-[44px] [.chat-switch-menu_&:has(.block)]:items-start [.chat-switch-menu_&:has(.block)]:min-h-[44px] [.project-switch-menu_&:has(.block)_>_svg]:mt-0.5 [.chat-switch-menu_&:has(.block)_>_svg]:mt-0.5 [.project-switch-menu_&_>_svg:last-child:not(:first-child)]:ml-auto [.project-switch-menu_&_>_svg:last-child:not(:first-child)]:text-muted-foreground [.chat-switch-menu_&_>_svg:last-child:not(:first-child)]:ml-auto [.chat-switch-menu_&_>_svg:last-child:not(:first-child)]:text-muted-foreground [.project-switch-menu_&.selected]:bg-accent [.chat-switch-menu_&.selected]:bg-accent [.project-switch-menu_&:hover:not(:disabled,_.selected)]:bg-hover [.chat-switch-menu_&:hover:not(:disabled,_.selected)]:bg-hover rounded-(--radius-s) w-full flex items-center gap-2 bg-transparent [border:none] p-[4px_8px] min-h-7 rounded-(--radius-s) text-foreground text-control leading-[20px] font-normal tracking-[-0.006em] whitespace-nowrap text-left justify-start${it.danger ? ' danger' : ''}${it.selected ? ' selected' : ''}`}
+              className={`menu-item [&_svg]:w-3.5 [&_svg]:h-3.5 [&_svg]:[stroke-width:1.6] [&_svg]:flex-none [&_svg]:text-muted-foreground [&:hover:not(:disabled)]:bg-hover [&:hover:not(:disabled)]:[border:none] [&:focus-visible]:bg-hover [&:focus-visible]:[border:none] [&:disabled]:[opacity:0.4] [&_.muted]:ml-auto [&_.muted]:text-caption [&_.muted]:pl-2.5 [&_.block]:text-caption [&_.block]:leading-[16px] [&_.block]:font-normal [&_.block]:m-[1px_0_0] [&_.block]:pl-0 [&_.block]:whitespace-normal [&_.block]:max-w-[225px] [&.danger]:text-bad [&.danger_svg]:text-bad [.model-menu_&]:whitespace-normal [.dropdown-menu_&]:gap-2 [&.selected]:bg-accent [&.selected:hover:not(:disabled)]:bg-accent [&.selected:focus-visible]:bg-accent [.access-menu_&]:p-2 [.access-menu_&]:whitespace-normal [.access-menu_&_.block]:max-w-[none] [.access-menu_&_.block]:m-0 [.access-menu_&_.block]:leading-[18px] rounded-(--radius-s) w-full flex items-center gap-2 bg-transparent [border:none] p-[4px_8px] min-h-7 rounded-(--radius-s) text-foreground text-control leading-[20px] font-normal tracking-[-0.006em] whitespace-nowrap text-left justify-start${it.danger ? ' danger' : ''}${it.selected ? ' selected' : ''}`}
               onClick={(e) => {
                 e.stopPropagation()
                 if (hasSub) return setOpenSub(it.key)
@@ -697,13 +685,22 @@ export function Dialog({
   )
 }
 
+/** Made once per language: making one takes longer than all the rest of a row, and a page draws hundreds. */
+const dayFormats = new Map<string | undefined, Intl.DateTimeFormat>()
+function dayName(ts: number): string {
+  const locale = formatLocale()
+  let format = dayFormats.get(locale)
+  if (!format) dayFormats.set(locale, (format = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' })))
+  return format.format(ts)
+}
+
 export function timeAgo(ts: number): string {
   const s = Math.max(0, (Date.now() - ts) / 1000)
   if (s < 60) return t('now')
   if (s < 3600) return t('{count}m', { count: Math.floor(s / 60) })
   if (s < 86400) return t('{count}h', { count: Math.floor(s / 3600) })
   if (s < 86400 * 7) return t('{count}d', { count: Math.floor(s / 86400) })
-  return new Date(ts).toLocaleDateString(formatLocale(), { month: 'short', day: 'numeric' })
+  return dayName(ts)
 }
 
 const DROPDOWN_TRIGGER =

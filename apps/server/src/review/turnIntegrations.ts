@@ -1,7 +1,5 @@
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
+import { runApart as exec } from '../runApart'
 
-const exec = promisify(execFile)
 const run = async (cwd: string, args: string[]) =>
   (await exec('git', args, { cwd, maxBuffer: 16_000_000, timeout: 30_000 })).stdout
 

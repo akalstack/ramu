@@ -7,6 +7,27 @@ const SPEED = 60
 /** A pointer passing over the list moves no titles. */
 const HOVER_DELAY = 350
 
+const unmeasured: { el: HTMLElement; fades: () => void }[] = []
+
+/**
+ * Shows the first fades of every line drawn together, once all of them were measured: a list of a hundred rows that
+ * each measured and then changed itself had the page laid out again for every row. It still comes before the paint.
+ * It lands with no transition: rows remount when another host comes on screen, and a name that is already truncated
+ * must show its fade at once, not fade it in again.
+ */
+function showFirstFades(el: HTMLElement, fades: () => void) {
+  if (unmeasured.push({ el, fades }) > 1) return
+  queueMicrotask(() => {
+    const lines = unmeasured.splice(0)
+    for (const line of lines) {
+      line.el.style.transition = 'none'
+      line.fades()
+    }
+    void lines[0]?.el.offsetWidth
+    for (const line of lines) line.el.style.transition = ''
+  })
+}
+
 /** How long revealing `overflow` hidden pixels takes, so a short and a long title slide at the same pace. */
 export const slideDuration = (overflow: number) => (Math.max(0, overflow) / SPEED) * 1000
 
@@ -45,10 +66,10 @@ export function FadeText({
       const progress = Number(animation.currentTime ?? 0) / slideDuration(Math.abs(to - from))
       return from + (to - from) * Math.min(1, progress)
     }
-    const fades = () => {
+    const fades = (hidden = overflow()) => {
       const at = shown()
       el.toggleAttribute('data-fade-left', Math.max(at, slide?.to ?? 0) > 1)
-      el.toggleAttribute('data-fade-right', overflow() - at > 1)
+      el.toggleAttribute('data-fade-right', hidden - at > 1)
     }
     const settle = (at: number) => {
       slide?.animation.cancel()
@@ -95,12 +116,8 @@ export function FadeText({
     const blur = (event: FocusEvent) => {
       if (!row?.contains(event.relatedTarget as Node | null) && !row?.matches(':hover')) leave()
     }
-    // The first measurement lands with no transition: rows remount when another host comes on screen, and a name that
-    // is already truncated must show its fade at once, not fade it in again.
-    el.style.transition = 'none'
-    fades()
-    void el.offsetWidth
-    el.style.transition = ''
+    const hidden = overflow()
+    showFirstFades(el, () => fades(hidden))
     const observer = new ResizeObserver(() => (revealing ? reveal() : fades()))
     observer.observe(el)
     row?.addEventListener('mouseenter', enter)
@@ -124,7 +141,7 @@ export function FadeText({
       className={`fade-text block min-w-0 overflow-hidden whitespace-nowrap [text-overflow:clip] [--fade-l:0px] [--fade-r:0px] [mask-image:linear-gradient(to_right,_transparent_0,_#000_var(--fade-l),_#000_calc(100%_-_var(--fade-r)),_transparent_100%)] [transition:--fade-l_0.14s_ease-out,_--fade-r_0.14s_ease-out] ${className}`}
       title={tooltip ? text : undefined}
     >
-      <span ref={line} className="inline-block will-change-transform">
+      <span ref={line} className="inline-block">
         {text}
       </span>
     </span>

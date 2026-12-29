@@ -44,7 +44,10 @@ const ws = {
   },
 } as unknown as WorkspaceApi
 const invoke = vi.fn(async (method: string, taskId?: string) => {
-  if (method === 'reviews.list') return ['new', 'old'].map((id) => ({ id: `review-${id}`, taskId: id, files: [{}] }))
+  if (method === 'reviews.threadChanges') {
+    const reviews = ['new', 'old'].includes(taskId!) ? [{ id: `review-${taskId}`, taskId, files: [{}] }] : []
+    return { full: true, revision: 'a:1', reviews, removed: [] }
+  }
   if (method === 'tasks.bindings') return [{ repoId: 'r', setupState: 'ready' }]
   return { entries: taskId === 'dirty' ? [{ path: 'a.ts' }] : [] }
 })

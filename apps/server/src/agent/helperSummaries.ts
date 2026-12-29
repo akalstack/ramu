@@ -60,7 +60,7 @@ export function readSessionHelperSummary(db: Db, sessionId: string): ThreadHelpe
         SUM(json_extract(e.event, '$.waitingFor') IS NOT NULL AND json_extract(e.event, '$.waitingFor') != '') AS waiting,
         SUM(COALESCE(json_extract(e.event, '$.taskType'), '') = 'local_bash') AS commands,
         json_group_array(CASE WHEN json_extract(e.event, '$.taskType') = 'local_bash' THEN json_extract(e.event, '$.name') END) AS names
-      FROM agent_events e
+      FROM agent_events e INDEXED BY agent_events_running
       WHERE e.session_id = ?
         AND json_extract(e.event, '$.kind') = 'agent'
         AND json_extract(e.event, '$.status') = 'running'

@@ -60,7 +60,7 @@ export function useCheckoutChanges(checkout: Pick<PanelCheckout, 'checkoutId'>, 
   const binding = bindings.find((b) => b.repoId === choice.repoId) ?? bindings[0]
   const status = statuses.find((entry) => entry.repoId === binding?.repoId)?.status ?? null
 
-  const { reviews } = useReviews()
+  const { reviews } = useReviews(taskId)
   const pinned = target ? target.review : choice.review?.taskId === taskId ? choice.review : undefined
   const review = (pinned && reviews.find((entry) => entry.id === pinned.id)) || latestReview(reviews, taskId)
   // Opening the same tab for another file or discussion of the run brings it back to that run's changes.

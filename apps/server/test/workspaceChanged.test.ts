@@ -34,6 +34,7 @@ it('tells every client once when threads or projects change, and stays quiet for
         getAppState: (_key: string, fallback: unknown) => fallback,
         setAppState: () => {},
         listTasks: () => [],
+        writes: () => 0,
         renameTask: () => ({}),
         setPinned: () => ({}),
         setArchived: () => ({}),
