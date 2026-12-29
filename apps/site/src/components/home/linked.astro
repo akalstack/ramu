@@ -13,7 +13,7 @@ const SAYS = 'The thread is working.|The thread asks a question. Answer it on th
 const DEVICES = ['phone', 'computer'] as const
 ---
 
-<Demo label="One thread on a phone and a computer" times="1000 3200? 1000 1600 5200?" still={1} says={SAYS} class="linked">
+<Demo label="One thread on a phone and a computer" times="1200 0? 1000 1600 0?" still={1} says={SAYS} class="linked">
   <div class="pair">
     {DEVICES.map((device, index) => (
       <div class:list={['app', device === 'phone' ? 'phone' : 'win']} role="group" aria-label={device === 'phone' ? 'On your phone' : 'On your computer'}>
@@ -40,6 +40,7 @@ const DEVICES = ['phone', 'computer'] as const
         <div class="screen">
           <header><span>{threads[2]}</span><Words {states} /></header>
           <div class="lines">
+            <p class="bubble">Add yearly plans to pricing.</p>
             <p>The pricing page has monthly plans only. I’ll add a switch for paying yearly.</p>
             <p class="told" {...d.at('2-')}><span>Answered 1 question</span><b>{answers.map((answer, value) => <span {...when('answer', value)}>{answer}</span>)}</b></p>
             <p {...d.at('3-')}>Adding the switch, with that written beside each yearly price.</p>
@@ -112,11 +113,8 @@ const DEVICES = ['phone', 'computer'] as const
     padding-inline: 16px;
     font-size: 15px;
   }
-  .lines > :not([data-on]) {
+  .lines > [data-at]:not([data-on]) {
     transform: translateY(8px);
-  }
-  .lines > :first-child {
-    transform: none;
   }
   .told {
     padding: 10px 14px;
@@ -181,6 +179,10 @@ const DEVICES = ['phone', 'computer'] as const
     }
     .win .screen {
       margin: 0;
+    }
+    /* No room for it above the question. */
+    .win .bubble {
+      display: none;
     }
     .win .option {
       min-height: 44px;

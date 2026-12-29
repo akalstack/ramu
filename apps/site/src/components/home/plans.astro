@@ -17,15 +17,15 @@ const PLANS = [
 const NOTES = [
   ['0-1', 'The thread runs on your first choice.'],
   ['2-3', 'Switched to GPT-5.5. Claude’s 5-hour limit is reached.'],
-  ['4', 'Switched again. Codex is at its limit too.'],
-  ['5', 'Claude has room again, so the thread is back before your next message.'],
+  ['4-5', 'Switched again. Codex is at its limit too.'],
+  ['6', 'Claude has room again, so the thread is back before your next message.'],
 ]
-const SAYS = 'The thread runs on Claude.|Claude’s plan runs out.|The thread moved to Codex and works on.|Codex’s plan runs out.|The thread moved to Antigravity and works on.|Claude has room again. The thread went back.'
+const SAYS = 'The thread runs on Claude.|Claude’s plan runs out.|The thread moved to Codex and works on.|Codex’s plan runs out.|The thread moved to Antigravity and works on.|Claude has room again.|The thread went back to Claude.'
 ---
 
-<Demo label="Use up a plan and see the thread move on" times="1400? 1000 2300? 1000 2300? 4600?" still={2} says={SAYS}>
+<Demo label="Use up a plan and see the thread move on" times="1200? 1600 0? 1600 0? 1600 0?" still={2} says={SAYS}>
   <div class="plans">
-    <div class="rider" {...d.states('0:0 2:1 4:2 5:0')}>
+    <div class="rider" {...d.states('0:0 2:1 4:2 6:0')}>
       <span><Glyph data-state="run" /> Fix the unreliable checkout test</span>
     </div>
     {PLANS.map((plan) => {
@@ -44,7 +44,7 @@ const SAYS = 'The thread runs on Claude.|Claude’s plan runs out.|The thread mo
   <div class="act">
     <p>{NOTES.map(([at, note]) => <span {...d.at(at!)}>{note}</span>)}</p>
     <div>
-      <button type="button" data-go="1" {...d.at('0,5')}>Use up Claude’s plan</button>
+      <button type="button" data-go="1" {...d.at('0,6')}>Use up Claude’s plan</button>
       <button type="button" data-go="3" {...d.at('2')}>Use up Codex’s plan</button>
       <button type="button" data-go="5" {...d.at('4')}>Skip to the reset</button>
     </div>
@@ -84,7 +84,7 @@ const SAYS = 'The thread runs on Claude.|Claude’s plan runs out.|The thread mo
     inset: 0;
     border-radius: inherit;
     background: light-dark(#cfc6fb, #372d78);
-    transition: transform 1.3s cubic-bezier(0.45, 0, 0.4, 1);
+    transition: transform var(--grow) var(--steady);
   }
   .bar [data-state='0'] {
     transform: translateX(-101%);
@@ -106,6 +106,8 @@ const SAYS = 'The thread runs on Claude.|Claude’s plan runs out.|The thread mo
   .room > * {
     grid-area: 1 / 1;
     visibility: hidden;
+    /* The words change once the bar has. */
+    transition: visibility 0s var(--grow);
   }
   .room[data-state='0'] [data-room='0'],
   .room[data-state='62'] [data-room='62'],
@@ -114,7 +116,7 @@ const SAYS = 'The thread runs on Claude.|Claude’s plan runs out.|The thread mo
   .room[data-state='100'] [data-room='100'] {
     visibility: visible;
   }
-  .room[data-state='0'] {
+  .room [data-room='0'] {
     color: var(--need);
   }
   .rider {
@@ -122,7 +124,7 @@ const SAYS = 'The thread runs on Claude.|Claude’s plan runs out.|The thread mo
     top: 10px;
     left: calc(var(--name) + 8px);
     z-index: 1;
-    transition: transform 0.75s var(--spring);
+    transition: transform var(--travel) var(--settle);
   }
   .rider[data-state='1'] {
     transform: translateY(var(--row));

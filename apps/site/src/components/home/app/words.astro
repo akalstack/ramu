@@ -1,11 +1,12 @@
 ---
-/* A thread's state in the app's own word, coloured like its glyph. All words hold the same place, so none moves. */
+/* A thread's state in the app's own word, coloured like its glyph. All words hold the same place, so none moves, and one is
+   gone before the next shows. */
 interface Props {
   words?: Record<string, string>
   states: Record<string, unknown>
   class?: string
 }
-const { words = { start: 'Starting', run: 'Working', ask: 'Needs you', done: 'Finished' }, states, class: name } = Astro.props
+const { words = { run: 'Working', ask: 'Needs you', done: 'Finished' }, states, class: name } = Astro.props
 ---
 
 <span class:list={['words', name]} {...states}>

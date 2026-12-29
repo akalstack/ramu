@@ -29,32 +29,6 @@
   --need: #f2b149;
   /* The fallback is Arial fitted to it, so nothing moves when it loads. */
   --sans: 'Plus Jakarta Sans Variable', 'Plus Jakarta Sans Fallback', sans-serif;
-  /* A spring that overshoots once. */
-  --spring: linear(
-    0,
-    0.093,
-    0.299,
-    0.531,
-    0.739,
-    0.898,
-    1.003,
-    1.061,
-    1.082,
-    1.08,
-    1.065,
-    1.046,
-    1.028,
-    1.013,
-    1.002,
-    0.996,
-    0.993,
-    0.993,
-    0.994,
-    0.996,
-    0.997,
-    0.999,
-    1
-  );
   --mono: 'SF Mono', Menlo, 'Geist Mono Variable', ui-monospace, monospace;
   --radius-s: 8px;
   --radius-row: 10px;
@@ -321,10 +295,6 @@ main a {
 .store {
   display: inline-flex;
   border-radius: 8px;
-  transition: transform 0.15s;
-}
-.store:hover {
-  transform: translateY(-1px);
 }
 .store:focus-visible {
   outline: 2px solid var(--accent);

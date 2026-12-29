@@ -1,6 +1,7 @@
 ---
 /* The page itself is the conversation. The message box is the headline's other half; what is sent turns into
-   Ramu's own mark, one stem and dot for each thread. */
+   Ramu's own mark, one stem and dot for each thread. The threads stand there quietly before that, so the page explains
+   itself from its first frame. */
 import Demo from './app/demo.astro'
 import Glyph from './app/glyph.astro'
 import Words from './app/words.astro'
@@ -8,14 +9,21 @@ import Logo from '@/components/logo.astro'
 import { demo, REQUESTS, RUNS, when } from '@/lib/demo'
 import { PROVIDERS } from '@/lib/site'
 
-const STILL = 3
+const STILL = 4
 const d = demo(STILL)
-const STATES = ['0:idle 1:start 2:run 3:done', '0:idle 1:start 2:run 6:done', '0:idle 1:start 2:run 3:ask 4:run 5:done']
+/** The threads from the top, by their place in `RUNS`, with each one's states and the step its pull request opens in.
+    The one that asks comes first, so its question stands beside it. */
+const THREADS = [
+  { of: 2, states: '0:idle 2:run 4:ask 5:run 6:done', opens: '6-' },
+  { of: 0, states: '0:idle 2:run 3:done', opens: '3-' },
+  { of: 1, states: '0:idle 2:run 7:done', opens: '7-' },
+]
 const SAYS = [
   'Pick a request and send it.',
-  'Sent. Three threads are starting, each on its own agent.',
-  'All three threads are working.',
-  'One thread is finished. One needs an answer from you.',
+  'Sent.',
+  'Three threads are working, each on its own agent.',
+  'One thread is finished.',
+  'One thread needs an answer from you.',
   'Answered. The thread goes on.',
   'Two threads are finished.',
   'All three threads are finished.',
@@ -27,22 +35,15 @@ const TREES = [
 ]
 ---
 
-<Demo label="Try Ramu: send a request and see its threads work" times="2800? 1300 2300 4800? 1900 1500 6000?" still={STILL} follows says={SAYS} note="A demo. It follows a script and calls no agent." class="hero-page">
+<Demo label="Try Ramu: send a request and see its threads work" times="1000? 700 2200 1400 0? 1900 1500 0?" still={STILL} says={SAYS} note="A demo. It follows a script and calls no agent." class="hero-page">
   <div class="say">
     <span class="sent" {...d.at('1-')}></span>
     <p>{REQUESTS.map((request, index) => <span {...when('pick', index)}>{request.text}</span>)}</p>
-    <div class="picks" role="group" aria-label="Requests to try" {...d.at('0')}>
+    <div class="picks" role="group" aria-label="Requests to try">
       {REQUESTS.map((request, index) => (
-        <button type="button" data-set={`pick:${index}`} aria-pressed={index === 0 ? 'true' : 'false'}>{request.short}</button>
+        <button type="button" data-set={`pick:${index}`} data-go="1" aria-pressed={index === 0 ? 'true' : 'false'}>{request.short}</button>
       ))}
     </div>
-    <p class="count">
-      <span {...d.at('1-2')}>3 threads, one report when all are done</span>
-      <span {...d.at('3')}>1 of 3 done, 1 needs you</span>
-      <span {...d.at('4')}>1 of 3 done</span>
-      <span {...d.at('5')}>2 of 3 done</span>
-      <span {...d.at('6')}>All 3 done</span>
-    </p>
     <button type="button" class="send" data-go="1" aria-label="Send" {...d.at('0')}>
       <svg viewBox="0 0 16 16"><path d="M8 13V3M3.8 7.2 8 3l4.2 4.2"></path></svg>
     </button>
@@ -51,24 +52,25 @@ const TREES = [
     {TREES.map(({ name, width, paths }) => (
       <div class={`stem ${name}`} aria-hidden="true">
         <svg class="rail" viewBox={`0 0 ${width} 324`} width={width} height="324">{paths.map((path) => <path d={path} />)}</svg>
-        <div class="wipe" {...d.at('1-')}>
-          <svg viewBox={`0 0 ${width} 324`} width={width} height="324">{paths.map((path) => <path d={path} />)}</svg>
-        </div>
+        <svg class="grows" viewBox={`0 0 ${width} 324`} width={width} height="324" {...d.states('0:short 2:grown')}>
+          {paths.map((path, index) => <path d={path} pathLength="1" style={`--i:${index}`} />)}
+        </svg>
       </div>
     ))}
     <ol>
-      {RUNS.map((run, index) => {
-        const states = d.states(STATES[index]!)
+      {THREADS.map(({ of, opens, ...thread }, index) => {
+        const run = RUNS[of]!
+        const states = d.states(thread.states)
         const logo = PROVIDERS.find(({ id }) => id === run.provider)!
         return (
-          <li style={`--i:${index}`}>
+          <li style={`--i:${index}`} {...d.states('0:quiet 2:starts 3:on')}>
             <span class="dot"><Glyph {...states} /></span>
-            <div {...d.at('1-')}>
-              <b>{REQUESTS.map((request, pick) => <span {...when('pick', pick)}>{request.threads[index]}</span>)}</b>
+            <div>
+              <b>{REQUESTS.map((request, pick) => <span {...when('pick', pick)}>{request.threads[of]}</span>)}</b>
               <span class="meta">
                 <Logo provider={logo} size={16} /> {logo.id === 'claude' ? 'Claude' : logo.name}
                 <Words states={states} />
-                <span class="chip" {...d.at(index === 0 ? '3-' : index === 1 ? '6-' : '5-')}>Pull request #{run.pull} is open</span>
+                <span class="chip" {...d.at(opens)}>Pull request #{run.pull} is open</span>
               </span>
             </div>
           </li>
@@ -76,20 +78,21 @@ const TREES = [
       })}
     </ol>
     <div class="ask">
-      <div {...d.at('3')}>
+      <p {...d.at('0-3')}>Each thread has its own agent. You get one report when all three are done.</p>
+      <div {...d.at('4')}>
         <p>{REQUESTS.map((request, index) => <span {...when('pick', index)}>{request.question}</span>)}</p>
         <div>
           {[0, 1, 2].map((answer) => (
-            <button type="button" data-set={`answer:${answer}`} data-go="4">
+            <button type="button" data-set={`answer:${answer}`} data-go="5">
               {REQUESTS.map((request, index) => <span {...when('pick', index)}>{request.answers[answer]}</span>)}
             </button>
           ))}
         </div>
       </div>
-      <p {...d.at('4-5')}>
+      <p {...d.at('5-6')}>
         You said “{[0, 1, 2].map((answer) => <span {...when('answer', answer)}>{REQUESTS.map((request, index) => <span {...when('pick', index)}>{request.answers[answer]}</span>)}</span>)}”.
       </p>
-      <p {...d.at('6')}>All three are finished, with a pull request each.</p>
+      <p {...d.at('7')}>All three are finished, with a pull request each.</p>
     </div>
   </div>
 </Demo>
@@ -121,23 +124,9 @@ const TREES = [
     max-width: 27em;
     min-height: 2.44em;
   }
-  .count,
-  .picks {
-    grid-area: 2 / 1;
-  }
-  .count {
-    display: grid;
-    align-self: center;
-    /* It lies over the requests, also while it is empty. */
-    pointer-events: none;
-    font-size: 16px;
-    letter-spacing: -0.01em;
-  }
-  .count > * {
-    grid-area: 1 / 1;
-  }
   .picks {
     display: flex;
+    grid-area: 2 / 1;
     gap: 8px;
     margin-left: -8px;
   }
@@ -195,16 +184,23 @@ const TREES = [
   .stem .rail path {
     stroke: var(--rail);
   }
-  .wipe {
+  .stem .grows {
     position: absolute;
     inset: 0;
-    overflow: hidden;
   }
-  .wipe[data-on] svg {
-    transition: transform 0.9s var(--move);
+  /* Each stem is drawn from the message to its thread, the longer the later, and its thread starts as it arrives. */
+  .grows path,
+  li {
+    --arrives: calc(var(--grow) * (0.36 + var(--i) * 0.32));
   }
-  .wipe:not([data-on]) svg {
-    transform: translateY(-100%);
+  .grows path {
+    stroke-dasharray: 1 2;
+  }
+  .grows[data-state='grown'] path {
+    transition: stroke-dashoffset var(--arrives) var(--steady);
+  }
+  .grows[data-state='short'] path {
+    stroke-dashoffset: 1.02;
   }
   .narrow {
     display: none;
@@ -222,11 +218,12 @@ const TREES = [
     width: 100%;
     height: 80px;
   }
-  li > div:not([data-on]) {
-    transform: translateX(-14px);
+  li[data-state='starts'] :global(:is(.glyph *, [data-word])),
+  li[data-state='starts'] b {
+    transition-delay: calc(var(--arrives) * 0.85);
   }
-  li > div[data-on] {
-    transition-delay: calc(0.25s + var(--i) * 0.13s);
+  li[data-state='quiet'] b {
+    color: var(--muted);
   }
   .dot {
     display: grid;
@@ -247,6 +244,7 @@ const TREES = [
     font-size: clamp(18px, 1.75vw, 23px);
     letter-spacing: -0.025em;
     line-height: 1.25;
+    transition: color var(--show) var(--settle);
   }
   .meta {
     display: flex;
@@ -264,12 +262,15 @@ const TREES = [
   }
   .ask {
     display: grid;
-    align-items: end;
-    padding: 0 0 18px 32px;
+    align-items: start;
+    padding: 34px 0 0 32px;
     font-size: 18px;
   }
   .ask > * {
     grid-area: 1 / 1;
+  }
+  .ask > :not([data-on]) {
+    transform: translateY(8px);
   }
   .ask > p {
     color: var(--soft);

@@ -14,7 +14,14 @@
   --app-ok: light-dark(#1a7f45, #4cc77a);
   --app-need: light-dark(#a15f00, #f2b149);
   --app-bad: light-dark(#c8312b, #ff6f66);
-  --move: cubic-bezier(0.22, 0.8, 0.24, 1);
+  /* One set of times and curves for every demo. What goes is gone before what replaces it shows, and a step lasts longer
+     than anything that moves in it. */
+  --gone: 0.12s;
+  --show: 0.24s;
+  --travel: 0.5s;
+  --grow: 1.4s;
+  --settle: cubic-bezier(0.23, 1, 0.32, 1);
+  --steady: cubic-bezier(0.45, 0, 0.4, 1);
   outline: none;
 }
 .app {
@@ -36,28 +43,17 @@
 }
 [data-at] {
   transition:
-    opacity 0.32s var(--move),
-    transform 0.5s var(--move),
-    visibility 0s;
+    opacity var(--show) var(--settle) var(--gone),
+    transform var(--travel) var(--settle) var(--gone),
+    visibility 0s var(--gone);
 }
 [data-at]:not([data-on]) {
   visibility: hidden;
   opacity: 0;
-  transition-duration: 0.2s, 0s, 0s;
-  transition-delay: 0s, 0.2s, 0.2s;
+  transition-duration: var(--gone), 0s, 0s;
+  transition-delay: 0s, var(--gone), var(--gone);
 }
 
-/* The demo that follows the page stays in place while the page scrolls past its steps. */
-@media (prefers-reduced-motion: no-preference) {
-  .js .holds > .demo {
-    position: sticky;
-  }
-  .js .holds::after {
-    content: '';
-    display: block;
-    height: calc(var(--steps) * 90px);
-  }
-}
 .demo-note {
   margin-top: 14px;
   color: var(--muted);
@@ -75,8 +71,8 @@
   transform-origin: center;
   opacity: 0;
   transition:
-    opacity 0.25s,
-    transform 0.4s var(--spring);
+    opacity var(--show) var(--settle),
+    transform var(--show) var(--settle);
 }
 .glyph circle {
   fill: currentColor;
@@ -94,7 +90,6 @@
   stroke-linejoin: round;
   transform: scale(0.4);
 }
-.glyph[data-state='start'] .idle,
 .glyph[data-state='idle'] .idle,
 .glyph:is([data-state='run'], [data-state='ask'], [data-state='bad']) .dot {
   opacity: 1;
@@ -127,28 +122,30 @@
   grid-area: 1 / 1;
   visibility: hidden;
   opacity: 0;
+  transition:
+    opacity var(--gone),
+    visibility 0s var(--gone);
   white-space: nowrap;
 }
-.words[data-state='start'] {
-  color: var(--app-text-3);
-}
-.words[data-state='ask'] {
+.words [data-word='ask'] {
   color: var(--app-need);
 }
-.words[data-state='done'] {
+.words [data-word='done'] {
   color: var(--app-ok);
 }
-.words[data-state='bad'] {
+.words [data-word='bad'] {
   color: var(--app-bad);
 }
-.words[data-state='start'] [data-word='start'],
 .words[data-state='run'] [data-word='run'],
 .words[data-state='ask'] [data-word='ask'],
 .words[data-state='bad'] [data-word='bad'],
-.words[data-state='done'] [data-word='done'] {
+.words[data-state='done'] [data-word='done'],
+.words[data-state='merged'] [data-word='merged'] {
   visibility: visible;
   opacity: 1;
-  transition: opacity 0.25s;
+  transition:
+    opacity var(--show) var(--settle) var(--gone),
+    visibility 0s var(--gone);
 }
 
 /* A repository's letters, or a project's board */
@@ -443,38 +440,8 @@
   font-style: normal;
 }
 
-/* A few breaths, then rest: nothing here goes on by itself. */
-@media (prefers-reduced-motion: no-preference) {
-  [data-live] .glyph[data-state='run'] .halo {
-    animation: breathe 2s ease-in-out 3;
-  }
-  [data-live] .send[data-on]::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-radius: 50%;
-    background: var(--app-primary);
-    animation: ring 2.4s 0.6s ease-out 3 both;
-    z-index: -1;
-  }
-  .send {
-    isolation: isolate;
-  }
-}
-@keyframes breathe {
-  50% {
-    opacity: 0.05;
-  }
-}
-@keyframes ring {
-  from {
-    opacity: 0.6;
-  }
-  60%,
-  to {
-    opacity: 0;
-    transform: scale(1.8);
-  }
+[data-settling] * {
+  transition: none !important;
 }
 @media (prefers-reduced-motion: reduce) {
   .demo * {
