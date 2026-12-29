@@ -1,12 +1,4 @@
-import {
-  FILTER_CHOSEN,
-  ClearFilters,
-  ListToolbar,
-  RefreshButton,
-  ToolbarButton,
-  ToolbarFilter,
-  ToolbarSearch,
-} from '@/components/page-header'
+import { FILTER_CHOSEN, RefreshButton, ToolbarButton } from '@/components/page-header'
 import { HostPicker, hostPlaceName } from '@/components/host-picker'
 import type { ComputerStatus } from '@ramu/shared/types'
 import { forgeBrand } from '@ramu/shared/brands'
@@ -37,11 +29,11 @@ import {
 import { Button } from '@/components/desktop-button'
 import { Checkbox } from '@/components/desktop-checkbox'
 import { ListDetail } from '@/components/list-detail'
-import { SearchField } from '@/components/search-field'
+import { ListTools } from '@/components/list-tools'
+import { BESIDE_PULL_REQUEST } from '../workspace/paneSizes'
 import { Row } from '@/components/list-row'
 import { PAGE_EMPTY_CLASS, PageTabs } from '@/components/page-tabs'
 import { PageHeader } from '@/components/page-header'
-import { TOOLBAR_CONTROL_CLASS } from '@/components/button-classes'
 import { LoadingLine } from '@/components/loading-line'
 import { StillReading } from '@/components/still-reading'
 import { useLoadState } from '../lib/useLoadState'
@@ -77,7 +69,6 @@ import { groupPullRequestRows, inPullRequestFilter } from '@ramu/shared/pullRequ
 import { cn } from 'cn'
 import { t, useLanguage } from '../i18n'
 import { timeAgo, useContextMenu, type MenuEntry } from '../Menu'
-import { Combobox } from '@/components/combobox'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { copyText, ramu } from '../ipc'
 import { HostContent } from '../workspace/HostContent'
@@ -96,7 +87,7 @@ import { listsWithWrites } from '@ramu/shared/shownWrites'
 import { errorText } from '../lib/errors'
 import { pullRequestStatusOf } from '@ramu/shared/pullRequestState'
 import { CommentAvatar } from './CommentAvatar'
-import { PullRequestIcon, StateWord } from './PullRequestIcon'
+import { PullRequestIcon, PullRequestName, StateWord } from './PullRequestIcon'
 import { PULL_REQUEST_REFRESH, PullRequestView } from './PullRequestView'
 import { SectionHead } from '../sidebar/projects/SectionHead'
 import { chosenIdentity, identityChoices, threadIdentity } from '@ramu/shared/identities'
@@ -508,9 +499,12 @@ export function PullRequestsPage() {
         reason={
           <span className="flex min-w-0 items-center gap-1.5">
             <BrandIcon brand={forgeBrand(entry.service)} size={12} className="flex-none" />
-            <span className="flex-none text-(--text-3)" title={`${FORGE_NAMES[entry.service]} · ${repoLabel(entry)}`}>
-              {entry.repoName} {pullRequestRef(entry.service, pr.number)}
-            </span>
+            <PullRequestName
+              repository={uniqueRepos.length > 1 ? entry.repoName : null}
+              number={pullRequestRef(entry.service, pr.number)}
+              title={`${FORGE_NAMES[entry.service]} · ${repoLabel(entry)}`}
+              className="text-(--text-3)"
+            />
             {stackPlace.has(pr.url) && (
               <span
                 className="inline-flex flex-none items-center gap-1 text-(--text-3) tabular-nums"
@@ -525,7 +519,7 @@ export function PullRequestsPage() {
               </span>
             )}
             {prefs.showAuthor && pr.author && (
-              <span className="inline-flex flex-none items-center gap-1 text-(--text-3)">
+              <span className="hidden flex-none items-center gap-1 text-(--text-3) @min-[440px]:inline-flex">
                 <span aria-hidden="true">·</span>
                 <CommentAvatar name={pr.author} url={pr.authorAvatarUrl} size={14} />
                 <span>{pr.author}</span>
@@ -761,72 +755,57 @@ export function PullRequestsPage() {
       />
       <ListDetail
         label={t('Pull requests')}
+        keeps={BESIDE_PULL_REQUEST}
         onClose={() => setSelected(null)}
         list={
           <>
             {/* Nothing to search until a repository has a hosting service. */}
             {(reachable.length > 0 || attention.length > 0) && (
-              <ListToolbar>
-                {/* The search keeps room for a word; the longer pickers give way first in a narrow list. */}
-                <ToolbarSearch ref={searchRef}>
-                  <SearchField
-                    value={search}
-                    onChange={setSearch}
-                    label={t('Search pull requests')}
-                    placeholder={t('Search title, author, branch or repository')}
-                    size="sm"
-                    shortcut="/"
-                  />
-                </ToolbarSearch>
-                {identityList.length > 0 && (
-                  <ToolbarFilter
-                    chosen={!!onlyIdentity}
-                    clearLabel={t('Clear identity filter')}
-                    onClear={() => {
-                      setIdentity(ALL)
-                      setSelected(null)
-                    }}
-                  >
-                    <Combobox
-                      bare
-                      label={t('Identity')}
-                      value={onlyIdentity?.key ?? ALL}
-                      options={[
-                        { value: ALL, label: t('All identities') },
-                        ...identityList.map((choice) => ({ value: choice.key, label: choice.label })),
-                      ]}
-                      className={TOOLBAR_CONTROL_CLASS}
-                      onChange={(value) => {
-                        setIdentity(value)
-                        setSelected(null)
-                      }}
-                    />
-                  </ToolbarFilter>
-                )}
-                {uniqueRepos.length > 1 && (
-                  <ToolbarFilter
-                    chosen={repoKey !== ALL}
-                    clearLabel={t('Clear repository filter')}
-                    onClear={() => {
-                      setRepoKey(ALL)
-                      setSelected(null)
-                    }}
-                  >
-                    <Combobox
-                      bare
-                      label={t('Repository')}
-                      searchPlaceholder={t('Search repositories')}
-                      value={repoKey}
-                      options={repoOptions}
-                      className={TOOLBAR_CONTROL_CLASS}
-                      onChange={(value) => {
-                        setRepoKey(value)
-                        setSelected(null)
-                      }}
-                    />
-                  </ToolbarFilter>
-                )}
-                <ClearFilters count={filterCount} onClear={clearFilters} />
+              <ListTools
+                label={t('Search pull requests')}
+                placeholder={t('Search title, author, branch or repository')}
+                query={search}
+                searchRef={searchRef}
+                filters={[
+                  ...(identityList.length > 0
+                    ? [
+                        {
+                          key: 'identity',
+                          label: t('Identity'),
+                          value: onlyIdentity?.key ?? ALL,
+                          none: ALL,
+                          search: t('Search…'),
+                          clearLabel: t('Clear identity filter'),
+                          options: [
+                            { value: ALL, label: t('All identities') },
+                            ...identityList.map((choice) => ({ value: choice.key, label: choice.label })),
+                          ],
+                        },
+                      ]
+                    : []),
+                  ...(uniqueRepos.length > 1
+                    ? [
+                        {
+                          key: 'repository',
+                          label: t('Repository'),
+                          value: repoKey,
+                          none: ALL,
+                          search: t('Search repositories'),
+                          clearLabel: t('Clear repository filter'),
+                          options: repoOptions,
+                        },
+                      ]
+                    : []),
+                ]}
+                onChange={(key, value) => {
+                  if (key === 'query') return setSearch(value)
+                  if (key === 'identity') setIdentity(value)
+                  else setRepoKey(value)
+                  setSelected(null)
+                }}
+                narrowed={filterCount}
+                onClear={clearFilters}
+              >
                 <CustomizePullRequests
                   prefs={prefs}
                   showHideDrafts={state === 'open'}
@@ -835,7 +814,7 @@ export function PullRequestsPage() {
                   onChange={updatePrefs}
                   onReset={() => updatePrefs(DEFAULT_PULL_REQUEST_LIST_PREFS)}
                 />
-              </ListToolbar>
+              </ListTools>
             )}
             <div
               ref={listRef}

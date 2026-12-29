@@ -19,7 +19,7 @@ import { LoadMoreRow } from '@/components/load-more-row'
 import { LoadingLine } from '@/components/loading-line'
 import { QuietNote } from '@/components/quiet-note'
 import { AppWindow, CalendarClock, GitPullRequest, Pin } from '@/icons'
-import { ChecksChip, PullRequestStateMark, StateWord } from '../git/PullRequestIcon'
+import { ChecksChip, PullRequestName, PullRequestStateMark, StateWord } from '../git/PullRequestIcon'
 import { t, useLanguage } from '../i18n'
 import { useKeptState } from '../lib/folds'
 import { timeAgo } from '../Menu'
@@ -29,6 +29,7 @@ import { setRoutineBeside, useRoutineBeside } from '../routines/routineLinks'
 import { RoutineRow } from '../routines/RoutinesPage'
 import { listedRoutines, RoutineToolbar } from '../routines/RoutineTools'
 import { useHost } from './HostProvider'
+import { BESIDE_PULL_REQUEST } from './paneSizes'
 import { Pinnable } from './pinned'
 import { besidePulls, placeOfPull, PullRequestBeside, readsThrough, type PullRequestPlace } from './PullRequestBeside'
 import { isOpenPull, PullRequestSwitcher } from './PullRequestSwitcher'
@@ -89,10 +90,13 @@ export function PullRequestsTab({ taskId, items }: { taskId: string; items: Work
   // Until the hosts answered, the rows are those of before; the order is taken from the answer.
   if (!list.waiting && now !== steps) setSteps(now)
   const close = () => show(null)
+  // Judged from the whole list, so a name does not come and go as rows are read or filtered.
+  const severalRepositories = (list.values?.repositories.length ?? 0) > 1
   return (
     <ListDetail
       label={t('Pull requests')}
       pane="beside"
+      keeps={BESIDE_PULL_REQUEST}
       onClose={close}
       tools={
         open &&
@@ -165,7 +169,12 @@ export function PullRequestsTab({ taskId, items }: { taskId: string; items: Work
                     selected={pullRequest.url === open?.url}
                     lead={<PullRequestStateMark {...threadPullRequestMark(pullRequest)} />}
                     title={pullRequest.title}
-                    reason={`${pullRepository(pullRequest.url)} #${pullRequest.number}`.trim()}
+                    reason={
+                      <PullRequestName
+                        repository={severalRepositories ? pullRepository(pullRequest.url) : null}
+                        number={`#${pullRequest.number}`}
+                      />
+                    }
                     aside={
                       <>
                         {/* Checks that failed or still run are what the state already says. */}

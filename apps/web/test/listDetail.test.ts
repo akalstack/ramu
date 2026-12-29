@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { escapePlace, pickedPlace, placeFor, sharedPlace, shownPlace } from '../src/lib/listDetail'
 import {
   BESIDE_ITEMS,
+  BESIDE_PULL_REQUEST,
   besideColumn,
   besideThreadList,
   CHAT_MIN,
   hasRoom,
   listRange,
   listWidth,
+  toolsRoom,
 } from '../src/workspace/paneSizes'
 
 describe('a list and its detail where only one fits', () => {
@@ -51,9 +53,38 @@ describe('a page of items', () => {
   })
 
   it('leaves the open item its room from the width both show at', () => {
-    const limit = listRange('items').min + BESIDE_ITEMS
-    for (let width = limit; width < 2000; width += 7)
-      expect(width - listWidth('items', width)).toBeGreaterThanOrEqual(BESIDE_ITEMS)
+    for (const pane of ['items', 'beside'] as const)
+      for (const keeps of [BESIDE_ITEMS, BESIDE_PULL_REQUEST]) {
+        const { min } = listRange(pane)
+        for (let width = min + keeps; width < 2600; width += 7)
+          expect(Math.min(listWidth(pane, width), width - keeps)).toBeGreaterThanOrEqual(min)
+      }
+  })
+
+  it('splits only where both sides read well, at each width a panel or page is likely to have', () => {
+    const splits = (pane: 'items' | 'beside', keeps: number) =>
+      [380, 480, 630, 820, 1100].filter((width) => hasRoom(undefined, width, listRange(pane).min + keeps))
+    // Beside a project: its pull requests, its routines and its threads.
+    expect(splits('beside', BESIDE_PULL_REQUEST)).toEqual([820, 1100])
+    expect(splits('beside', BESIDE_ITEMS)).toEqual([820, 1100])
+    expect(splits('beside', besideThreadList(null))).toEqual([820, 1100])
+    // The pages of their own, whose list is wider.
+    expect(splits('items', BESIDE_PULL_REQUEST)).toEqual([1100])
+    expect(splits('items', BESIDE_ITEMS)).toEqual([820, 1100])
+  })
+
+  it('goes over to one of the two just under the limit, and comes back a little past it', () => {
+    const limit = listRange('beside').min + BESIDE_PULL_REQUEST
+    expect(limit).toBe(820)
+    expect(hasRoom(true, limit, limit)).toBe(true)
+    expect(hasRoom(true, limit - 1, limit)).toBe(false)
+    expect(hasRoom(false, limit + 23, limit)).toBe(false)
+    expect(hasRoom(false, limit + 24, limit)).toBe(true)
+  })
+
+  it('keeps the search readable beside its filters, and asks for nothing without any', () => {
+    expect(toolsRoom(0)).toBe(0)
+    expect(toolsRoom(200) - 200).toBeGreaterThanOrEqual(160)
   })
 })
 

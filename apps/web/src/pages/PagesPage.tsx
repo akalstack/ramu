@@ -1,5 +1,5 @@
-import { ClearFilters, ListToolbar, ToolbarButton, ToolbarFilter, ToolbarSearch } from '@/components/page-header'
-import { ChipMenu } from '@/components/chip-menu'
+import { FilterLine } from '@/components/filter-line'
+import { ListToolbar, ToolbarButton } from '@/components/page-header'
 import { PAGE_EMPTY_CLASS } from '@/components/page-tabs'
 import { ListDetail } from '@/components/list-detail'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -356,30 +356,28 @@ export function PagesPage() {
           <>
             {(any || anyPinned) && (
               <ListToolbar>
-                {any && (
-                  <ToolbarSearch>
-                    <SearchField value={query} onChange={setQuery} label={t('Search artifacts')} size="sm" />
-                  </ToolbarSearch>
-                )}
-                {anyPinned && (
-                  <ToolbarFilter
-                    chosen={kind !== 'all'}
-                    clearLabel={t('Clear {0} filter', { '0': t('Filter') })}
-                    onClear={() => setKind('all')}
-                  >
-                    <ChipMenu
-                      label={t('Filter')}
-                      value={kind}
-                      onChange={(value) => setKind(value === 'pinned' ? 'pinned' : 'all')}
-                      options={[
-                        { value: 'all', label: t('All artifacts') },
-                        { value: 'pinned', label: t('Pinned') },
-                      ]}
-                    />
-                  </ToolbarFilter>
-                )}
-                <ClearFilters
-                  count={[!!query.trim(), kind !== 'all'].filter(Boolean).length}
+                <FilterLine
+                  search={
+                    any && <SearchField value={query} onChange={setQuery} label={t('Search artifacts')} size="sm" />
+                  }
+                  filters={
+                    anyPinned
+                      ? [
+                          {
+                            key: 'kind',
+                            label: t('Filter'),
+                            value: kind,
+                            none: 'all',
+                            options: [
+                              { value: 'all', label: t('All artifacts') },
+                              { value: 'pinned', label: t('Pinned') },
+                            ],
+                            onChange: (value) => setKind(value === 'pinned' ? 'pinned' : 'all'),
+                          },
+                        ]
+                      : []
+                  }
+                  narrowed={[!!query.trim(), kind !== 'all'].filter(Boolean).length}
                   onClear={() => {
                     setQuery('')
                     setKind('all')

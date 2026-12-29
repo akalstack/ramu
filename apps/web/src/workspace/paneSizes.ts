@@ -79,8 +79,12 @@ const DIFF_MIN = 600
 const FILE_MIN = 420
 /** What the Files tab keeps beside it while no file is open, for the line that says so. */
 const NO_FILE_MIN = 340
-/** What an open pull request, issue or routine keeps beside its list. */
-export const BESIDE_ITEMS = 320
+/** What an open issue, routine, artifact or question keeps beside its list: its facts and a line of text to read. */
+export const BESIDE_ITEMS = 440
+/** What an open pull request keeps: its header, checks and diffs are read as wide as a panel of its own. */
+export const BESIDE_PULL_REQUEST = WIDE_PANEL_MIN
+/** What a section of Customize keeps beside the column of sections. */
+export const BESIDE_SECTIONS = 440
 /**
  * What a thread keeps beside the list it was opened from: its conversation, and its own panel while that is open, so the
  * list gives way before either does.
@@ -95,6 +99,11 @@ export const besideColumn = (view: Pick<ViewDescriptor, 'kind'> | null) =>
 export const SIDE_BY_SIDE_ROOM = 880
 /** The divider between the chat and the panel. */
 export const DIVIDER = 1
+/** The least a list's search has for its words, and the gap between two of the toolbar's controls. */
+const SEARCH_ROOM = 160
+const TOOL_GAP = 6
+/** The row in which a search and controls that take `controls` stand whole; with less the filters share one button. */
+export const toolsRoom = (controls: number) => (controls ? SEARCH_ROOM + 2 * TOOL_GAP + controls : 0)
 /** How far past a limit a width must grow before the layout switches back, so resizing around it never flickers. */
 const SLACK = 24
 

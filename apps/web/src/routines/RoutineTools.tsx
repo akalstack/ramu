@@ -12,9 +12,7 @@ import {
   type RoutineView,
 } from '@ramu/shared/routineList'
 import type { ListChoice } from '@ramu/shared/chat/workViews'
-import { ChipMenu } from '@/components/chip-menu'
 import { ListTools } from '@/components/list-tools'
-import { ToolbarFilter } from '@/components/page-header'
 import { t } from '../i18n'
 
 const FILTERS: RoutineFilterKey[] = ['state', 'kind', 'trigger', 'project', 'host']
@@ -90,19 +88,15 @@ export function RoutineToolbar({
       narrowed={routineNarrowing(view)}
       onClear={() => onChange({ ...ROUTINE_VIEW, sort: view.sort })}
       searchRef={searchRef}
-    >
-      <ToolbarFilter
-        chosen={view.sort !== ROUTINE_VIEW.sort}
-        clearLabel={t('Sort by {0}', { '0': t(ROUTINE_SORTS[ROUTINE_VIEW.sort]) })}
-        onClear={() => onChange({ ...view, sort: ROUTINE_VIEW.sort })}
-      >
-        <ChipMenu
-          label={t('Sort')}
-          value={view.sort}
-          options={Object.entries(ROUTINE_SORTS).map(([value, label]) => ({ value, label: t(label) }))}
-          onChange={(sort) => onChange({ ...view, sort: sort as RoutineView['sort'] })}
-        />
-      </ToolbarFilter>
-    </ListTools>
+      sort={{
+        key: 'sort',
+        label: t('Sort'),
+        value: view.sort,
+        none: ROUTINE_VIEW.sort,
+        clearLabel: t('Sort by {0}', { '0': t(ROUTINE_SORTS[ROUTINE_VIEW.sort]) }),
+        options: Object.entries(ROUTINE_SORTS).map(([value, label]) => ({ value, label: t(label) })),
+        onChange: (sort) => onChange({ ...view, sort: sort as RoutineView['sort'] }),
+      }}
+    />
   )
 }

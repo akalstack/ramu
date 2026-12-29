@@ -181,7 +181,7 @@ it('lists pull requests of threads the window does not hold, open first, and nar
   await settle()
   expect(titles()).toEqual([2, 6, 5, 4, 3, 1, 0].map((n) => `Change ${n}`))
   // A row has its repository and number, not the thread it came from, which a search still finds it by.
-  expect(screen.getByRole('button', { name: /Change 5/ }).textContent).toContain('acme/web #5')
+  expect(screen.getByRole('button', { name: /Change 5/ }).textContent).toContain('acme/web#5')
   expect(screen.queryByText(/Thread \d/)).toBeNull()
   search('Thread 5')
   await settle()
@@ -197,6 +197,33 @@ it('lists pull requests of threads the window does not hold, open first, and nar
   fireEvent.click(screen.getByRole('button', { name: /Change 2/ }))
   expect(shownPull()).toBe('https://github.com/acme/api/pull/2')
   expect(screen.getByRole('article').dataset.read).toBe('t2 outside:acme/api')
+})
+
+it('keeps a row’s number whole, and leaves out a repository that every row has', async () => {
+  render(createElement(PullRequestsTab, { taskId: 'names', items: pullItems() }))
+  await settle()
+  expect(screen.getByText('#5').className).toContain('flex-none')
+  expect(screen.getByText('#5').previousElementSibling!.className).toContain('truncate')
+  // Narrowed to one repository, the list still holds two.
+  search('acme/web')
+  await settle()
+  expect(screen.getAllByText('acme/web').length).toBeGreaterThan(0)
+  cleanup()
+  const all = pullItems()
+  const one = pulls.filter(({ url }) => url.includes('/api/'))
+  const list = workPullList((async (_host: string, _method: string, _scope: unknown, filter: WorkPullFilter) => {
+    const { listed, ...rest } = listWorkPulls(one, filter)
+    return { items: listed, next: null, ...rest }
+  }) as unknown as WorkCall)
+  render(
+    createElement(PullRequestsTab, {
+      taskId: 'one',
+      items: { ...all, list, hosts: [{ ...all.hosts[0]!, held: one.slice(0, 1) }], total: one.length },
+    }),
+  )
+  await settle()
+  expect(screen.getByText('#2')).toBeTruthy()
+  expect(screen.queryByText('acme/api')).toBeNull()
 })
 
 it('goes through the finished pull requests from one of them, in the list order, each keeping what was typed', async () => {

@@ -1,13 +1,4 @@
-import {
-  ClearFilters,
-  DETAIL_COLUMN_CLASS,
-  DetailHeader,
-  ListToolbar,
-  ServiceLink,
-  RefreshButton,
-  ToolbarFilter,
-  ToolbarSearch,
-} from '@/components/page-header'
+import { DETAIL_COLUMN_CLASS, DetailHeader, HeaderFact, ServiceLink, RefreshButton } from '@/components/page-header'
 import { HostLabel, hostPlaceName } from '@/components/host-picker'
 import { InlineNote } from '@/components/inline-note'
 import { OfflineHostsLine, useOfflineEmpty } from '@/components/offline-hosts'
@@ -15,6 +6,7 @@ import { useAwayHosts } from '../workspace/awayHosts'
 import { RowSection } from '@/components/list-row'
 import { PAGE_EMPTY_CLASS } from '@/components/page-tabs'
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
+import { ListTools } from '@/components/list-tools'
 import { ListDetail } from '@/components/list-detail'
 import { Pill } from '@/components/tone'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
@@ -58,12 +50,8 @@ import { useLoadState } from '../lib/useLoadState'
 import { Row } from '@/components/list-row'
 import { PageTabs } from '@/components/page-tabs'
 import { PageHeader } from '@/components/page-header'
-import { SearchField } from '@/components/search-field'
-import { ChipMenu } from '@/components/chip-menu'
 import { StatusGlyph } from '@/components/status-glyph'
 import { DeviceIcon } from '@/components/device-icon'
-import { Combobox } from '@/components/combobox'
-import { TOOLBAR_CONTROL_CLASS } from '@/components/button-classes'
 import { t, useLanguage } from '../i18n'
 import { timeAgo } from '../Menu'
 import { useComputers } from '../workspace/computers'
@@ -417,83 +405,72 @@ export function IssuesPage() {
         list={
           <>
             {(trackers.length > 0 || projects.length > 0 || searching) && (
-              <ListToolbar>
-                <ToolbarSearch ref={searchRef}>
-                  <SearchField
-                    value={search}
-                    onChange={setSearch}
-                    label={t('Search issues')}
-                    placeholder={t('Search title, description or number')}
-                    size="sm"
-                    shortcut="/"
-                  />
-                </ToolbarSearch>
-                {trackers.length > 0 && (
-                  <ToolbarFilter
-                    chosen={tracker !== ALL}
-                    clearLabel={t('Clear {0} filter', { '0': t('Tracker') })}
-                    onClear={() => setTracker(ALL)}
-                  >
-                    <ChipMenu
-                      label={t('Tracker')}
-                      value={tracker}
-                      onChange={setTracker}
-                      options={[
-                        { value: ALL, label: t('All trackers') },
-                        ...trackers.map((entry) => ({ value: entry.id, label: entry.name })),
-                      ]}
-                    />
-                  </ToolbarFilter>
-                )}
-                {identityList.length > 0 && (
-                  <ToolbarFilter
-                    chosen={!!onlyIdentity}
-                    clearLabel={t('Clear identity filter')}
-                    onClear={() => setIdentity(ALL)}
-                  >
-                    <Combobox
-                      bare
-                      label={t('Identity')}
-                      value={onlyIdentity?.key ?? ALL}
-                      onChange={setIdentity}
-                      className={TOOLBAR_CONTROL_CLASS}
-                      options={[
-                        { value: ALL, label: t('All identities') },
-                        ...identityList.map((choice) => ({ value: choice.key, label: choice.label })),
-                      ]}
-                    />
-                  </ToolbarFilter>
-                )}
-                {projects.length > 0 && (
-                  <ToolbarFilter
-                    chosen={project !== ALL}
-                    clearLabel={t('Clear {0} filter', { '0': t('Repository') })}
-                    onClear={() => setProject(ALL)}
-                  >
-                    <Combobox
-                      bare
-                      label={t('Repository')}
-                      searchPlaceholder={t('Search repositories')}
-                      value={project}
-                      onChange={setProject}
-                      className={TOOLBAR_CONTROL_CLASS}
-                      options={[
-                        { value: ALL, label: t('All repositories') },
-                        ...projects.map((name) => ({ value: name, label: name })),
-                      ]}
-                    />
-                  </ToolbarFilter>
-                )}
-                <ClearFilters
-                  count={[searching, tracker !== ALL, project !== ALL, !!onlyIdentity].filter(Boolean).length}
-                  onClear={() => {
-                    setSearch('')
-                    setTracker(ALL)
-                    setProject(ALL)
-                    setIdentity(ALL)
-                  }}
-                />
-              </ListToolbar>
+              <ListTools
+                label={t('Search issues')}
+                placeholder={t('Search title, description or number')}
+                query={search}
+                searchRef={searchRef}
+                filters={[
+                  ...(trackers.length > 0
+                    ? [
+                        {
+                          key: 'tracker',
+                          label: t('Tracker'),
+                          value: tracker,
+                          none: ALL,
+                          options: [
+                            { value: ALL, label: t('All trackers') },
+                            ...trackers.map((entry) => ({ value: entry.id, label: entry.name })),
+                          ],
+                        },
+                      ]
+                    : []),
+                  ...(identityList.length > 0
+                    ? [
+                        {
+                          key: 'identity',
+                          label: t('Identity'),
+                          value: onlyIdentity?.key ?? ALL,
+                          none: ALL,
+                          search: t('Search…'),
+                          clearLabel: t('Clear identity filter'),
+                          options: [
+                            { value: ALL, label: t('All identities') },
+                            ...identityList.map((choice) => ({ value: choice.key, label: choice.label })),
+                          ],
+                        },
+                      ]
+                    : []),
+                  ...(projects.length > 0
+                    ? [
+                        {
+                          key: 'project',
+                          label: t('Repository'),
+                          value: project,
+                          none: ALL,
+                          search: t('Search repositories'),
+                          options: [
+                            { value: ALL, label: t('All repositories') },
+                            ...projects.map((name) => ({ value: name, label: name })),
+                          ],
+                        },
+                      ]
+                    : []),
+                ]}
+                onChange={(key, value) => {
+                  if (key === 'query') setSearch(value)
+                  else if (key === 'tracker') setTracker(value)
+                  else if (key === 'identity') setIdentity(value)
+                  else setProject(value)
+                }}
+                narrowed={[searching, tracker !== ALL, project !== ALL, !!onlyIdentity].filter(Boolean).length}
+                onClear={() => {
+                  setSearch('')
+                  setTracker(ALL)
+                  setProject(ALL)
+                  setIdentity(ALL)
+                }}
+              />
             )}
             <div className="flex min-h-0 flex-1 flex-col overflow-auto px-3 pb-3 scroll-fade-y">
               {errors.map((error) => (
@@ -734,16 +711,11 @@ function IssueView({
           ) : null,
         ]
           .filter(Boolean)
-          .flatMap((item, index) =>
-            index
-              ? [
-                  <span key={`dot${index}`} aria-hidden="true">
-                    ·
-                  </span>,
-                  item,
-                ]
-              : [item],
-          )}
+          .map((item, index, all) => (
+            <HeaderFact key={index} more={index < all.length - 1}>
+              {item}
+            </HeaderFact>
+          ))}
       </DetailHeader>
       <IssueBrief row={row} starting={starting} />
       <IssueFacts detail={detail} />
