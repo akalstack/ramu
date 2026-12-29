@@ -232,7 +232,7 @@ function ageText(at: number, now = Date.now()): string {
 }
 
 const toneText: Record<UsageTone, string> = { ok: 'text-muted-foreground', warn: 'text-need', bad: 'text-bad' }
-const toneBar: Record<UsageTone, string> = { ok: 'bg-brand', warn: 'bg-need', bad: 'bg-bad' }
+export const toneBar: Record<UsageTone, string> = { ok: 'bg-brand', warn: 'bg-need', bad: 'bg-bad' }
 const toneStroke: Record<UsageTone, string> = { ok: 'stroke-brand', warn: 'stroke-need', bad: 'stroke-bad' }
 
 function paceSummary(pace: UsagePace): string {

@@ -540,6 +540,7 @@ export function BulkModelSheet({
                     <AccountRow
                       computerId={primaryHostId}
                       provider={setAll.provider}
+                      model={setAll.model}
                       accountId={setAll.settings?.accountId}
                       onPress={() => {
                         tap()

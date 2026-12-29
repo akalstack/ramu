@@ -2623,6 +2623,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'this computer': 'komputer ini',
   'Show in conversation': 'Tampilkan di percakapan',
   '{0}% of the {1} limit left': '{0}% batas {1} tersisa',
+  '{0}% {1} left': 'Batas {1} sisa {0}%',
   '{0} limit reached': 'Batas {0} tercapai',
   '{0} {1}': '{1} {0}',
   '{0} · resets {1}': '{0} · pulih {1}',

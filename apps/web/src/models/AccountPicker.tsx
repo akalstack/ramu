@@ -1,13 +1,14 @@
 import { Check, ChevronRight } from '@/icons'
 import { providerAccountOrder, providerName } from '@ramu/shared/providers/providers'
-import { loginUsage, loginUsageLine } from '@ramu/shared/providers/loginUsage'
+import { accountUsageBar, accountUsageLine, loginUsage } from '@ramu/shared/providers/loginUsage'
 import { loginBadge, threadLogin } from '@ramu/shared/providers/loginBadge'
 import type { AgentSettings } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
+import { MarkedBar } from '@/components/meter'
 import { currentLanguage, t, useLanguage } from '../i18n'
 import { MenuItems, type MenuEntry } from '../Menu'
 import { useAppSettings } from '../settings/AppSettings'
-import { useAccountLogins, useAccountUsage } from '../settings/Usage'
+import { toneBar, useAccountLogins, useAccountUsage } from '../settings/Usage'
 import { showUsage } from '../usage/showUsage'
 import { useModelLimits } from '../settings/modelLimits'
 import { AccountNamesToggle, useAccountLabel, useAccountNamesShown } from '../settings/accountNames'
@@ -43,7 +44,7 @@ export function useLoginChoices(settings: Pick<AgentSettings, 'provider' | 'mode
     name: (id: string) => label(settings.provider, id, logins[id]) ?? providerName(settings.provider),
     badge: (id: string) => loginBadge(config, settings.provider, id, logins[id], shown),
     usage,
-    line: (id: string) => loginUsageLine(usage(id), currentLanguage()),
+    line: (id: string) => accountUsageLine(usage(id), currentLanguage()),
   }
 }
 type LoginChoices = NonNullable<ReturnType<typeof useLoginChoices>>
@@ -64,24 +65,22 @@ export function AccountRow({
   useLanguage()
   const { current } = choices
   const limited = choices.usage(current)?.limited
+  const name = choices.undecided ? t('Login chosen when it starts') : choices.name(current)
+  const line = choices.undecided ? undefined : choices.line(current)
   return (
     <Button
       variant="ghost"
       disabled={disabled}
       className="h-auto min-h-9 w-full justify-start gap-2 px-2 py-1.5 text-left hover:bg-hover"
-      aria-label={t('Account · {0}', {
-        0: choices.undecided ? t('Login chosen when it starts') : choices.name(current),
-      })}
+      aria-label={[t('Account · {0}', { 0: name }), line].filter(Boolean).join(' · ')}
       onClick={onOpen}
     >
       {!choices.undecided && <LoginBadge badge={choices.badge(current)} size={16} />}
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-control text-foreground">
-          {choices.undecided ? t('Login chosen when it starts') : choices.name(current)}
-        </span>
-        {!choices.undecided && choices.line(current) && (
-          <span className={`truncate text-caption ${limited ? 'text-need' : 'text-muted-foreground'}`}>
-            {choices.line(current)}
+        <span className="truncate text-control text-foreground">{name}</span>
+        {line && (
+          <span className={`whitespace-normal text-caption ${limited ? 'text-need' : 'text-muted-foreground'}`}>
+            {line}
           </span>
         )}
       </span>
@@ -109,22 +108,40 @@ export function AccountList({
       .toSorted((a, b) => Number(!!choices.usage(a)?.limited) - Number(!!choices.usage(b)?.limited))
       .map((id) => {
         const line = choices.line(id)
-        const limited = choices.usage(id)?.limited
+        const usage = choices.usage(id)
+        const bar = accountUsageBar(usage)
         return {
           key: id,
           selected: !choices.undecided && id === choices.current,
           label: (
             <>
               <LoginBadge badge={choices.badge(id)} size={16} />
-              <span className="grow flex-1 min-w-0 text-left">
+              <span className="flex min-w-0 flex-1 flex-col text-left">
                 <span className="block truncate">{choices.name(id)}</span>
                 {line && (
-                  <span className={`block truncate text-caption ${limited ? 'text-need' : 'text-muted-foreground'}`}>
+                  // Not `block`: a menu item narrows that, and this line needs the width for its reset time.
+                  <span
+                    className={`whitespace-normal text-caption leading-4 ${usage?.limited ? 'text-need' : 'text-muted-foreground'}`}
+                  >
                     {line}
                   </span>
                 )}
+                {bar && (
+                  // The line says the same in words.
+                  <span aria-hidden="true" className="mt-1 mb-0.5 flex">
+                    <MarkedBar
+                      inline
+                      value={bar.left}
+                      fillClassName={toneBar[bar.tone]}
+                      className="h-[3px] max-w-none! flex-1"
+                    />
+                  </span>
+                )}
               </span>
-              {!choices.undecided && id === choices.current && <Check size={13} />}
+              {/* Every row keeps the mark's room, so the bars are the same length and compare at a glance. */}
+              {!choices.undecided && (
+                <span className="flex w-3.5 flex-none">{id === choices.current && <Check size={13} />}</span>
+              )}
             </>
           ),
           onSelect: () => {
