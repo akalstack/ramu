@@ -1,6 +1,6 @@
 {
   "name": "@ramu/server",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "description": "Ramu workspace server: agents, files, Git, terminals, routines and the local database.",
   "license": "MIT",
