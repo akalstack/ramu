@@ -47,6 +47,14 @@ export function keepNewerTasks(current: Task[], incoming: Task[]): Task[] {
   return next.length === current.length && next.every((task, index) => task === current[index]) ? current : next
 }
 
+/** A host's list with the threads it was read too early to have, kept as they are; it may hold them all the same. */
+export function withPlaced(current: readonly Task[], listed: Task[], placed: ReadonlySet<string>): Task[] {
+  if (!placed.size) return listed
+  const has = new Set(listed.map((task) => task.id))
+  const early = current.filter((task) => placed.has(task.id) && !has.has(task.id))
+  return early.length ? [...early, ...listed] : listed
+}
+
 /** Previewable views can reuse a tab when opened for browsing. */
 export function isPreviewable(
   v: ViewInput | ViewDescriptor,

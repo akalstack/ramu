@@ -648,6 +648,7 @@ function load(file, os, given = {}, globals = {}) {
         if (id.endsWith(`/runtime/${plain}`)) return appModule(`runtime/${plain}`)
       if (id === '@ramu/shared/chat/chatDates') return sharedModule('chat/chatDates')
       if (id.endsWith('/startChat')) return appModule('runtime/startChat')
+      if (id.endsWith('/startedHere')) return appModule('runtime/startedHere')
       // The page or list a test draws reads it as it stands.
       if (id.endsWith('/runtime/routingStarts'))
         return (startsOnTheirWay ??= load(

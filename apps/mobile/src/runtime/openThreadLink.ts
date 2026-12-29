@@ -1,6 +1,6 @@
 import type { useRouter } from 'expo-router'
 import { threadListOptions } from '@ramu/shared/doneThreads'
-import { findThreadHost } from '@ramu/shared/threadHosts'
+import { deletedThread, findThreadHost } from '@ramu/shared/threadHosts'
 import { showError, showProgress } from './toast'
 import type { Store } from './store'
 
@@ -27,10 +27,13 @@ export function openThreadLink(
     .filter((computer) => computer.status !== 'revoked')
     .sort((a, b) => Number(b.id === computerId) - Number(a.id === computerId))
     .map((computer) => ({ id: computer.id, reachable: computer.status === 'online' }))
-  const looking = findThreadHost(hosts, async (host) =>
-    (await store().invoke(host, 'tasks.list', { ...threadListOptions([taskId]), recentDone: 0 })).some(
-      (task) => task.id === taskId,
-    ),
+  const looking = findThreadHost(
+    hosts,
+    async (host) =>
+      (await store().invoke(host, 'tasks.list', { ...threadListOptions([taskId]), recentDone: 0 })).some(
+        (task) => task.id === taskId,
+      ),
+    async () => !!(await deletedThread((method, id) => store().invoke(computerId, method, id), taskId)),
   )
   void showProgress(say('Opening…'), looking).then((found) => {
     if (typeof found === 'object') open(found.host)

@@ -384,7 +384,14 @@ export class Workspace {
   scratchpadClaim(name: string): Claim {
     const marked = this.scratchpads.claim(name)
     if (marked !== 'unknown') return marked
-    return this.db.prepare('SELECT 1 FROM deleted_threads WHERE task_id = ?').get(name) ? 'mine' : 'unknown'
+    return this.deletedThread(name) ? 'mine' : 'unknown'
+  }
+
+  /** This copy's record of having deleted a thread; null when it has none, or let it go for newer ones. */
+  deletedThread(taskId: string): { project: boolean } | null {
+    const row = this.db.prepare('SELECT project_id AS projectId FROM deleted_threads WHERE task_id = ?').get(taskId) as
+      { projectId: string } | undefined
+    return row ? { project: row.projectId === NO_PROJECT } : null
   }
 
   /** Whose a worktree is: by the mark Git keeps with it, else by this copy having a worktree at that path. */

@@ -29,7 +29,7 @@ export function withDeadline<T>(work: Promise<T>, ms: number, error: () => Error
 export function restoreOutbox(outbox: OutboxItem[], journal: readonly string[], now = Date.now()): OutboxItem[] {
   const sent = new Set(journal)
   return outbox.map((item) => {
-    if (item.once && item.kind === 'message' && (item.state === 'sending' || item.state === 'uncertain')) {
+    if (item.once && (item.state === 'sending' || item.state === 'uncertain')) {
       const { error: _error, ...rest } = item
       return { ...rest, state: 'waiting', failedAt: item.failedAt ?? now }
     }

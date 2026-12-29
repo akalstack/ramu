@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import type { DoneFilter } from '@ramu/shared/donePages'
 import { doneOrder, type DoneCursor } from '@ramu/shared/doneThreads'
 import { viewerMayInvoke } from '@ramu/shared/viewerAccess'
-import type { Task } from '@ramu/shared/types'
+import { NO_PROJECT, type Task } from '@ramu/shared/types'
 import { createDispatcher, type Services } from '../src/ipc'
 import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
@@ -94,4 +94,19 @@ it('counts and pages one list: a chat’s own threads, the rest, a project or th
 
 it('lets a person who may only look read them', () => {
   expect(viewerMayInvoke('tasks.donePage')).toBe(true)
+})
+
+it('says a thread was deleted only by its own record of it, whoever asks', async () => {
+  const project = await workspace.createTask({ projectId: NO_PROJECT, title: 'One', mode: 'current' })
+  add('kept', null)
+  add('thread', null)
+  const deleted = (id: string) => dispatcher.invoke('tasks.deleted', [id])
+  expect(await deleted(project.id)).toBe(null)
+  await workspace.deleteTask(project.id, false)
+  await workspace.deleteTask('thread', false)
+  expect(await deleted(project.id)).toEqual({ project: true })
+  expect(await deleted('thread')).toEqual({ project: false })
+  expect(await deleted('kept')).toBe(null)
+  expect(await deleted('pending-1')).toBe(null)
+  expect(viewerMayInvoke('tasks.deleted')).toBe(true)
 })

@@ -106,6 +106,7 @@ import {
   withoutDuplicateChats,
   withoutLauncher,
   keepNewerTasks,
+  withPlaced,
   workspaceToolOf,
   withToolView,
   pinsAfterClose,
@@ -125,7 +126,7 @@ import { hotState } from '../lib/hotState'
 import { useTranscriptsAhead } from '../views/agent/lib/transcriptsAhead'
 import { stableContext } from '../lib/stableContext'
 import { PaneLiveCtx } from '../lib/paneLive'
-import { deletedOpenThreads, sayThreadDeleted } from '../navigation/findThread'
+import { deletedOpenThreads, sayThreadGone } from '../navigation/findThread'
 import { arriveAt } from '../navigation/folds'
 import type { HostDestination } from '@ramu/shared/hostOverview'
 import { onHostChanges } from './hostChanges'
@@ -681,12 +682,35 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
     },
     [pending],
   )
+  // How many list reads had begun when each thread was put here by itself (just started, or found by a link): those
+  // say nothing of it, so none of them takes it, or its tab, away again.
+  const threadReadsBegun = useRef(0)
+  const placedAt = useRef(new Map<string, number>())
+  /** The newest list read on screen; reads overlap, and one that began before it has nothing to add. */
+  const shownRead = useRef(0)
+  const placedSince = useCallback((chats: Task[]) => {
+    const read = threadReads.current.get(chats) ?? Infinity
+    if (read < shownRead.current) return heldTasks.current.map((task) => task.id)
+    return [...placedAt.current].flatMap(([id, begun]) => (begun >= read ? [id] : []))
+  }, [])
+  const showThreads = useCallback(
+    (chats: Task[]) => {
+      const read = threadReads.current.get(chats) ?? Infinity
+      if (read < shownRead.current) return
+      if (read < Infinity) shownRead.current = read
+      const placed = new Set(placedSince(chats))
+      setTasks((current) => keepNewerTasks(current, withPlaced(current, chats, placed)))
+      threadsShown(chats)
+    },
+    [placedSince, threadsShown],
+  )
   // Open threads, the newest finished ones and every finished one this window holds (an open tab, a page read), so a
   // finished thread never drops out from under a tab or a list that showed it.
   const [heldDone, setHeldDone] = useState<DoneBase>()
   const listThreads = useCallback(
     async (extra: string[] = []) => {
       const read = pending.readStarted()
+      threadReadsBegun.current = read
       const chats = await invoke(
         'tasks.list',
         threadListOptions([
@@ -751,13 +775,13 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
     setRepos(rs)
     const known = new Set([
       ...chats.map((t) => t.id),
+      ...placedSince(chats),
       ...ps.map((p) => projectCtx(p.id)),
       ...isolated.map((w) => worktreeCtx(w.id)),
     ])
     for (const gone of deletedOpenThreads(snapshot.current.ui.openTaskIds, heldTasks.current, known))
-      sayThreadDeleted(gone)
-    setTasks((current) => keepNewerTasks(current, chats))
-    threadsShown(chats)
+      void sayThreadGone(gone, invoke)
+    showThreads(chats)
     setWorkspaces(isolated)
     saveOfflineCopy(hostId, { projects: ps, tasks: chats, workspaces: isolated, repos: rs })
     setUi((u) => {
@@ -774,7 +798,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
     void rereadBindings(Object.keys(heldBindings.current), (ctx) => invoke('tasks.bindings', ctx), setBindings)
     return { projects: ps, tasks: chats, workspaces: isolated }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [invoke] by design; the values it reads beyond these are current as of that run
-  }, [invoke, hostId, listThreads, threadsShown])
+  }, [invoke, hostId, listThreads, placedSince, showThreads])
 
   const refreshBindings = useCallback(
     async (taskId: string) => {
@@ -1040,8 +1064,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
           void listThreads().then(
             (chats) => {
               if (disposed || current !== request) return
-              setTasks((now) => keepNewerTasks(now, chats))
-              threadsShown(chats)
+              showThreads(chats)
             },
             () => undefined,
           )
@@ -1061,8 +1084,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
           void listThreads().then(
             (chats) => {
               if (disposed || current !== request) return
-              setTasks((now) => keepNewerTasks(now, chats))
-              threadsShown(chats)
+              showThreads(chats)
             },
             () => undefined,
           )
@@ -1078,7 +1100,7 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
       clearTimeout(timer)
       clearTimeout(pending)
     }
-  }, [refresh, runtime, invoke, listThreads, threadsShown])
+  }, [refresh, runtime, invoke, listThreads, showThreads])
 
   // Branch switches and worktree changes are picked up when bindings are re-read.
   useEffect(
@@ -1301,7 +1323,8 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
         return shownTasks.find((t) => t.id === ctx)?.title ?? ''
       },
       refresh,
-      showTask: (task) =>
+      showTask: (task) => {
+        placedAt.current.set(task.id, threadReadsBegun.current)
         setTasks((current) =>
           current.some((held) => held.id === task.id)
             ? keepNewerTasks(
@@ -1309,7 +1332,8 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
                 current.map((held) => (held.id === task.id ? task : held)),
               )
             : [task, ...current],
-        ),
+        )
+      },
       refreshBindings,
       // Explorer, Source control and search are tabs of the workspace panel: they are opened or shown again there. The
       // window's section stays Threads; search is Explorer's mode, remembered by the section for as long as it shows.

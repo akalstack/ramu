@@ -893,11 +893,11 @@ export const ONCE_RETRY_MAX_MS = 300_000
  * Whether a follow-up in doubt is due to go again by itself. Sent under its own request id (`once`), it goes again
  * and again, each wait twice the last up to five minutes, since the host never takes one id twice. Sent to a host
  * without that, it goes again once after a while: its thread still not showing it means it never arrived (a dropped
- * connection, a host too busy to answer). A new thread is left for the person, since making it twice would make two
- * threads.
+ * connection, a host too busy to answer). A new project goes again like a follow-up, in the one its host has already
+ * made. A new thread is left for the person, since making it twice would make two threads.
  */
 export function resendsItself(item: OutboxItem, now = Date.now()): boolean {
-  if (item.kind !== 'message' || item.held || item.failedAt === undefined) return false
+  if ((item.kind !== 'message' && !item.once) || item.held || item.failedAt === undefined) return false
   const resent = item.resent ?? 0
   if (item.once) return now - item.failedAt >= Math.min(ONCE_RETRY_FIRST_MS * 2 ** resent, ONCE_RETRY_MAX_MS)
   return resent < 1 && now - item.failedAt >= RESEND_AFTER_MS

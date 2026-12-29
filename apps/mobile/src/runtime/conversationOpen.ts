@@ -80,14 +80,17 @@ export const drawableItems = <T extends { kind: string }>(
   transcriptRead: boolean,
 ): readonly T[] => (transcriptRead || holdsTurn(items) ? items : [])
 
+/** What became of a thread a host was asked for: here now, deleted by the host's own record, or not known to it. */
+export type ThreadFound = 'here' | 'deleted' | 'project-deleted' | 'missing'
+
 /** What the phone knows of a thread it asked the host for by itself. */
-export type ThreadLookup = 'reading' | 'deleted' | 'failed' | null
+export type ThreadLookup = 'reading' | 'failed' | Exclude<ThreadFound, 'here'> | null
 
 /**
  * A thread the phone does not hold: still loading while its host is connecting, its list has not been read or the
  * thread itself is being read from the host (an archived thread or an old finished one, which the list leaves out), away
- * while the host is, failed once that read did or took too long, and deleted only once the host has said it has no such
- * thread.
+ * while the host is, failed once that read did or took too long, and deleted only once the host has said it deleted it.
+ * One the host merely does not know is `unknown`.
  */
 export function missingThread(
   status: ComputerStatus | undefined,
@@ -100,7 +103,8 @@ export function missingThread(
   const loading = late ? ('error' as const) : ('loading' as const)
   if (status === 'connecting' || (status === 'online' && !read)) return loading
   if (away(status)) return 'offline' as const
-  if (lookup === 'deleted') return 'deleted' as const
+  if (lookup === 'deleted' || lookup === 'project-deleted') return lookup
+  if (lookup === 'missing') return 'unknown' as const
   if (lookup === 'failed') return 'error' as const
   // Not asked yet, or being asked: either way, not known to be gone.
   return loading

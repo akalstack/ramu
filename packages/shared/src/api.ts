@@ -1642,6 +1642,8 @@ export interface RamuMethods extends ArtifactMethods {
     limit: number,
     filter: import('./donePages').DoneFilter,
   ): { tasks: Task[]; remaining: number }
+  /** Whether this host deleted the thread, and whether it was a project; null when it has no record of that. */
+  'tasks.deleted'(taskId: string): { project: boolean } | null
   'tasks.agentDefaults'(
     projectId: string,
     defaultProvider: AgentSettings['provider'],

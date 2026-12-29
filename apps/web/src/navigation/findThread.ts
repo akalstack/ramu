@@ -1,6 +1,7 @@
 // A thread named by a link may not be among the threads this window holds: it holds the open ones and the newest
 // finished ones, and reads older finished threads only when their list is paged to.
 import { threadListOptions } from '@ramu/shared/doneThreads'
+import { deletedThread } from '@ramu/shared/threadHosts'
 import type { Task } from '@ramu/shared/types'
 import { notify } from '@/components/app-toaster'
 import { t } from '../i18n'
@@ -39,9 +40,14 @@ export function deletedOpenThreads(
   )
 }
 
-/** Says, for a thread open in a tab, that it was deleted, rather than closing its tab without a word. */
-export function sayThreadDeleted(task: Pick<Task, 'title'>): void {
-  notify.add({ timeout: TOAST_MS.info, title: deletedThreadText(), description: task.title })
+/** Says what became of a thread open in a tab, rather than closing its tab without a word: deleted only by its host's word. */
+export async function sayThreadGone(task: Pick<Task, 'id' | 'title'>, invoke: HostApi['invoke']): Promise<void> {
+  const deleted = await deletedThread(invoke, task.id).catch(() => null)
+  notify.add({
+    timeout: TOAST_MS.info,
+    title: deleted ? deletedThreadText() : t('Thread not found'),
+    description: task.title,
+  })
 }
 
 /**
