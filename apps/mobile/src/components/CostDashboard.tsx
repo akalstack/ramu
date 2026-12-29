@@ -6,11 +6,9 @@ import type { AgentProvider } from '@ramu/shared/types'
 import { planName, providerName, unnamedLogin } from '@ramu/shared/providers/providers'
 import { defaultLoginName } from '@ramu/shared/providers/accountLabel'
 import {
-  assumesStandardSeat,
   ALL_COSTS,
   costAccounts,
   costSummary,
-  dayRange,
   defaultSelectedDay,
   filterCostReports,
   modelTitle,
@@ -29,11 +27,12 @@ import { useCurrency } from '../runtime/useCurrency'
 import { useSay } from '../i18n'
 import { font, space, useTheme } from '../theme'
 import { ProviderIcon } from './Logos'
-import { Card, MarkedBar, Row, SectionLabel, Segmented, T } from './ui'
+import { Card, Row, SectionLabel, Segmented, T } from './ui'
 import { RowLabel } from './SettingRows'
 import { Hint } from './SettingRows'
 import { useHostChanges } from '../runtime/useHostChanges'
 import { PickSheet } from './PickSheet'
+import { CostPlans } from './CostPlans'
 
 const RANGES = ['1', '7', '30', '90'] as const
 type Range = (typeof RANGES)[number]
@@ -282,70 +281,7 @@ export function CostDashboard() {
           {summary.plans.length || summary.unpricedPlans.length ? (
             <>
               <SectionLabel>{say('Plans')}</SectionLabel>
-              <Card style={{ marginHorizontal: space.l, padding: space.m, gap: space.l }}>
-                {summary.plans.map((plan) => {
-                  const paid = plan.savedUsd >= 0
-                  const end = Math.max(plan.valueUsd, plan.planUsd)
-                  return (
-                    <View key={`${plan.provider}:${plan.accountId}`} style={{ gap: space.s }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}>
-                        <ProviderIcon provider={plan.provider} size={16} />
-                        <View style={{ flex: 1 }}>
-                          <T
-                            size={font.cardTitle}
-                            weight="500"
-                          >{`${providerName(plan.provider)} ${planName(plan.plan)}`}</T>
-                          <CutText size={font.caption} tone="text2" lines={2}>
-                            {[
-                              namedPlan(plan),
-                              dayRange(plan.from, plan.to, locale),
-                              say('{0} at API prices', {
-                                0: [money(plan.valueUsd), currency.local(plan.valueUsd)].filter(Boolean).join(' · '),
-                              }),
-                              say('{0}/mo', { 0: money(plan.monthlyUsd) }),
-                              assumesStandardSeat(plan.provider, plan.plan) ? say('Standard seat assumed') : null,
-                            ]
-                              .filter(Boolean)
-                              .join(' · ')}
-                          </CutText>
-                        </View>
-                        <T weight="600" style={{ color: paid ? c.ok : c.need }}>
-                          {`${(plan.planUsd > 0 ? plan.valueUsd / plan.planUsd : 0).toFixed(1)}×`}
-                        </T>
-                      </View>
-                      <MarkedBar
-                        value={end > 0 ? (plan.valueUsd / end) * 100 : 0}
-                        mark={end > 0 ? (plan.planUsd / end) * 100 : 0}
-                        color={paid ? c.ok : c.need}
-                      />
-                      <T size={font.caption} style={{ color: paid ? c.ok : c.need }}>
-                        {paid
-                          ? say('Saved {0}', { 0: money(plan.savedUsd) })
-                          : say('{0} short of paying for itself', { 0: money(-plan.savedUsd) })}
-                      </T>
-                    </View>
-                  )
-                })}
-                {/* In the value at API prices but in no saving, since the plan's price is not known. */}
-                {summary.unpricedPlans.map((plan) => (
-                  <View
-                    key={`${plan.provider}:${plan.accountId}`}
-                    style={{ flexDirection: 'row', alignItems: 'center', gap: space.s }}
-                  >
-                    <ProviderIcon provider={plan.provider} size={16} />
-                    <View style={{ flex: 1 }}>
-                      <T
-                        size={font.cardTitle}
-                        weight="500"
-                      >{`${providerName(plan.provider)} ${plan.plan ? planName(plan.plan) : say('Subscription')}`}</T>
-                      <CutText size={font.caption} tone="text2" lines={2}>
-                        {[namedPlan(plan), say('No known plan price')].filter(Boolean).join(' · ')}
-                      </CutText>
-                    </View>
-                    <T style={{ fontVariant: ['tabular-nums'] }}>{money(plan.valueUsd)}</T>
-                  </View>
-                ))}
-              </Card>
+              <CostPlans summary={summary} named={namedPlan} locale={locale} money={money} local={currency.local} />
             </>
           ) : null}
           <SectionLabel>{say('Tokens')}</SectionLabel>

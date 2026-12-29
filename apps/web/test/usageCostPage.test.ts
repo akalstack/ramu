@@ -102,3 +102,31 @@ it('renders per-provider daily cost bars, legend, per-day readout and billed-vs-
   expect(onlyAntigravity).not.toContain('Billed &amp; estimated')
   expect(onlyAntigravity).not.toContain('OpenCode')
 })
+
+it('shows each plan as one row: its price, whether it paid for itself, and both amounts under the bar', () => {
+  const html = renderCost(
+    {
+      since: new Date(2026, 11, 8).getTime(),
+      days: 7,
+      logins: [
+        { provider: 'claude-code', accountId: 'default', billed: false, plan: 'pro', name: 'one@example.com' },
+        { provider: 'claude-code', accountId: 'two', billed: false, plan: 'free', name: 'two@example.com' },
+      ],
+      rows: [row({ estimatedUsd: 40 }), row({ accountId: 'two', estimatedUsd: 3 })],
+    },
+    undefined,
+    16000,
+  )
+  const [priced, unpriced] = html.split('data-plan-line=""').slice(1)
+  const words = (part: string) => part.replace(/<[^>]+>/g, '|').replace(/\|+/g, '|')
+  expect(words(priced!)).toContain('Claude Pro · |$20/mo|')
+  expect(words(priced!)).toMatch(/Saved \$[\d.]+\|[\d.]+× its price\|/)
+  expect(words(priced!)).toMatch(/Plan cost \$[\d.]+\|Work at API prices \$40.00\|/)
+  // The whole login and the person's own currency are there on hover.
+  expect(priced).toContain('title="one@example.com"')
+  expect(priced).toContain('title="Rp 640000"')
+  expect(priced).toContain('title="Plan price"')
+  expect(words(unpriced!)).toContain('No known plan price')
+  expect(words(unpriced!)).toContain('Work at API prices $3.00')
+  expect(unpriced).not.toContain('title="Plan price"')
+})
