@@ -1,8 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { LIST_SEARCH_MIN, listEmptyState, matchesWords, searchWords } from '@ramu/shared/listView'
 import { Button } from '@/components/desktop-button'
-import { ChipMenu } from '@/components/chip-menu'
-import { ClearFilters, TOOLBAR_ROW_CLASS, ToolbarFilter, ToolbarSearch } from '@/components/page-header'
+import { FilterLine } from '@/components/filter-line'
 import { SearchField } from '@/components/search-field'
 import { t } from '../i18n'
 import { usePaged } from './cards'
@@ -61,34 +60,24 @@ export function ListToolbar({
 }) {
   if (!alwaysShow && !view.searchable && !filters.length && !actions) return null
   return (
-    <div className={TOOLBAR_ROW_CLASS}>
-      {view.searchable || alwaysShow ? (
-        <ToolbarSearch>
-          <SearchField size="sm" label={label} value={view.query} onChange={view.setQuery} />
-        </ToolbarSearch>
-      ) : (
-        <span />
-      )}
-      {filters.map((filter) => (
-        <ToolbarFilter
-          key={filter.key}
-          chosen={filter.value !== filter.options[0]?.value}
-          clearLabel={t('Clear {0} filter', { '0': filter.label })}
-          onClear={() => filter.onChange(filter.options[0]?.value ?? '')}
-        >
-          <ChipMenu label={filter.label} value={filter.value} options={filter.options} onChange={filter.onChange} />
-        </ToolbarFilter>
-      ))}
-      <ClearFilters
-        count={
+    <div className="flex min-w-0">
+      <FilterLine
+        search={
+          (view.searchable || alwaysShow) && (
+            <SearchField size="sm" label={label} value={view.query} onChange={view.setQuery} />
+          )
+        }
+        filters={filters.map((filter) => ({ ...filter, none: filter.options[0]?.value }))}
+        narrowed={
           filters.filter((filter) => filter.value !== filter.options[0]?.value).length + (view.query.trim() ? 1 : 0)
         }
         onClear={() => {
           view.setQuery('')
           for (const filter of filters) filter.onChange(filter.options[0]?.value ?? '')
         }}
-      />
-      {actions}
+      >
+        {actions}
+      </FilterLine>
     </div>
   )
 }

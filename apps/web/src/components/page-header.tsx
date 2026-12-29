@@ -111,9 +111,9 @@ export function RefreshButton({
 export const TOOLBAR_ROW_CLASS =
   'grid min-w-0 auto-cols-[minmax(auto,max-content)] grid-flow-col grid-cols-[minmax(72px,1fr)] items-center gap-1.5'
 
-/** The row under a page's header that narrows its list: the search first, then the filters. Its edges are the header's. */
+/** The row under a page's header that narrows its list, around a `FilterLine`. Its edges are the header's. */
 export function ListToolbar({ children }: { children: ReactNode }) {
-  return <div className={cn(TOOLBAR_ROW_CLASS, 'h-11 flex-none overflow-hidden px-5')}>{children}</div>
+  return <div className="flex h-11 min-w-0 flex-none items-center overflow-hidden px-5">{children}</div>
 }
 
 /** The search in a list's toolbar: it takes what room the filters leave, and always keeps some. */
@@ -224,6 +224,23 @@ export function DetailHeader({
         </div>
       )}
     </header>
+  )
+}
+
+/**
+ * A fact in a `DetailHeader`'s last line. `more`: another follows it, after a dot that stays at this one's end when the
+ * line wraps, so no line starts with one.
+ */
+export function HeaderFact({ more = false, children }: { more?: boolean; children: ReactNode }) {
+  return (
+    <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
+      {children}
+      {more && (
+        <span className="flex-none" aria-hidden="true">
+          ·
+        </span>
+      )}
+    </span>
   )
 }
 

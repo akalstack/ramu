@@ -14,7 +14,7 @@ import { HostUnreachable } from '../workspace/HostUnreachable'
 import { invokeUncachedOn } from '../ipc'
 import { useHostRuntime } from '../workspace/workspace'
 import { useListSize, usePanelWidth } from '../workspace/panelLayout'
-import { listRange, listWidth } from '../workspace/paneSizes'
+import { BESIDE_SECTIONS, listRange, listWidth } from '../workspace/paneSizes'
 import { useSectionActive } from '../navigation/SectionLayout'
 import { McpSection } from './McpSection'
 import { BuiltInConnectors } from './BuiltInConnectors'
@@ -226,7 +226,7 @@ export function CustomizePage() {
           />
         )}
         {/* The same panel in both layouts, so resizing the window never loses the content's search, drafts or scroll. */}
-        <ResizablePanel id="content" minSize={320}>
+        <ResizablePanel id="content" minSize={narrow ? 0 : BESIDE_SECTIONS}>
           <div className="h-full overflow-y-auto scroll-fade-y">
             <div className="@container mx-auto flex w-full max-w-[920px] min-w-0 flex-col px-8 pt-6 pb-10">
               {down && (

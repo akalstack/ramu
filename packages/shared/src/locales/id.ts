@@ -10189,6 +10189,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Clear {0} filter': 'Hapus filter {0}',
   'Close worktree details': 'Tutup detail worktree',
   Filters: 'Filter',
+  'Filters: {0} active': 'Filter: {0} aktif',
   'No threads match these filters': 'Tidak ada thread yang cocok dengan filter ini',
   'Nothing is running or waiting. Threads you, Ramu, your routines and your channels start show in the list.':
     'Tidak ada yang berjalan atau menunggu. Thread yang dimulai olehmu, Ramu, rutinitas, dan channel-mu tampil di daftar.',

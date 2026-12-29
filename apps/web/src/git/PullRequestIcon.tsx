@@ -255,3 +255,27 @@ export function ChecksChip({
     </span>
   )
 }
+
+/**
+ * A pull request's repository and number in a list row. On a short line the repository is cut and the number stays
+ * whole. A list whose rows are all of one repository gives none.
+ */
+export function PullRequestName({
+  repository,
+  number,
+  title,
+  className,
+}: {
+  repository?: string | null
+  /** With its sign, as the service writes it. */
+  number: string
+  title?: string
+  className?: string
+}) {
+  return (
+    <span className={cn('flex min-w-0 gap-1', className)} title={title}>
+      {repository && <span className="min-w-0 truncate">{repository}</span>}
+      <span className="flex-none tabular-nums">{number}</span>
+    </span>
+  )
+}

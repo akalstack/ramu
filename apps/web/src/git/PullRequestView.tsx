@@ -1,4 +1,4 @@
-import { DETAIL_COLUMN_CLASS, DetailHeader, ServiceLink } from '@/components/page-header'
+import { DETAIL_COLUMN_CLASS, DetailHeader, HeaderFact, ServiceLink } from '@/components/page-header'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { carryComments } from '@ramu/shared/review/carryComments'
 import { CountBadge } from '@/components/count-badge'
@@ -566,30 +566,32 @@ export function PullRequestView({
             </span>
           )}
           {/* The two branches wrap as one, so the arrow never starts a line of its own. */}
-          <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
+          <HeaderFact more={!pr.fork}>
             <BranchName name={pr.headBranch} />
             <span aria-label={t('into')}>→</span>
-            <BranchName name={pr.baseBranch} />
-          </span>
-          {pr.fork && <Pill>{t('From a fork')}</Pill>}
-          <span aria-hidden="true">·</span>
-          <span className="whitespace-nowrap" title={new Date(pr.updatedAt).toLocaleString()}>
-            {t('Updated {0}', { '0': timeAgo(pr.updatedAt) })}
-          </span>
+            <BranchName name={pr.baseBranch} whole />
+          </HeaderFact>
+          {pr.fork && (
+            <HeaderFact more>
+              <Pill>{t('From a fork')}</Pill>
+            </HeaderFact>
+          )}
+          <HeaderFact more={sizeKnown}>
+            <span className="whitespace-nowrap" title={new Date(pr.updatedAt).toLocaleString()}>
+              {t('Updated {0}', { '0': timeAgo(pr.updatedAt) })}
+            </span>
+          </HeaderFact>
           {sizeKnown && (
-            <>
-              <span aria-hidden="true">·</span>
-              <span
-                className="tabular-nums"
-                title={t('{0} lines added, {1} removed', {
-                  '0': formatCount(pr.additions!),
-                  '1': formatCount(pr.deletions!),
-                })}
-              >
-                <span className="text-ok">+{formatCount(pr.additions!)}</span>{' '}
-                <span className="text-bad">−{formatCount(pr.deletions!)}</span>
-              </span>
-            </>
+            <span
+              className="whitespace-nowrap tabular-nums"
+              title={t('{0} lines added, {1} removed', {
+                '0': formatCount(pr.additions!),
+                '1': formatCount(pr.deletions!),
+              })}
+            >
+              <span className="text-ok">+{formatCount(pr.additions!)}</span>{' '}
+              <span className="text-bad">−{formatCount(pr.deletions!)}</span>
+            </span>
           )}
         </DetailHeader>
 
@@ -1014,8 +1016,14 @@ export function PullRequestView({
   )
 }
 
-/** A branch name as a small code chip that copies itself on click, with the full name on hover. */
-function BranchName({ name }: { name: string }) {
+/** The longest branch that `whole` keeps from being cut: room for it and a readable start of the other in a narrow panel. */
+const SHORT_BRANCH = 20
+
+/**
+ * A branch name as a small code chip that copies itself on click, with the full name on hover. `whole` keeps a short
+ * one from being cut, so the branch beside it gives way.
+ */
+function BranchName({ name, whole = false }: { name: string; whole?: boolean }) {
   const [copied, setCopied] = useState(false)
   return (
     <Button
@@ -1023,7 +1031,10 @@ function BranchName({ name }: { name: string }) {
       size="xs"
       aria-label={t('Copy branch {0}', { '0': name })}
       title={copied ? t('Copied') : `${name} · ${t('Copy branch {0}', { '0': name })}`}
-      className="inline-flex h-5 min-h-5 min-w-0 max-w-[260px] shrink items-center gap-1 bg-(--code-bg) px-1.5 py-0 font-mono text-[length:11.5px] leading-5 font-normal text-muted-foreground shadow-[inset_0_0_0_1px_var(--line)] hover:bg-fill-hover hover:text-foreground"
+      className={cn(
+        whole && name.length <= SHORT_BRANCH ? 'shrink-0' : 'min-w-16 shrink',
+        'inline-flex h-5 min-h-5 max-w-[260px] items-center gap-1 bg-(--code-bg) px-1.5 py-0 font-mono text-[length:11.5px] leading-5 font-normal text-muted-foreground shadow-[inset_0_0_0_1px_var(--line)] hover:bg-fill-hover hover:text-foreground',
+      )}
       onClick={() => {
         void copyText(name).then(() => {
           setCopied(true)

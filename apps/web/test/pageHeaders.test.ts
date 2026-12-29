@@ -6,7 +6,14 @@ import { createElement } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { HostPicker, hostPlaceName, type HostChoice } from '../src/components/host-picker'
 import { ChipMenu } from '../src/components/chip-menu'
-import { DetailHeader, PageHeader, RefreshButton, ServiceLink, ToolbarFilter } from '../src/components/page-header'
+import {
+  DetailHeader,
+  HeaderFact,
+  PageHeader,
+  RefreshButton,
+  ServiceLink,
+  ToolbarFilter,
+} from '../src/components/page-header'
 
 afterEach(cleanup)
 
@@ -137,4 +144,17 @@ describe('pages use the shared header pieces', () => {
     expect(using(/SquareArrowOutUpRight/)).toEqual([])
     expect(using(/<ExternalLink[^>]*>\s*\{t\('(Open|Start) (in )?thread'\)\}/)).toEqual([])
   })
+})
+
+it('keeps a separator with the fact before it, so no wrapped line starts with a dot', () => {
+  render(
+    createElement(
+      'div',
+      null,
+      createElement(HeaderFact, { more: true, key: 'first', children: 'main' }),
+      createElement(HeaderFact, { key: 'last', children: '3 files' }),
+    ),
+  )
+  expect(screen.getByText('main').textContent).toBe('main·')
+  expect(screen.getByText('3 files').textContent).toBe('3 files')
 })
