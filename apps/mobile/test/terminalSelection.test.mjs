@@ -14,7 +14,15 @@ const CELL = { width: 10, height: 20 }
 /** A stub of the parts of xterm the selection driver uses: 20 columns, rows on screen from `viewportY`. */
 function surface(
   lines,
-  { viewportY = 0, rows = lines.length, blockRanges = [], cursorY = -1, type = 'normal', wrapped = [] } = {},
+  {
+    viewportY = 0,
+    rows = lines.length,
+    blockRanges = [],
+    cursorX = -2,
+    cursorY = -1,
+    type = 'normal',
+    wrapped = [],
+  } = {},
 ) {
   const cols = 20
   const text = lines.map((line) => line.padEnd(cols))
@@ -34,6 +42,7 @@ function surface(
     type,
     viewportY,
     baseY: 0,
+    cursorX,
     cursorY,
     get length() {
       return text.length
@@ -169,6 +178,23 @@ test('the prompt the shell waits at counts as an empty place; what is typed afte
   const vim = surface(['a % b'], { cursorY: 0, type: 'alternate' })
   vim.driver.holdAt(...vim.at(0, 0))
   assert.equal(vim.last().text, 'a')
+})
+
+test('a drag steers from an empty place, the prompt and the cursor, and selects from any other text', () => {
+  const view = surface(['output here', 'me@mac ~ % git log', ''], { cursorX: 18, cursorY: 1 })
+  const steers = (col, row) => view.driver.holdAt(...view.at(col, row))
+  assert.equal(steers(15, 0), true)
+  assert.equal(steers(10, 2), true)
+  assert.equal(steers(2, 1), true)
+  assert.equal(steers(19, 1), true)
+  // The last letter typed is right beside the cursor: the word is selected, and a drag steers instead.
+  assert.equal(steers(17, 1), true)
+  assert.equal(view.last().text, 'log')
+  view.driver.clear()
+  assert.equal(view.last().active, false)
+  assert.equal(steers(12, 1), false)
+  assert.equal(view.last().text, 'git')
+  assert.equal(steers(2, 0), false)
 })
 
 test('a hold on a link selects all of it, until the handles change it', () => {
@@ -370,5 +396,8 @@ test('the generated terminal bundle selects while the finger is held', () => {
     script,
     /installTerminalSelect\(term,post,blocks,blocksModule\.terminalBlockAt,linksModule\.terminalLinkAt,blocksModule\.terminalRowsText\)/,
   )
-  assert.match(script, /textHoldMs\(navigator\.userAgent\),.*,selecting\)/)
+  assert.match(
+    script,
+    /textHoldMs\(navigator\.userAgent\),.*,selecting,new gestureModule\.TerminalGesture\(\),pressKey\)/,
+  )
 })

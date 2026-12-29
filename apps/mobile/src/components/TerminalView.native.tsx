@@ -17,6 +17,7 @@ import {
   type TerminalHoldMenu,
   type TerminalSelectionState,
 } from '../runtime/terminalSelection'
+import { terminalSteerMessage } from '../runtime/terminalGesture'
 import { TerminalSelection } from './TerminalSelection'
 import { useSay } from '../i18n'
 
@@ -29,6 +30,7 @@ export default function TerminalView({
   cursor,
   onInput,
   onResize,
+  onSteer,
   enabled = true,
   keyboardAction,
   keyAction,
@@ -59,6 +61,18 @@ export default function TerminalView({
   const [holdMenu, setHoldMenu] = useState<TerminalHoldMenu | null>(null)
   // What the menu asked the page to read, by the id it answers with; the screen's own asks count up from 1.
   const reads = useRef({ last: 0, waiting: new Map<number, (choices: TerminalCopyChoices) => void>() })
+  const steering = useRef(false)
+  // A terminal that goes away under the finger takes its pad along.
+  const latestSteer = useRef(onSteer)
+  useEffect(() => {
+    latestSteer.current = onSteer
+  })
+  useEffect(
+    () => () => {
+      if (steering.current) latestSteer.current?.(null)
+    },
+    [],
+  )
   const [screenReader, setScreenReader] = useState(false)
   useEffect(() => {
     void AccessibilityInfo.isScreenReaderEnabled().then(setScreenReader, () => {})
@@ -90,6 +104,8 @@ export default function TerminalView({
     if (!appActive) {
       setSelection(null)
       setHoldMenu(null)
+      if (steering.current) latestSteer.current?.(null)
+      steering.current = false
       send({ kind: 'selection-clear' })
     }
   }, [ready, enabled, appActive])
@@ -141,6 +157,12 @@ export default function TerminalView({
     reads.current.waiting.set(id, then)
     send({ kind: 'capture', id })
   }
+  /** Shows the pad while a drag steers, with a tick as it takes over. */
+  const steer = (state: Parameters<NonNullable<TerminalViewProps['onSteer']>>[0]) => {
+    if (state && !steering.current) tap()
+    steering.current = !!state
+    onSteer?.(state)
+  }
   const act = (action: TerminalMenuAction, pasted?: string) => {
     if (action === 'select-all') return send({ kind: 'selection-all' })
     if (action === 'select-command') return send({ kind: 'selection-block' })
@@ -184,6 +206,8 @@ export default function TerminalView({
             if (value.kind === 'hold' && appActive) tap()
             const selected = terminalSelectionMessage(value)
             if (selected !== undefined) setSelection(appActive ? selected : null)
+            const steered = terminalSteerMessage(value)
+            if (steered !== undefined) steer(enabled && appActive ? steered : null)
             const menu = terminalHoldMessage(value)
             if (menu !== undefined) setHoldMenu(appActive ? menu : null)
             if (value.kind === 'ready') setReady(true)

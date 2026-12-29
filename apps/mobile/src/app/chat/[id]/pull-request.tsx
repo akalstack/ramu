@@ -382,6 +382,7 @@ export default function PullRequestScreen() {
   }, [commenting, waitingFiles])
   const [finishing, setFinishing] = useState(false)
   const [choosingHost, setChoosingHost] = useState(false)
+  const [linkMenu, setLinkMenu] = useState(false)
   const [reviewError, setReviewError] = useState<string | null>(null)
 
   // Only the newest read shows; one it replaced may answer later with what was true before.
@@ -1284,7 +1285,10 @@ export default function PullRequestScreen() {
           pr ? (
             <HeaderMenu
               label={say('Pull request actions')}
-              onPress={() => setMore(true)}
+              onPress={() => {
+                setLinkMenu(false)
+                setMore(true)
+              }}
               actions={menu.map((entry) => ({
                 label: entry.label,
                 icon: entry.symbol,
@@ -1322,20 +1326,22 @@ export default function PullRequestScreen() {
           {pr && row ? (
             <>
               <PullRequestHeadline computerId={computerId} row={row} service={service} />
-              {/* Where it lives: the hosting service's mark and name, then, with several hosts, the host its thread and
+              {/* Where it lives: the hosting service's mark and name, which open it there, then, with several hosts, the host its thread and
                   checkout are on, marked as thread and pull request rows mark a host. With its repository on several
                   hosts, the chip moves it to another one. */}
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.s }}>
-                <View
-                  accessible
-                  accessibilityLabel={say('On {0}', { 0: FORGE_NAMES[service] })}
-                  style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}
-                >
-                  <BrandIcon brand={forgeBrand(service)} size={13} />
-                  <T size={font.caption} tone="text2">
-                    {FORGE_NAMES[service]}
-                  </T>
-                </View>
+                <Chip
+                  small
+                  outside
+                  lead={<BrandIcon brand={forgeBrand(service)} size={13} />}
+                  label={FORGE_NAMES[service]}
+                  accessibilityLabel={say('Open on {0}', { 0: FORGE_NAMES[service] })}
+                  onPress={() => void openOutside(pr.url)}
+                  onLongPress={() => {
+                    setLinkMenu(true)
+                    setMore(true)
+                  }}
+                />
                 {store.computers.length > 1 ? (
                   <Chip
                     small
@@ -2043,7 +2049,7 @@ export default function PullRequestScreen() {
       </SheetSlot>
       {pr ? (
         <Sheet open={more} onClose={() => setMore(false)} title={say('Pull request actions')}>
-          {sections.map((entries) => (
+          {(linkMenu ? sections.filter(([first]) => first!.section === 'link') : sections).map((entries) => (
             <SheetGroup key={entries[0]!.section}>
               {entries.map((entry) => (
                 <SheetOption

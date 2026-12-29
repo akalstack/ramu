@@ -536,7 +536,7 @@ On the phone, text in a terminal is selected as in a chat: hold a finger on it. 
 
 **⋯** has the rest: **Select all**, **Copy screen** and, in a thread's own terminal, **Add screen to message**. What doesn't fit a narrow screen is there too. Tap elsewhere, type or scroll to close the menu. New output leaves it open, and a selection stays on its text until that text is gone. **Paste** is gray when the shell has ended or the host can't be reached. A program that uses the mouse, such as vim or htop, gets the same menu. With VoiceOver or TalkBack, the actions are on **Terminal actions** at the top of the terminal. A long line the terminal wrapped is copied as one line.
 
-To move the cursor on the phone, tap an arrow key in the key bar, or hold it to repeat. Drag from the held key to steer: the arrow pad shows the direction, and dragging farther goes faster.
+To move the cursor on the phone, hold a finger on an empty place, the prompt or the cursor itself and drag: the arrow pad shows the direction, and dragging farther goes faster. An arrow key in the key bar does the same: tap it, hold it to repeat, or drag from it to steer.
 
 The **Copy** button in the terminal's bar copies one of the last five commands with its output, the rows on screen, or the text you select from recent output with the phone's own selection handles. **Paste into terminal** on the key rail pastes the clipboard, and asks first when the text has more than one line.
 

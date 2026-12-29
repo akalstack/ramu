@@ -313,6 +313,8 @@ function load(file, os, given = {}, globals = {}) {
     '../runtime/openFolds': transcriptFolds,
     '../../../runtime/openFolds': transcriptFolds,
     './openFolds': transcriptFolds,
+    '../runtime/textClamp': appModule('runtime/textClamp'),
+    '../runtime/messageField': appModule('runtime/messageField'),
     '../runtime/chipRow': appModule('runtime/chipRow'),
     '../runtime/threadProjects': appModule('runtime/threadProjects'),
     '../runtime/motionPhysics': appModule('runtime/motionPhysics'),
@@ -11243,13 +11245,15 @@ test('a proposed setting shows what Apply would change, and folds to one row wit
 })
 
 test('a message from another thread is an outlined bubble under its sender, folded past four lines', () => {
-  const draw = (props, rememberedOpen = false) => {
+  const draw = (props, rememberedOpen = false, height = null) => {
     const { IncomingMessage } = load('components/IncomingMessage.tsx', 'ios', {
       '@ramu/shared/chat/eventMarks': realSharedModule('chat/eventMarks'),
       '@ramu/shared/chat/messagePreview': realSharedModule('chat/messagePreview'),
       './openRows': { useRememberedOpen: () => [rememberedOpen, () => {}] },
       './Markdown': { Markdown: 'Markdown' },
       '../runtime/prose': { phoneProse: () => ({ lineHeight: 24 }) },
+      './OverflowRow': { clearOf: () => 'transparent', gradientStyle: () => ({}) },
+      'react-native': { Pressable: 'Pressable', View: 'View', useWindowDimensions: () => ({ fontScale: 1 }) },
       './TranscriptRow': { RowTime: 'RowTime' },
       './ui': { T: 'T', tap: () => {} },
       './NativeMarkdown': { TextMarkContext: {} },
@@ -11257,7 +11261,7 @@ test('a message from another thread is an outlined bubble under its sender, fold
         ...hookHarness().react,
         useContext: () => null,
         useMemo: (make) => make(),
-        useState: (value) => [value, () => {}],
+        useState: (value) => [value ?? height, () => {}],
       },
     })
     return IncomingMessage({ label: 'Message from Plan', name: 'Plan', text: 'Rebased on main.', at: 1, ...props })
@@ -11282,6 +11286,20 @@ test('a message from another thread is an outlined bubble under its sender, fold
   const notice = draw({ text: 'Checks failed on main', read: 'Log…' })
   assert.ok(texts(notice).includes('Show more'))
   assert.ok(!nodes(notice).some((node) => node.props?.text === 'Log…'))
+  // Folded, it clips without holding the words' own height down, which is what says that they are long.
+  const clips = (tree) => nodes(tree).find((node) => node.props?.style?.maxHeight)?.props.style
+  const paragraphs = 'Move the save button beside the title.\n\nThe list below it stays where it is.'
+  const cut = draw({ text: paragraphs }, false, 24 * 7)
+  assert.deepEqual([clips(cut).maxHeight, clips(cut).overflow], [24 * 4, 'scroll'])
+  assert.ok(texts(cut).includes('Show more'))
+  // Not measured yet, a long one has its control, and one line over the limit shows whole.
+  assert.ok(texts(draw({ text: 'word '.repeat(80) })).includes('Show more'))
+  const near = draw({ text: paragraphs }, false, 24 * 5)
+  assert.equal(clips(near), undefined)
+  assert.ok(!texts(near).includes('Show more'))
+  const whole = draw({ text: paragraphs }, true, 24 * 7)
+  assert.equal(clips(whole), undefined)
+  assert.ok(texts(whole).includes('Show less'))
   const all = draw({ text: 'Checks failed on main', read: 'Log…' }, true)
   assert.ok(texts(all).includes('Show less'))
   assert.ok(nodes(all).some((node) => node.props?.text === 'Log…'))

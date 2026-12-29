@@ -1,6 +1,6 @@
 import { useState, type ComponentProps } from 'react'
 import { View } from 'react-native'
-import { clampToggle } from '../runtime/textClamp'
+import { clampText } from '../runtime/textClamp'
 import { T, tap } from './ui'
 import { useRowResize } from './useRowResize'
 
@@ -22,7 +22,7 @@ export function CutText({
   const [open, setOpen] = useState(false)
   const [measured, setMeasured] = useState<number | null>(null)
   useRowResize(open)
-  const cut = clampToggle(measured, lines, open) !== null
+  const { toggle } = clampText(typeof children === 'string' ? children : '', measured, lines, open)
   return (
     <View style={fill ? { flex: 1, minWidth: 0 } : { flexShrink: 1, minWidth: 0 }}>
       {/* Laid out unseen at the same width, since the cut copy cannot say how many lines it would take. */}
@@ -42,7 +42,7 @@ export function CutText({
         style={style}
         numberOfLines={open ? undefined : lines}
         onPress={
-          cut
+          toggle
             ? () => {
                 tap()
                 setOpen(!open)

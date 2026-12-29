@@ -20,7 +20,16 @@ import { effortName } from '@ramu/shared/providers/providers'
 import { ProviderRouteChip, useNextRoute } from './ProviderRouteChip'
 import { useAccountUsage } from '../runtime/useAccountUsage'
 import { REFERENCE_APPEARANCE } from '@ramu/shared/chat/presentation'
-import { isValidElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  isValidElement,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { useFocusEffect } from 'expo-router'
 import {
   ActivityIndicator,
@@ -49,6 +58,7 @@ import {
   type PickedFile,
 } from '../runtime/pickedFiles'
 import { uploadFile } from '../runtime/uploadFile'
+import { fieldScrolls } from '../runtime/messageField'
 import { arrivedAs, isWanted, standIn, subscribeArrivals } from '../runtime/messageUploads'
 import { isUploading } from '@ramu/shared/outbox'
 import { usePastedFiles, type PastedFile } from '../runtime/paste'
@@ -1182,11 +1192,9 @@ export function Composer({
   >(() => decodeDraft('mentions', []))
   const [caret, setCaret] = useState(0)
   const [forced, setForced] = useState<{ start: number; end: number } | undefined>()
-  // iOS scrolls the field to the caret before it grows, so text put in at once (a suggestion, a restored draft) is left
-  // scrolled past its first line. The field only scrolls once it is drawn at its full height. That height is laid out from
-  // the words themselves; the content height iOS reports is not used, since a field that can't scroll reports no more than
-  // its own height, however long its text.
-  const [full, setFull] = useState(false)
+  // The field's drawn size, which says whether it scrolls (see `fieldScrolls`). The content height iOS reports is not
+  // used, since a field that can't scroll reports no more than its own height, however long its text.
+  const [drawnField, setDrawnField] = useState({ width: 0, height: 0 })
   const [menu, setMenu] = useState<'actions' | 'skills' | 'settings' | null>(null)
   const accessKey = model.settings?.access ?? DEFAULT_AGENT_SETTINGS.access
   // Whether a picture is on the clipboard, looked up each time the sheet opens. Asking this shows no system prompt;
@@ -1240,6 +1248,30 @@ export function Composer({
   const field = useMemo(() => shownDraft(text), [text])
   const fieldNow = useRef(field)
   fieldNow.current = field
+  const scrolls = fieldScrolls(field.text, drawnField, { line: FIELD_LINE, max: FIELD_MAX_HEIGHT })
+  // React Native measures the field from the words it held before a change made here (a suggestion, a restored draft, a
+  // message put back), so the box stayed as tall as the old ones. Laid out once more before it is drawn, it has the new.
+  const typed = useRef(field.text)
+  const [again, setAgain] = useState(false)
+  useLayoutEffect(() => {
+    if (typed.current === field.text) return
+    typed.current = field.text
+    setAgain((was) => !was)
+  }, [field.text])
+  // The end of text put in at once, until the person types or moves the caret.
+  const placedEnd = useRef<number | null>(null)
+  const caretToEnd = (value: string) => {
+    const end = shownDraft(value).text.length
+    placedEnd.current = end
+    setCaret(end)
+    setForced({ start: end, end })
+  }
+  useEffect(() => {
+    const end = placedEnd.current
+    if (end === null || !scrolls) return
+    // Placed before the field had its height, the caret is out of sight; placing it again scrolls to it.
+    if (textInput.current?.isFocused()) textInput.current.setSelection(end, end)
+  }, [scrolls, drawnField])
   // `/secret` opens a sheet; the reference goes where the command was typed.
   const [secretSheet, setSecretSheet] = useState(false)
   const secretAt = useRef(0)
@@ -1275,6 +1307,10 @@ export function Composer({
     setCaret(next.caret)
     setForced({ start: next.caret, end: next.caret })
     return true
+  }
+  const takeSuggestion = (value: string) => {
+    edit(value)
+    caretToEnd(value)
   }
   const quotes = field.atoms.filter((atom) => atom.kind === 'quote')
   const removeQuote = (index: number) => {
@@ -1545,7 +1581,11 @@ export function Composer({
   // Applied when a restore arrives, keyed by its count and text: a caller that rebuilds the same restore on every render
   // must not keep putting back what the person just removed.
   useEffect(() => {
-    if (restore) save(restore.text)
+    if (restore) {
+      save(restore.text)
+      // One being written in goes on at the end; one not in use shows its first line.
+      if (textInput.current?.isFocused()) caretToEnd(restore.text)
+    }
     const files = restore?.files
     if (files)
       setAttachments((old) =>
@@ -1986,10 +2026,11 @@ export function Composer({
         <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
           <TextInput
             onChangeText={(value) => {
+              typed.current = value
+              placedEnd.current = null
               // A space typed into the empty box takes the suggested message to change, as Tab does on the desktop.
               if (predicted && !text && value === ' ') {
-                edit(predicted)
-                setForced({ start: predicted.length, end: predicted.length })
+                takeSuggestion(predicted)
                 return
               }
               if (typedPullRequestChip(value)) return
@@ -1997,18 +2038,18 @@ export function Composer({
             }}
             onSelectionChange={(event) => {
               setCaret(event.nativeEvent.selection.start)
+              if (event.nativeEvent.selection.start !== placedEnd.current && !forced) placedEnd.current = null
               selectionEnd.current = event.nativeEvent.selection.end
               if (forced && event.nativeEvent.selection.start === forced.start) setForced(undefined)
             }}
             selection={forced}
             onLayout={(event) => {
-              const height = event.nativeEvent.layout.height
+              const { width, height } = event.nativeEvent.layout
               fieldHeight.current = height
               if (!text) emptyFieldHeight.current = height
-              // Layout rounds to the screen's pixels.
-              setFull(height > FIELD_MAX_HEIGHT - 1)
+              setDrawnField((size) => (size.width === width && size.height === height ? size : { width, height }))
             }}
-            scrollEnabled={full}
+            scrollEnabled={scrolls}
             multiline
             editable={!busy && !viewOnly && !dictating && !guardBusy}
             ref={textInput}
@@ -2024,7 +2065,8 @@ export function Composer({
               fontSize: font.body,
               lineHeight: FIELD_LINE,
               maxHeight: FIELD_MAX_HEIGHT,
-              minHeight: 24,
+              // The same height to the pixel; the change is what has the field measured again.
+              minHeight: again ? 24.01 : 24,
               // Room outside the field, not padding inside it, which would scroll away with the words and let them run
               // up against the files above. With the 6pt above, the words sit 12pt from the top and 14pt from the side.
               marginVertical: 6,
@@ -2107,7 +2149,7 @@ export function Composer({
               size={COMPOSER_CHIP}
               tone="text2"
               onPress={() => {
-                edit(predicted)
+                takeSuggestion(predicted)
                 textInput.current?.focus()
               }}
             />
