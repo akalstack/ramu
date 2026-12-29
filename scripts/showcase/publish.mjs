@@ -68,7 +68,7 @@ try {
     const both = await draw(1200, 716, 2, (sheet) =>
       sheet.setContent(`<style>
         * { margin: 0; box-sizing: border-box } img { position: absolute; display: block }
-        .desktop { top: 8px; left: 8px; width: 1050px; border-radius: 10px; box-shadow: 0 0 0 1px ${ring} }
+        .desktop { top: 8px; left: 8px; width: 1020px; border-radius: 10px; box-shadow: 0 0 0 1px ${ring} }
         .phone { right: 8px; bottom: 8px; width: 282px; border: 7px solid ${ring}; border-radius: 42px }
       </style><img class="desktop" src="${inline(`desktop-project-${look}.png`)}" />
       <img class="phone" src="${inline(`phone-project-${look}.png`)}" />`),

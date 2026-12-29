@@ -86,7 +86,7 @@
   position: relative;
 }
 .real .window {
-  margin-right: calc(90 * var(--u));
+  margin-right: calc(142 * var(--u));
 }
 .real .handset {
   --u: calc(min(100vw - 2 * var(--pad), var(--max) - 2 * var(--pad)) / 1160 * 270 / 426);
