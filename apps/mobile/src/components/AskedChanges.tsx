@@ -24,7 +24,9 @@ export function AskedChanges({ hostId, kind, locked }: { hostId: string; kind: C
   const online = store.isOnline(hostId)
   const callOf = useCallOf()
   const latest = useRef(store)
-  latest.current = store
+  useEffect(() => {
+    latest.current = store
+  }, [store])
   const [all, setAll] = useState<AskedChange[]>([])
   const [busy, setBusy] = useState<string | null>(null)
   const [failed, setFailed] = useState<{ id: string; text: string } | null>(null)

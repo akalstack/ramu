@@ -13,7 +13,9 @@ type Read = { setup?: HostSetup; error?: string }
 export function useCallOf() {
   const store = useStore()
   const latest = useRef(store)
-  latest.current = store
+  useEffect(() => {
+    latest.current = store
+  }, [store])
   return useCallback(
     (hostId: string): CustomizeCall =>
       (method, ...args) =>
@@ -26,7 +28,9 @@ export function useCallOf() {
 export function useHostSetups(kind: CustomizeKind, hostIds: readonly string[]) {
   const store = useStore()
   const latest = useRef(store)
-  latest.current = store
+  useEffect(() => {
+    latest.current = store
+  }, [store])
   const [reads, setReads] = useState<Record<string, Read>>({})
   const rounds = useRef<Record<string, number>>({})
   const read = useCallback(
@@ -89,7 +93,12 @@ export function useHostSetups(kind: CustomizeKind, hostIds: readonly string[]) {
   })
   const dueKey = due.map(({ from, to }) => `${from.hostId}>${to.hostId}`).join(',')
   const handOver = useRef(due)
-  handOver.current = due
+  const newest = useRef(dueKey)
+  useEffect(() => {
+    handOver.current = due
+    newest.current = dueKey
+  })
+  const [again, setAgain] = useState(0)
   useEffect(() => {
     if (!dueKey || carrying.current) return
     carrying.current = true
@@ -107,8 +116,10 @@ export function useHostSetups(kind: CustomizeKind, hostIds: readonly string[]) {
       ),
     ).then(() => {
       carrying.current = false
+      // Another host came back meanwhile. One that refused waits for the hosts' own next round.
+      if (newest.current !== dueKey) setAgain((round) => round + 1)
     })
-  }, [callOf, dueKey])
+  }, [callOf, dueKey, again])
 
   return {
     setups,
