@@ -29,7 +29,9 @@ const server = (host: string) => ({
   },
   status: 'not-connected',
 })
-const answers = vi.hoisted(() => ({ call: (_host: string, _method: string): Promise<unknown> => Promise.resolve([]) }))
+const answers = vi.hoisted(() => ({
+  call: (_host: string, _method: string, ..._args: unknown[]): Promise<unknown> => Promise.resolve([]),
+}))
 vi.mock('../src/i18n', () => ({
   useLanguage() {},
   formatLocale: () => 'en',
@@ -39,7 +41,7 @@ vi.mock('../src/i18n', () => ({
 }))
 vi.mock('../src/hosts', () => ({ ownHostId: () => 'mac', LOCAL_HOST: 'local' }))
 vi.mock('../src/ipc', () => {
-  const on = (host: string, method: string) => answers.call(host, method)
+  const on = (host: string, method: string, ...args: unknown[]) => answers.call(host, method, ...args)
   const bound = new Map<string, unknown>()
   return {
     invokeForQueryOn: on,
@@ -47,7 +49,7 @@ vi.mock('../src/ipc', () => {
     invokeOn: on,
     invoke: (method: string) => on('mac', method),
     invokerFor: (host: string) => {
-      if (!bound.has(host)) bound.set(host, (method: string) => on(host, method))
+      if (!bound.has(host)) bound.set(host, (method: string, ...args: unknown[]) => on(host, method, ...args))
       return bound.get(host)
     },
     ramu: { on: () => () => {}, invoke: async () => undefined },
@@ -222,15 +224,7 @@ it('shows no picker with one host, and opens on it when the chosen one was forgo
   expect(screen.queryByText('MacBook')).toBeNull()
 })
 
-it('does not offer All hosts yet', async () => {
-  render(place())
-  fireEvent.click(picker()!)
-  await screen.findByRole('menuitemradio', { name: /Studio/ })
-  expect(screen.queryByRole('menuitemradio', { name: 'All hosts' })).toBeNull()
-})
-
 it('lists every host’s servers once under All hosts, and opens a host’s own page for its step', async () => {
-  localStorage.setItem('ramu.customize.allHosts', 'on')
   const usual = answers.call
   answers.call = async (host, method) => {
     if (method !== 'mcpConnectors.status') return usual(host, method)
@@ -269,7 +263,6 @@ it('lists every host’s servers once under All hosts, and opens a host’s own 
 })
 
 it('keeps the other hosts’ items when one cannot be read', async () => {
-  localStorage.setItem('ramu.customize.allHosts', 'on')
   const usual = answers.call
   let fails = true
   answers.call = async (host, method) => {
@@ -284,4 +277,126 @@ it('keeps the other hosts’ items when one cannot be read', async () => {
   fails = false
   fireEvent.click(within(notice).getByRole('button', { name: 'Try again' }))
   await screen.findByText('Studiosrv')
+})
+
+/** Two hosts with the same server on, whose changes are kept; `refuse` says what a host fails. */
+function sharedServers(refuse: (host: string, method: string) => boolean = () => false) {
+  const usual = answers.call
+  const calls: [string, string, ...unknown[]][] = []
+  const has: Record<string, { enabled: boolean } | undefined> = { mac: { enabled: true }, studio: { enabled: true } }
+  answers.call = async (host, method, ...args) => {
+    if (method === 'mcpConnectors.status') {
+      const base = server(host)
+      const kept = has[host]
+      const docs = {
+        ...base,
+        connection: {
+          ...base.connection,
+          id: `docs-${host}`,
+          name: 'docs',
+          enabled: kept?.enabled,
+          transport: { type: 'http', url: 'https://docs.example/mcp', headerSecretRefs: {} },
+        },
+        status: kept?.enabled ? 'connected' : 'disabled',
+        granted: [{ provider: 'codex', accountId: 'default', tools: [] }],
+      }
+      return { hostId: host, connections: kept ? [docs] : [], accounts: [], canAdminister: true, loginChoice: true }
+    }
+    if (method === 'mcpConnectors.save' || method === 'mcpConnectors.remove') {
+      calls.push([host, method, ...args])
+      if (refuse(host, method)) throw new Error('Host said no')
+      has[host] = method === 'mcpConnectors.remove' ? undefined : { enabled: (args[0] as { enabled: boolean }).enabled }
+      return { ...(args[0] as object), id: `docs-${host}` }
+    }
+    if (method === 'mcpConnectors.turnOn') return { tools: [] }
+    if (method === 'toolSync.status') {
+      const tool = {
+        kind: 'mcp',
+        name: 'docs',
+        transport: { type: 'http', url: 'https://docs.example/mcp', headers: [] },
+        providers: ['codex'],
+        tools: {},
+      }
+      const portable = has[host] ? { 'mcp:docs': tool } : {}
+      return { ...((await usual(host, method)) as object), hostId: host, portable, remotes: [] }
+    }
+    return usual(host, method)
+  }
+  return calls
+}
+const openDocs = async () => {
+  render(place())
+  await pick(/^All hosts$/)
+  section(/^MCP servers/)
+  fireEvent.click(await screen.findByRole('button', { name: /^Docs.*MacBook, Studio/ }))
+  return screen.getByRole('complementary', { name: 'Docs' })
+}
+
+it('turns an item off on every host at once, and keeps one host’s failure beside it', async () => {
+  let refused = true
+  const calls = sharedServers((host) => refused && host === 'studio')
+  const details = await openDocs()
+  fireEvent.click(within(details).getByRole('button', { name: 'Turn off everywhere' }))
+  await within(details).findByText('Host said no')
+  // The other host is off all the same.
+  await waitFor(() =>
+    expect(within(details).getByRole('switch', { name: 'Docs on MacBook' }).getAttribute('aria-checked')).toBe('false'),
+  )
+  refused = false
+  fireEvent.click(within(details).getByRole('button', { name: 'Try again' }))
+  await waitFor(() =>
+    expect(within(details).getByRole('switch', { name: 'Docs on Studio' }).getAttribute('aria-checked')).toBe('false'),
+  )
+  expect(calls.map(([host]) => host)).toEqual(['mac', 'studio', 'studio'])
+})
+
+it('removes from every host after one question that names them and their keys', async () => {
+  const calls = sharedServers()
+  const details = await openDocs()
+  fireEvent.click(within(details).getByRole('button', { name: 'Remove' }))
+  const dialog = await screen.findByRole('alertdialog')
+  within(dialog).getByText('It is removed from: MacBook, Studio.')
+  within(dialog).getByText('The keys and sign-ins saved for it are deleted on each of them.')
+  within(dialog).getByText('Not reachable now, so nothing changes there: Old PC.')
+  expect(calls).toEqual([])
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }))
+  await waitFor(() => expect(screen.queryByRole('button', { name: /^Docs/ })).toBeNull())
+  expect(calls).toEqual([
+    ['mac', 'mcpConnectors.remove', 'docs-mac'],
+    ['studio', 'mcpConnectors.remove', 'docs-studio'],
+  ])
+})
+
+it('removes from one host and leaves the others', async () => {
+  const calls = sharedServers()
+  const details = await openDocs()
+  fireEvent.click(within(details).getByRole('button', { name: 'Actions for Studio' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove from Studio' }))
+  const dialog = await screen.findByRole('alertdialog')
+  within(dialog).getByText('It stays on: MacBook.')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }))
+  await within(details).findByText('Not added')
+  expect(calls).toEqual([['studio', 'mcpConnectors.remove', 'docs-studio']])
+
+  // It can be given back from the same place, with no key taken along.
+  fireEvent.click(within(details).getByRole('button', { name: 'Add on Studio' }))
+  await within(details).findByRole('switch', { name: 'Docs on Studio' })
+  expect(calls[1]).toMatchObject(['studio', 'mcpConnectors.save', { transport: { headerSecretRefs: {} } }])
+})
+
+it('adds a server to the ticked hosts, with a host that is away left out', async () => {
+  const calls = sharedServers()
+  render(place())
+  await pick(/^All hosts$/)
+  section(/^MCP servers/)
+  fireEvent.click(await screen.findByRole('button', { name: 'Add server' }))
+  const dialog = await screen.findByRole('alertdialog')
+  const tick = (name: RegExp) => within(dialog).getByRole('checkbox', { name })
+  expect(tick(/MacBook/).getAttribute('aria-checked')).toBe('true')
+  expect(tick(/Old PC\s*Offline/).getAttribute('aria-checked')).toBe('false')
+  fireEvent.click(tick(/Studio/))
+  fireEvent.change(within(dialog).getByLabelText('Address'), { target: { value: 'https://wiki.example/mcp' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Add' }))
+  await waitFor(() => expect(calls).toHaveLength(1))
+  expect(calls[0]).toMatchObject(['mac', 'mcpConnectors.save', { transport: { url: 'https://wiki.example/mcp' } }])
 })

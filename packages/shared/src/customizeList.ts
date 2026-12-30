@@ -5,6 +5,7 @@ import { connectorIsOn, connectorNeedsSetup, connectorWaitsForKey, type Installe
 import { LOGINS_REMOVED } from './mcpUse'
 import type { McpConnectorManagement } from './mcp'
 import { mcpProblemView } from './mcpProblem'
+import { administerRefusal, type AdministerBlock } from './devicePermissions'
 import type { InstalledPlugin } from './plugins'
 import { skillFilesKey, supportingFiles } from './skillBundle'
 import { toolKey, type PortableTool, type ToolKind, type ToolSyncStatus, type WaitingTool } from './toolSync'
@@ -18,10 +19,12 @@ type McpEntry = McpConnectorManagement['connections'][number]
 export interface HostSetup {
   hostId: string
   connectors?: readonly InstalledConnector[]
-  mcp?: Pick<McpConnectorManagement, 'connections'>
+  /** `canAdminister` is false on a host this device may not set up. */
+  mcp?: Pick<McpConnectorManagement, 'connections'> & { canAdminister?: boolean; administerBlock?: AdministerBlock }
   skills?: readonly ManagedSkill[]
   plugins?: readonly InstalledPlugin[]
-  sync?: Pick<ToolSyncStatus, 'portable' | 'waiting'>
+  sync?: Pick<ToolSyncStatus, 'portable' | 'waiting'> &
+    Partial<Pick<ToolSyncStatus, 'hostId' | 'availability' | 'remotes'>>
 }
 
 /** What a host asks the person to do about an item; none when it only says how it is. */
@@ -36,6 +39,8 @@ export interface CustomizeHostItem {
   /** How it is there in a few words, already translated; empty when it is on and needs nothing. */
   state: string
   step?: CustomizeStep
+  /** What brought it, or Claude Code, decides about it: it is changed only on that host's own page. */
+  fixed?: true
 }
 
 export interface CustomizeRow {
@@ -50,6 +55,8 @@ export interface CustomizeRow {
   connector?: string
   /** The one repository it is kept to, by name; absent when it is for every project. */
   repository?: string
+  /** It as setup another host can take, without any secret; absent when it stays on its host. */
+  tool?: PortableTool
   /** One entry per host that has it or was sent it, in the order the hosts were given. */
   hosts: CustomizeHostItem[]
   /** It is on, or waits, on every host asked, and each of them answered. */
@@ -85,6 +92,22 @@ function placeOf(
   if (!item.limited) return { place: '' }
   const project = item.onlyOne ? portable?.[toolKey(item)]?.project : null
   return project ? { place: `repo:${project.remote}`, repository: project.name } : { place: `${hostId}:${item.id}` }
+}
+
+/** What a sent tool is compared by: the same words the item it becomes is compared by. */
+function toolSame(tool: PortableTool) {
+  const place = tool.project ? `repo:${tool.project.remote}` : ''
+  return JSON.stringify(
+    tool.kind === 'skill'
+      ? [place, ...skillKey(tool.source, tool.content ?? '', skillFilesKey(tool.files))]
+      : [place, '', ...transportKey(tool.transport)],
+  )
+}
+
+/** A host's setup of one of its items for another host, when that is the very item and not another of its name. */
+function toolOf(host: HostSetup, item: { kind: ToolKind; name: string }, same: string) {
+  const tool = host.sync?.portable[toolKey(item)]
+  return tool && toolSame(tool) === same ? { tool } : {}
 }
 
 function mcpState(entry: McpEntry, t: Translate): Omit<CustomizeHostItem, 'hostId' | 'id'> {
@@ -126,6 +149,7 @@ function mcpItems(host: HostSetup, t: Translate): Found[] {
       },
       host.sync?.portable,
     )
+    const same = JSON.stringify([place, entry.connector?.name ?? '', ...transportKey(connection.transport)])
     return {
       kind: 'mcp',
       name: connection.name,
@@ -133,8 +157,14 @@ function mcpItems(host: HostSetup, t: Translate): Found[] {
       source: transportText(connection.transport),
       ...(entry.connector ? { connector: entry.connector.name } : {}),
       ...(repository ? { repository } : {}),
-      same: JSON.stringify([place, entry.connector?.name ?? '', ...transportKey(connection.transport)]),
-      item: { hostId: host.hostId, id: connection.id, ...mcpState(entry, t) },
+      ...toolOf(host, { kind: 'mcp', name: connection.name }, same),
+      same,
+      item: {
+        hostId: host.hostId,
+        id: connection.id,
+        ...mcpState(entry, t),
+        ...(entry.connector ? { fixed: true as const } : {}),
+      },
     }
   })
 }
@@ -154,19 +184,26 @@ function skillItems(host: HostSetup, t: Translate): Found[] {
       },
       host.sync?.portable,
     )
+    const same = JSON.stringify([
+      place,
+      ...skillKey(source, skill.content, skillFilesKey(supportingFiles(skill.bundle))),
+    ])
+    const owned = source?.startsWith('plugin:') === true
     return {
       kind: 'skill',
       name: skill.name,
       description: skill.description,
       source: source ?? '',
-      ...(source?.startsWith('plugin:') ? { connector: source.slice(7) } : {}),
+      ...(owned ? { connector: source!.slice(7) } : {}),
       ...(repository ? { repository } : {}),
-      same: JSON.stringify([place, ...skillKey(source, skill.content, skillFilesKey(supportingFiles(skill.bundle)))]),
+      ...toolOf(host, { kind: 'skill', name: skill.name }, same),
+      same,
       item: {
         hostId: host.hostId,
         id: skill.id,
         on: skill.status === 'active',
         state: skill.status === 'active' ? '' : t('Off'),
+        ...(owned ? { fixed: true as const } : {}),
       },
     }
   })
@@ -190,24 +227,25 @@ const pluginItems = (host: HostSetup, t: Translate): Found[] =>
     description: plugin.description,
     source: plugin.source.location,
     same: plugin.source.location,
-    item: { hostId: host.hostId, id: plugin.id, on: plugin.enabled, state: plugin.enabled ? '' : t('Off') },
+    item: {
+      hostId: host.hostId,
+      id: plugin.id,
+      on: plugin.enabled,
+      state: plugin.enabled ? '' : t('Off'),
+      ...(plugin.claudeCodeId ? { fixed: true as const } : {}),
+    },
   }))
 
 /** A tool another host sent here, compared as the item it would become. */
 function waitingItem(host: HostSetup, entry: WaitingTool, t: Translate): Found {
   const tool: PortableTool = entry.tool
-  const place = tool.project ? `repo:${tool.project.remote}` : ''
   return {
     kind: tool.kind,
     name: tool.name,
     description: tool.kind === 'skill' ? tool.description : '',
     source: tool.kind === 'skill' ? (tool.source ?? '') : transportText(tool.transport),
     ...(tool.project ? { repository: tool.project.name } : {}),
-    same: JSON.stringify(
-      tool.kind === 'skill'
-        ? [place, ...skillKey(tool.source, tool.content ?? '', skillFilesKey(tool.files))]
-        : [place, '', ...transportKey(tool.transport)],
-    ),
+    same: toolSame(tool),
     item: { hostId: host.hostId, id: null, on: false, state: t('Review'), step: 'review' },
   }
 }
@@ -249,8 +287,10 @@ export function customizeRows(
       for (let copy = 2; rows.get(key)?.hosts.some((entry) => entry.hostId === item.hostId); copy++)
         key = `${base}#${copy}`
       const row = rows.get(key)
-      if (row) row.hosts.push(item)
-      else rows.set(key, { ...shown, key, hosts: [item], everywhere: false, differs: [] })
+      if (row) {
+        row.hosts.push(item)
+        row.tool ??= shown.tool
+      } else rows.set(key, { ...shown, key, hosts: [item], everywhere: false, differs: [] })
     }
   }
   const answered = hosts.filter((host) => host[READ[kind].list] !== undefined).length === everyHost
@@ -286,4 +326,18 @@ export function customizeNotes(row: CustomizeRow, nameOf: (hostId: string) => st
         .join(', '),
     }),
   )
+}
+
+/**
+ * Why a host cannot be given an item now, in the person's words; null when it can. A repository's item goes only where
+ * that repository is, and never becomes one for every project instead.
+ */
+export function cannotTake(row: Pick<CustomizeRow, 'kind' | 'tool'>, host: HostSetup, t: Translate): string | null {
+  if (host.mcp?.canAdminister === false) return t(administerRefusal(host.mcp.administerBlock ?? null))
+  // A connector or a plugin is set up on each host by itself, from what that host offers.
+  if (row.kind === 'connector' || row.kind === 'plugin') return null
+  if (!row.tool) return t('It stays on the host it is on.')
+  if (!host.sync) return t('Update Ramu on this host')
+  const remote = row.tool.project?.remote
+  return remote && !host.sync.remotes?.includes(remote) ? t('It does not have that repository.') : null
 }

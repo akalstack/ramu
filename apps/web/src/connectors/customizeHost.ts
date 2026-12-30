@@ -8,8 +8,6 @@ import type { ToolSettingsTarget } from './openToolSettings'
 const CHOSEN_KEY = 'ramu.customize.host'
 /** What is kept, and given to a picker as '', when every host is chosen. */
 const EVERY_HOST = 'every'
-/** Offers All hosts in the picker. Off until the list can also change what it shows. */
-const EVERY_HOST_KEY = 'ramu.customize.allHosts'
 
 /**
  * The host Customize shows, which is its own: a link's host while the person stays on it, else the one last chosen
@@ -40,7 +38,6 @@ export function useCustomizeHost(target: ToolSettingsTarget | null, active: bool
   const known = (host: string | null | undefined): host is string =>
     !!host && (!state || hosts.some((computer) => computer.id === host))
   const host = [linked?.host, chosen, first, activeHost].find(known) ?? ownHostId()
-  const offersEvery = hosts.length > 1 && deviceStorage.getItem(EVERY_HOST_KEY) === 'on'
-  const every = offersEvery && !linked && chosen === EVERY_HOST
-  return { host, hosts, offersEvery, every, choose }
+  const every = hosts.length > 1 && !linked && chosen === EVERY_HOST
+  return { host, hosts, every, choose }
 }
