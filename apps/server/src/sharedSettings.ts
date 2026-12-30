@@ -1,4 +1,5 @@
 import type { z } from 'zod'
+import { pairedSetting } from '@ramu/shared/chat/noticeRouting'
 import {
   portableSettings,
   sameValue,
@@ -34,6 +35,9 @@ export function applySettingEdits<T extends Record<string, unknown>>(
     if (!sameValue(field.value, edit.before) && !sameValue(field.value, edit.value))
       throw new Error(`Setting changed elsewhere: ${edit.path}. Reload before saving.`)
     setSettingValue(next, edit.path, edit.value)
+    // An agent, or an earlier app with a row for each half, names only one of the pair.
+    const pair = pairedSetting(edit.path)
+    if (pair && !edits.some(({ path }) => path === pair)) setSettingValue(next, pair, edit.value)
   }
   return validator.parse(next)
 }

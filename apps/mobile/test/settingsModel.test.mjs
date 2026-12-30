@@ -474,7 +474,7 @@ test('the phone offers what the desktop does for provider updates', () => {
   assert.ok(updates.every((row) => row.kind === 'toggle' && row.path.startsWith('providerBinaries.')))
 })
 
-const NOTICE_PATHS = ['Approvals', 'Questions', 'Finished', 'Failures', 'Routines', 'Reviews', 'Artifacts'].map(
+const NOTICE_PATHS = ['Questions', 'Failures', 'Finished', 'Routines', 'Reviews', 'Artifacts'].map(
   (name) => `notifications.notify${name}`,
 )
 

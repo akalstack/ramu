@@ -1,3 +1,4 @@
+import { withPairedSettings } from '@ramu/shared/chat/noticeRouting'
 import { useSay } from '../i18n'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AgentSettingMark, SettingsSnapshot, SharedSetting } from '@ramu/shared/settingsCompatibility'
@@ -228,8 +229,9 @@ export function useHostSettings(computerId: string, only = false, enabled = true
   }
 
   /** Saves a change everywhere it belongs, and keeps how that went for the rows it touched. */
-  const save = async (values: Values, undoing = false) => {
-    if (!values.length) return
+  const save = async (changed: Values, undoing = false) => {
+    if (!changed.length) return
+    const values = withPairedSettings(changed)
     const all = hosts()
     const plan = planScopedWrites(values, all, computerId, Date.now(), only ? computerId : undefined)
     const failed: string[] = []
@@ -273,7 +275,8 @@ export function useHostSettings(computerId: string, only = false, enabled = true
   const setAll = (values: Values) => void save(values)
   const set = (path: string, value: unknown) => setAll([[path, value]])
   /** Gives one host its own value, as an override or to bring it in line with the others. */
-  const setOn = (id: string, values: Values) =>
+  const setOn = (id: string, changed: Values) => {
+    const values = withPairedSettings(changed)
     void (id === computerId ? saver.save(values) : patchOn(id, values)).catch((error: unknown) =>
       showError(
         settingsSaveError(
@@ -283,6 +286,7 @@ export function useHostSettings(computerId: string, only = false, enabled = true
         ) ?? (error instanceof Error ? error.message : String(error)),
       ),
     )
+  }
   return {
     state: offlineSettings
       ? ({ status: 'ready', settings: offlineSettings, marks: [] } satisfies HostSettingsState)

@@ -29,7 +29,7 @@ export class NeedsYouNotices {
   observe(
     session: { id: string; taskId: string; parentId?: string | null },
     event: AgentEvent,
-    context: { goal?: ChatGoal | null; helpers?: number } = {},
+    context: { goal?: ChatGoal | null; helpers?: number; routineRun?: boolean } = {},
   ): void {
     if (session.parentId) return
     if (event.kind === 'user' && !automaticMessage(event)) this.finished.wrote(session.id)
@@ -43,7 +43,7 @@ export class NeedsYouNotices {
       if (!this.finished.announced(session.id)) this.dismiss(id)
       return
     }
-    const kind: NeedsYouNotice['kind'] | null =
+    const kind: 'done' | 'failed' | 'input' | null =
       event.state === 'needs-input'
         ? 'input'
         : event.state === 'failed'
@@ -56,8 +56,20 @@ export class NeedsYouNotices {
             ? 'done'
             : null
     if (!kind) return
+    // A routine's run says itself when it ended (`runEnded`); a turn before that is only a part of it.
+    if (kind === 'done' && context.routineRun) return
     // The chat it reports to says how it went; only a thread stopped on the person is worth its own notice.
     if (kind !== 'input' && this.reported(session.taskId)) return
+    this.setThread(session, kind)
+  }
+
+  /** A routine's run ended in this thread. `news` names the run when the apps should tell the person of it. */
+  runEnded(session: { id: string; taskId: string }, kind: 'done' | 'failed', news?: string): void {
+    if (!this.reported(session.taskId)) this.setThread(session, kind, news)
+  }
+
+  private setThread(session: { id: string; taskId: string }, kind: 'done' | 'failed' | 'input', routineRun?: string) {
+    const id = `agent:${session.id}`
     const body = kind === 'done' ? 'Finished' : kind === 'failed' ? 'Stopped with an error' : 'Needs your input'
     this.set(
       [
@@ -69,6 +81,7 @@ export class NeedsYouNotices {
           title: this.titleOf(session.taskId),
           body,
           at: Date.now(),
+          ...(routineRun ? { routineRun } : {}),
         },
         ...this.items.filter((item) => item.id !== id),
       ].slice(0, 50),
