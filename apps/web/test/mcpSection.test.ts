@@ -290,3 +290,71 @@ it('names what a server changed, and keeps the choices after a look at it', asyn
   fireEvent.click(screen.getByRole('button', { name: 'Keep my choices' }))
   await waitFor(() => expect(state.invoke.mock.calls).toContainEqual(['mcpConnectors.acceptChanges', 'alpha', 'c2']))
 })
+
+it('follows one server from being added to being removed', async () => {
+  const granted = [{ provider: 'codex', accountId: 'default', tools: [{ name: 'send', approval: 'connection' }] }]
+  const on = { status: 'connected', granted }
+  /** What the host says next. */
+  const becomes = async (extra: Partial<Row> | null, enabled = true) => {
+    const next = extra && row('alpha', extra)
+    state.rows = next ? [{ ...next, connection: { ...next.connection, enabled } }] : []
+    await announce()
+  }
+  const asked = (method: string) => state.invoke.mock.calls.filter(([name]) => name === method)
+  const theSwitch = () => screen.getAllByRole('switch')[0]!
+  state.rows = [row('alpha', { status: 'sign-in-required' })]
+  answer('mcpConnectors.signIn', () => ({ url: 'https://auth.example' }))
+  show()
+  fireEvent.click(await screen.findByRole('button', { name: 'Sign in' }))
+  await becomes({ status: 'sign-in-required', signingIn: true })
+  await screen.findByText('Signing in…')
+  // Signed in, it is turned on by itself.
+  await becomes({ signingIn: false })
+  await waitFor(() => expect(state.turnOns).toHaveLength(1))
+  state.rows = [row('alpha', on)]
+  await act(async () => state.turnOns[0]!.resolve())
+  fireEvent.click(await screen.findByText('Alpha'))
+  await waitFor(() => expect(theSwitch().getAttribute('aria-checked')).toBe('true'))
+  // An agent finds it down, then up again.
+  await becomes({ ...on, status: 'failed', problem: { kind: 'service-unavailable' } } as Partial<Row>)
+  await screen.findAllByText('Cannot be reached')
+  expect(theSwitch().getAttribute('aria-checked')).toBe('true')
+  await becomes(on)
+  await waitFor(() => expect(screen.queryByText('Cannot be reached')).toBeNull())
+  // Its sign-in ends, one tool needs more access, and it moves: each with what to do, and it stays on.
+  await becomes({ ...on, status: 'sign-in-required', problem: { kind: 'sign-in-required' } } as Partial<Row>)
+  await screen.findAllByRole('button', { name: 'Sign in' })
+  await becomes({
+    ...on,
+    status: 'insufficient-permission',
+    problem: { kind: 'insufficient-permission', moreAccess: true },
+  } as Partial<Row>)
+  await screen.findAllByText('Needs more access')
+  expect(buttons('Sign in').length).toBeGreaterThan(0)
+  await becomes({
+    ...on,
+    status: 'failed',
+    problem: { kind: 'wrong-address', movedTo: 'https://new.example/mcp' },
+  } as Partial<Row>)
+  fireEvent.click(await screen.findByRole('button', { name: 'Use this address' }))
+  await waitFor(() => expect(asked('mcpConnectors.save')).toHaveLength(1))
+  expect(asked('mcpConnectors.save')[0]).toMatchObject([
+    'mcpConnectors.save',
+    { transport: { url: 'https://new.example/mcp' } },
+    'alpha',
+  ])
+  // Another address is another server, so it says that it waits to be turned on.
+  await becomes({ turnOnAgain: true } as Partial<Row>)
+  await screen.findByText('Its address or command changed, so its tools have to be turned on again.')
+  // On again, then off, then removed.
+  await becomes(on)
+  await waitFor(() => expect(theSwitch().getAttribute('aria-checked')).toBe('true'))
+  fireEvent.click(theSwitch())
+  await waitFor(() => expect(asked('mcpConnectors.save')).toHaveLength(2))
+  expect(asked('mcpConnectors.save')[1]![1]).toMatchObject({ enabled: false })
+  await becomes({ status: 'disabled', granted }, false)
+  await waitFor(() => expect(theSwitch().getAttribute('aria-checked')).toBe('false'))
+  await becomes(null)
+  await waitFor(() => expect(screen.queryAllByText('Alpha')).toEqual([]))
+  expect(state.notified).toEqual([])
+})

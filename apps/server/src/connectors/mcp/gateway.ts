@@ -469,7 +469,7 @@ export class ExternalMcpGateway {
       // Do not surface upstream messages: they can contain headers, URLs, arguments or credentials.
       const problem = toolCallProblem(error, readOnly, signal.aborted)
       if (problem.sessionEnded) this.forget(connection.id, entry)
-      if (problem.connection && !signal.aborted) this.failedCall(connection, problem.connection)
+      if (problem.connection && !signal.aborted) this.failedCall(connection, entry, problem.connection)
       // The durable pending record still identifies an uncertain call if updating it fails.
       try {
         this.host.record({ ...call, outcome: problem.outcome })
@@ -489,9 +489,18 @@ export class ExternalMcpGateway {
   }
 
   /** One tool the account may not use, or a busy service, says nothing about the server's other tools. */
-  private failedCall(connection: McpConnectorConnection, problem: McpConnectorConnectionError) {
-    if (problem.kind === 'sign-in-required' || problem.detail.moreAccess || problem.detail.retryAfter)
-      this.failed(connection, problem)
+  private failedCall(connection: McpConnectorConnection, entry: Connection, problem: McpConnectorConnectionError) {
+    const neverReached = problem.statusCode === undefined
+    if (
+      problem.kind !== 'sign-in-required' &&
+      !neverReached &&
+      !problem.detail.moreAccess &&
+      !problem.detail.retryAfter
+    )
+      return
+    // The next call reads the tools first, which says whether the server works again.
+    entry.catalog = undefined
+    this.failed(connection, problem)
   }
 
   async close() {

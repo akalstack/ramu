@@ -390,9 +390,10 @@ export class ExternalSessionTools {
     const recent = this.recent.get(this.key(source))
     const seen =
       recent && Date.now() - recent.at < RECENT_MS ? recent.entries.find((item) => item.name === name) : undefined
-    if (seen) return seen
-    const service = this.service()
-    const connections = approvedFor(service, source).filter(({ id }) => name.includes(`-${short(id)}__`))
+    const approved = approvedFor(this.service(), source)
+    // One turned off or removed since that list is no longer there to call.
+    if (seen && approved.some(({ id }) => id === seen.connectionId)) return seen
+    const connections = approved.filter(({ id }) => name.includes(`-${short(id)}__`))
     // Two servers with one mark are told apart only by the whole list.
     if (connections.length !== 1) return (await this.list(source, signal)).find((item) => item.name === name)
     const connection = connections[0]!

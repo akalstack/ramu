@@ -218,18 +218,7 @@ it('keeps the policy itself readable for a version that knows nothing of reviews
   expect(Object.keys(saved).sort()).toEqual(['calls', 'hostId', 'policy', 'version'])
   expect(Object.keys(saved.policy).sort()).toEqual(['accounts', 'connections', 'grants'])
   expect(Object.keys(saved.policy.grants[0]!).sort()).toEqual(
-    [
-      'accountIds',
-      'catalogRevision',
-      'connectionId',
-      'id',
-      'off',
-      'provider',
-      'revision',
-      'scope',
-      'shared',
-      'tools',
-    ].sort(),
+    ['accountIds', 'catalogRevision', 'connectionId', 'id', 'provider', 'revision', 'scope', 'shared', 'tools'].sort(),
   )
 })
 
