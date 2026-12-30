@@ -34,6 +34,7 @@ import {
   type RevocationResult,
   type StoredOAuth,
 } from './oauth'
+import { scopesOfTools } from './toolScopes'
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { connectionProblem, McpConnectorConnectionError } from './errors'
 import { mcpProblemView, type McpConnectionProblem } from '@ramu/shared/mcpProblem'
@@ -243,7 +244,10 @@ export class McpConnectorService {
     const lacksAccess = current?.status === 'insufficient-permission' && !current.problem?.moreAccess
     if (current?.status === 'sign-in-required' || lacksAccess) status = 'sign-in-required'
     else if (current?.status === 'unsupported') status = 'unsupported'
-    else if (current?.status === 'connected' && inspection?.revision === connection.revision)
+    else if (
+      (current?.status === 'connected' || current?.problem?.moreAccess) &&
+      inspection?.revision === connection.revision
+    )
       status = this.policy.hasApproval(provider, accountId, connection.id) ? 'ready' : 'approval-needed'
     return { status, checkedAt: current?.checkedAt ?? null }
   }
@@ -610,7 +614,12 @@ export class McpConnectorService {
         })
         this.changed()
       },
-      challenge: () => signInChallenge(transport.url, network.fetch),
+      challenge: async () => {
+        const challenge = await signInChallenge(transport.url, network.fetch)
+        if (challenge.scope) return challenge
+        const scope = await this.scopeOfTools(connection).catch(() => undefined)
+        return { ...challenge, ...(scope ? { scope } : {}) }
+      },
       failed: (signIn) => fail({ kind: 'sign-in-required', signIn }),
       close: () => {
         void network.close()
@@ -635,6 +644,32 @@ export class McpConnectorService {
       this.noteProblem(connection, 'sign-in', reached ?? connectionProblem(cause))
       // eslint-disable-next-line preserve-caught-error -- upstream causes may contain credentials
       throw new Error(problemText(connection, problem))
+    }
+  }
+
+  /** What the tools the person turned on need, read as anyone sees them; before any is on, what they all need. */
+  private async scopeOfTools(connection: McpConnectorConnection): Promise<string | undefined> {
+    if (connection.transport.type !== 'http') return undefined
+    const { [OAUTH_REFERENCE_NAME]: _signIn, ...headerSecretRefs } = connection.transport.headerSecretRefs
+    const signal = AbortSignal.timeout(15_000)
+    const client = await this.connect(
+      { ...connection, transport: { ...connection.transport, headerSecretRefs } },
+      {
+        hostId: this.storage.hostId,
+        provider: connection.providers[0] ?? 'claude-code',
+        accountId: '',
+        projectId: null,
+        role: 'interactive',
+        externalToolsAllowed: true,
+      },
+      signal,
+    )
+    try {
+      const grants = this.policy.snapshot().grants.filter((grant) => grant.connectionId === connection.id)
+      const on = new Set(grants.flatMap((grant) => grant.tools.map((tool) => tool.name)))
+      return await scopesOfTools(client, (tool) => !grants.length || on.has(tool), signal)
+    } finally {
+      await client.close().catch(() => {})
     }
   }
 
@@ -800,6 +835,11 @@ export class McpConnectorService {
   private async runCheck(connection: McpConnectorConnection, selection: McpConnectorSelection) {
     const connectionId = connection.id
     const epoch = Symbol()
+    const before = this.checks.get(connectionId)
+    const lacks =
+      before?.revision === connection.revision && before.problem?.moreAccess
+        ? { status: statusOf(before.problem), problem: before.problem, reason: before.reason }
+        : null
     try {
       await this.release(connectionId)
       if (this.closed) throw new Error('MCP connector management is closed')
@@ -842,7 +882,8 @@ export class McpConnectorService {
       this.inspections.set(connectionId, result)
       this.checks.set(connectionId, {
         revision: connection.revision,
-        status: 'connected',
+        // Its list answers without the access one of its tools needs; only signing in adds that.
+        ...(lacks ?? { status: 'connected' as const }),
         checkedAt: result.checkedAt,
         toolCount: result.tools.length,
       })

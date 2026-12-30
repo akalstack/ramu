@@ -37,7 +37,7 @@ function messageOf(kind: McpProblemKind, statusCode: number | undefined, detail:
   if (detail.storeLocked)
     return 'The secure credential store of this host is unavailable or locked, so what is saved for this server could not be read.'
   if (detail.moreAccess)
-    return 'The sign-in to the external service does not include the access this needs. The person can allow it in Customize → MCP servers.'
+    return 'This needs a sign-in to the external service, or more access than the one there is has. The person can allow it in Customize → MCP servers. The other tools of this server still work.'
   if (statusCode === 429)
     return `The external service has too many requests. ${detail.retryAfter ? `Try again in ${detail.retryAfter} seconds.` : 'Try again later.'}`
   return MESSAGES[kind]

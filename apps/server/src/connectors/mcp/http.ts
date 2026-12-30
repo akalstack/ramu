@@ -24,6 +24,7 @@ import {
   shareTokenRefresh,
   type StoredOAuth,
 } from './oauth'
+import { scopesIn } from './toolScopes'
 
 const privateV4 = new BlockList()
 for (const [address, prefix] of [
@@ -228,9 +229,8 @@ function retryAfter(response: Response): { retryAfter?: number } {
 /** The access a 403 names as missing, unless the sign-in already has all of it: asking again would change nothing. */
 function missingScope(response: Response, granted: string | undefined): string | undefined {
   const { error, scope } = extractWWWAuthenticateParams(response)
-  if (error !== 'insufficient_scope' || !scope || scope.length > 2000) return undefined
-  // The characters a scope may have (RFC 6749), so nothing else a service writes there is passed on.
-  const wanted = scope.split(' ').filter((entry) => /^[\x21\x23-\x5B\x5D-\x7E]+$/.test(entry))
+  if (error !== 'insufficient_scope') return undefined
+  const wanted = scopesIn(scope)
   const have = new Set(granted?.split(' '))
   return wanted.some((entry) => !have.has(entry)) ? wanted.join(' ') : undefined
 }

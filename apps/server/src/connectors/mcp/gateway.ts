@@ -7,6 +7,7 @@ import type { McpConnectorConnection } from '@ramu/shared/mcp'
 import { McpConnectorPolicy, mcpConnectorCatalogRevision, type ExternalMcpSession } from './policy'
 import { needsPerson } from './asks'
 import { CallQueue } from './callQueue'
+import { accessAsked, toolNeedsAccess } from './toolScopes'
 import {
   connectionProblem,
   McpAnswerTooLarge,
@@ -454,6 +455,9 @@ export class ExternalMcpGateway {
     signal: AbortSignal,
   ): Promise<CallToolResult> {
     this.host.record(structuredClone(call))
+    const { transport } = connection
+    // It gave its tools without a sign-in, so a refusal is about this tool and not about the server.
+    const open = transport.type === 'http' && !Object.keys(transport.headerSecretRefs).length
     let result: CallToolResult
     try {
       result = (await entry.client.callTool({ name: call.toolName, arguments: args }, undefined, {
@@ -465,9 +469,15 @@ export class ExternalMcpGateway {
         onprogress: () => {},
       })) as CallToolResult
       if (Buffer.byteLength(JSON.stringify(result)) > 2 * 1024 * 1024) throw new McpAnswerTooLarge()
+      const asked = accessAsked(result)
+      if (asked) throw asked
     } catch (error) {
       // Do not surface upstream messages: they can contain headers, URLs, arguments or credentials.
-      const problem = toolCallProblem(error, readOnly, signal.aborted)
+      const problem = toolCallProblem(
+        !signal.aborted && open && connectionProblem(error).kind === 'sign-in-required' ? toolNeedsAccess() : error,
+        readOnly,
+        signal.aborted,
+      )
       if (problem.sessionEnded) this.forget(connection.id, entry)
       if (problem.connection && !signal.aborted) this.failedCall(connection, entry, problem.connection)
       // The durable pending record still identifies an uncertain call if updating it fails.

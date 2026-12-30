@@ -650,7 +650,7 @@ export function McpServerDetail({
         <p role="alert" className="m-0 text-caption text-bad">
           {checkError}
         </p>
-      ) : problem ? null : !tools ? (
+      ) : problem && !entry.problem?.moreAccess ? null : !tools ? (
         <p className="m-0 text-caption text-(--text-3)">
           {checking ? t('Connecting…') : t('Check the connection to see its tools.')}
         </p>

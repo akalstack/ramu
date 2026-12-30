@@ -329,7 +329,7 @@ it('follows one server from being added to being removed', async () => {
     status: 'insufficient-permission',
     problem: { kind: 'insufficient-permission', moreAccess: true },
   } as Partial<Row>)
-  await screen.findAllByText('Needs more access')
+  await screen.findAllByText('A tool needs sign-in')
   expect(buttons('Sign in').length).toBeGreaterThan(0)
   await becomes({
     ...on,

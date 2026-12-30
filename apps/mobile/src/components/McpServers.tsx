@@ -39,6 +39,7 @@ import {
 } from '@ramu/shared/mcpUse'
 import { displayName } from '@ramu/shared/browseCatalog'
 import { mcpProblemView, mcpServerHost, movedMcpServer } from '@ramu/shared/mcpProblem'
+import { revocationNotice } from '@ramu/shared/mcpRevocation'
 import { AGENT_PROVIDERS, providerName } from '@ramu/shared/providers/providers'
 import { mcpLogins } from '@ramu/shared/toolSync'
 import { Download, Plus } from '../icons'
@@ -686,6 +687,17 @@ function ServerDetail({
       .finally(() => setPlacing(false))
   }
   const where = placeOfScope(connection.scope)
+  const hasSignIn = connection.transport.type === 'http' && 'mcp-oauth' in connection.transport.headerSecretRefs
+  /** What signing out did at the service, until the sheet is closed. */
+  const [signedOut, setSignedOut] = useState<string | null>(null)
+  const signOut = () =>
+    void store.invoke(hostId, 'mcpConnectors.disconnect', connection.id).then(
+      (result) => {
+        setSignedOut(revocationNotice(result))
+        onChanged()
+      },
+      (reason) => showError(messageOf(reason), { again: true }),
+    )
   const check = async () => {
     const first = logins[0]
     if (!first) {
@@ -959,6 +971,44 @@ function ServerDetail({
           />
         </View>
       ) : null}
+      {hasSignIn ? (
+        <SheetGroup>
+          <SheetOption
+            title={entry.status === 'sign-in-required' ? say('Needs sign-in') : say('Signed in')}
+            trailing={
+              <Button
+                kind="ghost"
+                size="sm"
+                title={say('Disconnect')}
+                disabled={!canAdminister || working}
+                onPress={signOut}
+              />
+            }
+          />
+        </SheetGroup>
+      ) : signedOut ? (
+        <T
+          size={font.caption}
+          tone="text2"
+          accessibilityLiveRegion="polite"
+          style={{ paddingHorizontal: space.l, paddingTop: space.m }}
+        >
+          {say(signedOut)}
+        </T>
+      ) : null}
+      {hasSignIn && problem?.action !== 'sign-in' ? (
+        <View style={{ paddingHorizontal: space.l, paddingTop: space.m }}>
+          <McpSignIn
+            hostId={hostId}
+            connectionId={connection.id}
+            label={say('Sign in again')}
+            disabled={!canAdminister}
+            waiting={signingIn}
+            onStarted={onSignInStarted}
+            onDone={onChanged}
+          />
+        </View>
+      ) : null}
       {connection.enabled && entry.changes ? (
         <SheetGroup
           footer={
@@ -1025,7 +1075,7 @@ function ServerDetail({
         <T size={font.caption} tone="bad" style={{ paddingHorizontal: space.l }} accessibilityLiveRegion="polite">
           {checkError}
         </T>
-      ) : problem ? null : tools ? (
+      ) : problem && !entry.problem?.moreAccess ? null : tools ? (
         <>
           <Card style={{ marginHorizontal: space.l }}>
             {paged.shown.map((tool, index) => (

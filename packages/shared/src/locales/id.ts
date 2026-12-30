@@ -7331,6 +7331,9 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Running now': 'Sedang berjalan',
   'Needs approval': 'Butuh persetujuan',
   'Needs sign-in': 'Butuh masuk',
+  'A tool needs sign-in': 'Satu alat butuh masuk',
+  'One of the tools of {name} works only with your account. The others work without signing in.':
+    'Salah satu alat {name} hanya berfungsi dengan akun Anda. Yang lain berfungsi tanpa masuk.',
   'Has a question': 'Ada pertanyaan',
   'Choose a model': 'Pilih model',
   'Branch actions': 'Aksi branch',

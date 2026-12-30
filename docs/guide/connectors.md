@@ -71,7 +71,7 @@ A switch moves at once and goes back with the reason if the host refuses. Changi
 
 **Importing.** The dialog lists each server found once, with its address or command, the files and repositories it is in, and the agents that have it. Two servers with one name and different addresses stay two. Tick one or several, then choose who uses them. Ramu keeps its own copy and gives it to the agents you choose; the original files are not changed, and later edits to them don't reach Ramu's copy. A server from your own files starts out working everywhere, one from a repository in that repository. A server marked **Imported** is already in the list. One that can't be imported says why, such as an address with a key in it or a command this host doesn't have.
 
-**Keys.** Ramu never reads a key out of those files for you. A server that needs one says **Needs** with the name of its header or variable, and asks for the value in its details; one that signs in through the browser shows **Sign in**. A server that works without a sign-in and also offers one has **Sign in** beside **Turn on**, and you can leave it. It counts as on only once agents really have it. **Not needed** drops a key the server works without.
+**Keys.** Ramu never reads a key out of those files for you. A server that needs one says **Needs** with the name of its header or variable, and asks for the value in its details; one that signs in through the browser shows **Sign in**. A server that works without a sign-in and also offers one has **Sign in** beside **Turn on**, and you can leave it. Signing in there asks only for the access its tools that are on say they need, so turn off the ones you don't want first. Once signed in, its details say so, with **Sign in again** and **Disconnect**. It counts as on only once agents really have it. **Not needed** drops a key the server works without.
 
 **Turning on.** Each server is turned on by itself, so you can use the others, or close its details, while one connects. When the host is slow to answer, the row says **Still waiting for** it and offers **Try again**. A turn-on whose answer was lost reads the server's real state again before it offers **Turn on**. One that could not turn on says why, with **Try again**, also right after you add or import it or sign in. A thread that is already open gets the server's tools with your next message, once nothing in it is running.
 
@@ -79,6 +79,7 @@ A switch moves at once and goes back with the reason if the host refuses. Changi
 
 **When one doesn't work.** Its details say why and what to do:
 
+- **A tool needs sign-in:** one of its tools works only with your account. The others keep working, and **Sign in** adds it.
 - **Needs more access:** one of its tools needs more than your sign-in allows. **Sign in** asks for that as well.
 - **Credentials locked:** the host's credential store is locked. Unlock it there; you don't need to sign in again.
 - **Busy:** the service asked Ramu to wait.
