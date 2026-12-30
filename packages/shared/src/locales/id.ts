@@ -13272,7 +13272,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'On your hosts': 'Di host Anda',
   'Add on a host': 'Tambah di sebuah host',
   'Could not add it on {0}: {1}': 'Tidak bisa menambahkannya di {0}: {1}',
-  'Turn off everywhere': 'Matikan di semua',
+  'Turn off everywhere': 'Matikan di mana saja',
   'Open there': 'Buka di sana',
   'Remove from {0}': 'Hapus dari {0}',
   'Dismissed there before. Add it on that host.': 'Pernah ditutup di sana. Tambahkan di host itu.',
