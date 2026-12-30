@@ -1,5 +1,6 @@
 import { SYSTEM_PROMPT_DYNAMIC_BOUNDARY, type CanUseTool, type Options } from '@anthropic-ai/claude-agent-sdk'
 import type { AgentSessionInfo, AppPreferences, McpConnection } from '@ramu/shared/types'
+import { ACCOUNT_PRIVACY_PREAMBLE } from './agentInstructions'
 import { HELPER_PROMPT, helperPromptTail } from './guidance'
 import { claudeMcpServers, claudeMcpEnvironment } from '../providers/claudeMcp'
 import { providerAdapter } from '../providers/adapters'
@@ -57,6 +58,8 @@ export function claudeOneOffOptions({
 }): Options {
   return {
     cwd,
+    // What this writes is saved or published (memories, titles, commit messages), and Claude Code adds the login's email.
+    systemPrompt: ACCOUNT_PRIVACY_PREAMBLE,
     tools: [],
     maxTurns: 1,
     abortController: abort,

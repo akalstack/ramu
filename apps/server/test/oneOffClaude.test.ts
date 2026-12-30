@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { DEFAULT_AGENT_SETTINGS, type AgentSessionInfo, type ProviderCatalog } from '@ramu/shared/types'
 import { AgentService, type QueryFn } from '../src/agent'
+import { ACCOUNT_PRIVACY_PREAMBLE } from '../src/agent/agentInstructions'
 import { answerOnFork } from '../src/agent/aside'
 import { openDb, type Db } from '../src/db'
 import { configureProviderAccounts, configureProviderBinaries } from '../src/providers/providerBinaries'
@@ -85,6 +86,7 @@ it('runs a one-off Claude answer without hooks, MCP, connectors or a saved sessi
   expect(answer.message).toBe('Add login form')
   const [options] = seen
   expect(options).toMatchObject({
+    systemPrompt: ACCOUNT_PRIVACY_PREAMBLE,
     tools: [],
     maxTurns: 1,
     persistSession: false,

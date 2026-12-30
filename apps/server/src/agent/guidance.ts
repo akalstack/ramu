@@ -8,6 +8,7 @@ import { USER_TERMINAL_GUIDE } from './userTerminalTools'
 import { QUESTION_PREAMBLE } from '@ramu/shared/chat/questions'
 import { ADVISOR_PREAMBLE } from './advisor'
 import {
+  ACCOUNT_PRIVACY_PREAMBLE,
   CHECKS_PREAMBLE,
   FILE_LINK_PREAMBLE,
   FULL_TEXT_PREAMBLE,
@@ -191,6 +192,7 @@ export function sessionGuidance(sections: GuidanceSections): string {
     sections.subagents === 'asked' && SUBAGENTS_ASKED_GUIDANCE,
     sections.subagents === 'off' && SUBAGENTS_OFF,
     sections.memory?.protocol,
+    ACCOUNT_PRIVACY_PREAMBLE,
     // From here on the text varies by project or thread.
     sections.scratchpad && scratchpadGuidance(sections.scratchpad),
     sections.renamedFolders,
@@ -238,6 +240,7 @@ export const HELPER_PROMPT = `You are a helper agent in Ramu. Another agent's th
 - Do the work yourself: do not start threads, helpers or sub-agents.
 - Test only what you changed; the thread that asked runs the whole repository's checks once.
 - Ramu's tools are available through its MCP server; use them only when the request needs them. Ask the person only for a decision the request cannot go on without.
+- ${ACCOUNT_PRIVACY_PREAMBLE}
 - Do the work without waiting for replies, then end with one final message that answers the request directly and concisely, with file paths and line numbers where they help. That message is sent back to the thread that asked, as your answer.`
 
 /** A helper's whole prompt: the fixed opening, then what varies between helpers (the person's rules, attribution). */
