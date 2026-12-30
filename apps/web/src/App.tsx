@@ -147,6 +147,7 @@ import {
 import { EMPTY_TASK_UI, NEW_CHAT, NEW_CHAT_EVENT, panelTabs, THREADS_VIEW } from './workspace/workspaceModel'
 import { useChatHidden, useThreadAsked } from './workspace/layoutPrefs'
 import { listRange, panelContent } from './workspace/paneSizes'
+import { useOffersBrowser } from './workspace/useOffersBrowser'
 import { useSidebarRoom } from './workspace/useRoom'
 
 /** Below this window width the list column folds behind the sidebar toggle. */
@@ -225,6 +226,7 @@ function Shell() {
   const hostEvents = useHostRuntime()
   const { activeHost, select } = useHostSelection()
   const { id: shownHost, invoke: hostInvoke } = useHost()
+  const offersBrowser = useOffersBrowser()
   const { ui } = ws
   const needsYouItems = useNeedsYouItems()
   const { model: needsYouModel, count: needsYouCount } = needsYouItems
@@ -544,6 +546,7 @@ function Shell() {
         {
           invoke: hostInvoke,
           hostId: shownHost,
+          offersBrowser,
           openPalette: setPalette,
           toggleSidebar,
           resetPaneSizes: () => {
@@ -630,6 +633,7 @@ function Shell() {
       computers?.scope,
       select,
       hostInvoke,
+      offersBrowser,
       language,
       actionContext,
       section,
@@ -684,7 +688,7 @@ function Shell() {
           )
         const asLink = () => {
           const taskId = ws.ui.activeTaskId
-          if (linkTargetFrom(deviceStorage.getItem(LINK_TARGET_KEY)) === 'integrated' && taskId) {
+          if (linkTargetFrom(deviceStorage.getItem(LINK_TARGET_KEY)) === 'integrated' && taskId && offersBrowser) {
             latestShowThreadPane.current()
             ws.openView(taskId, { kind: 'browser', url })
           } else void ramu.invoke('app.openExternal', url).catch(() => {})
@@ -705,21 +709,21 @@ function Shell() {
           .catch(() => finish(asLink))
           .finally(() => clearTimeout(timer))
       }),
-    [ws, activeHost],
+    [ws, activeHost, offersBrowser],
   )
 
   // A clicked link the person chose to open in the integrated browser opens as a tab in the thread on screen; with no
-  // thread open there is nowhere to put it, so it goes to their own browser instead of being lost.
+  // thread open, or on a host whose browser this device may not use, it goes to their own browser instead of being lost.
   useEffect(
     () =>
       ramu.on('browser:open-link', ({ url }) => {
         const taskId = ws.ui.activeTaskId
-        if (taskId) {
+        if (taskId && offersBrowser) {
           latestShowThreadPane.current()
           ws.openView(taskId, { kind: 'browser', url })
         } else void ramu.invoke('app.openExternal', url).catch(() => {})
       }),
-    [ws],
+    [ws, offersBrowser],
   )
 
   // The start screen shows for New chat, and when nothing is open yet.

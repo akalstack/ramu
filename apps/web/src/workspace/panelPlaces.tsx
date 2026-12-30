@@ -16,10 +16,9 @@ import {
 } from '@/icons'
 import { OPEN_PLACE_LABELS, openPlaces, type FilledPlace, type OpenPlace } from '@ramu/shared/chat/openPlaces'
 import { useViewOnly } from '../composer/useViewOnly'
-import { ownHostId } from '../hosts'
 import { t, useLanguage } from '../i18n'
 import { formatKeys, useShortcutOverrides } from '../shortcutOverrides'
-import { useHost } from './HostProvider'
+import { useOffersBrowser } from './useOffersBrowser'
 import { useWorkspace } from './workspace'
 
 /** Each place's icon and the command whose shortcut opens it, with that command's default keys. */
@@ -65,12 +64,10 @@ export function usePlaces({
   has: ReadonlySet<FilledPlace>
 }): PlaceEntry[] {
   useLanguage()
-  const { id: host } = useHost()
   const viewOnly = useViewOnly()
   const bindings = useWorkspace().bindings[taskId]
   const [overrides] = useShortcutOverrides()
-  // The browser runs in this computer's desktop app, so it is offered only for this computer's threads.
-  const browser = typeof window.ramu?.invoke === 'function' && host === ownHostId()
+  const browser = useOffersBrowser()
   // A chat's Changes has its own picker of repositories. Elsewhere, a folder without Git has no changes to show.
   const git = chat || !bindings?.length || bindings.some((binding) => !binding.folderOnly)
   const session = !!sessionId

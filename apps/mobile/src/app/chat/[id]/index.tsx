@@ -2284,6 +2284,7 @@ function ChatView({
     has: everyAgent(chat).length ? new Set<FilledPlace>([...filled.has, 'agents']) : filled.has,
     started: !!chat.sessionId,
     onHost: !!chat.taskId,
+    mayBrowse: store.mayUse(chat.computerId, 'browser'),
     fork: !!forkSourceId,
     ownCheckout: !!live && !live.isolated,
     otherHosts: otherHosts.length > 0,

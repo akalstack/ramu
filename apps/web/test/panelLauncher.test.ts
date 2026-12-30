@@ -71,6 +71,8 @@ describe('the + menu', () => {
       labelOf: (p) => OPEN_PLACE_LABELS[p],
     })
     expect(url[0]).toEqual({ key: 'url:http://localhost:3000', kind: 'url', url: 'http://localhost:3000' })
+    const noBrowser = { query: 'localhost:3000', places: ['files' as const], files, labelOf: () => 'Files' }
+    expect(panelMenuResults(noBrowser)).toEqual([])
   })
 
   it('marks places that already have an open tab', () => {

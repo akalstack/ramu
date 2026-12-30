@@ -42,7 +42,10 @@ vi.mock('react', async () => ({
       })
   },
 }))
-vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ ...state.host, invoke: state.invoke }) }))
+vi.mock('../src/workspace/HostProvider', () => ({
+  useHost: () => ({ ...state.host, invoke: state.invoke }),
+  useHostConnection: () => ({ name: 'Mac mini', connecting: false, offline: false }),
+}))
 vi.mock('../src/workspace/workspace', () => ({
   onHostEvent: () => () => {},
   useWorkspaceTask: () => ({ status: 'running' }),
