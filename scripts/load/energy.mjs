@@ -88,8 +88,6 @@ async function measure() {
   await page._connection
     .toImpl(page)
     .delegate._mainFrameSession._client.send('Emulation.setFocusEmulationEnabled', { enabled: false })
-  // Shown without focus, it never loses it; what the app does then is what is measured here.
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].emit('blur'))
   const { code } = await places[1].connection.invoke('network.pair', 'owner')
   await page.evaluate(
     ([url, code]) => window.ramu.invoke('computers.pair', url, code, 'Second host'),
@@ -120,6 +118,8 @@ async function measure() {
   await delay(15_000)
 
   const read = async (name, sight) => {
+    // Shown without focus, it never loses it; what the app does then is what is measured here.
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].emit('blur'))
     await delay(4000)
     const metrics = async () =>
       Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(({ name, value }) => [name, value]))
