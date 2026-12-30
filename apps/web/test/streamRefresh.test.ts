@@ -41,6 +41,12 @@ it('shows a sent message at once', () => {
   expect(streamWait('result', true)).toBeNull()
 })
 
+it('draws a reply less often while another app is in front, and what the person must see still at once', () => {
+  expect(streamWait('text', true, false)).toBeGreaterThan(streamWait('text', true)!)
+  expect(streamWait('result', true, false)).toBeNull()
+  expect(streamWait('text', false, false)).toBe(streamWait('text', false))
+})
+
 it('lets what streams in a hidden thread wait, but not its messages, questions or end', () => {
   const { shown, refresh } = stream()
   for (let ms = 0; ms < 4000; ms += 50) {

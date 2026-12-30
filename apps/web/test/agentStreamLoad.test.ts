@@ -129,6 +129,7 @@ async function open() {
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('document', { documentElement: { dataset: {} } })
   vi.stubGlobal('window', {
     event: undefined,
     HTMLIFrameElement: class {},

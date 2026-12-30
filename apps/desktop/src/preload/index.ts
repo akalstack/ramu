@@ -10,12 +10,16 @@ let controlsInset = process.platform === 'darwin' ? 84 : 0
 const applyWindowChrome = () =>
   document.documentElement?.style.setProperty('--window-controls-inset', `${controlsInset}px`)
 window.addEventListener('DOMContentLoaded', applyWindowChrome, { once: true })
-ipcRenderer.on('ramu:window-chrome', (_event, chrome: { controlsInset: number; alwaysScrollbars: boolean }) => {
-  controlsInset = chrome.controlsInset
-  applyWindowChrome()
-  if (chrome.alwaysScrollbars) document.documentElement.dataset.scrollbars = 'always'
-  else delete document.documentElement.dataset.scrollbars
-})
+ipcRenderer.on(
+  'ramu:window-chrome',
+  (_event, chrome: { controlsInset: number; alwaysScrollbars: boolean; behind?: boolean }) => {
+    controlsInset = chrome.controlsInset
+    applyWindowChrome()
+    if (chrome.alwaysScrollbars) document.documentElement.dataset.scrollbars = 'always'
+    else delete document.documentElement.dataset.scrollbars
+    document.documentElement.toggleAttribute('data-behind', chrome.behind === true)
+  },
+)
 
 const deviceState = (() => {
   try {

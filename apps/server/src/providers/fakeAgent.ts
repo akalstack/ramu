@@ -357,13 +357,16 @@ const STREAM_WORDS =
 
 /**
  * A turn that streams like a real model, for the performance harness: `[stream secs=60 rate=30]` sends `rate` text
- * deltas a second as partial messages, with a command between replies, for `secs` seconds or until stopped.
+ * deltas a second as partial messages, with a command between replies, for `secs` seconds or until stopped. With
+ * `steps=3000` it has taken that many steps before.
  */
 async function* streamTurn(options: Options, spec: string): AsyncGenerator<SDKMessage, void> {
   const number = (name: string, fallback: number) => Number(new RegExp(`${name}=([\\d.]+)`).exec(spec)?.[1] ?? fallback)
   const until = Date.now() + number('secs', 60) * 1000
   const gap = 1000 / Math.max(1, number('rate', 30))
   const signal = options.abortController?.signal
+  // The steps behind a turn that has worked for hours, all in this one turn.
+  for await (const step of stepsTurn(options, number('steps', 0))) if (step.type !== 'result') yield step
   let word = 0
   for (let reply = 0; Date.now() < until && !signal?.aborted; reply += 1) {
     const id = `stream-${randomUUID()}`

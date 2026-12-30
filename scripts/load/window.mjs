@@ -14,10 +14,10 @@ const sum = (times) => ({
 })
 
 /** Opens the built app of `checkout` on the running service and gives what each step took. */
-export async function openDesktop(checkout, env, keep) {
+export async function openDesktop(checkout, env, keep, { hideable = false } = {}) {
   const began = performance.now()
   const app = await electron.launch({
-    args: [join(checkout, 'apps/desktop')],
+    args: [...(hideable ? ['-r', join(import.meta.dirname, 'hideable.cjs')] : []), join(checkout, 'apps/desktop')],
     cwd: join(checkout, 'apps/desktop'),
     // The test's own folder answers `git` and `gh`; the app needs nothing else of the person's environment.
     env,
@@ -187,6 +187,7 @@ export async function openDesktop(checkout, env, keep) {
     listMore,
     round: round_,
     errors,
+    app,
     cdp,
     page,
     close: () => Promise.race([app.close().catch(() => {}), delay(8000)]).then(() => child.kill('SIGKILL')),

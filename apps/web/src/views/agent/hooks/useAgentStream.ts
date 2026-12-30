@@ -499,7 +499,7 @@ export function useAgentStream(sessionId: string, visible = true) {
       rows.set(row)
       if (event.kind === 'queue') queueChanged = true
       // Only what streams is coalesced: a sent message must replace its pending bubble in the same frame.
-      const wait = streamWait(event.kind, shown.current)
+      const wait = streamWait(event.kind, shown.current, !('behind' in document.documentElement.dataset))
       if (wait === null) refreshEvents()
       else refresh.within(wait)
       if (event.kind === 'settings')

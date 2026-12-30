@@ -2,16 +2,20 @@ import type { AgentEvent } from '@ramu/shared/types'
 
 /** A thread that is not on screen needs only its state, questions and end at once; what streams can wait. */
 const HIDDEN_WAIT_MS = 2_000
+/** While another app is in front, a reply is glanced at rather than read along, and each redraw costs the same. */
+const BEHIND_WAIT_MS = 150
 
 /**
  * Longest a streamed event waits to be shown, in ms, so a burst rebuilds the transcript once, not once per event. The
  * reply itself is read as it is written; reasoning and tool steps can come twenty times a second and wait longer.
  * Null: shown at once, as a sent message must replace its pending bubble in the same frame. A thread that is not
- * `shown` waits longer, and catches up before it is next drawn.
+ * `shown` waits longer, and catches up before it is next drawn. `front` is whether the window is the one in use.
  */
-export function streamWait(kind: AgentEvent['kind'], shown: boolean): number | null {
+export function streamWait(kind: AgentEvent['kind'], shown: boolean, front = true): number | null {
   const wait = kind === 'text' ? 33 : ['thinking', 'tool-use', 'tool-result'].includes(kind) ? 100 : null
-  return wait === null || shown ? wait : HIDDEN_WAIT_MS
+  if (wait === null) return null
+  if (!shown) return HIDDEN_WAIT_MS
+  return front ? wait : BEHIND_WAIT_MS
 }
 
 /** Whether two maps hold the same entries in the same order. */

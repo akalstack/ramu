@@ -61,6 +61,7 @@ import { AppDialogs } from './appDialogs'
 import { OPEN_AGAIN_URL, recoverPage, stopConditions, unexpectedStop } from './pageRecovery'
 import { UNATTENDED_IDLE_SECONDS, installsAtLaunch, mayInstallUnattended } from './unattendedUpdate'
 import { rememberBounds, savedBounds } from './windowBounds'
+import { watchWindowInUse } from './windowInUse'
 import { runtimeBuild } from '@ramu/server/build'
 import { deviceProverFor, loadDeviceKey } from './deviceKeyStore'
 import { unloadLoginService } from './runtimeLauncher'
@@ -1058,8 +1059,10 @@ async function main() {
       contents.send('ramu:window-chrome', {
         controlsInset: process.platform === 'darwin' && !win.isFullScreen() ? 84 : 0,
         alwaysScrollbars: alwaysScrollbars(),
+        behind: windowLeft(),
       })
   }
+  const windowLeft = watchWindowInUse(win, () => sendChrome(win.webContents))
   const wire = (contents: WebContents) => {
     contents.on('did-start-loading', () => {
       hostNavigation.suspend()
