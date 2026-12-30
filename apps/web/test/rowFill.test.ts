@@ -26,9 +26,9 @@ const over = (under: number, top: number) => under + top * (1 - under)
 
 it('fills the whole row, whose button and presses reach as far', () => {
   expect(rule('.row-fill')).toContain('position: relative')
-  expect(rule(".row-fill:is(:hover, :has(:focus-visible), :has([aria-haspopup][aria-expanded='true']))")).toContain(
-    'background: var(--row-lit, var(--hover))',
-  )
+  expect(
+    rule(".row-fill:is(:hover, [data-menu-open], :has(:focus-visible), :has([aria-haspopup][aria-expanded='true']))"),
+  ).toContain('background: var(--row-lit, var(--hover))')
   const main = rule(".row-fill .row-main,\n.row-fill .row-main:is(:hover, :active, [aria-expanded='true'])")
   // A position or a moved box on the button would hold its reach to the button itself.
   for (const line of ['position: static', 'translate: none', 'background: transparent']) expect(main).toContain(line)

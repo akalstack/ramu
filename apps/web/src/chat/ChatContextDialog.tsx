@@ -4,9 +4,12 @@ import {
   contextKey,
   contextLabel,
   contextRows,
-  toggleContext,
+  editContext,
+  knownContext,
+  withEdit,
   CHAT_CONTEXT_MAX,
   type ChatContextItem,
+  type ContextEdit,
 } from '@ramu/shared/chat/chatContext'
 import { listHasSearch } from '@ramu/shared/search/listSearch'
 import { START_CHIP_CLASS } from '@/components/button-classes'
@@ -15,45 +18,65 @@ import { Checkbox } from '@/components/desktop-checkbox'
 import { ProjectIcon } from '@/components/project-icon'
 import { SearchField } from '@/components/search-field'
 import { FolderClosed, FolderPlus, Layers } from '@/icons'
+import { cachedDataOn } from '../dataQueries'
 import { LOCAL_HOST } from '../hosts'
 import { t, useLanguage } from '../i18n'
 import { invoke, invokeOn } from '../ipc'
 import { errorText } from '../lib/errors'
 import { Dialog } from '../Menu'
 import { pickHostFolder } from '../workspace/addProject'
-import { useWorkspaceOf } from '../workspace/workspace'
+import { HostProvider } from '../workspace/HostProvider'
+import { useWorkspaceOf, useWorkspaceTask } from '../workspace/workspace'
+
+type Target = { hostId: string; taskId: string }
 
 /** Changes a chat's context wherever its menu or details ask for it (see openChatContext). */
 export function ChatContextHost() {
-  const [target, setTarget] = useState<{ hostId: string; taskId: string } | null>(null)
-  const [items, setItems] = useState<ChatContextItem[] | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [opening, setOpening] = useState<(Target & { id: number }) | null>(null)
   useEffect(() => {
-    let asked = 0
-    const open = (event: Event) => {
-      const next = (event as CustomEvent<{ hostId: string; taskId: string }>).detail
-      const mine = ++asked
-      setTarget(next)
-      setItems(null)
-      setError(null)
-      void invokeOn(next.hostId, 'chats.context', next.taskId).then(
-        (entries) => mine === asked && setItems(entries),
-        (reason) => mine === asked && setError(errorText(reason)),
-      )
-    }
+    let id = 0
+    const open = (event: Event) => setOpening({ ...(event as CustomEvent<Target>).detail, id: ++id })
     window.addEventListener('ramu:chat-context', open)
     return () => window.removeEventListener('ramu:chat-context', open)
   }, [])
-  if (!target) return null
+  if (!opening) return null
+  return (
+    <SavedContextDialog
+      key={opening.id}
+      hostId={opening.hostId}
+      taskId={opening.taskId}
+      onClose={() => setOpening(null)}
+    />
+  )
+}
+
+/** One opening for a chat that exists: it shows at once what the window knows of the context, and asks the host. */
+function SavedContextDialog({ hostId, taskId, onClose }: Target & { onClose: () => void }) {
+  const task = useWorkspaceTask(hostId, taskId)
+  const [items, setItems] = useState<ChatContextItem[] | null>(
+    () => knownContext(task?.context) ?? cachedDataOn(hostId, 'chats.context', taskId) ?? null,
+  )
+  const [problem, setProblem] = useState<string | null>(null)
+  useEffect(() => {
+    let live = true
+    void invokeOn(hostId, 'chats.context', taskId).then(
+      (entries) => live && setItems(entries),
+      (reason) => live && setProblem(errorText(reason)),
+    )
+    return () => {
+      live = false
+    }
+  }, [hostId, taskId])
   return (
     <ChatContextDialog
-      key={`${target.hostId}:${target.taskId}:${items ? 'read' : 'reading'}`}
-      hostId={target.hostId}
+      hostId={hostId}
       items={items}
-      problem={error}
-      onClose={() => setTarget(null)}
-      onSave={async (next) => {
-        await invokeOn(target.hostId, 'chats.setContext', target.taskId, next)
+      problem={problem}
+      onClose={onClose}
+      onSave={async (edits) => {
+        // Read first: the answer may not be here yet, or another device may have changed the list since.
+        const held = await invokeOn(hostId, 'chats.context', taskId)
+        await invokeOn(hostId, 'chats.setContext', taskId, editContext(held, edits))
       }}
     />
   )
@@ -87,7 +110,7 @@ export function ChatContextChip({
           hostId={hostId}
           items={items}
           onClose={() => setOpen(false)}
-          onSave={(next) => Promise.resolve(onChange(next))}
+          onSave={async (edits) => onChange(editContext(items, edits))}
         />
       )}
     </>
@@ -102,22 +125,23 @@ function ChatContextDialog({
   onClose,
 }: {
   hostId: string
-  /** Null while it is being read. */
+  /** What the chat holds, as far as is known: the host's answer may replace it. Null while nothing is known. */
   items: ChatContextItem[] | null
   problem?: string | null
-  onSave: (items: ChatContextItem[]) => Promise<void>
+  /** Takes what the person changed, never the whole list, which may still be on its way. */
+  onSave: (edits: ContextEdit[]) => Promise<void>
   onClose: () => void
 }) {
   useLanguage()
   const repositories = useWorkspaceOf(hostId)?.projects ?? []
-  const [chosen, setChosen] = useState<ChatContextItem[]>(items ?? [])
-  // Folders stay listed after they are unticked, so a slip is one click to undo.
-  const [folders, setFolders] = useState(() =>
-    (items ?? []).flatMap((item) => (item.kind === 'folder' ? [item.path] : [])),
-  )
+  // What it opened with keeps the order of the rows; null when nothing was known.
+  const [opened] = useState(items)
+  const [edits, setEdits] = useState<ContextEdit[]>([])
   const [query, setQuery] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const held = items ?? []
+  const chosen = editContext(held, edits)
   const ticked = new Set(chosen.map(contextKey))
   const full = chosen.length >= CHAT_CONTEXT_MAX
 
@@ -129,10 +153,7 @@ function ChatContextDialog({
       if (!path) return
       const known = repositories.find((project) => project.root === path)
       const item: ChatContextItem = known ? { kind: 'repository', id: known.id } : { kind: 'folder', path }
-      if (!known) setFolders((current) => (current.includes(path) ? current : [...current, path]))
-      setChosen((current) =>
-        current.some((other) => contextKey(other) === contextKey(item)) ? current : [...current, item],
-      )
+      setEdits((current) => withEdit(current, item, true))
     } catch (reason) {
       setError(errorText(reason))
     }
@@ -141,14 +162,15 @@ function ChatContextDialog({
     setBusy(true)
     setError(null)
     try {
-      await onSave(chosen)
+      await onSave(edits)
       onClose()
     } catch (reason) {
       setError(errorText(reason))
       setBusy(false)
     }
   }
-  const rows = contextRows(folders, repositories, items ?? [], query)
+  const list = (search: string) => contextRows({ repositories, opened: opened ?? [], items: held, edits, search })
+  const rows = list(query)
 
   return (
     <Dialog
@@ -172,40 +194,43 @@ function ChatContextDialog({
       onCancel={onClose}
     >
       <p className="m-0">{t('Ramu looks here first. Optional, and you can change it any time.')}</p>
-      {listHasSearch(folders.length + repositories.length) && (
+      {(!opened || listHasSearch(list('').length)) && (
         <SearchField value={query} onChange={setQuery} label={t('Search repositories and folders…')} />
       )}
       <div
-        className={`flex max-h-[min(50vh,420px)] flex-col gap-0.5 overflow-y-auto overscroll-contain ${SCROLL_IN_MARGIN}`}
+        // With nothing known it takes its whole room from the start, so the folders the answer adds resize nothing.
+        className={`flex ${opened ? 'max-h-[min(50vh,420px)]' : 'h-[min(50vh,420px)]'} flex-col gap-0.5 overflow-y-auto overscroll-contain ${SCROLL_IN_MARGIN}`}
       >
-        {rows.map(({ item, name, path }) => {
-          const on = ticked.has(contextKey(item))
-          return (
-            <label
-              key={contextKey(item)}
-              className="flex min-h-[32px] cursor-default items-center gap-2.5 rounded-(--radius-s) p-[2px_6px] hover:bg-hover"
-              title={path}
-            >
-              <Checkbox
-                aria-label={name}
-                checked={on}
-                disabled={!items || busy || (full && !on)}
-                onCheckedChange={() => setChosen((current) => toggleContext(current, item))}
-              />
-              {item.kind === 'repository' ? (
-                <ProjectIcon project={{ id: item.id, name }} size={14} className="flex-none" />
-              ) : (
-                <FolderClosed size={14} className="flex-none text-muted-foreground" />
-              )}
-              <span className="flex-none max-w-[60%] truncate font-medium text-foreground">{name}</span>
-              {/* Cut at its start: the last folder is what tells two of them apart. */}
-              <span className="min-w-0 truncate text-caption text-muted-foreground [direction:rtl]">
-                <bdi>{path}</bdi>
-              </span>
-            </label>
-          )
-        })}
-        {!rows.length && (
+        <HostProvider hostId={hostId}>
+          {rows.map(({ item, name, path }) => {
+            const on = ticked.has(contextKey(item))
+            return (
+              <label
+                key={contextKey(item)}
+                className="flex min-h-[32px] cursor-default items-center gap-2.5 rounded-(--radius-s) p-[2px_6px] hover:bg-hover"
+                title={path}
+              >
+                <Checkbox
+                  aria-label={name}
+                  checked={on}
+                  disabled={!items || busy || (full && !on)}
+                  onCheckedChange={() => setEdits((current) => withEdit(current, item, !on))}
+                />
+                {item.kind === 'repository' ? (
+                  <ProjectIcon project={{ id: item.id, name }} size={14} className="flex-none" />
+                ) : (
+                  <FolderClosed size={14} className="flex-none text-muted-foreground" />
+                )}
+                <span className="flex-none max-w-[60%] truncate font-medium text-foreground">{name}</span>
+                {/* Cut at its start: the last folder is what tells two of them apart. */}
+                <span className="min-w-0 truncate text-caption text-muted-foreground [direction:rtl]">
+                  <bdi>{path}</bdi>
+                </span>
+              </label>
+            )
+          })}
+        </HostProvider>
+        {items && !rows.length && (
           <p className="m-0 p-[6px] text-muted-foreground">
             {query.trim() ? t('No matches') : t('No repositories yet. Add a folder.')}
           </p>

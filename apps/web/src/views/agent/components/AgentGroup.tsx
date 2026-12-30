@@ -77,7 +77,13 @@ export function AgentGroup({
         render={
           <Button
             variant="ghost"
-            className="h-7 min-h-7 w-full justify-start gap-3 rounded-(--radius-row) px-2 py-0 text-control font-normal text-muted-foreground hover:bg-hover hover:text-muted-foreground"
+            className={cn(
+              'justify-start gap-3 bg-clip-border py-0 text-control font-normal text-muted-foreground hover:bg-hover hover:text-muted-foreground',
+              open
+                ? 'h-7 min-h-7 w-full rounded-(--radius-row) px-2'
+                : // Closed, the line is the whole card: it reaches over the card's room, so its words stay in place.
+                  '-m-1 h-9 min-h-9 w-[calc(100%+8px)] rounded-[calc(var(--radius-m)-1px)] px-3 focus-visible:border-transparent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+            )}
           />
         }
       >

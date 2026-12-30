@@ -5,8 +5,11 @@ import {
   CHAT_CONTEXT_MAX,
   contextKey,
   contextRows,
-  toggleContext,
+  editContext,
+  knownContext,
+  withEdit,
   type ChatContextItem,
+  type ContextEdit,
 } from '@ramu/shared/chat/chatContext'
 import { listHasSearch } from '@ramu/shared/search/listSearch'
 import { ListSearch } from '../components/ListSearch'
@@ -31,7 +34,8 @@ export default function ChatContextScreen() {
   const router = useRouter()
   const edge = useScrolledUnderBar()
   const params = useLocalSearchParams<{ host: string; thread?: string }>()
-  const { projects, computers, invoke, refresh } = useStoreFields((store) => ({
+  const { context, projects, computers, invoke, refresh } = useStoreFields((store) => ({
+    context: store.chats.find((chat) => chat.computerId === params.host && chat.taskId === params.thread)?.context,
     projects: store.projects,
     computers: store.computers,
     invoke: store.invoke,
@@ -39,16 +43,17 @@ export default function ChatContextScreen() {
   }))
   const online = computers.find((pc) => pc.id === params.host)?.status === 'online'
   const repositories = hostRepositories(projects, params.host)
-  const [chosen, setChosen] = useState<readonly ChatContextItem[] | null>(
-    params.thread ? null : newChatContext(params.host),
+  // What is known shows at once; the computer's answer may replace it, and what the person changed goes over either.
+  const [items, setItems] = useState<readonly ChatContextItem[] | null>(() =>
+    params.thread ? knownContext(context) : newChatContext(params.host),
   )
-  // Folders stay listed after they are turned off, so a slip is one tap to undo.
-  const [folders, setFolders] = useState<string[]>(() => foldersOf(params.thread ? [] : newChatContext(params.host)))
-  const [opened, setOpened] = useState<readonly ChatContextItem[]>(chosen ?? [])
+  // What it opened with keeps the order of the rows.
+  const [opened] = useState<readonly ChatContextItem[] | null>(items)
+  const [edits, setEdits] = useState<readonly ContextEdit[]>([])
   const [query, setQuery] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const read = chosen !== null
+  const [read, setRead] = useState(!params.thread)
 
   useEffect(() => {
     if (!params.thread || read) return
@@ -57,9 +62,8 @@ export default function ChatContextScreen() {
       (entries) => {
         if (!live) return
         setError(null)
-        setChosen(entries)
-        setOpened(entries)
-        setFolders(foldersOf(entries))
+        setItems(entries)
+        setRead(true)
       },
       (reason: unknown) => live && setError(reason instanceof Error ? reason.message : String(reason)),
     )
@@ -75,22 +79,21 @@ export default function ChatContextScreen() {
     if (!path) return
     const known = repositories.find((project) => project.root === path)
     const item: ChatContextItem = known ? { kind: 'repository', id: known.id } : { kind: 'folder', path }
-    if (!known) setFolders((current) => (current.includes(path) ? current : [...current, path]))
-    setChosen((current) =>
-      current?.some((other) => contextKey(other) === contextKey(item)) ? current : [...(current ?? []), item],
-    )
+    setEdits((current) => withEdit(current, item, true))
   }
   const save = async () => {
-    if (!chosen) return
+    if (!items) return
     if (!params.thread) {
-      setNewChatContext(params.host, chosen)
+      setNewChatContext(params.host, editContext(items, edits))
       router.back()
       return
     }
     setBusy(true)
     setError(null)
     try {
-      await invoke(params.host, 'chats.setContext', params.thread, [...chosen])
+      // Read first: the answer may not be here yet, or another device may have changed the list since.
+      const held = await invoke(params.host, 'chats.context', params.thread)
+      await invoke(params.host, 'chats.setContext', params.thread, editContext(held, edits))
       void refresh(params.host)
       router.back()
     } catch (reason) {
@@ -99,9 +102,11 @@ export default function ChatContextScreen() {
     }
   }
 
-  const ticked = new Set(chosen?.map(contextKey))
+  const ticked = new Set(editContext(items ?? [], edits).map(contextKey))
   const full = ticked.size >= CHAT_CONTEXT_MAX
-  const rows = contextRows(folders, repositories, opened, query)
+  const list = (search: string) =>
+    contextRows({ repositories, opened: opened ?? [], items: items ?? [], edits, search })
+  const rows = list(query)
 
   return (
     <Screen>
@@ -118,7 +123,7 @@ export default function ChatContextScreen() {
           {say('Ramu looks here first. Optional, and you can change it any time.')}
         </T>
         <View style={{ paddingHorizontal: space.l, gap: space.m }}>
-          {listHasSearch(folders.length + repositories.length) ? (
+          {!opened || listHasSearch(list('').length) ? (
             <ListSearch value={query} onChangeText={setQuery} label={say('Search repositories and folders…')} />
           ) : null}
           <SheetGroup>
@@ -140,8 +145,8 @@ export default function ChatContextScreen() {
                   {...(path ? { help: path } : {})}
                   selected={on}
                   multiple
-                  disabled={!read || busy || (full && !on)}
-                  onPress={() => setChosen((current) => current && toggleContext(current, item))}
+                  disabled={!items || busy || (full && !on)}
+                  onPress={() => setEdits((current) => withEdit(current, item, !on))}
                 />
               )
             })}
@@ -149,7 +154,7 @@ export default function ChatContextScreen() {
               key="add-folder"
               icon={FolderPlus}
               title={say('Add folder…')}
-              disabled={!read || busy || full || !online}
+              disabled={!items || busy || full || !online}
               onPress={() => void addFolder()}
             />
           </SheetGroup>
@@ -160,7 +165,7 @@ export default function ChatContextScreen() {
           ) : null}
           <Button
             title={say('Save')}
-            disabled={!read || (!!params.thread && !online)}
+            disabled={!items || (!!params.thread && !online)}
             busy={busy}
             onPress={() => void save()}
           />
@@ -169,6 +174,3 @@ export default function ChatContextScreen() {
     </Screen>
   )
 }
-
-const foldersOf = (items: readonly ChatContextItem[]) =>
-  items.flatMap((item) => (item.kind === 'folder' ? [item.path] : []))

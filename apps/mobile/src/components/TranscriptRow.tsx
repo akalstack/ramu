@@ -30,13 +30,13 @@ function useSurface(asks: boolean, card = false) {
     : undefined
 }
 
-/** A quiet card around what draws itself, such as a sub-agent's row, on the surface every card has. */
+/** A quiet card around one row that draws itself, such as a sub-agent's, whose fill (`CARD_FILL`) reaches the border. */
 export function QuietCard({ children }: { children: ReactNode }) {
-  return <View style={[useSurface(false, true), { paddingHorizontal: CARD_FILL.paddingHorizontal }]}>{children}</View>
+  return <View style={useSurface(false, true)}>{children}</View>
 }
 
 /** The room beside what is in a card, and the corners of its pressed fill: the card's own, inside its 1pt border. */
-const CARD_FILL = { paddingHorizontal: space.m, borderRadius: radius.card - 1 } as const
+export const CARD_FILL = { paddingHorizontal: space.m, borderRadius: radius.card - 1 } as const
 
 /**
  * A row on the transcript's page: its pressed fill reaches `ROW.pad` past the mark and the words on both sides, which

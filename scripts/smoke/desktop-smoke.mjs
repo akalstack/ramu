@@ -86,6 +86,44 @@ function copyCorner(pre, text) {
 }
 
 /**
+ * How far each transcript card's border is from its column's edges, and each row's fill from the inside of its card's
+ * border (without a card, from its own row's edges), by the built styles: left, right, top, bottom.
+ */
+function cardFills() {
+  const column = document.body.appendChild(document.createElement('div'))
+  column.style.cssText = 'position:fixed;left:100px;top:100px;width:600px;z-index:9999'
+  const surface = 'my-1 rounded-(--radius-m) border border-(--line)'
+  const row = (fill) =>
+    `<div data-fill="${fill}" class="agent-task-row row-fill swap-row flex min-w-0 gap-1"><button type="button" class="row-main h-7 flex-1">Row</button></div>`
+  const card = (name) =>
+    `<section data-transcript-card data-card class="min-w-0 ${surface}"><div data-fill="${name}" class="row-over p-1">Card</div></section>`
+  column.innerHTML = [
+    `<div data-card class="${surface}">${row('single')}</div>`,
+    `<div data-card class="agent-group p-1 ${surface}">${row('several')}</div>`,
+    card('card'),
+    `<section data-transcript-card><div data-fill="line">Line</div></section>`,
+    `<section data-transcript-card data-card-group><div data-fill="groupLine">Group</div>${card('inGroup')}</section>`,
+  ]
+    .map((held) => `<div data-transcript-row="">${held}</div>`)
+    .join('')
+  const edges = (inner, outer, border = 0) =>
+    [inner.left - outer.left, outer.right - inner.right, inner.top - outer.top, outer.bottom - inner.bottom].map(
+      (gap) => Math.round(gap - border),
+    )
+  const places = [...column.querySelectorAll('[data-fill]')].map((element) => {
+    const fill = element.getBoundingClientRect()
+    const around = element.closest('[data-card]')?.getBoundingClientRect()
+    const page = { ...column.getBoundingClientRect().toJSON(), top: fill.top, bottom: fill.bottom }
+    return [
+      element.dataset.fill,
+      around ? { card: edges(around, page).slice(0, 2), fill: edges(fill, around, 1) } : { fill: edges(fill, page) },
+    ]
+  })
+  column.remove()
+  return Object.fromEntries(places)
+}
+
+/**
  * The controls in the window's top rows, or in `bar` alone, that a mouse cannot press. Electron builds one drag
  * shape from every mounted element in document order, by place on screen: a later `drag` area takes a control's clicks
  * whatever its z-index, also from a view that is hidden but still mounted. Clicks sent by the test skip drag areas, so
@@ -603,6 +641,16 @@ test('desktop shell starts without fatal errors', async () => {
       )
     }
     await page.evaluate(() => document.getElementById('swap-rows').remove())
+    // Rows of a transcript, drawn as TranscriptTurn.tsx, AgentGroup.tsx and TranscriptRow.tsx do: every card's border is
+    // on the column's edges, and only a row with no border fills past them.
+    assert.deepEqual(await page.evaluate(cardFills), {
+      single: { card: [0, 0], fill: [0, 0, 0, 0] },
+      several: { card: [0, 0], fill: [4, 4, 4, 4] },
+      card: { card: [0, 0], fill: [0, 0, 0, 0] },
+      inGroup: { card: [0, 0], fill: [0, 0, 0, 0] },
+      line: { fill: [-8, -8, 0, 0] },
+      groupLine: { fill: [-8, -8, 0, 0] },
+    })
     await page.keyboard.press('Escape')
     // Pressing a row's own button does what it says, and leaves on screen what was there.
     await page.click('.sidebar-place[data-place="pulls"]')
