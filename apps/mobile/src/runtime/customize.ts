@@ -108,26 +108,22 @@ export function mcpDefinition(
 }
 
 /**
- * Adds a server from the form: saved, its secrets stored on the host, then turned on for every signed-in login it is
- * offered to, as the desktop does. Turning on may fail (a sign-in it needs); the server stays added and its row says so.
+ * Adds a server from the form: saved, then its secrets stored on the host. A secret that could not be stored leaves the
+ * server added with the reason, since adding it again would make a second one.
  */
 export async function addMcpServer(
   call: HostCall,
   form: McpForm,
-  loginsFor: (connection: McpConnectorConnection) => { provider: AgentProvider; accountId: string }[],
-): Promise<{ connection: McpConnectorConnection; on: boolean }> {
+): Promise<{ connection: McpConnectorConnection; problem?: string }> {
   const { definition, secrets } = mcpDefinition(form)
   const connection = await call('mcpConnectors.save', definition)
-  for (const secret of secrets)
-    await call('mcpConnectors.setSecret', connection.id, secret.kind, secret.name, secret.value)
-  const logins = loginsFor(connection)
-  const on = logins.length
-    ? await call('mcpConnectors.turnOn', connection.id, logins).then(
-        () => true,
-        () => false,
-      )
-    : false
-  return { connection, on }
+  try {
+    for (const secret of secrets)
+      await call('mcpConnectors.setSecret', connection.id, secret.kind, secret.name, secret.value)
+  } catch (reason) {
+    return { connection, problem: messageOf(reason) }
+  }
+  return { connection }
 }
 
 const record = (value: unknown): Record<string, unknown> | null =>

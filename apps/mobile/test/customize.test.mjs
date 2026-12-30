@@ -97,41 +97,31 @@ test('the form says what to fix before the host refuses it', () => {
   )
 })
 
-test('adding a server saves it, stores each secret on the host, then turns it on for the signed-in logins', async () => {
+test('adding a server saves it, then stores each secret on the host', async () => {
   const calls = []
   const call = async (method, ...args) => {
     calls.push([method, ...args])
     if (method === 'mcpConnectors.save') return { id: 'c1', ...args[0] }
     return null
   }
-  const result = await addMcpServer(call, commandForm, (connection) =>
-    connection.providers.includes('codex') ? [{ provider: 'codex', accountId: 'default' }] : [],
-  )
+  const result = await addMcpServer(call, commandForm)
   assert.deepEqual(
     calls.map(([method]) => method),
-    ['mcpConnectors.save', 'mcpConnectors.setSecret', 'mcpConnectors.turnOn'],
+    ['mcpConnectors.save', 'mcpConnectors.setSecret'],
   )
   assert.deepEqual(calls[1], ['mcpConnectors.setSecret', 'c1', 'env', 'GITHUB_TOKEN', 'ghp_secret'])
-  assert.deepEqual(calls[2], ['mcpConnectors.turnOn', 'c1', [{ provider: 'codex', accountId: 'default' }]])
-  assert.equal(result.on, true)
+  assert.equal(result.connection.id, 'c1')
+  assert.equal(result.problem, undefined)
 })
 
-test('a server that cannot turn on yet (it needs a sign-in) stays added; no login means no turn-on call', async () => {
-  const methods = []
+test('a server whose key could not be stored stays added, with the reason', async () => {
   const call = async (method, ...args) => {
-    methods.push(method)
     if (method === 'mcpConnectors.save') return { id: 'c2', ...args[0] }
-    if (method === 'mcpConnectors.turnOn') throw new Error('Sign in first')
+    throw new Error('Unlock the credential store')
   }
-  const failed = await addMcpServer(call, { ...commandForm, secrets: [] }, () => [
-    { provider: 'codex', accountId: 'a' },
-  ])
-  assert.equal(failed.on, false)
-  assert.equal(failed.connection.id, 'c2')
-  methods.length = 0
-  const none = await addMcpServer(call, { ...commandForm, secrets: [] }, () => [])
-  assert.deepEqual(methods, ['mcpConnectors.save'])
-  assert.equal(none.on, false)
+  const result = await addMcpServer(call, commandForm)
+  assert.equal(result.connection.id, 'c2')
+  assert.equal(result.problem, 'Unlock the credential store')
 })
 
 test('a pasted config reads Claude’s, VS Code’s and a lone server’s shapes', () => {

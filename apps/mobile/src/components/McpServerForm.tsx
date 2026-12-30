@@ -2,7 +2,6 @@ import * as Clipboard from 'expo-clipboard'
 import { useRef, useState } from 'react'
 import { View } from 'react-native'
 import type { McpConnectorConnection } from '@ramu/shared/mcp'
-import type { AgentProvider } from '@ramu/shared/types'
 import { ClipboardPaste, Plus, X } from '../icons'
 import { useSay } from '../i18n'
 import {
@@ -29,7 +28,6 @@ export function McpServerForm({
   open,
   hostId,
   folder,
-  loginsFor,
   onClose,
   onAdded,
 }: {
@@ -37,9 +35,9 @@ export function McpServerForm({
   hostId: string
   /** Where a command runs unless the person says otherwise: a folder this host's projects live in. */
   folder: string
-  loginsFor: (connection: McpConnectorConnection) => { provider: AgentProvider; accountId: string }[]
   onClose: () => void
-  onAdded: (connectionId: string) => void
+  /** Told for each server added, with why its keys could not be saved, and whether another one follows. */
+  onAdded: (connection: McpConnectorConnection, problem: string | undefined, more: boolean) => void
 }) {
   const say = useSay()
   const store = useStore()
@@ -83,9 +81,10 @@ export function McpServerForm({
     setBusy(true)
     setError('')
     try {
-      const { connection } = await addMcpServer(call, form, loginsFor)
+      const { connection, problem: notSaved } = await addMcpServer(call, form)
       showToast(say('{0} added', { 0: connection.name }), undefined, { success: true })
       const [next, ...rest] = queue
+      onAdded(connection, notSaved, !!next)
       if (next) {
         setForm(next)
         setQueue(rest)
@@ -94,7 +93,6 @@ export function McpServerForm({
       }
       reset()
       onClose()
-      onAdded(connection.id)
     } catch (reason) {
       setError(messageOf(reason))
     } finally {
