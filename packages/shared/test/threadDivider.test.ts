@@ -9,6 +9,7 @@ import {
   type DividerEvent,
   type DividerNames,
 } from '../src/chat/threadDivider'
+import { clockFor } from '../src/chat/deviceClock'
 import { RESUME_ON_CHOICE, WAIT_ON_CHOICE } from '../src/chat/settingsChanges'
 import { translate } from '../src/i18n'
 import { DEFAULT_AGENT_SETTINGS, type AgentEvent, type AgentSettings } from '../src/types'
@@ -22,12 +23,14 @@ const opus: AgentSettings = {
 }
 const high: AgentSettings = { ...opus, effort: 'high' }
 const gpt: AgentSettings = { ...opus, provider: 'codex', model: 'GPT-5.5', effort: 'high' }
+const at = (hour: number, minute = 0, day = 10) => new Date(2026, 9, day, hour, minute).getTime()
+const clock = clockFor('en-US', true)
 const names: DividerNames = {
   model: (settings) => settings.model,
   effort: (settings) => (settings.effort ? settings.effort[0]!.toUpperCase() + settings.effort.slice(1) : ''),
   login: (settings) => (settings.accountId === 'hidden' ? null : (settings.accountId ?? 'Main')),
   access: (settings) => ({ edits: 'Allow edits', auto: 'Auto', full: 'Full access' })[settings.access],
-  time: (at) => `${at}:00`,
+  range: (from, to) => clock.range(from, to, at(12)),
 }
 const say = (text: string, values: Record<string, unknown> = {}) =>
   text.replace(/\{(\w+)\}/g, (_, key) => String(values[key]))
@@ -46,6 +49,7 @@ const compacted = (extra = {}): DividerEvent => ({
   afterTokens: 16_000,
   ...extra,
 })
+const slept = (from: number, to: number): DividerEvent => ({ kind: 'host-slept', from, to })
 const line = (...events: DividerEvent[]) => threadDivider(events, names, say)
 
 it('names a model once when only its effort changed, with the provider mark on it', () => {
@@ -222,7 +226,7 @@ const LINES: [string, DividerEvent, string, string][] = [
     'Dilanjutkan di sesi baru',
   ],
   ['restarted', { kind: 'recovery', state: 'resumed' }, 'Resumed after restart', 'Dilanjutkan setelah mulai ulang'],
-  ['slept', { kind: 'host-slept', from: 14, to: 15 }, 'Host slept 14:00–15:00', 'Host tertidur 14:00–15:00'],
+  ['slept', slept(at(14), at(15)), 'Host slept 2:00–3:00 PM', 'Host tertidur 2:00–3:00 PM'],
   ['files', { kind: 'file-restore', userSeq: 9, fileCount: 3 }, 'Restored 3 files', '3 file dipulihkan'],
   ['compacted', compacted(), 'Compacted · 373K → 16K', 'Diringkas · 373K → 16K'],
   [
@@ -285,4 +289,40 @@ it('leaves out the least important parts that do not fit, never the first', () =
   expect(dividerFit([100, 50, 40], 165, 10, 15)).toEqual({ count: 1, cut: false })
   expect(dividerFit([300, 50], 200, 10, 15)).toEqual({ count: 1, cut: true })
   expect(dividerFit([300], 200, 10, 15)).toEqual({ count: 1, cut: true })
+})
+
+it('reads sleeps that touch, or have about a minute awake between them, as one', () => {
+  const touching = line(slept(at(9), at(9, 13)), slept(at(9, 13), at(9, 24)))!
+  expect(touching).toMatchObject({ text: 'Host slept 9:00–9:24 AM', details: [] })
+  // The host's clock is read a moment late, so a minute awake is a little over one.
+  expect(line(slept(at(9), at(9, 13)), slept(at(9, 14) + 40, at(9, 24)))!.text).toBe('Host slept 9:00–9:24 AM')
+  expect(line(slept(at(9), at(9, 13)), slept(at(9, 15), at(9, 24)))!.text).toBe('Host slept 2 times, 9:00–9:24 AM')
+})
+
+it('counts separate sleeps after joining those that touch, and keeps the exact times to read', () => {
+  const events = [slept(at(9), at(9, 13)), slept(at(9, 13), at(9, 24)), slept(at(9, 27), at(9, 33))]
+  expect(line(...events)).toMatchObject({
+    text: 'Host slept 2 times, 9:00–9:33 AM',
+    parts: [[{ text: 'Host slept 2 times, 9:00–9:33 AM' }]],
+    details: ['9:00–9:24 AM', '9:27–9:33 AM'],
+  })
+  const indonesian = { ...names, range: (from: number, to: number) => clockFor('id-ID', false).range(from, to, at(12)) }
+  expect(threadDivider(events, indonesian, (text, values) => translate('id', text, values))!.text).toBe(
+    'Host tertidur 2 kali, 09.00–09.33',
+  )
+})
+
+it('keeps sleeps apart that have something else of the thread between them', () => {
+  expect(line(slept(at(9), at(9, 13)), { kind: 'recovery', state: 'resumed' }, slept(at(9, 13), at(9, 24)))!.text).toBe(
+    'Host slept 9:00–9:13 AM · Resumed after restart · Host slept 9:13–9:24 AM',
+  )
+})
+
+it('counts files restored several times once, with each to read', () => {
+  const restored = (fileCount: number): DividerEvent => ({ kind: 'file-restore', userSeq: 9, fileCount })
+  expect(line(restored(1), restored(3))).toMatchObject({
+    text: 'Restored files 2 times',
+    details: ['Restored 1 file', 'Restored 3 files'],
+  })
+  expect(line(restored(3), restored(3))).toMatchObject({ text: 'Restored 3 files', details: [] })
 })

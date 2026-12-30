@@ -1592,6 +1592,7 @@ function DividerRow({
   const say = useSay()
   const catalogs = useStoreValue((store) => store.catalogs[chat.computerId]) ?? []
   const mention = useAccountLabel(chat.computerId, 'mention')
+  const clock = deviceClock(useAppLanguage())
   const named = (settings: AgentSettings) => {
     const model = catalogs
       .flatMap((provider) => provider.models)
@@ -1614,7 +1615,7 @@ function DividerRow({
       },
       login: (settings) => mention(settings.provider, settings.accountId),
       access: (settings) => say(ACCESS_LABELS[settings.access]),
-      time: (at) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      range: (from, to) => clock.range(from, to, Date.now()),
     },
     say,
   )

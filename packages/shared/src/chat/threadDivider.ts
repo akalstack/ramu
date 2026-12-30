@@ -19,7 +19,8 @@ export interface DividerNames {
   /** Null where the app does not name logins, as with only one. */
   login: (settings: AgentSettings) => string | null
   access: (settings: AgentSettings) => string
-  time: (at: number) => string
+  /** A stretch of time, such as "9:00–9:24 AM". */
+  range: (from: number, to: number) => string
 }
 
 /** Words of a part, after the mark of the provider they name. Read one after the other they are the part's text. */
@@ -35,6 +36,8 @@ export interface ThreadDivider {
   parts: DividerWord[][]
   /** The whole line as text, for a screen reader and Find. */
   text: string
+  /** What a part sums up, such as the exact times of several sleeps: on hover on the desktop, by a tap on the phone. */
+  details: string[]
   /** An error's own text, or a reason the line has no words for. Never what the line says already. */
   errors: string[]
   /** What the provider kept of the conversation, as Markdown. */
@@ -234,11 +237,30 @@ function compactionWords(events: readonly Of<'compaction'>[], alone: boolean, sa
   return values ? say('Compacted · {0} → {1}', values) : say('Compacted')
 }
 
+/**
+ * A wake this short between two sleeps is the computer's own upkeep. The host reads its clock every half minute, so a
+ * wake of about a minute is measured as a little more than one.
+ */
+const BRIEF_WAKE_MS = 75_000
+
+/** The sleeps from an event on, with nothing else between them. One after only a brief wake carries the last one on. */
+function sleepsFrom(events: readonly DividerEvent[], start: number) {
+  const sleeps: { from: number; to: number }[] = []
+  for (const event of events.slice(start)) {
+    if (event.kind !== 'host-slept') break
+    const last = sleeps.at(-1)
+    if (last && event.from - last.to <= BRIEF_WAKE_MS) last.to = Math.max(last.to, event.to)
+    else sleeps.push({ from: event.from, to: event.to })
+  }
+  return sleeps
+}
+
 /** One divider for the events, which have nothing between them; null when they leave nothing to say. */
 export function threadDivider(events: readonly DividerEvent[], names: DividerNames, say: Say): ThreadDivider | null {
   if (!dividerShown(events)) return null
   const places: DividerWord[][] = []
   const others: DividerWord[][] = []
+  const details: string[] = []
   const errors: string[] = []
   const tell = (error: string) => {
     if (error && !errors.includes(error)) errors.push(error)
@@ -271,7 +293,7 @@ export function threadDivider(events: readonly DividerEvent[], names: DividerNam
     add(step.place ? places : others, step.words)
     tell(step.error ?? '')
   }
-  for (const event of events) {
+  events.forEach((event, index) => {
     if (event.kind === 'settings' && event.movedTo) {
       // The latest is where the thread is now.
       const name = event.movedBranch ?? folderName(event.movedTo)
@@ -280,13 +302,23 @@ export function threadDivider(events: readonly DividerEvent[], names: DividerNam
       add(others, [{ text: say('Continued in a fresh session') }])
     else if (event.kind === 'recovery') add(others, [{ text: say('Resumed after restart') }])
     else if (event.kind === 'host-slept') {
-      add(others, [{ text: say('Host slept {0}–{1}', { 0: names.time(event.from), 1: names.time(event.to) }) }])
-    } else if (event.kind === 'file-restore') {
-      add(others, [
-        { text: event.fileCount === 1 ? say('Restored 1 file') : say('Restored {0} files', { 0: event.fileCount }) },
-      ])
+      // The first of a run says it for all of them.
+      if (events[index - 1]?.kind === 'host-slept') return
+      const sleeps = sleepsFrom(events, index)
+      const whole = names.range(sleeps[0]!.from, sleeps.at(-1)!.to)
+      if (sleeps.length === 1) return add(others, [{ text: say('Host slept {0}', { 0: whole }) }])
+      add(others, [{ text: say('Host slept {0} times, {1}', { 0: sleeps.length, 1: whole }) }])
+      details.push(...sleeps.map(({ from, to }) => names.range(from, to)))
     }
-  }
+  })
+  const restores = events.filter((event) => event.kind === 'file-restore')
+  const restored = restores.map(({ fileCount }) =>
+    fileCount === 1 ? say('Restored 1 file') : say('Restored {0} files', { 0: fileCount }),
+  )
+  if (new Set(restored).size > 1) {
+    add(others, [{ text: say('Restored files {0} times', { 0: restored.length }) }])
+    details.push(...restored)
+  } else if (restored.length) add(others, [{ text: restored[0]! }])
   const compactions = events.filter((event) => event.kind === 'compaction')
   const before = [...settings, ...places, ...quieter].filter((words) => words.length)
   if (compactions.length) {
@@ -296,7 +328,7 @@ export function threadDivider(events: readonly DividerEvent[], names: DividerNam
   const parts = [...before, ...others]
   if (!parts.length) return null
   const text = parts.map(textOf).join(textOf([DOT]))
-  return { parts, text, errors, summary: summaryOf(events), back }
+  return { parts, text, details, errors, summary: summaryOf(events), back }
 }
 
 /**
