@@ -57,6 +57,10 @@ export async function slowProxy(port, listen) {
     },
     start: () => (counted = { down: 0, up: 0, last: performance.now() }),
     read: () => ({ ...counted }),
+    /** Every connection ends, as when a computer changes network; a new one is let through. */
+    drop() {
+      for (const socket of sockets) socket.destroy()
+    },
     close() {
       for (const socket of sockets) socket.destroy()
       server.close()

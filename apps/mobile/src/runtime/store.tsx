@@ -516,6 +516,8 @@ export interface Store extends State {
   eventsOf(computerId: string, sessionId: string): AgentEvent[]
   /** How many threads this phone holds whole in memory, and their rows, for Diagnostics. */
   threadsHeld(): { threads: number; rows: number }
+  /** The person tapped a thread: its read starts while its screen is still being drawn. */
+  openingThread(chatId: string): void
   /** Whether the thread has turns older than the ones held here, which its host gives when asked. */
   earlierLeft(computerId: string, sessionId: string): boolean
   /** Reads turns older than the ones held: enough to show more, a `wide` part to look through, or `all` of them. */
@@ -715,6 +717,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const catchUps = useRef(new Map<string, Promise<string | null>>())
   // Each thread being read by itself (`readThread`), with what arrives for it meanwhile.
   const gapReads = useRef(new Map<string, ReturnType<typeof setTimeout>>())
+  /** Threads read since the tap that opens them, before their screen asks the host to stream them. */
+  const readAtTap = useRef(new Set<string>())
   const threadsReading = useRef(new Map<string, { live: PushEvents['agent:event'][]; done: Promise<void> }>())
   const listeners = useRef(new Map<string, Set<(...args: PushArgs) => void>>())
   const refreshing = useRef(new Map<string, Promise<void>>())
@@ -3426,7 +3430,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // Without a connection yet, connecting reads every thread on screen.
       if (client && channels.includes('agent:event')) {
         if (!keys?.['agent:event']) void refresh(id, true).catch(report)
-        for (const sessionId of shown) readOpened(id, sessionId)
+        for (const sessionId of shown) {
+          const key = scoped(id, sessionId)
+          // What was written between a read begun at the tap and the host streaming the thread is read after it.
+          const begun = readAtTap.current.delete(key) && threadsReading.current.has(key)
+          const read = readOpened(id, sessionId)
+          if (begun)
+            void read?.then(() => {
+              if (shownSessions.current.has(key)) void readOpened(id, sessionId)
+            })
+        }
       }
       return () => {
         off()
@@ -3447,6 +3460,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     caughtUp: (id, sessionId) => catchUps.current.get(scoped(id, sessionId)) ?? Promise.resolve(null),
     transcriptRead: (id, sessionId) => changeCursors.current.has(scoped(id, sessionId)),
     rereadThread: (id, sessionId) => readOpened(id, sessionId) ?? Promise.resolve(null),
+    openingThread: (chatId) => {
+      const chat = ref.current.chats.find((c) => c.id === chatId)
+      if (!chat?.sessionId) return
+      const key = scoped(chat.computerId, chat.sessionId)
+      if (shownSessions.current.has(key) || !readOpened(chat.computerId, chat.sessionId)) return
+      readAtTap.current.add(key)
+    },
     earlierLeft: (id, sessionId) => heldPages.current.get(scoped(id, sessionId))?.complete === false,
     readEarlier,
     loadRequests: (chatId) => latestCalls.current.readRequests(chatId),

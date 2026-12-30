@@ -12,7 +12,9 @@ import { projectActionSchema } from '@ramu/shared/projectConfig'
 import { ProjectActions } from '../../workspace/projectActions'
 import { ProjectRepositories } from '../../workspace/projectRepositories'
 import { ProjectIcons } from '../../workspace/projectIcons'
+import { createHash } from 'node:crypto'
 import { join } from 'node:path'
+import { inOverview } from '@ramu/shared/hostOverview'
 import { homedir } from 'node:os'
 import { recentRepositories } from '../../remote/recentRepos'
 import { PROJECT_ICON_MAX_BYTES, PROJECT_ICON_MIMES, type ProjectIconChoice } from '@ramu/shared/projectIcon'
@@ -526,6 +528,20 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
     'tasks.list': {
       args: z.union([z.tuple([]), z.tuple([threadListOptions])]),
       run: (options?: ThreadListOptions) => threadSummaries((tasks) => listedThreads(tasks, options)),
+    },
+    'tasks.overview': {
+      args: z.union([z.tuple([]), z.tuple([z.string().max(100)])]),
+      run: async (known?: string) => {
+        const [projects, tasks] = await Promise.all([
+          workspace.listProjectsWithReach().then((list) => projectRepositories.label(list)),
+          threadSummaries((all) => listedThreads(all)),
+        ])
+        const lists = { projects, tasks, agents: agents.all().filter(inOverview) }
+        // When each thread was read says nothing about it.
+        const text = JSON.stringify(lists, (name, value: unknown) => (name === 'snapshotAt' ? undefined : value))
+        const key = createHash('sha256').update(text).digest('base64url')
+        return key === known ? { key } : { key, lists }
+      },
     },
     'tasks.olderDone': {
       args: z.tuple([doneCursorSchema, z.number().int().min(0).max(50)]),

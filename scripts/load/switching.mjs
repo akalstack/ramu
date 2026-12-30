@@ -23,6 +23,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { percentile, round } from '../perf/lib.mjs'
 import { loadHost } from './host.mjs'
+import { slowProxy } from './slowLink.mjs'
 import { openDesktop } from './window.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -35,6 +36,8 @@ const { values: args } = parseArgs({
     profile: { type: 'string' },
     check: { type: 'boolean', default: false },
     attempt: { type: 'string', default: '1' },
+    // Only the steps over the slow link, naming their largest answers; half a minute.
+    far: { type: 'boolean', default: false },
     // Prints every step as it is taken.
     verbose: { type: 'boolean', default: false },
   },
@@ -55,19 +58,25 @@ const freePort = () =>
     })
   })
 const port = await freePort()
+const front = await freePort()
 const sizes = { entry, eventsEach: 440, longEvents: 20_000, reviewsEach: 20 }
 const own = loadHost({ ...sizes, threads: 190, waiting: 20, isolated: 46, projects: 12, working: 3, chats: 6 })
 const other = loadHost({
   ...sizes,
   ...{ threads: 40, waiting: 4, isolated: 10, projects: 3, working: 1, chats: 3 },
   listen: `127.0.0.1:${port}`,
+  calls: true,
+  varied: true,
 })
 const hosts = [own, other]
 
 /** Every step's readings, by what was done and how the service was. */
 const read = {}
 let desktop
+let proxy
 let failure
+/** What came over the slow link for each step there. */
+const far = {}
 const connections = []
 
 /**
@@ -186,6 +195,50 @@ const projectParts = (project) => ({
   'its panel': [['threads', project.threads.map((title) => `${title}now`).concat(project.threads)]],
 })
 
+const callsMade = () =>
+  readFileSync(other.env.LOAD_CALLS, 'utf8')
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line))
+
+/**
+ * A very long thread of the other host, over a link as one reached from elsewhere has. What it takes is counted, not
+ * timed: calls and bytes are the same on any computer, and are what a slow link turns into waiting.
+ */
+async function overSlowLink(long, elsewhere, toThread) {
+  const settled = async (ms = 1500) => {
+    while (performance.now() - proxy.read().last < ms) await delay(50)
+  }
+  const counted = async (name, act) => {
+    await settled()
+    const before = callsMade().length
+    proxy.start()
+    await act()
+    await settled()
+    const made = callsMade().slice(before)
+    far[name] = { calls: made.filter(({ method }) => method).length, kB: round(proxy.read().down / 1000) }
+    if (!args.far) return
+    const answers = {}
+    for (const { answered, chars } of made) if (answered) (answers[answered] ??= []).push(Math.round(chars / 1000))
+    const sum = (list) => list.reduce((total, each) => total + each, 0)
+    console.log(name, '(thousand characters)')
+    for (const [method, list] of Object.entries(answers)
+      .sort(([, a], [, b]) => sum(b) - sum(a))
+      .slice(0, 14))
+      console.log(`  ${sum(list)} ${method} ×${list.length}: ${list.slice(0, 8).join(' ')}`)
+  }
+  const thread = { id: long.task, title: long.title }
+  proxy.set(150, 10)
+  await counted('first time', () => toThread('far thread, first time', 'far', thread))
+  await toThread('own thread', 'far', elsewhere)
+  await counted('again', () => toThread('far thread, again', 'far', thread))
+  await counted('connected again', async () => {
+    proxy.drop()
+    await delay(5000)
+  })
+  proxy.set(0, 1000)
+}
+
 async function measure() {
   const places = await Promise.all(
     hosts.map(async (host) => {
@@ -198,13 +251,15 @@ async function measure() {
       return { connection, copies, chats: made.chats }
     }),
   )
+  // At full speed until the last steps, which are about what crosses a slow link.
+  proxy = await slowProxy(port, front)
   desktop = await openDesktop(root, { ...own.env, RAMU_EXIT_WITH_PID: String(process.pid) })
   const { page, cdp } = desktop
   await cdp.send('Performance.enable')
   const { code } = await places[1].connection.invoke('network.pair', 'owner')
   await page.evaluate(
     ([url, code]) => window.ramu.invoke('computers.pair', url, code, 'Second host'),
-    [`http://127.0.0.1:${port}`, code],
+    [`http://127.0.0.1:${front}`, code],
   )
   const projectsOf = ({ copies, chats }, working) =>
     chats.map((chat, n) => ({
@@ -370,9 +425,11 @@ async function measure() {
     mkdirSync(args.profile, { recursive: true })
     writeFileSync(join(args.profile, `${args.label}-${mode}.cpuprofile`), JSON.stringify(profile))
   }
+  if (args.far) return overSlowLink(places[1].copies.at(-1), threads[0], toThread)
   await kept('quiet', () => round_('quiet', threads.slice(0, 6), projects.slice(1, 3), away.slice(0, 1)))
   await kept('paused', () => round_('paused', threads.slice(6, 12), projects.slice(3, 4), away.slice(1, 2)))
-  // The budgets are about the two rounds above; a busy computer would only add its own noise to them.
+  await overSlowLink(places[1].copies.at(-1), threads[0], toThread)
+  // The budgets are about the rounds above; a busy computer would only add its own noise to them.
   if (args.check) return
   // Threads that work and are followed, as a person's own are.
   let working = true
@@ -400,6 +457,7 @@ try {
   failure = error
 } finally {
   await desktop?.close()
+  proxy?.close()
   for (const [n, host] of hosts.entries()) {
     await host.stop(connections[n]).catch(() => {})
     host.remove()
@@ -435,6 +493,10 @@ for (const [mode, steps] of Object.entries(summary)) {
   if (mode === 'start') continue
   console.log(`\n${mode}`)
   console.table(steps)
+}
+if (Object.keys(far).length) {
+  console.log('\nA very long thread over a slow link')
+  console.table(far)
 }
 if (desktop?.errors.length) console.log('Errors in the window:', desktop.errors)
 if (failure) {

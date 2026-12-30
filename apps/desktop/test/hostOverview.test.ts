@@ -1,16 +1,39 @@
 import { expect, it, vi } from 'vitest'
-import { HostOverviewQueue, readHostOverview } from '../src/main/hostOverview'
+import { HostLastLists, HostOverviewQueue } from '../src/main/hostOverview'
 import { HostNavigation } from '../src/main/hostNavigation'
 
-it('keeps successful sections when one fails', async () => {
+it('reads an older host list by list, and keeps those that answer when one fails', async () => {
   const invoke = vi.fn(async (method: string) => {
+    if (method === 'tasks.overview') throw new Error("Unknown method 'tasks.overview'")
     if (method === 'agent.all') throw new Error('Agents are unavailable')
     if (method === 'tasks.list') return [{ id: 'remote-task' }]
     return []
   })
-  const data = await readHostOverview(invoke)
+  const data = await new HostLastLists().read('old', invoke)
   expect(data.tasks).toEqual([{ id: 'remote-task' }])
   expect(data.errors).toEqual(['agents: Agents are unavailable'])
+})
+
+it('asks with what it last read, and shows that again when nothing changed', async () => {
+  const lists = { projects: [], tasks: [{ id: 'one' }], agents: [] }
+  const invoke = vi.fn(async (method: string, known?: unknown) => {
+    if (method === 'resources.host') throw new Error('Owner only')
+    return known === 'k1' ? { key: 'k1' } : { key: 'k1', lists }
+  })
+  const reads = new HostLastLists()
+  const first = await reads.read('a', invoke)
+  const again = await reads.read('a', invoke)
+  expect(invoke.mock.calls.filter(([method]) => method === 'tasks.overview')).toEqual([
+    ['tasks.overview'],
+    ['tasks.overview', 'k1'],
+  ])
+  expect(again).toEqual(first)
+  expect(again.tasks).toBe(first.tasks)
+  // Another host, or this one after it was forgotten, is read in full.
+  await reads.read('b', invoke)
+  reads.forget('a')
+  await reads.read('a', invoke)
+  expect(invoke.mock.calls.filter((call) => call.length === 1 && call[0] === 'tasks.overview')).toHaveLength(3)
 })
 
 it('bounds reads across hosts, joins duplicate requests, and continues after a failure', async () => {

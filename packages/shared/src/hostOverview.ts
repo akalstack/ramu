@@ -11,6 +11,15 @@ export interface HostOverview {
   resources?: import('./resources').HostResources | null
 }
 
+/** What `tasks.overview` answers: the lists, or their key alone when they still read as the caller's do. */
+export interface HostLists {
+  key: string
+  lists?: Pick<HostOverview, 'projects' | 'tasks' | 'agents'>
+}
+
+/** Whether a session counts in an overview: a thread's own, or a helper at work or waiting. */
+export const inOverview = (session: AgentSessionInfo) => !session.parentId || priority(session) > 0
+
 export type HostDestination =
   /**
    * `sessionId` is the session to show (a helper's own, for its request); `requestId` the request to scroll to, or
