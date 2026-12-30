@@ -1,3 +1,5 @@
+import { hostAway } from '@ramu/shared/chat/waitingSend'
+import { useComputers } from '../workspace/computers'
 import { DETAIL_COLUMN_CLASS, DetailHeader } from '@/components/page-header'
 import { cn } from 'cn'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
@@ -31,10 +33,12 @@ export function NeedsYouPage() {
   const { hosts, computers } = triage.items
   const pc = (id: string) => computers?.computers.find((c) => c.id === id)
   const available = (id: string) => pc(id)?.status === 'connected'
-  const pending = hosts.some((entry) => available(entry.id) && entry.isPending)
+  const connecting = (id: string) => pc(id)?.status === 'connecting'
+  const pending = hosts.some((entry) => (available(entry.id) ? entry.isPending : connecting(entry.id) && !entry.data))
   const notices = hosts.map((entry) => {
     const computer = pc(entry.id)
-    if (!computer || (available(entry.id) && !entry.error && !entry.data?.errors.length)) return null
+    if (!computer || connecting(entry.id) || (available(entry.id) && !entry.error && !entry.data?.errors.length))
+      return null
     return (
       <HostNotice
         key={entry.id}
@@ -247,13 +251,14 @@ export function ItemPane({ item, viewOnly }: { item: TriageItem; viewOnly: boole
 /** A Needs you row: the title, where it is and how long ago, and one muted line of what it asks. */
 function TriageRow({ item, selected, onSelect }: { item: TriageItem; selected: boolean; onSelect: () => void }) {
   useLanguage()
+  const hostStatus = useComputers()?.computers.find((computer) => computer.id === item.host)?.status
   const context = [item.where, item.at ? timeAgo(item.at) : ''].filter(Boolean).join(' · ')
   return (
     <RowButton
       data-triage-id={item.id}
       aria-current={selected || undefined}
       // Selectable while its host is away, so its detail reads with the actions waiting for the host.
-      title={item.online ? undefined : t('Its host is offline; act on it once it reconnects')}
+      title={hostAway(hostStatus) ? t('Its host is offline; act on it once it reconnects') : undefined}
       className={cn(
         // Selection is the row's background alone; the keyboard's focus ring follows its rounded shape.
         'min-h-0 items-center gap-2 rounded-(--radius-row) py-2 pr-3 pl-3',

@@ -43,7 +43,7 @@ import { DETAIL_COLUMN_CLASS, DetailHeader, PageHeader, ToolbarButton } from '@/
 import { Row, RowSection } from '@/components/list-row'
 import { InlineNote } from '@/components/inline-note'
 import { OfflineHostsLine, useOfflineEmpty } from '@/components/offline-hosts'
-import { useAwayHosts } from '../workspace/awayHosts'
+import { awayHosts } from '@ramu/shared/offlineHosts'
 import { CHIP_CLASS } from '@/components/button-classes'
 import { runGlyph, runTone } from '@ramu/shared/routineRuns'
 import { runStepText } from '@ramu/shared/routineSteps'
@@ -279,7 +279,7 @@ export function RoutinesPage({
     name,
     status: others.find((computer) => computer.id === id)?.status ?? ('connected' as const),
   }))
-  const away = useAwayHosts(links)
+  const away = awayHosts(links)
   const offline = {
     hosts: links,
     away,
@@ -504,6 +504,7 @@ export function RoutinesPage({
                     runs={shownData.runs.filter((run) => run.routineId === shownRoutine.id)}
                     failover={shownData.failover}
                     offline={!!shownHost?.offline}
+                    away={away.has(shown.host)}
                     hostName={shownHost?.name ?? ''}
                     busy={blocked}
                     onAct={(work) => act(shown.host, work)}
@@ -665,6 +666,7 @@ export function RoutineDetail({
   runs,
   failover,
   offline,
+  away,
   hostName,
   busy,
   onAct,
@@ -676,6 +678,8 @@ export function RoutineDetail({
   runs: RoutineRun[]
   failover: RoutineFailoverStatus | null
   offline: boolean
+  /** It counts as offline rather than still connecting, which the page says. */
+  away: boolean
   hostName: string
   /** Acting waits: a change is under way, this device only views, or the routine's host is offline. */
   busy: boolean
@@ -849,7 +853,7 @@ export function RoutineDetail({
           </Button>
         )}
       </div>
-      {offline && (
+      {away && (
         <InlineNote>{t('Offline · last known routines. They run on {0} once it is back.', { 0: hostName })}</InlineNote>
       )}
       {s.movedFrom && (

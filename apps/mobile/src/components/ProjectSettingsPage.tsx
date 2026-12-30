@@ -47,6 +47,7 @@ import { archivableChats, confirmRemoveProject } from './projectActionRuns'
 import { Sheet, T } from './ui'
 import { SheetSlot } from './SheetSlot'
 import { PickSheet } from './PickSheet'
+import { OfflineNote } from './HostUnreachable'
 
 type Finished =
   { state: 'loading' } | { state: 'ready'; value: ProjectFinishedWork } | { state: 'old' } | { state: 'error' }
@@ -293,9 +294,9 @@ export function ProjectSettingsPage({ project, onGone }: { project: MobileProjec
         </T>
       ) : null}
       {block === 'offline' ? (
-        <T tone="text2" style={{ paddingHorizontal: space.l }}>
+        <OfflineNote hostId={project.computerId} style={{ paddingHorizontal: space.l }}>
           {say('Reconnect to use these controls.')}
-        </T>
+        </OfflineNote>
       ) : null}
       {groups.map(({ group, ids }) => {
         const visible = ids.filter((id) => rows[id] !== null)

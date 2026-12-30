@@ -34,10 +34,10 @@ import { ListPane } from './ListPane'
 import { LoadMoreRow } from './LoadMoreRow'
 import { StillReading } from './StillReading'
 import { ROW_HEIGHT, ROW_LINE_GAP } from '@ramu/shared/tokens'
+import { awayHosts } from '@ramu/shared/offlineHosts'
 import { PullRefresh } from './PullRefresh'
 import { ListSearch } from './ListSearch'
 import { OfflineHostsLine, OfflineMark, useOfflineEmpty } from './OfflineHosts'
-import { useAwayHosts } from '../runtime/awayHosts'
 import { Spinner } from './Spinner'
 import { afterDismissals } from '../runtime/presentation'
 import { openLink } from '../runtime/feedback'
@@ -110,7 +110,7 @@ export function WorkIssues({ pane }: { pane?: { openUrl: string; open(url: strin
   )
   const hostName = (id: string) => shortHostName(store.computers.find((pc) => pc.id === id)?.name ?? '')
   const loadedOnly = say('Showing matches in the issues already loaded.')
-  const away = useAwayHosts(store.computers)
+  const away = awayHosts(store.computers)
   const offline = {
     hosts: store.computers,
     away,

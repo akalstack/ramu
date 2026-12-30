@@ -1,3 +1,4 @@
+import { hostAway } from '@ramu/shared/chat/waitingSend'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueries, useQueryClient } from '@tanstack/react-query'
 import { notify } from '@/components/app-toaster'
@@ -107,7 +108,7 @@ export function MemorySection({
   const connected = computers.filter((computer) => computer.status === 'connected').map((computer) => computer.id)
   const shownUp = !state || connected.includes(shownHost)
   const hostIds = [...(shownUp ? [shownHost] : []), ...connected.filter((id) => id !== shownHost)]
-  const away = computers.filter((computer) => computer.status !== 'connected' && computer.status !== 'rejected')
+  const away = computers.filter((computer) => hostAway(computer.status) && computer.status !== 'rejected')
   const multi = hostIds.length > 1
   const hostName = (id: string) =>
     id === current ? t('This host') : (computers.find((computer) => computer.id === id)?.name ?? id)

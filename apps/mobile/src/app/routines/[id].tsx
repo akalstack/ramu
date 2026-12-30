@@ -36,6 +36,7 @@ import { routineRunsOn } from '@ramu/shared/chat/threadCard'
 import { answersTitle } from '@ramu/shared/routinePlace'
 import { ModelMark } from '../../components/ModelMark'
 import { BrandIcon } from '../../components/Logos'
+import { useHostConnecting } from '../../components/HostUnreachable'
 import { isWait, waitLabel } from '@ramu/shared/routineWaits'
 
 function FactLabel({ children }: { children: string }) {
@@ -83,6 +84,7 @@ function MissingRoutine({
   const t = useT()
   const say = useSay()
   const online = useStore().isOnline(computer)
+  const connecting = useHostConnecting(computer)
   const latest = useRef(reload)
   useEffect(() => {
     latest.current = reload
@@ -102,7 +104,7 @@ function MissingRoutine({
   return (
     <Screen>
       <Header title={t.routines} />
-      {online && answered !== attempt ? (
+      {connecting || (online && answered !== attempt) ? (
         <LoadingLine style={{ marginVertical: space.xl }} />
       ) : (
         <Nothing

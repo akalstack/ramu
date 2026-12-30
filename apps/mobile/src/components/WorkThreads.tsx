@@ -62,9 +62,9 @@ import { rowGoal } from '../runtime/rowGoal'
 import { Nothing } from './NeedsYouParts'
 import { TopFade } from './Glass'
 import { OfflineHostsLine } from './OfflineHosts'
-import { useAwayHosts } from '../runtime/awayHosts'
 import { HostChip } from './HostChip'
 import { showsHost } from '@ramu/shared/chat/threadRowFact'
+import { awayHosts } from '@ramu/shared/offlineHosts'
 import { useBulkThreadActions } from './BulkThreadActions'
 import { BulkModelSheet } from './BulkModelSheet'
 import { threadSelection, useThreadSelection } from '../runtime/threadSelection'
@@ -157,7 +157,7 @@ export function WorkThreads() {
   const merged = multi && allHosts
   const queued = queuedByThread(outbox, store.chats)
   const listed = merged ? computers : computers.filter((host) => host.id === selected)
-  const away = useAwayHosts(listed)
+  const away = awayHosts(listed)
   const offline = {
     hosts: listed,
     away,

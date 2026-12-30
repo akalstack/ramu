@@ -10,6 +10,7 @@ import { LoadingLine } from '../components/LoadingLine'
 import { ActionError, Header, HeaderButton, PageLegendList, Screen } from '../components/Screen'
 import { SheetGroup, SheetOption } from '../components/SheetOptions'
 import { Button, IconButton, Row, Segmented, Sheet, T, TextField } from '../components/ui'
+import { OfflineNote } from '../components/HostUnreachable'
 import { ago, useSay, useT } from '../i18n'
 import { copyText } from '../runtime/feedback'
 import { useStore } from '../runtime/store'
@@ -141,7 +142,7 @@ export default function Scratchpad() {
                 {listing.path}
               </T>
             ) : null}
-            {!online ? <T tone="text2">{t.explorerOffline}</T> : null}
+            {!online ? <OfflineNote hostId={params.computer}>{t.explorerOffline}</OfflineNote> : null}
             {error ? <ActionError>{error}</ActionError> : null}
             {online && !listing && !error ? <LoadingLine /> : null}
             {listing?.full ? (

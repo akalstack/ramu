@@ -70,7 +70,7 @@ The UI is calm, dense and fast. At a glance a person sees what is running, what 
   - `DetailHeader` in `DETAIL_COLUMN_CLASS` tops a chosen item: where it lives and its actions in one row, then its title, then where it stands. The item's main action sits below, beside what it acts on.
 - A host is named by `components/host-picker.tsx`: `HostPicker` where another host can be chosen, which turns into the plain `HostLabel` when there is no choice. A page leaves both out when the person has one host.
 - Hosts that are offline take one quiet line above a list, however many there are, never a card or a line each: `OfflineHostsLine` (`components/offline-hosts.tsx` on the desktop, `components/OfflineHosts.tsx` on the phone).
-  - `offlineNotice` in `packages/shared/src/offlineHosts.ts` words it for both apps, and `useAwayHosts` says which hosts count, so a short reconnect never shows it.
+  - `offlineNotice` in `packages/shared/src/offlineHosts.ts` words it for both apps, and `awayHosts` says which hosts count. A host's `status` is `connecting` until it answered or its `connectGrace` ran out, so a start or a short reconnect never shows it; test `hostAway(status)` rather than "not online" before saying a host is offline.
   - It opens to each host, when this page was last read from it and **Try again**; whatever else needs explaining goes there, once.
   - Rows last read from an offline host stay where they were with a muted title and `OfflineMark`. Never dim a row with opacity: its text must stay readable.
   - When nothing at all is saved, the page's empty state says so instead (`useOfflineEmpty`).

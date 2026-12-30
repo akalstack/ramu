@@ -1,3 +1,4 @@
+import { hostAway } from '@ramu/shared/chat/waitingSend'
 import { useEffect, useRef, useState } from 'react'
 import { chatHostBlock } from '@ramu/shared/chat/conversations'
 import {
@@ -157,7 +158,7 @@ function StartPage() {
   useOpenedChat(host.id, !!prompt.trim() || attachments.length > 0)
   // Only the host the project would run on is worth a line: another one being away changes nothing here.
   const runsOn = computers.find((computer) => computer.id === host.id)
-  const missing = runsOn && chatHostBlock(host.id === ownHostId() || runsOn.status === 'connected', inAppOn(host.id))
+  const missing = runsOn && chatHostBlock(host.id === ownHostId() || !hostAway(runsOn.status), inAppOn(host.id))
 
   const issue = useProjectIssue(host.id)
   const others = useHostThreads(computers.filter((computer) => computer.id !== host.id))
@@ -353,7 +354,7 @@ function StartPage() {
                     className={START_CHIP_CLASS}
                     onPick={(computer) => runOn(computer.id)}
                     unavailable={(computer) => {
-                      const block = chatHostBlock(computer.status === 'connected', inAppOn(computer.id))
+                      const block = chatHostBlock(!hostAway(computer.status), inAppOn(computer.id))
                       return block === 'offline' ? t('Offline') : block ? t('Needs an update') : null
                     }}
                   />

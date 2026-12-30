@@ -1,7 +1,7 @@
 // What a thread's row says about messages still on the device they were sent from: nothing while they are on their way,
 // a quiet clock once that has lasted, and a clock that asks for the person only when nothing goes on without them. The
 // desktop and the phone keep their own outboxes but share this rule.
-import { waitDelay } from './delayedStatus'
+import { waitDelay } from '@ramu/shared/chat/delayedStatus'
 
 /** The messages of one thread that have not reached their host. */
 export interface WaitingSends {

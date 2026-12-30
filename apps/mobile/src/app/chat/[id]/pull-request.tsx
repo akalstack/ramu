@@ -186,6 +186,7 @@ import { MergeWaitNotice, useChecksRerun, useMergeWait } from '../../../componen
 import { confirmMergeWithoutReview, useMergeWithoutReview } from '../../../components/MergeWithoutReview'
 import { showError } from '../../../runtime/toast'
 import { PickSheet } from '../../../components/PickSheet'
+import { useHostConnecting } from '../../../components/HostUnreachable'
 
 const METHOD_LABEL: Record<MergeMethod, string> = {
   squash: 'Squash and merge',
@@ -266,6 +267,7 @@ export default function PullRequestScreen() {
     store.setDraft(draftKey, writeReviewDraft(change(readReviewDraft(store.drafts[draftKey]))))
   const computer = store.computers.find((pc) => pc.id === computerId)
   const online = store.isOnline(computerId)
+  const hostConnecting = useHostConnecting(computerId)
   // The other hosts whose checkout lists this pull request, from what this phone kept of each host's list.
   const hostChoices = pullRequestHostChoices(
     store.computers.flatMap((pc) =>
@@ -562,6 +564,7 @@ export default function PullRequestScreen() {
         loading: loadingCommits,
         error: loadError,
         offline: online ? null : (computer?.name ?? computerId),
+        connecting: hostConnecting,
         onLoad: () => void loadNewCommits(),
       }
     : null
@@ -1282,7 +1285,12 @@ export default function PullRequestScreen() {
         title={number ? pullRequestRef(service, number) : say('Pull request')}
         name={pr ? `${pullRequestRef(service, pr.number)} ${pr.title}` : undefined}
         search
-        subtitle={[outside ?? forgeRepoOf(url)?.repo, online ? null : say('Offline')].filter(Boolean).join(' · ')}
+        subtitle={[
+          outside ?? forgeRepoOf(url)?.repo,
+          online ? null : hostConnecting ? say('Connecting…') : say('Offline'),
+        ]
+          .filter(Boolean)
+          .join(' · ')}
         right={
           pr ? (
             <HeaderMenu
@@ -1322,6 +1330,7 @@ export default function PullRequestScreen() {
               title={linkedTitle(chat?.pullRequest, url)}
               service={service}
               online={online}
+              connecting={hostConnecting}
               onRetry={pullToRefresh}
             />
           ) : null}
@@ -1382,7 +1391,7 @@ export default function PullRequestScreen() {
                   }
                 />
               ) : null}
-              {!online ? (
+              {!online && !hostConnecting ? (
                 <PullRequestNote>{say('Showing what this device last read of this pull request.')}</PullRequestNote>
               ) : opening.kind === 'shown' && opening.failure !== null ? (
                 <PullRequestNote icon={CircleAlert}>
@@ -1980,7 +1989,7 @@ export default function PullRequestScreen() {
           }
           note={
             !online
-              ? { text: say('Offline · reconnect to act on it') }
+              ? { text: hostConnecting ? say('Connecting…') : say('Offline · reconnect to act on it') }
               : !canWrite
                 ? { icon: Eye, text: say('View only') }
                 : null

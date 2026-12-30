@@ -1,3 +1,4 @@
+import { hostAway } from '@ramu/shared/chat/waitingSend'
 import { deletingHere } from '../navigation/findThread'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Archive, ArchiveRestore, Trash2 } from '@/icons'
@@ -142,7 +143,7 @@ export function ArchivedThreadsDialog({ onClose }: { onClose: () => void }) {
           hosts.map((host) => ({
             id: host.id,
             name: host.name,
-            state: host.status === 'connected' ? 'online' : 'offline',
+            state: host.status === 'connected' ? 'online' : hostAway(host.status) ? 'offline' : 'unread',
           })),
           invokeOn,
           (host, taskId) => pendingDeletes.has(archivedRowKey(host, taskId)),
@@ -168,10 +169,11 @@ export function ArchivedThreadsDialog({ onClose }: { onClose: () => void }) {
     hidden,
     (host) => !unread.includes(host) && hosts.some((entry) => entry.id === host && entry.status === 'connected'),
   )
+  const connecting = hosts.some((host) => host.status === 'connecting')
   const load = useLoadState({
     hasData: rows.length > 0,
-    loading: loading > 0,
-    offline: !connected.length || failed?.offline === true,
+    loading: loading > 0 || (!connected.length && connecting),
+    offline: (!connected.length && !connecting) || failed?.offline === true,
     error: !!failed,
   })
   const sourceOf = (host: string) => sources.find((source) => source.host === host)

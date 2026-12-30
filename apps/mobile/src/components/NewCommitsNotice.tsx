@@ -13,6 +13,8 @@ export interface NewCommits {
   error: string | null
   /** The host's name while it cannot be reached, so nothing can be loaded. */
   offline: string | null
+  /** That host is being connected to, so it is not called offline yet. */
+  connecting: boolean
   onLoad: () => void
 }
 
@@ -22,10 +24,12 @@ export interface NewCommits {
  */
 export function NewCommitsNotice({ commits, hint }: { commits: NewCommits; hint?: string }) {
   const say = useSay()
-  const { count, loading, error, offline, onLoad } = commits
+  const { count, loading, error, offline, connecting, onLoad } = commits
   const failed = !loading && !offline && !!error
   const detail = offline
-    ? say('Offline · you can load them once {0} is back', { 0: offline })
+    ? connecting
+      ? say('Connecting…')
+      : say('Offline · you can load them once {0} is back', { 0: offline })
     : failed
       ? say('Could not load them: {0}', { 0: error })
       : hint

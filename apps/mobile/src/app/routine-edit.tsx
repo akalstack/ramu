@@ -74,6 +74,7 @@ import { CheckRuleFields } from '../components/CheckRuleFields'
 import { DeliveryField } from '../components/DeliveryField'
 import { TemplateField, useRoutineStarts } from '../components/RoutineTemplateField'
 import { PickSheet } from '../components/PickSheet'
+import { useHostConnecting } from '../components/HostUnreachable'
 
 const UNITS = [
   { key: 'minutes', label: 'min', factor: 1 },
@@ -168,6 +169,7 @@ export default function RoutineEdit() {
   const [error, setError] = useState<string | null>(null)
   const pc = store.computers.find((pc) => pc.id === computerId)
   const online = pc?.status === 'online'
+  const connecting = useHostConnecting(pc?.id)
   const viewOnly = pc?.access === 'viewer'
   const projects = store.projects.filter((p) => p.computerId === computerId)
   const lang = store.language
@@ -889,8 +891,8 @@ export default function RoutineEdit() {
           </Revealed>
         ) : null}
         {!online ? (
-          <T tone="need" size={font.control}>
-            {t.offlineNeeded}
+          <T tone={connecting ? 'text2' : 'need'} size={font.control}>
+            {connecting ? say('Connecting…') : t.offlineNeeded}
           </T>
         ) : null}
       </PageScrollView>

@@ -21,16 +21,19 @@ export function PullRequestOpeningCard({
   title,
   service,
   online,
+  connecting,
   onRetry,
 }: {
   opening: Exclude<PullRequestOpening, { kind: 'shown' }>
   title: string | undefined
   service: ForgeService
   online: boolean
+  /** The host is being connected to, and the page is read once it is there. */
+  connecting: boolean
   onRetry: () => Promise<void>
 }) {
   const say = useSay()
-  if (opening.kind === 'loading')
+  if (connecting || opening.kind === 'loading')
     return (
       <View style={{ gap: space.s }}>
         {title ? (

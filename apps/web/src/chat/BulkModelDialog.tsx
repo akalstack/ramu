@@ -27,6 +27,7 @@ import {
   type AgentSessionInfo,
   type AgentSettings,
   type BackgroundStatus,
+  type ComputerStatus,
   type ParkedThread,
   type Task,
 } from '@ramu/shared/types'
@@ -42,7 +43,7 @@ import { queryClient } from '../dataQueries'
 import { Dialog } from '../Menu'
 import { effortDisplayName, modelDisplayName } from '../models/ModelSets'
 import { useAccountLabel } from '../settings/accountNames'
-import { useComputers } from '../workspace/computers'
+import { statusText, useComputers } from '../workspace/computers'
 import { useWorkspace } from '../workspace/workspace'
 import { useHostThreads } from '../work/hostThreads'
 import { ownHostId } from '../hosts'
@@ -83,9 +84,9 @@ function stateBadge(
   task: Task,
   session: AgentSessionInfo | undefined,
   parked: ParkedThread | undefined,
-  hostOnline: boolean,
+  hostStatus: ComputerStatus,
 ): { label: string; glyph: 'running' | 'needs-you' | 'failed' | 'done' | 'idle' } {
-  if (!hostOnline) return { label: t('Offline'), glyph: 'idle' }
+  if (hostStatus !== 'connected') return { label: statusText(hostStatus), glyph: 'idle' }
   if (task.status === 'archived') return { label: t('Archived'), glyph: 'idle' }
   const state = session?.state ?? task.status
   if (state === 'running' || state === 'starting') return { label: t('Running'), glyph: 'running' }
@@ -595,7 +596,14 @@ export function BulkModelDialog({ target, onClose }: { target: BulkModelDialogTa
                       </div>
                     )}
                     {group.rows.map((row) => {
-                      const badge = stateBadge(row.task, row.session, row.parked, row.online)
+                      const badge = stateBadge(
+                        row.task,
+                        row.session,
+                        row.parked,
+                        row.online
+                          ? 'connected'
+                          : (computers.find((computer) => computer.id === row.hostId)?.status ?? 'offline'),
+                      )
                       const host = hostLabel(row.hostId)
                       const changed = targets.has(row.key) && row.preview.reason !== 'unchanged'
                       const note =

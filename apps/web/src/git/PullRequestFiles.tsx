@@ -119,13 +119,15 @@ export interface NewCommits {
   error: string | null
   /** The host's name while it cannot be reached, so nothing can be loaded. */
   offline: string | null
+  /** That host is still being connected to. */
+  connecting: boolean
   load: () => Promise<unknown>
 }
 
 /** Compares the diff's head with the one the pull request list last read (every minute while the window has focus). */
 export function useNewCommits(taskId: string, repoId: string, url: string, latest: string | undefined): NewCommits {
   const host = useHost()
-  const { offline, name } = useHostConnection()
+  const { offline, connecting, name } = useHostConnection()
   const call = queryInvokerFor(host.id)
   const files = usePullRequestFiles(taskId, repoId, url)
   const loaded = files.data?.head
@@ -143,6 +145,7 @@ export function useNewCommits(taskId: string, repoId: string, url: string, lates
     loading: files.isFetching,
     error: files.error ? errorText(files.error) : null,
     offline: offline ? name : null,
+    connecting,
     // A second press joins the read already under way.
     load: () => files.refetch({ cancelRefetch: false }),
   }
@@ -169,7 +172,9 @@ function LoadCommitsProblem({ commits }: { commits: NewCommits }) {
   return (
     <p role="status" className={cn('m-0 text-caption', commits.offline ? 'text-muted-foreground' : 'text-bad')}>
       {commits.offline
-        ? t('Offline · you can load them once {0} is back', { '0': commits.offline })
+        ? commits.connecting
+          ? t('Connecting…')
+          : t('Offline · you can load them once {0} is back', { '0': commits.offline })
         : t('Could not load them: {0}', { '0': commits.error })}
     </p>
   )

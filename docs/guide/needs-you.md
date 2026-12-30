@@ -35,7 +35,7 @@ The sidebar lists your projects and every host's threads, with or without a repo
 
 ## Hosts footer
 
-The foot of the sidebar shows who is signed in, or the host, with a dot for whether your hosts are online. It opens a list of each host with its status, then **Connect a phone** ([Remote hosts](remote-hosts.md)), **Manage hosts…** and **Settings** (⌘,). A gauge beside it appears while a login in use is close to its limit (amber dot) or at it (red dot). Hover it to see which logins, how much each plan has left, when it resets, and whether another login of that provider still has room. Click it to open [Usage and limits](providers.md#usage).
+The foot of the sidebar shows who is signed in, or the host, with a dot for whether your hosts are online; it reads **Connecting…** until each has answered or had its time. It opens a list of each host with its status, then **Connect a phone** ([Remote hosts](remote-hosts.md)), **Manage hosts…** and **Settings** (⌘,). A gauge beside it appears while a login in use is close to its limit (amber dot) or at it (red dot). Hover it to see which logins, how much each plan has left, when it resets, and whether another login of that provider still has room. Click it to open [Usage and limits](providers.md#usage).
 
 ## Starting a thread yourself
 

@@ -153,11 +153,13 @@ export function DeleteThreadDialog({
       {viewOnly && <p role="status">{t(VIEW_ONLY_WRITE_NOTICE)}</p>}
       {host.status !== 'connected' && (
         <p role="status">
-          {byNoun(
-            noun,
-            t('Reconnect to this host before deleting the project.'),
-            t('Reconnect to this host before deleting the thread.'),
-          )}
+          {host.status === 'connecting'
+            ? t('Connecting…')
+            : byNoun(
+                noun,
+                t('Reconnect to this host before deleting the project.'),
+                t('Reconnect to this host before deleting the thread.'),
+              )}
         </p>
       )}
       {reading.status === 'loading' && <p role="status">{t('Checking background commands…')}</p>}

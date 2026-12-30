@@ -1,3 +1,4 @@
+import { useRestartingHosts } from '../workspace/restartingHosts'
 import { archivedByText } from '../work/archivedThreads'
 import { useViewOnly } from '../composer/useViewOnly'
 import { creationFor } from '@ramu/shared/pullRequestCreation'
@@ -655,6 +656,9 @@ export const AgentView = memo(function AgentView({
     }
   }, [afterResult, statusLabel])
   const { offline: hostOffline, connecting: hostConnecting, name: hostName } = useHostConnection()
+  // One still being connected to is not said to be away; a restart someone asked for has its own words.
+  const hostRestarting = useRestartingHosts().has(host.id)
+  const hostAway = hostOffline && (!hostConnecting || hostRestarting)
   // Hidden, loading or behind its host: what gets drawn now was written while the reader was away.
   const settling = useSettling(!visible || !pageShown || hydrating || catchingUp || hostConnecting || hostOffline)
   const { claim: claimArrival, fresh: freshArrival } = useTranscriptArrival(eventSequences, settling)
@@ -2149,7 +2153,7 @@ export const AgentView = memo(function AgentView({
                         ))}
                       </div>
                     )}
-                    {hostOffline ||
+                    {(hostAway && speaksForHost) ||
                     folderNotice ||
                     recording ||
                     commands.length > 0 ||
@@ -2175,7 +2179,7 @@ export const AgentView = memo(function AgentView({
                             shown={visible}
                           />
                         )}
-                        {hostOffline && speaksForHost && <HostWaitNote name={hostName} hostId={host.id} />}
+                        {hostAway && speaksForHost && <HostWaitNote name={hostName} hostId={host.id} />}
                         {folderNotice}
                         {recording && session && (
                           <RecordingNote taskId={session.taskId} recording={recording} readOnly={viewOnly} />
@@ -2418,7 +2422,7 @@ export const AgentView = memo(function AgentView({
                           placeholder={
                             !session
                               ? translate('You can write once the conversation loads')
-                              : hostOffline
+                              : hostAway
                                 ? translate('Message · sends when {0} is back', { 0: hostName })
                                 : limitView
                                   ? limitPlaceholder(limitView, autoResume.effective.value)
@@ -2429,7 +2433,7 @@ export const AgentView = memo(function AgentView({
                           submitLabel={
                             queuedEdit.edit
                               ? 'Save'
-                              : hostOffline || limitView
+                              : hostAway || limitView
                                 ? 'Queue'
                                 : busyAgent
                                   ? action === 'queue'

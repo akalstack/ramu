@@ -42,6 +42,7 @@ import { showToast } from '../runtime/toast'
 import { useChannels } from '../runtime/useChannels'
 import { useHostSettings } from '../runtime/useHostSettings'
 import { font, radius, space } from '../theme'
+import { useHostConnecting } from '../components/HostUnreachable'
 
 const messageOf = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason))
 
@@ -56,6 +57,7 @@ export default function ChatAppScreen() {
   const store = useStore()
   const host = params.host ?? store.selected
   const { summary, error, online, put } = useChannels(host)
+  const connecting = useHostConnecting(host)
   const [linked, setLinked] = useState<string | null>(null)
   const kind = CHANNEL_KINDS.find((entry) => entry === params.kind)
   const id = params.id ?? linked
@@ -92,7 +94,7 @@ export default function ChatAppScreen() {
         <LargeTitle>{title}</LargeTitle>
         {error ? <ActionError style={{ paddingHorizontal: space.l }}>{error}</ActionError> : null}
         {!summary ? (
-          online ? (
+          online || connecting ? (
             error ? null : (
               <LoadingLine label={say('Loading chat apps…')} />
             )

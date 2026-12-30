@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { awayHosts, OFFLINE_AFTER_MS, offlineNotice, savedListText, type OfflineHost } from '../src/offlineHosts'
+import {
+  awayHosts,
+  connectGrace,
+  OFFLINE_AFTER_MS,
+  offlineNotice,
+  savedListText,
+  type OfflineHost,
+} from '../src/offlineHosts'
 
 const t = (text: string, values: Record<string, string | number> = {}) =>
   text.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key]))
@@ -58,50 +65,50 @@ describe('the offline line', () => {
   })
 })
 
-describe('which hosts count as offline', () => {
+describe('the time a host has to answer', () => {
   beforeEach(() => void vi.useFakeTimers())
   afterEach(() => void vi.useRealTimers())
 
-  it('gives a host that just dropped its time to come back, then says so by itself', () => {
-    const hosts = awayHosts()
-    const changed = vi.fn()
-    hosts.subscribe(changed)
-    hosts.read([{ id: 'a', link: 'up' }])
-    expect(hosts.read([{ id: 'a', link: 'down' }])).toBe('')
+  it('runs out once, by itself, and only for a host that did not answer', () => {
+    const ended = vi.fn()
+    const grace = connectGrace(ended)
+    grace.begin('answers')
+    grace.begin('off')
+    vi.advanceTimersByTime(OFFLINE_AFTER_MS - 1)
+    expect(grace.holds('off')).toBe(true)
+    grace.end('answers')
     vi.advanceTimersByTime(OFFLINE_AFTER_MS)
-    expect(changed).toHaveBeenCalledOnce()
-    expect(hosts.read([{ id: 'a', link: 'down' }])).toBe('a')
+    expect(ended.mock.calls).toEqual([['off']])
+    expect(grace.holds('off')).toBe(false)
   })
 
-  it('never counts a short reconnect', () => {
-    const hosts = awayHosts()
-    const changed = vi.fn()
-    hosts.subscribe(changed)
-    hosts.read([{ id: 'a', link: 'up' }])
-    hosts.read([{ id: 'a', link: 'down' }])
-    vi.advanceTimersByTime(5_000)
-    expect(hosts.read([{ id: 'a', link: 'connecting' }])).toBe('')
-    expect(hosts.read([{ id: 'a', link: 'up' }])).toBe('')
+  it('starts over on a wake or a new network, and ends for every host at once', () => {
+    const ended = vi.fn()
+    const grace = connectGrace(ended)
+    grace.begin('a')
+    vi.advanceTimersByTime(OFFLINE_AFTER_MS - 1)
+    grace.begin('a')
+    vi.advanceTimersByTime(OFFLINE_AFTER_MS - 1)
+    expect(grace.holds('a')).toBe(true)
+    grace.endAll()
     vi.advanceTimersByTime(OFFLINE_AFTER_MS)
-    expect(changed).not.toHaveBeenCalled()
+    expect(ended).not.toHaveBeenCalled()
+  })
+})
+
+describe('which hosts count as offline', () => {
+  it('leaves out one that answers or is still connecting, by either app’s words', () => {
+    const away = awayHosts([
+      { id: 'a', status: 'connected' },
+      { id: 'b', status: 'online' },
+      { id: 'c', status: 'connecting' },
+      { id: 'd', status: 'offline' },
+      { id: 'e', status: 'paused' },
+    ])
+    expect([...away]).toEqual(['d', 'e'])
   })
 
-  it('keeps counting an offline host while it is tried again, until it answers', () => {
-    const hosts = awayHosts()
-    expect(hosts.read([{ id: 'a', link: 'down' }])).toBe('a')
-    expect(hosts.read([{ id: 'a', link: 'connecting' }])).toBe('a')
-    expect(hosts.read([{ id: 'a', link: 'up' }])).toBe('')
-  })
-
-  it('counts a paused or refused host at once, and one still connecting for the first time not at all', () => {
-    const hosts = awayHosts()
-    hosts.read([{ id: 'a', link: 'up' }])
-    expect(
-      hosts.read([
-        { id: 'a', link: 'closed' },
-        { id: 'b', link: 'connecting' },
-        { id: 'c', link: 'down' },
-      ]),
-    ).toBe('a\nc')
+  it('keeps an offline host while the person tries it again', () => {
+    expect(awayHosts([{ id: 'a', status: 'connecting', again: true }]).has('a')).toBe(true)
   })
 })

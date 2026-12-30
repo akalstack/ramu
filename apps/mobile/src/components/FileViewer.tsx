@@ -69,6 +69,7 @@ import { FindBar } from './FindBar'
 import { KeyboardPadding } from './Keyboard'
 import { useFolderPictures } from '../runtime/useFolderPictures'
 import { FLOATING_ACTION_CLEARANCE, FloatingActionButton } from './FloatingActionButton'
+import { OfflineNote } from './HostUnreachable'
 
 type Mode = 'file' | 'changes' | 'staged' | 'revision'
 const PROBLEM_ICONS: Record<FileProblemKind, typeof File> = {
@@ -773,7 +774,7 @@ export function FileViewer({
       <T size={font.caption} mono tone="text2" numberOfLines={2}>
         {[repoName, dir && shownFilePath(repoId, dir)].filter(Boolean).join('/') || shownFilePath(repoId, path)}
       </T>
-      {!online ? <T tone="text2">{t.explorerOffline}</T> : null}
+      {!online ? <OfflineNote hostId={computerId}>{t.explorerOffline}</OfflineNote> : null}
       {scope.owner === checkouts && scope.error ? <T tone="bad">{scope.error}</T> : null}
       {taskId.startsWith('worktree:') && catalog.loading ? <T tone="text2">{t.loadingWorkspaces}</T> : null}
       {taskId.startsWith('worktree:') && catalog.error ? <T tone="text2">{t.workspacesLoadFailed}</T> : null}

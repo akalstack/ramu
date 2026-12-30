@@ -1,3 +1,5 @@
+import { hostAway } from '@ramu/shared/chat/waitingSend'
+import { useComputers } from '../workspace/computers'
 import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { IssueRow, IssueThreadLink } from '@ramu/shared/issues'
@@ -69,6 +71,8 @@ function useStartFromIssue(row: IssueRow, places: IssuePlaces) {
   const place = places.hosts.find((entry) => entry.host === target)
   const home = issueHome(row, target, places.hosts)
   const online = !!place?.online && !!places.hosts.find((entry) => entry.host === row.host)?.online
+  const reached = useComputers()?.computers.filter(({ id }) => id === target || id === row.host)
+  const offlineText = reached?.some(({ status }) => hostAway(status)) === false ? t('Connecting…') : t('Offline')
   /** Where a thread of its own starts; without projects, another host that has the repository does too. */
   const thread =
     home.kind === 'here'
@@ -138,6 +142,7 @@ function useStartFromIssue(row: IssueRow, places: IssuePlaces) {
     startThread,
     copyPrompt,
     online,
+    offlineText,
     error,
     busy,
   }
@@ -148,7 +153,10 @@ const openLabel = (link: IssueThreadLink) => (link.project ? t('Open project') :
 /** An issue row's own Start project, in the row's `action` place; the opened issue has the whole choice. */
 export function IssueRowStart({ row, places }: { row: IssueRow; places: IssuePlaces }) {
   useLanguage()
-  const { projects, thread, existing, open, online, busy, startProject, startThread } = useStartFromIssue(row, places)
+  const { projects, thread, existing, open, online, offlineText, busy, startProject, startThread } = useStartFromIssue(
+    row,
+    places,
+  )
   const label = existing ? openLabel(existing) : projects ? t('Start project') : t('Start thread')
   const ready = !!existing || (online && !busy && (projects || !!thread))
   const press = async () => {
@@ -165,7 +173,7 @@ export function IssueRowStart({ row, places }: { row: IssueRow; places: IssuePla
         existing
           ? `${label}: ${existing.title}`
           : !online
-            ? t('Offline')
+            ? offlineText
             : ready || busy
               ? label
               : t('Open the issue to choose a repository')
@@ -226,7 +234,7 @@ export function IssueStart({
   children?: ReactNode
 }) {
   useLanguage()
-  const { projects, target, thread, others, existing, online, busy } = starting
+  const { projects, target, thread, others, existing, online, offlineText, busy } = starting
   const start = (entry: Project) => ({
     key: entry.id,
     label: entry.name,
@@ -278,7 +286,7 @@ export function IssueStart({
         <Button
           variant="secondary"
           disabled={!online || busy}
-          title={online ? t('Opens a new project with this issue in it. Nothing is sent yet.') : t('Offline')}
+          title={online ? t('Opens a new project with this issue in it. Nothing is sent yet.') : offlineText}
           onClick={starting.startProject}
         >
           <ProjectGlyph aria-hidden />
@@ -288,7 +296,7 @@ export function IssueStart({
         <Button
           variant="secondary"
           disabled={!online || busy}
-          title={online && thread ? t('Starts it in {0}', { '0': thread.project.name }) : t('Offline')}
+          title={online && thread ? t('Starts it in {0}', { '0': thread.project.name }) : offlineText}
           onClick={() => thread && starting.startThread(thread.host, thread.project.id)}
         >
           <ThreadGlyph aria-hidden />
