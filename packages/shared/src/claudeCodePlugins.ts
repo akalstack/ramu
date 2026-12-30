@@ -121,6 +121,12 @@ export interface ClaudeCodeBatchResult {
   mirrorError?: string | null
 }
 
+/** What went wrong for some of the logins, in the words of the first one that failed, or null when all of it worked. */
+export function batchProblem({ results, mirrorError }: ClaudeCodeBatchResult): string | null {
+  const failed = results.find((entry) => !entry.ok)
+  return failed ? failed.error || failed.output || failed.command : mirrorError || null
+}
+
 /** The commands the host runs, by what was asked. */
 export type ClaudeCodeAction =
   | { kind: 'install'; id: string }

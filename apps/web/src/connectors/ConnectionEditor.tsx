@@ -193,6 +193,7 @@ export function ConnectionEditor({
       onCancel={onCancel}
       onConfirm={() => form.current?.requestSubmit()}
       busy={busy}
+      leavable
       error={error}
       confirmDisabled={
         !(name.trim() || suggestedName) ||
@@ -207,11 +208,12 @@ export function ConnectionEditor({
         className="min-w-0"
         onSubmit={(event) => {
           event.preventDefault()
-          save()
+          if (!busy) save()
         }}
       >
-        {/* A fieldset is as wide as its widest content by default, so a long path would push the dialog sideways. */}
-        <fieldset disabled={busy} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
+        {/* A fieldset is as wide as its widest content by default, so a long path would push the dialog sideways. It
+            stays editable while the server is still being turned on. */}
+        <fieldset className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
           {!initial && (
             <ChoiceChips
               size="sm"
@@ -319,15 +321,7 @@ export function ConnectionEditor({
                 </label>
               ))}
             </div>
-            {loginsOf && (
-              <LoginChips
-                providers={providers}
-                loginsOf={loginsOf}
-                value={logins}
-                onChange={setLogins}
-                disabled={busy}
-              />
-            )}
+            {loginsOf && <LoginChips providers={providers} loginsOf={loginsOf} value={logins} onChange={setLogins} />}
           </fieldset>
           <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
             <legend className={LEGEND}>{t('Where should this work?')}</legend>

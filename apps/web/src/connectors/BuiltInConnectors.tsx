@@ -31,6 +31,7 @@ import {
 import { openToolSettings } from './openToolSettings'
 import { TrustBadge } from '../plugins/TrustBadge'
 import { onHostChanges } from '../workspace/hostChanges'
+import { useLeavable } from './hostWork'
 
 const words = (query: string) => query.toLowerCase().split(/\s+/).filter(Boolean)
 const matches = (text: string, query: string) => words(query).every((word) => text.toLowerCase().includes(word))
@@ -63,6 +64,7 @@ export function BuiltInConnectors({
   const [query, setQuery] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
+  const leavable = useLeavable()
   const [openId, setOpenId] = useState<string | null>(null)
   // A listing opened from its row, shown before anything is added.
   const [looking, setLooking] = useState<ConnectorListing | null>(null)
@@ -94,9 +96,9 @@ export function BuiltInConnectors({
     try {
       await work()
     } catch (reason) {
-      setError(errorText(reason))
+      if (!leavable.failedLater(reason)) setError(errorText(reason))
     } finally {
-      setBusy(null)
+      setBusy((current) => (current === key ? null : current))
     }
   }
   /**
@@ -317,7 +319,7 @@ export function BuiltInConnectors({
           onRemove={() =>
             void act('remove', async () => {
               await invoke('connectors.remove', open.id)
-              setOpenId(null)
+              setOpenId((current) => (current === open.id ? null : current))
               load()
             })
           }
@@ -358,6 +360,7 @@ function ConnectorDetail({
         confirmLabel={t('Remove')}
         danger
         busy={busy === 'remove'}
+        leavable
         onCancel={() => setConfirmRemove(false)}
         onConfirm={onRemove}
       >

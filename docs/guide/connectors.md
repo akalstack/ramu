@@ -71,6 +71,8 @@ A switch moves at once and goes back with the reason if the host refuses. Changi
 
 **Keys.** Ramu never reads a key out of those files for you. A server that needs one says **Needs** with the name of its header or variable, and asks for the value in its details; one that signs in through the browser shows **Sign in**. It counts as on only once agents really have it. **Not needed** drops a key the server works without.
 
+**Turning on.** Each server is turned on by itself, so you can use the others, or close its details, while one connects. When the host is slow to answer, the row says **Still waiting for** it and offers **Try again**. A turn-on whose answer was lost reads the server's real state again before it offers **Turn on**.
+
 **Who uses it.** Every server, imported or added, has its agents, and under each agent with more than one login, **All logins** (which includes logins you add later) or the ones you tick. **Where it works** keeps it to repositories or chat apps. The row sums it up, such as **Claude Code (2 of 4 logins), Codex**, and all of it can be changed later in the server's details.
 
 - A thread, routine or helper on a login you left out does not see the server at all, and a thread that moves to such a login loses it.

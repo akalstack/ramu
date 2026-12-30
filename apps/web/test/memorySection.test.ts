@@ -39,7 +39,10 @@ vi.mock('../src/ipc', () => {
     invokeUncachedOn: (host: string, method: string) => invokerFor(host)(method),
   }
 })
-vi.mock('../src/workspace/HostProvider', () => ({ useHostId: () => 'mac' }))
+vi.mock('../src/workspace/HostProvider', () => ({
+  useHostId: () => 'mac',
+  useHostConnection: () => ({ offline: false, connecting: false, name: 'mac' }),
+}))
 vi.mock('../src/workspace/computers', () => ({
   useComputers: () => ({
     current: 'mac',

@@ -296,7 +296,7 @@ export function BrowseSection({
       ? pluginRowMenu(item.name, opens(item) ? () => openItem(item) : undefined, () => setRemoving(removal))
       : undefined
   }
-  const removed = (done: PluginRemoval) => {
+  const removed = (done: PluginRemoval, shown: boolean) => {
     setInstalled(
       (list) =>
         list?.filter(
@@ -305,8 +305,10 @@ export function BrowseSection({
     )
     if (done.method === 'plugins.uninstall' || done.ramu.length) setListings((list) => listingsWithout(list, done.name))
     if (done.claudeCode) setClaude((state) => state && claudeCodeWithout(state, done))
-    setRemoving(null)
-    setOpenId(null)
+    if (shown) {
+      setRemoving(null)
+      setOpenId(null)
+    }
     load()
   }
   /** Whether every list behind the chosen kind is read. */
@@ -547,18 +549,18 @@ export function BrowseSection({
               reviews={reviews}
               projects={projects}
               onCancel={() => setReview(null)}
-              onDone={(plugin) => {
-                setReview(null)
+              onDone={(plugin, shown) => {
+                if (shown) setReview(null)
                 if (plugin) setSuggestions((list) => list.filter((entry) => entry.name !== plugin.name))
                 load()
-                if (plugin) setOpenId(plugin.id)
+                if (plugin && shown) setOpenId(plugin.id)
               }}
             />
           )}
           {removing && (
             <PluginRemoveDialog
               removal={removing}
-              onDone={() => removed(removing)}
+              onDone={(shown) => removed(removing, shown)}
               onCancel={() => setRemoving(null)}
             />
           )}

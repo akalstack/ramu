@@ -25,12 +25,14 @@ vi.mock('react', async (original) => ({
   useMemo: (fn: () => unknown) => fn(),
   useRef: (current: unknown) => ({ current }),
 }))
+vi.mock('../src/connectors/hostWork', () => ({ useLeavable: () => ({ open: () => true, failedLater: () => false }) }))
 vi.mock('../src/i18n', () => ({
   useLanguage() {},
   formatLocale: () => 'en',
   t: (text: string, values: Record<string, string> = {}) =>
     text.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? key),
 }))
+vi.mock('../src/ipc', () => ({ invokeForQueryOn: vi.fn() }))
 vi.mock('../src/models/modelSetsCache', () => ({ useHostModels: () => ({ catalogs: [] }) }))
 vi.mock('../src/workspace/HostProvider', () => ({
   useHost: () => ({ invoke: state.invoke, on: () => () => {} }),

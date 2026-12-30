@@ -3,6 +3,7 @@ import { Input, Textarea } from '@/components/desktop-input'
 import { MEMORY_KINDS, type MemoryInput, type MemoryKind, type Project } from '@ramu/shared/types'
 import { t, useLanguage } from '../i18n'
 import { Dialog, Dropdown } from '../Menu'
+import { useLeavable } from '../connectors/hostWork'
 
 export const KIND_LABELS: Record<MemoryKind, string> = {
   user: 'About you',
@@ -33,11 +34,12 @@ export function MemoryEditor({
   useLanguage()
   const [value, setValue] = useState(start)
   const [busy, setBusy] = useState(false)
+  const leavable = useLeavable()
   const save = async () => {
     setBusy(true)
     const saved = await onSave(value)
     setBusy(false)
-    if (saved) onClose()
+    if (saved && leavable.open()) onClose()
   }
   return (
     <Dialog
@@ -45,6 +47,7 @@ export function MemoryEditor({
       confirmLabel={t('Save memory')}
       confirmDisabled={!value.title.trim() || !value.content.trim()}
       busy={busy}
+      leavable
       onConfirm={() => void save()}
       onCancel={onClose}
     >

@@ -1858,6 +1858,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Search files, threads, or repositories. Type > for commands': 'Cari file, thread, atau repositori. Ketik > untuk perintah',
   'Type > for commands': 'Ketik > untuk perintah',
   'Still reading {0}': 'Masih membaca {0}',
+  'Still waiting for {0}': 'Masih menunggu {0}',
   'Still reading {0} and {1} more': 'Masih membaca {0} dan {1} lainnya',
   'Loading the description…': 'Memuat deskripsi…',
   'Loading the timeline…': 'Memuat linimasa…',

@@ -7,7 +7,7 @@ import { RowButton } from '@/components/row-button'
 import { CommentAvatar } from '../git/CommentAvatar'
 import { ownHostId } from '../hosts'
 import { t, useLanguage } from '../i18n'
-import { invoke, ramu } from '../ipc'
+import { invokeForQueryOn, ramu } from '../ipc'
 
 const PROVIDER_NAMES: Record<AccountProvider, string> = { github: 'GitHub', google: 'Google' }
 
@@ -26,7 +26,7 @@ export function useOwnAccount(): AccountStatus | null {
   const host = ownHostId()
   const status = useQuery({
     queryKey: ['ipc', host, 'account.status'],
-    queryFn: () => invoke('account.status'),
+    queryFn: () => invokeForQueryOn(host, 'account.status'),
     retry: false,
   })
   useEffect(

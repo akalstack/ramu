@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ACTING_KINDS, displayName, reviewKinds } from '@ramu/shared/browseCatalog'
-import { claudeCodeProviderNote, type ClaudeCodeBatchResult } from '@ramu/shared/claudeCodePlugins'
+import { batchProblem, claudeCodeProviderNote, type ClaudeCodeBatchResult } from '@ramu/shared/claudeCodePlugins'
 import { pluginLabel, secondQuestion, shownOrigin, versionChange } from '@ramu/shared/pluginOrigin'
 import { PERMISSION_LABEL, type InstalledPlugin, type PermissionKind, type PluginReview } from '@ramu/shared/plugins'
 import { canInstallFor, defaultPluginUse, installButtonLabel, type PluginUse } from '@ramu/shared/pluginUse'
@@ -19,6 +19,7 @@ import { ExtensionIcon } from '../connectors/parts'
 import { ClaudeBatchStatus } from './ClaudeBatchStatus'
 import { PluginUsePicker } from './PluginUsePicker'
 import { TrustBadge } from './TrustBadge'
+import { useLeavable } from '../connectors/hostWork'
 
 /** Permission kinds that are never folded away because they act silently or hold secrets. */
 const NEVER_FOLDED: readonly PermissionKind[] = ['commands', 'secrets']
@@ -62,7 +63,8 @@ export function PluginReviewDialog({
   ask: ReviewAsk
   reviews: PluginReviews
   projects?: readonly Project[]
-  onDone: (plugin: InstalledPlugin | null) => void
+  /** `shown` is false when the dialog was closed before the install ended. */
+  onDone: (plugin: InstalledPlugin | null, shown: boolean) => void
   onCancel: () => void
 }) {
   useLanguage()
@@ -70,6 +72,7 @@ export function PluginReviewDialog({
   const config = useHostPreferences().providerBinaries
   const loginsOf = useLoginNames()
   const [busy, setBusy] = useState(false)
+  const leavable = useLeavable()
   const [error, setError] = useState<string | null>(null)
   const [asking, setAsking] = useState(false)
   const [use, setUse] = useState<PluginUse>(() => defaultPluginUse())
@@ -109,9 +112,12 @@ export function PluginReviewDialog({
               }
             : result
         setBatchResult(merged)
-        if (!merged.results.some((entry) => !entry.ok) && !merged.mirrorError) onDone(merged.mirror ?? null)
+        const problem = batchProblem(merged)
+        if (!problem) onDone(merged.mirror ?? null, leavable.open())
+        else leavable.failedLater(problem)
       },
       (reason) => {
+        if (leavable.failedLater(reason)) return
         setBusy(false)
         setError(errorText(reason))
       },
@@ -139,8 +145,9 @@ export function PluginReviewDialog({
           }
         : undefined
     invoke('plugins.confirm', review.id, options).then(
-      (installed) => onDone(installed),
+      (installed) => onDone(installed, leavable.open()),
       (reason) => {
+        if (leavable.failedLater(reason)) return
         setBusy(false)
         setError(errorText(reason))
       },
@@ -163,6 +170,7 @@ export function PluginReviewDialog({
         danger
         initialFocus="cancel"
         busy={busy}
+        leavable
         error={error}
         onConfirm={confirm}
         onCancel={() => setAsking(false)}
@@ -220,6 +228,7 @@ export function PluginReviewDialog({
       confirmDisabled={!!disabledReason || busy}
       initialFocus={community ? 'cancel' : 'confirm'}
       busy={busy}
+      leavable
       error={error}
       onConfirm={confirm}
       onCancel={onCancel}
