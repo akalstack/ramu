@@ -13268,6 +13268,20 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Show saved memories': 'Tampilkan memori tersimpan',
   'That memory is no longer saved here.': 'Memori itu tidak lagi tersimpan di sini.',
   'Shared memory is off, so agents neither read nor save these.': 'Memori bersama nonaktif, jadi agen tidak membaca atau menyimpannya.',
+  'Search plugins': 'Cari plugin',
+  'On your hosts': 'Di host Anda',
+  'Has another version': 'Punya versi lain',
+  'Nothing matches your search.': 'Tidak ada yang cocok dengan pencarian Anda.',
+  'Nothing here on your hosts yet.': 'Belum ada apa pun di sini pada host Anda.',
+  '{0} could not be read: {1}': '{0} tidak bisa dibaca: {1}',
+  '{0} is not reachable, so what it has is not listed.': '{0} tidak bisa dijangkau, jadi isinya tidak ditampilkan.',
+  'Plugins installed on your hosts. To find something new, choose one host.':
+    'Plugin yang terpasang di host Anda. Untuk mencari yang baru, pilih satu host.',
+  'Services your hosts are signed in to. Each host keeps its own sign-in.':
+    'Layanan yang sudah dimasuki host Anda. Setiap host menyimpan akses masuknya sendiri.',
+  'Tools from other services, on all your hosts. Each host keeps its own keys and sign-ins.':
+    'Alat dari layanan lain, di semua host Anda. Setiap host menyimpan kunci dan akses masuknya sendiri.',
+  'What agents know how to do, on all your hosts.': 'Hal yang bisa dilakukan agen, di semua host Anda.',
   '{0} is not reachable, so its memories are not listed.': '{0} tidak dapat dijangkau, jadi memorinya tidak ditampilkan.',
   "{0}'s memories could not be read: {1}": 'Memori {0} tidak dapat dibaca: {1}',
   'Search, edit, archive and import them in Customize.': 'Cari, ubah, arsipkan, dan impor di Kustomisasi.',

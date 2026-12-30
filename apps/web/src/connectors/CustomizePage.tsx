@@ -2,12 +2,13 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { flushSync } from 'react-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { usePanelRef } from 'react-resizable-panels'
-import { HostPicker } from '@/components/host-picker'
+import { HostPicker, type HostChoice } from '@/components/host-picker'
 import { Row } from '@/components/list-row'
 import { LoadingLine } from '@/components/loading-line'
 import { PageHeader } from '@/components/page-header'
 import { PageTabs } from '@/components/page-tabs'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
+import { customizeRows, type CustomizeKind } from '@ramu/shared/customizeList'
 import { Blocks, BookOpen, Brain, Globe, Plug, type LucideIcon } from '@/icons'
 import { t, useLanguage } from '../i18n'
 import { HostContent } from '../workspace/HostContent'
@@ -28,6 +29,8 @@ import { BrowseSection } from '../plugins/BrowseSection'
 import { toolTabCounts } from './toolCounts'
 import { ChangeNotice } from './ChangeNotice'
 import { useCustomizeHost } from './customizeHost'
+import { EveryHostSection } from './EveryHostSection'
+import { useHostSetups } from './hostSetups'
 import { useToolSettingsTarget, type ToolSettingsSection } from './openToolSettings'
 
 /**
@@ -41,6 +44,13 @@ const PAGES: { id: ToolSettingsSection; label: string; Icon: LucideIcon }[] = [
   { id: 'skills', label: 'Skills', Icon: BookOpen },
   { id: 'memory', label: 'Memory', Icon: Brain },
 ]
+/** What each section lists over every host; Memory has a list of its own for that. */
+const KIND: Record<Exclude<ToolSettingsSection, 'memory'>, CustomizeKind> = {
+  browse: 'plugin',
+  connectors: 'connector',
+  mcp: 'mcp',
+  skills: 'skill',
+}
 const ALL: readonly ToolSettingsSection[] = PAGES.map((page) => page.id)
 /** Below this page width the sections are tabs above the content instead of a column beside it. */
 const NARROW_PAGE = 720
@@ -106,6 +116,16 @@ function useTabCounts(hostId: string, page: ToolSettingsSection) {
   })
 }
 
+/** Each section's rows over every host the person has, from the ones connected; read only while `every` is chosen. */
+function useEveryHostRows(every: boolean, hosts: readonly HostChoice[]) {
+  const connected = every ? hosts.filter((host) => host.status === 'connected').map((host) => host.id) : []
+  const { setups, standing, reload } = useHostSetups(connected)
+  const rows = Object.fromEntries(
+    Object.entries(KIND).map(([section, kind]) => [section, customizeRows(kind, setups, hosts.length, t)]),
+  ) as Record<keyof typeof KIND, ReturnType<typeof customizeRows>>
+  return { rows, standing, reload }
+}
+
 /**
  * Whether the page is too narrow for a column beside its content, and the column's automatic width. A hidden page has
  * no width and keeps its last answer.
@@ -134,7 +154,7 @@ function usePageRoom() {
  * Customize: what agents reach beyond their own model. Browse, Connectors, MCP servers, Skills and Memory stand in a
  * column beside the content, or as tabs above it in a narrow page, each with its count. The content is the chosen one's, with
  * its search and Add actions, opening on whatever a link asked for. All of it is one host's, which the header names and
- * changes; each host's content is its own, so a search, a draft or an answer still on its way never shows under another.
+ * changes, or every host's in one list; each host's content is its own, so a search, a draft or an answer still on its way never shows under another.
  */
 export function CustomizePage() {
   useLanguage()
@@ -144,12 +164,16 @@ export function CustomizePage() {
     if (target) setPage(target.section)
   }, [target])
   const active = useSectionActive()
-  const { host: hostId, hosts, choose: chooseHost } = useCustomizeHost(target, active)
-  const counts = useTabCounts(hostId, page)
+  const { host: hostId, hosts, offersEvery, every, choose: chooseHost } = useCustomizeHost(target, active)
+  const hostCounts = useTabCounts(hostId, page)
+  const everyHost = useEveryHostRows(every, hosts)
+  const counts: typeof hostCounts = every
+    ? Object.fromEntries(Object.entries(everyHost.rows).map(([section, rows]) => [section, rows.length]))
+    : hostCounts
   // Everything here is the host's own, so a host that is down leaves one notice and the other hosts to choose. Memory
   // lists the connected hosts' notes too, and goes on with those.
   const shown = hosts.find((host) => host.id === hostId)
-  const down = !!shown && shown.status !== 'connected' && shown.status !== 'connecting'
+  const down = !every && !!shown && shown.status !== 'connected' && shown.status !== 'connecting'
   const others = hosts.some((host) => host.id !== hostId && host.status === 'connected')
   // A link still waiting on its lists is dropped on leaving, so it never opens over another place later.
   useEffect(() => {
@@ -166,7 +190,7 @@ export function CustomizePage() {
     setPage(id)
   }
   const showHost = (host: string) => {
-    if (host === hostId) return
+    if (host === (every ? '' : hostId)) return
     taken()
     chooseHost(host)
   }
@@ -183,7 +207,13 @@ export function CustomizePage() {
         title={t('Customize')}
         after={
           hosts.length > 1 && (
-            <HostPicker label={t('Host Customize shows')} hosts={hosts} value={hostId} onChange={showHost} />
+            <HostPicker
+              label={t('Host Customize shows')}
+              hosts={hosts}
+              value={every ? '' : hostId}
+              onChange={showHost}
+              {...(offersEvery ? { every: t('All hosts') } : {})}
+            />
           )
         }
       />
@@ -242,7 +272,22 @@ export function CustomizePage() {
         <ResizablePanel id="content" minSize={narrow ? 0 : BESIDE_SECTIONS}>
           <div className="h-full overflow-y-auto scroll-fade-y">
             <div className="@container mx-auto flex w-full max-w-[920px] min-w-0 flex-col px-8 pt-6 pb-10">
-              {!down && (
+              {every && page !== 'memory' && (
+                <EveryHostSection
+                  key={page}
+                  kind={KIND[page]}
+                  hosts={hosts}
+                  rows={everyHost.rows[page]}
+                  standing={everyHost.standing[KIND[page]]}
+                  onRetry={everyHost.reload}
+                />
+              )}
+              {every && page === 'memory' && (
+                <HostProvider hostId={hostId}>
+                  <MemorySection everyHost open={note} onTaken={taken} />
+                </HostProvider>
+              )}
+              {!down && !every && (
                 <HostContent key={hostId} host={hostId} fallback={<LoadingLine label={t('Connecting…')} />}>
                   <ChangeNotice page={page} />
                   {page === 'browse' && (
