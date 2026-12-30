@@ -6,6 +6,9 @@ import {
   kindDestination,
   mergedDestination,
   mergedNoticeText,
+  questionNoticeId,
+  runEndNoticeId,
+  threadNoticeId,
   type NoticeEvent,
   type NoticeKind,
   type NoticeOrigin,
@@ -13,9 +16,10 @@ import {
 } from '@ramu/shared/chat/noticeRouting'
 import { cleanLabel, clipText } from '@ramu/shared/text'
 import { redactSecrets } from '@ramu/shared/secrets'
+import type { DeviceRole } from './devices'
 import { redactKnownSecrets } from '../agent/secretGuard'
 import { isPlaceholderTitle } from '../agent/text'
-import type { RoutedNotice } from '../background/noticeRouter'
+import type { NoticeAudience, RoutedNotice } from '../background/noticeRouter'
 /**
  * What a phone build before 1.1.0-rc.7 could switch on or off, which a registration may still carry. `scheduled` is a
  * routine's reminder; a routine run's own outcome is `done` or `failed`, like any thread's.
@@ -70,7 +74,10 @@ interface Sent {
 /** Far more than a phone keeps in its notification list. */
 const MAX_SENT = 500
 const threadKey = (sessionId: string) => `agent:${sessionId}`
-const questionKey = (sessionId: string, requestId: string) => `question:${sessionId}:${requestId}`
+const questionKey = questionNoticeId
+
+/** What the host tells of a run that could not start, as its listed notice also names it (`toldAs`). */
+export const failedStartId = (runId: string) => `routine-run:${runId}`
 
 const withOrigin = (origin: NoticeOrigin | undefined) => (origin ? { origin } : {})
 
@@ -97,7 +104,7 @@ export class MobilePush {
   titleOf: (taskId: string) => string | null = () => null
   constructor(
     private path: string,
-    private devices: () => { id: string }[],
+    private devices: () => { id: string; role?: DeviceRole }[],
     private request: typeof fetch = fetch,
     /** Something pushed was dealt with, so phones look again at what they still show. */
     private changed: () => void = () => {},
@@ -303,7 +310,7 @@ export class MobilePush {
   ) {
     await this.route({
       // A question is one event by its own id; a thread's outcome is one per turn that ended so.
-      id: event.id ?? (key === threadKey(session.id) ? `${key}:${kind}:${event.at ?? Date.now()}` : key),
+      id: event.id ?? (key === threadKey(session.id) ? threadNoticeId(session.id, kind, event.at ?? Date.now()) : key),
       kind,
       key,
       taskId: session.taskId,
@@ -324,15 +331,16 @@ export class MobilePush {
   async deliverRunEnd(session: AgentSessionInfo, runId: string, kind: 'done' | 'failed') {
     if (this.reported(session.taskId)) return
     await this.deliver(session, kind, undefined, {
-      id: `routine-run:${runId}:ended`,
+      id: runEndNoticeId(runId),
       ...(kind === 'done' ? { about: 'routines' } : {}),
     })
   }
-  /** A routine's message for the person, as written when it was set; it keeps its time through quiet hours. */
-  async deliverReminder(reminder: { id: string; title: string; body: string; at?: number }) {
+  /** A routine's message for the person, as written when it was set; one with a time of its own (`at`) keeps it. */
+  async deliverReminder(reminder: { id: string; key?: string; title: string; body: string; at?: number }) {
     await this.route({
       id: reminder.id,
       kind: 'scheduled',
+      ...(reminder.key ? { key: reminder.key } : {}),
       title: reminder.title,
       body: reminder.body,
       data: { kind: 'scheduled', target: 'routines' satisfies PushTarget },
@@ -341,9 +349,10 @@ export class MobilePush {
     })
   }
   /** A routine run gave up before any thread existed, so there is nothing to open but the routines. Generic text only. */
-  async deliverRoutineFailure(runId: string) {
+  async deliverRoutineFailure(runId: string, key?: string) {
     await this.route({
-      id: `routine-run:${runId}`,
+      id: failedStartId(runId),
+      ...(key ? { key } : {}),
       kind: 'failed',
       event: 'routines',
       body: 'A routine run could not start.',
@@ -370,10 +379,11 @@ export class MobilePush {
    * A notification an artifact sends, with the words it chose. The person allowed this artifact to notify, and the grant
    * sheet says the text travels through the phone's push service; the tap opens the artifact.
    */
-  async deliverArtifact(artifactId: string, title: string, body: string) {
+  async deliverArtifact(id: string, artifactId: string, title: string, body: string) {
     await this.route({
-      id: `artifact:${artifactId}:${Date.now()}`,
+      id,
       kind: 'artifacts',
+      key: `artifact:${artifactId}`,
       title,
       body,
       data: { kind: 'artifacts', target: 'artifact' satisfies PushTarget, artifactId },
@@ -408,13 +418,24 @@ export class MobilePush {
     if (!title || isPlaceholderTitle(title)) return 'Ramu'
     return title.length > MAX_TITLE ? `${clipText(title, MAX_TITLE - 1).trimEnd()}…` : title
   }
-  /** One push to every phone for these notices: as it is for one, merged into counts for several. */
-  async push(notices: RoutedNotice[]) {
+  /** Whether a viewer's phone gets pushes too. A viewer is somebody else than the person whose computers these are. */
+  hasViewers() {
+    return this.registrations.some((registration) => this.isViewer(registration))
+  }
+  private isViewer({ deviceId }: Registration) {
+    return this.devices().some((device) => device.id === deviceId && device.role === 'viewer')
+  }
+  /**
+   * One push to every phone, or to one audience's, for these notices: as it is for one, merged into counts for several.
+   * Rejects when the push service could not be reached for any of them.
+   */
+  async push(notices: RoutedNotice[], audience?: NoticeAudience) {
     if (!this.registrations.length || !notices.length) return
     const sentAt = this.note(
       notices.flatMap((notice) => (notice.key ? [{ key: notice.key, taskId: notice.taskId ?? '' }] : [])),
     )
     await this.send((registration) => {
+      if (audience && (audience === 'viewers') !== this.isViewer(registration)) return null
       const wanted = notices.filter((notice) => this.wants(registration, CATEGORY[notice.kind]))
       const [only] = wanted
       if (!only) return null
@@ -440,9 +461,12 @@ export class MobilePush {
     message: (registration: Registration) => { title: string; body: string; data: Record<string, unknown> } | null,
   ) {
     this.prune()
+    let reached = false
+    let failure: unknown
     for (const registration of this.registrations) {
       const content = message(registration)
       if (!content) continue
+      // One phone's failure must not keep the others from hearing.
       const result = await this.request('https://exp.host/--/api/v2/push/send', {
         method: 'POST',
         headers: this.headers(),
@@ -454,12 +478,19 @@ export class MobilePush {
           sound: 'default',
           data: { computerId: registration.computerId, ...content.data },
         }),
-      })
+      }).catch((error: unknown) => error)
+      if (!(result instanceof Response) || result.status >= 500 || result.status === 429) {
+        failure ??= result instanceof Response ? new Error(`The push service answered ${result.status}.`) : result
+        continue
+      }
+      // Any other refusal is about this push and would be the same again.
+      reached = true
       if (!result.ok) continue
       const { data: ticket } = (await result.json()) as { data: Ticket }
       if (ticket.details?.error === 'DeviceNotRegistered') this.remove(registration.deviceId)
       else if (ticket.id) this.receipts.set(ticket.id, registration)
     }
+    if (failure && !reached) throw failure
   }
   async checkReceipts() {
     this.prune()

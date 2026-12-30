@@ -176,6 +176,24 @@ export const MERGE_MS = 2 * 60_000
 /** How long an approval or question waits before it is sent once more, to the other place. */
 export const SECOND_TRY_MS = 60 * 60_000
 
+/** How long the phone or chat app waits after a computer in use showed the banner, for the person to deal with it there. */
+export const DESK_WAIT_MS = 5 * 60_000
+
+/**
+ * The id of what a thread told (it finished, failed or needs an answer), from the host's event about it. The host's
+ * router and each connected desktop read it from the same event, so both mean the same notice by it.
+ */
+export const threadNoticeId = (sessionId: string, kind: 'done' | 'input' | 'failed', at: number) =>
+  `agent:${sessionId}:${kind}:${at}`
+/** The same for a question a thread can go on working without. */
+export const questionNoticeId = (sessionId: string, requestId: string) => `question:${sessionId}:${requestId}`
+/** The same for the end of a routine's run. */
+export const runEndNoticeId = (runId: string) => `routine-run:${runId}:ended`
+
+/** What a desktop says of the banner for a notice its host asked about; see `notifications.banner`. */
+export const BANNER_STATES = ['shown', 'missed', 'opened', 'left'] as const
+export type BannerState = (typeof BANNER_STATES)[number]
+
 /** Where the request behind a notice came from: a conversation on a linked channel, whose answer there is the notice. */
 export interface NoticeOrigin {
   /** The channel's id on this host. */
@@ -245,16 +263,20 @@ const PHRASES: Record<Exclude<NoticeKind, 'input' | 'failed' | 'done'>, [one: st
 
 /**
  * One line for notices that arrive together, most urgent kind first: "3 threads finished", or "2 chats need you, 1
- * thread finished". A kind about both says "chats and threads". Host-made push text, the same for every phone.
+ * thread finished". A kind about both says "chats and threads". Host-made push text is the same for every phone; an app
+ * that writes its own passes `say` for the person's language.
  */
-export function mergedNoticeText(notices: readonly { kind: NoticeKind; chat?: boolean }[]): string {
+export function mergedNoticeText(
+  notices: readonly { kind: NoticeKind; chat?: boolean }[],
+  say: (text: string, values: { 0: number }) => string = (text, values) => text.replace('{0}', String(values[0])),
+): string {
   return NOTICE_KINDS.flatMap((kind) => {
     const about = notices.filter((notice) => notice.kind === kind)
     const count = about.length
     if (!count) return []
     const many = count === 1 ? 0 : 1
     const verb = ABOUT_THREADS[kind]
-    if (!verb) return [`${count} ${PHRASES[kind as keyof typeof PHRASES][many]}`]
+    if (!verb) return [say(`{0} ${PHRASES[kind as keyof typeof PHRASES][many]}`, { 0: count })]
     const chats = about.filter((notice) => notice.chat).length
     const noun =
       chats === 0
@@ -262,7 +284,7 @@ export function mergedNoticeText(notices: readonly { kind: NoticeKind; chat?: bo
         : chats === count
           ? ['project', 'projects'][many]
           : 'projects and threads'
-    return [`${count} ${noun} ${verb[many]}`]
+    return [say(`{0} ${noun} ${verb[many]}`, { 0: count })]
   }).join(', ')
 }
 

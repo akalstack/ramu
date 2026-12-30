@@ -666,6 +666,22 @@ it('replays to a returning client exactly what it missed, in order, and keeps it
   expect(sinks.size).toBe(1)
 })
 
+it('says at once that a client is away, though its place is kept, and attaches it again on its return', async () => {
+  const seen: string[] = []
+  const { port } = await start({
+    attach: () => void seen.push('here'),
+    away: () => void seen.push('away'),
+    detach: () => void seen.push('gone'),
+  })
+  const first = resumable(port)
+  await first.until(() => !!first.ready())
+  first.ws.terminate()
+  await expect.poll(() => seen).toEqual(['here', 'away'])
+  const back = resumable(port, `${first.ready().resume}:0`)
+  await back.until(() => !!back.ready())
+  expect(seen).toEqual(['here', 'away', 'here'])
+})
+
 it('keeps a row sent while the connection is closing, so the returning client is not told it missed nothing', async () => {
   const { sinks, port } = await start()
   const first = resumable(port)
