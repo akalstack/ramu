@@ -1,6 +1,7 @@
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { PageRequest } from '@ramu/shared/transcriptPage'
 
 const state = vi.hoisted(() => ({
   session: null as Error | null,
@@ -24,6 +25,10 @@ const state = vi.hoisted(() => ({
   late: null as (() => void) | null,
   refused: false,
   host: '',
+  viewer: false,
+  /** What a host that gives pages answers, and what it was asked; none is a host without them. */
+  pages: null as ((request: PageRequest) => object) | null,
+  requests: [] as object[],
 }))
 state.on = (channel, listener) => {
   state.listeners.set(channel, listener as (payload: unknown) => void)
@@ -38,6 +43,12 @@ state.invoke = async (method, ...args) => {
     if (state.history) throw state.history
     await state.gate
     return { reset: false, cursor: 1, lastSeq: 0, revision: 1, events: state.rows }
+  }
+  if (method === 'agent.page') {
+    if (!state.pages) throw new Error("Unknown method 'agent.page'")
+    state.requests.push(args[1] as object)
+    await state.gate
+    return state.pages(args[1] as PageRequest)
   }
   if (method === 'agent.newest') {
     state.checks++
@@ -73,11 +84,20 @@ vi.mock('../src/views/agent/lib/threadFollow', () => ({
     return { ready: state.refused ? Promise.reject(new Error('busy')) : Promise.resolve(), stop() {} }
   },
 }))
-vi.mock('../src/hostStorage', () => ({ storeForHost: () => null }))
-vi.mock('../src/workspace/offlineCopy', () => ({ keepsOfflineCopy: () => false }))
+const disk = new Map<string, string>()
+vi.mock('../src/hostStorage', () => ({
+  storeForHost: () => ({
+    getItem: (key: string) => disk.get(key) ?? null,
+    setItem: (key: string, value: string) => void disk.set(key, value),
+    removeItem: (key: string) => void disk.delete(key),
+  }),
+}))
+vi.mock('../src/workspace/offlineCopy', () => ({ keepsOfflineCopy: (host: string) => host !== '' }))
+vi.mock('../src/composer/useViewOnly', () => ({ useViewOnly: () => state.viewer }))
 
 const { transcriptsAhead } = await import('../src/views/agent/lib/transcriptsAhead')
 const { heldTranscript, holdTranscript } = await import('../src/views/agent/lib/heldTranscripts')
+const kept = await import('../src/views/agent/lib/keptThreads')
 const { useEarlierWork } = await import('../src/views/agent/hooks/useEarlierWork')
 const { useAgentStream } = await import('../src/views/agent/hooks/useAgentStream')
 
@@ -125,6 +145,9 @@ beforeEach(() => {
   state.noted = []
   state.refused = false
   state.host = ''
+  state.viewer = false
+  state.pages = null
+  state.requests = []
   state.listeners.clear()
 })
 afterEach(() => {
@@ -298,7 +321,7 @@ it('puts back only the earlier work a quote stands in', async () => {
 const textRow = (seq: number, text: string) => ({ seq, event: { kind: 'text', text } })
 const texts = () => stream!.events.map((event) => ('text' in event ? event.text : event.kind))
 const send = (seq: number | undefined, event: object) =>
-  act(async () => state.listeners.get('agent:event')!({ sessionId: 's', seq, event }))
+  act(async () => state.listeners.get('agent:event')!({ sessionId, seq, event }))
 const pass = async (ms: number) => {
   await act(async () => vi.advanceTimersByTimeAsync(ms))
   await turns()
@@ -384,5 +407,105 @@ describe('a reply that did not arrive', () => {
     await act(async () => state.late!())
     await turns()
     expect(texts()).toEqual(['Question', 'Answer'])
+  })
+})
+
+describe('a host that gives pages', () => {
+  const { keptThreads } = kept
+  const row = (seq: number) => ({
+    seq,
+    event: seq % 10 === 1 ? { kind: 'user', text: `Asked ${seq}` } : { kind: 'text', text: `Said ${seq}` },
+  })
+  /** A thread of `last` rows, given ten at a time. */
+  const thread = { last: 100, mark: 'a' }
+  const between = (from: number, to: number) =>
+    Array.from({ length: Math.max(0, to - from + 1) }, (_, at) => row(from + at))
+  const place = (from: number) => ({
+    cursor: thread.last,
+    mark: `${thread.mark}`,
+    lastSeq: thread.last,
+    revision: thread.last,
+    from,
+    complete: from === 1,
+    apart: [],
+  })
+  const pages = ({ held, before }: PageRequest) => {
+    const same = !!held && held.mark === thread.mark
+    if (same && before)
+      return { ...place(held.from - 10), reset: false, events: between(held.from - 10, held.from - 1) }
+    if (same) return { ...place(held.from), reset: false, events: between(held.cursor + 1, thread.last) }
+    return { ...place(thread.last - 9), reset: true, events: between(thread.last - 9, thread.last) }
+  }
+  const seqs = () => stream!.events.map((event) => stream!.eventSequences.get(event))
+  beforeEach(() => {
+    sessionId = `paged-${Math.random()}`
+    state.pages = pages
+    state.host = 'studio'
+    Object.assign(thread, { last: 100, mark: 'a' })
+    disk.clear()
+    // The hosts of the tests before gave none.
+    state.listeners.clear()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    sessionId = 's'
+  })
+
+  it('opens on one page, and reads earlier turns when asked without touching the rows drawn', async () => {
+    await open()
+    // The second goes on from the first, once the host knows to stream this thread.
+    expect(state.requests).toEqual([{}, { held: { cursor: 100, mark: 'a', from: 91 } }])
+    expect(seqs()).toEqual([91, 92, 93, 94, 95, 96, 97, 98, 99, 100])
+    expect(stream).toMatchObject({ earlierLeft: true, hydrating: false })
+    const drawn = stream!.events
+    await act(async () => void (await Promise.all([stream!.readEarlier('page'), stream!.readEarlier('page')])))
+    expect(seqs()[0]).toBe(81)
+    expect(stream!.events.slice(10).every((event, index) => event === drawn[index])).toBe(true)
+    for (let part = 0; part < 9; part++) await act(async () => stream!.readEarlier('wide'))
+    expect(seqs()).toHaveLength(100)
+    expect(stream!.earlierLeft).toBe(false)
+  })
+
+  it('goes on from what it held, and from what it saved after a restart', async () => {
+    await open()
+    act(() => root?.unmount())
+    thread.last = 102
+    state.requests = []
+    await open()
+    expect(state.requests[0]).toEqual({ held: { cursor: 100, mark: 'a', from: 91 } })
+    expect(seqs().at(-1)).toBe(102)
+    act(() => root?.unmount())
+    keptThreads.flushAll()
+    // A window that holds nothing in memory.
+    holdTranscript('studio', 'other', { rows: new Map(), cursor: 0 })
+    const saved = keptThreads.read('studio', sessionId)!
+    expect(saved.position).toMatchObject({ cursor: 102, from: 91 })
+    expect([...saved.rows.keys()]).toHaveLength(12)
+  })
+
+  it('takes the thread as it is now after a rewind or a restored database', async () => {
+    await open()
+    act(() => root?.unmount())
+    Object.assign(thread, { last: 40, mark: 'b' })
+    await open()
+    expect(seqs()).toEqual([31, 32, 33, 34, 35, 36, 37, 38, 39, 40])
+  })
+
+  it('keeps nothing on a view-only device', async () => {
+    state.viewer = true
+    await open()
+    keptThreads.flushAll()
+    expect([...disk]).toEqual([])
+  })
+
+  it('leaves a changed row older than its page for when that is read, and shows it as it is then', async () => {
+    await open()
+    const release = held()
+    const reading = stream!.readEarlier('page')
+    await send(85, { kind: 'text', text: 'Changed' })
+    expect(seqs()).not.toContain(85)
+    await release()
+    await act(async () => reading)
+    expect(texts()).toContain('Changed')
   })
 })

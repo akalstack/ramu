@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { afterEarlier, pageToSave, readSavedPage, rowsToApply } from '../src/runtime/threadPages.ts'
+import { pageToSave as saved, rowsToApply } from '@ramu/shared/transcriptPage'
+import { afterEarlier, readSavedPage, SAVED_LIMITS } from '../src/runtime/threadPages.ts'
 
 const turn = (seq, size = 4, text = 'x') =>
   Array.from({ length: size }, (_, at) => [
     seq + at,
     at ? { kind: 'text', text } : { kind: 'user', text: `Q${seq}`, at: seq, messageId: `m${seq}` },
   ])
+const pageToSave = (rows, position) => saved(rows, position, SAVED_LIMITS)
 const position = { cursor: 9, mark: 'm', from: 1, complete: true }
 
 test('what is saved starts with a turn, and its position says where', () => {
@@ -15,7 +17,7 @@ test('what is saved starts with a turn, and its position says where', () => {
   assert.ok(page.rows.length <= 600 && page.rows.length > 590)
   assert.equal(page.rows[0].event.kind, 'user')
   assert.deepEqual([page.position.from, page.position.complete], [page.rows[0].seq, false])
-  assert.deepEqual(readSavedPage(JSON.stringify(page)), page)
+  assert.deepEqual(readSavedPage(JSON.stringify({ version: 1, ...page })), { version: 1, ...page })
 
   const short = pageToSave(new Map(turn(1)), position)
   assert.deepEqual([short.position.from, short.position.complete, short.rows.length], [1, true, 4])

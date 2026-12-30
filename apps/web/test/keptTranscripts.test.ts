@@ -69,3 +69,19 @@ it('coalesces a streaming thread’s saves and merges its session with its rows'
   expect(readKeptTranscript(store, 's')).toMatchObject({ session, rows: rows('a', 'b') })
   expect(keeper.read('local', 's')).toBeNull()
 })
+
+it('keeps whole turns with where they stand, and drops a deleted thread', () => {
+  const store = memory()
+  const keeper = createTranscriptKeeper(() => store, 0)
+  const position = { cursor: 9, mark: 'm', from: 1, complete: true }
+  keeper.keep('studio', 's', { session, rows: rows('x'.repeat(MAX_TRANSCRIPT_CHARS), 'a', 'b'), position })
+  keeper.keep('studio', 'other', { session: { ...session, taskId: 'gone' }, rows: rows('a'), position })
+  keeper.flushAll()
+  expect(keeper.read('studio', 's')).toMatchObject({ position: { ...position, from: 2, complete: false } })
+  expect(keeper.read('studio', 's')!.rows.size).toBe(2)
+  keeper.drop('studio', (_, taskId) => taskId === 't')
+  expect(keeper.read('studio', 'other')).toBeNull()
+  expect(keeper.read('studio', 's')).not.toBeNull()
+  keeper.drop('studio')
+  expect(store.data.size).toBe(0)
+})

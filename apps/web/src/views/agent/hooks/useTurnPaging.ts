@@ -30,6 +30,11 @@ function focusAnswer(list: HTMLElement | null, source: AgentEvent, card: HTMLEle
   field?.focus({ preventScroll: true })
 }
 
+const blockSeq = (block: Block, sequences: ReadonlyMap<AgentEvent, number>) => {
+  const event = block.kind === 'tools' ? block.tools[0] : block.event
+  return event && sequences.get(event)
+}
+
 /** A quote being led back to: it came from before `before`, the block that quotes it, at sequence `beforeSeq`. */
 type QuoteAsked = { id: number; quote: string; before: number; beforeSeq: number | undefined }
 
@@ -51,6 +56,8 @@ export function useTurnPaging({
   stick,
   reach,
   readHistory,
+  earlierLeft,
+  readEarlier,
   openQuotedWork,
   hostName,
 }: {
@@ -67,6 +74,9 @@ export function useTurnPaging({
   reach: TranscriptReach
   /** Reads what this client does not yet hold of the thread; rejects when its host cannot be read. */
   readHistory: () => Promise<void>
+  /** The thread has turns older than the ones held, and reads some of them; rejects when its host cannot be read. */
+  earlierLeft: boolean
+  readEarlier: (reach: 'page' | 'wide') => Promise<void>
   /** Puts back the earlier work that holds these words. */
   openQuotedWork: (quote: string) => Promise<void>
   hostName: string
@@ -185,6 +195,14 @@ export function useTurnPaging({
       done()
       notifyError(jumpUnreadableText(translate, hostName), translate('Show in conversation'))
     }
+    // Then the turns not read yet, part by part, before the host is asked for anything else.
+    if (earlierLeft) {
+      setProgress({ request, stage: at?.stage ?? 'held', reading: true })
+      return void readEarlier('wide').then(
+        () => setProgress((current) => (current?.request === request ? { ...current, reading: false } : current)),
+        unreadable,
+      )
+    }
     const step = jumpStep(
       false,
       at?.stage ?? 'held',
@@ -213,7 +231,11 @@ export function useTurnPaging({
     }
     // Words quoted from something other than a message (a plan, a step's output) are looked for as they are drawn.
     if (hiddenTurns) return showTurns(Number.MAX_SAFE_INTEGER)
-    const { quote, before } = asked
+    const { quote, beforeSeq } = asked
+    // Turns read since moved the block that quotes it further down.
+    const quoting =
+      beforeSeq === undefined ? -1 : blocks.findIndex((block) => blockSeq(block, eventSequences) === beforeSeq)
+    const before = quoting < 0 ? asked.before : quoting
     go(
       () => {
         const drawn = [...(scroller.current?.querySelectorAll<HTMLElement>('[data-block-index]') ?? [])]
@@ -259,13 +281,22 @@ export function useTurnPaging({
     const holder = scroller.current?.contains(from) ? from?.closest<HTMLElement>('[data-block-index]') : null
     const before = holder ? Number(holder.dataset.blockIndex) : Infinity
     const block = blocks[before]
-    const event = block && (block.kind === 'tools' ? block.tools[0] : block.event)
-    setAsked({ id: Date.now(), quote, before, beforeSeq: event && eventSequences.get(event) })
+    setAsked({ id: Date.now(), quote, before, beforeSeq: block && blockSeq(block, eventSequences) })
   }
+  const [readingEarlier, setReadingEarlier] = useState(false)
   // The transcript keeps the reader where they were while earlier turns are added above.
   const showEarlierTurns = () => {
     stick.current = false
-    showTurns(pageTurns.length + TURN_PAGE)
+    const shown = pageTurns.length + TURN_PAGE
+    if (hiddenTurns) return showTurns(shown)
+    if (!earlierLeft || readingEarlier) return
+    setReadingEarlier(true)
+    void readEarlier('page')
+      .then(
+        () => setPage((current) => (current.sessionId === view.sessionId ? { ...current, shown } : current)),
+        () => notifyError(translate('Earlier turns could not be loaded.')),
+      )
+      .finally(() => setReadingEarlier(false))
   }
   /** Every turn, for a match of Find in one that is not on the page. */
   const showAllTurns = () => showTurns(Number.MAX_SAFE_INTEGER)
@@ -273,6 +304,7 @@ export function useTurnPaging({
     hiddenTurns,
     pageTurns,
     showEarlierTurns,
+    readingEarlier,
     showAllTurns,
     showQuote,
     jumpNeedle,

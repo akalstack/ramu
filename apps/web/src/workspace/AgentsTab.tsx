@@ -4,8 +4,11 @@ import { Button } from '@/components/desktop-button'
 import { agentHistory, openAgentsTab, popAgentHistory, useAgentsHost, type AgentsView } from '../chat/agentTabs'
 import { t, useLanguage } from '../i18n'
 import { AgentTaskPanel } from '../views/agent/components/AgentTaskPanel'
+import { useEarlierRead } from '../views/agent/hooks/useEarlierRead'
 import { ThreadProvider } from '../views/agent/lib/threadAgents'
 import { useWorkspace } from './workspace'
+
+const nothingEarlier = () => Promise.resolve()
 
 /**
  * The Agents tab: the conversation's sub-agents list and transcripts in the workspace panel beside it.
@@ -51,6 +54,13 @@ export function AgentsTab({ view }: { view: AgentsView }) {
     },
     [ws, taskId, view.sessionId],
   )
+  const shown = view.agentId ? host?.tasks.find((task) => task.agentId === view.agentId) : undefined
+  // The list has every agent of the thread, and one agent its first step, however long ago.
+  const whole =
+    !!shown &&
+    (!shown.toolUseId ||
+      !!host?.events.some((event) => event.kind === 'tool-use' && event.toolUseId === shown.toolUseId))
+  useEarlierRead(!!host?.earlierLeft && !whole, host?.readEarlier ?? nothingEarlier)
   if (!host) {
     return (
       <section

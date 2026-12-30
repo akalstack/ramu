@@ -1,9 +1,12 @@
+import type { TranscriptPosition } from '@ramu/shared/transcriptPage'
 import type { AgentEvent } from '@ramu/shared/types'
 
 /** A transcript as the host numbers it, with the host's change counter for those rows. */
 export interface HeldTranscript {
   rows: ReadonlyMap<number, { event: AgentEvent }>
   cursor: number
+  /** Where a copy that begins with a page stands; none for one read whole. */
+  position?: TranscriptPosition
 }
 
 /** Enough for moving between recent threads; an older one reads its transcript again. */

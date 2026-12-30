@@ -6,21 +6,22 @@ import { withoutToolPictures } from '@ramu/shared/chat/toolPictures'
 import { holdsTurn } from '@ramu/shared/chat/conversationLoad'
 import { behindHost, createMissedRows, type NewestRows } from '@ramu/shared/chat/missedRows'
 import { readTranscriptChanges } from '@ramu/shared/transcriptChanges'
+import { positionOf, positionSent, readPage, rowsToApply, type TranscriptPosition } from '@ramu/shared/transcriptPage'
 import { cachedDataOn, ipcQueryKeyOn, queryClient } from '../../../dataQueries'
 import { bridge, ramu } from '../../../ipc'
 import { ownHostId } from '../../../hosts'
 import { isUnknownMethodError } from '@ramu/shared/unknownMethod'
 import { errorText } from '../../../workspace/TaskPane'
 import { useHost } from '../../../workspace/HostProvider'
+import { useViewOnly } from '../../../composer/useViewOnly'
 import { useHostRuntime } from '../../../workspace/workspace'
-import { heldTranscript, holdTranscript, lastSeqOf } from '../lib/heldTranscripts'
+import { heldTranscript, holdTranscript, lastSeqOf, type HeldTranscript } from '../lib/heldTranscripts'
 import { savedChat } from './useChatPresentation'
 import { transcriptsAhead } from '../lib/transcriptsAhead'
 import { followThread } from '../lib/threadFollow'
 import { createRowList, createStreamRefresh, sameRows, streamWait } from '../lib/streamRefresh'
-import { createTranscriptKeeper } from '../lib/keptTranscripts'
+import { keptThreads as kept } from '../lib/keptThreads'
 import { failedFirstRead } from '../lib/firstRead'
-import { storeForHost } from '../../../hostStorage'
 import { keepsOfflineCopy } from '../../../workspace/offlineCopy'
 
 const eventsOf = (rows: ReadonlyMap<number, { event: AgentEvent }>) =>
@@ -30,32 +31,44 @@ const latestQueue = (events: readonly AgentEvent[]) => {
   return queue?.kind === 'queue' ? queue : undefined
 }
 
-/** Another host's recent threads on disk, so they open while it is unreachable and after a restart. */
-const kept = createTranscriptKeeper((host) => (keepsOfflineCopy(host) ? storeForHost(host) : null))
-globalThis.addEventListener?.('pagehide', () => kept.flushAll())
-globalThis.document?.addEventListener('visibilitychange', () => {
-  if (document.hidden) kept.flushAll()
-})
+/** Hosts whose version gives no pages: their threads are read whole. */
+const unpaged = new Set<string>()
+
+interface Seed extends HeldTranscript {
+  events: AgentEvent[]
+  tail?: boolean
+}
 
 /**
- * What a chat shows first: the rows this client holds in memory, else its last turns read ahead (`tail`), else the query
- * cache (which has no host sequence numbers), else the rows kept on disk (read in full once the host answers, as they
- * carry no change cursor). Rows that are only a piece of a turn are no conversation, so it loads instead.
+ * What a chat shows first: the rows this client holds in memory, else the rows kept on disk with its last turns read
+ * ahead, whose place says what to read next, else those last turns alone (`tail`), else the query cache (which has no
+ * host sequence numbers). Rows that are only a piece of a turn are no conversation, so it loads instead.
  */
-function seedOf(host: string, sessionId: string) {
+function seedOf(host: string, sessionId: string): Seed | null {
   const held = heldTranscript(host, sessionId)
-  if (held) return { events: eventsOf(held.rows), rows: held.rows, cursor: held.cursor }
+  if (held) return { events: eventsOf(held.rows), ...held }
   // One left higher up opens where it was read, which its last turns may not reach.
   const left = savedChat(sessionId, host)
   const ahead = left && !left.stick ? undefined : transcriptsAhead.tail(host, sessionId)
+  const saved = kept.read(host, sessionId)
+  const place = saved && holdsTurn(eventsOf(saved.rows)) ? saved.position : undefined
+  const joins = !ahead || !place || Math.min(...ahead.rows.keys()) <= lastSeqOf(saved!.rows) + 1
+  if (place && joins) {
+    // What was read ahead is newer than what was saved, and goes on from it.
+    const rows = new Map(
+      [...saved!.rows, ...(ahead?.rows ?? [])].filter(([seq]) => seq >= place.from || saved!.rows.has(seq)),
+    )
+    return { events: eventsOf(rows), rows, cursor: place.cursor, position: place }
+  }
   if (ahead && holdsTurn(eventsOf(ahead.rows)))
     return { events: eventsOf(ahead.rows), rows: ahead.rows, cursor: 0, tail: true }
   const events = cachedDataOn(host, 'agent.events', sessionId)
   if (events) return { events, rows: new Map(events.map((event, index) => [index + 1, { event }])), cursor: 0 }
-  const saved = kept.read(host, sessionId)
   if (!saved || !holdsTurn(eventsOf(saved.rows))) return null
   return { events: eventsOf(saved.rows), rows: saved.rows, cursor: 0 }
 }
+
+type EarlierReach = 'page' | 'wide'
 
 const WORKING: readonly (AgentSessionState | undefined)[] = ['starting', 'running', 'needs-input']
 
@@ -90,6 +103,10 @@ export function useAgentStream(sessionId: string, visible = true) {
     notifyOnChangeProps: [],
   })
   const [initial] = useState(() => seedOf(host, sessionId))
+  const [earlierLeft, setEarlierLeft] = useState(() => initial?.position?.complete === false)
+  // What a view-only device reads is not kept on it.
+  const viewOnly = useRef(false)
+  viewOnly.current = useViewOnly()
   // Another host leaves out most of what a thread that is not on screen writes while it works.
   const [fresh] = useState(
     () =>
@@ -135,7 +152,8 @@ export function useAgentStream(sessionId: string, visible = true) {
 
   const catchUp = useRef<() => void>(() => {})
   const retryLoad = useRef<() => void>(() => {})
-  const readEarlier = useRef<(quote: string) => Promise<void>>(() => Promise.resolve())
+  const openQuoted = useRef<(quote: string) => Promise<void>>(() => Promise.resolve())
+  const readBefore = useRef<(reach: EarlierReach) => Promise<void>>(() => Promise.resolve())
   const readAll = useRef<() => Promise<void>>(() => Promise.resolve())
   // Another host streams a thread in full only while it is on screen. What a hidden chat missed is read when it returns,
   // after the host has been told, so nothing falls between that read and the stream.
@@ -164,6 +182,9 @@ export function useAgentStream(sessionId: string, visible = true) {
     )
     // What this client already holds: the host's change counter, so a read returns only the rows that changed.
     let cursor = cached?.cursor ?? 0
+    // Where a copy that begins with a page stands. What is before it is read as the reader goes back to it.
+    let position: TranscriptPosition | undefined = cached?.position
+    const olderLive = new Map<number, AgentEvent>()
     // Changes with the rows it belongs to, never ahead of them: a reply read as done before the tool after it was drawn
     // showed its time and Copy row for a moment.
     let live: AgentEvent | null = null
@@ -195,8 +216,10 @@ export function useAgentStream(sessionId: string, visible = true) {
         setQueueStopped(queue.stoppedAt !== undefined)
         setQueueSteers(queue.steers)
       }
-      holdTranscript(host, sessionId, { rows: stored, cursor })
-      kept.keep(host, sessionId, { rows: stored })
+      setEarlierLeft(position?.complete === false)
+      holdTranscript(host, sessionId, { rows: stored, cursor, position })
+      if (viewOnly.current) kept.drop(host)
+      else kept.keep(host, sessionId, { rows: stored, position })
     }
     const refresh = createStreamRefresh(() => refreshEvents())
     showPending.current = () => {
@@ -204,14 +227,36 @@ export function useAgentStream(sessionId: string, visible = true) {
     }
     // The newest row held, so a live one that does not follow it is noticed.
     let newest = lastSeqOf(stored)
+    /** The newest page or what changed since it; from a host without pages, all of the thread or what changed in it. */
+    const readUpdate = async (known: number) => {
+      if (!unpaged.has(host) && (!cursor || position))
+        try {
+          // The rows the person may be reading stay, however much came after them.
+          const page = await readPage(
+            (request) => invoke('agent.page', sessionId, request),
+            position,
+            shown.current ? position?.from : undefined,
+          )
+          const held = new Map([...stored].map(([seq, item]) => [seq, item.event]))
+          return { ...page, events: rowsToApply(page, held), position: positionOf(page) }
+        } catch (error) {
+          if (!isUnknownMethodError(error)) throw error
+          unpaged.add(host)
+          if (!cached) void showTail()
+        }
+      // A copy that begins with a page is not one such a host can go on from.
+      const from = position ? 0 : cursor
+      const result = await readTranscriptChanges(
+        (at, after) => invoke('agent.changes', sessionId, at, known, true, after, 'later'),
+        from,
+      )
+      return { ...result, position: undefined }
+    }
     /** Reads what changed; with `count`, answers how many rows that added or changed. */
     const read = async (requestedAt: number, count = false) => {
       const known = lastSeqOf(stored)
       let brought = 0
-      const result = await readTranscriptChanges(
-        (from, after) => invoke('agent.changes', sessionId, from, known, true, after, 'later'),
-        cursor,
-      )
+      const result = await readUpdate(known)
       if (cancelled) return 0
       if (result.reset) {
         const kept = new Set(result.events.map((row) => row.seq))
@@ -219,13 +264,22 @@ export function useAgentStream(sessionId: string, visible = true) {
       }
       for (const row of result.events)
         // The same row keeps its object, so the turns already on screen do not render again.
-        if (tailShown && JSON.stringify(stored.get(row.seq)?.event) === JSON.stringify(row.event)) continue
+        if (
+          (tailShown || (result.reset && result.position)) &&
+          JSON.stringify(stored.get(row.seq)?.event) === JSON.stringify(row.event)
+        )
+          continue
         else if ((stored.get(row.seq)?.revision ?? -1) <= requestedAt) {
           if (count && JSON.stringify(stored.get(row.seq)?.event) !== JSON.stringify(row.event)) brought++
           stored.set(row.seq, { event: row.event, revision: requestedAt })
         }
       if (result.reset || result.events.length) rowsChanged()
       cursor = result.cursor
+      // Earlier turns read meanwhile stay held.
+      position =
+        !result.reset && result.position && position && position.from < result.position.from
+          ? { ...result.position, from: position.from, complete: position.complete }
+          : result.position
       whole = true
       transcriptsAhead.opened(host, sessionId)
       newest = lastSeqOf(stored)
@@ -233,7 +287,7 @@ export function useAgentStream(sessionId: string, visible = true) {
       return count ? brought : result.reset || result.events.length > 0
     }
     // A long thread shows its last turns first; the full read below completes it and carries the cursor.
-    let tailShown = !!cached && 'tail' in cached
+    let tailShown = !!cached?.tail
     const showTail = async () => {
       const tail = await Promise.resolve(invoke('agent.tail', sessionId, 'later')).catch(() => null)
       if (cancelled || !tail || tail.complete || cursor || stored.size) return
@@ -276,6 +330,29 @@ export function useAgentStream(sessionId: string, visible = true) {
         .then(() => {})
         .finally(() => (reading = null)))
     readAll.current = () => (away.current ? Promise.reject(new Error('Host is away')) : readHydrated())
+    // One part at a time, never beside a read of what changed, which may replace the page they go before.
+    let before: Promise<void> | null = null
+    const readPart = async (reach: EarlierReach) => {
+      await reading
+      const from = position
+      if (!from || from.complete || cancelled) return
+      const page = await invoke('agent.page', sessionId, { held: positionSent(from), before: reach })
+      if (cancelled) return
+      // Turns were removed: the thread as it is now is read instead.
+      if (page.reset) return readHydrated()
+      // Read again meanwhile: what is held now is not what this part goes before.
+      if (!position || position.from !== from.from) return
+      for (const { seq, event } of [...page.apart, ...page.events])
+        if (!stored.has(seq)) stored.set(seq, { event: olderLive.get(seq) ?? event, revision: 0 })
+      position = { ...position, from: page.from, complete: page.complete }
+      rowsChanged()
+      refreshEvents()
+    }
+    readBefore.current = (reach) => {
+      if (away.current) return Promise.reject(new Error('Host is away'))
+      olderLive.clear()
+      return (before ??= readPart(reach).finally(() => (before = null)))
+    }
     // A thread opened from what is held here was already drawn with these rows: the same ones are not drawn twice.
     const seeded = new Map([...stored].map(([seq, item]) => [item.event, seq]))
     const list = cached?.events ?? []
@@ -326,9 +403,10 @@ export function useAgentStream(sessionId: string, visible = true) {
         })
     catchUp.current = () => {
       setCatchingUp(true)
-      caughtUp(hydrate())
+      // After the read already on its way, so this one brings only what changed since instead of all of it again.
+      caughtUp(reading ? reading.catch(() => {}).then(() => hydrate()) : hydrate())
     }
-    readEarlier.current = async (quote) => {
+    openQuoted.current = async (quote) => {
       if (!quote.trim()) return
       const markers = eventsOf(stored).filter((event): event is EarlierWork => event.kind === 'earlier-work')
       await readWork(
@@ -370,13 +448,16 @@ export function useAgentStream(sessionId: string, visible = true) {
     retryLoad.current = () => {
       setLoadError(null)
       setHydrating(!whole)
-      if (!stored.size) void showTail()
+      if (!stored.size && unpaged.has(host)) void showTail()
       caughtUp(firstRead())
     }
-    if (!cached) void showTail()
+    // The page of a host that gives one is as quick as its last turns.
+    if (!cached && unpaged.has(host)) void showTail()
     caughtUp(firstRead())
     const reconnect = on('background:connection', ({ connected }) => {
       setCatchingUp(true)
+      // It may have been updated meanwhile.
+      if (connected) unpaged.delete(host)
       if (connected) caughtUp(hydrate(true))
     })
     // A rewind removes the edited message and everything after it.
@@ -396,6 +477,11 @@ export function useAgentStream(sessionId: string, visible = true) {
       // As its history is read: the picture is asked for when its row is opened, and not kept until then.
       const event = seq !== undefined ? withoutToolPictures(sessionId, seq, received) : received
       revision++
+      // A row older than what is held is read with its part.
+      if (seq !== undefined && position && seq < position.from && !stored.has(seq)) {
+        olderLive.set(seq, event)
+        return
+      }
       if (event.kind === 'state') {
         latestState = event.state
         if (event.state === 'idle' || event.state === 'failed' || event.state === 'stopped') missed.turnEnded()
@@ -433,7 +519,7 @@ export function useAgentStream(sessionId: string, visible = true) {
       globalThis.document?.removeEventListener?.('visibilitychange', onReturn)
       // Rows that arrived in the last frame still belong to what this client holds.
       if (refresh.pending()) refreshEvents()
-      else if (whole && stored.size) holdTranscript(host, sessionId, { rows: stored, cursor })
+      else if (whole && stored.size) holdTranscript(host, sessionId, { rows: stored, cursor, position })
       if (own && cursor && !behind) transcriptsAhead.upToDate(host, sessionId)
       off()
       rewound()
@@ -444,12 +530,14 @@ export function useAgentStream(sessionId: string, visible = true) {
   useEffect(() => {
     if (!session) return
     queryClient.setQueryData(ipcQueryKeyOn(host, 'agent.get', sessionId), session)
-    kept.keep(host, sessionId, { session })
+    if (!viewOnly.current) kept.keep(host, sessionId, { session })
   }, [session, sessionId, host])
 
   /** Puts back the earlier work that holds `quote`, for a jump to a step's words; the rest stays on its host. */
-  const openQuotedWork = useCallback((quote: string) => readEarlier.current(quote), [])
-  /** Brings the whole history up to date, for a jump to a message not held yet; rejects when the host cannot be read. */
+  const openQuotedWork = useCallback((quote: string) => openQuoted.current(quote), [])
+  /** Reads turns older than the ones held: enough to show more, or a wide part to look through. */
+  const readEarlier = useCallback((reach: EarlierReach) => readBefore.current(reach), [])
+  /** Brings what is held up to date, for a jump to a message not held yet; rejects when the host cannot be read. */
   const readHistory = useCallback(() => readAll.current(), [])
   /** Reads the chat again after its first read failed. */
   const retry = useCallback(() => retryLoad.current(), [])
@@ -457,6 +545,9 @@ export function useAgentStream(sessionId: string, visible = true) {
   return {
     openQuotedWork,
     readHistory,
+    readEarlier,
+    /** The thread has turns older than the ones held, which its host gives when asked. */
+    earlierLeft,
     session,
     setSession,
     events,

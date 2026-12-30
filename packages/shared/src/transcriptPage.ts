@@ -77,3 +77,51 @@ export const positionOf = ({ cursor, mark, from, complete }: TranscriptPosition)
   from,
   complete,
 })
+
+type Rows = ReadonlyMap<number, AgentEvent>
+
+/**
+ * The rows of `page` to write over `held`: a changed row older than what is held is left for when it is read, unless it
+ * is one of those held apart, and what is held apart already is not written again.
+ */
+export function rowsToApply(page: TranscriptPage, held: Rows | undefined): Row[] {
+  if (page.reset) return [...page.apart, ...page.events]
+  return [
+    ...page.apart.filter(({ seq }) => !held?.has(seq)),
+    ...page.events.filter(({ seq }) => seq >= page.from || held?.has(seq)),
+  ]
+}
+
+/** How much of a thread a device saves, in rows and characters, and the largest last turn worth saving. */
+export interface SavedLimits {
+  rows: number
+  chars: number
+  most: number
+}
+
+/** The newest whole turns of `rows` to save on a device, with where they stand; null when there is nothing worth it. */
+export function pageToSave(
+  rows: Rows,
+  position: TranscriptPosition,
+  limits: SavedLimits,
+): { position: TranscriptPosition; rows: Row[] } | null {
+  const seqs = [...rows.keys()].filter((seq) => seq >= position.from).sort((a, b) => a - b)
+  let start = -1
+  let chars = 0
+  for (let at = seqs.length - 1; at >= 0; at--) {
+    const event = rows.get(seqs[at]!)!
+    chars += JSON.stringify(event).length
+    if (start >= 0 && (seqs.length - at > limits.rows || chars > limits.chars)) break
+    if (chars > limits.most) return null
+    if (event.kind === 'user') start = at
+  }
+  if (start < 0) return null
+  return {
+    position: {
+      ...position,
+      from: start === 0 ? position.from : seqs[start]!,
+      complete: position.complete && start === 0,
+    },
+    rows: seqs.slice(start).map((seq) => ({ seq, event: rows.get(seq)! })),
+  }
+}

@@ -124,6 +124,7 @@ import { sendingThreads } from './startingThreads'
 import { chatWork } from '../work/chatWork'
 import { hotState } from '../lib/hotState'
 import { useTranscriptsAhead } from '../views/agent/lib/transcriptsAhead'
+import { keptThreads } from '../views/agent/lib/keptThreads'
 import { stableContext } from '../lib/stableContext'
 import { PaneLiveCtx } from '../lib/paneLive'
 import { deletedOpenThreads, sayThreadGone } from '../navigation/findThread'
@@ -784,6 +785,9 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
     showThreads(chats)
     setWorkspaces(isolated)
     saveOfflineCopy(hostId, { projects: ps, tasks: chats, workspaces: isolated, repos: rs })
+    // A thread deleted on its host leaves no conversation on this device.
+    const threads = new Set(chats.map((task) => task.id))
+    keptThreads.drop(hostId, (_, taskId) => !taskId || threads.has(taskId))
     setUi((u) => {
       const openTaskIds = u.openTaskIds.filter((id) => known.has(id))
       return {

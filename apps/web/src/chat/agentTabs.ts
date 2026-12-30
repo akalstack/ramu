@@ -26,6 +26,9 @@ export interface AgentsHost {
   tasks: AgentTask[]
   providerCommands: AgentTask[]
   events: AgentEvent[]
+  /** The thread has turns older than `events`, and reads some of them. */
+  earlierLeft: boolean
+  readEarlier: (reach: 'page' | 'wide') => Promise<void>
   results: Map<string, ToolResult>
   backgroundTerminals: {
     all: BackgroundTerminalInfo[]

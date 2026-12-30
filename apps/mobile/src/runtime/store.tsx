@@ -194,8 +194,15 @@ import {
 } from './transcript'
 import type { Language } from './settingsModel'
 import { replyPreview } from '@ramu/shared/chat/replyPreview'
-import { afterEarlier, pageToSave, rowsToApply, SAVED_PAGES } from './threadPages'
-import { positionOf, positionSent, readPage, type TranscriptPosition } from '@ramu/shared/transcriptPage'
+import { afterEarlier, SAVED_LIMITS, SAVED_PAGES } from './threadPages'
+import {
+  positionOf,
+  positionSent,
+  readPage,
+  type TranscriptPosition,
+  pageToSave,
+  rowsToApply,
+} from '@ramu/shared/transcriptPage'
 import { isUnknownMethodError } from '@ramu/shared/unknownMethod'
 import { mergeTranscript, transcriptRows, updateThreadMetadata, readTranscriptBundle } from './transcriptChanges'
 import { buildTranscript, threadFacts, withItems, type TranscriptBuild } from './transcriptBuild'
@@ -1758,10 +1765,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const computer = ref.current.computers.find((c) => key.startsWith(`${c.id}:`))
     if (!rows || !position || !computer || computer.access === 'viewer') return
     if (savedPages.current.get(key) === position.cursor) return
-    const page = pageToSave(rows, position)
+    const page = pageToSave(rows, position, SAVED_LIMITS)
     if (!page) return
     savedPages.current.set(key, position.cursor)
-    void writePageCopy(key, page, SAVED_PAGES).catch(() => savedPages.current.delete(key))
+    void writePageCopy(key, { version: 1, ...page }, SAVED_PAGES).catch(() => savedPages.current.delete(key))
   }
   /** Removes the saved pages of threads and hosts that are no longer here. */
   const dropPages = () => {

@@ -63,6 +63,8 @@ function Paged({
       else missing?.()
       return () => {}
     },
+    earlierLeft: false,
+    readEarlier: async () => {},
     readHistory: async () => {
       if (fail) throw new Error('offline')
       setEvents(all)
