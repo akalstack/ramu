@@ -301,8 +301,12 @@ async function measure() {
     await both('a very long turn on another host, listed', places[1], [theirs[0]], Number(args.steps))
   }
   if (wanted.includes('short')) {
-    await open(theirs.at(-2))
-    await both('a short turn on another host, on screen', places[1], [theirs.at(-2)])
+    // A thread of a project is listed under it, so not every pinned one has a row here.
+    const listed = new Set((await desktop.visible()).map(({ id }) => id))
+    const short = theirs.slice(0, -1).find(({ task }) => listed.has(task))
+    if (!short) throw new Error('No short thread of the second host is listed')
+    await open(short)
+    await both('a short turn on another host, on screen', places[1], [short])
   }
   if (wanted.includes('long')) {
     const long = theirs.at(-1)
