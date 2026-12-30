@@ -35,7 +35,7 @@ export interface SettingsCatalogEntry {
 
 /** Everyday words for each event a notification is about. */
 const NOTICE_WORDS: Record<NoticeEvent, string> = {
-  'needs-you': 'approvals approval permission request allow deny questions question ask input answer goal limit',
+  'needs-you': 'approvals approval permission request allow deny questions question input answer goal limit',
   finished: 'finish finishes done complete thread',
   failures: 'failure fails error stopped',
   routines: 'routine reminder scheduled wait run finished result',
@@ -439,7 +439,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
     section: 'notifications',
     title: 'Notifications on this computer',
     words:
-      'notify notification desktop computer banner alert system permission turn on off mute test approvals questions finished failed routines reviews artifacts',
+      'notify notification desktop computer banner alert system permission turn on off mute test',
   },
   { section: 'notifications', title: 'Notification sound', words: 'notify notification sound silent mute ping noise' },
   {
