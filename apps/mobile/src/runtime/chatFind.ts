@@ -168,3 +168,14 @@ export const nearestMatch = (matches: readonly FindMatch[], lastSeen: number): n
     0,
     matches.findLastIndex((match) => match.index <= lastSeen),
   )
+
+/** A name for each match that stays its own as rows arrive above or below it. */
+export function matchKeys(matches: readonly FindMatch[]): string[] {
+  const alike = new Map<string, number>()
+  return matches.map(({ id, item, nth }) => {
+    const name = `${id}|${item}|${nth}`
+    const count = alike.get(name) ?? 0
+    alike.set(name, count + 1)
+    return `${name}|${count}`
+  })
+}

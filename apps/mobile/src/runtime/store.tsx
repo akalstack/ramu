@@ -116,7 +116,9 @@ import {
   deleteToken,
   onOtherTab,
   oneTabAtATime,
+  dropPageCopies,
   readLocal,
+  readPageCopy,
   readKeyBound,
   readRenewedAt,
   readDrafts,
@@ -128,6 +130,7 @@ import {
   saveRenewedAt,
   saveToken,
   writeLocal,
+  writePageCopy,
   writeOutbox,
   writeSendJournal,
 } from '../storage'
@@ -191,7 +194,9 @@ import {
 } from './transcript'
 import type { Language } from './settingsModel'
 import { replyPreview } from '@ramu/shared/chat/replyPreview'
-import { readRequestRows } from './requestRows'
+import { afterEarlier, pageToSave, rowsToApply, SAVED_PAGES } from './threadPages'
+import { positionOf, positionSent, readPage, type TranscriptPosition } from '@ramu/shared/transcriptPage'
+import { isUnknownMethodError } from '@ramu/shared/unknownMethod'
 import { mergeTranscript, transcriptRows, updateThreadMetadata, readTranscriptBundle } from './transcriptChanges'
 import { buildTranscript, threadFacts, withItems, type TranscriptBuild } from './transcriptBuild'
 import { startedId, STARTED_THREADS_KEY, startingChat, restoreStarted, threadAt, withStarted } from './startedHere'
@@ -504,6 +509,10 @@ export interface Store extends State {
   eventsOf(computerId: string, sessionId: string): AgentEvent[]
   /** How many threads this phone holds whole in memory, and their rows, for Diagnostics. */
   threadsHeld(): { threads: number; rows: number }
+  /** Whether the thread has turns older than the ones held here, which its host gives when asked. */
+  earlierLeft(computerId: string, sessionId: string): boolean
+  /** Reads turns older than the ones held: enough to show more, a `wide` part to look through, or `all` of them. */
+  readEarlier(computerId: string, sessionId: string, reach?: 'page' | 'wide' | 'all'): Promise<void>
   /** Puts back the earlier work that holds `quote`, for a jump to a step's words; the rest stays on its host. */
   openQuotedWork(computerId: string, sessionId: string, quote: string): Promise<void>
   setDraft(key: string, text: string): void
@@ -664,6 +673,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         live?: boolean
         /** The threads read on this connection, each with how far that read came. */
         read: Map<string, number>
+        /** Its host is from before `agent.page`: a thread opened there is read whole. */
+        whole?: boolean
       }
     >(),
   )
@@ -677,6 +688,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const written = useRef(new Map<string, Set<number>>())
   // The host's change counter for each transcript held in `eventRows`, so a refresh reads only what changed.
   const changeCursors = useRef(new Map<string, number>())
+  // Of a thread held from some row on, where that copy stands. One read whole from an older host has none.
+  const heldPages = useRef(new Map<string, TranscriptPosition>())
+  // Threads just read as another conversation than the one drawn, so none of its older rows stay above the new ones.
+  const replaced = useRef(new Set<string>())
+  // How far the page saved of each thread goes, so one that did not change is not written again.
+  const savedPages = useRef(new Map<string, number>())
+  // Each thread whose earlier rows are being read, with what changed among them meanwhile.
+  const earlierReads = useRef(new Map<string, { live: Map<number, AgentEvent>; done: Promise<void> }>())
   // How often each transcript was read by itself or let go of, so a host read that began earlier leaves it alone.
   const transcriptMoves = useRef(new Map<string, number>())
   const transcriptMoved = (key: string) => transcriptMoves.current.set(key, (transcriptMoves.current.get(key) ?? 0) + 1)
@@ -999,6 +1018,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const startedAt = Date.now()
       const rows = eventRows.current.get(key)
       if (!rows) return
+      const anew = replaced.current.delete(key)
       const built = threadFacts(
         buildTranscript(
           builds.current.get(key),
@@ -1022,12 +1042,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         ...s,
         chats: s.chats.map((chat) => {
           if (chat.computerId !== computerId || chat.sessionId !== sessionId) return chat
-          const items = shareRows(chat.items, build.items)
           // The next build starts from the rows on screen, so its unchanged rows are those same objects.
-          build = withItems(build, items)
+          build = withItems(build, shareRows(chat.items, build.items))
           return {
             ...chat,
-            items,
+            items: heldPages.current.has(key)
+              ? shareRows(chat.items, afterEarlier(anew ? undefined : chat.items, build.items))
+              : build.items,
             activityLabel: agentActivityLabel(chat.executionState),
             ...clock(events, facts.turnStartedAt, chat.pauses),
             step: currentStep(chat.executionState, events),
@@ -1064,7 +1085,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const rows = eventRows.current.get(key)
     if (!rows) return
     const previous = payload.seq != null ? rows.get(payload.seq) : undefined
-    if (payload.seq != null) {
+    // A row older than what is held is read with its page.
+    const older = payload.seq != null && !previous && payload.seq < (heldPages.current.get(key)?.from ?? 0)
+    if (older) earlierReads.current.get(key)?.live.set(payload.seq!, payload.event)
+    else if (payload.seq != null) {
       rows.set(payload.seq, payload.event)
       written.current.get(key)?.add(payload.seq)
     }
@@ -1079,7 +1103,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     // A thread starting work reaches the screen with the rows it started for, in the same update. Apart, the chat on
     // screen read as its last turn resuming until the message that started the work arrived.
-    if (!previous || !['text', 'thinking'].includes(payload.event.kind))
+    if (!older && (!previous || !['text', 'thinking'].includes(payload.event.kind)))
       rebuild(computerId, payload.sessionId, payload.event.kind, startsWorking)
   }
   /** Reads the rows missing from the thread on screen, once those only late have come. The poll tries again if it fails. */
@@ -1355,6 +1379,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               cursor: undefined as number | undefined,
               reset: true,
               events: [] as { seq: number; event: AgentEvent }[],
+              position: undefined as TranscriptPosition | undefined,
             }
           const key = scoped(id, session.id)
           // A thread nobody has open reads only its last turns; opening it reads the rest. So a cold start costs a
@@ -1362,14 +1387,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           const focused = typeof depth === 'object' && depth.has(task.id)
           if (!focused && !changeCursors.current.has(key) && !shownSessions.current.has(key)) {
             const tail = await read('agent.tail', session.id, 'later')
-            return { revision: 0, cursor: undefined, reset: true, events: tail.events }
+            return { revision: 0, cursor: undefined, reset: true, events: tail.events, position: undefined }
           }
-          const held = eventRows.current.get(key)
-          const lastSeq = held ? Math.max(0, ...held.keys()) : 0
-          return readTranscriptChanges(
-            (from, after) => read('agent.changes', session.id, from, lastSeq, true, after, 'later'),
-            held ? (changeCursors.current.get(key) ?? 0) : 0,
-          )
+          return readUpdate(id, session.id)
         }
         let events: AgentEvent[] = []
         let seqs: number[] = []
@@ -1391,6 +1411,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             seqs = rows.map((x) => x.seq)
             eventRows.current.set(key, new Map(rows.map((x) => [x.seq, x.event])))
             if (snapshot.cursor !== undefined) changeCursors.current.set(key, snapshot.cursor)
+            if (snapshot.position) heldPages.current.set(key, snapshot.position)
+            else heldPages.current.delete(key)
             revisions.set(session.id, snapshot.revision)
           },
         )
@@ -1416,14 +1438,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           key && held?.size === events.length && seqs.every((seq, at) => at === 0 || seq > seqs[at - 1]!)
             ? buildTranscript(undefined, held, undefined, completeBlocksOnly)
             : undefined
-        const items = shareRows(
-          known?.sessionId === session?.id ? known?.items : undefined,
-          seeded?.items ?? transcript(events, seqs, completeBlocksOnly),
-        )
+        const anew = !!key && replaced.current.delete(key)
+        const shownItems = known?.sessionId === session?.id ? known?.items : undefined
+        const builtItems = shareRows(shownItems, seeded?.items ?? transcript(events, seqs, completeBlocksOnly))
         if (key && seeded) {
-          builds.current.set(key, withItems(seeded, items))
+          builds.current.set(key, withItems(seeded, builtItems))
           written.current.set(key, new Set())
         }
+        const items =
+          key && heldPages.current.has(key)
+            ? shareRows(shownItems, afterEarlier(anew ? undefined : shownItems, builtItems))
+            : builtItems
         const chat: Chat = {
           ...task,
           id: ref.current.chats.find((c) => c.computerId === id && c.taskId === task.id)?.id ?? scoped(id, task.id),
@@ -1516,6 +1541,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         projectOrders.readLanded(orderRead, (host) => host === id)
       })
       markThreadRead(id, 'read')
+      dropPages()
       applyHeld()
       void flush(id)
     })().finally(() => {
@@ -1579,12 +1605,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         () => {},
       )
     reading.done = (async () => {
-      const held = eventRows.current.get(key)
-      const lastSeq = held ? Math.max(0, ...held.keys()) : 0
-      const result = await readTranscriptChanges(
-        (from, after) => invoke(id, 'agent.changes', sessionId, from, lastSeq, true, after, 'later'),
-        held ? (changeCursors.current.get(key) ?? 0) : 0,
-      )
+      const result = await readUpdate(id, sessionId)
       if (connections.current.get(id) !== connection) throw new SuspendedError('Connection suspended during refresh')
       // Events were removed meanwhile (`agent:rewound`), and a read begun since has what is left.
       if (!isNewest()) return threadsReading.current.get(key)?.done
@@ -1599,6 +1620,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       eventRows.current.set(key, rows)
       changeCursors.current.set(key, result.cursor)
+      if (result.position) heldPages.current.set(key, result.position)
+      else heldPages.current.delete(key)
       transcriptMoved(key)
       // This read has what a read of the host still holds back; applied later, it would put older text back.
       const buffered = buffers.current.get(id)
@@ -1632,11 +1655,125 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     threadsReading.current.set(key, reading)
     return reading.done
   }
+  /**
+   * What brings one thread up to date: the rows that changed since the copy held here, or saved by an earlier run of
+   * the app, else its newest page. A host from before pages gives the whole thread, as every host did.
+   */
+  const readUpdate = async (
+    id: string,
+    sessionId: string,
+  ): Promise<{
+    reset: boolean
+    cursor: number
+    revision: number
+    events: { seq: number; event: AgentEvent }[]
+    position: TranscriptPosition | undefined
+  }> => {
+    const key = scoped(id, sessionId)
+    const connection = connections.current.get(id)
+    const held = eventRows.current.get(key)
+    const cursor = held ? changeCursors.current.get(key) : undefined
+    const position = cursor === undefined ? undefined : heldPages.current.get(key)
+    if (connection && !connection.whole && (cursor === undefined || position))
+      try {
+        const saved = cursor === undefined ? await readPageCopy(key) : null
+        const from = position ?? saved?.position
+        // On screen, the rows the person may be reading stay, however much came after them.
+        const reach = position && shownSessions.current.has(key) ? position.from : undefined
+        const page = await readPage((request) => invoke(id, 'agent.page', sessionId, request), from, reach)
+        const rows = saved ? new Map(saved.rows.map((row) => [row.seq, row.event])) : held
+        const changed = rowsToApply(page, rows)
+        if (page.reset && !page.same) replaced.current.add(key)
+        const base = { cursor: page.cursor, revision: page.revision, position: positionOf(page) }
+        if (page.reset || !saved) return { ...base, reset: page.reset, events: changed }
+        for (const { seq, event } of changed) rows!.set(seq, event)
+        return { ...base, reset: true, events: transcriptRows(rows!) }
+      } catch (error) {
+        if (!isUnknownMethodError(error)) throw error
+        connection.whole = true
+      }
+    const lastSeq = held ? Math.max(0, ...held.keys()) : 0
+    const result = await readTranscriptChanges(
+      (from, after) => invoke(id, 'agent.changes', sessionId, from, lastSeq, true, after, 'later'),
+      // A copy that begins with a page is not one such a host can go on from.
+      position ? 0 : (cursor ?? 0),
+    )
+    return { ...result, position: undefined }
+  }
+  /**
+   * Reads the turns before the ones held: until one more is there to show, or `all` of them. It ends once they are on
+   * screen. Whoever asks while they are read gets that read first.
+   */
+  const readEarlier: Store['readEarlier'] = async (id, sessionId, reach = 'page') => {
+    const key = scoped(id, sessionId)
+    const chatNow = () => ref.current.chats.find((c) => c.computerId === id && c.sessionId === sessionId)
+    let brought = false
+    for (;;) {
+      const running = earlierReads.current.get(key)
+      if (running) await running.done
+      await threadsReading.current.get(key)?.done
+      const position = heldPages.current.get(key)
+      if (!position || position.complete || brought) return
+      if (earlierReads.current.has(key)) continue
+      const reading = { live: new Map<number, AgentEvent>(), done: Promise.resolve() }
+      const moves = transcriptMoves.current.get(key)
+      reading.done = (async () => {
+        const page = await invoke(id, 'agent.page', sessionId, {
+          held: positionSent(position),
+          before: reach === 'page' ? 'page' : 'wide',
+        })
+        const chat = chatNow()
+        // Turns were removed: the thread as it is now is read instead.
+        if (page.reset) return chat && heldPages.current.has(key) ? readThread(id, chat.taskId, sessionId) : undefined
+        const now = heldPages.current.get(key)
+        const held = eventRows.current.get(key)
+        // Read again or let go of meanwhile: what is held then is not what this page goes before.
+        if (!now || !held || (transcriptMoves.current.get(key) !== moves && now.from !== position.from)) return
+        const rows = new Map<number, AgentEvent>()
+        for (const { seq, event } of [...page.apart, ...page.events])
+          rows.set(seq, withoutPictureData(sessionId, seq, event))
+        for (const [seq, event] of [...reading.live, ...held]) rows.set(seq, event)
+        // Older turns kept on screen from before may be these; then the ones before them are what was asked for.
+        const drawn = new Set(chat?.items.map((item) => item.kind === 'user' && item.seq))
+        brought = reach !== 'all' && page.events.some(({ seq, event }) => event.kind === 'user' && !drawn.has(seq))
+        eventRows.current.set(key, rows)
+        heldPages.current.set(key, { ...now, from: page.from, complete: page.complete })
+        builds.current.delete(key)
+        written.current.delete(key)
+        rebuild(id, sessionId, undefined, true)
+        // They are drawn once the reader stops scrolling.
+        while (eventRows.current.get(key) === rows && !builds.current.has(key))
+          await new Promise((resolve) => setTimeout(resolve, SCROLL_RECHECK_MS))
+      })().finally(() => {
+        if (earlierReads.current.get(key) === reading) earlierReads.current.delete(key)
+      })
+      earlierReads.current.set(key, reading)
+      await reading.done
+    }
+  }
+  /** Saves the newest turns of a thread opened here, with where they stand, for the next start of the app. */
+  const savePage = (key: string) => {
+    const rows = eventRows.current.get(key)
+    const position = heldPages.current.get(key)
+    const computer = ref.current.computers.find((c) => key.startsWith(`${c.id}:`))
+    if (!rows || !position || !computer || computer.access === 'viewer') return
+    if (savedPages.current.get(key) === position.cursor) return
+    const page = pageToSave(rows, position)
+    if (!page) return
+    savedPages.current.set(key, position.cursor)
+    void writePageCopy(key, page, SAVED_PAGES).catch(() => savedPages.current.delete(key))
+  }
+  /** Removes the saved pages of threads and hosts that are no longer here. */
+  const dropPages = () => {
+    const kept = new Set(ref.current.chats.flatMap((c) => (c.sessionId ? [scoped(c.computerId, c.sessionId)] : [])))
+    dropPageCopies((key) => kept.has(key))
+    for (const key of savedPages.current.keys()) if (!kept.has(key)) savedPages.current.delete(key)
+  }
   /** Forgets everything built from a transcript; the thread reads it again when it is next opened. */
   const forgetTranscript = (key: string) => {
     clearTimeout(rebuilds.current.get(key)?.timer)
     rebuilds.current.delete(key)
-    for (const held of [eventRows, builds, written, changeCursors, rebuildCosts]) held.current.delete(key)
+    for (const held of [eventRows, builds, written, changeCursors, heldPages, rebuildCosts]) held.current.delete(key)
     transcriptMoved(key)
     for (const connection of connections.current.values()) connection.read.delete(key)
     openedSessions.current.delete(key)
@@ -1655,7 +1792,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       limit,
     )
     if (!left.length) return
-    for (const key of left) forgetTranscript(key)
+    for (const key of left) {
+      savePage(key)
+      forgetTranscript(key)
+    }
     const gone = new Set(left)
     const shorter = (chat: Chat) => {
       if (!chat.sessionId || !gone.has(scoped(chat.computerId, chat.sessionId))) return chat
@@ -1674,26 +1814,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!chat?.sessionId) return false
     const { computerId: id, sessionId } = chat
     const key = scoped(id, sessionId)
-    // Its opening read brings the request too, and more.
-    await threadsReading.current.get(key)?.done.catch(() => {})
-    const moves = transcriptMoves.current.get(key)
-    const read = await readRequestRows({
-      held: eventRows.current.get(key),
-      cursor: changeCursors.current.get(key),
-      waiting: chat.inputSummary,
-      onScreen: shownSessions.current.has(key),
-      tail: () => invoke(id, 'agent.tail', sessionId, 'later'),
-      changes: (from, lastSeq, after) => invoke(id, 'agent.changes', sessionId, from, lastSeq, true, after, 'later'),
-    })
-    // Opened or let go of meanwhile: these rows would be put on a transcript they were not read for.
-    if (threadsReading.current.has(key) || transcriptMoves.current.get(key) !== moves) return readRequests(chatId)
-    eventRows.current.set(key, read.apply(eventRows.current.get(key)))
-    if (read.cursor !== undefined) changeCursors.current.set(key, read.cursor)
-    // Rows were put in from outside the live stream, so the next build starts over.
-    builds.current.delete(key)
-    written.current.delete(key)
-    rebuild(id, sessionId)
-    return read.found
+    if (!connections.current.has(id)) return false
+    // Every read brings the requests that wait, wherever in the thread they are.
+    await readThread(id, chat.taskId, sessionId)
+    const asked = new Set<string>()
+    for (const event of eventRows.current.get(key)?.values() ?? [])
+      if ('requestId' in event && event.requestId && event.kind !== 'request-resolved') asked.add(event.requestId)
+    return (chat.inputSummary?.requests ?? []).every((request) => asked.has(request.requestId))
   }
   /** Only these come from a pick; a full settings object here once carried the old model back in. */
   const pickedOptions = (extra?: ModelChange['settings']) =>
@@ -2652,6 +2779,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (foreground === active.current) return
       active.current = foreground
       if (!foreground) {
+        for (const key of openedSessions.current) savePage(key)
         for (const timer of reconnectTimers.current.values()) clearTimeout(timer)
         reconnectTimers.current.clear()
         void saveProfile({
@@ -3304,6 +3432,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             shownSessions.current.delete(key)
           }
         }
+        for (const sessionId of shown) savePage(scoped(id, sessionId))
         if (shown.length) letThreadsGo()
       }
     },
@@ -3311,6 +3440,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     caughtUp: (id, sessionId) => catchUps.current.get(scoped(id, sessionId)) ?? Promise.resolve(null),
     transcriptRead: (id, sessionId) => changeCursors.current.has(scoped(id, sessionId)),
     rereadThread: (id, sessionId) => readOpened(id, sessionId) ?? Promise.resolve(null),
+    earlierLeft: (id, sessionId) => heldPages.current.get(scoped(id, sessionId))?.complete === false,
+    readEarlier,
     loadRequests: (chatId) => latestCalls.current.readRequests(chatId),
     subscribe: stableCalls.subscribe,
     isOnline: (id) => ref.current.computers.find((c) => c.id === id)?.status === 'online',

@@ -34,16 +34,17 @@ try {
   await host.stop(connection)
   const copies = host.seed(made)
   connection = await host.start()
-  const [plain, second, atWork] = copies
+  const [plain, , atWork] = copies
   const long = copies.at(-1)
   const test = { after: (work) => cleanups.push(work) }
 
-  const phoneOver = async (rtt, profile) => {
+  const phoneOver = async (rtt, pages, profile) => {
     const up = lane(rtt / 2, 10)
     const down = lane(rtt / 2, 10)
     const log = []
     const phone = await phoneStore(test, {
       profile,
+      pages,
       answer: async (method, args) => {
         const call = { method, at: performance.now() }
         log.push(call)
@@ -107,7 +108,8 @@ try {
   }
   for (const rtt of RTTS) {
     let began = performance.now()
-    let session = await phoneOver(rtt)
+    const pages = new Map()
+    let session = await phoneOver(rtt, pages)
     while (session.phone.store.threadReads.h !== 'read') await delay(5)
     const listMs = performance.now() - began
     await quiet(session.log)
@@ -143,7 +145,7 @@ try {
     const saved = session.phone.saved()
     await session.phone.close()
     began = performance.now()
-    session = await phoneOver(rtt, JSON.parse(JSON.stringify(saved)))
+    session = await phoneOver(rtt, pages, JSON.parse(JSON.stringify(saved)))
     while (session.phone.store.threadReads.h !== 'read') await delay(5)
     await quiet(session.log)
     out.push({

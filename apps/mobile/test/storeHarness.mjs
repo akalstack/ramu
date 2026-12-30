@@ -63,9 +63,9 @@ export async function until(ready, what, ms = 5000) {
 /**
  * The store paired with one host, `h`. `answer(method, args)` gives the host's answer, or a promise of it; `profile` is
  * what the phone saved when it last ran. Its timers end with `test`, passed or failed, so nothing is left running.
- * `within(load, React)` draws something of the app inside the store.
+ * `pages` holds the pages of threads it saved, as its files do. `within(load, React)` draws something of the app inside the store.
  */
-export async function phoneStore(test, { answer, profile = {}, within = () => null }) {
+export async function phoneStore(test, { answer, profile = {}, pages = new Map(), within = () => null }) {
   const dom = new JSDOM('<div id="app"></div>')
   const before = { window: globalThis.window, document: globalThis.document }
   Object.assign(globalThis, { window: dom.window, document: dom.window.document })
@@ -124,6 +124,9 @@ export async function phoneStore(test, { answer, profile = {}, within = () => nu
         readOutbox: () => null,
         readSendJournal: () => [],
         writeDrafts() {},
+        readPageCopy: async (thread) => structuredClone(pages.get(thread) ?? null),
+        writePageCopy: async (thread, page) => void pages.set(thread, structuredClone(page)),
+        dropPageCopies: (kept) => [...pages.keys()].forEach((thread) => kept(thread) || pages.delete(thread)),
         readToken: async () => 'token',
         saveKeyBound: async () => {},
         saveRenewedAt: async () => {},
@@ -244,8 +247,34 @@ export const transcriptOf = (count) =>
     return { seq: at + 1, event }
   })
 
-/** A host with these threads, `{ id, events }`, that answers as Ramu does. `older` leaves out what a new host adds. */
-export function hostOf(threads, { older = false, helpers = 0 } = {}) {
+/** `agent.page` as the host gives it, a page being `size` rows and the rest of the turn they begin in. */
+function pageOf({ events, edits = 0, apart = [] }, { held, before }, size = 300) {
+  const cursor = events.length + edits
+  const markAt = (count) => `${count}.${JSON.stringify(events[count - 1]?.event)?.slice(0, 200) ?? ''}`
+  const same = !!held && held.cursor <= cursor && held.mark === markAt(parseInt(held.mark))
+  const position = { cursor, mark: markAt(events.length), lastSeq: events.length, revision: cursor }
+  const around = (from) => ({ from, complete: from <= 1, apart: apart.filter(({ seq }) => seq < from) })
+  const start = (last, rows) => {
+    const from = Math.max(1, last - rows + 1)
+    const turn = events.slice(0, from).findLast(({ event }) => event.kind === 'user')
+    return turn && turn.seq > from - size ? turn.seq : from
+  }
+  if (same && before) {
+    const from = start(held.from - 1, before === 'wide' ? 2000 : size)
+    const rows = events.slice(from - 1, held.from - 1)
+    return { ...position, ...held, reset: false, ...around(from), events: rows }
+  }
+  if (same && cursor - held.cursor <= 1000)
+    return { reset: false, ...position, ...around(held.from), events: events.slice(held.cursor) }
+  const from = events.length ? start(events.length, size) : 0
+  return { reset: true, ...(same ? { same } : {}), ...position, ...around(from), events: events.slice(from - 1) }
+}
+
+/**
+ * A host with these threads, `{ id, events }`, that answers as Ramu does. `older` leaves out what a new host adds;
+ * without `pages` it is only from before a thread could be read a page at a time.
+ */
+export function hostOf(threads, { older = false, pages = !older, helpers = 0 } = {}) {
   const settings = { provider: 'claude-code', model: 'opus', effort: 'high', access: 'full', autoFallback: true }
   const of = (sessionId) => threads.find((thread) => `s-${thread.id}` === sessionId)
   const session = (thread) => ({
@@ -303,6 +332,10 @@ export function hostOf(threads, { older = false, helpers = 0 } = {}) {
         ]
       case 'agent.tail':
         return { complete: false, events: of(args[0]).events.slice(-300) }
+      case 'agent.page': {
+        if (!pages) throw new Error('Unknown method agent.page')
+        return pageOf(of(args[0]), args[1])
+      }
       case 'agent.changes': {
         const thread = of(args[0])
         const [, cursor] = args

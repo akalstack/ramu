@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { findInRows, nearestMatch } from '../src/runtime/chatFind.ts'
+import { findInRows, matchKeys, nearestMatch } from '../src/runtime/chatFind.ts'
 
 const rows = [
   { kind: 'user', id: 'u', text: 'Deploy the bakery site' },
@@ -123,4 +123,11 @@ test('earlier work is searched beside the rows, and a match names the fold its r
   )
   // Let go with the search: the rows never held it.
   assert.equal(long.length, 3)
+})
+
+test('the match being read keeps its name as older turns are read above it', () => {
+  const before = matchKeys(findInRows(rows, 'deploy'))
+  assert.equal(new Set(before).size, before.length)
+  const after = matchKeys(findInRows([{ kind: 'user', id: 'older', text: 'Deploy, deploy' }, ...rows], 'deploy'))
+  assert.deepEqual(after.slice(2), before)
 })

@@ -444,6 +444,7 @@ function load(file, os, given = {}, globals = {}) {
           './toast': mocks['../runtime/toast'],
         })
       // Read through the card's own React and store, so its answer arrives as in the app.
+      if (id.endsWith('/useEarlierRead')) return { useEarlierRead: () => {} }
       if (id.endsWith('/useHostCard'))
         return load('runtime/useHostCard.ts', os, { react: overrides.react, './store': mocks['../runtime/store'] })
       // Re-reading on a host's events has its own tests (hostChanges.test.mjs).
@@ -2641,7 +2642,7 @@ test('the find bar sits at the top of the transcript it searches, not a header h
       useMemo: (make) => make(),
       useRef: (current) => ({ current }),
     },
-    '../runtime/chatFind': { findInRows: () => [] },
+    '../runtime/chatFind': { findInRows: () => [], matchKeys: () => [], nearestMatch: () => 0 },
     './Glass': { Glass: 'Glass' },
   })
   const bar = ChatFindBar({ rows: [], top: 8, onJump: () => {}, onClose: () => {} })
@@ -15562,7 +15563,7 @@ function deliveryStoreHarness(client, missing = [], outbox = [], echo = false) {
   const invoke = async (method, ...args) => {
     calls.push([method, ...args])
     // A host on an older Ramu, as its dispatcher answers a method it does not have.
-    if (missing.includes(method)) throw new Error(`Unknown method ${method}`)
+    if (method === 'agent.page' || missing.includes(method)) throw new Error(`Unknown method ${method}`)
     // A host that shows a message it took in the thread's history, as a real one does.
     if (echo && method === 'agent.submit') {
       const seq = snapshot.cursor + 1
@@ -15614,6 +15615,9 @@ function deliveryStoreHarness(client, missing = [], outbox = [], echo = false) {
       '../storage': {
         readLocal: (defaults) => ({ ...defaults, ...initial }),
         writeLocal: async () => {},
+        readPageCopy: async () => null,
+        writePageCopy: async () => {},
+        dropPageCopies() {},
         readOutbox: () => null,
         writeOutbox() {},
         onOtherTab: () => () => {},
@@ -15650,7 +15654,10 @@ function deliveryStoreHarness(client, missing = [], outbox = [], echo = false) {
       './heldThreads': load('runtime/heldThreads.ts', 'ios'),
       './shareRows': load('runtime/shareRows.ts', 'ios'),
       './transcript': mobileTranscript,
+      './threadPages': appModule('runtime/threadPages'),
       './transcriptBuild': appModule('runtime/transcriptBuild'),
+      '@ramu/shared/transcriptPage': realSharedModule('transcriptPage'),
+      '@ramu/shared/unknownMethod': realSharedModule('unknownMethod'),
       '@ramu/shared/chat/agentActivity': {
         agentActivityLabel: () => null,
         currentStep: () => null,

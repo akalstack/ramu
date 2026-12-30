@@ -23,6 +23,7 @@ import {
 import { translate } from '@ramu/shared/i18n'
 import type { AgentProvider, AgentTask } from '@ramu/shared/types'
 import { font, radius, space, transcriptRow as ROW, useTheme } from '../theme'
+import { useEarlierRead } from '../runtime/useEarlierRead'
 import type { Chat, TranscriptItem } from '../runtime/types'
 import { useStore } from '../runtime/store'
 import { formatDuration } from '../runtime/turns'
@@ -305,6 +306,8 @@ export function HelperRoster({ agents, chat }: { agents: Helper[]; chat: Chat })
   const viewOnly = store.computers.find((host) => host.id === chat.computerId)?.access === 'viewer'
   const openHelper = useOpenHelper(chat)
   const [showEarlier, setShowEarlier] = useState(false)
+  // It lists every agent of the thread, so also those of turns not read yet.
+  useEarlierRead(chat, true)
   const roster = helperRoster(agents.map((task) => ({ ...task, agentId: task.agentId ?? task.id })))
   const stop = (task: AgentTask) =>
     Alert.alert(say('Stop this agent?'), say('The main thread keeps going.'), [
