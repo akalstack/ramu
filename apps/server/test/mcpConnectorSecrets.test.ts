@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { openDb } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import { McpConnectorStorage } from '../src/connectors/mcp/storage'
@@ -76,4 +76,22 @@ it('keeps no Claude sign-in token for an MCP server either', async () => {
   await expect(service.setSecret(id, 'env', 'API_TOKEN', 'sk-ant-oat01-FAKE')).rejects.toThrow(/sign-in tokens/)
   expect([...vault.values()]).not.toContain('sk-ant-oat01-FAKE')
   expect(refs(service, id)).toEqual({})
+})
+
+it('sends a saved key only where it was entered for: another origin starts without it', async () => {
+  const { service, vault, input } = fixture()
+  const at = (url: string, id: string) => {
+    const saved = refs(service, id)
+    service.save({ ...input, transport: { type: 'http', url, headerSecretRefs: saved } }, id)
+  }
+  const { id } = service.save({
+    ...input,
+    transport: { type: 'http', url: 'https://one.example/mcp', headerSecretRefs: {} },
+  })
+  await service.setSecret(id, 'header', 'Authorization', 'made-up-key')
+  at('https://one.example/v2/mcp', id)
+  expect(Object.keys(refs(service, id))).toEqual(['Authorization'])
+  at('https://two.example/mcp', id)
+  expect(refs(service, id)).toEqual({})
+  await vi.waitFor(() => expect([...vault.values()]).not.toContain('made-up-key'))
 })

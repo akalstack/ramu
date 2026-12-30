@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { isAbsolute } from 'node:path'
 import { z } from 'zod'
 import {
+  mcpAddressProblem,
   scopeReaches,
   type McpApprovalsBefore,
   type McpConnectorConnection,
@@ -45,15 +46,11 @@ const definition = z.strictObject({
       url: z
         .string()
         .max(4000)
-        .refine((value) => {
-          try {
-            const url = new URL(value)
-            // URL secrets belong in the secret store, including query parameters.
-            return url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash
-          } catch {
-            return false
-          }
-        }, 'Use an HTTPS server URL without credentials, query parameters or fragments'),
+        // Secrets belong in the secret store, not in an address, including query parameters.
+        .superRefine((value, ctx) => {
+          const message = mcpAddressProblem(value)
+          if (message) ctx.addIssue({ code: 'custom', message })
+        }),
       headerSecretRefs: secretRefs,
       allowPrivateNetwork: z.boolean().optional(),
       /** A client ID the service issued to Ramu in advance, for servers that offer no dynamic registration. */

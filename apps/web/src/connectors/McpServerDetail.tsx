@@ -11,7 +11,7 @@ import {
   type McpConnectorManagement,
   type McpConnectorToolChoice,
 } from '@ramu/shared/mcp'
-import { mcpProblemView, mcpServerHost, type McpProblemAction } from '@ramu/shared/mcpProblem'
+import { mcpProblemView, mcpServerHost, movedMcpServer, type McpProblemAction } from '@ramu/shared/mcpProblem'
 import { loginsWaiting, ownCopyText, type FoundMcpServer } from '@ramu/shared/mcpUse'
 import { AGENT_PROVIDERS, providerName } from '@ramu/shared/providers/providers'
 import { placeOfScope } from '@ramu/shared/chatAppTools'
@@ -264,6 +264,20 @@ export function McpServerDetail({
     (login) =>
       loginsOf?.[login.provider]?.find((item) => item.id === login.accountId)?.name ?? providerName(login.provider),
   )
+  // Its own words about why it does not work, read only when there is something to explain; an older host has none.
+  const [output, setOutput] = useState<string[]>([])
+  const explain = !!problem && connection.transport.type === 'stdio' && canAdminister
+  useEffect(() => {
+    if (!explain) return
+    let current = true
+    void invoke('mcpConnectors.output', connection.id).then(
+      (lines) => current && setOutput(lines),
+      () => {},
+    )
+    return () => {
+      current = false
+    }
+  }, [explain, invoke, connection.id, entry.checkedAt])
   const ownCopy = ownCopyText(found, t)
   const several = connection.scope.projectIds.length > 1
   const full =
@@ -279,6 +293,13 @@ export function McpServerDetail({
     'sign-in': { label: t('Sign in'), run: onSignIn },
     'try-again': { label: t('Try again'), run: () => void check() },
     edit: { label: t('Edit'), run: onEdit },
+    'use-address': {
+      label: t('Use this address'),
+      run: () => {
+        const moved = movedMcpServer(entry)
+        if (moved) onAct(() => invoke('mcpConnectors.save', moved, connection.id))
+      },
+    },
     connector: {
       label: t('Manage connectors'),
       run: () => entry.connector && openToolSettings('connectors', entry.connector.id),
@@ -389,6 +410,18 @@ export function McpServerDetail({
                 {fix.label}
               </Button>
             )}
+          </div>
+        )}
+        {explain && output.length > 0 && (
+          <div className="flex min-w-0 flex-col gap-1 pb-1">
+            <span className="text-caption text-(--text-3)">{t('What the command wrote last')}</span>
+            <pre
+              tabIndex={0}
+              aria-label={t('What the command wrote last')}
+              className="m-0 max-h-40 overflow-auto rounded-(--radius-row) bg-fill-hover px-2 py-1.5 font-mono text-micro whitespace-pre-wrap [overflow-wrap:anywhere]"
+            >
+              {output.join('\n')}
+            </pre>
           </div>
         )}
         {!connection.enabled && entry.reason && <span className="text-caption text-(--text-3)">{t(entry.reason)}</span>}

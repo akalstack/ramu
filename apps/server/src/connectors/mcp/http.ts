@@ -7,6 +7,7 @@ import { extractWWWAuthenticateParams } from '@modelcontextprotocol/sdk/client/a
 import type { FetchLike } from '@modelcontextprotocol/sdk/shared/transport.js'
 import { ErrorCode } from '@modelcontextprotocol/sdk/types.js'
 import type { McpConnectorConnection } from '@ramu/shared/mcp'
+import { CredentialAbsentError } from '../../credentials/store'
 import type { HostSecretReader } from './stdio'
 import {
   connectionProblem,
@@ -101,6 +102,20 @@ function messageIn(body: unknown): SentMessage | null {
   }
 }
 
+/**
+ * The address a server says it moved to, only as one the person could type here themselves. A 302 or 303 is left out:
+ * it is how a web page sends someone to sign in, not how a server moves.
+ */
+function newAddress(status: number, location: string | null, from: URL): string | null {
+  if (![301, 307, 308].includes(status) || !location || !URL.canParse(location, from.href)) return null
+  const to = new URL(location, from.href)
+  to.search = ''
+  to.hash = ''
+  if (to.protocol !== 'https:' || to.username || to.password || to.href.length > 500 || to.href === from.href)
+    return null
+  return to.href
+}
+
 /** Each upstream session gets its own TLS pool and exact-origin fetch boundary. */
 export function mcpConnectorHttpFetch(endpoint: string, allowPrivate = false, dispatcher?: Dispatcher, oauth = false) {
   const origin = new URL(endpoint)
@@ -173,7 +188,9 @@ export function mcpConnectorHttpFetch(endpoint: string, allowPrivate = false, di
       .finally(() => clearTimeout(waiting))
     if (response.status >= 300 && response.status < 400) {
       await response.body?.cancel()
-      throw new McpConnectorConnectionError('wrong-address', response.status)
+      const movedTo =
+        url.href === origin.href ? newAddress(response.status, response.headers.get('location'), url) : null
+      throw new McpConnectorConnectionError('wrong-address', response.status, undefined, movedTo ? { movedTo } : {})
     }
     const limit = 4 * 1024 * 1024
     if (Number(response.headers.get('content-length') ?? 0) > limit) {
@@ -237,6 +254,30 @@ function watched(body: ReadableStream<Uint8Array>, ended: (error?: unknown) => v
   })
 }
 
+/** What is gone from the store has to be entered again; a store that is only locked still has it. */
+const unreadable = (error: unknown) =>
+  error instanceof CredentialAbsentError || error instanceof SyntaxError
+    ? new McpConnectorConnectionError('sign-in-required', undefined, 'CREDENTIAL_UNREADABLE')
+    : new McpConnectorConnectionError('service-unavailable', undefined, 'CREDENTIAL_STORE_LOCKED', {
+        storeLocked: true,
+      })
+
+/** Whether a server that refused the current transport answers the way the one before it did: a stream for a GET. */
+async function speaksOldTransport(send: FetchLike, endpoint: URL, own: Headers, signal: AbortSignal) {
+  const headers = new Headers(own)
+  headers.set('accept', 'text/event-stream')
+  try {
+    const response = await send(endpoint, {
+      headers,
+      signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+    })
+    await response.body?.cancel()
+    return response.ok && !!response.headers.get('content-type')?.toLowerCase().startsWith('text/event-stream')
+  } catch {
+    return false
+  }
+}
+
 export async function connectMcpConnectorHttp(
   connection: McpConnectorConnection,
   signal: AbortSignal,
@@ -260,14 +301,18 @@ export async function connectMcpConnectorHttp(
     if (!secrets?.write) throw new Error('Set up a secure host credential store before using signed-in servers')
     const store = secrets
     const recordStore = lockedOAuthRecord(
-      `${connection.hostId}:${connection.id}:${oauthReference}`,
-      async () => JSON.parse(await store.read(record!)) as StoredOAuth,
+      record,
+      async () => {
+        try {
+          return JSON.parse(await store.read(record!)) as StoredOAuth
+        } catch (error) {
+          throw unreadable(error)
+        }
+      },
       (value) => store.write!(record!, JSON.stringify(value)),
     )
     // Refresh needs stored tokens; with none, or a record this host can no longer read, the person signs in again.
-    const saved = await recordStore.load().catch(() => {
-      throw new McpConnectorConnectionError('sign-in-required', undefined, 'CREDENTIAL_UNREADABLE')
-    })
+    const saved = await recordStore.load()
     if (!saved.tokens) throw new McpConnectorConnectionError('sign-in-required')
     authProvider = new HostOAuthProvider(recordStore)
   }
@@ -287,9 +332,8 @@ export async function connectMcpConnectorHttp(
         serviceAccountId: connection.serviceAccountId,
         reference,
       })
-      .catch(() => {
-        // A key this host can no longer read has to be entered again, as one the service refuses does.
-        throw new McpConnectorConnectionError('sign-in-required', undefined, 'CREDENTIAL_UNREADABLE')
+      .catch((error: unknown) => {
+        throw unreadable(error)
       })
     headers.set(name, value)
     signal.throwIfAborted()
@@ -332,9 +376,23 @@ export async function connectMcpConnectorHttp(
     const done = () => {
       if (id !== undefined) open.delete(id)
     }
+    const { pathname } = new URL(input)
+    const undiscovered = (reason: unknown) => {
+      if (authProvider && reason instanceof Error && pathname.startsWith('/.well-known/oauth-protected-resource'))
+        authProvider.undiscovered = { reason, guess: endpoint.origin }
+    }
     let response: Response
     try {
       response = await send(input, request)
+      if (response.status >= 500) {
+        const down = new McpConnectorConnectionError('service-unavailable', response.status)
+        undiscovered(down)
+        if (/^\/\.well-known\/(?:oauth-authorization-server|openid-configuration)/.test(pathname)) {
+          await response.body?.cancel()
+          throw down
+        }
+      }
+      if (own && response.status === 401 && authProvider) authProvider.undiscovered = undefined
       if (own && response.status === 401 && authProvider) {
         // Another session or call may have renewed the sign-in since this one was sent. A refused request reached no tool.
         const token = (await authProvider.tokens())?.access_token
@@ -347,6 +405,7 @@ export async function connectMcpConnectorHttp(
       }
     } catch (error) {
       done()
+      undiscovered(error)
       throw error
     }
     seen.status = response.status
@@ -396,10 +455,11 @@ export async function connectMcpConnectorHttp(
     },
   })
   const client = new Client({ name: 'ramu-mcp-connector', version: '0.1.0' }, { capabilities: {} })
-  const close = client.close.bind(client)
-  client.close = async () => {
+  const end = client.close.bind(client)
+  // The client's own once it is connected: a refused one closes itself, and is asked one more thing below.
+  const close = async () => {
     try {
-      await close()
+      await end()
     } finally {
       await network.close()
     }
@@ -407,10 +467,17 @@ export async function connectMcpConnectorHttp(
   try {
     await client.connect(transport, { signal, timeout: 60_000 })
     signal.throwIfAborted()
+    client.close = close
     return client
   } catch (error) {
-    await client.close().catch(() => {})
     // Without its cause: that may contain credentials.
-    throw connectionProblem(error, seen)
+    const problem = connectionProblem(error, seen)
+    const old =
+      [400, 404, 405].includes(problem.statusCode ?? 0) &&
+      (await speaksOldTransport(network.fetch, endpoint, headers, signal))
+    await close().catch(() => {})
+    throw old
+      ? new McpConnectorConnectionError('wrong-address', problem.statusCode, undefined, { oldTransport: true })
+      : problem
   }
 }

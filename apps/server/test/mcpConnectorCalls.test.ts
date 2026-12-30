@@ -33,7 +33,7 @@ const read = (name: string, more: Partial<Tool> = {}): Tool => ({
 const write = (name: string, more: Partial<Tool> = {}): Tool => ({ name, inputSchema: { type: 'object' }, ...more })
 
 /** A gateway over fake servers: each connection is a new one, all with the same tools. */
-async function fixture(tools: Tool[], run: Record<string, Run> = {}) {
+async function fixture(tools: Tool[], run: Record<string, Run> = {}, local = false) {
   const policy = new McpConnectorPolicy('host', { load: () => undefined, save: () => {} })
   const connection = policy.saveConnection({
     name: 'Issues',
@@ -41,7 +41,9 @@ async function fixture(tools: Tool[], run: Record<string, Run> = {}) {
     enabled: true,
     scope: { hostWide: true, projectIds: [] },
     providers: ['codex'],
-    transport: { type: 'http', url: 'https://issues.example/mcp', headerSecretRefs: {} },
+    transport: local
+      ? { type: 'stdio', command: '/bin/issues', args: [], cwd: '/tmp', envSecretRefs: {} }
+      : { type: 'http', url: 'https://issues.example/mcp', headerSecretRefs: {} },
   })
   policy.saveAccount({ provider: 'codex', accountId: 'a', shareApprovals: false })
   const state = { tools, lists: 0, ran: [] as string[] }
@@ -346,5 +348,22 @@ describe('a connection that dropped', () => {
     expect(records.map(({ outcome }) => outcome)).toEqual(['pending', 'unknown'])
     await call('send')
     expect(connect).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('a local command that keeps stopping', () => {
+  it('starts again for the next call, but not without end', async () => {
+    const { gateway, connection, connect, clients } = await fixture([write('send')], {}, true)
+    for (let start = 1; start <= 3; start++) {
+      await clients.at(-1)!.close()
+      if (start < 3) await gateway.inspect(connection.id)
+      expect(connect).toHaveBeenCalledTimes(Math.min(start + 1, 3))
+    }
+    expect(await reason(gateway.inspect(connection.id))).toContain('keeps stopping')
+    expect(connect).toHaveBeenCalledTimes(3)
+    const later = Date.now() + 6 * 60_000
+    vi.spyOn(Date, 'now').mockReturnValue(later)
+    await gateway.inspect(connection.id)
+    expect(connect).toHaveBeenCalledTimes(4)
   })
 })

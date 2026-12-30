@@ -1,6 +1,13 @@
 import { useId, useRef, useState } from 'react'
 import type { AgentProvider, Project } from '@ramu/shared/types'
-import { namesPrivateHost, serverNameFromUrl, type McpConnectorConnection, type McpScope } from '@ramu/shared/mcp'
+import {
+  mcpAddressProblem,
+  namesPrivateHost,
+  sameMcpOrigin,
+  serverNameFromUrl,
+  type McpConnectorConnection,
+  type McpScope,
+} from '@ramu/shared/mcp'
 import { CHAT_APPS_PLACE, scopeForPlace, withChatApp } from '@ramu/shared/chatAppTools'
 import { tidyLogins } from '@ramu/shared/mcpUse'
 import { AGENT_PROVIDERS, providerName } from '@ramu/shared/providers/providers'
@@ -154,6 +161,10 @@ export function ConnectionEditor({
   const credentialNames = live
     ? Object.keys(live.type === 'http' ? live.headerSecretRefs : live.envSecretRefs).sort()
     : []
+  // An address still being typed is not wrong yet.
+  const addressProblem = kind === 'http' && URL.canParse(url) ? mcpAddressProblem(url) : null
+  const leavesCredentials =
+    first?.type === 'http' && credentialNames.length > 0 && URL.canParse(url) && !sameMcpOrigin(first.url, url)
   const chosenLogins = loginsOf && tidyLogins(providers, logins)
   const save = () =>
     onSave({
@@ -198,6 +209,7 @@ export function ConnectionEditor({
       confirmDisabled={
         !(name.trim() || suggestedName) ||
         !ready ||
+        !!addressProblem ||
         !providers.length ||
         (where === 'chosen' && !scope.projectIds.length) ||
         (where === 'chat' && !scope.channels?.length)
@@ -242,12 +254,22 @@ export function ConnectionEditor({
                 placeholder="https://mcp.deepwiki.com/mcp"
                 value={url}
                 onChange={(event) => setUrl(event.target.value)}
+                aria-invalid={!!addressProblem}
+                aria-describedby={`${id}-url-help`}
                 required
               />
-              <FieldDescription>
-                {privateAddress
-                  ? t('A private address: {host} reaches it on your network.', { host: hostName })
-                  : t('Ramu signs in to the service the first time an agent uses it, if it asks.')}
+              <FieldDescription
+                id={`${id}-url-help`}
+                role={addressProblem ? 'alert' : undefined}
+                className={addressProblem ? 'text-bad' : undefined}
+              >
+                {addressProblem
+                  ? t(addressProblem)
+                  : leavesCredentials
+                    ? t('This is another server, so the saved keys and sign-in are removed when you save.')
+                    : privateAddress
+                      ? t('A private address: {host} reaches it on your network.', { host: hostName })
+                      : t('Ramu signs in to the service the first time an agent uses it, if it asks.')}
               </FieldDescription>
             </Field>
           ) : (

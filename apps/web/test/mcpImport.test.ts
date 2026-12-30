@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { expect, it, vi } from 'vitest'
 import type { McpConnectorManagement } from '@ramu/shared/mcp'
 import type { FoundMcpServer } from '@ramu/shared/mcpUse'
+import { ConnectionEditor } from '../src/connectors/ConnectionEditor'
 import { ImportServers } from '../src/connectors/ImportServers'
 import { McpServerDetail } from '../src/connectors/McpServerDetail'
 
@@ -179,4 +180,30 @@ it('sets every tool at once by the access mode or always allowed, saying where t
   expect(mixed).toContain('1 tool stays off.')
   // An older host asks in every mode, so it gets no choice that means something else there.
   expect(detail({ accessModes: false })).not.toContain('Follow access mode')
+})
+
+it('names the address a server moved to and offers to use it', () => {
+  const moved = { kind: 'wrong-address' as const, movedTo: 'https://new.example/mcp' }
+  const html = detail({ entry: { ...entry, status: 'failed', problem: moved } })
+  expect(html).toContain('https://new.example/mcp')
+  expect(html).toContain('Use this address')
+})
+
+it('says in the editor what is wrong with an address, before it is saved', () => {
+  const editor = (url: string) =>
+    page(
+      createElement(ConnectionEditor, {
+        initial: { ...entry.connection, transport: { type: 'http', url, headerSecretRefs: {} } },
+        projects: [],
+        hostName: 'this host',
+        busy: false,
+        onSave: () => {},
+        onCancel: () => {},
+        onSetCredential: () => {},
+        onRemoveCredential: () => {},
+      }),
+    )
+  expect(editor('http://localhost:3000/mcp')).toMatch(/role="alert"[^>]*>Ramu connects only to https:/)
+  expect(editor('https://docs.example/mcp?key=x')).toMatch(/role="alert"[^>]*>Remove everything from the \? on/)
+  expect(editor('https://docs.example/mcp')).not.toContain('role="alert"')
 })

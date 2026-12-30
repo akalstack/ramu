@@ -70,11 +70,11 @@ test('the form says what to fix before the host refuses it', () => {
   const address = { ...emptyMcpForm(), name: 'x', kind: 'address' }
   assert.equal(
     mcpFormProblem({ ...address, url: 'http://example.com' }),
-    'Enter the server’s address, starting with https://.',
+    'Ramu connects only to https:// addresses, also on this network. A server on the host itself can run as a local command.',
   )
   assert.equal(
     mcpFormProblem({ ...address, url: 'https://example.com/mcp?key=1' }),
-    'Leave keys out of the address and add them as headers below.',
+    'Remove everything from the ? on. If that is a key, add it as a header instead.',
   )
   assert.equal(mcpFormProblem({ ...address, url: 'https://example.com/mcp' }), null)
   assert.equal(

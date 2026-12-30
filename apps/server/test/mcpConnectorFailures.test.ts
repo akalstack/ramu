@@ -3,6 +3,7 @@ import { connect as netConnect, type AddressInfo } from 'node:net'
 import { Agent } from 'undici'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { McpConnectorConnection } from '@ramu/shared/mcp'
+import { CredentialAbsentError } from '../src/credentials/store'
 import { openDb } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
 import { connectMcpConnectorHttp, mcpConnectorLookup } from '../src/connectors/mcp/http'
@@ -108,12 +109,13 @@ async function fixture({
       connect: (_options, callback) => {
         if (socketError) return callback(socketError, null)
         const socket = netConnect(port, '127.0.0.1', () => callback(null, socket))
+        socket.once('error', (error) => callback(error, null))
       },
     })
   const db = openDb(':memory:')
   cleanup.push(() => db.close())
   const refreshToken = `refresh-1-${++fixtures}`
-  const store = { record: record ? JSON.stringify(record).replace('refresh-1', refreshToken) : '' }
+  const store = { record: record ? JSON.stringify(record).replace('refresh-1', refreshToken) : '', locked: false }
   const manager = new McpConnectorService(
     new McpConnectorStorage(new Workspace(db, '/unused')),
     undefined,
@@ -124,10 +126,12 @@ async function fixture({
         timeout ? AbortSignal.any([signal, AbortSignal.timeout(timeout)]) : signal,
         {
           read: async () => {
-            if (!store.record) throw new Error('Credential is absent')
+            if (store.locked) throw new Error('The store is locked')
+            if (!store.record) throw new CredentialAbsentError()
             return store.record
           },
           write: async (_input, value) => {
+            if (store.locked) throw new Error('The store is locked')
             store.record = value
           },
         },
@@ -155,6 +159,7 @@ async function fixture({
     requests,
     sent,
     refreshToken,
+    store,
     tokens: () => (JSON.parse(store.record) as StoredOAuth).tokens,
     entry: () => manager.list().connections[0]!,
     session: () =>
@@ -235,7 +240,12 @@ const at =
     return true
   }
 
-const failures: [string, Parameters<typeof fixture>[0], { kind: string; statusCode?: number }, string][] = [
+const failures: [
+  string,
+  Parameters<typeof fixture>[0],
+  { kind: string; statusCode?: number; movedTo?: string; oldTransport?: true },
+  string,
+][] = [
   [
     'the refresh is refused',
     { answer: at('/token', 400, { error: 'invalid_grant', error_description: SECRET }) },
@@ -284,7 +294,65 @@ const failures: [string, Parameters<typeof fixture>[0], { kind: string; statusCo
   [
     'the address redirects',
     { answer: at('/mcp', 308, {}, { location: 'https://other.example/' }) },
+    { kind: 'wrong-address', statusCode: 308, movedTo: 'https://other.example/' },
+    'failed',
+  ],
+  [
+    'the address redirects with a key in the new one',
+    { answer: at('/mcp', 301, {}, { location: `/v2/mcp?key=${SECRET}#${SECRET}` }) },
+    { kind: 'wrong-address', statusCode: 301, movedTo: 'https://mcp.example/v2/mcp' },
+    'failed',
+  ],
+  [
+    'the address redirects to plain http',
+    { answer: at('/mcp', 308, {}, { location: 'http://other.example/mcp' }) },
     { kind: 'wrong-address', statusCode: 308 },
+    'failed',
+  ],
+  [
+    'the address redirects with a sign-in in the new one',
+    { answer: at('/mcp', 307, {}, { location: `https://me:${SECRET}@other.example/mcp` }) },
+    { kind: 'wrong-address', statusCode: 307 },
+    'failed',
+  ],
+  [
+    'the address sends browsers to a sign-in page',
+    { answer: at('/mcp', 302, {}, { location: 'https://other.example/login' }) },
+    { kind: 'wrong-address', statusCode: 302 },
+    'failed',
+  ],
+  [
+    'the server speaks only the older transport',
+    {
+      record: null,
+      answer: (req, res) => {
+        if (req.url !== '/mcp') return
+        if (req.method !== 'GET') {
+          json(res, { message: SECRET }, 405)
+          return true
+        }
+        res.writeHead(200, { 'content-type': 'text/event-stream' }).write(`event: endpoint\ndata: /${SECRET}\n\n`)
+        return true
+      },
+    },
+    { kind: 'wrong-address', statusCode: 405, oldTransport: true },
+    'failed',
+  ],
+  [
+    'the service’s word on who signs people in cannot be read',
+    {
+      answer: (req, res) => (/protected-resource/.test(req.url!) ? (json(res, { message: SECRET }, 503), true) : false),
+    },
+    { kind: 'service-unavailable', statusCode: 503 },
+    'failed',
+  ],
+  [
+    'the authorization server’s own description cannot be read',
+    {
+      answer: (req, res) =>
+        /oauth-authorization-server|openid/.test(req.url!) ? (json(res, { message: SECRET }, 503), true) : false,
+    },
+    { kind: 'service-unavailable', statusCode: 503 },
     'failed',
   ],
   ['the service fails', { answer: at('/mcp', 502) }, { kind: 'service-unavailable', statusCode: 502 }, 'failed'],
@@ -333,6 +401,8 @@ it.each(failures)('says why when %s, with nothing the service said', async (_nam
   const log = logged.mock.calls.flat().join('\n')
   expect(log).toContain(`failed during check: ${problem.kind}`)
   if (problem.statusCode) expect(log).toContain(`HTTP ${problem.statusCode}`)
+  // The list alone names an address the server gave, for the person to judge.
+  if (problem.movedTo) for (const text of [error?.message, log]) expect(text).not.toContain(problem.movedTo)
   for (const text of [error?.message, JSON.stringify(found), log]) {
     expect(text).not.toContain(SECRET)
     expect(text).not.toContain('refresh-1')
@@ -570,4 +640,102 @@ it('goes on with calls sent together when their access token runs out', async ()
   await call()
   valid = 'newer'
   expect(await Promise.all([call(), call(), call(), call()])).toEqual(Array(4).fill('{"content":[]}'))
+})
+
+it('never sends a refresh to the service itself while its word on who signs people in cannot be read', async () => {
+  let down = true
+  const { check, entry, tokens, requests } = await fixture({
+    // A service of this kind answers for the authorization server's own paths too, which is what the guess reads.
+    answer: (req, res) => {
+      if (!down || !/protected-resource/.test(req.url!)) return
+      req.socket.destroy()
+      res.destroy()
+      return true
+    },
+  })
+  await expect(check()).rejects.toThrow()
+  expect(entry().status).toBe('failed')
+  expect(requests.filter((line) => line.endsWith('/token'))).toEqual([])
+  down = false
+  await check()
+  expect(tokens()?.access_token).toBe('new')
+  expect(requests).not.toContain('POST mcp.example/token')
+})
+
+it('asks to unlock a locked credential store rather than to sign in, and works once it is unlocked', async () => {
+  const { check, entry, store, requests } = await fixture()
+  store.locked = true
+  await expect(check()).rejects.toThrow('credential store is locked')
+  expect(entry()).toMatchObject({ status: 'failed', problem: { kind: 'service-unavailable', storeLocked: true } })
+  expect(requests).toEqual([])
+  store.locked = false
+  await check()
+  expect(entry().status).toBe('connected')
+})
+
+it('asks to sign in when the saved sign-in is gone from the store', async () => {
+  const { check, entry, store } = await fixture()
+  store.record = ''
+  await expect(check()).rejects.toThrow()
+  expect(entry()).toMatchObject({ status: 'sign-in-required' })
+})
+
+it('keeps a renewed sign-in the store would not take, and saves it once it can', async () => {
+  let refreshes = 0
+  const current = await fixture({
+    answer: (req) => {
+      if (req.url !== '/token') return
+      refreshes++
+      // The service has replaced the refresh token by now, so losing the new one would end the sign-in.
+      current.store.locked = true
+    },
+  })
+  const first = current.session()
+  const second = current.session()
+  cleanup.push(() => Promise.all([first.close(), second.close()]))
+  await first.inspect(current.connection.id)
+  current.store.locked = false
+  expect(current.tokens()?.access_token).toBe('old')
+  await second.inspect(current.connection.id)
+  expect(refreshes).toBe(1)
+  expect(current.tokens()).toMatchObject({ access_token: 'new', refresh_token: 'refresh-2' })
+})
+
+const lacking =
+  (scope: string): Answer =>
+  (req, res, body) => {
+    if (req.url !== '/mcp' || !body.includes('tools/list')) return
+    json(res, { message: SECRET }, 403, {
+      'www-authenticate': `Bearer error="insufficient_scope", scope="${scope}", error_description="${SECRET}"`,
+    })
+    return true
+  }
+
+it('says a sign-in needs more access when the server names what is missing, and refreshes nothing for it', async () => {
+  const { check, entry, requests } = await fixture({
+    answer: lacking('files:read files:write'),
+    record: {
+      ...expired,
+      tokens: { access_token: 'new', token_type: 'Bearer', refresh_token: 'refresh-1', scope: 'files:read' },
+    },
+  })
+  await expect(check()).rejects.toThrow('needs more access')
+  expect(entry()).toMatchObject({
+    status: 'insufficient-permission',
+    problem: { kind: 'insufficient-permission', statusCode: 403, moreAccess: true },
+  })
+  expect(requests).not.toContain('POST auth.example/token')
+  for (const text of [JSON.stringify(entry()), logged.mock.calls.flat().join('\n')]) {
+    expect(text).not.toContain('files:write')
+    expect(text).not.toContain(SECRET)
+  }
+})
+
+it('does not offer another sign-in for access the sign-in already has', async () => {
+  const { check, entry } = await fixture({
+    answer: lacking('files:read'),
+    record: { ...expired, tokens: { access_token: 'new', token_type: 'Bearer', scope: 'files:read files:write' } },
+  })
+  await expect(check()).rejects.toThrow()
+  expect(entry().problem).toEqual({ kind: 'insufficient-permission', statusCode: 403 })
 })

@@ -1,7 +1,7 @@
 // The phone's Customize rules, kept free of React Native so they run under node --test: an MCP server's form and the
 // calls it makes, a pasted JSON config, a switch that shows its change at once, and the skills.sh search.
 import type { RamuMethods } from '@ramu/shared/api'
-import type { McpConnectorConnection } from '@ramu/shared/mcp'
+import { mcpAddressProblem, type McpConnectorConnection } from '@ramu/shared/mcp'
 import { AGENT_PROVIDERS } from '@ramu/shared/providers/providers'
 import type { AgentProvider, DirectorySkill, ManagedSkill } from '@ramu/shared/types'
 
@@ -57,15 +57,8 @@ const filled = (pairs: readonly McpPair[]) => pairs.filter((pair) => pair.name.t
 export function mcpFormProblem(form: McpForm): string | null {
   if (!form.name.trim()) return 'Name the server.'
   if (form.kind === 'address') {
-    let url: URL
-    try {
-      url = new URL(form.url.trim())
-    } catch {
-      return 'Enter the server’s address, starting with https://.'
-    }
-    if (url.protocol !== 'https:') return 'Enter the server’s address, starting with https://.'
-    if (url.username || url.password || url.search || url.hash)
-      return 'Leave keys out of the address and add them as headers below.'
+    const problem = mcpAddressProblem(form.url)
+    if (problem) return problem
   } else {
     if (!form.command.trim()) return 'Enter the command that starts the server.'
     if (!absolute(form.command.trim())) return 'Use the command’s full path on the host, such as /usr/local/bin/npx.'

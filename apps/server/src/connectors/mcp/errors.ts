@@ -26,6 +26,7 @@ type ProblemDetail = Omit<McpConnectionProblem, 'kind' | 'statusCode' | 'signIn'
 
 const START_MESSAGES: Record<McpStartFailure, string> = {
   'not-found': 'The command of this MCP server was not found on this host.',
+  'no-folder': 'The working folder of this MCP server was not found on this host.',
   exited: 'The command of this MCP server ended before it was ready.',
   'no-answer': 'The command of this MCP server started but did not answer in time.',
   stopped: 'The command of this MCP server keeps stopping. Try again in a few minutes.',
@@ -34,7 +35,7 @@ const START_MESSAGES: Record<McpStartFailure, string> = {
 function messageOf(kind: McpProblemKind, statusCode: number | undefined, detail: ProblemDetail): string {
   if (detail.start) return START_MESSAGES[detail.start]
   if (detail.storeLocked)
-    return 'The credential store of this host is locked or unavailable, so the saved sign-in could not be read.'
+    return 'The secure credential store of this host is unavailable or locked, so what is saved for this server could not be read.'
   if (detail.moreAccess)
     return 'The sign-in to the external service does not include the access this needs. The person can allow it in Customize → MCP servers.'
   if (statusCode === 429)
