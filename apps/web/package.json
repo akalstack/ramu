@@ -1,6 +1,6 @@
 {
   "name": "@ramu/web",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "private": true,
   "description": "Ramu workspace interface, rendered in the desktop app.",
   "license": "MIT",

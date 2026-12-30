@@ -1,6 +1,6 @@
 {
   "name": "@ramu/link",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "private": true,
   "description": "Ramu Link relay: hands signed-in hosts a Cloudflare Tunnel and an akalstack.com address.",
   "license": "MIT",
