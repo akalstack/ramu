@@ -15,8 +15,7 @@ import {
   SIDE_BY_SIDE_ROOM,
   sidebarWidth,
   sizeClass,
-  SUMMARY_ROOM,
-  SUMMARY_ROOM_CSS,
+  SUMMARY_COLUMN_ROOM,
 } from '../src/workspace/paneSizes'
 
 const WIDTHS = [900, 1100, 1280, 1440, 1512, 1728, 1920, 2560, 3440]
@@ -192,64 +191,22 @@ it('does not flip back and forth around a limit', () => {
   expect(sizeClass(1210, 'small')).toBe('small')
 })
 
-/** A CSS length in a pane this wide. */
-const css = (length: string, pane: number) =>
-  Function(
-    'min',
-    'max',
-    'clamp',
-    `return ${length.replaceAll('px', '').replace(/([\d.]+)%/g, `($1 * ${pane} / 100)`)}`,
-  )(Math.min, Math.max, (least: number, value: number, most: number) =>
-    Math.max(least, Math.min(most, value)),
-  ) as number
-
-/** Where the reading column stands beside the open summary, with the workspace panel closed. */
-function beside(pane: number, had?: boolean) {
-  const makesRoom = hasRoom(had, pane, SUMMARY_ROOM)
-  const room = makesRoom ? css(SUMMARY_ROOM_CSS, pane) : 0
-  const width = Math.min(800, pane - 72 - room)
-  const left = (pane - room - width) / 2
-  return { makesRoom, left, width, gap: pane - css(listCss('summary'), pane) - left - width }
-}
-
-it('moves the reading column only as far as the summary needs, then narrows it, then lets the card float', () => {
-  // Clear of the card already: the column stays in the middle.
-  for (const pane of [1548, 1700, 2400]) expect(beside(pane)).toMatchObject({ left: (pane - 800) / 2, width: 800 })
-  // Moved, at its full width, exactly clear of the card.
-  for (const pane of [1547, 1400, 1257, 1151]) {
-    const at = beside(pane)
-    expect(at.width).toBeCloseTo(800)
-    expect(at.gap).toBeCloseTo(24)
-    expect(at.left).toBeLessThan((pane - 800) / 2)
-    expect(at.left).toBeGreaterThanOrEqual(36)
-  }
-  // At the near edge, and narrower.
-  for (const pane of [1149, 1000, 910]) {
-    const at = beside(pane)
-    expect(at.left).toBeCloseTo(36)
-    expect(at.gap).toBeCloseTo(24)
-    expect(at.width).toBeLessThan(800)
-    expect(at.width).toBeGreaterThanOrEqual(560)
-  }
-  // Too narrow: the card lies over a column that stays as it was.
-  expect(beside(909)).toMatchObject({ makesRoom: false, left: 54.5, width: 800 })
-})
-
-it('never jumps as the pane is resized while the conversation makes room', () => {
-  for (let pane = SUMMARY_ROOM; pane < 1700; pane++) {
-    const [now, next] = [beside(pane), beside(pane + 1)]
-    expect(Math.abs(next.left - now.left)).toBeLessThanOrEqual(1)
-    expect(Math.abs(next.width - now.width)).toBeLessThanOrEqual(1)
-    expect(now.gap).toBeGreaterThan(23.9)
-  }
-})
-
-it('makes room again only once the pane is a little wider than where the card began to float', () => {
-  expect([909, 910, 933, 934].map((pane) => beside(pane, false).makesRoom)).toEqual([false, false, false, true])
-  expect([909, 910, 933, 934].map((pane) => beside(pane, true).makesRoom)).toEqual([false, true, true, true])
-})
-
-it('follows the sidebar: the same window makes room with it folded and lets the card float with it open', () => {
-  expect(beside(1120).makesRoom).toBe(true)
-  expect(beside(1120 - sidebarWidth(1120, null, null).width - DIVIDER).makesRoom).toBe(false)
+it('stands the summary beside a conversation only where that still reads well', () => {
+  const text = (pane: number) => Math.min(800, pane - listWidth('summary', pane) - 72)
+  expect(SUMMARY_COLUMN_ROOM).toBe(922)
+  expect([922, 1000, 1200, 1440, 2400].map((pane) => [listWidth('summary', pane), text(pane)])).toEqual([
+    [290, 560],
+    [290, 638],
+    [290, 800],
+    [346, 800],
+    [350, 800],
+  ])
+  // Resized around that width it does not come and go.
+  expect([921, 922, 945, 946].map((pane) => hasRoom(false, pane, SUMMARY_COLUMN_ROOM))).toEqual([
+    false,
+    false,
+    false,
+    true,
+  ])
+  expect(hasRoom(true, 922, SUMMARY_COLUMN_ROOM)).toBe(true)
 })

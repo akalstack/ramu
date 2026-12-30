@@ -370,6 +370,23 @@ test('desktop shell starts without fatal errors', async () => {
     await page.keyboard.press('Enter')
     await page.waitForSelector('.task-header', { timeout: 15_000 })
     await topIsClear('a thread')
+    // With the panel closed the summary stands beside the conversation, under buttons that keep their places. Its width
+    // comes from the layout alone, which no unit test draws.
+    const summaryButton = page.locator('[data-summary-button]:visible')
+    const buttonAt = await summaryButton.boundingBox()
+    await summaryButton.click()
+    await page.waitForSelector('.summary-column')
+    const beside = await page.evaluate(() => {
+      const [chat, column] = ['.main-chat', '.summary-column'].map((part) =>
+        document.querySelector(`[data-summary-column] > ${part}`).getBoundingClientRect(),
+      )
+      return { chat: chat.right, column: column.left, end: innerWidth - column.right }
+    })
+    assert.deepEqual(beside, { chat: beside.column, column: beside.column, end: 0 }, 'the summary is beside the chat')
+    assert.deepEqual(await summaryButton.boundingBox(), buttonAt, "the summary's button keeps its place")
+    await topControlsAreClear('the summary beside a thread', '.task-header')
+    await summaryButton.click()
+    await page.waitForSelector('.summary-column', { state: 'detached' })
     for (const place of ['pulls', 'needs-you']) {
       await page.click(`.sidebar-place[data-place="${place}"]`)
       await page.waitForSelector(`[data-place="${place}"][aria-current="true"]`)
