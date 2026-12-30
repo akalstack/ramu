@@ -75,6 +75,8 @@ A switch moves at once and goes back with the reason if the host refuses. Changi
 
 **Turning on.** Each server is turned on by itself, so you can use the others, or close its details, while one connects. When the host is slow to answer, the row says **Still waiting for** it and offers **Try again**. A turn-on whose answer was lost reads the server's real state again before it offers **Turn on**. One that could not turn on says why, with **Try again**, also right after you add or import it or sign in.
 
+**Turning on.** Each server is turned on by itself, so you can use the others, or close its details, while one connects. When the host is slow to answer, the row says **Still waiting for** it and offers **Try again**. A turn-on whose answer was lost reads the server's real state again before it offers **Turn on**.
+
 **Who uses it.** Every server, imported or added, has its agents, and under each agent with more than one login, **All logins** (which includes logins you add later) or the ones you tick. **Where it works** keeps it to repositories or chat apps. The row sums it up, such as **Claude Code (2 of 4 logins), Codex**, and all of it can be changed later in the server's details.
 
 - A thread, routine or helper on a login you left out does not see the server at all, and a thread that moves to such a login loses it.

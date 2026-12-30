@@ -37,11 +37,14 @@ import type { ViewDescriptor } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { Input } from '@/components/desktop-input'
 import { Dialog, Dropdown, Menu } from '../Menu'
-import { useHost } from '../workspace/HostProvider'
+import { useHost, useHostConnection } from '../workspace/HostProvider'
+import { statusText } from '../workspace/computers'
 import { useWorkspaceTask } from '../workspace/workspace'
 import { useAppSettings } from '../settings/AppSettings'
 import { t } from '../i18n'
-import { errorText } from '../lib/errors'
+import { errorText, isOlderServiceError } from '../lib/errors'
+import { OlderRamuNote } from '@/components/older-ramu-note'
+import { notifyError } from '../chat/Notifications'
 import { addressFrom, isHostLoopbackPage } from '@ramu/shared/browserLinks'
 import { ramu } from '../ipc'
 import { useSearchEngine } from './searchEngine'
@@ -62,6 +65,14 @@ const DRAG_SLOP = 5
 const SHORTCUTS = browserShortcuts()
 const PAGE_SHORTCUTS = /^([acxzy]|Arrow(Up|Down|Left|Right)|Backspace|Delete|Home|End)$/
 
+/**
+ * Whether the host's Ramu is too old for this: it has no browser to show, none for viewing from here, or none for a
+ * repository's own panel, which it takes for a thread it does not know.
+ */
+const needsNewerHost = (error: unknown) =>
+  isOlderServiceError(error) ||
+  /^(Update this host for remote browser viewing|Unknown thread (project|worktree):)/.test(errorText(error))
+
 /** Live compositor frames over the authenticated host connection. Native desktop tabs use BrowserView directly. */
 export function HostBrowserView({
   taskId,
@@ -73,6 +84,9 @@ export function HostBrowserView({
   visible: boolean
 }) {
   const host = useHost()
+  const { name: hostName, connecting } = useHostConnection()
+  // Nothing is read or sent meanwhile; the reads start by themselves once it is back.
+  const away = !host.isLocal && !!host.status && host.status !== 'connected'
   const { viewOnly, canWrite } = useHostWriteAccess()
   const { preferences } = useAppSettings()
   const search = useSearchEngine()
@@ -103,6 +117,7 @@ export function HostBrowserView({
   // the page read every few hundred milliseconds cleared it before it could be read.
   const [screenError, setScreenError] = useState('')
   const [needed, setNeeded] = useState<DevicePermission | null>(null)
+  const [older, setOlder] = useState(false)
   const mayControl = useMayUse('browser')
   const [frameError, setFrameError] = useState('')
   // Live frames were too heavy for this page, so it is shown from slower screenshots for now.
@@ -227,6 +242,8 @@ export function HostBrowserView({
       }
     }
   }
+  const openAgain = useRef(open)
+  openAgain.current = open
   // Closing or hiding the browser while in control hands the tab back to the thread's agent (or to its next run), so
   // nobody has to resume it later. Declared before the polling effect so this runs before its disconnect.
   const handBack = useRef({ controlled, tabId, host, taskId, allowed })
@@ -263,7 +280,13 @@ export function HostBrowserView({
           setFailed((now) => (now === failure ? null : now))
         setListed(true)
         const wanted = takeWantedTab(view.id)
-        if (wanted && wanted !== NEW_TAB) setSelected(wanted)
+        if (wanted && wanted !== NEW_TAB) {
+          setSelected(wanted)
+          selectedRef.current = wanted
+          current.current = tabs.find((entry) => entry.id === wanted)
+          // What was typed belonged to the tab left, as when another tab is chosen in the strip.
+          addressEdited.current = false
+        }
         if (wanted === NEW_TAB) {
           setSelected(NEW_TAB)
           selectedRef.current = NEW_TAB
@@ -290,8 +313,18 @@ export function HostBrowserView({
             setSelected(result.tab.id)
             setAddress(result.tab.url)
             setOwned(result.tab.generation)
+          } catch (error) {
+            if (latest.current !== scope || isReplacedLoad(errorText(error))) return
+            // The address stays in a tab of its own: the next look at the tabs would clear a read's message unread.
+            setSelected(NEW_TAB)
+            selectedRef.current = NEW_TAB
+            current.current = undefined
+            addressEdited.current = true
+            setAddress(navigation)
+            setFailed({ error: errorText(error), again: () => void openAgain.current(navigation, true) })
           } finally {
-            if (active) setOpening(false)
+            // A host that dropped meanwhile ended these reads, not the pane.
+            if (latest.current === scope) setOpening(false)
           }
         }
         const tab =
@@ -311,8 +344,14 @@ export function HostBrowserView({
         } else setImage(null)
         reads.worked()
         setScreenError('')
+        setNeeded(null)
+        setOlder(false)
       } catch (error) {
-        if (active && reads.failed()) setScreenError(errorText(error))
+        if (!active) return
+        const permission = refusedPermission(errorText(error))
+        if (permission) setNeeded(permission)
+        else if (needsNewerHost(error)) setOlder(true)
+        else if (reads.failed()) setScreenError(errorText(error))
       } finally {
         requested = false
         if (active && allowed())
@@ -352,6 +391,7 @@ export function HostBrowserView({
     viewOnly,
     canWrite,
     allowed,
+    scope,
     attempt,
   ])
   useEffect(() => {
@@ -589,9 +629,11 @@ export function HostBrowserView({
     if (next === 'reload' && tab) return tabActions.reload(tab)
     setScreenError('')
     setFrameError('')
-    if (next === 'retry' && again) return again()
+    if ((next === 'retry' || next === 'setup') && again) return again()
     setAttempt((value) => value + 1)
   }
+  // Its tabs were never read, for the reason said above the page.
+  const blocked = !listed && (away || older || !!needed || !!problem)
   // The start page beside the thread's other tabs is a tab of its own, which closing leaves for the last of them.
   const blank = listed && !tab && !busy && !opening && tabs.length > 0
   const newTabButton = (
@@ -667,6 +709,15 @@ export function HostBrowserView({
               </Button>
             )
           })}
+          {/* Its pages, localhost and sign-ins are that host's, not this computer's. */}
+          {!host.isLocal && (
+            <span
+              className="max-w-24 flex-none truncate px-1 text-caption text-muted-foreground @md/bar:max-w-48"
+              title={hostName}
+            >
+              {t('On {0}', { 0: hostName })}
+            </span>
+          )}
           <Input
             size="sm"
             className="min-w-0 flex-1"
@@ -764,12 +815,47 @@ export function HostBrowserView({
             </Button>
           )}
         </form>
-        {needed || (tab && !controlled && !mayControl) ? (
+        {away ? (
+          <div role="status" className="flex items-center gap-2 px-3 py-1 text-caption">
+            <span className="min-w-0 flex-1">
+              {connecting
+                ? t('Reconnecting to {host}…', { host: hostName })
+                : host.status === 'offline'
+                  ? t('{0} is offline', { 0: hostName })
+                  : `${hostName} · ${statusText(host.status!)}`}
+            </span>
+            {host.status === 'offline' ? (
+              <Button
+                type="button"
+                size="xs"
+                variant="secondary"
+                onClick={() =>
+                  void ramu.invoke('computers.retry', host.id).catch((error) => notifyError(errorText(error)))
+                }
+              >
+                {t('Try again')}
+              </Button>
+            ) : connecting ? null : (
+              <Button
+                type="button"
+                size="xs"
+                variant="secondary"
+                onClick={() =>
+                  window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'remote' } }))
+                }
+              >
+                {t('Manage hosts…')}
+              </Button>
+            )}
+          </div>
+        ) : older ? (
+          <OlderRamuNote hostId={host.id} />
+        ) : needed || (tab && !controlled && !mayControl) ? (
           <div className="px-3 py-1">
             <PermissionNeeded host={host.id} permission={needed ?? 'browser'} />
           </div>
         ) : null}
-        {!needed && problem ? (
+        {away || older || needed ? null : problem ? (
           <div role="status" className="flex items-center gap-2 px-3 py-1 text-caption">
             <span className="min-w-0 flex-1">{t(problem.text, problem.values)}</span>
             {problem.next && (
@@ -784,7 +870,7 @@ export function HostBrowserView({
               </Button>
             )}
           </div>
-        ) : !needed && reduced ? (
+        ) : reduced ? (
           <p role="status" className="m-0 px-3 py-1 text-caption text-muted-foreground">
             {t('Lower quality while the page is busy')}
           </p>
@@ -983,7 +1069,7 @@ export function HostBrowserView({
                 </div>
               )}
             </div>
-          ) : tab && !busy && !opening ? null : !listed || busy || opening ? (
+          ) : (tab || blocked) && !busy && !opening ? null : !listed || busy || opening ? (
             <div className="flex items-center justify-center gap-2 p-6 text-muted-foreground">
               <LoadingIcon />
               <span>{busy || opening ? t('Opening page…') : t('Loading…')}</span>

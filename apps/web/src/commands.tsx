@@ -86,6 +86,8 @@ export interface ShellControls {
   addProject?(): void
   /** The bound `invoke` of the host on screen (`useHost().invoke`); thread and Git commands run there. */
   invoke?: RamuBridge['invoke']
+  /** This device may use the browser of the host on screen (`useOffersBrowser`). */
+  offersBrowser?: boolean
   /** The host on screen, which keeps a problem reported from here. */
   hostId?: string
 }
@@ -396,9 +398,8 @@ export function buildCommands(ws: WorkspaceApi, shell: ShellControls): Command[]
       title: t('Open browser'),
       category: t('View'),
       keys: 'mod+shift+l',
-      // The integrated browser runs in the desktop shell, so it is offered only where that shell exists.
       run: () => inFront(() => taskId && openBrowser(ws, taskId, NEW_TAB)),
-      when: () => hasTask() && typeof window.ramu?.invoke === 'function',
+      when: () => hasTask() && !!shell.offersBrowser,
     },
     ...otherPlaces
       .filter((place) => !place.missing)

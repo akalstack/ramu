@@ -42,7 +42,7 @@ export interface OpenPlaceFacts {
   files: boolean
   /** Its folder is under Git, or it is a project, whose Changes picks a repository. */
   git: boolean
-  /** The thread's browser can show on this device. */
+  /** This device may use the browser of the thread's host. */
   browser: boolean
   /** The conversation has begun, which its screens, sources and side questions belong to. */
   session: boolean

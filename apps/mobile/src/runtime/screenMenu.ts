@@ -18,6 +18,8 @@ export interface ScreenMenuFacts {
   started: boolean
   /** The thread is on its host, not only on this phone. */
   onHost: boolean
+  /** Its host lets this device use its browser, or has not said. */
+  mayBrowse: boolean
   /** The places that hold something. */
   has: ReadonlySet<FilledPlace>
   /** A fork of a thread this phone can name. */
@@ -45,7 +47,7 @@ export function screenMenu(facts: ScreenMenuFacts): { group: ScreenMenuGroup; se
     files: act,
     // A repository's changes are behind the header's Source Control; a project's are what its agent changed.
     git: true,
-    browser: act && facts.onHost,
+    browser: act && facts.onHost && facts.mayBrowse,
     session: facts.started,
     has: facts.has,
   }).filter((place) => !facts.header.has(place))
