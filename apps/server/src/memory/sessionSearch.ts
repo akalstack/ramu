@@ -1,3 +1,4 @@
+import { withoutEmails } from '@ramu/shared/providers/providers'
 import { z } from 'zod'
 import { toolQuery, toolResultLimit } from '../toolInputs'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
@@ -391,5 +392,9 @@ export class SessionSearch {
 }
 
 function visibleRecallEvent(event: AgentEvent) {
-  return event.kind === 'thinking' ? { kind: 'omitted', reason: 'Provider reasoning is not included in recall' } : event
+  if (event.kind === 'thinking') return { kind: 'omitted', reason: 'Provider reasoning is not included in recall' }
+  // A provider's own words for a failure can name the login it was on.
+  if (event.kind === 'error') return { ...event, message: withoutEmails(event.message) }
+  if (event.kind === 'result' && event.isError && event.text) return { ...event, text: withoutEmails(event.text) }
+  return event
 }
