@@ -1,7 +1,7 @@
 {
   "name": "@ramu/desktop",
   "productName": "Ramu",
-  "version": "1.2.2",
+  "version": "1.3.0",
   "private": true,
   "description": "Ramu desktop app: one chat for every coding agent, on your own computers.",
   "license": "MIT",
