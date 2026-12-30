@@ -8,7 +8,7 @@ import { randomBytes } from 'node:crypto'
 import { deflateRawSync } from 'node:zlib'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { z } from 'zod'
-import { MAX_REQUEST_BYTES, PROTOCOL_HEADER, RESUME_HEADER, SOCKET_PATH } from '@ramu/contracts'
+import { BANNERS_HEADER, MAX_REQUEST_BYTES, PROTOCOL_HEADER, RESUME_HEADER, SOCKET_PATH } from '@ramu/contracts'
 import { PROOF_HEADER } from '@ramu/shared/deviceProof'
 import {
   frameBytes,
@@ -34,6 +34,7 @@ const INNER_HEADERS = [
   PROTOCOL_HEADER,
   PROOF_HEADER,
   RESUME_HEADER,
+  BANNERS_HEADER,
   'x-ramu-presence-port',
 ]
 

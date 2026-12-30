@@ -20,6 +20,8 @@ export interface NeedsYouNotice {
    * way: apps announce it under their **Routines** (or **Failed work**) choice, as no thread event does.
    */
   routineRun?: string
+  /** The id the host tells the phone of it under, when that differs from this notice's own. */
+  toldAs?: string
   title: string
   body: string
   at: number

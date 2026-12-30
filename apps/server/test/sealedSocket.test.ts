@@ -4,11 +4,12 @@ import { createServer, request as httpRequest, type Server } from 'node:http'
 import { connect, createServer as createTcp, type AddressInfo } from 'node:net'
 import { afterEach, expect, it } from 'vitest'
 import { WebSocketServer, type WebSocket } from 'ws'
-import { SOCKET_PATH } from '@ramu/contracts'
+import { BANNERS_HEADER, SOCKET_PATH } from '@ramu/contracts'
 import {
   closeHostSockets,
   nodeSealed,
   runtimeInvoke,
+  subscribeRuntime,
   sealedRequest,
   sealedSocketFactory,
   type ByteSocketFactory,
@@ -39,6 +40,7 @@ const sealKey = sealPublicKey(secret)
 /** A host behind a carrier that keeps every byte it passes, as a tunnel could. */
 async function start() {
   const seen: Buffer[] = []
+  const banners: unknown[] = []
   const host: SocketHost = {
     accept: async (req, res) => {
       if (req.headers.authorization !== `Bearer ${TOKEN}`) {
@@ -49,7 +51,7 @@ async function start() {
     },
     invoke: async (_device, request) => ({ ok: true, value: request.args }),
     epoch: 'epoch-1',
-    attach: () => {},
+    attach: (_sink, req) => void banners.push(req.headers[BANNERS_HEADER]),
     detach: () => {},
     sealed: {
       secret: async () => secret,
@@ -87,7 +89,7 @@ async function start() {
     carrier.close()
   })
   const url = `http://127.0.0.1:${(carrier.address() as AddressInfo).port}`
-  return { url, port, seen: () => Buffer.concat(seen).toString('latin1') }
+  return { url, port, banners, seen: () => Buffer.concat(seen).toString('latin1') }
 }
 
 it('carries calls without the carrier seeing the token or the words', async () => {
@@ -97,6 +99,13 @@ it('carries calls without the carrier seeing the token or the words', async () =
   expect(seen()).toContain('/sealed')
   expect(seen()).not.toContain(TOKEN)
   expect(seen()).not.toContain('private words')
+})
+
+it('lets a desktop say inside the channel that it answers for its banners', async () => {
+  const { url, banners } = await start()
+  const stop = subscribeRuntime({ kind: 'http', url, token: TOKEN, sealKey }, () => {}, undefined, { banners: true })
+  cleanup.push(stop)
+  await expect.poll(() => banners).toEqual(['1'])
 })
 
 it('carries a file larger than one message both ways', async () => {
