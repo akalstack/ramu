@@ -123,7 +123,7 @@ function useEveryHostRows(every: boolean, hosts: readonly HostChoice[]) {
   const rows = Object.fromEntries(
     Object.entries(KIND).map(([section, kind]) => [section, customizeRows(kind, setups, hosts.length, t)]),
   ) as Record<keyof typeof KIND, ReturnType<typeof customizeRows>>
-  return { rows, standing, reload }
+  return { rows, setups, standing, reload }
 }
 
 /**
@@ -164,7 +164,7 @@ export function CustomizePage() {
     if (target) setPage(target.section)
   }, [target])
   const active = useSectionActive()
-  const { host: hostId, hosts, offersEvery, every, choose: chooseHost } = useCustomizeHost(target, active)
+  const { host: hostId, hosts, every, choose: chooseHost } = useCustomizeHost(target, active)
   const hostCounts = useTabCounts(hostId, page)
   const everyHost = useEveryHostRows(every, hosts)
   const counts: typeof hostCounts = every
@@ -212,7 +212,7 @@ export function CustomizePage() {
               hosts={hosts}
               value={every ? '' : hostId}
               onChange={showHost}
-              {...(offersEvery ? { every: t('All hosts') } : {})}
+              every={t('All hosts')}
             />
           )
         }
@@ -278,6 +278,7 @@ export function CustomizePage() {
                   kind={KIND[page]}
                   hosts={hosts}
                   rows={everyHost.rows[page]}
+                  setups={everyHost.setups}
                   standing={everyHost.standing[KIND[page]]}
                   onRetry={everyHost.reload}
                 />
