@@ -34,7 +34,7 @@ import { useSummarySlotRefs } from './summarySlot'
 import { useSourceGroups } from './useSourceCalls'
 import { ProjectFolderRow, HostRow, ProjectContextRows } from './ProjectPlace'
 import { listCss } from './paneSizes'
-import { summaryButton, useChatCovered, useSummaryActions, useSummaryKey, useSummaryOpen } from './summaryPane'
+import { summaryButton, useSummaryActions, useSummaryKey, useSummaryOpen, useSummaryScroll } from './summaryPane'
 import { ProjectContents, ProjectResultRows } from './ProjectResults'
 import { DetailsState } from './DetailsState'
 import { useWorkspace } from './workspace'
@@ -49,16 +49,15 @@ function inAnotherLayer({ target }: Event, popup: HTMLElement | null) {
 }
 
 /**
- * The summary's button in the title bar. The summary is a card at the conversation's top right (see SummaryPane); while
- * the panel covers that, the button opens it as a popover. Either stays until this button or Escape closes it.
+ * The summary's button in the title bar, for a column beside the conversation (SummaryColumn) and a card over it
+ * (SummaryPane) alike; where there is no conversation to see, it opens a popover. Each stays until this button, or Escape
+ * in it, closes it.
  */
 export function ThreadSummary({ taskId }: { taskId: string }) {
   useLanguage()
   const ws = useWorkspace()
-  const { card, popover } = useSummaryOpen(taskId)
-  const covered = useChatCovered(taskId)
+  const { place, open } = useSummaryOpen(taskId)
   const { key, setOpen, closePopover } = useSummaryActions(taskId)
-  const open = covered ? popover : card
   const button = useRef<HTMLButtonElement>(null)
   const popup = useRef<HTMLDivElement>(null)
   const task = ws.task(taskId)
@@ -80,19 +79,20 @@ export function ThreadSummary({ taskId }: { taskId: string }) {
         ref={button}
         variant="ghost"
         size="icon-sm"
-        className="ghost relative bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover icon p-0 size-(--action-size) flex-none justify-center"
+        className="ghost relative bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover aria-pressed:bg-(--selected) aria-pressed:text-foreground icon p-0 size-(--action-size) flex-none justify-center"
         data-summary-button={key}
         aria-label={t(detailsName(isChat))}
         title={t(detailsName(isChat))}
-        aria-haspopup="dialog"
+        aria-haspopup={place === 'column' ? undefined : 'dialog'}
         aria-expanded={open}
+        aria-pressed={open}
         // Opened or closed while the person types in the find bar, it leaves the keyboard there.
         onMouseDown={(event) => {
           if (document.activeElement?.closest('.chat-find-bar')) event.preventDefault()
         }}
         onClick={() => setOpen(!open)}
         onKeyDown={(event) => {
-          if (event.key !== 'Escape' || !open || covered) return
+          if (event.key !== 'Escape' || !open || place === 'none') return
           event.stopPropagation()
           setOpen(false)
         }}
@@ -116,7 +116,7 @@ export function ThreadSummary({ taskId }: { taskId: string }) {
         ) : null}
       </Button>
       <Popover
-        open={popover}
+        open={open && place === 'none'}
         onOpenChange={(next, details) => {
           if (next) return
           // The person keeps it open while they work, so a press or the focus elsewhere leaves it, and a press on the
@@ -150,6 +150,7 @@ function SummaryRows({ taskId }: { taskId: string }) {
   useLanguage()
   const viewOnly = useViewOnly()
   const key = useSummaryKey(taskId)
+  const scroll = useSummaryScroll(taskId)
   const slotRefs: Partial<Record<SummaryRowName, (element: HTMLElement | null) => void>> = useSummarySlotRefs(taskId)
   const task = useWorkspace().task(taskId)
   const project = !!task && isConversation(task)
@@ -181,7 +182,13 @@ function SummaryRows({ taskId }: { taskId: string }) {
       : {}),
   }
   const list = (
-    <OverlayScrollArea data-summary-of={key} className="min-h-0" contentClassName="flex flex-col pt-1 pb-2">
+    <OverlayScrollArea
+      data-summary-of={key}
+      className="min-h-0"
+      viewportRef={scroll.ref}
+      viewportProps={{ onScroll: scroll.onScroll }}
+      contentClassName="group/summary flex flex-col pt-1 pb-2"
+    >
       {detailsGroups(project).map((group) => (
         <SummaryGroup
           key={group.name}
@@ -195,15 +202,59 @@ function SummaryRows({ taskId }: { taskId: string }) {
           ))}
         </SummaryGroup>
       ))}
+      {/* The chat fills some rows in through portals, so only the page itself knows that there are none. */}
+      <p className="m-0 px-4 py-2 text-control text-muted-foreground group-has-[.summary-slot>*,.summary-totals]/summary:hidden">
+        {t('Nothing to show yet')}
+      </p>
     </OverlayScrollArea>
   )
   return project ? <ProjectContents taskId={taskId}>{list}</ProjectContents> : list
 }
 
 /**
- * The summary's card at the top right of the chat, between the title bar, or the find bar while that is open, and the
- * message box. Where the conversation makes room for it (`data-chat-room`) it is a quiet card of the page; elsewhere it
- * lies over the messages, and in a very narrow chat it leaves a strip of them in view.
+ * Escape in the summary closes it and gives the keyboard back to its button. Listened for on the element, since the chat
+ * draws some of its rows through portals; a menu opened from a row takes its own Escape first.
+ */
+function useEscapeCloses(pane: RefObject<HTMLElement | null>, taskId: string) {
+  const { key, setOpen } = useSummaryActions(taskId)
+  useEffect(() => {
+    const element = pane.current
+    const close = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      event.stopPropagation()
+      setOpen(false)
+      summaryButton(key)?.focus()
+    }
+    element?.addEventListener('keydown', close)
+    return () => element?.removeEventListener('keydown', close)
+  }, [pane, key, setOpen])
+}
+
+/**
+ * The summary as a column at the window's right edge, beside the conversation on the same background. The title bar runs
+ * over its top with its name and button. Off screen (not `shown`) it only keeps its place, so the conversation is as wide
+ * when it comes back.
+ */
+export function SummaryColumn({ taskId, shown }: { taskId: string; shown: boolean }) {
+  useLanguage()
+  const task = useWorkspace().task(taskId)
+  const pane = useRef<HTMLElement>(null)
+  useEscapeCloses(pane, taskId)
+  return (
+    <aside
+      ref={pane}
+      className="summary-column order-last flex h-full min-h-0 flex-none flex-col border-l border-(--line) pt-(--pane-bar-h)"
+      style={{ width: listCss('summary') }}
+      aria-label={t(detailsName(!!task && isConversation(task)))}
+    >
+      {shown && <SummaryRows taskId={taskId} />}
+    </aside>
+  )
+}
+
+/**
+ * The summary's card over the top right of the chat, between the title bar, or the find bar while that is open, and the
+ * message box. In a very narrow chat it leaves a strip of the messages in view.
  */
 export function SummaryPane({
   taskId,
@@ -214,9 +265,10 @@ export function SummaryPane({
   appear?: { ref: RefObject<HTMLDivElement | null>; 'data-appear': string; inert: boolean }
 }) {
   useLanguage()
-  const { key, setOpen } = useSummaryActions(taskId)
+  const key = useSummaryKey(taskId)
   const task = useWorkspace().task(taskId)
   const pane = useRef<HTMLElement>(null)
+  useEscapeCloses(pane, taskId)
   const phase = appear?.['data-appear']
   // The card grows out of its button, wherever the title bar has it. The pane around it has no motion, so it is measured.
   useLayoutEffect(() => {
@@ -229,19 +281,6 @@ export function SummaryPane({
       `${Math.round(from.left + from.width / 2 - to.left)}px ${Math.round(from.top + from.height / 2 - to.top)}px`,
     )
   }, [phase, key])
-  // Escape in the card closes it and gives the keyboard back to its button. Listened for on the element, since the chat
-  // draws some of its rows through portals; a menu opened from a row takes its own Escape first.
-  useEffect(() => {
-    const element = pane.current
-    const close = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return
-      event.stopPropagation()
-      setOpen(false)
-      summaryButton(key)?.focus()
-    }
-    element?.addEventListener('keydown', close)
-    return () => element?.removeEventListener('keydown', close)
-  }, [key, setOpen])
   return (
     // It is only as tall as it needs, and ends in line with the icon of the title bar's last button.
     <aside
@@ -252,7 +291,7 @@ export function SummaryPane({
     >
       <div
         {...appear}
-        className="pointer-events-auto flex min-h-0 max-h-full flex-col rounded-(--radius-m) bg-popover text-popover-foreground ring-1 ring-foreground/10 in-data-chat-room:bg-card in-data-chat-room:ring-(--line)"
+        className="pointer-events-auto flex min-h-0 max-h-full flex-col rounded-(--radius-m) bg-popover text-popover-foreground ring-1 ring-foreground/10"
       >
         <SummaryRows taskId={taskId} />
       </div>

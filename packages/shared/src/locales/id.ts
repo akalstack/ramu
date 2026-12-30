@@ -2790,6 +2790,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Ini menghapus thread dari host-nya. File di checkout dan worktree tetap ada.',
   '{0} with background commands are kept. Delete those one at a time to review their commands.':
     '{0} dengan perintah latar belakang tetap disimpan. Hapus satu per satu untuk meninjau perintahnya.',
+  'Nothing to show yet': 'Belum ada yang bisa ditampilkan',
   'Nothing to delete here': 'Tidak ada yang bisa dihapus di sini',
   'Delete {0} threads?': 'Hapus {0} thread?',
   'Select threads': 'Pilih thread',

@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { MOTION, MOTION_SPRING_CSS } from '@ramu/shared/tokens'
 import { offsetNow, springFrom, springOut } from '../src/lib/spring'
-import { glideColumn, settleColumn, slideIn, slideOut } from '../src/workspace/paneMotion'
+import { glideColumn, slideIn, slideOut } from '../src/workspace/paneMotion'
 
 const state = vi.hoisted(() => ({ reduced: false, keyboard: false }))
 vi.mock('../src/workspace/panelMotion', () => ({ reducedMotion: () => state.reduced }))
@@ -93,15 +93,4 @@ it('starts a column that grew at the edge of its pane, never behind it', () => {
   vi.stubGlobal('document', { ...document, querySelectorAll: () => [column] })
   glideColumn(-300)
   expect(start(column)).toBe('translate(max(min(0px, (var(--chat-column-width) - 100%) / 2), -300px), 0px)')
-})
-
-it('leaves a column that made room for the summary in its place, and stops one that was on its way', () => {
-  const column = element()
-  const room = vi.fn((selector: string) => (selector.includes('[data-beside-chat], [data-chat-room]') ? [] : [column]))
-  vi.stubGlobal('document', { ...document, querySelectorAll: room })
-  glideColumn(-300)
-  expect(column.animate).not.toHaveBeenCalled()
-  springFrom(column, { x: 40 })
-  settleColumn()
-  expect(column.cancel).toHaveBeenCalledOnce()
 })
