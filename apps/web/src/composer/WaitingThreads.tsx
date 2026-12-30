@@ -6,6 +6,8 @@ import { Button } from '@/components/desktop-button'
 import { LocalInlineAction } from '@/components/inline-action'
 import { Row } from '@/components/list-row'
 import { RowButton } from '@/components/row-button'
+import { sendMarkDelay } from '@ramu/shared/chat/waitingSend'
+import { useDelayedStatus } from '../lib/useDelayedStatus'
 import { StatusGlyph } from '@/components/status-glyph'
 import { Message, MessageContent } from '@/components/ui/message'
 import { UserBubble } from '../chat/UserBubble'
@@ -80,16 +82,22 @@ export function PendingThreadDelivery() {
   return null
 }
 
-/** What a waiting thread says about itself: starting, why it failed, or which host it waits for. */
-function pendingStatus(item: PendingThread, hostName: string) {
-  return item.state === 'sending'
-    ? t('Starting…')
-    : item.state === 'failed'
-      ? // Kept as written when it happened, so it is put into the person's language where it is shown.
-        item.error
-        ? t(item.error)
-        : t('Could not start')
-      : t('Starts when {0} is back', { '0': hostName })
+/**
+ * What a waiting thread says about itself: starting, why it failed, or which host it waits for. One whose host is only
+ * reconnecting reads as starting until that has lasted, as a message on its way does.
+ */
+function usePendingState(item: PendingThread, hostName: string): { starting: boolean; text: string } {
+  const hostStatus = useComputers()?.computers.find((computer) => computer.id === item.hostId)?.status
+  const waits = useDelayedStatus(
+    item.id,
+    item.state === 'waiting' ? 'waiting' : null,
+    sendMarkDelay({ attention: false, since: item.createdAt }, hostStatus, Date.now()),
+  )
+  if (item.state === 'failed')
+    // Kept as written when it happened, so it is put into the person's language where it is shown.
+    return { starting: false, text: item.error ? t(item.error) : t('Could not start') }
+  const starting = item.state === 'sending' || !waits
+  return { starting, text: starting ? t('Starting…') : t('Starts when {0} is back', { '0': hostName }) }
 }
 
 type Select = ReturnType<typeof useHostSelection>['select']
@@ -192,16 +200,19 @@ function PendingRow({
   onOpen: () => void
 }) {
   const failed = item.state === 'failed'
+  const { starting, text } = usePendingState(item, hostName)
   return (
     <div className="group row-fill flex min-w-0 items-center gap-0.5 rounded-(--radius-s)">
       <RowButton size="sm" onClick={onOpen} title={item.prompt} className="row-main flex-1">
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-foreground">{item.title}</span>
-          <span className={`truncate text-caption ${failed ? 'text-bad' : 'text-muted-foreground'}`}>
-            {pendingStatus(item, hostName)}
-          </span>
+          <span className={`truncate text-caption ${failed ? 'text-bad' : 'text-muted-foreground'}`}>{text}</span>
         </span>
-        <Clock size={14} className={`flex-none ${failed ? 'text-bad' : 'text-muted-foreground'}`} />
+        {starting ? (
+          <StatusGlyph status="running" size={14} label={null} />
+        ) : (
+          <Clock size={14} className={`flex-none ${failed ? 'text-bad' : 'text-muted-foreground'}`} />
+        )}
       </RowButton>
       {failed && <RetryButton id={item.id} />}
       <Menu
@@ -220,6 +231,23 @@ function PendingRow({
         ]}
       />
     </div>
+  )
+}
+
+/** A waiting first message's line: the project it starts in, then how it stands. */
+function PendingLine({ item, hostName, project }: { item: PendingThread; hostName: string; project: string }) {
+  const { starting, text } = usePendingState(item, hostName)
+  return (
+    <>
+      {starting ? (
+        <StatusGlyph status="running" size={12} label={null} />
+      ) : (
+        <Clock size={12} className="flex-none" aria-hidden="true" />
+      )}
+      <span>
+        {t('New thread · {0}', { '0': project })} · {text}
+      </span>
+    </>
   )
 }
 
@@ -272,10 +300,7 @@ export function QueuedThreads({
                 role="status"
                 className={`flex flex-wrap items-center justify-end gap-x-1.5 text-caption ${failed ? 'text-bad' : 'text-muted-foreground'}`}
               >
-                <Clock size={12} className="flex-none" aria-hidden="true" />
-                <span>
-                  {t('New thread · {0}', { '0': projectName(item.projectId) })} · {pendingStatus(item, hostName)}
-                </span>
+                <PendingLine item={item} hostName={hostName} project={projectName(item.projectId)} />
                 {!sending && (
                   <>
                     {failed && (

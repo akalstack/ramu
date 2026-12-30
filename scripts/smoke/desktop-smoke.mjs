@@ -481,6 +481,9 @@ test('desktop shell starts without fatal errors', async () => {
       ['.notes.mjs', '.file-body > .editor-host'],
       ['long.md', '.md-preview-pane'],
     ]) {
+      // In a narrow panel an open file takes the place of the list.
+      const list = page.locator('.workspace-tab-toolbar button[aria-label="Show file list"]:visible')
+      if (await list.count()) await list.click()
       await page.locator('.tree-row:visible', { hasText: name }).first().click()
       const shown = page.locator('.view[data-shown]')
       await shown.locator(area).filter({ hasText: 'line 1' }).waitFor({ timeout: 15_000 })

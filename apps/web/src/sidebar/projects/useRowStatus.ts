@@ -1,5 +1,6 @@
 import { waitDelay } from '@ramu/shared/chat/delayedStatus'
 import { threadStatus, turnWait, WORKING_STATUS, type ThreadStatus } from '@ramu/shared/chat/threadStatus'
+import { sendMarkDelay, type WaitingSends } from '@ramu/shared/chat/waitingSend'
 import type { Task } from '@ramu/shared/types'
 import { useDelayedStatus } from '../../lib/useDelayedStatus'
 
@@ -14,28 +15,23 @@ export function useRowStatus(task: Task, unread: boolean, done: boolean): Thread
   return wait && !waits ? WORKING_STATUS : threadStatus(task, unread, task.goalState)
 }
 
-/** Messages a thread's row counts: those in this device's outbox and those still going out from its message box. */
-interface RowMessages {
-  outboxed: { count: number; attention: boolean; since: number } | null
-  unsent: { waiting: number; failed: number }
-}
-
 /**
- * The messages waiting to be sent, for a thread's row. One on its way to a reachable host is not counted until it has
- * taken a while; one that failed, waits for its files or has no host to go to counts at once.
+ * The messages waiting to be sent, for a thread's row: those in this device's outbox and those still going out from its
+ * message box, marked by the rule the phone shares (`sendMarkDelay`).
  */
 export function useRowWaiting(
   taskId: string,
-  { outboxed, unsent }: RowMessages,
-  reachable: boolean,
+  sends: readonly (WaitingSends | null)[],
+  hostStatus: string | null,
 ): { count: number; attention: boolean } | null {
-  const count = (outboxed?.count ?? 0) + unsent.waiting + unsent.failed
-  const attention = !!outboxed?.attention || unsent.failed > 0
-  const real = attention || unsent.waiting > 0 || !reachable
+  const mine = sends.filter((some) => some !== null)
+  const count = mine.reduce((sum, some) => sum + some.count, 0)
+  const attention = mine.some((some) => some.attention)
+  const since = Math.min(...mine.map((some) => some.since))
   const waits = useDelayedStatus(
     taskId,
     count ? 'waiting' : null,
-    real ? 0 : outboxed ? waitDelay(outboxed.since, Date.now()) : undefined,
+    count ? sendMarkDelay({ attention, since }, hostStatus, Date.now()) : undefined,
   )
   return count && waits ? { count, attention } : null
 }

@@ -6,7 +6,7 @@ import { projectIdentity, useHostIdentities } from '../../../runtime/identities'
 import { noteThreadHost } from '@ramu/shared/resources'
 import { messageIds } from '@ramu/shared/chat/messageIds'
 import { summaryAliases, turnClockRow, turnTopRow } from '../../../runtime/turnTop'
-import { heldBehind, outboxAsQueued, outboxDelivered, sentId, visibleText } from '../../../runtime/transcript'
+import { outboxAsQueued, outboxDelivered, sentId, visibleText } from '../../../runtime/transcript'
 import { createRowVisibility } from '../../../runtime/rowVisibility'
 import { goBackOrHome, type ThreadArrival } from '../../../runtime/navigation'
 import { continuedFrom, rankHosts } from '@ramu/shared/continuation'
@@ -202,7 +202,9 @@ import { Button, SHEET_SETTLE_MS, Sheet, T, tap } from '../../../components/ui'
 import { BottomFade, Glass } from '../../../components/Glass'
 import { ComposerDock, KeyboardLift, useKeyboardHeight } from '../../../components/Keyboard'
 import { FOLLOW_END_THRESHOLD, useSendScroll } from '../../../components/sendScroll'
-import { OutboxFooter, outboxDelivering } from '../../../components/Outbox'
+import { OutboxFooter } from '../../../components/Outbox'
+import { useSendsLasting } from '../../../runtime/useSendsLasting'
+import { outboxBlocked, outboxDelivering, outboxTryingAgain } from '../../../runtime/waitingOutbox'
 import { PendingSteerFooter } from '../../../components/PendingSteerFooter'
 import { userMessageShown } from '@ramu/shared/chat/messageShown'
 import { isResumePrompt, RESUME_PROMPT } from '@ramu/shared/chat/visibleMessage'
@@ -1110,6 +1112,9 @@ function ChatView({
     () => (chat ? shown.outbox.filter((item) => item.chatId === chat.id && !outboxDelivered(item, chat)) : []),
     [shown.outbox, chat],
   )
+  // How each reads (sent, waiting, being sent again) follows its host and how long it has been on its way.
+  const lasting = useSendsLasting(unshown)
+  const reach = chat && store.isOnline(chat.computerId) ? 'online' : computer?.status
   // A message this phone sent that the host has not echoed yet already starts the next turn.
   const nextSent = unshown.length > 0
   const rowsRunning = rowsShowRun(chat?.items ?? [], chat?.status === 'running', nextSent)
@@ -1567,9 +1572,9 @@ function ChatView({
           pending
             ? !outboxDelivering(
                 pending,
-                store.isOnline(pending.computerId),
-                store.computers?.find((host) => host.id === pending.computerId)?.access === 'viewer',
-                !!heldBehind(shown.outbox, pending),
+                reach,
+                computer?.access === 'viewer',
+                outboxBlocked(shown.outbox, pending, reach),
               )
             : undefined
         }
@@ -1756,7 +1761,9 @@ function ChatView({
     chat.status !== 'failed' &&
     newest?.kind === 'user' &&
     (Date.now() - newest.at < STARTING_GRACE_MS || Date.now() - handedAt.current < STARTING_GRACE_MS)
-  const going = pending.filter((item) => outboxDelivering(item, !offline, viewOnly, !!heldBehind(shown.outbox, item)))
+  const going = pending.filter((item) =>
+    outboxDelivering(item, reach, viewOnly, outboxBlocked(shown.outbox, item, reach)),
+  )
   // A message sent while the agent works, to send now or when done, belongs in the queue tray from the moment it is sent,
   // as the host's copy will be, rather than at the end of the transcript and then jumping into the tray.
   const queueing = running
@@ -1764,7 +1771,9 @@ function ChatView({
         (item) =>
           item.kind === 'message' &&
           (item.mode === 'queue' || item.mode === 'steer') &&
-          (!item.state || item.state === 'waiting' || item.state === 'sending' || item.state === 'accepted'),
+          (item.state === 'uncertain'
+            ? going.includes(item)
+            : item.state !== 'refused' && item.state !== 'review' && !outboxTryingAgain(item)),
       )
     : []
   // A steer goes straight to the end of the conversation, where it stays until the agent takes it.
@@ -2603,7 +2612,7 @@ function ChatView({
                             }
                             data={listRows}
                             // The rows on their way also read these from the screen.
-                            extraData={`${rowContext}|${viewOnly || offline}|${queuedEdit.edit?.id ?? ''}|${pendingDate?.id ?? ''}:${pendingDate?.date ?? ''}|${computer?.name ?? ''}`}
+                            extraData={`${rowContext}|${viewOnly || offline}|${queuedEdit.edit?.id ?? ''}|${pendingDate?.id ?? ''}:${pendingDate?.date ?? ''}|${computer?.name ?? ''}|${reach ?? ''}|${lasting}`}
                             viewabilityConfig={contentViewability}
                             onViewableItemsChanged={contentViewabilityChanged}
                             // Earlier turns arrive above what you are reading, and rows above grow as they are measured; neither moves it.

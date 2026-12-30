@@ -1,11 +1,13 @@
 // Messages written while this window's computer is unreachable wait here, in this client's localStorage, and are
 // sent in order once it reconnects. They always go out as queued messages, so a late arrival never steers a running turn.
 import { useSyncExternalStore } from 'react'
+import { sendNeedsPerson, waitingSends, type WaitingSends } from '@ramu/shared/chat/waitingSend'
 import { nextToSendAcross } from '@ramu/shared/outbox'
 import type { Attachment, FileContext } from '@ramu/shared/types'
 import { withoutTabContext } from '@ramu/shared/chat/composerContext'
 import { storeForHost } from '../hostStorage'
 import { ownHostId } from '../hosts'
+import { isOfflineError } from '../lib/errors'
 
 const KEY = 'ramu.outbox'
 /** Per chat. Beyond this the composer refuses, rather than piling up prompts that would all run later. */
@@ -43,6 +45,20 @@ export interface OutboxItem {
   /** The operation key it goes out under, once an edit gave it its own; otherwise its id. */
   key?: string
 }
+
+/** Whether a failed message still goes out again by itself once `RESEND_AFTER_MS` passed. */
+const goesAgain = (item: OutboxItem) => (item.resent ?? 0) < RESENDS
+
+/**
+ * Whether a message waits for the person: its host turned it down, or it is in doubt with no try left. One that lost its
+ * connection, or was never answered, is on its way still.
+ */
+export const outboxNeedsPerson = (item: OutboxItem): boolean =>
+  item.state === 'failed' &&
+  sendNeedsPerson({
+    refused: item.error !== CUT_OFF_SEND && item.error !== UNANSWERED_SEND && !isOfflineError(item.error),
+    goesAgain: goesAgain(item),
+  })
 
 export type Submit = (item: OutboxItem) => Promise<unknown>
 
@@ -218,7 +234,7 @@ export function createOutbox({
       const due = (item: OutboxItem) =>
         item.state === 'failed' &&
         !item.held &&
-        (item.resent ?? 0) < RESENDS &&
+        goesAgain(item) &&
         now() - (item.failedAt ?? item.createdAt) >= RESEND_AFTER_MS
       if (!connected() || !items.some(due)) return
       write(
@@ -290,18 +306,13 @@ export function outbox(host = ownHostId()): Outbox {
   return instance
 }
 
-/** How many of a thread's messages wait on this device, since when, and whether one failed; null when none do. */
-export function waitingMessages(
-  items: readonly OutboxItem[],
-  taskId: string,
-): { count: number; attention: boolean; since: number } | null {
-  const mine = items.filter((item) => item.taskId === taskId)
-  if (!mine.length) return null
-  return {
-    count: mine.length,
-    attention: mine.some((item) => item.state === 'failed'),
-    since: Math.min(...mine.map((item) => item.createdAt)),
-  }
+/** A thread's messages that wait on this device, for its row; null when none do. */
+export function waitingMessages(items: readonly OutboxItem[], taskId: string): WaitingSends | null {
+  return waitingSends(
+    items
+      .filter((item) => item.taskId === taskId)
+      .map((item) => ({ sentAt: item.createdAt, attention: outboxNeedsPerson(item) })),
+  )
 }
 
 /** What `waitingMessages` says about one thread, followed as it changes. */

@@ -1,8 +1,9 @@
 import { CUT_OFF_SEND } from '../../../composer/outbox'
+import { waitingSends, type WaitingSends } from '@ramu/shared/chat/waitingSend'
 import { isUploading } from '@ramu/shared/outbox'
 import { useSyncExternalStore } from 'react'
 import { storeForHost } from '../../../hostStorage'
-import { sendWaitsFor, type PendingSubmission } from './pendingSubmission'
+import type { PendingSubmission } from './pendingSubmission'
 
 // A message being sent, or whose send failed, is the only copy of what the person wrote: the composer was cleared
 // when it went out. It is kept in this client's storage for its host, so closing the thread or restarting the app does not lose it.
@@ -42,6 +43,8 @@ export function trackSend(id: string, result: Promise<SendResult>): Promise<Send
   return done
 }
 export const sendUnderway = (id: string) => underway.get(id)
+/** Whether this window is making a send or about to. */
+const goingOut = (id: string) => underway.has(id) || begun.has(id)
 
 /**
  * The unfinished sends kept for a thread, oldest first. One cut off by closing the app may have reached the host, so
@@ -86,25 +89,23 @@ function unsentOn(host: string): PendingSubmission[] {
   const sessions = Array.from({ length: store?.length ?? 0 }, (_, index) => store!.key(index)).flatMap((key) =>
     key?.startsWith(PREFIX) ? [key.slice(PREFIX.length)] : [],
   )
-  const items = sessions.flatMap((sessionId) =>
-    loadUnsentSubmissions(store, sessionId, (id) => underway.has(id) || begun.has(id)),
-  )
+  const items = sessions.flatMap((sessionId) => loadUnsentSubmissions(store, sessionId, goingOut))
   counts.set(host, { version, items })
   return items
 }
 
 /**
- * How many of a thread's messages are still on this device after being sent, waiting for their files or not sent, for
- * its row. One just going out is not counted: it is gone in a moment.
+ * A thread's messages still on this device after being sent, for its row; null when there are none. One that failed
+ * needs the person: a send from the message box never goes again by itself.
  */
-export function useUnsentMessages(taskId: string, host: string): { waiting: number; failed: number } {
+export function useUnsentMessages(taskId: string, host: string): WaitingSends | null {
   const read = () => unsentOn(host)
   const items = useSyncExternalStore(subscribe, read, read)
-  const mine = items.filter((item) => item.taskId === taskId)
-  return {
-    waiting: mine.filter((item) => sendWaitsFor(item, mine)).length,
-    failed: mine.filter((item) => item.state === 'failed').length,
-  }
+  return waitingSends(
+    items
+      .filter((item) => item.taskId === taskId)
+      .map((item) => ({ sentAt: item.sentAt, attention: item.state === 'failed' })),
+  )
 }
 
 /** Keeps the thread's sends the host has not taken, and forgets the entry once none is left. */
@@ -138,6 +139,7 @@ export function settleUnsent(
   saveUnsentSubmissions(
     store,
     sessionId,
-    loadUnsentSubmissions(store, sessionId).map((item) => (item.id === id ? { ...item, ...end } : item)),
+    // Another message kept but not started yet was not cut off: saving it as failed would mark its row.
+    loadUnsentSubmissions(store, sessionId, goingOut).map((item) => (item.id === id ? { ...item, ...end } : item)),
   )
 }

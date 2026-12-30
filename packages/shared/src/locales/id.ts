@@ -6056,7 +6056,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Restored the files': 'File dipulihkan',
   'Show all of {0}': 'Tampilkan seluruh {0}',
   'In use now': 'Sedang dipakai',
-  'Effort · optional': 'Effort · opsional',
   'Effort set by this step': 'Effort mengikuti langkah ini',
   'Show output': 'Tampilkan output',
   'Loading output…': 'Memuat output…',

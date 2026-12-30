@@ -241,8 +241,7 @@ export function TaskRow({
   // right edge: after the time on a one-line row, under it on the context line of a two-line row.
   const outboxed = useWaitingMessages(task.id, host.id)
   const unsent = useUnsentMessages(task.id, host.id)
-  // A host whose state is not known yet is taken as reachable, as its outbox does.
-  const waiting = useRowWaiting(task.id, { outboxed, unsent }, !host.status || host.status === 'connected')
+  const waiting = useRowWaiting(task.id, [outboxed, unsent], host.status)
   const waitingLabel =
     waiting &&
     t(waiting.count === 1 ? '1 message waiting to send' : '{0} messages waiting to send', { '0': waiting.count })

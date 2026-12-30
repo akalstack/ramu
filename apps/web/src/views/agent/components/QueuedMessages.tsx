@@ -36,7 +36,7 @@ import { cn } from 'cn'
 import { AttachmentGlimpse } from '../../../composer/Attachments'
 import { useHost } from '../../../workspace/HostProvider'
 import { useHeldOrder } from '../../../lib/heldOrder'
-import { outbox, type OutboxItem } from '../../../composer/outbox'
+import { outbox, outboxNeedsPerson, type OutboxItem } from '../../../composer/outbox'
 import { unsentDetail, unsentReason, visibleText } from '../lib/messages'
 import { SendAllControl } from './SendAllButton'
 import type { WaitingSend } from './PendingSubmission'
@@ -335,15 +335,19 @@ function OutboxRow({
   const host = useHost().id
   const full = visibleText(item.text) || item.attachments.map((file) => file.name).join(', ')
   const sending = item.state === 'sending',
-    failed = item.state === 'failed'
+    failed = outboxNeedsPerson(item),
+    // Lost on the way and sent again by itself: still going out, though it can be changed or retried meanwhile.
+    again = item.state === 'failed' && !failed
   const status = sending
     ? (waiting?.note ?? translate('Sending…'))
     : failed
       ? [unsentReason(item.error), unsentDetail(item.error)].filter(Boolean).join('\n')
-      : translate('Sends when {0} is back', { 0: hostName })
+      : again && !hostOffline
+        ? translate('Trying again')
+        : translate('Sends when {0} is back', { 0: hostName })
   return (
     <div className={QUEUED_MESSAGE_CLASS} aria-current={editing || undefined}>
-      {sending ? (
+      {sending || again ? (
         <Lead>
           <Send size={14} className="text-(--run)" aria-hidden="true" />
         </Lead>
@@ -355,7 +359,7 @@ function OutboxRow({
         besideHandles && <Lead />
       )}
       <span
-        className={cn('queued-text', !sending && !failed && !besideHandles && 'pl-0.5')}
+        className={cn('queued-text', !sending && !again && !failed && !besideHandles && 'pl-0.5')}
         title={failed ? `${full}\n\n${status}` : full}
       >
         {editing ? <span className="text-primary">{translate('Open in the message box')} · </span> : null}
@@ -363,9 +367,9 @@ function OutboxRow({
         {failed && <span className="sr-only">{status}</span>}
       </span>
       {item.attachments.length ? <AttachmentGlimpse files={item.attachments} /> : null}
-      {(sending || (!failed && besideQueued)) && !editing && <RowState label={status} />}
+      {(sending || again || (!failed && besideQueued)) && !editing && <RowState label={status} />}
       <div className="flex flex-none items-center gap-1">
-        {failed && !hostOffline && !readOnly && !editing && (
+        {(failed || again) && !hostOffline && !readOnly && !editing && (
           <RowAction label={translate('Retry')} onClick={() => outbox(host).retry(item.id)}>
             <RotateCcw size={14} />
           </RowAction>

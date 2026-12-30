@@ -21,6 +21,7 @@ import {
 } from '../icons'
 import { isConversation } from '@ramu/shared/chat/conversations'
 import { threadOriginLabel } from '@ramu/shared/workspace/threadOrigin'
+import { sendMarkDelay, type WaitingSends } from '@ramu/shared/chat/waitingSend'
 import { shortHostName } from '@ramu/shared/hostLabel'
 import { TEXT_SCALE, font, space, useRowHeight, useTheme } from '../theme'
 import { providerNames, type Chat } from '../runtime/types'
@@ -35,6 +36,8 @@ import { Laptop, Monitor, Server, Smartphone } from '../icons'
 import { useStoreValue } from '../runtime/store'
 import { boardSummary } from '../runtime/startedSummary'
 import { sameThread } from '../runtime/shareRows'
+import { useDelayedStatus } from '../runtime/useDelayedStatus'
+import { outboxNeedsPerson } from '../runtime/waitingOutbox'
 import { useMinute } from '../runtime/useMinute'
 import { threadSelection, useThreadSelection } from '../runtime/threadSelection'
 import {
@@ -68,8 +71,8 @@ type ChatRowProps = {
   earlierRuns?: number
   /** The list offers Select: while selecting, a tap picks the row instead of opening it. */
   selectable?: boolean
-  /** Messages waiting to reach the host; `attention` when one was refused or may not have arrived. */
-  queued?: { count: number; attention: boolean }
+  /** Its messages that have not reached the host; the row says so once that has lasted, or needs the person. */
+  queued?: WaitingSends
   /** The list shows one host's threads, so its rows don't each repeat that host's name. */
   oneHost?: boolean
   /**
@@ -96,6 +99,7 @@ const sameRow = (a: ChatRowProps, b: ChatRowProps) =>
   a.appKind === b.appKind &&
   a.queued?.count === b.queued?.count &&
   a.queued?.attention === b.queued?.attention &&
+  a.queued?.since === b.queued?.since &&
   sameThread(a.chat, b.chat)
 
 /**
@@ -158,18 +162,37 @@ export const ChatRow = memo(function ChatRow({
   // A thread waiting its turn, or on threads it started, says it with its mark alone (whose label gives its place in
   // line or what it waits on), so a list of waiting threads does not repeat one word; one asking you or failed says it.
   const stateWord = inBoard || !(waits ? waits.tone === 'quiet' : status?.kind === 'waiting') ? state.word : null
-  // One its host refused is not starting any more: its message waits inside.
-  const refused = useStoreValue(
-    ({ outbox }) =>
-      !!chat.pending &&
-      outbox.some((item) => item.chatId === chat.id && (item.state === 'refused' || item.state === 'review')),
-  )
-  const word = refused
-    ? say('Not sent')
+  // One its host refused, or never confirmed, is not starting any more: its message waits inside for the person.
+  const stuck = useStoreValue(({ outbox }) => {
+    const item = chat.pending ? outbox.find((item) => item.chatId === chat.id && outboxNeedsPerson(item)) : undefined
+    return item && (item.state === 'uncertain' ? 'doubt' : 'refused')
+  })
+  // Messages on their way, and a new thread whose host is reconnecting, say so only once it has lasted.
+  const unreached = !!chat.pending && hostState !== 'online'
+  const sends = chat.pending ? (unreached ? { attention: false, since: chat.createdAt } : undefined) : queued
+  const waitShows =
+    useDelayedStatus(
+      chat.id,
+      sends ? 'waiting' : null,
+      sends ? sendMarkDelay(sends, hostState, Date.now()) : undefined,
+    ) !== null
+  const starting = !!chat.pending && !stuck && !(unreached && waitShows)
+  const word = stuck
+    ? say(stuck === 'doubt' ? 'Not confirmed' : 'Not sent')
     : chat.pending
-      ? say(hostState === 'online' ? 'Starting…' : 'Waiting to send')
+      ? say(starting ? 'Starting…' : 'Waiting to send')
       : stateWord
-  const wordTone = refused ? 'bad' : chat.pending ? (hostState === 'online' ? 'run' : 'text2') : working ? 'run' : tone
+  const wordTone = stuck
+    ? stuck === 'doubt'
+      ? 'need'
+      : 'bad'
+    : chat.pending
+      ? starting
+        ? 'run'
+        : 'text2'
+      : working
+        ? 'run'
+        : tone
   // The one fact after the project, the same rule as the desktop's rows: its pull request, else a branch whose name
   // says more than the title.
   const fact = threadRowFact({
@@ -327,7 +350,7 @@ export const ChatRow = memo(function ChatRow({
           {String(waitedCommands)}
         </Fact>
       ) : null}
-      {queued ? (
+      {queued && waitShows ? (
         <Fact
           tone={queued.attention ? 'need' : 'text2'}
           icon={<Clock size={11} color={queued.attention ? c.need : c.text2} />}
@@ -445,12 +468,7 @@ export const ChatRow = memo(function ChatRow({
                 />
               ) : null}
               {chat.pinnedAt !== null ? <Pin size={11} color={c.text2} /> : null}
-              <ThreadRowMark
-                chat={chat}
-                state={state}
-                hidePull={!!prMark}
-                starting={hostState === 'online' && !refused}
-              />
+              <ThreadRowMark chat={chat} state={state} hidePull={!!prMark} starting={starting} stuck={!!stuck} />
               <ThreadRowTime chat={chat} state={state} online={online} />
             </View>
             {/* One line under the title on every row, so the list keeps one rhythm: its project and host, then one fact
