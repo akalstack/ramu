@@ -652,10 +652,14 @@ test('desktop shell starts without fatal errors', async () => {
           return !!last && last.top < box.bottom - 4 && last.bottom > box.top + 4
         })
       assert.equal(await atEnd(), false, `${mode} starts away from the end`)
-      // The code editor moves a little with each turn of the wheel, however far it asks for.
-      for (let turn = 0; turn < 400 && !(await atEnd()); turn += 1) {
-        await page.mouse.wheel(0, 2000)
-        await delay(10)
+      if (mode === 'Source') {
+        // Each turn of the wheel moves the code editor a little, however far it asks for, so its own key goes to the end.
+        await body.getByText('line 2', { exact: true }).first().click()
+        await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End')
+      }
+      for (let turn = 0; turn < 40 && !(await atEnd()); turn += 1) {
+        if (mode !== 'Source') await page.mouse.wheel(0, 8000)
+        await delay(50)
       }
       assert.ok(await atEnd(), `${mode} scrolls to the end of a long file`)
     }
