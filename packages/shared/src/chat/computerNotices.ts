@@ -22,24 +22,54 @@ export interface ComputerNotices {
   bounceDock: boolean
 }
 
+/**
+ * The events that were **Only in Ramu** by default before they showed a banner. Every computer saved that default, so a
+ * value without the `bannerDefaults` mark reads their `app` as `banner`; `app` picked since then stays.
+ */
+const ONCE_IN_APP: readonly NoticeEvent[] = ['routines', 'reviews', 'artifacts']
+
 export const DEFAULT_COMPUTER_NOTICES: ComputerNotices = {
   events: {
-    approvals: 'banner',
-    questions: 'banner',
-    finished: 'off',
+    'needs-you': 'banner',
     failures: 'banner',
-    routines: 'app',
-    reviews: 'app',
-    artifacts: 'app',
+    finished: 'off',
+    routines: 'banner',
+    reviews: 'banner',
+    artifacts: 'banner',
   },
   sound: true,
   bounceDock: false,
 }
 
+const howOf = (value: unknown) => COMPUTER_NOTICE_OPTIONS.find((option) => option.value === value)?.value
+
+/** Needs you is saved as the approvals and questions of earlier apps, both alike; where they differ, the louder counts. */
+function needsYou(events: Record<string, unknown> | undefined) {
+  const fallback = DEFAULT_COMPUTER_NOTICES.events['needs-you']
+  const halves = [howOf(events?.approvals) ?? fallback, howOf(events?.questions) ?? fallback]
+  return COMPUTER_NOTICE_OPTIONS.find((option) => halves.includes(option.value))?.value
+}
+
+/** The choices as this computer saves them, which an earlier app also reads. */
+export function savedComputerNotices({ events, sound, bounceDock }: ComputerNotices): string {
+  const { 'needs-you': both, ...others } = events
+  return JSON.stringify({
+    events: { ...others, approvals: both, questions: both },
+    sound,
+    bounceDock,
+    bannerDefaults: true,
+  })
+}
+
 /** The saved choices, each at its default when missing or not understood; null before anything was saved. */
 export function computerNoticesFrom(saved: string | null | undefined): ComputerNotices | null {
   if (!saved) return null
-  let value: { events?: Record<string, unknown>; sound?: unknown; bounceDock?: unknown } | null
+  let value: {
+    events?: Record<string, unknown>
+    sound?: unknown
+    bounceDock?: unknown
+    bannerDefaults?: unknown
+  } | null
   try {
     value = JSON.parse(saved)
   } catch {
@@ -48,12 +78,15 @@ export function computerNoticesFrom(saved: string | null | undefined): ComputerN
   if (!value || typeof value !== 'object') return null
   const { events, sound, bounceDock } = value
   const defaults = DEFAULT_COMPUTER_NOTICES
+  const chosen = (event: NoticeEvent) =>
+    event === 'needs-you'
+      ? needsYou(events)
+      : ONCE_IN_APP.includes(event) && events?.[event] === 'app' && value.bannerDefaults !== true
+        ? undefined
+        : howOf(events?.[event])
   return {
     events: Object.fromEntries(
-      NOTICE_EVENTS.map((event) => [
-        event,
-        COMPUTER_NOTICE_OPTIONS.find((option) => option.value === events?.[event])?.value ?? defaults.events[event],
-      ]),
+      NOTICE_EVENTS.map((event) => [event, chosen(event) ?? defaults.events[event]]),
     ) as ComputerNotices['events'],
     sound: typeof sound === 'boolean' ? sound : defaults.sound,
     bounceDock: typeof bounceDock === 'boolean' ? bounceDock : defaults.bounceDock,

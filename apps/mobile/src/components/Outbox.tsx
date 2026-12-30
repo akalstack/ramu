@@ -10,7 +10,9 @@ import { useStore, type OutboxItem } from '../runtime/store'
 import { Button, T, tap } from './ui'
 import { SheetSlot } from './SheetSlot'
 import { MessageActions, MessageFooter, UserBubble } from './Transcript'
-import { heldBehind, visibleText } from '../runtime/transcript'
+import { visibleText } from '../runtime/transcript'
+import { useSendsLasting } from '../runtime/useSendsLasting'
+import { outboxBlocked, outboxDelivering, outboxTryingAgain } from '../runtime/waitingOutbox'
 import { uploadStep } from '@ramu/shared/outbox'
 import type { TranslationValues } from '@ramu/shared/i18n'
 import { uploadsLeft } from '../runtime/messageUploads'
@@ -126,23 +128,6 @@ export function SentBubble({
 }
 
 /**
- * Whether a message still on the phone reads as sent: the host has it, or it is going out now. One open in the message
- * box waits in its place, and one held back by another in its thread (`blocked`, see `heldBehind`) waits for it, so
- * each reads as waiting even with the host there.
- */
-export function outboxDelivering(item: OutboxItem, online: boolean, viewOnly: boolean, blocked = false): boolean {
-  return (
-    item.state === 'accepted' ||
-    (!uploadsLeft(item).length &&
-      !viewOnly &&
-      !item.held &&
-      !blocked &&
-      online &&
-      (item.state === 'sending' || item.state === 'waiting'))
-  )
-}
-
-/**
  * The line under a message that is still on the phone. Its bubble is the sent message's own row (see the chat
  * screen), so only this line changes when the host's copy takes its place. On its way it is the sent message's own
  * time and Copy, as on the desktop; the words stay for what needs the person: it is held for a host, or its delivery
@@ -162,8 +147,12 @@ export function OutboxFooter({
   const store = useStore()
   const { cancelOutbox, resendOutbox, sendWithoutFiles } = store
   const viewOnly = store.computers?.find((host) => host.id === item.computerId)?.access === 'viewer'
-  const blocked = !!heldBehind(store.outbox, item)
-  const delivering = outboxDelivering(item, store.isOnline(item.computerId), viewOnly, blocked)
+  const online = store.isOnline(item.computerId)
+  const status = online ? 'online' : store.computers?.find((host) => host.id === item.computerId)?.status
+  const blocked = outboxBlocked(store.outbox, item, status)
+  const delivering = outboxDelivering(item, status, viewOnly, blocked)
+  // One held back by another changes with it.
+  useSendsLasting(store.outbox.filter((other) => other.chatId === item.chatId))
   const t = useT()
   const say = useSay()
   const [reviewing, setReviewing] = useState(false)
@@ -184,21 +173,22 @@ export function OutboxFooter({
     )
   const step = uploadStep(item.attachments, item.uploads)
   const ModeIcon = item.mode === 'steer' ? CornerDownRight : item.mode === 'queue' ? ListPlus : Clock
-  const doubt = item.state === 'uncertain' || item.state === 'refused' || item.state === 'review'
+  const again = online && outboxTryingAgain(item)
+  const doubt = again || item.state === 'uncertain' || item.state === 'refused' || item.state === 'review'
   const state =
-    item.state === 'uncertain'
-      ? item.once
-        ? say('Trying again')
-        : say('Check delivery on host')
-      : item.state === 'refused' || item.state === 'review'
-        ? say('Not sent')
-        : item.state === 'sending'
-          ? say('Sending')
-          : item.mode === 'steer'
-            ? say('Steer')
-            : item.mode === 'queue'
-              ? say('Queued')
-              : say('Waiting')
+    again || (item.state === 'uncertain' && item.once)
+      ? say('Trying again')
+      : item.state === 'uncertain'
+        ? say('Check delivery on host')
+        : item.state === 'refused' || item.state === 'review'
+          ? say('Not sent')
+          : item.state === 'sending'
+            ? say('Sending')
+            : item.mode === 'steer'
+              ? say('Steer')
+              : item.mode === 'queue'
+                ? say('Queued')
+                : say('Waiting')
   const why = viewOnly
     ? VIEW_ONLY_WRITE_NOTICE[store.language]
     : item.held
@@ -207,7 +197,7 @@ export function OutboxFooter({
         ? item.error && (plain ? say(plain.text, plain.values) : say(item.error))
         : blocked
           ? say('Waiting for the message above')
-          : step && store.isOnline(item.computerId)
+          : step && online
             ? say('Sending · uploading {0} of {1}', { 0: step.at, 1: step.total })
             : say('Sends when {0} is back', { 0: computer })
   // The line is one line beside Cancel on a narrow phone. A reason too long for that, why it was not sent or why this

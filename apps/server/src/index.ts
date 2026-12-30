@@ -185,6 +185,7 @@ import { NoticeRouter } from './background/noticeRouter'
 import { NoticeClaims } from './background/noticeClaims'
 import { providerName } from '@ramu/shared/providers/providers'
 import { PullRequestAlerts } from './background/pullRequestAlerts'
+import { failedStartNotice } from '@ramu/shared/reminders'
 import { DEFAULT_NOTIFICATION_PREFERENCES, noticeSwitches } from '@ramu/shared/chat/noticeRouting'
 import { basename, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -1138,10 +1139,13 @@ const commandWakes = new CommandWakes({
       .submit(sessionId, text, 'queue', [], undefined, false, from, true)
       .catch((error) => console.error('Command wake:', error)),
 })
+/** Whether a routine's run is under way in a session; the routine service, made below, answers. */
+let inRoutineRun: (sessionId: string) => boolean = () => false
 const agents = new AgentService(
   db,
   (sessionId, event, seq, revision) => {
-    send('agent:event', { sessionId, event, seq, revision })
+    const routineRun = event.kind === 'state' && event.state === 'idle' && inRoutineRun(sessionId)
+    send('agent:event', { sessionId, event, seq, revision, ...(routineRun ? { routineRun } : {}) })
     measuring.commands?.heard(sessionId, event)
     // A turn that ends makes room for a start waiting in line; events during boot come before the line exists.
     if (event.kind === 'state') {
@@ -1269,8 +1273,8 @@ const agents = new AgentService(
         const goal = event.kind === 'state' ? agents.getGoal(sessionId) : undefined
         const helpers =
           event.kind === 'state' ? (agents.helperSummaries(session.taskId).get(session.taskId)?.active ?? 0) : 0
-        notices.observe(session, event, { goal, helpers })
-        mobilePush.observe(session, event, goal, helpers)
+        notices.observe(session, event, { goal, helpers, routineRun })
+        mobilePush.observe(session, event, goal, helpers, routineRun)
         if (['state', 'permission', 'question', 'goal'].includes(event.kind)) mobileLiveActivities.observe()
       } catch {}
     })
@@ -2093,13 +2097,32 @@ const telemetry = new TelemetryService({
   version: serviceVersion,
 })
 telemetry.start()
-const routines = new RoutineService(
-  db,
-  workspace,
-  agents,
-  changed,
-  (run) => void mobilePush.deliverRoutineFailure(run.id).catch(() => {}),
-)
+const routines = new RoutineService(db, workspace, agents, changed, (run) => {
+  // Listed for the desktop, which announces it from there; the phone is pushed to.
+  notices.raise({
+    id: failedStartNotice(run.routineId),
+    taskId: '',
+    sessionId: '',
+    routineId: run.routineId,
+    kind: 'reminder',
+    title: routines.find(run.routineId)?.name ?? 'Routine',
+    body: 'A run could not start.',
+    at: Date.now(),
+  })
+  void mobilePush.deliverRoutineFailure(run.id).catch(() => {})
+})
+inRoutineRun = (sessionId) => routines.running(sessionId)
+routines.runEnded = ({ runId, routineId, sessionId, outcome, reminded }) => {
+  const failedStart = failedStartNotice(routineId)
+  if (notices.list().some((notice) => notice.id === failedStart)) notices.dismiss(failedStart)
+  const session = agents.get(sessionId)
+  // A turn that failed was already told by its thread; a check that never passed leaves the thread idle.
+  if (outcome === 'failed' && session.state === 'failed') return
+  // Told once: by the routine's own message at its time, or in the chat app where the run answers.
+  const told = (outcome === 'done' && reminded) || !!mobilePush.originOf(sessionId, outcome)
+  notices.runEnded(session, outcome, told ? undefined : runId)
+  if (!told) void mobilePush.deliverRunEnd(session, runId, outcome).catch(() => {})
+}
 routines.identityOf = (projectId) => identities.forProject(projectId)?.id ?? null
 // A reminder is a notice in Needs you and a push to the phone, written by the host with no model call.
 routines.remind = (routine, { occurrence, headsUp }) => {

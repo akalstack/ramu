@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { routineReminder, snoozeUntil } from '../src/reminders'
+import { endedRuns, reminderNotice, routineReminder, snoozeUntil } from '../src/reminders'
 import type { NeedsYouNotice } from '../src/chat/notices'
 
 const notice = (id: string, extra: Partial<NeedsYouNotice> = {}): NeedsYouNotice => ({
@@ -20,6 +20,24 @@ describe('reminders', () => {
     expect(routineReminder(notice('routine-paused:s1'))).toBe(false)
     expect(routineReminder(notice('reminder:s1', { routineId: undefined }))).toBe(false)
     expect(routineReminder(notice('agent:x', { kind: 'done' }))).toBe(false)
+  })
+
+  it('announces a run that could not start, but not a routine that was paused', () => {
+    expect(
+      ['reminder:s1', 'wait:s1', 'routine-failed:s1', 'routine-paused:s1'].map((id) => reminderNotice(notice(id))),
+    ).toEqual([true, true, true, false])
+  })
+
+  it('finds the runs that ended since the list was last read, once each', () => {
+    const now = 1_000_000_000
+    const run = (id: string, at = now) => notice(`agent:${id}`, { kind: 'done', routineRun: `run-${id}-${at}`, at })
+    const plain = notice('agent:plain', { kind: 'done', at: now })
+    expect(endedRuns([run('a'), plain], [], now)).toEqual([run('a')])
+    expect(endedRuns([run('a')], [run('a')], now)).toEqual([])
+    // The same thread's next run is news again; what ended before this app connected, or long ago, is not.
+    expect(endedRuns([run('a')], [run('a', now - 5)], now)).toHaveLength(1)
+    expect(endedRuns([run('a')], undefined, now)).toEqual([])
+    expect(endedRuns([run('a', now - 3_600_000)], [], now)).toEqual([])
   })
 
   it('snoozes for an hour, until tomorrow morning or until next Monday morning', () => {

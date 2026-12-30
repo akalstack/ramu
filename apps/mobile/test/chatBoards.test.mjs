@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { appModule } from './tsModule.mjs'
 
 const { boardDone, boardRows, chatBoard, projectOf, threadsButton } = appModule('runtime/chatBoards')
-const { queuedByThread, waitingOutbox } = appModule('runtime/waitingOutbox')
+const { outboxBlocked, outboxDelivering, outboxNeedsPerson, outboxTryingAgain, queuedByThread } =
+  appModule('runtime/waitingOutbox')
 
 // As the phone holds a thread: `id` names the host too, while the host's links (`reportsTo`, `startedFrom`) do not.
 const thread = (id, host = 'a', extra = {}) => ({
@@ -127,30 +128,73 @@ test('several hundred threads are grouped once however many rows read them', () 
   assert.equal(board.threads.length, 400)
 })
 
-test('only messages that are stuck count on a thread’s row', () => {
-  const hosts = [
-    { id: 'a', status: 'online' },
-    { id: 'b', status: 'offline' },
-  ]
-  const item = (chatId, computerId, extra) => ({ kind: 'message', chatId, computerId, ...extra })
-  const waiting = waitingOutbox(
+const message = (extra) => ({ id: 'm', kind: 'message', chatId: 'a:1', createdAt: 1000, state: 'waiting', ...extra })
+
+test('a row counts what its host does not have yet, and asks for the person only when it must', () => {
+  const doubt = { state: 'uncertain', failedAt: 2000 }
+  const rows = queuedByThread(
     [
-      item('a:1', 'a', { state: 'sending' }),
-      item('a:2', 'a', { state: 'refused' }),
-      item('b:1', 'b'),
-      item('b:1', 'b'),
-      item('b:new', 'b', { kind: 'chat' }),
-      item('b:2', 'b', { state: 'accepted' }),
+      message({ state: 'sending' }),
+      message({ createdAt: 1500 }),
+      message({ chatId: 'a:refused', state: 'refused' }),
+      message({ chatId: 'a:dropped', ...doubt, once: true, resent: 4 }),
+      message({ chatId: 'a:older', ...doubt }),
+      message({ chatId: 'a:lost', ...doubt, resent: 1 }),
+      message({ chatId: 'a:new', kind: 'chat' }),
+      message({ chatId: 'a:taken', state: 'accepted' }),
+      message({ chatId: 'a:shown', id: 'here', state: 'sending' }),
     ],
-    hosts,
+    [{ id: 'a:shown', items: [], queue: [{ id: 'here' }] }],
   )
   assert.deepEqual(
-    [...queuedByThread(waiting)],
+    [...rows],
     [
-      ['a:2', { count: 1, attention: true }],
-      ['b:1', { count: 2, attention: false }],
+      ['a:1', { count: 2, attention: false, since: 1000 }],
+      ['a:refused', { count: 1, attention: true, since: 1000 }],
+      ['a:dropped', { count: 1, attention: false, since: 1000 }],
+      ['a:older', { count: 1, attention: false, since: 1000 }],
+      ['a:lost', { count: 1, attention: true, since: 1000 }],
     ],
   )
+  // A new thread in doubt would be made twice, so it waits for the person.
+  assert.equal(outboxNeedsPerson(message({ kind: 'chat', ...doubt })), true)
+})
+
+test('a drop that is sent again reads as on its way, then keeps saying it tries again until it arrives', () => {
+  const states = [
+    [1500, message({ state: 'sending' })],
+    [2000, message({ state: 'uncertain', failedAt: 2000, once: true })],
+    [5000, message({ state: 'uncertain', failedAt: 2000, once: true })],
+    [12_000, message({ state: 'waiting', failedAt: 2000, once: true, resent: 1 })],
+    [12_100, message({ state: 'sending', failedAt: 2000, once: true, resent: 1 })],
+    [13_000, message({ state: 'uncertain', failedAt: 13_000, once: true, resent: 1 })],
+  ]
+  assert.deepEqual(
+    states.map(([now, item]) => [
+      outboxDelivering(item, 'online', false, false, now),
+      outboxTryingAgain(item, now),
+      // One written after it says it waits only once this one says so itself.
+      outboxBlocked([item, message({ id: 'next' })], message({ id: 'next' }), 'online', now),
+    ]),
+    [
+      [true, false, false],
+      [true, false, false],
+      [false, true, true],
+      [false, true, true],
+      [false, true, true],
+      [false, true, true],
+    ],
+  )
+})
+
+test('a message waits quietly for a host that reconnects, and says so at once for one that is away', () => {
+  const reads = (status, now, extra) => outboxDelivering(message(extra), status, false, false, now)
+  assert.equal(reads('connecting', 1500), true)
+  assert.equal(reads('connecting', 4000), false)
+  assert.equal(reads('offline', 1000), false)
+  assert.equal(reads('online', 60_000, { state: 'sending' }), true)
+  assert.equal(reads('online', 1500, { state: 'refused' }), false)
+  assert.equal(reads('online', 1500, { state: 'uncertain', failedAt: 1200, resent: 1 }), false)
 })
 
 test('a thread names the project it is one of, on another host too', () => {

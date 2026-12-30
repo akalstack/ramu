@@ -22,7 +22,6 @@ const ALLOWED = new Set([
   'chat.css #0005', // shadow
   'chat.css #ffffff2e', // highlight on the primary send button
   'composer/ComposerSuggestions.tsx #0008', // shadow
-  'models/EffortRow.tsx #fff', // slider thumb
   'components/step-slider.tsx bg-white', // slider thumb
   'models/ModelPicker.tsx #f0a63c', // favorite star
   'settings/AppearanceSettings.tsx #0a84ff', // accent swatches
