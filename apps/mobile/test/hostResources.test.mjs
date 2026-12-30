@@ -99,6 +99,7 @@ function draw({
         if (id === './ui')
           return { Button: 'Button', IconButton: 'IconButton', Segmented: 'Segmented', T: 'T', tap() {} }
         // Its words count as any text's do.
+        if (id === './HostUnreachable') return { OfflineNote: 'T' }
         if (id === './CutText') return { CutText: 'T' }
         if (id === './paneContext') return { useOpenThread: () => (chatId) => calls.push(['open', chatId]) }
         return new Proxy({}, { get: (_, key) => key })

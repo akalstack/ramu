@@ -11,6 +11,7 @@ import {
   planArchivedDeletion,
   type DeletionPlan,
 } from '@ramu/shared/archivedDeletion'
+import { hostAwayNow } from '@ramu/shared/offlineHosts'
 import { ago, useSay } from '../i18n'
 import { space } from '../theme'
 import { scoped, useLatestStore, useStoreFields } from '../runtime/store'
@@ -165,10 +166,12 @@ export default function ArchivedThreadsScreen() {
     })
   }
 
+  // A host still connecting may be about to answer; only with none in reach is there nothing to read.
+  const away = computers.every(hostAwayNow)
   const { state, slow, refreshing } = useLoadState({
     hasData: loaded,
-    loading,
-    offline: !online.length,
+    loading: loading || (!online.length && !away),
+    offline: away,
     error,
   })
   const rows = archivedRows(pages, hidden, (id) => !unread.includes(id) && online.some((host) => host.id === id))
@@ -245,7 +248,13 @@ export default function ArchivedThreadsScreen() {
       computers.map((host) => ({
         id: host.id,
         name: host.name,
-        state: host.status !== 'online' ? 'offline' : host.access === 'viewer' ? 'viewer' : 'online',
+        state: hostAwayNow(host)
+          ? 'offline'
+          : host.status !== 'online'
+            ? 'unread'
+            : host.access === 'viewer'
+              ? 'viewer'
+              : 'online',
       })),
       invokeOn,
       (hostId, taskId) => pendingDeletes.has(`${hostId}:${taskId}`),

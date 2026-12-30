@@ -45,6 +45,7 @@ import { StatusGlyph } from './StatusGlyph'
 import { HostStorage } from './WorkHosts'
 import type { StatusKind } from '@ramu/shared/tokens'
 import { useKeptState } from '../runtime/keptState'
+import { OfflineNote } from './HostUnreachable'
 
 type Invoke = (hostId: string, method: string, ...args: unknown[]) => Promise<unknown>
 const POLL_MS = 5000
@@ -668,13 +669,13 @@ export function HostResources({
   const { computer, readable, viewerOnly, data, servers, refresh } = useSnapshot(id, refreshKey, onRefreshed)
   if (!data) {
     return (
-      <T tone="text2" style={{ paddingHorizontal: space.l, paddingVertical: space.l }}>
+      <OfflineNote hostId={id} style={{ paddingHorizontal: space.l, paddingVertical: space.l }}>
         {readable
           ? say('Reading resources…')
           : viewerOnly
             ? say('This device is view-only. Host resources require full access.')
             : say('Host is offline')}
-      </T>
+      </OfflineNote>
     )
   }
   const canAct = canWriteHost(computer)

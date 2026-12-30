@@ -30,6 +30,7 @@ import { Nothing } from './NeedsYouParts'
 import { Button, Card, Chip, Divider, Row, Segmented, Sheet, T, TextField, tap } from './ui'
 import { saysChanged } from '../runtime/hostSubscription'
 import { PickSheet } from './PickSheet'
+import { OfflineNote } from './HostUnreachable'
 
 const GLOBAL = 'global'
 const errorText = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason))
@@ -213,9 +214,9 @@ export function MemoryManager({ initialHost, initialNote }: { initialHost?: stri
         />
       </View>
       {!online ? (
-        <T tone="text2" style={{ paddingHorizontal: space.l }}>
+        <OfflineNote hostId={hostId} style={{ paddingHorizontal: space.l }}>
           {say('{0} is offline', { 0: hostName })}
-        </T>
+        </OfflineNote>
       ) : list === null ? (
         <LoadingLine />
       ) : !shown.length ? (

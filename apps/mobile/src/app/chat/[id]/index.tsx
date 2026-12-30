@@ -237,6 +237,7 @@ import { messageWithTerminal, readTerminalDraft, terminalDraftKey } from '../../
 import { replyFooters } from '../../../runtime/replyFooters'
 import { PullRefresh } from '../../../components/PullRefresh'
 import { repositorySections } from '@ramu/shared/workspace/repositoryGroups'
+import { hostAwayNow } from '@ramu/shared/offlineHosts'
 import { projectRepositories } from '../../../runtime/projectRepositories'
 import { quoteInNewChat } from '../../../runtime/newChat'
 
@@ -3105,7 +3106,7 @@ function ChatView({
                               setRestore((r) => ({ text: '', files: [], n: (r?.n ?? 0) + 1 }))
                             }}
                             placeholder={
-                              offline
+                              offline && (!computer || hostAwayNow(computer))
                                 ? tr('Message · sends when {0} is back', { 0: computer?.name ?? tr('the host') })
                                 : limit && !running
                                   ? fill(

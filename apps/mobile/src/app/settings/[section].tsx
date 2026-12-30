@@ -5,7 +5,7 @@ import { AccountSettings } from '../../components/AccountSettings'
 import { IdentitySettings } from '../../components/IdentitySettings'
 import { ProjectsSettings } from '../../components/ProjectsSettings'
 import { HostAddressSheet } from '../../components/HostAddressSheet'
-import { HostUnreachable } from '../../components/HostUnreachable'
+import { HostUnreachable, useHostConnecting } from '../../components/HostUnreachable'
 import { HostNames } from '../../components/HostNames'
 import { HostUpdates } from '../../components/HostUpdates'
 import { PairedDevices } from '../../components/PairedDevices'
@@ -491,6 +491,7 @@ function HostAbout() {
   const say = useSay()
   const { computers, chats, selected, mayUse } = useStore()
   const computer = computers.find((entry) => entry.id === selected)
+  const connecting = useHostConnecting(selected)
   if (!computer) return null
   const reachable = computer.status === 'online' || computer.status === 'hostOutdated'
   const viewOnly = computer.access === 'viewer'
@@ -512,7 +513,9 @@ function HostAbout() {
         {computer.version ? <T>{say('Ramu {0}', { 0: computer.version })}</T> : null}
         <T size={font.caption} tone="text2">
           {!reachable
-            ? say('{0} is offline. Connect it to see its version and update it.', { 0: computer.name })
+            ? connecting
+              ? say('Connecting…')
+              : say('{0} is offline. Connect it to see its version and update it.', { 0: computer.name })
             : viewOnly
               ? say('This device may only view {0}. Update Ramu on that host, in Settings → About.', {
                   0: computer.name,

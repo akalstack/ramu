@@ -1,3 +1,4 @@
+import { hostAway } from '@ramu/shared/chat/waitingSend'
 import type { ReactNode } from 'react'
 import { cn } from 'cn'
 import type { ComputerStatus } from '@ramu/shared/types'
@@ -76,6 +77,7 @@ export function HostPicker({
   if (current && !every && hosts.length < 2) return <HostLabel name={current.name} />
   const items: MenuEntry[] = hosts.map((host) => {
     const offline = host.status !== 'connected'
+    const state = hostAway(host.status) ? t('Offline') : t('Connecting…')
     return {
       key: host.id,
       selected: host.id === current?.id,
@@ -84,7 +86,7 @@ export function HostPicker({
         <span className="flex min-w-0 flex-1 items-center gap-2">
           <StatusDot status={host.status} />
           <span className={cn('min-w-0 truncate', offline && 'text-muted-foreground')}>{host.name}</span>
-          {offline && <span className="flex-none text-caption text-(--text-3)">{t('Offline')}</span>}
+          {offline && <span className="flex-none text-caption text-(--text-3)">{state}</span>}
           {!!host.count && (
             <span className="ml-auto flex-none text-caption text-(--text-3) tabular-nums">{host.count}</span>
           )}

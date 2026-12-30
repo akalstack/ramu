@@ -194,12 +194,13 @@ export function useSettingsScope(section: string, host?: string, only?: string) 
     if (dirty.current && sameTarget && !explicitReload) return
     let active = true
     const fetchOne = async ({ id, name }: { id: string; name: string }): Promise<Target> => {
-      if (available.find((computer) => computer.id === id)?.status !== 'connected') {
+      const status = available.find((computer) => computer.id === id)?.status
+      if (status !== 'connected') {
         // A page set to one offline host shows what it last reported here, and its changes wait for it.
         const known = single && id === target ? lastKnownHostSettings(id) : undefined
         return known
           ? { id, name, snapshot: known.value, lastKnownAt: known.at }
-          : { id, name, error: t('This host is offline.') }
+          : { id, name, error: status === 'connecting' ? t('Connecting…') : t('This host is offline.') }
       }
       try {
         const snapshot = await read(id)

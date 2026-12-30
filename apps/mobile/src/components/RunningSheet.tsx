@@ -29,6 +29,7 @@ import { canWriteHost } from '../runtime/viewerAccess'
 import { LogAction, LogBody, type LogTab } from './ToolLog'
 import { Server, SquareTerminal, Unplug } from '../icons'
 import { StatusGlyph } from './StatusGlyph'
+import { OfflineNote } from './HostUnreachable'
 
 type Status = 'loading' | 'ready' | 'offline' | 'error'
 type Inspection = BackgroundTerminalInfo & { output: string }
@@ -402,7 +403,7 @@ export function RunningSheet({
         <View style={{ padding: space.l, gap: space.s }}>
           {/* The sheet belongs to the thread on screen and follows the host by itself, so it names neither and has no
               Refresh; a read that failed offers to try again. */}
-          {!online && <T tone="text2">{t('Offline · last-known activity')}</T>}
+          {!online && <OfflineNote hostId={hostId}>{t('Offline · last-known activity')}</OfflineNote>}
           {list.status === 'loading' && !running.count && <LoadingLine label={t('Loading background commands…')} />}
           {list.status === 'error' && (
             <View style={{ gap: space.xs }}>

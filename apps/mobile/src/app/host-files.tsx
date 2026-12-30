@@ -10,6 +10,7 @@ import { FileIcon } from '../components/FileIcon'
 import { FileReadingActions } from '../components/FileReadingActions'
 import { ActionError, Header, HeaderButton, PageLegendList, Screen } from '../components/Screen'
 import { IconButton, Row, Sheet, T } from '../components/ui'
+import { OfflineNote } from '../components/HostUnreachable'
 import { useSay, useT } from '../i18n'
 import { useStore } from '../runtime/store'
 import { font, space, useTheme } from '../theme'
@@ -94,7 +95,7 @@ export default function HostFiles() {
                 <T style={{ flex: 1 }}>{say('Parent folder')}</T>
               </Row>
             ) : null}
-            {!online ? <T tone="text2">{t.explorerOffline}</T> : null}
+            {!online ? <OfflineNote hostId={params.computer}>{t.explorerOffline}</OfflineNote> : null}
             {error ? <T tone="bad">{error}</T> : null}
             {online && !shown && !error ? <LoadingLine /> : null}
           </View>

@@ -94,6 +94,7 @@ export function RoutineBeside({ id, onClose }: { id: string; onClose: () => void
           runs={runs.filter((run) => run.routineId === routine.id)}
           failover={failover}
           offline={false}
+          away={false}
           hostName=""
           busy={busy || viewOnly}
           onAct={act}

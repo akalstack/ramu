@@ -7,6 +7,7 @@ import { chatHostBlock } from '@ramu/shared/chat/conversations'
 import { prefillPrompt } from '@ramu/shared/promptLink'
 import { DEFAULT_AGENT_SETTINGS } from '@ramu/shared/types'
 import { issueForHost, issueHome, withIssueLine, withIssueRepository, type ProjectIssue } from '@ramu/shared/issueStart'
+import { hostAwayNow } from '@ramu/shared/offlineHosts'
 import { ChatStartView } from '../components/ChatStartView'
 import { useInAppChat } from '../components/ChatsSection'
 import { Composer } from '../components/Composer'
@@ -176,7 +177,7 @@ export default function NewChatScreen() {
             computerId={host}
             offline={offline}
             placeholder={
-              offline
+              offline && (!computer || hostAwayNow(computer))
                 ? say('{0} is not reachable', { 0: computer?.name ?? say('the host') })
                 : say('Describe the work, or ask a question')
             }

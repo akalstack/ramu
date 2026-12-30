@@ -98,6 +98,7 @@ import { SENT_ROW, SentBubble } from '../components/Outbox'
 import { attachmentsOf } from '../runtime/attachmentPreviews'
 import { ChatDateLabel } from '../components/Transcript'
 import { formatChatDay } from '@ramu/shared/chat/chatDates'
+import { hostAwayNow } from '@ramu/shared/offlineHosts'
 import { Composer, type ModelChoice } from '../components/Composer'
 import { IconButton, Row, Sheet, T, tap } from '../components/ui'
 import { SheetSlot } from '../components/SheetSlot'
@@ -1136,7 +1137,7 @@ export default function NewChat() {
             }
             offline={offline}
             placeholder={
-              offline
+              offline && (!pc || hostAwayNow(pc))
                 ? pc?.name
                   ? say('What should the agent do? Sends when {0} is back', { 0: pc.name })
                   : say('What should the agent do? Sends when the host is back')

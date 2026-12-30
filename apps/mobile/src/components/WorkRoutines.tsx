@@ -6,6 +6,7 @@ import { useRouter } from 'expo-router'
 import { CalendarClock, Plus } from '../icons'
 import { ROUTINE_VIEW, showsRoutineTools, viewRoutines, type ListedRoutine } from '@ramu/shared/routineList'
 import { shortHostName } from '@ramu/shared/hostLabel'
+import { awayHosts, hostAwayNow } from '@ramu/shared/offlineHosts'
 import { font, space } from '../theme'
 import { useStore } from '../runtime/store'
 import { useBackgroundWork } from '../runtime/backgroundWork'
@@ -19,7 +20,6 @@ import { openNeedComputer, useTabActions } from './Overlays'
 import { HostChip } from './HostChip'
 import { RoutineRow } from './RoutineRow'
 import { OfflineHostsLine, useOfflineEmpty } from './OfflineHosts'
-import { useAwayHosts } from '../runtime/awayHosts'
 import { RoutineTools } from './RoutineTools'
 import { useKeptState } from '../runtime/keptState'
 import { T } from './ui'
@@ -59,7 +59,7 @@ export function WorkRoutines() {
     [hosts, auto, store.projects],
   )
   const entries = viewRoutines(all, view)
-  const away = useAwayHosts(hosts)
+  const away = awayHosts(hosts)
   const offline = {
     hosts,
     away,
@@ -95,7 +95,7 @@ export function WorkRoutines() {
     if (viewOnly) return
     if (!target) openNeedComputer('none')
     else if (target.status === 'revoked') openNeedComputer('revoked')
-    else if (target.status !== 'online') openNeedComputer('offline')
+    else if (hostAwayNow(target)) openNeedComputer('offline')
     else router.push({ pathname: '/routine-edit', params: { computer: target.id } })
   }
   // Android offers New routine as the floating button instead of a bar button.

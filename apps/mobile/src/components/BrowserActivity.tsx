@@ -13,6 +13,7 @@ import { font, space } from '../theme'
 import { Button, T } from './ui'
 import { BrowserViewer } from './BrowserViewer'
 import { ViewerHeader, ViewerScreen } from './ViewerChrome'
+import { OfflineNote } from './HostUnreachable'
 
 const control = (tab: BrowserTabInfo, chat: Chat) => controlRowText(controlHolder(tab), 'page', turnOpen(chat.status))
 
@@ -129,7 +130,7 @@ export function BrowserActivity({
                 </T>
                 {hostReason ? <T tone="text2">{t(hostReason)}</T> : null}
                 {!online ? (
-                  <T tone="text2">{t('Offline · last-known activity')}</T>
+                  <OfflineNote hostId={chat.computerId}>{t('Offline · last-known activity')}</OfflineNote>
                 ) : status ? (
                   <T tone="text2">{t(status)}</T>
                 ) : null}

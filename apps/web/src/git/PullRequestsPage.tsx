@@ -79,7 +79,7 @@ import { ownHostId } from '../hosts'
 import { DeviceIcon } from '@/components/device-icon'
 import { RepositoryAccessNotices } from './RepositoryAccessNotices'
 import { OfflineHostsLine, useOfflineEmpty } from '@/components/offline-hosts'
-import { useAwayHosts } from '../workspace/awayHosts'
+import { awayHosts } from '@ramu/shared/offlineHosts'
 import { needsAccess } from '@ramu/shared/pullRequestAccess'
 import { readPullRequestLists } from './arrivingLists'
 import { useShownWrites } from './shownWrites'
@@ -292,7 +292,7 @@ export function PullRequestsPage() {
   const repositories: (RepositoryPullRequests & { host: string })[] = hostLists.flatMap(({ host, repositories }) =>
     repositories.map((repo) => ({ ...repo, host })),
   )
-  const away = useAwayHosts(hosts)
+  const away = awayHosts(hosts)
   // A repository several hosts have opens on one that answers.
   const preferred = [activeHost, ownHostId(), ...hosts.map((host) => host.id)].filter((id) => !away.has(id))
   const allRows = mergedPullRequestRows(hostLists, preferred)

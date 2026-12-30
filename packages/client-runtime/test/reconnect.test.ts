@@ -67,10 +67,26 @@ it('tries briefly, then stops probing until an announcement wakes it', async () 
   expect(upgrades(host)).toBe(4)
   expect(receive).toHaveBeenCalledWith('background:connection', { connected: false, waiting: 'computer' })
   wake()
+  expect(receive).toHaveBeenLastCalledWith('background:connection', { connected: false, connecting: true })
   await expect.poll(() => upgrades(host)).toBeGreaterThanOrEqual(5)
   stop!()
   expect(unwatch).toHaveBeenCalledTimes(1)
 }, 25_000)
+
+it('keeps trying a host that refuses quickly for as long as it is given', async () => {
+  const { host } = await setup({ refuse: 503, policy: { networkBound: true, tryForMs: 12_000 } })
+  await expect.poll(() => upgrades(host), { timeout: 20_000 }).toBe(5)
+}, 25_000)
+
+it('starts a new connection at once for whoever asks after the last one gave up on a host', async () => {
+  const { host } = await setup({ refuse: 503, policy: { networkBound: true } })
+  await expect.poll(() => upgrades(host)).toBe(2)
+  stop!()
+  await new Promise((resolve) => setTimeout(resolve, 2500))
+  expect(upgrades(host)).toBe(2)
+  stop = subscribeRuntime(host.endpoint, vi.fn())
+  await expect.poll(() => upgrades(host), { timeout: 500 }).toBe(3)
+})
 
 it('sends nothing without a network and connects as soon as an interface returns', async () => {
   const { host, receive, change } = await setup({ available: false, policy: { networkBound: true } })
@@ -78,6 +94,7 @@ it('sends nothing without a network and connects as soon as an interface returns
   expect(upgrades(host)).toBe(0)
   expect(receive).toHaveBeenLastCalledWith('background:connection', { connected: false, waiting: 'network' })
   change(true)
+  expect(receive).toHaveBeenLastCalledWith('background:connection', { connected: false, connecting: true })
   await expect.poll(() => connected(receive)).toBe(1)
 })
 

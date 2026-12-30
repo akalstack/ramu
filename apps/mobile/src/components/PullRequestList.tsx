@@ -62,7 +62,6 @@ import { ListSearch } from './ListSearch'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { PullRequestListNotices } from './PullRequestListNotices'
 import { OfflineHostsLine, useOfflineEmpty } from './OfflineHosts'
-import { useAwayHosts } from '../runtime/awayHosts'
 import { PULL_REQUEST_PREFS_KEY, pullRequestRepoLabel as repoLabel } from '../runtime/pullRequestList'
 import { pullRequestStatusOf } from '@ramu/shared/pullRequestState'
 import { StateBadge } from './PullRequestParts'
@@ -83,6 +82,7 @@ import { StillReading } from './StillReading'
 import { useShownWrites } from '../runtime/shownWrites'
 import { listsWithWrites } from '@ramu/shared/shownWrites'
 import { followPullRequestLists, settledPullRequestLists } from '@ramu/shared/listParts'
+import { awayHosts } from '@ramu/shared/offlineHosts'
 import { afterDismissals } from '../runtime/presentation'
 import { useHostChanges } from '../runtime/useHostChanges'
 
@@ -318,7 +318,7 @@ export function PullRequestList({ pane }: { pane?: { openUrl: string; open(targe
   // A host out of reach shows the rows this phone last read of it, and the line above says so; one in reach that failed
   // says why.
   const listed = repo ? store.computers.filter((pc) => pc.id === repo.computer) : store.computers
-  const away = useAwayHosts(listed)
+  const away = awayHosts(listed)
   const offline = {
     hosts: listed,
     away,

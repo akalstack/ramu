@@ -1,5 +1,5 @@
 import { protocolMatch } from '@ramu/contracts'
-import { OFFLINE_AFTER_MS } from '@ramu/shared/offlineHosts'
+import { connectGrace } from '@ramu/shared/offlineHosts'
 import type { ComputerStatus } from './types'
 
 /**
@@ -27,11 +27,28 @@ export function protocolStatus(protocol: unknown): 'online' | 'hostOutdated' | '
 }
 
 /**
- * The status after a failed attempt: a link that was just live, or was live within `OFFLINE_AFTER_MS`, is
- * reconnecting, not yet offline. `sinceLiveMs` is how long ago the link was last live; absent when it never was.
+ * How long each host still has to answer before it reads Offline (`connectGrace`). A phone without a network gives none:
+ * nothing can answer, so its hosts are offline at once until a network is back.
  */
-export const failureStatus = (wasLive: boolean, sinceLiveMs?: number): ComputerStatus =>
-  wasLive || (sinceLiveMs !== undefined && sinceLiveMs < OFFLINE_AFTER_MS) ? 'connecting' : 'offline'
+export function hostWaits(ended: (id: string) => void) {
+  const grace = connectGrace(ended)
+  let network = true
+  return {
+    /** The app opened, a link dropped, the network changed or the person tried again. */
+    begin(id: string) {
+      if (network) grace.begin(id)
+    },
+    end: grace.end,
+    /** The app went to the background: its return starts every host's time again. */
+    endAll: grace.endAll,
+    setNetwork(connected: boolean) {
+      network = connected
+      if (!connected) grace.endAll()
+    },
+    /** The status after a failed attempt: a host with time left is still connecting. */
+    failed: (id: string): ComputerStatus => (grace.holds(id) ? 'connecting' : 'offline'),
+  }
+}
 
 /**
  * Whether a host with no usable connection is about to have one. A host shown online keeps that status while the app

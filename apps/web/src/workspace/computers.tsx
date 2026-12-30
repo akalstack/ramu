@@ -15,7 +15,6 @@ import { removeHostData } from '../dataQueries'
 import { useRestartingHosts } from './restartingHosts'
 import { useSyncingHosts } from './hostSync'
 import { connectionState, type ConnectionState } from '@ramu/shared/connection'
-import { noteHostLinks } from './awayHosts'
 
 let computerState: Computers | null = null
 let started = false,
@@ -25,7 +24,6 @@ const publishComputers = (value: Computers) => {
   const previous = computerState
   revision++
   computerState = value
-  noteHostLinks(value.computers)
   if (previous) {
     const kept = new Set(value.computers.map((computer) => computer.id))
     for (const computer of previous.computers) if (!kept.has(computer.id)) removeHostData(computer.id)
@@ -80,6 +78,7 @@ export interface ScopedHost {
   id: string
   name: string
   status: ComputerStatus
+  again?: boolean
 }
 
 /**
@@ -92,7 +91,7 @@ export function useScopedHosts(): ScopedHost[] {
     if (!state) return [{ id: ownHostId(), name: '', status: 'connected' }]
     return state.computers
       .filter((computer) => computer.status !== 'rejected' && (!state.scope || computer.id === state.scope))
-      .map(({ id, name, status }) => ({ id, name, status }))
+      .map(({ id, name, status, again }) => ({ id, name, status, again }))
   }, [state])
 }
 
@@ -120,6 +119,10 @@ export function StatusDot({ status, className = '' }: { status: ComputerStatus; 
     />
   )
 }
+
+/** Still being connected to, and not known to be away: what counts the hosts that answer waits for it. */
+export const connectingNow = (computer: Pick<Computer, 'status' | 'again'>) =>
+  computer.status === 'connecting' && !computer.again
 
 /** What is going on over there, in the fewest words. */
 export function activityText(
@@ -241,7 +244,9 @@ export function ComputerSwitcher({ chip, chosen }: { chip: string; chosen: strin
               <StatusDot status={selected.status} />
             ) : (
               // Every host on one list: say at a glance when one of them is away, since its rows may be out of date.
-              connected < state.computers.length && (
+              // Not in the seconds they are still being connected to.
+              connected < state.computers.length &&
+              !state.computers.some(connectingNow) && (
                 <span className="flex-none text-caption tabular-nums text-need">
                   {connected}/{state.computers.length}
                 </span>

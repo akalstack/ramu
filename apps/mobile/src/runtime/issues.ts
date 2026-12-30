@@ -123,7 +123,9 @@ export function useIssueRow(url: string) {
     state: row
       ? ('shown' as const)
       : !online
-        ? ('offline' as const)
+        ? store.computers.some((pc) => pc.status === 'connecting' && !pc.again)
+          ? ('loading' as const)
+          : ('offline' as const)
         : !answered
           ? ('loading' as const)
           : answered.error

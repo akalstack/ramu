@@ -18,6 +18,7 @@ import {
 import { groupReadingsByPlan, usageStale } from '@ramu/shared/usage/presentation'
 import { loginCount, loginMark, loginLine, planWindow } from '@ramu/shared/usage/planLimits'
 import { loginBadge, type LoginBadge as Badge } from '@ramu/shared/providers/loginBadge'
+import { awayHosts } from '@ramu/shared/offlineHosts'
 import { useStore } from '../runtime/store'
 import { useAccountLogins } from '../runtime/useAccountLogins'
 import { useAccountUsage } from '../runtime/useAccountUsage'
@@ -33,7 +34,6 @@ import { afterDismissals } from '../runtime/presentation'
 import { saysChanged } from '../runtime/hostSubscription'
 import type { ModelChoice } from './Composer'
 import { useKeptState } from '../runtime/keptState'
-import { useAwayHosts } from '../runtime/awayHosts'
 import { OfflineHostsLine } from './OfflineHosts'
 
 /**
@@ -208,7 +208,7 @@ export function PlanLimits({
   const listed = store.computers.filter((host) => hosts.includes(host.id))
   const offline = {
     hosts: listed,
-    away: useAwayHosts(listed),
+    away: awayHosts(listed),
     saved: (id: string) => {
       const readings = accounts[id] ?? store.usage[id] ?? []
       return readings.length ? { at: Math.max(...readings.map((reading) => reading.updatedAt)) } : null
@@ -327,7 +327,7 @@ export function PlanLimits({
                           : null
                       }
                       multiHost={multiHost}
-                      offline={row.where.every((place) => !store.isOnline(place.hostId))}
+                      offline={row.where.every((place) => offline.away.has(place.hostId))}
                     />
                   </View>
                 )

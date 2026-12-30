@@ -174,6 +174,12 @@ const helperModules = {
   '@ramu/shared/search/matchWords': matchWords,
 }
 /** The offline line as its pages see it; its own test below draws the real one. */
+/** Every host these screens name has answered or is away; one being connected to has its own tests. */
+const unreachable = {
+  HostUnreachable: 'HostUnreachable',
+  OfflineNote: 'T',
+  useHostConnecting: () => false,
+}
 const offlineLine = {
   OfflineHostsLine: 'OfflineHostsLine',
   OfflineMark: 'OfflineMark',
@@ -182,9 +188,6 @@ const offlineLine = {
     const notice = offlineHosts.offlineNotice(offline, hosts.length, english)
     return notice?.kind === 'empty' ? { type: 'Nothing', key: null, props: { title: notice.title } } : null
   },
-}
-const awayHostsStub = {
-  useAwayHosts: (hosts) => new Set(hosts.filter((host) => host.status === 'offline').map((host) => host.id)),
 }
 function load(file, os, given = {}, globals = {}) {
   const overrides = Object.fromEntries(
@@ -288,8 +291,11 @@ function load(file, os, given = {}, globals = {}) {
     '../runtime/useReadingScale': { useReadingScale: () => 1 },
     '../runtime/shareRows': rowSharing,
     '../runtime/useMinute': { useMinute: () => 0 },
-    '../runtime/awayHosts': awayHostsStub,
     './OfflineHosts': offlineLine,
+    './HostUnreachable': unreachable,
+    '../components/HostUnreachable': unreachable,
+    '../../components/HostUnreachable': unreachable,
+    '../../../components/HostUnreachable': unreachable,
     '../components/OfflineHosts': offlineLine,
     '@ramu/shared/offlineHosts': offlineHosts,
     // Screens with no command to move; the hook and the button have their own tests below.

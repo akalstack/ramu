@@ -277,6 +277,8 @@ export interface SubscribeOptions {
   /** Treat the host as needing the network even if its address is loopback (tests, tunnels). Derived from the address when absent. */
   networkBound?: boolean
   presencePort?: number
+  /** Keep trying a host that does not answer for at least this long before going quiet, however quickly it refuses. */
+  tryForMs?: number
   watchWake?: (wake: () => void) => () => void
 }
 export function subscribeRuntime(
@@ -309,10 +311,16 @@ function subscribeSocket(
     connected = false,
     restarted = false,
     failures = 0,
+    tryingSince = Date.now(),
     quiet: NodeJS.Timeout | undefined,
     offNetwork = () => {},
     offWake = () => {}
   const report = (waiting: 'network' | 'computer') => receive('background:connection', { connected: false, waiting })
+  /** Something changed that may bring the host back, so it gets its time to answer again. */
+  const afresh = () => {
+    tryingSince = Date.now()
+    receive('background:connection', { connected: false, connecting: true })
+  }
   const shutdown = () => {
     closed = true
     clearTimeout(quiet)
@@ -352,12 +360,13 @@ function subscribeSocket(
         receive('background:connection', { connected: false, outdated: 'host' })
       } else if (connected || state === 'unsupported') {
         connected = false
+        tryingSince = Date.now()
         if (!unavailable()) report('computer')
       }
       if (state === 'closed' && !connected) {
         // Try briefly, then stop probing: an announcement or wake reconnects at once, and 'periodic' hosts also get one
         // quiet check every five minutes.
-        if (remote && ++failures > 3 && !unavailable()) {
+        if (remote && ++failures > 3 && Date.now() - tryingSince >= (policy.tryForMs ?? 0) && !unavailable()) {
           socket.suspend()
           report('computer')
           if (policy.retryMode !== 'events') {
@@ -386,6 +395,7 @@ function subscribeSocket(
         report('network')
       } else if (!connected || force) {
         failures = 0
+        if (!connected) afresh()
         socket.resume(force)
       }
     })
@@ -393,6 +403,7 @@ function subscribeSocket(
     offWake = policy.watchWake(() => {
       if (!closed && !connected) {
         failures = 0
+        afresh()
         socket.resume()
       }
     })

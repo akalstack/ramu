@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { continuable, type CheckpointCopy } from '@ramu/shared/continuation'
 import type { HeldThread } from '@ramu/shared/threadCleanup'
+import { hostAwayNow } from '@ramu/shared/offlineHosts'
 import { useBackgroundWork } from './backgroundWork'
 import { needsYouItemCount, triageItems } from './needsYouItems'
 import { useStore } from './store'
@@ -31,7 +32,7 @@ export function useContinuable(options: { taskId?: string; stuck?: boolean }) {
     }
   }, [store, key, round])
   // Only a host this phone can see is offline is called that.
-  const offline = (hostId: string) => store.computers.some((pc) => pc.hostId === hostId && pc.status !== 'online')
+  const offline = (hostId: string) => store.computers.some((pc) => pc.hostId === hostId && hostAwayNow(pc))
   return {
     entries: continuable(held, offline, options),
     reload: () => setRound((value) => value + 1),

@@ -1,4 +1,5 @@
 import { test } from 'node:test'
+import * as offlineHosts from '@ramu/shared/offlineHosts'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -80,6 +81,7 @@ function screen(hosts) {
       useStoreFields: (f) => f(store),
     },
     '../runtime/types': { STANDALONE: 'none' },
+    '@ramu/shared/offlineHosts': offlineHosts,
     '../runtime/useLoadState': { useLoadState: () => ({ state: 'ready' }) },
     '../runtime/toast': { showError() {}, showToast() {}, TOAST_MS: 1 },
     '../runtime/archivedThreads': load('../src/runtime/archivedThreads.ts', {

@@ -2,7 +2,7 @@ import { DETAIL_COLUMN_CLASS, DetailHeader, HeaderFact, ServiceLink, RefreshButt
 import { HostLabel, hostPlaceName } from '@/components/host-picker'
 import { InlineNote } from '@/components/inline-note'
 import { OfflineHostsLine, useOfflineEmpty } from '@/components/offline-hosts'
-import { useAwayHosts } from '../workspace/awayHosts'
+import { awayHosts } from '@ramu/shared/offlineHosts'
 import { RowSection } from '@/components/list-row'
 import { PAGE_EMPTY_CLASS } from '@/components/page-tabs'
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
@@ -294,7 +294,7 @@ export function IssuesPage() {
   const noTracker = !loading && !trackers.some((entry) => entry.kind === 'jira' || entry.kind === 'linear')
   const groups = issuesByOwner(shown)
   const load = useLoadState({ hasData: shown.length > 0, loading: loading || reading.length > 0 || remote.searching })
-  const away = useAwayHosts(computers)
+  const away = awayHosts(computers)
   const offline = {
     hosts: computers,
     away,

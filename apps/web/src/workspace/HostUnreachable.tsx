@@ -1,3 +1,4 @@
+import { LoadingLine } from '@/components/loading-line'
 import { ChevronDown, Settings2 } from '@/icons'
 import { noOtherHostNote } from '@ramu/shared/hostSwitch'
 import { Button } from '@/components/desktop-button'
@@ -25,6 +26,8 @@ export function HostUnreachable({
   const others = (useComputers()?.computers ?? []).filter(
     (computer) => computer.id !== hostId && computer.status !== 'rejected',
   )
+  const connecting = useComputers()?.computers.find((computer) => computer.id === hostId)?.status === 'connecting'
+  if (connecting) return <LoadingLine label={t('Connecting…')} />
   const connected = others.filter((computer) => computer.status === 'connected')
   const note = noOtherHostNote(others.map((computer) => computer.status === 'connected'))
   return (

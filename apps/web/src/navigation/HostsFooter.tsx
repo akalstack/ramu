@@ -12,7 +12,7 @@ import { invoke } from '../ipc'
 import { timeAgo } from '../Menu'
 import { AccountAvatar, useOwnAccount } from '../settings/AccountProfile'
 import { UsageShortcut } from '../usage/UsageShortcut'
-import { activityText, hostRoute, StatusDot, statusText, useComputers } from '../workspace/computers'
+import { activityText, connectingNow, hostRoute, StatusDot, statusText, useComputers } from '../workspace/computers'
 
 const openSettings = (section: string) =>
   window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section } }))
@@ -42,7 +42,13 @@ export function HostsFooter({
   const total = hosts?.length ?? 1
   const allOnline = online === total
   const summary = total === 1 ? (hosts?.[0]?.name ?? t('This host')) : t('{0} hosts', { 0: total })
-  const state = allOnline ? t('online') : t('{0} of {1} online', { 0: online, 1: total })
+  // How many are online is not known while some are still being connected to, which is not a warning either.
+  const connecting = !!hosts?.some(connectingNow)
+  const state = allOnline
+    ? t('online')
+    : connecting
+      ? t('Connecting…')
+      : t('{0} of {1} online', { 0: online, 1: total })
   const settingsTitle = `${t('Settings')} (${formatKeys('mod+,')})`
   const close = (then: () => void) => () => {
     setOpen(false)
@@ -70,13 +76,25 @@ export function HostsFooter({
             <span
               className={cn(
                 'absolute -right-1 -bottom-0.5 size-2 rounded-full [box-shadow:0_0_0_2px_var(--window)]',
-                allOnline ? 'bg-(--ok)' : online ? 'bg-need' : 'bg-muted-foreground',
+                allOnline
+                  ? 'bg-(--ok)'
+                  : connecting
+                    ? 'animate-pulse bg-muted-foreground motion-reduce:animate-none'
+                    : online
+                      ? 'bg-need'
+                      : 'bg-muted-foreground',
               )}
               aria-hidden="true"
             />
           </span>
           <span className="min-w-0 truncate">{user ? user.name || user.email : summary}</span>
-          {!allOnline && <span className="flex-none text-caption text-need tabular-nums">{state}</span>}
+          {!allOnline && (
+            <span
+              className={cn('flex-none text-caption tabular-nums', connecting ? 'text-muted-foreground' : 'text-need')}
+            >
+              {state}
+            </span>
+          )}
         </PopoverTrigger>
         <PopoverContent
           side="top"

@@ -28,6 +28,8 @@ export interface Computer {
   /** The Ramu release the host runs, as it last reported it on connecting. */
   version?: string
   status: ComputerStatus
+  /** Connecting because the person tried it again after it was offline; it stays listed as offline until it answers. */
+  again?: boolean
   /**
    * Connected, but the host has stopped answering for now (it is busy, not gone): what it last sent stays on screen
    * and it catches up by itself. Only ever set while `status` is online.

@@ -394,3 +394,53 @@ test('the local network still has to prove it is the paired host', async () => {
     null,
   )
 })
+
+test('a saved address that does not answer holds up the others only for its head start', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const asked = []
+  const pending = chooseHostRoute({
+    address: lan,
+    routes: [vpn],
+    signal: new AbortController().signal,
+    verify: async (address) => {
+      asked.push(address)
+      return address === vpn ? verified : new Promise(() => {})
+    },
+  })
+  await new Promise(setImmediate)
+  assert.deepEqual(asked, [lan])
+  t.mock.timers.tick(1000)
+  assert.equal((await pending).address, vpn)
+})
+
+test('an address the person chose is not left while it may still answer', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let answer
+  const pending = chooseHostRoute({
+    address: lan,
+    routes: [vpn],
+    keep: true,
+    signal: new AbortController().signal,
+    verify: (address) =>
+      address === lan ? new Promise((resolve) => (answer = resolve)) : assert.fail('the chosen address had not failed'),
+  })
+  await new Promise(setImmediate)
+  t.mock.timers.tick(3000)
+  await new Promise(setImmediate)
+  answer(verified)
+  assert.equal((await pending).address, lan)
+})
+
+test('a local address that hangs does not hold up a VPN that answered', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const pending = findHostRoute({
+    address: 'https://saved:7788',
+    routes: [lan, vpn],
+    rank: (address) => (address === lan ? 0 : 1),
+    signal: new AbortController().signal,
+    verify: async (address) => (address === vpn ? verified : new Promise(() => {})),
+  })
+  await new Promise(setImmediate)
+  t.mock.timers.tick(1000)
+  assert.equal((await pending).address, vpn)
+})

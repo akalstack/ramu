@@ -31,6 +31,7 @@ import { Header, HeaderMenu, PageScrollView, Screen, type HeaderMenuAction } fro
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { TrackerMark, trackerName } from './TrackerMark'
 import { Button, Card, Chip, Pill, Row, Sheet, T } from './ui'
+import { useHostConnecting } from './HostUnreachable'
 
 /**
  * An issue on its own page, built from the pull request page's parts: what it is and where it stands, the work on it,
@@ -115,6 +116,7 @@ function IssueView({ row, refresh }: { row: IssueRow; refresh: () => Promise<voi
   const computer = store.computers.find((pc) => pc.id === host)
   const hostName = shortHostName(computer?.name ?? '')
   const online = store.isOnline(host)
+  const connecting = useHostConnecting(host)
   const { detail, error, old, loading, reload } = useIssueDetail(row, online)
   const links = useIssueLinks(host)
   // The menu's sheet closes itself before an entry runs, so an action opens its screen at once.
@@ -244,7 +246,7 @@ function IssueView({ row, refresh }: { row: IssueRow; refresh: () => Promise<voi
           <WorkOnIssue row={row} />
           <View style={{ gap: space.s }}>
             <Heading>{say('Description')}</Heading>
-            {detail || loading ? null : (
+            {detail || loading || connecting ? null : (
               <PullRequestNote>
                 {!online
                   ? say('{0} is offline, so this is only the start of the issue.', { 0: hostName })

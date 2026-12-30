@@ -8,6 +8,8 @@ import type { PushArgs } from '@ramu/shared/pushChannels'
 import type { ComputerUpdate, RemoteServers, SavedServer } from './remoteServers'
 import type { SshComputers } from './sshComputers'
 import { fallbackRoutes, routeSpeed, upgradeRoutes } from '@ramu/shared/networkLabel'
+import { findHostRoute, ROUTE_HEAD_START_MS } from '@ramu/shared/hostRoutes'
+import { connectGrace, hostAwayNow } from '@ramu/shared/offlineHosts'
 import { networkInterfaces } from 'node:os'
 
 export const LOCAL = 'local'
@@ -29,6 +31,8 @@ export function networkSignature(interfaces: ReturnType<typeof networkInterfaces
 
 interface Live {
   status: ComputerStatus
+  /** This try is the person's, for a host that was already offline. */
+  again?: boolean
   waiting?: 'network' | 'computer'
   retryAt?: number
   /** How often a host without its key did not answer in a row. */
@@ -94,6 +98,14 @@ export class ComputerRegistry {
     running: 0,
     needsInput: 0,
   }
+  /** The app is restarting this computer's service, which may take longer than a host has to answer. */
+  private restarting = false
+  private readonly grace = connectGrace((id) => {
+    const held = id === LOCAL ? this.local : this.live.get(id)
+    if (held?.status !== 'connecting' || (id === LOCAL && this.restarting)) return
+    held.status = 'offline'
+    this.deps.changed()
+  })
   private readonly timers = new Map<string, NodeJS.Timeout>()
   private readonly counts = new Map<string, AbortController>()
   private readonly countAgain = new Set<string>()
@@ -123,12 +135,18 @@ export class ComputerRegistry {
     for (const server of this.deps.servers.list()) this.connect(server.id)
   }
 
+  /** The computer woke: hosts waiting for their next try are tried at once, as `watchWake` does for the others. */
+  wake() {
+    for (const id of this.live.keys()) if (this.timers.has(`retry:${id}`)) this.connect(id)
+  }
+
   private readNetworkSignature() {
     return networkSignature((this.deps.networkInterfaces ?? networkInterfaces)())
   }
 
   stop() {
     this.stopped = true
+    this.grace.endAll()
     clearInterval(this.upgradeTimer)
     clearInterval(this.networkTimer)
     for (const timer of this.timers.values()) clearTimeout(timer)
@@ -140,24 +158,33 @@ export class ComputerRegistry {
     this.deps.ssh.closeAll()
   }
 
-  /** `retry` is a timed retry: a host already shown offline stays offline until it answers, rather than flickering. */
-  private connect(id: string, retry = false) {
+  /**
+   * Starts a new connection, which gives the host its time to answer. `retry` is a timed retry, which does not: a host
+   * already shown offline stays offline until it answers, rather than flickering. `again` is the person's own try.
+   */
+  private connect(id: string, how: 'new' | 'again' | 'retry' = 'new') {
+    const retry = how === 'retry'
     const previous = this.live.get(id)
+    const again = retry ? !!previous?.again : how === 'again' && !!previous && hostAwayNow(previous)
     this.clearCount(id)
     clearTimeout(this.timers.get(`retry:${id}`))
     this.timers.delete(`retry:${id}`)
+    clearTimeout(this.timers.get(`route:${id}`))
+    this.timers.delete(`route:${id}`)
     this.live.get(id)?.stop()
     const saved = this.deps.servers.get(id)
     if (saved && !saved.enabled) {
+      this.grace.end(id)
       this.live.set(id, { status: 'paused', running: 0, needsInput: 0, stop: () => {} })
       this.deps.deliver(id, 'background:connection', { connected: false, paused: true })
       return
     }
+    if (!retry) this.grace.begin(id)
     if (saved?.ssh) {
       const live: Live =
         retry && previous?.status === 'offline'
           ? { status: 'offline', waiting: previous.waiting, running: 0, needsInput: 0, stop: () => {} }
-          : { status: 'connecting', running: 0, needsInput: 0, stop: () => {} }
+          : { status: 'connecting', again, running: 0, needsInput: 0, stop: () => {} }
       this.live.set(id, live)
       let cancelled = false,
         detach = () => {}
@@ -180,16 +207,19 @@ export class ComputerRegistry {
     }
     const endpoint = this.deps.servers.endpoint(id)
     if (!endpoint) {
+      this.grace.end(id)
       this.live.set(id, { status: 'rejected', running: 0, needsInput: 0, stop: () => {} })
       return
     }
     const live: Live = {
       status: retry && previous?.status === 'offline' ? 'offline' : 'connecting',
+      again,
       running: 0,
       needsInput: 0,
       stop: () => {},
     }
     this.live.set(id, live)
+    if (saved) this.tryRoutesSoon(id, live, saved)
     if (!saved || endpoint.sealKey || !this.deps.servers.deviceIdOf(id)) {
       live.stop = this.attach(id, live, saved)
       return
@@ -210,6 +240,7 @@ export class ComputerRegistry {
       if (answer === 'keyMissing') return this.needsKey(id, live)
       if (answer === 'rejected') {
         live.status = 'rejected'
+        this.grace.end(id)
         this.deps.deliver(id, 'background:connection', { connected: false, rejected: true })
         this.deps.changed()
       } else {
@@ -221,9 +252,28 @@ export class ComputerRegistry {
     })
   }
 
-  /** Shows a host as offline and tries it again shortly, for a connection no socket is retrying. */
+  /** A host that has not answered by now may have moved: its other addresses are tried while this one still is. */
+  private tryRoutesSoon(id: string, live: Live, saved: SavedServer) {
+    if (saved.routeMode === 'manual' || !this.deps.servers.routesOf(id).length) return
+    this.timers.set(
+      `route:${id}`,
+      setTimeout(() => {
+        this.timers.delete(`route:${id}`)
+        if (this.stopped || this.live.get(id) !== live) return
+        if (live.status === 'connecting' || live.status === 'offline')
+          this.routeWork('try', id, 3_000, (host) => this.tryRoutes(host))
+      }, ROUTE_HEAD_START_MS),
+    )
+  }
+
+  /** Where a host stands after a try failed: still connecting while it has time left, then offline. */
+  private unanswered(id: string): ComputerStatus {
+    return this.grace.holds(id) ? 'connecting' : 'offline'
+  }
+
+  /** Notes that a host did not answer and tries it again shortly, for a connection no socket is retrying. */
   private retryLater(id: string, live: Live, wait: number, error?: string) {
-    live.status = 'offline'
+    live.status = this.unanswered(id)
     live.waiting = 'computer'
     live.retryAt = Date.now() + wait
     this.deps.deliver(id, 'background:connection', {
@@ -238,7 +288,7 @@ export class ComputerRegistry {
       `retry:${id}`,
       setTimeout(() => {
         this.timers.delete(`retry:${id}`)
-        if (!this.stopped && this.live.get(id) === live) this.connect(id, true)
+        if (!this.stopped && this.live.get(id) === live) this.connect(id, 'retry')
       }, wait),
     )
   }
@@ -263,6 +313,7 @@ export class ComputerRegistry {
   /** Stops at a host that needs a key this device never got, and looks for it on the host's own network. */
   private needsKey(id: string, live: Live) {
     live.status = 'keyMissing'
+    this.grace.end(id)
     live.waiting = undefined
     live.retryAt = undefined
     this.unverified.delete(id)
@@ -285,6 +336,7 @@ export class ComputerRegistry {
     const endpoint = this.deps.servers.endpoint(id)
     if (!endpoint) {
       live.status = 'rejected'
+      this.grace.end(id)
       this.deps.changed()
       return () => {}
     }
@@ -293,7 +345,7 @@ export class ComputerRegistry {
       (...[channel, payload]) => {
         if (this.live.get(id) !== live) return
         if (channel === 'background:connection') {
-          live.status = payload.rejected
+          const final = payload.rejected
             ? 'rejected'
             : payload.outdated === 'host'
               ? 'hostOutdated'
@@ -301,7 +353,11 @@ export class ComputerRegistry {
                 ? 'appOutdated'
                 : payload.connected
                   ? 'connected'
-                  : 'offline'
+                  : null
+          if (final || payload.waiting === 'network') this.grace.end(id)
+          else if (payload.connecting || live.status === 'connected') this.grace.begin(id)
+          if (final || payload.connecting) live.again = false
+          live.status = final ?? this.unanswered(id)
           live.waiting = payload.waiting
           live.retryAt = payload.retryAt
           if (payload.connected) {
@@ -322,7 +378,7 @@ export class ComputerRegistry {
           } else if (!payload.connected) {
             if (payload.outdated === 'app' && !endpoint.sealKey) void this.refusedUnsealed(id, live, endpoint.url)
             // A host that answered on another protocol is reachable where it is; only an update changes it.
-            if (!payload.rejected && !payload.paused && !payload.outdated)
+            if (!payload.rejected && !payload.paused && !payload.outdated && !payload.connecting)
               this.routeWork('try', id, 3_000, (host) => this.tryRoutes(host))
             this.clearCount(id)
             live.running = 0
@@ -404,10 +460,15 @@ export class ComputerRegistry {
     if (channel === 'agent:event' && payload.event.kind === 'state') this.countSoon(id)
   }
 
-  /** The local computer's connection, which the app itself already holds. */
-  /** A service the app is restarting on purpose reads as connecting, not offline, until it is back. */
-  setLocalStatus(connected: boolean, restarting = false) {
-    this.local.status = connected ? 'connected' : restarting ? 'connecting' : 'offline'
+  /**
+   * The local computer's connection, which the app itself already holds. A service the app is restarting on purpose
+   * reads as connecting until it is back, and one the person `stopped` as offline at once.
+   */
+  setLocalStatus(connected: boolean, restarting = false, stopped = false) {
+    if (connected || stopped) this.grace.end(LOCAL)
+    else if (this.local.status === 'connected') this.grace.begin(LOCAL)
+    this.restarting = restarting && !connected
+    this.local.status = connected ? 'connected' : restarting ? 'connecting' : this.unanswered(LOCAL)
     if (connected) this.countSoon(LOCAL)
     else {
       this.clearCount(LOCAL)
@@ -477,7 +538,12 @@ export class ComputerRegistry {
 
   status(id: string): ComputerStatus {
     if (id === LOCAL) return this.local.status
-    return this.live.get(id)?.status ?? 'offline'
+    return this.live.get(id)?.status ?? this.untried(this.deps.servers.get(id))
+  }
+
+  /** A saved host whose connection has not been started yet: that says nothing about the host. */
+  private untried(saved: { enabled: boolean } | undefined): ComputerStatus {
+    return !saved ? 'offline' : saved.enabled ? 'connecting' : 'paused'
   }
 
   exists(id: string) {
@@ -514,7 +580,8 @@ export class ComputerRegistry {
           ...(server.routeMode === 'manual' ? { routeMode: 'manual' as const } : {}),
           ...(server.encrypted ? { encrypted: true } : {}),
           ...(server.hostId ? { hostId: server.hostId } : {}),
-          status: live?.status ?? 'offline',
+          status: live?.status ?? this.untried(server),
+          ...(live?.again && live.status === 'connecting' ? { again: true } : {}),
           enabled: server.enabled,
           retryMode: server.retryMode,
           waiting: live?.waiting,
@@ -867,12 +934,29 @@ export class ComputerRegistry {
   /** When the saved address stops answering, try the learned ones, fastest first; each must prove it is this host. */
   private async tryRoutes(id: string) {
     const saved = this.deps.servers.get(id)
-    if (!saved) return
-    const routes = fallbackRoutes(this.deps.servers.routesOf(id)).sort((a, b) => routeSpeed(a) - routeSpeed(b))
-    for (const route of routes) {
-      if (this.stopped || !this.deps.servers.get(id)) return
-      if ((await this.reviewAddress(id, route).catch(() => 'unreachable')) === 'moved') return
-    }
+    const endpoint = this.deps.servers.endpoint(id)
+    const deviceId = this.deps.servers.deviceIdOf(id)
+    if (!saved?.hostId || !endpoint || !deviceId || saved.ssh) return
+    const sealKeys = new Map<string, string | undefined>()
+    const found = await findHostRoute({
+      address: saved.url,
+      routes: fallbackRoutes(this.deps.servers.routesOf(id)),
+      rank: routeSpeed,
+      signal: new AbortController().signal,
+      verify: async (route) => {
+        const result = await this.verify(route, deviceId, endpoint.token, saved.hostId, 4000)
+        if (result.state === 'verified') sealKeys.set(route, result.sealKey)
+        return result
+      },
+    })
+    // The address in use may have answered meanwhile, or the person changed the connection.
+    if (!found || this.stopped || this.deps.servers.get(id)?.url !== saved.url || this.status(id) === 'connected')
+      return
+    await this.learnSealKey(id, found.address, sealKeys.get(found.address))
+    this.deps.servers.setRoutes(id, found.routes)
+    this.deps.servers.setUrl(id, found.address)
+    this.connect(id)
+    this.deps.changed()
   }
 
   private routeTimes = new Map<string, number>()
@@ -890,6 +974,9 @@ export class ComputerRegistry {
     this.deps.ssh.close(id)
     clearTimeout(this.timers.get(`retry:${id}`))
     this.timers.delete(`retry:${id}`)
+    clearTimeout(this.timers.get(`route:${id}`))
+    this.timers.delete(`route:${id}`)
+    this.grace.end(id)
     this.clearCount(id)
     this.live.get(id)?.stop()
     this.live.delete(id)
@@ -900,7 +987,7 @@ export class ComputerRegistry {
 
   retry(id: string) {
     if (id !== LOCAL && this.exists(id)) {
-      this.connect(id)
+      this.connect(id, 'again')
       this.deps.changed()
     }
   }
