@@ -87,7 +87,11 @@ describe('ramu tools', () => {
   })
 
   it('signs a headless host in with the page opened on a phone and its final address pasted here', async () => {
-    const server = { connection: { id: 'c1', name: 'docs', transport: { type: 'http' } } }
+    const server = {
+      connection: { id: 'c1', name: 'docs', enabled: true, transport: { type: 'http' } },
+      status: 'not-connected',
+      granted: [{ provider: 'codex', accountId: 'a', tools: [] }],
+    }
     const { call, calls, lines, io } = host({
       'mcpConnectors.status': { connections: [server] },
       'mcpConnectors.signIn': {
@@ -102,7 +106,8 @@ describe('ramu tools', () => {
       'mcpConnectors.completeSignIn',
       ['c1', 'http://127.0.0.1:5123/callback?code=abc&state=xyz'],
     ])
-    expect(lines.at(-1)).toBe('Signed in to docs.')
+    expect(calls.at(-1)).toEqual(['mcpConnectors.turnOn', ['c1', [{ provider: 'codex', accountId: 'a' }]]])
+    expect(lines.at(-1)).toBe('Signed in to docs. It is on for your agents.')
     expect(lines.join('\n')).not.toContain('code=abc')
   })
 })

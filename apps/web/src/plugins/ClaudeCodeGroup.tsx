@@ -143,8 +143,8 @@ export function ClaudeCodeGroup({
           ask={review}
           reviews={reviews}
           projects={projects}
-          onDone={() => {
-            setReview(null)
+          onDone={(_plugin, shown) => {
+            if (shown) setReview(null)
             load()
           }}
           onCancel={() => setReview(null)}

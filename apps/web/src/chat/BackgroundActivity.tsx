@@ -1,6 +1,7 @@
 import { readBackgroundActivity } from './backgroundActivityState'
 import { useEffect, useState, type ReactNode } from 'react'
-import { CircleCheck, ListTodo, LoaderCircle, WifiOff, X } from '@/icons'
+import { LoadingIcon } from '@/components/loading-icon'
+import { CircleCheck, ListTodo, WifiOff, X } from '@/icons'
 import { useStatusPanel } from './notificationCenter'
 import { repeat } from '@ramu/shared/repeat'
 import type { BackgroundActivity as Activity } from '@ramu/shared/chat/activity'
@@ -191,11 +192,7 @@ export function BackgroundActivityIndicator({
               title={activityLabel}
               onClick={() => setOpen(true)}
             >
-              {connected ? (
-                <LoaderCircle data-icon="inline-start" className="text-brand animate-spin motion-reduce:animate-none" />
-              ) : (
-                <WifiOff data-icon="inline-start" />
-              )}
+              {connected ? <LoadingIcon className="text-brand" /> : <WifiOff data-icon="inline-start" />}
               <span className="truncate">{activityLabel}</span>
             </Button>
           </>
@@ -234,10 +231,7 @@ export function BackgroundActivityIndicator({
               <ul className="m-0 flex list-none flex-col gap-1 p-2">
                 {active.map((item) => (
                   <li key={item.id} className="flex items-start gap-2.5 rounded-(--radius-s) px-1.5 py-2">
-                    <LoaderCircle
-                      aria-hidden
-                      className="size-3.5 shrink-0 mt-0.5 text-brand animate-spin motion-reduce:animate-none"
-                    />
+                    <LoadingIcon className="mt-0.5 text-brand" />
                     <div className="min-w-0 flex-1">
                       <div className="text-control leading-5">{t(item.label)}</div>
                       {item.detail && (

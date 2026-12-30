@@ -10,6 +10,7 @@ import { t, useLanguage } from '../i18n'
 import { errorText } from '../lib/errors'
 import { Dialog, Dropdown } from '../Menu'
 import type { HostApi } from '../workspace/HostProvider'
+import { useLeavable } from '../connectors/hostWork'
 
 const EVERYWHERE = 'everywhere'
 const NOWHERE = 'nowhere'
@@ -36,6 +37,7 @@ export function MemoryImport({
   const [preview, setPreview] = useState<MemoryImportPreview | null>(null)
   const [added, setAdded] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
+  const leavable = useLeavable()
   const [error, setError] = useState<string | null>(null)
   // What was left out, by its place in the preview, and the places chosen for groups.
   const [left, setLeft] = useState<ReadonlySet<number>>(new Set())
@@ -55,7 +57,7 @@ export function MemoryImport({
     try {
       await work()
     } catch (reason) {
-      setError(failure(reason))
+      if (!leavable.failedLater(reason)) setError(failure(reason))
     } finally {
       setBusy(false)
     }
@@ -102,6 +104,7 @@ export function MemoryImport({
         confirmLabel={t('Import {0}', { '0': chosen.length })}
         confirmDisabled={!chosen.length}
         busy={busy}
+        leavable
         error={error}
         onCancel={onClose}
         onConfirm={() => void act(async () => setAdded((await invoke('memory.import', from, chosen)).added))}
@@ -219,6 +222,7 @@ export function MemoryImport({
       confirmLabel={t('Review')}
       confirmDisabled={!path.trim()}
       busy={busy}
+      leavable
       error={error}
       onCancel={onClose}
       onConfirm={() => void review('file')}

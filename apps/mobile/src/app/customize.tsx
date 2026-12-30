@@ -6,9 +6,10 @@ import { Lock } from '../icons'
 import { useSay } from '../i18n'
 import { canWriteHost } from '../runtime/viewerAccess'
 import { useStore } from '../runtime/store'
+import { readCustomizeHost, saveCustomizeHost } from '../storage'
 import { space } from '../theme'
-import { PageScrollView, Screen, LargeTitle, useScrolledUnderBar } from '../components/Screen'
-import { SettingsHeader } from '../components/SettingsChrome'
+import { Header, PageScrollView, Screen, LargeTitle, useScrolledUnderBar } from '../components/Screen'
+import { useHostChoice } from '../components/SettingsChrome'
 import { Notice, Segmented } from '../components/ui'
 import { PermissionNeeded } from '../components/DevicePermissions'
 import { PluginBrowse, type CustomizeAsk } from '../components/PluginBrowse'
@@ -41,16 +42,29 @@ function useMayAdminister(hostId: string, permitted: boolean) {
 /**
  * Customize, from More: what agents on the chosen host can use beyond the prompt, as the desktop's Customize rail
  * section. Browse (plugins and the catalogue to add from), Connectors (services built into Ramu), MCP servers and
- * Skills. `?section=` opens one part, so older Settings links to Connectors or Skills land on it.
+ * Skills. `?section=` opens one part, so older Settings links to Connectors or Skills land on it. The host is this
+ * screen's own: the one a link's `?host=` names, else the one last chosen here; the browsing host stays as it is.
  */
 export default function CustomizeScreen() {
   const say = useSay()
   const edge = useScrolledUnderBar()
-  const { selected, mayUse, computers, isOnline } = useStore()
-  const { section } = useLocalSearchParams<{ section?: string }>()
+  const { mayUse, computers, isOnline } = useStore()
+  const params = useLocalSearchParams<{ section?: string; host?: string }>()
+  const { section } = params
+
   const [part, setPart] = useState<Part>(() => (PARTS.includes(section as Part) ? (section as Part) : 'browse'))
   // What Browse sent the person to another part for; answered once.
   const [ask, setAsk] = useState<CustomizeAsk | null>(null)
+  const [kept] = useState(readCustomizeHost)
+  const {
+    host: selected,
+    choose,
+    subtitle,
+    sheet,
+  } = useHostChoice(params.host ?? kept, (host) => {
+    saveCustomizeHost(host)
+    setAsk(null)
+  })
   const computer = computers.find((entry) => entry.id === selected)
   // Without the host's Change settings permission the skills read only, with a request instead of saves it would refuse.
   const locked = !mayUse(selected, 'settings')
@@ -64,7 +78,7 @@ export default function CustomizeScreen() {
   const taken = () => setAsk(null)
   return (
     <Screen>
-      <SettingsHeader host large scrollEdge collapsed={edge.scrolled} title={say('Customize')} />
+      <Header large scrollEdge collapsed={edge.scrolled} title={say('Customize')} subtitle={subtitle} />
       <PageScrollView
         ref={edge.ref}
         fullWidth
@@ -94,6 +108,7 @@ export default function CustomizeScreen() {
           <HostUnreachable
             hostId={selected}
             message={say("{0} is not reachable, so Customize can't be shown.", { 0: computer.name })}
+            onChoose={choose}
           />
         ) : null}
         {refused ? (
@@ -150,6 +165,7 @@ export default function CustomizeScreen() {
           </>
         ) : null}
       </PageScrollView>
+      {sheet}
     </Screen>
   )
 }

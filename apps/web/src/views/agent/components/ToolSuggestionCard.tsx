@@ -45,7 +45,7 @@ export function ToolSuggestionCard({ cardId }: { cardId: string }) {
 
 function Suggestion({ view, onChange }: { view: ToolSuggestionView; onChange: () => void }) {
   const administer = useAdminister()
-  const { invoke, isLocal } = useHost()
+  const { invoke, isLocal, id: hostId } = useHost()
   const loginsFor = useHostLogins()
   const [pasteFor, setPasteFor] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -81,7 +81,7 @@ function Suggestion({ view, onChange }: { view: ToolSuggestionView; onChange: ()
   const turnOn = (projectId: string | null) =>
     run(async () => {
       if (card.tool.kind === 'skill') {
-        reviewSkillInstall(card.tool.source, card.tool.name, projectId ?? undefined)
+        reviewSkillInstall(card.tool.source, card.tool.name, projectId ?? undefined, hostId)
         return
       }
       if (!server) throw new Error(t('Ramu no longer lists this server.'))
@@ -102,7 +102,7 @@ function Suggestion({ view, onChange }: { view: ToolSuggestionView; onChange: ()
         const connection = (await invoke('mcpConnectors.status')).connections.find(
           (entry) => entry.connection.id === connectionId,
         )?.connection
-        if (connection) await giveToAgents(connection).catch(() => {})
+        if (connection) await giveToAgents(connection)
       }
     })
   const finish = useCallback(
@@ -190,7 +190,7 @@ function Suggestion({ view, onChange }: { view: ToolSuggestionView; onChange: ()
               </Button>
             )}
             {canTurnOn && status.state === 'open' && card.tool.kind === 'plugin' && (
-              <Button variant="default" size="xs" disabled={busy} onClick={() => openPlugin(card.tool.name)}>
+              <Button variant="default" size="xs" disabled={busy} onClick={() => openPlugin(card.tool.name, hostId)}>
                 {t('Review plugin')}
               </Button>
             )}

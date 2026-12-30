@@ -1,4 +1,5 @@
 import { ruleCharacters, ruleDelivery, ruleDeliveryBlock } from '@ramu/shared/rules'
+import type { McpConnectionProblem, McpProblemKind } from '@ramu/shared/mcpProblem'
 import type { AgentSetupSnapshot, SetupItem, ToolRequirementStatus } from '@ramu/shared/agentSetup'
 import { RULE_TOTAL_LIMIT, type AgentProvider, type Rule } from '@ramu/shared/types'
 import type { McpConnectorAccountReadiness } from '@ramu/shared/mcp'
@@ -27,6 +28,7 @@ export interface SetupInputs {
     status: McpConnectorAccountReadiness['status']
     /** Its last check or call could not reach the service. */
     unreachable?: boolean
+    problem?: McpConnectionProblem
   }[]
   /** Connection ids the provider also loads from its own configuration, and the ones this thread hides. */
   duplicates?: ReadonlySet<string>
@@ -89,9 +91,28 @@ const DUPLICATE_NATIVE =
 
 const UNREACHABLE = 'It could not be reached last time. Open it in Customize → MCP servers to see why.'
 
+const unreachableReasons: Partial<Record<McpProblemKind, string>> = {
+  'service-unavailable': 'The service was down or did not answer last time. Open it in Customize → MCP servers.',
+  'no-network': 'This host had no way to reach it last time. Open it in Customize → MCP servers.',
+  'private-address': 'Its name leads to a private network address. Open it in Customize → MCP servers.',
+  certificate: 'Its security certificate could not be verified. Open it in Customize → MCP servers.',
+  'wrong-address': 'No MCP server answers at its address. Open it in Customize → MCP servers.',
+  'not-mcp': 'It answered, but not as an MCP server. Open it in Customize → MCP servers.',
+}
+
+/** Why a server's tools are missing here, in one of Ramu's own sentences. */
+function downReason(problem: McpConnectionProblem | undefined): string {
+  if (!problem) return UNREACHABLE
+  if (problem.storeLocked) return 'What is saved for it could not be read: this host’s credential store is locked.'
+  if (problem.start)
+    return 'Its command did not start or keeps stopping. Open it in Customize → MCP servers to see why.'
+  if (problem.statusCode === 429) return 'It had too many requests last time. Try again in a few minutes.'
+  return unreachableReasons[problem.kind] ?? UNREACHABLE
+}
+
 function hiddenOrBoth(
   connectionId: string,
-  { status, unreachable }: SetupInputs['connections'][number],
+  { status, unreachable, problem }: SetupInputs['connections'][number],
   hidden: readonly string[],
 ): Pick<SetupItem, 'state' | 'reason' | 'duplicate'> {
   const native = hidden.includes(connectionId)
@@ -102,7 +123,7 @@ function hiddenOrBoth(
       : status === 'ready'
         ? DUPLICATE_BOTH
         : unreachable
-          ? UNREACHABLE
+          ? downReason(problem)
           : connectionReasons[status],
     duplicate: { connectionId, use: native ? 'native' : 'both' },
   }
@@ -261,7 +282,7 @@ export function buildSetupSnapshot(input: SetupInputs): AgentSetupSnapshot {
         ? hiddenOrBoth(connection.connectionId, connection, input.hidden ?? [])
         : {
             state: connection.status === 'ready' ? 'configured' : 'omitted',
-            reason: connection.unreachable ? UNREACHABLE : connectionReasons[connection.status],
+            reason: connection.unreachable ? downReason(connection.problem) : connectionReasons[connection.status],
           }),
     })
   return {

@@ -336,6 +336,22 @@ describe('in a thread', () => {
     expect(await callAgent('a')).toBe(SUBAGENTS_OFF)
   })
 
+  it.each(['claude-code', 'codex'] as const)(
+    'gives a running %s thread the MCP servers turned on since it started, from its next message on',
+    async (provider) => {
+      let outdated = false
+      const launched = vi.fn(() => void (outdated = false))
+      svc.connectorCalls = () => ({ setReviewed: () => {}, escalate: () => {}, launched, outdated: () => outdated })
+      const id = await start('Fix the login page', provider)
+      await svc.send(id, 'Now the tests')
+      await vi.waitFor(() => expect(svc.get(id).state).toBe('idle'))
+      expect(launched).toHaveBeenCalledTimes(1)
+      outdated = true
+      await svc.send(id, 'And the docs')
+      await vi.waitFor(() => expect(launched).toHaveBeenCalledTimes(2))
+    },
+  )
+
   it('on Only when I ask, refuses Claude its own idea and allows it once the person asks', async () => {
     preferences = { ...preferences, subagents: 'asked' }
     const id = await start('Fix the login page')

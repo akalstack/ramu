@@ -143,7 +143,7 @@ export function ConnectorFields({
               : t(NEED_LABELS[need])}
           </span>
           {state === 'set-up' && (
-            <Button size="xs" type="button" onClick={() => openToolSettings('connectors')}>
+            <Button size="xs" type="button" onClick={() => openToolSettings('connectors', undefined, hostId)}>
               {t('Set up')}
             </Button>
           )}

@@ -31,7 +31,7 @@ const dot = (status: string) =>
 
 export function McpStatusDialog({ sessionId, onClose }: { sessionId: string; onClose: () => void }) {
   useLanguage()
-  const { invoke, isLocal } = useHost()
+  const { invoke, isLocal, id: hostId } = useHost()
   const { on } = useHostRuntime()
   const [status, setStatus] = useState<AgentMcpStatus | null>(null)
   const [busy, setBusy] = useState(false)
@@ -158,7 +158,7 @@ export function McpStatusDialog({ sessionId, onClose }: { sessionId: string; onC
           className="mr-auto"
           onClick={() => {
             onClose()
-            openToolSettings('mcp')
+            openToolSettings('mcp', undefined, hostId)
           }}
         >
           <Settings size={14} />

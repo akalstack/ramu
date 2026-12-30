@@ -4,7 +4,16 @@ import { ActionError } from './Screen'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, View } from 'react-native'
 import { administerRefusal, type AdministerBlock } from '@ramu/shared/devicePermissions'
-import { mcpServerIsOn, mcpSwitchStep, savedToolChoice } from '@ramu/shared/mcp'
+import {
+  mcpServerIsOn,
+  mcpSignInMark,
+  mcpSignInsEnded,
+  mcpSwitchStep,
+  readyToTurnOn,
+  savedToolChoice,
+  toolChangesText,
+  type McpSignInsOpen,
+} from '@ramu/shared/mcp'
 import type {
   McpConnectorToolChoice,
   McpConnectorConnection,
@@ -29,7 +38,7 @@ import {
   type McpUse,
 } from '@ramu/shared/mcpUse'
 import { displayName } from '@ramu/shared/browseCatalog'
-import { mcpProblemView, mcpServerHost } from '@ramu/shared/mcpProblem'
+import { mcpProblemView, mcpServerHost, movedMcpServer } from '@ramu/shared/mcpProblem'
 import { AGENT_PROVIDERS, providerName } from '@ramu/shared/providers/providers'
 import { mcpLogins } from '@ramu/shared/toolSync'
 import { Download, Plus } from '../icons'
@@ -92,7 +101,12 @@ export function McpServers({
   const [flips, setFlips] = useState<Record<string, boolean>>({})
   const [openId, setOpenId] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
-  const [busy, setBusy] = useState<string | null>(null)
+  // What is under way, each on its own, so one server that is slow holds up no other.
+  const [busy, setBusy] = useState<readonly string[]>([])
+  const isBusy = (key: string) => busy.includes(key)
+  // Why a server could not be turned on, until it is tried again.
+  const [refused, setRefused] = useState<Record<string, string>>({})
+  const [signIns, setSignIns] = useState<McpSignInsOpen>({})
   const [found, setFound] = useState<FoundMcpServers | null>(null)
   const [importing, setImporting] = useState<{ start?: string } | null>(null)
   const [failed, setFailed] = useState<Record<string, string>>({})
@@ -123,16 +137,20 @@ export function McpServers({
   const loginsFor = (connection: Pick<McpConnectorConnection, 'providers' | 'logins'>) =>
     preferences ? mcpLogins(preferences, connection) : []
   const canAdminister = status?.canAdminister === true
-  const act = async (key: string, work: () => Promise<unknown>) => {
-    setBusy(key)
+  const act = async (
+    key: string,
+    work: () => Promise<unknown>,
+    failed: (reason: unknown) => void = (reason) => showError(messageOf(reason), { again: true }),
+  ) => {
+    setBusy((all) => [...all, key])
     try {
       await work()
       return true
     } catch (reason) {
-      showError(messageOf(reason), { again: true })
+      failed(reason)
       return false
     } finally {
-      setBusy(null)
+      setBusy((all) => all.filter((entry) => entry !== key))
       void load()
     }
   }
@@ -173,19 +191,43 @@ export function McpServers({
       failed: (reason) => showError(`${say('Could not save')}: ${messageOf(reason)}`, { again: true }),
     })
   }
-  const turnOn = (connection: McpConnectorConnection) =>
-    act(connection.id, async () => {
-      const logins = loginsFor(connection)
-      if (!logins.length) throw new Error(say('No agent this server is offered to is signed in here.'))
-      await call('mcpConnectors.turnOn', connection.id, logins)
-    })
+  /** Gives a server to the logins that have it, or to every login it is for; its details say why when it could not. */
+  const turnOn = (connection: McpConnectorConnection, given: Entry['granted'] = []) => {
+    setRefused(({ [connection.id]: _gone, ...rest }) => rest)
+    return act(
+      connection.id,
+      async () => {
+        const logins = given.length
+          ? given.map(({ provider, accountId }) => ({ provider, accountId }))
+          : loginsFor(connection)
+        if (!logins.length) throw new Error(say('No agent this server is offered to is signed in here.'))
+        await call('mcpConnectors.turnOn', connection.id, logins)
+      },
+      (reason) => setRefused((all) => ({ ...all, [connection.id]: messageOf(reason) })),
+    )
+  }
+  /** Waits for a sign-in this phone opened, by that server's own state; one that needed no page is done already. */
+  const signInStarted = async (connection: McpConnectorConnection, opened: boolean) => {
+    const next = await call('mcpConnectors.status')
+    setStatus(next)
+    const entry = next.connections.find((item) => item.connection.id === connection.id)
+    if (opened) setSignIns((all) => ({ ...all, [connection.id]: mcpSignInMark(entry) }))
+    else if (entry && readyToTurnOn(entry)) void turnOn(connection, entry.granted)
+  }
+  useEffect(() => {
+    if (!status || !Object.keys(signIns).length) return
+    const { ended, still } = mcpSignInsEnded(signIns, status.connections)
+    if (!ended.length) return
+    setSignIns(still)
+    for (const entry of ended) if (readyToTurnOn(entry)) void turnOn(entry.connection, entry.granted)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- each sign-in ends once, when the host's list says so
+  }, [status, signIns])
   const addRecommended = (server: (typeof RECOMMENDED_MCP_SERVERS)[number]) =>
     void act(`recommended:${server.url}`, async () => {
       const saved = await call('mcpConnectors.save', recommendedConnection(server, null, [...AGENT_PROVIDERS]))
-      const logins = loginsFor(saved)
-      if (logins.length) await call('mcpConnectors.turnOn', saved.id, logins).catch(() => {})
       // One that asks for a sign-in opens on it next.
       setOpenId(saved.id)
+      void turnOn(saved)
     })
   useEffect(() => {
     if (!ask || !status) return
@@ -224,13 +266,7 @@ export function McpServers({
       setImporting(null)
       if (added.length === 1) setOpenId(added[0]!)
       // Connecting for the first time can take a while and holds nothing else up.
-      for (const connection of ready) {
-        const logins = loginsFor(connection)
-        if (logins.length)
-          void call('mcpConnectors.turnOn', connection.id, logins)
-            .catch(() => {})
-            .finally(() => void load())
-      }
+      for (const connection of ready) void turnOn(connection)
     })
   /**
    * Who uses a server: logins that keep it keep their tools, and ones just added get the tools the others have, each
@@ -264,7 +300,9 @@ export function McpServers({
       if (entry.needs?.length) return say('Needs {0}', { 0: entry.needs.join(', ') })
       const problem = mcpProblemView(entry, say)
       if (problem) return problem.state
-      if (!entry.granted?.length) return say('Not on yet')
+      if (entry.turnOnAgain) return say('Changed, turn it on again')
+      if (!entry.granted?.length) return refused[connection.id] ?? say('Not on yet')
+      if (entry.changes) return say('Tools changed')
       return entry.toolCount ? say('{0} tools', { 0: entry.toolCount }) : ''
     })()
     return [
@@ -404,7 +442,7 @@ export function McpServers({
                     size="sm"
                     title={say('Import')}
                     accessibilityLabel={say('Import {name}', { name: server.name })}
-                    disabled={!canAdminister || busy !== null || !!server.blocked}
+                    disabled={!canAdminister || isBusy(server.key) || isBusy('import') || !!server.blocked}
                     onPress={() => startImport(server.key)}
                   />
                   <Button
@@ -412,7 +450,7 @@ export function McpServers({
                     size="sm"
                     title={say('Stop sharing')}
                     accessibilityLabel={say('Stop sharing {name}', { name: server.name })}
-                    disabled={!canAdminister || busy !== null}
+                    disabled={!canAdminister || isBusy(server.key)}
                     onPress={() => void act(server.key, () => call('mcpConnectors.stopSharing', server.key))}
                   />
                 </View>
@@ -450,8 +488,8 @@ export function McpServers({
                   <RowLabel title={server.title} help={say(server.description)} />
                   {canAdminister ? (
                     <RowAction
-                      label={busy === `recommended:${server.url}` ? say('Adding…') : say('Add')}
-                      onPress={() => busy === null && addRecommended(server)}
+                      label={isBusy(`recommended:${server.url}`) ? say('Adding…') : say('Add')}
+                      onPress={() => !isBusy(`recommended:${server.url}`) && addRecommended(server)}
                     />
                   ) : null}
                 </Row>
@@ -465,11 +503,12 @@ export function McpServers({
         open={adding}
         hostId={hostId}
         folder={folder}
-        loginsFor={loginsFor}
         onClose={() => setAdding(false)}
-        onAdded={(id) => {
+        onAdded={(connection, problem, more) => {
           void load()
-          setOpenId(id)
+          if (!more) setOpenId(connection.id)
+          if (problem) setRefused((all) => ({ ...all, [connection.id]: problem }))
+          else void turnOn(connection)
         }}
       />
       <Sheet open={!!importing && !!found} onClose={() => setImporting(null)} title={say('Import MCP servers')}>
@@ -479,7 +518,7 @@ export function McpServers({
             found={found}
             providerManaged={status?.providerManaged}
             start={importing.start}
-            busy={busy === 'import'}
+            busy={isBusy('import')}
             failed={failed}
             canAdminister={canAdminister}
             onImport={importServers}
@@ -496,7 +535,9 @@ export function McpServers({
             describe={describe(open)}
             canAdminister={canAdminister}
             refusal={administerRefusal(status?.administerBlock)}
-            working={busy === open.connection.id}
+            working={isBusy(open.connection.id)}
+            refused={refused[open.connection.id]}
+            signingIn={open.connection.id in signIns}
             logins={loginsFor(open.connection)}
             loginChoice={status?.loginChoice === true}
             accessModes={status?.accessModes === true}
@@ -522,6 +563,11 @@ export function McpServers({
             onStopSharing={(key) => void act(open.connection.id, () => call('mcpConnectors.stopSharing', key))}
             onEnabled={(value) => toggle(open, value)}
             onTurnOn={() => void turnOn(open.connection)}
+            onSignInStarted={(opened) => signInStarted(open.connection, opened)}
+            onUseAddress={() => {
+              const moved = movedMcpServer(open)
+              if (moved) void act(open.connection.id, () => call('mcpConnectors.save', moved, open.connection.id))
+            }}
             onConnector={(id) => {
               setOpenId(null)
               onOpenConnector(id)
@@ -561,6 +607,8 @@ function ServerDetail({
   canAdminister,
   refusal,
   working,
+  refused,
+  signingIn,
   logins,
   loginChoice,
   accessModes,
@@ -571,6 +619,8 @@ function ServerDetail({
   onStopSharing,
   onEnabled,
   onTurnOn,
+  onSignInStarted,
+  onUseAddress,
   onConnector,
   onChanged,
   onRemove,
@@ -583,6 +633,10 @@ function ServerDetail({
   /** Why changes are off here, in the host's words. */
   refusal: string
   working: boolean
+  /** Why it could not be turned on the last time. */
+  refused: string | undefined
+  /** A sign-in opened on this phone that has not ended. */
+  signingIn: boolean
   logins: Logins
   /** Whether the host keeps a choice of logins per server. */
   loginChoice: boolean
@@ -597,6 +651,9 @@ function ServerDetail({
   onStopSharing: (key: string) => void
   onEnabled: (enabled: boolean) => void
   onTurnOn: () => void
+  onSignInStarted: (opened: boolean) => Promise<void>
+  /** Saves the address the server moved to in place of the one it had. */
+  onUseAddress: () => void
   onConnector: (id: string) => void
   onChanged: () => void
   onRemove: () => void
@@ -604,7 +661,11 @@ function ServerDetail({
   const say = useSay()
   const store = useStore()
   const { connection } = entry
-  const [tools, setTools] = useState<McpConnectorInspection['tools'] | null>(null)
+  const [inspection, setInspection] = useState<McpConnectorInspection | null>(null)
+  const tools = inspection?.tools ?? null
+  /** The tools under review, by their catalog: another change closes it, so nothing unseen is kept. */
+  const [reviewing, setReviewing] = useState<string | null>(null)
+  const [keeping, setKeeping] = useState(false)
   const paged = usePaged(tools ?? [], 100)
   const [checking, setChecking] = useState(false)
   const [checkError, setCheckError] = useState('')
@@ -627,20 +688,45 @@ function ServerDetail({
   const where = placeOfScope(connection.scope)
   const check = async () => {
     const first = logins[0]
-    if (!first) return setCheckError(say('No agent this server is offered to is signed in here.'))
+    if (!first) {
+      setCheckError(say('No agent this server is offered to is signed in here.'))
+      return null
+    }
     setChecking(true)
     setCheckError('')
     try {
-      const inspection = await store.invoke(hostId, 'mcpConnectors.check', connection.id, {
+      const found = await store.invoke(hostId, 'mcpConnectors.check', connection.id, {
         ...first,
         projectId: connection.scope.hostWide ? null : (connection.scope.projectIds[0] ?? null),
       })
-      setTools(inspection.tools)
+      setInspection(found)
+      return found
     } catch (reason) {
       setCheckError(messageOf(reason))
+      return null
     } finally {
       setChecking(false)
     }
+  }
+  /** Opens the review on the tools as they are now, reading them first when this phone has older ones. */
+  const review = async () => {
+    const seen = inspection?.catalogRevision === entry.changes?.catalogRevision ? inspection : await check()
+    if (!seen) return
+    if (seen !== inspection) onChanged()
+    setReviewing(seen.catalogRevision)
+  }
+  const keep = (catalogRevision: string) => {
+    setKeeping(true)
+    void store
+      .invoke(hostId, 'mcpConnectors.acceptChanges', connection.id, catalogRevision)
+      .then(
+        () => setReviewing(null),
+        (reason) => showError(messageOf(reason), { again: true }),
+      )
+      .finally(() => {
+        setKeeping(false)
+        onChanged()
+      })
   }
   const saveSecret = async () => {
     if (!secret) return
@@ -788,19 +874,27 @@ function ServerDetail({
               label={say('Sign in')}
               disabled={!canAdminister}
               said={entry.reason}
-              onDone={() => {
-                onChanged()
-                if (!turnedOn && logins.length) onTurnOn()
-              }}
+              waiting={signingIn}
+              onStarted={onSignInStarted}
+              onDone={onChanged}
             />
           ) : problem.action === 'try-again' ? (
             <View style={{ flexDirection: 'row' }}>
               <Button
                 kind="secondary"
                 title={say('Try again')}
-                busy={checking}
+                busy={checking || working}
                 disabled={!canAdminister}
-                onPress={() => void check()}
+                onPress={() => (turnedOn ? void check() : onTurnOn())}
+              />
+            </View>
+          ) : problem.action === 'use-address' ? (
+            <View style={{ flexDirection: 'row' }}>
+              <Button
+                kind="secondary"
+                title={say('Use this address')}
+                disabled={!canAdminister || working}
+                onPress={onUseAddress}
               />
             </View>
           ) : problem.action === 'edit' && entry.status === 'failed' ? (
@@ -831,15 +925,84 @@ function ServerDetail({
           onOthers={(id, on) => place(withOthers(connection.scope, id, on))}
         />
       )}
-      {!problem && enabled && !turnedOn && !missing.length ? (
-        <View style={{ paddingHorizontal: space.l, paddingTop: space.m, flexDirection: 'row' }}>
-          <Button
-            title={working ? say('Turning on…') : say('Turn on')}
-            busy={working}
+      {!problem && connection.enabled && !turnedOn && !missing.length ? (
+        <View style={{ paddingHorizontal: space.l, paddingTop: space.m, gap: space.s }}>
+          {entry.turnOnAgain ? (
+            <T size={font.caption} tone="text2">
+              {say('Its address or command changed, so its tools have to be turned on again.')}
+            </T>
+          ) : null}
+          {refused && !working ? <ActionError size={font.caption}>{refused}</ActionError> : null}
+          <View style={{ flexDirection: 'row' }}>
+            <Button
+              title={working ? say('Turning on…') : refused ? say('Try again') : say('Turn on')}
+              busy={working}
+              disabled={!canAdminister}
+              onPress={onTurnOn}
+            />
+          </View>
+        </View>
+      ) : null}
+      {!problem && connection.enabled && entry.offersSignIn ? (
+        <View style={{ paddingHorizontal: space.l, paddingTop: space.m, gap: space.s }}>
+          <T size={font.caption} tone="text2">
+            {say('It works without signing in. With your account it may offer more.')}
+          </T>
+          <McpSignIn
+            hostId={hostId}
+            connectionId={connection.id}
+            label={say('Sign in')}
             disabled={!canAdminister}
-            onPress={onTurnOn}
+            waiting={signingIn}
+            onStarted={onSignInStarted}
+            onDone={onChanged}
           />
         </View>
+      ) : null}
+      {connection.enabled && entry.changes ? (
+        <SheetGroup
+          footer={
+            reviewing === entry.changes.catalogRevision
+              ? say(
+                  'Changed tools follow each thread’s access mode until you keep them. New tools stay off; turn them on in the list of tools.',
+                )
+              : undefined
+          }
+        >
+          {reviewing === entry.changes.catalogRevision ? (
+            <>
+              {[...entry.changes.changed, ...entry.changes.added].map((name) => (
+                <SheetOption
+                  key={name}
+                  title={name}
+                  help={[
+                    entry.changes!.added.includes(name) ? say('New') : say('Changed'),
+                    tools?.find((tool) => tool.name === name)?.description ?? '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                />
+              ))}
+              <SheetOption
+                title={keeping ? say('Saving…') : say('Keep my choices')}
+                help={
+                  entry.changes.removed.length
+                    ? say('No longer there: {0}', { 0: entry.changes.removed.join(', ') })
+                    : undefined
+                }
+                disabled={!canAdminister || keeping}
+                onPress={() => keep(entry.changes!.catalogRevision)}
+              />
+            </>
+          ) : (
+            <SheetOption
+              title={say('Review changed tools')}
+              help={toolChangesText(entry.changes, say)}
+              disabled={!canAdminister || checking || working}
+              onPress={() => void review()}
+            />
+          )}
+        </SheetGroup>
       ) : null}
       {accessModes ? (
         <ToolsChoice hostId={hostId} entries={[entry]} disabled={!canAdminister || working} onChanged={onChanged} />
@@ -851,7 +1014,7 @@ function ServerDetail({
             size="sm"
             title={checking ? say('Connecting…') : say('Check connection')}
             busy={checking}
-            disabled={!enabled || !canAdminister}
+            disabled={!connection.enabled || !canAdminister}
             onPress={() => void check()}
           />
         }

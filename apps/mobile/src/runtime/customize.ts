@@ -1,7 +1,7 @@
 // The phone's Customize rules, kept free of React Native so they run under node --test: an MCP server's form and the
 // calls it makes, a pasted JSON config, a switch that shows its change at once, and the skills.sh search.
 import type { RamuMethods } from '@ramu/shared/api'
-import type { McpConnectorConnection } from '@ramu/shared/mcp'
+import { mcpAddressProblem, type McpConnectorConnection } from '@ramu/shared/mcp'
 import { AGENT_PROVIDERS } from '@ramu/shared/providers/providers'
 import type { AgentProvider, DirectorySkill, ManagedSkill } from '@ramu/shared/types'
 
@@ -57,15 +57,8 @@ const filled = (pairs: readonly McpPair[]) => pairs.filter((pair) => pair.name.t
 export function mcpFormProblem(form: McpForm): string | null {
   if (!form.name.trim()) return 'Name the server.'
   if (form.kind === 'address') {
-    let url: URL
-    try {
-      url = new URL(form.url.trim())
-    } catch {
-      return 'Enter the server’s address, starting with https://.'
-    }
-    if (url.protocol !== 'https:') return 'Enter the server’s address, starting with https://.'
-    if (url.username || url.password || url.search || url.hash)
-      return 'Leave keys out of the address and add them as headers below.'
+    const problem = mcpAddressProblem(form.url)
+    if (problem) return problem
   } else {
     if (!form.command.trim()) return 'Enter the command that starts the server.'
     if (!absolute(form.command.trim())) return 'Use the command’s full path on the host, such as /usr/local/bin/npx.'
@@ -108,26 +101,22 @@ export function mcpDefinition(
 }
 
 /**
- * Adds a server from the form: saved, its secrets stored on the host, then turned on for every signed-in login it is
- * offered to, as the desktop does. Turning on may fail (a sign-in it needs); the server stays added and its row says so.
+ * Adds a server from the form: saved, then its secrets stored on the host. A secret that could not be stored leaves the
+ * server added with the reason, since adding it again would make a second one.
  */
 export async function addMcpServer(
   call: HostCall,
   form: McpForm,
-  loginsFor: (connection: McpConnectorConnection) => { provider: AgentProvider; accountId: string }[],
-): Promise<{ connection: McpConnectorConnection; on: boolean }> {
+): Promise<{ connection: McpConnectorConnection; problem?: string }> {
   const { definition, secrets } = mcpDefinition(form)
   const connection = await call('mcpConnectors.save', definition)
-  for (const secret of secrets)
-    await call('mcpConnectors.setSecret', connection.id, secret.kind, secret.name, secret.value)
-  const logins = loginsFor(connection)
-  const on = logins.length
-    ? await call('mcpConnectors.turnOn', connection.id, logins).then(
-        () => true,
-        () => false,
-      )
-    : false
-  return { connection, on }
+  try {
+    for (const secret of secrets)
+      await call('mcpConnectors.setSecret', connection.id, secret.kind, secret.name, secret.value)
+  } catch (reason) {
+    return { connection, problem: messageOf(reason) }
+  }
+  return { connection }
 }
 
 const record = (value: unknown): Record<string, unknown> | null =>

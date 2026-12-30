@@ -21,6 +21,8 @@ const session: ExternalMcpSession = {
 }
 const catalog = mcpConnectorCatalogRevision([{ name: 'read_issue', inputSchema: { type: 'object' } }])
 
+const tool = (name: string) => ({ name, inputSchema: { type: 'object' as const } })
+
 function setup() {
   let saved: McpConnectorPolicyState | undefined
   let fail = false
@@ -80,7 +82,7 @@ describe('MCP connector account consent', () => {
     addAccount('account-a')
     const restarted = new McpConnectorPolicy('host-a', storage)
     for (const accountId of ['account-a', 'account-b'])
-      expect(restarted.authorize({ ...session, accountId }, connection.id, catalog, 'read_issue')).toMatchObject({
+      expect(restarted.authorize({ ...session, accountId }, connection.id, catalog, tool('read_issue'))).toMatchObject({
         alwaysAllowed: true,
         action: 'read',
       })
@@ -142,22 +144,21 @@ describe('MCP connector authorization boundary', () => {
     addAccount('account-a')
     approve()
     expect(access('account-a', changes)).toBe('disabled')
-    expect(() => policy.authorize({ ...session, ...changes }, connection.id, catalog, 'read_issue')).toThrow()
+    expect(() => policy.authorize({ ...session, ...changes }, connection.id, catalog, tool('read_issue'))).toThrow()
   })
 
   it('keeps write and per-call review policy regardless of wrapper name or tool hints', () => {
     const { policy, connection, addAccount, approve } = setup()
     addAccount('account-a')
     approve()
-    expect(policy.authorize(session, connection.id, catalog, 'update_issue')).toMatchObject({
+    expect(policy.authorize(session, connection.id, catalog, tool('update_issue'))).toMatchObject({
       action: 'write',
       alwaysAllowed: false,
     })
     for (const name of ['mcp__ramu__read_issue', 'tool_invoke', 'unknown', 'read_issue;update_issue'])
-      expect(() => policy.authorize(session, connection.id, catalog, name)).toThrow('outside approved')
-    expect(() => policy.authorize(session, 'forged', catalog, 'read_issue')).toThrow('Unknown')
+      expect(() => policy.authorize(session, connection.id, catalog, tool(name))).toThrow('outside approved')
+    expect(() => policy.authorize(session, 'forged', catalog, tool('read_issue'))).toThrow('Unknown')
     expect(policy.access(session, connection.id).status).toBe('not-checked')
-    expect(policy.access(session, connection.id, 'changed-schema').status).toBe('approval-needed')
   })
 
   it('cannot broaden an approval to other projects or host-wide access', () => {
@@ -197,7 +198,7 @@ describe('MCP connector authorization boundary', () => {
       accountId: 'account-a',
       tools: [{ name: 'update_issue', action: 'read', approval: 'connection' }],
     })
-    expect(policy.authorize(session, connection.id, catalog, 'update_issue')).toMatchObject({
+    expect(policy.authorize(session, connection.id, catalog, tool('update_issue'))).toMatchObject({
       action: 'write',
       alwaysAllowed: false,
     })
@@ -225,7 +226,7 @@ describe('one choice for every tool of a server', () => {
     expect(tools(policy)).toEqual([allowed, allowed, allowed])
     expect(tools(new McpConnectorPolicy('host-a', storage))).toEqual([allowed, allowed, allowed])
     // A tool with no approval is off, whatever the choice for all.
-    expect(() => policy.authorize(session, connection.id, catalog, 'delete_issue')).toThrow('outside approved')
+    expect(() => policy.authorize(session, connection.id, catalog, tool('delete_issue'))).toThrow('outside approved')
     policy.restoreApprovals(before)
     expect(tools(policy)).toEqual([mixed, mixed, mixed])
   })
@@ -249,27 +250,23 @@ describe('one choice for every tool of a server', () => {
     addAccount('account-a')
     approve()
     policy.allowTools(connection.id, 'update_issue')
-    expect(policy.authorize(session, connection.id, catalog, 'update_issue')).toMatchObject({ alwaysAllowed: true })
+    expect(policy.authorize(session, connection.id, catalog, tool('update_issue'))).toMatchObject({
+      alwaysAllowed: true,
+    })
     policy.setApprovals([connection.id], 'ask')
     policy.allowTools(connection.id)
-    expect(policy.authorize(session, connection.id, catalog, 'read_issue')).toMatchObject({ alwaysAllowed: true })
+    expect(policy.authorize(session, connection.id, catalog, tool('read_issue'))).toMatchObject({ alwaysAllowed: true })
   })
 })
 
 describe('MCP connector revision and persistence safety', () => {
   it.each<Partial<Omit<McpConnectorConnection, 'id' | 'hostId' | 'revision'>>>([
     { serviceAccountId: 'service-bob' },
-    { scope: { projectIds: ['project-a', 'project-b'], hostWide: false } },
-    { providers: ['claude-code'] as McpConnectorConnection['providers'] },
     { transport: { type: 'http' as const, url: 'https://other.example.test/mcp', headerSecretRefs: {} } },
     {
-      transport: {
-        type: 'http' as const,
-        url: 'https://mcp.example.test/mcp',
-        headerSecretRefs: { Authorization: 'new-secret-id' },
-      },
+      transport: { type: 'stdio' as const, command: '/bin/issues', args: [], cwd: '/tmp', envSecretRefs: {} },
     },
-  ])('invalidates approvals on security-relevant definition changes %j', (change) => {
+  ])('ends approvals when it becomes another server or account %j', (change) => {
     const { policy, connection, addAccount, approve, access } = setup()
     addAccount('account-a')
     approve()
@@ -277,6 +274,27 @@ describe('MCP connector revision and persistence safety', () => {
     expect(changed.revision).not.toBe(connection.revision)
     expect(access()).toBe('approval-needed')
     expect(policy.snapshot().grants).toEqual([])
+    expect(policy.mustTurnOnAgain(connection.id)).toBe(true)
+  })
+
+  it.each<Partial<Omit<McpConnectorConnection, 'id' | 'hostId' | 'revision'>>>([
+    { scope: { projectIds: ['project-a', 'project-b'], hostWide: false } },
+    { providers: ['claude-code'] as McpConnectorConnection['providers'] },
+    {
+      transport: {
+        type: 'http' as const,
+        url: 'https://mcp.example.test/mcp',
+        headerSecretRefs: { Authorization: 'new-secret-id' },
+      },
+    },
+  ])('keeps the tool choices of the same server at the same address %j', (change) => {
+    const { policy, connection, addAccount, approve, access } = setup()
+    addAccount('account-a')
+    approve()
+    const changed = policy.saveConnection({ ...input, ...change }, connection.id)
+    expect(changed.revision).not.toBe(connection.revision)
+    expect(access()).toBe('approved')
+    expect(policy.mustTurnOnAgain(connection.id)).toBe(false)
   })
 
   it('rename and disable preserve stable identity but disabled calls fail immediately', () => {
@@ -292,7 +310,7 @@ describe('MCP connector revision and persistence safety', () => {
     policy.saveConnection(input, connection.id)
     expect(access()).toBe('approved')
     policy.removeConnection(connection.id)
-    expect(() => policy.authorize(session, connection.id, catalog, 'read_issue')).toThrow('Unknown')
+    expect(() => policy.authorize(session, connection.id, catalog, tool('read_issue'))).toThrow('Unknown')
     expect(policy.snapshot().grants).toEqual([])
   })
 
@@ -393,12 +411,12 @@ describe('MCP connector chat app scope', () => {
     const { policy, connection, access } = chatOnly()
     expect(access('account-a', chatThread(false))).toBe('disabled')
     expect(() =>
-      policy.authorize({ ...session, ...chatThread(false) }, connection.id, catalog, 'turn_on_light'),
+      policy.authorize({ ...session, ...chatThread(false) }, connection.id, catalog, tool('turn_on_light')),
     ).toThrow('outside this session scope')
     policy.setScope(connection.id, { projectIds: [], hostWide: false, channels: [{ id: WHATSAPP, others: true }] })
     expect(access('account-a', chatThread(false))).toBe('approved')
     expect(
-      policy.authorize({ ...session, ...chatThread(false) }, connection.id, catalog, 'turn_on_light'),
+      policy.authorize({ ...session, ...chatThread(false) }, connection.id, catalog, tool('turn_on_light')),
     ).toMatchObject({ action: 'write' })
   })
 

@@ -336,7 +336,7 @@ test('an offline host shown says so and is not read, whatever the other hosts an
 })
 
 /** The header's host choice, with React's state kept between calls so a choice can be followed. */
-function hostChoice(store, asked) {
+function hostChoice(store, asked, onChosen) {
   const module = { exports: {} }
   const source = readFileSync(new URL('../src/components/SettingsChrome.tsx', import.meta.url), 'utf8')
   const state = []
@@ -364,7 +364,7 @@ function hostChoice(store, asked) {
   )
   return () => {
     slot = 0
-    return module.exports.useHostChoice(asked)
+    return module.exports.useHostChoice(asked, onChosen)
   }
 }
 
@@ -390,6 +390,16 @@ test('a link’s host wins, an offline browsing host is passed over, and one lin
   const alone = hostChoice({ computers: [host, { ...other, status: 'revoked' }], selected: 'h1' })()
   assert.equal(alone.subtitle, undefined)
   assert.equal(alone.sheet, null)
+})
+
+test('Customize keeps the host chosen in it, shows it while offline, and leaves the browsing host alone', () => {
+  const kept = []
+  const store = { computers: [host, other], selected: 'h1' }
+  const choose = hostChoice(store, undefined, (id) => kept.push(id))
+  choose().choose('h2')
+  assert.deepEqual([choose().host, store.selected, kept], ['h2', 'h1', ['h2']])
+  store.computers = [host, { ...other, status: 'offline' }]
+  assert.equal(hostChoice(store, kept[0])().host, 'h2')
 })
 
 test('a thread without a title is named by what it runs, and an empty host says so', () => {

@@ -198,30 +198,18 @@ export const registerMcpConnectorHandlers: RegisterHandlers = (ctx) => {
           choices = asThere
           others = 'off'
         }
-        // Each login is known to MCP connector before it is given access, as one added by hand would be.
-        const known = manager.policy.snapshot().accounts
-        for (const login of logins)
-          if (!known.some((entry) => entry.provider === login.provider && entry.accountId === login.accountId))
-            manager.saveAccount({ ...login, shareApprovals: false })
-        // One check reads the server's tools; its catalog is the same whichever login asks.
-        const inspection = await manager.check(connectionId, {
-          ...logins[0]!,
-          projectId: connection.scope.hostWide ? null : (connection.scope.projectIds[0] ?? null),
-        })
-        // Turned on again, each login keeps what was chosen for it, and a tool turned off stays off.
-        const next = logins.map((login) => {
-          const earlier = manager.policy
-            .snapshot()
-            .grants.filter(
-              (entry) =>
-                entry.connectionId === connectionId &&
-                entry.provider === login.provider &&
-                entry.accountIds.includes(login.accountId),
-            )
+        const inspection = await manager.turnOn(connectionId, logins, choices, (names, earlier, added) => {
+          // Turned on again, each login keeps what was chosen for it, and a tool turned off stays off.
           const wasOff = earlier.every((entry) => entry.off) ? earlier.flatMap((entry) => entry.off!) : undefined
-          const chosen = inspection.tools.map(({ name }) => ({
+          const had = new Set(earlier.flatMap((entry) => entry.tools.map((tool) => tool.name)))
+          const saved = (name: string) => {
+            const choice = savedToolChoice(name, earlier, wasOff)
+            // What was always allowed says nothing about a tool this login never had.
+            return choice === 'allow' && !had.has(name) ? 'ask' : choice
+          }
+          const chosen = names.map((name) => ({
             name,
-            choice: choices[name] ?? (others === 'off' ? 'off' : savedToolChoice(name, earlier, wasOff)),
+            choice: choices[name] ?? (others === 'off' || added.has(name) ? 'off' : saved(name)),
           }))
           const tools = chosen.flatMap(({ name, choice }) =>
             choice === 'off'
@@ -235,32 +223,21 @@ export const registerMcpConnectorHandlers: RegisterHandlers = (ctx) => {
                 ],
           )
           if (!tools.length) throw new Error('Leave at least one tool on, or turn the server off instead.')
-          return {
-            login,
-            earlier,
-            tools,
-            off: chosen.filter((tool) => tool.choice === 'off').map((tool) => tool.name),
-          }
+          // A tool nobody chose about yet is not one the person turned off.
+          const off = chosen.filter(({ name, choice }) => choice === 'off' && (name in choices || !added.has(name)))
+          return { tools, off: off.map(({ name }) => name) }
         })
-        for (const { login, earlier, tools, off } of next) {
-          // An older, stricter grant would otherwise win.
-          for (const entry of earlier)
-            if (manager.policy.snapshot().grants.some((grant) => grant.id === entry.id)) manager.policy.revoke(entry.id)
-          manager.approve({
-            connectionId,
-            revision: inspection.revision,
-            catalogRevision: inspection.catalogRevision,
-            provider: login.provider,
-            accountId: login.accountId,
-            scope: connection.scope,
-            tools,
-            off,
-          })
-        }
         importApplied(connectionId)
         takeChoices(ctx.workspace, connectionId)
-        return inspection
+        // Their names say what was turned on. The descriptions can be hundreds of kB, which `check` gives to whoever
+        // chooses tools.
+        return { ...inspection, tools: inspection.tools.map(({ name }) => ({ name, inputSchema: {} })) }
       },
+    },
+    /** Keeps every choice after a look at what the server changed about its tools. */
+    'mcpConnectors.acceptChanges': {
+      args: z.tuple([id, z.string().min(1).max(200)]),
+      run: (connectionId: string, catalogRevision: string) => admin().acceptChanges(connectionId, catalogRevision),
     },
     /** Every tool that is on, of these servers or of all, by the access mode or always allowed; tools turned off stay off. */
     'mcpConnectors.setApprovals': {
@@ -286,6 +263,7 @@ export const registerMcpConnectorHandlers: RegisterHandlers = (ctx) => {
         return grant
       },
     },
+    'mcpConnectors.output': { args: z.tuple([id]), run: (connectionId: string) => admin().output(connectionId) },
     'mcpConnectors.signIn': { args: z.tuple([id]), run: (connectionId: string) => admin().signIn(connectionId) },
     'mcpConnectors.completeSignIn': {
       args: z.tuple([id, z.string().min(1).max(4000)]),

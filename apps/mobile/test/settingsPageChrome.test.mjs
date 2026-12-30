@@ -10,7 +10,7 @@ test('a settings page names its scope in the bar under the title, not as a line 
   const page = read('../src/app/settings/[section].tsx')
   assert.match(page, /<SettingsHeader[^>]*\bscope=\{id\}/s)
   assert.doesNotMatch(page, /<PageScope\b/)
-  assert.match(read('../src/components/SettingsChrome.tsx'), /subtitle=\{\s*scope \|\| host \? \(?\s*<PageScope\b/)
+  assert.match(read('../src/components/SettingsChrome.tsx'), /subtitle=\{\s*scope \? \(?\s*<PageScope\b/)
 })
 
 test('an every-host page offers its chooser in the bar and shows and edits the host chosen there', () => {

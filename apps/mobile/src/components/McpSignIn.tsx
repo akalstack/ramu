@@ -18,6 +18,8 @@ export function McpSignIn({
   label,
   disabled,
   said,
+  waiting,
+  onStarted,
   onDone,
 }: {
   hostId: string
@@ -27,11 +29,17 @@ export function McpSignIn({
   disabled?: boolean
   /** The failure the screen around it already explains, in the host's words, so it is not said twice. */
   said?: string
+  /** Whether the host still waits for this sign-in, where the screen around it follows that. */
+  waiting?: boolean
+  /** Told once the sign-in began, and whether a page has to be opened for it. */
+  onStarted?: (opened: boolean) => Promise<void>
   onDone: () => void
 }) {
   const say = useSay()
   const store = useStore()
-  const [stage, setStage] = useState<'idle' | 'browser' | 'paste'>('idle')
+  const [begun, setStage] = useState<'idle' | 'browser' | 'paste'>('idle')
+  // Finished, declined or timed out on the host: there is nothing left to wait for here.
+  const stage = waiting === false ? 'idle' : begun
   const [address, setAddress] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -50,6 +58,7 @@ export function McpSignIn({
     run(async () => {
       const started = await store.invoke(hostId, 'mcpConnectors.signIn', connectionId)
       // Stored tokens still work: nothing to open.
+      await onStarted?.(!!started)
       if (!started) return onDone()
       setAddress('')
       setStage(signInNeedsPaste(started.url) ? 'paste' : 'browser')

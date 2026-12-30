@@ -346,7 +346,7 @@ export function PagesPage() {
       )}
       {importing && (
         <HostProvider hostId={target}>
-          <ImportPageDialog onClose={() => setImporting(false)} />
+          <ImportPageDialog hostName={manyHosts ? hostName(target) : undefined} onClose={() => setImporting(false)} />
         </HostProvider>
       )}
       <ListDetail

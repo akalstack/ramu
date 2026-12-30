@@ -32,7 +32,6 @@ import {
 } from 'react'
 import { router, useFocusEffect } from 'expo-router'
 import {
-  ActivityIndicator,
   Image,
   Alert,
   Linking,
@@ -2234,11 +2233,7 @@ export function Composer({
                 justifyContent: 'center',
               }}
             >
-              {stopping ? (
-                <ActivityIndicator size="small" color={c.surface} />
-              ) : (
-                <Square size={13} color={c.surface} fill={c.surface} />
-              )}
+              {stopping ? <Spinner color={c.surface} /> : <Square size={13} color={c.surface} fill={c.surface} />}
             </NativePressable>
           ) : onResume && !has && !running && !offline ? (
             <NativePressable

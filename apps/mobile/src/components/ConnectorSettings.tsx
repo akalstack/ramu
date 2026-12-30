@@ -47,7 +47,8 @@ export function ConnectorSettings({ hostId, ask, onTaken }: { hostId: string } &
   // A service opened from Sign in is only tried until its key is saved or its sign-in starts: closing it before then
   // takes it out again, so looking at a service never leaves it added.
   const [trial, setTrial] = useState<string | null>(null)
-  const [busy, setBusy] = useState<string | null>(null)
+  // What is under way, each on its own, so a service that is slow holds up no other.
+  const [busy, setBusy] = useState<readonly string[]>([])
   const [signInFailed, setSignInFailed] = useState<{ connectorId: string; slot: string; message: string } | null>(null)
   const runtime = useRef(store)
   runtime.current = store
@@ -86,13 +87,13 @@ export function ConnectorSettings({ hostId, ask, onTaken }: { hostId: string } &
     })
   }, [hostId, online, read])
   const act = async (key: string, work: () => Promise<unknown>) => {
-    setBusy(key)
+    setBusy((all) => [...all, key])
     try {
       await work()
     } catch (reason) {
       showError(messageOf(reason), { again: true })
     } finally {
-      setBusy(null)
+      setBusy((all) => all.filter((entry) => entry !== key))
       read()
     }
   }
@@ -271,8 +272,8 @@ export function ConnectorSettings({ hostId, ask, onTaken }: { hostId: string } &
                   <RowLabel title={listing.label} description={listing.description} />
                   {canAdminister ? (
                     <RowAction
-                      label={busy === `listing:${listing.name}` ? say('Signing in…') : say('Sign in')}
-                      onPress={() => busy === null && signIn(listing.name)}
+                      label={busy.includes(`listing:${listing.name}`) ? say('Signing in…') : say('Sign in')}
+                      onPress={() => !busy.includes(`listing:${listing.name}`) && signIn(listing.name)}
                     />
                   ) : null}
                 </Row>
@@ -292,7 +293,7 @@ export function ConnectorSettings({ hostId, ask, onTaken }: { hostId: string } &
             partOn={(server, on) => flips[`${open.id}:${server}`] ?? on}
             canAdminister={canAdminister}
             refusal={administerRefusal(block)}
-            busy={busy !== null}
+            busy={busy.includes(open.id) || busy.includes(`remove:${open.id}`)}
             signInFailed={signInFailed?.connectorId === open.id ? signInFailed : null}
             onEnabled={(value) => toggle(open, value)}
             onPart={(server, on) => setPart(open, server, on)}

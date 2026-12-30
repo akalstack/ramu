@@ -21,7 +21,7 @@ import {
 import { claudeExecutable, identityConfiguration } from './providers/providerBinaries'
 import { DEFAULT_RUNNERS, sameRunnerForAll } from './providers/runners'
 import { providerAdapter } from './providers/adapters'
-import type { AgentRunnerFactory, ConnectorCalls, ProviderRunners } from './agent/agentRunner'
+import type { AgentRunnerFactory, ConnectorTools, ProviderRunners } from './agent/agentRunner'
 import type { Db } from './db'
 import type {
   ContextUsage,
@@ -245,8 +245,8 @@ export class AgentService {
   commandWakes?: CommandWakes
   /** Decides which subagents and helpers may start; set by the host. */
   subagents?: SubagentGate
-  /** Where a session's agent says which MCP server calls it judges itself; see `ConnectorCalls`. */
-  connectorCalls?: (sessionId: string) => ConnectorCalls
+  /** What a session's agent and its MCP server tools have to tell each other; see `ConnectorTools`. */
+  connectorCalls?: (sessionId: string) => ConnectorTools
   /** Told when a native subagent ended, so a start waiting for room is looked at again. */
   subagentFreed?: () => void
   /** Where agents' heavy commands (installs, test suites, builds) wait for room on the host; set by the host. */

@@ -27,6 +27,7 @@ vi.mock('react', async () => ({
     state.slots[index] = true
   },
 }))
+vi.mock('../src/connectors/hostWork', () => ({ useLeavable: () => ({ open: () => true, failedLater: () => false }) }))
 vi.mock('../src/i18n', () => ({
   useLanguage: () => {},
   t: (text: string, values: Record<string, unknown> = {}) =>

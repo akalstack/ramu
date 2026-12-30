@@ -145,8 +145,9 @@ export const registerHostBrowserHandlers: RegisterHandlers = ({
       throw new Error('Pair an owner device to use this host browser.')
     return identity
   }
+  // A repository's own panel has a browser before its first thread, as it has terminals, so its context counts too.
   const thread = (threadId: string) => {
-    workspace.getTask(threadId)
+    workspace.projectIdOf(threadId)
     return threadId
   }
   return loggingUnknown({

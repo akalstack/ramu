@@ -2,7 +2,7 @@
 // the same review Customize shows, answered here; keys are typed here and never echoed or sent anywhere else.
 import { skillFileText } from '@ramu/shared/skillBundle'
 import type { InstalledConnector } from '@ramu/shared/builtInConnectors'
-import type { McpConnectorConnection, McpConnectorManagement } from '@ramu/shared/mcp'
+import { readyToTurnOn, type McpConnectorConnection, type McpConnectorManagement } from '@ramu/shared/mcp'
 import { AGENT_PROVIDERS } from '@ramu/shared/providers/providers'
 import { mcpLogins, type PortableTool, type ToolSyncStatus, type WaitingTool } from '@ramu/shared/toolSync'
 import type { AppPreferences, LearningSnapshot, SkillInstallPreview } from '@ramu/shared/types'
@@ -54,15 +54,13 @@ async function signIn(serverName: string | undefined, call: ToolsCall, io: Tools
   if (!server) throw new Error(`No MCP server named ${serverName} is on this host.`)
   if (server.connection.transport.type !== 'http') throw new Error(`${serverName} runs here and has no sign-in.`)
   const started = await call<{ url: string } | null>('mcpConnectors.signIn', [server.connection.id])
-  if (!started) {
-    io.print(`${serverName} is signed in.`)
-    return
-  }
+  if (!started) return finishSignIn(server.connection, call, io)
   io.print(`Open this page on any device, such as your phone, and sign in:\n${started.url}`)
   const redirect = new URL(started.url).searchParams.get('redirect_uri') ?? ''
   if (redirect.startsWith('https://')) {
-    io.print(`Ramu finishes the sign-in when the page says so. Then: ramu tools list.`)
-    return
+    io.print('Waiting for the sign-in. Ramu goes on by itself once the page says it is done.')
+    while (await signInOpen(server.connection.id, call)) await new Promise((resolve) => setTimeout(resolve, 2000))
+    return finishSignIn(server.connection, call, io)
   }
   const address = await io.secret(
     'After signing in, the page fails to load. Paste its address from the address bar (leave empty to stop): ',
@@ -73,7 +71,29 @@ async function signIn(serverName: string | undefined, call: ToolsCall, io: Tools
   }
   const done = await call<boolean>('mcpConnectors.completeSignIn', [server.connection.id, address])
   if (!done) throw new Error('That address does not finish this sign-in. Start again with ramu tools sign-in.')
-  io.print(`Signed in to ${serverName}.`)
+  await finishSignIn(server.connection, call, io)
+}
+
+const connectionNow = async (id: string, call: ToolsCall) =>
+  (await call<McpConnectorManagement>('mcpConnectors.status')).connections.find((entry) => entry.connection.id === id)
+
+const signInOpen = async (id: string, call: ToolsCall) => (await connectionNow(id, call))?.signingIn === true
+
+/** Says how a sign-in ended and turns the server on, which keeps the tools chosen before. */
+async function finishSignIn({ id, name }: McpConnectorConnection, call: ToolsCall, io: ToolsTerminal) {
+  const entry = await connectionNow(id, call)
+  if (!entry) throw new Error(`No MCP server named ${name} is on this host.`)
+  if (!entry.connection.enabled) {
+    io.print(`Signed in to ${name}. It is turned off; turn it on in Customize → MCP servers.`)
+    return
+  }
+  if (!readyToTurnOn(entry)) throw new Error(entry.reason ?? `The sign-in to ${name} was not finished. Start it again.`)
+  const turned = await turnOn(entry.connection, call, entry.granted).catch((error: Error) => {
+    io.print(`Signed in to ${name}; it could not turn on yet: ${error.message}`)
+    return null
+  })
+  if (turned) io.print(`Signed in to ${name}. It is on for your agents.`)
+  else if (turned === false) io.print(`Signed in to ${name}. Sign in to a provider here, then turn it on.`)
 }
 
 /** Runs `ramu tools [list|install|remove|dismiss|sign-in] [name]` against the running host. */
@@ -128,8 +148,14 @@ async function removeHere(tool: PortableTool, projectId: string | null, call: To
 }
 
 /** Turns a server on for every signed-in login it is offered to; the host applies the other host's tool choices. */
-async function turnOn(connection: Pick<McpConnectorConnection, 'id' | 'providers'>, call: ToolsCall) {
-  const logins = mcpLogins(await call<AppPreferences>('settings.app.get'), connection)
+async function turnOn(
+  connection: Pick<McpConnectorConnection, 'id' | 'providers'>,
+  call: ToolsCall,
+  given: McpConnectorManagement['connections'][number]['granted'] = [],
+) {
+  const logins = given.length
+    ? given.map(({ provider, accountId }) => ({ provider, accountId }))
+    : mcpLogins(await call<AppPreferences>('settings.app.get'), connection)
   if (!logins.length) return false
   await call('mcpConnectors.turnOn', [connection.id, logins])
   return true

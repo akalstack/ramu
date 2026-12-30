@@ -94,6 +94,7 @@ export function ToolsChoice({
           title={t('Always allow the tools of every server?')}
           confirmLabel={t('Always allow')}
           busy={busy}
+          leavable
           onCancel={() => setAsking(false)}
           onConfirm={() => void set('allow')}
         >

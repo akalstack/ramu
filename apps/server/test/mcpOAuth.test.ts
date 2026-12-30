@@ -55,6 +55,7 @@ function start(
     cimd?: boolean
     metadataUrl?: string
     redirectUrl?: string
+    scope?: string
   } = {},
 ) {
   const service = fakeService(overrides.cimd)
@@ -67,6 +68,7 @@ function start(
     clientId: overrides.clientId,
     clientMetadataUrl: overrides.metadataUrl,
     redirectUrl: overrides.redirectUrl,
+    scope: overrides.scope,
     complete: async (record) => {
       completed.push(record)
     },
@@ -207,7 +209,7 @@ const sharedRecord = (initial: StoredOAuth, key = 'connection') => {
   const state = { record: initial }
   const store = () =>
     lockedOAuthRecord(
-      key,
+      { hostId: 'host', connectionId: key, reference: 'reference' },
       async () => structuredClone(state.record),
       async (value) => {
         // A slow keychain write, so interleaving would show up if the lock did not hold.
@@ -306,4 +308,14 @@ it('says when nothing was signed in, the service offers no revocation, or it ref
     throw new Error('offline')
   })
   expect(await revokeUpstream(signedIn, 'https://mcp.example/mcp', down as never)).toBe('failed')
+})
+
+it('asks the person to allow exactly the access named as missing with what the sign-in had', async () => {
+  const { sign, completed } = start({ scope: 'files:read files:write' })
+  const result = await sign.begin()
+  expect(new URL(result!.url).searchParams.get('scope')).toBe('files:read files:write')
+  const { redirect, state } = callbackOf(result!.url)
+  expect((await fetch(`${redirect.origin}/callback?code=abc&state=${state}`)).status).toBe(200)
+  // The answer named no scope, which means what was asked for; the next missing one is added to it.
+  expect(completed[0]!.tokens?.scope).toBe('files:read files:write')
 })

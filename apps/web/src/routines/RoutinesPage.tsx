@@ -1642,6 +1642,7 @@ export function RoutineEditor({
             {!routine && !existing && (
               <>
                 <TemplatePicker
+                  hostId={runsOn}
                   starts={starts}
                   states={triggerStates}
                   connected={connected}

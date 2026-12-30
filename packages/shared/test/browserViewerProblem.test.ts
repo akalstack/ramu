@@ -96,3 +96,14 @@ it('puts a failure behind it once the tab loads another page', () => {
   expect(loadedSince(failed, { loads: 5 })).toBe(true)
   expect(loadedSince({ error: 'x' }, {})).toBe(false)
 })
+
+it('offers to set the browser up when setup failed, whatever the reason names', () => {
+  for (const reason of [
+    'Chromium installation did not finish. Check host storage and network access, then retry Setup.',
+    'Chromium could not start with its sandbox enabled. Check host permissions and dependencies, then retry Setup.',
+    'Chromium download could not start. Retry Setup on the owning host.',
+  ])
+    expect(browserViewerProblem(reason)).toEqual({ text: reason, next: 'setup' })
+  const first = 'The browser is being set up on this host for the first time. Try again in a minute.'
+  expect(browserViewerProblem(first)).toEqual({ text: first, next: 'retry' })
+})

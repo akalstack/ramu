@@ -13,7 +13,7 @@ export interface ToolSettingsTarget {
   section: ToolSettingsSection
   /** A built-in connector's id in Connectors, an MCP connection's in MCP servers, a skill's in Skills or a note's in Memory. */
   item?: string
-  /** The host whose note `item` is, in Memory, which lists several hosts. */
+  /** The host the link is about; without one, Customize stays on the host it shows, or opens on the one last chosen. */
   host?: string
   /** A connector to add, in Connectors, opened on its sign-in: one built into Ramu or one a plugin added. */
   addConnector?: string
@@ -84,26 +84,30 @@ export function useToolSettingsTarget(
 }
 
 /** Opens Connectors on a built-in connector's sign-in, adding it first when it is not added yet. */
-export function addConnector(name: string) {
-  show({ section: 'connectors', addConnector: name })
+export function addConnector(name: string, host?: string) {
+  show({ section: 'connectors', addConnector: name, ...(host ? { host } : {}) })
 }
 /** Opens Skills on the install review of one skill in the skills.sh directory, for one project or every project. */
-export function reviewSkillInstall(source: string, skill: string, projectId?: string) {
-  show({ section: 'skills', installSkill: { source, skill, ...(projectId ? { projectId } : {}) } })
+export function reviewSkillInstall(source: string, skill: string, projectId?: string, host?: string) {
+  show({
+    section: 'skills',
+    installSkill: { source, skill, ...(projectId ? { projectId } : {}) },
+    ...(host ? { host } : {}),
+  })
 }
 /** Opens MCP servers on adding one of the recommended servers. */
 export function addRecommendedServer(name: string) {
   show({ section: 'mcp', addServer: name })
 }
 /** Opens Browse on one plugin, such as one a thread or a project's files suggested. */
-export function openPlugin(name: string) {
-  show({ section: 'browse', plugin: name })
+export function openPlugin(name: string, host?: string) {
+  show({ section: 'browse', plugin: name, ...(host ? { host } : {}) })
 }
 /** Opens Memory on one note of one host, such as one a turn saved or used. */
 export function openMemoryNote(host: string, id: string) {
   show({ section: 'memory', item: id, host })
 }
 /** Opens a section from anywhere, such as a thread's "Set up a 3D service" or a link in Memory and learning. */
-export function openToolSettings(section: ToolSettingsSection, item?: string) {
-  show({ section, ...(item ? { item } : {}) })
+export function openToolSettings(section: ToolSettingsSection, item?: string, host?: string) {
+  show({ section, ...(item ? { item } : {}), ...(host ? { host } : {}) })
 }

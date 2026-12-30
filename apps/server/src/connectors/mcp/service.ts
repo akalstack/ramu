@@ -8,22 +8,28 @@ import type {
   McpConnectorPolicyState,
   McpConnectorProviderAccount,
   McpConnectorSelection,
+  McpConnectorToolChoice,
   McpScope,
   McpServerChoice,
   ToolPlace,
 } from '@ramu/shared/mcp'
+import { sameMcpOrigin } from '@ramu/shared/mcp'
 import { CLAUDE_CREDENTIAL_PROBLEM, claudeCredential } from '@ramu/shared/providers/claudeCredentials'
 import { forLogin, leftWithoutLogin, LOGINS_REMOVED, type McpUse } from '@ramu/shared/mcpUse'
-import { connectionApplies } from './policy'
+import { canonical, connectionApplies } from './policy'
 import { HostCredentialStore } from '../../credentials/store'
 import { McpConnectorPolicy, type ExternalMcpSession } from './policy'
 import { ExternalMcpGateway, type ExternalMcpGatewayHost } from './gateway'
-import { connectMcpConnectorStdio, RESERVED_ENV } from './stdio'
+import { commandOutput, connectMcpConnectorStdio, forgetCommandOutput, RESERVED_ENV } from './stdio'
 import { connectMcpConnectorHttp, mcpConnectorHttpFetch } from './http'
 import {
   HOSTED_CALLBACK_PATH,
   OAUTH_REFERENCE_NAME,
+  forgetOAuthRecords,
   OAuthSignIn,
+  offersSignIn,
+  signInChallenge,
+  replaceOAuthRecord,
   revokeUpstream,
   type RevocationResult,
   type StoredOAuth,
@@ -34,6 +40,9 @@ import { mcpProblemView, type McpConnectionProblem } from '@ramu/shared/mcpProbl
 import { McpConnectorStorage } from './storage'
 import { runtimeLacksHttpMcp } from '../../providers/runtimeTransports'
 
+/** How long after a first sign-in turning the server on also gives the tools that came with it. */
+const FIRST_SIGN_IN_MS = 10 * 60_000
+
 type Health = McpConnectorManagement['connections'][number]
 
 /** The status an app that predates problem kinds shows for one. */
@@ -42,8 +51,14 @@ const statusOf = ({ kind }: McpConnectionProblem): Health['status'] =>
 
 /** A problem in the host's own English, for the error a call fails with and an app that predates problem kinds. */
 const problemText = (connection: McpConnectorConnection, problem: McpConnectionProblem): string =>
+  // The address a server redirects to is its own text: the list names it to the person, never an error or a log.
   mcpProblemView(
-    { connection: { ...connection, enabled: true }, status: statusOf(problem), problem, checkedAt: null },
+    {
+      connection: { ...connection, enabled: true },
+      status: statusOf(problem),
+      problem: { ...problem, movedTo: undefined },
+      checkedAt: null,
+    },
     (text, values = {}) => text.replace(/\{(\w+)\}/g, (_match, key: string) => String(values[key] ?? '')),
   )!.text
 
@@ -78,8 +93,18 @@ export class McpConnectorService {
   >()
   private inspections = new Map<string, McpConnectorInspection>()
   private management = new Map<string, ExternalMcpGateway>()
-  private busy = new Set<string>()
+  private running = new Map<string, { revision: string; result: Promise<McpConnectorInspection>; ended?: true }>()
+  /** Servers just signed in to for the first time, until when: their tools before were only what they show anyone. */
+  private firstSignIns = new Map<string, number>()
+  /** Connections Ramu answers itself, which have no sign-in of their own. */
+  private servedHere = new Set<string>()
+  /** Servers that answered without a sign-in and offer one, by the revision that was asked. */
+  private signInOffers = new Map<string, { revision: string; offered: boolean }>()
   private signIns = new Map<string, OAuthSignIn>()
+  /** The access a server named as missing from its sign-in, for the next sign-in to ask for; never shown or saved. */
+  private wantedScopes = new Map<string, string>()
+  /** How often each server gave its tools since Ramu started, to a thread or a check, and as which revision last. */
+  private answered = new Map<string, { revision: string; times: number }>()
   private epochs = new Map<string, symbol>()
   private idle = new Map<string, ReturnType<typeof setTimeout>>()
   private closed = false
@@ -133,6 +158,7 @@ export class McpConnectorService {
         const grants = state.grants.filter(
           (grant) => grant.connectionId === connection.id && grant.revision === connection.revision,
         )
+        const changes = this.policy.changes(connection.id)
         return {
           connection,
           status: !connection.enabled
@@ -149,16 +175,46 @@ export class McpConnectorService {
             grant.accountIds.map((accountId) => ({
               provider: grant.provider,
               accountId,
-              tools: grant.tools.map((tool) => ({ name: tool.name, approval: tool.approval })),
+              tools: grant.tools.map((tool) => ({
+                name: tool.name,
+                // A changed tool is not always allowed until it is reviewed, whatever was chosen for it.
+                approval: changes?.changed.includes(tool.name) ? ('always' as const) : tool.approval,
+              })),
             })),
           ),
           ...(grants.length && grants.every((grant) => grant.off)
-            ? { off: [...new Set(grants.flatMap((grant) => grant.off!))] }
+            ? { off: [...new Set([...grants.flatMap((grant) => grant.off!), ...(changes?.added ?? [])])] }
             : {}),
+          ...(changes ? { changes } : {}),
+          signingIn: this.signIns.has(connection.id),
+          ...(this.offersSignIn(connection) ? { offersSignIn: true as const } : {}),
+          ...(this.policy.mustTurnOnAgain(connection.id) ? { turnOnAgain: true as const } : {}),
         }
       }),
       readiness: this.readiness(state),
       uncertainCalls: this.storage.outcomes().filter((call) => call.outcome === 'unknown').length,
+    }
+  }
+
+  private offersSignIn(connection: McpConnectorConnection) {
+    const offer = this.signInOffers.get(connection.id)
+    return connection.enabled && offer?.offered === true && offer.revision === connection.revision
+  }
+
+  /** Asks a server that answered without any key whether it has a sign-in too, once per definition of it. */
+  private async askForSignIn(connection: McpConnectorConnection) {
+    const { transport } = connection
+    if (transport.type !== 'http' || Object.keys(transport.headerSecretRefs).length) return
+    if (this.servedHere.has(connection.id)) return
+    if (this.signInOffers.get(connection.id)?.revision === connection.revision) return
+    this.signInOffers.set(connection.id, { revision: connection.revision, offered: false })
+    const network = mcpConnectorHttpFetch(transport.url, transport.allowPrivateNetwork === true)
+    try {
+      if (!(await offersSignIn(transport.url, network.fetch)) || this.closed) return
+      this.signInOffers.set(connection.id, { revision: connection.revision, offered: true })
+      this.changed()
+    } finally {
+      void network.close()
     }
   }
 
@@ -183,13 +239,12 @@ export class McpConnectorService {
     const current = check?.revision === connection.revision ? check : undefined
     const inspection = this.inspections.get(connection.id)
     let status: McpConnectorAccountReadiness['status'] = 'not-checked'
-    if (current?.status === 'sign-in-required' || current?.status === 'insufficient-permission')
-      status = 'sign-in-required'
+    // One tool that needs more access leaves the server and its other tools as usable as they were.
+    const lacksAccess = current?.status === 'insufficient-permission' && !current.problem?.moreAccess
+    if (current?.status === 'sign-in-required' || lacksAccess) status = 'sign-in-required'
     else if (current?.status === 'unsupported') status = 'unsupported'
     else if (current?.status === 'connected' && inspection?.revision === connection.revision)
-      status = this.policy.hasApproval(provider, accountId, connection.id, inspection.catalogRevision)
-        ? 'ready'
-        : 'approval-needed'
+      status = this.policy.hasApproval(provider, accountId, connection.id) ? 'ready' : 'approval-needed'
     return { status, checkedAt: current?.checkedAt ?? null }
   }
 
@@ -209,12 +264,25 @@ export class McpConnectorService {
   ) {
     return this.applicable(this.policy.snapshot(), provider, accountId)
       .filter((connection) => connectionApplies(connection, { projectId, ...(chatApp ? { chatApp } : {}) }))
-      .map((connection) => ({
-        connectionId: connection.id,
-        name: connection.name,
-        ...this.connectionReadiness(connection, provider, accountId),
-        unreachable: this.checks.get(connection.id)?.status === 'failed',
-      }))
+      .map((connection) => {
+        const readiness = this.connectionReadiness(connection, provider, accountId)
+        const check = this.checks.get(connection.id)
+        const failed = check?.revision === connection.revision && check.status === 'failed'
+        // A thread read its tools though nobody checked it here since Ramu started.
+        const used =
+          readiness.status === 'not-checked' &&
+          !failed &&
+          this.answered.get(connection.id)?.revision === connection.revision &&
+          this.policy.hasReviewedAccess(provider, accountId, connection.id)
+        return {
+          connectionId: connection.id,
+          name: connection.name,
+          ...readiness,
+          ...(used ? { status: 'ready' as const } : {}),
+          unreachable: failed,
+          ...(failed && check.problem ? { problem: check.problem } : {}),
+        }
+      })
   }
 
   /**
@@ -385,8 +453,14 @@ export class McpConnectorService {
     // Credentials belong to one service account. Changing the account never carries them to another identity, so the
     // person provides the new account's own, and the old entries are deleted from the host store.
     const accountChanged = previous && previous.serviceAccountId !== input.serviceAccountId
+    // Nor to another origin: what was entered or signed in for one service is never sent to the next.
+    const leftBehind =
+      accountChanged ||
+      (previous?.transport.type === 'http' &&
+        input.transport.type === 'http' &&
+        !sameMcpOrigin(previous.transport.url, input.transport.url))
     const connection = this.policy.saveConnection(
-      accountChanged
+      leftBehind
         ? {
             ...input,
             transport:
@@ -397,9 +471,12 @@ export class McpConnectorService {
         : input,
       connectionId,
     )
-    if (previous && accountChanged)
+    if (previous && leftBehind) {
+      forgetOAuthRecords(previous.hostId, previous.id)
+      this.wantedScopes.delete(previous.id)
       for (const reference of new Set(Object.values(this.references(previous))))
         void this.credentials.remove(this.scopeOf(previous), reference).catch(() => {})
+    }
     this.inspections.delete(connection.id)
     void this.release(connection.id)
     this.changed()
@@ -409,8 +486,7 @@ export class McpConnectorService {
   /**
    * Write-only. The value goes straight to the host credential store under a fresh reference; the definition then
    * points at it. A failed store write leaves the working credential untouched, and the old entry is removed only
-   * after the new definition is saved. Replacing a credential changes the configuration, so earlier approvals are
-   * reviewed again.
+   * after the new definition is saved. The server is the same one, so its tool choices stay.
    */
   async setCredential(connectionId: string, name: string, value: string) {
     const connection = this.connection(connectionId)
@@ -456,6 +532,7 @@ export class McpConnectorService {
     if (this.closed) throw new Error('MCP connector management is closed')
     const connection = this.connection(connectionId)
     if (connection.transport.type !== 'http') throw new Error('Sign-in applies to remote servers')
+    const askFor = await this.scopeToAsk(connection)
     this.signIns.get(connectionId)?.cancel()
     const transport = connection.transport
     const network = mcpConnectorHttpFetch(transport.url, transport.allowPrivateNetwork === true, undefined, true)
@@ -485,6 +562,7 @@ export class McpConnectorService {
       serverUrl: transport.url,
       fetch: network.fetch,
       clientId: transport.oauthClientId,
+      ...(askFor ? { scope: askFor } : {}),
       ...(hostedRedirect() ? { redirectUrl: hostedRedirect()! } : {}),
       // Set by the host operator once a metadata document is published; servers without support still register dynamically.
       ...(process.env.RAMU_MCP_CLIENT_METADATA_URL
@@ -495,7 +573,10 @@ export class McpConnectorService {
         const reference =
           current.transport.type === 'http' ? current.transport.headerSecretRefs[OAUTH_REFERENCE_NAME] : undefined
         const value = JSON.stringify(record)
-        if (reference) await this.credentials.update(scope, reference, value)
+        if (reference)
+          await replaceOAuthRecord({ hostId: scope.hostId, connectionId, reference }, () =>
+            this.credentials.update(scope, reference, value),
+          )
         else {
           const created = await this.credentials.put(scope, value)
           const { id: _id, hostId: _hostId, revision: _revision, ...definition } = current
@@ -515,7 +596,9 @@ export class McpConnectorService {
             await this.credentials.remove(scope, created).catch(() => {})
             throw error
           }
+          this.firstSignIns.set(connectionId, Date.now() + FIRST_SIGN_IN_MS)
         }
+        this.wantedScopes.delete(connectionId)
         this.inspections.delete(connectionId)
         await this.release(connectionId)
         const saved = this.connection(connectionId)
@@ -527,10 +610,14 @@ export class McpConnectorService {
         })
         this.changed()
       },
+      challenge: () => signInChallenge(transport.url, network.fetch),
       failed: (signIn) => fail({ kind: 'sign-in-required', signIn }),
       close: () => {
-        if (this.signIns.get(connectionId) === sign) this.signIns.delete(connectionId)
         void network.close()
+        if (this.signIns.get(connectionId) !== sign) return
+        this.signIns.delete(connectionId)
+        // Whoever waits for this sign-in reads its end here, after its outcome was saved.
+        this.changed()
       },
     })
     this.signIns.set(connectionId, sign)
@@ -549,6 +636,20 @@ export class McpConnectorService {
       // eslint-disable-next-line preserve-caught-error -- upstream causes may contain credentials
       throw new Error(problemText(connection, problem))
     }
+  }
+
+  /** What the sign-in has now and what the server said it lacks, so asking for more never takes something away. */
+  private async scopeToAsk(connection: McpConnectorConnection): Promise<string | undefined> {
+    const wanted = this.wantedScopes.get(connection.id)
+    if (!wanted) return undefined
+    const reference = this.references(connection)[OAUTH_REFERENCE_NAME]
+    const granted = reference
+      ? await this.credentials
+          .read(this.scopeOf(connection), reference)
+          .then((value) => (JSON.parse(value) as StoredOAuth).tokens?.scope)
+          .catch(() => undefined)
+      : undefined
+    return [...new Set([...(granted?.split(' ') ?? []), ...wanted.split(' ')])].join(' ')
   }
 
   /** Finishes a sign-in whose browser was on another device than this host, from the address its redirect ended on. */
@@ -577,6 +678,7 @@ export class McpConnectorService {
       },
       connectionId,
     )
+    forgetOAuthRecords(connection.hostId, connectionId)
     await this.credentials.remove(this.scopeOf(connection), old).catch(() => {})
     this.inspections.delete(connectionId)
     void this.release(connectionId)
@@ -603,6 +705,20 @@ export class McpConnectorService {
     }
   }
 
+  /** What a local command last wrote to its error output, for the person who looks into why it does not work. */
+  output(connectionId: string): string[] {
+    return commandOutput(this.connection(connectionId).id)
+  }
+
+  /** How often a server gave its tools; a higher number than before says it works again. */
+  answers(connectionId: string): number {
+    return this.answered.get(connectionId)?.times ?? 0
+  }
+
+  private noteAnswer({ id, revision }: McpConnectorConnection) {
+    this.answered.set(id, { revision, times: this.answers(id) + 1 })
+  }
+
   private connection(id: string) {
     const connection = this.policy.snapshot().connections.find((entry) => entry.id === id)
     if (!connection) throw new Error('Unknown MCP connector connection')
@@ -610,6 +726,9 @@ export class McpConnectorService {
   }
 
   private async release(id: string) {
+    // A check that lost its connection has no answer for whoever asks next.
+    const running = this.running.get(id)
+    if (running) running.ended = true
     this.epochs.delete(id)
     clearTimeout(this.idle.get(id))
     this.idle.delete(id)
@@ -636,13 +755,17 @@ export class McpConnectorService {
    * is down shows without a check, and a server that answers again clears an earlier failure.
    */
   private noteSession(connection: McpConnectorConnection, failure: McpConnectorConnectionError | null) {
+    if (!failure) this.noteAnswer(connection)
     const check = this.checks.get(connection.id)
     const current = check?.revision === connection.revision ? check : undefined
     if (!failure) {
-      if (!current?.problem) return
+      // Its list still answers without the access one of its tools needs; only signing in again adds that.
+      if (!current?.problem || current.problem.moreAccess) return
       this.checks.delete(connection.id)
     } else {
-      if (current?.status === 'connecting' || current?.problem?.kind === failure.kind) return
+      if (failure.wantedScope) this.wantedScopes.set(connection.id, failure.wantedScope)
+      const same = canonical(current?.problem) === canonical(failure.problem)
+      if (current?.status === 'connecting' || same) return
       this.noteProblem(connection, 'a session', failure)
       this.checks.set(connection.id, {
         revision: connection.revision,
@@ -655,11 +778,27 @@ export class McpConnectorService {
     this.changed()
   }
 
+  /**
+   * Reads a server's tools for its settings. A check of the same server already running answers for this one too; one
+   * begun before the server was changed is let go first.
+   */
   async check(connectionId: string, selection: McpConnectorSelection): Promise<McpConnectorInspection> {
-    if (this.closed) throw new Error('MCP connector management is closed')
-    if (this.busy.has(connectionId)) throw new Error('This connection is already being checked')
+    for (;;) {
+      if (this.closed) throw new Error('MCP connector management is closed')
+      const running = this.running.get(connectionId)
+      if (running && !running.ended && running.revision === this.connection(connectionId).revision)
+        return structuredClone(await running.result)
+      if (!running) break
+      await running.result.catch(() => {})
+    }
     const connection = this.connection(connectionId)
-    this.busy.add(connectionId)
+    const result = this.runCheck(connection, selection).finally(() => this.running.delete(connectionId))
+    this.running.set(connectionId, { revision: connection.revision, result })
+    return structuredClone(await result)
+  }
+
+  private async runCheck(connection: McpConnectorConnection, selection: McpConnectorSelection) {
+    const connectionId = connection.id
     const epoch = Symbol()
     try {
       await this.release(connectionId)
@@ -707,13 +846,15 @@ export class McpConnectorService {
         checkedAt: result.checkedAt,
         toolCount: result.tools.length,
       })
+      this.noteAnswer(connection)
       this.changed()
       const timer = setTimeout(() => {
         void this.release(connectionId).finally(() => this.changed())
       }, 5 * 60_000)
       timer.unref()
       this.idle.set(connectionId, timer)
-      return structuredClone(result)
+      void this.askForSignIn(connection).catch(() => {})
+      return result
     } catch (error) {
       if (this.epochs.get(connectionId) !== epoch) {
         // eslint-disable-next-line preserve-caught-error -- setup errors are sanitized at the host boundary
@@ -737,8 +878,6 @@ export class McpConnectorService {
       this.changed()
       // eslint-disable-next-line preserve-caught-error -- setup errors are sanitized at the host boundary
       throw new Error(this.checks.get(connectionId)!.reason)
-    } finally {
-      this.busy.delete(connectionId)
     }
   }
 
@@ -753,8 +892,8 @@ export class McpConnectorService {
   }
 
   /** Always allow from an approval card, for one tool or the whole server: no card from now on, for every login. */
-  allowTools(connectionId: string, toolName?: string) {
-    this.policy.allowTools(connectionId, toolName)
+  allowTools(connectionId: string, toolName?: string, looked?: { toolName: string; catalogRevision: string }) {
+    this.policy.allowTools(connectionId, toolName, looked)
     this.changed()
   }
 
@@ -822,8 +961,65 @@ export class McpConnectorService {
   }
 
   /**
+   * Turns a server on for these logins in one step, with the tools `choose` gives each. Told what each login had, and
+   * which tools the server added since, unless they came with the person's first sign-in.
+   */
+  async turnOn(
+    connectionId: string,
+    logins: { provider: McpConnectorProviderAccount['provider']; accountId: string }[],
+    choices: Readonly<Record<string, McpConnectorToolChoice>>,
+    choose: (
+      tools: readonly string[],
+      earlier: McpConnectorGrant[],
+      added: ReadonlySet<string>,
+    ) => Pick<McpConnectorGrant, 'tools' | 'off'>,
+  ): Promise<McpConnectorInspection> {
+    const connection = this.connection(connectionId)
+    this.policy.addAccounts(logins)
+    // One check reads the server's tools; its catalog is the same whichever login asks.
+    const inspection = await this.check(connectionId, {
+      ...logins[0]!,
+      projectId: connection.scope.hostWide ? null : (connection.scope.projectIds[0] ?? null),
+    })
+    const names = inspection.tools.map(({ name }) => name)
+    const grants = this.policy
+      .snapshot()
+      .grants.filter((entry) => entry.connectionId === connectionId && entry.revision === inspection.revision)
+    // Nothing that was chosen is offered any more, so this is a first turn on.
+    const fresh = !grants.some((entry) => entry.tools.some((tool) => names.includes(tool.name)))
+    const all = fresh || (this.firstSignIns.get(connectionId) ?? 0) > Date.now()
+    const changes = this.policy.changes(connectionId)
+    const added = new Set(all ? [] : changes?.added)
+    // A changed tool follows the access mode already, so saving that again says nothing about having looked at it.
+    const accepted = Object.keys(choices).filter((name) => choices[name] !== 'ask' || !changes?.changed.includes(name))
+    this.policy.turnOn(
+      connectionId,
+      inspection,
+      logins.map((login) => ({
+        ...login,
+        ...choose(
+          names,
+          grants.filter((entry) => entry.provider === login.provider && entry.accountIds.includes(login.accountId)),
+          added,
+        ),
+      })),
+      all ? [...accepted, ...(changes?.added ?? [])] : accepted,
+    )
+    this.firstSignIns.delete(connectionId)
+    this.changed()
+    return inspection
+  }
+
+  /** The person reviewed what a server changed; the tools compared must still be its tools. */
+  acceptChanges(connectionId: string, catalogRevision: string) {
+    this.connection(connectionId)
+    this.policy.acceptChanges(connectionId, catalogRevision)
+    this.changed()
+  }
+
+  /**
    * Write-only: keeps one header or environment secret under a fresh reference and publishes it by saving the
-   * definition, so the connection needs a new review. The previous value is deleted only after the new one is in
+   * definition; the server's tool choices stay. The previous value is deleted only after the new one is in
    * place; if any step fails the working connection is left as it was and the new value is discarded.
    */
   async setSecret(id: string, kind: 'header' | 'env', name: string, value: string) {
@@ -902,8 +1098,10 @@ export class McpConnectorService {
     const connection = this.connection(id)
     this.policy.revokeConnection(id)
     this.inspections.delete(id)
+    this.wantedScopes.delete(id)
     await this.release(id)
     const upstream = await this.revokeSignIn(connection)
+    forgetOAuthRecords(connection.hostId, id)
     const references =
       connection.transport.type === 'http' ? connection.transport.headerSecretRefs : connection.transport.envSecretRefs
     for (const reference of new Set(Object.values(references))) {
@@ -949,6 +1147,7 @@ export class McpConnectorService {
   }
 
   async remove(id: string) {
+    this.signIns.get(id)?.cancel()
     // A server's accounts for single identities go with it.
     for (const split of this.policy.snapshot().connections.filter((entry) => entry.split?.base === id)) {
       await this.disconnect(split.id)
@@ -956,6 +1155,10 @@ export class McpConnectorService {
     }
     await this.disconnect(id)
     this.policy.removeConnection(id)
+    this.firstSignIns.delete(id)
+    this.signInOffers.delete(id)
+    forgetCommandOutput(id)
+    this.answered.delete(id)
     this.changed()
   }
 
@@ -968,7 +1171,9 @@ export class McpConnectorService {
   ) {
     return new ExternalMcpGateway(sessionId, session, this.policy, {
       connect: async (...args) => {
-        const client = (await this.inHost(args[0], args[1])) ?? (await this.connect(...args))
+        const own = await this.inHost(args[0], args[1])
+        if (own) this.servedHere.add(args[0].id)
+        const client = own ?? (await this.connect(...args))
         if (closed) {
           const previous = client.onclose
           client.onclose = () => {
@@ -981,6 +1186,8 @@ export class McpConnectorService {
       record: (call) => this.storage.record(call),
       // A check records what it finds itself; only it is given `closed`.
       ...(closed ? {} : { found: (connection, failure) => this.noteSession(connection, failure) }),
+      // What a check finds is told with its result.
+      ...(closed ? {} : { toolsChanged: () => this.changed() }),
       approve,
       ...(asks ? { asks } : {}),
     })

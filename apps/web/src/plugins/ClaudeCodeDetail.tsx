@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { displayName } from '@ramu/shared/browseCatalog'
 import {
+  batchProblem,
   claudeCodeAvailability,
   claudeCodeProviderNote,
   type ClaudeCodeBatchResult,
@@ -24,6 +25,7 @@ import { TrustBadge } from './TrustBadge'
 import { ExtensionIcon } from '../connectors/parts'
 import { ClaudeBatchStatus } from './ClaudeBatchStatus'
 import { PluginUsePicker } from './PluginUsePicker'
+import { useLeavable } from '../connectors/hostWork'
 
 /** How each kind of Claude Code part reaches the other providers, as the detail lists it. */
 const PART_ROWS = [
@@ -95,6 +97,7 @@ export function ClaudeCodeDetail({
   const config = useHostPreferences().providerBinaries
   const loginsOf = useLoginNames()
   const [busy, setBusy] = useState(false)
+  const leavable = useLeavable()
   const [error, setError] = useState<string | null>(null)
   const [removing, setRemoving] = useState(false)
   const [confirmingAdd, setConfirmingAdd] = useState(false)
@@ -128,6 +131,7 @@ export function ClaudeCodeDetail({
         then()
       },
       (reason) => {
+        if (leavable.failedLater(reason)) return
         setBusy(false)
         setError(errorText(reason))
       },
@@ -163,9 +167,12 @@ export function ClaudeCodeDetail({
         setBatchKind('use')
         setBatchResult(merged)
         onChanged()
-        if (!merged.results.some((entry) => !entry.ok) && !merged.mirrorError) onClose()
+        const problem = batchProblem(merged)
+        if (problem) leavable.failedLater(problem)
+        else if (leavable.open()) onClose()
       },
       (reason) => {
+        if (leavable.failedLater(reason)) return
         setBusy(false)
         setConfirmingAdd(false)
         setError(errorText(reason))
@@ -195,14 +202,13 @@ export function ClaudeCodeDetail({
         setBatchKind('remove')
         setBatchResult(merged)
         onChanged()
-        if (!merged.results.some((entry) => !entry.ok) && !merged.mirrorError) {
-          setRemoving(false)
-          onClose()
-        } else {
-          setRemoving(false)
-        }
+        setRemoving(false)
+        const problem = batchProblem(merged)
+        if (problem) leavable.failedLater(problem)
+        else if (leavable.open()) onClose()
       },
       (reason) => {
+        if (leavable.failedLater(reason)) return
         setBusy(false)
         setError(errorText(reason))
       },
@@ -217,6 +223,7 @@ export function ClaudeCodeDetail({
         danger
         initialFocus="cancel"
         busy={busy}
+        leavable
         error={error}
         onConfirm={() => runSetUse()}
         onCancel={() => setConfirmingAdd(false)}
@@ -242,6 +249,7 @@ export function ClaudeCodeDetail({
         danger
         initialFocus="cancel"
         busy={busy}
+        leavable
         error={error}
         onConfirm={() =>
           multiLogin
@@ -287,6 +295,7 @@ export function ClaudeCodeDetail({
       confirmDisabled={canEditUse && useDirty && !useAllowed.ok}
       cancellable={canEditUse && useDirty}
       busy={busy}
+      leavable
       error={error}
       onConfirm={() => (canEditUse && useDirty ? runSetUse() : onClose())}
       onCancel={onClose}

@@ -1,7 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { isAbsolute } from 'node:path'
 import { z } from 'zod'
+import type { Tool } from '@modelcontextprotocol/sdk/types.js'
 import {
+  mcpAddressProblem,
   scopeReaches,
   type McpApprovalsBefore,
   type McpConnectorConnection,
@@ -11,8 +13,10 @@ import {
   type McpConnectorAccess,
   type McpScope,
   type McpServerChoice,
+  type McpToolChanges,
   type ToolPlace,
 } from '@ramu/shared/mcp'
+import { needsPerson } from './asks'
 import { forLogin, leftWithoutLogin, tidyLogins, type McpLoginChoice, type McpUse } from '@ramu/shared/mcpUse'
 
 const id = z.string().min(1).max(200)
@@ -45,15 +49,11 @@ const definition = z.strictObject({
       url: z
         .string()
         .max(4000)
-        .refine((value) => {
-          try {
-            const url = new URL(value)
-            // URL secrets belong in the secret store, including query parameters.
-            return url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash
-          } catch {
-            return false
-          }
-        }, 'Use an HTTPS server URL without credentials, query parameters or fragments'),
+        // Secrets belong in the secret store, not in an address, including query parameters.
+        .superRefine((value, ctx) => {
+          const message = mcpAddressProblem(value)
+          if (message) ctx.addIssue({ code: 'custom', message })
+        }),
       headerSecretRefs: secretRefs,
       allowPrivateNetwork: z.boolean().optional(),
       /** A client ID the service issued to Ramu in advance, for servers that offer no dynamic registration. */
@@ -92,6 +92,22 @@ const stateSchema = z.strictObject({
   accounts: z.array(account).max(1000),
   grants: z.array(grant).max(10000),
 })
+/** One tool as the person last accepted it: a digest of all it says about itself, and the marks that can ask for them. */
+const toolPin = z.strictObject({
+  hash: z.string().length(64),
+  destructive: z.literal(true).optional(),
+  readOnly: z.literal(true).optional(),
+  person: z.literal(true).optional(),
+})
+type ToolPins = Record<string, z.infer<typeof toolPin>>
+const reviewsSchema = z.strictObject({
+  version: z.literal(1),
+  /** By connection: every tool its approvals were made with, on or off. */
+  tools: z.record(id, z.record(z.string(), toolPin)),
+  /** Connections whose address or command changed, so their approvals ended. */
+  again: z.array(id).max(1000),
+})
+type McpToolReviews = z.infer<typeof reviewsSchema>
 export const mcpConnectorDefinition = definition
 export const mcpConnectorScope = scope
 export const mcpConnectorUse = z.strictObject({ providers, logins: logins.optional(), scope })
@@ -118,6 +134,12 @@ export interface McpConnectorPolicyStorage {
   load(): unknown
   /** Must durably replace the whole record atomically; failure leaves live policy unchanged. */
   save(state: McpConnectorPolicyState): void
+  /**
+   * The tools as they were accepted, kept apart from the policy so a version of Ramu that predates them still reads it.
+   * Without them, only a catalog that is exactly the approved one counts as unchanged.
+   */
+  loadReviews?(): unknown
+  saveReviews?(reviews: McpToolReviews): void
 }
 
 export const canonical = (value: unknown): string => {
@@ -133,6 +155,35 @@ export const canonical = (value: unknown): string => {
 /** Descriptive upstream hints never authorize calls. Hash actual schemas/capabilities, not display names. */
 export const mcpConnectorCatalogRevision = (catalog: unknown): string =>
   createHash('sha256').update(canonical(catalog)).digest('hex')
+
+const pinOf = (tool: Tool): ToolPins[string] => ({
+  hash: mcpConnectorCatalogRevision({
+    name: tool.name,
+    description: tool.description ?? null,
+    inputSchema: tool.inputSchema,
+    annotations: tool.annotations ?? null,
+    person: needsPerson(tool),
+  }),
+  ...(tool.annotations?.destructiveHint === true ? { destructive: true as const } : {}),
+  ...(tool.annotations?.readOnlyHint === true ? { readOnly: true as const } : {}),
+  ...(needsPerson(tool) ? { person: true as const } : {}),
+})
+const pinned = (pins: ToolPins | undefined, name: string) =>
+  pins && Object.hasOwn(pins, name) ? pins[name] : undefined
+
+/** Whether both definitions reach the same thing: a key, a sign-in or how it is reached does not make another server. */
+const sameTarget = (
+  a: Pick<McpConnectorConnection, 'transport' | 'serviceAccountId'>,
+  b: Pick<McpConnectorConnection, 'transport' | 'serviceAccountId'>,
+) => {
+  const target = ({ transport }: Pick<McpConnectorConnection, 'transport'>) =>
+    transport.type === 'http' ? [transport.url] : [transport.command, transport.args, transport.cwd]
+  return (
+    a.serviceAccountId === b.serviceAccountId &&
+    a.transport.type === b.transport.type &&
+    canonical(target(a)) === canonical(target(b))
+  )
+}
 
 let identityAllows: (connectionId: string, projectId: string | null) => boolean = () => true
 
@@ -163,6 +214,9 @@ const sameAccount = (a: McpConnectorProviderAccount, b: Pick<ExternalMcpSession,
 /** Host-owned approval state. It deliberately cannot connect transports, read secrets or execute tools. */
 export class McpConnectorPolicy {
   private state: McpConnectorPolicyState
+  private reviews: McpToolReviews
+  /** The catalog each connection last answered with, since Ramu started. */
+  private observed = new Map<string, { revision: string; catalogRevision: string; pins: ToolPins }>()
 
   constructor(
     private readonly hostId: string,
@@ -179,6 +233,9 @@ export class McpConnectorPolicy {
       ['account', this.state.accounts.map((value) => `${value.provider}:${value.accountId}`)],
     ] as const)
       if (new Set(values).size !== values.length) throw new Error(`Duplicate MCP connector ${label}`)
+    // Reviews that cannot be read make every tool count as changed, which only ever allows less.
+    const reviews = reviewsSchema.safeParse(storage.loadReviews?.())
+    this.reviews = reviews.success ? reviews.data : { version: 1, tools: {}, again: [] }
   }
 
   snapshot(): McpConnectorPolicyState {
@@ -208,6 +265,129 @@ export class McpConnectorPolicy {
     this.state = parsed
   }
 
+  private commitReviews(next: Omit<McpToolReviews, 'version'>) {
+    // Only servers that are still here and have approvals keep what was accepted.
+    const granted = new Set(this.state.grants.map((entry) => entry.connectionId))
+    const known = new Set(this.state.connections.map((entry) => entry.id))
+    const reviews: McpToolReviews = {
+      version: 1,
+      tools: Object.fromEntries(Object.entries(next.tools).filter(([key]) => granted.has(key))),
+      again: [...new Set(next.again)].filter((key) => known.has(key) && !granted.has(key)),
+    }
+    if (canonical(reviews) === canonical(this.reviews)) return
+    this.storage.saveReviews?.(structuredClone(reviews))
+    this.reviews = reviews
+  }
+
+  private grantsOf(connection: Pick<McpConnectorConnection, 'id' | 'revision'>) {
+    return this.state.grants.filter(
+      (entry) => entry.connectionId === connection.id && entry.revision === connection.revision,
+    )
+  }
+
+  private lastSeen(connectionId: string) {
+    const seen = this.observed.get(connectionId)
+    return seen && this.state.connections.some((entry) => entry.id === connectionId && entry.revision === seen.revision)
+      ? seen
+      : undefined
+  }
+
+  /**
+   * Notes the tools a server just answered with; the caller has read them from the server itself. Returns whether what
+   * differs from the accepted tools changed.
+   */
+  observe(connectionId: string, revision: string, catalogRevision: string, tools: readonly Tool[]): boolean {
+    const last = this.lastSeen(connectionId)
+    if (last?.catalogRevision === catalogRevision && last.revision === revision) return false
+    const connection = this.state.connections.find((entry) => entry.id === connectionId)
+    if (connection?.revision !== revision) return false
+    const before = canonical(this.changes(connectionId) ?? null)
+    const pins = Object.fromEntries(tools.map((tool) => [tool.name, pinOf(tool)]))
+    this.observed.set(connectionId, { revision, catalogRevision, pins })
+    // Approved with exactly this catalog, by a version that kept no more than that.
+    if (this.grantsOf(connection).some((entry) => entry.catalogRevision === catalogRevision))
+      this.commitReviews({ ...this.reviews, tools: { ...this.reviews.tools, [connectionId]: pins } })
+    return canonical(this.changes(connectionId) ?? null) !== before
+  }
+
+  /** How the server's tools differ from those accepted, by its last answer; undefined when they do not or it is not known. */
+  changes(connectionId: string): McpToolChanges | undefined {
+    const seen = this.lastSeen(connectionId)
+    const grants = seen ? this.grantsOf({ id: connectionId, revision: seen.revision }) : []
+    if (!seen || !grants.length || grants.some((entry) => entry.catalogRevision === seen.catalogRevision))
+      return undefined
+    const pins = this.reviews.tools[connectionId]
+    const on = new Set(grants.flatMap((entry) => entry.tools.map((tool) => tool.name)))
+    const off = new Set(grants.flatMap((entry) => entry.off ?? []))
+    const changes: McpToolChanges = {
+      catalogRevision: seen.catalogRevision,
+      changed: [...on].filter((name) => {
+        const now = pinned(seen.pins, name)
+        return now && pinned(pins, name)?.hash !== now.hash
+      }),
+      added: Object.keys(seen.pins).filter((name) => !on.has(name) && !off.has(name) && !pinned(pins, name)),
+      removed: [...on].filter((name) => !pinned(seen.pins, name)),
+    }
+    return changes.changed.length || changes.added.length || changes.removed.length ? changes : undefined
+  }
+
+  /** Its address or command changed, which ended its approvals, and it has not been turned on since. */
+  mustTurnOnAgain(connectionId: string) {
+    return this.reviews.again.includes(connectionId)
+  }
+
+  /** Whether a tool is still what the person accepted, by an approval of this exact catalog or of the tool itself. */
+  private unchanged(connection: McpConnectorConnection, catalogRevision: string, tool: Tool) {
+    return (
+      this.grantsOf(connection).some((entry) => entry.catalogRevision === catalogRevision) ||
+      pinned(this.reviews.tools[connection.id], tool.name)?.hash === pinOf(tool).hash
+    )
+  }
+
+  /**
+   * A tool with the marks that decide whether a person is asked. A changed tool keeps the stricter of its marks before
+   * and now, so a server cannot take a card away by dropping a mark; one never accepted counts as destructive.
+   */
+  withAcceptedMarks(connectionId: string, catalogRevision: string, tool: Tool): Tool {
+    if (this.unchanged(this.connection(connectionId), catalogRevision, tool)) return tool
+    const before = pinned(this.reviews.tools[connectionId], tool.name)
+    return {
+      ...tool,
+      annotations: {
+        ...tool.annotations,
+        destructiveHint: tool.annotations?.destructiveHint === true || !before || before.destructive === true,
+        readOnlyHint: tool.annotations?.readOnlyHint === true && before?.readOnly === true,
+      },
+      ...(before?.person ? { _meta: { ...tool._meta, 'anthropic/requiresUserInteraction': true } } : {}),
+    }
+  }
+
+  /**
+   * The person looked at what changed and keeps their choices: a changed tool gets its own back, a new one stays off and
+   * a removed one goes. It covers only the tools they were shown.
+   */
+  acceptChanges(connectionId: string, catalogRevision: string) {
+    const seen = this.lastSeen(connectionId)
+    const changes = this.changes(connectionId)
+    if (!seen || seen.catalogRevision !== catalogRevision)
+      throw new Error('The tools of this server changed again. Look at them once more.')
+    if (!changes) return
+    this.commitReviews({ ...this.reviews, tools: { ...this.reviews.tools, [connectionId]: seen.pins } })
+    this.commit({
+      ...this.state,
+      grants: this.state.grants.map((entry) =>
+        entry.connectionId === connectionId && entry.revision === seen.revision
+          ? {
+              ...entry,
+              catalogRevision,
+              tools: entry.tools.filter((tool) => pinned(seen.pins, tool.name)),
+              off: Object.keys(seen.pins).filter((name) => !entry.tools.some((tool) => tool.name === name)),
+            }
+          : entry,
+      ),
+    })
+  }
+
   saveConnection(input: Omit<McpConnectorConnection, 'id' | 'hostId' | 'revision'>, connectionId?: string) {
     const { logins: chosen, ...value } = definition.parse(input)
     const previous = connectionId ? this.connection(connectionId) : undefined
@@ -216,6 +396,10 @@ export class McpConnectorPolicy {
     const same = { name: '', enabled: false, id: '', hostId: '', revision: '', logins: null }
     const unchanged = previous && canonical({ ...previous, ...same }) === canonical({ ...value, ...same })
     this.assertUsable({ ...value, logins: kept })
+    // The same server with another key or sign-in keeps its tool choices; another address or command is another server.
+    const keeps = previous !== undefined && sameTarget(previous, value)
+    const before = previous && canonical(previous.scope)
+    const ended = previous && !keeps && this.grantsOf(previous).length > 0
     const connection: McpConnectorConnection = {
       ...value,
       ...(kept ? { logins: kept } : {}),
@@ -226,8 +410,15 @@ export class McpConnectorPolicy {
     this.commit({
       ...this.state,
       connections: [...this.state.connections.filter((entry) => entry.id !== connection.id), connection],
-      grants: this.state.grants.filter((entry) => entry.connectionId !== connection.id || unchanged),
+      grants: this.state.grants.flatMap((entry) => {
+        if (entry.connectionId !== connection.id || unchanged) return [entry]
+        if (!keeps || entry.revision !== previous.revision) return []
+        // Approvals made for the whole earlier scope follow it, as when only the scope is changed.
+        const scoped = canonical(entry.scope) === before ? connection.scope : entry.scope
+        return [{ ...entry, revision: connection.revision, scope: scoped }]
+      }),
     })
+    if (ended) this.commitReviews({ ...this.reviews, again: [...this.reviews.again, connection.id] })
     return structuredClone(connection)
   }
 
@@ -316,6 +507,21 @@ export class McpConnectorPolicy {
       connections: this.state.connections.filter((entry) => entry.id !== connectionId),
       grants: this.state.grants.filter((entry) => entry.connectionId !== connectionId),
     })
+    this.observed.delete(connectionId)
+    this.commitReviews(this.reviews)
+  }
+
+  /** Makes logins known before they are given a server, as ones added by hand would be. */
+  addAccounts(logins: readonly Pick<McpConnectorProviderAccount, 'provider' | 'accountId'>[]) {
+    const missing = logins.filter((login) => !this.state.accounts.some((entry) => sameAccount(entry, login)))
+    if (!missing.length) return
+    this.commit({
+      ...this.state,
+      accounts: [
+        ...this.state.accounts,
+        ...missing.map(({ provider, accountId }) => ({ provider, accountId, shareApprovals: false })),
+      ],
+    })
   }
 
   /** Only explicit account setup/save calls this. Provider login and quota readings never do. */
@@ -374,6 +580,63 @@ export class McpConnectorPolicy {
 
   /** catalogRevision must come from the verified upstream catalog the user reviewed. */
   approve(input: Omit<McpConnectorGrant, 'id' | 'accountIds' | 'shared'> & { accountId: string }) {
+    const approved = this.granted(input)
+    this.commit({ ...this.state, grants: [...this.state.grants, approved] })
+    const seen = this.lastSeen(input.connectionId)
+    this.commitReviews(
+      seen?.catalogRevision === input.catalogRevision
+        ? { ...this.reviews, tools: { ...this.reviews.tools, [input.connectionId]: seen.pins } }
+        : this.reviews,
+    )
+    return structuredClone(approved)
+  }
+
+  /**
+   * Turns a server on for several logins at once, each in place of what it had. `accepted` names the tools the person
+   * chose or was shown here; any other tool that changed since it was accepted stays to be reviewed. A server nobody has
+   * is accepted whole.
+   */
+  turnOn(
+    connectionId: string,
+    { revision, catalogRevision }: { revision: string; catalogRevision: string },
+    logins: (Pick<McpConnectorGrant, 'provider' | 'tools' | 'off'> & { accountId: string })[],
+    accepted: readonly string[],
+  ) {
+    const connection = this.connection(connectionId)
+    const seen = this.lastSeen(connectionId)
+    if (seen?.catalogRevision !== catalogRevision)
+      throw new Error('The tools of this server changed while it was turned on. Try again.')
+    const earlier = this.grantsOf(connection)
+    const before = this.reviews.tools[connectionId]
+    const whole = !earlier.length || !this.changes(connectionId)
+    const pins: ToolPins = whole
+      ? seen.pins
+      : {
+          ...before,
+          ...Object.fromEntries(Object.entries(seen.pins).filter(([name]) => accepted.includes(name))),
+        }
+    const complete = Object.entries(seen.pins).every(([name, pin]) => pinned(pins, name)?.hash === pin.hash)
+    const grants = logins.map((login) =>
+      this.granted({
+        ...login,
+        connectionId,
+        revision,
+        // The catalog's own mark means all of it was accepted, so a part keeps the earlier one.
+        catalogRevision: complete ? catalogRevision : earlier[0]!.catalogRevision,
+        scope: connection.scope,
+      }),
+    )
+    const replaced = (entry: McpConnectorGrant) =>
+      entry.connectionId === connectionId &&
+      logins.some((login) => login.provider === entry.provider && entry.accountIds.includes(login.accountId))
+    this.commit({
+      ...this.state,
+      grants: [...this.state.grants.filter((entry) => !replaced(entry)), ...grants],
+    })
+    this.commitReviews({ ...this.reviews, tools: { ...this.reviews.tools, [connectionId]: pins } })
+  }
+
+  private granted(input: Omit<McpConnectorGrant, 'id' | 'accountIds' | 'shared'> & { accountId: string }) {
     const { accountId, ...reviewed } = input
     const connection = this.connection(input.connectionId)
     const owner = this.state.accounts.find((entry) => sameAccount(entry, input))
@@ -388,13 +651,24 @@ export class McpConnectorPolicy {
           .map((entry) => entry.accountId)
           .filter((member) => forLogin(connection, input.provider, member))
       : [accountId]
-    const approved = grant.parse({ ...reviewed, id: randomUUID(), accountIds, shared: owner.shareApprovals })
-    this.commit({ ...this.state, grants: [...this.state.grants, approved] })
-    return structuredClone(approved)
+    return grant.parse({ ...reviewed, id: randomUUID(), accountIds, shared: owner.shareApprovals })
   }
 
-  /** Always allows one tool, or every tool that is on, in every grant of a connection. */
-  allowTools(connectionId: string, toolName?: string) {
+  /**
+   * Always allows one tool, or every tool that is on, in every grant of a connection. `looked` is the call the person was
+   * shown: they accept that tool as it is now, while any other changed one still waits for a review.
+   */
+  allowTools(connectionId: string, toolName?: string, looked?: { toolName: string; catalogRevision: string }) {
+    const seen = this.lastSeen(connectionId)
+    const now = looked && seen?.catalogRevision === looked.catalogRevision && pinned(seen.pins, looked.toolName)
+    if (now)
+      this.commitReviews({
+        ...this.reviews,
+        tools: {
+          ...this.reviews.tools,
+          [connectionId]: { ...this.reviews.tools[connectionId], [looked.toolName]: now },
+        },
+      })
     this.commit({
       ...this.state,
       grants: this.state.grants.map((entry) =>
@@ -477,24 +751,18 @@ export class McpConnectorPolicy {
     if (!this.state.accounts.some((entry) => sameAccount(entry, session)))
       return denied('approval-needed', 'Provider account has not been set up')
     if (!catalogRevision) return denied('not-checked', 'Verify the upstream catalog')
-    if (!this.matchingGrants(session, connection, catalogRevision).length)
-      return denied('approval-needed', 'Review connection access for this account and catalog')
+    if (!this.matchingGrants(session, connection).length)
+      return denied('approval-needed', 'Review connection access for this account')
     return { status: 'approved', connectionId, revision: connection.revision, catalogRevision }
   }
 
-  /** Whether an approval for this login matches the connection's current revision and a verified catalog. */
-  hasApproval(
-    provider: McpConnectorProviderAccount['provider'],
-    accountId: string,
-    connectionId: string,
-    catalogRevision: string,
-  ) {
+  /** Whether an approval for this login matches the connection's current revision. */
+  hasApproval(provider: McpConnectorProviderAccount['provider'], accountId: string, connectionId: string) {
     const connection = this.connection(connectionId)
     return this.state.grants.some(
       (entry) =>
         entry.connectionId === connection.id &&
         entry.revision === connection.revision &&
-        entry.catalogRevision === catalogRevision &&
         entry.provider === provider &&
         entry.accountIds.includes(accountId) &&
         subset(entry.scope, connection.scope),
@@ -513,12 +781,11 @@ export class McpConnectorPolicy {
     )
   }
 
-  private matchingGrants(session: ExternalMcpSession, connection: McpConnectorConnection, catalogRevision: string) {
+  private matchingGrants(session: ExternalMcpSession, connection: McpConnectorConnection) {
     return this.state.grants.filter(
       (entry) =>
         entry.connectionId === connection.id &&
         entry.revision === connection.revision &&
-        entry.catalogRevision === catalogRevision &&
         entry.provider === session.provider &&
         entry.accountIds.includes(session.accountId) &&
         subset(entry.scope, connection.scope) &&
@@ -528,19 +795,23 @@ export class McpConnectorPolicy {
 
   /**
    * Call immediately before dispatch as well as discovery. It says what a session may use, in every access mode; whether
-   * the person is asked about a call is decided apart from it (asks.ts).
+   * the person is asked about a call is decided apart from it (asks.ts). A tool that changed since it was accepted stays
+   * on, but is not always allowed until the person looks at it.
    */
-  authorize(session: ExternalMcpSession, connectionId: string, catalogRevision: string, toolName: string) {
+  authorize(session: ExternalMcpSession, connectionId: string, catalogRevision: string, tool: Tool) {
     const access = this.access(session, connectionId, catalogRevision)
     if (access.status !== 'approved') throw new Error(access.reason)
-    const permissions = this.matchingGrants(session, this.connection(connectionId), catalogRevision).flatMap((entry) =>
-      entry.tools.filter((tool) => tool.name === toolName),
+    const connection = this.connection(connectionId)
+    const permissions = this.matchingGrants(session, connection).flatMap((entry) =>
+      entry.tools.filter((granted) => granted.name === tool.name),
     )
     if (!permissions.length) throw new Error('Tool is outside approved MCP connector access')
     // Always allowed only where every grant says so.
     return {
-      action: permissions.some((tool) => tool.action === 'write') ? ('write' as const) : ('read' as const),
-      alwaysAllowed: permissions.every((tool) => tool.approval === 'connection'),
+      action: permissions.some((granted) => granted.action === 'write') ? ('write' as const) : ('read' as const),
+      alwaysAllowed:
+        permissions.every((granted) => granted.approval === 'connection') &&
+        this.unchanged(connection, catalogRevision, tool),
       revision: access.revision,
       catalogRevision,
     }

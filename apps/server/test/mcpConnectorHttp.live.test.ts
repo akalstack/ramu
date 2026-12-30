@@ -44,7 +44,7 @@ it.skipIf(process.env.RAMU_TEST_PUBLIC_MCP !== '1')(
           async () => false,
         )
         try {
-          const result = await gateway.invoke(connection.id, inspection.catalogRevision, 'read_wiki_structure', {
+          const result = await gateway.invoke(connection.id, 'read_wiki_structure', {
             repoName: 'modelcontextprotocol/typescript-sdk',
           })
           expect(result.isError).not.toBe(true)

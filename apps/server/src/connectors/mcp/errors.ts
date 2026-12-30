@@ -7,9 +7,9 @@ import {
   TooManyRequestsError,
 } from '@modelcontextprotocol/sdk/server/auth/errors.js'
 import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js'
-import type { McpConnectionProblem, McpProblemKind } from '@ramu/shared/mcpProblem'
+import type { McpConnectionProblem, McpProblemKind, McpStartFailure } from '@ramu/shared/mcpProblem'
 
-/** What an agent whose call failed reads; the apps have words of their own for the person. */
+/** What an agent reads when a server cannot be used; the apps have words of their own for the person. */
 const MESSAGES: Record<McpProblemKind, string> = {
   'sign-in-required': 'Sign in to the external service before connecting this server.',
   'insufficient-permission':
@@ -22,6 +22,27 @@ const MESSAGES: Record<McpProblemKind, string> = {
   'not-mcp': 'The external service did not answer as an MCP server.',
 }
 
+type ProblemDetail = Omit<McpConnectionProblem, 'kind' | 'statusCode' | 'signIn'>
+
+const START_MESSAGES: Record<McpStartFailure, string> = {
+  'not-found': 'The command of this MCP server was not found on this host.',
+  'no-folder': 'The working folder of this MCP server was not found on this host.',
+  exited: 'The command of this MCP server ended before it was ready.',
+  'no-answer': 'The command of this MCP server started but did not answer in time.',
+  stopped: 'The command of this MCP server keeps stopping. Try again in a few minutes.',
+}
+
+function messageOf(kind: McpProblemKind, statusCode: number | undefined, detail: ProblemDetail): string {
+  if (detail.start) return START_MESSAGES[detail.start]
+  if (detail.storeLocked)
+    return 'The secure credential store of this host is unavailable or locked, so what is saved for this server could not be read.'
+  if (detail.moreAccess)
+    return 'The sign-in to the external service does not include the access this needs. The person can allow it in Customize → MCP servers.'
+  if (statusCode === 429)
+    return `The external service has too many requests. ${detail.retryAfter ? `Try again in ${detail.retryAfter} seconds.` : 'Try again later.'}`
+  return MESSAGES[kind]
+}
+
 /** Safe connection categories may cross the host boundary; upstream response text never does. */
 export class McpConnectorConnectionError extends Error {
   constructor(
@@ -29,12 +50,29 @@ export class McpConnectorConnectionError extends Error {
     readonly statusCode?: number,
     /** The system's own name for a network failure, such as ENOTFOUND, for the problem log. */
     readonly code?: string,
+    readonly detail: ProblemDetail = {},
+    /** The access the server asked for, which is its own text: only a sign-in uses it, and nothing shows or logs it. */
+    readonly wantedScope?: string,
   ) {
-    super(MESSAGES[kind])
+    super(messageOf(kind, statusCode, detail))
   }
 
   get problem(): McpConnectionProblem {
-    return { kind: this.kind, ...(this.statusCode ? { statusCode: this.statusCode } : {}) }
+    return { kind: this.kind, ...(this.statusCode ? { statusCode: this.statusCode } : {}), ...this.detail }
+  }
+}
+
+/** An answer Ramu stopped reading because of its size; the tool that sent it did run. */
+export class McpAnswerTooLarge extends Error {
+  constructor() {
+    super('MCP response exceeds the supported size')
+  }
+}
+
+/** A stream that ended before the answer it was opened for arrived. */
+export class McpAnswerLost extends Error {
+  constructor() {
+    super('The connection ended before the answer arrived')
   }
 }
 
@@ -61,6 +99,31 @@ function systemCode(error: unknown): string | undefined {
   }
   return undefined
 }
+
+const CONNECTION_LOST = 'CONNECTION_LOST'
+const SESSION_ENDED = 'SESSION_ENDED'
+/** A connection that was there and dropped, unlike one that was refused or never answered. */
+const DROPPED = new Set([CONNECTION_LOST, SESSION_ENDED, 'ECONNRESET', 'ECONNABORTED', 'EPIPE', 'UND_ERR_SOCKET'])
+const NEVER_CONNECTED = new Set([...NO_NETWORK, 'ECONNREFUSED', 'UND_ERR_CONNECT_TIMEOUT'])
+
+/** The SDK's own notice, not a service's error: services use the same code for whatever they like. */
+const isLost = (error: unknown) =>
+  error instanceof McpError &&
+  error.code === ErrorCode.ConnectionClosed &&
+  (error.data instanceof McpAnswerLost || (error.data === undefined && /: Connection closed$/.test(error.message)))
+const ranOut = (error: McpError) =>
+  error.code === ErrorCode.RequestTimeout &&
+  !!error.data &&
+  typeof error.data === 'object' &&
+  ('timeout' in error.data || 'maxTotalTimeout' in error.data)
+
+/** Whether connecting once more may help: the connection dropped, or the service had ended its session. */
+export const wasDropped = (error: unknown) =>
+  error instanceof McpConnectorConnectionError && error.code !== undefined && DROPPED.has(error.code)
+
+/** An address that answered as an MCP server before and is not found now: the service ended the session. */
+export const sessionEnded = (statusCode?: number) =>
+  new McpConnectorConnectionError('service-unavailable', statusCode, SESSION_ENDED)
 
 /** A request that got no answer: no way there, an untrusted certificate, or a service that did not respond. */
 export function networkProblem(error: unknown): McpConnectorConnectionError {
@@ -118,11 +181,88 @@ export function connectionProblem(
     (error instanceof McpError &&
       (error.code === ErrorCode.RequestTimeout || error.code === ErrorCode.ConnectionClosed)) ||
     (error instanceof Error && error.name === 'TimeoutError')
-  if (timedOut) return new McpConnectorConnectionError('service-unavailable')
+  if (timedOut)
+    return new McpConnectorConnectionError(
+      'service-unavailable',
+      undefined,
+      isLost(error) ? CONNECTION_LOST : undefined,
+    )
   if (seen.refused)
     return status !== undefined && status >= 500
       ? new McpConnectorConnectionError('service-unavailable', status)
       : signIn()
   if (systemCode(error)) return networkProblem(error)
   return new McpConnectorConnectionError('not-mcp', status)
+}
+
+/**
+ * Why a tool call failed, in words of Ramu's own, for the agent and the person. `outcome` is what is known about the
+ * tool: `tool-error` when the service answered without running it or with an error, `completed` when it ran but its
+ * answer could not be used, and `unknown` when it may have run.
+ */
+export class McpToolCallError extends Error {
+  constructor(
+    why: string,
+    readonly outcome: 'tool-error' | 'completed' | 'unknown',
+    consequence: string,
+    /** What it says about the server itself, when that is for the person to fix. */
+    readonly connection?: McpConnectorConnectionError,
+    /** The service no longer knows this session, so the next call needs a new one. */
+    readonly sessionEnded = false,
+  ) {
+    super(`${why} ${consequence}`)
+  }
+}
+
+/**
+ * Sorts out a failed call. `readOnly` is the server's own word about its tool, so it only decides how the failure is
+ * worded: a call is never sent again here, whatever the tool says about itself.
+ */
+export function toolCallProblem(error: unknown, readOnly: boolean, stopped: boolean): McpToolCallError {
+  const ran = readOnly
+    ? 'The tool ran and only reads, so it can be called again.'
+    : 'The tool did run. Inspect the service before calling it again.'
+  const maybe = readOnly
+    ? 'The tool only reads, so it can be called again.'
+    : 'The write outcome is unknown. Inspect the service before trying again.'
+  const notRun = 'The tool did not run.'
+  if (stopped) return new McpToolCallError('The call was cancelled while the tool was working.', 'unknown', maybe)
+  const cause = error instanceof McpError ? error.data : error
+  if (cause instanceof McpAnswerTooLarge)
+    return new McpToolCallError('The answer is larger than Ramu accepts. Ask for less at once.', 'completed', ran)
+  if (error instanceof McpError) {
+    if (isLost(error))
+      return new McpToolCallError('The connection to the service was lost during the call.', 'unknown', maybe)
+    if (ranOut(error)) return new McpToolCallError('The service did not finish the call in time.', 'unknown', maybe)
+    // The SDK checks the answer against the tool's own output schema and reports a mismatch as an error of its own.
+    if (/ has an output schema but did not |tructured content/.test(error.message))
+      return new McpToolCallError('The answer does not match what the tool says it returns.', 'completed', ran)
+    if (error.code === ErrorCode.InvalidParams)
+      return new McpToolCallError('The service did not accept the arguments of this call.', 'tool-error', notRun)
+    if (error.code === ErrorCode.MethodNotFound)
+      return new McpToolCallError('The service does not know this tool any more.', 'tool-error', notRun)
+    return new McpToolCallError('The service answered with an error instead of a result.', 'tool-error', maybe)
+  }
+  const problem = connectionProblem(error)
+  // Refused at the door, or never reached: the request did not get as far as a tool.
+  const refused =
+    problem.statusCode === 429 || problem.kind === 'sign-in-required' || problem.kind === 'insufficient-permission'
+  const unsent =
+    problem.kind === 'no-network' ||
+    problem.kind === 'certificate' ||
+    problem.kind === 'private-address' ||
+    (problem.code !== undefined && NEVER_CONNECTED.has(problem.code))
+  if (refused || unsent) return new McpToolCallError(problem.message, 'tool-error', notRun, problem)
+  if (problem.kind === 'wrong-address')
+    return new McpToolCallError(
+      'The service had ended its session. The next call starts a new one.',
+      'unknown',
+      maybe,
+      undefined,
+      true,
+    )
+  if (wasDropped(problem))
+    return new McpToolCallError('The connection to the service was lost during the call.', 'unknown', maybe)
+  if (problem.kind === 'service-unavailable') return new McpToolCallError(problem.message, 'unknown', maybe)
+  return new McpToolCallError('The external tool did not return a usable response.', 'unknown', maybe)
 }

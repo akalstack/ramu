@@ -7,7 +7,7 @@ import {
 import type { BackgroundStatus } from '@ramu/shared/types'
 import { CancelledError } from '@tanstack/react-query'
 import type { RamuMethods } from '@ramu/shared/api'
-import { queryClient, ipcQueryKeyOn, isDataQuery, invalidateDataOn } from './dataQueries'
+import { queryClient, ipcQueryKeyOn, isDataQuery, invalidateDataOn, readsItself } from './dataQueries'
 import { ownHostId } from './hosts'
 import { noteHostCall } from './lib/errors'
 import { awaitRead, readForQuery } from './leftReads'
@@ -26,6 +26,7 @@ export const ramu = ownHostOnly(bridge, ownHostId)
  * asked to cancel, so it joins the newer fetch instead of failing.
  */
 async function read<T>(queryKey: readonly unknown[], queryFn: () => Promise<T>): Promise<T> {
+  if (readsItself(queryKey)) return queryFn()
   const done = awaitRead(queryKey)
   try {
     for (let attempt = 0; ; attempt++) {

@@ -11,7 +11,14 @@ import { openPage } from './openPage'
  * Copies an artifact another connected host shared into this host: its code and capabilities as a new artifact, with
  * none of its records or values. The share link must be from a host this desktop is connected to.
  */
-export function ImportPageDialog({ onClose }: { onClose(): void }) {
+export function ImportPageDialog({
+  hostName,
+  onClose,
+}: {
+  /** The host it imports to, named when there are several. */
+  hostName?: string
+  onClose(): void
+}) {
   useLanguage()
   const { invoke, id: host } = useHost()
   const [link, setLink] = useState('')
@@ -53,6 +60,7 @@ export function ImportPageDialog({ onClose }: { onClose(): void }) {
           'Paste a share link from another host this desktop is connected to. The artifact’s code comes over; its records and values stay there.',
         )}
       </p>
+      {hostName && <p>{t('Imports to {0}', { 0: hostName })}</p>}
       <Input
         autoFocus
         aria-label={t('Share link')}

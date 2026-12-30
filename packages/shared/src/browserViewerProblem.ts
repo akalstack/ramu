@@ -1,5 +1,5 @@
 /** The one thing a viewer offers when the browser cannot be shown or used. */
-export type BrowserNextStep = 'retry' | 'reload' | 'refresh' | 'reconnect' | 'reopen'
+export type BrowserNextStep = 'retry' | 'setup' | 'reload' | 'refresh' | 'reconnect' | 'reopen'
 
 export interface BrowserViewerProblem {
   /** Short app copy in English, translated where it is drawn. */
@@ -66,6 +66,8 @@ export function browserViewerProblem(error: string): BrowserViewerProblem {
   if (message === STOPPED) return { text: STOPPED, next: 'reload' }
   const silent = /^Nothing answers at (\S+)\. Is the server running\?$/.exec(message)
   if (silent) return { text: SILENT, values: { 0: silent[1]! }, next: 'retry' }
+  // Before the words below: these name the host's network and permissions, and opening the page again runs setup again.
+  if (/\bretry Setup\b/i.test(message)) return { text: message, next: 'setup' }
   if (/browser tab is closed|tab (was|is) closed|no such tab|tab .*not found/i.test(message))
     return { text: 'This tab was closed.', next: 'reopen' }
   if (
@@ -131,6 +133,7 @@ export function loadedSince(failed: FailedBrowserAction, tab: { loads?: number }
 /** The label of a next step's button. */
 export const BROWSER_NEXT_STEP_LABEL: Record<BrowserNextStep, string> = {
   retry: 'Retry',
+  setup: 'Set up',
   reload: 'Reload',
   refresh: 'Refresh',
   reconnect: 'Reconnect',

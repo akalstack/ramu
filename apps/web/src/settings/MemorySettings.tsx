@@ -60,6 +60,8 @@ export function MemorySettings({
   value: MemoryPreferences
   onChange: (value: MemoryPreferences) => void
 }) {
+  const shown = useHostId()
+  const host = useContext(SettingsScopeContext)?.primaryId || shown
   const snapshot = useMemorySnapshot()
   const saved = snapshot?.memories.filter((memory) => memory.status === 'active').length
   return (
@@ -104,7 +106,7 @@ export function MemorySettings({
             variant="secondary"
             size="sm"
             aria-label={t('Open saved memories')}
-            onClick={() => openToolSettings('memory')}
+            onClick={() => openToolSettings('memory', undefined, host)}
           >
             {t('Open')}
           </Button>
