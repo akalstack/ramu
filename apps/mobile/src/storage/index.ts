@@ -389,6 +389,16 @@ export function saveAccountNames(place: string, shown: boolean | undefined) {
   }
 }
 
+const customizeHostKey = 'ramu.mobile.customize-host'
+/** The host last chosen in Customize on this phone. */
+export const readCustomizeHost = (): string | undefined => readSmall(customizeHostKey) || undefined
+export function saveCustomizeHost(host: string) {
+  try {
+    writeSmall(customizeHostKey, host)
+  } catch {
+    // Customize opens on the browsing host then.
+  }
+}
 const logWrapKey = 'ramu.mobile.log-wrap'
 /** Whether logs wrap long lines on this phone; they scroll sideways until asked to. */
 export function readLogWrap(): boolean {

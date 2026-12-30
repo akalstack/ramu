@@ -6,6 +6,7 @@ import { Dialog } from '../Menu'
 import { useHost } from '../workspace/HostProvider'
 import { errorText } from '../lib/errors'
 import { t, useLanguage } from '../i18n'
+import { useLeavable } from '../connectors/hostWork'
 
 /** An installed plugin's row menu; without `onRemove` the host cannot remove it. */
 export const pluginRowMenu = (name: string, onOpen: (() => void) | undefined, onRemove: (() => void) | undefined) => ({
@@ -45,22 +46,28 @@ export function PluginRemoveDialog({
   onCancel,
 }: {
   removal: PluginRemoval
-  onDone: () => void
+  /** `shown` is false when the dialog was closed before the plugin was gone. */
+  onDone: (shown: boolean) => void
   onCancel: () => void
 }) {
   useLanguage()
   const { invoke } = useHost()
   const [busy, setBusy] = useState(false)
+  const leavable = useLeavable()
   const [error, setError] = useState<string | null>(null)
   const { claudeCode, blocked } = removal
   const remove = () => {
     if (busy) return
     setBusy(true)
     setError(null)
-    invoke(removal.method, removal.target).then(onDone, (reason: unknown) => {
-      setBusy(false)
-      setError(errorText(reason))
-    })
+    invoke(removal.method, removal.target).then(
+      () => onDone(leavable.open()),
+      (reason: unknown) => {
+        if (leavable.failedLater(reason)) return
+        setBusy(false)
+        setError(errorText(reason))
+      },
+    )
   }
   const name = displayName(removal.name)
   return (
@@ -70,6 +77,7 @@ export function PluginRemoveDialog({
       cancellable={!blocked}
       danger={!blocked}
       busy={busy}
+      leavable
       error={error}
       onConfirm={blocked ? onCancel : remove}
       onCancel={onCancel}

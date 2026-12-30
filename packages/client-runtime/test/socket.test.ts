@@ -757,3 +757,51 @@ it('refuses a call too large for a host that takes no parts, and keeps the conne
   expect(opened[0]).toMatchObject({ closed: false, sent: [] })
   expect(socket.state).toBe('ready')
 })
+
+/** A host whose places are all taken, with actions and reads waiting behind them, and a note of how each one ends. */
+function crowded() {
+  const made = connected({ maxInFlight: 2, maxWaitingReads: 5 })
+  const ended: string[] = []
+  const all = Array.from({ length: 24 }, (_, n) =>
+    n % 2 ? made.socket.invoke('mcpConnectors.turnOn', [`c${n}`]) : made.socket.invoke('projects.icon', [`p${n}`]),
+  )
+  for (const call of all)
+    call.then(
+      () => ended.push('answered'),
+      (error: Error) => ended.push(error.message),
+    )
+  return { ...made, all, ended }
+}
+
+it('never leaves a call waiting for good behind a host that answers none of them', async () => {
+  const { socket, ended, all } = crowded()
+  await vi.advanceTimersByTimeAsync(179_000)
+  // Calls that are only long are left alone.
+  expect(ended.filter((end) => end === 'Background service request timed out')).toEqual([])
+  await vi.advanceTimersByTimeAsync(2_000)
+  expect(ended).toHaveLength(all.length)
+  expect(ended).not.toContain('answered')
+  socket.close()
+})
+
+it('ends every call, sent or waiting, when the connection is lost', async () => {
+  const { opened, ended, all, socket } = crowded()
+  opened[0]!.handlers.onclose({})
+  await vi.advanceTimersByTimeAsync(0)
+  expect(ended).toHaveLength(all.length)
+  expect(new Set(ended)).toEqual(new Set(['Connection lost before the host answered', 'The socket is not connected']))
+  socket.close()
+})
+
+it('sends every waiting call once the host answers again', async () => {
+  const { host, calls, ended, all, socket } = crowded()
+  for (let answered = 0; ended.length < all.length && answered < 100;) {
+    for (const { id } of calls(0).slice(answered)) {
+      answered++
+      host(0, { t: 'error', id, error: 'answered' })
+    }
+    await vi.advanceTimersByTimeAsync(1_000)
+  }
+  expect(ended).toEqual(all.map(() => 'answered'))
+  socket.close()
+})

@@ -293,7 +293,7 @@ function Settings({
           <SectionLabel>{say('What it may do')}</SectionLabel>
           <Rows>
             {[
-              <Row key="tools" onPress={() => router.push('/customize')}>
+              <Row key="tools" onPress={() => router.push({ pathname: '/customize', params: { host } })}>
                 <RowLabel
                   title={say('Tools')}
                   help={say('Open an MCP server or skill in Customize and choose where it works.')}

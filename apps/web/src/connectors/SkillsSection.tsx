@@ -34,6 +34,7 @@ import { learnedByRamu } from './toolCounts'
 import { helperFields, SkillHelperChoice, skillHelperSummary, useHelperModels } from './SkillHelperChoice'
 import { onHostChanges } from '../workspace/hostChanges'
 import { useHostRuntime } from '../workspace/workspace'
+import { useLeavable } from './hostWork'
 
 /** The project a Where choice puts a skill in: none for every project or for chat apps alone. */
 const projectOfUse = (use: UseChoice) => (use.place && use.place !== CHAT_APPS_PLACE ? use.place : null)
@@ -97,6 +98,9 @@ export function SkillsSection({
   const [elsewhere, setElsewhere] = useState(false)
   const [learnedStatus, setLearnedStatus] = useState<LearnedStatus>('active')
   const { status: sync, reload: reloadSync } = useToolSync()
+  const leavable = useLeavable()
+  /** Counts the source dialogs closed, so one closed while it was fetching opens no review afterwards. */
+  const sourcesLeft = useRef(0)
   const models = useHelperModels()
   const load = useCallback(async () => {
     const snapshot = await invoke('learning.get')
@@ -142,16 +146,19 @@ export function SkillsSection({
       await load()
       return true
     } catch (reason) {
-      setError(errorText(reason))
+      if (!leavable.failedLater(reason)) setError(errorText(reason))
       return false
     } finally {
-      setBusy(null)
+      setBusy((current) => (current === key ? null : current))
     }
   }
   const install = (key: string, source: string, skill?: string, updatingId?: string, projectId: string | null = null) =>
-    act(key, async () =>
-      setPreview(await invoke('skills.stage', { source, skill, projectId, ...(updatingId ? { updatingId } : {}) })),
-    )
+    act(key, async () => {
+      const asked = sourcesLeft.current
+      const staged = await invoke('skills.stage', { source, skill, projectId, ...(updatingId ? { updatingId } : {}) })
+      if (asked === sourcesLeft.current && leavable.open()) setPreview(staged)
+      else await invoke('skills.cancel', staged.id).catch(() => {})
+    })
   useEffect(() => {
     if (!requested) return
     void install(
@@ -367,7 +374,8 @@ export function SkillsSection({
           projects={projects}
           busy={busy === 'confirm'}
           onCancel={() => {
-            void invoke('skills.cancel', preview.id).catch(() => {})
+            // One already being installed goes on.
+            if (busy !== 'confirm') void invoke('skills.cancel', preview.id).catch(() => {})
             setPreview(null)
           }}
           onCleaned={setPreview}
@@ -378,7 +386,7 @@ export function SkillsSection({
                 providers: use.providers,
               })
               if (use.place === CHAT_APPS_PLACE) await invoke('skills.setChannels', saved.id, use.channels)
-              setPreview(null)
+              setPreview((current) => (current === preview ? null : current))
             })
           }
         />
@@ -445,7 +453,7 @@ export function SkillsSection({
                   await invoke('skills.setProviders', created.id, use.providers)
                 if (use.place === CHAT_APPS_PLACE) await invoke('skills.setChannels', created.id, use.channels)
               }
-              setDraft(null)
+              setDraft((current) => (current === draft ? null : current))
             })
           }
         />
@@ -459,6 +467,7 @@ export function SkillsSection({
             void install(skill.path, skill.path, skill.name).then((done) => done && setElsewhere(false))
           }
           onCancel={() => {
+            sourcesLeft.current++
             setElsewhere(false)
             setError(null)
           }}
@@ -469,6 +478,7 @@ export function SkillsSection({
           busy={busy === 'source'}
           error={error}
           onCancel={() => {
+            sourcesLeft.current++
             setAdding(false)
             setError(null)
           }}
@@ -525,6 +535,7 @@ function SkillDetail({
         confirmLabel={t('Remove')}
         danger
         busy={busy === 'remove'}
+        leavable
         onCancel={() => setConfirmRemove(false)}
         onConfirm={() =>
           void act('remove', async () => {
@@ -739,6 +750,7 @@ function SkillReview({
         findings.length && !cleaned ? t('Install as it is') : preview.updatingId ? t('Update') : t('Install')
       }
       busy={busy}
+      leavable
       confirmDisabled={cleaning}
       onCancel={onCancel}
       onConfirm={() => onConfirm(use)}
@@ -858,6 +870,7 @@ function SkillEditor({
       title={draft.id ? t('Edit {name}', { name: draft.name }) : t('Write a skill')}
       confirmLabel={t('Save')}
       busy={busy}
+      leavable
       confirmDisabled={!value.name.trim() || !value.description.trim() || !value.content.trim()}
       onCancel={onCancel}
       onConfirm={() => onSave(value, use)}
@@ -916,6 +929,7 @@ function AddSkillSource({
       title={t('Add a skill from its source')}
       confirmLabel={t('Review')}
       busy={busy}
+      leavable
       confirmDisabled={!source.trim()}
       onCancel={onCancel}
       onConfirm={() => onSubmit(source.trim(), name.trim())}

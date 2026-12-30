@@ -1,10 +1,33 @@
-import { QueryClient, focusManager } from '@tanstack/react-query'
+import { QueryClient, focusManager, hashKey, type QueryOptions } from '@tanstack/react-query'
 import type { RamuMethods } from '@ramu/shared/api'
 import { ownHostId } from './hosts'
+
+/** The query whose own function is being called right now. */
+let running: string | null = null
+const noteRunning: NonNullable<QueryOptions['behavior']> = {
+  onFetch(context, query) {
+    const fetch = context.fetchFn
+    context.fetchFn = () => {
+      const outer = running
+      running = query.queryHash
+      try {
+        return fetch()
+      } finally {
+        running = outer
+      }
+    }
+  },
+}
+/**
+ * Whether this read is asked for by the function of the query that holds it. Such a read has to make the call itself:
+ * joining the query would wait for a result that only the call can give, without end.
+ */
+export const readsItself = (queryKey: readonly unknown[]) => running !== null && running === hashKey(queryKey)
 
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
+      behavior: noteRunning,
       structuralSharing: false,
       networkMode: 'always',
       refetchOnReconnect: false,

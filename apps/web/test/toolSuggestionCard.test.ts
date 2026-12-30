@@ -99,7 +99,7 @@ it('offers the likely way to turn a tool on and Not now on the row, and the othe
 it('opens the skill’s install review for this project, through Settings', () => {
   render(view())
   actions()[1]!.onClick?.({} as never)
-  expect(state.skillReviews).toEqual([['acme/skills', 'release-notes', 'project-1']])
+  expect(state.skillReviews).toEqual([['acme/skills', 'release-notes', 'project-1', state.host]])
 })
 
 it('keeps Not now on another device and says where to turn the tool on', () => {
@@ -161,7 +161,7 @@ it('shows the agent’s own reason, and opens a suggested skill’s review where
   )
   expect(html).toContain('Suggested by the agent: It drafts release notes from commits.')
   actions()[1]!.onClick?.({} as never)
-  expect(state.skillReviews).toEqual([['acme/skills', 'release-notes', undefined]])
+  expect(state.skillReviews).toEqual([['acme/skills', 'release-notes', undefined, state.host]])
 })
 
 it('turns a server on for the logins of the computer it is added on, not this one’s', async () => {

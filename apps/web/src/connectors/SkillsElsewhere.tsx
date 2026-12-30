@@ -40,6 +40,7 @@ export function SkillsElsewhere({
       confirmLabel={t('Done')}
       cancellable={false}
       busy={busy !== null}
+      leavable
       error={failed ?? error}
       onConfirm={onCancel}
       onCancel={onCancel}

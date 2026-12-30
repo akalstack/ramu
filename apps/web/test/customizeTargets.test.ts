@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { createElement } from 'react'
+import { createElement, type ReactNode } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 // What a link opens in Customize opens once: closed, it stays closed, though the place stays mounted while the person
@@ -34,10 +34,13 @@ vi.mock('../src/workspace/HostProvider', () => ({
   useHostId: () => 'local',
   useHostConnection: () => ({ offline: false, connecting: false, name: 'This computer' }),
 }))
-vi.mock('../src/workspace/HostSelection', () => ({ useHostSelection: () => ({ select: () => {} }) }))
+vi.mock('../src/workspace/HostContent', () => ({ HostContent: ({ children }: { children: ReactNode }) => children }))
+vi.mock('../src/workspace/HostSelection', () => ({
+  useHostSelection: () => ({ activeHost: 'local', select: () => {} }),
+}))
 vi.mock('../src/workspace/workspace', () => {
   const on = () => () => {}
-  return { useHostRuntime: () => ({ on }), useWorkspace: () => ({}) }
+  return { useHostRuntime: () => ({ on }), useWorkspace: () => ({}), onHostEvent: on }
 })
 vi.mock('../src/settings/DevicePermissions', () => ({ useMayUse: () => true, PermissionNeeded: () => null }))
 vi.mock('../src/settings/AppSettings', () => ({

@@ -16,6 +16,7 @@ import { t, useLanguage } from '../i18n'
 import { ExtensionIcon } from '../connectors/parts'
 import { PluginUsePicker } from './PluginUsePicker'
 import { TrustBadge } from './TrustBadge'
+import { useLeavable } from '../connectors/hostWork'
 
 /** One labelled switch line, the same shape for the plugin, each project and auto-update. */
 function SwitchLine({
@@ -70,6 +71,7 @@ export function PluginDetail({
   const config = useHostPreferences().providerBinaries
   const loginsOf = useLoginNames()
   const [busy, setBusy] = useState<string | null>(null)
+  const leavable = useLeavable()
   const [error, setError] = useState<string | null>(null)
   const savedUse = pluginUseOf(plugin)
   const [draftUse, setDraftUse] = useState<PluginUse>(savedUse)
@@ -86,7 +88,7 @@ export function PluginDetail({
       },
       (reason) => {
         setBusy(null)
-        setError(errorText(reason))
+        if (!leavable.failedLater(reason)) setError(errorText(reason))
       },
     )
   }
@@ -101,7 +103,7 @@ export function PluginDetail({
         () => invoke('plugins.setUse', plugin.id, draftUse),
         () => {
           onChanged()
-          onClose()
+          if (leavable.open()) onClose()
         },
       )
       return
@@ -117,6 +119,7 @@ export function PluginDetail({
       cancellable={hasUseChoice && useDirty}
       error={error}
       busy={busy === 'use'}
+      leavable
       onConfirm={saveOrClose}
       onCancel={onClose}
       footerLeading={

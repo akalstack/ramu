@@ -15,7 +15,7 @@ import { t, useLanguage } from '../i18n'
 import { invokerFor, invokeUncachedOn } from '../ipc'
 import { errorText } from '../lib/errors'
 import { Dialog, type MenuEntry } from '../Menu'
-import { useOptionalAppSettings } from '../settings/AppSettings'
+import { useHostPreferences } from '../connectors/hostLogins'
 import { ListToolbar, useListView, type ListFilter } from '../settings/ListView'
 import { useComputers } from '../workspace/computers'
 import { onHostChanges } from '../workspace/hostChanges'
@@ -103,7 +103,6 @@ export function MemorySection({
   useLanguage()
   const shownHost = useHostId()
   const state = useComputers()
-  const current = state?.current ?? shownHost
   const computers = state?.computers ?? []
   const connected = computers.filter((computer) => computer.status === 'connected').map((computer) => computer.id)
   const shownUp = !state || connected.includes(shownHost)
@@ -111,14 +110,13 @@ export function MemorySection({
   const away = computers.filter((computer) => hostAway(computer.status) && computer.status !== 'rejected')
   const multi = hostIds.length > 1
   const hostName = (id: string) =>
-    id === current ? t('This host') : (computers.find((computer) => computer.id === id)?.name ?? id)
+    id === shownHost ? t('This host') : (computers.find((computer) => computer.id === id)?.name ?? id)
   const { hosts, loading, failed, reload } = useHostMemories(hostIds)
 
-  const startHost = shownUp ? shownHost : multi ? ALL_HOSTS : (hostIds[0] ?? shownHost)
-  const [chosenHost, setChosenHost] = useState<string | null>(null)
-  // A host that went away while it was chosen leaves the list where it starts.
-  const hostFilter =
-    chosenHost && (hostIds.includes(chosenHost) || (multi && chosenHost === ALL_HOSTS)) ? chosenHost : startHost
+  // Customize names the shown host, so one other host's notes alone are listed by choosing that host there. While the
+  // shown host is away, the others' notes are what is left to list.
+  const [everyHost, setEveryHost] = useState(false)
+  const hostFilter = shownUp && !(everyHost && multi) ? shownHost : ALL_HOSTS
   const [scope, setScope] = useState('all')
   const [status, setStatus] = useState<Memory['status']>('active')
   const rows = memoryRows(hosts, shownHost)
@@ -179,9 +177,6 @@ export function MemorySection({
     row.memory.projectId
       ? (projectsOf(row.hostId).find((project) => project.id === row.memory.projectId)?.name ?? t('Removed repository'))
       : t('All repositories')
-  // Where a new note and an import go: the host listed, or the one shown while all are.
-  const saveHost = hostFilter === ALL_HOSTS ? (shownUp ? shownHost : hostIds[0]!) : hostFilter
-
   /**
    * Sends one note to another host under the same id, saying where it came from; a project's note goes to the project
    * of the same name there. Sending it again later updates that copy.
@@ -246,19 +241,17 @@ export function MemorySection({
     ]
   }
   const hostOption = (id: string) => ({ value: id, label: hostName(id) })
-  const all = { value: ALL_HOSTS, label: t('All hosts') }
+  const unreachable = shownUp ? null : t('{name} is not reachable right now.', { name: hostName(shownHost) })
   const filters: ListFilter[] = [
-    ...(multi
+    ...(multi && shownUp
       ? [
           {
             key: 'host',
             label: t('Host'),
             value: hostFilter,
-            options: shownUp
-              ? [hostOption(shownHost), all, ...hostIds.slice(1).map(hostOption)]
-              : [all, ...hostIds.map(hostOption)],
+            options: [hostOption(shownHost), { value: ALL_HOSTS, label: t('All hosts') }],
             onChange: (host: string) => {
-              setChosenHost(host)
+              setEveryHost(host === ALL_HOSTS)
               // Another host's repositories have ids of their own, so one chosen here would match nothing there.
               if (scope !== GLOBAL) setScope('all')
             },
@@ -287,7 +280,7 @@ export function MemorySection({
       onChange: (next) => setStatus(next === 'archived' ? 'archived' : 'active'),
     },
   ]
-  const off = useOptionalAppSettings()?.preferences.memory?.enabled === false
+  const off = useHostPreferences().memory?.enabled === false
   const unlisted = hostFilter === ALL_HOSTS || !shownUp ? away : []
   const narrowed = view.query.trim() !== '' || scope !== 'all'
   return (
@@ -303,21 +296,23 @@ export function MemorySection({
             <Button
               size="sm"
               variant="secondary"
-              title={multi ? t('Imports to {0}', { 0: hostName(saveHost) }) : undefined}
-              onClick={() => setImporting(saveHost)}
+              disabled={!shownUp}
+              title={unreachable ?? (multi ? t('Imports to {0}', { 0: hostName(shownHost) }) : undefined)}
+              onClick={() => setImporting(shownHost)}
             >
               {t('Import…')}
             </Button>
             <Button
               size="sm"
               variant="secondary"
-              title={multi ? t('Saves on {0}', { 0: hostName(saveHost) }) : undefined}
+              disabled={!shownUp}
+              title={unreachable ?? (multi ? t('Saves on {0}', { 0: hostName(shownHost) }) : undefined)}
               onClick={() =>
                 setEditing({
-                  hostId: saveHost,
+                  hostId: shownHost,
                   start: {
                     ...NEW_NOTE,
-                    projectId: projectsOf(saveHost).some((project) => project.id === scope) ? scope : null,
+                    projectId: projectsOf(shownHost).some((project) => project.id === scope) ? scope : null,
                   },
                 })
               }
@@ -337,7 +332,9 @@ export function MemorySection({
             className="p-0 text-caption"
             onClick={() =>
               window.dispatchEvent(
-                new CustomEvent('ramu:settings', { detail: { section: 'memory', target: 'Shared memory' } }),
+                new CustomEvent('ramu:settings', {
+                  detail: { section: 'memory', target: 'Shared memory', host: shownHost },
+                }),
               )
             }
           >

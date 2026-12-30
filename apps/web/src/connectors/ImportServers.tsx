@@ -68,6 +68,7 @@ export function ImportServers({
       confirmLabel={chosen.length > 1 ? t('Import {count} servers', { count: chosen.length }) : t('Import')}
       confirmDisabled={!canAdminister || !chosen.length}
       busy={busy}
+      leavable
       error={error ?? (canAdminister ? null : t(refusal))}
       onConfirm={() => onImport(chosen, value)}
       onCancel={onCancel}

@@ -34,6 +34,7 @@ const picker = (open: boolean, selected: string | null = null) =>
       states: { issues: 'ready', github: 'set-up', mail: 'set-up', calendar: 'not-watched', slack: 'set-up' },
       connected: [],
       selected,
+      hostId: 'local',
       open,
       disabled: false,
       onOpenChange: () => {},

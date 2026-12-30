@@ -5,20 +5,21 @@ import { mcpLogins } from '@ramu/shared/toolSync'
 import type { McpLoginChoice } from '@ramu/shared/mcpUse'
 import { ipcQueryKeyOn } from '../dataQueries'
 import { ownHostId } from '../hosts'
+import { invokeForQueryOn } from '../ipc'
 import { useOptionalAppSettings } from '../settings/AppSettings'
-import { useHost } from '../workspace/HostProvider'
+import { useHost, useHostId } from '../workspace/HostProvider'
 
 /**
  * The agent preferences of the host this part of the window shows. Logins differ between hosts, so a server turned on
  * over there takes that host's, never this computer's.
  */
 export function useHostPreferences(): AppPreferences {
-  const { id, invoke } = useHost()
+  const id = useHostId()
   const own = useOptionalAppSettings()?.preferences ?? DEFAULT_APP_PREFERENCES
   const remote = id !== ownHostId()
   const { data } = useQuery({
     queryKey: ipcQueryKeyOn(id, 'settings.app.get'),
-    queryFn: () => invoke('settings.app.get'),
+    queryFn: () => invokeForQueryOn(id, 'settings.app.get'),
     enabled: remote,
   })
   return remote ? { ...DEFAULT_APP_PREFERENCES, ...data } : own

@@ -57,6 +57,7 @@ export function TemplatePicker({
   states,
   connected,
   selected,
+  hostId,
   open,
   disabled,
   onOpenChange,
@@ -67,6 +68,8 @@ export function TemplatePicker({
   connected: InstalledConnector[] | null
   /** The applied template's id; null is **Blank**. */
   selected: string | null
+  /** The host the routine runs on, whose connectors its templates need. */
+  hostId: string
   /** Whether the whole list is showing. */
   open: boolean
   disabled: boolean
@@ -160,7 +163,12 @@ export function TemplatePicker({
                   )}
                 </span>
                 {standing.state === 'connect' && (
-                  <Button size="xs" variant="ghost" type="button" onClick={() => openToolSettings('connectors')}>
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    type="button"
+                    onClick={() => openToolSettings('connectors', undefined, hostId)}
+                  >
                     {connectWords(start, standing)}
                   </Button>
                 )}

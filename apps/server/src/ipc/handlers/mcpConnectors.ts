@@ -259,7 +259,9 @@ export const registerMcpConnectorHandlers: RegisterHandlers = (ctx) => {
         }
         importApplied(connectionId)
         takeChoices(ctx.workspace, connectionId)
-        return inspection
+        // Their names say what was turned on. The descriptions can be hundreds of kB, which `check` gives to whoever
+        // chooses tools.
+        return { ...inspection, tools: inspection.tools.map(({ name }) => ({ name, inputSchema: {} })) }
       },
     },
     /** Every tool that is on, of these servers or of all, by the access mode or always allowed; tools turned off stay off. */

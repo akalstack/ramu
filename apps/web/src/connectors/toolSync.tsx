@@ -23,7 +23,7 @@ import { errorText } from '../lib/errors'
 import { useComputers } from '../workspace/computers'
 import { useHost } from '../workspace/HostProvider'
 import { onHostEvent, useHostRuntime } from '../workspace/workspace'
-import { useToolReview } from './useToolReview'
+import { openToolSettings } from './openToolSettings'
 import { ExtensionGrid, ExtensionItem, SectionTitle } from './parts'
 
 export { mcpLogins } from '@ramu/shared/toolSync'
@@ -345,7 +345,6 @@ export function ToolSyncDelivery() {
   const again = useRef(false)
   const warned = useRef(new Set<string>())
   const [tick, setTick] = useState(0)
-  const reviewOn = useToolReview()
   const connected = (computers?.computers ?? []).filter((computer) => computer.status === 'connected')
   const connectedKey = connected.map((computer) => computer.id).join(',')
   useEffect(() => {
@@ -445,7 +444,7 @@ export function ToolSyncDelivery() {
               timeout: TOAST_MS.update,
               actionProps: {
                 children: t('Review'),
-                onClick: () => reviewOn(own, SECTION[first.kind]),
+                onClick: () => openToolSettings(SECTION[first.kind], undefined, own),
               },
             })
           }

@@ -1898,7 +1898,8 @@ export interface RamuMethods extends ArtifactMethods {
   'mcpConnectors.check'(connectionId: string, selection: McpConnectorSelection): Promise<McpConnectorInspection>
   /**
    * Checks a server once and gives it to every listed provider login, each tool following the access mode, always
-   * allowed, or left off; tools not named keep what was chosen before, else follow the access mode.
+   * allowed, or left off; tools not named keep what was chosen before, else follow the access mode. The answer names its
+   * tools only; `mcpConnectors.check` describes them.
    */
   'mcpConnectors.turnOn'(
     connectionId: string,

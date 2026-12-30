@@ -207,6 +207,7 @@ export function McpServerDetail({
   const elsewhere = useRemoveElsewhere(`mcp:${connection.name}`, sync)
   const [tools, setTools] = useState<McpConnectorInspection['tools'] | null>(null)
   const [checking, setChecking] = useState(false)
+  const working = busy === connection.id
   const [checkError, setCheckError] = useState<string | null>(null)
   const [choices, setChoices] = useState<Record<string, McpConnectorToolChoice>>({})
   // One choice covers them all, so the list opens only when asked; a server not on yet shows what it would get.
@@ -235,10 +236,14 @@ export function McpServerDetail({
       setChecking(false)
     }
   }, [invoke, connection, logins, told])
+  // One being connected already refuses a second check, so opened then, its tools are read once that ends.
+  const opening = useRef(true)
   useEffect(() => {
+    if (!opening.current || entry.status === 'connecting' || working) return
+    opening.current = false
     if (connection.enabled && entry.status !== 'sign-in-required') void check()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- checks once when the server's details open
-  }, [connection.id])
+  }, [entry.status, working])
   // Signed in again: its tools are read without another press.
   const waited = useRef(false)
   useEffect(() => {
@@ -270,7 +275,6 @@ export function McpServerDetail({
     connection.transport.type === 'http'
       ? mcpServerHost(connection)
       : [connection.transport.command.split(/[\\/]/).pop(), ...connection.transport.args].join(' ')
-  const working = busy === connection.id
   const fixes: Record<McpProblemAction, { label: string; run: () => void }> = {
     'sign-in': { label: t('Sign in'), run: onSignIn },
     'try-again': { label: t('Try again'), run: () => void check() },
@@ -586,6 +590,7 @@ export function McpServerDetail({
           confirmLabel={t('Remove')}
           danger
           busy={working}
+          leavable
           onCancel={() => setConfirmRemove(false)}
           onConfirm={() => void elsewhere.before().then(onRemove)}
         >

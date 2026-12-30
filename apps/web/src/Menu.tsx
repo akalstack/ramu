@@ -592,6 +592,7 @@ export function Dialog({
   confirmDisabled = false,
   danger,
   busy,
+  leavable = false,
   error,
   onConfirm,
   onCancel,
@@ -613,6 +614,8 @@ export function Dialog({
   confirmDisabled?: boolean
   danger?: boolean
   busy?: boolean
+  /** Can be closed while busy: the work goes on, and the view behind it says how it ended. */
+  leavable?: boolean
   error?: string | null
   onConfirm: () => void
   onCancel: () => void
@@ -636,7 +639,7 @@ export function Dialog({
       disablePointerDismissal={busy}
       onOpenChange={(open, details) => {
         if (open) return
-        if (busy) details.cancel()
+        if (busy && !leavable) details.cancel()
         else onCancel()
       }}
     >
@@ -665,7 +668,13 @@ export function Dialog({
         <div className="dialog-actions flex flex-wrap items-center justify-end gap-2 mt-3.5">
           {footerLeading}
           {cancellable && (
-            <Button ref={cancelRef} variant="outline" className="whitespace-nowrap" onClick={onCancel} disabled={busy}>
+            <Button
+              ref={cancelRef}
+              variant="outline"
+              className="whitespace-nowrap"
+              onClick={onCancel}
+              disabled={busy && !leavable}
+            >
               {t('Cancel')}
             </Button>
           )}
