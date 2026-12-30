@@ -42,6 +42,8 @@ export async function socketHost(
   const server: Server = createServer((_req, res) => res.writeHead(404).end())
   const wss = new WebSocketServer({ noServer: true })
   server.on('upgrade', (req, socket, head) => {
+    // A client that leaves while it is refused resets the connection on Windows, as the service allows for too.
+    socket.on('error', () => socket.destroy())
     upgrades.push(req.headers)
     const status =
       options.refuse ?? (options.unix || token === '*' || req.headers.authorization === `Bearer ${token}` ? 0 : 401)
