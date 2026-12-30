@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest'
 import type { Rule } from '@ramu/shared/types'
+import type { McpConnectionProblem } from '@ramu/shared/mcpProblem'
+import { indonesian } from '@ramu/shared/locales/id'
 import { buildSetupSnapshot, providerManagedServers, type SetupInputs } from '../src/agent/effectiveSetup'
 
 const rule = (patch: Partial<Rule>): Rule => ({
@@ -196,4 +198,29 @@ it('says that a shared server could not be reached, rather than that nobody chec
     state: 'omitted',
     reason: expect.stringContaining('could not be reached'),
   })
+})
+
+it('says why a server’s tools are missing, in a sentence of its own for each reason', () => {
+  const problems: McpConnectionProblem[] = [
+    { kind: 'service-unavailable' },
+    { kind: 'service-unavailable', storeLocked: true },
+    { kind: 'service-unavailable', statusCode: 429, retryAfter: 60 },
+    { kind: 'not-mcp', start: 'exited', exitCode: 1 },
+    { kind: 'no-network' },
+    { kind: 'private-address' },
+    { kind: 'certificate' },
+    { kind: 'wrong-address', movedTo: 'https://other.example/mcp' },
+    { kind: 'not-mcp' },
+  ]
+  const reasons = problems.map(
+    (problem) =>
+      buildSetupSnapshot(
+        base({ connections: [{ name: 'Shared docs', status: 'not-checked', unreachable: true, problem }] }),
+      ).items.find((item) => item.name === 'Shared docs')!.reason!,
+  )
+  expect(new Set(reasons).size).toBe(problems.length)
+  for (const reason of reasons) {
+    expect(reason in indonesian).toBe(true)
+    expect(reason).not.toContain('other.example')
+  }
 })

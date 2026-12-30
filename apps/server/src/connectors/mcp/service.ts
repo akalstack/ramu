@@ -91,6 +91,8 @@ export class McpConnectorService {
   private signIns = new Map<string, OAuthSignIn>()
   /** The access a server named as missing from its sign-in, for the next sign-in to ask for; never shown or saved. */
   private wantedScopes = new Map<string, string>()
+  /** How often each server gave its tools since Ramu started, to a thread or a check, and as which revision last. */
+  private answered = new Map<string, { revision: string; times: number }>()
   private epochs = new Map<string, symbol>()
   private idle = new Map<string, ReturnType<typeof setTimeout>>()
   private closed = false
@@ -221,12 +223,25 @@ export class McpConnectorService {
   ) {
     return this.applicable(this.policy.snapshot(), provider, accountId)
       .filter((connection) => connectionApplies(connection, { projectId, ...(chatApp ? { chatApp } : {}) }))
-      .map((connection) => ({
-        connectionId: connection.id,
-        name: connection.name,
-        ...this.connectionReadiness(connection, provider, accountId),
-        unreachable: this.checks.get(connection.id)?.status === 'failed',
-      }))
+      .map((connection) => {
+        const readiness = this.connectionReadiness(connection, provider, accountId)
+        const check = this.checks.get(connection.id)
+        const failed = check?.revision === connection.revision && check.status === 'failed'
+        // A thread read its tools though nobody checked it here since Ramu started.
+        const used =
+          readiness.status === 'not-checked' &&
+          !failed &&
+          this.answered.get(connection.id)?.revision === connection.revision &&
+          this.policy.hasReviewedAccess(provider, accountId, connection.id)
+        return {
+          connectionId: connection.id,
+          name: connection.name,
+          ...readiness,
+          ...(used ? { status: 'ready' as const } : {}),
+          unreachable: failed,
+          ...(failed && check.problem ? { problem: check.problem } : {}),
+        }
+      })
   }
 
   /**
@@ -649,6 +664,15 @@ export class McpConnectorService {
     return commandOutput(this.connection(connectionId).id)
   }
 
+  /** How often a server gave its tools; a higher number than before says it works again. */
+  answers(connectionId: string): number {
+    return this.answered.get(connectionId)?.times ?? 0
+  }
+
+  private noteAnswer({ id, revision }: McpConnectorConnection) {
+    this.answered.set(id, { revision, times: this.answers(id) + 1 })
+  }
+
   private connection(id: string) {
     const connection = this.policy.snapshot().connections.find((entry) => entry.id === id)
     if (!connection) throw new Error('Unknown MCP connector connection')
@@ -682,6 +706,7 @@ export class McpConnectorService {
    * is down shows without a check, and a server that answers again clears an earlier failure.
    */
   private noteSession(connection: McpConnectorConnection, failure: McpConnectorConnectionError | null) {
+    if (!failure) this.noteAnswer(connection)
     const check = this.checks.get(connection.id)
     const current = check?.revision === connection.revision ? check : undefined
     if (!failure) {
@@ -756,6 +781,7 @@ export class McpConnectorService {
         checkedAt: result.checkedAt,
         toolCount: result.tools.length,
       })
+      this.noteAnswer(connection)
       this.changed()
       const timer = setTimeout(() => {
         void this.release(connectionId).finally(() => this.changed())
@@ -1008,6 +1034,7 @@ export class McpConnectorService {
     await this.disconnect(id)
     this.policy.removeConnection(id)
     forgetCommandOutput(id)
+    this.answered.delete(id)
     this.changed()
   }
 

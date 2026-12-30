@@ -73,7 +73,18 @@ A switch moves at once and goes back with the reason if the host refuses. Changi
 
 **Keys.** Ramu never reads a key out of those files for you. A server that needs one says **Needs** with the name of its header or variable, and asks for the value in its details; one that signs in through the browser shows **Sign in**. It counts as on only once agents really have it. **Not needed** drops a key the server works without.
 
-**Turning on.** Each server is turned on by itself, so you can use the others, or close its details, while one connects. When the host is slow to answer, the row says **Still waiting for** it and offers **Try again**. A turn-on whose answer was lost reads the server's real state again before it offers **Turn on**.
+**Addresses.** An address starts with `https://`, also on your own network, and has no key in it: a key goes in a header, where it is stored as a secret. The form says what is wrong before you save. A server on the host itself that has no HTTPS address can run as a local command. When you change an address to another server, its saved keys and sign-in are removed.
+
+**When one doesn't work.** Its details say why and what to do:
+
+- **Needs more access:** one of its tools needs more than your sign-in allows. **Sign in** asks for that as well.
+- **Credentials locked:** the host's credential store is locked. Unlock it there; you don't need to sign in again.
+- **Busy:** the service asked Ramu to wait.
+- **Has moved:** the server sends Ramu to another address. **Use this address** takes it over; nothing is sent there before you do.
+- **Not supported:** the server only speaks the older SSE connection. Ask its maker for a Streamable HTTP address.
+- **Command not found**, **Did not start** or **Keeps stopping:** for a local command. On the desktop, the details also show what the command wrote last, with keys removed.
+
+**Turning on.** Each server is turned on by itself, so you can use the others, or close its details, while one connects. When the host is slow to answer, the row says **Still waiting for** it and offers **Try again**. A turn-on whose answer was lost reads the server's real state again before it offers **Turn on**. A thread that is already open gets the server's tools with your next message, once nothing in it is running.
 
 **Who uses it.** Every server, imported or added, has its agents, and under each agent with more than one login, **All logins** (which includes logins you add later) or the ones you tick. **Where it works** keeps it to repositories or chat apps. The row sums it up, such as **Claude Code (2 of 4 logins), Codex**, and all of it can be changed later in the server's details.
 
