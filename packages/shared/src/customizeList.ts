@@ -10,6 +10,7 @@ import type { InstalledPlugin } from './plugins'
 import { skillFilesKey, supportingFiles } from './skillBundle'
 import { toolKey, type PortableTool, type ToolKind, type ToolSyncStatus, type WaitingTool } from './toolSync'
 import type { ManagedSkill } from './types'
+import { isAbout, sameHash, type AwayChange } from './awayChanges'
 
 export type CustomizeKind = 'connector' | 'plugin' | ToolKind
 type Translate = (text: string, values?: Record<string, string | number>) => string
@@ -24,7 +25,7 @@ export interface HostSetup {
   skills?: readonly ManagedSkill[]
   plugins?: readonly InstalledPlugin[]
   sync?: Pick<ToolSyncStatus, 'portable' | 'waiting'> &
-    Partial<Pick<ToolSyncStatus, 'hostId' | 'availability' | 'remotes'>>
+    Partial<Pick<ToolSyncStatus, 'hostId' | 'availability' | 'remotes' | 'pending' | 'asked' | 'links'>>
 }
 
 /** What a host asks the person to do about an item; none when it only says how it is. */
@@ -41,10 +42,14 @@ export interface CustomizeHostItem {
   step?: CustomizeStep
   /** What brought it, or Claude Code, decides about it: it is changed only on that host's own page. */
   fixed?: true
+  /** A change that waits for this host to come back, and the host that keeps it. */
+  waits?: { change: AwayChange; keptOn: string }
 }
 
 export interface CustomizeRow {
   key: string
+  /** What has to be the same on two hosts for this to be one item. */
+  same: string
   kind: CustomizeKind
   name: string
   title?: string
@@ -55,6 +60,8 @@ export interface CustomizeRow {
   connector?: string
   /** The one repository it is kept to, by name; absent when it is for every project. */
   repository?: string
+  /** It is kept to repositories or places only its own host can name, so no other host has the same one. */
+  own?: true
   /** It as setup another host can take, without any secret; absent when it stays on its host. */
   tool?: PortableTool
   /** One entry per host that has it or was sent it, in the order the hosts were given. */
@@ -66,8 +73,6 @@ export interface CustomizeRow {
 }
 
 interface Found extends Omit<CustomizeRow, 'key' | 'hosts' | 'everywhere' | 'differs'> {
-  /** What has to be the same on two hosts for this to be one item. */
-  same: string
   item: CustomizeHostItem
 }
 
@@ -91,11 +96,13 @@ function placeOf(
 ) {
   if (!item.limited) return { place: '' }
   const project = item.onlyOne ? portable?.[toolKey(item)]?.project : null
-  return project ? { place: `repo:${project.remote}`, repository: project.name } : { place: `${hostId}:${item.id}` }
+  return project
+    ? { place: `repo:${project.remote}`, repository: project.name }
+    : { place: `${hostId}:${item.id}`, own: true as const }
 }
 
 /** What a sent tool is compared by: the same words the item it becomes is compared by. */
-function toolSame(tool: PortableTool) {
+export function toolSame(tool: PortableTool) {
   const place = tool.project ? `repo:${tool.project.remote}` : ''
   return JSON.stringify(
     tool.kind === 'skill'
@@ -138,7 +145,7 @@ function mcpItems(host: HostSetup, t: Translate): Found[] {
   const entries = (host.mcp?.connections ?? []).filter((entry) => !entry.connection.split)
   return entries.map((entry) => {
     const { connection } = entry
-    const { place, repository } = placeOf(
+    const { place, repository, own } = placeOf(
       host.hostId,
       {
         kind: 'mcp',
@@ -157,6 +164,7 @@ function mcpItems(host: HostSetup, t: Translate): Found[] {
       source: transportText(connection.transport),
       ...(entry.connector ? { connector: entry.connector.name } : {}),
       ...(repository ? { repository } : {}),
+      ...(own ? { own } : {}),
       ...toolOf(host, { kind: 'mcp', name: connection.name }, same),
       same,
       item: {
@@ -173,7 +181,7 @@ function skillItems(host: HostSetup, t: Translate): Found[] {
   const skills = (host.skills ?? []).filter((skill) => skill.status !== 'archived')
   return skills.map((skill) => {
     const source = skill.installation?.source ?? null
-    const { place, repository } = placeOf(
+    const { place, repository, own } = placeOf(
       host.hostId,
       {
         kind: 'skill',
@@ -196,6 +204,7 @@ function skillItems(host: HostSetup, t: Translate): Found[] {
       source: source ?? '',
       ...(owned ? { connector: source!.slice(7) } : {}),
       ...(repository ? { repository } : {}),
+      ...(own ? { own } : {}),
       ...toolOf(host, { kind: 'skill', name: skill.name }, same),
       same,
       item: {
@@ -237,8 +246,10 @@ const pluginItems = (host: HostSetup, t: Translate): Found[] =>
   }))
 
 /** A tool another host sent here, compared as the item it would become. */
-function waitingItem(host: HostSetup, entry: WaitingTool, t: Translate): Found {
-  const tool: PortableTool = entry.tool
+const waitingItem = (host: HostSetup, entry: WaitingTool, t: Translate) =>
+  sentItem(entry.tool, { hostId: host.hostId, id: null, on: false, state: t('Review'), step: 'review' })
+
+function sentItem(tool: PortableTool, item: CustomizeHostItem): Found {
   return {
     kind: tool.kind,
     name: tool.name,
@@ -246,7 +257,7 @@ function waitingItem(host: HostSetup, entry: WaitingTool, t: Translate): Found {
     source: tool.kind === 'skill' ? (tool.source ?? '') : transportText(tool.transport),
     ...(tool.project ? { repository: tool.project.name } : {}),
     same: toolSame(tool),
-    item: { hostId: host.hostId, id: null, on: false, state: t('Review'), step: 'review' },
+    item,
   }
 }
 
@@ -257,15 +268,32 @@ const READ: Record<CustomizeKind, { list: keyof HostSetup; items: (host: HostSet
   skill: { list: 'skills', items: skillItems },
 }
 
+/** One host's items of a kind, as the list compares them; null when the host did not say what it has. */
+export const customizeItems = (kind: CustomizeKind, host: HostSetup, t: Translate): Found[] | null =>
+  host[READ[kind].list] === undefined ? null : READ[kind].items(host, t)
+
+/** What a row is compared by once its web server has another address. */
+export const sameAt = (row: Pick<CustomizeRow, 'same'>, url: string) => {
+  const [place, connector] = JSON.parse(row.same) as string[]
+  return JSON.stringify([place, connector, ...transportKey({ type: 'http', url })])
+}
+
+/** A host that is not connected, as this device lists it and by its durable id. */
+export interface AwayHost {
+  id: string
+  hostId?: string
+}
+
 /**
  * One kind's rows over `hosts`, by name. `everyHost` counts the hosts the person has, so an item is said to be on all of
- * them only when each one was asked and answered.
+ * them only when each one was asked and answered. `away` are the other hosts, which changes may wait for.
  */
 export function customizeRows(
   kind: CustomizeKind,
   hosts: readonly HostSetup[],
   everyHost: number,
   t: Translate,
+  away: readonly AwayHost[] = [],
 ): CustomizeRow[] {
   const rows = new Map<string, CustomizeRow>()
   for (const host of hosts) {
@@ -276,12 +304,13 @@ export function customizeRows(
     const found = [
       ...READ[kind].items(host, t).map((entry): Found => {
         const review = asked.has(entry.name) && !entry.connector
-        return review ? { ...entry, item: { ...entry.item, state: t('Review'), step: 'review' } } : entry
+        const change = host.sync?.asked?.some((ask) => ask.kind === kind && ask.itemId === entry.item.id)
+        return review || change ? { ...entry, item: { ...entry.item, state: t('Review'), step: 'review' } } : entry
       }),
       ...sent.map((entry) => waitingItem(host, entry, t)),
     ]
-    for (const { same, item, ...shown } of found) {
-      const base = JSON.stringify([kind, shown.name, same])
+    for (const { item, ...shown } of found) {
+      const base = JSON.stringify([kind, shown.name, shown.same])
       // One host may have the same server twice, with an account each: they stay two rows.
       let key = base
       for (let copy = 2; rows.get(key)?.hosts.some((entry) => entry.hostId === item.hostId); copy++)
@@ -291,6 +320,35 @@ export function customizeRows(
         row.hosts.push(item)
         row.tool ??= shown.tool
       } else rows.set(key, { ...shown, key, hosts: [item], everywhere: false, differs: [] })
+    }
+  }
+  const waits = hosts.flatMap(({ hostId: keptOn, sync }) =>
+    (sync?.pending ?? []).flatMap((change) => {
+      const to = away.find((host) => host.hostId === change.to.hostId)
+      return to && change.kind === kind ? [{ to: to.id, waits: { change, keptOn } }] : []
+    }),
+  )
+  for (const { to, waits: kept } of waits) {
+    const { change } = kept
+    const item: CustomizeHostItem = { hostId: to, id: null, on: false, state: t('Waiting'), waits: kept }
+    const named = change.want.do === 'change' ? change.want.edit?.name : undefined
+    const row = [...rows.values()].find(
+      (row) =>
+        (row.name === change.name || row.name === named) &&
+        isAbout(change, { kind, name: row.name, same: sameHash(row.same) }),
+    )
+    const there = row?.hosts.find((entry) => entry.hostId === to)
+    if (there) there.waits = kept
+    else if (row) row.hosts.push(item)
+    else {
+      // No connected host has it: a new one, or one that is gone everywhere else and still asked for there.
+      const { want, title, name, shown: source } = change
+      const shown =
+        want.do === 'add'
+          ? { ...sentItem(want.tool, item), tool: want.tool }
+          : { kind, name, ...(title ? { title } : {}), description: '', source, same: '', own: true as const }
+      const key = JSON.stringify([kind, shown.name, shown.same || change.id])
+      rows.set(key, { ...shown, key, hosts: [item], everywhere: false, differs: [] })
     }
   }
   const answered = hosts.filter((host) => host[READ[kind].list] !== undefined).length === everyHost

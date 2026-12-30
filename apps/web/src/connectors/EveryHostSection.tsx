@@ -1,9 +1,15 @@
 import { useState } from 'react'
 import { AGENT_PROVIDERS } from '@ramu/shared/providers/providers'
-import { giveItem } from '@ramu/shared/customizeActions'
+import { awayChange, giveItem, keeperOf } from '@ramu/shared/customizeActions'
 import { hostAway } from '@ramu/shared/chat/waitingSend'
 import { displayName } from '@ramu/shared/browseCatalog'
-import { customizeNotes, type CustomizeKind, type CustomizeRow, type HostSetup } from '@ramu/shared/customizeList'
+import {
+  customizeNotes,
+  toolSame,
+  type CustomizeKind,
+  type CustomizeRow,
+  type HostSetup,
+} from '@ramu/shared/customizeList'
 import { cn } from 'cn'
 import { Button } from '@/components/desktop-button'
 import type { HostChoice } from '@/components/host-picker'
@@ -55,6 +61,9 @@ export function EveryHostSection({
   })
   const open = rows.find((row) => row.key === openKey) ?? null
   const away = hosts.filter((host) => hostAway(host.status))
+  /** The host that keeps a change for one that is away. */
+  const keeper = (host: HostChoice | undefined) =>
+    host?.hostId && host.status !== 'connected' ? keeperOf(setups, ownHostId(), host.hostId) : null
   const { section, title, help, search } = SECTIONS[kind]
   const whereOf = (row: CustomizeRow) => {
     if (row.everywhere) return t('All hosts')
@@ -168,6 +177,7 @@ export function EveryHostSection({
           confirmLabel={t('Add')}
           hosts={hosts}
           setups={setups}
+          canWait={(host) => !!keeper(host)}
           onCancel={() => setAdding(false)}
           onSave={(name, url, hostIds) => {
             setAdding(false)
@@ -178,13 +188,21 @@ export function EveryHostSection({
               providers: [...AGENT_PROVIDERS],
               tools: {},
             }
-            for (const hostId of hostIds)
-              work.run(`new:${name}`, hostId, async () => {
-                const differs = rows.some(
-                  (row) => row.name === name && row.hosts.some((item) => item.hostId === hostId && item.id),
-                )
-                await giveItem(invokerFor(hostId), tool, nameOf(ownHostId()), differs)
-              })
+            const item = { kind: tool.kind, name, source: url, same: toolSame(tool) }
+            for (const hostId of hostIds) {
+              const host = hosts.find((entry) => entry.id === hostId)
+              const kept = keeper(host)
+              if (kept && host?.hostId) {
+                const to = { hostId: host.hostId, name: host.name }
+                const change = awayChange(item, to, { do: 'add', tool })
+                work.run(`new:${name}`, hostId, () => invokerFor(kept)('toolSync.hold', change), kept)
+                continue
+              }
+              const differs = rows.some(
+                (row) => row.name === name && row.hosts.some((held) => held.hostId === hostId && held.id),
+              )
+              work.run(`new:${name}`, hostId, () => giveItem(invokerFor(hostId), tool, nameOf(ownHostId()), differs))
+            }
           }}
         />
       )}

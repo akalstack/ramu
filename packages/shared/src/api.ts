@@ -903,6 +903,14 @@ export interface RamuMethods extends ArtifactMethods {
     secrets: string[]
     connectHere: boolean
   }
+  /** Keeps a change for a host that is away, instead of an earlier one for the same item; this host names itself in it. */
+  'toolSync.hold'(change: import('./awayChanges').AwayChange): void
+  /** Drops changes kept here: taken by their host, or no longer wanted. */
+  'toolSync.unhold'(ids: string[]): void
+  /** Takes changes asked while this host was away, to confirm here; returns the ids it has. */
+  'toolSync.ask'(changes: import('./awayChanges').AwayChange[]): string[]
+  /** A person here made or refused an asked change. */
+  'toolSync.answered'(id: string): void
   /** Which hosts one of this host's tools is kept on; null is this host only. */
   'toolSync.setAvailability'(key: string, availability: import('./toolSync').ToolAvailability | null): void
   'toolSync.compare'(

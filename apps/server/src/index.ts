@@ -138,7 +138,8 @@ import { ResourceTools } from './agent/resourceTools'
 import { CommandWakes } from './agent/commandWakes'
 import { registerBackgroundWaitTools } from './agent/backgroundWaitTools'
 import { registerUserTerminalTools } from './agent/userTerminalTools'
-import { acceptOffer, projectRemoteKeys } from './toolSync'
+import { projectRemoteKeys } from './toolSync'
+import { takeOffer } from './awayChanges'
 import { startToolDelivery } from './toolDelivery'
 import { toolOfferSchema } from '@ramu/shared/toolSync'
 import { setAcpTerminalService } from './providers/acpTerminals'
@@ -3744,6 +3745,7 @@ const dispatcher = createDispatcher(
     threadChatApp: (taskId) => threadChatApp(db, taskId),
     connectors,
     plugins,
+    linkedHosts: () => agentHosts.list().flatMap((host) => host.hostId ?? []),
     identities,
     account,
     browser: browserBroker,
@@ -4165,8 +4167,8 @@ async function performInvoke(
     if (!remote || device?.kind !== 'host') throw new InvokeRefused('Only a paired host can make this call.')
     const parsed = toolOfferSchema.safeParse(args?.[0])
     if (!parsed.success) throw new Error(describeValidationError(parsed.error))
-    const accepted = acceptOffer({ workspace, connectors, getMcpConnector, learning }, parsed.data)
-    if (accepted.received) send('toolSync:changed', null)
+    const accepted = takeOffer({ workspace, connectors, getMcpConnector, learning }, parsed.data)
+    if (accepted.received || accepted.changes.length) send('toolSync:changed', null)
     value = accepted
   } else if (method.startsWith('hostRoutines.')) {
     // Routine copies, moves and reachability between linked hosts; what arrives runs with this host's own sign-ins and

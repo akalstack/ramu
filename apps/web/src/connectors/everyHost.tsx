@@ -70,11 +70,12 @@ export function useItemWork(nameOf: (hostId: string) => string, onChanged: (host
       shown.current = false
     }
   }, [])
-  const run = useCallback((key: string, hostId: string, work: () => Promise<unknown>) => {
+  /** `changes` is the host whose lists change, when a change for a host that is away is kept on another. */
+  const run = useCallback((key: string, hostId: string, work: () => Promise<unknown>, changes = hostId) => {
     const id = `${key}|${hostId}`
     if (running.current.has(id)) return
     running.current.add(id)
-    const retry = () => run(key, hostId, work)
+    const retry = () => run(key, hostId, work, changes)
     const without = (all: Record<string, Job>) => Object.fromEntries(Object.entries(all).filter(([own]) => own !== id))
     setJobs((all) => ({ ...all, [id]: { key, hostId, retry } }))
     void work()
@@ -88,7 +89,7 @@ export function useItemWork(nameOf: (hostId: string) => string, onChanged: (host
       )
       .finally(() => {
         running.current.delete(id)
-        latest.current.onChanged(hostId)
+        latest.current.onChanged(changes)
       })
   }, [])
   return useMemo(

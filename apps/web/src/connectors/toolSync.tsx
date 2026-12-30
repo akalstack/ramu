@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { X } from '@/icons'
 import { LoadingIcon } from '@/components/loading-icon'
+import { carryChanges } from '@ramu/shared/customizeActions'
 import {
   availableOn,
   keptOn,
@@ -18,7 +19,7 @@ import { Checkbox } from '@/components/desktop-checkbox'
 import { notify } from '@/components/app-toaster'
 import { TOAST_MS } from '../chat/notificationCenter'
 import { t, useLanguage } from '../i18n'
-import { invokeOn } from '../ipc'
+import { invokeOn, invokerFor } from '../ipc'
 import { errorText } from '../lib/errors'
 import { useComputers } from '../workspace/computers'
 import { useHost } from '../workspace/HostProvider'
@@ -378,6 +379,12 @@ export function ToolSyncDelivery() {
       for (const target of statuses)
         for (const source of statuses) {
           if (source === target) continue
+          // Kept for the next time when it fails: the item goes on saying that it waits.
+          await carryChanges(
+            invokerFor,
+            { id: source.computer.id, pending: source.status.pending },
+            { id: target.computer.id, hostId: target.computer.hostId, asked: target.status.asked },
+          ).catch(() => {})
           const removals = Object.entries(source.status.removed)
             .filter(([key]) => !target.status.waiting.some((entry) => entry.key === key && entry.remove))
             .map(([, tool]) => tool)

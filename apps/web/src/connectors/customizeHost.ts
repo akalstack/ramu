@@ -33,7 +33,7 @@ export function useCustomizeHost(target: ToolSettingsTarget | null, active: bool
   }, [])
   const hosts = (state?.computers ?? [])
     .filter((computer) => computer.status !== 'rejected')
-    .map(({ id, name, status }) => ({ id, name, status }))
+    .map(({ id, name, status, hostId }) => ({ id, name, status, ...(hostId ? { hostId } : {}) }))
   // A host that was forgotten since cannot be shown; before the list is read, any may still be there.
   const known = (host: string | null | undefined): host is string =>
     !!host && (!state || hosts.some((computer) => computer.id === host))

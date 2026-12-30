@@ -83,7 +83,7 @@ const sources = (workspace = appState()): ToolSources => {
   return {
     workspace,
     // Linear's built-in connector owns its server, which stays with the connector.
-    connectors: { list: () => [{ mcpConnections: [{ id: 'c-linear' }] }] },
+    connectors: { list: () => [{ mcpConnections: [{ id: 'c-linear' }] }] as never },
     getMcpConnector: () => ({
       list: () =>
         ({

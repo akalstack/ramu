@@ -82,7 +82,7 @@ A person can let host A's agents use host B: the switch for that direction under
 - **Labels.** A thread shows this host's name for the pairing; the other host's own names are context only.
 - **Revocation** stops new calls at once. Threads already started keep running until stopped here.
 - **Tokens** are in the OS credential store on A and hashed on B. Plain HTTP needs `--private-network`. Without an unlocked credential store, `ramu hosts add` fails instead of storing plain text.
-- **`hostTools.offer`** carries the setup of A's shared tools (sources, commits, server addresses), never keys. B keeps them as items to review; nothing installs until a person here does it. Refused when **Agents** is off.
+- **`hostTools.offer`** carries the setup of A's shared tools (sources, commits, server addresses) and the changes asked on A for B while B was away (turn on or off, edit, remove), never keys. B keeps both as items to review; nothing installs, changes or is removed until a person here does it. Refused when **Agents** is off.
 - **Agents permission.** A device granted **Agents** may pair its computer here with a one-time, one-minute code that only becomes a host pairing, ending with the grant.
 - **Through the Ramu account.** With **Let hosts on my Ramu account ask to link** on (default, changed only here), a host on the same account may ask; a person approves it here or on a paired device, after comparing the code, and it gets **Allow edits** with every limit above. It uses the same key exchange, bound to the host kind, so the service can't turn it into a device pairing. With the setting off it is refused. Turning it off keeps existing links.
 

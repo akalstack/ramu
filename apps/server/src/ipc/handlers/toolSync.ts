@@ -2,6 +2,7 @@ import { assertAdminister } from '../administer'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
+import { awayChangeSchema, awayChangesSchema, type AwayChange } from '@ramu/shared/awayChanges'
 import {
   sentToolsSchema,
   toolAvailabilitySchema,
@@ -22,9 +23,11 @@ import {
   removeEverywhere,
   waitingTools,
 } from '../../toolSync'
+import { answerChange, askedChanges, dropChanges, holdChange, pendingChanges, receiveChanges } from '../../awayChanges'
 import type { RegisterHandlers } from '../types'
 
 const key = z.string().min(1).max(400)
+const id = z.string().min(1).max(100)
 const tools = sentToolsSchema
 
 /**
@@ -34,7 +37,46 @@ const tools = sentToolsSchema
 export const registerToolSyncHandlers: RegisterHandlers = (ctx) => {
   const changed = () => ctx.host.send('toolSync:changed', null)
   return {
-    'toolSync.status': { args: z.tuple([]), run: () => toolSyncStatus(ctx) },
+    'toolSync.status': {
+      args: z.tuple([]),
+      run: () => {
+        const status = toolSyncStatus(ctx)
+        return {
+          ...status,
+          pending: pendingChanges(ctx.workspace),
+          asked: askedChanges(ctx, status.portable),
+          links: ctx.linkedHosts?.() ?? [],
+        }
+      },
+    },
+    'toolSync.hold': {
+      args: z.tuple([awayChangeSchema]),
+      run: (change: AwayChange) => {
+        holdChange(ctx.workspace, change)
+        changed()
+      },
+    },
+    'toolSync.unhold': {
+      args: z.tuple([z.array(id).max(300)]),
+      run: (ids: string[]) => {
+        if (dropChanges(ctx.workspace, ids)) changed()
+      },
+    },
+    'toolSync.ask': {
+      args: z.tuple([awayChangesSchema]),
+      run: (changes: AwayChange[]) => {
+        const taken = receiveChanges(ctx, changes)
+        changed()
+        return taken
+      },
+    },
+    'toolSync.answered': {
+      args: z.tuple([id]),
+      run: (answered: string) => {
+        answerChange(ctx.workspace, answered)
+        changed()
+      },
+    },
     'toolSync.receive': {
       args: z.tuple([tools, z.string().min(1).max(200), z.boolean().optional()]),
       run: (incoming: PortableTool[], from: string, remove?: boolean) => {
