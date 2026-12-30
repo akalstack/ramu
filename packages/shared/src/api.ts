@@ -1226,6 +1226,12 @@ export interface RamuMethods extends ArtifactMethods {
   /** Whether the person is using Ramu on another device right now, so this one raises no system notification. */
   'notifications.elsewhere'(): boolean
   /**
+   * A desktop's answer about banners the host asked for in `notices:ask`, by their tokens. `shown`: the system showed it
+   * and someone is using that computer, so the phone waits. `missed`: it did not, or nobody is. After `shown`, `opened`
+   * says the person opened it and `left` that nobody is at the computer any more.
+   */
+  'notifications.banner'(answer: { tokens: string[]; state: import('./chat/noticeRouting').BannerState }): void
+  /**
    * Until when what each push was about was dealt with, on any device, by the host's clock: a push whose `sentAt` is
    * later is still open. Keyed by the push's `key`.
    */
@@ -3156,7 +3162,8 @@ export type PushEvents = {
   'artifacts:changed': {
     artifactId: string
     run?: import('./artifacts').ArtifactRun
-    notice?: { title: string; body: string }
+    /** `id` is the host's for this one notice, from hosts that ask about banners. */
+    notice?: { id?: string; title: string; body: string }
   }
   'rules:changed': Record<string, never>
   /** A linked chat app connected, failed, or changed who may talk there. */
@@ -3264,6 +3271,11 @@ export type PushEvents = {
     doing?: import('./control/doing').AgentDoing | null
   }
   'notices:changed': import('./chat/notices').NeedsYouNotice[]
+  /**
+   * The host is about to tell the phone of these notices and asks this desktop whether it showed them. Sent only to a
+   * desktop that says it answers (`BANNERS_HEADER`), each with a token of that connection for `notifications.banner`.
+   */
+  'notices:ask': { asks: { token: string; id: string }[] }
   'fs:changed': { cwd: string; path: string }
   /** Git state the host caches for a watched checkout changed: read the named parts again (they are served cached). */
   'git:state': import('./types/git').GitStateChange

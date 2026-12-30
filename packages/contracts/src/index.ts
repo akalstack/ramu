@@ -159,6 +159,9 @@ export const RECOVERABLE_MUTATIONS: ReadonlySet<string> = new Set([
  */
 export const RESUME_HEADER = 'x-ramu-resume'
 
+/** Sent on the upgrade by a desktop app that answers `notices:ask`: whether it showed the banner for a notice. */
+export const BANNERS_HEADER = 'x-ramu-banners'
+
 /** Path of the WebSocket upgrade. Credentials travel in the upgrade's Authorization header, never in the URL. */
 export const SOCKET_PATH = '/socket'
 

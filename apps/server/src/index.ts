@@ -96,7 +96,7 @@ import {
   liveActivityApnsConfig,
   MobileLiveActivities,
 } from './remote/mobileLiveActivity'
-import { MobilePush } from './remote/mobilePush'
+import { failedStartId, MobilePush } from './remote/mobilePush'
 import {
   DEFAULT_AGENT_SETTINGS,
   DEFAULT_APP_PREFERENCES,
@@ -181,10 +181,12 @@ import {
 import { readFile } from 'node:fs/promises'
 import { availableParallelism, homedir, totalmem, uptime as systemUptime } from 'node:os'
 import { NeedsYouNotices } from './background/notices'
-import { NoticeRouter } from './background/noticeRouter'
+import { NoticeRouter, type Outgoing } from './background/noticeRouter'
+import { DeskBanners } from './background/deskBanners'
 import { NoticeClaims } from './background/noticeClaims'
 import { providerName } from '@ramu/shared/providers/providers'
 import { PullRequestAlerts } from './background/pullRequestAlerts'
+import type { PushMessage } from '@ramu/shared/pushChannels'
 import { failedStartNotice } from '@ramu/shared/reminders'
 import { DEFAULT_NOTIFICATION_PREFERENCES, noticeSwitches } from '@ramu/shared/chat/noticeRouting'
 import { basename, join } from 'node:path'
@@ -210,6 +212,7 @@ import { serveSockets, type EventSink, type SocketHost, type SocketInvokeResult 
 import { hostSealKey } from './remote/sealKey'
 import { systemErrorCode } from '@ramu/shared/systemErrors'
 import {
+  BANNERS_HEADER,
   CAPABILITIES,
   MAX_REQUEST_BYTES,
   OPERATION_KEY_PATTERN,
@@ -920,12 +923,22 @@ const mobilePush = new MobilePush(
   // Phones compare their pushes again whenever the list arrives.
   () => send('notices:changed', notices.list()),
 )
+/** The person using this host's own desktop, or an owner's device: not a viewer, who is somebody else. */
+const isOwn = (device: DeviceInfo | undefined) => !device || (device.role !== 'viewer' && device.kind !== 'host')
+const deskBanners = new DeskBanners<EventSink>({
+  send: (client, payload) =>
+    writeEvent(client, `data: ${JSON.stringify({ channel: 'notices:ask', payload } satisfies PushMessage)}\n\n`),
+  left: (ids) => noticeRouter.left(ids),
+  opened: (ids) => noticeRouter.opened(ids),
+})
 const noticeRouter = new NoticeRouter({
   preferences: () => {
     const saved = workspace.getAppState<Partial<AppPreferences>>('app-preferences', {}).notifications ?? {}
     return { ...DEFAULT_NOTIFICATION_PREFERENCES, ...saved, ...noticeSwitches(saved) }
   },
-  push: (notices) => mobilePush.push(notices),
+  push: (notices, audience) => mobilePush.push(notices, audience),
+  viewers: () => mobilePush.hasViewers(),
+  askDesk: (ids, told) => deskBanners.ask(ids, told),
   // Channels and linked hosts are set up further down; nothing is routed before start-up ends.
   // A push keeps its text generic for the push service; the person's own channel also names what it is about.
   toChannel: async (channelId, routed) =>
@@ -940,6 +953,15 @@ const noticeRouter = new NoticeRouter({
   claim: async (id) => noticeClaims.claim(id),
   remembered: () => workspace.getAppState<string[]>('notice-events', []),
   remember: (ids) => workspace.setAppState('notice-events', ids),
+  waiting: () => workspace.getAppState<Outgoing[]>('notice-waiting', []),
+  wait: (entries) => {
+    try {
+      workspace.setAppState('notice-waiting', entries)
+    } catch (error) {
+      // A full disk, or a service that already closed its database: the notice still goes out from memory.
+      console.error('Could not keep a waiting notice:', error)
+    }
+  },
 })
 mobilePush.route = (notice) =>
   noticeRouter.notify({ ...notice, chat: !!notice.taskId && isConversationThread(db, notice.taskId) })
@@ -2101,6 +2123,7 @@ const routines = new RoutineService(db, workspace, agents, changed, (run) => {
   // Listed for the desktop, which announces it from there; the phone is pushed to.
   notices.raise({
     id: failedStartNotice(run.routineId),
+    toldAs: failedStartId(run.id),
     taskId: '',
     sessionId: '',
     routineId: run.routineId,
@@ -2109,7 +2132,7 @@ const routines = new RoutineService(db, workspace, agents, changed, (run) => {
     body: 'A run could not start.',
     at: Date.now(),
   })
-  void mobilePush.deliverRoutineFailure(run.id).catch(() => {})
+  void mobilePush.deliverRoutineFailure(run.id, failedStartNotice(run.routineId)).catch(() => {})
 })
 inRoutineRun = (sessionId) => routines.running(sessionId)
 routines.runEnded = ({ runId, routineId, sessionId, outcome, reminded }) => {
@@ -2164,7 +2187,7 @@ routines.waitEnded = (routine, { day }) => {
     at: Date.now(),
   })
   void mobilePush
-    .deliverReminder({ id: `wait:${routine.id}`, title: routine.name, body, at: Date.now() })
+    .deliverReminder({ id: `wait:${routine.id}`, key: `wait:${routine.id}`, title: routine.name, body })
     .catch(() => {})
 }
 routines.unreadPaused = (routine) =>
@@ -2776,8 +2799,12 @@ const appPreferences = (): AppPreferences => ({
 })
 const heldFiles = new HeldFiles((sessionId) => agents.eventsOfKinds(sessionId, ['user']), attachmentStore)
 const notifyPage = (page: ArtifactInfo, title: string, body: string) => {
-  send('artifacts:changed', { artifactId: page.id, notice: { title: title.slice(0, 80), body: body.slice(0, 240) } })
-  void mobilePush.deliverArtifact(page.id, title, body).catch(() => {})
+  const id = `artifact:${page.id}:${Date.now()}`
+  send('artifacts:changed', {
+    artifactId: page.id,
+    notice: { id, title: title.slice(0, 80), body: body.slice(0, 240) },
+  })
+  void mobilePush.deliverArtifact(id, page.id, title, body).catch(() => {})
 }
 /** The tunnel a public page uses: the host's ngrok when it has no fixed domain, else a Cloudflare quick tunnel. */
 const publicPageTunnel = (): TunnelChoice =>
@@ -3809,6 +3836,7 @@ routines.answerLost = ({ runId, name, sessionId, error }) =>
     at: Date.now(),
   })
 channels.start()
+noticeRouter.resume()
 const startedAt = Date.now()
 let stopping = false
 async function stop(reason: string, intentional = false, exitCode = 0, restart?: PreparedRestart) {
@@ -3825,6 +3853,8 @@ async function stop(reason: string, intentional = false, exitCode = 0, restart?:
   console.log(`${new Date().toISOString()} Ramu service ${process.pid} stopping: ${reason}`)
   // First, so an agent the shutdown ends while the rest winds down is recovered, not recorded as failed.
   agents.beginShutdown()
+  // While the push service and the linked channels can still be reached.
+  await noticeRouter.stop()
   clearInterval(tick)
   sleepWatch.stop()
   measuring.commands?.stop()
@@ -4083,6 +4113,7 @@ async function performInvoke(
     const sessionIds = z.array(z.string().min(1).max(200)).max(20).parse(args?.[0])
     // This host's own desktop reaches it with no device; every other caller is a paired device.
     mobilePush.viewing(deviceId ?? 'local', sessionIds, args?.[1] === true)
+    if (isOwn(device)) noticeRouter.viewed(sessionIds)
     // A thread on screen counts as opened, so cleanup does not archive what the person still looks at.
     workspace.markOpened(
       sessionIds.flatMap((sessionId) => {
@@ -4097,6 +4128,9 @@ async function performInvoke(
     value = mobilePush.settled()
   } else if (method === 'notifications.elsewhere') {
     value = mobilePush.presentElsewhere(deviceId ?? 'local')
+  } else if (method === 'notifications.banner') {
+    if (!isOwn(device)) throw new InvokeRefused('Only your own computer can say what you saw.')
+    deskBanners.answer(deviceId ?? 'local', args?.[0])
   } else if (method === 'notifications.unregister') {
     if (!deviceId) throw new Error('Push registration requires a paired phone')
     mobilePush.remove(deviceId)
@@ -5052,8 +5086,11 @@ const socketHost: SocketHost = {
     remoteStreams.set(sink, req.headers.authorization)
     if (device) streamDevices.set(sink, device.id)
     if (device && ramuLink?.routed(req.headers.host)) linkStreams.set(sink, device.id)
+    if (device && isOwn(device) && req.headers[BANNERS_HEADER] === '1') deskBanners.connect(sink, device.id)
   },
+  away: (sink) => deskBanners.disconnect(sink),
   detach: (sink) => {
+    deskBanners.disconnect(sink)
     clients.delete(sink)
     remoteStreams.delete(sink)
     // A device's last connection closing ends what it was allowed "this time".
@@ -5090,9 +5127,12 @@ const localSocketHost: SocketHost = {
       hostClients.add(sink)
       if (desktopClients.has(clientId)) browserBroker.detach(clientId)
       desktopClients.set(clientId, sink)
+      if (req.headers[BANNERS_HEADER] === '1') deskBanners.connect(sink, 'local')
     }
   },
+  away: (sink) => deskBanners.disconnect(sink),
   detach: (sink) => {
+    deskBanners.disconnect(sink)
     clients.delete(sink)
     hostClients.delete(sink)
     for (const [clientId, client] of desktopClients)

@@ -1,3 +1,4 @@
+import { BANNERS_HEADER } from '@ramu/contracts'
 import { afterEach, expect, it } from 'vitest'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -192,17 +193,23 @@ it('binds a private desktop identity only to its local socket, never to a remote
   const local = await socketHost({ unix: runtimeSocket(dir) })
   hosts.push(local)
   const remote = await host()
-  const localStop = subscribeRuntime(runtimeSocket(dir), () => {}, undefined, { localClientId: 'desktop-1' })
+  const localStop = subscribeRuntime(runtimeSocket(dir), () => {}, undefined, {
+    localClientId: 'desktop-1',
+    banners: true,
+  })
   await expect.poll(() => local.upgrades.length).toBe(1)
   const remoteStop = subscribeRuntime(remote.endpoint, () => {}, undefined, {
     localClientId: 'desktop-1',
     presencePort: 4321,
+    banners: true,
   })
   try {
     await expect.poll(() => remote.upgrades.length).toBe(1)
     expect(local.upgrades[0]!['x-ramu-desktop-client']).toBe('desktop-1')
     expect(remote.upgrades[0]!['x-ramu-desktop-client']).toBeUndefined()
     expect(remote.upgrades[0]!['x-ramu-presence-port']).toBe('4321')
+    // Each host learns that this app answers for its banners.
+    expect([local, remote].map(({ upgrades }) => upgrades[0]![BANNERS_HEADER])).toEqual(['1', '1'])
   } finally {
     localStop()
     remoteStop()

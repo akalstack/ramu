@@ -277,6 +277,8 @@ export interface SubscribeOptions {
   /** Treat the host as needing the network even if its address is loopback (tests, tunnels). Derived from the address when absent. */
   networkBound?: boolean
   presencePort?: number
+  /** This app answers a host that asks whether it showed a notice's banner (`notices:ask`). */
+  banners?: boolean
   /** Keep trying a host that does not answer for at least this long before going quiet, however quickly it refuses. */
   tryForMs?: number
   watchWake?: (wake: () => void) => () => void
@@ -384,6 +386,7 @@ function subscribeSocket(
     ...(!remote && policy.localClientId && /^[a-zA-Z0-9-]{1,100}$/.test(policy.localClientId)
       ? { clientId: policy.localClientId }
       : {}),
+    ...(policy.banners ? { banners: true } : {}),
   })
   const socket = listening.socket
   if (needsNetwork)

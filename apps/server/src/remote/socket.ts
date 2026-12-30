@@ -52,6 +52,8 @@ export interface SocketHost {
   /** Registers the client for broadcast events (and presence, revocation) until `close`. */
   attach(sink: EventSink, req: IncomingMessage, device: DeviceInfo | undefined): void
   detach(sink: EventSink): void
+  /** The client's connection closed. It is kept for a return, which calls `attach` again, or `detach` when it stays away. */
+  away?(sink: EventSink): void
   /** Also takes connections sealed to this host's key. */
   sealed?: SealedHost
 }
@@ -642,6 +644,7 @@ export function serveSockets(server: Server, host: SocketHost, options: SocketOp
         catchingUp = null
         if (!seat || seat.ended || closing) return leave()
         seat.ws = null
+        host.away?.(sink)
         seat.timer = setTimeout(leave, resumeGraceMs)
         seat.timer.unref()
       })

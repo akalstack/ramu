@@ -110,6 +110,7 @@ import { COMPUTER_NOTICES_KEY } from '@ramu/shared/chat/computerNotices'
 import { createAgentNotifier } from './agentNotifier'
 import { createBanners } from './banner'
 import { ComputerNoticeSettings } from './computerNoticeSettings'
+import { watchComputerUse } from './computerUse'
 import { createPairingNotifier } from './pairingNotifier'
 import { createPermissionNotifier } from './permissionNotifier'
 import { SystemNotifications } from './systemNotifications'
@@ -1225,6 +1226,9 @@ async function main() {
   win.on('leave-full-screen', chromeChanged)
 
   const notifiers = new Map<string, ReturnType<typeof createAgentNotifier>>()
+  const computerUse = watchComputerUse(powerMonitor, () => {
+    for (const notifier of notifiers.values()) notifier.leave()
+  })
   const computerNotices = new ComputerNoticeSettings({
     saved: () => deviceState.snapshot()[COMPUTER_NOTICES_KEY],
     save: (value) => {
@@ -1278,6 +1282,7 @@ async function main() {
         invoke: (method, args) => runtimeInvoke(computers.endpoint(id), method, args),
         preferences: () => runtimeInvoke(runtime, 'settings.app.get'),
         notices: () => computerNotices.read(),
+        inUse: computerUse.inUse,
         banner,
         openPlace: (place) => {
           if (place.kind === 'artifact') return openArtifactWindow?.(id, place.artifactId)
@@ -1358,6 +1363,7 @@ async function main() {
         {
           ...options,
           presencePort: presence.port,
+          banners: true,
           tryForMs: OFFLINE_AFTER_MS,
           ...(target.kind === 'http' ? { watchWake: (wake: () => void) => presence.watch(target.token, wake) } : {}),
         },
@@ -1630,7 +1636,7 @@ async function main() {
       } else if (message) onLocalEvent(...([message.channel, message.payload] as PushArgs))
     },
     runtimeNetwork,
-    { localClientId: browserClientId },
+    { localClientId: browserClientId, banners: true },
   )
   // Every event still arrives, but a tool's large pictures and long output are read when their row opens, as other
   // hosts and phones do: a burst of 1 MB outputs would otherwise fall this window behind and into catch-up.

@@ -246,3 +246,62 @@ describe('what a push about one thread says', () => {
     expect(body()).toMatchObject({ title: 'Ramu', body: '2 threads finished' })
   })
 })
+
+it('names each notice as the desktop does from the same event, so its banner can be asked about', async () => {
+  const push = registered()
+  const routed: string[] = []
+  push.route = ({ id }) => void routed.push(id)
+  const at = (event: AgentEvent, time: number) => ({ ...event, at: time }) as AgentEvent
+  push.observe(session('s'), at(state('running'), 1))
+  push.observe(session('s'), at(state('needs-input'), 2))
+  push.observe(session('s'), at(state('running'), 3))
+  push.observe(session('s'), at(state('failed'), 4))
+  push.observe(session('s'), at(question('q'), 5))
+  await push.deliverArtifact('artifact:a:6', 'a', 'Budget', 'Over')
+  expect(routed).toEqual(['agent:s:input:2', 'agent:s:failed:4', 'question:s:q', 'artifact:a:6'])
+})
+
+describe('phones of the owner and of a viewer', () => {
+  const token = (name: string) => `ExponentPushToken[${name.repeat(10)}]`
+  const done = { id: 'a', kind: 'failed' as const, body: '', data: {}, present: false }
+  const to = () => request.mock.calls.map(([, init]) => (JSON.parse(String(init?.body)) as { to: string }).to)
+  const both = () => {
+    const push = new MobilePush(
+      join(dir, 'push.json'),
+      () => [
+        { id: 'mine', role: 'owner' },
+        { id: 'theirs', role: 'viewer' },
+      ],
+      request as typeof fetch,
+    )
+    push.register('mine', token('m'), 'host')
+    expect(push.hasViewers()).toBe(false)
+    push.register('theirs', token('t'), 'host')
+    expect(push.hasViewers()).toBe(true)
+    request.mockClear()
+    return push
+  }
+
+  it('hear apart when the owner’s waits', async () => {
+    const push = both()
+    await push.push([done], 'viewers')
+    expect(to()).toEqual([token('t')])
+    await push.push([done], 'own')
+    expect(to()).toEqual([token('t'), token('m')])
+    await push.push([done])
+    expect(to()).toHaveLength(4)
+  })
+
+  it('do not depend on each other, and a push that reached none is said to have failed', async () => {
+    const push = both()
+    request.mockRejectedValueOnce(new Error('offline'))
+    await push.push([done])
+    expect(to()).toEqual([token('m'), token('t')])
+    request.mockRejectedValueOnce(new Error('offline'))
+    request.mockResolvedValueOnce(new Response('', { status: 503 }))
+    await expect(push.push([done])).rejects.toThrow('offline')
+    // Refused for what it is: trying again would change nothing.
+    request.mockResolvedValueOnce(new Response('', { status: 400 }))
+    await push.push([done], 'own')
+  })
+})

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { debuglog } from 'node:util'
-import type { RuntimeEndpoint } from '@ramu/contracts'
+import { BANNERS_HEADER, type RuntimeEndpoint } from '@ramu/contracts'
 import { deviceProver } from './deviceProver'
 import { localSocketUrl } from './localSocket'
 import { nodeSealedSocketFactory, nodeSocketFactory } from './nodeSocket'
@@ -18,13 +18,16 @@ export interface HostListener {
 interface Entry {
   socket: RuntimeSocket
   listeners: Set<HostListener>
-  presencePort?: number
-  clientId?: string
+  options: HostSocketOptions
 }
-/** Per-connection details a consumer may add: the desktop's presence port to a remote host, or its private identity to the local service. */
+/** Per-connection details a consumer may add. */
 export interface HostSocketOptions {
+  /** The desktop's presence port, told to a remote host. */
   presencePort?: number
+  /** The desktop's private identity, told to the local service. */
   clientId?: string
+  /** This app answers a host that asks whether it showed a notice's banner. */
+  banners?: boolean
 }
 
 /**
@@ -58,8 +61,9 @@ const keyOf = (endpoint: RuntimeEndpoint) =>
         .slice(0, 16)}`
 
 const same = (held: Entry, options: HostSocketOptions) =>
-  (options.presencePort === undefined || held.presencePort === options.presencePort) &&
-  (options.clientId === undefined || held.clientId === options.clientId)
+  (options.presencePort === undefined || held.options.presencePort === options.presencePort) &&
+  (options.clientId === undefined || held.options.clientId === options.clientId) &&
+  (options.banners === undefined || held.options.banners === options.banners)
 
 export function hostSocket(endpoint: RuntimeEndpoint, options: HostSocketOptions = {}): RuntimeSocket {
   const key = keyOf(endpoint)
@@ -76,22 +80,23 @@ export function hostSocket(endpoint: RuntimeEndpoint, options: HostSocketOptions
       for (const l of old.listeners) listeners.add(l)
     }
   return open(endpoint, listeners, {
-    presencePort: options.presencePort ?? held?.presencePort,
-    clientId: options.clientId ?? held?.clientId,
+    presencePort: options.presencePort ?? held?.options.presencePort,
+    clientId: options.clientId ?? held?.options.clientId,
+    banners: options.banners ?? held?.options.banners,
   }).socket
 }
 
 function open(
   endpoint: RuntimeEndpoint,
   listeners: Set<HostListener>,
-  { presencePort, clientId }: { presencePort: number | undefined; clientId: string | undefined },
+  options: HostSocketOptions,
   epoch: string | null = null,
 ): Entry {
   const local = endpoint.kind === 'socket'
+  const { presencePort, clientId, banners } = options
   const entry: Entry = {
     listeners,
-    ...(presencePort !== undefined ? { presencePort } : {}),
-    ...(clientId !== undefined ? { clientId } : {}),
+    options,
     socket: new RuntimeSocket({
       url: local ? localSocketUrl(endpoint.path) : endpoint.url,
       token: local ? '' : endpoint.token,
@@ -107,6 +112,7 @@ function open(
         ...(presencePort && !local ? { 'X-Ramu-Presence-Port': String(presencePort) } : {}),
         // A private desktop identity binds only to the local service, never to a remote host.
         ...(clientId && local ? { 'X-Ramu-Desktop-Client': clientId } : {}),
+        ...(banners ? { [BANNERS_HEADER]: '1' } : {}),
       },
       onEvent: (channel, payload) => {
         for (const l of [...listeners]) l.event(channel, payload)
@@ -174,6 +180,5 @@ export function forgetHostSocket(endpoint: RuntimeEndpoint) {
   if (!held) return
   held.socket.close()
   hosts.delete(key)
-  if (endpoint.kind === 'socket' && held.listeners.size)
-    open(endpoint, held.listeners, { presencePort: held.presencePort, clientId: held.clientId }, held.socket.runId)
+  if (endpoint.kind === 'socket' && held.listeners.size) open(endpoint, held.listeners, held.options, held.socket.runId)
 }
