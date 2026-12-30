@@ -13296,6 +13296,12 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Moved 1 folder to Ramu’s trash': '1 folder dipindahkan ke tempat sampah Ramu',
   'Moved {0} folders to Ramu’s trash': '{0} folder dipindahkan ke tempat sampah Ramu',
   'Leftover project folders go to Ramu’s trash instead.': 'Folder proyek sisa dipindahkan ke tempat sampah Ramu.',
+  'The browser is being set up on this host for the first time. Try again in a minute.':
+    'Browser sedang disiapkan di host ini untuk pertama kali. Coba lagi dalam satu menit.',
+  'Chromium download could not start. Retry Setup on the owning host.':
+    'Unduhan Chromium tidak bisa dimulai. Ulangi penyiapan di host pemiliknya.',
+  'The Chromium installer finished without its executable. Retry Setup on the owning host.':
+    'Pemasang Chromium selesai tanpa berkas programnya. Ulangi penyiapan di host pemiliknya.',
   'It holds files now; measure again.': 'Sekarang ada isinya; ukur ulang.',
   'That folder is no longer in the trash.': 'Folder itu sudah tidak ada di tempat sampah.',
 }

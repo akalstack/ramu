@@ -10,6 +10,7 @@ const thread = {
   header: new Set(['changes']),
   started: true,
   onHost: true,
+  mayBrowse: true,
   has: new Set(),
   fork: false,
   ownCheckout: true,
@@ -57,4 +58,12 @@ test('a view-only device is offered only what its host lets it read', () => {
 test('a thread that has not begun has no empty submenu or section', () => {
   assert.deepEqual(Object.keys(rows({ viewOnly: true, started: false })), ['here'])
   assert.deepEqual(rows({ started: false }).open, [['browser']])
+})
+
+test('Browser leaves Open only where the host refuses it to this phone', () => {
+  assert.equal(rows({}).open.flat().includes('browser'), true)
+  assert.equal(rows(project).open.flat().includes('browser'), true)
+  assert.equal(rows({ mayBrowse: false }).open.flat().includes('browser'), false)
+  assert.equal(rows({ mayBrowse: false }).open.flat().includes('computer'), true)
+  assert.equal((rows({ viewOnly: true }).open ?? []).flat().includes('browser'), false)
 })

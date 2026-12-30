@@ -545,7 +545,7 @@ export function panelMenuResults({
 }): PanelMenuResult[] {
   const trimmed = query.trim()
   if (!trimmed) return places.map((place) => ({ key: `place:${place}`, kind: 'place', place }))
-  const url = launcherUrl(trimmed)
+  const url = places.includes('browser') ? launcherUrl(trimmed) : null
   const matchingPlaces = places.filter((place) => matchesWords(labelOf(place), trimmed))
   const matchingFiles = rankTop(files, (file) => fuzzy(trimmed, file.path)?.score ?? null, 8).items
   return [

@@ -14,7 +14,7 @@ import type { WorkspaceApi } from '../src/workspace/workspace'
 
 const order: string[] = []
 const note = (name: string) => vi.fn((...args: unknown[]) => void order.push([name, ...args.map(String)].join(' ')))
-const commands = (ui: Partial<WorkspaceUiState>, task?: Partial<Task>) => {
+const commands = (ui: Partial<WorkspaceUiState>, task?: Partial<Task>, offersBrowser?: boolean) => {
   const active = ui.activeTaskId
   const ws = {
     ui: { openTaskIds: [], activeTaskId: null, sidebar: 'projects', ...ui },
@@ -31,7 +31,7 @@ const commands = (ui: Partial<WorkspaceUiState>, task?: Partial<Task>) => {
     closeView: note('close'),
     canReopenView: () => false,
   } as unknown as WorkspaceApi
-  const shell = { showSearch: note('search'), leavePages: note('leave'), newInSection: vi.fn() }
+  const shell = { showSearch: note('search'), leavePages: note('leave'), newInSection: vi.fn(), offersBrowser }
   const list = buildCommands(ws, shell as unknown as ShellControls)
   return (id: string) => {
     const command = list.find((entry) => entry.id === id)!
@@ -85,6 +85,12 @@ it('names the panel places by the keys their commands really have', () => {
   const at = commands({ activeTaskId: 't' })
   for (const [place, { command, keys }] of Object.entries(PLACE_META))
     if (command) expect(at(command).keys, place).toBe(keys)
+})
+
+it('opens the browser in what is on screen, and only where the host lets this device use it', () => {
+  expect(commands({ activeTaskId: 't' }, undefined, true)('browser.new').offered).toBe(true)
+  expect(commands({ activeTaskId: 't' }, undefined, false)('browser.new').offered).toBe(false)
+  expect(commands({}, undefined, true)('browser.new').offered).toBe(false)
 })
 
 it('offers a new thread in this repository in a thread, and not in a project, which is in none', () => {

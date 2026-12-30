@@ -1052,7 +1052,7 @@ export function BrowserViewer({
       return void act(() => invoke(chat.computerId, 'hostBrowser.history', chat.taskId!, tab.id, 'reload'))
     setScreenError('')
     setFrameError('')
-    if (next === 'retry' && again) return again()
+    if ((next === 'retry' || next === 'setup') && again) return again()
     setAttempt((value) => value + 1)
   }
   return (

@@ -45,7 +45,11 @@ function setup(
       browserDevice: () => ('deviceId' in options ? options.deviceId : 'phone'),
       browserGrantEligible: () => options.eligible ?? true,
     },
-    workspace: { getTask: vi.fn() },
+    workspace: {
+      projectIdOf: (context: string) => {
+        if (context.endsWith('gone')) throw new Error('Unknown repository gone')
+      },
+    },
     agents: {
       list: () => (options.running ? [{ id: 'run1', parentId: undefined, state: 'running' }] : []),
     },
@@ -103,6 +107,13 @@ describe('host browser handlers', () => {
     expect(owner.hostBrowser.grant).not.toHaveBeenCalled()
     const viewer = setup({ eligible: false })
     await expect(viewer.call('hostBrowser.list', THREAD)).rejects.toThrow(/owner device/)
+  })
+
+  it('opens the browser of a repository’s own panel, before a thread is started in it', async () => {
+    const owner = setup()
+    await owner.call('hostBrowser.list', 'project:garden')
+    expect(owner.hostBrowser.list).toHaveBeenCalledWith('phone', 'project:garden')
+    await expect(owner.call('hostBrowser.list', 'project:gone')).rejects.toThrow(/Unknown repository/)
   })
 
   it('on release hands the tab to the live run, or keeps it for the next run when nothing is running', () => {
