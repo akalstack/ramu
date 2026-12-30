@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
-import { namesPrivateHost, serverNameFromUrl } from '../src/mcp'
+import { indonesian } from '../src/locales/id'
+import { mcpAddressProblem, namesPrivateHost, sameMcpOrigin, serverNameFromUrl } from '../src/mcp'
 
 it('recognizes an address that names a private host, and nothing else', () => {
   for (const url of [
@@ -22,4 +23,26 @@ it('names a server after its address', () => {
   expect(serverNameFromUrl('https://api.github.com/mcp')).toBe('github')
   expect(serverNameFromUrl('http://localhost:3000')).toBe('localhost')
   expect(serverNameFromUrl('nope')).toBe('')
+})
+
+it('says what is wrong with an address, one reason each', () => {
+  expect(mcpAddressProblem('https://mcp.example.com/mcp')).toBeNull()
+  const problems = [
+    'mcp.example.com',
+    'http://localhost:3000/mcp',
+    'https://me:secret@mcp.example.com/mcp',
+    'https://mcp.example.com/mcp?key=secret',
+    'https://mcp.example.com/mcp#top',
+  ].map(mcpAddressProblem)
+  expect(new Set(problems).size).toBe(5)
+  for (const problem of problems) {
+    expect(problem).not.toContain('secret')
+    expect(indonesian).toHaveProperty([problem!])
+  }
+})
+
+it('takes only the same scheme, host and port for one server', () => {
+  expect(sameMcpOrigin('https://a.example/mcp', 'https://a.example/v2')).toBe(true)
+  for (const other of ['https://b.example/mcp', 'https://a.example:8443/mcp', 'http://a.example/mcp', 'nope'])
+    expect(sameMcpOrigin('https://a.example/mcp', other)).toBe(false)
 })

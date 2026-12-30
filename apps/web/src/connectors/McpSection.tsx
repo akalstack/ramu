@@ -396,7 +396,7 @@ export function McpSection({
     const problem = mcpProblemView(entry, t)
     const fix = problem?.action
     // A key or an address is changed in the details, which the row opens.
-    if (fix === 'edit' || fix === 'connector') return null
+    if (fix === 'edit' || fix === 'connector' || fix === 'use-address') return null
     if (fix === 'sign-in')
       return (
         <Button size="sm" variant="outline" disabled={!canAdminister} onClick={() => void signIn(connection)}>

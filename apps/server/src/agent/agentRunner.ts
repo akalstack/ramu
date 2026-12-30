@@ -107,6 +107,14 @@ export interface ConnectorCalls {
   escalate(tool: string, input: unknown): void
 }
 
+/** The same with what Ramu itself has to know about the tools those servers give an agent. */
+export interface ConnectorTools extends ConnectorCalls {
+  /** An agent process starts now, and reads the tools on offer once as it does. */
+  launched(): void
+  /** Whether other tools are on offer by now than the running agent read. */
+  outdated(): boolean
+}
+
 /** How far a runner may let its provider start subagents. */
 export interface SubagentControl {
   /** False leaves the provider's subagent tool out of this process. */

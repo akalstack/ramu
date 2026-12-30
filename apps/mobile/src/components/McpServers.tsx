@@ -38,7 +38,7 @@ import {
   type McpUse,
 } from '@ramu/shared/mcpUse'
 import { displayName } from '@ramu/shared/browseCatalog'
-import { mcpProblemView, mcpServerHost } from '@ramu/shared/mcpProblem'
+import { mcpProblemView, mcpServerHost, movedMcpServer } from '@ramu/shared/mcpProblem'
 import { AGENT_PROVIDERS, providerName } from '@ramu/shared/providers/providers'
 import { mcpLogins } from '@ramu/shared/toolSync'
 import { Download, Plus } from '../icons'
@@ -564,6 +564,10 @@ export function McpServers({
             onEnabled={(value) => toggle(open, value)}
             onTurnOn={() => void turnOn(open.connection)}
             onSignInStarted={(opened) => signInStarted(open.connection, opened)}
+            onUseAddress={() => {
+              const moved = movedMcpServer(open)
+              if (moved) void act(open.connection.id, () => call('mcpConnectors.save', moved, open.connection.id))
+            }}
             onConnector={(id) => {
               setOpenId(null)
               onOpenConnector(id)
@@ -616,6 +620,7 @@ function ServerDetail({
   onEnabled,
   onTurnOn,
   onSignInStarted,
+  onUseAddress,
   onConnector,
   onChanged,
   onRemove,
@@ -647,6 +652,8 @@ function ServerDetail({
   onEnabled: (enabled: boolean) => void
   onTurnOn: () => void
   onSignInStarted: (opened: boolean) => Promise<void>
+  /** Saves the address the server moved to in place of the one it had. */
+  onUseAddress: () => void
   onConnector: (id: string) => void
   onChanged: () => void
   onRemove: () => void
@@ -879,6 +886,15 @@ function ServerDetail({
                 busy={checking || working}
                 disabled={!canAdminister}
                 onPress={() => (turnedOn ? void check() : onTurnOn())}
+              />
+            </View>
+          ) : problem.action === 'use-address' ? (
+            <View style={{ flexDirection: 'row' }}>
+              <Button
+                kind="secondary"
+                title={say('Use this address')}
+                disabled={!canAdminister || working}
+                onPress={onUseAddress}
               />
             </View>
           ) : problem.action === 'edit' && entry.status === 'failed' ? (

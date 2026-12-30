@@ -17,6 +17,7 @@ import type {
 } from '@modelcontextprotocol/sdk/shared/auth.js'
 import type { FetchLike } from '@modelcontextprotocol/sdk/shared/transport.js'
 import type { McpSignInFailure } from '@ramu/shared/mcpProblem'
+import { McpConnectorConnectionError } from './errors'
 
 /** The name under which a connection's OAuth record is referenced. It starts with `mcp-`, which no plain header may. */
 export const OAUTH_REFERENCE_NAME = 'mcp-oauth'
@@ -34,31 +35,79 @@ export interface OAuthRecordStore {
 }
 
 const locks = new Map<string, Promise<void>>()
+/** Records a locked credential store did not take, kept in memory alone until it does. */
+const unsaved = new Map<string, StoredOAuth>()
+
+const oauthRecordKey = (hostId: string, connectionId: string, reference: string) =>
+  `${hostId}:${connectionId}:${reference}`
+
+function exclusive<T>(key: string, work: () => Promise<T>): Promise<T> {
+  const run = (locks.get(key) ?? Promise.resolve()).then(work)
+  const tail = run.then(
+    () => undefined,
+    () => undefined,
+  )
+  locks.set(key, tail)
+  void tail.then(() => {
+    if (locks.get(key) === tail) locks.delete(key)
+  })
+  return run
+}
+
+/** Puts a new sign-in in place of the saved one, after any refresh under way, so neither overwrites the other. */
+export const replaceOAuthRecord = (
+  owner: { hostId: string; connectionId: string; reference: string },
+  write: () => Promise<void>,
+): Promise<void> => {
+  const key = oauthRecordKey(owner.hostId, owner.connectionId, owner.reference)
+  return exclusive(key, async () => {
+    await write()
+    unsaved.delete(key)
+  })
+}
+
+/** Drops what is held for a connection whose sign-in is removed, so it is not written back. */
+export function forgetOAuthRecords(hostId: string, connectionId: string) {
+  for (const key of unsaved.keys()) if (key.startsWith(oauthRecordKey(hostId, connectionId, ''))) unsaved.delete(key)
+}
 
 /**
  * Every gateway and management session for one connection shares one lock over its credential entry, so a rotated
- * refresh token saved by one is never overwritten by a stale copy from another.
+ * refresh token saved by one is never overwritten by a stale copy from another. A service has already replaced the old
+ * token when a refresh is saved, so a store that is locked just then must not lose the new one.
  */
 export function lockedOAuthRecord(
-  key: string,
+  owner: { hostId: string; connectionId: string; reference: string },
   read: () => Promise<StoredOAuth>,
   write: (value: StoredOAuth) => Promise<void>,
 ): OAuthRecordStore {
-  const exclusive = <T>(work: () => Promise<T>): Promise<T> => {
-    const run = (locks.get(key) ?? Promise.resolve()).then(work)
-    const tail = run.then(
-      () => undefined,
-      () => undefined,
-    )
-    locks.set(key, tail)
-    void tail.then(() => {
-      if (locks.get(key) === tail) locks.delete(key)
-    })
-    return run
+  const key = oauthRecordKey(owner.hostId, owner.connectionId, owner.reference)
+  const save = async (value: StoredOAuth) => {
+    try {
+      await write(value)
+      unsaved.delete(key)
+    } catch {
+      unsaved.set(key, value)
+    }
+  }
+  let last: StoredOAuth | undefined
+  const load = async () => {
+    const held = unsaved.get(key)
+    if (held) await save(held)
+    last = held ?? (await read())
+    return last
   }
   return {
-    load: () => exclusive(read),
-    modify: (change) => exclusive(async () => write(change(await read()))),
+    load: () => exclusive(key, load),
+    modify: (change) =>
+      exclusive(key, async () => {
+        const current = await load().catch((error: unknown) => {
+          // Locked since it was read a moment ago; one that is gone was removed and stays so.
+          if (last && !(error instanceof McpConnectorConnectionError && error.kind === 'sign-in-required')) return last
+          throw error
+        })
+        await save(change(current))
+      }),
   }
 }
 
@@ -108,6 +157,11 @@ export function shareTokenRefresh(send: FetchLike): FetchLike {
 export class HostOAuthProvider implements OAuthClientProvider {
   private verifier = ''
   authorizationUrl: URL | undefined
+  /**
+   * Why the service's own word on who signs people in could not be read just now. The SDK then takes the service itself
+   * (`guess`) for the authorization server and finds this sign-in is not from there, which reads as one that ended.
+   */
+  undiscovered: { reason: Error; guess: string } | undefined
 
   constructor(
     private readonly store: OAuthRecordStore,
@@ -138,6 +192,12 @@ export class HostOAuthProvider implements OAuthClientProvider {
 
   async clientInformation() {
     const { clientInformation } = await this.store.load()
+    const issuer = (clientInformation as { issuer?: unknown } | undefined)?.issuer
+    // Unless it is known to come from there, nothing of it is sent to a guessed address.
+    if (this.undiscovered && !this.transaction) {
+      const from = typeof issuer === 'string' && URL.canParse(issuer) ? new URL(issuer).origin : null
+      if (from !== this.undiscovered.guess) throw this.undiscovered.reason
+    }
     // The SDK registers a new client when none is stored; that belongs to a sign-in the person started.
     if (!clientInformation && !this.transaction) throw new UnauthorizedError('Sign-in has to be started from Settings')
     return clientInformation
@@ -161,7 +221,12 @@ export class HostOAuthProvider implements OAuthClientProvider {
       // A refresh that returns no new refresh token leaves the one that was used valid.
       const refresh = tokens.refresh_token ?? (this.transaction ? undefined : current.tokens?.refresh_token)
       this.loaded = refresh
-      return { ...current, tokens: refresh ? { ...tokens, refresh_token: refresh } : tokens }
+      // One that names no access gave the same as before.
+      const scope = tokens.scope ?? (this.transaction ? this.requestedScope : current.tokens?.scope)
+      return {
+        ...current,
+        tokens: { ...tokens, ...(refresh ? { refresh_token: refresh } : {}), ...(scope ? { scope } : {}) },
+      }
     })
   }
 
@@ -185,6 +250,10 @@ export class HostOAuthProvider implements OAuthClientProvider {
     // Only an HTTPS authorization page is ever offered to the person.
     if (url.protocol !== 'https:') throw new Error('The authorization server did not offer an HTTPS sign-in page')
     this.authorizationUrl = url
+  }
+
+  private get requestedScope() {
+    return this.authorizationUrl?.searchParams.get('scope') ?? undefined
   }
 
   saveCodeVerifier(codeVerifier: string) {
@@ -255,6 +324,8 @@ export interface OAuthSignInHost {
    * listener is opened and a person on any device finishes sign-in without copying anything back.
    */
   redirectUrl?: string
+  /** The access to ask for besides, when the service said this sign-in lacks it. */
+  scope?: string
   /** The host's published client metadata document; used only with servers that advertise support for one. */
   clientMetadataUrl?: string
   /** Persist the finished record. Called once, after a verified callback. */
@@ -327,7 +398,10 @@ export class OAuthSignIn {
     this.timer = setTimeout(() => this.finish('timed-out'), TIMEOUT_MS)
     this.timer.unref()
     try {
-      this.asked = (await this.host.challenge?.()) ?? {}
+      const challenge = (await this.host.challenge?.()) ?? {}
+      // What the server asks of anyone and what it said this sign-in lacks, in one request.
+      const scopes = new Set([challenge.scope, this.host.scope].flatMap((scope) => scope?.split(' ') ?? []))
+      this.asked = { ...challenge, ...(scopes.size ? { scope: [...scopes].join(' ') } : {}) }
       const result = await auth(this.provider, {
         serverUrl: this.host.serverUrl,
         fetchFn: this.host.fetch,

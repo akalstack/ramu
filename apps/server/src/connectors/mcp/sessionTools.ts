@@ -16,6 +16,9 @@ import { forLogin } from '@ramu/shared/mcpUse'
 import { redactSecrets } from '@ramu/shared/secrets'
 import { describeOutward, maskSensitive, OUTWARD_CONTENT_LIMIT } from '@ramu/shared/outwardActions'
 import type { MessageOrigin } from '@ramu/shared/types'
+import { heartbeat } from '../../agent/toolRegistry'
+import { eachLimited } from '../../eachLimited'
+import { McpToolCallError } from './errors'
 import type { ExternalMcpGateway } from './gateway'
 import type { ExternalMcpSession } from './policy'
 import type { McpConnectorService } from './service'
@@ -82,10 +85,10 @@ export interface ExternalSessionSource {
   connectionIds?: string[]
 }
 
-/** Whether a launch for this provider and project has any connection worth offering. Contacts nothing. */
-export function hasExternalConnections(service: McpConnectorService, source: ExternalSessionSource) {
-  if (source.role === 'restricted' || !source.externalToolsAllowed) return false
-  return service.policy.snapshot().connections.some(
+/** The connections a session may use where it runs. Contacts nothing. */
+function connectionsFor(service: McpConnectorService, source: ExternalSessionSource): McpConnectorConnection[] {
+  if (source.role === 'restricted' || !source.externalToolsAllowed) return []
+  return service.policy.snapshot().connections.filter(
     (connection) =>
       connection.enabled &&
       forLogin(connection, source.provider, source.accountId) &&
@@ -97,6 +100,40 @@ export function hasExternalConnections(service: McpConnectorService, source: Ext
   )
 }
 
+/** Whether a launch for this provider and project has any connection worth offering. */
+export const hasExternalConnections = (service: McpConnectorService, source: ExternalSessionSource) =>
+  connectionsFor(service, source).length > 0
+
+/** Of those, the ones this login was given tools of; the others have nothing to offer, so they are not even started. */
+const approvedFor = (service: McpConnectorService, source: ExternalSessionSource) =>
+  connectionsFor(service, source).filter((connection) =>
+    service.policy.hasReviewedAccess(source.provider, source.accountId, connection.id),
+  )
+
+/** The names an agent would see of the tools it was given, read from the approvals alone. */
+function offeredNames(service: McpConnectorService, source: ExternalSessionSource): string {
+  const { grants } = service.policy.snapshot()
+  const names = approvedFor(service, source).flatMap((connection) =>
+    grants
+      .filter(
+        (grant) =>
+          grant.connectionId === connection.id &&
+          grant.revision === connection.revision &&
+          grant.provider === source.provider &&
+          grant.accountIds.includes(source.accountId),
+      )
+      .flatMap((grant) => grant.tools.map((tool) => externalToolName(connection, tool.name))),
+  )
+  return [...new Set(names)].sort().join('\n')
+}
+
+/** Servers read at once for one list. */
+const LISTS_AT_ONCE = 6
+/**
+ * How long a list waits for its slowest server. An agent gives up on the whole list soon after, and with it on every
+ * other server's tools; one that needs longer goes on connecting, and its tools come with the next message.
+ */
+const LIST_MOST_MS = 25_000
 const IDLE_MS = 10 * 60_000
 const RECENT_MS = 20_000
 
@@ -106,6 +143,8 @@ const RECENT_MS = 20_000
  */
 export class ExternalSessionTools {
   private recent = new Map<string, { at: number; entries: ExternalToolEntry[] }>()
+  /** By session, what its agent was started with, and how often the servers it had to go without had answered then. */
+  private launches = new Map<string, { offered: string; missing: Map<string, number> }>()
   private gateways = new Map<string, { gateway: ExternalMcpGateway; timer: ReturnType<typeof setTimeout> }>()
 
   constructor(
@@ -249,7 +288,12 @@ export class ExternalSessionTools {
   }
 
   private expire(key: string) {
-    const timer = setTimeout(() => void this.closeKey(key), IDLE_MS)
+    const timer = setTimeout(() => {
+      const entry = this.gateways.get(key)
+      // A card the person has not answered yet, or a tool still working, is not idle.
+      if (entry?.gateway.busy) entry.timer = this.expire(key)
+      else void this.closeKey(key)
+    }, IDLE_MS)
     timer.unref()
     return timer
   }
@@ -266,6 +310,7 @@ export class ExternalSessionTools {
   /** Ends every upstream session a chat holds; called when it stops, fails or is deleted. */
   async closeSession(sessionId: string) {
     this.escalated.delete(sessionId)
+    this.launches.delete(sessionId)
     await Promise.allSettled(
       [...this.gateways.keys()].filter((key) => JSON.parse(key)[0] === sessionId).map((key) => this.closeKey(key)),
     )
@@ -275,28 +320,89 @@ export class ExternalSessionTools {
     await Promise.allSettled([...this.gateways.keys()].map((key) => this.closeKey(key)))
   }
 
-  /** Every approved tool across the connections this chat may use. A connection that fails is skipped, not fatal. */
+  /** The session's agent starts now, and reads the tools on offer as it does. */
+  launched(source: ExternalSessionSource) {
+    this.launches.set(source.sessionId, { offered: offeredNames(this.service(), source), missing: new Map() })
+  }
+
+  /**
+   * Whether the agent has other tools than it should: some were turned on or off since it started, or a server that
+   * had not answered then does now. An agent reads its tools once, so it takes a new start to get them.
+   */
+  outdated(source: ExternalSessionSource): boolean {
+    const launch = this.launches.get(source.sessionId)
+    // A call that waits for the person or still works would be lost with the agent that made it.
+    const busy = [...this.gateways].some(
+      ([key, { gateway }]) => JSON.parse(key)[0] === source.sessionId && gateway.busy,
+    )
+    if (!launch || busy) return false
+    const service = this.service()
+    return (
+      launch.offered !== offeredNames(service, source) ||
+      approvedFor(service, source).some(({ id }) => {
+        const before = launch.missing.get(id)
+        return before !== undefined && service.answers(id) > before
+      })
+    )
+  }
+
+  /**
+   * Every approved tool across the connections this chat may use, read side by side. One that fails or takes too long
+   * is left out, not fatal: the thread's setup list says why.
+   */
   async list(source: ExternalSessionSource, signal?: AbortSignal): Promise<ExternalToolEntry[]> {
     const gateway = this.gateway(source)
+    const service = this.service()
+    const connections = approvedFor(service, source)
+    const missing = this.launches.get(source.sessionId)?.missing
+    const late = AbortSignal.timeout(LIST_MOST_MS)
+    const wanted = signal ? AbortSignal.any([signal, late]) : late
+    const found: Awaited<ReturnType<ExternalMcpGateway['discover']>>[] = []
+    await eachLimited(connections, LISTS_AT_ONCE, async ({ id }, index) => {
+      const before = service.answers(id)
+      try {
+        found[index] = await gateway.discover(id, wanted)
+        missing?.delete(id)
+      } catch {
+        missing?.set(id, before)
+      }
+    })
     const entries: ExternalToolEntry[] = []
     const taken = new Set<string>()
-    for (const connection of this.service().policy.snapshot().connections) {
-      if (!connection.enabled || !forLogin(connection, source.provider, source.accountId)) continue
-      try {
-        const found = await gateway.discover(connection.id, signal)
-        for (const tool of found.tools) {
-          let name = externalToolName(connection, tool.name)
-          // A residual collision never merges two upstream tools under one name.
-          if (taken.has(name)) name = `${name.slice(0, NAME_BUDGET - 7)}-${short(`${connection.id}:${tool.name}`)}`
-          taken.add(name)
-          entries.push({ name, connectionId: connection.id, catalogRevision: found.catalogRevision, tool })
-        }
-      } catch {
-        // Not approved, out of scope, offline or signed out: the thread's setup list reports why.
+    connections.forEach((connection, index) => {
+      for (const tool of found[index]?.tools ?? []) {
+        let name = externalToolName(connection, tool.name)
+        // A residual collision never merges two upstream tools under one name.
+        if (taken.has(name)) name = `${name.slice(0, NAME_BUDGET - 7)}-${short(`${connection.id}:${tool.name}`)}`
+        taken.add(name)
+        entries.push({ name, connectionId: connection.id, catalogRevision: found[index]!.catalogRevision, tool })
       }
-    }
+    })
     this.recent.set(this.key(source), { at: Date.now(), entries })
     return entries
+  }
+
+  /**
+   * One tool by the name the agent sees, reading only the server that name carries the mark of, so a server that is
+   * down never holds up a call to another. A name it does not have is looked for in a new list once.
+   */
+  private async find(source: ExternalSessionSource, name: string, signal?: AbortSignal) {
+    const recent = this.recent.get(this.key(source))
+    const seen =
+      recent && Date.now() - recent.at < RECENT_MS ? recent.entries.find((item) => item.name === name) : undefined
+    if (seen) return seen
+    const service = this.service()
+    const connections = approvedFor(service, source).filter(({ id }) => name.includes(`-${short(id)}__`))
+    // Two servers with one mark are told apart only by the whole list.
+    if (connections.length !== 1) return (await this.list(source, signal)).find((item) => item.name === name)
+    const connection = connections[0]!
+    for (const fresh of [false, true]) {
+      const { tools, catalogRevision } = await this.gateway(source).discover(connection.id, signal, fresh)
+      const named = tools.filter((tool) => externalToolName(connection, tool.name) === name)
+      if (named.length > 1) return (await this.list(source, signal)).find((item) => item.name === name)
+      if (named.length) return { name, connectionId: connection.id, catalogRevision, tool: named[0]! }
+    }
+    return undefined
   }
 
   /**
@@ -310,11 +416,7 @@ export class ExternalSessionTools {
     signal?: AbortSignal,
     onShown?: (requestId: string) => void,
   ): Promise<CallToolResult> {
-    // Parallel calls resolve their tool from the list the model just saw; only a miss reads the catalogs again.
-    const recent = this.recent.get(this.key(source))
-    let entry =
-      recent && Date.now() - recent.at < RECENT_MS ? recent.entries.find((item) => item.name === name) : undefined
-    if (!entry) entry = (await this.list(source, signal)).find((item) => item.name === name)
+    const entry = await this.find(source, name, signal)
     if (!entry) throw new Error('Unknown or unapproved external tool. Review access in Customize → MCP servers.')
     return this.gateway(source).invoke(
       entry.connectionId,
@@ -379,12 +481,13 @@ export class ExternalSessionTools {
         // Stopped with the thread: the person ended the work, so nothing is sent to start it again.
         if (/cancelled|no longer active/i.test(message)) return
         const declined = /declined/i.test(message)
+        const ran = error instanceof McpToolCallError && error.outcome !== 'tool-error'
         later.deliver(
           source.sessionId,
           declined
             ? `The person declined ${name}, which you called earlier (request ${first.requestId}). It did not run. Do not retry it; ask the person if it still matters.`
-            : `${name}, which you called earlier (request ${first.requestId}), did not run: ${message}`,
-          from(declined ? '{0} was declined' : '{0} did not run', message),
+            : `${name}, which you called earlier (request ${first.requestId}), ${ran ? 'failed' : 'did not run'}: ${message}`,
+          from(declined ? '{0} was declined' : ran ? '{0} failed after approval' : '{0} did not run', message),
         )
       },
     )
@@ -416,6 +519,7 @@ export class ExternalSessionTools {
       }),
     }))
     server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
+      const beat = heartbeat(extra)
       const failure = (message: string) => ({ isError: true, content: [{ type: 'text' as const, text: message }] })
       try {
         return await this.callFromAgent(
@@ -427,6 +531,8 @@ export class ExternalSessionTools {
       } catch (error) {
         // Gateway errors are already sanitized; never copy anything else upstream-shaped.
         return failure(error instanceof Error ? error.message : 'The external tool could not be called.')
+      } finally {
+        clearInterval(beat)
       }
     })
     return server
@@ -435,7 +541,12 @@ export class ExternalSessionTools {
   /** One stateless request, like the Ramu endpoint. */
   async serve(source: ExternalSessionSource, req: IncomingMessage, res: ServerResponse, body: unknown) {
     const server = this.build(source)
-    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
+    // Claude Code gives up on a call that says nothing for five minutes, so its calls are answered as a stream that can
+    // carry a sign of life while the person decides or the tool works; other clients keep plain JSON.
+    const transport = new StreamableHTTPServerTransport({
+      sessionIdGenerator: undefined,
+      enableJsonResponse: source.provider !== 'claude-code',
+    })
     res.on('close', () => {
       void transport.close()
       void server.close()

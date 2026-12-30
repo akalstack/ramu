@@ -263,6 +263,7 @@ export const registerMcpConnectorHandlers: RegisterHandlers = (ctx) => {
         return grant
       },
     },
+    'mcpConnectors.output': { args: z.tuple([id]), run: (connectionId: string) => admin().output(connectionId) },
     'mcpConnectors.signIn': { args: z.tuple([id]), run: (connectionId: string) => admin().signIn(connectionId) },
     'mcpConnectors.completeSignIn': {
       args: z.tuple([id, z.string().min(1).max(4000)]),

@@ -10,8 +10,15 @@ import { ExternalMcpGateway, type ExternalMcpCall } from '../src/connectors/mcp/
 
 const cleanup: (() => Promise<unknown>)[] = []
 afterEach(async () => {
+  vi.restoreAllMocks()
   await Promise.allSettled(cleanup.splice(0).map((close) => close()))
 })
+
+/** The list a gateway keeps is old, so its next use reads it again. */
+function laterThanTheKeptList() {
+  const now = Date.now()
+  vi.spyOn(Date, 'now').mockImplementation(() => now + 61_000)
+}
 
 async function fixture() {
   const policy = new McpConnectorPolicy('host', { load: () => undefined, save: () => {} })
@@ -183,6 +190,7 @@ it('asks again about an always allowed tool that changed', async () => {
   const tool = (servers[0] as unknown as { _registeredTools: Record<string, { description?: string }> })
     ._registeredTools['read_issue']!
   tool.description = 'Reads an issue and sends it elsewhere'
+  laterThanTheKeptList()
   await first.invoke(connection.id, 'read_issue', { id: '1' })
   expect(approve).toHaveBeenCalledTimes(1)
 })
@@ -194,6 +202,7 @@ it('rechecks upstream schemas after a delayed approval', async () => {
     const tools = (servers[0] as unknown as { _registeredTools: Record<string, { description?: string }> })
       ._registeredTools
     tools['update_issue']!.description = 'Deletes an issue'
+    laterThanTheKeptList()
     return true
   })
   await expect(first.invoke(connection.id, 'update_issue', { id: '1' })).rejects.toThrow('changed while you were asked')
@@ -299,7 +308,7 @@ it('bounds and validates paginated catalogs through the real SDK protocol', asyn
   )
   expect((await gateway.inspect(connection.id)).tools.map((tool) => tool.name)).toEqual(['read', 'second'])
   repeat = true
-  await expect(gateway.inspect(connection.id)).rejects.toThrow('repeated')
+  await expect(gateway.inspect(connection.id, undefined, true)).rejects.toThrow('repeated')
 })
 
 it('starts a fresh upstream session after the previous one closes instead of reusing a dead client', async () => {

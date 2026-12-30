@@ -401,6 +401,30 @@ export function namesPrivateHost(url: string): boolean {
   return host === '::1' || /^f[cd][0-9a-f]{2}:/.test(host) || /^fe80:/.test(host)
 }
 
+/**
+ * Why Ramu does not connect to a server address as typed, in words for whoever typed it; null for one it takes. Keys in
+ * an address would be shown and logged with it, and plain http would send them where anything on the way can read them.
+ */
+export function mcpAddressProblem(value: string): string | null {
+  let url: URL
+  try {
+    url = new URL(value.trim())
+  } catch {
+    return 'Enter a full address that starts with https://.'
+  }
+  if (url.protocol !== 'https:')
+    return 'Ramu connects only to https:// addresses, also on this network. A server on the host itself can run as a local command.'
+  if (url.username || url.password)
+    return 'Take the name and password out of the address, and add them as a header instead.'
+  if (url.search) return 'Remove everything from the ? on. If that is a key, add it as a header instead.'
+  if (url.hash) return 'Remove everything from the # on.'
+  return null
+}
+
+/** Whether two addresses are one server's: what is saved for a server goes only where its address already led. */
+export const sameMcpOrigin = (a: string, b: string): boolean =>
+  URL.canParse(a) && URL.canParse(b) && new URL(a).origin === new URL(b).origin
+
 /** A name for a server from its address, so most people never type one: `https://mcp.deepwiki.com/mcp` → `deepwiki`. */
 export function serverNameFromUrl(url: string): string {
   let host: string

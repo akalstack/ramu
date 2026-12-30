@@ -73,7 +73,7 @@ type ProgressExtra = {
  * A wait for the person (a question, an approval, a command to finish) can run for hours with nothing to say. A client
  * that asked for progress hears of it each minute, so it does not give up on a call that is still waiting.
  */
-function heartbeat(extra: ProgressExtra | undefined): NodeJS.Timeout | undefined {
+export function heartbeat(extra: ProgressExtra | undefined): NodeJS.Timeout | undefined {
   const token = extra?._meta?.progressToken
   const send = extra?.sendNotification
   if (token === undefined || !send) return undefined
