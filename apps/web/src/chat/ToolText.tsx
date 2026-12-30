@@ -24,9 +24,12 @@ import {
 import { useColorizedLines } from '../editor/colorize'
 import { t, useLanguage } from '../i18n'
 
-/** Text of a tool as it was printed, with a tab as wide as the colours draw it. Its right side is kept free for the copy button, so nothing moves around it. */
+/**
+ * Text of a tool as it was printed, with a tab as wide as the colours draw it. Its end keeps room for the copy button of
+ * its `ToolPart`, so a line scrolled to its end stands clear of it.
+ */
 export const TOOL_TEXT_CLASS =
-  'm-0 overflow-auto scroll-fade-y whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-mono text-caption [tab-size:4]'
+  'm-0 overflow-auto pr-12 scroll-fade-y whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-mono text-caption [tab-size:4]'
 
 /** The desktop has room for more of each part than the phone. */
 const ROOM = 2
@@ -84,7 +87,18 @@ function CutText({
   )
 }
 
-/** Text with its own copy button in the corner. `label` names the part for a screen reader; nothing on screen does. */
+/**
+ * The copy button's corner over a part's first line. Lines scroll sideways beneath it, so it is drawn on the part's own
+ * surface, opaque even over a theme's picture, and a line fades out just before it. It ends above the 7px and left of the
+ * 9px where the scrollbars run, and only its button takes the pointer: a bar whose end something covers is hidden.
+ */
+const COPY_CORNER_CLASS =
+  'pointer-events-none absolute top-0 right-0 flex h-[calc(7px+1lh)] rounded-tr-[inherit] bg-(--surface) bg-[linear-gradient(var(--part-fill,transparent),var(--part-fill,transparent))] pt-px pr-2.5 text-caption before:absolute before:inset-y-0 before:right-full before:w-3 before:[background:inherit] before:[mask-image:linear-gradient(to_right,transparent,black)]'
+
+/**
+ * Text with its own copy button in the corner, shown on hover and keyboard focus. `label` names the part for a screen
+ * reader; nothing on screen does. A part with a fill of its own names it in `--part-fill`.
+ */
 export function ToolPart({
   label,
   copyLabel,
@@ -117,19 +131,27 @@ export function ToolPart({
     }
   }
   return (
-    <div role="group" aria-label={label} className={cn('relative min-w-0', className)}>
+    <div role="group" aria-label={label} className={cn('group/part relative min-w-0', className)}>
       {children}
       {copy && (
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className="absolute top-1 right-1 text-muted-foreground"
-          aria-label={copied ? t('Copied') : copyLabel}
-          title={copied ? t('Copied') : copyLabel}
-          onClick={() => void run()}
+        <span
+          className={cn(
+            COPY_CORNER_CLASS,
+            !copied &&
+              'opacity-0 group-hover/part:opacity-100 group-has-focus-visible/part:opacity-100 [@media(hover:none)]:opacity-100',
+          )}
         >
-          {copied ? <Check size={13} aria-hidden /> : <Copy size={13} aria-hidden />}
-        </Button>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            className="pointer-events-auto h-full max-h-6 min-h-0 text-muted-foreground"
+            aria-label={copied ? t('Copied') : copyLabel}
+            title={copied ? t('Copied') : copyLabel}
+            onClick={() => void run()}
+          >
+            {copied ? <Check size={13} aria-hidden /> : <Copy size={13} aria-hidden />}
+          </Button>
+        </span>
       )}
     </div>
   )
@@ -183,7 +205,7 @@ export function CommandBox({
       >
         $
       </span>
-      <CutText text={command} limit={ASKED_LINES} prose={false} className="py-[7px] pr-9 pl-6 text-foreground">
+      <CutText text={command} limit={ASKED_LINES} prose={false} className="ml-6 py-[7px] text-foreground">
         {(shown) => <ToolCode text={shown} language="sh" />}
       </CutText>
     </ToolPart>
@@ -243,7 +265,7 @@ export function ToolAsked({
             text={ask.text}
             limit={ASKED_LINES}
             prose={language ? false : undefined}
-            className={cn('pr-9 text-foreground', boxed ? 'py-1' : 'px-2.5 py-[7px]')}
+            className={cn('text-foreground', boxed ? 'py-1' : 'py-[7px] pl-2.5')}
           >
             {(shown) => <ToolCode text={shown} language={language} />}
           </CutText>
@@ -308,7 +330,7 @@ export function ToolPrinted({
         limit={PRINTED_LINES}
         prose={language ? false : undefined}
         start={failed ? failureText(text, PRINTED_LINES * ROOM) : undefined}
-        className={cn('tool-printed py-[7px] pr-9 pl-2.5 text-muted-foreground', className)}
+        className={cn('tool-printed py-[7px] pl-2.5 text-muted-foreground', className)}
       >
         {(shown) => (language ? <ToolCode text={shown} language={language} /> : <PrintedText text={shown} />)}
       </CutText>

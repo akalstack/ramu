@@ -61,3 +61,12 @@ it('says why there is no output, keeps what was read, and offers a retry only wh
 it('shows nothing where there is no thread to ask about', () => {
   expect(draw(true, null)).toBe('')
 })
+
+it('keeps its copy button on the output, off the note above it', () => {
+  host.read = { output: 'kept', truncated: true, problem: null }
+  const html = draw()
+  expect(html.indexOf('Earlier output is left out')).toBeLessThan(html.indexOf('role="group"'))
+  expect(html).toContain('aria-label="Copy output"')
+  host.read = { output: null, truncated: false, problem: null }
+  expect(draw()).not.toContain('role="group"')
+})

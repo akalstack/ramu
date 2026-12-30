@@ -141,15 +141,10 @@ function LiveOutput({
     </pre>
   )
   return (
-    <ToolPart
-      label={t('Output')}
-      copyLabel={t('Copy output')}
-      copy={read.output ?? ''}
-      className={fill ? 'flex min-h-0 flex-1 flex-col gap-1' : 'space-y-1'}
-    >
+    <div className={fill ? 'flex min-h-0 flex-1 flex-col gap-1' : 'space-y-1'}>
       {notice && (
         <div
-          className={`flex items-center gap-2 text-caption text-muted-foreground pr-9 ${inTool ? 'pt-[7px] pl-2.5' : ''}`}
+          className={`flex items-center gap-2 text-caption text-muted-foreground ${inTool ? 'px-2.5 pt-[7px]' : ''}`}
           role="status"
         >
           {t(notice)}
@@ -160,17 +155,21 @@ function LiveOutput({
           )}
         </div>
       )}
-      {read.output !== null &&
-        (inTool ? (
-          text('max-h-[260px] py-[7px] pr-9 pl-2.5')
-        ) : (
+      {read.output !== null && (
+        <ToolPart
+          label={t('Output')}
+          copyLabel={t('Copy output')}
+          copy={read.output}
           // The fill is on the box around the text, so its edges stay whole where the text fades.
-          <div
-            className={`flex flex-col overflow-hidden rounded-(--radius-s) bg-(--code-bg) ${fill ? 'min-h-24 flex-1' : 'max-h-80'}`}
-          >
-            {text('min-h-0 flex-1 p-[8px_36px_8px_12px]')}
-          </div>
-        ))}
-    </ToolPart>
+          className={
+            inTool
+              ? undefined
+              : `flex flex-col overflow-hidden rounded-(--radius-s) bg-(--code-bg) [--part-fill:var(--code-bg)] ${fill ? 'min-h-24 flex-1' : 'max-h-80'}`
+          }
+        >
+          {text(inTool ? 'max-h-[260px] py-[7px] pl-2.5' : 'min-h-0 flex-1 py-2 pl-3')}
+        </ToolPart>
+      )}
+    </div>
   )
 }
