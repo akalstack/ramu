@@ -1,3 +1,4 @@
+import type { TaskContext } from '../types'
 import { folderName } from '../workspace/hostFolders'
 
 /** The most repositories and folders one chat holds as context. */
@@ -23,6 +24,34 @@ export function toggleContext(items: readonly ChatContextItem[], item: ChatConte
     ? items.filter((other) => contextKey(other) !== key)
     : [...items, item]
 }
+
+/** What the person ticked (`on`) or unticked in a list of context. */
+export interface ContextEdit {
+  item: ChatContextItem
+  on: boolean
+}
+
+/** The person's edits with `item` now ticked or not. In place, so the row of a folder they added stays where it is. */
+export function withEdit(edits: readonly ContextEdit[], item: ChatContextItem, on: boolean): ContextEdit[] {
+  const key = contextKey(item)
+  return edits.some((edit) => contextKey(edit.item) === key)
+    ? edits.map((edit) => (contextKey(edit.item) === key ? { item, on } : edit))
+    : [...edits, { item, on }]
+}
+
+/** `items` with the person's edits, so a list read after they began keeps what they chose. */
+export const editContext = (items: readonly ChatContextItem[], edits: readonly ContextEdit[]): ChatContextItem[] =>
+  edits.reduce<ChatContextItem[]>(
+    (held, { item, on }) =>
+      held.some((other) => contextKey(other) === contextKey(item)) === on ? held : toggleContext(held, item),
+    [...items],
+  )
+
+/** What a thread as the host lists it says of its context; null from a host that does not say. */
+export const knownContext = (context: TaskContext | undefined): ChatContextItem[] | null =>
+  context?.items.map((item) =>
+    item.kind === 'folder' ? { kind: 'folder', path: item.path } : { kind: 'repository', id: item.id },
+  ) ?? null
 
 /** The repositories of a `project-context` line that Context holds now (`held`), or the list with them in or out. */
 export function contextLine(items: readonly ChatContextItem[], repositories: readonly { id: string }[]) {
@@ -56,22 +85,42 @@ export interface ContextRow {
 
 /**
  * What can be chosen, as a client lists it: what the list was opened with first, so a long one shows what is in use,
- * then the rest in the host's order. A search finds words in the name or the path.
+ * then folders the person added, then the rest in the host's order. Folders stay listed after they are unticked, so a
+ * slip is one press to undo. One that only the host's answer (`items`) names comes last, so no row above it moves. A
+ * search finds words in the name or the path.
  */
-export function contextRows(
-  folders: readonly string[],
-  repositories: readonly { id: string; name: string; root: string | null }[],
-  opened: readonly ChatContextItem[],
-  search: string,
-): ContextRow[] {
+export function contextRows({
+  repositories,
+  opened,
+  items,
+  edits,
+  search,
+}: {
+  repositories: readonly { id: string; name: string; root: string | null }[]
+  opened: readonly ChatContextItem[]
+  items: readonly ChatContextItem[]
+  edits: readonly ContextEdit[]
+  search: string
+}): ContextRow[] {
   const first = new Set(opened.map(contextKey))
+  const listed = new Set<string>()
+  const folders = (of: readonly ChatContextItem[]) =>
+    of.flatMap((item): ContextRow[] => {
+      if (item.kind !== 'folder' || listed.has(item.path)) return []
+      listed.add(item.path)
+      return [{ item: { kind: 'folder', path: item.path }, name: folderName(item.path), path: item.path }]
+    })
+  const answered = new Set(items.map(contextKey))
+  const added = edits.flatMap(({ item }) => (answered.has(contextKey(item)) ? [] : [item]))
+  const early = folders([...opened, ...added])
   const rows: ContextRow[] = [
-    ...folders.map((path) => ({ item: { kind: 'folder' as const, path }, name: folderName(path), path })),
+    ...early,
     ...repositories.map(({ id, name, root }) => ({
       item: { kind: 'repository' as const, id },
       name,
       path: root ?? '',
     })),
+    ...folders(items),
   ]
   const words = search.toLowerCase().split(/\s+/).filter(Boolean)
   return rows

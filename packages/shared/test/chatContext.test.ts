@@ -1,5 +1,15 @@
 import { expect, it } from 'vitest'
-import { contextLabel, contextRows, toggleContext, type ChatContextItem, contextLine } from '../src/chat/chatContext'
+import {
+  contextLabel,
+  contextLine,
+  contextRows,
+  editContext,
+  knownContext,
+  toggleContext,
+  withEdit,
+  type ChatContextItem,
+  type ContextEdit,
+} from '../src/chat/chatContext'
 
 const ramu: ChatContextItem = { kind: 'repository', id: 'r1' }
 const notes: ChatContextItem = { kind: 'folder', path: '/Users/a/Notes' }
@@ -24,7 +34,14 @@ it('lists what is in use first and finds a repository by its name or its folder'
     { id: 'group', name: 'group', root: null },
   ]
   const opened = [{ kind: 'repository' as const, id: 'web' }]
-  const names = (search: string) => contextRows(['/notes'], repositories, opened, search).map((row) => row.name)
+  const names = (search: string) =>
+    contextRows({
+      repositories,
+      opened,
+      items: opened,
+      edits: [{ item: { kind: 'folder', path: '/notes' }, on: true }],
+      search,
+    }).map((row) => row.name)
   expect(names('')).toEqual(['web', 'notes', 'api', 'group'])
   expect(names('ACME')).toEqual(['api'])
   expect(names('web garden')).toEqual(['web'])
@@ -37,4 +54,35 @@ it('says whether Context holds the repositories of a line, and gives the list wi
   expect(contextLine([folder, api], [{ id: 'api' }])).toEqual({ held: true, without: [folder], with: [folder, api] })
   expect(contextLine([folder, api], [{ id: 'api' }, { id: 'web' }]).held).toBe(false)
   expect(contextLine([], [{ id: 'api' }])).toEqual({ held: false, without: [], with: [api] })
+})
+
+it('keeps what the person ticked over the answer that comes after, and moves no row for it', () => {
+  const repositories = ['api', 'web'].map((id) => ({ id, name: id, root: `/code/${id}` }))
+  const [api, web]: ChatContextItem[] = [
+    { kind: 'repository', id: 'api' },
+    { kind: 'repository', id: 'web' },
+  ]
+  const added: ChatContextItem = { kind: 'folder', path: '/added' }
+  const rows = (items: ChatContextItem[], edits: ContextEdit[]) =>
+    contextRows({ repositories, opened: [web!], items, edits, search: '' }).map((row) => row.name)
+
+  let edits = withEdit([], web!, false)
+  edits = withEdit(edits, added, true)
+  expect(rows([web!], edits)).toEqual(['web', 'added', 'api'])
+  // The host holds more than was known: it is ticked too, the person's own choices stand, and a new folder is last.
+  const answer = [web!, api!, notes]
+  expect(editContext(answer, edits)).toEqual([api, notes, added])
+  expect(rows(answer, edits)).toEqual(['web', 'added', 'api', 'Notes'])
+  // Turned over again, a folder keeps its row.
+  edits = withEdit(withEdit(edits, notes, false), added, false)
+  expect(editContext(answer, edits)).toEqual([api])
+  expect(rows(answer, edits)).toEqual(['web', 'added', 'api', 'Notes'])
+})
+
+it('knows a context from the thread itself, and says so when an older host does not tell', () => {
+  expect(knownContext({ items: [{ kind: 'folder', path: '/notes', ctx: 'c1' }, ramu as never], removed: [] })).toEqual([
+    { kind: 'folder', path: '/notes' },
+    ramu,
+  ])
+  expect(knownContext(undefined)).toBeNull()
 })

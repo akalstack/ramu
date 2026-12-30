@@ -19,6 +19,7 @@ import { Square } from '@/icons'
 import { Row } from '@/components/list-row'
 import { useContextMenu } from '../../../Menu'
 import { providerName } from '../../../chat/AgentControls'
+import { CARD_BLOCK } from '../../../chat/TranscriptRow'
 import { ActivityText } from '../../../chat/ActivityText'
 import { modelDisplayName } from '../../../models/ModelSets'
 import { formatDuration } from '../lib/format'
@@ -41,6 +42,7 @@ export function AgentTaskRow({
   onStop,
   readOnly = false,
   wrap = false,
+  card = false,
   showModel = true,
 }: {
   task: AgentTask
@@ -50,6 +52,8 @@ export function AgentTaskRow({
   readOnly?: boolean
   onStop: (task: AgentTask) => void
   wrap?: boolean
+  /** It is all a card holds, so its fill is the card's whole inside. */
+  card?: boolean
   /** Off in a group whose line already names the one model every agent in it runs on. */
   showModel?: boolean
 }) {
@@ -107,9 +111,11 @@ export function AgentTaskRow({
   return (
     <div
       className={cn(
-        'agent-task-row row-fill swap-row flex min-w-0 gap-1 rounded-(--radius-row) pr-2',
+        'agent-task-row row-fill swap-row flex min-w-0 gap-1',
+        card ? `${CARD_BLOCK} pr-3` : 'rounded-(--radius-row) pr-2',
         wrap ? 'items-start' : 'items-center',
       )}
+      data-menu-open={context.menu ? '' : undefined}
       onContextMenu={context.onContextMenu}
       onKeyDown={context.onKeyDown}
     >

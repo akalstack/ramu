@@ -44,7 +44,7 @@ const ASKS = `my-1.5 ${ASKS_SURFACE}`
 export const CARD_SURFACE = 'my-1 rounded-(--radius-m) border border-(--line)'
 
 /** What is in a card. It reaches the border on every side, with the card's own corners inside it. */
-const CARD_BLOCK = 'rounded-[calc(var(--radius-m)-1px)] p-1'
+export const CARD_BLOCK = 'rounded-[calc(var(--radius-m)-1px)] p-1'
 
 /** A card that a press anywhere opens: the fill under the pointer and the keyboard's ring both take the card's shape. */
 const CARD_OPENS =
@@ -467,7 +467,7 @@ export function TranscriptRowGroup({
       open={!folds || open}
       onOpenChange={setOpen}
       data-transcript-card=""
-      {...(asks ? { 'data-asks': '' } : {})}
+      {...(asks ? { 'data-asks': '' } : cards ? { 'data-card-group': '' } : {})}
       {...data}
     >
       <div className={cn(LINE, 'text-muted-foreground', folds ? HOVER : 'pl-2', !folds && !actions && 'pr-2')}>
