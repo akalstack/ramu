@@ -549,7 +549,8 @@ test('desktop shell starts without fatal errors', async () => {
     const [{ cwd }] = await page.evaluate((id) => window.ramu.invoke('tasks.bindings', id), taskId)
     const lines = Array.from({ length: 300 }, (_, at) => `line ${at + 1}`)
     writeFileSync(join(cwd, '.notes.mjs'), lines.join('\n'))
-    writeFileSync(join(cwd, 'long.md'), lines.join('\n\n'))
+    const step = `- [x] **Step.** ${'Words that wrap beside the box, `with code` between them. '.repeat(6)}`
+    writeFileSync(join(cwd, 'long.md'), [step, ...lines].join('\n\n'))
     // With no tab open the panel lists what it can open.
     await page.click('[data-start-list] [data-place="files"]')
     // A panel tab keeps its size and its whole name at rest, under the pointer, with keyboard focus and when it is shown.
@@ -610,6 +611,53 @@ test('desktop shell starts without fatal errors', async () => {
       }, area)
       assert.ok(height > view / 2 && height <= view, `${name} is ${height} px high in a panel of ${view} px`)
       if (name === 'long.md') assert.ok(holds > height, 'a long preview scrolls')
+    }
+    const file = page.locator('.view[data-shown]')
+    const item = await file.locator('li.task-list-item').evaluate((element) => {
+      const range = document.createRange()
+      range.selectNodeContents(element.querySelector('strong').parentElement)
+      const words = [...range.getClientRects()].filter(({ width }) => width > 20)
+      const box = element.querySelector('[data-slot="checkbox"]').getBoundingClientRect()
+      const first = element.querySelector('strong').getBoundingClientRect()
+      const lines = [...new Set(words.map(({ top }) => Math.round(top)))].length
+      return {
+        lines,
+        clear: box.right < first.left,
+        beside: Math.abs(box.top + box.height / 2 - (first.top + first.height / 2)),
+        left: Math.min(...words.map(({ left }) => left)) - first.left,
+      }
+    })
+    assert.ok(
+      item.lines > 1 && item.clear && item.beside <= 2,
+      `a checklist's box is on its first line: ${JSON.stringify(item)}`,
+    )
+    assert.ok(item.left >= -2, "a checklist's wrapped lines start under its text")
+    // Each way to read a file reaches its last line.
+    for (const [mode, area] of [
+      ['Preview', '.md-preview-pane'],
+      ['Edit', '.md-preview-pane'],
+      ['Source', '.file-body > .editor-host'],
+    ]) {
+      await file.getByRole('button', { name: mode, exact: true }).click()
+      const body = file.locator(area)
+      await body.getByText('line 1', { exact: true }).first().waitFor()
+      await body.hover()
+      const atEnd = () =>
+        body.evaluate((element) => {
+          const last = [...element.querySelectorAll('p, .view-line')].find(
+            (line) => line.textContent.trim() === 'line 300',
+          )
+          const box = element.getBoundingClientRect()
+          return (
+            !!last && last.getBoundingClientRect().top >= box.top && last.getBoundingClientRect().bottom <= box.bottom
+          )
+        })
+      assert.equal(await atEnd(), false, `${mode} starts away from the end`)
+      for (let turn = 0; turn < 40 && !(await atEnd()); turn += 1) {
+        await page.mouse.wheel(0, 2000)
+        await delay(50)
+      }
+      assert.ok(await atEnd(), `${mode} scrolls to the end of a long file`)
     }
     await page.click('.workspace-tab-toolbar button[aria-label="Maximize workspace"]')
     await topControlsAreClear('the workspace panel, maximized')

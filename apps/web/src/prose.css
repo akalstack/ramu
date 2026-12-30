@@ -164,14 +164,24 @@
     list-style: none;
     padding-left: 0;
   }
-  .ramu-prose :is(li.task-list-item, li[data-type='taskItem']) {
+  /* The box stands in the gutter of the first line, so the text beside it wraps as one paragraph. */
+  .ramu-prose li.task-list-item {
+    position: relative;
+    padding-left: 1.6em;
+  }
+  .ramu-prose li.task-list-item > [data-slot='checkbox'],
+  .ramu-prose li.task-list-item > p:first-child > [data-slot='checkbox'] {
+    /* The part places itself with a utility, which wins over this layer otherwise. */
+    position: absolute !important;
+    left: 0;
+    top: calc((1lh - 0.875rem) / 2);
+  }
+  /* The editor's items hold their box and their text in an element each. */
+  .ramu-prose li[data-type='taskItem'] {
     padding-left: 0;
     display: flex;
     align-items: baseline;
     gap: 0.6em;
-  }
-  .ramu-prose li.task-list-item:has(> [data-slot='checkbox']) {
-    align-items: center;
   }
   .ramu-prose input[type='checkbox'] {
     accent-color: var(--primary);

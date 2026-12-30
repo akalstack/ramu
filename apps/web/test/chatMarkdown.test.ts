@@ -35,6 +35,14 @@ describe('chatMarkdownComponents', () => {
     expect(render('> quoted')).toBe('<blockquote>\n<p>quoted</p>\n</blockquote>')
   })
 
+  it('draws no header when every heading is empty, and keeps one that holds a word or a picture', () => {
+    const blank = render('| | |\n| --- | --- |\n| a | 1 |')
+    expect(blank).not.toContain('<thead')
+    expect(blank).toContain('data-slot="table-cell"')
+    for (const heading of ['Name', '![Logo](https://example.com/a.png)'])
+      expect(render(`| ${heading} | |\n| --- | --- |\n| a | 1 |`)).toContain('<thead')
+  })
+
   it('draws rules as separators', () => {
     expect(render('a\n\n---\n\nb')).toContain('data-slot="separator"')
   })
