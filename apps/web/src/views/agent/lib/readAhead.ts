@@ -1,4 +1,11 @@
 import type { HostRuntime } from '../../../workspace/hostRuntime'
+import {
+  pageToSave,
+  positionOf,
+  rowsToApply,
+  type TranscriptPage,
+  type TranscriptPosition,
+} from '@ramu/shared/transcriptPage'
 import type { AgentEvent, AgentSessionInfo } from '@ramu/shared/types'
 import type { HeldTranscript } from './heldTranscripts'
 
@@ -9,19 +16,23 @@ const KEPT_CHARS = 256 * 1024
 /** A conversation that just changed is read again once it has been quiet this long, not with every row it gets. */
 const QUIET_MS = 1500
 
+/** The last turns alone, as a host that gives no pages answers. */
 type Tail = { complete: boolean; events: { seq: number; event: AgentEvent }[] }
 
 export interface ReadAheadHost {
   /** The thread's conversations and the newest one's record, kept where opening the thread looks for them. */
   sessions(taskId: string): Promise<AgentSessionInfo[]>
   session(sessionId: string): Promise<unknown>
-  tail(sessionId: string): Promise<Tail>
+  /** The conversation's newest page, or only what changed since `held`. */
+  page(sessionId: string, held: TranscriptPosition | undefined): Promise<TranscriptPage | Tail>
   on: HostRuntime['on']
 }
 
 export interface ReadAheadDeps {
   /** Whether this window already holds the whole conversation. */
   holds: (host: string, sessionId: string) => boolean
+  /** What this device saved of it, to go on from. */
+  saved: (host: string, sessionId: string) => HeldTranscript | undefined
   /** Runs `run` when the window has nothing else to do. */
   whenIdle: (run: () => void) => void
   now?: () => number
@@ -43,15 +54,32 @@ function lastTurns<Row extends { event: AgentEvent }>(rows: Row[]): Row[] {
   return rows.slice(from === 0 ? 0 : (turn ?? Math.min(from, rows.length - 1)))
 }
 
+/** What `answer` makes of `before`, kept to the last turns that fit; its position says what to read next. */
+function transcriptOf(answer: TranscriptPage | Tail, before: HeldTranscript | undefined): HeldTranscript {
+  if (!('mark' in answer))
+    return { rows: new Map(lastTurns(answer.events).map(({ seq, event }) => [seq, { event }])), cursor: 0 }
+  const rows = new Map(answer.reset ? [] : [...(before?.rows ?? [])].map(([seq, { event }]) => [seq, event]))
+  for (const { seq, event } of rowsToApply(answer, rows)) rows.set(seq, event)
+  const page = pageToSave(rows, positionOf(answer), { rows: 1_000, chars: KEPT_CHARS, most: 4 * KEPT_CHARS })
+  if (page) {
+    // Requests still open and the like stay, however long ago they were made.
+    const apart = answer.apart.filter(({ seq }) => seq < page.position.from)
+    rows.clear()
+    for (const { seq, event } of [...apart, ...page.rows]) rows.set(seq, event)
+  }
+  const position = page?.position ?? positionOf(answer)
+  return { rows: new Map([...rows].map(([seq, event]) => [seq, { event }])), cursor: position.cursor, position }
+}
+
 const keyOf = (host: string, id: string) => JSON.stringify([host, id])
 
 /**
  * Reads the last turns of the threads a person sees listed before they open one, so the first look at a thread is drawn
  * from this window instead of waiting for its host, which may be busy or far away. One read at a time, only while the
- * window is idle, the thread under the pointer first. What it holds is only ever the start: opening the thread still
- * reads it in full.
+ * window is idle, the thread under the pointer first. Opening the thread, and reading it ahead again, goes on from where
+ * that stands.
  */
-export function createReadAhead({ holds, whenIdle, now = Date.now }: ReadAheadDeps) {
+export function createReadAhead({ holds, saved, whenIdle, now = Date.now }: ReadAheadDeps) {
   const hosts = new Map<string, ReadAheadHost>()
   /** Rows in sight by thread, and how many lists show each. */
   const listed = new Map<string, { host: string; taskId: string; lists: number }>()
@@ -127,14 +155,13 @@ export function createReadAhead({ holds, whenIdle, now = Date.now }: ReadAheadDe
     const { id } = sessions.reduce((a, b) => (a.createdAt > b.createdAt ? a : b))
     taskOf.set(keyOf(host, id), key)
     if (holds(host, id)) return
-    const [tail] = await Promise.all([from.tail(id), from.session(id)])
-    if (!tail.events.length || holds(host, id)) return
     const held = keyOf(host, id)
+    const before = tails.get(held)?.transcript ?? saved(host, id)
+    const [answer] = await Promise.all([from.page(id, before?.position), from.session(id)])
+    const transcript = transcriptOf(answer, before)
+    if (!transcript.rows.size || holds(host, id)) return
     tails.delete(held)
-    tails.set(held, {
-      key,
-      transcript: { rows: new Map(lastTurns(tail.events).map(({ seq, event }) => [seq, { event }])), cursor: 0 },
-    })
+    tails.set(held, { key, transcript })
     // The ones no list shows any more go first, then those read longest ago.
     for (const inSight of [false, true])
       for (const [oldest, each] of tails) {

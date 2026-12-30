@@ -17,7 +17,7 @@ import { useViewOnly } from '../../../composer/useViewOnly'
 import { useHostRuntime } from '../../../workspace/workspace'
 import { heldTranscript, holdTranscript, lastSeqOf, type HeldTranscript } from '../lib/heldTranscripts'
 import { savedChat } from './useChatPresentation'
-import { transcriptsAhead } from '../lib/transcriptsAhead'
+import { newestPage, transcriptsAhead, unpaged } from '../lib/transcriptsAhead'
 import { followThread } from '../lib/threadFollow'
 import { createRowList, createStreamRefresh, sameRows, streamWait } from '../lib/streamRefresh'
 import { keptThreads as kept } from '../lib/keptThreads'
@@ -31,18 +31,15 @@ const latestQueue = (events: readonly AgentEvent[]) => {
   return queue?.kind === 'queue' ? queue : undefined
 }
 
-/** Hosts whose version gives no pages: their threads are read whole. */
-const unpaged = new Set<string>()
-
 interface Seed extends HeldTranscript {
   events: AgentEvent[]
   tail?: boolean
 }
 
 /**
- * What a chat shows first: the rows this client holds in memory, else the rows kept on disk with its last turns read
- * ahead, whose place says what to read next, else those last turns alone (`tail`), else the query cache (which has no
- * host sequence numbers). Rows that are only a piece of a turn are no conversation, so it loads instead.
+ * What a chat shows first: the rows this client holds in memory, else its last turns read ahead (`tail` when they came
+ * without their place), else the rows kept on disk, else the query cache (which has no host sequence numbers). Rows
+ * that are only a piece of a turn are no conversation, so it loads instead.
  */
 function seedOf(host: string, sessionId: string): Seed | null {
   const held = heldTranscript(host, sessionId)
@@ -51,17 +48,10 @@ function seedOf(host: string, sessionId: string): Seed | null {
   const left = savedChat(sessionId, host)
   const ahead = left && !left.stick ? undefined : transcriptsAhead.tail(host, sessionId)
   const saved = kept.read(host, sessionId)
-  const place = saved && holdsTurn(eventsOf(saved.rows)) ? saved.position : undefined
-  const joins = !ahead || !place || Math.min(...ahead.rows.keys()) <= lastSeqOf(saved!.rows) + 1
-  if (place && joins) {
-    // What was read ahead is newer than what was saved, and goes on from it.
-    const rows = new Map(
-      [...saved!.rows, ...(ahead?.rows ?? [])].filter(([seq]) => seq >= place.from || saved!.rows.has(seq)),
-    )
-    return { events: eventsOf(rows), rows, cursor: place.cursor, position: place }
-  }
   if (ahead && holdsTurn(eventsOf(ahead.rows)))
-    return { events: eventsOf(ahead.rows), rows: ahead.rows, cursor: 0, tail: true }
+    return { events: eventsOf(ahead.rows), ...ahead, ...(ahead.position ? {} : { tail: true }) }
+  const place = saved && holdsTurn(eventsOf(saved.rows)) ? saved.position : undefined
+  if (place) return { events: eventsOf(saved!.rows), rows: saved!.rows, cursor: place.cursor, position: place }
   const events = cachedDataOn(host, 'agent.events', sessionId)
   if (events) return { events, rows: new Map(events.map((event, index) => [index + 1, { event }])), cursor: 0 }
   if (!saved || !holdsTurn(eventsOf(saved.rows))) return null
@@ -233,7 +223,11 @@ export function useAgentStream(sessionId: string, visible = true) {
         try {
           // The rows the person may be reading stay, however much came after them.
           const page = await readPage(
-            (request) => invoke('agent.page', sessionId, request),
+            // What came since a page already on its way is read once this host is followed.
+            (request) =>
+              request.held
+                ? invoke('agent.page', sessionId, request)
+                : newestPage(host, sessionId, () => invoke('agent.page', sessionId, request)),
             position,
             shown.current ? position?.from : undefined,
           )

@@ -140,6 +140,7 @@ const otherReads = new Set<string>([
   'tasks.deleted',
   'tasks.donePage',
   'tasks.olderDone',
+  'tasks.overview',
   'tasks.workspaceOptions',
   'threads.card',
   'threads.checkpoints',

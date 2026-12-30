@@ -1634,6 +1634,8 @@ export interface RamuMethods extends ArtifactMethods {
   'workspaces.remove'(workspaceId: string): void
   /** Every thread; with options, open threads, the newest finished ones and those kept, the rest paged by `tasks.donePage`. */
   'tasks.list'(options?: import('./doneThreads').ThreadListOptions): Task[]
+  /** The projects, threads and sessions a list of hosts shows, in one read; `known` is the key of the last one held. */
+  'tasks.overview'(known?: string): import('./hostOverview').HostLists
   /** For apps from before `tasks.donePage`: finished threads of any list after the cursor, newest first, and how many are left after them; `limit` 0 reads only the count. */
   'tasks.olderDone'(cursor: import('./doneThreads').DoneCursor, limit: number): { tasks: Task[]; remaining: number }
   /**

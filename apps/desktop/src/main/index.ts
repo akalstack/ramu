@@ -8,7 +8,7 @@ import { INTERACTIVE_CSP } from '@ramu/shared/interactive'
 import { ContentDocuments } from './contentDocuments'
 import { HostNavigation } from './hostNavigation'
 import type { HostDestination } from '@ramu/shared/hostOverview'
-import { readHostOverview, HostOverviewQueue } from './hostOverview'
+import { HostLastLists, HostOverviewQueue } from './hostOverview'
 import { isHostDestination } from '@ramu/shared/hostOverview'
 import {
   LINK_TARGET_KEY,
@@ -1400,10 +1400,11 @@ async function main() {
       () => {},
     )
   }
+  const lastLists = new HostLastLists()
   const overviewReads = new HostOverviewQueue(async (id) => {
     if (!computers.exists(id) || computers.status(id) !== 'connected') throw new Error('That host is not connected')
     const endpoint = computers.endpoint(id)
-    return readHostOverview((operation) => runtimeInvoke(endpoint, operation, [], { timeoutMs: 10000 }))
+    return lastLists.read(id, (operation, ...given) => runtimeInvoke(endpoint, operation, given, { timeoutMs: 10000 }))
   })
   /** Opens a host in the existing shell, preserving its store and tabs. */
   const openComputer = (id: string, destination: HostDestination = { kind: 'host' }) => {
@@ -2261,6 +2262,7 @@ async function main() {
     if (method === 'computers.forget') {
       if (typeof args[0] !== 'string') throw new Error('Invalid host')
       computers.forget(args[0])
+      lastLists.forget(args[0])
       await closeComputer(args[0])
       return computers.list(self === args[0] ? LOCAL : self)
     }

@@ -2,6 +2,7 @@ import { createContext, use, useCallback } from 'react'
 import { useRouter } from 'expo-router'
 import { threadRoute, type ThreadOrigin as Origin } from '../runtime/splitLayout'
 import type { ThreadViewer } from '../runtime/actionPlace'
+import { useLatestStore } from '../runtime/store'
 
 /** Rows in the list beside an open thread open threads in place, and the open one is marked. */
 export const ThreadPicker = createContext<{ openId: string; open(id: string): void } | null>(null)
@@ -25,8 +26,10 @@ export function useOpenThread() {
   const router = useRouter()
   const picker = use(ThreadPicker)
   const origin = use(ThreadOrigin)
+  const store = useLatestStore()
   return useCallback(
     (id: string, view?: { viewer: ThreadViewer; tabId?: string }) => {
+      store().openingThread(id)
       if (!view && picker) return picker.open(id)
       const route = threadRoute(id, origin)
       if (!view) return router.push(route)
@@ -35,6 +38,6 @@ export function useOpenThread() {
         params: { ...route.params, view: view.viewer, ...(view.tabId ? { tab: view.tabId } : {}) },
       })
     },
-    [picker, origin, router],
+    [picker, origin, router, store],
   )
 }

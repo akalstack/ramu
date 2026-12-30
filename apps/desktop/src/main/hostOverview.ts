@@ -1,7 +1,35 @@
-import type { HostOverview } from '@ramu/shared/hostOverview'
+import type { HostLists, HostOverview } from '@ramu/shared/hostOverview'
+import { isUnknownMethodError } from '@ramu/shared/unknownMethod'
 
-/** Reads one explicit endpoint. A failed section cannot hide successful sections or fall back to another host. */
-export async function readHostOverview(invoke: (method: string) => Promise<unknown>): Promise<HostOverview> {
+type Invoke = (method: string, ...args: unknown[]) => Promise<unknown>
+
+/** What was last read of each host. A host is asked every few seconds, and sends its lists only when they changed. */
+export class HostLastLists {
+  private readonly held = new Map<string, HostLists>()
+
+  async read(id: string, invoke: Invoke): Promise<HostOverview> {
+    const known = this.held.get(id)
+    // Owner-only, so a viewer's refusal is expected and is not a host problem.
+    const figures = (invoke('resources.host') as Promise<HostOverview['resources']>).catch(() => null)
+    try {
+      const answer = (await invoke('tasks.overview', ...(known ? [known.key] : []))) as HostLists
+      const now = answer.lists ? answer : known
+      if (!now?.lists) throw new Error('Invalid host response')
+      this.held.set(id, now)
+      return { ...now.lists, errors: [], resources: await figures }
+    } catch (error) {
+      if (!isUnknownMethodError(error)) throw error
+      return { ...(await readSections(invoke)), resources: await figures }
+    }
+  }
+
+  forget(id: string) {
+    this.held.delete(id)
+  }
+}
+
+/** Each list of an older host on its own. A failed one cannot hide the others or fall back to another host. */
+async function readSections(invoke: Invoke): Promise<HostOverview> {
   const result: HostOverview = { projects: [], tasks: [], agents: [], errors: [] }
   const reads = [
     ['projects', () => invoke('projects.list')],
@@ -19,8 +47,6 @@ export async function readHostOverview(invoke: (method: string) => Promise<unkno
       }
     }),
   )
-  // Owner-only, so a viewer's refusal is expected and is not a host problem.
-  result.resources = await (invoke('resources.host') as Promise<HostOverview['resources']>).catch(() => null)
   return result
 }
 

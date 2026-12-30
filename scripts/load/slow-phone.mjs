@@ -129,6 +129,10 @@ try {
     await open('first open, long', rtt, session, long)
     await open('again', rtt, session, plain)
     await open('again, long', rtt, session, long)
+    // A thread left here that worked meanwhile, as one that answers while another is read.
+    await connection.invoke('agent.send', plain.session, 'go on')
+    await delay(4000)
+    await open('after it worked', rtt, session, plain, 'go on')
     await connection.invoke('agent.send', atWork.session, '[slow] go on')
     await delay(300)
     await open('first open, at work', rtt, session, atWork, 'go on')

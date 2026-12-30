@@ -210,3 +210,31 @@ test('a host from before pages still gives the whole thread, and nothing is kept
   await wait(50)
   assert.equal(pages.size, 0)
 })
+
+test('a tap starts the read its screen then shares, and what came before the stream is read after it', async (t) => {
+  const thread = long(400)
+  const host = hostOf([thread])
+  let release
+  const gate = new Promise((resolve) => (release = resolve))
+  const read = []
+  const phone = await phoneStore(t, {
+    answer: async (method, args) => {
+      const result = await host(method, args)
+      if (method === 'agent.page') {
+        read.push(rowsOf(result))
+        if (read.length === 1) await gate
+      }
+      return result
+    },
+  })
+  await listed(phone)
+  phone.store.openingThread(chat(phone).id)
+  await until(() => read.length === 1, 'the read at the tap')
+  add(thread, { kind: 'text', text: 'Said before the stream' })
+  const close = phone.store.watch('h', ['agent:event'], { 'agent:event': ['s-t0'] })
+  assert.equal(read.length, 1)
+  release()
+  await until(() => said(phone).includes('Said before the stream'), 'the rest')
+  assert.deepEqual(read.slice(1), [1])
+  close()
+})
