@@ -107,6 +107,9 @@ it('refreshes the cached catalog once it is older than CATALOG_REFRESH_MS', asyn
     expect((await service.discoverCatalog(false))[0]!.models).toHaveLength(1)
     expect(discovered).toHaveBeenCalledTimes(1)
     now += 1
+    // The read that finds it old starts the next discovery, and the reads after it have the new models.
+    await service.discoverCatalog(false)
+    await Promise.resolve()
     expect((await service.discoverCatalog(false))[0]!.models).toHaveLength(2)
     expect(discovered).toHaveBeenCalledTimes(2)
   } finally {

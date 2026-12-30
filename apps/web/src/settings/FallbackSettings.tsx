@@ -50,7 +50,8 @@ import type {
 import { useAppSettings } from './AppSettings'
 import { Dropdown } from '../Menu'
 import { effortDisplayName, useModelSets } from '../models/ModelSets'
-import { missingModelOption, modelOption } from '../models/modelOptions'
+import { hasModels } from '@ramu/shared/providers/hostCatalogs'
+import { missingModelOption, modelOption, noModelText } from '../models/modelOptions'
 import { Combobox } from '@/components/combobox'
 import { useModelLimits } from './modelLimits'
 import { limitLines, usageTone, useAccountLogins, useAccountUsage, useUsage } from './Usage'
@@ -103,7 +104,7 @@ function StepPicker({
   disabled?: boolean
 }) {
   useLanguage()
-  const { catalogs } = useModelSets()
+  const { catalogs, state } = useModelSets()
   const models = catalogs.flatMap((catalog) => catalog.models)
   const model = step
     ? models.find(
@@ -117,7 +118,7 @@ function StepPicker({
     .filter((entry) => isModelListed(visibleModels, entry) || `${entry.provider}:${entry.id}` === key)
     .map((entry) => modelOption(entry, `${entry.provider}:${entry.id}`))
   if (step && !options.some((option) => option.value === key))
-    options.unshift(missingModelOption(step.provider, step.model, key))
+    options.unshift(missingModelOption(step.provider, step.model, key, state))
   const fast = !!model?.serviceTiers?.some((tier) => tier === 'fast' || tier === 'priority')
   return (
     <div
@@ -126,7 +127,7 @@ function StepPicker({
       <Combobox
         label={t('{0} model', { '0': label })}
         searchPlaceholder={t('Search models')}
-        emptyText={t('No matching models')}
+        emptyText={noModelText(state)}
         value={key}
         options={options}
         disabled={disabled}
@@ -273,7 +274,7 @@ function OrderEditor({
   const scope = useContext(SettingsScopeContext)
   // Usage and logins are read from the window's own host, so rows edited on another one say nothing about theirs.
   const states =
-    catalogs.length && (!scope || scope.primaryId === hostId)
+    hasModels(catalogs) && (!scope || scope.primaryId === hostId)
       ? fallbackRowStates(chain, {
           usage: readings.length ? readings : usage,
           logins,

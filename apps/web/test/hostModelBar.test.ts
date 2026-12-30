@@ -1,114 +1,97 @@
-import { isValidElement, type ReactElement, type ReactNode } from 'react'
-import { beforeEach, expect, it, vi } from 'vitest'
-import { DEFAULT_AGENT_SETTINGS } from '@ramu/shared/types'
-import { HostCatalogModelBar, HostModelBar } from '../src/views/agent/components/HostModelBar'
+// @vitest-environment jsdom
+import { createElement, useContext } from 'react'
+import { cleanup, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { DEFAULT_AGENT_SETTINGS, DEFAULT_APP_PREFERENCES } from '@ramu/shared/types'
+import { HostModelBar } from '../src/views/agent/components/HostModelBar'
+import { queryClient, retryFailedOn } from '../src/dataQueries'
 
 const state = vi.hoisted(() => ({
-  values: [] as unknown[],
-  cursor: 0,
-  effects: [] as (() => void)[],
-  invokeOn: vi.fn(),
+  read: vi.fn(),
+  bar: vi.fn(),
+  app: undefined as unknown,
+  hostContext: undefined as unknown,
 }))
-vi.mock('react', async (original) => ({
-  ...(await original<typeof import('react')>()),
-  useState(initial: unknown) {
-    const index = state.cursor++
-    if (!(index in state.values)) state.values[index] = initial
-    return [
-      state.values[index],
-      (value: unknown) => {
-        state.values[index] =
-          typeof value === 'function' ? (value as (current: unknown) => unknown)(state.values[index]) : value
-      },
-    ]
-  },
-  useEffect(effect: () => void) {
-    const index = state.cursor++
-    if (!(index in state.values)) {
-      state.values[index] = true
-      state.effects.push(effect as () => void)
-    }
-  },
-}))
-vi.mock('../src/ipc', () => ({ invokeOn: state.invokeOn }))
-vi.mock('../src/models/ModelBar', () => ({ ModelBar: () => null }))
-vi.mock('../src/models/ModelSets', () => ({
-  ModelSetsOverride: () => null,
-  recommendedSets: () => ({ sets: [{ id: 'recommended', steps: [] }] }),
-}))
-vi.mock('../src/workspace/HostProvider', () => ({ HostProvider: () => null }))
+vi.mock('../src/ipc', () => ({ invokeForQueryOn: state.read }))
+vi.mock('../src/workspace/HostProvider', async () => {
+  const { createContext, createElement } = await import('react')
+  const Host = createContext('here')
+  state.hostContext = Host
+  return {
+    HostProvider: ({ hostId, children }: { hostId: string; children: React.ReactNode }) =>
+      createElement(Host.Provider, { value: hostId }, children),
+  }
+})
 vi.mock('../src/settings/AppSettings', () => ({
-  AppSettingsOverride: () => null,
+  AppSettingsOverride: ({ value, children }: { value: unknown; children: React.ReactNode }) => {
+    state.app = value
+    return children
+  },
   useAppSettings: () => ({
     preferences: { fontSize: 13, favoriteModels: ['here'], visibleModels: {}, providerBinaries: { codex: {} } },
     save: vi.fn(),
     reload: vi.fn(),
   }),
 }))
-
-function elements(node: ReactNode): ReactElement<Record<string, unknown>>[] {
-  if (Array.isArray(node)) return node.flatMap(elements)
-  if (!isValidElement<Record<string, unknown>>(node)) return []
-  if (node.type === HostCatalogModelBar) {
-    return [node, ...elements(HostCatalogModelBar(node.props as Parameters<typeof HostCatalogModelBar>[0]))]
-  }
-  return [node, ...elements(node.props.children as ReactNode)]
-}
-const named = (tree: ReactElement[], name: string) =>
-  tree.find((node) => typeof node.type === 'function' && node.type.name === name) as
-    ReactElement<Record<string, unknown>> | undefined
+vi.mock('../src/models/ModelBar', () => ({
+  ModelBar: (props: Record<string, unknown>) => {
+    state.bar({ ...props, host: useContext(state.hostContext as React.Context<string>) })
+    return createElement('span', null, 'the bar')
+  },
+}))
 
 const settings = { ...DEFAULT_AGENT_SETTINGS, provider: 'codex' as const, model: 'gpt-5.5', access: 'auto' as const }
-const render = () => {
-  state.cursor = 0
-  return HostModelBar({ hostId: 'vps', settings, onChange: () => {}, disabled: false, fallback: 'Runs gpt-5.5' })
-}
+const show = () =>
+  render(
+    createElement(HostModelBar, {
+      hostId: 'vps',
+      settings,
+      onChange: () => {},
+      disabled: false,
+      fallback: 'Runs gpt-5.5',
+    }),
+  )
 
 beforeEach(() => {
-  state.values = []
-  state.effects = []
-  state.invokeOn.mockReset()
+  state.read.mockReset()
+  state.bar.mockReset()
+  queryClient.clear()
+})
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
 })
 
-it('shows the plan as text until that host answers, then the model bar on that host’s own models', async () => {
-  const preferences = { sets: [{ id: 'there', steps: [] }], defaultSetId: 'there', defaultStepId: 'a' }
-  const catalogs = [{ provider: 'codex', models: [] }]
-  state.invokeOn.mockImplementation(async (_host: string, method: string) =>
-    method === 'settings.models.get'
-      ? preferences
-      : method === 'agent.catalog'
-        ? catalogs
-        : { favoriteModels: ['there'], visibleModels: { codex: ['gpt-5.5'] } },
-  )
-  expect(render()).toBe('Runs gpt-5.5')
-  state.effects.forEach((effect) => effect())
-  await new Promise((resolve) => setTimeout(resolve))
-  expect(state.invokeOn.mock.calls.map(([host, method]) => `${host}:${method}`)).toEqual([
-    'vps:settings.models.get',
-    'vps:agent.catalog',
-    'vps:settings.app.get',
-  ])
-  const tree = elements(render())
-  expect(named(tree, 'HostProvider')!.props.hostId).toBe('vps')
-  const app = named(tree, 'AppSettingsOverride')!.props.value as { preferences: Record<string, unknown> }
+it('shows the plan as text until that host answers, then the model bar on that host', async () => {
+  state.read.mockResolvedValue({ ...DEFAULT_APP_PREFERENCES, favoriteModels: ['there'] })
+  show()
+  expect(screen.getByText('Runs gpt-5.5')).toBeTruthy()
+  await screen.findByText('the bar')
+  expect(state.read).toHaveBeenCalledExactlyOnceWith('vps', 'settings.app.get')
+  // The bar follows the models of the host around it (`useModelSets`).
+  expect(state.bar.mock.lastCall![0]).toMatchObject({ settings, settingsHost: 'vps', host: 'vps' })
   // That host's favorites, and no login to pick: its logins are its own.
-  expect(app.preferences).toMatchObject({ favoriteModels: ['there'], providerBinaries: {}, fontSize: 13 })
-  const sets = named(tree, 'ModelSetsOverride')!.props.value as { preferences: unknown; catalogs: unknown }
-  expect(sets).toMatchObject({ preferences, catalogs })
-  expect(named(tree, 'ModelBar')!.props).toMatchObject({ settings, settingsHost: 'vps' })
+  expect((state.app as { preferences: object }).preferences).toMatchObject({
+    favoriteModels: ['there'],
+    providerBinaries: {},
+    fontSize: 13,
+  })
 })
 
-it('uses the recommended sets on a host that never saved its own', async () => {
-  state.invokeOn.mockImplementation(async (_host: string, method: string) =>
-    method === 'settings.models.get'
-      ? null
-      : method === 'agent.catalog'
-        ? []
-        : { favoriteModels: [], visibleModels: {} },
-  )
-  render()
-  state.effects.forEach((effect) => effect())
-  await new Promise((resolve) => setTimeout(resolve))
-  const sets = named(elements(render()), 'ModelSetsOverride')!.props.value as { preferences: unknown }
-  expect(sets.preferences).toEqual({ sets: [{ id: 'recommended', steps: [] }] })
+it('leaves the text once a host that failed answers, by itself or when it connects again', async () => {
+  vi.useFakeTimers()
+  state.read.mockRejectedValueOnce(new Error('Connection lost')).mockResolvedValue(DEFAULT_APP_PREFERENCES)
+  show()
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(screen.getByText('the bar')).toBeTruthy()
+  cleanup()
+  queryClient.clear()
+  state.read.mockReset().mockRejectedValue(new Error('Connection lost'))
+  show()
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(screen.getByText('Runs gpt-5.5')).toBeTruthy()
+  state.read.mockResolvedValue(DEFAULT_APP_PREFERENCES)
+  void retryFailedOn('vps')
+  await vi.advanceTimersByTimeAsync(10)
+  expect(screen.getByText('the bar')).toBeTruthy()
 })

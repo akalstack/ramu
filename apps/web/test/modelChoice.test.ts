@@ -36,6 +36,7 @@ vi.mock('../src/models/ModelSets', () => ({
   }),
 }))
 vi.mock('../src/models/modelOptions', () => ({
+  noModelText: () => 'No matching models',
   modelOption: (model: { name: string }, value: string) => ({ value, label: model.name }),
 }))
 vi.mock('../src/models/LoginPicker', () => ({

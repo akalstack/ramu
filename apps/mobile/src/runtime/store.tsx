@@ -95,6 +95,7 @@ import { thisDeviceName, thisDeviceOs } from './deviceOs'
 import Constants from 'expo-constants'
 import type { PushEvents, RamuMethods } from '@ramu/shared/api'
 import type { PushArgs } from '@ramu/shared/pushChannels'
+import { HostCatalogReader, type HostCatalogs } from '@ramu/shared/providers/hostCatalogs'
 import type { BackgroundActivity } from '@ramu/shared/chat/activity'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
 import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
@@ -545,6 +546,10 @@ export interface Store extends State {
   notifications: { computerId: string; chatId: string; title: string; body: string }[]
   /** Work the computer does on its own (cleanups, indexing…), per computer. */
   activity: Record<string, BackgroundActivity[]>
+  /** Whether each host's models (`catalogs`) are there to choose from, and if not, why. */
+  modelLists: Record<string, Omit<HostCatalogs, 'catalogs'>>
+  /** Asks a host for its models again; `rediscover` has it ask every provider. The last good list stays meanwhile. */
+  readModelList(computerId: string, rediscover?: boolean): void
   /** Open threads, by `scoped(computerId, sessionId)`, whose host is catching up what this phone holds of them. */
   syncing: ReadonlySet<string>
   /** Hosts not caught up since the app was last in the background: what they bring was written while away. */
@@ -739,6 +744,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const pushToken = useRef<string | null>(null)
   const [notifications, setNotifications] = useState<Store['notifications']>([])
   const [activity, setActivity] = useState<Record<string, BackgroundActivity[]>>({})
+  const [modelLists, setModelLists] = useState<Store['modelLists']>({})
   const [doneBases, setDoneBases] = useState<Record<string, DoneBase>>({})
   // Finished threads listed or read by page since the app started, per host. Later reads of the list keep them, so one
   // that newer ones push out of the host's list leaves no hole in this phone's.
@@ -827,6 +833,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     loadModels(id)
     loadPermissions(id)
   }
+  const catalogReader = useRef<HostCatalogReader | null>(null)
+  /** Each host's models, read apart from the rest of the host, which must not wait for a slow provider or fail with it. */
+  const modelCatalogs = () =>
+    (catalogReader.current ??= new HostCatalogReader({
+      read: (id, rediscover) =>
+        rediscover
+          ? latestCalls.current.invoke(id, 'agent.catalog', true)
+          : latestCalls.current.invoke(id, 'agent.catalog'),
+      changed: (id) => {
+        if (!ref.current.computers.some((computer) => computer.id === id)) return
+        const { catalogs, state, reading } = modelCatalogs().get(id)
+        if (catalogs.length && catalogs !== ref.current.catalogs[id])
+          change((s) => ({ ...s, catalogs: { ...s.catalogs, [id]: catalogs } }))
+        setModelLists((lists) => ({ ...lists, [id]: { state, reading } }))
+      },
+      // Away or without a connection nothing is asked; connecting reads it again.
+      wanted: (id) => active.current && !!connections.current.get(id)?.live,
+    }))
   // Hosts whose settings still have to be read: the last read failed, or is still on its way.
   const settingsDue = useRef(new Set<string>())
   const settingsReads = useRef(new Map<string, number>())
@@ -1231,8 +1255,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           void refresh(id, light ? THREAD_ROWS : false).catch(report)
         }, 120),
       )
-    } else if (channel === 'settings:models' || channel === 'settings:changed') loadDefaults(id)
-    else if (channel === 'device:permissions') loadPermissions(id)
+    } else if (channel === 'settings:models' || channel === 'settings:changed') {
+      loadDefaults(id)
+      // A provider turned on or off changes which models there are.
+      if (channel === 'settings:changed')
+        void modelCatalogs()
+          .reload(id, false)
+          .catch(() => {})
+    } else if (channel === 'device:permissions') loadPermissions(id)
     else if (channel === 'identities:mismatch') {
       // The guardrail's card on the phone: the action would act as another identity than its project's.
       const say = (text: string, values?: Record<string, string>) => translate(ref.current.language, text, values)
@@ -1307,12 +1337,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const listRead = ++listReads.current
     const orderRead = projectOrders.readStarted()
     const promise = (async () => {
-      // Catalogs and usage change rarely and usage is pushed, so only a reconnect or a first read asks for them.
+      // Models and usage change rarely and usage is pushed, so only a reconnect or a first read asks for them.
       const known = ref.current
-      const [projects, everyTask, catalogs, usage] = await Promise.all([
+      if (depth === true) void modelCatalogs().read(id)
+      else if (['loading', 'failed'].includes(modelCatalogs().get(id).state)) void modelCatalogs().ask(id)
+      const [projects, everyTask, usage] = await Promise.all([
         read('projects.list'),
         read('tasks.list', threadListOptions(keptThreads(id, depth))),
-        depth !== true && known.catalogs[id] ? known.catalogs[id] : read('agent.catalog'),
         depth !== true && known.usage[id] ? known.usage[id] : read('usage.get'),
       ])
       const tasks = withoutStarting(everyTask, ref.current.outbox, ref.current.chats, id)
@@ -1547,7 +1578,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             return shareFields(held, held && next.id !== held.id ? { ...next, id: held.id } : next)
           }),
         ],
-        catalogs: { ...s.catalogs, [id]: catalogs },
         usage: { ...s.usage, [id]: usage },
       }))
       keepDone(id, tasks)
@@ -3132,6 +3162,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     invoke: ((...args: unknown[]) =>
       (latestCalls.current.invoke as (...a: unknown[]) => unknown)(...args)) as typeof invoke,
     refresh: ((...args: Parameters<typeof refresh>) => latestCalls.current.refresh(...args)) as typeof refresh,
+    readModelList: ((id, rediscover = false) =>
+      void (rediscover
+        ? modelCatalogs()
+            .reload(id, true)
+            .catch(() => {})
+        : modelCatalogs().read(id))) as Store['readModelList'],
     subscribe: (id: string, listener: Parameters<Store['subscribe']>[1]) => {
       const set = listeners.current.get(id) ?? new Set()
       set.add(listener)
@@ -3147,6 +3183,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     projects: shownProjects,
     notifications,
     activity,
+    modelLists,
+    readModelList: stableCalls.readModelList,
     syncing,
     suspended,
     threadReads,
@@ -3457,6 +3495,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setNotifications((n) => n.filter((x) => x.computerId !== id))
       markThreadRead(id)
       setActivity((a) => Object.fromEntries(Object.entries(a).filter(([key]) => key !== id)))
+      modelCatalogs().forget(id)
+      setModelLists((lists) => Object.fromEntries(Object.entries(lists).filter(([key]) => key !== id)))
       change((latest) => ({
         ...latest,
         computers: latest.computers.filter((c) => c.id !== id),

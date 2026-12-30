@@ -1870,6 +1870,22 @@ export const indonesian: Readonly<Record<string, string>> = {
   'No results': 'Tidak ada hasil',
   'No matching threads': 'Tidak ada thread yang cocok',
   'No matching models': 'Tidak ada model yang cocok',
+  'Loading this host’s models…': 'Memuat model host ini…',
+  'Couldn’t read this host’s models.': 'Tidak bisa membaca model host ini.',
+  'No provider on this host lists any models. Set one up or sign in to use it.':
+    'Belum ada provider di host ini yang menampilkan model. Siapkan atau masuk untuk memakainya.',
+  'Set up a provider': 'Siapkan provider',
+  'Trying again…': 'Mencoba lagi…',
+  'Every model of this host is hidden in Settings › Providers.':
+    'Semua model host ini disembunyikan di Pengaturan › Penyedia.',
+  'Every model here is hidden. Use Choose models to show some.':
+    'Semua model di sini disembunyikan. Pakai Pilih model untuk menampilkannya.',
+  'Only legacy models here. Show legacy models to choose one.':
+    'Hanya ada model legacy di sini. Tampilkan model legacy untuk memilihnya.',
+  'Could not load saved model sets: {0}': 'Tidak bisa memuat preset model tersimpan: {0}',
+  'Could not save updated defaults: {0}': 'Tidak bisa menyimpan default terbaru: {0}',
+  'This host’s saved models have not been read yet. Try again in a moment.':
+    'Model tersimpan di host ini belum terbaca. Coba lagi sebentar lagi.',
   'No matching repositories': 'Tidak ada repositori yang cocok',
   'No matching commands, skills, or files.': 'Tidak ada perintah, skill, atau file yang cocok.',
   'No settings match “': 'Tidak ada pengaturan yang cocok dengan “',
@@ -7562,7 +7578,6 @@ export const indonesian: Readonly<Record<string, string>> = {
   'No model matches.': 'Tidak ada model yang cocok.',
   'All {0} {1} models': 'Semua {0} model {1}',
   'Reconnect this host to choose a model.': 'Hubungkan ulang host ini untuk memilih model.',
-  'This host has not reported any models yet.': 'Host ini belum melaporkan model apa pun.',
   'Model set step': 'Langkah set model',
   'Reasoning effort level': 'Level effort penalaran',
   'Deploys to {0} through its plugin.': 'Deploy ke {0} lewat konektor-nya.',

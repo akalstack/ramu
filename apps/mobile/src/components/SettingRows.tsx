@@ -645,16 +645,14 @@ function OrchestrationModelsRow({
   const [open, setOpen] = useState(false)
   const preferences = store.appPreferences[host.computerId]
   const excluded = (Array.isArray(value) ? value : []) as string[]
-  const models = (store.catalogs[host.computerId] ?? [])
-    .filter((catalog) => !catalog.error)
-    .flatMap((catalog) =>
-      catalog.models
-        .filter(
-          (model) =>
-            !model.isLegacy && isModelListed(preferences?.visibleModels, { provider: catalog.provider, id: model.id }),
-        )
-        .map((model) => ({ ...model, provider: catalog.provider })),
-    )
+  const models = (store.catalogs[host.computerId] ?? []).flatMap((catalog) =>
+    catalog.models
+      .filter(
+        (model) =>
+          !model.isLegacy && isModelListed(preferences?.visibleModels, { provider: catalog.provider, id: model.id }),
+      )
+      .map((model) => ({ ...model, provider: catalog.provider })),
+  )
   if (!models.length) return null
   const count = models.filter((model) => !excluded.includes(orchestrationKey(model))).length
   const summary = say('{0} of {1} models Ramu may pick', { 0: count, 1: models.length })

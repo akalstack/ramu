@@ -305,6 +305,7 @@ function load(file, os, given = {}, globals = {}) {
     './QuietLink': { QuietLink: function QuietLink() {} },
     './TranscriptRow': new Proxy({ useQuietRow: () => 32 }, { get: (own, key) => own[key] ?? String(key) }),
     '@ramu/shared/approvalCard': realSharedModule('approvalCard'),
+    '@ramu/shared/providers/hostCatalogs': realSharedModule('providers/hostCatalogs'),
     '@ramu/shared/chat/workRow': workRow,
     '@ramu/shared/chat/asideMark': asideMarks,
     '@ramu/shared/chat/threadDone': threadDone,

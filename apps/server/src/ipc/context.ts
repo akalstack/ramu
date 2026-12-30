@@ -277,13 +277,16 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
   const preferencesChanged = (preferences: AppPreferences) => {
     const nextConfiguration = JSON.stringify(preferences.providerBinaries)
     const catalogChanged = nextConfiguration !== catalogConfiguration
+    const changedProviders: AgentProvider[] = []
     if (catalogChanged) {
       // A provider whose logins changed now offers what its new login allows, which is not news.
       const before = (JSON.parse(catalogConfiguration) ?? {}) as ProviderConfiguration
       const after = preferences.providerBinaries ?? {}
       for (const provider of AGENT_PROVIDERS)
-        if (JSON.stringify(before[provider]) !== JSON.stringify(after[provider]))
+        if (JSON.stringify(before[provider]) !== JSON.stringify(after[provider])) {
+          changedProviders.push(provider)
           agents.modelNews?.accessChanged(provider)
+        }
     }
     catalogConfiguration = nextConfiguration
     if (catalogChanged) dropRemovedLogins(preferences)
@@ -295,7 +298,7 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
     services.telemetry?.settingsChanged()
     // Ordinary preference saves must not launch provider discovery for the returned settings snapshot.
     if (catalogChanged) {
-      agents.invalidateCatalog()
+      agents.invalidateCatalog(...changedProviders)
       // A login added, removed or switched, or a provider turned on: its gauges are read now, not at the next poll.
       usageConfigurationChanged()
     }
@@ -349,7 +352,7 @@ export function createHandlerContext(host: RuntimeHost, services: Services): Han
     // An upgrade or downgrade changes which models a login offers and how its usage is counted: read both again now.
     const planChanged = (provider: AgentProvider, accountId: string) => {
       agents.modelNews?.accessChanged(provider)
-      agents.invalidateCatalog()
+      agents.invalidateCatalog(provider)
       accountUsage.forget(provider, accountId)
       void accountUsage.refresh(provider).catch(() => {})
     }

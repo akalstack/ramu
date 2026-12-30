@@ -398,15 +398,13 @@ export function ContinueOnHostSheet({
                           }
                           options={ACCESS_MODES.map((key) => ({ key, label: say(ACCESS_LABELS[key]) }))}
                         />
-                        {/* That host's own models, from its catalog; a host this phone has not read yet keeps its default. */}
-                        {store.catalogs[id]?.length ? (
-                          <Button
-                            kind="secondary"
-                            title={say('Change model')}
-                            disabled={busy}
-                            onPress={() => chooseModel(id)}
-                          />
-                        ) : null}
+                        {/* That host's own models; the picker says when they could not be read and asks again. */}
+                        <Button
+                          kind="secondary"
+                          title={say('Change model')}
+                          disabled={busy}
+                          onPress={() => chooseModel(id)}
+                        />
                         <MissingTools used={used} targetId={id} targetName={name(id)} from={here?.name ?? ''} />
                         {warning(id) ? line(warning(id)!, 'need') : null}
                         {warning(id) && !acknowledged[id] ? (
