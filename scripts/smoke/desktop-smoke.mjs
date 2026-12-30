@@ -57,6 +57,35 @@ function tableLayout({ width, rows }) {
 }
 
 /**
+ * How the copy button of an opened call's command or output (`ToolPart`) sits over its text once `text` stands there
+ * scrolled to its end, by the built styles in the running window.
+ */
+function copyCorner(pre, text) {
+  if (text) pre.textContent = text
+  pre.scrollLeft = pre.scrollWidth
+  const corner = pre.parentElement.querySelector(':scope > span:has(> button)')
+  const [box, cover, button] = [pre, corner, corner.firstChild].map((element) => element.getBoundingClientRect())
+  const words = document.createRange()
+  words.selectNodeContents(pre)
+  // What shows behind the part: the first ancestor with a fill.
+  let behind = pre
+  while (getComputedStyle(behind).backgroundColor === 'rgba(0, 0, 0, 0)') behind = behind.parentElement
+  return {
+    scrolls: pre.scrollWidth > pre.clientWidth,
+    height: box.height,
+    opacity: getComputedStyle(corner).opacity,
+    fill: getComputedStyle(corner).backgroundColor,
+    behind: getComputedStyle(behind).backgroundColor,
+    covers:
+      cover.left <= button.left && cover.right >= box.right && cover.top <= box.top && cover.bottom >= button.bottom,
+    // From the last character to the fade before the button, and from the button to the edges where the bars run.
+    room: cover.left - parseFloat(getComputedStyle(corner, '::before').width) - words.getBoundingClientRect().right,
+    besideBar: box.right - button.right,
+    aboveBar: box.bottom - button.bottom,
+  }
+}
+
+/**
  * The controls in the window's top rows, or in `bar` alone, that a mouse cannot press. Electron builds one drag
  * shape from every mounted element in document order, by place on screen: a later `drag` area takes a control's clicks
  * whatever its z-index, also from a view that is hidden but still mounted. Clicks sent by the test skip drag areas, so
@@ -370,6 +399,36 @@ test('desktop shell starts without fatal errors', async () => {
     await page.keyboard.press('Enter')
     await page.waitForSelector('.task-header', { timeout: 15_000 })
     await topIsClear('a thread')
+    // A long line never shows through the copy button of a command or its output, in either appearance.
+    await page.locator('.main-chat button[aria-expanded="false"]:visible', { hasText: 'Worked for' }).click()
+    await page.locator('.main-chat button[aria-expanded="false"]:visible', { hasText: 'pwd' }).click()
+    const texts = await page.locator('.main-chat .tool-card pre').all()
+    assert.equal(texts.length, 2, 'an opened call shows its command and its output')
+    const appearance = await page.evaluate(() => document.documentElement.dataset.appearance)
+    for (const look of ['light', 'dark']) {
+      await page.evaluate((name) => (document.documentElement.dataset.appearance = name), look)
+      for (const text of texts) {
+        await page.mouse.move(700, 5)
+        const short = await text.evaluate(copyCorner, 'pwd')
+        assert.deepEqual([short.scrolls, short.opacity], [false, '0'], 'the button waits for the pointer')
+        const line = 'pnpm test --filter @ramu/web -- '.repeat(20).trim()
+        for (const words of [line, Array(6).fill(line).join('\n')]) {
+          await text.evaluate(copyCorner, words)
+          await text.hover()
+          const shown = await text.evaluate(copyCorner)
+          const where = `${look}: ${JSON.stringify(shown)}`
+          assert.deepEqual([shown.scrolls, shown.opacity, shown.covers], [true, '1', true], where)
+          assert.equal(shown.fill, shown.behind, where)
+          assert.match(shown.fill, /^rgb\(/, where)
+          assert.ok(shown.room >= 0 && shown.besideBar >= 9 && shown.aboveBar >= 7, where)
+          if (words === line) assert.equal(shown.height, short.height, 'one line keeps its height')
+        }
+      }
+    }
+    await page.evaluate((name) => (document.documentElement.dataset.appearance = name), appearance)
+    // Closed again and back at its end, where the checks below expect the thread.
+    await page.locator('.main-chat button[aria-expanded="true"]:visible', { hasText: 'Worked for' }).click()
+    await page.locator('.main-chat button[aria-label="Scroll to latest"]:visible').click()
     for (const place of ['pulls', 'needs-you']) {
       await page.click(`.sidebar-place[data-place="${place}"]`)
       await page.waitForSelector(`[data-place="${place}"][aria-current="true"]`)

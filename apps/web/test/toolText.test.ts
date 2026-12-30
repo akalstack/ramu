@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -116,4 +116,21 @@ it('copies a list exactly as it was given, not as it is laid out', async () => {
   render(createElement(ToolAsked, { ask: { fields: [], text: '[\n  1\n]', source: '[1]' } }))
   fireEvent.click(screen.getByRole('button', { name: 'Copy input' }))
   await vi.waitFor(() => expect(copy).toHaveBeenCalledWith('[1]'))
+})
+
+it('keeps the check of a copy on screen for its moment, then waits for the pointer again', async () => {
+  vi.useFakeTimers()
+  try {
+    render(createElement(CommandBox, { command: 'git status' }))
+    const corner = () => screen.getByRole('button').parentElement!
+    expect(corner().className).toMatch(/(^| )opacity-0( |$)/)
+    fireEvent.click(screen.getByRole('button', { name: 'Copy command' }))
+    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Copied' })).toBeTruthy())
+    expect(corner().className).not.toMatch(/(^| )opacity-0( |$)/)
+    act(() => vi.advanceTimersByTime(2000))
+    expect(screen.getByRole('button', { name: 'Copy command' })).toBeTruthy()
+    expect(corner().className).toMatch(/(^| )opacity-0( |$)/)
+  } finally {
+    vi.useRealTimers()
+  }
 })
