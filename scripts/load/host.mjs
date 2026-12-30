@@ -27,6 +27,10 @@ export function loadHost({
   chats = 0,
   // Where other computers reach it, for a second host.
   listen,
+  // Writes down every call the service is asked, at `calls.jsonl`.
+  calls = false,
+  // Words that differ from row to row, so a link's compression gains what it does on real threads.
+  varied = false,
 }) {
   // A socket path has a short limit, which macOS's own temporary folder nearly uses up.
   const base = mkdtempSync(join(process.platform === 'win32' ? tmpdir() : '/tmp', 'ramu-many-'))
@@ -70,6 +74,7 @@ export function loadHost({
     LOAD_GITHUB: JSON.stringify({ open: pulls }),
     LOAD_READING: at('reading.json'),
     ...(profile ? { LOAD_PROFILE: '1' } : {}),
+    ...(calls ? { LOAD_CALLS: at('calls.jsonl') } : {}),
   }
   mkdirSync(at('profile'))
   mkdirSync(at('worktrees'))
@@ -77,11 +82,21 @@ export function loadHost({
   let service
   let log = ''
   async function start() {
-    service = spawn(process.execPath, ['--import', join(here, 'fakeGithub.mjs'), entry, 'serve'], {
-      cwd: base,
-      env,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    })
+    service = spawn(
+      process.execPath,
+      [
+        '--import',
+        join(here, 'fakeGithub.mjs'),
+        ...(calls ? ['--import', join(here, 'countCalls.mjs')] : []),
+        entry,
+        'serve',
+      ],
+      {
+        cwd: base,
+        env,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      },
+    )
     for (const stream of [service.stdout, service.stderr])
       stream.on('data', (chunk) => (log = (log + chunk).slice(-20_000)))
     for (let attempt = 0; attempt < 240; attempt += 1) {
@@ -168,7 +183,20 @@ export function loadHost({
       .filter((event) => !/"kind":"(question|permission-request|elicitation)"/.test(event))
     const now = Date.now()
     const event = (value) => JSON.stringify({ at: now, ...value })
-    const text = 'A line of work that a long thread keeps in its history. '
+    const line = 'A line of work that a long thread keeps in its history. '
+    // The same numbers each run.
+    let last = 7
+    const random = () => (last = (last * 48_271) % 2_147_483_647) / 2_147_483_647
+    const letters = 'etaoinshrdlucmfwypvbgkjqxz'
+    const words = Array.from({ length: 4000 }, () =>
+      Array.from({ length: 2 + Math.floor(random() * 9) }, () => letters[Math.floor(random() ** 1.6 * 26)]).join(''),
+    )
+    const text = varied
+      ? {
+          repeat: (times) =>
+            Array.from({ length: times * 10 }, () => words[Math.floor(random() ** 2 * 4000)]).join(' '),
+        }
+      : line
     const addEvent = db.prepare('INSERT INTO agent_events (session_id, seq, event, rev) VALUES (?, ?, ?, ?)')
     const addReview = db.prepare(
       'INSERT INTO change_reviews (id, task_id, session_id, state, data, created_at) VALUES (?, ?, ?, ?, ?, ?)',

@@ -86,6 +86,7 @@ import { takeBackProject } from '../../../runtime/startChat'
 import { uploadsLeft } from '../../../runtime/messageUploads'
 import { useChat, useLatestStore, useStoreFields, useStoreValue, type OutboxItem } from '../../../runtime/store'
 import { scrollBusy } from '../../../runtime/scrollBusy'
+import { useEarlierRead } from '../../../runtime/useEarlierRead'
 import { FindWork, useFindWork, type FoundWork } from '../../../runtime/useFindWork'
 import { useDelayedStatus } from '../../../runtime/useDelayedStatus'
 
@@ -241,6 +242,8 @@ import { quoteInNewChat } from '../../../runtime/newChat'
 
 /** Turns drawn at a time; a chat can have hundreds. */
 const TURN_PAGE = 15
+/** Rows just added to a long thread are on its list, near their real heights, after about this long. */
+const DRAWN_MS = 120
 /** The gap kept between the thread's last row and the message box, so the last row never touches the box. */
 const FEED_END_GAP = space.s
 
@@ -1272,6 +1275,23 @@ function ChatView({
     return { pageRows, hiddenTurns: hidden, turnStarts: users.map((user) => user.index) }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes on [rows, turnsShown, staged, chat?.id, chat?.provider, chat?.settings] by design; the values it reads beyond these are current as of that run
   }, [rows, turnsShown, staged, chat?.id, chat?.provider, chat?.settings])
+  // Turns older than the ones drawn: from what is held first, then from the host.
+  const [readingEarlier, setReadingEarlier] = useState(false)
+  const earlierLeft = !!chat?.sessionId && store.earlierLeft(chat.computerId, chat.sessionId)
+  const showEarlier = (asked: boolean) => {
+    const more = () => setTurnsShown((n) => n + TURN_PAGE)
+    if (hiddenTurns > 0) return more()
+    if (!earlierLeft || readingEarlier || !chat?.sessionId) return
+    if (!store.isOnline(chat.computerId)) {
+      if (asked) showToast(tr('Host unavailable. Reconnect to load content.'))
+      return
+    }
+    setReadingEarlier(true)
+    void store
+      .readEarlier(chat.computerId, chat.sessionId)
+      .then(more, () => asked && showToast(tr('Earlier turns could not be loaded.')))
+      .finally(() => setReadingEarlier(false))
+  }
   // A quote in the composer leads back to the message it came from: that row scrolls to the top and the quoted words
   // light up in it, as a find's match does.
   const [found, setFound] = useState<{
@@ -1286,6 +1306,11 @@ function ChatView({
   const findWork = useFindWork(chat, searching, () =>
     showError(tr('Earlier steps could not be loaded, so Find may miss some.')),
   )
+  // Find looks through the whole thread: the turns above the ones drawn, and those not read yet.
+  useEarlierRead(chat, searching, () => showError(tr('Earlier steps could not be loaded, so Find may miss some.')))
+  useEffect(() => {
+    if (searching) setAllTurns(true)
+  }, [searching])
   const findBarHeight = useRef(FIND_BAR_HEIGHT)
   const findQuery = useRef('')
   const placement = useFindPlacement({
@@ -1335,6 +1360,20 @@ function ChatView({
     const source = quoteRow(rows, jump.quote, jump.before)
     // Not in the turns drawn: the earlier ones are built and looked through before the host is asked.
     if (!source && builtAt) return setAllTurns(true)
+    // Then the ones not read yet, part by part: a quote is mostly from a recent turn.
+    const { computerId, sessionId } = chat
+    if (!source && sessionId && store.earlierLeft(computerId, sessionId) && store.isOnline(computerId)) {
+      setJump({ ...jump, reading: true })
+      const next = (stage: JumpStage) =>
+        setJump((current) => (current?.at === jump.at ? { ...current, stage, reading: false } : current))
+      return void latestStore.current.readEarlier(computerId, sessionId, 'wide').then(
+        () => next(latestStore.current.earlierLeft(computerId, sessionId) ? jump.stage : 'read'),
+        () => {
+          setJump((current) => (current?.at === jump.at ? null : current))
+          showToast(jumpUnreadableText(say, computer?.name ?? say('Host unavailable')))
+        },
+      )
+    }
     const step = jumpStep(!!source, jump.stage, !!chat.items?.some((item) => item.kind === 'earlier-work'))
     if (source && step === 'show') {
       const index = source.index - (hiddenTurns ? turnStarts[hiddenTurns]! : 0)
@@ -1409,14 +1448,24 @@ function ChatView({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs for the card asked for and once its turn is drawn; the rest is read as it is then
   }, [cardRow, hiddenTurns])
-  // Find in the loaded turns: a match scrolls into view and lights up, as a quote's source does.
+  const drawnRows = useRef(pageRows)
+  useLayoutEffect(() => {
+    drawnRows.current = pageRows
+  })
+  // Find: a match scrolls into view and lights up, as a quote's source does.
   // Its folds open first, outermost first, as the person would open them; they can fold them again.
   const jumpToMatch = (match: FindMatch, query: string) => {
     if (chat) for (const fold of match.folds) openRowsOf(chat.id).set(fold, true)
     // A word still being typed waits a moment, so the list does not move on every letter.
     const typing = findQuery.current !== query
     findQuery.current = query
-    placement.jump(typing ? TYPING_MS : 0, () => toTop(match.index, true))
+    // Its turn may be above the ones drawn: draw down to it first.
+    const above = hiddenTurns > 0 && match.index < turnStarts[hiddenTurns]!
+    if (above) setTurnsShown(turnsToReach(turnStarts, match.index))
+    placement.jump(typing ? TYPING_MS : above ? DRAWN_MS : 0, () => {
+      const index = drawnRows.current.findIndex((row) => row.id === match.id)
+      if (index >= 0) toTop(index, true)
+    })
     setFound({ id: match.id, at: Date.now(), mark: [query], match: { item: match.item, nth: match.nth, query } })
   }
   // A new turn folds again what Ramu opened by itself; what the person opened or closed stays. Before paint; the list
@@ -2546,14 +2595,15 @@ function ChatView({
                                     {t.branchNamingFallback}
                                   </T>
                                 ) : null}
-                                {hiddenTurns > 0 ? (
+                                {hiddenTurns > 0 || earlierLeft ? (
                                   <Button
                                     kind="secondary"
                                     size="sm"
                                     title={tr('Show earlier turns')}
+                                    busy={readingEarlier}
                                     onPress={() => {
                                       tap()
-                                      setTurnsShown((n) => n + TURN_PAGE)
+                                      showEarlier(true)
                                     }}
                                     style={{ alignSelf: 'center' }}
                                   />
@@ -2567,6 +2617,11 @@ function ChatView({
                             onViewableItemsChanged={contentViewabilityChanged}
                             // Earlier turns arrive above what you are reading, and rows above grow as they are measured; neither moves it.
                             maintainVisibleContentPosition
+                            // They come by themselves as the reader nears the top; a list only just opened is not read yet.
+                            onStartReached={() => {
+                              if (away && listReady) showEarlier(false)
+                            }}
+                            onStartReachedThreshold={1}
                             keyExtractor={rowKey}
                             renderItem={renderRow}
                             // Each kind keeps its own measured size, so unmeasured rows above and below are estimated closely.
@@ -2707,8 +2762,8 @@ function ChatView({
                     </OpeningCover>
                     {finding ? (
                       <ChatFindBar
-                        rows={pageRows}
-                        lastSeen={() => scroll.current?.getState().end ?? pageRows.length - 1}
+                        rows={rows}
+                        lastSeen={() => pageRows[scroll.current?.getState().end ?? pageRows.length - 1]?.id}
                         top={space.s}
                         onSearch={setSearching}
                         onJump={jumpToMatch}

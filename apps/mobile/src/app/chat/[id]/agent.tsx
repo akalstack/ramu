@@ -35,6 +35,7 @@ import { Composer } from '../../../components/Composer'
 import { RowsConversation } from '../../../components/openRows'
 import { TranscriptItemView } from '../../../components/Transcript'
 import { Button, T, type Icon } from '../../../components/ui'
+import { useEarlierRead } from '../../../runtime/useEarlierRead'
 import type { Chat, TranscriptItem } from '../../../runtime/types'
 
 /** The newest report of one helper among the thread's agent cards, so the screen follows it as it works. */
@@ -88,6 +89,19 @@ export default function AgentScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes when the thread's rows or this helper change; the events it reads are current as of that run
     [chat?.items, chat?.computerId, chat?.sessionId, task?.agentId, task?.status],
   )
+  // An agent begun before the turns held here has its first steps there.
+  const started = useMemo(
+    () =>
+      !!task &&
+      (!task.toolUseId ||
+        !chat?.sessionId ||
+        store
+          .eventsOf(chat.computerId, chat.sessionId)
+          .some((event) => event.kind === 'tool-use' && event.toolUseId === task.toolUseId)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- as the conversation: the events it reads are current as of that run
+    [conversation, task?.toolUseId, chat?.computerId, chat?.sessionId],
+  )
+  useEarlierRead(chat, !started)
   // Shown as sent while it is on its way, as the thread's messages are.
   const [pending, setPending] = useState<PendingTaskMessage[]>([])
   useEffect(() => {

@@ -104,17 +104,16 @@ export const UNDER_COMPOSER_CLASS =
  * A message box laid over the foot of its conversation; its height goes to the scroller through `composerInset`. The
  * empty space beside the box belongs to the conversation, which scrolls and takes presses there, while the gap around
  * the box inside its column does not reach the faded text behind it. It stops 10px short of the pane's edges, so however
- * narrow the pane, it never covers the scrollbar. Where the conversation makes room for the summary (`--chat-room`), it
- * moves with the reading column and, by `--chat-room-edge`, is exactly as wide.
+ * narrow the pane, it never covers the scrollbar.
  */
 export const COMPOSER_OVER_CLASS =
-  "absolute left-[calc(10px+var(--chat-room-edge,0px))] right-[calc(10px+var(--chat-room-edge,0px)+var(--chat-room,0px))] bottom-0 z-1 pointer-events-none [&>*]:pointer-events-auto before:absolute before:inset-0 before:-z-1 before:mx-auto before:max-w-(--chat-column-width) before:pointer-events-auto before:content-['']"
+  "absolute inset-x-2.5 bottom-0 z-1 pointer-events-none [&>*]:pointer-events-auto before:absolute before:inset-0 before:-z-1 before:mx-auto before:max-w-(--chat-column-width) before:pointer-events-auto before:content-['']"
 
 /**
  * The transcript's scrolling area and its reading column. The column is padded 16px above. The title
  * bar over its top brings its own fade, so the scroller, the longest in the app, runs none of its own there.
  */
-export const TRANSCRIPT_VIEWPORT_CLASS = `${UNDER_COMPOSER_CLASS} [animation:none] px-5 sm:px-9 sm:pr-[calc(36px+var(--chat-room,0px))] outline-none focus-visible:shadow-[inset_0_0_0_1px_var(--line)]`
+export const TRANSCRIPT_VIEWPORT_CLASS = `${UNDER_COMPOSER_CLASS} [animation:none] px-5 sm:px-9 outline-none focus-visible:shadow-[inset_0_0_0_1px_var(--line)]`
 export const TRANSCRIPT_COLUMN_CLASS = 'transcript-col mx-auto max-w-[var(--chat-column-width)]'
 
 /**

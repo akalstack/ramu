@@ -22,9 +22,9 @@ import { createPortal } from 'react-dom'
 import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { useTabScroll } from '../lib/useTabScroll'
 import { WorkspaceSplit } from './WorkspaceSplit'
-import { SummaryPane } from './ThreadSummary'
+import { SummaryColumn, SummaryPane } from './ThreadSummary'
 import { setChatHeaderSlot } from './chatHeaderSlot'
-import { useCoverChat, useSummaryActions, useSummaryOpen } from './summaryPane'
+import { useSummaryActions, useSummaryPlace, useSummaryWanted, type SummaryPlace } from './summaryPane'
 import { QuietNote } from '@/components/quiet-note'
 import { Button } from '@/components/desktop-button'
 import { StatusGlyph } from '@/components/status-glyph'
@@ -111,13 +111,12 @@ import { useListPlace } from '../lib/listDetail'
 import {
   besideColumn,
   besideRoom,
+  listCss,
   listRange,
   panelContent,
   SUMMARY_CARD_ROOM,
-  SUMMARY_ROOM,
-  SUMMARY_ROOM_CSS,
+  SUMMARY_COLUMN_ROOM,
 } from './paneSizes'
-import { settleColumn } from './paneMotion'
 import { useRoom } from './useRoom'
 import { isPreviewable, isWorkspaceCtx, tabOrder, useHostRuntime, useWorkspace } from './workspace'
 import { ColumnRail, FileColumn } from './WorkspaceTools'
@@ -168,8 +167,8 @@ import { HideWorkspaceButton } from './HideWorkspaceButton'
 import { PaneBanner } from '../components/pane-banner'
 import { WindowDragArea } from '../components/window-drag-area'
 
-/** What a conversation that makes room for its summary hands its reading column and message box. */
-const MADE_ROOM = { '--chat-room': SUMMARY_ROOM_CSS, '--chat-room-edge': '20px' } as CSSProperties
+/** The width of the summary's column, for the title bar that runs over it. */
+const OVER_COLUMN = { '--summary-w': listCss('summary', 'cqw') } as CSSProperties
 const NO_THREADS: ReturnType<ReturnType<typeof useChatWork>['of']> = []
 
 /**
@@ -198,7 +197,7 @@ export const TaskPane = memo(function TaskPane({
   const project = ws.projectOf(taskId)
   const composing = isWorkspaceCtx(taskId) && ws.composing === project?.id
   const workspaceId = ws.workspaceOf(taskId)
-  const { card: summaryWanted } = useSummaryOpen(taskId)
+  const summaryWanted = useSummaryWanted()
   const { closePopover } = useSummaryActions(taskId)
   useEffect(() => {
     // A worktree deleted while its thread was open has nothing to read; the lists drop it on their next refresh.
@@ -432,7 +431,7 @@ export const TaskPane = memo(function TaskPane({
   const content = panelContent(panelTabList)
   const [bothFit, measureWorkArea] = useRoom(besideRoom(content))
   // Measured over the work area, which an opening panel leaves as it is, so the conversation is laid out once.
-  const [summaryFits, measureSummaryRoom] = useRoom(SUMMARY_ROOM)
+  const [summaryFits, measureSummaryRoom] = useRoom(SUMMARY_COLUMN_ROOM)
   const measureMain = useCallback(
     (element: HTMLDivElement | null) => {
       measureWorkArea(element)
@@ -527,20 +526,16 @@ export const TaskPane = memo(function TaskPane({
         : [],
     ),
   ]
-  // The summary stands at the chat's top right corner. While the workspace panel is closed the conversation makes room
-  // for it; beside an open panel, and in a narrow chat, it lies over the messages. Only where the panel covers the
-  // conversation, or the conversation is a narrow one beside its project, does it wait (summaryPane.ts).
+  // While the workspace panel is closed the summary is a column beside the conversation; beside an open panel, and in a
+  // narrow chat, it is a card over the messages. Only where the panel covers the conversation, or the conversation is a
+  // narrow one beside its project, has it no place (summaryPane.ts). A page that has no thread yet gets no column.
   const inWindow = visible && !side
   const [cardFits, measureChat] = useRoom(SUMMARY_CARD_ROOM)
   const noCard = !!side && !cardFits
-  const summaryOpen = summaryWanted && !noCard
-  const roomForSummary = !side && !editorOpen && summaryFits
-  const makesRoom = roomForSummary && summaryOpen
-  // The conversation goes to its place at once, also out of a glide the sidebar started.
-  useLayoutEffect(() => {
-    if (visible && makesRoom) settleColumn()
-  }, [visible, makesRoom])
-  useCoverChat(taskId, chatAway || noCard, visible)
+  const summaryPlace: SummaryPlace =
+    chatAway || noCard ? 'none' : !side && !editorOpen && summaryFits && !isWorkspaceCtx(taskId) ? 'column' : 'over'
+  const summaryColumn = summaryPlace === 'column' && summaryWanted.column
+  useSummaryPlace(taskId, summaryPlace, visible)
   // Beside a project the summary's button is on the conversation, so a popover goes away with it.
   const buttonAway = !!side && chatAway
   useEffect(() => {
@@ -548,7 +543,7 @@ export const TaskPane = memo(function TaskPane({
   }, [buttonAway, closePopover])
   const conversation = ws.task(taskId)
   const backLabel = conversation && isConversation(conversation) ? t('Show project') : t('Show thread')
-  const summary = useAppear<HTMLDivElement>(summaryOpen, visible && !chatAway)
+  const summary = useAppear<HTMLDivElement>(summaryWanted.over, visible && summaryPlace === 'over')
   // The shown thread's title bar draws into the top of this chat column while the chat is on screen.
   const headerSlot = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -706,134 +701,139 @@ export const TaskPane = memo(function TaskPane({
         </div>
         {createPortal(
           <div
-            ref={side ? measureChat : undefined}
-            data-beside-chat={side ? '' : undefined}
-            data-chat-room={makesRoom || undefined}
-            className="main-chat relative isolate h-full w-full [&_>_.start-page]:flex-1 [&_>_.start-page]:min-h-0 flex-1 min-w-0 flex-col bg-surface"
-            style={{ display: 'flex', ...(makesRoom ? MADE_ROOM : {}) }}
-            data-under-header={chatView ? '' : undefined}
+            data-summary-column={summaryColumn || undefined}
+            className="relative isolate flex h-full w-full bg-surface"
           >
-            {/* The title bar floats over the transcript, which scrolls beneath it and its soft fade. */}
+            {/* The title bar floats over the transcript, which scrolls beneath it and its soft fade, and runs on over the
+              summary's column, so its buttons keep their places. */}
             <div
               ref={headerSlot}
-              className="chat-header-slot pointer-events-none absolute inset-x-0 top-0 z-10 empty:hidden before:pointer-events-none before:absolute in-data-pane-arriving:before:-right-[100vw] before:inset-x-0 before:top-0 before:h-[calc(var(--pane-bar-h,0px)+16px)] before:bg-[linear-gradient(to_bottom,var(--surface)_calc(100%-22px),transparent)] before:content-[''] [&_>_*]:pointer-events-auto"
+              style={summaryColumn ? OVER_COLUMN : undefined}
+              className="@container chat-header-slot pointer-events-none absolute inset-x-0 top-0 z-10 empty:hidden before:pointer-events-none before:absolute in-data-pane-arriving:before:-right-[100vw] before:inset-x-0 in-data-summary-column:before:right-(--summary-w) before:top-0 before:h-[calc(var(--pane-bar-h,0px)+16px)] before:bg-[linear-gradient(to_bottom,var(--surface)_calc(100%-22px),transparent)] before:content-[''] [&_>_*]:pointer-events-auto"
             >
               {side && <BesideHeader taskId={taskId} actions={side} />}
             </div>
-            {/* Where the conversation made room it takes that back at once, so the card does not fade out over it. */}
-            {summary.shown && (summaryOpen || !roomForSummary) && (
-              <SummaryPane taskId={taskId} appear={summary.props} />
-            )}
-            {(showLauncherMain || (editorView && !chatView)) && isWorkspaceCtx(taskId) && (
-              <NewThread projectId={project?.id ?? ''} onProjectChange={(id) => ws.newTask(id)} feed={!editorView} />
-            )}
-            {sessionsError && !chatView && (
-              <ThreadUnavailable
-                error={sessionsError}
-                hostName={hostName}
-                taskId={taskId}
-                onRetry={() => reloadSessions.current()}
-              />
-            )}
-            {(startingThread || hostStart) && !chatView && (
-              <StartingThreadView
-                thread={{
-                  // This computer's copy of the first message, with its attachments, until the host's reaches it.
-                  text: startingThread?.text ?? hostStart?.prompt ?? '',
-                  from: startingThread ? undefined : hostStart?.from,
-                  attachments: startingThread?.attachments ?? [],
-                  sentAt: startingThread?.sentAt ?? hostStart?.at ?? Date.now(),
-                  status: !hostStart
-                    ? (startingThread?.status ?? '')
-                    : hostStart.state === 'failed'
-                      ? t('The agent did not start')
-                      : hostStart.state === 'setting-up'
-                        ? t('Creating worktrees…')
-                        : t('Starting the agent…'),
-                  settings: startingThread?.settings ?? hostStart?.settings ?? DEFAULT_AGENT_SETTINGS,
-                }}
-                {...(hostStart?.state === 'failed'
-                  ? {
-                      failure: {
-                        reason: hostStart.error ?? t('The agent did not start'),
-                        retrying: retryingStart,
-                        onRetry: () => void retryStart(),
-                      },
-                    }
-                  : {})}
-              />
-            )}
-            {!chatView &&
-              !startingThread &&
-              !hostStart &&
-              !isWorkspaceCtx(taskId) &&
-              (sessionsLoadedFor === taskId ? !sessions.length : !sessionsError) && (
-                <UnstartedThread
-                  taskId={taskId}
-                  task={ws.task(taskId)}
-                  loading={sessionsLoadedFor !== taskId}
-                  hostName={hostName}
-                >
-                  <NewChat
-                    taskId={taskId}
-                    onStarted={(s) => {
-                      setSessions((list) => [...list.filter((x) => x.id !== s.id), s])
-                      ws.openView(taskId, { kind: 'agent', sessionId: s.id })
-                      void ws.refresh()
-                    }}
-                  />
-                </UnstartedThread>
+            {/* The keyboard goes from its button into the summary, as it does for the card. */}
+            {summaryColumn && <SummaryColumn taskId={taskId} shown={visible} />}
+            <div
+              ref={side ? measureChat : undefined}
+              data-beside-chat={side ? '' : undefined}
+              className="main-chat relative isolate h-full [&_>_.start-page]:flex-1 [&_>_.start-page]:min-h-0 flex-1 min-w-0 flex-col bg-surface"
+              style={{ display: 'flex' }}
+              data-under-header={chatView ? '' : undefined}
+            >
+              {summary.shown && <SummaryPane taskId={taskId} appear={summary.props} />}
+              {(showLauncherMain || (editorView && !chatView)) && isWorkspaceCtx(taskId) && (
+                <NewThread projectId={project?.id ?? ''} onProjectChange={(id) => ws.newTask(id)} feed={!editorView} />
               )}
-            {nextKept.chats.map(({ taskId: chatTaskId, view: v }) => {
-              const own = chatTaskId === taskId
-              const shown = chatView?.id === v.id
-              return (
-                <div key={v.id} className="view flex-1 min-w-0 min-h-0 flex-col" {...keptView(shown)}>
-                  <ErrorBoundary resetKey={v.id}>
-                    <ThreadProvider.Provider
-                      value={
-                        (own ? sessions.find((session) => session.id === v.sessionId)?.provider : undefined) ??
-                        ws.task(chatTaskId)?.providers?.at(-1)
+              {sessionsError && !chatView && (
+                <ThreadUnavailable
+                  error={sessionsError}
+                  hostName={hostName}
+                  taskId={taskId}
+                  onRetry={() => reloadSessions.current()}
+                />
+              )}
+              {(startingThread || hostStart) && !chatView && (
+                <StartingThreadView
+                  thread={{
+                    // This computer's copy of the first message, with its attachments, until the host's reaches it.
+                    text: startingThread?.text ?? hostStart?.prompt ?? '',
+                    from: startingThread ? undefined : hostStart?.from,
+                    attachments: startingThread?.attachments ?? [],
+                    sentAt: startingThread?.sentAt ?? hostStart?.at ?? Date.now(),
+                    status: !hostStart
+                      ? (startingThread?.status ?? '')
+                      : hostStart.state === 'failed'
+                        ? t('The agent did not start')
+                        : hostStart.state === 'setting-up'
+                          ? t('Creating worktrees…')
+                          : t('Starting the agent…'),
+                    settings: startingThread?.settings ?? hostStart?.settings ?? DEFAULT_AGENT_SETTINGS,
+                  }}
+                  {...(hostStart?.state === 'failed'
+                    ? {
+                        failure: {
+                          reason: hostStart.error ?? t('The agent did not start'),
+                          retrying: retryingStart,
+                          onRetry: () => void retryStart(),
+                        },
                       }
-                    >
-                      <AgentView
-                        view={v}
-                        visible={visible && shown}
-                        opening={own ? startingThread : undefined}
-                        onOpeningLanded={openingLanded}
-                        history={
-                          own && sessions.length > 1 ? (
-                            <Menu
-                              label={t('Earlier conversations')}
-                              icon={<History size={14} />}
-                              className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
-                              align="end"
-                              items={[...sessions]
-                                .sort((a, b) => b.createdAt - a.createdAt)
-                                .map((session) => ({
-                                  key: session.id,
-                                  selected: session.id === v.sessionId,
-                                  label: (
-                                    <>
-                                      <span className="menu-label [.dropdown-menu_&]:min-w-0 [.dropdown-menu_&]:max-w-[none] [.dropdown-menu_&]:whitespace-nowrap max-w-[220px] overflow-hidden text-ellipsis grow flex-1 min-w-0 text-left">
-                                        {session.title}
-                                      </span>
-                                      <span className="muted text-muted-foreground small text-caption">
-                                        {new Date(session.createdAt).toLocaleDateString(formatLocale())}
-                                      </span>
-                                    </>
-                                  ),
-                                  onSelect: () => openSession(session),
-                                }))}
-                            />
-                          ) : undefined
+                    : {})}
+                />
+              )}
+              {!chatView &&
+                !startingThread &&
+                !hostStart &&
+                !isWorkspaceCtx(taskId) &&
+                (sessionsLoadedFor === taskId ? !sessions.length : !sessionsError) && (
+                  <UnstartedThread
+                    taskId={taskId}
+                    task={ws.task(taskId)}
+                    loading={sessionsLoadedFor !== taskId}
+                    hostName={hostName}
+                  >
+                    <NewChat
+                      taskId={taskId}
+                      onStarted={(s) => {
+                        setSessions((list) => [...list.filter((x) => x.id !== s.id), s])
+                        ws.openView(taskId, { kind: 'agent', sessionId: s.id })
+                        void ws.refresh()
+                      }}
+                    />
+                  </UnstartedThread>
+                )}
+              {nextKept.chats.map(({ taskId: chatTaskId, view: v }) => {
+                const own = chatTaskId === taskId
+                const shown = chatView?.id === v.id
+                return (
+                  <div key={v.id} className="view flex-1 min-w-0 min-h-0 flex-col" {...keptView(shown)}>
+                    <ErrorBoundary resetKey={v.id}>
+                      <ThreadProvider.Provider
+                        value={
+                          (own ? sessions.find((session) => session.id === v.sessionId)?.provider : undefined) ??
+                          ws.task(chatTaskId)?.providers?.at(-1)
                         }
-                      />
-                    </ThreadProvider.Provider>
-                  </ErrorBoundary>
-                </div>
-              )
-            })}
+                      >
+                        <AgentView
+                          view={v}
+                          visible={visible && shown}
+                          opening={own ? startingThread : undefined}
+                          onOpeningLanded={openingLanded}
+                          history={
+                            own && sessions.length > 1 ? (
+                              <Menu
+                                label={t('Earlier conversations')}
+                                icon={<History size={14} />}
+                                className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover icon p-0 size-(--action-size) flex-none justify-center small-icon p-0 size-(--action-compact)"
+                                align="end"
+                                items={[...sessions]
+                                  .sort((a, b) => b.createdAt - a.createdAt)
+                                  .map((session) => ({
+                                    key: session.id,
+                                    selected: session.id === v.sessionId,
+                                    label: (
+                                      <>
+                                        <span className="menu-label [.dropdown-menu_&]:min-w-0 [.dropdown-menu_&]:max-w-[none] [.dropdown-menu_&]:whitespace-nowrap max-w-[220px] overflow-hidden text-ellipsis grow flex-1 min-w-0 text-left">
+                                          {session.title}
+                                        </span>
+                                        <span className="muted text-muted-foreground small text-caption">
+                                          {new Date(session.createdAt).toLocaleDateString(formatLocale())}
+                                        </span>
+                                      </>
+                                    ),
+                                    onSelect: () => openSession(session),
+                                  }))}
+                              />
+                            ) : undefined
+                          }
+                        />
+                      </ThreadProvider.Provider>
+                    </ErrorBoundary>
+                  </div>
+                )
+              })}
+            </div>
           </div>,
           chatHost,
         )}
@@ -1264,7 +1264,7 @@ function NewChat({ taskId, onStarted }: { taskId: string; onStarted: (s: AgentSe
   // an empty pane.
   const chat = !!task && isInAppChat(task)
   return (
-    <div className="new-chat [&_.composer]:w-full flex-1 flex overflow-auto p-6 in-data-chat-room:pr-[calc(36px+var(--chat-room))] in-data-chat-room:pl-9">
+    <div className="new-chat [&_.composer]:w-full flex-1 flex overflow-auto p-6">
       <div
         className={`new-chat-inner m-auto w-full max-w-[var(--chat-column-width)] flex flex-col gap-4 pb-[10vh] ${START_COMPOSER_CLASS}`}
       >

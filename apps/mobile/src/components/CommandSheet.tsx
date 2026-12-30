@@ -8,6 +8,7 @@ import { toolAsk, toolInputText } from '@ramu/shared/chat/toolLog'
 import { useSay } from '../i18n'
 import { useOpenTerminalLink } from '../runtime/openFile'
 import { useStore } from '../runtime/store'
+import { useEarlierRead } from '../runtime/useEarlierRead'
 import type { Chat } from '../runtime/types'
 import { useCommandOutput } from '../runtime/useCommandOutput'
 import { liveCommand } from '../runtime/useThreadCommands'
@@ -35,7 +36,7 @@ export function CommandSheet({
   const [tab, setTab] = useState<LogTab>('output')
   const { computerId, sessionId } = chat
   // Read from the thread each time it changes, so the sheet stays open and says so when the command ends.
-  const { task, input, ask } = useMemo(() => {
+  const { task, found, input, ask } = useMemo(() => {
     const events = sessionId ? store.eventsOf(computerId, sessionId) : []
     const task = latestTasks(events).find((entry) => entry.agentId === command.id)
     const call = task?.toolUseId
@@ -43,12 +44,15 @@ export function CommandSheet({
       : undefined
     return {
       task,
+      found: !!command.terminal || (!!task && (!task.toolUseId || !!call)),
       input: (call?.kind === 'tool-use' && toolInputText(call.input, true)) || command.name,
       ask: (call?.kind === 'tool-use' && toolAsk(call.input, true)) || { command: command.name, fields: [] },
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- recomputes when the thread changes; the events it reads are current as of that run
-  }, [chat.items, chat.commands, computerId, sessionId, command.id, command.name])
+  }, [chat.items, chat.commands, computerId, sessionId, command.id, command.name, command.terminal])
   const online = store.isOnline(computerId)
+  // One started before the turns held here is read from there.
+  useEarlierRead(chat, open && !found)
   const active = !!task && helperActive(task)
   const { read, terminal, retry } = useCommandOutput({
     computerId,

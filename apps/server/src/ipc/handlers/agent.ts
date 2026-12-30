@@ -1,7 +1,8 @@
 import { isWorkspaceContext } from '@ramu/shared/resources'
 import { assertAdminister } from '../administer'
 import { MAX_WORK_ROWS } from '@ramu/shared/chat/earlierWork'
-import { changesOf, tailOf } from '../../agent/transcriptQueries'
+import type { PageRequest } from '@ramu/shared/transcriptPage'
+import { changesOf, pageOf, tailOf } from '../../agent/transcriptQueries'
 import { toolPictureOf, toolTextOf, type ToolPicture } from '@ramu/shared/chat/toolPictures'
 import { readFile, rm, stat } from 'node:fs/promises'
 import { z } from 'zod'
@@ -40,6 +41,17 @@ import { lockCheckouts, lockSession } from '../helpers'
 import { agentSettings, attachmentIds, bulkModelChoice, fileContext, id, modelViewerLabels, text } from '../schemas'
 import type { RegisterHandlers } from '../types'
 import { WRITING_STATES } from '../../agent/constants'
+
+const pageRequest = z
+  .object({
+    held: z
+      .object({ cursor: z.number().int().min(0), mark: z.string().max(200), from: z.number().int().min(0) })
+      .strict()
+      .optional(),
+    before: z.enum(['page', 'wide']).optional(),
+  })
+  .strict()
+  .refine(({ held, before }) => !before || !!held, 'Name the rows to read before.')
 
 /** Chat sessions: sending prompts, interrupting, answering questions and permissions, and attachments. */
 /** An archived thread takes no new messages; it is unarchived first, which is what both apps offer instead. */
@@ -260,6 +272,13 @@ export const registerAgentHandlers: RegisterHandlers = (ctx) => {
           later: !!pictures,
         })
         return changesOf(read, revision)
+      },
+    },
+    'agent.page': {
+      args: z.tuple([id, pageRequest]),
+      run: async (sessionId: string, request: PageRequest) => {
+        const { read, revision } = await agents.readAside({ kind: 'page', sessionId, request, later: true })
+        return pageOf(read, revision)
       },
     },
     'agent.newest': {

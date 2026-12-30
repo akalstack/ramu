@@ -2790,6 +2790,7 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Ini menghapus thread dari host-nya. File di checkout dan worktree tetap ada.',
   '{0} with background commands are kept. Delete those one at a time to review their commands.':
     '{0} dengan perintah latar belakang tetap disimpan. Hapus satu per satu untuk meninjau perintahnya.',
+  'Nothing to show yet': 'Belum ada yang bisa ditampilkan',
   'Nothing to delete here': 'Tidak ada yang bisa dihapus di sini',
   'Delete {0} threads?': 'Hapus {0} thread?',
   'Select threads': 'Pilih thread',
@@ -4836,6 +4837,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Loading the rest…': 'Memuat sisanya…',
   '{0} earlier steps': '{0} langkah sebelumnya',
   '1 earlier step': '1 langkah sebelumnya',
+  'Earlier turns could not be loaded.': 'Giliran sebelumnya tidak bisa dimuat.',
   'Earlier steps could not be loaded, so Find may miss some.':
     'Langkah sebelumnya tidak bisa dimuat, jadi pencarian mungkin melewatkan sebagian.',
   'Goes with the next message': 'Ikut terkirim bersama pesan berikutnya',

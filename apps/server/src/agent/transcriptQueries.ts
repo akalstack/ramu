@@ -3,6 +3,9 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { withoutToolPictures } from '@ramu/shared/chat/toolPictures'
 import { foldEdge, leaveOutWork, WHOLE_ROWS } from '@ramu/shared/chat/earlierWork'
+import { latestTasks } from '@ramu/shared/chat/agentTasks'
+import { helperActive } from '@ramu/shared/chat/helperPresentation'
+import type { PageRequest, TranscriptPage } from '@ramu/shared/transcriptPage'
 import type { AgentEvent } from '@ramu/shared/types'
 import { STORED_SIZE_SQL } from './eventBodies'
 
@@ -25,6 +28,7 @@ export type TranscriptJob = { sessionId: string; /** Leave out what `toolPicture
       snapshotAfter?: number
     }
   | { kind: 'tail'; maxRows?: number; maxBytes?: number }
+  | { kind: 'page'; request: PageRequest }
   | { kind: 'events' }
   /** Rows `from` to `to`, and the results of their calls wherever those are. */
   | { kind: 'work'; from: number; to: number }
@@ -40,7 +44,19 @@ export interface TranscriptRead {
   partial?: boolean
   changes?: { reset: boolean; cursor: number; more?: true; after?: number }
   complete?: boolean
+  page?: Pick<TranscriptPage, 'reset' | 'same' | 'cursor' | 'mark' | 'from' | 'complete' | 'apart'>
 }
+
+/** The newest page: about this many rows, up to twice as many to begin with a turn. */
+const PAGE_ROWS = 300
+const PAGE_BYTES = 512 * 1024
+/** Earlier rows come in larger parts, since most of their work is left out of what is sent. */
+const EARLIER_ROWS = 600
+const EARLIER_BYTES = 1024 * 1024
+const WIDE_ROWS = 2_000
+/** Past these a client that comes back is given the newest page: it is smaller than what it missed. */
+const MISSED_ROWS = 1_000
+const MISSED_BYTES = 1024 * 1024
 
 interface StoredRow {
   seq: number
@@ -66,12 +82,9 @@ export function readTranscript(db: DatabaseSync, job: TranscriptJob): Transcript
   if (job.kind === 'events') return { head, events: all() }
   if (job.kind === 'tail') return { head, ...readTail(db, job, all) }
   if (job.kind === 'work') return { head, partial: true, events: readWork(db, job).map(parse) }
+  if (job.kind === 'page') return { head, ...readPage(db, job, head, parse) }
   /** A snapshot's rows with earlier work left out, for a client that reads it when opened. */
-  const brief = (rows: TranscriptRow[]) => {
-    if (!job.later || head.seq <= WHOLE_ROWS) return rows
-    const edge = foldEdge(head.seq, turnStart(db, id, head.seq - WHOLE_ROWS + 1))
-    return edge > 0 ? leaveOutWork(rows, edge, helperCalls(db, id)) : rows
-  }
+  const brief = (rows: TranscriptRow[]) => (job.later ? withoutEarlierWork(db, id, head.seq, rows) : rows)
 
   const { cursor, knownLastSeq, limit = 2000, maxBytes = MAX_CHANGE_BYTES, paged = false, snapshotAfter } = job
   /**
@@ -124,6 +137,161 @@ export function readTranscript(db: DatabaseSync, job: TranscriptJob): Transcript
     }
   }
   return { head, events: brief(all()), changes: { reset: true, cursor: head.rev } }
+}
+
+function withoutEarlierWork(db: DatabaseSync, id: string, head: number, rows: TranscriptRow[]) {
+  if (head <= WHOLE_ROWS) return rows
+  const edge = foldEdge(head, turnStart(db, id, head - WHOLE_ROWS + 1))
+  return edge > 0 && (rows[0]?.seq ?? Infinity) <= edge ? leaveOutWork(rows, edge, helperCalls(db, id)) : rows
+}
+
+/**
+ * Names the rows up to `seq`: how many there are, and when the last was written. Rows removed from among them, or
+ * removed and written anew under the same numbers (an edited message, a restored database), give another name.
+ */
+function markAt(db: DatabaseSync, id: string, seq: number): string {
+  const { count } = db
+    .prepare('SELECT COUNT(*) AS count FROM agent_events WHERE session_id = ? AND seq <= ?')
+    .get(id, seq) as { count: number }
+  const last = db
+    .prepare(
+      "SELECT json_extract(event, '$.kind') AS kind, json_extract(event, '$.at') AS at FROM agent_events WHERE session_id = ? AND seq = ?",
+    )
+    .get(id, seq) as { kind: string; at: number | null } | undefined
+  return [seq, count, last?.kind ?? '', last?.at ?? ''].join('.')
+}
+
+function readPage(
+  db: DatabaseSync,
+  { sessionId: id, request: { held, before } }: Extract<TranscriptJob, { kind: 'page' }>,
+  head: { rev: number; seq: number },
+  parse: (row: StoredRow) => TranscriptRow,
+): Pick<TranscriptRead, 'events' | 'delta' | 'partial' | 'page'> {
+  const same = !!held && held.cursor <= head.rev && markAt(db, id, Number.parseInt(held.mark, 10) || 0) === held.mark
+  const position = { cursor: head.rev, mark: markAt(db, id, head.seq) }
+  const { seq: first } = db.prepare('SELECT MIN(seq) AS seq FROM agent_events WHERE session_id = ?').get(id) as {
+    seq: number | null
+  }
+  const around = (from: number) => ({
+    from,
+    complete: first === null || from <= first,
+    apart: apart(db, id, from, parse),
+  })
+  if (same && before) {
+    const wide = before === 'wide'
+    const from = pageStart(
+      db,
+      id,
+      held.from - 1,
+      wide ? WIDE_ROWS : EARLIER_ROWS,
+      wide ? MAX_CHANGE_BYTES : EARLIER_BYTES,
+    )
+    const rows = db
+      .prepare('SELECT seq, event, rev FROM agent_events WHERE session_id = ? AND seq >= ? AND seq < ? ORDER BY seq')
+      .all(id, from, held.from) as unknown as StoredRow[]
+    return {
+      partial: true,
+      events: withoutEarlierWork(db, id, head.seq, rows.map(parse)),
+      page: { reset: false, cursor: held.cursor, mark: held.mark, ...around(from) },
+    }
+  }
+  if (same) {
+    const events: TranscriptRow[] = []
+    let bytes = 0
+    const changed = db
+      .prepare('SELECT seq, event, rev FROM agent_events WHERE session_id = ? AND rev > ? ORDER BY rev LIMIT ?')
+      .iterate(id, held.cursor, MISSED_ROWS + 1) as Iterable<unknown> as Iterable<StoredRow>
+    for (const row of changed) {
+      const parsed = parse(row)
+      bytes += JSON.stringify(parsed.event).length
+      events.push(parsed)
+      if (events.length > MISSED_ROWS || bytes > MISSED_BYTES) break
+    }
+    if (events.length <= MISSED_ROWS && bytes <= MISSED_BYTES)
+      return { delta: true, events, page: { reset: false, ...position, ...around(held.from) } }
+  }
+  const from = pageStart(db, id, head.seq, PAGE_ROWS, PAGE_BYTES)
+  const rows = db
+    .prepare('SELECT seq, event, rev FROM agent_events WHERE session_id = ? AND seq >= ? ORDER BY seq')
+    .all(id, from) as unknown as StoredRow[]
+  return {
+    events: withoutEarlierWork(db, id, head.seq, rows.map(parse)),
+    page: { reset: true, ...(same ? { same } : {}), ...position, ...around(from) },
+  }
+}
+
+/**
+ * Where a page ending with row `last` starts: `rows` rows back, fewer when they are large, and at the start of the turn
+ * it falls in when that is not much further. Inside a longer turn it starts at the next one, or else within it.
+ */
+function pageStart(db: DatabaseSync, id: string, last: number, rows: number, bytes: number): number {
+  const sizes = db
+    .prepare(
+      `SELECT seq, ${STORED_SIZE_SQL} AS size FROM agent_events WHERE session_id = ? AND seq <= ? ORDER BY seq DESC LIMIT ?`,
+    )
+    .all(id, last, rows * 2) as { seq: number; size: number }[]
+  let from = sizes[0]?.seq ?? 0
+  let furthest = from
+  let total = 0
+  for (const [at, row] of sizes.entries()) {
+    total += row.size
+    if (total > bytes * 2 && at) break
+    furthest = row.seq
+    if (at < rows && (total <= bytes || !at)) from = row.seq
+  }
+  const turn = turnStart(db, id, from)
+  if (turn === undefined || turn >= furthest) return turn ?? furthest
+  const next = db
+    .prepare(
+      "SELECT MIN(seq) AS seq FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = 'user' AND seq > ? AND seq <= ?",
+    )
+    .get(id, from, last) as { seq: number | null }
+  return next.seq ?? from
+}
+
+/** The rows before `from` that count now, wherever in the thread they are: see `TranscriptPage`. */
+function apart(db: DatabaseSync, id: string, from: number, parse: (row: StoredRow) => TranscriptRow): TranscriptRow[] {
+  const ofKind = db.prepare(
+    "SELECT seq, event, rev FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = ? ORDER BY seq",
+  )
+  const read = (kind: AgentEvent['kind']) => (ofKind.all(id, kind) as unknown as StoredRow[]).map(parse)
+  const older = ({ seq }: TranscriptRow) => seq < from
+  const rows: TranscriptRow[] = []
+  const requests = (['question', 'permission-request', 'elicitation', 'secret-request'] as const)
+    .flatMap(read)
+    .filter(older)
+  if (requests.length) {
+    const ended = new Map<string, number>()
+    for (const { seq, event } of read('request-resolved'))
+      if (event.kind === 'request-resolved') ended.set(event.requestId, seq)
+    const open = requests.filter(({ seq, event }) => 'requestId' in event && !((ended.get(event.requestId) ?? 0) > seq))
+    const ids = new Set(open.map(({ event }) => 'requestId' in event && event.requestId))
+    rows.push(
+      ...open,
+      ...read('question-state').filter((row) => older(row) && 'requestId' in row.event && ids.has(row.event.requestId)),
+    )
+  }
+  const helpers = read('agent')
+  if (helpers.some(older)) {
+    const active = new Set(
+      latestTasks(helpers.map(({ event }) => event))
+        .filter(helperActive)
+        .map((task) => task.agentId),
+    )
+    rows.push(...helpers.filter((row) => older(row) && row.event.kind === 'agent' && active.has(row.event.agentId)))
+  }
+  const newest = db.prepare(
+    "SELECT seq, event, rev FROM agent_events WHERE session_id = ? AND json_extract(event, '$.kind') = ? ORDER BY seq DESC LIMIT 1",
+  )
+  for (const kind of ['queue', 'context', 'usage']) {
+    const row = newest.get(id, kind) as unknown as StoredRow | undefined
+    if (row && row.seq < from) rows.push(parse(row))
+  }
+  // A plan still being worked through; one that is done says nothing about the thread now.
+  const plan = read('plan').findLast(({ event }) => !('agentId' in event && event.agentId))
+  if (plan && older(plan) && plan.event.kind === 'plan' && plan.event.entries.some((e) => e.status !== 'completed'))
+    rows.push(plan)
+  return rows.sort((a, b) => a.seq - b.seq)
 }
 
 /** The first row of the turn that row `seq` is part of: the newest message from the person at or before it. */
@@ -213,6 +381,14 @@ export const changesOf = (
   more?: boolean
   after?: number
 } => ({ ...changes!, lastSeq: head.seq, revision, events })
+
+/** A `page` read as clients are given it; `revision` as in `changesOf`. */
+export const pageOf = ({ head, events, page }: TranscriptRead, revision: number): TranscriptPage => ({
+  ...page!,
+  lastSeq: head.seq,
+  revision,
+  events,
+})
 
 export const tailOf = ({ complete, events }: TranscriptRead) => ({ complete: complete === true, events })
 

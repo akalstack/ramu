@@ -88,7 +88,7 @@ let show: (chat: 'a' | 'b') => void
 function Chat() {
   const [finding, setFinding] = useState({ a: false, b: false })
   const [shown, setShown] = useState<'a' | 'b'>('a')
-  const { card } = useSummaryOpen('t')
+  const { open } = useSummaryOpen('t')
   find = (chat, open) => setFinding((all) => ({ ...all, [chat]: open }))
   show = setShown
   return createElement(
@@ -98,7 +98,7 @@ function Chat() {
     createElement(
       'div',
       { className: 'main-chat' },
-      card && createElement(SummaryPane, { taskId: 't' }),
+      open && createElement(SummaryPane, { taskId: 't' }),
       (['a', 'b'] as const).map((chat) =>
         createElement(
           'div',

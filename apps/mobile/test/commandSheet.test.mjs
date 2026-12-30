@@ -104,6 +104,7 @@ function harness({ task, answer, access = 'owner', terminal }) {
   }
   const { CommandSheet } = load('../src/components/CommandSheet.tsx', {
     '../runtime/useCommandOutput': load('../src/runtime/useCommandOutput.ts', {}),
+    '../runtime/useEarlierRead': { useEarlierRead: () => {} },
   })
   let open = true
   const render = () => {

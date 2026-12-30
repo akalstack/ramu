@@ -2806,6 +2806,15 @@ export interface RamuMethods extends ArtifactMethods {
     pictures?: 'later',
   ): TranscriptChanges
   /**
+   * The newest page of a thread, bounded and starting at a turn where one fits, or with `held` only what changed since
+   * a page the client kept. `before` reads the page before those rows. Pictures, long outputs and earlier work are left
+   * out as `agent.changes` does with `pictures` `later`.
+   */
+  'agent.page'(
+    sessionId: string,
+    request: import('./transcriptPage').PageRequest,
+  ): import('./transcriptPage').TranscriptPage
+  /**
    * How far a thread's transcript is, for a client to tell cheaply whether it holds the end: the newest row, and the
    * length of the newest written reply, whose row grows in place.
    */

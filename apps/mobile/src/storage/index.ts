@@ -3,6 +3,7 @@ import * as SecureStore from 'expo-secure-store'
 import { Directory, File, Paths } from 'expo-file-system'
 import { readLocalCommit, localCommitWriter, type LocalCommitStorage } from './localCommit'
 import { threadCopies } from './threadCopies'
+import { readSavedPage, type SavedPage } from '../runtime/threadPages'
 
 const key = 'ramu.mobile.v1'
 const preferenceKey = 'ramu.mobile.appearance'
@@ -220,6 +221,42 @@ export function writeLocal<T extends { id: string; items?: readonly unknown[] }>
   // A failed save is reported to its caller and must not poison later retries.
   pendingWrite = run.catch(() => {})
   return run
+}
+
+const pageFolder = () => new Directory(Paths.document, `${key}.pages`)
+const pageFile = (thread: string) => new File(pageFolder(), `${encodeURIComponent(thread)}.json`)
+const pageFiles = () =>
+  Platform.OS === 'web' || !pageFolder().exists
+    ? []
+    : pageFolder()
+        .list()
+        .filter((entry): entry is File => entry instanceof File)
+/**
+ * The newest turns of a thread as the app last held them, with where they stand, beside the profile and as protected as
+ * it. They are only what its host gives again, so one that cannot be read is no loss. A browser keeps none.
+ */
+export async function readPageCopy(thread: string): Promise<SavedPage | null> {
+  if (Platform.OS === 'web') return null
+  try {
+    const file = pageFile(thread)
+    return file.exists ? readSavedPage(await file.text()) : null
+  } catch {
+    return null
+  }
+}
+/** Writes one thread's page on its own, and keeps no more than `most` of them. */
+export async function writePageCopy(thread: string, page: SavedPage, most: number): Promise<void> {
+  if (Platform.OS === 'web') return
+  pageFolder().create({ intermediates: true, idempotent: true })
+  await pageFile(thread).write(JSON.stringify(page))
+  const files = pageFiles()
+  if (files.length <= most) return
+  const age = (file: File) => file.modificationTime ?? 0
+  for (const file of files.sort((a, b) => age(b) - age(a)).slice(most)) file.delete()
+}
+/** Removes the pages of threads `kept` does not name. */
+export function dropPageCopies(kept: (thread: string) => boolean): void {
+  for (const file of pageFiles()) if (!kept(decodeURIComponent(file.name.replace(/\.json$/, '')))) file.delete()
 }
 
 const TOKEN = 'ramu.token.'

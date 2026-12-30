@@ -36,7 +36,7 @@ async function working(t, within) {
   const phone = await phoneStore(t, {
     within,
     answer: (method, args) =>
-      method.startsWith('agent.') && !['agent.changes', 'agent.tail', 'agent.goal', 'agent.catalog'].includes(method)
+      method.startsWith('agent.') && !['agent.page', 'agent.tail', 'agent.goal', 'agent.catalog'].includes(method)
         ? new Promise((resolve, reject) => held.push({ method, args, resolve, reject }))
         : host(method, args),
   })
