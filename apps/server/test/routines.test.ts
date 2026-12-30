@@ -232,6 +232,147 @@ describe('durable dispatch', () => {
     expect(service.get(deleted.routine.id).pausedReason).toContain('“Standup” was deleted')
     expect(lost).toHaveBeenCalledTimes(2)
   })
+  describe('when the person archives its thread', () => {
+    const now = at('2026-10-09T12:00:00Z')
+    const wait = (taskId: string) =>
+      service.save(
+        {
+          ...input({ kind: 'connector', event: 'mail-received' }),
+          name: 'PR merged',
+          prompt: '',
+          targetTaskId: taskId,
+          once: true,
+          by: 'in 3 days',
+        },
+        undefined,
+        now,
+      )
+    const archive = (thread: { id: string; title: string }, when = now) => {
+      service.pauseForArchive(thread.id, thread.title, when)
+      ws.setArchived(thread.id, true)
+    }
+
+    it('says what depends on it, and leaves out paused routines and ones with threads of their own', async () => {
+      const { thread, routine } = await onThread()
+      const paused = service.save({ ...input({ kind: 'daily', time: '10:00' }), targetTaskId: thread.id })
+      service.pause(paused.id, true)
+      service.save({ ...input({ kind: 'daily', time: '10:00' }), sourceTaskId: thread.id })
+      service.save({
+        ...input({ kind: 'daily', time: '10:00' }),
+        prompt: '',
+        message: 'Water',
+        sourceTaskId: thread.id,
+      })
+      const waiting = wait(thread.id)
+      const told = service.save({
+        ...input({ kind: 'daily', time: '10:00' }),
+        message: 'Look',
+        targetTaskId: thread.id,
+      })
+      const found = service.ofThreads([thread.id])
+      expect(found.reminders).toBe(1)
+      expect(found.routines.map((entry) => entry.id).sort()).toEqual([routine.id, waiting.id, told.id].sort())
+      expect(found.routines.find((entry) => entry.id === waiting.id)).toMatchObject({ wait: true, nextRunAt: null })
+      expect(found.routines.find((entry) => entry.id === told.id)).toMatchObject({ messages: true })
+      expect(service.ofThreads(['another'])).toEqual({ routines: [], reminders: 0 })
+    })
+    it('pauses at once without a notice, and Undo restores exactly that with its waits', async () => {
+      service.targetLost = vi.fn()
+      service.waitEnded = vi.fn()
+      const { thread, routine } = await onThread()
+      const before = await onThread('Other')
+      const earlier = service.save({ ...input({ kind: 'daily', time: '10:00' }), targetTaskId: thread.id })
+      service.pause(earlier.id, true)
+      const waiting = wait(thread.id)
+      const kept = service.get(waiting.id)
+      const next = service.get(routine.id).nextRunAt
+      archive(thread)
+      expect(service.get(routine.id)).toMatchObject({ state: 'paused' })
+      expect(service.get(routine.id).pausedReason).toContain('“Release” is archived')
+      expect(service.find(waiting.id)).toBeNull()
+      expect(service.get(before.routine.id).state).toBe('active')
+      expect(service.targetLost).not.toHaveBeenCalled()
+      expect(service.waitEnded).not.toHaveBeenCalled()
+
+      service.undoArchivePause(thread.id)
+      ws.setArchived(thread.id, false)
+      expect(service.get(routine.id)).toMatchObject({ state: 'active', nextRunAt: next })
+      expect(service.get(routine.id).pausedReason).toBeUndefined()
+      expect(service.get(waiting.id)).toEqual(kept)
+      expect(service.get(earlier.id).state).toBe('paused')
+    })
+    it('brings a run that was waiting back with Undo', async () => {
+      const { thread, routine } = await onThread()
+      db.prepare(
+        "INSERT INTO routine_runs (id,routine_id,due_at,status,created_at) VALUES ('waiting', ?, 1, 'queued', 1)",
+      ).run(routine.id)
+      archive(thread)
+      expect(service.runs(routine.id)[0]!.status).toBe('missed')
+      service.undoArchivePause(thread.id)
+      expect(service.runs(routine.id)[0]).toMatchObject({ status: 'queued', error: null })
+    })
+    it('keeps an edit made in between, and leaves one sent elsewhere paused', async () => {
+      const { thread, routine } = await onThread()
+      const moved = service.save({ ...input({ kind: 'daily', time: '10:00' }), targetTaskId: thread.id })
+      const other = await ws.createTask({ projectId: NO_PROJECT, title: 'Other', mode: 'current' })
+      archive(thread)
+      const edited = service.save(
+        { ...input({ kind: 'daily', time: '11:00' }), name: 'Renamed', targetTaskId: thread.id },
+        routine.id,
+        now,
+      )
+      service.save({ ...input({ kind: 'daily', time: '10:00' }), targetTaskId: other.id }, moved.id, now)
+      service.undoArchivePause(thread.id)
+      expect(service.get(routine.id)).toMatchObject({ state: 'active', name: 'Renamed', nextRunAt: edited.nextRunAt })
+      expect(service.get(moved.id).state).toBe('paused')
+    })
+    it('offers to resume only what archiving paused, and missed times never run', async () => {
+      const { thread, routine } = await onThread()
+      const earlier = service.save({ ...input({ kind: 'daily', time: '10:00' }), targetTaskId: thread.id })
+      service.pause(earlier.id, true)
+      const resumed = service.save({ ...input({ kind: 'daily', time: '10:00' }), targetTaskId: thread.id })
+      archive(thread)
+      service.pause(resumed.id, false)
+      service.pause(resumed.id, true)
+      ws.setArchived(thread.id, false)
+      service.forgetArchive(thread.id)
+      expect(service.ofThreads([thread.id]).routines).toEqual([
+        expect.objectContaining({ id: routine.id, pausedByArchive: true }),
+      ])
+      service.pause(routine.id, false)
+      expect(service.get(routine.id).nextRunAt).toBeGreaterThan(Date.now())
+      expect(service.ofThreads([thread.id]).routines).toEqual([expect.not.objectContaining({ pausedByArchive: true })])
+      expect(service.runs(routine.id)).toEqual([])
+    })
+    it('takes back only the latest archiving', async () => {
+      const { thread, routine } = await onThread()
+      archive(thread)
+      ws.setArchived(thread.id, false)
+      service.forgetArchive(thread.id)
+      const later = service.save({ ...input({ kind: 'daily', time: '10:00' }), targetTaskId: thread.id })
+      archive(thread, now + 1)
+      service.undoArchivePause(thread.id)
+      expect(service.get(later.id).state).toBe('active')
+      expect(service.get(routine.id).state).toBe('paused')
+    })
+    it('asks for another place once the thread is deleted, and ends its waits', async () => {
+      const lost = vi.fn()
+      service.targetLost = lost
+      const { thread, routine } = await onThread()
+      archive(thread)
+      const after = service.save({ ...input({ kind: 'daily', time: '10:00' }), targetTaskId: thread.id })
+      const waiting = wait(thread.id)
+      await ws.deleteTask(thread.id, false)
+      service.threadDeleted(thread.id, thread.title)
+      for (const id of [routine.id, after.id]) {
+        expect(service.get(id).state).toBe('paused')
+        expect(service.get(id).pausedReason).toContain('“Release” was deleted')
+      }
+      expect(service.find(waiting.id)).toBeNull()
+      // The one archiving paused was already the person's choice.
+      expect(lost).toHaveBeenCalledTimes(1)
+    })
+  })
   it('reopens a done thread to send into it', async () => {
     const { thread } = await onThread()
     ws.setDone(thread.id, true)

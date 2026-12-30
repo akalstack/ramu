@@ -1,6 +1,7 @@
 import { ActionError } from './Screen'
 import { RowAction, RowActions, TranscriptRow } from './TranscriptRow'
 import { offerThreadUndo } from './ChatActions'
+import { confirmArchive } from './threadRoutines'
 import { useEffect, useState } from 'react'
 import { View } from 'react-native'
 import { useRouter } from 'expo-router'
@@ -534,9 +535,12 @@ export function ContinuedCard({ event, chat }: { event: ContinuedEvent; chat: Ch
   // The original thread, as on the desktop: archived only when asked, with Undo.
   const archive = () => {
     setError('')
-    void store
-      .invoke(chat.computerId, 'tasks.archive', chat.taskId, true)
-      .then(() => offerThreadUndo(store, chat, 'archived'))
+    void confirmArchive(() => store, [chat])
+      .then(async (archiving) => {
+        if (!archiving) return
+        await archiving.archive(chat)
+        offerThreadUndo(store, chat, 'archived', { archiving })
+      })
       .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause)))
   }
   const words = say('Continued on {0}', { 0: event.host })

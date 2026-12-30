@@ -26,6 +26,7 @@ import { ownHostId } from '../hosts'
 import { useLoadState } from '../lib/useLoadState'
 import { errorText, isOfflineError } from '../lib/errors'
 import { notifyError } from '../chat/Notifications'
+import { confirmArchive, offerRoutines } from '../chat/ThreadRoutinesDialog'
 import { TOAST_MS } from '../chat/notificationCenter'
 import { useComputers } from '../workspace/computers'
 import { useHostSelection } from '../workspace/HostSelection'
@@ -197,24 +198,27 @@ export function ArchivedThreadsDialog({ onClose }: { onClose: () => void }) {
     const key = archivedRowKey(host, task.id)
     const invoke = invokerFor(host)
     hide(key, true)
+    const thread = { call: invoke, taskId: task.id }
+    const again = async () => {
+      const archiving = await confirmArchive([thread])
+      if (!archiving) return
+      // Kept as whoever archived it, unless archiving it again pauses what the person has just resumed.
+      if (archiving.pauses || !task.archivedBy) await archiving.archive(thread)
+      else await invoke('tasks.archive', task.id, true, task.archivedBy)
+      hide(key, false)
+    }
     void invoke('tasks.archive', task.id, false).then(
-      () =>
+      () => {
         notify.add({
           timeout: TOAST_MS.info,
           title: t('Unarchived'),
           actionProps: {
             children: t('Undo'),
-            onClick: () =>
-              void (
-                task.archivedBy
-                  ? invoke('tasks.archive', task.id, true, task.archivedBy)
-                  : invoke('tasks.archive', task.id, true)
-              ).then(
-                () => hide(key, false),
-                (error: unknown) => notifyError(errorText(error)),
-              ),
+            onClick: () => void again().catch((error: unknown) => notifyError(errorText(error))),
           },
-        }),
+        })
+        offerRoutines([thread])
+      },
       (error: unknown) => {
         hide(key, false)
         notifyError(errorText(error), t('Unarchive'))

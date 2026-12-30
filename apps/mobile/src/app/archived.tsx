@@ -34,6 +34,7 @@ import { RowMark } from '../components/ThreadMark'
 import { Button, IconButton, InsetGroup, T } from '../components/ui'
 import { ArchiveRestore, Trash2 } from '../icons'
 import { PullRefresh } from '../components/PullRefresh'
+import { confirmArchive, offerRoutines } from '../components/threadRoutines'
 import { useHostChanges } from '../runtime/useHostChanges'
 
 const deletions = createDeletionTracker()
@@ -185,22 +186,26 @@ export default function ArchivedThreadsScreen() {
 
   const unarchive = (row: ArchivedRow) => {
     hide(row.key, true)
+    const thread = { computerId: row.hostId, taskId: row.task.id }
+    const again = async () => {
+      const archiving = await confirmArchive(latest, [thread])
+      if (!archiving) return
+      const by = row.task.archivedBy
+      // Kept as whoever archived it, unless archiving it again pauses what the person has just resumed.
+      if (archiving.pauses || !by) await archiving.archive(thread)
+      else await latest().invoke(row.hostId, 'tasks.archive', row.task.id, true, by)
+      hide(row.key, false)
+    }
     void latest()
       .invoke(row.hostId, 'tasks.archive', row.task.id, false)
       .then(
-        () =>
+        () => {
           showToast(say('Unarchived'), {
             label: 'undo',
-            run: () => {
-              const by = row.task.archivedBy
-              void latest()
-                .invoke(row.hostId, 'tasks.archive', row.task.id, true, ...(by ? ([by] as const) : []))
-                .then(
-                  () => hide(row.key, false),
-                  (reason: unknown) => showError(String(reason)),
-                )
-            },
-          }),
+            run: () => void again().catch((reason: unknown) => showError(String(reason))),
+          })
+          offerRoutines(latest, [thread])
+        },
         (reason: unknown) => {
           hide(row.key, false)
           showError(String(reason))

@@ -587,6 +587,7 @@ export function Dialog({
   title,
   children,
   confirmLabel,
+  cancelLabel,
   extraActions,
   footerLeading,
   confirmDisabled = false,
@@ -603,6 +604,8 @@ export function Dialog({
   title: string
   children?: ReactNode
   confirmLabel: string
+  /** What the way out is called when it means more than Cancel. */
+  cancelLabel?: string
   /** False for a dialog that only informs: its one button closes it, so a Cancel beside it would mean the same. */
   cancellable?: boolean
   /** A close button at the corner, as a details dialog has; on by default where there is no Cancel. */
@@ -675,7 +678,7 @@ export function Dialog({
               onClick={onCancel}
               disabled={busy && !leavable}
             >
-              {t('Cancel')}
+              {cancelLabel ?? t('Cancel')}
             </Button>
           )}
           {extraActions}

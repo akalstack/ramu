@@ -1858,6 +1858,18 @@ export class ThreadService {
     }
   }
 
+  /** What an agent is told of the routines that open a thread it closes: they are the person's, so none is paused. */
+  private reopenedBy(taskId: string) {
+    const names = this.routinesInto(taskId)
+    return names.length
+      ? {
+          routines: names,
+          routinesNote:
+            'These routines send into that thread. They were left as they are, and the next run opens it again. Tell the person; change one only if they ask.',
+        }
+      : {}
+  }
+
   /** The names of the routines whose runs go into a thread, by the host's own list. */
   routinesInto: (taskId: string) => string[] = () => []
 
@@ -3446,7 +3458,19 @@ With continue (the default), a thread with no repository moves into this reposit
     if (task.status !== 'archived') return { archived: false, threadId: task.id, note: 'It was not archived.' }
     await this.invoke('tasks.archive', [task.id, false])
     this.changed()
-    return { archived: false, threadId: task.id, title: task.title }
+    const routines = this.routinesInto(task.id)
+    return {
+      archived: false,
+      threadId: task.id,
+      title: task.title,
+      ...(routines.length
+        ? {
+            routines,
+            routinesNote:
+              'These routines send into that thread. One that archiving paused stays paused until the person resumes it: tell them.',
+          }
+        : {}),
+    }
   }
 
   /** Refuses another thread that is running or waiting for the person; `verb` starts the advice. */
@@ -3588,6 +3612,7 @@ With continue (the default), a thread with no repository moves into this reposit
       return {
         marking: true,
         threadId: task.id,
+        ...this.reopenedBy(task.id),
         note: 'This thread is marked done when this turn ends, after its final message reaches whoever follows it. End your turn now with a short final message. A later message from the person keeps it open.',
       }
     }
@@ -3600,6 +3625,7 @@ With continue (the default), a thread with no repository moves into this reposit
         marking: true,
         queued: true,
         threadId: task.id,
+        ...this.reopenedBy(task.id),
         ...(waiting.length ? { waitingOn: waiting } : {}),
         note: 'That thread waits for the person, so it is marked done once they answer and its turn ends. A message from the person to it, or a turn that fails or is stopped, keeps it open.',
         next: waiting.some((request) => request.kind === 'approval')
@@ -3616,13 +3642,20 @@ With continue (the default), a thread with no repository moves into this reposit
         marking: true,
         queued: true,
         threadId: task.id,
+        ...this.reopenedBy(task.id),
         note: 'That thread is still running, so it is marked done once its current turn ends; its final report still reaches you. A message from the person to it, or a turn that fails or is stopped, keeps it open. force: true stops it now instead, only when the person asked.',
       }
     }
     await this.invoke('tasks.done', [task.id, true, true, true])
     this.changed()
     this.agents.threadDone(sessionId, { taskId: task.id, title: task.title })
-    return { done: true, threadId: task.id, title: task.title, note: 'The person sees a card here with Undo.' }
+    return {
+      done: true,
+      threadId: task.id,
+      title: task.title,
+      ...this.reopenedBy(task.id),
+      note: 'The person sees a card here with Undo.',
+    }
   }
 
   /** Whether a thread waits on the person only for answers to its questions, not for an approval. */
@@ -8622,7 +8655,8 @@ With continue (the default), a thread with no repository moves into this reposit
     // Git was asked in between: a message may have started it again.
     if (!this.mayClose(this.workspace.getTask(taskId))) return
     await this.invoke('tasks.done', [taskId, true, false, true])
-    if (readOnly) {
+    // A thread a routine still sends into stays in Done, where its next run opens it again.
+    if (readOnly && !this.routinesInto(taskId).length) {
       await this.invoke('tasks.archive', [taskId, true, { kind: 'ramu' }])
       this.agents.threadArchived(sourceSessionId, { taskId, title: task.title })
     } else {

@@ -1,5 +1,7 @@
-import { translate } from '@ramu/shared/i18n'
+import { translate, type TranslationValues } from '@ramu/shared/i18n'
 import { confirmDone } from './confirmDone'
+import { confirmArchive, doneWords, threadsWithCalls } from './threadRoutines'
+import { deleteRoutineLines, readAllThreadRoutines } from '@ramu/shared/chat/threadRoutines'
 import { ActionCancelled, type ThreadPatch } from '@ramu/shared/chat/pendingChanges'
 import { readRemovalCommands } from '@ramu/shared/chat/taskRemoval'
 import { useRef } from 'react'
@@ -39,21 +41,14 @@ export function useBulkThreadActions() {
   const store = useStore()
   const latest = useRef(store)
   latest.current = store
-  const say = (text: string, values?: Record<string, string | number>) => translate(store.language, text, values)
+  const say = (text: string, values?: TranslationValues) => translate(store.language, text, values)
   const writable = (chat: Chat) =>
     latest.current.isOnline(chat.computerId) &&
     latest.current.computers.find((host) => host.id === chat.computerId)?.access !== 'viewer'
-  const undo = (message: string, chats: Chat[], method: 'tasks.done' | 'tasks.archive') =>
+  const undo = (message: string, chats: Chat[], kind: 'done' | 'archive', call: (chat: Chat) => Promise<unknown>) =>
     showToast(message, {
       label: 'undo',
-      run: () =>
-        void each(
-          latest.current,
-          chats,
-          method === 'tasks.done' ? { doneAt: null } : { status: 'idle' },
-          method === 'tasks.done' ? 'done' : 'archive',
-          (chat) => latest.current.invoke(chat.computerId, method, chat.taskId, false),
-        ),
+      run: () => void each(latest.current, chats, kind === 'done' ? { doneAt: null } : { status: 'idle' }, kind, call),
     })
   return {
     /** Whether the picked threads can be changed from here: every host online and not view-only. */
@@ -78,29 +73,33 @@ export function useBulkThreadActions() {
       )
       if (changed.length) threadSelection.clear()
       if (done && changed.length)
-        undo(
-          changed.length === 1 ? say('Marked done') : say('Marked {0} threads done', { 0: changed.length }),
-          changed,
-          'tasks.done',
+        undo(await doneWords(() => latest.current, changed), changed, 'done', (chat) =>
+          latest.current.invoke(chat.computerId, 'tasks.done', chat.taskId, false),
         )
     },
     async archive(chats: readonly Chat[]) {
       const targets = chats.filter((chat) => writable(chat) && chat.status !== 'archived')
-      threadSelection.clear()
-      const changed = await each(latest.current, targets, { status: 'archived' }, 'archive', (chat) =>
-        latest.current.invoke(chat.computerId, 'tasks.archive', chat.taskId, true),
-      )
+      // One question for all of them, once every row has moved; keeping them puts the rows back.
+      const asked = Promise.resolve().then(() => confirmArchive(() => latest.current, targets))
+      const changed = await each(latest.current, targets, { status: 'archived' }, 'archive', async (chat) => {
+        const archiving = await asked
+        if (!archiving) throw new ActionCancelled()
+        await archiving.archive(chat)
+      })
+      if (changed.length) threadSelection.clear()
       if (changed.length)
         undo(
           changed.length === 1 ? say('Archived') : say('Archived {0} threads', { 0: changed.length }),
           changed,
-          'tasks.archive',
+          'archive',
+          async (chat) => (await asked)!.undo(chat),
         )
     },
     async remove(chats: readonly Chat[]) {
       const targets = chats.filter(writable)
       if (!targets.length) return
       let plain: Chat[]
+      let routineLines: string[]
       try {
         const commands = await Promise.all(
           targets.map((chat) =>
@@ -111,6 +110,10 @@ export function useBulkThreadActions() {
           ),
         )
         plain = targets.filter((_, index) => !commands[index]!.length)
+        routineLines = deleteRoutineLines(
+          await readAllThreadRoutines(threadsWithCalls(() => latest.current, plain)),
+          say,
+        )
       } catch (error) {
         Alert.alert(say('Could not update thread'), error instanceof Error ? error.message : String(error))
         return
@@ -125,6 +128,7 @@ export function useBulkThreadActions() {
               }),
             ]
           : []),
+        ...routineLines,
       ].join('\n\n')
       if (!plain.length) {
         Alert.alert(say('Nothing to delete here'), message)

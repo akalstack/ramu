@@ -106,6 +106,7 @@ export function threadOps({
   pauser,
   threads,
   lifecycleFacts,
+  routines,
 }: HandlerContext) {
   /**
    * A thread marked done gives back what its work was holding, so nothing keeps running or stays open for a thread the
@@ -182,6 +183,7 @@ export function threadOps({
         await check?.()
         const outcome = await workspace.deleteTask(taskId, removeWorktrees, { discardChanges, links, folder })
         terminals.closeTask(taskId)
+        routines?.threadDeleted(taskId, task.title)
         toolOutputFiles().removeTask(taskId)
         notices?.forgetTask(taskId)
         pullRequestIndex?.forget(taskId)
@@ -401,7 +403,10 @@ export function threadOps({
   const setArchived = (taskId: string, archived: boolean, by?: ArchivedBy) => {
     if (!archived && workspace.getTask(taskId).status !== 'archived') return workspace.getTask(taskId)
     const task = workspace.setArchived(taskId, archived, by)
-    if (!archived) threads?.rejoin(taskId)
+    if (!archived) {
+      threads?.rejoin(taskId)
+      routines?.forgetArchive(taskId)
+    }
     if (archived) {
       admission?.leave(taskId)
       notices?.settleTask(taskId)
@@ -414,6 +419,23 @@ export function threadOps({
     }
     return task
   }
+  /** Archives a thread whose person agreed to pause what sends into it; when either fails, neither happened. */
+  const archivePausing = (taskId: string) => {
+    const task = workspace.getTask(taskId)
+    if (task.status === 'archived') return task
+    routines?.pauseForArchive(taskId, task.title)
+    try {
+      return setArchived(taskId, true)
+    } catch (error) {
+      routines?.undoArchivePause(taskId)
+      throw error
+    }
+  }
+  /** Undo of that. Once the thread was unarchived some other way there is nothing left to take back. */
+  const undoArchive = (taskId: string) => {
+    if (workspace.getTask(taskId).status === 'archived') routines?.undoArchivePause(taskId)
+    return setArchived(taskId, false)
+  }
   /** A turn still running may yet write into the folder it works in, so its folder waits for the next sweep. */
   const dropEmptyFolder = (taskId: string) => {
     // A shell still open there would be left standing in a folder that is gone.
@@ -425,5 +447,5 @@ export function threadOps({
       // Deleted meanwhile: deleting already moved its folder to the trash.
     }
   }
-  return { releaseThread, deleteThread, threadSummaries, setDone, setArchived }
+  return { releaseThread, deleteThread, threadSummaries, setDone, setArchived, archivePausing, undoArchive }
 }

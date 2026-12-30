@@ -183,6 +183,42 @@ it('answers archive with the saved thread and releases its watching after', asyn
   expect(archive.run(...archive.args.parse([task.id, false]))).toMatchObject({ status: 'needs-input' })
 })
 
+it('takes back the pause when archiving a thread fails, and archives nothing twice', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'ramu-archive-'))
+  const db = openDb(join(directory, 'test.sqlite'))
+  const workspace = new Workspace(db, join(directory, 'worktrees'))
+  cleanups.push(() => {
+    db.close()
+    rmSync(directory, { recursive: true, force: true })
+  })
+  const task = await workspace.createTask({ projectId: NO_PROJECT, title: 'Old', mode: 'current' })
+  const routines = { pauseForArchive: vi.fn(), undoArchivePause: vi.fn(), forgetArchive: vi.fn() }
+  const table = registerWorkspaceHandlers({
+    workspace,
+    routines,
+    agents: { list: () => [] },
+    lock: new KeyedLock(),
+    host: {},
+    watchers: { release: vi.fn() },
+  } as unknown as HandlerContext)
+  const call = (method: string) => table[method]!.run(...table[method]!.args.parse([task.id]))
+  const refused = vi.spyOn(workspace, 'setArchived').mockImplementationOnce(() => {
+    throw new Error('disk full')
+  })
+  expect(() => call('tasks.archivePausing')).toThrow('disk full')
+  expect(routines.undoArchivePause).toHaveBeenCalledOnce()
+  refused.mockRestore()
+
+  expect(call('tasks.archivePausing')).toMatchObject({ status: 'archived' })
+  call('tasks.archivePausing')
+  expect(routines.pauseForArchive).toHaveBeenCalledTimes(2)
+  expect(call('tasks.undoArchive')).toMatchObject({ status: 'idle' })
+  expect(routines.undoArchivePause).toHaveBeenCalledTimes(2)
+  // Unarchived some other way since: nothing is left to take back.
+  call('tasks.undoArchive')
+  expect(routines.undoArchivePause).toHaveBeenCalledTimes(2)
+})
+
 it('puts a thread whose next turn waited for room back in line when marking it done is undone', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'ramu-done-'))
   const db = openDb(join(directory, 'test.sqlite'))

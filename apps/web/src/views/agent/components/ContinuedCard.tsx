@@ -6,6 +6,7 @@ import type { AgentEvent } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { offerThreadUndo } from '../../../sidebar/projects/threadUndo'
 import { notifyError } from '../../../chat/Notifications'
+import { confirmArchive } from '../../../chat/ThreadRoutinesDialog'
 import { t, useLanguage } from '../../../i18n'
 import { invokeOn } from '../../../ipc'
 import { TranscriptRow } from '../../../chat/TranscriptRow'
@@ -58,11 +59,14 @@ export function ContinuedCard({
   }
   const archive = () => {
     if (!taskId) return
-    const change = (archived: boolean) => invoke('tasks.archive', taskId, archived)
-    void change(true).then(
-      () => offerThreadUndo('archived', 1, () => change(false)),
-      (error) => notifyError(errorText(error)),
-    )
+    const thread = { call: invoke, taskId }
+    void confirmArchive([thread])
+      .then(async (archiving) => {
+        if (!archiving) return
+        await archiving.archive(thread)
+        offerThreadUndo('archived', 1, () => archiving.undo(thread))
+      })
+      .catch((error: unknown) => notifyError(errorText(error)))
   }
   return (
     <TranscriptRow

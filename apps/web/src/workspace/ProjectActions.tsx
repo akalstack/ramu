@@ -33,6 +33,8 @@ import { showThreads } from '../sidebar/threadFilters'
 import { errorText } from './TaskPane'
 import { ManageActionsDialog } from '../WindowActions'
 import { notifyError } from '../chat/Notifications'
+import type { Archiving } from '@ramu/shared/chat/threadRoutines'
+import { confirmArchive } from '../chat/ThreadRoutinesDialog'
 import { revealLabel } from '../lib/systemNames'
 import { useWorkspace } from './workspace'
 import { WorktreeManager } from './WorktreeManager'
@@ -371,10 +373,14 @@ export function useProjectMenu(
       onSelect: () =>
         void (async () => {
           const archived: string[] = []
+          const threadOf = (taskId: string) => ({ call: host.invoke, taskId })
+          let archiving: Archiving | null = null
           const finished = await act(async () => {
-            for (const task of open) {
+            if (!canWrite()) return
+            archiving = await confirmArchive(open.map((task) => threadOf(task.id)))
+            for (const task of archiving ? open : []) {
               if (!canWrite()) return
-              await host.invoke('tasks.archive', task.id, true)
+              await archiving!.archive(threadOf(task.id))
               archived.push(task.id)
               ws.forgetTask(task.id)
             }
@@ -382,7 +388,7 @@ export function useProjectMenu(
           if (finished && archived.length)
             offerThreadUndo('archived', archived.length, () =>
               act(async () => {
-                for (const id of archived) await host.invoke('tasks.archive', id, false)
+                for (const id of archived) await archiving!.undo(threadOf(id))
               }, t(' Archive threads')),
             )
         })(),

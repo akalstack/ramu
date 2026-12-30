@@ -174,7 +174,11 @@ test('Tidy up asks each host once, leaves out those that cannot group, and one U
   ])
   assert.deepEqual(read(), [])
   const trips = { id: 'g3', name: 'Trips', place: 0, at: 1 }
-  applyTidyUp(get, [{ project: of('one'), group: trips }], [of('two')])
+  applyTidyUp(get, [{ project: of('one'), group: trips }], [of('two')], async () => ({
+    pauses: false,
+    archive: (thread) => get().invoke(thread.computerId, 'tasks.archive', thread.taskId, true),
+    undo: (thread) => get().invoke(thread.computerId, 'tasks.archive', thread.taskId, false),
+  }))
   assert.deepEqual(read(), [['Trips', ['one']]])
   await settled()
   assert.equal(of('two').status, 'archived')

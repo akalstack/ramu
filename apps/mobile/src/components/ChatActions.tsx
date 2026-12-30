@@ -83,6 +83,8 @@ import { pauseWithUndo } from '../runtime/pauseProject'
 import { VIEW_ONLY_WRITE_NOTICE } from '../runtime/viewerAccess'
 import { useT, useSay } from '../i18n'
 import { confirmDone } from './confirmDone'
+import { confirmArchive, doneWords, offerRoutines, threadsWithCalls, type ThreadArchiving } from './threadRoutines'
+import { deleteRoutineLines, readAllThreadRoutines } from '@ramu/shared/chat/threadRoutines'
 import { runChatAction } from '../runtime/threadActions'
 import { suggestName as askForName } from '../runtime/renameDraft'
 import { NameForm } from './NameForm'
@@ -126,9 +128,10 @@ export async function confirmChatDeletion(
   const viewer = () => store.computers.find((host) => host.id === chat.computerId)?.access === 'viewer'
   if (viewer() || !isCurrent()) return
   try {
-    const [commands, folder] = await Promise.all([
+    const [commands, folder, routines] = await Promise.all([
       readRemovalCommands((method, taskId) => store.invoke(chat.computerId, method, taskId), chat.taskId),
       readFolder(() => store.invoke(chat.computerId, 'tasks.folderImpact', chat.taskId), chat.projectId),
+      readAllThreadRoutines(threadsWithCalls(() => store, [chat])),
     ])
     if (!isCurrent() || viewer()) return
     const unknown = commands.some((command) => command.state === 'unknown')
@@ -191,6 +194,7 @@ export async function confirmChatDeletion(
             t('This removes the project from the host.'),
             t('This removes the thread from the host. Files in the checkout stay.'),
           ),
+      ...deleteRoutineLines(routines, t),
       ...(folder?.state === 'files'
         ? [
             [
@@ -282,17 +286,25 @@ export async function confirmChatDeletion(
 
 /**
  * Offers to bring a thread back after it left the list (marked done or archived). Pinning, reopening and unarchiving
- * stay where you can see them, so they get no toast.
+ * stay where you can see them, so they get no toast. An archived one comes back as `archiving` took it away.
  */
-export function offerThreadUndo(store: ReturnType<typeof useStore>, chat: Chat, kind: 'done' | 'archived') {
-  showToast(kind === 'done' ? 'threadDone' : 'threadArchived', {
+export function offerThreadUndo(
+  store: ReturnType<typeof useStore>,
+  chat: Chat,
+  kind: 'done' | 'archived',
+  { archiving, message }: { archiving?: ThreadArchiving; message?: string } = {},
+) {
+  showToast(message ?? (kind === 'done' ? 'threadDone' : 'threadArchived'), {
     label: 'undo',
     run: () =>
       void runChatAction(
         () => store,
         chat.id,
         kind === 'done' ? { doneAt: null } : { status: 'idle' },
-        () => store.invoke(chat.computerId, kind === 'done' ? 'tasks.done' : 'tasks.archive', chat.taskId, false),
+        () =>
+          archiving
+            ? archiving.undo(chat)
+            : store.invoke(chat.computerId, kind === 'done' ? 'tasks.done' : 'tasks.archive', chat.taskId, false),
         `${chat.id}:${kind === 'done' ? 'done' : 'archive'}`,
       ),
   })
@@ -312,7 +324,36 @@ async function toggleChatDone(latest: () => ReturnType<typeof useStore>, say: Re
     if (!finish) throw new ActionCancelled()
     await latest().invoke(chat.computerId, 'tasks.done', ...finish(chat.taskId))
   })
-  if (finished) offerThreadUndo(latest(), chat, 'done')
+  if (finished) offerThreadUndo(latest(), chat, 'done', { message: await doneWords(latest, [chat]) })
+}
+
+/** Archives a thread, asking first about the routines that stops, or brings it back and offers to resume them. */
+async function toggleChatArchived(
+  latest: () => ReturnType<typeof useStore>,
+  chat: Chat,
+  change: (patch: ThreadPatch, call: () => Promise<unknown>, kind: string) => Promise<boolean>,
+): Promise<boolean> {
+  if (chat.status === 'archived') {
+    const back = await change(
+      { status: 'idle' },
+      () => latest().invoke(chat.computerId, 'tasks.archive', chat.taskId, false),
+      'archive',
+    )
+    if (back) offerRoutines(latest, [chat])
+    return back
+  }
+  let archiving: ThreadArchiving | null = null
+  const changed = await change(
+    { status: 'archived' },
+    async () => {
+      archiving = await confirmArchive(latest, [chat])
+      if (!archiving) throw new ActionCancelled()
+      await archiving.archive(chat)
+    },
+    'archive',
+  )
+  if (changed) offerThreadUndo(latest(), chat, 'archived', { archiving: archiving! })
+  return changed
 }
 
 /** One-shot pin/done/archive commands shared by the row's swipe actions. */
@@ -356,13 +397,7 @@ export function useChatCommands(chat: Chat) {
       await toggleChatDone(latest, say, chat)
     },
     toggleArchive: async () => {
-      const archiving = chat.status !== 'archived'
-      const changed = await change(
-        { status: archiving ? 'archived' : 'idle' },
-        () => latest().invoke(chat.computerId, 'tasks.archive', chat.taskId, archiving),
-        'archive',
-      )
-      if (changed && archiving) offerThreadUndo(latest(), chat, 'archived')
+      await toggleChatArchived(latest, chat, change)
     },
     /** Asks first; `done` runs after the chat is gone (a chat screen leaves itself). */
     confirmDelete: (done?: () => void, presented?: () => void) => {
@@ -604,15 +639,8 @@ export function useChatMenu(
       void toggleChatDone(latest, say, chat)
     },
     archive: () =>
-      void change(
-        { status: archived ? 'idle' : 'archived' },
-        () => latest().invoke(chat.computerId, 'tasks.archive', chat.taskId, !archived),
-        'archive',
-      ).then((changed) => {
-        if (changed && !archived) {
-          offerThreadUndo(latest(), chat, 'archived')
-          onGone?.()
-        }
+      void toggleChatArchived(latest, chat, change).then((changed) => {
+        if (changed && !archived) onGone?.()
       }),
     'report-problem': () => {
       close()

@@ -10,6 +10,7 @@ import { SheetGroup, SheetOption } from '../components/SheetOptions'
 import { Button, IconButton, Notice, Sheet, T, TextField } from '../components/ui'
 import { useSay } from '../i18n'
 import { ArrowRight, CircleAlert, LayoutList } from '../icons'
+import { confirmArchive } from '../components/threadRoutines'
 import { applyTidyUp, askTidyUp, newGroupId, type TidyAnswer } from '../runtime/projectGroups'
 import { useLatestStore, useStore } from '../runtime/store'
 import type { Chat } from '../runtime/types'
@@ -74,6 +75,7 @@ export default function TidyUpScreen() {
       latest,
       tidyChanges(plan, answer.projects, { newId: newGroupId, at: Date.now() }),
       plan.archive.filter((entry) => entry.on).map((entry) => entry.project),
+      (projects) => confirmArchive(latest, projects),
     )
   }
   const hostName = (id: string) => shortHostName(computers.find((host) => host.id === id)?.name ?? id)

@@ -22,6 +22,10 @@ export const registerRoutineHandlers: RegisterHandlers = ({
   const setup = new WebhookSetup(routines, workspace)
   return {
     'routines.list': { args: z.tuple([]), run: () => routines.list() },
+    'routines.ofThreads': {
+      args: z.tuple([z.array(id).max(5000)]),
+      run: (taskIds: string[]) => routines.ofThreads(taskIds),
+    },
     'routines.save': {
       args: z.tuple([routineSchema, id.optional()]),
       run: async (input: RoutineInput, routineId?: string) => {

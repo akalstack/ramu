@@ -29,6 +29,7 @@ vi.mock('../src/ipc', () => ({
     (host: string) =>
     async (...args: unknown[]) => {
       state.calls.push([host, ...args])
+      if (args[0] === 'routines.ofThreads') return { routines: [], reminders: 0 }
       return args[0] === 'projects.suggestGroups' ? state.answer(host) : undefined
     },
 }))
@@ -54,7 +55,8 @@ const open = async () => {
   await act(async () => openTidyUp())
 }
 const apply = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Apply' })
-const saved = () => state.calls.filter((call) => call[1] !== 'projects.suggestGroups')
+const saved = () =>
+  state.calls.filter((call) => !['projects.suggestGroups', 'routines.ofThreads'].includes(String(call[1])))
 
 beforeEach(() => {
   state.calls = []

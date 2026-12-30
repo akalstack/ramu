@@ -1772,6 +1772,12 @@ export interface RamuMethods extends ArtifactMethods {
    * calls set it.
    */
   'tasks.archive'(taskId: string, archived: boolean, by?: import('./archivedThreads').ArchivedBy): Task
+  /** The routines, waits and reminders that depend on these threads, to ask about before they go away. */
+  'routines.ofThreads'(taskIds: string[]): import('./chat/threadRoutines').ThreadRoutines
+  /** Archives a thread for the person, who agreed that the routines sending into it pause and its waits end. */
+  'tasks.archivePausing'(taskId: string): Task
+  /** Takes back `tasks.archivePausing`: the thread, its routines and its waits are as they were. */
+  'tasks.undoArchive'(taskId: string): Task
   /** Archived threads, newest first, a page at a time after `cursor`; `query` keeps those whose title holds it. */
   'tasks.archived'(
     cursor: import('./archivedThreads').ArchivedCursor | null,

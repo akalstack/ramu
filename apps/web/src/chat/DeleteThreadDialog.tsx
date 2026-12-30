@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { BackgroundTerminalInfo } from '@ramu/shared/api'
 import { NO_PROJECT, type Task } from '@ramu/shared/types'
 import { readRemovalCommands, removalReview } from '@ramu/shared/chat/taskRemoval'
+import { deleteRoutineLines, readThreadRoutines, type ThreadRoutines } from '@ramu/shared/chat/threadRoutines'
 import { folderSizeText, keptText, trashKeepText, type ProjectFolder } from '@ramu/shared/projectFolder'
 import { byNoun, threadNoun } from '@ramu/shared/chat/threadNoun'
 import { Button } from '@/components/desktop-button'
@@ -57,6 +58,7 @@ export function DeleteThreadDialog({
     status: 'loading' | 'ready' | 'error'
     commands: BackgroundTerminalInfo[]
     folder?: ProjectFolder | null
+    routines?: ThreadRoutines
   }>({ scope, status: 'loading', commands: [] })
   const [removeWorktrees, setRemoveWorktrees] = useState(true)
   const [trashFolder, setTrashFolder] = useState(true)
@@ -71,9 +73,13 @@ export function DeleteThreadDialog({
     let active = true
     setReading({ scope, status: 'loading', commands: [] })
     if (viewOnly) return
-    void Promise.all([readRemovalCommands(host.invoke, task.id), readFolder(host.invoke, task)])
-      .then(([commands, folder]) => {
-        if (active) setReading({ scope, status: 'ready', commands, folder })
+    void Promise.all([
+      readRemovalCommands(host.invoke, task.id),
+      readFolder(host.invoke, task),
+      readThreadRoutines(host.invoke, [task.id]),
+    ])
+      .then(([commands, folder, routines]) => {
+        if (active) setReading({ scope, status: 'ready', commands, folder, routines })
       })
       .catch((reason) => {
         if (!active) return
@@ -86,6 +92,7 @@ export function DeleteThreadDialog({
   }, [host.invoke, scope, task.id, attempt, viewOnly]) // eslint-disable-line react-hooks/exhaustive-deps -- the scope names the thread
   const commands = reading.scope === scope ? reading.commands : []
   const folder = reading.scope === scope ? reading.folder : null
+  const routineLines = reading.scope === scope && reading.routines ? deleteRoutineLines(reading.routines, t) : []
   const unknown = commands.some((command) => command.state === 'unknown')
   const live = commands.some((command) => command.state !== 'unknown')
   const worktree = task.mode === 'worktree' && !sharedWorktree
@@ -210,6 +217,11 @@ export function DeleteThreadDialog({
           )}
         </>
       )}
+      {routineLines.map((line) => (
+        <p key={line} className="break-words">
+          {line}
+        </p>
+      ))}
       {folder?.state === 'files' && (
         <label className="flex items-start gap-2">
           <Checkbox

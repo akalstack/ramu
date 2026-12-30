@@ -28,6 +28,11 @@ vi.mock('../src/sidebar/projects/threadSelection', () => ({
   threadSelection: { clear: vi.fn() },
   useThreadSelection: () => new Set(['picked', 'on-another-host']),
 }))
+vi.mock('../src/chat/ThreadRoutinesDialog', () => ({
+  confirmArchive: vi.fn(),
+  offerRoutines: vi.fn(),
+  reopens: async () => '',
+}))
 vi.mock('../src/chat/FinishThreadDialog', () => ({ finishThreads: vi.fn() }))
 vi.mock('../src/chat/DeleteThreadDialog', () => ({ DeleteThreadDialog: () => null }))
 vi.mock('../src/workspace/threadListMotion', () => ({ animateThreadListChange: (run: () => unknown) => run() }))
