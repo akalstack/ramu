@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fileURLToPath } from 'node:url'
 import { dirname } from 'node:path'
 import { openDb } from '../src/db'
@@ -16,6 +18,7 @@ import {
 
 const cleanup: (() => void | Promise<void>)[] = []
 afterEach(async () => {
+  vi.useRealTimers()
   for (const close of cleanup.splice(0).reverse()) await close()
 })
 
@@ -233,4 +236,58 @@ it('lets the agent go on while the card waits, then hands it the outcome once th
   answers[1]!(false)
   await delivery
   expect(delivered[1]).toMatchObject({ title: '{0} was declined' })
+})
+
+it('keeps a card open past the idle time, and the call runs once the person answers', async () => {
+  const { service, connection, source } = fixture()
+  const inspection = await service.check(connection.id, { provider: 'codex', accountId: 'a', projectId: 'project' })
+  service.approve({
+    connectionId: connection.id,
+    revision: inspection.revision,
+    catalogRevision: inspection.catalogRevision,
+    provider: 'codex',
+    accountId: 'a',
+    scope: connection.scope,
+    tools: [{ name: 'inspect_environment', action: 'read', approval: 'always' }],
+  })
+  let answer!: (allow: boolean) => void
+  const tools = new ExternalSessionTools(
+    () => service,
+    (_session, _title, _detail, signal) =>
+      new Promise<boolean>((resolve, reject) => {
+        answer = resolve
+        signal.addEventListener('abort', () => reject(new Error('Permission request was cancelled.')))
+      }),
+    async () => false,
+  )
+  cleanup.push(() => tools.close())
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const name = (await tools.list(source))[0]!.name
+  const call = tools.invokeByName(source, name, {})
+  await vi.waitFor(() => expect(answer).toBeTypeOf('function'))
+  await vi.advanceTimersByTimeAsync(3 * 60 * 60_000)
+  answer(true)
+  expect((await call).isError).toBeFalsy()
+})
+
+it('answers a Claude Code call as a stream, which can say it is alive, and others as plain JSON', async () => {
+  const { source, tools } = fixture()
+  const types: Record<string, string | null> = {}
+  for (const provider of ['claude-code', 'codex'] as const) {
+    const server = createServer((req, res) => {
+      let body = ''
+      req.on('data', (chunk) => (body += chunk))
+      req.on('end', () => void tools.serve({ ...source, provider }, req, res, JSON.parse(body)))
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    cleanup.push(() => new Promise<void>((resolve) => void server.close(() => resolve())))
+    const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'none' } }),
+    })
+    types[provider] = response.headers.get('content-type')
+    expect(await response.text()).toContain('Unknown or unapproved external tool')
+  }
+  expect(types).toEqual({ 'claude-code': 'text/event-stream', codex: 'application/json' })
 })

@@ -20,7 +20,24 @@ export interface McpConnectionProblem {
   /** The HTTP status behind it, when the service answered. */
   statusCode?: number
   signIn?: McpSignInFailure
+  /** Seconds the service asked to be left alone for; with status 429, it had too many requests. */
+  retryAfter?: number
+  /** The sign-in works, but the server named access it does not include: signing in again asks for it. */
+  moreAccess?: true
+  /** This host's credential store is locked or missing, so what was saved could not be read; it is still there. */
+  storeLocked?: true
+  /** How a local command failed to become a running server. */
+  start?: McpStartFailure
+  /** The code the command ended with, when it ended by itself. */
+  exitCode?: number
+  /** Where the address redirects to, for the person to take over; without a query, and never followed by itself. */
+  movedTo?: string
+  /** It answers only in the older SSE way, which Ramu does not speak. */
+  oldTransport?: true
 }
+
+/** `stopped`: it started and ended so often that it is left alone for a while. */
+export type McpStartFailure = 'not-found' | 'exited' | 'no-answer' | 'stopped'
 
 /** What the person can do about it, offered beside the sentence. */
 export type McpProblemAction = 'sign-in' | 'try-again' | 'edit' | 'connector'

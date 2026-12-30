@@ -379,8 +379,8 @@ it('starts a new session after the service ended the old one, instead of failing
   cleanup.push(() => gateway.close())
   await gateway.inspect(connection.id)
   ended = true
-  await expect(gateway.inspect(connection.id)).rejects.toThrow('did not answer in time')
-  expect((await gateway.inspect(connection.id)).tools).toHaveLength(1)
+  expect((await gateway.inspect(connection.id, undefined, true)).tools).toHaveLength(1)
+  expect(ended).toBe(false)
 })
 
 it('says nothing about a server when the session was closed while connecting', async () => {
@@ -391,4 +391,183 @@ it('says nothing about a server when the session was closed while connecting', a
   await gateway.close()
   await pending
   expect(entry()).toMatchObject({ status: 'not-connected' })
+})
+
+/** A turned-on tool of that server, called as an agent would; `tool` answers its calls. */
+async function called(tool: Answer, setup: Parameters<typeof fixture>[0] = {}) {
+  let calls = 0
+  const made = await fixture({
+    record: { ...expired, tokens: { ...expired.tokens!, access_token: 'new', scope: 'read' } },
+    ...setup,
+    answer: (req, res, body) => {
+      if (!body.includes('"tools/call"')) return setup.answer?.(req, res, body)
+      calls++
+      tool(req, res, body)
+      return true
+    },
+  })
+  const { manager, connection, check, session } = made
+  const inspection = await check()
+  manager.approve({
+    connectionId: connection.id,
+    revision: inspection.revision,
+    catalogRevision: inspection.catalogRevision,
+    provider: 'codex',
+    accountId: 'a',
+    scope: connection.scope,
+    tools: [{ name: 'search', action: 'write', approval: 'connection' }],
+  })
+  const gateway = session()
+  cleanup.push(() => gateway.close())
+  const call = () =>
+    gateway.invoke(connection.id, inspection.catalogRevision, 'search', {}).then(
+      (result) => JSON.stringify(result),
+      (error: Error) => error.message,
+    )
+  return { ...made, gateway, call, calls: () => calls, outcome: () => manager.storage.outcomes().at(-1)?.outcome }
+}
+const idOf = (body: string) => (JSON.parse(body) as { id: number }).id
+const answered = (res: ServerResponse, body: string, result: unknown = { content: [] }) =>
+  json(res, { jsonrpc: '2.0', id: idOf(body), result })
+
+const callFailures: [string, Answer, RegExp, string][] = [
+  [
+    'its answer is announced as too large',
+    (_req, res) => void res.writeHead(200, { 'content-type': 'application/json', 'content-length': 5_000_000 }).end(),
+    /larger than Ramu accepts.*The tool did run/,
+    'completed',
+  ],
+  [
+    'its answer grows too large while it is sent',
+    (_req, res) => {
+      res.writeHead(200, { 'content-type': 'text/event-stream' })
+      res.write(`data: ${'x'.repeat(4_500_000)}`)
+    },
+    /larger than Ramu accepts.*The tool did run/,
+    'completed',
+  ],
+  [
+    'its stream ends without an answer',
+    (_req, res) => void res.writeHead(200, { 'content-type': 'text/event-stream' }).end(': hello\n\n'),
+    /connection to the service was lost.*The write outcome is unknown/,
+    'unknown',
+  ],
+  [
+    'the connection breaks',
+    (req) => void req.socket.destroy(),
+    /connection to the service was lost.*The write outcome is unknown/,
+    'unknown',
+  ],
+  [
+    'it answers with an error',
+    (_req, res, body) => json(res, { jsonrpc: '2.0', id: idOf(body), error: { code: -32000, message: SECRET } }),
+    /answered with an error.*The write outcome is unknown/,
+    'tool-error',
+  ],
+  [
+    'it does not accept the arguments',
+    (_req, res, body) => json(res, { jsonrpc: '2.0', id: idOf(body), error: { code: -32602, message: SECRET } }),
+    /did not accept the arguments.*did not run/,
+    'tool-error',
+  ],
+  ['the service fails', (_req, res) => json(res, { error: SECRET }, 500), /The write outcome is unknown/, 'unknown'],
+  ['the account may not', (_req, res) => json(res, { error: SECRET }, 403), /denied access.*did not run/, 'tool-error'],
+]
+it.each(callFailures)('says why a call failed when %s, and sends it once', async (_name, tool, message, outcome) => {
+  const { call, calls, outcome: recorded, entry } = await called(tool)
+  const said = await call()
+  expect(said).toMatch(message)
+  expect(said).not.toContain(SECRET)
+  expect(recorded()).toBe(outcome)
+  expect(calls()).toBe(1)
+  // One failed call says nothing about the rest of the server.
+  expect(entry().problem).toBeUndefined()
+})
+
+it('says so when an answer does not match the tool’s own schema', async () => {
+  const list: Answer = (_req, res, body) => {
+    if (!body.includes('tools/list')) return
+    const outputSchema = { type: 'object', properties: { count: { type: 'number' } }, required: ['count'] }
+    answered(res, body, { tools: [{ name: 'search', inputSchema: { type: 'object' }, outputSchema }] })
+    return true
+  }
+  const { call, outcome } = await called(
+    (_req, res, body) => answered(res, body, { content: [], structuredContent: { count: SECRET } }),
+    { answer: list },
+  )
+  const said = await call()
+  expect(said).toMatch(/does not match what the tool says it returns.*did run/)
+  expect(said).not.toContain(SECRET)
+  expect(outcome()).toBe('completed')
+})
+
+it('leaves a busy service alone for as long as it asks, and says how long', async () => {
+  const { call, calls, entry, requests } = await called((_req, res) =>
+    json(res, { error: SECRET }, 429, { 'retry-after': '120' }),
+  )
+  expect(await call()).toBe(
+    'The external service has too many requests. Try again in 120 seconds. The tool did not run.',
+  )
+  expect(entry().problem).toEqual({ kind: 'service-unavailable', statusCode: 429, retryAfter: 120 })
+  const before = requests.length
+  expect(await call()).toMatch(/Try again in 1(19|20) seconds/)
+  expect(calls()).toBe(1)
+  expect(requests).toHaveLength(before)
+})
+
+it('sits out a short pause a busy service asks for before the next call', async () => {
+  let busy = true
+  const { call, calls } = await called((_req, res, body) => {
+    if (busy) json(res, {}, 429, { 'retry-after': '1' })
+    else answered(res, body)
+    busy = false
+  })
+  expect(await call()).toContain('Try again in 1 seconds')
+  const from = Date.now()
+  expect(await call()).toBe('{"content":[]}')
+  expect(Date.now() - from).toBeGreaterThan(800)
+  expect(calls()).toBe(2)
+})
+
+it('shows Sign in when the sign-in ends in the middle of a call', async () => {
+  let ended = false
+  const tool: Answer = (_req, res, body) => (ended ? json(res, { error: SECRET }, 401) : answered(res, body))
+  const { call, calls, entry } = await called(tool, {
+    valid: () => !ended,
+    answer: (req, res) => {
+      if (req.url !== '/token') return
+      json(res, { error: 'invalid_grant' }, 400)
+      return true
+    },
+  })
+  await call()
+  ended = true
+  expect(await call()).toMatch(/Sign in to the external service.*did not run/)
+  expect(calls()).toBe(2)
+  expect(entry()).toMatchObject({ status: 'sign-in-required', problem: { kind: 'sign-in-required' } })
+})
+
+it('goes on with calls sent together when their access token runs out', async () => {
+  let valid = 'new'
+  let refreshes = 0
+  const { call } = await called(
+    (req, res, body) => {
+      const token = (req.headers.authorization ?? '').replace('Bearer ', '')
+      // Refusals arrive one by one, some after another call has renewed the sign-in.
+      if (token !== valid) setTimeout(() => json(res, {}, 401), 5 + Math.random() * 60)
+      else setTimeout(() => answered(res, body), 30)
+    },
+    {
+      valid: (token) => token === valid,
+      answer: (req, res) => {
+        if (req.url !== '/token') return
+        refreshes++
+        json(res, { access_token: valid, refresh_token: `next-${refreshes}`, token_type: 'Bearer' })
+        return true
+      },
+    },
+  )
+  await call()
+  valid = 'newer'
+  expect(await Promise.all([call(), call(), call(), call()])).toEqual(Array(4).fill('{"content":[]}'))
 })

@@ -9,6 +9,7 @@ import {
   cursorMcpServers,
   openCodeMcpServers,
   repoMcpServers,
+  sessionMcpServers,
 } from '../src/providers/discoveredMcp'
 import { openCodeServerEnv } from '../src/providers/opencode'
 
@@ -147,4 +148,15 @@ it('retains explicit startup timeouts when converting shared MCP definitions', (
   const servers = repoMcpServers(scope())
   expect(codexMcpConfig(servers)).toContain('mcp_servers.slow.startup_timeout_sec=120')
   expect(openCodeMcpServers(servers).slow?.timeout.startup).toBe(120000)
+})
+
+it('gives a call that waits for the person its time in every runtime that has a limit of its own', () => {
+  const servers = sessionMcpServers(
+    scope(),
+    { url: 'http://127.0.0.1:1/mcp', token: 't', externalUrl: 'http://127.0.0.1:1/mcp/external' },
+    'codex',
+  )
+  expect(codexMcpConfig(servers)).toContain('mcp_servers.shared_mcp.tool_timeout_sec=3600')
+  expect(openCodeMcpServers(servers).shared_mcp?.timeout).toEqual({ startup: 60_000, execution: 3_600_000 })
+  expect(codexMcpConfig(servers).filter((line) => line.includes('tool_timeout_sec'))).toHaveLength(1)
 })

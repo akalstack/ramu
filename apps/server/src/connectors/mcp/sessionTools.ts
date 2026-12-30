@@ -16,6 +16,8 @@ import { forLogin } from '@ramu/shared/mcpUse'
 import { redactSecrets } from '@ramu/shared/secrets'
 import { describeOutward, maskSensitive, OUTWARD_CONTENT_LIMIT } from '@ramu/shared/outwardActions'
 import type { MessageOrigin } from '@ramu/shared/types'
+import { heartbeat } from '../../agent/toolRegistry'
+import { McpToolCallError } from './errors'
 import type { ExternalMcpGateway } from './gateway'
 import type { ExternalMcpSession } from './policy'
 import type { McpConnectorService } from './service'
@@ -246,7 +248,12 @@ export class ExternalSessionTools {
   }
 
   private expire(key: string) {
-    const timer = setTimeout(() => void this.closeKey(key), IDLE_MS)
+    const timer = setTimeout(() => {
+      const entry = this.gateways.get(key)
+      // A card the person has not answered yet, or a tool still working, is not idle.
+      if (entry?.gateway.busy) entry.timer = this.expire(key)
+      else void this.closeKey(key)
+    }, IDLE_MS)
     timer.unref()
     return timer
   }
@@ -377,12 +384,13 @@ export class ExternalSessionTools {
         // Stopped with the thread: the person ended the work, so nothing is sent to start it again.
         if (/cancelled|no longer active/i.test(message)) return
         const declined = /declined/i.test(message)
+        const ran = error instanceof McpToolCallError && error.outcome !== 'tool-error'
         later.deliver(
           source.sessionId,
           declined
             ? `The person declined ${name}, which you called earlier (request ${first.requestId}). It did not run. Do not retry it; ask the person if it still matters.`
-            : `${name}, which you called earlier (request ${first.requestId}), did not run: ${message}`,
-          from(declined ? '{0} was declined' : '{0} did not run', message),
+            : `${name}, which you called earlier (request ${first.requestId}), ${ran ? 'failed' : 'did not run'}: ${message}`,
+          from(declined ? '{0} was declined' : ran ? '{0} failed after approval' : '{0} did not run', message),
         )
       },
     )
@@ -414,6 +422,7 @@ export class ExternalSessionTools {
       }),
     }))
     server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
+      const beat = heartbeat(extra)
       const failure = (message: string) => ({ isError: true, content: [{ type: 'text' as const, text: message }] })
       try {
         return await this.callFromAgent(
@@ -425,6 +434,8 @@ export class ExternalSessionTools {
       } catch (error) {
         // Gateway errors are already sanitized; never copy anything else upstream-shaped.
         return failure(error instanceof Error ? error.message : 'The external tool could not be called.')
+      } finally {
+        clearInterval(beat)
       }
     })
     return server
@@ -433,7 +444,12 @@ export class ExternalSessionTools {
   /** One stateless request, like the Ramu endpoint. */
   async serve(source: ExternalSessionSource, req: IncomingMessage, res: ServerResponse, body: unknown) {
     const server = this.build(source)
-    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
+    // Claude Code gives up on a call that says nothing for five minutes, so its calls are answered as a stream that can
+    // carry a sign of life while the person decides or the tool works; other clients keep plain JSON.
+    const transport = new StreamableHTTPServerTransport({
+      sessionIdGenerator: undefined,
+      enableJsonResponse: source.provider !== 'claude-code',
+    })
     res.on('close', () => {
       void transport.close()
       void server.close()

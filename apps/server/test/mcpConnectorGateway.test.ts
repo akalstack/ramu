@@ -303,7 +303,7 @@ it('bounds and validates paginated catalogs through the real SDK protocol', asyn
   )
   expect((await gateway.inspect(connection.id)).tools.map((tool) => tool.name)).toEqual(['read', 'second'])
   repeat = true
-  await expect(gateway.inspect(connection.id)).rejects.toThrow('repeated')
+  await expect(gateway.inspect(connection.id, undefined, true)).rejects.toThrow('repeated')
 })
 
 it('starts a fresh upstream session after the previous one closes instead of reusing a dead client', async () => {
