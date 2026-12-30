@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Textarea } from '@/components/desktop-input'
-import { LoaderCircle, Paperclip } from '@/icons'
+import { LoadingIcon } from '@/components/loading-icon'
+import { Paperclip } from '@/icons'
 import type { PortableTool } from '@ramu/shared/toolSync'
 import type { Attachment } from '@ramu/shared/types'
 import {
@@ -468,7 +469,7 @@ export function ContinueOnHostDialog({
               disabled={busy || uploading || files.length >= MAX_FILES}
               onClick={() => void attach()}
             >
-              {uploading ? <LoaderCircle size={14} className="animate-spin" /> : <Paperclip size={14} />}
+              {uploading ? <LoadingIcon /> : <Paperclip size={14} />}
               {uploading ? t('Adding files…') : t('Attach files')}
             </Button>
           </div>

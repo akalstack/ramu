@@ -1,6 +1,7 @@
+import { Spinner } from './Spinner'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Check, CircleAlert, X } from '../icons'
-import { ActivityIndicator, Keyboard, Platform, Pressable, View } from 'react-native'
+import { Keyboard, Platform, Pressable, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Reanimated, {
   cancelAnimation,
@@ -151,7 +152,7 @@ export function UndoToast() {
               ) : item.success ? (
                 <Check size={16} color={c.ok} style={{ marginRight: space.xs }} />
               ) : item.progress ? (
-                <ActivityIndicator size="small" color={c.text2} style={{ marginRight: space.xs }} />
+                <Spinner color={c.text2} style={{ marginRight: space.xs }} />
               ) : null}
               <T
                 size={font.control}
