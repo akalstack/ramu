@@ -125,6 +125,8 @@ function makeHost(tasks: AgentTask[]): AgentsHost {
     offline: false,
     readOnly: false,
     tasks,
+    earlierLeft: false,
+    readEarlier: async () => {},
     providerCommands: [],
     events: [],
     results: new Map(),

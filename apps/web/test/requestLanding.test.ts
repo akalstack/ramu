@@ -60,6 +60,8 @@ function Thread({ events, view }: { events: AgentEvent[]; view: View }) {
     scroller,
     stick: useRef(true),
     reach,
+    earlierLeft: false,
+    readEarlier: async () => {},
     readHistory: async () => {},
     openQuotedWork: async () => {},
     hostName: 'Studio',

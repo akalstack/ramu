@@ -98,6 +98,7 @@ import { useTranscriptScroll } from './agent/hooks/useTranscriptScroll'
 import { useTranscriptReach } from './agent/hooks/useTranscriptReach'
 import { useChatFind } from './agent/hooks/useChatFind'
 import { FindScope, useEarlierWork } from './agent/hooks/useEarlierWork'
+import { useEarlierRead } from './agent/hooks/useEarlierRead'
 import { useFindSource } from './agent/hooks/useFindSource'
 import { useTurnFolds } from './agent/hooks/useTurnFolds'
 import { useAgentsTab } from './agent/hooks/useAgentsTab'
@@ -287,6 +288,8 @@ export const AgentView = memo(function AgentView({
     hydrating,
     catchingUp,
     seeded,
+    readEarlier,
+    earlierLeft,
     fresh,
     syncing,
     error,
@@ -655,25 +658,29 @@ export const AgentView = memo(function AgentView({
   // Hidden, loading or behind its host: what gets drawn now was written while the reader was away.
   const settling = useSettling(!visible || !pageShown || hydrating || catchingUp || hostConnecting || hostOffline)
   const { claim: claimArrival, fresh: freshArrival } = useTranscriptArrival(eventSequences, settling)
-  const { hiddenTurns, pageTurns, showEarlierTurns, showAllTurns, showQuote, jumpNeedle, jumping } = useTurnPaging({
-    view,
-    visible,
-    taskId: session?.taskId,
-    events,
-    eventSequences,
-    onOpenQuestion: (requestId) => {
-      setQuestionDockOpen(true)
-      openQuestion(requestId)
-    },
-    blocks,
-    turns,
-    scroller,
-    stick,
-    reach,
-    readHistory,
-    openQuotedWork,
-    hostName,
-  })
+  const { hiddenTurns, pageTurns, showEarlierTurns, readingEarlier, showAllTurns, showQuote, jumpNeedle, jumping } =
+    useTurnPaging({
+      view,
+      visible,
+      taskId: session?.taskId,
+      events,
+      eventSequences,
+      onOpenQuestion: (requestId) => {
+        setQuestionDockOpen(true)
+        openQuestion(requestId)
+      },
+      blocks,
+      turns,
+      scroller,
+      stick,
+      reach,
+      readHistory,
+      earlierLeft: earlierLeft && !hostOffline,
+      readEarlier,
+      openQuotedWork,
+      hostName,
+    })
+  const moreTurns = hiddenTurns > 0 || (earlierLeft && !hostOffline)
   // Next goes to a waiting thread's card here rather than away to the thread, and opens its form.
   useCardsOnPage(host.id, visible, (taskId, missing) => {
     if (!events.some((event) => showsThread(event, taskId))) return false
@@ -767,6 +774,12 @@ export const AgentView = memo(function AgentView({
         return !status || status === 'running' || status === 'idle' || status === 'needs-input'
       }),
     [liveGoal, events, ws],
+  )
+  // Find looks through the whole thread, and a blocked goal may wait on a thread started long ago.
+  useEarlierRead(
+    earlierLeft && !hostOffline && (searching || (visible && liveGoal?.status === 'blocked' && !goalWaitsOnThreads)),
+    readEarlier,
+    () => searching && setError(translate('Earlier steps could not be loaded, so Find may miss some.')),
   )
   // A thread opened from what this client holds says so while the host catches it up, so a person does not act on
   // a transcript that may be behind. A first load has its spinner, and a host that is away has its own note below.
@@ -1009,6 +1022,8 @@ export const AgentView = memo(function AgentView({
       tasks,
       providerCommands,
       events,
+      earlierLeft: earlierLeft && !hostOffline,
+      readEarlier,
       results,
       backgroundTerminals: {
         all: backgroundTerminals.all,
@@ -1031,6 +1046,8 @@ export const AgentView = memo(function AgentView({
       viewOnly,
       tasks,
       events,
+      earlierLeft,
+      readEarlier,
       results,
       backgroundTerminals.all,
       backgroundTerminals.stale,
@@ -2011,17 +2028,20 @@ export const AgentView = memo(function AgentView({
                                     key={chatKey}
                                     rows={transcriptRows}
                                     header={
-                                      hiddenTurns > 0 && (
+                                      moreTurns && (
                                         <div className="pb-2">
                                           <Button
                                             variant="ghost"
                                             size="sm"
                                             className="mx-auto flex text-muted-foreground"
                                             onClick={showEarlierTurns}
+                                            disabled={readingEarlier}
                                           >
-                                            {hiddenTurns === 1
-                                              ? translate('Show 1 earlier turn')
-                                              : translate('Show {0} earlier turns', { '0': hiddenTurns })}
+                                            {earlierLeft
+                                              ? translate('Show earlier turns')
+                                              : hiddenTurns === 1
+                                                ? translate('Show 1 earlier turn')
+                                                : translate('Show {0} earlier turns', { '0': hiddenTurns })}
                                           </Button>
                                         </div>
                                       )
@@ -2037,7 +2057,7 @@ export const AgentView = memo(function AgentView({
                                     onViewport={attach}
                                     jumpSlot={scrollButtonSlot}
                                     conversation={chatKey}
-                                    onEarlier={hiddenTurns > 0 ? showEarlierTurns : undefined}
+                                    onEarlier={moreTurns ? showEarlierTurns : undefined}
                                   />
                                 </RowButtons.Provider>
                               </EventSequences.Provider>

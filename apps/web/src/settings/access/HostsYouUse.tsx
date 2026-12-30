@@ -26,6 +26,7 @@ import { AddHostDialog } from './AddHostDialog'
 import { HostConnectionDialog } from './HostConnectionDialog'
 import { InviteBackDialog } from './InviteBackDialog'
 import { useHostSelection } from '../../workspace/HostSelection'
+import { keptThreads } from '../../views/agent/lib/keptThreads'
 import { closeOverlays } from '../../workspace/navigateEvent'
 
 /** What each connected host runs on, read from its own status; a host not reachable keeps the last answer. */
@@ -320,7 +321,11 @@ export function HostsYouUse({ state }: { state: ComputerList }) {
           onConfirm={() => {
             const id = forgetting
             setForgetting(null)
-            if (id) void act(() => invoke('computers.forget', id))
+            if (id)
+              void act(async () => {
+                await invoke('computers.forget', id)
+                keptThreads.drop(id)
+              })
           }}
         >
           <p>

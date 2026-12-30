@@ -36,6 +36,7 @@ const sizes = {
 const own = loadHost({ ...sizes, threads: 3, working: 0 })
 const other = loadHost({ ...sizes, threads: 14, working: 2, calls: true, listen: `127.0.0.1:${port}` })
 const out = []
+const answers = {}
 const connections = []
 let desktop
 let proxy
@@ -70,6 +71,7 @@ try {
           .filter(Boolean)
           .map((line) => JSON.parse(line))
       : []
+
   const row = (copy) => `nav.app-sidebar [data-task-row][data-task-id="${copy.task}"]`
   const quiet = async (ms = 900) => {
     while (performance.now() - proxy.read().last < ms) await delay(30)
@@ -109,14 +111,22 @@ try {
       [row(copy), words],
     )
     const settledMs = (await quiet()) - began
-    const made = calls().slice(from)
+    const lines = calls().slice(from)
+    const made = lines.filter(({ method }) => method)
+    const weights = {}
+    for (const { answered, chars } of lines) if (answered) weights[answered] = (weights[answered] ?? 0) + chars
+    answers[name] = Object.entries(weights)
+      .sort(([, a], [, b]) => b - a)
+      .slice(0, 8)
+      .map(([method, chars]) => `${method} ${Math.round(chars / 1000)}`)
+      .join(', ')
     out.push({
       rtt,
       step: name,
       wordsMs: wordsMs === null ? null : Math.round(wordsMs),
       settledMs: Math.round(settledMs),
       calls: made.length,
-      reads: made.filter(({ method }) => method.startsWith('agent.changes')).length,
+      reads: made.filter(({ method }) => /^agent\.(changes|page)/.test(method)).length,
       kB: Math.round(proxy.read().down / 1000),
     })
     return made
@@ -166,3 +176,4 @@ try {
   }
 }
 console.table(out)
+if (process.argv.includes('--calls')) console.log('The largest answers, in thousand characters:', answers)

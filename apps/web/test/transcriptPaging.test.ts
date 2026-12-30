@@ -55,6 +55,8 @@ function Paged({ events, view, out }: { events: AgentEvent[]; view: View; out: {
     scroller,
     stick,
     reach: () => () => {},
+    earlierLeft: false,
+    readEarlier: async () => {},
     readHistory: async () => {},
     openQuotedWork: async () => {},
     hostName: 'Studio',
