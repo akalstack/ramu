@@ -21,6 +21,7 @@ const catalogs = [
       model('opus', 'Opus', ['low', 'medium', 'high', 'max'], 'high'),
       model('sonnet', 'Sonnet', ['low', 'medium', 'high'], 'medium'),
       model('haiku', 'Haiku', [], null),
+      model('single', 'Single', ['high'], 'high'),
     ],
   },
 ]
@@ -128,6 +129,16 @@ it('keeps the row, in the same height, for a model without levels', async () => 
   expect(within(row()).getByText('No effort setting')).toBeTruthy()
   expect(within(row()).queryByLabelText('Reasoning effort level')).toBeNull()
   expect(height(row())).toBe(before)
+})
+
+it('draws a stop for every level, and no slider where there is only one', async () => {
+  await openMenu()
+  expect(row().querySelectorAll('[data-slot="slider-stop"]')).toHaveLength(4)
+  pick('Sonnet')
+  expect(row().querySelectorAll('[data-slot="slider-stop"]')).toHaveLength(3)
+  pick('Single')
+  expect(within(row()).getByText('High')).toBeTruthy()
+  expect(within(row()).queryByLabelText('Reasoning effort level')).toBeNull()
 })
 
 it('has one Tab stop in the list, so Tab goes from the list to the effort', async () => {
