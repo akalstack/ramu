@@ -94,10 +94,12 @@ export async function openDesktop(checkout, env, keep, { hideable = false } = {}
         title: /Thread \d+/.exec(each.textContent)?.[0] ?? '',
       })),
     )
-  /** Lists more than the newest threads, until `count` rows are there. */
+  /** Lists more than the newest threads and projects, each list opened once, until `count` rows are there. */
   const listMore = async (count) => {
     for (let n = 0; n < 5 && (await visible()).length < count; n += 1) {
-      await page.evaluate(() => document.querySelector('nav.app-sidebar .fold-line button')?.click())
+      await page.evaluate(() =>
+        document.querySelector('nav.app-sidebar .fold-line button:first-child:not([aria-expanded="true"])')?.click(),
+      )
       await delay(400)
     }
   }

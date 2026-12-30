@@ -4,7 +4,7 @@
 // a project and a thread, a thread beside its project, and the panel's tabs.
 //
 //   pnpm build
-//   node scripts/load/switching.mjs                    the built app of this checkout, about two minutes
+//   node scripts/load/switching.mjs                    the built app of this checkout, about three minutes
 //   node scripts/load/switching.mjs --check            the same, failing above budgets.json; part of `pnpm perf:check`
 //   node scripts/load/switching.mjs --desktop ../main --label before --profile output/switching
 //
@@ -63,7 +63,9 @@ const sizes = { entry, eventsEach: 440, longEvents: 20_000, reviewsEach: 20 }
 const own = loadHost({ ...sizes, threads: 190, waiting: 20, isolated: 46, projects: 12, working: 3, chats: 6 })
 const other = loadHost({
   ...sizes,
-  ...{ threads: 40, waiting: 4, isolated: 10, projects: 3, working: 1, chats: 3 },
+  ...{ threads: 40, waiting: 4, isolated: 10, projects: 3, working: 1, chats: 12 },
+  // A name of its own: a project named as the one on screen would count as shown before anything changed.
+  chatName: 'Away',
   listen: `127.0.0.1:${port}`,
   calls: true,
   varied: true,
@@ -261,18 +263,18 @@ async function measure() {
     ([url, code]) => window.ramu.invoke('computers.pair', url, code, 'Second host'),
     [`http://127.0.0.1:${front}`, code],
   )
-  const projectsOf = ({ copies, chats }, working) =>
+  const projectsOf = ({ copies, chats }, working, name) =>
     chats.map((chat, n) => ({
       id: chat.id,
-      title: `Project ${n}`,
+      title: `${name} ${n}`,
       threads: copies
         .slice(0, -working)
         .filter((_, at) => at % (chats.length * 2) === n)
         .map(({ title }) => title),
     }))
-  const projects = projectsOf(places[0], 3)
-  const away = projectsOf(places[1], 1)
-  await page.waitForSelector(row(away[2].id), { timeout: 20_000 })
+  const projects = projectsOf(places[0], 3, 'Project')
+  const away = projectsOf(places[1], 1, 'Away')
+  await page.waitForSelector(row(away[0].id), { timeout: 20_000 })
   await desktop.listMore(60)
   const listed = new Set((await desktop.visible()).map(({ id }) => id))
   const threads = places[0].copies
@@ -365,8 +367,6 @@ async function measure() {
   await delay(1500)
 
   const round_ = async (mode, fresh, freshProjects, freshAway) => {
-    // Back from the other host the round before ended on, which is a kind of step of its own.
-    if (mode !== 'quiet') await toProject('own host after the other', mode, projects[0], false)
     for (const thread of fresh) await toThread('thread, first time', mode, thread)
     for (const project of freshProjects) {
       await toProject('project, first time', mode, project, false)
@@ -405,14 +405,16 @@ async function measure() {
       await toTab('Files or Changes, again', mode, 'Files')
       await toTab('Files or Changes, again', mode, 'Changes')
     }
-    for (const project of freshAway) {
+    // The others have a thread beside them, which their list makes room for.
+    const toOwn = (n) => toProject('own host after the other', mode, known[n % known.length], n % known.length === 0)
+    for (const [n, project] of freshAway.entries()) {
       await toProject('other host, first time', mode, project, false)
       await openPanel()
+      await toOwn(n)
     }
-    for (let n = 0; n < 3; n += 1) {
-      // The others have a thread beside them, which their list makes room for.
-      await toProject('own host after the other', mode, known[n % known.length], n % known.length === 0)
+    for (let n = 0; n < 6; n += 1) {
       await toProject('other host, again', mode, freshAway[n % freshAway.length])
+      await toOwn(n)
     }
   }
   if (args.profile) await cdp.send('Profiler.enable')
@@ -426,8 +428,8 @@ async function measure() {
     writeFileSync(join(args.profile, `${args.label}-${mode}.cpuprofile`), JSON.stringify(profile))
   }
   if (args.far) return overSlowLink(places[1].copies.at(-1), threads[0], toThread)
-  await kept('quiet', () => round_('quiet', threads.slice(0, 6), projects.slice(1, 3), away.slice(0, 1)))
-  await kept('paused', () => round_('paused', threads.slice(6, 12), projects.slice(3, 4), away.slice(1, 2)))
+  await kept('quiet', () => round_('quiet', threads.slice(0, 6), projects.slice(1, 3), away.slice(0, 4)))
+  await kept('paused', () => round_('paused', threads.slice(6, 12), projects.slice(3, 4), away.slice(4, 8)))
   await overSlowLink(places[1].copies.at(-1), threads[0], toThread)
   // The budgets are about the rounds above; a busy computer would only add its own noise to them.
   if (args.check) return
@@ -446,7 +448,7 @@ async function measure() {
   )
   load.catch(() => {})
   await delay(1000)
-  await kept('busy', () => round_('busy', threads.slice(12, 18), projects.slice(4, 6), away.slice(2, 3)))
+  await kept('busy', () => round_('busy', threads.slice(12, 18), projects.slice(4, 6), away.slice(8, 12)))
   working = false
   await load
 }
@@ -514,14 +516,17 @@ if (args.check) {
   const again = of((name) => !name.includes('first time') && !name.includes('other'))
   const first = of((name) => /^(thread|project)(,| beside)/.test(name) && name.includes('first time'))
   const host = of((name) => name.includes('other'))
-  const failed = Object.entries({ switchAgainP95Ms: again, switchFirstP95Ms: first, switchHostP95Ms: host }).filter(
-    ([name, ms]) => {
-      const limit = ci ? budgets.ci[name] : budgets[name].limit * budgets.checkHeadroom.limit
-      const p95 = round(percentile(ms, 0.95))
-      console.log(`${name}: ${p95} ms over ${ms.length} steps (fails above ${limit} ms).`)
-      return p95 > limit
-    },
-  )
+  const failed = Object.entries({
+    switchAgainP95Ms: [again, 0.95],
+    switchFirstP95Ms: [first, 0.95],
+    switchHostP50Ms: [host, 0.5],
+    switchHostP95Ms: [host, 0.95],
+  }).filter(([name, [ms, share]]) => {
+    const limit = ci ? budgets.ci[name] : budgets[name].limit * budgets.checkHeadroom.limit
+    const actual = round(percentile(ms, share))
+    console.log(`${name}: ${actual} ms over ${ms.length} steps (fails above ${limit} ms).`)
+    return actual > limit
+  })
   for (const [name, used] of Object.entries(far))
     for (const [what, n] of Object.entries(used)) {
       const limit = budgets[name][what] * budgets.checkHeadroom.limit
