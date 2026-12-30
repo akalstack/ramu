@@ -314,6 +314,9 @@ function load(file, os, given = {}, globals = {}) {
     },
     '../runtime/threadGroups': threadGroups,
     '../runtime/threadSort': appModule('runtime/threadSort'),
+    '../runtime/waitingOutbox': appModule('runtime/waitingOutbox'),
+    '../runtime/useSendsLasting': { useSendsLasting: () => 0 },
+    '@ramu/shared/chat/waitingSend': realSharedModule('chat/waitingSend'),
     '../runtime/rowGoal': appModule('runtime/rowGoal'),
     '../runtime/openFolds': transcriptFolds,
     '../../../runtime/openFolds': transcriptFolds,
@@ -9352,6 +9355,21 @@ for (const os of ['ios', 'android']) {
     // It has the working mark while it starts, and the clock only while it cannot.
     assert.ok(nodes(ChatRow({ chat: fresh })).some((node) => node.type === 'StatusGlyph'))
     assert.ok(!nodes(ChatRow({ chat: fresh })).some((node) => node.type === 'Clock'))
+    // A host only reconnecting keeps it starting; one that lasts says it waits.
+    host = 'connecting'
+    const clocks = (props) =>
+      nodes(ChatRow(props)).filter((node) => node.props?.icon?.type === 'Clock' || node.type === 'Clock')
+    assert.equal(clocks({ chat: { ...fresh, createdAt: Date.now() } }).length, 0)
+    assert.equal(clocks({ chat: { ...fresh, createdAt: Date.now() - 60_000 } }).length, 1)
+    // The same for messages on their way: no clock at first, a quiet one once it lasts, amber only for the person.
+    host = 'online'
+    const queued = (extra) => ({ chat, queued: { count: 1, attention: false, since: Date.now(), ...extra } })
+    assert.equal(clocks(queued()).length, 0)
+    assert.equal(clocks(queued({ since: Date.now() - 60_000 }))[0].props.tone, 'text2')
+    assert.equal(clocks(queued({ attention: true }))[0].props.tone, 'need')
+    host = 'offline'
+    assert.equal(clocks(queued())[0].props.tone, 'text2')
+    host = 'online'
     // A turn just sent reads as work; one that has waited for room a while says so.
     const waits = (since) =>
       nodes(

@@ -17,12 +17,14 @@ const item: PendingSubmission = {
   payload: { outgoing: 'Hello', mode: 'queue', context: [], reviews: [] },
 }
 
-it('never counts an ordinary send on its row, from the moment it is kept until the host has it', async () => {
-  const seen: { waiting: number; failed: number }[] = []
-  const { rerender } = renderHook(() => seen.push(useUnsentMessages('task', 'host')))
+const row = () => renderHook(() => useUnsentMessages('task', 'host'))
+
+it('counts a send from when it was sent, never as needing the person, until the host has it', async () => {
+  const { result, rerender } = row()
   // Kept before it goes, and followed as underway only after that, as the message box sends.
   saveUnsentSubmissions(localStorage, 'session', [item])
   rerender()
+  expect(result.current).toEqual({ count: 1, attention: false, since: 1 })
   await trackSend(
     'one',
     Promise.resolve().then(() => {
@@ -31,12 +33,20 @@ it('never counts an ordinary send on its row, from the moment it is kept until t
     }),
   )
   rerender()
-  expect(new Set(seen.map((counts) => JSON.stringify(counts)))).toEqual(new Set(['{"waiting":0,"failed":0}']))
+  expect(result.current).toBeNull()
 })
 
-it('counts one whose send failed at once', () => {
-  const { result, rerender } = renderHook(() => useUnsentMessages('task', 'host'))
+it('does not call a message about to go cut off when the one before it arrives', () => {
+  const { result, rerender } = row()
+  saveUnsentSubmissions(localStorage, 'session', [item, { ...item, id: 'two', sentAt: 2 }])
+  settleUnsent(localStorage, 'session', 'one', { state: 'sent' })
+  rerender()
+  expect(result.current).toEqual({ count: 1, attention: false, since: 2 })
+})
+
+it('asks for the person when a send failed, since it does not go again by itself', () => {
+  const { result, rerender } = row()
   saveUnsentSubmissions(localStorage, 'session', [{ ...item, state: 'failed', error: 'No' }])
   rerender()
-  expect(result.current).toEqual({ waiting: 0, failed: 1 })
+  expect(result.current).toEqual({ count: 1, attention: true, since: 1 })
 })

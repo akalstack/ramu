@@ -267,6 +267,41 @@ it("counts a thread's waiting messages, across a restart, and says when one fail
   expect(waitingMessages(box.snapshot(), 'other')).toBeNull()
 })
 
+it('asks for the person only when a message was refused or has no try left', async () => {
+  let clock = 0,
+    problem = 'Connection lost before the host answered'
+  const box = createOutbox({
+    store: memory(),
+    connected: () => true,
+    now: () => clock,
+    uid: () => 'm1',
+    submit: async () => {
+      if (problem) throw new Error(problem)
+    },
+  })
+  const row = () => waitingMessages(box.snapshot(), 'task')
+  box.add('a', 'hello', [], [], 'task')
+  await box.flush()
+  // Dropped on the way: it goes again by itself, still counted from when it was sent.
+  expect(box.snapshot()[0]!.state).toBe('failed')
+  expect(row()).toEqual({ count: 1, attention: false, since: 0 })
+  for (let round = 1; round <= RESENDS; round++) {
+    expect(row()?.attention).toBe(false)
+    clock += RESEND_AFTER_MS
+    box.resendDue()
+    await box.flush()
+  }
+  expect(row()).toEqual({ count: 1, attention: true, since: 0 })
+  problem = 'This thread is archived.'
+  box.edit('m1', 'again', [])
+  await box.flush()
+  expect(row()?.attention).toBe(true)
+  problem = ''
+  box.retry('m1')
+  await box.flush()
+  expect(row()).toBeNull()
+})
+
 it('a send the host never answers fails after the deadline instead of holding its thread', async () => {
   let clock = 0
   const box = createOutbox({
