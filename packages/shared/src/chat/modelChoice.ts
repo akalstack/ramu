@@ -1,5 +1,5 @@
 // How an agent names a model for a thread it starts (`opus-5.5`), and the short list it reads to choose one.
-import { providerName, providerSearchText } from '@ramu/shared/providers/providers'
+import { providerName, providerSearchText, withoutEmails } from '@ramu/shared/providers/providers'
 import type { AgentModel, AgentProvider, ProviderCatalog } from '../types'
 
 /** The handle a model is addressed by: its display name, as the model menu shows it, in lower case with dashes. */
@@ -62,7 +62,7 @@ export function agentModelList(
       {
         provider: catalog.provider,
         providerName: providerName(catalog.provider),
-        ...(catalog.error ? { unavailable: catalog.error } : {}),
+        ...(catalog.error ? { unavailable: withoutEmails(catalog.error) } : {}),
         models: models.slice(0, perProvider).map((model) => {
           const subagent = subagentModel?.(catalog.provider, model.id)
           return {
