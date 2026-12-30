@@ -186,7 +186,7 @@ Each host decides where every notice goes, with no model call:
 | **Questions** | An agent asks, or a goal or usage limit waits for you to continue | Banner | On |
 | **Finished work** | A thread or a routine run finished | Off | Off |
 | **Failed work** | A thread or a routine run stopped with an error | Banner | On |
-| **Routines** | A reminder or a wait that ended; on the phone, also a run that could not start | Only in Ramu | On |
+| **Routines** | A reminder or a wait that ended; on the phone, also a run that could not start | Banner | On |
 | **Review requests** | A pull request asks for your review | Only in Ramu | On |
 | **Artifacts** | A notice from an artifact you allowed to notify you | Only in Ramu | On |
 

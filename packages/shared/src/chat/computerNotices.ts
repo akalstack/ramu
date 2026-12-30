@@ -20,6 +20,11 @@ export interface ComputerNotices {
   sound: boolean
   /** Bounce the Dock icon with a banner that needs the person (macOS). */
   bounceDock: boolean
+  /**
+   * Saved with every choice made since routines show a banner by default. A value without it is from before, when every
+   * computer saved the old default, so its `app` for routines reads as the new one; `app` picked since then stays.
+   */
+  routinesBanner: true
 }
 
 export const DEFAULT_COMPUTER_NOTICES: ComputerNotices = {
@@ -28,18 +33,24 @@ export const DEFAULT_COMPUTER_NOTICES: ComputerNotices = {
     questions: 'banner',
     finished: 'off',
     failures: 'banner',
-    routines: 'app',
+    routines: 'banner',
     reviews: 'app',
     artifacts: 'app',
   },
   sound: true,
   bounceDock: false,
+  routinesBanner: true,
 }
 
 /** The saved choices, each at its default when missing or not understood; null before anything was saved. */
 export function computerNoticesFrom(saved: string | null | undefined): ComputerNotices | null {
   if (!saved) return null
-  let value: { events?: Record<string, unknown>; sound?: unknown; bounceDock?: unknown } | null
+  let value: {
+    events?: Record<string, unknown>
+    sound?: unknown
+    bounceDock?: unknown
+    routinesBanner?: unknown
+  } | null
   try {
     value = JSON.parse(saved)
   } catch {
@@ -48,15 +59,18 @@ export function computerNoticesFrom(saved: string | null | undefined): ComputerN
   if (!value || typeof value !== 'object') return null
   const { events, sound, bounceDock } = value
   const defaults = DEFAULT_COMPUTER_NOTICES
+  const chosen = (event: NoticeEvent) =>
+    event === 'routines' && events?.routines === 'app' && value.routinesBanner !== true ? undefined : events?.[event]
   return {
     events: Object.fromEntries(
       NOTICE_EVENTS.map((event) => [
         event,
-        COMPUTER_NOTICE_OPTIONS.find((option) => option.value === events?.[event])?.value ?? defaults.events[event],
+        COMPUTER_NOTICE_OPTIONS.find((option) => option.value === chosen(event))?.value ?? defaults.events[event],
       ]),
     ) as ComputerNotices['events'],
     sound: typeof sound === 'boolean' ? sound : defaults.sound,
     bounceDock: typeof bounceDock === 'boolean' ? bounceDock : defaults.bounceDock,
+    routinesBanner: true,
   }
 }
 

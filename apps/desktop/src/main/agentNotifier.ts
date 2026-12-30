@@ -5,7 +5,7 @@ import { goalContinues } from '@ramu/shared/chat/goalHold'
 import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
 import { quietUntil, requestedBy, type NoticeEvent } from '@ramu/shared/chat/noticeRouting'
 import type { ComputerNotices } from '@ramu/shared/chat/computerNotices'
-import { reminderNotice, REMINDER_NEWS_MS } from '@ramu/shared/reminders'
+import { reminderNotice, REMINDER_NEWS_MS, routineReminder } from '@ramu/shared/reminders'
 import type { AgentSessionInfo, AgentSessionState, AppPreferences, ChatGoal, Task } from '@ramu/shared/types'
 import type { CreateBanner } from './banner'
 
@@ -142,7 +142,8 @@ export function createAgentNotifier(options: {
           notice.id,
           { title: notice.title, body: notice.body === notice.title ? '' : notice.body },
           notice.taskId ? { kind: 'thread', taskId: notice.taskId } : { kind: 'needs-you' },
-          notice.at,
+          // Only a reminder's time was set by the person; a wait can end at any hour, so quiet hours hold it.
+          routineReminder(notice) ? notice.at : undefined,
         )
       else if (notice.kind === 'review' && notice.url)
         void announce(

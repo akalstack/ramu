@@ -326,6 +326,32 @@ it('announces a listed notice once, never one from before, and a click opens wha
     expect(created).toHaveLength(2)
   }))
 
+/** Quiet hours around now, whatever time the test runs. */
+function quietNow() {
+  const clock = (offset: number) => {
+    const date = new Date(Date.now() + offset)
+    return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+  }
+  return { enabled: true, start: clock(-3_600_000), end: clock(3_600_000) }
+}
+
+it('shows a banner for a reminder and an ended wait by default, and holds the wait in quiet hours', () =>
+  withBanners(async () => {
+    const shown = async (enabled: boolean) => {
+      created.length = 0
+      const quietHours = { ...quietNow(), enabled }
+      const preferences = { ...DEFAULT_NOTIFICATION_PREFERENCES, quietHours }
+      const { notifier } = setup(null, [], false, false, preferences, undefined, DEFAULT_COMPUTER_NOTICES)
+      notifier.observe('notices:changed', [])
+      notifier.observe('notices:changed', [reminder, { ...reminder, id: 'wait:w1', title: 'Checks passed' }])
+      await flush()
+      return created.map(({ title }) => title)
+    }
+    expect(await shown(false)).toEqual(['Standup', 'Checks passed'])
+    // The person set the reminder's time themselves.
+    expect(await shown(true)).toEqual(['Standup'])
+  }))
+
 it('raises no system notification in quiet hours, and none for a finish that was not asked for', async () => {
   system.supported = true
   system.shown.length = 0
@@ -344,12 +370,7 @@ it('raises no system notification in quiet hours, and none for a finish that was
     await flush()
     return send
   }
-  // Quiet hours around now, whatever time the test runs.
-  const clock = (offset: number) => {
-    const date = new Date(Date.now() + offset)
-    return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
-  }
-  const quiet = { enabled: true, start: clock(-3_600_000), end: clock(3_600_000) }
+  const quiet = quietNow()
   try {
     await finish({ ...quiet, enabled: false }, false, DEFAULT_COMPUTER_NOTICES)
     expect(system.shown).toHaveLength(0)
