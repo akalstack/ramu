@@ -40,7 +40,8 @@ function CopyableTable({ children }: { children: ReactNode }) {
       <Button
         variant="secondary"
         size="icon-xs"
-        className="absolute top-1.5 right-1.5 opacity-0 group-hover/table:opacity-100 focus-visible:opacity-100"
+        // On an opaque base: the columns of a wide table scroll beneath it.
+        className="absolute top-1.5 right-1.5 bg-raised bg-[linear-gradient(var(--fill),var(--fill))] opacity-0 hover:bg-raised hover:bg-[linear-gradient(var(--fill-hover),var(--fill-hover))] group-hover/table:opacity-100 focus-visible:opacity-100"
         aria-label={t('Copy table')}
         onClick={copy}
       >

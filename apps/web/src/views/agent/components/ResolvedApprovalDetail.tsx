@@ -121,7 +121,7 @@ export function ResolvedApprovalDetail({
               copyLabel={translate(detail.targetKind === 'path' ? 'Copy path' : 'Copy input')}
               copy={detail.target}
             >
-              <pre className={`${TOOL_TEXT_CLASS} max-h-48 px-2.5 py-[7px] pr-9 text-foreground`}>
+              <pre className={`${TOOL_TEXT_CLASS} max-h-48 py-[7px] pl-2.5 text-foreground`}>
                 <ToolCode text={detail.target} language={textLanguage(detail.target)} />
               </pre>
             </ToolPart>
