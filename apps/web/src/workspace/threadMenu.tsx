@@ -72,7 +72,9 @@ import { clearAfterUndo } from '../chat/clearChat'
 import { openChatContext, openInstructions } from '../chat/openInstructions'
 import { BulkModelDialog } from '../chat/LazyBulkModelDialog'
 import { DeleteThreadDialog } from '../chat/DeleteThreadDialog'
+import type { Archiving } from '@ramu/shared/chat/threadRoutines'
 import { finishThreads } from '../chat/FinishThreadDialog'
+import { confirmArchive, offerRoutines, reopens } from '../chat/ThreadRoutinesDialog'
 import { RenameThreadDialog } from '../chat/RenameThreadDialog'
 import { GroupNameDialog } from '../navigation/GroupNameDialog'
 import { allGroups, moveToGroup, moveToNewGroup } from '../navigation/projectGroups'
@@ -219,7 +221,12 @@ export function useThreadMenu(input: ThreadMenuInput): {
     return animateThreadListChange(() => runThreadAction(current, task.id, patch, call, `${task.id}:${kind}`))
   }
   const reopen = () => change({ doneAt: null }, () => host.invoke('tasks.done', task.id, false), 'done')
-  const unarchive = () => change({ status: 'idle' }, () => host.invoke('tasks.archive', task.id, false), 'archive')
+  const thread = { call: host.invoke, taskId: task.id }
+  const unarchive = async () => {
+    const changed = await change({ status: 'idle' }, () => host.invoke('tasks.archive', task.id, false), 'archive')
+    if (changed) offerRoutines([thread])
+    return changed
+  }
   const togglePin = () =>
     change(
       { pinnedAt: task.pinnedAt ? null : Date.now() },
@@ -235,18 +242,22 @@ export function useThreadMenu(input: ThreadMenuInput): {
       },
       'done',
     )
-    if (finished) offerThreadUndo('done', 1, reopen)
+    if (finished) offerThreadUndo('done', 1, reopen, await reopens([thread]))
   }
   const archive = async () => {
+    let archiving: Archiving | null = null
     const changed = await change(
       { status: 'archived' },
       async () => {
-        await host.invoke('tasks.archive', task.id, true)
+        archiving = await confirmArchive([thread])
+        if (!archiving) throw new ActionCancelled()
+        await archiving.archive(thread)
         store()?.forgetTask(task.id)
       },
       'archive',
     )
-    if (changed) offerThreadUndo('archived', 1, unarchive)
+    if (changed)
+      offerThreadUndo('archived', 1, () => change({ status: 'idle' }, () => archiving!.undo(thread), 'archive'))
   }
 
   const suggestName = async () => {

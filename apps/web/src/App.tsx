@@ -4,6 +4,7 @@ import { ProjectIcon } from './components/project-icon'
 import { closeResources, ResourcesPage, ResourcesStatus, useResourcesPage } from './chat/ResourcesStatus'
 import { SwitchBranchDialog } from './git/SwitchBranchDialog'
 import { FinishThreadDialog } from './chat/FinishThreadDialog'
+import { ThreadRoutinesDialog } from './chat/ThreadRoutinesDialog'
 import { PendingThreadDelivery } from './composer/WaitingThreads'
 import { ToolSyncDelivery } from './connectors/toolSync'
 import { PersonalMemorySync } from './workspace/PersonalMemorySync'
@@ -1218,6 +1219,7 @@ function Shell() {
           <ProtectedSyncDialog />
           <SwitchBranchDialog />
           <FinishThreadDialog />
+          <ThreadRoutinesDialog />
           <CommitDialog />
           <CreatePullRequestHost />
           <PublishRepositoryHost />

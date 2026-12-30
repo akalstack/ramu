@@ -2713,6 +2713,20 @@ describe('related threads', () => {
     expect(archiveCards).toEqual([{ id: 'caller', taskId: threadId, title: expect.any(String) }])
   })
 
+  it('leaves a review a routine sends into in Done, where its next run opens it again', async () => {
+    await callerIn(api)
+    const out = await tools('caller').call('thread_start', {
+      threads: [{ prompt: 'Review the dueDate change for bugs', readOnly: true }],
+    })
+    const threadId = out.started[0].threadId as string
+    service.routinesInto = (taskId) => (taskId === threadId ? ['Morning brief'] : [])
+    finish('started-1', 'No bugs found.')
+    await service.tick()
+    await service.tick()
+    expect(ws.getTask(threadId)).toMatchObject({ status: 'idle', doneAt: expect.any(Number) })
+    expect(archiveCards).toEqual([])
+  })
+
   it('closes a finished thread that left commands running, but not one the person pinned or wrote in', async () => {
     await callerIn(api)
     const out = await tools('caller').call('thread_start', {
@@ -3228,7 +3242,14 @@ describe('thread_done and thread_unarchive', () => {
       /1 background command, 2 browser tabs/,
     )
     expect(ws.getTask(other.id).doneAt).toBeFalsy()
-    expect(await tools('chat').call('thread_done', { threadId: other.id, force: true })).toMatchObject({ done: true })
+    // The person's routines are named, never paused.
+    service.routinesInto = (taskId) => (taskId === other.id ? ['Morning brief'] : [])
+    expect(await tools('chat').call('thread_done', { threadId: other.id, force: true })).toMatchObject({
+      done: true,
+      routines: ['Morning brief'],
+      routinesNote: expect.stringContaining('left as they are'),
+    })
+    service.routinesInto = () => []
     expect(ws.getTask(other.id).doneAt).toBeTruthy()
     expect(doneCards).toEqual([{ id: 'chat', taskId: other.id, title: 'Revamp the sidebar' }])
     expect(await tools('chat').call('thread_done', { threadId: other.id })).toMatchObject({

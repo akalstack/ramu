@@ -10,6 +10,7 @@ import {
 import type { Task } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { notifyError } from '../chat/Notifications'
+import { confirmArchive } from '../chat/ThreadRoutinesDialog'
 import { openCreatePullRequest } from '../git/CreatePullRequestHost'
 import { openThreadPullRequestAt } from '../git/openThreadPullRequest'
 import { usePullRequestCreations } from '../git/pullRequestCreations'
@@ -78,9 +79,12 @@ export function useNextStep(task: Task, readOnly: boolean) {
       return
     }
     run(label, async () => {
-      await invoke('tasks.archive', task.id, true)
+      const thread = { call: invoke, taskId: task.id }
+      const archiving = await confirmArchive([thread])
+      if (!archiving) return
+      await archiving.archive(thread)
       ws.forgetTask(task.id)
-      offerThreadUndo('archived', 1, () => invoke('tasks.archive', task.id, false))
+      offerThreadUndo('archived', 1, () => archiving.undo(thread))
     })
   }
   // The thread's own row says one is being created; offering it again would only answer the same.

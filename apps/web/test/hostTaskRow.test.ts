@@ -43,6 +43,7 @@ const FILLED = vi.hoisted(
 )
 vi.mock('../src/i18n', () => ({
   useLanguage() {},
+  currentLanguage: () => 'en',
   t: (text: string, values?: Record<string, string>) =>
     values && FILLED.has(text) ? text.replace(/\{(\d)\}/g, (_, key: string) => values[key] ?? '') : text,
 }))
@@ -143,7 +144,9 @@ beforeEach(() => {
   state.hostInvoke.mockImplementation(async (method: string) =>
     method === 'tasks.doneImpact'
       ? { commands: 0, helpers: 0, computer: false, browserTabs: 0, servers: 0, turn: false }
-      : task,
+      : method === 'routines.ofThreads'
+        ? { routines: [], reminders: 0 }
+        : task,
   )
   state.hostRefresh.mockResolvedValue(undefined)
 })

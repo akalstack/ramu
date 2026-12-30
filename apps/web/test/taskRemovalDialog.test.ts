@@ -26,6 +26,11 @@ const state = vi.hoisted(() => ({
   host: { id: 'a', status: 'connected', invoke: vi.fn() },
   deleted: vi.fn(async () => {}),
   told: vi.fn(),
+  routines: { routines: [] as unknown[], reminders: 0 },
+}))
+vi.mock('@ramu/shared/chat/threadRoutines', async (original) => ({
+  ...(await original<typeof import('@ramu/shared/chat/threadRoutines')>()),
+  readThreadRoutines: async () => state.routines,
 }))
 vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
@@ -189,6 +194,16 @@ it('refuses a retained deletion approval after viewer access or a disconnect, an
   render()
   await approved()
   expect(state.host.invoke).not.toHaveBeenCalled()
+})
+
+it('names the routines that stop, before anything is deleted', async () => {
+  state.host.invoke.mockImplementation(async (method: string) => (method === 'term.background.list' ? [] : undefined))
+  state.routines = { routines: [{ id: 'r', name: 'Brief', taskId: 'task', nextRunAt: null }], reminders: 0 }
+  render()
+  await flush()
+  expect(text(render())).toContain('Routines that pause: {0}.')
+  expect(text(render())).toContain('Edit a paused routine to choose another place.')
+  state.routines = { routines: [], reminders: 0 }
 })
 
 const project = { id: 'task', title: 'Taxes', projectId: 'no-project', mode: 'current' } as Task

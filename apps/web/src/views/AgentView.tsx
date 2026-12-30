@@ -11,6 +11,7 @@ import { McpStatusDialog } from './agent/components/McpStatusDialog'
 import { ComputerActivity, ComputerGrantDialog, useComputerActivity } from '../chat/ComputerActivity'
 import { BrowserActivity, OpenAskedBrowser, useBrowserActivity } from '../chat/BrowserActivity'
 import { sendAllIds, withQueueActions, type QueueAction, type SendAllKind } from '@ramu/shared/chat/queueActions'
+import { offerRoutines } from '../chat/ThreadRoutinesDialog'
 import { RecordingNote } from '../chat/RecordingNote'
 import { useRecording } from '../chat/useRecording'
 import { useFollowLiveUse } from '../liveView/useFollowLiveUse'
@@ -2269,7 +2270,10 @@ export const AgentView = memo(function AgentView({
                               ws.changeThread(
                                 session!.taskId,
                                 { status: 'idle' },
-                                () => invoke('tasks.archive', session!.taskId, false),
+                                async () => {
+                                  await invoke('tasks.archive', session!.taskId, false)
+                                  offerRoutines([{ call: invoke, taskId: session!.taskId }])
+                                },
                                 `${session!.taskId}:archive`,
                               ),
                             )

@@ -15,6 +15,8 @@ import { isInAppChat, isUnwrittenChat } from '@ramu/shared/chat/conversations'
 import { askHosts } from '@ramu/shared/chat/tidyUp'
 import type { Store } from './store'
 import { showError, showToast } from './toast'
+import type { ThreadArchiving } from '../components/threadRoutines'
+import { ActionCancelled } from '@ramu/shared/chat/pendingChanges'
 import type { Chat } from './types'
 
 type GroupStore = Pick<Store, 'chats' | 'changeChat' | 'invoke' | 'isOnline' | 'language'>
@@ -127,8 +129,15 @@ export async function askTidyUp(store: () => GroupStore): Promise<TidyAnswer> {
 }
 
 /** What Tidy up's preview was left at: the groups it changes and the projects it archives, with one Undo for both. */
-export function applyTidyUp(store: () => GroupStore, changes: readonly GroupChange<Chat>[], archive: readonly Chat[]) {
+export function applyTidyUp(
+  store: () => GroupStore,
+  changes: readonly GroupChange<Chat>[],
+  archive: readonly Chat[],
+  confirm: (projects: readonly Chat[]) => Promise<ThreadArchiving | null>,
+) {
   const before = changes.map(({ project }) => ({ project, group: project.group ?? null }))
+  // One question for all of them, wherever they are; keeping them leaves only the groups changed.
+  const asked = archive.length ? confirm(archive) : null
   const setArchived = (archived: boolean) =>
     Promise.all(
       archive.map((chat) =>
@@ -136,10 +145,16 @@ export function applyTidyUp(store: () => GroupStore, changes: readonly GroupChan
           .changeChat(
             chat.id,
             { status: archived ? 'archived' : 'idle' },
-            () => store().invoke(chat.computerId, 'tasks.archive', chat.taskId, archived),
+            async () => {
+              const archiving = await asked
+              if (!archiving) throw new ActionCancelled()
+              await archiving[archived ? 'archive' : 'undo'](chat)
+            },
             'archive',
           )
-          .catch((error: unknown) => showError(error instanceof Error ? error.message : String(error))),
+          .catch((error: unknown) => {
+            if (!(error instanceof ActionCancelled)) showError(error instanceof Error ? error.message : String(error))
+          }),
       ),
     )
   if (changes.length) saveGroups(store, changes)

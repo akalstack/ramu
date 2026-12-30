@@ -48,6 +48,14 @@ vi.mock('@/components/settings-row', () => ({ SettingsGroupTitle: 'h4' }))
 vi.mock('../src/Menu', () => ({ Dialog: 'Dialog' }))
 vi.mock('../src/chat/DeleteThreadDialog', () => ({ DeleteThreadDialog: () => null }))
 vi.mock('../src/workspace/threadListMotion', () => ({ animateThreadListChange: (run: () => unknown) => run() }))
+vi.mock('../src/chat/ThreadRoutinesDialog', () => ({
+  confirmArchive: async () => ({
+    archive: ({ call, taskId }: { call: (...args: unknown[]) => unknown; taskId: string }) =>
+      call('tasks.archive', taskId, true),
+  }),
+  offerRoutines: vi.fn(),
+  reopens: async () => '',
+}))
 vi.mock('../src/i18n', () => ({ t: (text: string) => text, useLanguage() {} }))
 import { useBulkThreadActions } from '../src/sidebar/projects/ThreadSelectionBar'
 import { useHostWriteAccess } from '../src/composer/useHostWriteAccess'
@@ -96,6 +104,7 @@ it.each(['viewer', 'disconnect', 'host switch'])('stops the remainder of a batch
       }),
   )
   RenderActions().archive(tasks)
+  await settle()
   expect(original).toHaveBeenCalledTimes(1)
   if (change === 'viewer') state.viewer = true
   if (change === 'disconnect') state.host = { ...state.host, status: 'disconnected' }

@@ -21,6 +21,7 @@ import type { AgentService } from '../agent'
 import type { Workspace } from '../workspace/workspace'
 import type { AdmissionQueue } from './admission'
 import { endedTurnOutcome, threadOutcome } from './threadOutcome'
+import type { ThreadRoutine, ThreadRoutines } from '@ramu/shared/chat/threadRoutines'
 import { redactSecrets } from '@ramu/shared/secrets'
 import { cappedAccess, missedRunAfterTakeover } from '@ramu/shared/routineFailover'
 import type { OpenedItem } from '../workspace/forge/github'
@@ -381,6 +382,8 @@ interface StoredWebhook {
   checksSeen?: ChecksSeen
   /** The person chose where the results go, so the offer to send them to a chat app is not made again. */
   chatOfferAnswered?: true
+  /** The archiving of its thread that paused it, and the waiting runs that archiving dropped. */
+  archivedWith?: { taskId: string; at: number; queued: string[] }
   /** How its last look at CI went, shown on its page. */
   checkStatus?: CheckTriggerStatus
 }
@@ -457,6 +460,7 @@ const mapRoutine = (r: RoutineRow): Routine => {
     forgeSeenAlso: _forgeSeenAlso,
     connectorSeen: _connectorSeen,
     checksSeen: _checksSeen,
+    archivedWith: _archivedWith,
     ...data
   } = JSON.parse(r.data) as RoutineInput & StoredWebhook
   return {
@@ -606,6 +610,20 @@ export type RoutineAnswer =
   { text: string } | { sessionId: string; after: number } | { failed: string; error: string | null }
 /** A message for a chat: no thread, no model call, and nothing in Needs you. */
 const postsMessage = (s: Routine) => !!s.deliver || (!!s.answerTaskId && !s.prompt && !s.once)
+/** Why a routine paused whose thread or project went away. */
+const named = (title: string | null) => (title ? ` “${clipText(title, 80)}”` : '')
+const archivedReason = (chat: boolean, title: string | null) =>
+  `Its ${chat ? 'project' : 'thread'}${named(title)} is archived. Unarchive it, or edit the routine to choose another place.`
+const deletedReason = (title: string | null) =>
+  `The project or thread it sends into${named(title)} was deleted. Edit the routine to choose another place.`
+/** What a run that was waiting says once its routine is paused. */
+const PAUSED_RUN = 'Routine paused'
+/** What archiving a thread ended, kept until it is unarchived so that Undo brings it back. */
+interface ArchivedRoutines {
+  at: number
+  waits: RoutineRow[]
+}
+const archivedKey = (taskId: string) => `archived-routines:${taskId}`
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 const clipTail = (text: string, max: number) => (text.length <= max ? text : `…${text.slice(-max)}`)
 
@@ -1160,12 +1178,8 @@ export class RoutineService {
   private stopAtLostTarget(s: Routine, run: RoutineRun): boolean {
     const lost = s.destination
     if (!lost || (lost.state !== 'archived' && lost.state !== 'deleted')) return false
-    const what = lost.kind === 'chat' ? 'project' : 'thread'
-    const named = lost.title ? ` “${clipText(lost.title, 80)}”` : ''
     const reason =
-      lost.state === 'archived'
-        ? `Its ${what}${named} is archived. Unarchive it, or edit the routine to choose another place.`
-        : `The project or thread it sends into${named} was deleted. Edit the routine to choose another place.`
+      lost.state === 'archived' ? archivedReason(lost.kind === 'chat', lost.title) : deletedReason(lost.title)
     this.setRun(run.id, 'failed', reason)
     if (s.once) {
       if (!this.workspace.getAppState<RunPrompt | null>(promptKey(run.id), null)?.wait?.day)
@@ -1195,6 +1209,123 @@ export class RoutineService {
         "SELECT 1 FROM routines WHERE state!='completed' AND ? IN (json_extract(data,'$.targetTaskId'), json_extract(data,'$.answerTaskId')) LIMIT 1",
       )
       .get(taskId)
+  }
+  /**
+   * What depends on these threads, for the question before they are archived or deleted: the active routines and waits
+   * that send into them or answer in them, those archiving paused, and how many plain reminders set there still arrive.
+   */
+  ofThreads(taskIds: string[], now = Date.now()): ThreadRoutines {
+    const asked = new Set(taskIds)
+    const routines: ThreadRoutine[] = []
+    let reminders = 0
+    for (const s of this.list()) {
+      const by = this.stored(s.id).archivedWith
+      const into = s.targetTaskId && asked.has(s.targetTaskId) ? s.targetTaskId : null
+      const answers = s.answerTaskId && asked.has(s.answerTaskId) ? s.answerTaskId : null
+      const paused = s.state === 'paused' && into !== null && by?.taskId === into
+      if (s.state !== 'active' && !paused) continue
+      const taskId = into ?? answers
+      if (taskId)
+        routines.push({
+          id: s.id,
+          name: s.name,
+          taskId,
+          nextRunAt: paused || s.once ? null : this.nextRunOf(s, now),
+          ...(s.once ? { wait: true } : {}),
+          ...(into ? {} : { answers: true }),
+          ...(into && s.message ? { messages: true } : {}),
+          ...(paused ? { pausedByArchive: true } : {}),
+        })
+      else if (!s.prompt && !s.deliver && s.sourceTaskId && asked.has(s.sourceTaskId)) reminders++
+    }
+    return { routines, reminders }
+  }
+  /** When a routine next runs, which a heads-up or a snoozed message before it does not do. */
+  private nextRunOf(s: Routine, now: number): number | null {
+    if (s.nextRunAt === null) return null
+    const due = this.dueKind(s, s.nextRunAt)
+    if (due?.kind === 'heads-up') return due.occurrence
+    if (due?.kind !== 'snooze') return s.nextRunAt
+    return s.rule.kind === 'timing' ? nextTiming(s.rule, s.timezone, now) : nextOccurrence(s.rule, s.timezone, now)
+  }
+  /**
+   * Pauses what sends into a thread the person archives, having agreed to it, and ends its waits. Each remembers this
+   * archiving, so Undo restores exactly that and unarchiving offers to resume no other routine.
+   */
+  pauseForArchive(taskId: string, title: string, now = Date.now()): void {
+    const chat = isConversationThread(this.db, taskId)
+    const waits: RoutineRow[] = []
+    for (const s of this.activeInto(taskId)) {
+      if (s.once) {
+        waits.push(this.db.prepare('SELECT * FROM routines WHERE id=?').get(s.id) as unknown as RoutineRow)
+        this.delete(s.id)
+        continue
+      }
+      const queued = this.db
+        .prepare("SELECT id FROM routine_runs WHERE routine_id=? AND status='queued'")
+        .all(s.id) as { id: string }[]
+      this.pause(s.id, true)
+      this.patchData(s.id, {
+        pausedReason: archivedReason(chat, title),
+        archivedWith: { taskId, at: now, queued: queued.map((run) => run.id) },
+      })
+    }
+    this.workspace.setAppState(archivedKey(taskId), { at: now, waits } satisfies ArchivedRoutines)
+    this.changed()
+  }
+  /** Takes the latest archiving's pause back as if it had not happened; a routine changed since keeps its change. */
+  undoArchivePause(taskId: string): void {
+    const kept = this.workspace.getAppState<ArchivedRoutines | null>(archivedKey(taskId), null)
+    if (!kept) return
+    for (const s of this.pausedWith(taskId)) {
+      const { at, queued } = this.stored(s.id).archivedWith!
+      if (at !== kept.at) continue
+      // Its next time is the one it had, or the one an edit gave it: pausing leaves it in place.
+      this.db.prepare("UPDATE routines SET state='active' WHERE id=?").run(s.id)
+      this.patchData(s.id, { pausedReason: undefined, archivedWith: undefined })
+      for (const id of queued)
+        this.db
+          .prepare("UPDATE routine_runs SET status='queued', error=NULL WHERE id=? AND status='missed' AND error=?")
+          .run(id, PAUSED_RUN)
+    }
+    for (const wait of kept.waits)
+      this.db
+        .prepare('INSERT OR IGNORE INTO routines (id,data,state,next_run_at,created_at) VALUES (?,?,?,?,?)')
+        .run(wait.id, wait.data, wait.state, wait.next_run_at, wait.created_at)
+    this.forgetArchive(taskId)
+    this.changed()
+  }
+  /** The thread is open again, so its archiving can no longer be undone and its waits stay ended. */
+  forgetArchive(taskId: string): void {
+    this.db.prepare('DELETE FROM app_state WHERE key=?').run(archivedKey(taskId))
+  }
+  /** The thread was deleted: what sent into it pauses at once and asks for another place, and its waits end. */
+  threadDeleted(taskId: string, title: string): void {
+    const reason = deletedReason(title)
+    for (const s of this.activeInto(taskId)) {
+      if (s.once) {
+        this.delete(s.id)
+        continue
+      }
+      this.pause(s.id, true)
+      this.patchData(s.id, { pausedReason: reason })
+      try {
+        this.targetLost(this.get(s.id))
+      } catch {}
+    }
+    // Unarchiving is no longer a way back for the ones archiving paused.
+    for (const s of this.pausedWith(taskId)) this.patchData(s.id, { pausedReason: reason, archivedWith: undefined })
+    this.forgetArchive(taskId)
+    this.changed()
+  }
+  private activeInto(taskId: string): Routine[] {
+    return this.list().filter((s) => s.state === 'active' && s.targetTaskId === taskId)
+  }
+  /** The routines archiving this thread paused, that nobody resumed or sent elsewhere since. */
+  private pausedWith(taskId: string): Routine[] {
+    return this.list().filter(
+      (s) => s.state === 'paused' && s.targetTaskId === taskId && this.stored(s.id).archivedWith?.taskId === taskId,
+    )
   }
   /** The names of the routines that can still run and send into this thread. */
   namesInto(taskId: string): string[] {
@@ -1354,6 +1485,10 @@ export class RoutineService {
       // Editing a routine is a sign it is still wanted.
       seenAt: now,
       ...(old?.state === 'paused' && old.pausedReason ? { pausedReason: old.pausedReason } : {}),
+      // One that archiving paused still belongs to that archiving, unless the edit sends it elsewhere.
+      ...(old?.state === 'paused' && stored.archivedWith?.taskId === value.targetTaskId && stored.archivedWith
+        ? { archivedWith: stored.archivedWith }
+        : {}),
       // Which host runs the routine is not the editor's to change; a move or takeover does that.
       ...(old?.term ? { term: old.term } : {}),
       ...(old?.movedFrom ? { movedFrom: old.movedFrom } : {}),
@@ -1485,7 +1620,13 @@ export class RoutineService {
     const state = paused ? 'paused' : at === null && !untimed ? 'completed' : 'active'
     this.db.prepare('UPDATE routines SET state=?, next_run_at=? WHERE id=?').run(state, at, id)
     // A resume starts the failure count again and drops the reason it was paused for.
-    if (!paused) this.patchData(id, { pausedReason: undefined, failuresAfter: this.lastRunMark(), seenAt: Date.now() })
+    if (!paused)
+      this.patchData(id, {
+        pausedReason: undefined,
+        archivedWith: undefined,
+        failuresAfter: this.lastRunMark(),
+        seenAt: Date.now(),
+      })
     // What was opened while paused stays unread, as a webhook routine ignores requests while paused.
     if (!paused && s.rule.kind === 'forge')
       this.patchData(id, { forgeSeen: { event: s.rule.event, since: Date.now(), repos: {} } })
@@ -1502,10 +1643,8 @@ export class RoutineService {
       })
     if (paused)
       this.db
-        .prepare(
-          "UPDATE routine_runs SET status='missed', error='Routine paused' WHERE routine_id=? AND status='queued'",
-        )
-        .run(id)
+        .prepare("UPDATE routine_runs SET status='missed', error=? WHERE routine_id=? AND status='queued'")
+        .run(PAUSED_RUN, id)
     this.changed()
     return this.get(id)
   }

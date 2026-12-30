@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { finishThreads } from '../../chat/FinishThreadDialog'
+import { confirmArchive, reopens } from '../../chat/ThreadRoutinesDialog'
 import { Archive, Check, Pin, PinOff, SlidersHorizontal, Trash2, X } from '@/icons'
 import type { Task } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
@@ -76,6 +77,7 @@ export function useBulkThreadActions() {
     const refused = results.find((result) => result.status === 'rejected')
     if (refused) throw refused.reason
   }
+  const threadOf = (taskId: string) => ({ call: host.invoke, taskId })
   const pick = (ids: ReadonlySet<string>) => ws.tasks.filter((task) => ids.has(task.id))
   return {
     error,
@@ -125,30 +127,32 @@ export function useBulkThreadActions() {
         )
         if (!changed) return
         threadSelection.clear()
-        offerThreadUndo('done', eligible.length, () => reopen(eligible))
+        offerThreadUndo('done', eligible.length, () => reopen(eligible), await reopens(eligible.map(threadOf)))
       })()
     },
     archive(tasks: Task[]) {
       void (async () => {
+        if (!canWrite()) return
+        const eligible = tasks.filter(removable).map((task) => task.id)
         const archived: string[] = []
+        // One question for all of them, once every row has moved; keeping them puts the rows back.
+        const asked = Promise.resolve().then(() => confirmArchive(eligible.map(threadOf)))
+        asked.catch(() => {})
         const changed = await run(() =>
-          changeEach(
-            tasks.filter(removable).map((task) => task.id),
-            { status: 'archived' },
-            'archive',
-            async (id) => {
-              await host.invoke('tasks.archive', id, true)
-              archived.push(id)
-              ws.forgetTask(id)
-            },
-          ),
+          changeEach(eligible, { status: 'archived' }, 'archive', async (id) => {
+            const archiving = await asked
+            if (!archiving) throw new ActionCancelled()
+            await archiving.archive(threadOf(id))
+            archived.push(id)
+            ws.forgetTask(id)
+          }),
         )
         if (changed) threadSelection.clear()
         // Offered for whatever was archived, also when another thread failed: those are gone from the list all the same.
         if (archived.length)
           offerThreadUndo('archived', archived.length, () =>
             run(() =>
-              changeEach(archived, { status: 'idle' }, 'archive', (id) => host.invoke('tasks.archive', id, false)),
+              changeEach(archived, { status: 'idle' }, 'archive', async (id) => (await asked)!.undo(threadOf(id))),
             ),
           )
       })()

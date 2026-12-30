@@ -516,6 +516,9 @@ function load(file, os, given = {}, globals = {}) {
       if (/^@ramu\/shared\/chat\/(workList|workPages|workViews|workContents|bulkModelChange)$/.test(id))
         return sharedModule(id.slice(13))
       if (id === '@ramu/shared/donePages' || id === '@ramu/shared/doneThreads') return sharedModule(id.slice(13))
+      // The question about a thread's routines is the shared one, as the app asks it.
+      if (id === '@ramu/shared/chat/threadRoutines') return sharedModule('chat/threadRoutines')
+      if (id === './threadRoutines') return load('components/threadRoutines.ts', os, given, globals)
       if (id === '@ramu/shared/chat/queueActions') return sharedModule('chat/queueActions')
       if (id === '@ramu/shared/chat/toolFailure') return sharedModule('chat/toolFailure')
       // An opened call's texts have tests of their own (toolLog.test.mjs); here they are stand-ins in its box.
@@ -8371,7 +8374,7 @@ test('mobile settled forms, secrets and questions are one row that opens to thei
 })
 
 for (const os of ['ios', 'android']) {
-  const deletion = (rows, invokeOverride) => {
+  const deletion = (rows, invokeOverride, routines = { routines: [], reminders: 0 }) => {
     const alerts = [],
       calls = []
     const { confirmChatDeletion } = load('components/ChatActions.tsx', os, {
@@ -8393,6 +8396,7 @@ for (const os of ['ios', 'android']) {
       computers: [{ id: 'remote', name: 'Selected host' }],
       chats: [],
       invoke: async (...args) => {
+        if (args[1] === 'routines.ofThreads') return routines
         calls.push(args)
         return invokeOverride ? invokeOverride(...args) : args[1] === 'term.background.list' ? rows : undefined
       },
@@ -8421,6 +8425,14 @@ for (const os of ['ios', 'android']) {
       { backgroundIds: ['command'], forgetUnknown: false },
     ])
     assert.equal(done, 1)
+  })
+  test(`${os} deletion names the routines that stop`, async () => {
+    const f = deletion([], undefined, {
+      routines: [{ id: 'r', name: 'Brief', taskId: 'task', nextRunAt: null }],
+      reminders: 0,
+    })
+    await f.confirmChatDeletion(f.store, f.chat)
+    assert.ok(f.alerts[0][1].includes('Edit a paused routine to choose another place.'))
   })
   test(`${os} deleting a chat asks in chat words, never thread`, async () => {
     const f = deletion([{ id: 'command', taskId: 'task', command: 'pnpm dev', state: 'running' }])
@@ -13087,7 +13099,7 @@ for (const os of ['ios', 'android']) {
       mayUse: () => true,
       invoke: async (...args) => {
         calls.push(args)
-        return []
+        return args[1] === 'routines.ofThreads' ? { routines: [], reminders: 0 } : []
       },
       refresh: async () => {},
     }
