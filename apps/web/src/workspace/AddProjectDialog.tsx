@@ -3,6 +3,7 @@ import { RowButton } from '@/components/row-button'
 import { t, useLanguage } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
 import { Dialog } from '../Menu'
+import { LoadingIcon } from '@/components/loading-icon'
 import {
   Check,
   ChevronLeft,
@@ -11,7 +12,6 @@ import {
   FolderPlus,
   HardDrive,
   House,
-  Loader2,
   Lock,
   Monitor,
   PencilLine,
@@ -350,7 +350,7 @@ export function AddProjectDialog() {
       ].filter((folder, index, all) => all.findIndex((other) => other.path === folder.path) === index)
     : []
   const rowStatus = (path: string) =>
-    opening === path ? <Loader2 size={13} className="ml-auto flex-none animate-spin text-muted-foreground" /> : null
+    opening === path ? <LoadingIcon className="ml-auto text-muted-foreground" /> : null
   return (
     <Dialog
       title={
@@ -600,7 +600,7 @@ export function AddProjectDialog() {
               ))}
               {matches === null ? (
                 <p className="m-0 flex items-center gap-2 p-[2px_6px] text-caption text-muted-foreground">
-                  <Loader2 size={13} className="animate-spin" /> {t('Searching the host…')}
+                  <LoadingIcon /> {t('Searching the host…')}
                 </p>
               ) : (
                 !shownMatches.length && (

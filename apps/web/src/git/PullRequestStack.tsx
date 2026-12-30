@@ -11,7 +11,8 @@ import {
 } from '@ramu/shared/pullRequestStacks'
 import { pullRequestRef } from '@ramu/shared/pullRequests'
 import type { AgentSettings, ForgeService, PullRequestStackLayer, PullRequestSummary } from '@ramu/shared/types'
-import { CircleCheck, CircleX, GitMerge, Layers, LoaderCircle, TriangleAlert } from '@/icons'
+import { LoadingIcon } from '@/components/loading-icon'
+import { CircleCheck, CircleX, GitMerge, Layers, TriangleAlert } from '@/icons'
 import { RefreshIcon } from '@/components/refresh-icon'
 import { Button } from '@/components/desktop-button'
 import { cn } from 'cn'
@@ -165,11 +166,7 @@ export function PullRequestStackStrip({
             title={t('Merges the layers bottom-up, each once its checks pass')}
             onClick={() => setConfirming(true)}
           >
-            {running && operation?.kind === 'merge' ? (
-              <LoaderCircle size={13} className="animate-spin motion-reduce:animate-none" />
-            ) : (
-              <GitMerge size={13} />
-            )}
+            {running && operation?.kind === 'merge' ? <LoadingIcon /> : <GitMerge size={13} />}
             {running && operation?.kind === 'merge' ? t('Merging…') : t('Merge stack')}
           </Button>
         )}
@@ -198,9 +195,7 @@ export function PullRequestStackStrip({
                 {stale.includes(layer.number) && !step && (
                   <span className="flex-none text-warn">{t('Needs rebase')}</span>
                 )}
-                {active === layer.number && (
-                  <LoaderCircle size={12} className="flex-none animate-spin motion-reduce:animate-none" />
-                )}
+                {active === layer.number && <LoadingIcon className="size-3" />}
                 {stepText ? (
                   <span
                     className={cn(

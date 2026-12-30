@@ -4,7 +4,7 @@ import { scheduleOnUI } from 'react-native-worklets'
 import { RefreshCw, type LucideProps } from '../icons'
 
 /** One turn, as on the desktop (`.refresh-turn` in styles.css). */
-const TURN_MS = 800
+const TURN_MS = 1000
 /** Far more turns than any read takes. */
 const MANY = 10_000
 
