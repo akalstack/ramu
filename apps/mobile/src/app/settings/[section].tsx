@@ -59,7 +59,7 @@ import { EnvironmentSettings } from '../../components/EnvironmentSettings'
 import { ModelSetSettings } from '../../components/ModelSetSettings'
 import { ComputerUseSettings, TestDeviceSettings } from '../../components/ComputerUseSettings'
 import { ThemeLibrary } from '../../components/ThemeLibrary'
-import { ChoiceRow, Hint, HostGroups, RowLabel, ToggleRow } from '../../components/SettingRows'
+import { ChoiceRow, Hint, HostGroups, RowLabel, ToggleRow, useUnusedNotices } from '../../components/SettingRows'
 import { CurrencyRow } from '../../components/CurrencyRow'
 import { ChatApps } from '../../components/ChatApps'
 import { CleanUpNow } from '../../components/WorkHosts'
@@ -273,6 +273,7 @@ function Notifications({
 }) {
   const say = useSay()
   const { drafts, setDraft, enablePush, disablePush } = useStore()
+  const unused = useUnusedNotices(host)
   const { permission } = usePushPermission()
   const pushOn = drafts['push-enabled'] === 'yes'
   const blocked = notifyState(permission, pushOn) === 'blocked'
@@ -307,7 +308,7 @@ function Notifications({
           </>
         ) : null}
       </Card>
-      <HostGroups section="notifications" host={host} name={name} locked={locked} withPanels />
+      <HostGroups section="notifications" host={host} name={name} locked={locked} withPanels unused={unused} />
       <Hint>{say('A device asking to pair always notifies you, and so does a new one that was added.')}</Hint>
     </>
   )

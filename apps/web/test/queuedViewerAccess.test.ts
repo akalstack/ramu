@@ -8,7 +8,10 @@ const state = vi.hoisted(() => ({
 }))
 vi.mock('../src/i18n', () => ({ useLanguage() {}, t: (text: string) => text }))
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ id: 'a', invoke: state.invoke }) }))
-vi.mock('../src/composer/outbox', () => ({ outbox: () => ({ remove: vi.fn(), retry: vi.fn() }) }))
+vi.mock('../src/composer/outbox', async (original) => ({
+  ...(await original<typeof import('../src/composer/outbox')>()),
+  outbox: () => ({ remove: vi.fn(), retry: vi.fn() }),
+}))
 vi.mock('../src/composer/Attachments', () => ({
   AttachmentGlimpse: ({ files }: { files: unknown[] }) => createElement('span', null, `+${files.length - 1}`),
 }))
@@ -226,6 +229,25 @@ it('leaves out what a row cannot do, and names a sender only when the words do n
   expect(buttonsOf(waits)).not.toContain('Steer')
   expect(buttonsOf(waits)).not.toContain('Send now')
   expect(waits).toMatch(/queued-mode[^>]*>Changes not committed</)
+})
+
+it('says a dropped message is tried again while it is, and marks it failed only when it needs the person', () => {
+  const item = {
+    id: 'o',
+    text: 'Later',
+    attachments: [],
+    state: 'failed',
+    error: 'Connection lost before the host answered',
+  }
+  const again = render(false, null, undefined, { queued: [], pending: [item] })
+  expect(again).toMatch(/queued-mode[^>]*>Trying again/)
+  expect(again).toContain('aria-label="Retry"')
+  expect(again).not.toContain('text-bad')
+  for (const stuck of [
+    { ...item, resent: 2 },
+    { ...item, error: 'This thread is archived.' },
+  ])
+    expect(render(false, null, undefined, { queued: [], pending: [stuck] })).toContain('text-bad')
 })
 
 it('says what messages kept on this device wait for, and on the row only beside those of the host', () => {

@@ -488,6 +488,10 @@ test('desktop shell starts without fatal errors', async () => {
     await page.click('.task-header button[aria-label="Show workspace"]')
     await page.waitForSelector('.workspace-tab-toolbar:visible')
     await topIsClear('the workspace panel')
+    const [{ cwd }] = await page.evaluate((id) => window.ramu.invoke('tasks.bindings', id), taskId)
+    const lines = Array.from({ length: 300 }, (_, at) => `line ${at + 1}`)
+    writeFileSync(join(cwd, '.notes.mjs'), lines.join('\n'))
+    writeFileSync(join(cwd, 'long.md'), lines.join('\n\n'))
     // With no tab open the panel lists what it can open.
     await page.click('[data-start-list] [data-place="files"]')
     // A panel tab keeps its size and its whole name at rest, under the pointer, with keyboard focus and when it is shown.
@@ -530,6 +534,24 @@ test('desktop shell starts without fatal errors', async () => {
       await tab.evaluate((element) => element.classList.add('active'))
       assert.deepEqual(await tabLook(), rest, `${title}: shown`)
       await tab.evaluate((element) => element.classList.remove('active'))
+    }
+    // A file shows its text over the height of the panel, and a long Markdown preview scrolls inside it.
+    for (const [name, area] of [
+      ['.notes.mjs', '.file-body > .editor-host'],
+      ['long.md', '.md-preview-pane'],
+    ]) {
+      // In a narrow panel an open file takes the place of the list.
+      const list = page.locator('.workspace-tab-toolbar button[aria-label="Show file list"]:visible')
+      if (await list.count()) await list.click()
+      await page.locator('.tree-row:visible', { hasText: name }).first().click()
+      const shown = page.locator('.view[data-shown]')
+      await shown.locator(area).filter({ hasText: 'line 1' }).waitFor({ timeout: 15_000 })
+      const { view, height, holds } = await shown.evaluate((element, selector) => {
+        const box = element.querySelector(selector)
+        return { view: element.clientHeight, height: box.clientHeight, holds: box.scrollHeight }
+      }, area)
+      assert.ok(height > view / 2 && height <= view, `${name} is ${height} px high in a panel of ${view} px`)
+      if (name === 'long.md') assert.ok(holds > height, 'a long preview scrolls')
     }
     await page.click('.workspace-tab-toolbar button[aria-label="Maximize workspace"]')
     await topControlsAreClear('the workspace panel, maximized')

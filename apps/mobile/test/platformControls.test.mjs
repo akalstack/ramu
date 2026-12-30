@@ -314,6 +314,9 @@ function load(file, os, given = {}, globals = {}) {
     },
     '../runtime/threadGroups': threadGroups,
     '../runtime/threadSort': appModule('runtime/threadSort'),
+    '../runtime/waitingOutbox': appModule('runtime/waitingOutbox'),
+    '../runtime/useSendsLasting': { useSendsLasting: () => 0 },
+    '@ramu/shared/chat/waitingSend': realSharedModule('chat/waitingSend'),
     '../runtime/rowGoal': appModule('runtime/rowGoal'),
     '../runtime/openFolds': transcriptFolds,
     '../../../runtime/openFolds': transcriptFolds,
@@ -4435,14 +4438,14 @@ test('returning from Explorer updates only the mounted composer’s context, and
 })
 
 for (const os of ['ios', 'android']) {
-  const picker = ({ flow = 'effort', prefs, speeds = false, access = false } = {}) => {
+  const picker = ({ flow = 'effort', prefs, speeds = false, access = false, defaultEffort = 'medium' } = {}) => {
     const hooks = hookHarness()
     const model = (id, name, efforts, isDefault = false) => ({
       id,
       name,
       efforts,
       isDefault,
-      defaultEffort: efforts.length ? 'medium' : null,
+      defaultEffort: efforts.length ? defaultEffort : null,
     })
     const store = {
       selected: 'a',
@@ -4528,10 +4531,7 @@ for (const os of ['ios', 'android']) {
       checked() {
         return this.rows().findIndex((row) => row.props.accessibilityState.checked)
       },
-      efforts: () =>
-        render()
-          .filter((node) => node.type === 'Chip' && String(node.props.label))
-          .map((chip) => chip.props.label),
+      efforts: () => Array.from(at('EffortRow')?.props.efforts ?? []),
       button: () => at('Button'),
       close: () => at('Sheet').props.onClose(),
       settled: () => new Promise((resolve) => setTimeout(resolve, os === 'ios' ? 480 : 10)),
@@ -4584,13 +4584,13 @@ for (const os of ['ios', 'android']) {
 
     view.rows()[1].props.onPress()
     assert.equal(view.checked(), 1, 'the tapped model is selected at once and keeps its place')
-    assert.deepEqual(view.efforts(), ['low', 'medium · default'], 'its efforts are in the bar, its default chosen')
-    assert.equal(view.at('Chip', (props) => props.selected).props.label, 'medium · default')
-    assert.ok(view.render().some((node) => node.props?.children === 'Effort · optional'))
+    assert.deepEqual(view.efforts(), ['low', 'medium'], 'its efforts are in the bar, its default chosen')
+    assert.equal(view.at('EffortRow').props.value, 'medium')
+    assert.equal(view.at('EffortRow').props.defaultEffort, 'medium')
     assert.equal(view.button().props.title, 'Use Sonnet medium')
     assert.equal(view.button().props.disabled, false)
 
-    view.at('Chip', (props) => props.label === 'low').props.onPress()
+    view.at('EffortRow').props.onChange('low')
     view.at('AccountRow').props.onPress()
     view.at('AccountRows').props.onPick('first')
     assert.equal(view.button().props.title, 'Use Sonnet low', 'the bar stays in sight on the accounts page')
@@ -4612,6 +4612,19 @@ for (const os of ['ios', 'android']) {
     view.hooks.dispose()
   })
 
+  test(`${os} a model without a default effort can still leave it to its provider`, () => {
+    const view = picker({ defaultEffort: null })
+    view.open()
+    view.rows()[1].props.onPress()
+    assert.deepEqual(view.efforts(), ['', 'low', 'medium'])
+    assert.equal(view.at('EffortRow').props.value, '')
+    assert.equal(view.button().props.title, 'Use Sonnet')
+    view.at('EffortRow').props.onChange('low')
+    view.at('EffortRow').props.onChange('')
+    assert.equal(view.button().props.title, 'Use Sonnet')
+    view.hooks.dispose()
+  })
+
   test(`${os} closing the model picker cancels, and the next opening starts from what is in use`, async () => {
     const view = picker()
     view.open()
@@ -4625,7 +4638,7 @@ for (const os of ['ios', 'android']) {
     // Put back to what it was: nothing to save.
     view.rows()[1].props.onPress()
     view.rows()[0].props.onPress()
-    view.at('Chip', (props) => props.label === 'xhigh').props.onPress()
+    view.at('EffortRow').props.onChange('xhigh')
     assert.equal(view.button().props.disabled, true)
     view.hooks.dispose()
   })
@@ -4654,7 +4667,7 @@ for (const os of ['ios', 'android']) {
     view.at('Segmented').props.onChange('effort')
     assert.equal(view.rows().length, 3)
     assert.equal(view.checked(), 1)
-    assert.deepEqual(view.efforts(), ['low', 'medium · default'])
+    assert.deepEqual(view.efforts(), ['low', 'medium'])
     view.button().props.onPress()
     await view.settled()
     assert.deepEqual([view.applied.length, view.applied[0].model, view.applied[0].effort], [1, 'sonnet', 'low'])
@@ -9352,6 +9365,21 @@ for (const os of ['ios', 'android']) {
     // It has the working mark while it starts, and the clock only while it cannot.
     assert.ok(nodes(ChatRow({ chat: fresh })).some((node) => node.type === 'StatusGlyph'))
     assert.ok(!nodes(ChatRow({ chat: fresh })).some((node) => node.type === 'Clock'))
+    // A host only reconnecting keeps it starting; one that lasts says it waits.
+    host = 'connecting'
+    const clocks = (props) =>
+      nodes(ChatRow(props)).filter((node) => node.props?.icon?.type === 'Clock' || node.type === 'Clock')
+    assert.equal(clocks({ chat: { ...fresh, createdAt: Date.now() } }).length, 0)
+    assert.equal(clocks({ chat: { ...fresh, createdAt: Date.now() - 60_000 } }).length, 1)
+    // The same for messages on their way: no clock at first, a quiet one once it lasts, amber only for the person.
+    host = 'online'
+    const queued = (extra) => ({ chat, queued: { count: 1, attention: false, since: Date.now(), ...extra } })
+    assert.equal(clocks(queued()).length, 0)
+    assert.equal(clocks(queued({ since: Date.now() - 60_000 }))[0].props.tone, 'text2')
+    assert.equal(clocks(queued({ attention: true }))[0].props.tone, 'need')
+    host = 'offline'
+    assert.equal(clocks(queued())[0].props.tone, 'text2')
+    host = 'online'
     // A turn just sent reads as work; one that has waited for room a while says so.
     const waits = (since) =>
       nodes(

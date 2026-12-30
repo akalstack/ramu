@@ -4,8 +4,10 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
+import { appModule } from './tsModule.mjs'
 
 const require = createRequire(import.meta.url)
+const waitingOutbox = appModule('runtime/waitingOutbox')
 const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => String(values?.[key]))
 function load({ online = true, setState = () => {}, native = {} } = {}) {
   const module = { exports: {} }
@@ -23,15 +25,22 @@ function load({ online = true, setState = () => {}, native = {} } = {}) {
         if (id === '@ramu/shared/outbox') return { uploadStep: () => null }
         if (id === 'react') return { useState: () => [false, setState], useEffect() {} }
         if (id === 'react-native' && Object.keys(native).length) return native
-        if (id === '../runtime/store') return { useStore: () => ({ language: 'en', isOnline: () => online }) }
+        if (id === '../runtime/store')
+          return {
+            useStore: () => ({
+              language: 'en',
+              outbox: [],
+              computers: [{ id: 'host', status: online ? 'online' : 'offline' }],
+              isOnline: () => online,
+            }),
+          }
         if (id === '../theme') return { useTheme: () => ({ c: {} }), radius: {}, space: {}, font: {} }
         if (id === '../i18n') return { useT: () => ({}), useSay: () => fill }
         // What the host's copy shows: the message without the context Ramu sent with it.
         if (id === '../runtime/transcript')
-          return {
-            visibleText: (text) => text.replace(/\n<ramu-context>[\s\S]*$/, ''),
-            heldBehind: () => undefined,
-          }
+          return { visibleText: (text) => text.replace(/\n<ramu-context>[\s\S]*$/, '') }
+        if (id === '../runtime/waitingOutbox') return waitingOutbox
+        if (id === '../runtime/useSendsLasting') return { useSendsLasting() {} }
         return new Proxy({}, { get: (_, key) => key })
       },
     },
@@ -40,7 +49,7 @@ function load({ online = true, setState = () => {}, native = {} } = {}) {
 }
 function footer(online, state = 'sending', setState) {
   return load({ online, setState }).OutboxFooter({
-    item: { id: 'a', text: 'Hello', state, mode: 'send', createdAt: 1_700_000_000_000 },
+    item: { id: 'a', computerId: 'host', text: 'Hello', state, mode: 'send', createdAt: 1_700_000_000_000 },
     computer: 'Mac',
     onEdit() {},
   })
@@ -91,14 +100,25 @@ test('a delivery in doubt is one line, stays cancellable and keeps its reason un
 })
 
 test('only what needs the person reads as waiting', () => {
-  const { outboxDelivering } = load()
+  const { outboxDelivering } = waitingOutbox
   const item = { state: 'waiting' }
-  assert.equal(outboxDelivering(item, true, false), true)
-  assert.equal(outboxDelivering(item, false, false), false)
-  assert.equal(outboxDelivering({ ...item, held: true }, true, false), false)
-  assert.equal(outboxDelivering(item, true, true), false)
-  assert.equal(outboxDelivering({ state: 'accepted' }, false, true), true)
-  assert.equal(outboxDelivering({ state: 'uncertain' }, true, false), false)
+  assert.equal(outboxDelivering(item, 'online', false), true)
+  assert.equal(outboxDelivering(item, 'offline', false), false)
+  assert.equal(outboxDelivering({ ...item, held: true }, 'online', false), false)
+  assert.equal(outboxDelivering(item, 'online', true), false)
+  assert.equal(outboxDelivering({ state: 'accepted' }, 'offline', true), true)
+  assert.equal(outboxDelivering({ state: 'uncertain' }, 'online', false), false)
+})
+
+test('a message sent again by itself says so from one try to the next', () => {
+  for (const state of ['uncertain', 'waiting', 'sending']) {
+    const line = load().OutboxFooter({
+      item: { id: 'a', text: 'Hello', state, mode: 'send', createdAt: 1, failedAt: 2, once: true, resent: 1 },
+      computer: 'Mac',
+      onEdit() {},
+    }).props.status.props.children[0].props.children[1]
+    assert.equal(words(line), 'Trying again')
+  }
 })
 
 test('the new thread screen draws its message as the sent message’s bubble', () => {

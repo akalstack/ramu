@@ -3,7 +3,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { DEFAULT_APP_PREFERENCES } from '@ramu/shared/types'
-import { appPreferences } from '../src/ipc/preferences'
+import { appPreferences, appPreferencesSchema } from '../src/ipc/preferences'
+import { applySettingEdits } from '../src/sharedSettings'
+import { portableSettings } from '@ramu/shared/settingsCompatibility'
 import { SettingsStore } from '../src/settings/settingsStore'
 
 const saved = (notifications: Record<string, unknown>) =>
@@ -77,5 +79,20 @@ it('keeps every kind turned off before the switches off, through the write that 
     notifyFinished: true,
     notifyFailures: true,
     notifyRoutines: true,
+  })
+})
+
+it('changes both halves of Needs you when an earlier app or an agent changes one', () => {
+  const current = appPreferences.parse(DEFAULT_APP_PREFERENCES)
+  const edited = (path: string, value: boolean, from = current) => {
+    const field = portableSettings(appPreferencesSchema, from).find((entry) => entry.path === path)!
+    const edit = { path, schema: field.schema, before: field.value, value }
+    return applySettingEdits(appPreferencesSchema, appPreferences, from, [edit])
+  }
+  const off = edited('notifications.notifyApprovals', false)
+  expect(off.notifications).toMatchObject({ notifyApprovals: false, notifyQuestions: false, notifyFailures: true })
+  expect(edited('notifications.notifyQuestions', true, off).notifications).toMatchObject({
+    notifyApprovals: true,
+    notifyQuestions: true,
   })
 })

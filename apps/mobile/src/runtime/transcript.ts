@@ -891,14 +891,17 @@ export const ONCE_RETRY_MAX_MS = 300_000
  * made. A new thread is left for the person, since making it twice would make two threads.
  */
 export function resendsItself(item: OutboxItem, now = Date.now()): boolean {
-  if ((item.kind !== 'message' && !item.once) || item.held || item.failedAt === undefined) return false
-  const resent = item.resent ?? 0
-  if (item.once) return now - item.failedAt >= Math.min(ONCE_RETRY_FIRST_MS * 2 ** resent, ONCE_RETRY_MAX_MS)
-  return resent < 1 && now - item.failedAt >= RESEND_AFTER_MS
+  if (item.held || item.failedAt === undefined || !goesAgain(item)) return false
+  const wait = item.once ? Math.min(ONCE_RETRY_FIRST_MS * 2 ** (item.resent ?? 0), ONCE_RETRY_MAX_MS) : RESEND_AFTER_MS
+  return now - item.failedAt >= wait
 }
 
+/** Whether a message in doubt goes again by itself at some point, so nothing is asked of the person meanwhile. */
+export const goesAgain = (item: OutboxItem): boolean =>
+  item.failedAt !== undefined && (!!item.once || (item.kind === 'message' && (item.resent ?? 0) < 1))
+
 /** A message that holds back the ones behind it in its thread until the person, or a retry, settles it. */
-const holdsThread = (item: OutboxItem) =>
+export const holdsThread = (item: OutboxItem) =>
   !!item.held ||
   !!item.attachments?.some(isUploading) ||
   item.state === 'uncertain' ||

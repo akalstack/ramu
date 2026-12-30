@@ -168,3 +168,22 @@ test('useHostSettings keeps rendered settings visible when the same host reconne
   assert.equal(refreshed.state.status, 'ready')
   assert.equal(refreshed.read('threadsStartThreads'), false)
 })
+
+test('useHostSettings saves both halves of Needs you when its switch changes', async () => {
+  const half = (path) => ({ path, value: true, schema: { type: 'boolean' }, agentMayChange: true })
+  const settings = [half('notifications.notifyApprovals'), half('notifications.notifyQuestions')]
+  const h = harness({
+    computers: [{ id: 'a', name: 'Studio', status: 'online' }],
+    appPreferences: {},
+    drafts: {},
+    setDraft() {},
+    invoke: async () => ({ protocol: 1, settings }),
+  })
+  h.render('a')
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  h.render('a').set('notifications.notifyQuestions', false)
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  const saved = JSON.stringify(h.calls.filter(([, method]) => method !== 'settings.portable'))
+  assert.match(saved, /notifyApprovals/)
+  assert.match(saved, /notifyQuestions/)
+})

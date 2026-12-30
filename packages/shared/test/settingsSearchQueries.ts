@@ -73,7 +73,8 @@ export const SEARCH_CASES: SearchCase[] = [
   q('dock icon', 'Bounce the Dock icon when Ramu needs you'),
   q('mute sound', 'Notification sound'),
   q('finished notification', 'Finished work'),
-  q('approval notification', 'Approvals'),
+  q('approval notification', 'Needs you'),
+  q('question notification', 'Needs you'),
   // Typos
   q('lanugage', 'Language'),
   q('notifcations', ...NOTICES, ...QUIET),

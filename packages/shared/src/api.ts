@@ -3219,7 +3219,8 @@ export type PushEvents = {
   'hostBrowser:present': BrowserTabInfo
   /** Explicit agent presentation request; never navigates or activates another host/thread. */
   'browser:present': BrowserTabInfo
-  'agent:event': { sessionId: string; event: AgentEvent; seq?: number; revision?: number }
+  /** `routineRun` on an idle state: a routine's run is still under way there, and its end comes as a notice of its own. */
+  'agent:event': { sessionId: string; event: AgentEvent; seq?: number; revision?: number; routineRun?: true }
   /** The chat's transcript was cut back: events from `seq` on are gone. */
   'agent:rewound': { sessionId: string; seq: number }
   'usage:changed': UsageReading[]

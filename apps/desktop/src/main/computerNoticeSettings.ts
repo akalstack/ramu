@@ -2,6 +2,7 @@ import {
   computerNoticesFrom,
   computerNoticesFromHost,
   DEFAULT_COMPUTER_NOTICES,
+  savedComputerNotices,
   type ComputerNotices,
 } from '@ramu/shared/chat/computerNotices'
 import { noticeSwitches, type NotificationPreferences } from '@ramu/shared/chat/noticeRouting'
@@ -38,6 +39,6 @@ export class ComputerNoticeSettings {
   private async takeFromHost() {
     const notifications = await this.options.hostNotifications().catch(() => undefined)
     if (!notifications || computerNoticesFrom(this.options.saved())) return
-    this.options.save(JSON.stringify(computerNoticesFromHost(noticeSwitches(notifications))))
+    this.options.save(savedComputerNotices(computerNoticesFromHost(noticeSwitches(notifications))))
   }
 }
