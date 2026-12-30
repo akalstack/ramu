@@ -13,9 +13,11 @@ import {
   notifies,
   noticeSwitches,
   NOTICE_EVENTS,
-  NOTICE_SWITCH,
   noticeEvent,
-  requestedBy,
+  pairedSetting,
+  showsArtifactChoice,
+  switchesFor,
+  withPairedSettings,
   type QuietHours,
 } from '../src/chat/noticeRouting'
 
@@ -103,35 +105,32 @@ it('reads the switches from settings of any age', () => {
     notifyReviews: false,
     notifyFailures: true,
   })
-  expect(noticeSwitches({ muted: ['input'], notifyQuestions: true } as never)).toMatchObject({
-    notifyApprovals: false,
-    notifyQuestions: true,
-  })
+  // Approvals and questions are one choice now: where the saved two differ, the louder counts, for both.
+  for (const saved of [
+    { muted: ['input'], notifyQuestions: true },
+    { notifyApprovals: true, notifyQuestions: false },
+  ])
+    expect(noticeSwitches(saved as never)).toMatchObject({ notifyApprovals: true, notifyQuestions: true })
+  expect(noticeSwitches({ notifyApprovals: false, notifyQuestions: false }).notifyQuestions).toBe(false)
 })
 
 it('stops exactly its own event with each switch', () => {
-  const all = Object.fromEntries(NOTICE_EVENTS.map((event) => [NOTICE_SWITCH[event], true])) as never
+  const all = noticeSwitches({ notifyFinished: true })
   for (const off of NOTICE_EVENTS) {
-    const switches = { ...(all as object), [NOTICE_SWITCH[off]]: false } as never
+    const switches = { ...all, ...switchesFor(off, false) }
     expect(NOTICE_EVENTS.filter((event) => !notifies(switches, event))).toEqual([off])
   }
 })
 
-it('knows the event of every kind, and what a thread that stopped asked for', () => {
+it('knows the event of every kind', () => {
   expect(NOTICE_KINDS.map(noticeEvent)).toEqual([
-    'questions',
+    'needs-you',
     'failures',
     'finished',
     'routines',
     'reviews',
     'artifacts',
   ])
-  expect(requestedBy({ kind: 'permission-request' })).toBe('approvals')
-  expect(requestedBy({ kind: 'question' })).toBe('questions')
-  expect(requestedBy({ kind: 'elicitation' })).toBe('questions')
-  expect(requestedBy({ kind: 'question-state', waiting: true })).toBe('questions')
-  expect(requestedBy({ kind: 'question-state', waiting: false })).toBeNull()
-  expect(requestedBy({ kind: 'text' })).toBeNull()
 })
 
 it('sends each kind of notice to the place that lists it, never to an empty Needs you', () => {
@@ -154,4 +153,31 @@ it('opens Needs you for notices sent together only when one of them waits on the
   expect(mergedDestination(['done', 'done'])).toBe('work')
   expect(mergedDestination(['review', 'review'])).toBe('pull-requests')
   expect(mergedDestination(['review', 'artifacts'])).toBe('work')
+})
+
+it('changes both halves of Needs you together, and nothing else', () => {
+  const [approvals, questions] = ['notifications.notifyApprovals', 'notifications.notifyQuestions']
+  expect([pairedSetting(approvals!), pairedSetting(questions!)]).toEqual([questions, approvals])
+  expect(
+    withPairedSettings([
+      [questions!, false],
+      ['notifications.notifyFinished', true],
+    ] as const),
+  ).toEqual([
+    [questions, false],
+    [approvals, false],
+    ['notifications.notifyFinished', true],
+  ])
+  const both = [
+    [questions!, true],
+    [approvals!, true],
+  ] as const
+  expect(withPairedSettings(both)).toEqual(both)
+})
+
+it('offers the Artifacts choice once an artifact may notify, or when it was changed', () => {
+  expect(showsArtifactChoice(undefined, false)).toBe(false)
+  expect(showsArtifactChoice([{ grants: {} }, { grants: { notify: false } }], false)).toBe(false)
+  expect(showsArtifactChoice([{ grants: {} }, { grants: { notify: true } }], false)).toBe(true)
+  expect(showsArtifactChoice(undefined, true)).toBe(true)
 })

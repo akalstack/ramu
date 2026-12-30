@@ -537,6 +537,8 @@ const promptKey = (runId: string) => `routine-run-prompt:${runId}`
 const subjectKey = (runId: string) => `routine-run-subject:${runId}`
 /** Which trigger started a run: a webhook or an event; a run without one came from the clock or Run now. */
 const triggerKey = (runId: string) => `routine-run-trigger:${runId}`
+/** Set while a run goes on whose routine's own message already reached the person at its time. */
+const toldKey = (runId: string) => `routine-run-told:${runId}`
 const stepsKey = (runId: string) => `routine-run-steps:${runId}`
 /** The time a heads-up posted to a chat is about. */
 const postKey = (runId: string) => `routine-run-post:${runId}`
@@ -667,6 +669,18 @@ export class RoutineService {
    * and there is no thread to tell. The routine is deleted right after, so there is nothing to mark done or snooze.
    */
   waitEnded: (routine: Routine, ended: { day: string | null }) => void = () => {}
+
+  /**
+   * A run came to its end in its thread, once per run: after its last step, with its helpers and awaited commands
+   * settled, and never for a later turn there. `reminded` says its routine's own message already told the person.
+   */
+  runEnded: (ended: {
+    runId: string
+    routineId: string
+    sessionId: string
+    outcome: 'done' | 'failed'
+    reminded: boolean
+  }) => void = () => {}
 
   /** The next moment something is due: a time, or a heads-up or snoozed message before it. */
   private nextDue(
@@ -1193,6 +1207,14 @@ export class RoutineService {
   hasSession(sessionId: string): boolean {
     return Boolean(this.db.prepare('SELECT 1 FROM routine_runs WHERE session_id=? LIMIT 1').get(sessionId))
   }
+  /** Whether a routine's run is still under way in this session, so a turn that ends there is the run's, not its end. */
+  running(sessionId: string): boolean {
+    return Boolean(
+      this.db
+        .prepare("SELECT 1 FROM routine_runs WHERE session_id=? AND status IN ('running','needs-input') LIMIT 1")
+        .get(sessionId),
+    )
+  }
   runs(id?: string): RoutineRun[] {
     return (
       this.db
@@ -1538,8 +1560,8 @@ export class RoutineService {
     for (const run of runs) {
       this.closeApproval(run.id)
       this.db
-        .prepare('DELETE FROM app_state WHERE key IN (?, ?, ?)')
-        .run(promptKey(run.id), stepsKey(run.id), postKey(run.id))
+        .prepare('DELETE FROM app_state WHERE key IN (?, ?, ?, ?)')
+        .run(promptKey(run.id), stepsKey(run.id), postKey(run.id), toldKey(run.id))
     }
     this.db.prepare('DELETE FROM app_state WHERE key=?').run(logKey(id))
     this.db.prepare('DELETE FROM routines WHERE id=?').run(id)
@@ -2130,8 +2152,23 @@ export class RoutineService {
     if (s.steps?.length) this.saveSteps(runId, { steps: s.steps, at: 0, phase: 'agent', fixes: 0 })
   }
   private setRun(runId: string, status: RoutineRun['status'], error: string | null = null): void {
+    const before = this.db
+      .prepare('SELECT status, session_id AS sessionId, routine_id AS routineId FROM routine_runs WHERE id=?')
+      .get(runId) as Pick<RoutineRun, 'status' | 'sessionId' | 'routineId'> | undefined
     this.db.prepare('UPDATE routine_runs SET status=?, error=COALESCE(?, error) WHERE id=?').run(status, error, runId)
     if (status !== 'running' && status !== 'queued') this.endPlanUse(runId)
+    if (
+      (status === 'completed' || status === 'failed') &&
+      before?.sessionId &&
+      (before.status === 'running' || before.status === 'needs-input')
+    ) {
+      const reminded = this.workspace.getAppState(toldKey(runId), false)
+      if (reminded) this.db.prepare('DELETE FROM app_state WHERE key=?').run(toldKey(runId))
+      try {
+        const outcome = status === 'completed' ? 'done' : 'failed'
+        this.runEnded({ runId, routineId: before.routineId, sessionId: before.sessionId, outcome, reminded })
+      } catch {}
+    }
     if (status === 'failed') {
       const row = this.db.prepare('SELECT routine_id AS id FROM routine_runs WHERE id=?').get(runId) as
         { id: string } | undefined
@@ -2367,7 +2404,10 @@ export class RoutineService {
           else if (!s.prompt && !postsMessage(s))
             this.db.prepare("UPDATE routine_runs SET status='completed', attempts=1 WHERE id=?").run(run.id)
           // A group post goes out with the queued runs below, which record whether it arrived.
-          if (!skipped && !postsMessage(s)) this.sendMessage(s, latest, null)
+          if (!skipped && !postsMessage(s)) {
+            this.sendMessage(s, latest, null)
+            if (s.message && s.prompt) this.workspace.setAppState(toldKey(run.id), true)
+          }
           const next = this.nextDue(s, now)
           this.db
             .prepare('UPDATE routines SET next_run_at=?, state=? WHERE id=?')
@@ -2549,14 +2589,7 @@ export class RoutineService {
           continue
         }
         const { status, error } = this.outcome(run)
-        if (status !== run.status) {
-          this.db
-            .prepare('UPDATE routine_runs SET status=?, error=COALESCE(?, error) WHERE id=?')
-            .run(status, error, run.id)
-          if (status !== 'running') this.endPlanUse(run.id)
-          if (status === 'failed') this.pauseAfterFailures(run.routineId)
-          this.changed()
-        }
+        if (status !== run.status) this.setRun(run.id, status, error)
       }
       await this.sendAnswers(now)
     } finally {

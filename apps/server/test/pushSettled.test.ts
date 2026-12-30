@@ -158,22 +158,39 @@ it('opens the list that holds what a push is about', async () => {
   expect(await sent(3)).toMatchObject({ target: 'devices' })
 })
 
-it('says whether a thread stopped on an approval or a question, and that a run that could not start is a routine’s', async () => {
+it('counts a run that could not start, and the end of a run, as a routine’s', async () => {
   const push = registered()
-  const events: (string | undefined)[] = []
-  push.route = (notice) => void events.push(notice.event)
-  const ask = (event: object) => {
-    push.observe(session('s'), state('running'))
-    push.observe(session('s'), event as AgentEvent)
-    push.observe(session('s'), state('needs-input'))
-  }
-  ask({ kind: 'permission-request', requestId: 'p' })
-  ask({ kind: 'question', requestId: 'q', questions: [] })
-  ask({ kind: 'question-state', requestId: 'q', waiting: true })
-  ask({ kind: 'permission-request', requestId: 'p2' })
+  const routed: { id: string; kind: string; event?: string }[] = []
+  push.route = ({ id, kind, event }) => void routed.push({ id, kind, ...(event ? { event } : {}) })
   await push.deliverRoutineFailure('run')
   await push.deliverDevice('pairing:1', 'A device is asking to pair.')
-  expect(events).toEqual(['approvals', 'questions', 'questions', 'approvals', 'routines', 'device'])
+  await push.deliverRunEnd(session('s'), 'r1', 'done')
+  await push.deliverRunEnd(session('s'), 'r2', 'failed')
+  expect(routed).toEqual([
+    { id: 'routine-run:run', kind: 'failed', event: 'routines' },
+    { id: 'pairing:1', kind: 'input', event: 'device' },
+    { id: 'routine-run:r1:ended', kind: 'done', event: 'routines' },
+    // A failure stays under Failed work.
+    { id: 'routine-run:r2:ended', kind: 'failed' },
+  ])
+  // A thread that reports to a chat leaves telling the person to that chat.
+  push.reported = () => true
+  await push.deliverRunEnd(session('s'), 'r3', 'done')
+  expect(routed).toHaveLength(4)
+})
+
+it('leaves a turn inside a run to the run’s end, and what is asked there later to Finished work', () => {
+  const push = registered()
+  const routed: string[] = []
+  push.route = ({ id }) => void routed.push(id.replace(/\d+$/, 'at'))
+  push.observe(session('s'), state('running'))
+  push.observe(session('s'), state('idle'), null, 0, true)
+  expect(routed).toEqual([])
+  push.observe(session('s'), { kind: 'user', text: 'And tomorrow?' } as AgentEvent)
+  push.observe(session('s'), state('running'))
+  push.observe(session('s'), state('idle'))
+  expect(routed).toHaveLength(1)
+  expect(routed[0]).toContain('agent:s:done')
 })
 
 describe('what a push about one thread says', () => {

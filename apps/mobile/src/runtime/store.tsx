@@ -98,7 +98,8 @@ import type { PushArgs } from '@ramu/shared/pushChannels'
 import type { BackgroundActivity } from '@ramu/shared/chat/activity'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
 import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
-import { NOTICE_SWITCH, noticeSwitches, requestedBy } from '@ramu/shared/chat/noticeRouting'
+import { endedRuns } from '@ramu/shared/reminders'
+import { NOTICE_SWITCH, noticeSwitches } from '@ramu/shared/chat/noticeRouting'
 import type { LimitRetryResult } from '@ramu/shared/chat/providerWait'
 import type {
   AgentEvent,
@@ -690,8 +691,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const gapReads = useRef(new Map<string, ReturnType<typeof setTimeout>>())
   const threadsReading = useRef(new Map<string, { live: PushEvents['agent:event'][]; done: Promise<void> }>())
   const listeners = useRef(new Map<string, Set<(...args: PushArgs) => void>>())
-  /** What each session last asked for, which says what its `needs-input` state is about. */
-  const askedFor = useRef(new Map<string, 'approvals' | 'questions'>())
   const refreshing = useRef(new Map<string, Promise<void>>())
   // A host's list says nothing of a thread that got its place here after that read of it began: how many reads had
   // begun when each did, by its id on this phone.
@@ -1096,6 +1095,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }, GAP_MS),
     )
   }
+  /** Shows a banner in the app about a thread, in place of an earlier one about it. */
+  const notifyThread = (id: string, taskId: string, title: string, body: string) => {
+    const chatId = ref.current.chats.find((c) => c.computerId === id && c.taskId === taskId)?.id ?? scoped(id, taskId)
+    setNotifications((n) =>
+      [
+        ...n.filter((x) => !(x.computerId === id && x.chatId === chatId)),
+        { computerId: id, chatId, title, body },
+      ].slice(-30),
+    )
+  }
   const receive = (id: string, ...[channel, payload]: PushArgs) => {
     if (channel === 'agent:event') {
       const key = scoped(id, payload.sessionId)
@@ -1115,20 +1124,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       const chat = ref.current.chats.find((c) => c.computerId === id && c.sessionId === payload.sessionId)
       const e = payload.event as AgentEvent
-      const asks = requestedBy(e)
-      if (asks) askedFor.current.set(key, asks)
       // What the host's switches turned off is only in Needs you and on the thread's row.
       const about =
         e.kind === 'state'
           ? e.state === 'failed'
             ? 'failures'
             : e.state === 'needs-input'
-              ? (askedFor.current.get(key) ?? 'questions')
-              : e.state === 'idle'
+              ? 'needs-you'
+              : // A routine's run says itself when all of it ended, in the host's notices.
+                e.state === 'idle' && !payload.routineRun
                 ? 'finished'
                 : null
           : e.kind === 'question' || (e.kind === 'goal' && e.goal?.status === 'turn-limit')
-            ? 'questions'
+            ? 'needs-you'
             : null
       const notify = chat && about && noticeSwitches(appPreferencesRef.current[id]?.notifications)[NOTICE_SWITCH[about]]
       if (notify)
@@ -1217,20 +1225,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           },
         ],
       )
-    } else if (channel === 'notices:changed') setNotices((i) => ({ ...i, [id]: payload }))
-    else if (channel === 'activity:changed') setActivity((a) => ({ ...a, [id]: payload }))
+    } else if (channel === 'notices:changed') {
+      const switches = noticeSwitches(appPreferencesRef.current[id]?.notifications)
+      for (const ended of endedRuns(payload, noticesRef.current[id], Date.now()))
+        if (switches[NOTICE_SWITCH[ended.kind === 'failed' ? 'failures' : 'routines']])
+          notifyThread(id, ended.taskId, ended.title, ended.body)
+      setNotices((i) => ({ ...i, [id]: payload }))
+    } else if (channel === 'activity:changed') setActivity((a) => ({ ...a, [id]: payload }))
     else if (channel === 'usage:changed') change((s) => ({ ...s, usage: { ...s.usage, [id]: payload } }))
-    else if (channel === 'notify:inapp') {
-      const chatId =
-        ref.current.chats.find((c) => c.computerId === id && c.taskId === payload.taskId)?.id ??
-        scoped(id, payload.taskId)
-      setNotifications((n) =>
-        [
-          ...n.filter((x) => !(x.computerId === id && x.chatId === chatId)),
-          { computerId: id, chatId, title: payload.title, body: payload.body },
-        ].slice(-30),
-      )
-    }
+    else if (channel === 'notify:inapp') notifyThread(id, payload.taskId, payload.title, payload.body)
     for (const listener of listeners.current.get(id) ?? []) listener(...([channel, payload] as PushArgs))
   }
   const refresh = (id: string, depth: RefreshDepth = false): Promise<void> => {

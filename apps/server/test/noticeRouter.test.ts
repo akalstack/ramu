@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   DEFAULT_NOTIFICATION_PREFERENCES,
   NOTICE_EVENTS,
-  NOTICE_SWITCH,
+  switchesFor,
   type NoticeEvent,
   MERGE_MS,
   SECOND_TRY_MS,
@@ -104,11 +104,10 @@ it('sends a finished thread only with Finished work on, and the rest by default'
 
 it('stops exactly the event each switch names, and never a device asking to pair', () => {
   const events: [NoticeEvent | 'device', Partial<RoutedNotice>][] = [
-    ['approvals', { kind: 'input', event: 'approvals' }],
-    ['questions', { kind: 'input', event: 'questions' }],
+    ['needs-you', { kind: 'input' }],
     ['finished', { kind: 'done' }],
     ['failures', { kind: 'failed' }],
-    ['routines', { kind: 'scheduled' }],
+    ['routines', { kind: 'done', event: 'routines' }],
     ['reviews', { kind: 'review' }],
     ['artifacts', { kind: 'artifacts' }],
     ['device', { kind: 'input', event: 'device' }],
@@ -117,7 +116,7 @@ it('stops exactly the event each switch names, and never a device asking to pair
     pushes = []
     remembered = []
     preferences = { ...structuredClone(DEFAULT_NOTIFICATION_PREFERENCES), notifyFinished: true }
-    preferences[NOTICE_SWITCH[off]] = false
+    Object.assign(preferences, switchesFor(off, false))
     const routes = router()
     for (const [name, extra] of events) routes.notify(notice(name, extra))
     vi.advanceTimersByTime(MERGE_MS)
@@ -133,7 +132,7 @@ it('stops exactly the event each switch names, and never a device asking to pair
 it('drops a notice whose event was switched off while it waited for quiet hours or its second try', () => {
   preferences.quietHours = { enabled: true, start: '09:00', end: '11:00' }
   const routes = router()
-  routes.notify(notice('ask', { kind: 'input', event: 'questions', blocker: true }))
+  routes.notify(notice('ask', { kind: 'input', blocker: true }))
   routes.notify(notice('fail', { kind: 'failed' }))
   preferences.notifyQuestions = false
   vi.advanceTimersByTime(SECOND_TRY_MS + MERGE_MS)

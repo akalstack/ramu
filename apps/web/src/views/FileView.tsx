@@ -643,7 +643,8 @@ export function FileView(props: { taskId: string; view: FileViewDesc; binding: R
             path={path}
           />
         )}
-        <div className="min-h-0 flex-1">
+        {/* A flex column: a text file takes its height from the one around it. */}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {(isMedia(path) || isTable(path)) && !(text && source) ? (
             <MediaFileView {...props} onViewSource={text ? () => setSource(true) : undefined} />
           ) : (

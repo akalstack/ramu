@@ -15,6 +15,11 @@ export interface NeedsYouNotice {
   kind: 'done' | 'input' | 'failed' | 'usage' | 'reminder' | 'review' | 'artifact' | 'model'
   /** The routine a `reminder` came from, for **Done** and **Snooze**. */
   routineId?: string
+  /**
+   * The routine run whose end this `done` or `failed` notice tells, only while the person was not told of it another
+   * way: apps announce it under their **Routines** (or **Failed work**) choice, as no thread event does.
+   */
+  routineRun?: string
   title: string
   body: string
   at: number

@@ -56,8 +56,9 @@ beforeEach(() => {
     autoResumeOf: () => true,
     getGoal: () => null,
     queued: () => [],
-    get: () => ({ id: 'session', state, cwd: dir }),
-    list: () => [{ id: 'session', parentId: null }],
+    context: () => null,
+    get: () => ({ id: 'session', state, cwd: dir, settings: DEFAULT_AGENT_SETTINGS }),
+    list: () => [{ id: 'session', parentId: null, state, settings: DEFAULT_AGENT_SETTINGS }],
     submit,
     goalProbes: { snapshot: async () => null, verify },
     askRoutineApproval: ask,
@@ -73,6 +74,7 @@ beforeEach(() => {
   } as unknown as AgentService
 })
 afterEach(() => {
+  vi.restoreAllMocks()
   db.close()
   rmSync(dir, { recursive: true, force: true })
 })
@@ -97,6 +99,55 @@ describe('steps in a routine', () => {
     expect(run(service, s.id)).not.toHaveProperty('step')
     expect(submit).not.toHaveBeenCalled()
     expect(db.prepare("SELECT 1 FROM app_state WHERE key LIKE 'routine-run-steps:%'").get()).toBeUndefined()
+  })
+
+  /** The ends a service tells of, with whether the routine's own message came first. */
+  const endsOf = (service: RoutineService) => {
+    const ends: string[] = []
+    service.runEnded = ({ sessionId, outcome, reminded }) =>
+      void ends.push(`${sessionId} ${outcome}${reminded ? ' reminded' : ''}`)
+    return ends
+  }
+
+  it('tells of a run’s end once, after its last step, and not of a later turn in its thread', async () => {
+    const service = new RoutineService(db, ws, agents, () => {})
+    const ends = endsOf(service)
+    const s = await started(service, [{ kind: 'ask', prompt: 'Summarise' }])
+    expect(service.running('session')).toBe(true)
+    await service.tick(DUE + 60_000)
+    expect(ends).toEqual([])
+    state = 'idle'
+    await service.tick(DUE + 120_000)
+    expect(ends).toEqual(['session done'])
+    expect(service.running('session')).toBe(false)
+    // The person goes on in the thread: the run is over.
+    state = 'running'
+    await service.tick(DUE + 180_000)
+    state = 'idle'
+    await service.tick(DUE + 240_000)
+    expect(run(service, s.id).status).toBe('completed')
+    expect(ends).toHaveLength(1)
+  })
+
+  it('says a run’s own message came first, for that run only', async () => {
+    const service = new RoutineService(db, ws, agents, () => {})
+    const ends = endsOf(service)
+    const s = service.save(
+      { ...input(), message: 'Morning brief', thread: 'new' },
+      undefined,
+      at('2026-10-09T00:00:00Z'),
+    )
+    await service.tick(DUE)
+    state = 'idle'
+    await service.tick(DUE + 60_000)
+    state = 'running'
+    // Started by hand, it sends no message, so its end is the only news.
+    vi.spyOn(Date, 'now').mockReturnValue(DUE + 90_000)
+    service.runNow(s.id)
+    await vi.waitFor(() => expect(service.runs(s.id).map((entry) => entry.status)).toContain('running'))
+    state = 'idle'
+    await service.tick(DUE + 120_000)
+    expect(ends).toEqual(['session done reminded', 'session done'])
   })
 
   it('refuses more than ten steps and an empty one', () => {

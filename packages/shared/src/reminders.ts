@@ -10,9 +10,33 @@ export const routineReminder = (notice: NeedsYouNotice): notice is NeedsYouNotic
 /** A reminder that reaches an app this long after it fired is no longer news: it waits in Needs you. */
 export const REMINDER_NEWS_MS = 10 * 60_000
 
-/** A routine's reminder, or a wait that ended: what is announced as it happens, unlike a routine that was paused. */
+/** The notice of a routine whose run could not start, one per routine. */
+export const failedStartNotice = (routineId: string) => `routine-failed:${routineId}`
+
+/**
+ * A routine's reminder, a wait that ended or a run that could not start: what is announced as it happens, unlike a
+ * routine that was paused.
+ */
 export const reminderNotice = (notice: NeedsYouNotice): boolean =>
-  routineReminder(notice) || (notice.kind === 'reminder' && notice.id.startsWith('wait:'))
+  routineReminder(notice) || (notice.kind === 'reminder' && /^(wait|routine-failed):/.test(notice.id))
+
+/**
+ * The routine runs that ended since `before`, the host's list as this app last had it. Without one the app has just
+ * connected, and what the list holds was news before it looked.
+ */
+export const endedRuns = (
+  notices: readonly NeedsYouNotice[],
+  before: readonly NeedsYouNotice[] | undefined,
+  now: number,
+): NeedsYouNotice[] =>
+  before
+    ? notices.filter(
+        (notice) =>
+          notice.routineRun &&
+          now - notice.at <= REMINDER_NEWS_MS &&
+          !before.some((held) => held.id === notice.id && held.at === notice.at),
+      )
+    : []
 
 export type SnoozeChoice = 'hour' | 'tomorrow' | 'next-week'
 
