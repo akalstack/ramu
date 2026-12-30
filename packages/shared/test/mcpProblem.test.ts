@@ -166,3 +166,12 @@ it('has an Indonesian text for each sentence and state', () => {
 it('shortens an address to its host', () => {
   expect(mcpServerHost(entry().connection)).toBe('mcp.tracker.example')
 })
+
+it('says a server without a sign-in asks for one for a single tool, and not that yours lacks access', () => {
+  const lacks: Partial<Entry> = {
+    status: 'insufficient-permission',
+    problem: { kind: 'insufficient-permission', moreAccess: true },
+  }
+  expect(viewOf('insufficient-permission', lacks)).toMatchObject({ state: 'A tool needs sign-in', action: 'sign-in' })
+  expect(viewOf('insufficient-permission', lacks, { 'mcp-oauth': 'r' }).state).toBe('Needs more access')
+})

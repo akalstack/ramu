@@ -10,7 +10,7 @@ import {
   IdentityName,
   useAccountIdentities,
 } from '../settings/AccountIdentity'
-import { revocationNotice } from '../settings/mcpRevocation'
+import { revocationNotice } from '@ramu/shared/mcpRevocation'
 import { useHost } from '../workspace/HostProvider'
 import { useHostLogins } from './hostLogins'
 
@@ -45,6 +45,7 @@ export function ServerAccounts({
   const refs =
     connection.transport.type === 'http' ? connection.transport.headerSecretRefs : connection.transport.envSecretRefs
   const signedIn = Object.keys(refs).length > 0
+  const hasSignIn = connection.transport.type === 'http' && 'mcp-oauth' in refs
   const disconnect = (id: string) => {
     setNotice(null)
     onAct(async () => setNotice(revocationNotice(await invoke('mcpConnectors.disconnect', id))))
@@ -62,12 +63,20 @@ export function ServerAccounts({
           name={connection.name}
           disabled={disabled}
         />
+        {hasSignIn && (
+          <Button size="sm" variant="ghost" disabled={disabled} onClick={() => onSignIn(connection)}>
+            {t('Sign in again')}
+          </Button>
+        )}
         {signedIn && (
           <Button size="sm" variant="ghost" disabled={disabled} onClick={() => disconnect(connection.id)}>
             {t('Disconnect')}
           </Button>
         )}
       </div>
+      {hasSignIn && entry.status !== 'sign-in-required' && (
+        <p className="m-0 text-caption text-(--text-3)">{t('Signed in')}</p>
+      )}
       {own.map((other) => {
         const who = identity(other.connection.split?.identityId)
         const needsSignIn = other.status === 'sign-in-required' || other.status === 'insufficient-permission'

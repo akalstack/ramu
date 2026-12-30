@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { revocationNotice } from '../src/settings/mcpRevocation'
+import { revocationNotice } from '../src/mcpRevocation'
 
 it('never lets a deleted copy pass for a revoked token', () => {
   expect(revocationNotice('revoked')).toMatch(/asked to revoke/)

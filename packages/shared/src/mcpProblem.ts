@@ -186,6 +186,14 @@ export function mcpProblemView(entry: Entry, t: Translate): McpProblemView | nul
       }
     }
     case 'insufficient-permission':
+      if (problem.moreAccess && !signedIn && !keyed)
+        return {
+          state: t('A tool needs sign-in'),
+          text: t('One of the tools of {name} works only with your account. The others work without signing in.', {
+            name,
+          }),
+          action: 'sign-in',
+        }
       if (problem.moreAccess)
         return {
           state: t('Needs more access'),
