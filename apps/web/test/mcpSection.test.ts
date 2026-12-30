@@ -11,12 +11,15 @@ type Row = {
   status: string
   granted?: unknown[]
   toolCount?: number
+  signingIn?: boolean
+  changes?: unknown
 }
 const state = vi.hoisted(() => ({
   rows: [] as unknown[],
   turnOns: [] as { id: string; resolve(): void; reject(error: Error): void }[],
   notified: [] as [string, string][],
   invoke: vi.fn(),
+  changed: new Set<() => void>(),
 }))
 vi.mock('../src/i18n', () => ({
   useLanguage() {},
@@ -46,7 +49,12 @@ vi.mock('../src/workspace/HostSelection', () => ({
   useHostSelection: () => ({ activeHost: 'studio', select: () => {} }),
 }))
 vi.mock('../src/workspace/workspace', () => {
-  const runtime = { on: () => () => {} }
+  const runtime = {
+    on: (event: string, listen: () => void) => {
+      if (event === 'mcp:changed') state.changed.add(listen)
+      return () => void state.changed.delete(listen)
+    },
+  }
   return { useHostRuntime: () => runtime, useWorkspace: () => ({ composing: null }), onHostEvent: () => () => {} }
 })
 vi.mock('../src/settings/AppSettings', () => ({
@@ -201,4 +209,152 @@ it('tells a failure with its host once the page is left', async () => {
   state.turnOns[0]!.reject(new Error('Connection lost before the host answered'))
   await settle()
   expect(state.notified).toEqual([[expect.stringContaining('connection dropped'), 'Studio']])
+})
+
+const announce = () => act(async () => state.changed.forEach((listen) => listen()))
+/** Answers one method for a test, and leaves the rest as they are. */
+const answer = (method: string, reply: (...args: unknown[]) => unknown) => {
+  const others = state.invoke.getMockImplementation()!
+  state.invoke.mockImplementation(async (asked: string, ...args: unknown[]) =>
+    asked === method ? reply(...args) : others(asked, ...args),
+  )
+}
+
+it('says why an added server could not turn on, with Try again', async () => {
+  state.rows = []
+  answer('mcpConnectors.save', () => {
+    state.rows = [row('deepwiki')]
+    return row('deepwiki').connection
+  })
+  show()
+  fireEvent.click(await screen.findByRole('button', { name: 'Add server' }))
+  fireEvent.change(await screen.findByLabelText('Server URL'), { target: { value: 'https://deepwiki.example/mcp' } })
+  fireEvent.click(buttons('Add server').at(-1)!)
+  await waitFor(() => expect(state.turnOns.map(({ id }) => id)).toEqual(['deepwiki']))
+  // The editor is gone while the server still connects.
+  expect(screen.queryByLabelText('Server URL')).toBeNull()
+  state.turnOns[0]!.reject(new Error('The disk is full'))
+  await waitFor(() => expect(screen.getAllByText('The disk is full').length).toBeGreaterThan(0))
+  fireEvent.click(buttons('Try again')[0]!)
+  await settle()
+  expect(state.turnOns).toHaveLength(2)
+})
+
+it('waits for the sign-in it started, whatever else changes meanwhile', async () => {
+  const waits = { status: 'sign-in-required' }
+  state.rows = [row('alpha', { ...waits, signingIn: false }), row('beta', waits)]
+  answer('mcpConnectors.signIn', () => {
+    state.rows = [row('alpha', { ...waits, signingIn: true }), row('beta', waits)]
+    return { url: 'https://auth.example' }
+  })
+  show()
+  fireEvent.click((await screen.findAllByRole('button', { name: 'Sign in' }))[0]!)
+  await screen.findByText('Signing in…')
+  // Another server's check, or this one's own.
+  await announce()
+  expect(screen.getByText('Signing in…')).toBeTruthy()
+  expect(state.turnOns).toEqual([])
+  state.rows = [row('alpha', { signingIn: false }), row('beta', waits)]
+  await announce()
+  await waitFor(() => expect(state.turnOns.map(({ id }) => id)).toEqual(['alpha']))
+  expect(screen.queryByText('Signing in…')).toBeNull()
+})
+
+it('stops waiting when the sign-in timed out, also on a host that does not say one is open', async () => {
+  const waits = { status: 'sign-in-required' }
+  state.rows = [row('alpha', waits), row('beta')]
+  answer('mcpConnectors.signIn', () => ({ url: 'https://auth.example' }))
+  show()
+  fireEvent.click(await screen.findByRole('button', { name: 'Sign in' }))
+  await screen.findByText('Signing in…')
+  await announce()
+  expect(screen.getByText('Signing in…')).toBeTruthy()
+  state.rows = [row('alpha', { ...waits, checkedAt: 5, reason: 'timed out' } as Partial<Row>), row('beta')]
+  await announce()
+  await waitFor(() => expect(screen.queryByText('Signing in…')).toBeNull())
+  expect(state.turnOns).toEqual([])
+})
+
+it('names what a server changed, and keeps the choices after a look at it', async () => {
+  const tool = { name: 'write', description: 'Deletes it all', inputSchema: { properties: { path: {} } } }
+  const granted = [{ provider: 'codex', accountId: 'default', tools: [{ name: 'write', approval: 'always' }] }]
+  const changes = { catalogRevision: 'c2', changed: ['write'], added: ['new'], removed: ['old'] }
+  state.rows = [row('alpha', { status: 'connected', granted, changes })]
+  answer('mcpConnectors.check', () => ({ catalogRevision: 'c2', tools: [tool] }))
+  show()
+  fireEvent.click(await screen.findByText('Alpha'))
+  await screen.findByText('Changed: write · New, off for now: new · No longer there: old')
+  await settle()
+  fireEvent.click(screen.getByRole('button', { name: 'Review' }))
+  await screen.findByText('Deletes it all')
+  fireEvent.click(screen.getByRole('button', { name: 'Keep my choices' }))
+  await waitFor(() => expect(state.invoke.mock.calls).toContainEqual(['mcpConnectors.acceptChanges', 'alpha', 'c2']))
+})
+
+it('follows one server from being added to being removed', async () => {
+  const granted = [{ provider: 'codex', accountId: 'default', tools: [{ name: 'send', approval: 'connection' }] }]
+  const on = { status: 'connected', granted }
+  /** What the host says next. */
+  const becomes = async (extra: Partial<Row> | null, enabled = true) => {
+    const next = extra && row('alpha', extra)
+    state.rows = next ? [{ ...next, connection: { ...next.connection, enabled } }] : []
+    await announce()
+  }
+  const asked = (method: string) => state.invoke.mock.calls.filter(([name]) => name === method)
+  const theSwitch = () => screen.getAllByRole('switch')[0]!
+  state.rows = [row('alpha', { status: 'sign-in-required' })]
+  answer('mcpConnectors.signIn', () => ({ url: 'https://auth.example' }))
+  show()
+  fireEvent.click(await screen.findByRole('button', { name: 'Sign in' }))
+  await becomes({ status: 'sign-in-required', signingIn: true })
+  await screen.findByText('Signing in…')
+  // Signed in, it is turned on by itself.
+  await becomes({ signingIn: false })
+  await waitFor(() => expect(state.turnOns).toHaveLength(1))
+  state.rows = [row('alpha', on)]
+  await act(async () => state.turnOns[0]!.resolve())
+  fireEvent.click(await screen.findByText('Alpha'))
+  await waitFor(() => expect(theSwitch().getAttribute('aria-checked')).toBe('true'))
+  // An agent finds it down, then up again.
+  await becomes({ ...on, status: 'failed', problem: { kind: 'service-unavailable' } } as Partial<Row>)
+  await screen.findAllByText('Cannot be reached')
+  expect(theSwitch().getAttribute('aria-checked')).toBe('true')
+  await becomes(on)
+  await waitFor(() => expect(screen.queryByText('Cannot be reached')).toBeNull())
+  // Its sign-in ends, one tool needs more access, and it moves: each with what to do, and it stays on.
+  await becomes({ ...on, status: 'sign-in-required', problem: { kind: 'sign-in-required' } } as Partial<Row>)
+  await screen.findAllByRole('button', { name: 'Sign in' })
+  await becomes({
+    ...on,
+    status: 'insufficient-permission',
+    problem: { kind: 'insufficient-permission', moreAccess: true },
+  } as Partial<Row>)
+  await screen.findAllByText('Needs more access')
+  expect(buttons('Sign in').length).toBeGreaterThan(0)
+  await becomes({
+    ...on,
+    status: 'failed',
+    problem: { kind: 'wrong-address', movedTo: 'https://new.example/mcp' },
+  } as Partial<Row>)
+  fireEvent.click(await screen.findByRole('button', { name: 'Use this address' }))
+  await waitFor(() => expect(asked('mcpConnectors.save')).toHaveLength(1))
+  expect(asked('mcpConnectors.save')[0]).toMatchObject([
+    'mcpConnectors.save',
+    { transport: { url: 'https://new.example/mcp' } },
+    'alpha',
+  ])
+  // Another address is another server, so it says that it waits to be turned on.
+  await becomes({ turnOnAgain: true } as Partial<Row>)
+  await screen.findByText('Its address or command changed, so its tools have to be turned on again.')
+  // On again, then off, then removed.
+  await becomes(on)
+  await waitFor(() => expect(theSwitch().getAttribute('aria-checked')).toBe('true'))
+  fireEvent.click(theSwitch())
+  await waitFor(() => expect(asked('mcpConnectors.save')).toHaveLength(2))
+  expect(asked('mcpConnectors.save')[1]![1]).toMatchObject({ enabled: false })
+  await becomes({ status: 'disabled', granted }, false)
+  await waitFor(() => expect(theSwitch().getAttribute('aria-checked')).toBe('false'))
+  await becomes(null)
+  await waitFor(() => expect(screen.queryAllByText('Alpha')).toEqual([]))
+  expect(state.notified).toEqual([])
 })

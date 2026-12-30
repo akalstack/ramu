@@ -21,6 +21,8 @@ const plainName = (name: string) => /^[A-Za-z0-9_-]{1,64}$/.test(name)
 export interface NormalizedMcp {
   name: string
   startupTimeoutMs?: number
+  /** How long one call may take, where the runtime would otherwise give up on it sooner. */
+  toolTimeoutMs?: number
   url?: string
   headers: Record<string, string>
   command?: string
@@ -99,6 +101,8 @@ export function sessionMcpServers(
           {
             name: EXTERNAL_MCP_SERVER,
             startupTimeoutMs: 60_000,
+            // A call can wait on the person's card; the gateway ends one that hangs.
+            toolTimeoutMs: 3_600_000,
             url: connection.externalUrl,
             headers: { Authorization: `Bearer ${connection.token}` },
             args: [],
@@ -141,6 +145,7 @@ export function codexMcpConfig(servers: NormalizedMcp[]): string[] {
     const key = `mcp_servers.${s.name}`
     return [
       `${key}.startup_timeout_sec=${(s.startupTimeoutMs ?? 60_000) / 1000}`,
+      ...(s.toolTimeoutMs ? [`${key}.tool_timeout_sec=${s.toolTimeoutMs / 1000}`] : []),
       ...(s.url
         ? [
             `${key}.url=${JSON.stringify(s.url)}`,
@@ -175,7 +180,10 @@ export function openCodeMcpServers(servers: NormalizedMcp[]): Record<string, Wir
       s.url
         ? {
             type: 'remote',
-            timeout: { startup: s.startupTimeoutMs ?? 60_000 },
+            timeout: {
+              startup: s.startupTimeoutMs ?? 60_000,
+              ...(s.toolTimeoutMs ? { execution: s.toolTimeoutMs } : {}),
+            },
             url: s.url,
             ...(Object.keys(s.headers).length ? { headers: s.headers } : {}),
           }

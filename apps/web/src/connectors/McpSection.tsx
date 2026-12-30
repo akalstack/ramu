@@ -12,9 +12,12 @@ import {
 import {
   type McpConnectorConnection,
   type McpConnectorManagement,
-  type McpConnectorToolChoice,
   mcpServerIsOn,
+  mcpSignInMark,
+  mcpSignInsEnded,
   mcpSwitchStep,
+  readyToTurnOn,
+  type McpSignInsOpen,
 } from '@ramu/shared/mcp'
 import {
   askingChoices,
@@ -98,16 +101,19 @@ export function McpSection({
   const busyOn = (key: string) => key in work.running
   const [openId, setOpenId] = useState<string | null>(null)
   const [editing, setEditing] = useState<McpConnectorConnection | 'new' | null>(null)
-  const [signingIn, setSigningIn] = useState<string | null>(null)
-  const pendingSignIn = useRef<McpConnectorConnection | null>(null)
+  /** Sign-ins started here that have not ended, each tied to its own server. */
+  const [signIns, setSignIns] = useState<McpSignInsOpen>({})
+  const openSignIns = useRef<McpSignInsOpen>({})
+  const waitForSignIns = useCallback((next: McpSignInsOpen) => {
+    openSignIns.current = next
+    setSignIns(next)
+  }, [])
   const { status: sync } = useToolSync()
   const [received, setReceived] = useState<WaitingTool | null>(null)
   const [adding, setAdding] = useState<RecommendedMcpServer | null>(null)
   const [found, setFound] = useState<FoundMcpServers | null>(null)
   const [importing, setImporting] = useState<{ start?: string } | null>(null)
   const [failed, setFailed] = useState<Record<string, string>>({})
-  /** Imported servers connecting for the first time, which can take a while and holds nothing else up. */
-  const [starting, setStarting] = useState<string[]>([])
   const chatApps = useChatApps(invoke)
   useEffect(() => {
     if (!requested) return
@@ -136,34 +142,6 @@ export function McpSection({
   const preferences = useHostPreferences()
   const loginNames = useLoginNames()
   useEffect(() => onHostChanges(on, [], () => void load()), [on, load])
-  useEffect(() => {
-    void load()
-    void invoke('projects.list').then(setProjects, () => {})
-    return on('mcp:changed', () => {
-      setSigningIn(null)
-      const pending = pendingSignIn.current
-      if (pending) {
-        pendingSignIn.current = null
-        void (async () => {
-          const refreshed = await invoke('mcpConnectors.status').catch(() => null)
-          const entry = refreshed?.connections.find((item) => item.connection.id === pending.id)
-          if (
-            entry &&
-            entry.connection.enabled &&
-            entry.status !== 'sign-in-required' &&
-            entry.status !== 'insufficient-permission' &&
-            !entry.granted?.length
-          ) {
-            const logins = await loginsFor(entry.connection)
-            if (logins.length) await invoke('mcpConnectors.turnOn', entry.connection.id, logins).catch(() => {})
-          }
-          void load()
-        })()
-        return
-      }
-      void load()
-    })
-  }, [load, invoke, on, loginsFor])
   /** Whether the server's own state already says this, in the person's language and with what to do about it. */
   const told = useCallback(
     async (id: string, text: string) => {
@@ -192,18 +170,44 @@ export function McpSection({
     )
   }
   // A server copied from another host turns on with that host's tools on: the host kept its choices.
-  const turnOn = (connection: McpConnectorConnection, choices?: Record<string, McpConnectorToolChoice>) =>
-    act(connection.id, async () => {
-      const logins = await loginsFor(connection)
-      try {
-        await invoke('mcpConnectors.turnOn', connection.id, logins, choices)
-      } catch (reason) {
-        // Lost on the way back: it is on there all the same.
-        const fresh = await invoke('mcpConnectors.status').catch(() => null)
-        if (!fresh?.connections.some((entry) => entry.connection.id === connection.id && mcpServerIsOn(entry)))
-          throw reason
-      }
+  const giveTo = async (connection: McpConnectorConnection, given: Entry['granted'] = []) => {
+    const logins = given.length
+      ? given.map(({ provider, accountId }) => ({ provider, accountId }))
+      : await loginsFor(connection)
+    if (!logins.length) throw new Error(t('No agent this server is offered to is signed in here.'))
+    try {
+      await invoke('mcpConnectors.turnOn', connection.id, logins)
+    } catch (reason) {
+      // Lost on the way back: it is on there all the same.
+      const fresh = await invoke('mcpConnectors.status').catch(() => null)
+      if (
+        given.length ||
+        !fresh?.connections.some((entry) => entry.connection.id === connection.id && mcpServerIsOn(entry))
+      )
+        throw reason
+    }
+  }
+  /** Gives a server to the logins that have it, or to every login it is for; its row says why when it could not. */
+  const turnOn = (connection: McpConnectorConnection, given?: Entry['granted']) =>
+    act(connection.id, () => giveTo(connection, given))
+  const turnOnNow = useRef(turnOn)
+  turnOnNow.current = turnOn
+  useEffect(() => {
+    void load()
+    void invoke('projects.list').then(setProjects, () => {})
+    return on('mcp:changed', () => {
+      if (!Object.keys(openSignIns.current).length) return void load()
+      void invoke('mcpConnectors.status').then(
+        (next) => {
+          setStatus(next)
+          const { ended, still } = mcpSignInsEnded(openSignIns.current, next.connections)
+          waitForSignIns(still)
+          for (const entry of ended) if (readyToTurnOn(entry)) void turnOnNow.current(entry.connection, entry.granted)
+        },
+        (reason) => setError({ id: 'page', text: errorText(reason) }),
+      )
     })
+  }, [load, invoke, on, waitForSignIns])
   /** After a long wait: what the host really has decides whether to go on waiting, to be done, or to start over. */
   const tryAgain = async (id: string) => {
     work.waitOn(id)
@@ -238,16 +242,8 @@ export function McpSection({
       if (!Object.keys(problems).length) setImporting(null)
       if (added.length === 1) setOpenId(added[0]!.connection.id)
       // One still missing a key would only fail to connect; its key is asked for instead.
-      for (const { connection } of added.filter((item) => item.ready)) {
-        setStarting((current) => [...current, connection.id])
-        void loginsFor(connection)
-          .then((logins) => (logins.length ? invoke('mcpConnectors.turnOn', connection.id, logins) : undefined))
-          .catch(() => {})
-          .finally(() => {
-            setStarting((current) => current.filter((id) => id !== connection.id))
-            void load()
-          })
-      }
+      // Each connects on its own, holding nothing else up, and its row says why one could not.
+      for (const { connection } of added.filter((item) => item.ready)) void turnOn(connection)
     })
   /**
    * Who uses a server and where. Logins that keep it keep their tools; ones just added get the tools the others have,
@@ -279,14 +275,12 @@ export function McpSection({
   const signIn = (connection: McpConnectorConnection) =>
     act(connection.id, async () => {
       const started = await invoke('mcpConnectors.signIn', connection.id)
+      const fresh = await invoke('mcpConnectors.status').catch(() => null)
+      const entry = fresh?.connections.find((item) => item.connection.id === connection.id)
       if (started) {
-        pendingSignIn.current = connection
-        setSigningIn(connection.id)
+        waitForSignIns({ ...openSignIns.current, [connection.id]: mcpSignInMark(entry) })
         await ramu.invoke('app.openExternal', started.url)
-      } else {
-        const logins = await loginsFor(connection)
-        if (logins.length) await invoke('mcpConnectors.turnOn', connection.id, logins).catch(() => {})
-      }
+      } else if (entry && readyToTurnOn(entry)) await giveTo(connection, entry.granted)
     })
   const add = (definition: Definition) =>
     act('new', async () => {
@@ -294,8 +288,8 @@ export function McpSection({
       setEditing((current) => (current === 'new' ? null : current))
       setAdding(null)
       // A server is useful only once it is on; a sign-in it needs is asked for next.
-      await invoke('mcpConnectors.turnOn', saved.id, await loginsFor(saved)).catch(() => {})
       setOpenId(saved.id)
+      void turnOn(saved)
     })
   /**
    * A server another host sent: added as it is there, then turned on with the same tools on, unless it needs a secret
@@ -309,9 +303,8 @@ export function McpSection({
         setEditing(added.connection)
         return
       }
-      const logins = await loginsFor(added.connection)
-      if (logins.length) await invoke('mcpConnectors.turnOn', added.connection.id, logins).catch(() => {})
       setOpenId(added.connection.id)
+      void turnOn(added.connection)
     })
   const addRecommended = (server: RecommendedMcpServer, use: UseChoice) => {
     const definition = recommendedConnection(server, null, use.providers)
@@ -349,6 +342,7 @@ export function McpSection({
     (server) => server.shared && !server.connectionId && fits(`${server.name} ${server.address}`),
   )
   const waiting = importable(found?.servers ?? []).filter((server) => !server.shared).length
+  const isSigningIn = (entry: Entry) => entry.signingIn ?? entry.connection.id in signIns
   /** Being turned on there already: from another device, or from here before the connection was lost. */
   const connectingFirst = (entry: Entry) => entry.status === 'connecting' && !entry.granted?.length
   const describe = (entry: Entry) => {
@@ -357,11 +351,13 @@ export function McpSection({
     const state = (() => {
       if (work.running[connection.id]?.late) return t('Still waiting for {0}', { 0: hostName })
       if (entry.status === 'disabled') return entry.reason === LOGINS_REMOVED ? t(LOGINS_REMOVED) : t('Off')
-      if (starting.includes(connection.id) || connectingFirst(entry)) return t('Connecting…')
+      if (connectingFirst(entry)) return t('Connecting…')
       if (entry.needs?.length) return t('Needs {0}', { 0: entry.needs.join(', ') })
       const problem = mcpProblemView(entry, t)
       if (problem) return problem.state
+      if (entry.turnOnAgain) return t('Changed, turn it on again')
       if (!entry.granted?.length) return t('Not on yet')
+      if (entry.changes) return t('Tools changed')
       return entry.toolCount ? t('{0} tools', { '0': entry.toolCount }) : ''
     })()
     return [
@@ -388,7 +384,7 @@ export function McpSection({
           {t('Try again')}
         </Button>
       )
-    if (busyOn(connection.id) || starting.includes(connection.id) || connectingFirst(entry))
+    if (busyOn(connection.id) || connectingFirst(entry))
       return <Spinner className="text-muted-foreground" aria-label={t('Working…')} />
     if (entry.status === 'disabled') return null
     if (entry.needs?.length)
@@ -397,9 +393,10 @@ export function McpSection({
           {t(entry.needs.length > 1 ? 'Add keys' : 'Add key')}
         </Button>
       )
-    const fix = mcpProblemView(entry, t)?.action
+    const problem = mcpProblemView(entry, t)
+    const fix = problem?.action
     // A key or an address is changed in the details, which the row opens.
-    if (fix === 'edit' || fix === 'connector') return null
+    if (fix === 'edit' || fix === 'connector' || fix === 'use-address') return null
     if (fix === 'sign-in')
       return (
         <Button size="sm" variant="outline" disabled={!canAdminister} onClick={() => void signIn(connection)}>
@@ -408,9 +405,16 @@ export function McpSection({
       )
     if (!entry.granted?.length)
       return (
-        <Button size="sm" variant="outline" disabled={!canAdminister} onClick={() => void turnOn(connection)}>
-          {t('Turn on')}
-        </Button>
+        <>
+          {entry.offersSignIn && (
+            <Button size="sm" variant="ghost" disabled={!canAdminister} onClick={() => void signIn(connection)}>
+              {t('Sign in')}
+            </Button>
+          )}
+          <Button size="sm" variant="outline" disabled={!canAdminister} onClick={() => void turnOn(connection)}>
+            {problem || error?.id === connection.id ? t('Try again') : t('Turn on')}
+          </Button>
+        </>
       )
     return null
   }
@@ -468,7 +472,7 @@ export function McpSection({
                 <ToolsChoice
                   every
                   entries={status.connections}
-                  disabled={!canAdminister || Object.keys(work.running).length > 0}
+                  disabled={!canAdminister}
                   onChanged={() => void load()}
                 />
               )}
@@ -489,7 +493,7 @@ export function McpSection({
                       }
                       muted={entry.status === 'disabled'}
                       badge={
-                        signingIn === entry.connection.id ? (
+                        isSigningIn(entry) ? (
                           <Badge variant="outline">{t('Signing in…')}</Badge>
                         ) : entry.connector ? (
                           <Badge variant="outline" title={connectorOwns(entry.connector.name)}>
@@ -616,14 +620,14 @@ export function McpSection({
             logins={mcpLogins(preferences, open.connection)}
             {...(loginsOf ? { loginsOf } : {})}
             {...(openFound ? { found: openFound } : {})}
-            signingIn={signingIn === open.connection.id}
+            signingIn={isSigningIn(open)}
             onClose={() => setOpenId(null)}
             onEdit={() => setEditing(open.connection)}
             onSignIn={() => void signIn(open.connection)}
             onSignInAccount={(connection) => void signIn(connection)}
             onCancelSignIn={() => {
-              pendingSignIn.current = null
-              setSigningIn(null)
+              const { [open.connection.id]: _cancelled, ...rest } = openSignIns.current
+              waitForSignIns(rest)
               void invoke('mcpConnectors.cancelSignIn', open.connection.id).catch(() => {})
             }}
             onAct={(work) => void act(open.connection.id, work)}
@@ -634,7 +638,7 @@ export function McpSection({
               )
             }
             onPasteAddress={
-              !isLocal && signingIn === open.connection.id
+              !isLocal && isSigningIn(open)
                 ? (address) => void act(open.connection.id, () => finishSignInFrom(invoke, open.connection.id, address))
                 : undefined
             }
@@ -660,7 +664,7 @@ export function McpSection({
               void act(id, async () => {
                 if (step === 'save' || !open.connection.enabled)
                   await invoke('mcpConnectors.save', { ...definition, enabled }, id)
-                if (step !== 'save') await invoke('mcpConnectors.turnOn', id, await loginsFor(open.connection))
+                if (step !== 'save') await giveTo(open.connection)
               })
             }}
             onUse={(use) => changeUse(open, use)}

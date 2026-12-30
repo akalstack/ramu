@@ -27,6 +27,13 @@ const safeError = () =>
     'The host credential store is unavailable or locked. Unlock it on the execution host, or restart Ramu and the background service, then try again.',
   )
 
+/** The store answered and does not have it, unlike a store that is locked, which still does; it reads the same. */
+export class CredentialAbsentError extends Error {
+  constructor() {
+    super(safeError().message)
+  }
+}
+
 /** OS-backed, host-owned credential storage shared by MCP, Git hosting and provider environment variables.
  * Only opaque references enter SQLite/settings. No native errors or values are returned in status.
  * A replacement gets a new reference; callers publish it only after validating the new connection. */
@@ -118,10 +125,11 @@ export class HostCredentialStore {
     try {
       const entry = await this.entry(scope, reference)
       const value = await entry.getPassword(AbortSignal.timeout(10_000))
-      if (value === null) throw new Error('Credential is absent')
       this.state = 'available'
+      if (value === null) throw new CredentialAbsentError()
       return value
-    } catch {
+    } catch (error) {
+      if (error instanceof CredentialAbsentError) throw error
       this.state = 'unavailable'
       throw safeError()
     }

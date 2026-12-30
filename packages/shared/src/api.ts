@@ -1897,6 +1897,11 @@ export interface RamuMethods extends ArtifactMethods {
   'mcpConnectors.removeAccount'(provider: McpConnectorProviderAccount['provider'], accountId: string): void
   'mcpConnectors.check'(connectionId: string, selection: McpConnectorSelection): Promise<McpConnectorInspection>
   /**
+   * The last lines a local command wrote to its error output, credentials removed, for the server's details. Only who
+   * may change servers reads them: they are the command's own text.
+   */
+  'mcpConnectors.output'(connectionId: string): string[]
+  /**
    * Checks a server once and gives it to every listed provider login, each tool following the access mode, always
    * allowed, or left off; tools not named keep what was chosen before, else follow the access mode. The answer names its
    * tools only; `mcpConnectors.check` describes them.
@@ -1914,6 +1919,8 @@ export interface RamuMethods extends ArtifactMethods {
     choice: import('./mcp').McpServerChoice,
   ): import('./mcp').McpApprovalsBefore
   'mcpConnectors.restoreApprovals'(before: import('./mcp').McpApprovalsBefore): void
+  /** Keeps every tool choice after a look at what the server changed; `catalogRevision` is the one those changes named. */
+  'mcpConnectors.acceptChanges'(connectionId: string, catalogRevision: string): void
   /** Checks every shared connection a login could use again and returns its readiness. */
   'mcpConnectors.recheckAccount'(
     provider: McpConnectorProviderAccount['provider'],

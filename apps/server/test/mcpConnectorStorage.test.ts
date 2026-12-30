@@ -78,7 +78,7 @@ it('retains host identity and approvals in real SQLite and marks interrupted cal
         },
         connection.id,
         'catalog',
-        'read',
+        { name: 'read', inputSchema: { type: 'object' } },
       ).alwaysAllowed,
     ).toBe(true)
   } finally {
@@ -101,4 +101,52 @@ it('rejects forged and changed outcome identities and does not overwrite settled
   } finally {
     db.close()
   }
+})
+
+it('keeps the tools turned off apart from the policy, which 1.2.1 reads without them', () => {
+  const rows = new Map<string, unknown>()
+  const app = {
+    getAppState: <T>(key: string, fallback: T) => structuredClone((rows.get(key) as T) ?? fallback),
+    setAppState: (key: string, value: unknown) => void rows.set(key, structuredClone(value)),
+  }
+  const open = () => {
+    const storage = new McpConnectorStorage(app)
+    return { storage, policy: new McpConnectorPolicy(storage.hostId, storage) }
+  }
+  const { policy } = open()
+  const connection = policy.saveConnection({
+    name: 'Issues',
+    serviceAccountId: 'alice',
+    enabled: true,
+    scope: { hostWide: true, projectIds: [] },
+    providers: ['codex'],
+    transport: { type: 'http', url: 'https://issues.example/mcp', headerSecretRefs: {} },
+  })
+  policy.saveAccount({ provider: 'codex', accountId: 'a', shareApprovals: false })
+  policy.approve({
+    connectionId: connection.id,
+    revision: connection.revision,
+    catalogRevision: 'catalog',
+    provider: 'codex',
+    accountId: 'a',
+    scope: connection.scope,
+    tools: [{ name: 'read', action: 'read', approval: 'connection' }],
+    off: ['write'],
+  })
+  type Saved = { policy: { grants: Record<string, unknown>[] } }
+  const saved = () => rows.get('mcp-connectors:v1') as Saved
+  expect(saved().policy.grants[0]).not.toHaveProperty('off')
+  expect(open().policy.snapshot().grants[0]!.off).toEqual(['write'])
+  open().storage.record(call(connection.hostId))
+  expect(saved().policy.grants[0]).not.toHaveProperty('off')
+  expect(open().policy.snapshot().grants[0]!.off).toEqual(['write'])
+
+  // Saved inside the policy, it is read and moved out.
+  rows.delete('mcp-connector-tools-off:v1')
+  saved().policy.grants[0]!.off = ['write', 'delete']
+  expect(open().policy.snapshot().grants[0]!.off).toEqual(['write', 'delete'])
+  expect(saved().policy.grants[0]).not.toHaveProperty('off')
+  // Approvals another version made in the meantime say nothing about tools that are off.
+  saved().policy.grants[0]!.id = randomUUID()
+  expect(open().policy.snapshot().grants[0]).not.toHaveProperty('off')
 })

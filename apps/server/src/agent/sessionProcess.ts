@@ -352,7 +352,9 @@ export class SessionProcess {
     // session, once no work is running, so the change reaches this thread without a new one.
     const connection = this.connectionFor(s)
     const launched = this.launchServers.get(id)
-    const servers = !claude && launched !== undefined && launched !== this.serversNow(s, connection)
+    const servers =
+      (!claude && launched !== undefined && launched !== this.serversNow(s, connection)) ||
+      this.host.connectorCalls(id)?.outdated() === true
     // The Subagents setting does the same, and for a runner whether the person has asked for one by now. Claude is asked
     // about each call, so there only the setting matters.
     const subagents = this.launchSubagents.get(id)
@@ -864,6 +866,7 @@ export class SessionProcess {
         // Until the agent says it judges these calls itself, Ramu's own rule stands.
         const connectorCalls = this.host.connectorCalls(id)
         connectorCalls?.setReviewed(false)
+        connectorCalls?.launched()
         if (connectorCalls) runner.setConnectorCalls?.(connectorCalls)
         const subagents = this.host.subagentGate()
         const offered = this.subagentsOffered(s, !!connection?.helper, prompt, from)
@@ -946,6 +949,7 @@ export class SessionProcess {
     // Claude's classifier judges every call in Auto, these included, before it would ask here.
     const connectorCalls = this.host.connectorCalls(id)
     connectorCalls?.setReviewed(s.settings.access === 'auto' && !readOnly)
+    connectorCalls?.launched()
     const canUseTool = createCanUseTool({
       settings: s.settings,
       pending,

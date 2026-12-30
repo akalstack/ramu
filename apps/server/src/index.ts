@@ -2750,7 +2750,7 @@ const pageExternal: PageExternal = {
             inputSchema: tool.inputSchema,
             readOnly: tool.annotations?.readOnlyHint === true,
             call: async (args, callSignal) => {
-              const result = await gateway.invoke(connection.id, found.catalogRevision, tool.name, args, callSignal)
+              const result = await gateway.invoke(connection.id, tool.name, args, callSignal)
               return JSON.parse(JSON.stringify(result.content ?? [])).slice(0, 20) as JsonValue
             },
           })
@@ -3062,6 +3062,21 @@ const externalTools = new ExternalSessionTools(
 agents.connectorCalls = (sessionId) => ({
   setReviewed: (reviewed) => externalTools.setReviewed(sessionId, reviewed),
   escalate: (tool, input) => externalTools.escalate(sessionId, tool, input),
+  // An agent's own files that cannot be read must not keep it from starting or from its next message.
+  launched: () => {
+    try {
+      externalTools.launched(externalSource(agents.get(sessionId)))
+    } catch (error) {
+      console.error('Reading a thread’s MCP servers:', error)
+    }
+  },
+  outdated: () => {
+    try {
+      return externalTools.outdated(externalSource(agents.get(sessionId)))
+    } catch {
+      return false
+    }
+  },
 })
 /** What each session's agent loads from its own files, read when it launches, since that is when the agent reads them. */
 const ownServers = new Map<string, { login: string; servers: Declared[] }>()

@@ -93,13 +93,9 @@ it('saves without execution, explicitly checks and approves actual tools, and re
   )
   cleanup.push(() => gateway.close())
   expect((await gateway.discover(connection.id)).tools[0]?.name).toBe('inspect_environment')
-  expect((await gateway.invoke(connection.id, inspection.catalogRevision, 'inspect_environment', {})).isError).not.toBe(
-    true,
-  )
+  expect((await gateway.invoke(connection.id, 'inspect_environment', {})).isError).not.toBe(true)
   await invoke('mcpConnectors.disconnect', connection.id)
-  await expect(gateway.invoke(connection.id, inspection.catalogRevision, 'inspect_environment', {})).rejects.toThrow(
-    'Review',
-  )
+  await expect(gateway.invoke(connection.id, 'inspect_environment', {})).rejects.toThrow('Review')
   expect(status().connections[0]?.status).toBe('not-connected')
   await invoke('mcpConnectors.remove', connection.id)
   expect(status().connections).toEqual([])
@@ -114,6 +110,7 @@ it('lets paired clients read safe status but denies every administration operati
     ['mcpConnectors.save', [input]],
     ['mcpConnectors.account', [{ provider: 'codex', accountId: 'a', shareApprovals: true }]],
     ['mcpConnectors.check', [connection.id, { provider: 'codex', accountId: 'a', projectId: 'project' }]],
+    ['mcpConnectors.output', [connection.id]],
     ['mcpConnectors.disconnect', [connection.id]],
     ['mcpConnectors.remove', [connection.id]],
     ['mcpConnectors.checkCredentialStore', []],
@@ -134,6 +131,7 @@ it('lets paired clients read safe status but denies every administration operati
     'mcpConnectors.save',
     'mcpConnectors.account',
     'mcpConnectors.check',
+    'mcpConnectors.output',
     'mcpConnectors.approve',
     'mcpConnectors.disconnect',
     'mcpConnectors.remove',

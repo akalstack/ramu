@@ -1,7 +1,13 @@
 import { expect, it } from 'vitest'
 import type { McpConnectorManagement } from '../src/mcp'
 import { indonesian } from '../src/locales/id'
-import { mcpProblemView, mcpServerHost, type McpProblemKind } from '../src/mcpProblem'
+import {
+  mcpProblemView,
+  mcpServerHost,
+  movedMcpServer,
+  type McpConnectionProblem,
+  type McpProblemKind,
+} from '../src/mcpProblem'
 
 type Entry = McpConnectorManagement['connections'][number]
 const entry = (change: Partial<Entry> = {}, refs: Record<string, string> = {}): Entry => ({
@@ -79,6 +85,63 @@ it('shows an older host’s own words, and nothing for a server that works or is
   expect(mcpProblemView(off, fill)).toBeNull()
 })
 
+const DETAILS: McpConnectionProblem[] = [
+  { kind: 'service-unavailable', storeLocked: true },
+  { kind: 'insufficient-permission', moreAccess: true },
+  { kind: 'service-unavailable', statusCode: 429 },
+  { kind: 'service-unavailable', statusCode: 429, retryAfter: 30 },
+  { kind: 'wrong-address', oldTransport: true },
+  { kind: 'wrong-address', movedTo: 'https://new.example/mcp' },
+  { kind: 'service-unavailable' },
+  { kind: 'not-mcp' },
+  { kind: 'not-mcp', start: 'not-found' },
+  { kind: 'not-mcp', start: 'no-folder' },
+  { kind: 'not-mcp', start: 'exited' },
+  { kind: 'not-mcp', start: 'exited', exitCode: 3 },
+  { kind: 'service-unavailable', start: 'no-answer' },
+  { kind: 'service-unavailable', start: 'stopped' },
+]
+const command = (problem: McpConnectionProblem) => {
+  const local = entry({ problem })
+  local.connection.transport = { type: 'stdio', command: '/bin/tool', args: [], cwd: '/tmp', envSecretRefs: {} }
+  return local
+}
+
+it('says why a local command is not running, and never asks for an address', () => {
+  expect(mcpProblemView(command({ kind: 'not-mcp', start: 'exited', exitCode: 3 }), fill)?.text).toBe(
+    'The command of Atlassian ended with code 3 before it was ready.',
+  )
+  for (const problem of DETAILS.filter((item) => item.start || item.kind === 'not-mcp'))
+    expect(mcpProblemView(command(problem), fill)?.text).not.toMatch(/address/)
+})
+
+it('keeps a locked store and a busy service apart from a sign-in that ended', () => {
+  const action = (problem: McpConnectionProblem) =>
+    mcpProblemView(entry({ problem }, { 'mcp-oauth': 'r' }), fill)?.action
+  expect(action({ kind: 'service-unavailable', storeLocked: true })).toBe('try-again')
+  expect(action({ kind: 'service-unavailable', statusCode: 429, retryAfter: 30 })).toBe('try-again')
+  expect(action({ kind: 'insufficient-permission', moreAccess: true })).toBe('sign-in')
+})
+
+it('takes over a new address only for a server the person added, and leaves the private network behind', () => {
+  const moved = entry({ problem: { kind: 'wrong-address', movedTo: 'https://new.example/mcp' } })
+  const at = moved.connection.transport
+  if (at.type === 'http') at.allowPrivateNetwork = true
+  expect(mcpProblemView(moved, fill)).toMatchObject({
+    action: 'use-address',
+    text: expect.stringContaining('https://new.example/mcp'),
+  })
+  expect(movedMcpServer(moved)?.transport).toEqual({
+    type: 'http',
+    url: 'https://new.example/mcp',
+    headerSecretRefs: {},
+  })
+  moved.problem!.movedTo = 'https://mcp.tracker.example/v3'
+  expect(movedMcpServer(moved)?.transport).toMatchObject({ allowPrivateNetwork: true })
+  expect(mcpProblemView({ ...moved, connector: jira }, fill)?.action).toBe('try-again')
+  expect(movedMcpServer(entry())).toBeNull()
+})
+
 it('has an Indonesian text for each sentence and state', () => {
   const missing: string[] = []
   const note = (text: string) => {
@@ -92,6 +155,11 @@ it('has an Indonesian text for each sentence and state', () => {
           entry({ status: kind === 'sign-in-required' ? kind : 'failed', problem: { kind }, ...change }, refs),
           note,
         )
+  for (const problem of DETAILS)
+    for (const change of [{}, { connector: jira }]) {
+      mcpProblemView(entry({ problem, ...change }), note)
+      mcpProblemView(command(problem), note)
+    }
   expect(missing).toEqual([])
 })
 
