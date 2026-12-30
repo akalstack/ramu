@@ -195,6 +195,8 @@ test('a start the app was closed on goes again by itself and leads to the same p
   mac.holdStart = mac.gate()
   const id = await startChat(first.store, 'h', { text: 'Fix the pump', model })
   await until(() => mac.starts === 1, 'the start')
+  // The host may be asked before the phone has drawn, and so saved, which project it made.
+  await until(() => first.store.outbox[0]?.project?.taskId, 'the made project to be saved')
   // The app is closed on it, and opened again.
   const { chats, outbox, drafts } = structuredClone({
     chats: first.store.chats,
