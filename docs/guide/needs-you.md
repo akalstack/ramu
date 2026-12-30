@@ -143,7 +143,7 @@ A finished state, such as a merged pull request, leaves once you have seen it an
 
 ### Phone notifications and Live Activity
 
-A paired phone gets a push when a thread fails or needs you, unless you are looking at that thread. A finished thread sends one only when **Finished work** is on; otherwise it shows its unread dot and its row's state. While you use the desktop app, or the phone app is open, the app shows its own banner instead. Notifications clear on every device once dealt with. A push about one thread opens that thread. One that isn't about a thread opens the place that lists it: a review asked of you opens **Pull requests**, a device asking to pair opens **Devices**, and several together open **Needs you** when one is a question, approval or failure, otherwise **Work**. A pull request being ready to merge sends nothing: **Pull requests** and the **Merge** button show it. A plan near its limit sends nothing either; the gauge at the foot of the sidebar shows it.
+A paired phone gets a push when a thread fails or needs you, unless you are looking at that thread. A routine's run sends one when it finishes, under **Routines**. Any other finished thread sends one only when **Finished work** is on; otherwise it shows its unread dot and its row's state. While you use the desktop app, or the phone app is open, the app shows its own banner instead. Notifications clear on every device once dealt with. A push about one thread opens that thread. One that isn't about a thread opens the place that lists it: a review asked of you opens **Pull requests**, a device asking to pair opens **Devices**, and several together open **Needs you** when one is a question, approval or failure, otherwise **Work**. A pull request being ready to merge sends nothing: **Pull requests** and the **Merge** button show it. A plan near its limit sends nothing either; the gauge at the foot of the sidebar shows it.
 
 On an iPhone, a **Live Activity** follows the work on the host you follow: how long it has [worked](background-work.md#messages-while-an-agent-works), how many threads need you, failed or finished, and up to three threads with their state. Tapping it opens the first. A project, in Ramu or a chat app, shows there only while it waits on you; the threads it starts show as their own. It leaves the Lock Screen a few minutes after the work ends. While Ramu is closed it updates through [Ramu Link](remote-hosts.md#ramu-link) when the host is signed in to your Ramu account, with counts only. Turn it off in **Settings → Notifications → Live Activities**.
 
@@ -173,26 +173,27 @@ Each host decides where every notice goes, with no model call:
 - **Merged.** Notices within two minutes of the first arrive together, such as "3 threads finished".
 - **Cleared everywhere.** A channel notice is edited to **Dealt with** once you act on it anywhere.
 - **You choose what notifies you.** Each kind of event has its own choice for this computer and its own switch for the phone and chat apps (below). Whatever you turn off still shows in **Needs you** or on the thread's row. A device asking to pair, or a new one that was added, always notifies you.
-- **Quiet hours** (off until you set them) hold notices and send them as one when they end. A reminder you set for a time inside them still arrives on time.
+- **Quiet hours** (off until you set them) hold notices and send them as one when they end, on the phone and as one banner on the computer. What you dealt with meanwhile is left out. A reminder you set for a time inside them still arrives on time.
 - **A second try.** An approval or question still waiting after an hour is sent once more to the other place.
 - **Your pull requests.** You hear once when a review is asked of you.
 - **Notices have no list.** What waits for you is in **Needs you** and on the thread rows; a toast shows only what needs you at that moment.
 
-**Settings → Notifications** groups the choices by where a notification arrives, with the same events in the same order:
+**Settings → Notifications** lists each event once, with a choice for this computer and a switch for the phone and chat apps. The phone, and a browser page, show only the switch:
 
 | Event | What it covers | This computer | Phone and chat apps |
 | --- | --- | --- | --- |
-| **Approvals** | A thread waits for your permission | Banner | On |
-| **Questions** | An agent asks, or a goal or usage limit waits for you to continue | Banner | On |
-| **Finished work** | A thread or a routine run finished | Off | Off |
+| **Needs you** | An approval, a question, or a goal or usage limit that waits for you | Banner | On |
 | **Failed work** | A thread or a routine run stopped with an error | Banner | On |
-| **Routines** | A reminder or a wait that ended; on the phone, also a run that could not start | Banner | On |
-| **Review requests** | A pull request asks for your review | Only in Ramu | On |
-| **Artifacts** | A notice from an artifact you allowed to notify you | Only in Ramu | On |
+| **Finished work** | A thread finished | Off | Off |
+| **Routines** | A reminder, a wait that ended or a run that finished or could not start | Banner | On |
+| **Review requests** | A pull request asks for your review | Banner | On |
+| **Artifacts** | A notice from an artifact you allowed to notify you. Shown once one may, or when you changed it | Banner | On |
 
 - **This computer** (desktop only) is kept on that computer and covers every host it is connected to. **Banner** shows a system notification while you are in another app and a toast while you are in Ramu, **Only in Ramu** shows just the toast, and **Off** shows neither. **Notifications on this computer** says whether the system lets Ramu notify you, with a test or the way to allow it. **Notification sound** is the system's sound or none, for every banner. On a Mac, **Bounce the Dock icon when Ramu needs you** (off) bounces it once with a banner that needs you.
 - **Phone and chat apps** holds **Reach me on** and a switch per event, kept on each host. **Notifications on this phone**, in the phone's own settings, turns all of them on or off for that phone.
 - **Quiet hours** apply to both.
+
+A routine's run tells you once, when all of it has ended: after its last step, not at each turn, and not for what you ask in its thread later. It stays quiet when the routine's own message reached you at its time, or when its result goes to a chat app, which notifies you itself. A routine that runs often notifies you each time; turn that off for all routines with **Routines**.
 
 ### Running and Resources
 

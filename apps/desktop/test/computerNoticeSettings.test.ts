@@ -29,9 +29,9 @@ function setup(hostNotifications: () => Promise<object | undefined>, saved?: str
 it('takes the host’s choices once, so a later change for the phone leaves the computer alone', async () => {
   let host = { ...DEFAULT_NOTIFICATION_PREFERENCES, notifyFinished: true, notifyReviews: false }
   const { settings } = setup(async () => host)
-  expect((await settings.read()).events).toMatchObject({ finished: 'banner', reviews: 'off', approvals: 'banner' })
-  host = { ...host, notifyFinished: false, notifyApprovals: false }
-  expect((await settings.read()).events).toMatchObject({ finished: 'banner', approvals: 'banner' })
+  expect((await settings.read()).events).toMatchObject({ finished: 'banner', reviews: 'off', 'needs-you': 'banner' })
+  host = { ...host, notifyFinished: false, notifyApprovals: false, notifyQuestions: false }
+  expect((await settings.read()).events).toMatchObject({ finished: 'banner', 'needs-you': 'banner' })
 })
 
 it('uses the defaults while the host does not answer, and asks it again', async () => {

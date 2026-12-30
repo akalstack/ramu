@@ -1,5 +1,10 @@
 import { useSyncExternalStore } from 'react'
-import { COMPUTER_NOTICES_KEY, computerNoticesFrom, type ComputerNotices } from '@ramu/shared/chat/computerNotices'
+import {
+  COMPUTER_NOTICES_KEY,
+  computerNoticesFrom,
+  savedComputerNotices,
+  type ComputerNotices,
+} from '@ramu/shared/chat/computerNotices'
 import type { NoticeEvent } from '@ramu/shared/chat/noticeRouting'
 import { deviceStorage } from '../deviceStorage'
 
@@ -7,7 +12,7 @@ const saved = () => deviceStorage.getItem(COMPUTER_NOTICES_KEY)
 const subscribe = (listener: () => void) => deviceStorage.subscribe((key) => key === COMPUTER_NOTICES_KEY && listener())
 
 export const setComputerNotices = (notices: ComputerNotices) =>
-  deviceStorage.setItem(COMPUTER_NOTICES_KEY, JSON.stringify(notices))
+  deviceStorage.setItem(COMPUTER_NOTICES_KEY, savedComputerNotices(notices))
 
 /** This computer's choices, or null where the desktop app keeps none: a browser page, or before it has taken them. */
 export const useComputerNotices = (): ComputerNotices | null =>

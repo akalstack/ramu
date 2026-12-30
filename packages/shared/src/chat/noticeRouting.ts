@@ -5,7 +5,8 @@
 import { CHANNEL_APP_NAMES, type ChannelInfo } from '@ramu/shared/types/channels'
 
 /**
- * What a notice is about. `done`, `failed` and `input` are a thread's own, a routine run's included; `scheduled` is a
+ * What a notice is about. `done`, `failed` and `input` are a thread's own, a routine run's included (whose `done`
+ * follows the Routines choice); `scheduled` is a
  * routine's reminder; `review` a review asked of them; `artifacts` an artifact's own notification, sent only with the
  * artifact's grant.
  */
@@ -49,42 +50,64 @@ export interface QuietHours {
 }
 
 /**
- * The kinds of event the person chooses notifications for, in the order both apps list them. An approval and a question
- * are both an `input` notice, so whoever raises one says which it is.
+ * The kinds of event the person chooses notifications for, in the order both apps list them. `needs-you` is work that
+ * stopped for the person, whatever it asks.
  */
-export const NOTICE_EVENTS = [
-  'approvals',
-  'questions',
-  'finished',
-  'failures',
-  'routines',
-  'reviews',
-  'artifacts',
-] as const
+export const NOTICE_EVENTS = ['needs-you', 'failures', 'finished', 'routines', 'reviews', 'artifacts'] as const
 export type NoticeEvent = (typeof NOTICE_EVENTS)[number]
 
 /** The switch of each event for the phone and linked chat apps, under `notifications` in a host's settings. */
 export const NOTICE_SWITCH = {
-  approvals: 'notifyApprovals',
-  questions: 'notifyQuestions',
-  finished: 'notifyFinished',
+  'needs-you': 'notifyQuestions',
   failures: 'notifyFailures',
+  finished: 'notifyFinished',
   routines: 'notifyRoutines',
   reviews: 'notifyReviews',
   artifacts: 'notifyArtifacts',
 } as const satisfies Record<NoticeEvent, string>
-export type NoticeSwitches = Record<(typeof NOTICE_SWITCH)[NoticeEvent], boolean>
+/** `notifyApprovals` is the second half of Needs you, for apps and hosts from when approvals had a switch of their own. */
+export type NoticeSwitches = Record<(typeof NOTICE_SWITCH)[NoticeEvent] | 'notifyApprovals', boolean>
+
+/** The saved switches of one event set to `on`: Needs you writes both of its own, so no app reads half of it. */
+export const switchesFor = (event: NoticeEvent, on: boolean): Partial<NoticeSwitches> => ({
+  [NOTICE_SWITCH[event]]: on,
+  ...(event === 'needs-you' ? { notifyApprovals: on } : {}),
+})
+
+/** The setting that always changes together with this one, or null: the two halves of Needs you. */
+export function pairedSetting(path: string): string | null {
+  if (path === 'notifications.notifyApprovals') return 'notifications.notifyQuestions'
+  return path === 'notifications.notifyQuestions' ? 'notifications.notifyApprovals' : null
+}
+
+/** These changes with the other half of any pair they name only one of. */
+export function withPairedSettings<T extends readonly [path: string, value: unknown]>(
+  changes: readonly T[],
+): (T | [path: string, value: unknown])[] {
+  return changes.flatMap((change) => {
+    const pair = pairedSetting(change[0])
+    return pair && !changes.some(([path]) => path === pair) ? [change, [pair, change[1]]] : [change]
+  })
+}
+
+/**
+ * Whether Settings shows the Artifacts choice: each artifact asks for permission to notify by itself, so it says nothing
+ * until one has it, or until the person has changed it.
+ */
+export const showsArtifactChoice = (
+  artifacts: readonly { grants: { notify?: boolean } }[] | undefined,
+  changed: boolean,
+) => changed || !!artifacts?.some(({ grants }) => grants.notify)
 
 /** Each event's name and, where the name is not enough, what it covers. Copy keys, translated where they are drawn. */
 export const NOTICE_EVENT_TEXT: Record<NoticeEvent, { title: string; help?: string }> = {
-  approvals: { title: 'Approvals' },
-  questions: { title: 'Questions', help: 'Also when a goal or a usage limit waits for you to continue.' },
+  'needs-you': { title: 'Needs you', help: 'Approvals, questions, and a goal or usage limit that waits for you.' },
+  failures: { title: 'Failed work' },
   finished: {
     title: 'Finished work',
-    help: 'Threads and routine runs. Off, a finished thread only shows its unread dot.',
+    help: 'Threads only. Off, a finished thread only shows its unread dot.',
   },
-  failures: { title: 'Failed work' },
-  routines: { title: 'Routines', help: 'Reminders, waits that ended and runs that could not start.' },
+  routines: { title: 'Routines', help: 'Reminders, waits that ended and runs that finished or could not start.' },
   reviews: { title: 'Review requests' },
   artifacts: { title: 'Artifacts', help: 'Only from artifacts you allowed to notify you.' },
 }
@@ -113,52 +136,40 @@ interface LegacyNotificationPreferences {
 }
 
 const KIND_OF_EVENT: Record<NoticeEvent, NoticeKind> = {
-  approvals: 'input',
-  questions: 'input',
-  finished: 'done',
+  'needs-you': 'input',
   failures: 'failed',
+  finished: 'done',
   routines: 'scheduled',
   reviews: 'review',
   artifacts: 'artifacts',
 }
 
-/**
- * The event of a notice whose sender names none. Something needing the person that is neither an approval nor a question
- * (a goal's turn limit, a usage limit that reset) counts as a question.
- */
+/** The event of a notice whose sender names none. */
 export const noticeEvent = (kind: NoticeKind): NoticeEvent =>
-  NOTICE_EVENTS.find((event) => event !== 'approvals' && KIND_OF_EVENT[event] === kind)!
+  NOTICE_EVENTS.find((event) => KIND_OF_EVENT[event] === kind)!
 
 /**
  * The switches in settings of any age. A saved switch counts as it is. Settings from before `notifyFinished` carry the
  * person's choices as muted kinds (or Quiet until needed holding finished threads back) and had finished threads on;
- * settings with only `notifyFinished` sent everything else.
+ * settings with only `notifyFinished` sent everything else. Where the two halves of Needs you differ, the louder counts.
  */
 export function noticeSwitches(
   saved: Partial<NotificationPreferences> & LegacyNotificationPreferences = {},
 ): NoticeSwitches {
   const muted: unknown[] = Array.isArray(saved.muted) ? saved.muted : []
-  const on = (event: NoticeEvent) => {
-    const chosen = saved[NOTICE_SWITCH[event]]
+  const read = (event: NoticeEvent, field: keyof NoticeSwitches) => {
+    const chosen = saved[field]
     if (typeof chosen === 'boolean') return chosen
     if (muted.includes(KIND_OF_EVENT[event])) return false
     return event !== 'finished' || saved.quietUntilNeeded?.onlyUrgent !== true
   }
-  return Object.fromEntries(NOTICE_EVENTS.map((event) => [NOTICE_SWITCH[event], on(event)])) as NoticeSwitches
+  const on = (event: NoticeEvent) =>
+    read(event, NOTICE_SWITCH[event]) || (event === 'needs-you' && read(event, 'notifyApprovals'))
+  return Object.assign({}, ...NOTICE_EVENTS.map((event) => switchesFor(event, on(event)))) as NoticeSwitches
 }
 
 /** Whether the phone or linked chat app hears of this event. */
 export const notifies = (switches: NoticeSwitches, event: NoticeEvent) => switches[NOTICE_SWITCH[event]]
-
-/**
- * What a thread that stops for the person after this event is waiting for, or null when the event asks nothing. The
- * `needs-input` state that follows does not say it itself.
- */
-export function requestedBy(event: { kind: string; waiting?: boolean }): 'approvals' | 'questions' | null {
-  if (event.kind === 'permission-request') return 'approvals'
-  if (event.kind === 'question' || event.kind === 'elicitation') return 'questions'
-  return event.kind === 'question-state' && event.waiting ? 'questions' : null
-}
 
 /** Notices this close to the last one sent arrive together as one. */
 export const MERGE_MS = 2 * 60_000

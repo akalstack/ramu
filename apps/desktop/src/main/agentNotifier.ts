@@ -3,7 +3,14 @@ import { Notification, type BrowserWindow } from 'electron'
 import type { PushEvents } from '@ramu/shared/api'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
 import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
-import { quietUntil, requestedBy, type NoticeEvent } from '@ramu/shared/chat/noticeRouting'
+import { isConversation } from '@ramu/shared/chat/conversations'
+import {
+  mergedDestination,
+  mergedNoticeText,
+  quietUntil,
+  type NoticeEvent,
+  type NoticeKind,
+} from '@ramu/shared/chat/noticeRouting'
 import type { ComputerNotices } from '@ramu/shared/chat/computerNotices'
 import { reminderNotice, REMINDER_NEWS_MS, routineReminder } from '@ramu/shared/reminders'
 import type { AgentSessionInfo, AgentSessionState, AppPreferences, ChatGoal, Task } from '@ramu/shared/types'
@@ -27,8 +34,23 @@ const ACTIVE: AgentSessionState[] = ['starting', 'running', 'needs-input']
 export type NoticePlace =
   | { kind: 'thread'; taskId: string }
   | { kind: 'needs-you' }
+  | { kind: 'home' }
   | { kind: 'pull-request'; url: string }
   | { kind: 'artifact'; artifactId: string }
+
+/** A system notification before it is shown, with what a summary of several needs to say about it. */
+interface Banner {
+  id: string
+  event: NoticeEvent
+  kind: NoticeKind
+  title: string
+  body: string
+  needsPerson: boolean
+  click: () => void
+  /** The thread it is about, and whether that is a project. */
+  taskId?: string
+  chat?: boolean
+}
 
 /**
  * Tells the user what happens in threads, and of reminders, review requests and artifacts' own notices, each as this
@@ -73,8 +95,9 @@ export function createAgentNotifier(options: {
   const waitingForHelpers = new Set<string>()
   // A reset is announced once per wait: the server stamps `resetNotifiedAt` on the wait, and a restart replays it.
   const resetsSeen = new Set<string>()
-  // What each session last asked for, which says what its `needs-input` state is about.
-  const asked = new Map<string, 'approvals' | 'questions'>()
+  // Banners quiet hours keep until they end, by the same ids as `live`; one dealt with meanwhile leaves.
+  const held = new Map<string, Banner>()
+  let heldTimer: ReturnType<typeof setTimeout> | undefined
   // Host notices already told, so a changed list repeats none; the first list also holds what came before this app did.
   const told = new Set<string>()
   let listRead = false
@@ -84,20 +107,59 @@ export function createAgentNotifier(options: {
     const win = options.window
     return win.isFocused() && win.isVisible() && !win.isMinimized() && (options.visible?.() ?? true)
   }
-  /** Quiet hours hold every place alike, and an app the person is using on another device shows the news itself. */
-  const heldBack = async (chosenAt?: number) => {
+  const quietEnd = async (chosenAt?: number) => {
     const { notifications } = await readPreferences()
-    if (notifications && quietUntil(notifications.quietHours, Date.now(), chosenAt)) return true
-    return (await options.invoke('notifications.elsewhere').catch(() => false)) === true
+    return notifications ? quietUntil(notifications.quietHours, Date.now(), chosenAt) : null
   }
-  const showBanner = (
-    id: string,
-    content: { title: string; body: string },
-    needsPerson: boolean,
-    click: () => void,
-  ) => {
+  const releaseAt = (until: number) => {
+    clearTimeout(heldTimer)
+    heldTimer = setTimeout(() => void release(), Math.max(0, until - Date.now()))
+    heldTimer.unref?.()
+  }
+  /** Quiet hours ended: what is still open shows as one banner, or as its own when it is alone. */
+  const release = async () => {
+    // A host that does not answer now must not cost the person what was kept for them.
+    const until = await quietEnd().catch(() => null)
+    if (until !== null) return releaseAt(until)
+    const { events } = await options.notices()
+    const open = [...held.values()].filter(
+      ({ event, taskId }) => events[event] === 'banner' && !(taskId && options.onScreen?.(taskId)),
+    )
+    held.clear()
+    if (!open.length || options.window.isDestroyed() || !Notification.isSupported()) return
+    if (open.length === 1) return showBanner(open[0]!)
+    showBanner({
+      id: 'quiet-hours',
+      title: [options.label?.(), 'Ramu'].filter(Boolean).join(' · '),
+      body: t(mergedNoticeText(open)),
+      needsPerson: open.some(({ needsPerson }) => needsPerson),
+      click: () =>
+        options.openPlace?.({
+          kind: mergedDestination(open.map(({ kind }) => kind)) === 'needs-you' ? 'needs-you' : 'home',
+        }),
+    })
+  }
+  /** Quiet hours keep a banner until they end, and an app the person is using on another device shows the news itself. */
+  const bring = async (banner: Banner, chosenAt?: number, over: () => boolean = () => false) => {
+    const until = await quietEnd(chosenAt)
+    if (until !== null) {
+      if (over()) return
+      held.delete(banner.id)
+      held.set(banner.id, banner)
+      return releaseAt(until)
+    }
+    const elsewhere = await options.invoke('notifications.elsewhere').catch(() => false)
+    if (elsewhere !== true && !over()) showBanner(banner)
+  }
+  const showBanner = ({
+    id,
+    title,
+    body,
+    needsPerson,
+    click,
+  }: Pick<Banner, 'id' | 'title' | 'body' | 'needsPerson' | 'click'>) => {
     live.get(id)?.close()
-    const system = options.banner(content, needsPerson)
+    const system = options.banner({ title, body }, needsPerson)
     live.set(id, system)
     const forget = () => {
       if (live.get(id) === system) live.delete(id)
@@ -113,6 +175,7 @@ export function createAgentNotifier(options: {
   /** A system notification about something other than a session. In front, the app shows its own toast for these. */
   const announce = async (
     event: NoticeEvent,
+    kind: NoticeKind,
     id: string,
     content: { title: string; body: string },
     place: NoticePlace,
@@ -120,9 +183,10 @@ export function createAgentNotifier(options: {
   ) => {
     try {
       if ((await options.notices()).events[event] !== 'banner') return
-      if (options.window.isDestroyed() || inFront() || !Notification.isSupported() || (await heldBack(chosenAt))) return
+      if (options.window.isDestroyed() || inFront() || !Notification.isSupported()) return
       const title = [options.label?.(), content.title].filter(Boolean).join(' · ')
-      showBanner(id, { title, body: content.body }, false, () => options.openPlace?.(place))
+      const click = () => options.openPlace?.(place)
+      await bring({ id, event, kind, title, body: content.body, needsPerson: false, click }, chosenAt)
     } catch {
       /* A notification is never worth interrupting the app for. */
     }
@@ -136,9 +200,11 @@ export function createAgentNotifier(options: {
       if (told.has(key) || Date.now() - notice.at > REMINDER_NEWS_MS) continue
       told.add(key)
       if (told.size > 500) told.delete(told.values().next().value!)
-      if (reminderNotice(notice))
+      if (notice.routineRun) void deliver(notice.sessionId, notice.kind === 'failed' ? 'failures' : 'routines')
+      else if (reminderNotice(notice))
         void announce(
           'routines',
+          'scheduled',
           notice.id,
           { title: notice.title, body: notice.body === notice.title ? '' : notice.body },
           notice.taskId ? { kind: 'thread', taskId: notice.taskId } : { kind: 'needs-you' },
@@ -148,6 +214,7 @@ export function createAgentNotifier(options: {
       else if (notice.kind === 'review' && notice.url)
         void announce(
           'reviews',
+          'review',
           notice.id,
           { title: t('Review requested: {0}', { 0: notice.title }), body: '' },
           { kind: 'pull-request', url: notice.url },
@@ -169,21 +236,23 @@ export function createAgentNotifier(options: {
   const closeBanner = (id: string) => {
     const system = live.get(id)
     live.delete(id)
+    held.delete(id)
     system?.close()
   }
   /** `question` is one the thread can go on working without, which has a banner of its own until it is answered. */
   const deliver = async (
     sessionId: string,
-    event: 'approvals' | 'questions' | 'finished' | 'failures',
+    event: 'needs-you' | 'finished' | 'failures' | 'routines',
     body?: string,
     question?: string,
   ) => {
-    const kind = event === 'finished' ? 'done' : event === 'failures' ? 'failed' : 'input'
+    const kind = event === 'finished' || event === 'routines' ? 'done' : event === 'failures' ? 'failed' : 'input'
     try {
       const how = (await options.notices()).events[event]
       if (how === 'off') return
       const session = (await options.invoke('agent.get', [sessionId])) as AgentSessionInfo
-      if (kind === 'done') {
+      // The host tells of a routine's run once all of it ended, its goal and helpers included.
+      if (event === 'finished') {
         const goal = (await options.invoke('agent.goal', [sessionId])) as ChatGoal | null
         if (goal && (goalContinues(goal) || goal.status === 'blocked')) return
       }
@@ -191,7 +260,7 @@ export function createAgentNotifier(options: {
       // A sub-agent only ever needs you when it asks for approval; finishing or failing is reported in its chat. So is a
       // thread's that reports to the chat that started or follows it: that chat's reply is the news.
       if ((session.parentId || task?.reportsTo) && kind !== 'input') return
-      if (kind === 'done' && task?.helperSummary?.active) {
+      if (event === 'finished' && task?.helperSummary?.active) {
         waitingForHelpers.add(sessionId)
         if (waitingForHelpers.size > 500) waitingForHelpers.delete(waitingForHelpers.values().next().value!)
         return
@@ -211,14 +280,22 @@ export function createAgentNotifier(options: {
         return
       }
       if (how !== 'banner' || options.onScreen?.(notice.taskId)) return
-      if (!Notification.isSupported() || (await heldBack())) return
-      // Answered on another device while this was being put together.
-      if (question && answered.has(question)) return
-      showBanner(
-        question ?? `agent:${notice.sessionId}`,
-        { title: notice.title, body: notice.body },
-        kind !== 'done',
-        () => open(notice),
+      if (!Notification.isSupported()) return
+      await bring(
+        {
+          id: question ?? `agent:${notice.sessionId}`,
+          event,
+          kind,
+          chat: !!task && isConversation(task),
+          taskId: notice.taskId,
+          title: notice.title,
+          body: notice.body,
+          needsPerson: kind !== 'done',
+          click: () => open(notice),
+        },
+        undefined,
+        // Answered on another device while this was being put together.
+        () => !!question && answered.has(question),
       )
     } catch {
       /* A notification is never worth interrupting the app for. */
@@ -235,18 +312,21 @@ export function createAgentNotifier(options: {
             live.delete(id)
             system.close()
           }
+        for (const id of held.keys()) if (listed.has(id) && !current.has(id)) held.delete(id)
         listed = current
         announceListed(payload as NeedsYouNotice[])
         return
       }
       if (channel === 'artifacts:changed') {
         const { artifactId, notice } = payload as PushEvents['artifacts:changed']
-        if (notice) void announce('artifacts', `artifact:${artifactId}`, notice, { kind: 'artifact', artifactId })
+        if (notice)
+          void announce('artifacts', 'artifacts', `artifact:${artifactId}`, notice, { kind: 'artifact', artifactId })
         return
       }
       if (channel !== 'agent:event') return
-      const { sessionId, event } = payload as {
+      const { sessionId, event, routineRun } = payload as {
         sessionId: string
+        routineRun?: boolean
         event: {
           kind: string
           state?: AgentSessionState
@@ -255,14 +335,7 @@ export function createAgentNotifier(options: {
           goal?: ChatGoal | null
           retryAt?: number | null
           resetNotifiedAt?: number
-          waiting?: boolean
         }
-      }
-      const asks = requestedBy(event)
-      if (asks) {
-        asked.delete(sessionId)
-        asked.set(sessionId, asks)
-        if (asked.size > 5000) asked.delete(asked.keys().next().value!)
       }
       // The limit reset while auto-resume is off, so nothing continues the thread: tell the user once to resume it.
       if (event.kind === 'provider-wait' && event.retryAt != null && event.resetNotifiedAt !== undefined) {
@@ -270,12 +343,12 @@ export function createAgentNotifier(options: {
         if (!resetsSeen.has(key)) {
           resetsSeen.add(key)
           if (resetsSeen.size > 500) resetsSeen.delete(resetsSeen.values().next().value!)
-          void deliver(sessionId, 'questions', 'Limit has reset. Nothing ran on its own. Resume to continue.')
+          void deliver(sessionId, 'needs-you', 'Limit has reset. Nothing ran on its own. Resume to continue.')
         }
       }
       // A blocked goal that asks something raises a question or approval of its own, which notifies.
       if (event.kind === 'goal' && event.goal?.status === 'turn-limit')
-        void deliver(sessionId, 'questions', 'Goal turn limit reached')
+        void deliver(sessionId, 'needs-you', 'Goal turn limit reached')
       if (
         event.kind === 'question' &&
         event.responseMode === 'message' &&
@@ -284,7 +357,7 @@ export function createAgentNotifier(options: {
       ) {
         questionsSeen.add(event.requestId)
         if (questionsSeen.size > 500) questionsSeen.delete(questionsSeen.values().next().value!)
-        void deliver(sessionId, 'questions', 'Has a question. Other work can continue.', `question:${event.requestId}`)
+        void deliver(sessionId, 'needs-you', 'Has a question. Other work can continue.', `question:${event.requestId}`)
       }
       // Answered, dismissed or no longer needed, on whichever device.
       if (event.kind === 'request-resolved' && event.requestId) {
@@ -298,6 +371,8 @@ export function createAgentNotifier(options: {
       last.set(sessionId, event.state)
       // The thread moved on, so a banner about it is over; some, such as a goal's, have no notice to say so.
       if (event.state === 'running' || event.state === 'starting') closeBanner(`agent:${sessionId}`)
+      // One turn of a routine's run: its end comes in the host's list, under **Routines**.
+      if (event.state === 'idle' && routineRun) return
       // The last helper settled after the parent was already idle: now the thread has finished.
       if (event.state === 'idle' && waitingForHelpers.has(sessionId)) {
         waitingForHelpers.delete(sessionId)
@@ -307,8 +382,7 @@ export function createAgentNotifier(options: {
       if (event.state !== 'idle') waitingForHelpers.delete(sessionId)
       if (!previous || !ACTIVE.includes(previous)) return
       if (event.state === 'idle' && previous !== 'needs-input') void deliver(sessionId, 'finished')
-      else if (event.state === 'needs-input' && previous !== 'needs-input')
-        void deliver(sessionId, asked.get(sessionId) ?? 'questions')
+      else if (event.state === 'needs-input' && previous !== 'needs-input') void deliver(sessionId, 'needs-you')
       else if (event.state === 'failed') void deliver(sessionId, 'failures')
     },
   }

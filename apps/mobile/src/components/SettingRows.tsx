@@ -2,8 +2,8 @@ import { Spinner } from './Spinner'
 import { upkeepChoice } from '@ramu/shared/providers/workModel'
 import { RowLabel } from './SettingRowContent'
 export { RowLabel, Hint } from './SettingRowContent'
-import { useEffect, useState, type ReactNode } from 'react'
-import { reachMeOnOptions } from '@ramu/shared/chat/noticeRouting'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { NOTICE_SWITCH, reachMeOnOptions, showsArtifactChoice } from '@ramu/shared/chat/noticeRouting'
 import type { ChannelInfo } from '@ramu/shared/types'
 import { CHANNEL_APP_NAMES, CHANNEL_MUTE_NOTES } from '@ramu/shared/types/channels'
 import { translate } from '@ramu/shared/i18n'
@@ -1244,6 +1244,30 @@ function rowGroups(
   ))
 }
 
+const ARTIFACT_NOTICES = `notifications.${NOTICE_SWITCH.artifacts}`
+
+/** The Notifications rows a host has no use for: Artifacts, until one may notify or its choice was changed. */
+export function useUnusedNotices(host: Host): string[] {
+  const { computerId } = host
+  const { invoke } = useStore()
+  const call = useRef(invoke)
+  call.current = invoke
+  const [artifacts, setArtifacts] = useState<{ grants: { notify?: boolean } }[]>()
+  useEffect(() => {
+    let live = true
+    setArtifacts(undefined)
+    void call.current(computerId, 'artifacts.list').then(
+      (list) => live && setArtifacts(list),
+      () => {},
+    )
+    return () => {
+      live = false
+    }
+  }, [computerId])
+  if (host.state.status !== 'ready') return []
+  return showsArtifactChoice(artifacts, host.read(ARTIFACT_NOTICES) === false) ? [] : [ARTIFACT_NOTICES]
+}
+
 /** A section's computer-side rows in the desktop's groups. */
 export function HostGroups({
   section,
@@ -1251,6 +1275,7 @@ export function HostGroups({
   name,
   locked = false,
   withPanels = false,
+  unused = [],
 }: {
   section: SettingsSection
   host: Host
@@ -1259,11 +1284,16 @@ export function HostGroups({
   locked?: boolean
   /** The page has panels of its own, so a host with no plain settings for it needs no notice. */
   withPanels?: boolean
+  /** Rows left out because the host has no use for them. */
+  unused?: readonly string[]
 }) {
   const say = useSay()
   const { language } = useStore()
   if (host.state.status !== 'ready') return <HostNotice host={host} name={name} />
-  const groups = visibleGroups(section, host.state.settings, host.read)
+  const groups = visibleGroups(section, host.state.settings, host.read).map((group) => ({
+    ...group,
+    rows: group.rows.filter((row) => !unused.includes(row.path)),
+  }))
   if (!groups.length && withPanels) return null
   if (!groups.length)
     return (

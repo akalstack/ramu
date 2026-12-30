@@ -118,3 +118,18 @@ it('lists one event once, however many times it is raised, and clearing it clear
   expect(notices.list()).toHaveLength(0)
   expect(seen.at(-1)).toBe(0)
 })
+
+it('lists a routine’s run when all of it ended, marked as news only when nothing else told the person', () => {
+  const { notices } = make()
+  notices.observe(session, { kind: 'state', state: 'running' })
+  notices.observe(session, { kind: 'state', state: 'idle' }, { routineRun: true })
+  expect(notices.list()).toHaveLength(0)
+  notices.runEnded(session, 'done', 'run-1')
+  expect(notices.list()).toMatchObject([{ id: 'agent:s1', kind: 'done', body: 'Finished', routineRun: 'run-1' }])
+  notices.runEnded(session, 'done')
+  expect(notices.list()).toHaveLength(1)
+  expect(notices.list()[0]).not.toHaveProperty('routineRun')
+  // A failure in a run is a failure at once, as in any thread.
+  notices.observe(session, { kind: 'state', state: 'failed' }, { routineRun: true })
+  expect(notices.list()).toMatchObject([{ kind: 'failed' }])
+})

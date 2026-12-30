@@ -1,5 +1,5 @@
 import type { BrowserWindow } from 'electron'
-import { expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_NOTIFICATION_PREFERENCES, NOTICE_EVENTS, type NoticeEvent } from '@ramu/shared/chat/noticeRouting'
 import { DEFAULT_COMPUTER_NOTICES, type ComputerNotice, type ComputerNotices } from '@ramu/shared/chat/computerNotices'
 
@@ -228,8 +228,7 @@ it('keeps a question’s banner until that question is answered, and ends a thre
 
 /** One event of each kind, as the host sends it. */
 const happens: Record<NoticeEvent, (observe: (channel: string, payload: unknown) => void) => void> = {
-  approvals: (observe) => threadEvents(observe, { kind: 'permission-request', requestId: 'p' }, 'needs-input'),
-  questions: (observe) => threadEvents(observe, { kind: 'question', requestId: 'q' }, 'needs-input'),
+  'needs-you': (observe) => threadEvents(observe, { kind: 'question', requestId: 'q' }, 'needs-input'),
   finished: (observe) => threadEvents(observe, null, 'idle'),
   failures: (observe) => threadEvents(observe, null, 'failed'),
   routines: (observe) => observe('notices:changed', [reminder]),
@@ -298,7 +297,7 @@ it('shows a banner for each event set to Banner, and turning one off stops exact
   }))
 
 it('shows a thread’s event in Ramu when set to Banner or Only in Ramu, and not when off', async () => {
-  for (const event of ['approvals', 'questions', 'finished', 'failures'] as const)
+  for (const event of ['needs-you', 'finished', 'failures'] as const)
     for (const how of ['banner', 'app', 'off'] as const) {
       const { notifier, send } = setup(null, [], true, false, undefined, undefined, choices({ [event]: how }))
       happens[event](notifier.observe)
@@ -351,6 +350,103 @@ it('shows a banner for a reminder and an ended wait by default, and holds the wa
     // The person set the reminder's time themselves.
     expect(await shown(true)).toEqual(['Standup'])
   }))
+
+const runEnded = { ...listed, id: 'agent:s1', taskId: 't1', sessionId: 's1', title: 'A thread', body: 'Finished' }
+
+it('shows a routine’s run once, at its end, with Finished work off, and an ordinary thread not at all', () =>
+  withBanners(async () => {
+    const { notifier } = setup(null, [], false, false, undefined, undefined, DEFAULT_COMPUTER_NOTICES)
+    const turn = async (extra: object) => {
+      notifier.observe('agent:event', { sessionId: 's1', event: { kind: 'state', state: 'running' } })
+      notifier.observe('agent:event', { sessionId: 's1', event: { kind: 'state', state: 'idle' }, ...extra })
+      await flush()
+    }
+    notifier.observe('notices:changed', [])
+    await turn({ routineRun: true })
+    expect(created).toHaveLength(0)
+    const ended = { ...runEnded, kind: 'done', routineRun: 'run-1' }
+    notifier.observe('notices:changed', [ended])
+    notifier.observe('notices:changed', [ended])
+    await flush()
+    expect(created).toMatchObject([{ title: 'A thread', body: 'Finished' }])
+    // The person goes on in its thread, and a run told another way is only listed.
+    await turn({})
+    notifier.observe('notices:changed', [{ ...runEnded, kind: 'done', at: Date.now() + 1 }])
+    await flush()
+    expect(created).toHaveLength(1)
+  }))
+
+it('counts a run whose check never passed as failed work, and keeps Routines off quiet', () =>
+  withBanners(async () => {
+    const quiet = setup(null, [], false, false, undefined, undefined, choices({ routines: 'off' })).notifier
+    quiet.observe('notices:changed', [{ ...runEnded, kind: 'done', routineRun: 'run-1' }])
+    await flush()
+    expect(created).toHaveLength(0)
+    quiet.observe('notices:changed', [{ ...runEnded, kind: 'failed', routineRun: 'run-2', at: Date.now() + 1 }])
+    await flush()
+    expect(created).toMatchObject([{ body: 'Stopped with an error' }])
+  }))
+
+it('shows a run that could not start, which has no thread', () =>
+  withBanners(async () => {
+    const { notifier } = setup(null, [], false, false, undefined, undefined, DEFAULT_COMPUTER_NOTICES)
+    notifier.observe('notices:changed', [
+      { ...reminder, id: 'routine-failed:r1', title: 'Morning brief', body: 'A run could not start.' },
+    ])
+    await flush()
+    expect(created).toMatchObject([{ title: 'Morning brief', body: 'A run could not start.' }])
+  }))
+
+describe('banners kept through quiet hours', () => {
+  const quietHours = { enabled: true, start: '22:00', end: '07:00' }
+  const night = (notices = DEFAULT_COMPUTER_NOTICES) => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 5, 23, 0) })
+    created.length = system.shown.length = 0
+    system.supported = true
+    const made = setup(null, [], false, false, { ...DEFAULT_NOTIFICATION_PREFERENCES, quietHours }, undefined, notices)
+    made.notifier.observe('notices:changed', [])
+    return { ...made, item: (item: object) => ({ ...item, at: Date.now() }) }
+  }
+  const morning = () => vi.advanceTimersByTimeAsync(8 * 3_600_000)
+  afterEach(() => {
+    vi.useRealTimers()
+    system.supported = false
+  })
+
+  it('shows them as one when quiet hours end', async () => {
+    const { notifier, openPlace, item } = night()
+    notifier.observe('notices:changed', [item(review)])
+    happens.failures(notifier.observe)
+    await vi.advanceTimersByTimeAsync(7 * 3_600_000)
+    expect(created).toHaveLength(0)
+    await morning()
+    expect(created).toMatchObject([
+      { title: 'Ramu', body: '1 thread stopped with an error, 1 review is waiting on you' },
+    ])
+    system.shown[0]!.emit('click')
+    expect(openPlace).toHaveBeenCalledWith({ kind: 'needs-you' })
+  })
+
+  it('shows one that is alone as itself, and none that was dealt with meanwhile', async () => {
+    const { notifier, item } = night()
+    const asked = item(review)
+    notifier.observe('notices:changed', [asked])
+    happens.failures(notifier.observe)
+    await vi.advanceTimersByTimeAsync(1000)
+    // The thread was started again from another device.
+    notifier.observe('agent:event', { sessionId: 's1', event: { kind: 'state', state: 'running' } })
+    await morning()
+    expect(created).toMatchObject([{ title: 'Review requested: #1 Fix login' }])
+    created.length = 0
+    vi.setSystemTime(new Date(2026, 11, 6, 23, 0))
+    const other = { ...item(review), id: 'review:u:9' }
+    notifier.observe('notices:changed', [other, asked])
+    await vi.advanceTimersByTimeAsync(1000)
+    notifier.observe('notices:changed', [asked])
+    await morning()
+    expect(created).toHaveLength(0)
+  })
+})
 
 it('raises no system notification in quiet hours, and none for a finish that was not asked for', async () => {
   system.supported = true
