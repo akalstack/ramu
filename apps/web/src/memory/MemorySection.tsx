@@ -94,11 +94,14 @@ function useHostMemories(hostIds: readonly string[]) {
 export function MemorySection({
   open: asked,
   onTaken,
+  everyHost: startsEvery = false,
 }: {
   /** A note opened on arrival, whichever filter it needs, such as one a turn saved. */
   open?: { id: string; host?: string } | null
   /** Called once `open` is answered, so closing it is final. */
   onTaken: () => void
+  /** Opens on every host's notes, where the page around it shows every host. */
+  everyHost?: boolean
 }) {
   useLanguage()
   const shownHost = useHostId()
@@ -115,7 +118,7 @@ export function MemorySection({
 
   // Customize names the shown host, so one other host's notes alone are listed by choosing that host there. While the
   // shown host is away, the others' notes are what is left to list.
-  const [everyHost, setEveryHost] = useState(false)
+  const [everyHost, setEveryHost] = useState(startsEvery)
   const hostFilter = shownUp && !(everyHost && multi) ? shownHost : ALL_HOSTS
   const [scope, setScope] = useState('all')
   const [status, setStatus] = useState<Memory['status']>('active')

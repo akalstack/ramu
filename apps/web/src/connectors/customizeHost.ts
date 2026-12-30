@@ -6,10 +6,15 @@ import { useHostSelection } from '../workspace/HostSelection'
 import type { ToolSettingsTarget } from './openToolSettings'
 
 const CHOSEN_KEY = 'ramu.customize.host'
+/** What is kept, and given to a picker as '', when every host is chosen. */
+const EVERY_HOST = 'every'
+/** Offers All hosts in the picker. Off until the list can also change what it shows. */
+const EVERY_HOST_KEY = 'ramu.customize.allHosts'
 
 /**
  * The host Customize shows, which is its own: a link's host while the person stays on it, else the one last chosen
- * here, else the one that was on screen as Customize first opened. Nothing else in the window follows it.
+ * here, else the one that was on screen as Customize first opened. Nothing else in the window follows it. With several
+ * hosts the choice may be all of them; `host` is then the one a link or a single-host page falls back to.
  */
 export function useCustomizeHost(target: ToolSettingsTarget | null, active: boolean) {
   const state = useComputers()
@@ -22,7 +27,8 @@ export function useCustomizeHost(target: ToolSettingsTarget | null, active: bool
   useEffect(() => {
     if (!active) setLinked(null)
   }, [active])
-  const choose = useCallback((host: string) => {
+  const choose = useCallback((picked: string) => {
+    const host = picked || EVERY_HOST
     deviceStorage.setItem(CHOSEN_KEY, host)
     setChosen(host)
     setLinked(null)
@@ -34,5 +40,7 @@ export function useCustomizeHost(target: ToolSettingsTarget | null, active: bool
   const known = (host: string | null | undefined): host is string =>
     !!host && (!state || hosts.some((computer) => computer.id === host))
   const host = [linked?.host, chosen, first, activeHost].find(known) ?? ownHostId()
-  return { host, hosts, choose }
+  const offersEvery = hosts.length > 1 && deviceStorage.getItem(EVERY_HOST_KEY) === 'on'
+  const every = offersEvery && !linked && chosen === EVERY_HOST
+  return { host, hosts, offersEvery, every, choose }
 }

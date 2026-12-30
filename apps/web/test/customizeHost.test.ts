@@ -221,3 +221,67 @@ it('shows no picker with one host, and opens on it when the chosen one was forgo
   expect(picker()).toBeNull()
   expect(screen.queryByText('MacBook')).toBeNull()
 })
+
+it('does not offer All hosts yet', async () => {
+  render(place())
+  fireEvent.click(picker()!)
+  await screen.findByRole('menuitemradio', { name: /Studio/ })
+  expect(screen.queryByRole('menuitemradio', { name: 'All hosts' })).toBeNull()
+})
+
+it('lists every host’s servers once under All hosts, and opens a host’s own page for its step', async () => {
+  localStorage.setItem('ramu.customize.allHosts', 'on')
+  const usual = answers.call
+  answers.call = async (host, method) => {
+    if (method !== 'mcpConnectors.status') return usual(host, method)
+    const docs = server(host)
+    const shared = {
+      ...docs,
+      connection: {
+        ...docs.connection,
+        id: `docs-${host}`,
+        name: 'docs',
+        transport: { ...docs.connection.transport, url: 'https://docs.example/mcp' },
+      },
+      status: host === 'studio' ? 'sign-in-required' : 'connected',
+      granted: host === 'studio' ? [] : [{ provider: 'codex', accountId: 'default', tools: [] }],
+    }
+    return { hostId: host, connections: [shared, docs], accounts: [], canAdminister: true, loginChoice: true }
+  }
+  render(place())
+  await pick(/^All hosts$/)
+  section(/^MCP servers/)
+  const list = await screen.findByRole('list', { name: 'On your hosts' })
+  await within(list).findByText('Studiosrv')
+  const row = within(list).getByRole('button', { name: /^Docs/ })
+  expect(row.textContent).toContain('Sign in on Studio')
+  // Old PC is away, so nothing is said to be on all hosts.
+  expect(row.textContent).toContain('MacBook, Studio')
+  expect(row.textContent).not.toContain('All hosts')
+  screen.getByText('Old PC is not reachable, so what it has is not listed.')
+
+  fireEvent.click(row)
+  const details = screen.getByRole('complementary', { name: 'Docs' })
+  within(details).getByText('Offline')
+  fireEvent.click(within(details).getByRole('button', { name: 'Sign in on Studio' }))
+  await waitFor(() => expect(picker()!.textContent).toContain('Studio'))
+  expect(screen.queryByRole('list', { name: 'On your hosts' })).toBeNull()
+})
+
+it('keeps the other hosts’ items when one cannot be read', async () => {
+  localStorage.setItem('ramu.customize.allHosts', 'on')
+  const usual = answers.call
+  let fails = true
+  answers.call = async (host, method) => {
+    if (method === 'mcpConnectors.status' && host === 'studio' && fails) throw new Error('Too slow')
+    return usual(host, method)
+  }
+  render(place())
+  await pick(/^All hosts$/)
+  section(/^MCP servers/)
+  await screen.findByText('Macsrv')
+  const notice = await screen.findByText(/Studio could not be read: Too slow/)
+  fails = false
+  fireEvent.click(within(notice).getByRole('button', { name: 'Try again' }))
+  await screen.findByText('Studiosrv')
+})
