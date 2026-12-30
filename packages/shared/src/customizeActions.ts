@@ -33,10 +33,12 @@ type Used =
   | 'settings.app.get'
   | 'skills.remove'
   | 'toolSync.answered'
+  | 'toolSync.ask'
   | 'toolSync.hold'
   | 'toolSync.receive'
   | 'toolSync.setAvailability'
   | 'toolSync.status'
+  | 'toolSync.unhold'
 /** The calls of one host. */
 export type CustomizeCall = <M extends Used>(
   method: M,
@@ -103,6 +105,50 @@ export async function stopKeepingOn(
   const hosts = kept.filter((id) => id !== removedFrom)
   const names = 'all' in availability ? undefined : availability.names
   await call('toolSync.setAvailability', key, hosts.length ? { hosts, ...(names ? { names } : {}) } : null)
+}
+
+/** Removes an item from one of the hosts it goes from (`leaving`), and has the others stop keeping it there. */
+export async function removeFromHost(
+  callOf: (hostId: string) => CustomizeCall,
+  setups: readonly HostSetup[],
+  { kind, name }: Pick<CustomizeRow, 'kind' | 'name'>,
+  { hostId, id }: { hostId: string; id: string },
+  leaving: ReadonlySet<string>,
+): Promise<void> {
+  const gone = setups.find((setup) => setup.hostId === hostId)?.sync?.hostId
+  await removeItem(callOf(hostId), kind, id)
+  if (!gone || (kind !== 'mcp' && kind !== 'skill')) return
+  const staying = setups.filter((setup) => !leaving.has(setup.hostId))
+  const others = setups.flatMap((setup) => setup.sync?.hostId ?? [])
+  // It is gone there whatever a host that kept it there answers.
+  await Promise.allSettled(
+    staying.map((setup) => stopKeepingOn(callOf(setup.hostId), `${kind}:${name}`, setup.sync ?? {}, gone, others)),
+  )
+}
+
+/**
+ * Hands the changes one connected host keeps for another to it, over this device. A host too old to take changes still
+ * takes a new tool, as any other sent there; the rest stays kept.
+ */
+export async function carryChanges(
+  callOf: (hostId: string) => CustomizeCall,
+  from: { id: string; pending?: readonly AwayChange[] },
+  to: { id: string; hostId?: string; asked?: readonly AskedChange[] },
+): Promise<void> {
+  const kept = (from.pending ?? []).filter((change) => change.to.hostId === to.hostId)
+  if (!kept.length) return
+  const call = callOf(to.id)
+  let taken: string[]
+  if (to.asked) taken = await call('toolSync.ask', kept)
+  else {
+    taken = []
+    for (const { id, from: asker, want } of kept)
+      if (want.do === 'add') {
+        await call('toolSync.receive', [want.tool], asker)
+        taken.push(id)
+      }
+  }
+  if (taken.length) await callOf(from.id)('toolSync.unhold', taken)
 }
 
 /**
@@ -186,14 +232,14 @@ export function awayChange(
   row: Pick<CustomizeRow, 'kind' | 'name' | 'title' | 'source' | 'same'>,
   to: AwayChange['to'],
   want: AwayWant,
-  id: string,
 ): AwayChange {
   const edit = want.do === 'change' ? want.edit : undefined
   return {
-    id,
+    // The host that keeps it gives it its id, and says from where and when.
+    id: 'new',
     to,
     from: '',
-    at: Date.now(),
+    at: 0,
     kind: row.kind,
     name: row.name,
     ...(row.title ? { title: row.title.slice(0, 200) } : {}),

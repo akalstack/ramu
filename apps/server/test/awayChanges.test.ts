@@ -53,13 +53,15 @@ const web = (url = DOCS, name = 'docs'): PortableMcpServer => ({
   tools: {},
 })
 let made = 0
-const change = (want: AwayWant, to = 'book', tool = web()): AwayChange =>
-  awayChange(
+const change = (want: AwayWant, to = 'book', tool = web()): AwayChange => ({
+  ...awayChange(
     { kind: 'mcp', name: tool.name, source: (tool.transport as { url: string }).url, same: toolSame(tool) },
     { hostId: to, name: to },
     want,
-    `c${++made}`,
-  )
+  ),
+  id: `c${++made}`,
+  at: Date.now(),
+})
 const off: AwayWant = { do: 'change', on: false }
 
 describe('a change for a host that is away', () => {

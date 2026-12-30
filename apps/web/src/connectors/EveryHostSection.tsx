@@ -194,7 +194,7 @@ export function EveryHostSection({
               const kept = keeper(host)
               if (kept && host?.hostId) {
                 const to = { hostId: host.hostId, name: host.name }
-                const change = awayChange(item, to, { do: 'add', tool }, crypto.randomUUID())
+                const change = awayChange(item, to, { do: 'add', tool })
                 work.run(`new:${name}`, hostId, () => invokerFor(kept)('toolSync.hold', change), kept)
                 continue
               }

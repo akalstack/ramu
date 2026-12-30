@@ -1,5 +1,6 @@
 // Changes from Customize for a host that is away: kept on this host until that one takes them, and, on the host they are
 // for, kept until a person there confirms or refuses. Nothing here changes a tool by itself.
+import { randomUUID } from 'node:crypto'
 import {
   awayChangesSchema,
   isAbout,
@@ -31,7 +32,7 @@ export const pendingChanges = (workspace: Workspace) => read(workspace, PENDING_
 /** Keeps a change for a host that is away, in place of, or joined to, an earlier one for the same item there. */
 export function holdChange(workspace: Workspace, incoming: AwayChange) {
   // This host says who asks and when, so a device cannot name another or make a change outlive the others.
-  const next = { ...incoming, from: hostDisplayName(), at: Date.now() }
+  const next = { ...incoming, id: randomUUID(), from: hostDisplayName(), at: Date.now() }
   const kept = pendingChanges(workspace)
   const held = kept.find((change) => change.to.hostId === next.to.hostId && isAbout(change, next))
   const others = kept.filter((change) => change !== held)

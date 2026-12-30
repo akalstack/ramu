@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { X } from '@/icons'
 import { LoadingIcon } from '@/components/loading-icon'
+import { carryChanges } from '@ramu/shared/customizeActions'
 import {
   availableOn,
   keptOn,
@@ -18,7 +19,7 @@ import { Checkbox } from '@/components/desktop-checkbox'
 import { notify } from '@/components/app-toaster'
 import { TOAST_MS } from '../chat/notificationCenter'
 import { t, useLanguage } from '../i18n'
-import { invokeOn } from '../ipc'
+import { invokeOn, invokerFor } from '../ipc'
 import { errorText } from '../lib/errors'
 import { useComputers } from '../workspace/computers'
 import { useHost } from '../workspace/HostProvider'
@@ -378,23 +379,12 @@ export function ToolSyncDelivery() {
       for (const target of statuses)
         for (const source of statuses) {
           if (source === target) continue
-          const kept = (source.status.pending ?? []).filter((change) => change.to.hostId === target.computer.hostId)
-          if (kept.length) {
-            // One too old to take changes still takes a new tool, as any other sent there.
-            const taken = target.status.asked
-              ? invokeOn(target.computer.id, 'toolSync.ask', kept)
-              : Promise.all(
-                  kept.flatMap(({ id, from, want }) =>
-                    want.do === 'add'
-                      ? [invokeOn(target.computer.id, 'toolSync.receive', [want.tool], from).then(() => id)]
-                      : [],
-                  ),
-                )
-            await taken
-              .then((ids) => (ids.length ? invokeOn(source.computer.id, 'toolSync.unhold', ids) : undefined))
-              // Kept for the next time: a refusal shows on the item, which goes on waiting.
-              .catch(() => {})
-          }
+          // Kept for the next time when it fails: the item goes on saying that it waits.
+          await carryChanges(
+            invokerFor,
+            { id: source.computer.id, pending: source.status.pending },
+            { id: target.computer.id, hostId: target.computer.hostId, asked: target.status.asked },
+          ).catch(() => {})
           const removals = Object.entries(source.status.removed)
             .filter(([key]) => !target.status.waiting.some((entry) => entry.key === key && entry.remove))
             .map(([, tool]) => tool)

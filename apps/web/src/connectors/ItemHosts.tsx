@@ -1,14 +1,6 @@
 import { useState } from 'react'
-import {
-  awayChange,
-  editServer,
-  giveItem,
-  keeperOf,
-  removeItem,
-  setItemOn,
-  stopKeepingOn,
-} from '@ramu/shared/customizeActions'
-import type { AwayChange, AwayWant } from '@ramu/shared/awayChanges'
+import { awayChange, editServer, giveItem, keeperOf, removeFromHost, setItemOn } from '@ramu/shared/customizeActions'
+import { waitText, type AwayWant } from '@ramu/shared/awayChanges'
 import { cannotTake, type CustomizeHostItem, type CustomizeRow, type HostSetup } from '@ramu/shared/customizeList'
 import { hostAway } from '@ramu/shared/chat/waitingSend'
 import { Button } from '@/components/desktop-button'
@@ -32,14 +24,6 @@ const openThere = (row: CustomizeRow, item: CustomizeHostItem) =>
   row.kind === 'plugin'
     ? openPlugin(row.name, item.hostId)
     : openToolSettings(SECTIONS[row.kind].section, item.id ?? undefined, item.hostId)
-
-/** What a host that is away will be asked. */
-function waitText({ want }: AwayChange) {
-  if (want.do === 'add') return t('Waiting to be added when it is back')
-  if (want.do === 'remove') return t('Waiting to be removed when it is back')
-  if (want.edit) return t('Waiting to be changed when it is back')
-  return want.on ? t('Waiting to be turned on when it is back') : t('Waiting to be turned off when it is back')
-}
 
 /** An item a host has, rather than one that only waits there. */
 type Held = CustomizeHostItem & { id: string }
@@ -82,7 +66,7 @@ export function ItemHosts({
   const ask = (asked: readonly HostChoice[], want: AwayWant) => {
     for (const host of asked) {
       const kept = keeper(host)
-      const change = awayChange(row, { hostId: host.hostId!, name: host.name }, want, crypto.randomUUID())
+      const change = awayChange(row, { hostId: host.hostId!, name: host.name }, want)
       if (kept) work.run(row.key, host.id, () => invokerFor(kept)('toolSync.hold', change), kept)
     }
   }
@@ -92,19 +76,7 @@ export function ItemHosts({
   const remove = (items: Held[]) => {
     const leaving = new Set(items.map((item) => item.hostId))
     for (const { hostId, id } of items)
-      work.run(row.key, hostId, async () => {
-        const gone = setupOf(hostId)?.sync?.hostId
-        await removeItem(invokerFor(hostId), row.kind, id)
-        if (!gone || (row.kind !== 'mcp' && row.kind !== 'skill')) return
-        const staying = setups.filter((setup) => !leaving.has(setup.hostId))
-        const others = setups.flatMap((setup) => setup.sync?.hostId ?? [])
-        // It is gone there whatever a host that kept it there answers.
-        await Promise.allSettled(
-          staying.map((setup) =>
-            stopKeepingOn(invokerFor(setup.hostId), `${row.kind}:${row.name}`, setup.sync ?? {}, gone, others),
-          ),
-        )
-      })
+      work.run(row.key, hostId, () => removeFromHost(invokerFor, setups, row, { hostId, id }, leaving))
   }
   const give = (hostId: string) => {
     if (row.kind === 'connector') return addConnector(row.name, hostId)
@@ -122,7 +94,7 @@ export function ItemHosts({
     })
   }
   const stateOf = (host: HostChoice, item: CustomizeHostItem | undefined) => {
-    if (item?.waits) return host.status === 'connected' ? t('Update Ramu on this host') : waitText(item.waits.change)
+    if (item?.waits) return host.status === 'connected' ? t('Update Ramu on this host') : waitText(item.waits.change, t)
     if (item) return item.state || t('On')
     if (hostAway(host.status)) return t('Offline')
     if (host.status !== 'connected') return t('Connecting…')

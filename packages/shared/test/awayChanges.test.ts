@@ -21,8 +21,10 @@ const item = (tool = web()) => ({
   same: toolSame(tool),
 })
 let made = 0
-const change = (want: AwayWant, tool = web()): AwayChange =>
-  awayChange(item(tool), { hostId: 'book-id', name: 'MacBook' }, want, `c${++made}`)
+const change = (want: AwayWant, tool = web()): AwayChange => ({
+  ...awayChange(item(tool), { hostId: 'book-id', name: 'MacBook' }, want),
+  id: `c${++made}`,
+})
 const moved = { name: 'docs', url: 'https://new.example/mcp' }
 
 describe('changes for a host that is away', () => {

@@ -93,3 +93,38 @@ export function mergeAway(held: AwayChange, next: AwayChange): AwayChange {
   if (next.want.do === 'remove' || held.want.do === 'remove') return { ...first, becomes: next.becomes }
   return { ...first, becomes: next.becomes ?? held.becomes, want: { ...held.want, ...next.want } }
 }
+
+type Translate = (text: string, values?: Record<string, string | number>) => string
+
+/** What a host that is away will be asked. */
+export function waitText({ want }: Pick<AwayChange, 'want'>, t: Translate) {
+  if (want.do === 'add') return t('Waiting to be added when it is back')
+  if (want.do === 'remove') return t('Waiting to be removed when it is back')
+  if (want.edit) return t('Waiting to be changed when it is back')
+  return want.on ? t('Waiting to be turned on when it is back') : t('Waiting to be turned off when it is back')
+}
+
+/** What was asked, in the words of the person it is asked of, and what agreeing does. */
+export function askedText({ want, from }: Pick<AwayChange, 'want' | 'from'>, t: Translate) {
+  if (want.do !== 'change')
+    return {
+      text: t('Asked from {0}: remove it here, with its saved keys and sign-ins.', { 0: from }),
+      action: t('Remove here'),
+    }
+  if (want.edit)
+    return {
+      text: t('Asked from {0}: change it to {1}, {2}.', { 0: from, 1: want.edit.name, 2: want.edit.url }),
+      action: t('Change'),
+    }
+  return want.on
+    ? { text: t('Asked from {0}: turn it on.', { 0: from }), action: t('Turn on') }
+    : { text: t('Asked from {0}: turn it off.', { 0: from }), action: t('Turn off') }
+}
+
+/** How the item differs from the one the change was asked for; null while it is the same. */
+export function changedText({ changed, here, shown }: Pick<AskedChange, 'changed' | 'here' | 'shown'>, t: Translate) {
+  if (!changed) return null
+  return here && here !== shown
+    ? t('It is different here now: {0}. It was asked for: {1}.', { 0: here, 1: shown })
+    : t('It is different here now than when this was asked.')
+}
