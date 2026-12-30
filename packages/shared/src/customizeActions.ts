@@ -1,7 +1,8 @@
 // Changing one item on several hosts: each host is asked by itself, through the calls its own page makes, so one that
 // fails undoes nothing on the others and every permission is checked where the change happens.
 import type { RamuMethods } from './api'
-import type { CustomizeKind } from './customizeList'
+import { sameHash, type AskedChange, type AwayChange, type AwayWant } from './awayChanges'
+import { sameAt, type CustomizeKind, type CustomizeRow, type HostSetup } from './customizeList'
 import {
   mcpSwitchStep,
   namesPrivateHost,
@@ -31,6 +32,8 @@ type Used =
   | 'plugins.uninstall'
   | 'settings.app.get'
   | 'skills.remove'
+  | 'toolSync.answered'
+  | 'toolSync.hold'
   | 'toolSync.receive'
   | 'toolSync.setAvailability'
   | 'toolSync.status'
@@ -166,4 +169,48 @@ export async function editServer(call: CustomizeCall, id: string, name: string, 
   const wasOn = definition.enabled && !!entry.granted?.length
   // Another address has to be turned on again; one that now asks for a sign-in says so in its row.
   if (wasOn && url !== transport.url) await turnServerOn(call, saved).catch(() => {})
+}
+
+/**
+ * The host that keeps a change for `to`: one linked to it, which carries it there with no app open, else the host this
+ * device is on, else any that can keep one. Null when none can.
+ */
+export function keeperOf(setups: readonly HostSetup[], own: string, to: string): string | null {
+  const able = setups.filter((setup) => setup.sync?.pending && setup.mcp?.canAdminister !== false)
+  const [first] = [...able].sort((a, b) => Number(b.hostId === own) - Number(a.hostId === own))
+  return (able.find((setup) => setup.sync?.links?.includes(to)) ?? first)?.hostId ?? null
+}
+
+/** A change to a row's item for a host that is away. */
+export function awayChange(
+  row: Pick<CustomizeRow, 'kind' | 'name' | 'title' | 'source' | 'same'>,
+  to: AwayChange['to'],
+  want: AwayWant,
+  id: string,
+): AwayChange {
+  const edit = want.do === 'change' ? want.edit : undefined
+  return {
+    id,
+    to,
+    from: '',
+    at: Date.now(),
+    kind: row.kind,
+    name: row.name,
+    ...(row.title ? { title: row.title.slice(0, 200) } : {}),
+    shown: row.source.slice(0, 2000),
+    same: sameHash(row.same),
+    ...(edit ? { becomes: sameHash(sameAt(row, edit.url)) } : {}),
+    want,
+  }
+}
+
+/** Makes a change that was asked while this host was away, once a person here agreed to it. */
+export async function applyAsked(call: CustomizeCall, asked: AskedChange): Promise<void> {
+  const { want, kind, itemId } = asked
+  if (want.do === 'remove') await removeItem(call, kind, itemId)
+  if (want.do === 'change') {
+    if (want.edit) await editServer(call, itemId, want.edit.name, want.edit.url)
+    if (want.on !== undefined) await setItemOn(call, kind, itemId, want.on)
+  }
+  await call('toolSync.answered', asked.id)
 }

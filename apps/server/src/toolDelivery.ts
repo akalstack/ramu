@@ -2,6 +2,9 @@
 // it has added for agents, over that pairing. The other host keeps only what is meant for it, waiting for a review.
 import { z } from 'zod'
 import type { AgentHostSummary } from '@ramu/shared/types'
+import type { ToolOffer } from '@ramu/shared/toolSync'
+import { hostDisplayName } from './remote/hostName'
+import { dropChanges, pendingChanges } from './awayChanges'
 import { recogniseHost, toolOffer, type ToolSources } from './toolSync'
 
 /** Often enough that a host that was asleep gets the tools soon after it wakes. */
@@ -13,6 +16,8 @@ const answer = z.object({
   hostId: z.string().min(1).max(200),
   hostName: z.string().max(200),
   received: z.number().int().nonnegative(),
+  /** The changes that host has now, by id; absent from one too old to take any. */
+  changes: z.array(z.string().max(100)).max(300).optional(),
 })
 
 export interface ToolDeliveryHosts {
@@ -31,12 +36,32 @@ export function startToolDelivery(sources: ToolSources, hosts: ToolDeliveryHosts
     }
     running = true
     try {
-      const offer = toolOffer(sources)
-      if (!offer) return
+      const kept = toolOffer(sources)
+      const pending = pendingChanges(sources.workspace)
+      if (!kept && !pending.length) return
+      const base: ToolOffer = kept ?? { from: hostDisplayName(), tools: [], removed: [] }
       for (const host of hosts.list()) {
+        const changes = pending.filter((change) => change.to.hostId === host.hostId)
+        if (!kept && !changes.length) continue
         try {
-          const reply = answer.parse(await hosts.invoke(host.id, 'hostTools.offer', [offer]))
-          if (recogniseHost(sources.workspace, reply)) changed()
+          const offer = async (given: ToolOffer) =>
+            answer.parse(await hosts.invoke(host.id, 'hostTools.offer', [given]))
+          const reply = await offer(changes.length ? { ...base, changes } : base)
+          let taken = reply.changes ?? []
+          // An older host takes only new tools, as any tool sent for a review there. The rest waits for its update.
+          const adds = changes.filter((change) => change.want.do === 'add')
+          if (!reply.changes && adds.length) {
+            await offer({
+              ...base,
+              tools: adds.flatMap(({ want }) =>
+                want.do === 'add' ? [{ tool: want.tool, availability: { all: true as const } }] : [],
+              ),
+              removed: [],
+            })
+            taken = adds.map((change) => change.id)
+          }
+          const dropped = dropChanges(sources.workspace, taken)
+          if (recogniseHost(sources.workspace, reply) || dropped) changed()
         } catch {
           // Asleep, offline, or Agents turned off for this host there: the next offer tries again.
         }

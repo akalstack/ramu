@@ -24,6 +24,8 @@ import {
   type ToolsHere,
   type WaitingTool,
 } from '@ramu/shared/toolSync'
+import type { InstalledConnector } from '@ramu/shared/builtInConnectors'
+import type { InstalledPlugin } from '@ramu/shared/plugins'
 import type { AgentEvent, ManagedSkill } from '@ramu/shared/types'
 import { skillExportName } from './memory/skillFiles'
 import { skillFilesKey, skillFilesSchema, supportingFiles } from '@ramu/shared/skillBundle'
@@ -44,7 +46,8 @@ const WAITING_MS = 30 * 24 * 60 * 60_000
 export interface ToolSources {
   workspace: Workspace
   /** Built-in connectors, whose servers and skills stay with the connector on each host. */
-  connectors?: { list(): { mcpConnections: { id: string }[] }[] }
+  connectors?: { list(): InstalledConnector[] }
+  plugins?: { list(): InstalledPlugin[] }
   getMcpConnector?: () => { list(): McpConnectorManagement }
   learning?: { skills(): ManagedSkill[] }
 }
@@ -286,11 +289,27 @@ export function waitingTools(sources: ToolSources): WaitingTool[] {
 
 /**
  * Keeps tools another host sent for review here. A tool this host already has the same is not kept; one sent again
- * replaces the earlier copy. Returns how many now wait.
+ * replaces the earlier copy. `again`: a person asked for these by name, so one dismissed before waits once more.
+ * Returns how many now wait.
  */
-export function receiveTools(sources: ToolSources, tools: PortableTool[], from: string, remove = false): number {
+export function receiveTools(
+  sources: ToolSources,
+  tools: PortableTool[],
+  from: string,
+  remove = false,
+  again = false,
+): number {
   const here = toolsHere(sources)
   const now = Date.now()
+  if (again) {
+    const named = new Set(tools.map((tool) => fingerprint(tool, remove)))
+    const before = sources.workspace.getAppState<string[]>(DISMISSED_KEY, [])
+    if (before.some((entry) => named.has(entry)))
+      sources.workspace.setAppState(
+        DISMISSED_KEY,
+        before.filter((entry) => !named.has(entry)),
+      )
+  }
   const dismissed = new Set(sources.workspace.getAppState<string[]>(DISMISSED_KEY, []))
   const wanted = (tool: PortableTool) => {
     if (tool.project && !here.projectFor(tool.project.remote)) return false

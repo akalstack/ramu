@@ -378,6 +378,23 @@ export function ToolSyncDelivery() {
       for (const target of statuses)
         for (const source of statuses) {
           if (source === target) continue
+          const kept = (source.status.pending ?? []).filter((change) => change.to.hostId === target.computer.hostId)
+          if (kept.length) {
+            // One too old to take changes still takes a new tool, as any other sent there.
+            const taken = target.status.asked
+              ? invokeOn(target.computer.id, 'toolSync.ask', kept)
+              : Promise.all(
+                  kept.flatMap(({ id, from, want }) =>
+                    want.do === 'add'
+                      ? [invokeOn(target.computer.id, 'toolSync.receive', [want.tool], from).then(() => id)]
+                      : [],
+                  ),
+                )
+            await taken
+              .then((ids) => (ids.length ? invokeOn(source.computer.id, 'toolSync.unhold', ids) : undefined))
+              // Kept for the next time: a refusal shows on the item, which goes on waiting.
+              .catch(() => {})
+          }
           const removals = Object.entries(source.status.removed)
             .filter(([key]) => !target.status.waiting.some((entry) => entry.key === key && entry.remove))
             .map(([, tool]) => tool)

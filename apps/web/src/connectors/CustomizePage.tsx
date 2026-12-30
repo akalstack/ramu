@@ -27,6 +27,7 @@ import { MemorySection } from '../memory/MemorySection'
 import { ProviderFound } from './ProviderFound'
 import { BrowseSection } from '../plugins/BrowseSection'
 import { toolTabCounts } from './toolCounts'
+import { AskedChanges } from './AskedChanges'
 import { ChangeNotice } from './ChangeNotice'
 import { useCustomizeHost } from './customizeHost'
 import { EveryHostSection } from './EveryHostSection'
@@ -120,8 +121,13 @@ function useTabCounts(hostId: string, page: ToolSettingsSection) {
 function useEveryHostRows(every: boolean, hosts: readonly HostChoice[]) {
   const connected = every ? hosts.filter((host) => host.status === 'connected').map((host) => host.id) : []
   const { setups, standing, reload } = useHostSetups(connected)
+  // A connected host too old to take a change keeps it waiting until its Ramu is updated.
+  const away = hosts.filter(
+    ({ id, status }) =>
+      status !== 'connected' || setups.some((setup) => setup.hostId === id && setup.sync && !setup.sync.asked),
+  )
   const rows = Object.fromEntries(
-    Object.entries(KIND).map(([section, kind]) => [section, customizeRows(kind, setups, hosts.length, t)]),
+    Object.entries(KIND).map(([section, kind]) => [section, customizeRows(kind, setups, hosts.length, t, away)]),
   ) as Record<keyof typeof KIND, ReturnType<typeof customizeRows>>
   return { rows, setups, standing, reload }
 }
@@ -291,6 +297,7 @@ export function CustomizePage() {
               {!down && !every && (
                 <HostContent key={hostId} host={hostId} fallback={<LoadingLine label={t('Connecting…')} />}>
                   <ChangeNotice page={page} />
+                  {page !== 'memory' && <AskedChanges kind={KIND[page]} />}
                   {page === 'browse' && (
                     <BrowseSection plugin={asked?.plugin ?? null} onTaken={taken} onOpen={setPage} />
                   )}

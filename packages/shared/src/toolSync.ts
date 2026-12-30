@@ -223,6 +223,12 @@ export interface ToolSyncStatus {
   skipped: SkippedTool[]
   /** The remotes of this host's projects, by `remoteKey`, for tools that follow a project. */
   remotes: string[]
+  /** Changes kept here for hosts that are away; absent on a host too old to keep any. */
+  pending?: import('./awayChanges').AwayChange[]
+  /** Changes asked of this host while it was away, for a person to confirm; absent on a host too old to take any. */
+  asked?: import('./awayChanges').AskedChange[]
+  /** The durable ids of the hosts this one is linked to, which it reaches without an app open. */
+  links?: string[]
 }
 
 /** Whether a tool kept on these hosts should be on `hostId`. */
@@ -280,6 +286,8 @@ export const toolOfferSchema = z.object({
     .max(300)
     .transform(keepTools),
   removed: sentToolsSchema,
+  /** Changes asked for the receiving host while it was away; an older host leaves them out of its answer. */
+  changes: z.unknown().optional(),
 })
 export type ToolOffer = z.infer<typeof toolOfferSchema>
 

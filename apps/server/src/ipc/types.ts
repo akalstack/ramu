@@ -105,6 +105,8 @@ export interface Services {
   fixWork?: import('../background/pullRequestWork').PullRequestWork
   /** Signed plugins from Ramu's index, and folders linked while building one. */
   plugins?: import('../plugins/service').PluginService
+  /** The durable ids of the hosts this one is linked to. */
+  linkedHosts?: () => string[]
   /** Chat apps linked to this host, each conversation with a thread of its own. */
   channels?: import('../connectors/channels/service').ChannelService
   /** The person's chats with Ramu inside the app (Chat in Ramu). */

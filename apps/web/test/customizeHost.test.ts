@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 // Which host Customize shows: its own choice, whatever the window shows.
 
 const state = vi.hoisted(() => ({
-  computers: [] as { id: string; name: string; status: string }[],
+  computers: [] as { id: string; name: string; status: string; hostId?: string }[],
   activeHost: 'mac',
   select: vi.fn(),
   turnOns: [] as { host: string; reject(error: Error): void }[],
@@ -399,4 +399,107 @@ it('adds a server to the ticked hosts, with a host that is away left out', async
   fireEvent.click(within(dialog).getByRole('button', { name: 'Add' }))
   await waitFor(() => expect(calls).toHaveLength(1))
   expect(calls[0]).toMatchObject(['mac', 'mcpConnectors.save', { transport: { url: 'https://wiki.example/mcp' } }])
+})
+
+/** Hosts with the shared server that can keep a change for Old PC; what they keep, and what Old PC is asked. */
+function keepsForOld() {
+  const calls = sharedServers()
+  const usual = answers.call
+  const state_ = { pending: [] as { id: string; want: unknown }[], asked: [] as unknown[], answered: [] as string[] }
+  state.computers[2] = { ...state.computers[2]!, hostId: 'old-durable' }
+  answers.call = async (host, method, ...args) => {
+    if (method === 'toolSync.status')
+      return {
+        ...((await usual(host, method)) as object),
+        pending: host === 'mac' ? [...state_.pending] : [],
+        asked: host === 'old' ? [...state_.asked] : [],
+        links: [],
+      }
+    if (method === 'toolSync.hold') {
+      state_.pending = [args[0] as { id: string; want: unknown }]
+      return undefined
+    }
+    if (method === 'toolSync.unhold') state_.pending = []
+    if (method === 'toolSync.answered') {
+      state_.answered.push(args[0] as string)
+      state_.asked = []
+    }
+    return usual(host, method, ...args)
+  }
+  return { calls, kept: state_ }
+}
+
+it('asks a host that is away once it is back, and lets the person cancel that', async () => {
+  const { calls, kept } = keepsForOld()
+  const details = await openDocs()
+  fireEvent.click(within(details).getByRole('button', { name: 'Turn off everywhere' }))
+  await waitFor(() => expect(kept.pending).toHaveLength(1))
+  expect(kept.pending[0]).toMatchObject({
+    to: { hostId: 'old-durable', name: 'Old PC' },
+    name: 'docs',
+    want: { do: 'change', on: false },
+  })
+  await waitFor(() => expect(calls.map(([host]) => host)).toEqual(['mac', 'studio']))
+})
+
+it('shows what waits for a host, with Cancel', async () => {
+  const { kept } = keepsForOld()
+  const details = await openDocs()
+  fireEvent.click(within(details).getByRole('button', { name: 'Actions for Old PC' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove when it is back' }))
+  const dialog = await screen.findByRole('alertdialog')
+  within(dialog).getByText('Not reachable now: Old PC. Removing it is confirmed there when it is back.')
+  within(dialog).getByText('It stays on: MacBook, Studio.')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }))
+  await within(details).findByText('Waiting to be removed when it is back')
+  expect(kept.pending).toMatchObject([{ want: { do: 'remove' } }])
+  fireEvent.click(within(details).getByRole('button', { name: 'Cancel on Old PC' }))
+  await within(details).findByText('Offline')
+  expect(kept.pending).toEqual([])
+})
+
+it('tells a host that is back what was asked, and changes nothing until someone there agrees', async () => {
+  const { calls, kept } = keepsForOld()
+  const asked = {
+    id: 'c1',
+    to: { hostId: 'old-durable', name: 'Old PC' },
+    from: 'MacBook',
+    at: 1,
+    kind: 'mcp',
+    name: 'docs',
+    shown: 'https://docs.example/mcp',
+    same: 'x',
+    want: { do: 'remove' },
+    itemId: 'docs-old',
+    changed: true,
+    here: 'https://docs.example/v2',
+  }
+  kept.asked = [asked]
+  state.computers[2] = { ...state.computers[2]!, status: 'connected' }
+  localStorage.setItem('ramu.customize.host', 'old')
+  render(place())
+  section(/^MCP servers/)
+  const notice = await screen.findByRole('region', { name: 'Asked while this host was away' })
+  within(notice).getByText('Asked from MacBook: remove it here, with its saved keys and sign-ins.')
+  within(notice).getByText(
+    'It is different here now: https://docs.example/v2. It was asked for: https://docs.example/mcp.',
+  )
+  expect(calls).toEqual([])
+  fireEvent.click(within(notice).getByRole('button', { name: 'Remove here' }))
+  await waitFor(() => expect(kept.answered).toEqual(['c1']))
+  expect(calls).toEqual([['old', 'mcpConnectors.remove', 'docs-old']])
+})
+
+it('leaves the item alone when the person keeps it', async () => {
+  const { calls, kept } = keepsForOld()
+  kept.asked = [
+    { id: 'c2', kind: 'mcp', name: 'docs', from: 'MacBook', want: { do: 'change', on: false }, itemId: 'd' },
+  ]
+  state.computers[2] = { ...state.computers[2]!, status: 'connected' }
+  localStorage.setItem('ramu.customize.host', 'old')
+  render(place())
+  section(/^MCP servers/)
+  fireEvent.click(await screen.findByRole('button', { name: 'Keep as it is' }))
+  await waitFor(() => expect(kept.answered).toEqual(['c2']))
+  expect(calls).toEqual([])
 })

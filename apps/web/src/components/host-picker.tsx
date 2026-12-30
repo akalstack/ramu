@@ -14,6 +14,8 @@ export interface HostChoice {
   id: string
   name: string
   status: ComputerStatus
+  /** Its durable id, by which other hosts know it too; absent until it has said it. */
+  hostId?: string
   /** A quiet number beside the host in the menu, such as how much runs there. */
   count?: number
 }

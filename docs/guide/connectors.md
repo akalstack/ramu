@@ -113,6 +113,22 @@ A thread shows one waiting card at a time and each tool once. A tool already add
 
 Turning a tool on works on the computer running the host. Elsewhere, the phone included, the card says so and keeps **Not now**, which hides that tool's suggestions for the repository and is kept on the host. Viewer devices see the card without buttons. **Settings → Projects & threads → Suggest tools while threads run** turns the cards off, and the agent's `tool_suggest` with them. Each tool's own switch stays in **Customize**.
 
+## All hosts at once
+
+With several hosts, the host picker beside **Customize** starts with **All hosts**: one list of every plugin, connector, MCP server and skill on them, each once, with the hosts that have it and how they differ, such as **Sign in on MacBook**. The same name with another address, command or content is a row of its own. Keys and sign-ins stay on each host and are never compared.
+
+Opening an item lists your hosts. **Turn on everywhere**, **Turn off everywhere**, **Edit** (a web server's name and address) and **Remove** change it on all of them; the switch and the ⋯ menu beside a host change it there only. Each host answers for itself: one that fails says why, with **Try again**, and the others keep their change. **Remove** asks once, names every host, and deletes the keys and sign-ins saved for the item there.
+
+**Add server** gives a web address to every host you tick. **Add** beside a host gives it an item another host has: a plain public web address is added at once, and anything that runs a command, needs a key or brings files waits there for a review. A connector or plugin is set up on each host by itself.
+
+**A host that is away** can be asked too. The change shows as **Waiting** beside the host, with **Cancel**, and a newer one for the same item takes its place. It is kept on a connected host, one linked to the host that is away if there is one, and gets there within half an hour of its return, or as soon as a desktop app is connected to both. Nothing changes there by itself:
+
+- A new item, a plain web address too, waits under **From your other hosts** for its review.
+- Turning on or off, editing and removing wait at the top of the item's page under **Asked while this host was away**, to agree to or **Keep as it is**. If the item changed there meanwhile, both versions are shown to choose between.
+- What was asked for an item that host doesn't have is dropped, and so is anything nobody answered in 30 days.
+
+A host on Ramu 1.2 or older takes only new items this way. For the rest its line says **Update Ramu on this host**.
+
 ## On your other hosts
 
 A skill or MCP server can be on every host you use. **Available on** in its details (**Customize → Skills** or **MCP servers**) lists your other connected hosts and whether each has it (**Installed**, **Waiting for review there**, **Not there**). Ticking a host sends it the setup. **All your hosts** also reaches hosts you connect later, including those in your [Ramu account](account.md#your-hosts). Paired hosts work the same without an account. A wiped host that comes back under the same name counts as the one you ticked.

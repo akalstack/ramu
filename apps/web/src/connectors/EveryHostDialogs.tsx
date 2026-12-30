@@ -9,9 +9,12 @@ import { Field, FieldLabel } from '@/components/ui/field'
 import { Dialog } from '../Menu'
 import { t, useLanguage } from '../i18n'
 
-/** Why a host is not offered a change now: it is away, or this device may not set it up. */
-function refusal(host: HostChoice, setups: readonly HostSetup[]) {
-  if (host.status !== 'connected') return t('Offline')
+/** Whether a change for a host that is away can wait for it. */
+type CanWait = (host: HostChoice) => boolean
+
+/** Why a host is not offered a change now: it is away with nowhere to keep it, or this device may not set it up. */
+function refusal(host: HostChoice, setups: readonly HostSetup[], canWait: CanWait) {
+  if (host.status !== 'connected') return canWait(host) ? null : t('Offline')
   const setup = setups.find((entry) => entry.hostId === host.id)
   return setup ? cannotTake({ kind: 'connector' }, setup, t) : t('Connecting…')
 }
@@ -20,11 +23,13 @@ function refusal(host: HostChoice, setups: readonly HostSetup[]) {
 function HostTicks({
   hosts,
   setups,
+  canWait,
   off,
   onToggle,
 }: {
   hosts: readonly HostChoice[]
   setups: readonly HostSetup[]
+  canWait: CanWait
   off: ReadonlySet<string>
   onToggle: (hostId: string) => void
 }) {
@@ -32,7 +37,8 @@ function HostTicks({
   return (
     <ul aria-label={t('Hosts')} className="m-0 flex list-none flex-col gap-1.5 p-0">
       {hosts.map((host) => {
-        const why = refusal(host, setups)
+        const why = refusal(host, setups, canWait)
+        const note = why ?? (host.status === 'connected' ? null : t('Offline. It is confirmed there when it is back.'))
         return (
           <li key={host.id}>
             <label htmlFor={`${id}-${host.id}`} className="flex min-w-0 items-start gap-2 text-control">
@@ -45,7 +51,7 @@ function HostTicks({
               />
               <span className="flex min-w-0 flex-col">
                 <span className="truncate">{host.name}</span>
-                {why && <span className="text-caption text-muted-foreground">{why}</span>}
+                {note && <span className="text-caption text-muted-foreground">{note}</span>}
               </span>
             </label>
           </li>
@@ -62,6 +68,7 @@ export function ServerOnHosts({
   initial,
   hosts,
   setups,
+  canWait,
   onSave,
   onCancel,
 }: {
@@ -70,6 +77,7 @@ export function ServerOnHosts({
   initial?: { name: string; url: string }
   hosts: readonly HostChoice[]
   setups: readonly HostSetup[]
+  canWait: CanWait
   onSave: (name: string, url: string, hostIds: string[]) => void
   onCancel: () => void
 }) {
@@ -81,7 +89,7 @@ export function ServerOnHosts({
   const address = url.trim()
   // An address still being typed is not wrong yet, and one kept as it is was accepted before.
   const problem = URL.canParse(address) && address !== initial?.url ? mcpAddressProblem(address) : null
-  const chosen = hosts.filter((host) => !refusal(host, setups) && !off.has(host.id)).map((host) => host.id)
+  const chosen = hosts.filter((host) => !refusal(host, setups, canWait) && !off.has(host.id)).map((host) => host.id)
   const called = name.trim() || serverNameFromUrl(address)
   return (
     <Dialog
@@ -116,6 +124,7 @@ export function ServerOnHosts({
         <HostTicks
           hosts={hosts}
           setups={setups}
+          canWait={canWait}
           off={off}
           onToggle={(hostId) =>
             setOff((current) => {
@@ -140,6 +149,7 @@ export function RemoveFromHosts({
   row,
   from,
   keeping,
+  asked,
   away,
   onRemove,
   onCancel,
@@ -149,7 +159,9 @@ export function RemoveFromHosts({
   from: string[]
   /** The other hosts that have it, by name. */
   keeping: string[]
-  /** Hosts that cannot be asked now, by name: what they have stays. */
+  /** Hosts that are away and asked once they are back, by name. */
+  asked: string[]
+  /** Hosts that cannot be asked at all, by name: what they have stays. */
   away: string[]
   onRemove: () => void
   onCancel: () => void
@@ -164,9 +176,14 @@ export function RemoveFromHosts({
       onCancel={onCancel}
     >
       <div className="flex min-w-0 flex-col gap-2 text-control">
-        <p className="m-0">{t('It is removed from: {0}.', { 0: from.join(', ') })}</p>
+        {from.length > 0 && <p className="m-0">{t('It is removed from: {0}.', { 0: from.join(', ') })}</p>}
+        {asked.length > 0 && (
+          <p className="m-0">
+            {t('Not reachable now: {0}. Removing it is confirmed there when it is back.', { 0: asked.join(', ') })}
+          </p>
+        )}
         <p className="m-0">
-          {from.length > 1
+          {from.length + asked.length > 1
             ? t('The keys and sign-ins saved for it are deleted on each of them.')
             : t('The keys and sign-ins saved for it there are deleted.')}
         </p>
