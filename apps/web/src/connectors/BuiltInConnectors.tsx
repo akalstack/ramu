@@ -63,7 +63,8 @@ export function BuiltInConnectors({
   const [listings, setListings] = useState<ConnectorListing[] | null>(null)
   const [query, setQuery] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState<string | null>(null)
+  /** What is under way, as `connector:step`, so one that is slow holds up no other. */
+  const [busy, setBusy] = useState<readonly string[]>([])
   const leavable = useLeavable()
   const [openId, setOpenId] = useState<string | null>(null)
   // A listing opened from its row, shown before anything is added.
@@ -91,14 +92,14 @@ export function BuiltInConnectors({
     return () => stops.forEach((stop) => stop())
   }, [load, on])
   const act = async (key: string, work: () => Promise<unknown>) => {
-    setBusy(key)
+    setBusy((all) => [...all, key])
     setError(null)
     try {
       await work()
     } catch (reason) {
       if (!leavable.failedLater(reason)) setError(errorText(reason))
     } finally {
-      setBusy((current) => (current === key ? null : current))
+      setBusy((all) => all.filter((entry) => entry !== key))
     }
   }
   /**
@@ -267,10 +268,10 @@ export function BuiltInConnectors({
                           size="sm"
                           variant="secondary"
                           aria-label={t('Sign in to {name}', { name: listing.label })}
-                          disabled={busy !== null}
+                          disabled={busy.includes(`listing:${listing.name}`)}
                           onClick={() => signIn(listing.name)}
                         >
-                          {busy === `listing:${listing.name}` && <LoadingIcon />}
+                          {busy.includes(`listing:${listing.name}`) && <LoadingIcon />}
                           {t('Sign in')}
                         </Button>
                       }
@@ -300,7 +301,7 @@ export function BuiltInConnectors({
       {open && (
         <ConnectorDetail
           connector={open}
-          busy={busy}
+          busy={busy.find((key) => key.startsWith(`${open.id}:`))?.slice(open.id.length + 1) ?? null}
           signInFailed={signInFailed?.connectorId === open.id ? signInFailed : null}
           onChanged={load}
           onClose={closeDetail}
@@ -308,16 +309,18 @@ export function BuiltInConnectors({
             setTrial(null)
             setSignInFailed(null)
           }}
-          onToggle={(enabled) => void act('toggle', () => invoke('connectors.setEnabled', open.id, enabled).then(load))}
+          onToggle={(enabled) =>
+            void act(`${open.id}:toggle`, () => invoke('connectors.setEnabled', open.id, enabled).then(load))
+          }
           onPart={(server, on) =>
-            void act(`part:${server}`, async () => {
+            void act(`${open.id}:part:${server}`, async () => {
               const connector = await invoke('connectors.setPart', open.id, server, on)
               if (on) await turnOnParts(connector, server)
               else load()
             })
           }
           onRemove={() =>
-            void act('remove', async () => {
+            void act(`${open.id}:remove`, async () => {
               await invoke('connectors.remove', open.id)
               setOpenId((current) => (current === open.id ? null : current))
               load()

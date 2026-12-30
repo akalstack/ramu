@@ -102,7 +102,7 @@ function Suggestion({ view, onChange }: { view: ToolSuggestionView; onChange: ()
         const connection = (await invoke('mcpConnectors.status')).connections.find(
           (entry) => entry.connection.id === connectionId,
         )?.connection
-        if (connection) await giveToAgents(connection).catch(() => {})
+        if (connection) await giveToAgents(connection)
       }
     })
   const finish = useCallback(

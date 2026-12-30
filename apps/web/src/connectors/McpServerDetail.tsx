@@ -5,6 +5,8 @@ import { LoadingIcon } from '@/components/loading-icon'
 import { RefreshIcon } from '@/components/refresh-icon'
 import {
   savedToolChoice,
+  toolChangesText,
+  type McpToolChanges,
   mcpServerIsOn,
   type McpConnectorConnection,
   type McpConnectorInspection,
@@ -130,6 +132,76 @@ function NeededKeys({
   )
 }
 
+/** What a server changed about its tools, as they are described now; keeping the choices makes it the accepted state. */
+function ToolChangesReview({
+  changes,
+  tools,
+  busy,
+  error,
+  onCancel,
+  onKeep,
+}: {
+  changes: McpToolChanges
+  tools: McpConnectorInspection['tools']
+  busy: boolean
+  error: string | null
+  onCancel: () => void
+  onKeep: (catalogRevision: string) => void
+}) {
+  useLanguage()
+  const listed = (title: string, names: string[]) =>
+    names.length > 0 && (
+      <section className="flex min-w-0 flex-col gap-1.5">
+        <h4 className="m-0 text-control font-medium">{title}</h4>
+        {names.map((name) => {
+          const tool = tools.find((item) => item.name === name)
+          const inputs = Object.keys((tool?.inputSchema.properties as object | undefined) ?? {})
+          return (
+            <div key={name} className="min-w-0 rounded-(--radius-row) px-2.5 py-2 shadow-[inset_0_0_0_1px_var(--line)]">
+              <span className="font-mono text-caption">{name}</span>
+              {tool?.description && (
+                <p className="m-0 max-h-32 overflow-auto text-caption whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
+                  {tool.description}
+                </p>
+              )}
+              {inputs.length > 0 && (
+                <p className="m-0 text-caption text-(--text-3) [overflow-wrap:anywhere]">
+                  {t('Takes {0}', { 0: inputs.join(', ') })}
+                </p>
+              )}
+            </div>
+          )
+        })}
+      </section>
+    )
+  return (
+    <Dialog
+      title={t('Review changed tools')}
+      confirmLabel={t('Keep my choices')}
+      busy={busy}
+      leavable
+      error={error}
+      onConfirm={() => onKeep(changes.catalogRevision)}
+      onCancel={onCancel}
+    >
+      <div className="flex min-w-0 flex-col gap-3">
+        <p className="m-0 text-control text-muted-foreground">
+          {t(
+            'Changed tools follow each thread’s access mode until you keep them. New tools stay off; turn them on in the list of tools.',
+          )}
+        </p>
+        {listed(t('Changed'), changes.changed)}
+        {listed(t('New'), changes.added)}
+        {changes.removed.length > 0 && (
+          <p className="m-0 text-caption text-muted-foreground [overflow-wrap:anywhere]">
+            {t('No longer there: {0}', { 0: changes.removed.join(', ') })}
+          </p>
+        )}
+      </div>
+    </Dialog>
+  )
+}
+
 /**
  * One server, beside the list: whether it is on, which agents use it and where, and its tools, each following the
  * thread's access mode, always allowed, or left off. Check connection reads the tools again from the server.
@@ -205,11 +277,20 @@ export function McpServerDetail({
   const { invoke } = useHost()
   const { connection } = entry
   const elsewhere = useRemoveElsewhere(`mcp:${connection.name}`, sync)
-  const [tools, setTools] = useState<McpConnectorInspection['tools'] | null>(null)
+  const [inspection, setInspection] = useState<McpConnectorInspection | null>(null)
+  const tools = inspection?.tools ?? null
+  /** The tools under review, by their catalog: another change closes it, so nothing unseen is kept. */
+  const [reviewing, setReviewing] = useState<string | null>(null)
   const [checking, setChecking] = useState(false)
   const working = busy === connection.id
   const [checkError, setCheckError] = useState<string | null>(null)
   const [choices, setChoices] = useState<Record<string, McpConnectorToolChoice>>({})
+  // A choice made for a tool as it was says nothing about it once the server changed it.
+  const changedTools = entry.changes?.changed.join('\n') ?? ''
+  useEffect(() => {
+    const changed = changedTools.split('\n')
+    setChoices((all) => Object.fromEntries(Object.entries(all).filter(([name]) => !changed.includes(name))))
+  }, [changedTools])
   // One choice covers them all, so the list opens only when asked; a server not on yet shows what it would get.
   const [showTools, setShowTools] = useState(!entry.granted?.length || !accessModes)
   const [confirmRemove, setConfirmRemove] = useState(false)
@@ -224,11 +305,12 @@ export function McpServerDetail({
     setChecking(true)
     setCheckError(null)
     try {
-      const inspection = await invoke('mcpConnectors.check', connection.id, {
+      const found = await invoke('mcpConnectors.check', connection.id, {
         ...first,
         projectId: connection.scope.hostWide ? null : (connection.scope.projectIds[0] ?? null),
       })
-      setTools(inspection.tools)
+      setInspection(found)
+      return found
     } catch (reason) {
       const text = errorText(reason)
       if (!(await told(connection.id, text))) setCheckError(text)
@@ -258,6 +340,13 @@ export function McpServerDetail({
   const current = (name: string): McpConnectorToolChoice =>
     choices[name] ??
     (!granted && asThere ? (asThere[name] ?? 'off') : savedToolChoice(name, granted && [granted], entry.off))
+  /** Opens the review on the tools as they are now, reading them first when the page has older ones. */
+  const review = async () => {
+    const seen = inspection?.catalogRevision === entry.changes?.catalogRevision ? inspection : await check()
+    if (!seen) return
+    if (seen !== inspection) onChanged()
+    setReviewing(seen.catalogRevision)
+  }
   const agents = [...new Set((entry.granted ?? []).map((login) => login.provider))]
   const waiting = loginsWaiting(entry.granted, logins)
   const waitingNames = waiting.map(
@@ -277,7 +366,8 @@ export function McpServerDetail({
       : [connection.transport.command.split(/[\\/]/).pop(), ...connection.transport.args].join(' ')
   const fixes: Record<McpProblemAction, { label: string; run: () => void }> = {
     'sign-in': { label: t('Sign in'), run: onSignIn },
-    'try-again': { label: t('Try again'), run: () => void check() },
+    // One no agent has yet was being turned on; one they have is only read again.
+    'try-again': { label: t('Try again'), run: () => (granted ? void check() : onEnabled(true)) },
     edit: { label: t('Edit'), run: onEdit },
     connector: {
       label: t('Manage connectors'),
@@ -389,6 +479,37 @@ export function McpServerDetail({
                 {fix.label}
               </Button>
             )}
+          </div>
+        )}
+        {connection.enabled && entry.turnOnAgain && (
+          <span className="text-caption text-(--text-3)">
+            {t('Its address or command changed, so its tools have to be turned on again.')}
+          </span>
+        )}
+        {connection.enabled && !problem && entry.offersSignIn && !signingIn && (
+          <div className="flex items-center justify-between gap-3">
+            <span className="min-w-0 text-caption text-(--text-3)">
+              {t('It works without signing in. With your account it may offer more.')}
+            </span>
+            <Button size="sm" variant="ghost" disabled={!canAdminister || busy !== null} onClick={onSignIn}>
+              {t('Sign in')}
+            </Button>
+          </div>
+        )}
+        {connection.enabled && entry.changes && (
+          <div className="flex items-center justify-between gap-3">
+            <span className="min-w-0 text-caption text-(--text-3) [overflow-wrap:anywhere]">
+              {toolChangesText(entry.changes, t)}
+            </span>
+            <Button
+              size="sm"
+              variant="outline"
+              className="flex-none"
+              disabled={!canAdminister || busy !== null || checking}
+              onClick={() => void review()}
+            >
+              {t('Review')}
+            </Button>
           </div>
         )}
         {!connection.enabled && entry.reason && <span className="text-caption text-(--text-3)">{t(entry.reason)}</span>}
@@ -578,12 +699,32 @@ export function McpServerDetail({
           size="sm"
           variant="default"
           disabled={!canAdminister || !connection.enabled || !tools?.length || working}
-          onClick={() => onApply(Object.fromEntries((tools ?? []).map((tool) => [tool.name, current(tool.name)])))}
+          // Only what was chosen here is sent for a server that is on, so nothing else counts as looked at.
+          onClick={() =>
+            onApply(
+              granted ? choices : Object.fromEntries((tools ?? []).map((tool) => [tool.name, current(tool.name)])),
+            )
+          }
         >
           {working && <LoadingIcon />}
           {granted ? t('Save') : t('Turn on')}
         </Button>
       </div>
+      {entry.changes && reviewing === entry.changes.catalogRevision && (
+        <ToolChangesReview
+          changes={entry.changes}
+          tools={tools ?? []}
+          busy={working}
+          error={error}
+          onCancel={() => setReviewing(null)}
+          onKeep={(catalogRevision) =>
+            onAct(async () => {
+              await invoke('mcpConnectors.acceptChanges', connection.id, catalogRevision)
+              setReviewing(null)
+            })
+          }
+        />
+      )}
       {confirmRemove && (
         <Dialog
           title={t('Remove {name}?', { name: connection.name })}

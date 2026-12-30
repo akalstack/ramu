@@ -247,7 +247,7 @@ export function ConnectionEditor({
               <FieldDescription>
                 {privateAddress
                   ? t('A private address: {host} reaches it on your network.', { host: hostName })
-                  : t('Ramu signs in to the service the first time an agent uses it, if it asks.')}
+                  : t('If the service asks for a sign-in, Ramu offers it once the server is saved.')}
               </FieldDescription>
             </Field>
           ) : (

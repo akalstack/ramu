@@ -7958,8 +7958,6 @@ export const indonesian: Readonly<Record<string, string>> = {
     'Namanya mengarah ke alamat privat di jaringan host ini',
   'Name it': 'Beri nama',
   'OAuth client ID': 'ID klien OAuth',
-  'Ramu signs in to the service the first time an agent uses it, if it asks.':
-    'Ramu masuk ke layanan saat agen pertama kali memakainya, jika diminta.',
   Sidebar: 'Sidebar',
   'Choose a browser': 'Pilih browser',
   'Copy sign-ins from a browser on this computer into a new profile, once. Nothing is read until you choose, and that browser is never changed.':
@@ -8152,6 +8150,18 @@ export const indonesian: Readonly<Record<string, string>> = {
   'No servers yet. Add one below or your own.':
     'Belum ada server. Tambahkan salah satu di bawah atau milik kamu sendiri.',
   'No skill on skills.sh matches "{0}".': 'Tidak ada skill di skills.sh yang cocok dengan "{0}".',
+  'Its address or command changed, so its tools have to be turned on again.': 'Alamat atau perintahnya berubah, jadi alatnya harus diaktifkan lagi.',
+  'It works without signing in. With your account it may offer more.': 'Berfungsi tanpa masuk. Dengan akun Anda, mungkin tersedia lebih banyak.',
+  'New, off for now: {0}': 'Baru, nonaktif dulu: {0}',
+  'No longer there: {0}': 'Tidak ada lagi: {0}',
+  '{0} and {1} more': '{0} dan {1} lagi',
+  'Review changed tools': 'Tinjau alat yang berubah',
+  'Keep my choices': 'Pertahankan pilihan saya',
+  'Changed tools follow each thread’s access mode until you keep them. New tools stay off; turn them on in the list of tools.': 'Alat yang berubah mengikuti mode akses setiap thread sampai Anda mempertahankannya. Alat baru tetap nonaktif; aktifkan di daftar alat.',
+  'Changed, turn it on again': 'Berubah, aktifkan lagi',
+  'Tools changed': 'Alat berubah',
+  'Takes {0}': 'Menerima {0}',
+  'If the service asks for a sign-in, Ramu offers it once the server is saved.': 'Jika layanan meminta masuk, Ramu menawarkannya setelah server disimpan.',
   'Not on yet': 'Belum aktif',
   'Nothing installed yet. Pick one below.': 'Belum ada yang terpasang. Pilih salah satu di bawah.',
   'On for every agent': 'Aktif untuk setiap agent',
