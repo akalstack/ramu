@@ -32,8 +32,8 @@ function CopyableTable({ children }: { children: ReactNode }) {
   return (
     <div ref={frame} className="group/table relative my-3.5 w-fit max-w-full">
       <div className="overflow-hidden rounded-lg border border-line bg-card/50 [&>[data-slot=table-container]]:scroll-fade-x">
-        {/* The header's last cell keeps room for Copy, which sits over its top-right corner. */}
-        <Table className="w-auto border-collapse border-spacing-0 text-control [&_thead_th:last-child]:pr-10">
+        {/* The first row's last cell keeps room for Copy, which sits over its top-right corner. */}
+        <Table className="w-auto border-collapse border-spacing-0 text-control [&_thead_th:last-child]:pr-10 [&_tbody:first-child>tr:first-child>td:last-child]:pr-10">
           {children}
         </Table>
       </div>
@@ -65,6 +65,13 @@ const wordsOf = (node: CellText): string =>
           : '',
     )
     .join('')
+/** Nothing to read or see in it: no words, and no picture either. */
+const isBlank = (node: CellText): boolean =>
+  node.children.every((child) =>
+    child.type === 'text'
+      ? !child.value.trim()
+      : child.type !== 'element' || (!['img', 'input'].includes(child.tagName) && isBlank(child)),
+  )
 function cellHolds(node: CellText | undefined): 'long-word' | 'sentence' | undefined {
   const text = node ? wordsOf(node) : ''
   if (text.split(/\s+/).some((word) => word.length > 32)) return 'long-word'
@@ -78,7 +85,9 @@ function cellHolds(node: CellText | undefined): 'long-word' | 'sentence' | undef
 export const chatMarkdownComponents: Components = {
   ...chatCodeComponents,
   table: ({ children }) => <CopyableTable>{children}</CopyableTable>,
-  thead: ({ children }) => <TableHeader className="bg-fill">{children}</TableHeader>,
+  // Markdown has no table without a header, so one written for its rows alone leaves every heading empty.
+  thead: ({ children, node }) =>
+    node && isBlank(node) ? null : <TableHeader className="bg-fill">{children}</TableHeader>,
   tbody: ({ children }) => <TableBody>{children}</TableBody>,
   tr: ({ children }) => <TableRow className="border-line">{children}</TableRow>,
   th: ({ children, style, node }) => (
