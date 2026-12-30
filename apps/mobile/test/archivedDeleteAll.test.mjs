@@ -100,6 +100,7 @@ function screen(hosts) {
     '../components/ThreadMark': { RowMark: 'RowMark' },
     '../components/ui': { Button: 'Button', IconButton: 'IconButton', InsetGroup: 'InsetGroup', T: 'T' },
     '../icons': {},
+    '../components/threadRoutines': { confirmArchive: async () => null, offerRoutines() {} },
     '../components/PullRefresh': { PullRefresh: 'PullRefresh' },
     '../runtime/useHostChanges': { useHostChanges() {} },
   }).default

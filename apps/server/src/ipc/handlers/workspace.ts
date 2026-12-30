@@ -184,7 +184,7 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
     reviews,
     servers,
   } = ctx
-  const { deleteThread, threadSummaries, setDone, setArchived } = threadOps(ctx)
+  const { deleteThread, threadSummaries, setDone, setArchived, archivePausing, undoArchive } = threadOps(ctx)
   const repositories = repositoryRemoval(ctx)
   const renames = repositoryRename(ctx)
   const continuations = () => {
@@ -795,6 +795,8 @@ export const registerWorkspaceHandlers: RegisterHandlers = (ctx) => {
         return setArchived(t, archived, by)
       },
     },
+    'tasks.archivePausing': { args: z.tuple([id]), run: archivePausing },
+    'tasks.undoArchive': { args: z.tuple([id]), run: undoArchive },
     'tasks.delete': {
       args: z.tuple([
         id,

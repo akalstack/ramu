@@ -14,6 +14,8 @@ import { isInAppChat, isUnwrittenChat } from '@ramu/shared/chat/conversations'
 import type { ProjectGroup } from '@ramu/shared/types'
 import { notify } from '@/components/app-toaster'
 import { notifyError } from '../chat/Notifications'
+import { confirmArchive } from '../chat/ThreadRoutinesDialog'
+import { ActionCancelled } from '@ramu/shared/chat/pendingChanges'
 import { TOAST_MS } from '../chat/notificationCenter'
 import { t } from '../i18n'
 import { invokerFor } from '../ipc'
@@ -126,17 +128,30 @@ export function removeGroup(groupId: string) {
 /** What Tidy up's preview was left at: the groups it changes and the projects it archives, with one Undo for both. */
 export function applyTidyUp(changes: GroupChange<GroupedProject>[], archive: readonly GroupedProject[]) {
   const before = changes.map(({ project }) => ({ project, group: project.group ?? null }))
+  const threadOf = ({ id, host }: GroupedProject) => ({ call: invokerFor(host), taskId: id })
+  // One question for all of them, wherever they are; keeping them leaves only the groups changed.
+  const asked = archive.length ? confirmArchive(archive.map(threadOf)) : null
   const setArchived = (archived: boolean) =>
     Promise.all(
-      archive.map(({ id, host, store }) =>
-        store
+      archive.map((project) =>
+        project.store
           ?.changeThread(
-            id,
+            project.id,
             { status: archived ? 'archived' : 'idle' },
-            () => invokerFor(host)('tasks.archive', id, archived),
+            async () => {
+              const archiving = await asked
+              if (!archiving) throw new ActionCancelled()
+              await archiving[archived ? 'archive' : 'undo'](threadOf(project))
+            },
             'archive',
           )
-          .catch((reason: unknown) => notifyError(errorText(reason), t('Tidy up'))),
+          .then(
+            () => true,
+            (reason: unknown) => {
+              if (!(reason instanceof ActionCancelled)) notifyError(errorText(reason), t('Tidy up'))
+              return false
+            },
+          ),
       ),
     )
   if (changes.length) void save(changes)

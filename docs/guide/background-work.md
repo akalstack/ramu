@@ -134,7 +134,14 @@ All of this is in the editor too, on the desktop and the phone, so no project is
 
 A routine set on a project or thread sends its prompt there on each run, as a message with that project's or thread's own agent and settings, so it has no repository, checkout or model choice of its own. A run waits behind a turn already at work, and a done thread is reopened. The routine's page and row name where it runs, and the page opens it. Cleanup never marks done or archives a thread a routine sends into.
 
-If that project or thread is archived or deleted, the routine pauses at its next run, says which and why, and tells you in **Needs you**; a wait ends there instead. Unarchive it and **Resume**, or edit the routine to choose another place. A linked host that takes the routine over or receives it with **Move to** does not have the project or thread, so it runs it in threads of its own.
+When that project or thread goes away, Ramu says what becomes of what sends into it:
+
+- **Mark done** asks nothing and changes no routine. The next run opens the thread again, and the notice with **Undo** says when.
+- **Archive** asks only when active routines or waits depend on it, once for however many you archive. It names them, and **Archive and pause** pauses the routines and ends the waits at once. **Undo** puts all of it back as it was. Reminders still arrive.
+- **Unarchive** offers to resume the routines that archiving paused, and no others. They run from their next time on; the times they missed do not run.
+- **Delete** lists the routines in its confirmation. They pause at once and ask in **Needs you** for another place, and waits end.
+
+An agent never pauses your routines by closing a thread; it is told their names instead. When a thread was archived without that question, such as from an older Ramu, the routine pauses at its next run, says which and why, and tells you in **Needs you**; a wait ends there instead. A linked host that takes the routine over or receives it with **Move to** does not have the project or thread, so it runs it in threads of its own.
 
 In a project, work you ask the agent to repeat runs in that project unless you name a repository or ask for separate threads. An agent asked to check back later can set a routine on its own thread.
 

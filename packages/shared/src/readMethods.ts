@@ -9,6 +9,7 @@ const cachedReads = new Set<string>([
   'routines.runs',
   'routines.runsPage',
   'routines.preview',
+  'routines.ofThreads',
   'routines.projectGithubRepos',
   'routines.checkRepos',
   'tasks.plan',

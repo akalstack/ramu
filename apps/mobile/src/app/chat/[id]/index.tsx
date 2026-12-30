@@ -236,6 +236,7 @@ import { chatScreenFields } from '../../../runtime/storeFields'
 import { messageWithTerminal, readTerminalDraft, terminalDraftKey } from '../../../runtime/terminalChat'
 import { replyFooters } from '../../../runtime/replyFooters'
 import { PullRefresh } from '../../../components/PullRefresh'
+import { offerRoutines } from '../../../components/threadRoutines'
 import { repositorySections } from '@ramu/shared/workspace/repositoryGroups'
 import { hostAwayNow } from '@ramu/shared/offlineHosts'
 import { projectRepositories } from '../../../runtime/projectRepositories'
@@ -2813,7 +2814,9 @@ function ChatView({
                                   () =>
                                     latestStore.current.invoke(chat.computerId, 'tasks.archive', chat.taskId, false),
                                   `${chat.id}:archive`,
-                                )
+                                ).then((back) => {
+                                  if (back) offerRoutines(() => latestStore.current, [chat])
+                                })
                               }
                             />
                           </Glass>
