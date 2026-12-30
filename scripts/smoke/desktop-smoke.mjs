@@ -644,18 +644,18 @@ test('desktop shell starts without fatal errors', async () => {
       await body.hover()
       const atEnd = () =>
         body.evaluate((element) => {
-          const last = [...element.querySelectorAll('p, .view-line')].find(
-            (line) => line.textContent.trim() === 'line 300',
-          )
+          // The code editor writes its spaces as ones that do not break.
+          const last = [...element.querySelectorAll('p, .view-line')]
+            .find((line) => line.textContent.replace(/\s+/g, ' ').trim() === 'line 300')
+            ?.getBoundingClientRect()
           const box = element.getBoundingClientRect()
-          return (
-            !!last && last.getBoundingClientRect().top >= box.top && last.getBoundingClientRect().bottom <= box.bottom
-          )
+          return !!last && last.top < box.bottom - 4 && last.bottom > box.top + 4
         })
       assert.equal(await atEnd(), false, `${mode} starts away from the end`)
-      for (let turn = 0; turn < 40 && !(await atEnd()); turn += 1) {
+      // The code editor moves a little with each turn of the wheel, however far it asks for.
+      for (let turn = 0; turn < 400 && !(await atEnd()); turn += 1) {
         await page.mouse.wheel(0, 2000)
-        await delay(50)
+        await delay(10)
       }
       assert.ok(await atEnd(), `${mode} scrolls to the end of a long file`)
     }
