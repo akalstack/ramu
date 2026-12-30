@@ -87,17 +87,24 @@ export function ThreadRowMark({
   state: { mark, status, fullText },
   hidePull = false,
   starting = false,
+  stuck = false,
 }: {
   chat: Chat
   state: ThreadRowState
   hidePull?: boolean
   /** A new thread on its way to a host that is there: it starts, it does not wait. */
   starting?: boolean
+  /** A new thread that will not start until the person looks at it. */
+  stuck?: boolean
 }) {
   const say = useSay()
   const { c } = useTheme()
   if (chat.pending)
-    return starting ? <StatusGlyph status="running" label={say('Starting…')} /> : <Clock size={13} color={c.text2} />
+    return starting ? (
+      <StatusGlyph status="running" label={say('Starting…')} />
+    ) : (
+      <Clock size={13} color={stuck ? c.need : c.text2} />
+    )
   const pull = mark === 'checks-failed' || mark === 'checks-running'
   if (!mark || (hidePull && pull)) return null
   if (mark === 'running' || mark === 'failed' || mark === 'held')

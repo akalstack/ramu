@@ -26,7 +26,7 @@ import { threadProjectName } from '../runtime/threadProjects'
 import type { Chat } from '../runtime/types'
 import { useDoneList } from '../runtime/useDoneList'
 import { useWorkHosts } from '../runtime/useWorkContents'
-import { queuedByThread, waitingOutbox } from '../runtime/waitingOutbox'
+import { queuedByThread } from '../runtime/waitingOutbox'
 import { font, sheetLayout, space, useTheme } from '../theme'
 import { ChatRow } from './ChatRow'
 import { useKeyboardHeight } from './Keyboard'
@@ -167,7 +167,10 @@ function ThreadList({ id, current }: { id: string; current?: string }) {
     ],
     [project, shown, isOpen, done.part, done.missing],
   )
-  const queued = useMemo(() => queuedByThread(waitingOutbox(outbox, computers)), [outbox, computers])
+  const queued = useMemo(
+    () => queuedByThread(outbox, chat ? [chat, ...board.threads] : board.threads),
+    [outbox, chat, board.threads],
+  )
   // Nothing is left to pause once every thread is finished or done; a host that cannot pause says nothing about it.
   const pausable =
     !viewOnly &&

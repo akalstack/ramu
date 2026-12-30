@@ -4,7 +4,7 @@ import { translate } from '@ramu/shared/i18n'
 import { chosenIdentity, identityChoices } from '@ramu/shared/identities'
 import { IDENTITY_VIEW_KEY, useHostsIdentities } from '../runtime/identities'
 import { chatBoard } from '../runtime/chatBoards'
-import { queuedByThread, waitingOutbox } from '../runtime/waitingOutbox'
+import { queuedByThread } from '../runtime/waitingOutbox'
 import { recentThreads } from '../runtime/recentThreads'
 import { chatsRows, identityOfProject, inIdentityView, splitDone, pinnedSplit } from '../runtime/threadGroups'
 import {
@@ -155,7 +155,7 @@ export function WorkThreads() {
   const allHosts = store.drafts?.[ONE_HOST_KEY] !== '1'
   const setAllHosts = (all: boolean) => store.setDraft(ONE_HOST_KEY, all ? '0' : '1')
   const merged = multi && allHosts
-  const queued = queuedByThread(waitingOutbox(outbox, computers))
+  const queued = queuedByThread(outbox, store.chats)
   const listed = merged ? computers : computers.filter((host) => host.id === selected)
   const away = useAwayHosts(listed)
   const offline = {
