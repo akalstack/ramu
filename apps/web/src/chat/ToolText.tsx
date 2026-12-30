@@ -93,7 +93,7 @@ function CutText({
  * 9px where the scrollbars run, and only its button takes the pointer: a bar whose end something covers is hidden.
  */
 const COPY_CORNER_CLASS =
-  'pointer-events-none absolute top-0 right-0 flex h-[calc(7px+1lh)] rounded-tr-[inherit] bg-(--surface) bg-[linear-gradient(var(--part-fill,transparent),var(--part-fill,transparent))] pt-px pr-2.5 text-caption before:absolute before:inset-y-0 before:right-full before:w-3 before:[background:inherit] before:[mask-image:linear-gradient(to_right,transparent,#000)]'
+  'pointer-events-none absolute top-0 right-0 flex h-[calc(7px+1lh)] rounded-tr-[inherit] bg-(--surface) bg-[linear-gradient(var(--part-fill,transparent),var(--part-fill,transparent))] pt-px pr-2.5 text-caption before:absolute before:inset-y-0 before:right-full before:w-3 before:[background:inherit] before:[mask-image:linear-gradient(to_right,transparent,black)]'
 
 /**
  * Text with its own copy button in the corner, shown on hover and keyboard focus. `label` names the part for a screen
