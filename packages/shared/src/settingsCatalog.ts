@@ -438,8 +438,7 @@ export const SETTINGS_CATALOG: SettingsCatalogEntry[] = [
   {
     section: 'notifications',
     title: 'Notifications on this computer',
-    words:
-      'notify notification desktop computer banner alert system permission turn on off mute test',
+    words: 'notify notification desktop computer banner alert system permission turn on off mute test',
   },
   { section: 'notifications', title: 'Notification sound', words: 'notify notification sound silent mute ping noise' },
   {
