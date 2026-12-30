@@ -1251,7 +1251,9 @@ export function useUnusedNotices(host: Host): string[] {
   const { computerId } = host
   const { invoke } = useStore()
   const call = useRef(invoke)
-  call.current = invoke
+  useEffect(() => {
+    call.current = invoke
+  })
   const [artifacts, setArtifacts] = useState<{ grants: { notify?: boolean } }[]>()
   useEffect(() => {
     let live = true
