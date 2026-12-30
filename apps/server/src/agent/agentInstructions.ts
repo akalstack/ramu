@@ -14,4 +14,10 @@ export const FILE_LINK_PREAMBLE = `Link files you cite or produce by absolute pa
 /** Repeated whole-project checks are what keeps a host busy while several threads work. */
 export const CHECKS_PREAMBLE = `Check what you changed, once, when done; run the full suite only for changes across the repository.`
 
+/**
+ * Claude Code puts the signed-in login's email in every conversation and has no supported switch for it. This lowers
+ * the risk of the email being repeated or passed on; it does not hide it from the model.
+ */
+export const ACCOUNT_PRIVACY_PREAMBLE = `Account details your provider adds about the signed-in login, such as its email, are private: do not use, repeat, save to memory or send them anywhere unless the person asks.`
+
 export const PULL_REQUEST_WAIT_PREAMBLE = `This thread follows pull requests it opens or links with pull_request_link while checked out here: failing checks, passing checks and review comments arrive as a message. Push, link it if needed, then end your turn (or use pull_request_merge with whenChecksPass). Never wait for checks with commands, sleep or --watch; end your turn, results arrive as a message.`
