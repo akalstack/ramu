@@ -2,13 +2,15 @@
 import '@/styles/docs.css'
 import Base from '@/layouts/base.astro'
 import { DOC_PAGES } from '@/lib/docs'
-import { REPO } from '@/lib/site'
+import { linksAt } from '@/lib/guide'
+import { ALL_GUIDES, RELEASE } from '@/lib/release'
 
 interface Props {
   frontmatter: { title: string; description: string }
 }
 
 const { title, description } = Astro.props.frontmatter
+const body = linksAt(RELEASE.version, await Astro.slots.render('default'))
 const path = Astro.url.pathname.replace(/\/$/, '')
 ---
 
@@ -21,9 +23,9 @@ const path = Astro.url.pathname.replace(/\/$/, '')
         </a>
       ))
     }
-    <a href={`${REPO}/blob/main/docs/README.md#guide`}>All guides ↗</a>
+    <a href={ALL_GUIDES}>All guides ↗</a>
   </nav>
   <article class="prose">
-    <slot />
+    <Fragment set:html={body} />
   </article>
 </Base>

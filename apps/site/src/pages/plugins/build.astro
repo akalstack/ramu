@@ -3,10 +3,9 @@ import TrustBadge from '@/components/plugins/trust-badge.astro'
 import { LinkButton } from '@/components/site-button'
 import Layout from '@/layouts/plugins.astro'
 import { INDEX_URL } from '@/lib/plugins'
-import { REPO } from '@/lib/site'
+import { GUIDE } from '@/lib/release'
 import { PLUGIN_TEMPLATE } from '../../../../../packages/shared/src/plugins.ts'
 
-const GUIDE = `${REPO}/blob/main/docs/guide/plugins.md`
 const CONTRIBUTING = `${INDEX_URL}/blob/main/CONTRIBUTING.md`
 ---
 
@@ -24,7 +23,7 @@ const CONTRIBUTING = `${INDEX_URL}/blob/main/CONTRIBUTING.md`
     </p>
     <div class="actions">
       <LinkButton tone="primary" href={PLUGIN_TEMPLATE}>Use the template</LinkButton>
-      <LinkButton href={GUIDE}>Read the plugin guide</LinkButton>
+      <LinkButton href={`${GUIDE}/plugins.md`}>Read the plugin guide</LinkButton>
     </div>
   </section>
 

@@ -1,11 +1,10 @@
 ---
 /* What else Ramu does. Those that change something show it once as they come into view, and again when pressed. */
-import { REPO } from '@/lib/site'
+import { GUIDE } from '@/lib/release'
 import { demo } from '@/lib/demo'
 import Begin from './app/begin.astro'
 import Glyph from './app/glyph.astro'
 
-const GUIDE = `${REPO}/blob/main/docs/guide`
 const HOURS = [38, 52, 44, 70, 61, 88, 100]
 /** A piece that plays: how long each step lasts, up to its last. */
 const play = (times: string) => ({ 'data-demo': true, 'data-times': times, 'data-still': times.split(' ').length - 1, 'data-go': 0 })
