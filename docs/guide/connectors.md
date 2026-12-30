@@ -129,6 +129,8 @@ Opening an item lists your hosts. **Turn on everywhere**, **Turn off everywhere*
 
 A host on Ramu 1.2 or older takes only new items this way. For the rest its line says **Update Ramu on this host**.
 
+On the phone, **All hosts** is first in the host sheet of **More → Customize** and does the same for all your paired hosts. While that list is open, the phone also hands waiting changes over between the hosts it is connected to.
+
 ## On your other hosts
 
 A skill or MCP server can be on every host you use. **Available on** in its details (**Customize → Skills** or **MCP servers**) lists your other connected hosts and whether each has it (**Installed**, **Waiting for review there**, **Not there**). Ticking a host sends it the setup. **All your hosts** also reaches hosts you connect later, including those in your [Ramu account](account.md#your-hosts). Paired hosts work the same without an account. A wiped host that comes back under the same name counts as the one you ticked.

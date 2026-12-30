@@ -180,7 +180,12 @@ function ChooserLine({ label, onPress }: { label: string; onPress: () => void })
  * offline must not move the screen's actions to another. Choosing here leaves the browsing host as it is. `subtitle`
  * goes in the header and `sheet` in the screen's body; `onChosen` hears each choice, for a screen that keeps it.
  */
-export function useHostChoice(asked?: string, onChosen?: (host: string) => void) {
+export function useHostChoice(
+  asked?: string,
+  onChosen?: (host: string) => void,
+  /** A page that can list every host at once: whether it does, and choosing that. */
+  every?: { on: boolean; choose: () => void },
+) {
   const t = useT()
   const { computers, selected } = useStoreFields((store) => ({
     computers: store.computers,
@@ -206,16 +211,30 @@ export function useHostChoice(asked?: string, onChosen?: (host: string) => void)
   }
   return {
     host: computer?.id ?? '',
+    several,
     choose,
     subtitle:
       several && computer ? (
         <ChooserLine
-          label={computer.status === 'online' ? computer.name : `${computer.name} · ${t[computer.status]}`}
+          label={
+            every?.on
+              ? t.allHosts
+              : computer.status === 'online'
+                ? computer.name
+                : `${computer.name} · ${t[computer.status]}`
+          }
           onPress={() => setOpen(true)}
         />
       ) : undefined,
     sheet: several ? (
-      <HostSheet open={open} onClose={() => setOpen(false)} value={computer?.id} onChoose={choose} />
+      <HostSheet
+        open={open}
+        onClose={() => setOpen(false)}
+        all={every?.on}
+        onAll={every ? (all) => all && every.choose() : undefined}
+        value={every?.on ? undefined : computer?.id}
+        onChoose={choose}
+      />
     ) : null,
   }
 }

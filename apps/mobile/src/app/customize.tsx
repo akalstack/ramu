@@ -17,9 +17,14 @@ import { HostUnreachable } from '../components/HostUnreachable'
 import { ConnectorSettings } from '../components/ConnectorSettings'
 import { McpServers } from '../components/McpServers'
 import { ManagedSkills } from '../components/ManagedSkills'
+import { AskedChanges } from '../components/AskedChanges'
+import { EveryHostCustomize } from '../components/EveryHostCustomize'
 import { AgentSetupSettings } from '../components/AgentSetupSettings'
 
 type Part = 'browse' | 'connectors' | 'mcp' | 'skills'
+/** What is remembered in place of a host while every host is listed. */
+const EVERY_HOST = 'every'
+const KIND = { browse: 'plugin', connectors: 'connector', mcp: 'mcp', skills: 'skill' } as const
 const PARTS: readonly Part[] = ['browse', 'connectors', 'mcp', 'skills']
 
 /** Whether the host lets this device change connections and plugins, and why not; null until it has answered. */
@@ -43,7 +48,8 @@ function useMayAdminister(hostId: string, permitted: boolean) {
  * Customize, from More: what agents on the chosen host can use beyond the prompt, as the desktop's Customize rail
  * section. Browse (plugins and the catalogue to add from), Connectors (services built into Ramu), MCP servers and
  * Skills. `?section=` opens one part, so older Settings links to Connectors or Skills land on it. The host is this
- * screen's own: the one a link's `?host=` names, else the one last chosen here; the browsing host stays as it is.
+ * screen's own: the one a link's `?host=` names, else the one last chosen here, or every host in one list; the browsing
+ * host stays as it is.
  */
 export default function CustomizeScreen() {
   const say = useSay()
@@ -56,24 +62,39 @@ export default function CustomizeScreen() {
   // What Browse sent the person to another part for; answered once.
   const [ask, setAsk] = useState<CustomizeAsk | null>(null)
   const [kept] = useState(readCustomizeHost)
+  const [listsAll, setListsAll] = useState(!params.host && kept === EVERY_HOST)
   const {
     host: selected,
+    several,
     choose,
     subtitle,
     sheet,
-  } = useHostChoice(params.host ?? kept, (host) => {
-    saveCustomizeHost(host)
-    setAsk(null)
-  })
+  } = useHostChoice(
+    params.host ?? kept,
+    (host) => {
+      saveCustomizeHost(host)
+      setListsAll(false)
+      setAsk(null)
+    },
+    {
+      on: listsAll,
+      choose: () => {
+        saveCustomizeHost(EVERY_HOST)
+        setListsAll(true)
+        setAsk(null)
+      },
+    },
+  )
+  const every = several && listsAll
   const computer = computers.find((entry) => entry.id === selected)
   // Without the host's Change settings permission the skills read only, with a request instead of saves it would refuse.
   const locked = !mayUse(selected, 'settings')
   const administer = useMayAdminister(selected, !locked)
   const canAdminister = administer?.may ?? null
   // Said once, above the lists it applies to: every part but Skills, whose own changes need only the permission.
-  const refused = isOnline(selected) && computer?.access !== 'viewer' && locked
+  const refused = !every && isOnline(selected) && computer?.access !== 'viewer' && locked
   // Every part is the host's own, so a host that is down leaves one notice and the other hosts to choose.
-  const down = !!computer && !isOnline(selected) && computer.status !== 'connecting'
+  const down = !every && !!computer && !isOnline(selected) && computer.status !== 'connecting'
   const asked = ask?.section === part ? ask : null
   const taken = () => setAsk(null)
   return (
@@ -115,14 +136,37 @@ export default function CustomizeScreen() {
           <View style={{ paddingHorizontal: space.l, paddingTop: space.m }}>
             <PermissionNeeded computerId={selected} permission="settings" />
           </View>
-        ) : canAdminister === false && part !== 'skills' ? (
+        ) : !every && canAdminister === false && part !== 'skills' ? (
           <View style={{ paddingHorizontal: space.l, paddingTop: space.m }}>
             <Notice icon={Lock}>
               {say(administer?.block ? ADMINISTER_BLOCK_NOTE[administer.block] : ADMINISTER_REFUSAL)}
             </Notice>
           </View>
         ) : null}
-        {!down && part === 'browse' ? (
+        {every ? (
+          <EveryHostCustomize
+            key={part}
+            kind={KIND[part]}
+            onOpenHost={(host, next) => {
+              edge.toTop()
+              choose(host)
+              if (next && part !== 'browse')
+                setAsk(
+                  'open' in next
+                    ? { section: part, open: next.open }
+                    : { section: part === 'skills' ? 'mcp' : part, add: next.add },
+                )
+            }}
+          />
+        ) : !down ? (
+          <AskedChanges
+            key={`Asked:${selected}:${part}`}
+            hostId={selected}
+            kind={KIND[part]}
+            locked={locked || (canAdminister !== true && part !== 'skills')}
+          />
+        ) : null}
+        {!down && !every && part === 'browse' ? (
           <PluginBrowse
             key={`Browse:${selected}`}
             hostId={selected}
@@ -136,10 +180,10 @@ export default function CustomizeScreen() {
             }}
           />
         ) : null}
-        {!down && part === 'connectors' ? (
+        {!down && !every && part === 'connectors' ? (
           <ConnectorSettings key={`ConnectorSettings:${selected}`} hostId={selected} ask={asked} onTaken={taken} />
         ) : null}
-        {!down && part === 'mcp' ? (
+        {!down && !every && part === 'mcp' ? (
           <McpServers
             key={`McpServers:${selected}`}
             hostId={selected}
@@ -152,7 +196,7 @@ export default function CustomizeScreen() {
             }}
           />
         ) : null}
-        {!down && part === 'skills' ? (
+        {!down && !every && part === 'skills' ? (
           <>
             <ManagedSkills
               key={`ManagedSkills:${selected}`}
