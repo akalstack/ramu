@@ -58,7 +58,7 @@ beforeEach(() => {
     queued: () => [],
     context: () => null,
     get: () => ({ id: 'session', state, cwd: dir, settings: DEFAULT_AGENT_SETTINGS }),
-    list: () => [{ id: 'session', parentId: null }],
+    list: () => [{ id: 'session', parentId: null, state, settings: DEFAULT_AGENT_SETTINGS }],
     submit,
     goalProbes: { snapshot: async () => null, verify },
     askRoutineApproval: ask,
@@ -132,7 +132,11 @@ describe('steps in a routine', () => {
   it('says a run’s own message came first, for that run only', async () => {
     const service = new RoutineService(db, ws, agents, () => {})
     const ends = endsOf(service)
-    const s = service.save({ ...input(), message: 'Morning brief' }, undefined, at('2026-10-09T00:00:00Z'))
+    const s = service.save(
+      { ...input(), message: 'Morning brief', thread: 'new' },
+      undefined,
+      at('2026-10-09T00:00:00Z'),
+    )
     await service.tick(DUE)
     state = 'idle'
     await service.tick(DUE + 60_000)

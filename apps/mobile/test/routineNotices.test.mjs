@@ -15,10 +15,13 @@ const ended = (at = Date.now()) => ({
 async function phoneWith(t, notifications) {
   const host = hostOf([{ id: 't0', state: 'running', events: transcriptOf(5) }])
   const phone = await phoneStore(t, {
-    answer: (method, args) => (method === 'settings.app' ? { notifications } : host(method, args)),
+    answer: (method, args) =>
+      method === 'settings.app.get' ? { notifications } : method === 'settings.models.get' ? null : host(method, args),
   })
   await until(() => phone.store.threadReads.h === 'read', 'the list')
-  await until(() => phone.store.notices.h && phone.store.appPreferences.h, 'the notices and choices')
+  await until(() => phone.store.appPreferences.h, 'the choices')
+  phone.push('notices:changed', [])
+  await until(() => phone.store.notices.h, 'the notices')
   const idle = (extra) =>
     phone.push('agent:event', {
       sessionId: 's-t0',
@@ -38,10 +41,10 @@ test('a routine’s run is told of once, when all of it ended, with Finished wor
   const notice = ended()
   phone.push('notices:changed', [notice])
   await until(() => shown().length === 1, 'the run’s end')
-  phone.store.clearNotifications?.()
-  phone.push('notices:changed', [notice])
+  phone.store.dismissNotification(0)
+  phone.push('notices:changed', [{ ...notice }])
   await wait(20)
-  assert.ok(shown().length <= 1)
+  assert.deepEqual(shown(), [])
 })
 
 test('a routine’s run stays quiet with Routines off, and an ordinary thread with Finished work off', async (t) => {
