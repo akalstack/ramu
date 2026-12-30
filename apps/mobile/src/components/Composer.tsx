@@ -44,7 +44,6 @@ import {
   ActionSheetIOS,
   type TextStyle,
   View,
-  ScrollView,
   AccessibilityInfo,
 } from 'react-native'
 import { Pressable as NativePressable } from 'react-native-gesture-handler'
@@ -161,6 +160,7 @@ const ACCESS_MODES = [
 ] as const
 import { useKeyboardHeight } from './Keyboard'
 import { ProviderIcon } from './Logos'
+import { EffortRow } from './EffortRow'
 import { FileIcon } from './FileIcon'
 import { useOpenFile } from '../runtime/openFile'
 import { AutoResumeRows } from './LimitTray'
@@ -2784,7 +2784,7 @@ function StepRows({
           ))}
         </View>
       ) : null}
-      {/* One row per step: a slider inside a sheet fought the sheet's own drag. */}
+      {/* One row per step: a step names a model and an effort, too much for a stop on a slider. */}
       <View accessibilityRole="radiogroup" accessibilityLabel={say('Model set step')}>
         {steps.map((entry, index) => (
           <Row
@@ -2964,10 +2964,6 @@ function ChoiceBar({
           <T size={font.caption} tone="text2">
             {say('Effort set by this step')}
           </T>
-        ) : choosable ? (
-          <T size={font.caption} tone="text2">
-            {say('Effort · optional')}
-          </T>
         ) : model && !model.efforts.length ? (
           <T size={font.caption} tone="text2">
             {say('No effort setting')}
@@ -2975,32 +2971,12 @@ function ChoiceBar({
         ) : null}
       </View>
       {choosable ? (
-        // One line that scrolls, so many efforts or large text never push the button away.
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          accessibilityRole="radiogroup"
-          accessibilityLabel={say('Reasoning effort level')}
-          style={{ flexGrow: 0 }}
-          contentContainerStyle={{ gap: space.s, paddingHorizontal: space.l }}
-        >
-          {efforts.map((level) => (
-            <Chip
-              key={level}
-              small
-              label={
-                !level
-                  ? say('Default')
-                  : level === model?.defaultEffort
-                    ? `${say(effortName(level))} · ${say('default')}`
-                    : say(effortName(level))
-              }
-              selected={level === effort}
-              onPress={() => onChange({ ...value, effort: level })}
-            />
-          ))}
-        </ScrollView>
+        <EffortRow
+          efforts={efforts}
+          value={effort}
+          defaultEffort={model?.defaultEffort ?? ''}
+          onChange={(level) => onChange({ ...value, effort: level })}
+        />
       ) : null}
       {/* Here rather than above the list, which would move under a tap as models with and without it are selected. */}
       {typing ? null : <FastRow value={value} model={model} onChange={onChange} />}
