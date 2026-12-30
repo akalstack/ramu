@@ -118,13 +118,14 @@ export function ThreadDividerLine({
       ? dividerFit(widths.slice(0, parts.length), room * DIVIDER_SHARE - CHEVRON - space.xs, dot, plus)
       : { count: parts.length, cut: false }
   const left = parts.length - count
-  const more = left > 0 || divider.errors.length > 0 || !!divider.summary
+  const more = left > 0 || divider.details.length > 0 || divider.errors.length > 0 || !!divider.summary
   // Words that are only cut show whole in their place, as every cut text does.
   const whole = cut && !more && open
   const opens = more || cut || !!action
   const rule = { height: 1, minWidth: space.m, flexGrow: 1, flexShrink: 0, flexBasis: 0, backgroundColor: c.line }
   const lines = [
     ...(more && (left || cut) ? parts.map((part) => part.map((word) => word.text).join('')) : []),
+    ...divider.details,
     ...divider.errors,
   ]
   return (

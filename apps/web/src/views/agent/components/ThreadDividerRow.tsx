@@ -10,6 +10,7 @@ import {
   type DividerWord,
   type ThreadDivider,
 } from '@ramu/shared/chat/threadDivider'
+import { deviceClock } from '@ramu/shared/chat/deviceClock'
 import type { AgentEvent, AgentSettings } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { MiddleCut } from '@/components/middle-cut'
@@ -22,7 +23,6 @@ import { notifyError } from '../../../chat/Notifications'
 import { TranscriptRow } from '../../../chat/TranscriptRow'
 import { t, useLanguage } from '../../../i18n'
 import { errorText } from '../../../lib/errors'
-import { resumeTime } from '../../../models/limitCopy'
 import { settingsNames, useModelSets } from '../../../models/ModelSets'
 import { ProviderIcon } from '../../../models/ProviderIcon'
 import { useAccountLabel } from '../../../settings/accountNames'
@@ -43,12 +43,13 @@ const MCP_ATTENTION_LABELS = {
 function useDividerNames(): DividerNames {
   const { catalogs } = useModelSets()
   const login = useAccountLabel('mention')
+  const clock = deviceClock(useLanguage())
   return {
     model: (settings) => settingsNames(settings, catalogs).model,
     effort: (settings) => settingsNames(settings, catalogs).effort,
     login: (settings) => login(settings.provider, settings.accountId),
     access: (settings) => accessName(settings.access, settings.provider),
-    time: resumeTime,
+    range: (from, to) => clock.range(from, to, Date.now()),
   }
 }
 
@@ -79,6 +80,7 @@ export function ThreadDividerRow({
     <DividerRow
       parts={note ? [...divider.parts, [{ text: note }]] : divider.parts}
       text={text}
+      details={divider.details}
       errors={divider.errors}
       summary={divider.summary}
       open={open}
@@ -105,12 +107,13 @@ export function ThreadDividerRow({
 function DividerRow({
   parts,
   text,
+  details,
   errors,
   summary,
   open,
   setOpen,
   action,
-}: Pick<ThreadDivider, 'parts' | 'text' | 'errors' | 'summary'> & {
+}: Pick<ThreadDivider, 'parts' | 'text' | 'details' | 'errors' | 'summary'> & {
   open: boolean
   setOpen: (open: boolean) => void
   action: ReactNode
@@ -120,7 +123,7 @@ function DividerRow({
   // Words that are only cut show whole as every cut text does; opening is for what the line does not say.
   const more = left > 0 || errors.length > 0 || !!summary
   const words = (
-    <span className="flex min-w-0 whitespace-pre tabular-nums">
+    <span className="flex min-w-0 whitespace-pre tabular-nums" title={details.join('\n') || undefined}>
       {parts.slice(0, count).map((part, index) => (
         <Fragment key={index}>
           {index > 0 && <span className="flex-none"> · </span>}
@@ -163,15 +166,17 @@ function DividerRow({
         </span>
       </DividerLine>
       {more && (
-        <FoldPanel className={TOOL_DISCLOSURE_PANEL_CLASS} holds={[errors, summary]}>
+        <FoldPanel className={TOOL_DISCLOSURE_PANEL_CLASS} holds={[details, errors, summary]}>
           <div className="flex min-w-0 flex-col gap-1.5 pt-1 pb-2 text-caption text-muted-foreground select-text">
-            {[...(left || cut ? parts.map((part) => part.map((word) => word.text).join('')) : []), ...errors].map(
-              (line) => (
-                <p key={line} className="m-0 [overflow-wrap:anywhere]">
-                  {line}
-                </p>
-              ),
-            )}
+            {[
+              ...(left || cut ? parts.map((part) => part.map((word) => word.text).join('')) : []),
+              ...details,
+              ...errors,
+            ].map((line) => (
+              <p key={line} className="m-0 [overflow-wrap:anywhere]">
+                {line}
+              </p>
+            ))}
             {summary && (
               <MarkdownText density="compact" className={THOUGHT_BODY_CLASS}>
                 {summary}

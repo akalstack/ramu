@@ -2,6 +2,7 @@ import { isUploading } from '@ramu/shared/outbox'
 import { approvalInThread, approvalView } from '@ramu/shared/approvalCard'
 import { messageIds, newMessageId } from '@ramu/shared/chat/messageIds'
 import { emptyToolInput, stripToolErrorTag } from '@ramu/shared/chat/toolFailure'
+import { deviceClock } from '@ramu/shared/chat/deviceClock'
 import { retriedFailures } from '@ramu/shared/chat/toolRetries'
 import { toolAsk, toolInputText, toolOutput } from '@ramu/shared/chat/toolLog'
 import { mcpToolWords } from '@ramu/shared/chat/mcpToolWords'
@@ -55,14 +56,6 @@ const isToolKind = (kind: string): kind is ToolKind =>
 
 export function limitNoteTitle(wait: Pick<ProviderWaitState, 'retryAt' | 'guessed'>): string {
   return limitNote(wait).title
-}
-
-/** A time of day, with its day when that is not today, as a note says when something happened. */
-function clockTime(at: number): string {
-  const date = new Date(at)
-  return date.toDateString() === new Date().toDateString()
-    ? date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    : date.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
 function limitNote(wait: Pick<ProviderWaitState, 'retryAt' | 'guessed' | 'network'>) {
@@ -351,7 +344,7 @@ export function transcript(events: AgentEvent[], seqs?: number[], completeBlocks
         id,
         divider: e,
         icon: 'recovery',
-        ...noteTitle('Host slept {0}–{1}', { 0: clockTime(e.from), 1: clockTime(e.to) }),
+        ...noteTitle('Host slept {0}', { 0: deviceClock('en').range(e.from, e.to, Date.now()) }),
       })
     else if (e.kind === 'user')
       items.push({
