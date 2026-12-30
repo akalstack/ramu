@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import type { ChatGoal } from '@ramu/shared/types'
 import { helperGuidance, sessionGuidance, subagentCheckHooks, type GuidanceSections } from '../src/agent/guidance'
+import { ACCOUNT_PRIVACY_PREAMBLE } from '../src/agent/agentInstructions'
 import { projectFactsText } from '../src/workspace/projectCreate'
 import { goalInstructions, goalPreferencesSchema } from '../src/agent/goals'
 import { BROWSER_SUMMARY } from '../src/agent/toolGuides'
@@ -127,6 +128,17 @@ it('tells agents in new and existing projects, and helpers, to add a ramu.json o
     expect(text).toContain('create or commit a new one only if the person asked or agreed')
     expect(text).toContain("not an artifact's own ramu.json")
   }
+})
+
+it('tells every thread and helper once that the account details a provider adds are private', () => {
+  const chat = mainThread({ inAppChat: true, orchestration: false, memory: undefined })
+  for (const text of [sessionGuidance(mainThread({})), sessionGuidance(chat), helperGuidance({})]) {
+    expect(text.split(ACCOUNT_PRIVACY_PREAMBLE)).toHaveLength(2)
+    expect(text).toContain('do not use, repeat, save to memory or send them anywhere unless the person asks')
+  }
+  // Said in the text threads share, so it never splits the provider's prompt cache between them.
+  const text = sessionGuidance(mainThread({ chores: true, rules: RULES_PREAMBLE }))
+  expect(text.indexOf(ACCOUNT_PRIVACY_PREAMBLE)).toBeLessThan(text.indexOf('This thread has no repository'))
 })
 
 it("gives Claude's own sub-agents the check rule, which the thread's instructions never reach", async () => {
