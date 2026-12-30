@@ -70,7 +70,7 @@ export function useComposerSuggestions(
   const ws = useWorkspace(),
     scope = scopeId ?? ws.ui.activeTaskId
   const { preferences } = useAppSettings()
-  const { invoke } = useHost()
+  const { invoke, id: hostId } = useHost()
   const [files, setFiles] = useState<{ repoId: string; path: string }[]>([]),
     [skills, setSkills] = useState<SkillInfo[]>([]),
     [catalogs, setCatalogs] = useState<ProviderCatalog[]>([]),
@@ -274,7 +274,7 @@ export function useComposerSuggestions(
               label: slashCommand('memory'),
               description: t('Open saved memories'),
               kind: 'Command' as const,
-              action: () => openToolSettings('memory'),
+              action: () => openToolSettings('memory', undefined, hostId),
             },
           ]
         : []),

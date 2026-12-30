@@ -429,7 +429,7 @@ function Shell() {
       const detail = (event as CustomEvent<{ section?: SettingsSection; target?: string; host?: string }>).detail
       // Connectors, MCP servers, Skills and saved memories are the Customize place; links and commands naming them as Settings land there.
       const toolPage = toolPageOf(detail?.section, detail?.target)
-      if (toolPage) return openToolSettings(toolPage)
+      if (toolPage) return openToolSettings(toolPage, undefined, detail?.host)
       setSettingsSection(detail?.section ?? 'appearance')
       setSettingsTarget(detail?.target)
       setSettingsHost(detail?.host)
@@ -1128,7 +1128,7 @@ function Shell() {
                     <PagesPage />
                   </SectionMount>
                   <SectionMount section="customize" active={section === 'customize'}>
-                    <CustomizePage key={shownHost} />
+                    <CustomizePage />
                   </SectionMount>
                   {startProject && !panes.has(startContext!) && (
                     <NewThread key={shownHost} projectId={startProject} onProjectChange={(id) => ws.newTask(id)} />

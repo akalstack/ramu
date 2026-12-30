@@ -5,7 +5,7 @@ import { OverlayScrollArea } from '@/components/overlay-scroll-area'
 import { Check, ChevronRight, Copy, Plug, Plus, Sparkles } from '@/icons'
 import { t, useLanguage } from '../i18n'
 import { copyText } from '../ipc'
-import { useHost } from './HostProvider'
+import { useHost, useHostId } from './HostProvider'
 import { useSourceGroups } from './useSourceCalls'
 import { setFoldChoice, useFoldChoices } from '../lib/folds'
 import { GrowingRows } from '@/components/growing-rows'
@@ -15,6 +15,7 @@ export function SourcesTab({ taskId }: { taskId: string }) {
   useLanguage()
   const groups = useSourceGroups(taskId)
   const choice = useFoldChoices()
+  const host = useHostId()
   return (
     <section aria-label={t('Sources')} className="flex flex-1 min-h-0 min-w-0 flex-col">
       <OverlayScrollArea className="min-h-0 flex-1" contentClassName="px-3 py-3">
@@ -48,7 +49,7 @@ export function SourcesTab({ taskId }: { taskId: string }) {
               size="sm"
               className="text-muted-foreground"
               onClick={() =>
-                window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'connectors' } }))
+                window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'connectors', host } }))
               }
             >
               <Plus data-icon="inline-start" />

@@ -6,8 +6,8 @@ import { suggestedAccountIdentity, type Identity } from '@ramu/shared/identities
 import { ChevronDown, Users } from '@/icons'
 import { cn } from 'cn'
 import { Menu } from '../Menu'
-import { ownHostId } from '../hosts'
 import { t } from '../i18n'
+import { useHostId } from '../workspace/HostProvider'
 import { refreshIdentities, useIdentities } from '../workspace/identities'
 import { IdentityDot } from './IdentityChip'
 import { SettingsScopeContext, useSettingsInvoke } from './SettingsScope'
@@ -15,10 +15,11 @@ import { useStaging } from './stagedChanges'
 
 const stagingKey = (accountKey: string) => `identity:${accountKey}`
 
-/** The settings host's identities, when it has two or more, and how its accounts are put in them. */
+/** The identities of the host Settings edits, or of the one shown outside Settings, when it has two or more, and how its accounts are put in them. */
 export function useAccountIdentities() {
   const scope = useContext(SettingsScopeContext)
-  const hostId = scope?.primaryId || ownHostId()
+  const shown = useHostId()
+  const hostId = scope?.primaryId || shown
   const snapshot = useIdentities(hostId)
   const invoke = useSettingsInvoke()
   const { valueOf, stage } = useStaging()

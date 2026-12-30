@@ -1,7 +1,15 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { openMemoryNote, openToolSettings, toolPageOf, useToolSettingsTarget } from '../src/connectors/openToolSettings'
+import {
+  addConnector,
+  openMemoryNote,
+  openPlugin,
+  openToolSettings,
+  reviewSkillInstall,
+  toolPageOf,
+  useToolSettingsTarget,
+} from '../src/connectors/openToolSettings'
 
 let events: { type: string; detail: unknown }[]
 
@@ -34,6 +42,20 @@ it('closes what is over the window and opens the Customize place on the asked se
     { type: 'ramu:navigate', detail: null },
     { type: 'ramu:section', detail: 'customize' },
     { type: 'ramu:tool-settings-target', detail: { section: 'mcp', item: 'linear' } },
+  ])
+})
+
+it('names the host a link is about, whatever it opens', () => {
+  openToolSettings('skills', undefined, 'linux')
+  openPlugin('figma', 'linux')
+  addConnector('jira', 'linux')
+  reviewSkillInstall('acme/skills', 'notes', undefined, 'linux')
+  const targets = events.filter((event) => event.type === 'ramu:tool-settings-target').map((event) => event.detail)
+  expect(targets).toMatchObject([
+    { section: 'skills', host: 'linux' },
+    { plugin: 'figma', host: 'linux' },
+    { addConnector: 'jira', host: 'linux' },
+    { installSkill: { skill: 'notes' }, host: 'linux' },
   ])
 })
 

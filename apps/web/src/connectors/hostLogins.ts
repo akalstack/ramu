@@ -7,14 +7,14 @@ import { ipcQueryKeyOn } from '../dataQueries'
 import { ownHostId } from '../hosts'
 import { invokeForQueryOn } from '../ipc'
 import { useOptionalAppSettings } from '../settings/AppSettings'
-import { useHost } from '../workspace/HostProvider'
+import { useHost, useHostId } from '../workspace/HostProvider'
 
 /**
  * The agent preferences of the host this part of the window shows. Logins differ between hosts, so a server turned on
  * over there takes that host's, never this computer's.
  */
 export function useHostPreferences(): AppPreferences {
-  const { id } = useHost()
+  const id = useHostId()
   const own = useOptionalAppSettings()?.preferences ?? DEFAULT_APP_PREFERENCES
   const remote = id !== ownHostId()
   const { data } = useQuery({

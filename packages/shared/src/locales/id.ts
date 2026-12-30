@@ -7485,6 +7485,7 @@ export const indonesian: Readonly<Record<string, string>> = {
   'Cannot be used with this Ramu release': 'Tidak bisa dipakai dengan rilis Ramu ini',
   'Installed providers': 'Provider terpasang',
   'Opens on {0}. Also on {1}': 'Dibuka di {0}. Juga ada di {1}',
+  'Host Customize shows': 'Host yang ditampilkan Kustomisasi',
   'Host for this pull request': 'Host untuk pull request ini',
   'Its thread and checkout are on this host': 'Thread dan checkout-nya ada di host ini',
   'Pull requests on {0} could not be listed': 'Pull request di {0} tidak bisa dimuat',

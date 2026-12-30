@@ -2,17 +2,20 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { flushSync } from 'react-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { usePanelRef } from 'react-resizable-panels'
+import { HostPicker } from '@/components/host-picker'
 import { Row } from '@/components/list-row'
+import { LoadingLine } from '@/components/loading-line'
 import { PageHeader } from '@/components/page-header'
 import { PageTabs } from '@/components/page-tabs'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 import { Blocks, BookOpen, Brain, Globe, Plug, type LucideIcon } from '@/icons'
 import { t, useLanguage } from '../i18n'
-import { useHost, useHostConnection } from '../workspace/HostProvider'
-import { useHostSelection } from '../workspace/HostSelection'
+import { HostContent } from '../workspace/HostContent'
+import { HostProvider } from '../workspace/HostProvider'
 import { HostUnreachable } from '../workspace/HostUnreachable'
 import { invokeUncachedOn } from '../ipc'
-import { useHostRuntime } from '../workspace/workspace'
+import { onHostChanges } from '../workspace/hostChanges'
+import { onHostEvent } from '../workspace/workspace'
 import { useListSize, usePanelWidth } from '../workspace/panelLayout'
 import { BESIDE_SECTIONS, listRange, listWidth } from '../workspace/paneSizes'
 import { useSectionActive } from '../navigation/SectionLayout'
@@ -20,11 +23,11 @@ import { McpSection } from './McpSection'
 import { BuiltInConnectors } from './BuiltInConnectors'
 import { SkillsSection } from './SkillsSection'
 import { MemorySection } from '../memory/MemorySection'
-import { useComputers } from '../workspace/computers'
 import { ProviderFound } from './ProviderFound'
 import { BrowseSection } from '../plugins/BrowseSection'
 import { toolTabCounts } from './toolCounts'
 import { ChangeNotice } from './ChangeNotice'
+import { useCustomizeHost } from './customizeHost'
 import { useToolSettingsTarget, type ToolSettingsSection } from './openToolSettings'
 
 /**
@@ -52,9 +55,7 @@ const COUNTED = ['connectors.list', 'mcpConnectors.status', 'learning.get', 'plu
  * Each section's count, from the lists the sections themselves read. They are read again when the host says connectors
  * or servers changed, and on each switch, since a section's own changes (a skill added) are made through its own calls.
  */
-function useTabCounts(page: ToolSettingsSection) {
-  const { id: hostId } = useHost()
-  const { on } = useHostRuntime()
+function useTabCounts(hostId: string, page: ToolSettingsSection) {
   const client = useQueryClient()
   // Query functions take the uncached call: the cached `invoke` reads through this same key and would wait on itself.
   const connectors = useQuery({
@@ -80,16 +81,15 @@ function useTabCounts(page: ToolSettingsSection) {
   const refresh = useCallback(() => {
     for (const method of COUNTED) void client.invalidateQueries({ queryKey: ['ipc', hostId, method] })
   }, [client, hostId])
-  useEffect(() => {
-    const offConnectors = on('connectors:changed', refresh)
-    const offMcp = on('mcp:changed', refresh)
-    const offMemory = on('memory:changed', refresh)
-    return () => {
-      offConnectors()
-      offMcp()
-      offMemory()
-    }
-  }, [on, refresh])
+  useEffect(
+    () =>
+      onHostChanges(
+        (channel, listener) => onHostEvent(hostId, channel, listener),
+        ['connectors:changed', 'mcp:changed', 'memory:changed'],
+        refresh,
+      ),
+    [hostId, refresh],
+  )
   // Only a switch reads them again here; mounting already read them.
   const shown = useRef(page)
   useEffect(() => {
@@ -133,7 +133,8 @@ function usePageRoom() {
 /**
  * Customize: what agents reach beyond their own model. Browse, Connectors, MCP servers, Skills and Memory stand in a
  * column beside the content, or as tabs above it in a narrow page, each with its count. The content is the chosen one's, with
- * its search and Add actions, opening on whatever a link asked for.
+ * its search and Add actions, opening on whatever a link asked for. All of it is one host's, which the header names and
+ * changes; each host's content is its own, so a search, a draft or an answer still on its way never shows under another.
  */
 export function CustomizePage() {
   useLanguage()
@@ -142,16 +143,15 @@ export function CustomizePage() {
   useEffect(() => {
     if (target) setPage(target.section)
   }, [target])
-  const counts = useTabCounts(page)
+  const active = useSectionActive()
+  const { host: hostId, hosts, choose: chooseHost } = useCustomizeHost(target, active)
+  const counts = useTabCounts(hostId, page)
   // Everything here is the host's own, so a host that is down leaves one notice and the other hosts to choose. Memory
   // lists the connected hosts' notes too, and goes on with those.
-  const { id: hostId } = useHost()
-  const connection = useHostConnection()
-  const others = useComputers()?.computers.some((host) => host.id !== hostId && host.status === 'connected')
-  const down = connection.offline && !connection.connecting && !(page === 'memory' && others)
-  const { select } = useHostSelection()
+  const shown = hosts.find((host) => host.id === hostId)
+  const down = !!shown && shown.status !== 'connected' && shown.status !== 'connecting'
+  const others = hosts.some((host) => host.id !== hostId && host.status === 'connected')
   // A link still waiting on its lists is dropped on leaving, so it never opens over another place later.
-  const active = useSectionActive()
   useEffect(() => {
     if (!active) taken()
   }, [active, taken])
@@ -165,6 +165,11 @@ export function CustomizePage() {
     taken()
     setPage(id)
   }
+  const showHost = (host: string) => {
+    if (host === hostId) return
+    taken()
+    chooseHost(host)
+  }
   const { root, narrow, automatic } = usePageRoom()
   const column = usePanelRef()
   const [chosen, setChosen] = useListSize('customize-sections', FORMER_COLUMN_DEFAULT)
@@ -173,7 +178,15 @@ export function CustomizePage() {
   // Its own layer, so the column's divider never shows through Resources when that opens over the page.
   return (
     <div ref={root} className="isolate flex min-h-0 min-w-0 flex-1 flex-col">
-      <PageHeader icon={Blocks} title={t('Customize')} />
+      <PageHeader
+        icon={Blocks}
+        title={t('Customize')}
+        after={
+          hosts.length > 1 && (
+            <HostPicker label={t('Host Customize shows')} hosts={hosts} value={hostId} onChange={showHost} />
+          )
+        }
+      />
       {narrow && (
         <div className="flex flex-none border-b border-(--line) px-6 py-2">
           <PageTabs
@@ -229,31 +242,40 @@ export function CustomizePage() {
         <ResizablePanel id="content" minSize={narrow ? 0 : BESIDE_SECTIONS}>
           <div className="h-full overflow-y-auto scroll-fade-y">
             <div className="@container mx-auto flex w-full max-w-[920px] min-w-0 flex-col px-8 pt-6 pb-10">
-              {down && (
-                <HostUnreachable
-                  hostId={hostId}
-                  message={t("{0} is not reachable, so Customize can't be shown.", { 0: connection.name })}
-                  onChoose={(host) => select(host, { kind: 'host' })}
-                />
+              {!down && (
+                <HostContent key={hostId} host={hostId} fallback={<LoadingLine label={t('Connecting…')} />}>
+                  <ChangeNotice page={page} />
+                  {page === 'browse' && (
+                    <BrowseSection plugin={asked?.plugin ?? null} onTaken={taken} onOpen={setPage} />
+                  )}
+                  {page === 'connectors' && <BuiltInConnectors open={item} add={add} onTaken={taken} />}
+                  {page === 'mcp' && <McpSection open={item} add={addServer} onTaken={taken} />}
+                  {page === 'skills' && (
+                    <>
+                      <SkillsSection
+                        onOpenConnectors={() => setPage('connectors')}
+                        open={item}
+                        install={asked?.installSkill ?? null}
+                        onTaken={taken}
+                      />
+                      <ProviderFound kind="skills" />
+                    </>
+                  )}
+                  {page === 'memory' && <MemorySection open={note} onTaken={taken} />}
+                </HostContent>
               )}
-              {!down && <ChangeNotice page={page} />}
-              {!down && page === 'browse' && (
-                <BrowseSection plugin={asked?.plugin ?? null} onTaken={taken} onOpen={setPage} />
-              )}
-              {!down && page === 'connectors' && <BuiltInConnectors open={item} add={add} onTaken={taken} />}
-              {!down && page === 'mcp' && <McpSection open={item} add={addServer} onTaken={taken} />}
-              {!down && page === 'skills' && (
-                <>
-                  <SkillsSection
-                    onOpenConnectors={() => setPage('connectors')}
-                    open={item}
-                    install={asked?.installSkill ?? null}
-                    onTaken={taken}
+              {down &&
+                (page === 'memory' && others ? (
+                  <HostProvider key={hostId} hostId={hostId}>
+                    <MemorySection open={note} onTaken={taken} />
+                  </HostProvider>
+                ) : (
+                  <HostUnreachable
+                    hostId={hostId}
+                    message={t("{0} is not reachable, so Customize can't be shown.", { 0: shown.name })}
+                    onChoose={showHost}
                   />
-                  <ProviderFound kind="skills" />
-                </>
-              )}
-              {!down && page === 'memory' && <MemorySection open={note} onTaken={taken} />}
+                ))}
             </div>
           </div>
         </ResizablePanel>

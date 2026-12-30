@@ -133,10 +133,12 @@ it('opens on the shown host, and lists every host with a note they all keep once
   await screen.findByText('deploy')
   expect(listed()).toHaveLength(3)
   expect(listed().filter((row) => row.includes('Every host'))).toHaveLength(1)
-  await pick('Host', 'linux')
-  await waitFor(() => expect(screen.queryByText('build')).toBeNull())
-  // The note about the person is on every host, so choosing any of them lists it.
-  expect(listed().map((row) => /style|deploy/.exec(row)?.[0])).toEqual(['style', 'deploy'])
+  // The picker at the top of Customize chooses which host's notes are listed alone.
+  fireEvent.click(screen.getByRole('button', { name: /^Host/ }))
+  expect((await screen.findAllByRole('menuitemradio')).map((item) => item.textContent)).toEqual([
+    'This host',
+    'All hosts',
+  ])
 })
 
 it('says so when a search matches nothing, and lists the archived ones apart', async () => {

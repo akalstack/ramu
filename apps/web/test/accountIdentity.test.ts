@@ -3,13 +3,16 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import type { Identity, IdentitySnapshot } from '@ramu/shared/identities'
 
-const state = vi.hoisted(() => ({ snapshot: null as IdentitySnapshot | null }))
+const state = vi.hoisted(() => ({ snapshot: null as IdentitySnapshot | null, read: vi.fn() }))
 vi.mock('../src/i18n', () => ({
   t: (text: string, values?: Record<string, string>) => text.replace('{0}', values?.[0] ?? ''),
 }))
-vi.mock('../src/hosts', () => ({ ownHostId: () => 'local' }))
+vi.mock('../src/workspace/HostProvider', () => ({ useHostId: () => 'studio' }))
 vi.mock('../src/workspace/identities', () => ({
-  useIdentities: () => state.snapshot,
+  useIdentities: (host: string) => {
+    state.read(host)
+    return state.snapshot
+  },
   refreshIdentities: async () => {},
 }))
 vi.mock('../src/settings/SettingsScope', async () => {
@@ -64,6 +67,8 @@ it('names the identity an account is in, offering All identities and each identi
   expect(html).toContain('bg-blue-500')
   expect(html).toContain('All identities')
   expect(html).toContain('Personal')
+  // Outside Settings they are the shown host's, whose account it is.
+  expect(state.read).toHaveBeenLastCalledWith('studio')
 })
 
 it('reads an account with no identity as for all identities', () => {

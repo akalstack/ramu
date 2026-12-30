@@ -114,8 +114,7 @@ export function PhoneTag() {
  * The line under a page's title in its bar, saying where its settings live: Every host, This phone, or the host a host
  * page edits, which switches from there when more than one host is connected. On an every-host page with more than one
  * paired host it is a chooser between every host and one of them (`pageHost`). It stands in for a phone-wide host
- * picker, and sits in the bar so it never lines up under the back button. Without a section the page edits the selected
- * host.
+ * picker, and sits in the bar so it never lines up under the back button.
  */
 function PageScope({
   section,
@@ -123,7 +122,7 @@ function PageScope({
   pageHost,
   onChoose,
 }: {
-  section?: SettingsSection
+  section: SettingsSection
   /** An every-host page that may be set to one host. */
   chooser: boolean
   pageHost?: string
@@ -131,7 +130,7 @@ function PageScope({
 }) {
   const say = useSay()
   const { computers, selected } = useStore()
-  const scope = section ? sectionScope(section) : 'host'
+  const scope = sectionScope(section)
   const name = (id: string) => computers.find((computer) => computer.id === id)?.name ?? say('This host')
   const label =
     scope === 'device'
@@ -179,9 +178,9 @@ function ChooserLine({ label, onPress }: { label: string; onPress: () => void })
  * The one host a screen about a single host shows, and its switcher, offered with more than one linked host. It starts
  * on the host `asked` for (Resources asks for the last opened thread's), else the browsing host, else one that can answer, and then stays put: a host dropping
  * offline must not move the screen's actions to another. Choosing here leaves the browsing host as it is. `subtitle`
- * goes in the header and `sheet` in the screen's body.
+ * goes in the header and `sheet` in the screen's body; `onChosen` hears each choice, for a screen that keeps it.
  */
-export function useHostChoice(asked?: string) {
+export function useHostChoice(asked?: string, onChosen?: (host: string) => void) {
   const t = useT()
   const { computers, selected } = useStoreFields((store) => ({
     computers: store.computers,
@@ -201,8 +200,13 @@ export function useHostChoice(asked?: string) {
   const [chosen, setChosen] = useState(fallback)
   const computer = linked.find((entry) => entry.id === chosen) ?? linked.find((entry) => entry.id === fallback())
   const several = linked.length > 1
+  const choose = (host: string) => {
+    setChosen(host)
+    onChosen?.(host)
+  }
   return {
     host: computer?.id ?? '',
+    choose,
     subtitle:
       several && computer ? (
         <ChooserLine
@@ -211,7 +215,7 @@ export function useHostChoice(asked?: string) {
         />
       ) : undefined,
     sheet: several ? (
-      <HostSheet open={open} onClose={() => setOpen(false)} value={computer?.id} onChoose={setChosen} />
+      <HostSheet open={open} onClose={() => setOpen(false)} value={computer?.id} onChoose={choose} />
     ) : null,
   }
 }
@@ -259,17 +263,14 @@ function PageHostSheet({
 }
 
 /**
- * A settings screen's bar. With `scope`, the page's scope is the title's second line; with `host`, that line names the
- * host the page edits. Nothing sits at the trailing edge, where iOS slides the title on a swipe back.
+ * A settings screen's bar. With `scope`, the page's scope is the title's second line. Nothing sits at the trailing edge, where iOS slides the title on a swipe back.
  */
 export function SettingsHeader({
-  host,
   scope,
   pageHost,
   onPageHost,
   ...props
 }: Omit<ComponentProps<typeof Header>, 'right' | 'subtitle'> & {
-  host?: boolean
   scope?: SettingsSection
   /** On an every-host page, the one host its changes go to; undefined for every host. */
   pageHost?: string
@@ -283,7 +284,7 @@ export function SettingsHeader({
       <Header
         {...props}
         subtitle={
-          scope || host ? (
+          scope ? (
             <PageScope
               section={scope}
               chooser={choosing}
@@ -295,7 +296,7 @@ export function SettingsHeader({
       />
       {choosing && onPageHost ? (
         <PageHostSheet open={open} onClose={() => setOpen(false)} pageHost={pageHost} onPageHost={onPageHost} />
-      ) : host || scope ? (
+      ) : scope ? (
         <HostSheet open={open} onClose={() => setOpen(false)} />
       ) : null}
     </>

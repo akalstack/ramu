@@ -56,7 +56,8 @@ export function MaintenanceModelSettings({
  */
 export function LearningSettings({ value, onChange, memory }: Props & { memory: boolean }) {
   const invoke = useSettingsInvoke()
-  const viewOnly = useContext(SettingsScopeContext)?.targets?.some((target) => target.viewOnly) ?? false
+  const scope = useContext(SettingsScopeContext)
+  const viewOnly = scope?.targets?.some((target) => target.viewOnly) ?? false
   const [busy, setBusy] = useState(false)
   return (
     <div className="settings-form [&_p]:m-[0_0_8px] [&_>_p.muted]:m-[12px_0] [&_>_p.muted]:leading-[1.55] flex flex-col gap-0 mt-6">
@@ -113,7 +114,7 @@ export function LearningSettings({ value, onChange, memory }: Props & { memory: 
         <span className="text-control text-muted-foreground">
           {t('Skills Ramu learned, with their history, are in Skills.')}
         </span>
-        <Button size="sm" variant="secondary" onClick={() => openToolSettings('skills')}>
+        <Button size="sm" variant="secondary" onClick={() => openToolSettings('skills', undefined, scope?.primaryId)}>
           {t('Open Skills')}
         </Button>
       </div>
