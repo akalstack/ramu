@@ -62,6 +62,7 @@ export const isDataQuery = (method: string) =>
 /** What a person waits for after opening something: these go ahead of the reads that keep lists and counts fresh. */
 const openingReads = new Set<string>([
   'agent.tail',
+  'agent.page',
   'agent.events',
   'agent.get',
   'tasks.get',

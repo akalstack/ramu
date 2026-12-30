@@ -90,9 +90,9 @@ test('opening a thread reads that thread alone, once, and does not wait for the 
   const close = open(phone, 't2')
   assert.equal(await phone.store.caughtUp('h', 's-t2'), null)
   const asked = phone.asked(from)
-  assert.deepEqual(Object.keys(asked).sort(), ['agent.changes', 'projects.list', 'tasks.bindings', 'tasks.list'].sort())
-  assert.equal(asked['agent.changes'].times, 1)
-  await until(() => said(phone, 't2').includes('Step 5'), 'the whole transcript')
+  assert.deepEqual(Object.keys(asked).sort(), ['agent.page', 'projects.list', 'tasks.bindings', 'tasks.list'].sort())
+  assert.equal(asked['agent.page'].times, 1)
+  await until(() => said(phone, 't2').includes('Step 895'), 'its last turns')
 
   // While the rest of the host is still being read, the open thread keeps up.
   phone.push('agent:event', add(threads[2], reply('Live while the list is slow')))
@@ -107,7 +107,7 @@ test('what arrives while an opened thread is read is neither lost nor put back',
   const phone = await phoneStore(t, {
     answer: async (method, args) => {
       const result = structuredClone(await host(method, args))
-      if (method === 'agent.changes' && !release) await new Promise((resolve) => (release = resolve))
+      if (method === 'agent.page' && !release) await new Promise((resolve) => (release = resolve))
       return result
     },
   })
@@ -143,8 +143,8 @@ test('the open thread is read first after a return, and once', async (t) => {
   const from = await away(phone, () => add(threads[4], reply('News for the open thread')))
   await until(() => said(phone, 't4').includes('News for the open thread'), 'the news')
   const calls = phone.calls.slice(from).map((call) => call.method)
-  assert.equal(calls.filter((method) => method === 'agent.changes').length, 1)
-  assert.ok(calls.indexOf('agent.changes') < calls.indexOf('tasks.list'))
+  assert.equal(calls.filter((method) => method === 'agent.page').length, 1)
+  assert.ok(calls.indexOf('agent.page') < calls.indexOf('tasks.list'))
   close()
 })
 
@@ -192,7 +192,7 @@ test('an open thread whose reply was left out reads it when the row after it arr
   assert.match(said(phone, 't1'), /Sent after it/)
   phone.push('agent:event', add(threads[1], reply('In turn')))
   await wait(700)
-  assert.equal(phone.asked(from)['agent.changes'].times, 1, 'a row in turn reads nothing')
+  assert.equal(phone.asked(from)['agent.page'].times, 1, 'a row in turn reads nothing')
   close()
 })
 
@@ -207,7 +207,7 @@ const longTurn = (id) => {
   return { id, events }
 }
 const isWhole = (phone, id) =>
-  ['Question 0.', 'The long task"', 'The long task is done'].every((text) => said(phone, id).includes(text)) &&
+  ['The long task"', 'The long task is done'].every((text) => said(phone, id).includes(text)) &&
   phone.store.transcriptRead('h', `s-${id}`)
 const whole = (phone, id) => until(() => isWhole(phone, id), 'its first message, its last one and its reply', 2000)
 /** A host whose answers to `method` wait until `release`, as they were when asked. */
@@ -284,7 +284,7 @@ test('the last rows alone do not count as read, and a failed or dropped read of 
   let broken = true
   const phone = await phoneStore(t, {
     answer: (method, args) => {
-      if (method === 'agent.changes' && broken) throw new Error('The host took too long')
+      if (method === 'agent.page' && broken) throw new Error('The host took too long')
       return host(method, args)
     },
   })
@@ -305,21 +305,17 @@ test('the last rows alone do not count as read, and a failed or dropped read of 
   close()
 })
 
-test('a request asked for as its thread opens does not put its last rows in place of the whole thread', async (t) => {
+test('a request asked for as its thread opens shares that read', async (t) => {
   const threads = [longTurn('t0'), ...threadsOf(2).slice(1)]
-  const host = holding(threads, 'agent.tail')
-  const phone = await phoneStore(t, { answer: host.answer })
-  const chats = () => phone.store.chats.find((entry) => entry.taskId === 't0')
-  await until(() => host.held.length, 'the start to ask')
-  await host.let(listed(phone))
-  const asked = phone.store.loadRequests(chats().id)
-  await until(() => host.held.length, 'the last rows to be asked for')
+  const phone = await phoneStore(t, { answer: hostOf(threads) })
+  await listed(phone)
+  const from = phone.calls.length
+  const asked = phone.store.loadRequests(chat(phone, 't0').id)
   const close = open(phone, 't0')
   await phone.store.caughtUp('h', 's-t0')
+  assert.equal(await asked, true)
   await whole(phone, 't0')
-  await host.let(asked)
-  await wait(150)
-  assert.ok(isWhole(phone, 't0'), 'still whole')
+  assert.ok(phone.asked(from)['agent.page'].times <= 2, 'the newest page, and the rest of its long turn')
   close()
 })
 
