@@ -71,7 +71,7 @@ Release and retirement dates come from the public [models.dev](https://models.de
 
 Each provider can hold several logins. The first enabled one in **Settings → Providers** is used for new threads; drag a login, or choose **Move up** on the phone, to change the order.
 
-A login shows by its sign-in email, or as Main login or Login 2 where there is none. **Rename…** on its row gives it a name of your own, such as Work or Personal; clearing the name brings the default back. The name is only how Ramu shows the login, and its sign-in stays the same. With account names hidden (the eye button, or **Show account names** off), emails are masked and the names you gave still show.
+A login shows by its sign-in email, or as Main login or Login 2 where there is none. **Rename…** on its row gives it a name of your own, such as Work or Personal; clearing the name brings the default back. The name is only how Ramu shows the login, and its sign-in stays the same. With account names hidden (the eye button, or **Show account names** off), emails are masked and the names you gave still show. Whatever the screens show, Ramu's own tools tell an agent only that name or the login's place, never its email; a name that is itself an email counts as none.
 
 When a thread hits a limit, Ramu moves it on its own only to a login that uses an API key, then to the next model in your fallback list. It never switches to another subscription login by itself: plan limits are for one person's use, and stacking subscriptions to get around them can break the provider's terms. You can still pick any login yourself. When the original login has room again, the thread switches back. A provider or login turned off is never used.
 

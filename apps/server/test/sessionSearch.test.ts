@@ -147,3 +147,14 @@ it('still finds a deleted thread by its title, result or pull request, within th
   expect(deleted('checkout', 'all')).toHaveLength(2)
   expect(deleted('checkout', 'repository', 5)).toBeUndefined()
 })
+
+it('reads a provider’s failure without the login it names, and leaves emails people wrote', () => {
+  const said = 'Logged in as someone@made-up.example, whose plan is used up'
+  event('past', 1, { kind: 'user', text: 'Write to customer@made-up.example', at: 1 })
+  event('past', 2, { kind: 'error', message: said } as AgentEvent)
+  event('past', 3, { kind: 'result', text: said, isError: true } as AgentEvent)
+  const read = JSON.stringify(search.recall('s', 'past', 'repository', 1, 5))
+  expect(read).toContain('Logged in as [email hidden]')
+  expect(read).not.toContain('someone@made-up.example')
+  expect(read).toContain('customer@made-up.example')
+})

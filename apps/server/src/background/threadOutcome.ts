@@ -1,3 +1,4 @@
+import { withoutEmails } from '@ramu/shared/providers/providers'
 import { clipText } from '@ramu/shared/text'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
 import type { Db } from '../db'
@@ -6,7 +7,10 @@ import { readSessionHelperSummary } from '../agent/helperSummaries'
 
 export type ThreadOutcome = 'running' | 'needs-input' | 'completed' | 'failed' | 'interrupted' | 'cancelled'
 
-/** The latest thing that went wrong in a thread: a failed result, or (only when the thread failed) an error event. */
+/**
+ * The latest thing that went wrong in a thread: a failed result, or (only when the thread failed) an error event. Other
+ * agents read it, so it never says whose login the provider was on.
+ */
 function lastError(db: Db, sessionId: string, failed: boolean): string | null {
   const row = db
     .prepare(
@@ -16,7 +20,7 @@ function lastError(db: Db, sessionId: string, failed: boolean): string | null {
   if (!row) return null
   const event = JSON.parse(row.event) as { kind: string; isError?: boolean; text?: string; message?: string }
   const text = event.kind === 'error' ? event.message : event.isError ? event.text : null
-  return text?.trim() ? clipText(text.replace(/\s+/g, ' ').trim(), 300) : null
+  return text?.trim() ? clipText(withoutEmails(text).replace(/\s+/g, ' ').trim(), 300) : null
 }
 
 /**

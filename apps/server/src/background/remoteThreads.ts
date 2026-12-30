@@ -1,3 +1,4 @@
+import { withoutEmails } from '@ramu/shared/providers/providers'
 import { answersWhilePaused, heldByPause, pauseRecord } from '../workspace/chatPause'
 import { randomUUID } from 'node:crypto'
 import { threadLink, threadLinkTaskId } from '@ramu/shared/chat/chatReferences'
@@ -51,6 +52,10 @@ export interface RemoteStatus {
   /** How many tool calls its agent has made. */
   tools?: number
 }
+
+/** A host from before this one may still pass on a provider's error that names a login. */
+const safeStatus = (status: RemoteStatus): RemoteStatus =>
+  status.error ? { ...status, error: withoutEmails(status.error) } : status
 
 interface Row {
   id: string
@@ -277,7 +282,9 @@ export class RemoteThreads {
       const [status] = (await this.hosts.invoke(row.host_id, 'hostThreads.status', [
         row.remote_task_id,
       ])) as RemoteStatus[]
-      return status ? { ...base, ...status, threadId: base.threadId } : { ...base, state: 'removed on that host' }
+      return status
+        ? { ...base, ...safeStatus(status), threadId: base.threadId }
+        : { ...base, state: 'removed on that host' }
     } catch (error) {
       if (revoked(error)) return { ...base, state: 'pairing revoked', error: REVOKED }
       return { ...base, state: 'unknown', error: error instanceof Error ? error.message : String(error) }
@@ -373,7 +380,7 @@ export class RemoteThreads {
     const signature = `${status.state}:${status.latest ?? ''}`.slice(0, 2000)
     if (this.row(row.id)?.reported === signature) return
     this.db.prepare('UPDATE remote_threads SET reported = ? WHERE id = ?').run(signature, row.id)
-    await this.report(row, status.state, status.error ?? '', status.latest ?? '')
+    await this.report(row, status.state, safeStatus(status).error ?? '', status.latest ?? '')
   }
 
   private async report(row: Row, state: string, error: string, latest: string, unconfirmed = false): Promise<void> {

@@ -41,7 +41,7 @@ import type { RepositoryFolderPlan } from '@ramu/shared/workspace/repositoryRena
 import { routeByName } from '@ramu/shared/workspace/projectRouting'
 import { agentModelList, findModelByHandle, modelHandle, modelHandles } from '@ramu/shared/chat/modelChoice'
 import { projectHolding } from './terminalProjects'
-import { AGENT_PROVIDERS, providerName, resolveProviderLogin } from '@ramu/shared/providers/providers'
+import { AGENT_PROVIDERS, providerName, resolveProviderLogin, withoutEmails } from '@ramu/shared/providers/providers'
 import {
   DEFAULT_PULL_REQUEST_REVIEW_PREFERENCES,
   NO_PROJECT,
@@ -9451,8 +9451,9 @@ function titleOf(prompt: string): string {
   return clipText(prompt.trim().split('\n')[0]!.trim() || 'New thread', 60)
 }
 
+/** A failure as an agent may read it: a provider's own words can name the login it was on. */
 function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+  return withoutEmails(error instanceof Error ? error.message : String(error))
 }
 
 function describe(entry: Planned): string {

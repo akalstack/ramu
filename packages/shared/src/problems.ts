@@ -1,3 +1,4 @@
+import { withoutEmails } from './providers/providers'
 import { redactSecrets } from './secrets'
 
 /**
@@ -167,13 +168,17 @@ export interface Problem extends ProblemSummary {
   diagnostics: ProblemDiagnostics
 }
 
-/** Redacts secrets in every string of a JSON-like value, keys included, the way terminal output is redacted for agents. */
+/**
+ * Redacts secrets and emails in every string of a JSON-like value, keys included: agents read it, and a service log can
+ * name a provider login.
+ */
 export function redactDiagnostics<T>(value: T): T {
+  const clean = (text: string) => withoutEmails(redactSecrets(text))
   const walk = (item: unknown, depth: number): unknown => {
-    if (typeof item === 'string') return redactSecrets(item)
+    if (typeof item === 'string') return clean(item)
     if (!item || typeof item !== 'object' || depth > 30) return item
     if (Array.isArray(item)) return item.map((entry) => walk(entry, depth + 1))
-    return Object.fromEntries(Object.entries(item).map(([key, entry]) => [redactSecrets(key), walk(entry, depth + 1)]))
+    return Object.fromEntries(Object.entries(item).map(([key, entry]) => [clean(key), walk(entry, depth + 1)]))
   }
   return walk(value, 0) as T
 }
