@@ -25,6 +25,7 @@ export function loadHost({
   profile = false,
   // Projects, as the sidebar calls them, each with a long conversation and its share of the threads.
   chats = 0,
+  chatName = 'Project',
   // Where other computers reach it, for a second host.
   listen,
   // Writes down every call the service is asked, at `calls.jsonl`.
@@ -379,10 +380,10 @@ export function loadHost({
     const rename = db.prepare('UPDATE tasks SET title = ? WHERE id = ?')
     const lastRow = db.prepare('SELECT MAX(seq) AS seq FROM agent_events WHERE session_id = ?')
     for (const [n, chat] of made.entries()) {
-      rename.run(`Project ${n}`, chat.id)
+      rename.run(`${chatName} ${n}`, chat.id)
       // Every third one is as long as the conversation a person comes back to for weeks.
       const length = n % 3 ? eventsEach * 3 : longEvents / 4
-      write(chat.sessionId, `Project ${n}`, length, `chat-${n}`, lastRow.get(chat.sessionId).seq)
+      write(chat.sessionId, `${chatName} ${n}`, length, `chat-${n}`, lastRow.get(chat.sessionId).seq)
     }
     const state = db.prepare('INSERT OR REPLACE INTO app_state (key, value) VALUES (?, ?)')
     state.run('pull-request-watches', JSON.stringify(watches))
