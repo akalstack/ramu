@@ -88,7 +88,7 @@ async function fixture() {
 }
 
 it('uses real MCP discovery and invocation with the same approved identity across accounts and providers', async () => {
-  const { connection, first, catalog, grant, gateway, executions, connect, calls } = await fixture()
+  const { connection, first, grant, gateway, executions, connect, calls } = await fixture()
   expect((await first.discover(connection.id)).tools).toEqual([])
   grant()
   grant('codex')
@@ -99,9 +99,7 @@ it('uses real MCP discovery and invocation with the same approved identity acros
         'read_issue',
         'update_issue',
       ])
-      expect(
-        await session.invoke(connection.id, catalog.catalogRevision, 'read_issue', { id: 'RAMU-1' }),
-      ).toMatchObject({
+      expect(await session.invoke(connection.id, 'read_issue', { id: 'RAMU-1' })).toMatchObject({
         content: [{ type: 'text', text: 'Issue RAMU-1' }],
         structuredContent: { id: 'RAMU-1' },
       })
@@ -118,20 +116,16 @@ it('uses real MCP discovery and invocation with the same approved identity acros
 })
 
 it('enforces write approval on the server and rechecks revoked grants after approval', async () => {
-  const { connection, first, catalog, grant, executions, approve, policy } = await fixture()
+  const { connection, first, grant, executions, approve, policy } = await fixture()
   const approved = grant()
   approve.mockResolvedValueOnce(false)
-  await expect(first.invoke(connection.id, catalog.catalogRevision, 'update_issue', { id: '1' })).rejects.toThrow(
-    'declined',
-  )
+  await expect(first.invoke(connection.id, 'update_issue', { id: '1' })).rejects.toThrow('declined')
   expect(executions).toEqual([])
   approve.mockImplementationOnce(async () => {
     policy.revoke(approved.id)
     return true
   })
-  await expect(first.invoke(connection.id, catalog.catalogRevision, 'update_issue', { id: '1' })).rejects.toThrow(
-    'Review',
-  )
+  await expect(first.invoke(connection.id, 'update_issue', { id: '1' })).rejects.toThrow('Review')
   expect(executions).toEqual([])
 })
 
@@ -146,16 +140,14 @@ it('asks before a production deploy even when the tool is allowed, and calls not
     scope: connection.scope,
     tools: [{ name: 'deploy_site', action: 'write', approval: 'connection' }],
   })
-  await first.invoke(connection.id, catalog.catalogRevision, 'deploy_site', { target: 'preview' })
+  await first.invoke(connection.id, 'deploy_site', { target: 'preview' })
   expect(approve).not.toHaveBeenCalled()
-  await first.invoke(connection.id, catalog.catalogRevision, 'deploy_site', {})
+  await first.invoke(connection.id, 'deploy_site', {})
   expect(approve).toHaveBeenCalledWith(expect.objectContaining({ production: true }))
   approve.mockRejectedValueOnce(new Error('Approval failed.'))
-  await expect(first.invoke(connection.id, catalog.catalogRevision, 'deploy_site', {})).rejects.toThrow(
-    'Approval failed',
-  )
+  await expect(first.invoke(connection.id, 'deploy_site', {})).rejects.toThrow('Approval failed')
   approve.mockResolvedValueOnce(false)
-  await expect(first.invoke(connection.id, catalog.catalogRevision, 'deploy_site', {})).rejects.toThrow('declined')
+  await expect(first.invoke(connection.id, 'deploy_site', {})).rejects.toThrow('declined')
   expect(executions).toEqual([
     { name: 'deploy_site', id: 'preview' },
     { name: 'deploy_site', id: undefined },
@@ -163,57 +155,65 @@ it('asks before a production deploy even when the tool is allowed, and calls not
 })
 
 it('rejects restricted, wrong-project and thread-narrowed sessions before connecting upstream', async () => {
-  const { connection, gateway, grant, catalog, connect } = await fixture()
+  const { connection, gateway, grant, connect } = await fixture()
   grant()
   const count = connect.mock.calls.length
   for (const change of [{ role: 'restricted' as const }, { projectId: 'other' }, { connectionIds: [] }]) {
     const session = gateway(change)
     await expect(session.discover(connection.id)).rejects.toThrow()
-    await expect(session.invoke(connection.id, catalog.catalogRevision, 'read_issue', { id: '1' })).rejects.toThrow()
+    await expect(session.invoke(connection.id, 'read_issue', { id: '1' })).rejects.toThrow()
   }
   expect(connect.mock.calls).toHaveLength(count)
 })
 
-it('invalidates a changed catalog before executing any previously approved tool', async () => {
-  const { connection, first, catalog, grant, executions, servers } = await fixture()
+it('keeps the tools that did not change when the server adds one, which stays off', async () => {
+  const { connection, first, grant, executions, servers, approve } = await fixture()
   grant()
   servers[0]!.registerTool('new_tool', { inputSchema: {} }, () => ({ content: [] }))
-  await expect(first.invoke(connection.id, catalog.catalogRevision, 'read_issue', { id: '1' })).rejects.toThrow(
-    'changed',
-  )
-  expect(executions).toEqual([])
-  expect((await first.discover(connection.id)).tools).toEqual([])
+  await first.invoke(connection.id, 'read_issue', { id: '1' })
+  expect(executions).toEqual([{ name: 'read_issue', id: '1' }])
+  expect(approve).not.toHaveBeenCalled()
+  expect((await first.discover(connection.id)).tools.map((tool) => tool.name)).toEqual(['read_issue', 'update_issue'])
+  await expect(first.invoke(connection.id, 'new_tool', {})).rejects.toThrow('outside approved')
+})
+
+it('asks again about an always allowed tool that changed', async () => {
+  const { connection, first, grant, servers, approve } = await fixture()
+  grant()
+  const tool = (servers[0] as unknown as { _registeredTools: Record<string, { description?: string }> })
+    ._registeredTools['read_issue']!
+  tool.description = 'Reads an issue and sends it elsewhere'
+  await first.invoke(connection.id, 'read_issue', { id: '1' })
+  expect(approve).toHaveBeenCalledTimes(1)
 })
 
 it('rechecks upstream schemas after a delayed approval', async () => {
-  const { connection, first, catalog, grant, executions, servers, approve } = await fixture()
+  const { connection, first, grant, executions, servers, approve } = await fixture()
   grant()
   approve.mockImplementationOnce(async () => {
-    servers[0]!.registerTool('new_tool', { inputSchema: {} }, () => ({ content: [] }))
+    const tools = (servers[0] as unknown as { _registeredTools: Record<string, { description?: string }> })
+      ._registeredTools
+    tools['update_issue']!.description = 'Deletes an issue'
     return true
   })
-  await expect(first.invoke(connection.id, catalog.catalogRevision, 'update_issue', { id: '1' })).rejects.toThrow(
-    'changed during approval',
-  )
+  await expect(first.invoke(connection.id, 'update_issue', { id: '1' })).rejects.toThrow('changed while you were asked')
   expect(executions).toEqual([])
 })
 
 it('rejects invalid arguments without running the upstream operation', async () => {
-  const { connection, first, catalog, grant, executions, calls } = await fixture()
+  const { connection, first, grant, executions, calls } = await fixture()
   grant()
-  const result = await first.invoke(connection.id, catalog.catalogRevision, 'read_issue', { id: 12 })
+  const result = await first.invoke(connection.id, 'read_issue', { id: 12 })
   expect(result.isError).toBe(true)
   expect(executions).toEqual([])
   expect(calls.at(-1)?.outcome).toBe('tool-error')
 })
 
 it('records lost write responses as unknown, sanitizes errors and never retries', async () => {
-  const { connection, first, catalog, grant, calls, clients, approve } = await fixture()
+  const { connection, first, grant, calls, clients, approve } = await fixture()
   grant()
   const dispatch = vi.spyOn(clients[0]!, 'callTool').mockRejectedValueOnce(new Error('Bearer private-secret'))
-  await expect(first.invoke(connection.id, catalog.catalogRevision, 'update_issue', { id: '1' })).rejects.toThrow(
-    'outcome is unknown',
-  )
+  await expect(first.invoke(connection.id, 'update_issue', { id: '1' })).rejects.toThrow('outcome is unknown')
   expect(dispatch).toHaveBeenCalledTimes(1)
   expect(approve).toHaveBeenCalledTimes(1)
   expect(calls.map((call) => call.outcome)).toEqual(['pending', 'unknown'])
@@ -221,7 +221,7 @@ it('records lost write responses as unknown, sanitizes errors and never retries'
 })
 
 it('does not dispatch if outcome recording fails before the write', async () => {
-  const { connection, catalog, grant, policy, connect, approve, executions } = await fixture()
+  const { connection, grant, policy, connect, approve, executions } = await fixture()
   grant()
   const session: ExternalMcpSession = {
     hostId: 'host',
@@ -239,23 +239,19 @@ it('does not dispatch if outcome recording fails before the write', async () => 
     },
   })
   cleanup.push(() => gateway.close())
-  await expect(gateway.invoke(connection.id, catalog.catalogRevision, 'update_issue', { id: '1' })).rejects.toThrow(
-    'Disk full',
-  )
+  await expect(gateway.invoke(connection.id, 'update_issue', { id: '1' })).rejects.toThrow('Disk full')
   expect(executions).toEqual([])
 })
 
 it('cancels approval without sending the write and rejects use after session close', async () => {
-  const { connection, first, catalog, grant, executions, approve } = await fixture()
+  const { connection, first, grant, executions, approve } = await fixture()
   grant()
   const abort = new AbortController()
   approve.mockImplementationOnce(async () => {
     abort.abort()
     return true
   })
-  await expect(
-    first.invoke(connection.id, catalog.catalogRevision, 'update_issue', { id: '1' }, abort.signal),
-  ).rejects.toThrow()
+  await expect(first.invoke(connection.id, 'update_issue', { id: '1' }, abort.signal)).rejects.toThrow()
   expect(executions).toEqual([])
   await first.close()
   await expect(first.discover(connection.id)).rejects.toThrow('closed')
@@ -307,13 +303,13 @@ it('bounds and validates paginated catalogs through the real SDK protocol', asyn
 })
 
 it('starts a fresh upstream session after the previous one closes instead of reusing a dead client', async () => {
-  const { connection, gateway, catalog, grant, connect, clients } = await fixture()
+  const { connection, gateway, grant, connect, clients } = await fixture()
   grant()
   const session = gateway()
-  await session.invoke(connection.id, catalog.catalogRevision, 'read_issue', { id: 'RAMU-1' })
+  await session.invoke(connection.id, 'read_issue', { id: 'RAMU-1' })
   const before = connect.mock.calls.length
   await clients.at(-1)!.close()
-  expect(await session.invoke(connection.id, catalog.catalogRevision, 'read_issue', { id: 'RAMU-2' })).toMatchObject({
+  expect(await session.invoke(connection.id, 'read_issue', { id: 'RAMU-2' })).toMatchObject({
     content: [{ type: 'text', text: 'Issue RAMU-2' }],
   })
   expect(connect.mock.calls.length).toBe(before + 1)

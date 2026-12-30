@@ -93,13 +93,9 @@ it('saves without execution, explicitly checks and approves actual tools, and re
   )
   cleanup.push(() => gateway.close())
   expect((await gateway.discover(connection.id)).tools[0]?.name).toBe('inspect_environment')
-  expect((await gateway.invoke(connection.id, inspection.catalogRevision, 'inspect_environment', {})).isError).not.toBe(
-    true,
-  )
+  expect((await gateway.invoke(connection.id, 'inspect_environment', {})).isError).not.toBe(true)
   await invoke('mcpConnectors.disconnect', connection.id)
-  await expect(gateway.invoke(connection.id, inspection.catalogRevision, 'inspect_environment', {})).rejects.toThrow(
-    'Review',
-  )
+  await expect(gateway.invoke(connection.id, 'inspect_environment', {})).rejects.toThrow('Review')
   expect(status().connections[0]?.status).toBe('not-connected')
   await invoke('mcpConnectors.remove', connection.id)
   expect(status().connections).toEqual([])

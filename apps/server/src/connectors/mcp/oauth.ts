@@ -3,7 +3,9 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import {
   auth,
+  discoverOAuthProtectedResourceMetadata,
   discoverOAuthServerInfo,
+  extractWWWAuthenticateParams,
   isHttpsUrl,
   UnauthorizedError,
   type OAuthClientProvider,
@@ -214,11 +216,38 @@ export class HostOAuthProvider implements OAuthClientProvider {
 const page = (message: string) =>
   `<!doctype html><meta charset="utf-8"><title>Ramu</title><body style="font:16px system-ui;margin:3em">${message}</body>`
 
+type SignInChallenge = ReturnType<typeof extractWWWAuthenticateParams>
+
+/**
+ * The scopes and metadata address a server names when it refuses a call without a sign-in, so a sign-in asks for what
+ * the server needs and not for all it could give. Empty when it answers, or names none.
+ */
+export async function signInChallenge(serverUrl: string, fetchFn: FetchLike): Promise<SignInChallenge> {
+  const response = await fetchFn(serverUrl, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }),
+    signal: AbortSignal.timeout(8000),
+  }).catch(() => null)
+  void response?.body?.cancel().catch(() => {})
+  return response?.status === 401 ? extractWWWAuthenticateParams(response) : {}
+}
+
+/** Whether a server's own metadata names somewhere to sign in, though it may answer without. */
+export async function offersSignIn(serverUrl: string, fetchFn: FetchLike): Promise<boolean> {
+  const metadata = await discoverOAuthProtectedResourceMetadata(serverUrl, undefined, (input, init) =>
+    fetchFn(input, { ...init, signal: AbortSignal.timeout(8000) }),
+  ).catch(() => null)
+  return !!metadata?.authorization_servers?.some((address) => /^https:/i.test(address))
+}
+
 export interface OAuthSignInHost {
   /** The connection must still be exactly what the person started with when the code arrives. */
   stillCurrent(): boolean
   serverUrl: string
   fetch: FetchLike
+  /** What the server asks for when it is called without a sign-in; without it, what its metadata lists. */
+  challenge?(): Promise<SignInChallenge>
   /** A client ID registered with the service ahead of time; dynamic registration is then skipped. */
   clientId?: string
   /**
@@ -298,7 +327,12 @@ export class OAuthSignIn {
     this.timer = setTimeout(() => this.finish('timed-out'), TIMEOUT_MS)
     this.timer.unref()
     try {
-      const result = await auth(this.provider, { serverUrl: this.host.serverUrl, fetchFn: this.host.fetch })
+      this.asked = (await this.host.challenge?.()) ?? {}
+      const result = await auth(this.provider, {
+        serverUrl: this.host.serverUrl,
+        fetchFn: this.host.fetch,
+        ...this.asked,
+      })
       if (result === 'AUTHORIZED') {
         await this.host.complete(record)
         this.finish()
@@ -315,6 +349,7 @@ export class OAuthSignIn {
   }
 
   private provider!: HostOAuthProvider
+  private asked: SignInChallenge = {}
   private record!: StoredOAuth
 
   cancel() {
@@ -370,6 +405,7 @@ export class OAuthSignIn {
         serverUrl: this.host.serverUrl,
         authorizationCode: code,
         fetchFn: this.host.fetch,
+        ...this.asked,
       })
       if (result !== 'AUTHORIZED' || !this.record.tokens || !this.host.stillCurrent()) throw new Error('not authorized')
       await this.host.complete(this.record)

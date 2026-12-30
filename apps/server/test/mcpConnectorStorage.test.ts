@@ -78,7 +78,7 @@ it('retains host identity and approvals in real SQLite and marks interrupted cal
         },
         connection.id,
         'catalog',
-        'read',
+        { name: 'read', inputSchema: { type: 'object' } },
       ).alwaysAllowed,
     ).toBe(true)
   } finally {

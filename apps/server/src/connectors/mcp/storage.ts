@@ -32,6 +32,8 @@ const documentSchema = z.strictObject({
 })
 type Document = z.infer<typeof documentSchema>
 const key = 'mcp-connectors:v1'
+/** In a row of its own: a version of Ramu that predates it refuses a policy with fields it does not know. */
+const reviewsKey = 'mcp-connector-reviews:v1'
 
 /** One SQLite app_state row is replaced atomically by Workspace.setAppState.
  * Definitions, opaque references and outcome metadata only; no arguments, output or credential values. */
@@ -72,6 +74,14 @@ export class McpConnectorStorage implements McpConnectorPolicyStorage {
 
   save(policy: McpConnectorPolicyState) {
     this.commit({ ...this.document, policy: structuredClone(policy) })
+  }
+
+  loadReviews() {
+    return this.state.getAppState<unknown>(reviewsKey, null)
+  }
+
+  saveReviews(reviews: unknown) {
+    this.state.setAppState(reviewsKey, reviews)
   }
 
   record(call: ExternalMcpCall) {

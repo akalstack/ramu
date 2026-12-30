@@ -13,7 +13,14 @@ import {
   tidyLogins,
   toggleLogin,
 } from '../src/mcpUse'
-import { savedToolChoice, sharedToolChoice } from '../src/mcp'
+import {
+  mcpSignInMark,
+  mcpSignInsEnded,
+  savedToolChoice,
+  sharedToolChoice,
+  toolChangesText,
+  type McpConnectorManagement,
+} from '../src/mcp'
 import { AGENT_PROVIDERS } from '../src/providers/providers'
 
 const t = (text: string, values: Record<string, string | number> = {}) =>
@@ -117,5 +124,39 @@ describe('one choice for every tool', () => {
     expect(savedToolChoice('write', [differs])).toBe('ask')
     expect(savedToolChoice('missing', [differs])).toBe('off')
     expect(savedToolChoice('anything', undefined)).toBe('ask')
+  })
+})
+
+describe('a server that changes', () => {
+  const say = (text: string, values: Record<string, string | number> = {}) =>
+    text.replace(/\{(\w+)\}/g, (_match, key: string) => String(values[key]))
+  type Entry = McpConnectorManagement['connections'][number]
+  const entry = (id: string, more: Partial<Entry> = {}) =>
+    ({ connection: { id, revision: 'r' }, status: 'sign-in-required', checkedAt: 1, ...more }) as Entry
+
+  it('says in one line what changed, naming a few', () => {
+    expect(toolChangesText({ catalogRevision: 'c', changed: ['a'], added: [], removed: ['b'] }, say)).toBe(
+      'Changed: a · No longer there: b',
+    )
+    expect(
+      toolChangesText({ catalogRevision: 'c', changed: [], added: ['a', 'b', 'c', 'd', 'e'], removed: [] }, say),
+    ).toBe('New, off for now: a, b, c and 2 more')
+  })
+
+  it('ends only the sign-in that ended', () => {
+    const open = { a: mcpSignInMark(entry('a')), b: mcpSignInMark(entry('b')), gone: 'x' }
+    const { ended, still } = mcpSignInsEnded(open, [
+      entry('a', { signingIn: true, checkedAt: 9 }),
+      entry('b', { signingIn: false }),
+    ])
+    expect(ended.map((item) => item.connection.id)).toEqual(['b'])
+    expect(Object.keys(still)).toEqual(['a'])
+  })
+
+  it('reads an older host by the server’s own state, and not by a check that is running', () => {
+    const open = { a: mcpSignInMark(entry('a')) }
+    for (const same of [entry('a'), entry('a', { status: 'connecting', checkedAt: null })])
+      expect(mcpSignInsEnded(open, [same]).ended).toEqual([])
+    expect(mcpSignInsEnded(open, [entry('a', { status: 'not-connected' })]).ended).toHaveLength(1)
   })
 })

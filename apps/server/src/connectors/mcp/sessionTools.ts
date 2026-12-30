@@ -227,8 +227,11 @@ export class ExternalSessionTools {
               ...(everyCall
                 ? {}
                 : {
-                    always: () => service.allowTools(call.connectionId, call.toolName),
-                    alwaysServer: { name: serverName, allow: () => service.allowTools(call.connectionId) },
+                    always: () => service.allowTools(call.connectionId, call.toolName, call),
+                    alwaysServer: {
+                      name: serverName,
+                      allow: () => service.allowTools(call.connectionId, undefined, call),
+                    },
                   }),
               ...(outward ? { outward } : {}),
               ...(onShown ? { onShown } : {}),
@@ -315,7 +318,6 @@ export class ExternalSessionTools {
     if (!entry) throw new Error('Unknown or unapproved external tool. Review access in Customize → MCP servers.')
     return this.gateway(source).invoke(
       entry.connectionId,
-      entry.catalogRevision,
       entry.tool.name,
       args,
       signal,

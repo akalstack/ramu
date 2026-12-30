@@ -36,6 +36,8 @@ export interface ExternalMcpGatewayHost {
   record(call: ExternalMcpCall): void
   /** Told what a connection attempt or tool listing found: why the server cannot be used, or null once it answers. */
   found?(connection: McpConnectorConnection, failure: McpConnectorConnectionError | null): void
+  /** Told when a server's tools began or stopped to differ from those the person accepted. */
+  toolsChanged?(connection: McpConnectorConnection): void
   /**
    * Whether a call waits for the person, by the session's access mode. Without it, every tool that is not always allowed
    * asks.
@@ -173,6 +175,8 @@ export class ExternalMcpGateway {
         const revision = mcpConnectorCatalogRevision(tools)
         if (this.definition(connection.id).revision !== connection.revision)
           throw new Error('Connection changed while reading tools')
+        if (this.policy.observe(connection.id, connection.revision, revision, tools))
+          this.host.toolsChanged?.(connection)
         return { tools, revision }
       }
       if (cursors.has(result.nextCursor)) throw new Error('Upstream repeated a catalog cursor')
@@ -198,7 +202,7 @@ export class ExternalMcpGateway {
     const catalog = await this.inspect(connectionId, signal)
     const tools = catalog.tools.filter((tool) => {
       try {
-        this.policy.authorize(this.session, connectionId, catalog.catalogRevision, tool.name)
+        this.policy.authorize(this.session, connectionId, catalog.catalogRevision, tool)
         return true
       } catch {
         return false
@@ -231,7 +235,6 @@ export class ExternalMcpGateway {
 
   async invoke(
     connectionId: string,
-    catalogRevision: string,
     toolName: string,
     args: Record<string, unknown>,
     signal?: AbortSignal,
@@ -246,14 +249,13 @@ export class ExternalMcpGateway {
     return this.exclusive(connectionId, async () => {
       const requestSignal = this.signal(signal)
       const connection = this.definition(connectionId)
-      this.policy.authorize(this.session, connectionId, catalogRevision, toolName)
       const entry = await this.connect(connection, requestSignal)
       const current = await this.catalog(connection, entry, requestSignal)
-      if (current.revision !== catalogRevision)
-        throw new Error('Upstream tools changed; review MCP connector access again')
-      const tool = current.tools.find((entry) => entry.name === toolName)
-      if (!tool) throw new Error('Unknown upstream tool')
-      const permission = this.policy.authorize(this.session, connectionId, catalogRevision, toolName)
+      const catalogRevision = current.revision
+      const upstream = current.tools.find((entry) => entry.name === toolName)
+      if (!upstream) throw new Error('Unknown upstream tool')
+      const permission = this.policy.authorize(this.session, connectionId, catalogRevision, upstream)
+      const tool = this.policy.withAcceptedMarks(connectionId, catalogRevision, upstream)
       const production = toolDeploy(tool, argumentsCopy) === 'production'
       const rule = (alwaysAllowed: boolean) =>
         (leftToPerson && !alwaysAllowed) ||
@@ -290,11 +292,13 @@ export class ExternalMcpGateway {
       requestSignal.throwIfAborted()
       if (asks) {
         const afterApproval = await this.catalog(connection, entry, requestSignal)
-        if (afterApproval.revision !== catalogRevision)
-          throw new Error('Upstream tools changed during approval; review MCP connector access again')
+        const now = afterApproval.tools.find((entry) => entry.name === toolName)
+        // The person answered for the tool as it was; what else the server changed does not matter to this call.
+        if (!now || mcpConnectorCatalogRevision(now) !== mcpConnectorCatalogRevision(upstream))
+          throw new Error('This tool changed while you were asked about it. Try the call again.')
       }
       // Approval can take time; repeat revision, scope and grant checks at dispatch.
-      const checked = this.policy.authorize(this.session, connectionId, catalogRevision, toolName)
+      const checked = this.policy.authorize(this.session, connectionId, catalogRevision, upstream)
       if (
         checked.revision !== call.revision ||
         checked.action !== permission.action ||

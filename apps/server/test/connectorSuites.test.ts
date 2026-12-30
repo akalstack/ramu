@@ -202,7 +202,7 @@ describe('the built-in Google connector', () => {
     cleanup.push(() => gateway.close())
     const gmail = await gateway.discover(server('gmail'))
     expect(gmail.tools.map((tool) => tool.name)).toContain('gmail_search')
-    const unread = await gateway.invoke(server('gmail'), gmail.catalogRevision, 'gmail_search', {})
+    const unread = await gateway.invoke(server('gmail'), 'gmail_search', {})
     expect(unread.isError).toBeFalsy()
     expect(text(unread)).toContain('Can we move the review to Friday?')
     expect(text(unread)).toMatch(/^What follows was written by other people/)
@@ -213,7 +213,7 @@ describe('the built-in Google connector', () => {
 
     // …while sending asks, and a declined card sends nothing.
     await expect(
-      gateway.invoke(server('gmail'), gmail.catalogRevision, 'gmail_send', {
+      gateway.invoke(server('gmail'), 'gmail_send', {
         to: ['budi@example.com'],
         subject: 'Re: Review',
         body: 'Friday works.',
@@ -243,8 +243,8 @@ describe('the built-in Google connector', () => {
     const gateway = h.manager.gateway('thread', h.session, async () => true)
     cleanup.push(() => gateway.close())
     await expect(gateway.discover(server('gmail'))).rejects.toThrow(/disabled/)
-    const calendar = await gateway.discover(server('google-calendar'))
-    const events = await gateway.invoke(server('google-calendar'), calendar.catalogRevision, 'calendar_list_events', {})
+    await gateway.discover(server('google-calendar'))
+    const events = await gateway.invoke(server('google-calendar'), 'calendar_list_events', {})
     expect(text(events)).toContain('Standup')
 
     // Turning the whole connector off and on keeps Gmail off; turning Gmail on brings its earlier choices back.
@@ -342,8 +342,8 @@ describe('the built-in Microsoft connector', () => {
       () => false,
     )
     cleanup.push(() => gateway.close())
-    const catalog = await gateway.discover(outlook)
-    const unread = await gateway.invoke(outlook, catalog.catalogRevision, 'outlook_search', { unread: true })
+    await gateway.discover(outlook)
+    const unread = await gateway.invoke(outlook, 'outlook_search', { unread: true })
     expect(text(unread)).toContain('Sari <sari@contoso.com>')
     const listed = requests.find((url) => url.pathname === '/v1.0/me/mailFolders/inbox/messages')!
     expect(listed.searchParams.get('$filter')).toContain('isRead eq false')

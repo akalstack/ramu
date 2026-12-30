@@ -168,6 +168,17 @@ export interface McpConnectorAccountReadiness {
   connections: { connectionId: string; name: string; status: McpConnectorAccountReadiness['status'] }[]
 }
 
+/** How a server's tools differ from what the person accepted; `catalogRevision` names the tools compared. */
+export interface McpToolChanges {
+  catalogRevision: string
+  /** On, but now described or used differently: they follow the access mode until reviewed. */
+  changed: string[]
+  /** Offered since then: off until chosen. */
+  added: string[]
+  /** Were on and are no longer offered. */
+  removed: string[]
+}
+
 export interface McpConnectorManagement {
   hostId: string
   credentialStore: 'not-checked' | 'available' | 'unavailable'
@@ -197,6 +208,14 @@ export interface McpConnectorManagement {
     }[]
     /** The tools the person turned off; absent while none is on, and where the host has not kept them. */
     off?: string[]
+    /** What the server changed about its tools since they were turned on, from its last answer. */
+    changes?: McpToolChanges
+    /** It answers without a sign-in and offers one all the same, which nobody has used here. */
+    offersSignIn?: true
+    /** Whether a sign-in someone started is still open; left out by a host that does not say. */
+    signingIn?: boolean
+    /** Its address or command changed, so it has to be turned on again. */
+    turnOnAgain?: true
     /** The built-in connector that added it, by name: removing, editing or turning it off belongs to the connector. */
     connector?: { id: string; name: string }
     /** Headers or variables an imported server had a value for in its own file, still to be entered here. */
@@ -415,3 +434,48 @@ export const mcpSwitchStep = (
   if (!on || entry.granted?.length) return 'save'
   return entry.status === 'sign-in-required' || entry.status === 'insufficient-permission' ? 'sign-in' : 'turn-on'
 }
+
+/** What a server changed about its tools, in one line. */
+export function toolChangesText(
+  changes: McpToolChanges,
+  say: (text: string, values?: Record<string, string | number>) => string,
+): string {
+  const names = (tools: readonly string[]) =>
+    tools.length > 3
+      ? say('{0} and {1} more', { 0: tools.slice(0, 3).join(', '), 1: tools.length - 3 })
+      : tools.join(', ')
+  return [
+    changes.changed.length ? say('Changed: {0}', { 0: names(changes.changed) }) : '',
+    changes.added.length ? say('New, off for now: {0}', { 0: names(changes.added) }) : '',
+    changes.removed.length ? say('No longer there: {0}', { 0: names(changes.removed) }) : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+type Management = McpConnectorManagement['connections']
+/** The sign-ins a page waits for, by connection, each with the server's state as it began. */
+export type McpSignInsOpen = Record<string, string>
+export const mcpSignInMark = (entry: Management[number] | undefined): string =>
+  JSON.stringify([entry?.status, entry?.checkedAt, entry?.reason, entry?.connection.revision])
+
+/**
+ * Splits the sign-ins a page waits for into those still open and those that finished, failed or timed out. A host that
+ * does not say whether one is open is read by the server's own state: it changes only when the sign-in or a check ends.
+ */
+export function mcpSignInsEnded(open: McpSignInsOpen, connections: Management) {
+  const ended: Management = []
+  const still: McpSignInsOpen = {}
+  for (const [id, mark] of Object.entries(open)) {
+    const entry = connections.find((item) => item.connection.id === id)
+    if (!entry) continue
+    const waits = entry.signingIn ?? (entry.status === 'connecting' || mcpSignInMark(entry) === mark)
+    if (waits) still[id] = mark
+    else ended.push(entry)
+  }
+  return { ended, still }
+}
+
+/** Whether a server whose sign-in just ended can be turned on, which also reads the tools it has for that account. */
+export const readyToTurnOn = (entry: Management[number]) =>
+  entry.connection.enabled && entry.status !== 'sign-in-required' && entry.status !== 'insufficient-permission'

@@ -1914,6 +1914,8 @@ export interface RamuMethods extends ArtifactMethods {
     choice: import('./mcp').McpServerChoice,
   ): import('./mcp').McpApprovalsBefore
   'mcpConnectors.restoreApprovals'(before: import('./mcp').McpApprovalsBefore): void
+  /** Keeps every tool choice after a look at what the server changed; `catalogRevision` is the one those changes named. */
+  'mcpConnectors.acceptChanges'(connectionId: string, catalogRevision: string): void
   /** Checks every shared connection a login could use again and returns its readiness. */
   'mcpConnectors.recheckAccount'(
     provider: McpConnectorProviderAccount['provider'],

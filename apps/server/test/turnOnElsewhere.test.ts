@@ -147,10 +147,13 @@ it.each(['direct', 'relay'] as const)('ends when the connection is lost in the m
   const turning = call('mcpConnectors.turnOn', connection.id, [LOGIN])
   turning.catch(() => {})
   await expect.poll(server.lists).toBe(1)
-  // A second press while the first still runs is refused, not queued behind it.
-  await expect(call('mcpConnectors.turnOn', connection.id, [LOGIN])).rejects.toThrow('already being checked')
+  // A second press while the first still runs waits for the same check, and the server is read once.
+  const again = call('mcpConnectors.turnOn', connection.id, [LOGIN])
+  again.catch(() => {})
   cut()
   await expect(turning).rejects.toThrow('Connection lost before the host answered')
+  await expect(again).rejects.toThrow('Connection lost before the host answered')
+  expect(server.lists()).toBe(1)
   // The host finishes what it was asked, and the reconnected window reads that.
   go()
   await expect.poll(async () => (await entry()).granted?.length, { timeout: 5000 }).toBe(1)

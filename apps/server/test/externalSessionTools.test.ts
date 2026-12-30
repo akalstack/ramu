@@ -143,9 +143,7 @@ it('queues parallel calls on one connection instead of rejecting the second', as
     async () => true,
   )
   cleanup.push(() => gateway.close())
-  const results = await Promise.all(
-    [1, 2, 3].map(() => gateway.invoke(connection.id, inspection.catalogRevision, 'inspect_environment', {})),
-  )
+  const results = await Promise.all([1, 2, 3].map(() => gateway.invoke(connection.id, 'inspect_environment', {})))
   expect(results.map((result) => result.isError)).toEqual([undefined, undefined, undefined])
 })
 
