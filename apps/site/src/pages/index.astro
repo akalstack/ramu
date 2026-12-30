@@ -15,16 +15,9 @@ import Logo from '@/components/logo.astro'
 import { LinkButton } from '@/components/site-button'
 import StoreBadges from '@/components/store-badges.astro'
 import Base from '@/layouts/base.astro'
-import { DOWNLOADS, downloadPath, fetchReleases, hasStableRelease, latestRelease } from '@/lib/downloads'
-import { AKALSTACK, FEEDBACK, MOBILE_SETUP, PROVIDERS, RELEASES, REPO, STORES } from '@/lib/site'
-
-// The release the page names when it was built; the script below refreshes it, and /download/* reads GitHub itself.
-const latest = await fetchReleases(
-  (url) => fetch(url, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'getramu.dev' } }),
-  hasStableRelease,
-)
-  .then(latestRelease)
-  .catch(() => null)
+import { DOWNLOADS, downloadPath } from '@/lib/downloads'
+import { GUIDE, MOBILE_SETUP, RELEASE } from '@/lib/release'
+import { AKALSTACK, FEEDBACK, PROVIDERS, RELEASES, REPO, STORES } from '@/lib/site'
 
 const title = 'Ramu — One chat for every coding agent'
 const description =
@@ -50,8 +43,6 @@ const structuredData = {
   sameAs: [REPO],
   publisher: { '@type': 'Organization', name: 'Akalstack', url: AKALSTACK, sameAs: ['https://github.com/akalstack'] },
 }
-
-const GUIDE = `${REPO}/blob/main/docs/guide`
 
 const HERO =
   'Ramu on a computer. One message started three threads: one is working, one is finished with its pull request open, and one asks a question.'
@@ -210,8 +201,8 @@ const HERO_PHONE = 'The same project in the phone app, with the same three threa
             }
           </ul>
           <p>
-            <a id="download-notes" href={latest?.notesUrl ?? RELEASES}
-              >{latest ? `Ramu ${latest.version}: release notes and checksums` : 'Release notes and checksums'}</a
+            <a id="download-notes" href={RELEASE.notesUrl}
+              >Ramu {RELEASE.version}: release notes and checksums</a
             >
           </p>
         </div>

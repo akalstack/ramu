@@ -7,14 +7,14 @@ import openaiLogo from '../../../web/src/assets/providers/openai-dark.svg?url'
 import openaiLight from '../../../web/src/assets/providers/openai.svg?url'
 import opencodeLogo from '../../../web/src/assets/providers/opencode-dark.svg?url'
 import opencodeLight from '../../../web/src/assets/providers/opencode.svg?url'
+import { REPO } from './repo'
 
-export const REPO = 'https://github.com/akalstack/ramu'
+export { REPO }
 export const AKALSTACK = 'https://akalstack.com'
 export const RELEASES = `${REPO}/releases`
 export const DOCS = '/docs'
 /** The one place for questions, ideas and feedback; the app's Help menu opens it too. */
 export const FEEDBACK = `${REPO}/discussions`
-export const MOBILE_SETUP = `${REPO}/blob/main/apps/mobile/README.md`
 
 /* The phone app's store pages. Each badge is the store's own artwork, unchanged. The App Store's address comes from the
    numeric Apple ID that App Store Connect gave the app. Google Play's public page opens only for testers until the app

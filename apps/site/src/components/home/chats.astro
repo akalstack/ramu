@@ -2,10 +2,9 @@
 /* The same conversation in each chat app Ramu answers in, with the answers as that app gets them. */
 import { brandMark } from '@/lib/brands'
 import { demo, REQUESTS, RUNS, when } from '@/lib/demo'
-import { REPO } from '@/lib/site'
+import { GUIDE } from '@/lib/release'
 import Demo from './app/demo.astro'
 
-const GUIDE = `${REPO}/blob/main/docs/guide/channels.md`
 const d = demo(4)
 const { question, answers } = REQUESTS[0]!
 const { repository, pull } = RUNS[2]!
@@ -65,7 +64,7 @@ const SAYS = 'You ask for something.|Ramu started a thread.|The thread asks a qu
       </ul>
       <p class="needs each">{APPS.map(({ needs }, index) => <span {...when('app', index)}>{needs}</span>)}</p>
       <p class="needs">
-        <a href={`${GUIDE}#setting-up-a-chat-app`}>Set up a chat app</a>
+        <a href={`${GUIDE}/channels.md#setting-up-a-chat-app`}>Set up a chat app</a>
       </p>
       <p class="needs">None of these companies makes or endorses Ramu.</p>
     </div>
