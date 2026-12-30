@@ -229,10 +229,10 @@ async function overSlowLink(long, elsewhere, toThread) {
   }
   const thread = { id: long.task, title: long.title }
   proxy.set(150, 10)
-  await counted('first time', () => toThread('far thread, first time', 'far', thread))
+  await counted('farFirst', () => toThread('far thread, first time', 'far', thread))
   await toThread('own thread', 'far', elsewhere)
-  await counted('again', () => toThread('far thread, again', 'far', thread))
-  await counted('connected again', async () => {
+  await counted('farAgain', () => toThread('far thread, again', 'far', thread))
+  await counted('farReconnect', async () => {
     proxy.drop()
     await delay(5000)
   })
@@ -522,6 +522,12 @@ if (args.check) {
       return p95 > limit
     },
   )
+  for (const [name, used] of Object.entries(far))
+    for (const [what, n] of Object.entries(used)) {
+      const limit = budgets[name][what] * budgets.checkHeadroom.limit
+      console.log(`${name}: ${n} ${what} (fails above ${limit}).`)
+      if (n > limit) failed.push([name])
+    }
   // One slow moment of the computer is not the window's: a second reading decides.
   if (failed.length && args.attempt === '1') {
     console.log('Reading once more…')

@@ -24,6 +24,17 @@
     "limit": 170,
     "note": "perf:switching: a project on another host than the one on screen, opened before or not. Every row and the panels around the conversation change host with it."
   },
+  "farFirst": {
+    "calls": 90,
+    "kB": 1500,
+    "note": "perf:switching: what a very long thread on another host brings over a slow link when it is opened for the first time, the threads listed around it, which are read ahead, included. Counted, so the same on any computer; checkHeadroom applies there and on CI."
+  },
+  "farAgain": { "calls": 55, "kB": 40, "note": "perf:switching: the same thread gone back to." },
+  "farReconnect": {
+    "calls": 70,
+    "kB": 50,
+    "note": "perf:switching: with that thread on screen, the connection drops and comes back, as when the host moves between its own network and Ramu Link."
+  },
   "typingInputToPaintP95Ms": {
     "limit": 50,
     "note": "Key press in the composer to the next paint while 3 threads stream, 95th percentile."

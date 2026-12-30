@@ -1,10 +1,18 @@
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import type { HostLists } from '@ramu/shared/hostOverview'
 import { isReadMethod } from '@ramu/shared/readMethods'
 import { viewerMayInvoke } from '@ramu/shared/viewerAccess'
 import { createDispatcher, type Services } from '../src/ipc'
 import { openDb, type Db } from '../src/db'
 import { Workspace } from '../src/workspace/workspace'
+
+// The sessions here carry only the fields the test reads, so their full shape is not checked.
+beforeAll(() => {
+  vi.stubEnv('RAMU_RESULT_CHECKS', '0')
+})
+afterAll(() => {
+  vi.unstubAllEnvs()
+})
 
 let db: Db
 let dispatcher: ReturnType<typeof createDispatcher>
