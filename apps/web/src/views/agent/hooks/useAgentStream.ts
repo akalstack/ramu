@@ -189,6 +189,11 @@ export function useAgentStream(sessionId: string, visible = true) {
     }
     // Until the first read, live rows alone or the last rows of a longer turn are not drawn or kept as the conversation.
     let whole = !!cached
+    const hold = () => {
+      holdTranscript(host, sessionId, { rows: stored, cursor, position })
+      if (viewOnly.current) kept.drop(host)
+      else kept.keep(host, sessionId, { rows: stored, position })
+    }
     const refreshEvents = () => {
       refresh.cancel()
       whole ||= holdsTurn(eventsOf(stored))
@@ -207,9 +212,7 @@ export function useAgentStream(sessionId: string, visible = true) {
         setQueueSteers(queue.steers)
       }
       setEarlierLeft(position?.complete === false)
-      holdTranscript(host, sessionId, { rows: stored, cursor, position })
-      if (viewOnly.current) kept.drop(host)
-      else kept.keep(host, sessionId, { rows: stored, position })
+      hold()
     }
     const refresh = createStreamRefresh(() => refreshEvents())
     showPending.current = () => {
@@ -275,6 +278,8 @@ export function useAgentStream(sessionId: string, visible = true) {
           ? { ...result.position, from: position.from, complete: position.complete }
           : result.position
       whole = true
+      // Opened from the copy read ahead with nothing new in it, it is not drawn again, so it is held and saved here.
+      if (!heldTranscript(host, sessionId)) hold()
       transcriptsAhead.opened(host, sessionId)
       newest = lastSeqOf(stored)
       tailShown = false

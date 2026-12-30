@@ -484,6 +484,19 @@ describe('a host that gives pages', () => {
     expect([...saved.rows.keys()]).toHaveLength(12)
   })
 
+  it('holds and saves a thread opened from the copy read ahead, though nothing came since', async () => {
+    const rows = new Map(between(91, 100).map((item) => [item.seq, item as never]))
+    const position = { cursor: 100, mark: 'a', from: 91, complete: false } as never
+    const tail = vi.spyOn(transcriptsAhead, 'tail').mockReturnValue({ rows, cursor: 100, position })
+    await open()
+    tail.mockRestore()
+    expect(state.requests[0]).toEqual({ held: { cursor: 100, mark: 'a', from: 91 } })
+    // Reading ahead after a reconnect asks this first, and would read the whole page again without it.
+    expect(heldTranscript('studio', sessionId)?.position).toMatchObject({ cursor: 100, from: 91 })
+    keptThreads.flushAll()
+    expect(keptThreads.read('studio', sessionId)?.rows.size).toBe(10)
+  })
+
   it('takes the thread as it is now after a rewind or a restored database', async () => {
     await open()
     act(() => root?.unmount())
