@@ -50,6 +50,17 @@
   }
 }
 
+/* While another app is in front (the shell sets `data-behind`) they stand still at full strength, as with Reduce Motion:
+   each has the whole window drawn many times a second for as long as an agent works, with nobody looking. */
+:root[data-behind]
+  :is([class*='animate-pulse'], .status-glyph[data-status='running'], .working-text > *, .loading-dots > i) {
+  animation: none !important;
+}
+/* A reply's new paragraph is simply there then, instead of fading in. */
+:root[data-behind] .ramu-prose[data-streaming] > * {
+  transition: none !important;
+}
+
 /* Menus, pickers and popovers grow out of their trigger (Base UI sets --transform-origin on the trigger's side).
    Transitions rather than keyframes, so closing one mid-open turns it around from where it
    is instead of jumping to fully open first; Base UI waits for them before it unmounts. Exits are quicker than

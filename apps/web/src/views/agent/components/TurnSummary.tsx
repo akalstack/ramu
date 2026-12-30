@@ -85,7 +85,7 @@ export function TurnSummary({
 }
 
 /** Runs `draw` when it is itself drawn, which inside a closed fold is not until it opens. */
-function Drawn({ draw }: { draw: () => React.ReactNode }) {
+export function Drawn({ draw }: { draw: () => React.ReactNode }) {
   return draw()
 }
 

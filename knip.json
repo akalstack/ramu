@@ -4,8 +4,8 @@
   "ignoreFiles": ["scripts/check-bundle-order.d.mts", "apps/desktop/scripts/dev-env.d.mts"],
   "workspaces": {
     ".": {
-      "entry": ["scripts/**/*.mjs"],
-      "ignoreBinaries": ["ffmpeg", "openssl", "swift"],
+      "entry": ["scripts/**/*.mjs", "scripts/load/hideable.cjs"],
+      "ignoreBinaries": ["ffmpeg", "footprint", "openssl", "swift"],
       "ignoreDependencies": ["node-pty", "typescript7", "vitest"]
     },
     "apps/desktop": {

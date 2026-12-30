@@ -46,21 +46,39 @@ const MAX_BUFFER = 64 * 1024 * 1024
 /** Another git process (a terminal, an editor, an agent) briefly holds the repository lock. */
 const LOCKED = /Unable to create '[^']*\.lock': File exists|Another git process seems to be running/
 
+/** Folders git could not start in because they are gone: a view that is still open asks again and again. */
+const gone = new Set<string>()
+/** The most of them remembered; one that is forgotten costs a failed start, which remembers it again. */
+const GONE_KEPT = 200
+
 /** Retries a briefly locked repository with quadratic backoff, like VS Code, instead of failing the action. */
 /**
  * `env` adds variables for this one command, such as a throwaway GIT_INDEX_FILE. `timeoutMs` replaces the network
  * limit below.
  */
 export async function git(cwd: string, args: string[], opts: GitOptions = {}): Promise<string> {
+  if (gone.has(cwd)) {
+    if (!existsSync(cwd)) throw folderGone(cwd, args)
+    gone.delete(cwd)
+  }
   for (let attempt = 1; ; attempt++) {
     try {
       return await gitOnce(cwd, args, opts)
     } catch (error) {
+      // A missing folder and a missing git both fail to start as "spawn git ENOENT".
+      if (error instanceof GitError && error.exitCode === null && !existsSync(cwd)) {
+        if (gone.size >= GONE_KEPT) gone.clear()
+        gone.add(cwd)
+        throw folderGone(cwd, args)
+      }
       if (attempt > 5 || !(error instanceof GitError) || !LOCKED.test(error.stderr ?? error.message)) throw error
       await new Promise((resolve) => setTimeout(resolve, attempt * attempt * 100))
     }
   }
 }
+
+const folderGone = (cwd: string, args: string[]) =>
+  new GitError('That file or folder no longer exists.', args, cwd, null, '')
 
 /** `encoding: 'base64'` carries a blob's bytes through unchanged, where UTF-8 decoding would mangle a binary file. */
 type GitOptions = { input?: string; env?: Record<string, string>; timeoutMs?: number; encoding?: BufferEncoding }

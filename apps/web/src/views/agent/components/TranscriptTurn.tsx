@@ -631,7 +631,7 @@ export const TranscriptTurn = memo(function TranscriptTurn({
               events={past}
               inside={past.flatMap((block) => blockOpenKeys(block, ctx.eventSequences))}
             >
-              {renderList(past)}
+              {() => renderList(past)}
             </EarlierSteps>,
           ]
         : []),
