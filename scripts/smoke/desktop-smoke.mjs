@@ -428,7 +428,10 @@ test('desktop shell starts without fatal errors', async () => {
     await page.evaluate((name) => (document.documentElement.dataset.appearance = name), appearance)
     // Closed again and back at its end, where the checks below expect the thread.
     await page.locator('.main-chat button[aria-expanded="true"]:visible', { hasText: 'Worked for' }).click()
-    await page.locator('.main-chat button[aria-label="Scroll to latest"]:visible').click()
+    // A short window is back at the end by itself, and its button is then gone.
+    await page.waitForTimeout(500)
+    const latest = page.locator('.main-chat button[aria-label="Scroll to latest"]:not([inert]):visible')
+    if (await latest.count()) await latest.click()
     for (const place of ['pulls', 'needs-you']) {
       await page.click(`.sidebar-place[data-place="${place}"]`)
       await page.waitForSelector(`[data-place="${place}"][aria-current="true"]`)
