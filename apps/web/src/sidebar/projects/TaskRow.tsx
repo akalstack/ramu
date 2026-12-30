@@ -1,3 +1,4 @@
+import { hostAway } from '@ramu/shared/chat/waitingSend'
 import { RowMark } from '@/components/project-mark'
 import { pickThen, useChosen } from '../../lib/selection'
 import { cn } from 'cn'
@@ -167,7 +168,8 @@ export function TaskRow({
     computers && (inChats || (!hideHost && showsHost(computers.computers.length))) ? computer?.name : undefined
   // In the sidebar a thread's place leaves out this computer: only one running elsewhere names where. A chat always names its
   // host, also while it leads threads (the phone's rows do the same), and says Offline when it cannot be reached.
-  const offlineHost = !onScreen && host.status !== 'connected'
+  // Nor is one still connecting offline: the hosts footer says it once for all of them.
+  const offlineHost = !onScreen && hostAway(host.status)
   const placeHost = inChats
     ? [
         chatRowHost(
@@ -399,7 +401,6 @@ export function TaskRow({
       ]
     : []
   const menuOpens = !unavailable
-  const offlineCard = !onScreen && host.status !== 'connected'
   const contextMenu = useContextMenu(`${task.title} actions`, group && !viewOnly ? groupItems : menu.entries)
 
   // Whatever is in sight may be opened next, so its last turns are read while the window is idle.
@@ -411,7 +412,7 @@ export function TaskRow({
   // The preview stays away while the row is being renamed or its menu is open.
   const hover = useHoverIntent(renaming || !!contextMenu.menu, {
     onNear: () => {
-      if (offlineCard) return
+      if (unavailable) return
       transcriptsAhead.near(host.id, task.id)
       readCardAhead(host.id, task, viewOnly)
     },
@@ -769,7 +770,7 @@ export function TaskRow({
         {isConversation(task) ? (
           <ProjectHoverCard
             task={task}
-            offline={offlineCard}
+            offline={offlineHost}
             viewOnly={viewOnly}
             instant={hover.instant}
             onAct={hover.put}
@@ -797,7 +798,7 @@ export function TaskRow({
             hostName={hostName || undefined}
             workspaceName={workspaceName}
             sharedWorkspace={sharedWorktree}
-            offline={offlineCard}
+            offline={offlineHost}
             instant={hover.instant}
             onAct={hover.put}
             listedUnderOrigin={() => ofChat && startedByProject(task, store())}

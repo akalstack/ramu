@@ -66,6 +66,7 @@ import { control, font, space, useTheme } from '../theme'
 import { ActionError, Header, HeaderButton, HeaderMenu, PageLegendList, Screen } from '../components/Screen'
 import type { LegendListRef } from '@legendapp/list/react-native'
 import { Button, IconButton, Row, Segmented, Sheet, T, TextField } from '../components/ui'
+import { OfflineNote } from '../components/HostUnreachable'
 import { worktreeRemoval } from '../runtime/worktreeRemoval'
 import { showError } from '../runtime/toast'
 import { SheetGroup, SheetOption } from '../components/SheetOptions'
@@ -821,9 +822,9 @@ export default function Explorer() {
                   </Row>
                 ) : null}
                 {!store.isOnline(project.computerId) ? (
-                  <T style={{ padding: space.m }} tone="text2">
+                  <OfflineNote hostId={project.computerId} style={{ padding: space.m }}>
                     {t.explorerOffline}
-                  </T>
+                  </OfflineNote>
                 ) : null}
                 {catalog.loading ? <Spinner /> : null}
                 {catalog.error ? (
@@ -881,9 +882,9 @@ export default function Explorer() {
             <>
               {searchChoice}
               {!online ? (
-                <T tone="text2" style={{ padding: space.m }}>
+                <OfflineNote hostId={scope?.host} style={{ padding: space.m }}>
                   {t.explorerOffline}
-                </T>
+                </OfflineNote>
               ) : null}
             </>
           }
@@ -928,9 +929,9 @@ export default function Explorer() {
               <View style={{ paddingHorizontal: space.m, gap: space.s }}>
                 {searchChoice}
                 {!online ? (
-                  <T tone="text2" style={{ padding: space.m }}>
+                  <OfflineNote hostId={scope?.host} style={{ padding: space.m }}>
                     {t.explorerOffline}
-                  </T>
+                  </OfflineNote>
                 ) : null}
                 {error ? <ActionError style={{ padding: space.m }}>{error}</ActionError> : null}
                 {matches.length > EXPLORER_SEARCH_LIMIT ? (

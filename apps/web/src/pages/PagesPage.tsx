@@ -12,7 +12,7 @@ import { Row, RowSection } from '@/components/list-row'
 import { PageHeader } from '@/components/page-header'
 import { SearchField } from '@/components/search-field'
 import { OfflineHostsLine, useOfflineEmpty } from '@/components/offline-hosts'
-import { useAwayHosts } from '../workspace/awayHosts'
+import { awayHosts } from '@ramu/shared/offlineHosts'
 import { timeAgo } from '../Menu'
 import { t, useLanguage } from '../i18n'
 import { HostProvider, useHost } from '../workspace/HostProvider'
@@ -233,7 +233,7 @@ export function PagesPage() {
   // Whether any artifact is kept at all, beyond what this search and kind show.
   const any = hosts.some((entry) => lists[entry.id]?.kinds.length)
   const load = useLoadState({ hasData: any, loading })
-  const away = useAwayHosts(hosts)
+  const away = awayHosts(hosts)
   const offline = {
     hosts,
     away,

@@ -23,12 +23,13 @@ import { shortHostName } from '@ramu/shared/hostLabel'
 import { modelLabel } from '@ramu/shared/providers/modelLabel'
 import { effortName, providerAccountOrder, providerName } from '@ramu/shared/providers/providers'
 import { DEFAULT_AGENT_SETTINGS, type ParkedThread, type ReasoningEffort } from '@ramu/shared/types'
+import { hostAwayNow } from '@ramu/shared/offlineHosts'
 import { Check, ChevronRight, CircleAlert, CircleCheck, Clock3, RotateCcw } from '../icons'
 import { useSay } from '../i18n'
 import { useAccountLabel } from '../runtime/accountNames'
 import { withOptions } from '../runtime/modelPick'
 import { useStore } from '../runtime/store'
-import type { Chat } from '../runtime/types'
+import type { Chat, Computer } from '../runtime/types'
 import { font, radius, space, useTheme } from '../theme'
 import { AccountRow, AccountRows } from './AccountRows'
 import { ModelChip, type ModelChoice } from './Composer'
@@ -82,8 +83,8 @@ function withPick(row: ModelChoice, pick: ModelChoice): ModelChoice {
   }
 }
 
-function stateWord(chat: Chat, online: boolean, hasParked: boolean, say: (key: string) => string): string {
-  if (!online) return say('Offline')
+function stateWord(chat: Chat, host: Computer | undefined, hasParked: boolean, say: (key: string) => string): string {
+  if (host?.status !== 'online') return host && !hostAwayNow(host) ? say('Connecting…') : say('Offline')
   if (chat.status === 'archived') return say('Archived')
   const state = chat.executionState ?? chat.status
   if (state === 'running' || state === 'starting') return say('Running')
@@ -626,7 +627,12 @@ export function BulkModelSheet({
                               </T>
                               {hostLabel ? <Pill>{hostLabel}</Pill> : null}
                               <T size={font.caption} tone="text2">
-                                {stateWord(row.chat, row.online, !!row.parked, say)}
+                                {stateWord(
+                                  row.chat,
+                                  store.computers.find((host) => host.id === row.hostId),
+                                  !!row.parked,
+                                  say,
+                                )}
                               </T>
                             </View>
                             {row.editable ? (

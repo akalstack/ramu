@@ -24,8 +24,10 @@ import { GoalSettings } from './GoalSettings'
 import { MemorySettings } from './MemorySettings'
 import { AdvisorSettings, PullRequestReviewSettings } from './FallbackSettings'
 import { DevicesAccessSettings } from './access/DevicesAccess'
+import { ownHostId } from '../hosts'
 import { modelStepName, recommendedSets, useModelSets, ModelSetsOverride } from '../models/ModelSets'
-import { updateCachedModelSets } from '../models/modelSetsCache'
+import { setHostModelSets, useHostModels } from '../models/modelSetsCache'
+import { hasModels, modelListNotice } from '@ramu/shared/providers/hostCatalogs'
 import { useAppSettings, AppSettingsOverride } from './AppSettings'
 import { isTextField, SettingsPage, type SettingsSection } from './SettingsPage'
 import { errorText } from '../workspace/TaskPane'
@@ -151,6 +153,10 @@ export function SettingsPanel({
   const scope = useSettingsScope(page, host, pageHost)
   const [appDraft, setAppDraft] = useState<AppPreferences>(() => structuredClone(scope.preferences))
   const store = useModelSets()
+  // Settings answers with that host's models too. A host that had none for it shows the ones last read from it.
+  const known = useHostModels(scope.primaryId || ownHostId())
+  const catalogs = hasModels(scope.catalogs) ? scope.catalogs : known.catalogs
+  const modelList = { state: hasModels(catalogs) ? ('ready' as const) : known.state, reading: known.reading }
   const [draft, setDraft] = useState<ModelPreferences>(() => structuredClone(scope.models))
   const [selected, setSelected] = useState(draft.defaultSetId)
   const [busy, setBusy] = useState(false)
@@ -292,7 +298,7 @@ export function SettingsPanel({
             ...draft,
             sets: draft.sets.map((entry) => ({
               ...entry,
-              steps: entry.steps.map((step) => ({ ...step, name: modelStepName(step, scope.catalogs) })),
+              steps: entry.steps.map((step) => ({ ...step, name: modelStepName(step, catalogs) })),
             })),
           }
         : draft
@@ -308,7 +314,7 @@ export function SettingsPanel({
         setDraft(models)
         if (modelsSaved)
           // Model sets are kept on every host, so each host's cached copy takes the saved sets.
-          for (const entry of [...scope.targets, ...scope.peers]) if (entry.id) updateCachedModelSets(entry.id, models)
+          for (const entry of [...scope.targets, ...scope.peers]) if (entry.id) setHostModelSets(entry.id, models)
         // A save reaches this window's own host for anything kept everywhere or on this device, not only when it is
         // the page's host.
         await app.reload()
@@ -460,9 +466,11 @@ export function SettingsPanel({
   }
   const confirmReset = () => {
     if (reset && reset !== 'models' && reset !== 'sizes') resetPage(reset)
-    if (reset === 'models') {
+    // Presets are made from the host's own models: without a list there is nothing to put back.
+    if (reset === 'models' && !hasModels(catalogs)) setError(t(modelListNotice(modelList.state) ?? ''))
+    else if (reset === 'models') {
       scope.mark('$models')
-      const next = recommendedSets(scope.catalogs)
+      const next = recommendedSets(catalogs)
       setDraft(next)
       setSelected(next.defaultSetId)
     }
@@ -502,7 +510,7 @@ export function SettingsPanel({
         <SettingsThreadContext.Provider value={threads}>
           <SettingsDraftContext.Provider value={rowDraft}>
             <AppSettingsOverride value={{ ...app, preferences: appDraft }}>
-              <ModelSetsOverride value={{ ...store, catalogs: scope.catalogs, preferences: draft }}>
+              <ModelSetsOverride value={{ ...store, ...modelList, catalogs, preferences: draft }}>
                 <SettingsPage
                   open={open}
                   section={page}
@@ -604,7 +612,7 @@ export function SettingsPanel({
                       setDraft={setDraft}
                       selected={selected}
                       setSelected={setSelected}
-                      catalogs={scope.catalogs}
+                      catalogs={catalogs}
                       busy={busy}
                       onRestore={() => setReset('models')}
                       onRefresh={() => {

@@ -63,15 +63,19 @@ export async function until(ready, what, ms = 5000) {
 /**
  * The store paired with one host, `h`. `answer(method, args)` gives the host's answer, or a promise of it; `profile` is
  * what the phone saved when it last ran. Its timers end with `test`, passed or failed, so nothing is left running.
- * `pages` holds the pages of threads it saved, as its files do. `within(load, React)` draws something of the app inside the store.
+ * `network` is whether the phone has one as it starts. `pages` holds the pages of threads it saved, as its files do. `within(load, React)` draws something of the app inside the store.
  */
-export async function phoneStore(test, { answer, profile = {}, pages = new Map(), within = () => null }) {
+export async function phoneStore(
+  test,
+  { answer, profile = {}, pages = new Map(), within = () => null, network = true },
+) {
   const dom = new JSDOM('<div id="app"></div>')
   const before = { window: globalThis.window, document: globalThis.document }
   Object.assign(globalThis, { window: dom.window, document: dom.window.document })
   const calls = []
   let saved
   let appState = () => {}
+  let networkState = () => {}
   const listeners = new Set()
   // A wait the app began, such as one a minute long for a sent message, ends with the test too.
   const waits = new Set()
@@ -94,7 +98,8 @@ export async function phoneStore(test, { answer, profile = {}, pages = new Map()
       'expo/fetch': { fetch: async () => Promise.reject(new Error('No network')) },
       'expo-device': {},
       'expo-network': {
-        addNetworkStateListener: () => ({ remove() {} }),
+        addNetworkStateListener: (listener) => ((networkState = listener), { remove() {} }),
+        getNetworkStateAsync: async () => ({ isConnected: network }),
         getIpAddressAsync: async () => '',
       },
       'expo-constants': { default: {} },
@@ -204,6 +209,8 @@ export async function phoneStore(test, { answer, profile = {}, pages = new Map()
       for (const listener of [...listeners]) listener.event(channel, payload)
     },
     app: (state) => appState(state),
+    /** The phone joins or loses its network. */
+    network: (isConnected) => networkState({ isConnected }),
     /** Runs `work` and answers how long the thread was kept busy at a stretch meanwhile, at most. */
     async longestTask(work) {
       let longest = 0

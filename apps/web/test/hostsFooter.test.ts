@@ -55,6 +55,7 @@ vi.mock('../src/workspace/computers', () => ({
   StatusDot: () => null,
   activityText: (computer: Computer) => (computer.running ? `${computer.running} running` : ''),
   statusText: (status: string) => status,
+  connectingNow: ({ status, again }: Computer) => status === 'connecting' && !again,
   hostRoute: () => '',
 }))
 // The popover's content shows inline, so the test reads what opening it shows.
@@ -97,6 +98,16 @@ it('says how many hosts are online, and which are not', () => {
   state.computers = [computer('local', 'MacBook', 'connected', 2), computer('cloud', 'ramu-cloud', 'connected')]
   expect(render()).toContain('aria-label="Hosts: 2 hosts, online"')
   state.computers = [computer('local', 'MacBook', 'connected'), computer('cloud', 'ramu-cloud', 'offline')]
+  expect(render()).toContain('aria-label="Hosts: 2 hosts, 1 of 2 online"')
+})
+
+it('says Connecting while hosts have yet to answer, and counts them once they had their time', () => {
+  state.computers = [computer('local', 'MacBook', 'connected'), computer('cloud', 'ramu-cloud', 'connecting')]
+  const html = render()
+  expect(html).toContain('aria-label="Hosts: 2 hosts, Connecting…"')
+  expect(html).not.toMatch(/online|text-need/)
+  // One the person tries again was already known to be away.
+  state.computers = [computer('local', 'MacBook', 'connected'), { ...state.computers[1], again: true }]
   expect(render()).toContain('aria-label="Hosts: 2 hosts, 1 of 2 online"')
 })
 

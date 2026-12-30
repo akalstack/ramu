@@ -18,7 +18,6 @@ import { font, space, useTheme } from '../theme'
 import { Marked } from '../components/Marked'
 import { ListSearch } from '../components/ListSearch'
 import { OfflineHostsLine } from '../components/OfflineHosts'
-import { useAwayHosts } from '../runtime/awayHosts'
 import { scoped, useStore } from '../runtime/store'
 import { STANDALONE, type Chat } from '../runtime/types'
 import { ago, useSay, useT } from '../i18n'
@@ -28,6 +27,7 @@ import { RowMark } from '../components/ThreadMark'
 import { Nothing, Section } from '../components/NeedsYouParts'
 import { Button, Row, T, Toggle } from '../components/ui'
 import { ROW_HEIGHT, ROW_LINE_GAP } from '@ramu/shared/tokens'
+import { awayHosts } from '@ramu/shared/offlineHosts'
 
 const RECENT = 10
 /** Message hits each host sends at a time. */
@@ -81,7 +81,7 @@ export default function SearchScreen() {
   const multi = store.computers.length > 1
   const offline = {
     hosts: store.computers,
-    away: useAwayHosts(store.computers),
+    away: awayHosts(store.computers),
     saved: (id: string) =>
       store.chats.some((chat) => chat.computerId === id)
         ? { at: store.computers.find((pc) => pc.id === id)?.lastSeen || null }

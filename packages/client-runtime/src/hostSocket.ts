@@ -141,7 +141,20 @@ export function listenToHost(
   const socket = hostSocket(endpoint, options)
   const entry = hosts.get(keyOf(endpoint))!
   entry.listeners.add(listener)
-  return { socket, stop: () => entry.listeners.delete(listener) }
+  return {
+    socket,
+    stop() {
+      entry.listeners.delete(listener)
+      if (endpoint.kind === 'socket' || entry.listeners.size) return
+      // Nobody hears it any more, and one that is not connected would keep trying an address the host may have left. The
+      // next one to ask starts at once instead of waiting out this one's pause.
+      for (const [key, held] of hosts)
+        if (held.listeners === entry.listeners && ['connecting', 'closed'].includes(held.socket.state)) {
+          held.socket.close()
+          hosts.delete(key)
+        }
+    },
+  }
 }
 
 /** Closes every host socket: on shutdown, and between tests. */

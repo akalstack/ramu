@@ -415,12 +415,14 @@ export const effortName = (effort: string | null | undefined): string =>
 
 /** A model step as a picker lists it: the catalog's model name (or the provider's default) and its effort. */
 export function modelStepLabel(
-  step: Pick<ModelStep, 'provider' | 'model' | 'effort'>,
+  step: Pick<ModelStep, 'provider' | 'model' | 'effort'> & { name?: string },
   catalogs: readonly ProviderCatalog[],
 ): string {
   const model = catalogs
     .flatMap((catalog) => catalog.models)
     .find((entry) => entry.provider === step.provider && (entry.id === step.model || (!step.model && entry.isDefault)))
+  // A step keeps the name it was saved with, its effort included, while its model is not on the list.
+  if (!model && step.model && step.name) return step.name
   const name = model?.name ?? (step.model || `${providerName(step.provider)} default`)
   return `${name} ${effortName(step.effort ?? model?.defaultEffort)}`.trim()
 }
@@ -461,6 +463,35 @@ const loginInfoFor = (
   return { ...base, ...(apiKey ? { apiKey: true } : {}) }
 }
 
+const EMAIL = /[^\s@]+@[^\s@]+\.[^\s@]+/
+
+/**
+ * A login as an agent reads it: the name the person gave it, else its place ("Main login", "Login 2", "API key"). Never
+ * its email, masked or not, whatever the person's screens show; a name that holds an email gives way to the place.
+ */
+const agentLoginName = (
+  config: ProviderConfiguration | undefined,
+  provider: AgentProvider,
+  id: string,
+  info: AccountLogin | undefined,
+): string => {
+  const custom = accountCustomName(config, provider, id)
+  const login = info?.apiKey ? { apiKey: true } : undefined
+  if (custom && !EMAIL.test(custom)) return accountName(config, provider, id, login, englishLoginText)
+  const number = (config?.[provider]?.accounts ?? []).findIndex((account) => account.id === id) + 2
+  return unnamedLogin(
+    id === 'default' ? { fallback: 'default' } : { fallback: 'numbered', number },
+    englishLoginText,
+    info?.apiKey,
+  )
+}
+
+/** An email in running text; not `git@host:path` or another address of a server, which an error is about. */
+const EMAILS_IN_TEXT = /(?<![\w./+-])(?!git@)[\w.+'-]+@(?:[\w-]+\.)+[a-z]{2,}(?![\w/]|:\S)/gi
+
+/** What a provider says of a failure ("Logged in as me@home.com"), as an agent reads it: without whose login it is. */
+export const withoutEmails = (text: string): string => text.replace(EMAILS_IN_TEXT, '[email hidden]')
+
 const matchesLogin = (
   config: ProviderConfiguration | undefined,
   provider: AgentProvider,
@@ -468,11 +499,33 @@ const matchesLogin = (
   wanted: string,
   info: AccountLogin | undefined,
 ): boolean => {
-  if (id.toLowerCase() === wanted) return true
   const custom = accountCustomName(config, provider, id)?.toLowerCase()
   if (custom === wanted) return true
   if (info?.email?.toLowerCase() === wanted) return true
-  return accountName(config, provider, id, info, englishLoginText).toLowerCase() === wanted
+  return [accountName(config, provider, id, info, englishLoginText), agentLoginName(config, provider, id, info)].some(
+    (name) => name.toLowerCase() === wanted,
+  )
+}
+
+/** The login `wanted` names, by its id before any name: two logins may share a name, and an enabled one comes first. */
+const findLogin = (
+  config: ProviderConfiguration | undefined,
+  provider: AgentProvider,
+  wanted: string,
+  options: {
+    logins?: Readonly<Record<string, Record<string, AccountLogin>>>
+    apiKeyLogins?: ReadonlySet<string>
+  },
+): string | undefined => {
+  const rows = providerAccountRows(config, provider)
+  const named = rows.filter((id) =>
+    matchesLogin(config, provider, id, wanted, loginInfoFor(provider, id, options.logins, options.apiKeyLogins)),
+  )
+  return (
+    rows.find((id) => id.toLowerCase() === wanted) ??
+    named.find((id) => isLoginEnabled(config, provider, id)) ??
+    named[0]
+  )
 }
 
 export interface AgentLoginRoom {
@@ -494,7 +547,7 @@ export interface AgentLoginListing {
 }
 
 /**
- * Enabled logins for `provider` as `agent_models` shows them: id, display name, whether it is the asking thread's
+ * Enabled logins for `provider` as `agent_models` shows them: id, name (`agentLoginName`), whether it is the asking thread's
  * own (`current`), the default or an API key, and remaining usage room per current window when known.
  */
 export function agentProviderLogins(
@@ -516,7 +569,7 @@ export function agentProviderLogins(
   const defaultId = usableAccountId(config, provider, config?.[provider]?.accountId)
   return ids.map((id) => {
     const info = loginInfoFor(provider, id, options.logins, options.apiKeyLogins)
-    const name = accountName(config, provider, id, info, englishLoginText)
+    const name = agentLoginName(config, provider, id, info)
     const room = readings
       .filter(
         (reading) =>
@@ -561,10 +614,7 @@ export function resolveProviderLogin(
   if (!providerEnabled(config, provider)) {
     throw new Error(`${providerName(provider)} is turned off in Settings → Providers.`)
   }
-  const rows = providerAccountRows(config, provider)
-  const matchedId = rows.find((id) =>
-    matchesLogin(config, provider, id, wanted, loginInfoFor(provider, id, options.logins, options.apiKeyLogins)),
-  )
+  const matchedId = findLogin(config, provider, wanted, options)
   if (matchedId !== undefined) {
     if (!isLoginEnabled(config, provider, matchedId)) {
       throw new Error(
@@ -575,18 +625,13 @@ export function resolveProviderLogin(
       throw new Error(`Login "${raw}" for ${providerName(provider)} is not allowed for this repository's identity.`)
     }
     const info = loginInfoFor(provider, matchedId, options.logins, options.apiKeyLogins)
-    return { accountId: matchedId, name: accountName(config, provider, matchedId, info, englishLoginText) }
+    return { accountId: matchedId, name: agentLoginName(config, provider, matchedId, info) }
   }
-  const otherProviders = AGENT_PROVIDERS.filter(
-    (other) =>
-      other !== provider &&
-      providerEnabled(config, other) &&
-      providerAccountRows(config, other).some(
-        (id) =>
-          isLoginEnabled(config, other, id) &&
-          matchesLogin(config, other, id, wanted, loginInfoFor(other, id, options.logins, options.apiKeyLogins)),
-      ),
-  )
+  const otherProviders = AGENT_PROVIDERS.filter((other) => {
+    if (other === provider || !providerEnabled(config, other)) return false
+    const found = findLogin(config, other, wanted, options)
+    return found !== undefined && isLoginEnabled(config, other, found)
+  })
   if (otherProviders.length) {
     const names = otherProviders.map(providerName).join(' or ')
     throw new Error(
@@ -596,15 +641,7 @@ export function resolveProviderLogin(
   const activeConfig = options.restricted ?? config
   const available = providerAccountRows(activeConfig, provider)
     .filter((id) => isLoginEnabled(activeConfig, provider, id))
-    .map((id) =>
-      accountName(
-        config,
-        provider,
-        id,
-        loginInfoFor(provider, id, options.logins, options.apiKeyLogins),
-        englishLoginText,
-      ),
-    )
+    .map((id) => agentLoginName(config, provider, id, loginInfoFor(provider, id, options.logins, options.apiKeyLogins)))
   throw new Error(
     `"${raw}" is not an enabled ${providerName(provider)} login. Available: ${available.join(', ') || 'none'}. agent_models lists them.`,
   )

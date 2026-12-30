@@ -16,6 +16,7 @@ const calls = vi.hoisted(() => ({
 }))
 vi.mock('../src/ipc', () => ({ bridge: {}, invoke: vi.fn(), ramu: {}, copyText: vi.fn() }))
 vi.mock('../src/chat/Notifications', () => ({ notifyError: vi.fn() }))
+vi.mock('../src/workspace/computers', () => ({ useComputers: () => null }))
 vi.mock('../src/chat/newChat', () => ({ openedChatOn: vi.fn(), useIssueProjectHost: vi.fn() }))
 vi.mock('../src/navigation/SidebarChats', () => ({ useIssueProjectHosts: vi.fn() }))
 vi.mock('../src/NewThread', () => ({ newThreadFromIssue: calls.begin }))

@@ -33,7 +33,8 @@ type Invoke = (host: string, method: string, ...args: unknown[]) => Promise<unkn
 export interface DeletionHost {
   id: string
   name: string
-  state: 'online' | 'offline' | 'viewer'
+  /** `unread`: not reached yet, though it may be in a moment. */
+  state: 'online' | 'offline' | 'viewer' | 'unread'
 }
 
 /** What the person is asked to confirm: the exact threads per host, and the hosts left out. */

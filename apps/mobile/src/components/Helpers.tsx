@@ -32,7 +32,7 @@ import { StatusGlyph } from './StatusGlyph'
 import { Markdown } from './Markdown'
 import { Button, Card, Divider, Pill, T, iconRowDivider, tap } from './ui'
 import { ActivityText } from './Motion'
-import { QuietCard, ROW_FILL, rowPreview, TranscriptRow, useFirstLine } from './TranscriptRow'
+import { CARD_FILL, QuietCard, ROW_FILL, rowPreview, TranscriptRow, useFirstLine } from './TranscriptRow'
 
 type Helper = Extract<TranscriptItem, { kind: 'agents' }>['agents'][number]
 /** What a helper is, beside its name: Sub-agent · Explore, Command (as on the desktop). */
@@ -100,6 +100,7 @@ function HelperRow({
   onOpen,
   still,
   bare,
+  card,
   showModel = true,
 }: {
   helper: AgentTask & { agentId: string }
@@ -110,6 +111,8 @@ function HelperRow({
   still?: boolean
   /** In the transcript, where a row stands on the page itself and one that has settled reads quieter. */
   bare?: boolean
+  /** It is all a card holds, so its fill is the card's whole inside. */
+  card?: boolean
   /** Left out where the line above its group says it for every agent. */
   showModel?: boolean
 }) {
@@ -144,7 +147,7 @@ function HelperRow({
         onOpen()
       }}
       style={({ pressed }) => ({
-        ...(bare ? ROW_FILL : { paddingHorizontal: space.m }),
+        ...(card ? CARD_FILL : bare ? ROW_FILL : { paddingHorizontal: space.m }),
         paddingVertical: ROW.pad,
         minHeight: bare ? 44 : 52,
         justifyContent: 'center',
@@ -256,7 +259,7 @@ export function Helpers({ item, chat }: { item: Extract<TranscriptItem, { kind: 
     .join(' · ')
   const failed = counts.failed ? say('{0} failed', { 0: counts.failed }) : ''
   const shared = sharedRunsOn(agents.map((task) => helperRunsOn(task, chat.provider, say)))
-  const row = (helper: AgentTask) => (
+  const row = (helper: AgentTask, card = false) => (
     <HelperRow
       key={helper.agentId}
       threadProvider={chat.provider}
@@ -264,11 +267,12 @@ export function Helpers({ item, chat }: { item: Extract<TranscriptItem, { kind: 
       online={online}
       onOpen={() => openHelper(helper.agentId)}
       bare
+      card={card}
       showModel={!shared}
     />
   )
   // One sub-agent is its own row: a header naming it again above it said the same thing twice.
-  if (agents.length === 1 && !item.earlier) return <QuietCard>{row(agents[0]!)}</QuietCard>
+  if (agents.length === 1 && !item.earlier) return <QuietCard>{row(agents[0]!, true)}</QuietCard>
   // One sub-agent is named, as its row is on the desktop; a count is only for a group.
   const title = `${agents.length === 1 ? agents[0]!.name : say('{0} agents', { 0: counts.total })}${
     item.earlier ? ` · ${say('Earlier activity')}` : ''
@@ -288,7 +292,7 @@ export function Helpers({ item, chat }: { item: Extract<TranscriptItem, { kind: 
       memoryKey={`agents:${item.id}`}
       startsOpen={helperGroupStartsOpen(agents)}
     >
-      <View>{sortHelpers(agents).map(row)}</View>
+      <View>{sortHelpers(agents).map((helper) => row(helper))}</View>
     </TranscriptRow>
   )
 }

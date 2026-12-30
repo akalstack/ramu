@@ -8,7 +8,7 @@ import type { ReadJob } from './agent/readQueries'
 import { commandOutput } from './agent/commandOutput'
 import { mcpRequest, mcpServerDetails } from './agent/mcpStatus'
 import { agentModelList } from '@ramu/shared/chat/modelChoice'
-import { agentProviderLogins, type AccountLogin } from '@ramu/shared/providers/providers'
+import { agentProviderLogins, providerAccountOrder, type AccountLogin } from '@ramu/shared/providers/providers'
 import type { ActivityRow } from '@ramu/shared/usageAcrossHosts'
 import { PermissionApprovals } from './agent/permissionApprovals'
 import {
@@ -601,8 +601,18 @@ export class AgentService {
   catalog(refresh = false): Promise<ProviderCatalog[]> {
     // Providers the user turned off disappear from pickers, routing and fallback.
     return this.discoverCatalog(refresh).then((catalogs) =>
-      catalogs.filter((entry) => !this.parts.catalogs.providerOff(entry.provider)),
+      catalogs
+        .filter((entry) => !this.parts.catalogs.providerOff(entry.provider))
+        .map((entry) => (this.signedOut(entry) ? { ...entry, signedOut: true as const } : entry)),
     )
+  }
+
+  /** Whether a provider lists nothing because every login it has is signed out, not because it failed to answer. */
+  private signedOut({ provider, models }: ProviderCatalog): boolean {
+    if (models.length) return false
+    const out = this.signedOutLogins?.()
+    const logins = providerAccountOrder(this.preferences?.()?.providerBinaries, provider)
+    return !!out && logins.every((id) => out.has(`${provider}:${id}`))
   }
 
   private runnerFactory(provider: AgentProvider): AgentRunnerFactory {

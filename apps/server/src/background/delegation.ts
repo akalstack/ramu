@@ -1,3 +1,4 @@
+import { withoutEmails } from '@ramu/shared/providers/providers'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
@@ -333,7 +334,7 @@ async function reply(work: () => Promise<unknown>) {
   } catch (error) {
     return {
       isError: true,
-      content: [{ type: 'text' as const, text: error instanceof Error ? error.message : String(error) }],
+      content: [{ type: 'text' as const, text: withoutEmails(error instanceof Error ? error.message : String(error)) }],
     }
   }
 }

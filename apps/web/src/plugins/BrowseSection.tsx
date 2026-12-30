@@ -78,7 +78,7 @@ export function BrowseSection({
 }) {
   useLanguage()
   const { invoke } = useHost()
-  const { offline } = useHostConnection()
+  const { offline, connecting } = useHostConnection()
   const { on } = useHostRuntime()
   const config = useHostPreferences().providerBinaries
   const [query, setQuery] = useState('')
@@ -393,7 +393,7 @@ export function BrowseSection({
         ))}
       </ChoiceChips>
       {offline ? (
-        <Quiet>{t('Reconnect to use these controls.')}</Quiet>
+        <Quiet>{connecting ? t('Connecting…') : t('Reconnect to use these controls.')}</Quiet>
       ) : (
         <>
           {error && (

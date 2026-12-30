@@ -1,6 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
-import { PROBLEM_CATEGORIES, problemBrief } from '@ramu/shared/problems'
+import { PROBLEM_CATEGORIES, problemBrief, redactDiagnostics } from '@ramu/shared/problems'
 import type { ProblemLog } from './problems'
 
 export const PROBLEMS_GUIDE = `The problem log holds every moment the person had to work around Ramu: a stuck thread, a wrong limit, an unexpected prompt, disk growth, a lost report, a crash or slowness. The person adds entries with Report a problem; crashes in the service, the desktop app and the phone are added by themselves, one entry per stack with a count. Each entry keeps the diagnostics of its moment: versions, the end of the service log and its recent errors, resources and the agent limit, queued commands, disk use, the attached thread's state, last turn and goal, and running threads. Secrets in them are redacted.
@@ -62,7 +62,9 @@ export function registerProblemTools(server: McpServer, problems: ProblemLog): v
       inputSchema: { id: z.string().uuid() },
     },
     ({ id }) => {
-      const problem = problems.read(id)
+      const kept = problems.read(id)
+      // One kept by an earlier version may still name a provider login.
+      const problem = { ...kept, diagnostics: redactDiagnostics(kept.diagnostics) }
       return result({ ...problem, brief: problemBrief(problem) })
     },
   )

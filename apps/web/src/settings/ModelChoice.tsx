@@ -5,7 +5,7 @@ import { Dropdown } from '../Menu'
 import { Combobox } from '@/components/combobox'
 import { t } from '../i18n'
 import { effortDisplayName, useModelSets } from '../models/ModelSets'
-import { modelOption } from '../models/modelOptions'
+import { modelOption, noModelText } from '../models/modelOptions'
 import { LoginPicker } from '../models/LoginPicker'
 import { useAppSettings } from './AppSettings'
 
@@ -53,7 +53,7 @@ export function ModelChoice({
    */
   emptyLabel?: string
 }) {
-  const { catalogs } = useModelSets()
+  const { catalogs, state } = useModelSets()
   const { visibleModels } = useAppSettings().preferences
   const explicit: WorkModel | null = value && !('use' in value) ? value : null
   const models = catalogs
@@ -83,7 +83,7 @@ export function ModelChoice({
                   : THREAD
         }
         searchPlaceholder={t('Search models')}
-        emptyText={t('No matching models')}
+        emptyText={noModelText(state)}
         className={fullWidth ? 'min-w-0 flex-1' : 'min-w-0 max-w-[230px]'}
         options={[
           ...(emptyLabel !== undefined ? [{ value: EMPTY, label: emptyLabel }] : []),

@@ -27,6 +27,7 @@ import {
   type AgentSessionInfo,
   type AgentSettings,
   type BackgroundStatus,
+  type ComputerStatus,
   type ParkedThread,
   type Task,
 } from '@ramu/shared/types'
@@ -41,8 +42,9 @@ import { invokeOn } from '../ipc'
 import { queryClient } from '../dataQueries'
 import { Dialog } from '../Menu'
 import { effortDisplayName, modelDisplayName } from '../models/ModelSets'
+import { useModelsByHost } from '../models/modelSetsCache'
 import { useAccountLabel } from '../settings/accountNames'
-import { useComputers } from '../workspace/computers'
+import { statusText, useComputers } from '../workspace/computers'
 import { useWorkspace } from '../workspace/workspace'
 import { useHostThreads } from '../work/hostThreads'
 import { ownHostId } from '../hosts'
@@ -83,9 +85,9 @@ function stateBadge(
   task: Task,
   session: AgentSessionInfo | undefined,
   parked: ParkedThread | undefined,
-  hostOnline: boolean,
+  hostStatus: ComputerStatus,
 ): { label: string; glyph: 'running' | 'needs-you' | 'failed' | 'done' | 'idle' } {
-  if (!hostOnline) return { label: t('Offline'), glyph: 'idle' }
+  if (hostStatus !== 'connected') return { label: statusText(hostStatus), glyph: 'idle' }
   if (task.status === 'archived') return { label: t('Archived'), glyph: 'idle' }
   const state = session?.state ?? task.status
   if (state === 'running' || state === 'starting') return { label: t('Running'), glyph: 'running' }
@@ -183,6 +185,16 @@ export function BulkModelDialog({ target, onClose }: { target: BulkModelDialogTa
     () => [...new Set(scopedItems.map((item) => item.hostId))].sort().join('\n'),
     [scopedItems],
   )
+  const models = useModelsByHost(hostIdsKey)
+  // A host that connects while the dialog is open is read then.
+  const onlineKey = scopedItems.length
+    ? hostIdsKey
+        .split('\n')
+        .filter(
+          (id) => id === ownHostId() || computers.some((entry) => entry.id === id && entry.status === 'connected'),
+        )
+        .join('\n')
+    : ''
   const taskIdsKey = useMemo(
     () => scopedItems.map((item) => itemKey(item.hostId, item.taskId)).join('\n'),
     [scopedItems],
@@ -241,8 +253,8 @@ export function BulkModelDialog({ target, onClose }: { target: BulkModelDialogTa
     return () => {
       alive = false
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by the hosts and items in scope
-  }, [hostIdsKey, taskIdsKey])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by the hosts and items in scope, and by which hosts answer
+  }, [hostIdsKey, taskIdsKey, onlineKey])
 
   const rows = useMemo(
     () =>
@@ -267,7 +279,7 @@ export function BulkModelDialog({ target, onClose }: { target: BulkModelDialogTa
           // An item that has not started has nothing to compare; the preview skips it before reading the choice.
           choice: bulkModelChoiceFromSettings(targetSettings ?? DEFAULT_AGENT_SETTINGS),
           providerConfig: info?.catalog?.app.providerBinaries,
-          catalogs: info?.catalog?.catalogs,
+          catalogs: models.get(item.hostId)?.catalogs,
         })
         const editable = online && !info?.viewOnly && !!currentSettings && item.task.status !== 'archived'
         return {
@@ -284,7 +296,7 @@ export function BulkModelDialog({ target, onClose }: { target: BulkModelDialogTa
           ticked: editable && !unticked.has(key),
         }
       }),
-    [scopedItems, hostInfo, computers, targets, unticked],
+    [scopedItems, hostInfo, models, computers, targets, unticked],
   )
 
   // "Set all to…" starts from what the chat (or the first item) runs now.
@@ -338,10 +350,12 @@ export function BulkModelDialog({ target, onClose }: { target: BulkModelDialogTa
       return next
     })
 
-  const describe = (settings: AgentSettings | null, info: HostRuntimeInfo | undefined): string => {
+  const describe = (settings: AgentSettings | null, hostId: string): string => {
     if (!settings) return t('Not started')
-    const found = info?.catalog?.catalogs
-      .find((entry) => entry.provider === settings.provider)
+    const info = hostInfo.get(hostId)
+    const found = models
+      .get(hostId)
+      ?.catalogs.find((entry) => entry.provider === settings.provider)
       ?.models.find((entry) => entry.id === settings.model || (!settings.model && entry.isDefault))
     const name = found
       ? modelLabel(found).name
@@ -595,7 +609,14 @@ export function BulkModelDialog({ target, onClose }: { target: BulkModelDialogTa
                       </div>
                     )}
                     {group.rows.map((row) => {
-                      const badge = stateBadge(row.task, row.session, row.parked, row.online)
+                      const badge = stateBadge(
+                        row.task,
+                        row.session,
+                        row.parked,
+                        row.online
+                          ? 'connected'
+                          : (computers.find((computer) => computer.id === row.hostId)?.status ?? 'offline'),
+                      )
                       const host = hostLabel(row.hostId)
                       const changed = targets.has(row.key) && row.preview.reason !== 'unchanged'
                       const note =
@@ -667,13 +688,13 @@ export function BulkModelDialog({ target, onClose }: { target: BulkModelDialogTa
                                 </HostCatalogModelBar>
                               ) : (
                                 <span className="truncate text-caption text-muted-foreground">
-                                  {describe(row.currentSettings, row.info)}
+                                  {describe(row.currentSettings, row.hostId)}
                                 </span>
                               )}
                               {row.editable && (
                                 <span className="text-caption text-muted-foreground">
                                   {changed
-                                    ? t('Now: {0}', { 0: describe(row.currentSettings, row.info) })
+                                    ? t('Now: {0}', { 0: describe(row.currentSettings, row.hostId) })
                                     : t('No change')}
                                 </span>
                               )}

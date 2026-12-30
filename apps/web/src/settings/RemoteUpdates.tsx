@@ -71,7 +71,11 @@ export function RemoteUpdateRows({
   const name = computer.name
   const version = state?.currentVersion ?? service?.version ?? null
   if (!reachable(computer))
-    return <Note>{t('{0} is offline. Connect it to see its version and update it.', { 0: name })}</Note>
+    return computer.status === 'connecting' ? (
+      <Note>{t('Connecting…')}</Note>
+    ) : (
+      <Note>{t('{0} is offline. Connect it to see its version and update it.', { 0: name })}</Note>
+    )
   const act = async (run: () => Promise<unknown>) => {
     setBusy(true)
     setFailure(null)

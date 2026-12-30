@@ -1,5 +1,5 @@
 import type { PushArgs } from '@ramu/shared/pushChannels'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -7,6 +7,7 @@ import type { RuntimeEndpoint } from '@ramu/contracts'
 import { ComputerRegistry, LOCAL, networkSignature, upgradeWait, type ComputerDeps } from '../src/main/computers'
 import { RemoteServers } from '../src/main/remoteServers'
 import { deviceProofKey, hostProof, hostSealProof } from '@ramu/shared/hostProof'
+import { OFFLINE_AFTER_MS } from '@ramu/shared/offlineHosts'
 
 const dirs: string[] = []
 
@@ -152,7 +153,7 @@ it('tracks each host’s connection independently, including a rejected token', 
   streams.get('http://10.0.0.3:7788')!('background:connection', { connected: false, rejected: true })
   const status = (id: string) => registry.list(LOCAL).computers.find((c) => c.id === id)!.status
   expect([status(a.id), status(b.id)]).toEqual(['connected', 'rejected'])
-  streams.get('http://10.0.0.2:7788')!('background:connection', { connected: false })
+  streams.get('http://10.0.0.2:7788')!('background:connection', { connected: false, waiting: 'network' })
   expect(status(a.id)).toBe('offline')
   expect(deps.changed).toHaveBeenCalled()
 })
@@ -178,8 +179,98 @@ it('shows this host as connecting, not offline, while the app restarts its servi
   expect(local()).toBe('connecting')
   registry.setLocalStatus(true)
   expect(local()).toBe('connected')
+  // A drop nobody asked for has its time to come back; a service the person stopped does not come back by itself.
   registry.setLocalStatus(false)
+  expect(local()).toBe('connecting')
+  vi.advanceTimersByTime(OFFLINE_AFTER_MS)
   expect(local()).toBe('offline')
+  registry.setLocalStatus(true)
+  registry.setLocalStatus(false, false, true)
+  expect(local()).toBe('offline')
+})
+
+it('keeps this host connecting through a restart that takes long, and offline once that restart failed', () => {
+  const { registry } = setup()
+  registry.setLocalStatus(false, true)
+  vi.advanceTimersByTime(OFFLINE_AFTER_MS * 2)
+  expect(registry.status(LOCAL)).toBe('connecting')
+  registry.setLocalStatus(false)
+  expect(registry.status(LOCAL)).toBe('offline')
+})
+
+describe('hosts that have not answered yet', () => {
+  const at = (id: string) => `http://10.0.0.${id}:7788`
+  const listed = (registry: ComputerRegistry) =>
+    Object.fromEntries(registry.list(LOCAL).computers.map(({ name, status }) => [name, status]))
+
+  it('are connecting in a list read before the connections start; a paused one is paused', async () => {
+    const { servers, registry } = setup()
+    const a = await servers.add(at('2'), 'Studio', 'a')
+    const b = await servers.add(at('3'), 'Server', 'b')
+    servers.update(b.id, { enabled: false })
+    expect(listed(registry)).toMatchObject({ Studio: 'connecting', Server: 'paused' })
+    expect([registry.status(a.id), registry.status(b.id)]).toEqual(['connecting', 'paused'])
+  })
+
+  it('stay connecting through failed tries, and each ends where it stands', async () => {
+    const { servers, streams, registry } = setup()
+    for (const [id, name] of [
+      ['2', 'Slow'],
+      ['3', 'Second try'],
+      ['4', 'Off'],
+      ['5', 'No network'],
+      ['6', 'Refused'],
+    ] as const)
+      await servers.add(at(id), name, id)
+    registry.start()
+    const says = (id: string, payload: Parameters<Parameters<ComputerDeps['subscribe']>[1]>[1]) =>
+      streams.get(at(id))!('background:connection', payload as never)
+    for (const id of ['3', '4']) says(id, { connected: false, waiting: 'computer' })
+    says('5', { connected: false, waiting: 'network' })
+    says('6', { connected: false, rejected: true })
+    const early = { Slow: 'connecting', Off: 'connecting', 'No network': 'offline', Refused: 'rejected' }
+    expect(listed(registry)).toMatchObject({ ...early, 'Second try': 'connecting' })
+    vi.advanceTimersByTime(5_000)
+    says('3', { connected: true })
+    vi.advanceTimersByTime(OFFLINE_AFTER_MS - 5_001)
+    expect(listed(registry)).toMatchObject({ ...early, 'Second try': 'connected' })
+    says('2', { connected: true })
+    vi.advanceTimersByTime(1)
+    expect(listed(registry)).toMatchObject({ Slow: 'connected', Off: 'offline' })
+    // Later tries that fail do not bring Connecting back.
+    says('4', { connected: false, waiting: 'computer' })
+    expect(listed(registry)).toMatchObject({ Off: 'offline' })
+  })
+
+  it('are connecting again after a wake or a new network, and offline once that did not help', async () => {
+    const { servers, streams, registry } = setup()
+    const saved = await servers.add(at('2'), 'Studio', 'a')
+    registry.start()
+    const says = streams.get(at('2'))!
+    says('background:connection', { connected: false, waiting: 'network' })
+    expect(registry.status(saved.id)).toBe('offline')
+    says('background:connection', { connected: false, connecting: true })
+    expect(registry.list(LOCAL).computers[1]).toMatchObject({ status: 'connecting' })
+    expect(registry.list(LOCAL).computers[1]!.again).toBeUndefined()
+    vi.advanceTimersByTime(OFFLINE_AFTER_MS)
+    expect(registry.status(saved.id)).toBe('offline')
+  })
+
+  it('stay listed as offline while the person tries them again, until they answer', async () => {
+    const { servers, streams, registry } = setup()
+    const saved = await servers.add(at('2'), 'Studio', 'a')
+    registry.start()
+    vi.advanceTimersByTime(OFFLINE_AFTER_MS)
+    registry.retry(saved.id)
+    expect(registry.list(LOCAL).computers[1]).toMatchObject({ status: 'connecting', again: true })
+    streams.get(at('2'))!('background:connection', { connected: true })
+    expect(registry.list(LOCAL).computers[1]!.again).toBeUndefined()
+    streams.get(at('2'))!('background:connection', { connected: false, waiting: 'computer' })
+    // Dropped just now, so this try is not one for a host that was offline.
+    registry.retry(saved.id)
+    expect(registry.list(LOCAL).computers[1]!.again).toBeUndefined()
+    registry.stop()
+  })
 })
 
 it('retrying an offline host keeps the other host connected and delivering events', async () => {
@@ -336,7 +427,7 @@ it('ignores activity replies from a connection that has gone offline', async () 
   const receive = streams.get('http://10.0.0.2:7788')!
   receive('background:connection', { connected: true })
   await vi.advanceTimersByTimeAsync(1000)
-  receive('background:connection', { connected: false })
+  receive('background:connection', { connected: false, waiting: 'network' })
   reply({ running: 2, needsInput: 1 })
   await Promise.resolve()
   expect(registry.list(LOCAL).computers.find((c) => c.id === saved.id)).toMatchObject({
@@ -418,7 +509,7 @@ it('brings up the tunnel before subscribing to an SSH host, and tears it down wh
   expect(ssh.close).toHaveBeenCalledWith(saved.id)
 })
 
-it('shows an SSH host as offline and retries when its tunnel cannot open', async () => {
+it('retries an SSH host whose tunnel cannot open, still connecting while it has time', async () => {
   const { servers, streams, registry, ssh } = setup()
   ssh.ensure.mockRejectedValueOnce(new Error('build is not a trusted host yet'))
   const saved = await servers.add('http://127.0.0.1:49200', 'Build box', 'tok', 1, {
@@ -427,7 +518,7 @@ it('shows an SSH host as offline and retries when its tunnel cannot open', async
   })
   registry.start()
   await vi.advanceTimersByTimeAsync(0)
-  expect(registry.status(saved.id)).toBe('offline')
+  expect(registry.status(saved.id)).toBe('connecting')
   expect(streams.size).toBe(0)
   await vi.advanceTimersByTimeAsync(20_000)
   expect(ssh.ensure).toHaveBeenCalledTimes(2)
@@ -438,16 +529,17 @@ it('keeps an unreachable SSH host offline through its retries instead of flicker
   const { servers, registry, ssh } = setup()
   let fail: (error: Error) => void = () => {}
   ssh.ensure.mockRejectedValueOnce(new Error('down'))
+  ssh.ensure.mockRejectedValueOnce(new Error('down'))
   ssh.ensure.mockImplementationOnce(() => new Promise<void>((_, reject) => (fail = reject)))
   const saved = await servers.add('http://127.0.0.1:49200', 'Build box', 'tok', 1, {
     target: 'build',
     remote: '127.0.0.1:7788',
   })
   registry.start()
-  await vi.advanceTimersByTimeAsync(0)
+  await vi.advanceTimersByTimeAsync(OFFLINE_AFTER_MS)
   expect(registry.status(saved.id)).toBe('offline')
-  await vi.advanceTimersByTimeAsync(20_000)
-  expect(ssh.ensure).toHaveBeenCalledTimes(2)
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(ssh.ensure).toHaveBeenCalledTimes(3)
   expect(registry.status(saved.id)).toBe('offline')
   fail(new Error('still down'))
   await vi.advanceTimersByTimeAsync(0)
@@ -666,6 +758,32 @@ it('tries a verified VPN route immediately after a LAN connection drops', async 
   vi.unstubAllGlobals()
 })
 
+it('tries a host’s other addresses together, soon after a start on one that never answers', async () => {
+  const { servers, streams, registry } = setup()
+  const lan = 'http://192.168.1.9:7788'
+  const otherLan = 'http://192.168.1.10:7788'
+  const vpn = 'http://100.99.1.2:7788'
+  const saved = await servers.add(lan, 'Studio', 'tok', Date.now(), undefined, {
+    deviceId: 'dev1',
+    hostId: HOST,
+    sealKey: 'c'.repeat(64),
+  })
+  servers.setRoutes(saved.id, [otherLan, vpn])
+  answeringAs(HOST, 'tok', [otherLan, vpn])
+  const answer = vi.mocked(fetch).getMockImplementation()!
+  vi.mocked(fetch).mockImplementation((input, init) =>
+    String(input).startsWith(vpn) ? answer(input, init) : new Promise(() => {}),
+  )
+  registry.start()
+  expect([...streams.keys()]).toEqual([lan])
+  await vi.advanceTimersByTimeAsync(2_500)
+  expect(servers.get(saved.id)?.url).toBe(vpn)
+  expect([...streams.keys()]).toEqual([vpn])
+  expect(registry.status(saved.id)).toBe('connecting')
+  registry.stop()
+  vi.unstubAllGlobals()
+})
+
 it('recognizes a nearby result by the host id bound at pairing', async () => {
   const { servers, registry } = setup()
   const saved = await servers.add('10.0.0.2:7788', 'Studio', 'tok', Date.now(), undefined, { hostId: HOST })
@@ -831,13 +949,14 @@ it('sends no token to an address that does not prove itself, and tries again unt
   const saved = await servers.add(lan, 'Studio', 'tok', Date.now(), undefined, { deviceId: 'dev1', hostId: HOST })
   answeringAs('e'.repeat(32))
   registry.start()
-  await vi.waitFor(() => expect(registry.status(saved.id)).toBe('offline'))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(registry.status(saved.id)).toBe('connecting')
   // A host that cannot prove itself at all is not taken for an old one: this pairing knows its host's id.
   vi.stubGlobal(
     'fetch',
     vi.fn(async () => new Response(null, { status: 404 })),
   )
-  await vi.advanceTimersByTimeAsync(20_000)
+  await vi.advanceTimersByTimeAsync(OFFLINE_AFTER_MS)
   expect(registry.status(saved.id)).toBe('offline')
   expect(streams.size).toBe(0)
 

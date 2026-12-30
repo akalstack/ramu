@@ -938,7 +938,7 @@ kbd,
   --row-rest: var(--selected);
   --row-lit: var(--selected-hover);
 }
-.row-fill:is(:hover, :has(:focus-visible), :has([aria-haspopup][aria-expanded='true'])) {
+.row-fill:is(:hover, [data-menu-open], :has(:focus-visible), :has([aria-haspopup][aria-expanded='true'])) {
   background: var(--row-lit, var(--hover));
 }
 .row-fill:has(.row-main:active) {

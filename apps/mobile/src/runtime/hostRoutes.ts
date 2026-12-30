@@ -1,6 +1,7 @@
-import { verifyHost, learnedRoutes, type HostVerification } from '@ramu/shared/hostProof'
+import { verifyHost, learnedRoutes } from '@ramu/shared/hostProof'
+import { findHostRoute, routeRefused, ROUTE_HEAD_START_MS } from '@ramu/shared/hostRoutes'
 import type { ReviewAddressResult } from '@ramu/shared/api'
-import { fallbackRoutes, plainOverInternet, routeSpeed } from '@ramu/shared/networkLabel'
+import { fallbackRoutes, routeSpeed } from '@ramu/shared/networkLabel'
 
 /** Expo keeps the same Wi-Fi state when moving between access points; include the assigned IP in the change key. */
 export function networkIdentityKey(
@@ -37,104 +38,24 @@ export function developmentHostRoute(address: string, bundleUrl?: string): strin
   }
 }
 
-/**
- * A host saved at an https address is not moved to plain http over the internet, by hand or on its own: its token
- * would cross the internet in clear. Its plain local-network and VPN addresses are fine once the host proves itself.
- */
-export function routeRefused(saved: string, candidate: string): boolean {
-  return saved.startsWith('https:') && plainOverInternet(candidate)
-}
-
 /** What reviewing a new address for a saved host found; `refused` is an address `routeRefused` rules out. */
 export type ReviewRouteResult = ReviewAddressResult | 'refused'
 
-/** No credential goes to a candidate until its challenge response proves the paired host's identity. */
-export async function findHostRoute(input: {
-  address: string
-  routes: string[]
-  /** Direct discovery also checks the saved address itself. */
-  includeCurrent?: boolean
-  /** Wait briefly for a preferred route instead of letting a faster LAN reply hide it. */
-  prefer?: (address: string) => boolean
-  /**
-   * Lower is better: a route answering is taken once no better-ranked one is still being tried, up to the time limit.
-   * Takes the place of `prefer`.
-   */
-  rank?: (address: string) => number
-  signal: AbortSignal
-  verify: (address: string, signal: AbortSignal) => Promise<HostVerification>
-  /** After proof, confirm the route also carries the app's WebSocket, before changing the saved address. */
-  usable?: (address: string, signal: AbortSignal) => Promise<boolean>
-}): Promise<{ address: string; hostId: string; routes: string[] } | null> {
-  const candidates = learnedRoutes(input.routes).filter((address) => {
-    try {
-      const url = new URL(address)
-      return (
-        url.origin === address &&
-        !url.username &&
-        !url.password &&
-        (input.includeCurrent || address !== input.address) &&
-        !routeRefused(input.address, address)
-      )
-    } catch {
-      return false
-    }
-  })
-  if (input.signal.aborted || !candidates.length) return null
-  const controller = new AbortController()
-  const rank = (address: string) => input.rank?.(address) ?? (input.prefer?.(address) ? 0 : 1)
-  return new Promise((resolve) => {
-    let settled = false
-    const trying = new Set(candidates)
-    let best: { found: { address: string; hostId: string; routes: string[] }; rank: number } | null = null
-    const finish = (result: { address: string; hostId: string; routes: string[] } | null) => {
-      if (settled) return
-      settled = true
-      clearTimeout(timer)
-      input.signal.removeEventListener('abort', abort)
-      controller.abort()
-      resolve(result)
-    }
-    // Done once nothing still being tried could beat the best route that answered.
-    const settle = () => {
-      if (best && ![...trying].some((address) => rank(address) < best!.rank)) finish(best.found)
-      else if (!trying.size) finish(best?.found ?? null)
-    }
-    const abort = () => finish(null)
-    const timer = setTimeout(() => finish(best?.found ?? null), 4000)
-    input.signal.addEventListener('abort', abort, { once: true })
-    // At most eight origins; one unreachable LAN interface cannot delay a reachable VPN.
-    for (const address of candidates) {
-      void Promise.resolve()
-        .then(() =>
-          controller.signal.aborted ? { state: 'unreachable' as const } : input.verify(address, controller.signal),
-        )
-        .then(async (result) => {
-          if (result.state !== 'verified' || controller.signal.aborted) return
-          if (input.usable && !(await input.usable(address, controller.signal))) return
-          if (controller.signal.aborted) return
-          const found = { address, hostId: result.hostId, routes: result.routes }
-          if (!best || rank(address) < best.rank) best = { found, rank: rank(address) }
-        })
-        .catch(() => {})
-        .finally(() => {
-          trying.delete(address)
-          settle()
-        })
-    }
-  })
-}
-
-export { verifyHost }
+export { findHostRoute, routeRefused, verifyHost }
 
 /**
- * Keep a working saved/manual choice. When it fails, try the others by the Automatic order: the fastest route that
- * answers, the local network, then a VPN, then Ramu Link, never plain HTTP over the internet. `forgotten` means no
- * route proved itself and the saved address, the last one that did, says it no longer has this device paired.
+ * Keep a working saved/manual choice. When it fails, or has not answered within the head start, try the others by the
+ * Automatic order: the fastest route that answers, the local network, then a VPN, then Ramu Link, never plain HTTP over
+ * the internet. `forgotten` means no route proved itself and the saved address, the last one that did, says it no
+ * longer has this device paired.
  */
-export async function chooseHostRoute(
-  input: Parameters<typeof findHostRoute>[0],
-): Promise<Awaited<ReturnType<typeof findHostRoute>> | 'forgotten'> {
+export async function chooseHostRoute({
+  keep = false,
+  ...input
+}: Parameters<typeof findHostRoute>[0] & {
+  /** The person chose the saved address: the others wait until it has failed. */
+  keep?: boolean
+}): Promise<Awaited<ReturnType<typeof findHostRoute>> | 'forgotten'> {
   let learned: string[] = []
   let expectedHost: string | undefined
   let forgotten = false
@@ -149,14 +70,37 @@ export async function chooseHostRoute(
     }
     return result
   }
-  const current = await findHostRoute({ ...input, routes: [input.address], includeCurrent: true, verify })
-  if (current || input.signal.aborted) return current
-  const other = await findHostRoute({
-    ...input,
-    routes: fallbackRoutes(learnedRoutes([...input.routes, ...learned])),
-    includeCurrent: false,
-    rank: routeSpeed,
-    verify,
-  })
-  return other ?? (forgotten && !input.signal.aborted ? 'forgotten' : null)
+  const probes = new AbortController()
+  const stop = () => probes.abort()
+  if (input.signal.aborted) return null
+  input.signal.addEventListener('abort', stop, { once: true })
+  const signal = probes.signal
+  const known = () => fallbackRoutes(learnedRoutes([...input.routes, ...learned]))
+  const others = (routes: string[]) =>
+    findHostRoute({ ...input, routes, includeCurrent: false, rank: routeSpeed, signal, verify })
+  try {
+    const current = findHostRoute({ ...input, routes: [input.address], includeCurrent: true, signal, verify })
+    let headStart: ReturnType<typeof setTimeout> | undefined
+    const failed = current.then((found) => !found)
+    const waited = new Promise<boolean>((resolve) => {
+      if (!keep) headStart = setTimeout(() => resolve(true), ROUTE_HEAD_START_MS)
+    })
+    const more = await Promise.race([failed, waited])
+    clearTimeout(headStart)
+    if (!more) return await current
+    if (signal.aborted) return null
+    const tried = known()
+    const beside = others(tried)
+    const first = await Promise.race([
+      current.then((found) => found ?? beside),
+      beside.then((found) => found ?? current),
+    ])
+    if (first || signal.aborted) return first
+    // The saved address proved the host and named routes this phone did not know, but cannot carry the app.
+    const taught = known().filter((route) => !tried.includes(route))
+    return (taught.length ? await others(taught) : null) ?? (forgotten && !signal.aborted ? 'forgotten' : null)
+  } finally {
+    input.signal.removeEventListener('abort', stop)
+    stop()
+  }
 }

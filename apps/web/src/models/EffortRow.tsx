@@ -30,7 +30,9 @@ export function EffortRow({
   const chosen = settings.effort ?? model?.defaultEffort ?? null
   const index = held ?? (chosen ? efforts.indexOf(chosen) : -1)
   const level = efforts[index] ?? null
-  const name = level ? effortDisplayName(level, settings.provider) : t('Default')
+  // A model that is not on the list yet still runs at its own effort, which the row names without offering others.
+  const shown = level ?? (model ? null : settings.effort)
+  const name = shown ? effortDisplayName(shown, settings.provider) : t('Default')
   const speeds = choosesSpeed(settings.provider, model)
   const fast = speeds && settings.serviceTier === 'fast'
   return (
@@ -42,7 +44,7 @@ export function EffortRow({
     >
       <span className="flex min-w-0 flex-1 items-baseline gap-2">
         <span className="flex-none text-muted-foreground">{t('Effort')}</span>
-        {efforts.length === 0 ? (
+        {model && efforts.length === 0 ? (
           <span className="truncate text-muted-foreground">{t('No effort setting')}</span>
         ) : (
           <span className="truncate" title={name}>

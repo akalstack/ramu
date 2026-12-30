@@ -319,6 +319,8 @@ export interface Computer {
   /** The connection is sealed to the host's key, so nothing in between reads it. */
   encrypted?: boolean
   status: ComputerStatus
+  /** Connecting because the person tried it again after it was offline; it stays listed as offline until it answers. */
+  again?: boolean
   enabled?: boolean
   retryMode?: 'events' | 'periodic'
   waiting?: 'network' | 'computer'

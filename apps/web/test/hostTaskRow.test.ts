@@ -194,6 +194,22 @@ it('keeps offline rows visible and makes their actions unavailable', () => {
   expect(renderToStaticMarkup(tree)).toContain('Remote thread')
 })
 
+it('says nothing of a host still connecting, and Offline once it is away', () => {
+  const words = () =>
+    elements(TaskRow({ task }))
+      .flatMap((node) => [
+        node.props.offline,
+        node.props['aria-label'],
+        node.props['aria-description'],
+        node.props.title,
+      ])
+      .filter((value) => value === true || String(value).includes('Offline'))
+  state.host = { id: 'remote', status: 'connecting' }
+  expect(words()).toEqual([])
+  state.host = { id: 'remote', status: 'offline' }
+  expect(words()).not.toEqual([])
+})
+
 it('offers a shared-workspace rename only for a known workspace on its connected host', () => {
   const isolated = { ...task, mode: 'worktree' as const, workspaceId: 'w' }
   state.store = { ...remoteStore(), workspaces: [{ id: 'w', projectId: 'p', name: 'Shared checkout' }] }

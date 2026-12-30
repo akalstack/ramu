@@ -460,3 +460,19 @@ it('uses a custom Codex catalog default effort when Codex receives a single slot
   expect(steps).toHaveLength(5)
   expect(steps[0]).toMatchObject({ provider: 'codex', model: 'reported-model', effort: 'medium' })
 })
+
+it('replaces the stand-in sets saved while the host knew no models, and leaves changed ones alone', () => {
+  const standIn = recommendedSets([])
+  const known = recommendedSets([
+    {
+      provider: 'claude-code',
+      models: [
+        { provider: 'claude-code', id: 'opus', name: 'Opus', efforts: ['low'], defaultEffort: 'low', isDefault: true },
+      ],
+    },
+  ])
+  expect(migrateModelDefaults(standIn, known).sets[0]!.steps).toEqual(known.sets[0]!.steps)
+  const [set] = standIn.sets
+  const changed = { ...standIn, sets: [{ ...set!, steps: set!.steps.map((step) => ({ ...step, model: 'mine' })) }] }
+  expect(migrateModelDefaults(changed, known)).toBe(changed)
+})

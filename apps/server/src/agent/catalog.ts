@@ -14,6 +14,9 @@ import { claudeDefaultEffort } from './settings'
 import type { QueryFn } from './types'
 import { errorMessage, timeout } from './util'
 
+/** How long one provider may take to list its models: the list waits for the slowest, and a phone gives up on it at 45 s. */
+const DISCOVERY_LIMIT_MS = 30_000
+
 /** What catalog discovery needs from the service. */
 export interface CatalogSource {
   providerOff(provider: AgentProvider): boolean
@@ -129,41 +132,35 @@ export function discoverCatalogs({
   providerQuery,
   providerConfiguration,
 }: CatalogSource): Promise<ProviderCatalog[]> {
+  const listed = (provider: AgentProvider, models: () => Promise<AgentModel[]>): Promise<ProviderCatalog> =>
+    providerOff(provider)
+      ? Promise.resolve({ provider, models: [] })
+      : timeout(
+          models(),
+          DISCOVERY_LIMIT_MS,
+          `${providerName(provider)} took too long to list its models. Try again in a moment.`,
+        ).then(
+          (models) => ({ provider, models }),
+          (error: unknown) => ({ provider, models: [], error: errorMessage(error) }),
+        )
   return Promise.all([
-    (async (): Promise<ProviderCatalog> => {
-      if (providerOff('claude-code')) return { provider: 'claude-code', models: [] }
+    listed('claude-code', async () => {
       const config = providerConfiguration?.()
       const active = providerAccountId('claude-code')
       const ordered = providerAccountOrder(config, 'claude-code')
-      const accounts = [active, ...ordered.filter((id) => id !== active)]
       let lastError: unknown
-      for (const accountId of accounts) {
+      for (const accountId of [active, ...ordered.filter((id) => id !== active)]) {
         try {
-          const models = await claudeModels(providerQuery, accountId, config)
-          return { provider: 'claude-code', models }
+          return await claudeModels(providerQuery, accountId, config)
         } catch (error) {
           lastError = error
         }
       }
-      return { provider: 'claude-code', models: [], error: errorMessage(lastError) }
-    })(),
-    (providerOff('cursor') ? Promise.resolve([]) : grokBuildModels()).then(
-      (models): ProviderCatalog => ({ provider: 'cursor', models }),
-      (e): ProviderCatalog => ({ provider: 'cursor', models: [], error: errorMessage(e) }),
-    ),
-    ...(['antigravity'] as const).map((provider) =>
-      (providerOff(provider) ? Promise.resolve([]) : signedInAcpModels(provider)).then(
-        (models): ProviderCatalog => ({ provider, models }),
-        (e): ProviderCatalog => ({ provider, models: [], error: errorMessage(e) }),
-      ),
-    ),
-    (providerOff('opencode') ? Promise.resolve([]) : acpModels('opencode')).then(
-      (models): ProviderCatalog => ({ provider: 'opencode', models }),
-      (e): ProviderCatalog => ({ provider: 'opencode', models: [], error: errorMessage(e) }),
-    ),
-    (providerOff('codex') ? Promise.resolve([]) : codexModels()).then(
-      (models): ProviderCatalog => ({ provider: 'codex', models }),
-      (e): ProviderCatalog => ({ provider: 'codex', models: [], error: errorMessage(e) }),
-    ),
+      throw lastError
+    }),
+    listed('cursor', () => grokBuildModels()),
+    listed('antigravity', () => signedInAcpModels('antigravity')),
+    listed('opencode', () => acpModels('opencode')),
+    listed('codex', () => codexModels()),
   ])
 }

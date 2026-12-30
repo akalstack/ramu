@@ -8,9 +8,9 @@ import { t } from '../i18n'
 import { Dropdown } from '../Menu'
 import { isModelListed } from '@ramu/shared/providers/modelVisibility'
 import { useAppSettings } from './AppSettings'
-import { effortDisplayName, modelStepName } from '../models/ModelSets'
+import { effortDisplayName, modelStepName, useModelSets } from '../models/ModelSets'
 import { LoginPicker } from '../models/LoginPicker'
-import { missingModelOption, modelOption } from '../models/modelOptions'
+import { missingModelOption, modelOption, noModelText } from '../models/modelOptions'
 import { Combobox } from '@/components/combobox'
 import type { useSettingsScope } from './SettingsScope'
 import { GHOST_ICON_BUTTON_CLASS } from './constants'
@@ -47,12 +47,13 @@ export function ModelStepCard({
     (entry) => entry.provider === step.provider && (entry.id === step.model || (!step.model && entry.isDefault)),
   )
   const key = `${step.provider}:${step.model}`
+  const { state } = useModelSets()
   const { visibleModels } = useAppSettings().preferences
   const options = models
     .filter((entry) => isModelListed(visibleModels, entry) || `${entry.provider}:${entry.id}` === key)
     .map((entry) => modelOption(entry, `${entry.provider}:${entry.id}`))
   if (!options.some((option) => option.value === key))
-    options.unshift(missingModelOption(step.provider, step.model, key))
+    options.unshift(missingModelOption(step.provider, step.model, key, state))
   return (
     <section
       ref={setNodeRef}
@@ -125,7 +126,7 @@ export function ModelStepCard({
           <Combobox
             label={t('Step {0} model', { '0': index + 1 })}
             searchPlaceholder={t('Search models')}
-            emptyText={t('No matching models')}
+            emptyText={noModelText(state)}
             value={key}
             options={options}
             disabled={busy}

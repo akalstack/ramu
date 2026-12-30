@@ -173,8 +173,9 @@ function TranscriptBlock({
               <GoalNote change={ctx.goalNotes.get(b.event)!} onOpenGoal={ctx.onOpenGoal} />
             ) : null
           ) : b.event.kind === 'agent' ? (
-            <div className={`${CARD_SURFACE} p-1`} data-card="">
+            <div className={CARD_SURFACE} data-card="">
               <AgentTaskRow
+                card
                 task={b.event}
                 live={ctx.live}
                 onOpen={() => ctx.onOpenAgent(b.event.kind === 'agent' ? b.event.agentId : null)}

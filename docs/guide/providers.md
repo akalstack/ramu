@@ -63,13 +63,15 @@ The model picker lists each provider's models. **In use now** marks the thread's
 
 The effort is always under the list. A new model keeps the effort you chose when it has it, otherwise it starts at its own default, and a model without levels shows **No effort setting**. On the desktop, changing the effort applies at once and leaves the menu open: **Tab** goes from the list to the effort, and **←** and **→** change it. On the phone, tap or drag to a level on the slider; a ring marks the model's default, and a model without one starts at **Default**, which leaves the effort to its provider. **Presets** in the same menu lists the model and effort pairs you saved.
 
+The list is always that of the host the thread runs on. When a host cannot give its models for a moment, the picker keeps the last ones it had; with none yet, it says whether it is still loading them, could not read them (**Try again**), or has no provider that lists any (**Set up a provider**), and it fills in by itself once the host answers.
+
 Release and retirement dates come from the public [models.dev](https://models.dev) and [LiteLLM](https://github.com/BerriAI/litellm) lists, read once a day. Nothing about you is sent. A model a provider has just added is tagged **New** in the model list; Ramu does not send a notice for it.
 
 ## Accounts
 
 Each provider can hold several logins. The first enabled one in **Settings → Providers** is used for new threads; drag a login, or choose **Move up** on the phone, to change the order.
 
-A login shows by its sign-in email, or as Main login or Login 2 where there is none. **Rename…** on its row gives it a name of your own, such as Work or Personal; clearing the name brings the default back. The name is only how Ramu shows the login, and its sign-in stays the same. With account names hidden (the eye button, or **Show account names** off), emails are masked and the names you gave still show.
+A login shows by its sign-in email, or as Main login or Login 2 where there is none. **Rename…** on its row gives it a name of your own, such as Work or Personal; clearing the name brings the default back. The name is only how Ramu shows the login, and its sign-in stays the same. With account names hidden (the eye button, or **Show account names** off), emails are masked and the names you gave still show. Whatever the screens show, Ramu's own tools tell an agent only that name or the login's place, never its email; a name that is itself an email counts as none.
 
 When a thread hits a limit, Ramu moves it on its own only to a login that uses an API key, then to the next model in your fallback list. It never switches to another subscription login by itself: plan limits are for one person's use, and stacking subscriptions to get around them can break the provider's terms. You can still pick any login yourself. When the original login has room again, the thread switches back. A provider or login turned off is never used.
 

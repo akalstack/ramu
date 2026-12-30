@@ -3,6 +3,7 @@ import { squirrelEvent } from './squirrel'
 import { START_SERVICE, START_SERVICE_NOW } from './windowsLogin'
 import { isThemePreviewDocument, themePreviewResponse, THEME_PREVIEW_CSP } from './themePreview'
 import { READ_GIVEN_UP } from '@ramu/shared/readMethods'
+import { OFFLINE_AFTER_MS } from '@ramu/shared/offlineHosts'
 import { PRIVACY_PANES, privacyPaneUrl, type PrivacyPane } from '@ramu/shared/privacyPanes'
 import { INTERACTIVE_CSP } from '@ramu/shared/interactive'
 import { ContentDocuments } from './contentDocuments'
@@ -434,9 +435,10 @@ async function main() {
   let starting: Promise<string> | null = null
   const startRuntime = () => (starting ??= ensureRuntime(userData, daemonPath).finally(() => (starting = null)))
   // While the window is open the service is started again whenever it stops, unless the person stopped it.
+  const stoppedOnPurpose = () => existsSync(join(userData, 'background.stopped'))
   const serviceWatch = new ServiceWatch({
     start: startRuntime,
-    stoppedOnPurpose: () => existsSync(join(userData, 'background.stopped')),
+    stoppedOnPurpose,
     onError: (error) => console.warn('[ramu] could not start the background service again', error),
   })
   app.on('before-quit', () => {
@@ -1356,6 +1358,7 @@ async function main() {
         {
           ...options,
           presencePort: presence.port,
+          tryForMs: OFFLINE_AFTER_MS,
           ...(target.kind === 'http' ? { watchWake: (wake: () => void) => presence.watch(target.token, wake) } : {}),
         },
       ),
@@ -1599,7 +1602,8 @@ async function main() {
       }
     }
     observeHostActivity(LOCAL, ...([channel, payload] as PushArgs))
-    if (channel === 'background:connection') computers.setLocalStatus(payload.connected, payload.restarting)
+    if (channel === 'background:connection')
+      computers.setLocalStatus(payload.connected, payload.restarting, !payload.connected && stoppedOnPurpose())
     computers.observe(LOCAL, ...([channel, payload] as PushArgs))
     if (channel === 'updates:changed') {
       updateStatus = payload
@@ -2516,13 +2520,17 @@ async function main() {
     await win.webContents.session.clearCache()
   }
   clearTimeout(preparing)
+  // Before the window loads, so every host is on its way, or there, by the time it shows them.
+  computers.start()
   // A load that fails is tried again (`recoverPage`), so it does not end the start.
   await loadShell().catch((error: unknown) => console.warn('[ramu] the window did not load', error))
 
   openArtifactWindow = (hostId, artifactId) => artifactWindows.open(hostId, artifactId)
   for (const { hostId, artifactId } of queuedArtifacts.splice(0)) artifactWindows.open(hostId, artifactId)
-  computers.start()
-  const networkWake = () => refreshRuntimeNetwork(true)
+  const networkWake = () => {
+    refreshRuntimeNetwork(true)
+    computers.wake()
+  }
   powerMonitor.on('resume', networkWake)
   app.on('before-quit', () => {
     // Quitting waits while the service stops first; cleanup runs on the quit that follows.

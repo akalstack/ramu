@@ -158,6 +158,8 @@ export function ModelBar({
     // "Presets" as the picker style opens on them while one is in use; every model is one press away either way.
     setPresets(!asked && (preferences.defaultBarMode ?? 'model') === 'model' && inPreset)
   }
+  const openSettings = (section: string, target?: string) =>
+    window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section, target, host: settingsHost } }))
   return (
     <>
       <Menu
@@ -212,13 +214,8 @@ export function ModelBar({
                 onChange(next)
               }}
               presets={presets}
-              onPresets={() =>
-                window.dispatchEvent(
-                  new CustomEvent('ramu:settings', {
-                    detail: { section: 'models', target: 'Model sets', host: settingsHost },
-                  }),
-                )
-              }
+              onPresets={() => openSettings('models', 'Model sets')}
+              onProviders={() => openSettings('providers')}
               effort={<EffortRow settings={settings} model={model} disabled={disabled} onChange={change} />}
               account={
                 logins && <AccountRow choices={logins} disabled={disabled} onOpen={() => setPicker('account')} />

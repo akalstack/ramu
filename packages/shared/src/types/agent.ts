@@ -75,6 +75,8 @@ export interface ProviderCatalog {
   provider: AgentProvider
   models: AgentModel[]
   error?: string
+  /** Lists nothing because no login of this provider is signed in. An older host leaves it out. */
+  signedOut?: true
 }
 export const DEFAULT_AGENT_SETTINGS: AgentSettings = {
   provider: 'claude-code',

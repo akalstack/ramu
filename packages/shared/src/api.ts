@@ -3177,6 +3177,8 @@ export type PushEvents = {
     outdated?: 'host' | 'app'
     /** This computer's service is restarting on purpose and is expected back shortly. */
     restarting?: boolean
+    /** A new network, a wake or the host's own announcement started a new try: the host is connecting, not offline. */
+    connecting?: boolean
     /** What a lost connection waits for: the network to return, or the host itself. */
     waiting?: 'network' | 'computer'
     /** When the next attempt is due, for a host reached over SSH. */

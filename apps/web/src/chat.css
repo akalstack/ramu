@@ -288,12 +288,13 @@
 }
 
 /*
- * Marks and words stand on the reading column's own edges, as a tool call's do; only the fill under the pointer reaches
- * past them. A card that asks keeps its own surface inside the column, and a row inside another follows that one.
+ * A line with no border has its mark and words on the reading column's own edges, as a tool call's are; only the fill
+ * under the pointer reaches past them. A card's border stands on those edges instead, whatever is in it, and a row inside
+ * another follows that one. A group of cards has no surface of its own: its line and what is under it stand each by itself.
  */
 [data-transcript-row]
-  :is([data-transcript-card]:not([data-asks]), .agent-group, .agent-task-row):not(
-    :is([data-transcript-card], .agent-group) *
+  :is([data-transcript-card]:not([data-asks], [data-card], [data-card-group]), [data-card-group] > :first-child):not(
+    [data-transcript-card]:not([data-card-group]) *
   ) {
   margin-inline: -8px;
 }

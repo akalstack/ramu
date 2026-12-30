@@ -25,7 +25,7 @@ type Host = Pick<Computer, 'id' | 'name' | 'status'>
 interface OfflineHostsProps {
   /** Every host the page lists. */
   hosts: readonly Host[]
-  /** Which of them are offline (`useAwayHosts`). */
+  /** Which of them are offline (`awayHosts`). */
   away: ReadonlySet<string>
   /** What the page still shows of a host, and when it was read. */
   saved: (host: string) => SavedList | null

@@ -24,6 +24,7 @@ import { Header, LargeTitle, PageScrollView, Screen, useScrolledUnderBar } from 
 import { Chips } from '../components/NeedsYouParts'
 import { Button, InsetGroup, T, TextField, Toggle } from '../components/ui'
 import { useHostChoice } from '../components/SettingsChrome'
+import { OfflineNote } from '../components/HostUnreachable'
 
 /**
  * Report a problem on the phone, as on the desktop: a one-line note sent with the keyboard's Send, a category, and the
@@ -134,9 +135,9 @@ export default function ReportScreen() {
           />
         </View>
         {computer && !host ? (
-          <T tone="text2" style={{ paddingHorizontal: space.l }}>
+          <OfflineNote hostId={computer.id} style={{ paddingHorizontal: space.l }}>
             {viewerOnly ? say('This device has view-only access to this host.') : say('Host is offline')}
-          </T>
+          </OfflineNote>
         ) : null}
         <Chips<ProblemCategory>
           value={category}

@@ -1,70 +1,58 @@
 // How a page that lists several hosts says that some are offline: one quiet line however many there are, with each host
 // and when it was last read in the list the line opens. The desktop and the phone draw it; the wording is here.
 
+import { hostAway } from '@ramu/shared/chat/waitingSend'
+
 type Translate = (text: string, values?: Record<string, string | number>) => string
 
 /**
- * How long after losing its connection a host is still reconnecting rather than offline: a busy host can leave a
- * connection attempt unanswered for a while, and a host that is slow is not a host that is gone.
+ * How long a host that is being connected to has before it counts as offline: a busy host can leave an attempt
+ * unanswered for a while, and a host that is slow, or not tried yet, is not a host that is gone.
  */
 export const OFFLINE_AFTER_MS = 30_000
 
-/** Where a device stands with a host: `down` may come back by itself, `closed` (paused, outdated, refused) does not. */
-export type HostLinkKind = 'up' | 'connecting' | 'down' | 'closed'
-
 /**
- * Which hosts count as offline. A host that just dropped has `OFFLINE_AFTER_MS` to come back first, and one that
- * counts stays counted through every new attempt until it answers, so neither a short reconnect nor Try again makes
- * the line come and go.
+ * The time each host has to answer, the same on the desktop and the phone. It begins with the app, a dropped
+ * connection, a new network, waking up or a try the person asked for, and not with the retries in between, so a host
+ * that is off goes from Connecting to Offline once. `ended` hears of a host whose time ran out.
  */
-export function awayHosts(now: () => number = Date.now) {
-  const up = new Set<string>()
-  const lostAt = new Map<string, number>()
-  const away = new Set<string>()
-  const listeners = new Set<() => void>()
+export function connectGrace(ended: (id: string) => void) {
   const waits = new Map<string, ReturnType<typeof setTimeout>>()
-  const stopWaiting = (id: string) => {
+  const end = (id: string) => {
     clearTimeout(waits.get(id))
     waits.delete(id)
   }
-  /** Looks again once a host still given time has had it. */
-  const lookAgain = (id: string, wait: number) => {
-    if (waits.has(id)) return
-    waits.set(
-      id,
-      setTimeout(() => {
-        waits.delete(id)
-        for (const listener of [...listeners]) listener()
-      }, wait),
-    )
-  }
-  const counts = (id: string, link: HostLinkKind) => {
-    if (link === 'up') {
-      up.add(id)
-      away.delete(id)
-      lostAt.delete(id)
-      stopWaiting(id)
-      return false
-    }
-    if (up.delete(id)) lostAt.set(id, now())
-    if (link === 'closed') away.add(id)
-    if (link === 'down' && !away.has(id)) {
-      const left = (lostAt.get(id) ?? -Infinity) + OFFLINE_AFTER_MS - now()
-      if (left > 0) lookAgain(id, left)
-      else away.add(id)
-    }
-    return away.has(id)
-  }
   return {
-    subscribe(listener: () => void) {
-      listeners.add(listener)
-      return () => void listeners.delete(listener)
+    begin(id: string) {
+      end(id)
+      waits.set(
+        id,
+        setTimeout(() => {
+          waits.delete(id)
+          ended(id)
+        }, OFFLINE_AFTER_MS),
+      )
     },
-    /** The ids of these hosts that count as offline now, one per line, so an unchanged answer compares equal. */
-    read: (hosts: readonly { id: string; link: HostLinkKind }[]) =>
-      hosts.flatMap(({ id, link }) => (counts(id, link) ? [id] : [])).join('\n'),
+    /** The host answered, or said something that waiting does not change. */
+    end,
+    /** Whether the host still has time: a failed try then leaves it connecting. */
+    holds: (id: string) => waits.has(id),
+    endAll() {
+      for (const id of [...waits.keys()]) end(id)
+    },
   }
 }
+
+/**
+ * Whether a host counts as offline. One still connecting does not, except while it is tried again after it was already
+ * offline (`again`): Try again must not make the offline line come and go.
+ */
+export const hostAwayNow = ({ status, again }: { status: string; again?: boolean }): boolean =>
+  hostAway(status) || (status === 'connecting' && !!again)
+
+/** Which of these hosts count as offline. */
+export const awayHosts = (hosts: readonly { id: string; status: string; again?: boolean }[]): ReadonlySet<string> =>
+  new Set(hosts.filter(hostAwayNow).map(({ id }) => id))
 
 /** What a page still shows of a host it cannot reach: when it was last read, or null when that was not recorded. */
 export interface SavedList {

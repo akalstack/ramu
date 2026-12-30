@@ -246,7 +246,10 @@ export function migrateModelDefaults(
   const old = value.sets.find((set) => set.id === 'recommended')
   const next = defaults.sets.find((set) => set.id === 'recommended')
   if (!old || !next) return value
-  const proven = old.generated ? old.generated.fingerprint === fingerprint(old) : fingerprint(old) === fingerprint(next)
+  // The placeholders a host saved before it knew any model are generated content too.
+  const proven = old.generated
+    ? old.generated.fingerprint === fingerprint(old)
+    : isGeneratedModelSet(old) || fingerprint(old) === fingerprint(next)
   if (!proven) return value
   // An empty/offline catalog is not evidence that previously available providers disappeared.
   if (old.generated && !next.generated) return value

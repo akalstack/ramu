@@ -195,3 +195,46 @@ describe('helperGlyph', () => {
     expect(helperGlyph(task, 'failed', false)).toBe('failed')
   })
 })
+
+// Where the fills end up on screen is measured in scripts/smoke/desktop-smoke.mjs.
+const helper = (agentId: string, status: AgentTask['status']) =>
+  ({ kind: 'agent', agentId, name: agentId, status, provider: 'claude-code' }) as unknown as AgentTask
+const none = () => {}
+const CORNER = 'rounded-[calc(var(--radius-m)-1px)]'
+const classes = (html: string, mark: string) =>
+  [...html.matchAll(/class="([^"]*)"/g)].map((match) => match[1]!.split(' ')).find((words) => words.includes(mark))!
+
+it('gives a helper that is all its card holds the card’s own corners, and one of several a row’s', () => {
+  const draw = (card: boolean) =>
+    classes(
+      renderToStaticMarkup(
+        createElement(AgentTaskRow, { task: helper('a', 'running'), live: true, onOpen: none, onStop: none, card }),
+      ),
+      'row-fill',
+    )
+  expect(draw(true)).toEqual(expect.arrayContaining([CORNER, 'p-1']))
+  expect(draw(false)).toContain('rounded-(--radius-row)')
+  expect(draw(false)).not.toContain('p-1')
+})
+
+it('fills a closed group’s card whole, and keeps its line inside once rows are under it', () => {
+  const line = (memoryKey: string, tasks: AgentTask[]) =>
+    classes(
+      renderToStaticMarkup(
+        createElement(AgentGroup, {
+          tasks,
+          live: true,
+          onOpen: none,
+          onStop: none,
+          memoryKey,
+        }),
+      ),
+      'bg-clip-border',
+    )
+  const [a, b] = [helper('a', 'completed'), helper('b', 'completed')]
+  expect(line('closed', [a, b])).toEqual(expect.arrayContaining([CORNER, '-m-1', 'h-9', 'px-3']))
+  // One helper with others before it starts open.
+  const open = line('open', [a])
+  expect(open).toEqual(expect.arrayContaining(['rounded-(--radius-row)', 'h-7', 'px-2']))
+  expect(open).not.toContain('-m-1')
+})

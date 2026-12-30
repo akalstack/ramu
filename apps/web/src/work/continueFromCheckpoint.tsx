@@ -1,3 +1,4 @@
+import { hostAway } from '@ramu/shared/chat/waitingSend'
 import { useState } from 'react'
 import { useQueries, useQueryClient } from '@tanstack/react-query'
 import { continuable, type CheckpointCopy } from '@ramu/shared/continuation'
@@ -32,7 +33,7 @@ export function useContinuable(options: { taskId?: string; stuck?: boolean } = {
   const held = hosts.map((host, index) => ({ host, copies: lists[index]?.data ?? [] }))
   // A host this device has not paired with may be up; only one it can see is offline is called that.
   const offline = (hostId: string) =>
-    computers.some((computer) => computer.hostId === hostId && computer.status !== 'connected')
+    computers.some((computer) => computer.hostId === hostId && hostAway(computer.status))
   return { entries: continuable(held, offline, options), computers }
 }
 

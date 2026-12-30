@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { doneShows, type DonePart, type FoldChoice } from '@ramu/shared/chat/threadFold'
 import { DonePager, donePart, type DoneFilter, type DoneRow } from '@ramu/shared/donePages'
+import { hostAwayNow } from '@ramu/shared/offlineHosts'
 import { useLatestStore, useStoreFields } from './store'
 import type { Chat } from './types'
 
@@ -73,7 +74,7 @@ export function useDoneList({
   useEffect(() => pager.update({ ...input, open }), [pager, input, open])
   useEffect(() => () => pager.dispose(), [pager])
   const missing = open
-    ? computers.filter(({ id, status }) => drawn.missing.includes(id) && (bases[id] || status !== 'online'))
+    ? computers.filter((host) => drawn.missing.includes(host.id) && (bases[host.id] || hostAwayNow(host)))
     : []
   const names = missing.map(({ name }) => name).join('\n')
   return {

@@ -20,11 +20,11 @@ import { HostChip } from './HostChip'
 import { Chip, Row, Sheet, tap } from './ui'
 import { ListSearch } from './ListSearch'
 import { OfflineHostsLine, useOfflineEmpty } from './OfflineHosts'
-import { useAwayHosts } from '../runtime/awayHosts'
 import { SheetGroup, SheetOption } from './SheetOptions'
 import { ArtifactLines } from './ArtifactLines'
 import { kindIcon, kindLabel } from './ArtifactKindMark'
 import { ROW_HEIGHT } from '@ramu/shared/tokens'
+import { awayHosts } from '@ramu/shared/offlineHosts'
 import { useRightSwipe } from '../runtime/useRightSwipe'
 import { PullRefresh } from './PullRefresh'
 
@@ -129,7 +129,7 @@ export function WorkArtifacts() {
   )
   const pagesRef = useRef(pages)
   pagesRef.current = pages
-  const away = useAwayHosts(hosts)
+  const away = awayHosts(hosts)
   const offline = {
     hosts,
     away,

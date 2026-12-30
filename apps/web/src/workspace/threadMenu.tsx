@@ -443,7 +443,9 @@ export function useThreadMenu(input: ThreadMenuInput): {
     ...(item.keys ? { keys: formatKeys(item.keys) } : {}),
     ...(titles[item.action] ? { title: titles[item.action] } : {}),
     ...(item.danger ? { danger: true } : {}),
-    ...(disabled[item.action] ? { disabled: true, title: t('Host is offline') } : {}),
+    ...(disabled[item.action]
+      ? { disabled: true, title: host.status === 'connecting' ? t('Connecting…') : t('Host is offline') }
+      : {}),
     onSelect: actions[item.action],
   })
   /**

@@ -3,7 +3,7 @@ import {
   attemptStatus,
   connectionGate,
   connectionPending,
-  failureStatus,
+  hostWaits,
   mayConnect,
   protocolStatus,
   restoredStatus,
@@ -95,6 +95,7 @@ import { thisDeviceName, thisDeviceOs } from './deviceOs'
 import Constants from 'expo-constants'
 import type { PushEvents, RamuMethods } from '@ramu/shared/api'
 import type { PushArgs } from '@ramu/shared/pushChannels'
+import { HostCatalogReader, type HostCatalogs } from '@ramu/shared/providers/hostCatalogs'
 import type { BackgroundActivity } from '@ramu/shared/chat/activity'
 import { goalContinues } from '@ramu/shared/chat/goalHold'
 import type { NeedsYouNotice } from '@ramu/shared/chat/notices'
@@ -235,6 +236,7 @@ import { heldThreads } from './archivedThreads'
 import { appRelease } from './appRelease'
 import { chatSettings } from './chatSettings'
 import { threadSettings } from '@ramu/shared/chat/threadSettings'
+import { hostAwayNow } from '@ramu/shared/offlineHosts'
 
 // A request that carries a sealed host's token travels sealed; everything else goes as it is.
 const expoFetch = phoneSealed.fetch(nativeFetch as unknown as typeof globalThis.fetch)
@@ -544,6 +546,10 @@ export interface Store extends State {
   notifications: { computerId: string; chatId: string; title: string; body: string }[]
   /** Work the computer does on its own (cleanups, indexing…), per computer. */
   activity: Record<string, BackgroundActivity[]>
+  /** Whether each host's models (`catalogs`) are there to choose from, and if not, why. */
+  modelLists: Record<string, Omit<HostCatalogs, 'catalogs'>>
+  /** Asks a host for its models again; `rediscover` has it ask every provider. The last good list stays meanwhile. */
+  readModelList(computerId: string, rediscover?: boolean): void
   /** Open threads, by `scoped(computerId, sessionId)`, whose host is catching up what this phone holds of them. */
   syncing: ReadonlySet<string>
   /** Hosts not caught up since the app was last in the background: what they bring was written while away. */
@@ -663,7 +669,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       ...saved,
       ready: false,
       chats: uniqueById(restoreStarted(saved.chats, outbox, drafts, (item) => startTitle(item, saved.language))),
-      computers: uniqueById(saved.computers).map((c) => ({ ...savedHost(c), status: restoredStatus(c.status) })),
+      computers: uniqueById(saved.computers).map((c) => ({
+        ...savedHost(c),
+        status: restoredStatus(c.status),
+        again: undefined,
+      })),
       outbox,
       drafts,
     }
@@ -734,6 +744,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const pushToken = useRef<string | null>(null)
   const [notifications, setNotifications] = useState<Store['notifications']>([])
   const [activity, setActivity] = useState<Record<string, BackgroundActivity[]>>({})
+  const [modelLists, setModelLists] = useState<Store['modelLists']>({})
   const [doneBases, setDoneBases] = useState<Record<string, DoneBase>>({})
   // Finished threads listed or read by page since the app started, per host. Later reads of the list keep them, so one
   // that newer ones push out of the host's list leaves no hole in this phone's.
@@ -822,6 +833,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     loadModels(id)
     loadPermissions(id)
   }
+  const catalogReader = useRef<HostCatalogReader | null>(null)
+  /** Each host's models, read apart from the rest of the host, which must not wait for a slow provider or fail with it. */
+  const modelCatalogs = () =>
+    (catalogReader.current ??= new HostCatalogReader({
+      read: (id, rediscover) =>
+        rediscover
+          ? latestCalls.current.invoke(id, 'agent.catalog', true)
+          : latestCalls.current.invoke(id, 'agent.catalog'),
+      changed: (id) => {
+        if (!ref.current.computers.some((computer) => computer.id === id)) return
+        const { catalogs, state, reading } = modelCatalogs().get(id)
+        if (catalogs.length && catalogs !== ref.current.catalogs[id])
+          change((s) => ({ ...s, catalogs: { ...s.catalogs, [id]: catalogs } }))
+        setModelLists((lists) => ({ ...lists, [id]: { state, reading } }))
+      },
+      // Away or without a connection nothing is asked; connecting reads it again.
+      wanted: (id) => active.current && !!connections.current.get(id)?.live,
+    }))
   // Hosts whose settings still have to be read: the last read failed, or is still on its way.
   const settingsDue = useRef(new Set<string>())
   const settingsReads = useRef(new Map<string, number>())
@@ -928,7 +957,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (ref.current.error?.startsWith(translate(ref.current.language, 'Could not save phone data. {0}', { 0: '' })))
       change((state) => ({ ...state, error: null }))
   }
-  const status = (id: string, value: Computer['status'], error?: string) => {
+  const status = (id: string, value: Computer['status'], error?: string, again?: boolean) => {
+    if (value !== 'connecting' && value !== 'offline') waits.current.end(id)
     change((s) => ({
       ...s,
       computers: s.computers.map((c) =>
@@ -936,6 +966,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           ? {
               ...c,
               status: value,
+              again: again || undefined,
               // A new status starts without the busy mark: only a connected host that stopped answering carries it.
               busy: undefined,
               // Phone-side connection copy is English; a host's own message passes through unchanged.
@@ -1224,8 +1255,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           void refresh(id, light ? THREAD_ROWS : false).catch(report)
         }, 120),
       )
-    } else if (channel === 'settings:models' || channel === 'settings:changed') loadDefaults(id)
-    else if (channel === 'device:permissions') loadPermissions(id)
+    } else if (channel === 'settings:models' || channel === 'settings:changed') {
+      loadDefaults(id)
+      // A provider turned on or off changes which models there are.
+      if (channel === 'settings:changed')
+        void modelCatalogs()
+          .reload(id, false)
+          .catch(() => {})
+    } else if (channel === 'device:permissions') loadPermissions(id)
     else if (channel === 'identities:mismatch') {
       // The guardrail's card on the phone: the action would act as another identity than its project's.
       const say = (text: string, values?: Record<string, string>) => translate(ref.current.language, text, values)
@@ -1300,12 +1337,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const listRead = ++listReads.current
     const orderRead = projectOrders.readStarted()
     const promise = (async () => {
-      // Catalogs and usage change rarely and usage is pushed, so only a reconnect or a first read asks for them.
+      // Models and usage change rarely and usage is pushed, so only a reconnect or a first read asks for them.
       const known = ref.current
-      const [projects, everyTask, catalogs, usage] = await Promise.all([
+      if (depth === true) void modelCatalogs().read(id)
+      else if (['loading', 'failed'].includes(modelCatalogs().get(id).state)) void modelCatalogs().ask(id)
+      const [projects, everyTask, usage] = await Promise.all([
         read('projects.list'),
         read('tasks.list', threadListOptions(keptThreads(id, depth))),
-        depth !== true && known.catalogs[id] ? known.catalogs[id] : read('agent.catalog'),
         depth !== true && known.usage[id] ? known.usage[id] : read('usage.get'),
       ])
       const tasks = withoutStarting(everyTask, ref.current.outbox, ref.current.chats, id)
@@ -1540,7 +1578,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             return shareFields(held, held && next.id !== held.id ? { ...next, id: held.id } : next)
           }),
         ],
-        catalogs: { ...s.catalogs, [id]: catalogs },
         usage: { ...s.usage, [id]: usage },
       }))
       keepDone(id, tasks)
@@ -2408,24 +2445,43 @@ export function StoreProvider({ children }: { children: ReactNode }) {
    */
   async function recheckRoutes() {
     for (const computer of ref.current.computers) {
-      if (!computer.deviceId || computer.routeMode === 'manual') continue
       routeTimes.current.delete(`upgrade:${computer.id}`)
       if (computer.status !== 'online') {
-        if (mayConnect(computer.status)) void connect(computer, true).catch(report)
+        if (mayConnect(computer.status)) {
+          startWaiting(computer.id)
+          void connect(computer, true).catch(report)
+        }
         continue
       }
+      if (!computer.deviceId || computer.routeMode === 'manual') continue
       const token = await hostToken(computer.id)
       if (!token || !active.current) continue
       const answer = await proveHost(computer, token, computer.address, AbortSignal.timeout(3000)).catch(() => null)
       const current = ref.current.computers.find((c) => c.id === computer.id)
       if (!current || current.address !== computer.address || !active.current) continue
       if (answer?.state === 'verified') void upgradeRoute(computer.id)
-      else void connect(current, true).catch(report)
+      else {
+        startWaiting(current.id)
+        void connect(current, true).catch(report)
+      }
     }
   }
 
-  /** When each host's connection was last live, so a short outage reads as reconnecting rather than offline. */
-  const lastLive = useRef(new Map<string, number>())
+  /** Why each host's last attempt failed, shown once it reads Offline and not while it is still connecting. */
+  const lastFailure = useRef(new Map<string, string>())
+  const waits = useRef(
+    hostWaits((id) => {
+      if (ref.current.computers.find((c) => c.id === id)?.status === 'connecting')
+        status(id, 'offline', lastFailure.current.get(id))
+    }),
+  )
+  /** Gives a host that is about to be connected to its time to answer, whatever became of it before. */
+  const startWaiting = (id: string, again = false) => {
+    waits.current.begin(id)
+    lastFailure.current.delete(id)
+    const shown = ref.current.computers.find((c) => c.id === id)
+    if (shown && (shown.status === 'offline' || shown.again)) status(id, waits.current.failed(id), undefined, again)
+  }
   const reconnectTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
 
   /** Saves a host this phone just paired with, by code or by request, and connects to it. */
@@ -2476,6 +2532,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       selected: s.selected && s.selected !== id && s.computers.some((c) => c.id === s.selected) ? s.selected : id,
       computers: [...s.computers.filter((c) => c.id !== id), computer],
     }))
+    startWaiting(id)
     void connect(computer).catch(report)
     return id
   }
@@ -2523,6 +2580,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       routeMode: 'manual',
     }
     change((s) => ({ ...s, computers: s.computers.map((c) => (c.id === id ? moved : c)) }))
+    startWaiting(id)
     void connect(moved).catch(report)
     return 'moved'
   }
@@ -2539,9 +2597,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     generations.current.set(computer.id, generation)
     // A connection the person turned off stays off: no connecting and no retries.
     if (!active.current || ref.current.computers.find((c) => c.id === computer.id)?.status === 'paused') return
-    const shown = ref.current.computers.find((c) => c.id === computer.id)?.status ?? computer.status
+    const held = ref.current.computers.find((c) => c.id === computer.id) ?? computer
+    const shown = held.status
     const starting = attemptStatus(shown, retries > 0)
-    if (starting && (!resuming || shown !== 'online')) status(computer.id, starting)
+    if (starting && (!resuming || shown !== 'online')) status(computer.id, starting, undefined, held.again)
     const token = await hostToken(computer.id)
     if (generations.current.get(computer.id) !== generation || !active.current) return
     if (!token) {
@@ -2567,12 +2626,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const route = await chooseHostRoute({
           address: computer.address,
           routes: [...(hint ? [hint] : []), ...(computer.routes ?? [])],
+          keep: computer.routeMode === 'manual',
           signal: connection.controller.signal,
           verify: (address, signal) =>
             proveHost(computer, token, address, signal, () => {
               needsKey = true
             }),
-          usable: (address, signal) =>
+          // The saved address is connected to next in any case. It is checked first only after that has failed, when it
+          // may answer without carrying the app and another address has to be found.
+          usable: async (address, signal) =>
+            (!retries && address === computer.address) ||
             checkHostConnection(address, token, expoFetch as typeof globalThis.fetch, signal),
         })
         if (!current()) return
@@ -2749,12 +2812,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         status(computer.id, 'appOutdated', error.message)
         return
       }
-      if (wasLive) lastLive.current.set(computer.id, Date.now())
-      const liveAt = lastLive.current.get(computer.id)
+      if (wasLive) waits.current.begin(computer.id)
+      const failure = error instanceof Error ? error.message : 'Host unreachable'
+      lastFailure.current.set(computer.id, failure)
+      const next = waits.current.failed(computer.id)
       status(
         computer.id,
-        failureStatus(wasLive, liveAt === undefined ? undefined : Date.now() - liveAt),
-        error instanceof Error ? error.message : 'Host unreachable',
+        next,
+        next === 'offline' ? failure : undefined,
+        next === 'connecting' && ref.current.computers.find((c) => c.id === computer.id)?.again,
       )
       // Retire this generation now, so late history reads cannot hold up or overwrite the next connection.
       connection.controller.abort()
@@ -2774,7 +2840,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }
   useEffect(() => {
     active.current = AppState.currentState !== 'background'
-    for (const computer of ref.current.computers) if (mayConnect(computer.status)) void connect(computer).catch(report)
+    for (const computer of ref.current.computers)
+      if (mayConnect(computer.status)) {
+        if (active.current) startWaiting(computer.id)
+        void connect(computer).catch(report)
+      }
     change((s) => ({ ...s, ready: true }))
     if (ref.current.drafts['push-enabled'] === 'yes')
       void import('./push')
@@ -2793,6 +2863,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         for (const key of openedSessions.current) savePage(key)
         for (const timer of reconnectTimers.current.values()) clearTimeout(timer)
         reconnectTimers.current.clear()
+        waits.current.endAll()
         void saveProfile({
           ...ref.current,
           usage: undefined,
@@ -2820,18 +2891,42 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           // Suspending this phone says nothing about the host's availability.
         }
       else {
+        // What the network was before says nothing now; a phone without one hears so in a moment.
+        waits.current.setNetwork(true)
         for (const computer of ref.current.computers)
-          if (mayConnect(computer.status)) void connect(computer, true).catch(report)
+          if (mayConnect(computer.status)) {
+            startWaiting(computer.id)
+            void connect(computer, true).catch(report)
+          }
+        void readNetwork()
         // Away, the phone may have moved to another network; the first upgrade is no longer held back a minute.
         for (const computer of ref.current.computers) routeTimes.current.delete(`upgrade:${computer.id}`)
       }
     })
+    // With no network nothing can answer, so the hosts still being connected to are offline at once.
+    let connected = true
+    const noteNetwork = (now: boolean | undefined) => {
+      const back = !connected && now !== false
+      connected = now !== false
+      waits.current.setNetwork(connected)
+      if (connected || !active.current) return back
+      for (const computer of ref.current.computers)
+        if (computer.status === 'connecting') status(computer.id, 'offline', lastFailure.current.get(computer.id))
+      return back
+    }
+    const readNetwork = () =>
+      Network.getNetworkStateAsync().then(
+        (state) => void noteNetwork(state.isConnected),
+        () => {},
+      )
+    void readNetwork()
     // The system is short of memory: only what is on screen or at work stays whole.
     const lowMemory = AppState.addEventListener('memoryWarning', () => letThreadsGo(0))
     // Joining or leaving a Wi-Fi or VPN changes which route answers; check them now, not at the next minute's poll.
     let network: string | null = null
     let networkRequest = 0
     const networkChange = Network.addNetworkStateListener((state) => {
+      const back = noteNetwork(state.isConnected)
       const request = ++networkRequest
       // Expo reports Wi-Fi to Wi-Fi as the same state. Include the device address so a new LAN is rechecked too.
       void Network.getIpAddressAsync()
@@ -2841,7 +2936,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           const next = networkIdentityKey(state, ip)
           const changed = network !== null && next !== network
           network = next
-          if (changed && active.current && state.isConnected) void recheckRoutes()
+          if ((changed || back) && active.current && state.isConnected) void recheckRoutes()
         })
     })
     const otherTab = onOtherTab({
@@ -2861,6 +2956,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           void readToken(computer.id).then((token) => {
             if (!token || ref.current.computers.some((c) => c.id === computer.id)) return
             change((s) => ({ ...s, computers: [...s.computers, computer], selected: s.selected || computer.id }))
+            startWaiting(computer.id)
             void connect(computer).catch(report)
           })
       },
@@ -3066,6 +3162,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     invoke: ((...args: unknown[]) =>
       (latestCalls.current.invoke as (...a: unknown[]) => unknown)(...args)) as typeof invoke,
     refresh: ((...args: Parameters<typeof refresh>) => latestCalls.current.refresh(...args)) as typeof refresh,
+    readModelList: ((id, rediscover = false) =>
+      void (rediscover
+        ? modelCatalogs()
+            .reload(id, true)
+            .catch(() => {})
+        : modelCatalogs().read(id))) as Store['readModelList'],
     subscribe: (id: string, listener: Parameters<Store['subscribe']>[1]) => {
       const set = listeners.current.get(id) ?? new Set()
       set.add(listener)
@@ -3081,6 +3183,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     projects: shownProjects,
     notifications,
     activity,
+    modelLists,
+    readModelList: stableCalls.readModelList,
     syncing,
     suspended,
     threadReads,
@@ -3324,7 +3428,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         connections.current.delete(id)
         status(id, 'paused')
       } else {
-        status(id, 'offline')
+        status(id, 'connecting')
+        startWaiting(id)
         const saved = ref.current.computers.find((c) => c.id === id)
         if (saved) await connect(saved)
       }
@@ -3340,6 +3445,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       await saveProfile({ ...ref.current, usage: undefined, catalogs: undefined, ready: undefined, error: undefined })
     },
     forget: async (id) => {
+      waits.current.end(id)
       clearTimeout(reconnectTimers.current.get(id))
       reconnectTimers.current.delete(id)
       // Unregister push best-effort only if already live, so forgetting an offline or connecting host never hangs.
@@ -3389,6 +3495,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setNotifications((n) => n.filter((x) => x.computerId !== id))
       markThreadRead(id)
       setActivity((a) => Object.fromEntries(Object.entries(a).filter(([key]) => key !== id)))
+      modelCatalogs().forget(id)
+      setModelLists((lists) => Object.fromEntries(Object.entries(lists).filter(([key]) => key !== id)))
       change((latest) => ({
         ...latest,
         computers: latest.computers.filter((c) => c.id !== id),
@@ -3410,7 +3518,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     },
     retry: (id) => {
       const computer = ref.current.computers.find((c) => c.id === id)
-      if (computer) void connect(computer).catch(report)
+      if (!computer) return
+      // One already offline stays listed as such while it is tried again, until it answers.
+      startWaiting(id, hostAwayNow(computer))
+      void connect(computer).catch(report)
     },
     watch: (id, channels, keys) => {
       const client = connections.current.get(id)?.client

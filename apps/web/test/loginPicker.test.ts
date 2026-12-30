@@ -53,6 +53,7 @@ vi.mock('../src/models/ModelSets', () => ({
   useModelSets: () => ({ catalogs }),
 }))
 vi.mock('../src/models/modelOptions', () => ({
+  noModelText: () => 'No matching models',
   modelOption: (_model: unknown, value: string) => ({ value, label: value }),
   missingModelOption: (_p: unknown, _m: unknown, value: string) => ({ value, label: value }),
 }))

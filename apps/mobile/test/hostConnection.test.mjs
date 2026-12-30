@@ -4,7 +4,7 @@ import {
   attemptStatus,
   connectionGate,
   connectionPending,
-  failureStatus,
+  hostWaits,
   mayConnect,
   protocolStatus,
   restoredStatus,
@@ -31,15 +31,65 @@ test('background retries of an offline host keep it offline instead of flickerin
   assert.equal(attemptStatus('online', false), 'connecting')
 })
 
-test('a dropped live link shows Connecting for its quick retry; a failed attempt shows Offline', () => {
-  assert.equal(failureStatus(true), 'connecting')
-  assert.equal(failureStatus(false), 'offline')
+/** Hosts as the store shows them, driven by what their attempts come to, on a fake clock. */
+function shownHosts(t, ...ids) {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const seen = Object.fromEntries(ids.map((id) => [id, ['connecting']]))
+  const show = (id, status) => seen[id].at(-1) === status || seen[id].push(status)
+  const waits = hostWaits((id) => show(id, 'offline'))
+  return {
+    seen,
+    waits,
+    fail: (id) => show(id, waits.failed(id)),
+    answer(id) {
+      waits.end(id)
+      show(id, 'online')
+    },
+  }
+}
+
+test('at start a host stays Connecting through failed tries, and connects without ever reading Offline', (t) => {
+  const { seen, waits, fail, answer } = shownHosts(t, 'mac')
+  waits.begin('mac')
+  fail('mac')
+  t.mock.timers.tick(20_000)
+  fail('mac')
+  answer('mac')
+  t.mock.timers.tick(OFFLINE_AFTER_MS)
+  assert.deepEqual(seen.mac, ['connecting', 'online'])
 })
 
-test('a host that was live within half a minute keeps reconnecting; only a sustained outage reads offline', () => {
-  assert.equal(failureStatus(false, 5_000), 'connecting')
-  assert.equal(failureStatus(false, OFFLINE_AFTER_MS - 1), 'connecting')
-  assert.equal(failureStatus(false, OFFLINE_AFTER_MS), 'offline')
+test('hosts that differ: one answers, and one that is off reads Offline once, however often it is retried', (t) => {
+  const { seen, waits, fail, answer } = shownHosts(t, 'mac', 'server')
+  for (const id of ['mac', 'server']) waits.begin(id)
+  answer('mac')
+  for (let second = 0; second < 90; second += 5) {
+    fail('server')
+    t.mock.timers.tick(5_000)
+  }
+  assert.deepEqual(seen, { mac: ['connecting', 'online'], server: ['connecting', 'offline'] })
+})
+
+test('without a network a host is offline at once, and has its time again once one is back', (t) => {
+  const { waits } = shownHosts(t, 'mac')
+  waits.begin('mac')
+  waits.setNetwork(false)
+  assert.equal(waits.failed('mac'), 'offline')
+  waits.begin('mac')
+  assert.equal(waits.failed('mac'), 'offline')
+  waits.setNetwork(true)
+  waits.begin('mac')
+  assert.equal(waits.failed('mac'), 'connecting')
+})
+
+test('time in the background does not count: the app opens with every host connecting again', (t) => {
+  const { seen, waits } = shownHosts(t, 'mac')
+  waits.begin('mac')
+  waits.endAll()
+  t.mock.timers.tick(OFFLINE_AFTER_MS * 10)
+  waits.begin('mac')
+  assert.equal(waits.failed('mac'), 'connecting')
+  assert.deepEqual(seen.mac, ['connecting'])
 })
 
 test('only a host shown online or connecting is worth waiting for', () => {
