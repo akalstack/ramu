@@ -18,7 +18,7 @@ const LISTS = {
   sidebar: { min: SIDEBAR_WIDTH_RANGE[0], share: 17, max: 340, widest: SIDEBAR_WIDTH_RANGE[1] },
   /** The files beside a file or diff, of the panel or the pull request. */
   files: { min: 220, share: 24, max: 320, widest: 480 },
-  /** The thread summary, of the chat, with the gap that lines it up with the title bar's last button. */
+  /** The thread summary: its column, of the conversation with it, and its card, with the gap at its right. */
   summary: { min: 290, share: 24, max: 350, widest: 350 },
   /** The sections of Customize, of the page. */
   sections: { min: 200, share: 20, max: 260, widest: 360 },
@@ -48,22 +48,11 @@ export const listWidth = (pane: ListPane, room: number) =>
 export const listCss = (pane: ListPane, unit: '%' | 'cqw' = '%') =>
   `clamp(${LISTS[pane].min}px, ${LISTS[pane].share}${unit}, ${LISTS[pane].max}px)`
 
-/** What the reading column keeps clear of the summary's card, and of the pane's near edge (its usual padding). */
-const SUMMARY_GAP = 24
-const COLUMN_EDGE = 36
-/** The reading column's full width (`--chat-column-width`), and the least it narrows to for the summary's card. */
-const COLUMN_MAX = 800
+/** The least the reading column narrows to for the summary's column, and the padding at each side of it. */
 const COLUMN_MIN = 560
-/** The least a conversation is wide for it to make room for the summary; in a narrower one the card lies over it. */
-export const SUMMARY_ROOM = COLUMN_EDGE + COLUMN_MIN + SUMMARY_GAP + LISTS.summary.min
-
-/**
- * What a conversation leaves free at its right for the summary's card (`--chat-room`), its reading column centred in the
- * rest. In a wide one that is just enough to take the column `SUMMARY_GAP` clear of the card, or nothing where it
- * already is; in a narrower one the column starts at the near edge and has what the card leaves. It is CSS, so a pane
- * that changes width lays its messages out once, in their right place. `%` is of the pane.
- */
-export const SUMMARY_ROOM_CSS = `max(0px, min(${listCss('summary')} - ${COLUMN_EDGE - SUMMARY_GAP}px, 2 * ${listCss('summary')} + ${COLUMN_MAX + 2 * SUMMARY_GAP}px - 100%))`
+const COLUMN_EDGE = 36
+/** The least a conversation is wide for the summary to stand beside it as a column; in a narrower one it floats. */
+export const SUMMARY_COLUMN_ROOM = LISTS.summary.min + COLUMN_MIN + 2 * COLUMN_EDGE
 
 /** The narrowest the chat gets beside a panel. */
 export const CHAT_MIN = 420

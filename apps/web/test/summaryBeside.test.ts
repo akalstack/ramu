@@ -47,7 +47,7 @@ vi.mock('../src/workspace/HostSelection', () => ({ useHostSelection: () => ({ se
 const { Host } = (await import('../src/workspace/HostProvider')) as unknown as { Host: React.Context<string> }
 const { ThreadSummary, SummaryPane } = await import('../src/workspace/ThreadSummary')
 const { InSummary } = await import('../src/workspace/summarySlot')
-const { BesideChat, useCoverChat, useSummaryOpen } = await import('../src/workspace/summaryPane')
+const { BesideChat, useSummaryOpen, useSummaryPlace } = await import('../src/workspace/summaryPane')
 const { ThreadOriginRow } = await import('../src/views/agent/components/StartedThreads')
 const { deviceStorage } = await import('../src/deviceStorage')
 
@@ -64,14 +64,14 @@ afterEach(() => {
 
 /** One conversation's pane: its button, its card where that has a place, and what its chat draws into it. */
 function Pane({ taskId, narrow = false }: { taskId: string; narrow?: boolean }) {
-  const { card } = useSummaryOpen(taskId)
+  const { open } = useSummaryOpen(taskId)
   const side = !!useContext(BesideChat)
-  useCoverChat(taskId, narrow, true)
+  useSummaryPlace(taskId, narrow ? 'none' : 'over', true)
   return createElement(
     'section',
     { 'data-pane': side ? 'side' : 'main' },
     createElement(ThreadSummary, { taskId }),
-    card && !narrow && createElement(SummaryPane, { taskId }),
+    open && !narrow && createElement(SummaryPane, { taskId }),
     createElement(InSummary, { taskId, slot: 'goal', shown: true, children: `Goal of ${taskId}` }),
     createElement(InSummary, {
       taskId,

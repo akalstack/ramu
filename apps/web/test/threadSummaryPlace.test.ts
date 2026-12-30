@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-li
 import { createElement, Fragment } from 'react'
 import { createPortal } from 'react-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { SummaryPlace } from '../src/workspace/summaryPane'
 
 vi.mock('../src/ipc', () => ({ bridge: {}, invoke: vi.fn(), ramu: {} }))
 vi.mock('../src/workspace/computers', () => ({ useComputers: () => null }))
@@ -27,45 +28,109 @@ vi.mock('../src/workspace/useSourceCalls', () => ({ useSourceGroups: () => [] })
 vi.mock('../src/workspace/DetailsState', () => ({ DetailsState: () => null }))
 vi.mock('../src/workspace/SummaryThreads', () => ({ SummaryThreadRows: () => null, ThreadTotals: () => null }))
 
-const { ThreadSummary, SummaryPane } = await import('../src/workspace/ThreadSummary')
+const { ThreadSummary, SummaryColumn, SummaryPane } = await import('../src/workspace/ThreadSummary')
 const { InSummary } = await import('../src/workspace/summarySlot')
-const { useCoverChat, useSummaryActions, useSummaryOpen } = await import('../src/workspace/summaryPane')
+const { useSummaryActions, useSummaryOpen, useSummaryPlace } = await import('../src/workspace/summaryPane')
+const { glideColumn } = await import('../src/workspace/paneMotion')
 
 /** The thread's own summary, driven as its pane does. */
 let summary: ReturnType<typeof driver>
 const driver = () =>
   renderHook(
-    ({ covered }) => {
-      useCoverChat('t', covered, true)
+    ({ place }: { place: SummaryPlace }) => {
+      useSummaryPlace('t', place, true)
       return { ...useSummaryActions('t'), ...useSummaryOpen('t') }
     },
-    { initialProps: { covered: false } },
+    { initialProps: { place: 'over' } },
   )
-const place = () => ({ card: summary.result.current.card, popover: summary.result.current.popover })
-const setSummaryPane = (open: boolean) => act(() => summary.result.current.setOpen(open))
-const setChatCovered = (covered: boolean) => summary.rerender({ covered })
+const isOpen = () => summary.result.current.open
+const setSummary = (open: boolean) => act(() => summary.result.current.setOpen(open))
+const setPlace = (place: SummaryPlace) => summary.rerender({ place })
 const button = () => screen.getByRole('button', { name: 'Thread details' })
 const popover = () => screen.queryByRole('dialog', { name: 'Thread details' })
 
 beforeEach(() => {
   summary = driver()
-  setSummaryPane(false)
+  // The window's own choices outlive a test.
+  for (const place of ['column', 'over'] as const) {
+    setPlace(place)
+    setSummary(false)
+  }
 })
 afterEach(cleanup)
 
-it('is a card over the conversation, and a popover only while the panel covers that', () => {
-  setSummaryPane(true)
-  expect(place()).toEqual({ card: true, popover: false })
-  // The card waits under the panel and is back with the conversation; it is not put over the panel by itself.
-  setChatCovered(true)
-  expect(place()).toEqual({ card: true, popover: false })
-  setSummaryPane(true)
-  expect(place()).toEqual({ card: true, popover: true })
-  setSummaryPane(false)
-  setChatCovered(false)
-  expect(place()).toEqual({ card: true, popover: false })
-  setSummaryPane(false)
-  expect(place()).toEqual({ card: false, popover: false })
+it('is a column that waits while the panel is open, and never becomes a card by itself', () => {
+  setPlace('column')
+  setSummary(true)
+  setPlace('over')
+  expect(isOpen()).toBe(false)
+  // Looked at over the messages and closed there, it is still the column the person chose.
+  setSummary(true)
+  setSummary(false)
+  setPlace('column')
+  expect(isOpen()).toBe(true)
+  setSummary(false)
+  setPlace('over')
+  setPlace('column')
+  expect(isOpen()).toBe(false)
+})
+
+it.each(['over', 'none'] as const)('goes along as a column when it was opened with its place %s', (place) => {
+  setPlace(place)
+  setSummary(true)
+  setPlace('column')
+  expect(isOpen()).toBe(true)
+  setPlace('over')
+  expect(isOpen()).toBe(false)
+})
+
+it('waits under a panel that covers the conversation, where the button opens a popover', () => {
+  setSummary(true)
+  setPlace('none')
+  expect(isOpen()).toBe(false)
+  setSummary(true)
+  setSummary(false)
+  setPlace('over')
+  expect(isOpen()).toBe(true)
+})
+
+it('draws the same rows in the column, only while its thread is on screen, and says when there are none', async () => {
+  setPlace('column')
+  setSummary(true)
+  const column = (shown: boolean) =>
+    createElement(
+      Fragment,
+      null,
+      createElement(ThreadSummary, { taskId: 't' }),
+      createElement(SummaryColumn, { taskId: 't', shown }),
+    )
+  const view = render(column(false))
+  const aside = () => screen.getByRole('complementary', { name: 'Thread details' })
+  expect(aside().childElementCount).toBe(0)
+  view.rerender(column(true))
+  expect(aside().querySelectorAll('[data-summary-row]').length).toBeGreaterThan(5)
+  expect(aside().textContent).toContain('Nothing to show yet')
+  expect(button().getAttribute('aria-pressed')).toBe('true')
+  expect(button().hasAttribute('aria-haspopup')).toBe(false)
+  await act(async () => void fireEvent.keyDown(aside().firstElementChild!, { key: 'Escape' }))
+  expect(isOpen()).toBe(false)
+  expect(document.activeElement).toBe(button())
+})
+
+it('leaves the conversation beside the column in its place as the sidebar moves', () => {
+  document.body.innerHTML = `<section class="task-pane" data-panel-visible>
+    <div data-summary-column="true"><div class="main-chat"><i class="transcript-frame"></i></div></div>
+    <div><div class="main-chat"><i class="composer-dock"></i></div></div></section>`
+  vi.stubGlobal('DOMMatrixReadOnly', class {})
+  const moved: string[] = []
+  Element.prototype.animate = function (this: Element) {
+    moved.push(this.className)
+    return { cancel: () => {}, addEventListener: () => {} } as unknown as Animation
+  }
+  glideColumn(-300)
+  document.body.innerHTML = ''
+  vi.unstubAllGlobals()
+  expect(moved).toEqual(['composer-dock'])
 })
 
 const task = () =>
@@ -78,7 +143,7 @@ const task = () =>
   )
 
 it('stays while the person works elsewhere, and closes with Escape in it or on its button', async () => {
-  setSummaryPane(true)
+  setSummary(true)
   render(task())
   const elsewhere = screen.getByText('Message')
   await act(async () => {
@@ -87,17 +152,17 @@ it('stays while the person works elsewhere, and closes with Escape in it or on i
     fireEvent.click(elsewhere)
     fireEvent.keyDown(elsewhere, { key: 'Escape' })
   })
-  expect(place().card).toBe(true)
+  expect(isOpen()).toBe(true)
   await act(async () => void fireEvent.keyDown(document.querySelector('.summary-pane > div')!, { key: 'Escape' }))
-  expect(place().card).toBe(false)
+  expect(isOpen()).toBe(false)
   expect(document.activeElement).toBe(button())
-  setSummaryPane(true)
+  setSummary(true)
   await act(async () => void fireEvent.keyDown(button(), { key: 'Escape' }))
-  expect(place().card).toBe(false)
+  expect(isOpen()).toBe(false)
 })
 
 it('opens over a panel that covers the chat, stays through a press elsewhere, and closes from its button or with Escape', async () => {
-  setChatCovered(true)
+  setPlace('none')
   render(createElement(Fragment, null, createElement(ThreadSummary, { taskId: 't' }), createElement('p', null, 'Text')))
   const press = async (element: Element) =>
     act(async () => {
@@ -112,17 +177,17 @@ it('opens over a panel that covers the chat, stays through a press elsewhere, an
   expect(popover()).not.toBeNull()
   expect(button().getAttribute('aria-expanded')).toBe('true')
   await press(button())
-  expect(place().popover).toBe(false)
+  expect(isOpen()).toBe(false)
   await press(button())
   await act(async () => void fireEvent.keyDown(popover()!, { key: 'Escape' }))
-  expect(place().popover).toBe(false)
+  expect(isOpen()).toBe(false)
   await press(button())
   await press(screen.getByText('Text'))
-  expect(place().popover).toBe(true)
+  expect(isOpen()).toBe(true)
 })
 
 it('stays while the person uses a dialog one of its rows opened', async () => {
-  setChatCovered(true)
+  setPlace('none')
   render(
     createElement(
       Fragment,
@@ -134,7 +199,7 @@ it('stays while the person uses a dialog one of its rows opened', async () => {
       ),
     ),
   )
-  setSummaryPane(true)
+  setSummary(true)
   const field = screen.getByLabelText('In dialog')
   await act(async () => {
     fireEvent.pointerDown(field, { pointerType: 'mouse' })
@@ -142,15 +207,15 @@ it('stays while the person uses a dialog one of its rows opened', async () => {
     fireEvent.click(field)
     fireEvent.keyDown(field, { key: 'Escape' })
   })
-  expect(place().popover).toBe(true)
+  expect(isOpen()).toBe(true)
 })
 
 it('closes the popover with the thread it was opened on', async () => {
-  setChatCovered(true)
+  setPlace('none')
   const view = render(createElement(ThreadSummary, { taskId: 't' }))
-  setSummaryPane(true)
+  setSummary(true)
   view.rerender(createElement(ThreadSummary, { taskId: 'u' }))
-  expect(place().popover).toBe(false)
+  expect(isOpen()).toBe(false)
 })
 
 it('keeps the chat’s rows when the card returns while the popover still leaves', async () => {

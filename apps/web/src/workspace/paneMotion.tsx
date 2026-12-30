@@ -29,17 +29,10 @@ export function slideOut(element: Element, { axis, distance }: Slide, done: () =
 
 const COLUMN_PARTS = ':is(.transcript-frame, .composer-dock)'
 /**
- * The parts of the shown chat that sit on its centred reading column. One that made room for the summary is placed by the
- * summary's card instead of the middle, so the sidebar hardly moves it and it does not glide.
+ * The parts of the shown chat that sit on its centred reading column. Beside the summary's column it lands at once: a
+ * glide would take its lines under that column.
  */
-const COLUMN = `.task-pane[data-panel-visible] .main-chat:not([data-beside-chat], [data-chat-room]) ${COLUMN_PARTS}`
-/** The same parts once the chat has made room. */
-const PLACED = `.task-pane[data-panel-visible] .main-chat[data-chat-room] ${COLUMN_PARTS}`
-
-/** Ends a glide of a reading column that has made room for the summary, so its text is never under the card. */
-export function settleColumn() {
-  for (const part of document.querySelectorAll(PLACED)) settle(part)
-}
+const COLUMN = `.task-pane[data-panel-visible] :not([data-summary-column]) > .main-chat:not([data-beside-chat]) ${COLUMN_PARTS}`
 
 /**
  * Glides the reading column from where it was, `distance` to the side, to the middle it has now. A column that grew

@@ -881,56 +881,63 @@ function Shell() {
   // A closed panel says when a thread behind it asks the person something.
   const threadNeedsPerson = useChatNeedsPerson(useChatWork(), shownHost, rightShown ? null : chatShown)
   const toolButtons = (
-    <nav
-      className="workspace-tool-buttons [&_button[aria-pressed=true]]:text-foreground [&_button[aria-pressed=true]]:bg-(--selected) [&_>_button]:relative [&_>_button]:overflow-visible flex flex-none items-center ml-auto [-webkit-app-region:no-drag] gap-1"
-      aria-label={t('Workspace controls')}
-      onKeyDown={(event) => {
-        const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
-        const target = event.target as HTMLElement
-        if (!step || target.getAttribute('aria-haspopup') || target.closest('[role=menu]')) return
-        // What a button opens (the thread's summary) is drawn elsewhere but reports its keys here.
-        if (!event.currentTarget.contains(target)) return
-        const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
-        const next = buttons[buttons.indexOf(target as HTMLButtonElement) + step]
-        if (!next) return
-        event.preventDefault()
-        next.focus()
-      }}
-    >
-      <OpenProjectActions />
-      {paneShown && ui.activeTaskId && <ThreadSummary taskId={ui.activeTaskId} />}
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover icon p-0 size-(--action-size) flex-none justify-center"
-        aria-expanded={rightShown}
-        aria-pressed={rightShown}
-        aria-label={rightShown ? t('Hide workspace') : t('Show workspace')}
-        title={`${rightShown ? t('Hide workspace') : t('Show workspace')} (${formatKeys('mod+alt+b')})${
-          heldShells ? ` · ${t('{0} terminals opened on another device', { 0: heldShells })}` : ''
-        }`}
-        disabled={!ui.activeTaskId}
-        onClick={() => {
-          if (ui.activeTaskId) ws.toggleRightPanel(ui.activeTaskId)
+    // Over the summary's column this is as wide as it, and starts with its name. Only the buttons are kept out of the
+    // area that moves the window.
+    <div className="title-tools ml-auto flex flex-none items-center in-data-summary-column:w-[calc(var(--summary-w)-var(--title-bar-inset))]">
+      <span className="hidden min-w-0 flex-1 truncate pl-[17px] text-body font-medium text-foreground cursor-default in-data-summary-column:block">
+        {t('Summary')}
+      </span>
+      <nav
+        className="workspace-tool-buttons [&_button[aria-pressed=true]]:text-foreground [&_button[aria-pressed=true]]:bg-(--selected) [&_>_button]:relative [&_>_button]:overflow-visible flex flex-none items-center ml-auto [-webkit-app-region:no-drag] gap-1"
+        aria-label={t('Workspace controls')}
+        onKeyDown={(event) => {
+          const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
+          const target = event.target as HTMLElement
+          if (!step || target.getAttribute('aria-haspopup') || target.closest('[role=menu]')) return
+          // What a button opens (the thread's summary) is drawn elsewhere but reports its keys here.
+          if (!event.currentTarget.contains(target)) return
+          const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
+          const next = buttons[buttons.indexOf(target as HTMLButtonElement) + step]
+          if (!next) return
+          event.preventDefault()
+          next.focus()
         }}
       >
-        <PanelRight data-icon="inline-start" />
-        {threadNeedsPerson && (
-          <span
-            role="status"
-            aria-label={t('A thread needs you')}
-            className="absolute top-[3px] right-[3px] size-2 rounded-full bg-need pointer-events-none"
-          />
-        )}
-        {(terminalUnseen || heldShells > 0) && !terminalShown && (
-          <span
-            role="status"
-            aria-label={t('New terminal output')}
-            className="absolute right-[3px] bottom-[3px] size-1.5 rounded-full bg-primary pointer-events-none"
-          />
-        )}
-      </Button>
-    </nav>
+        <OpenProjectActions />
+        {paneShown && ui.activeTaskId && <ThreadSummary taskId={ui.activeTaskId} />}
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="ghost bg-transparent border-transparent text-muted-foreground hover:bg-hover hover:text-foreground popup-open:bg-hover icon p-0 size-(--action-size) flex-none justify-center"
+          aria-expanded={rightShown}
+          aria-pressed={rightShown}
+          aria-label={rightShown ? t('Hide workspace') : t('Show workspace')}
+          title={`${rightShown ? t('Hide workspace') : t('Show workspace')} (${formatKeys('mod+alt+b')})${
+            heldShells ? ` · ${t('{0} terminals opened on another device', { 0: heldShells })}` : ''
+          }`}
+          disabled={!ui.activeTaskId}
+          onClick={() => {
+            if (ui.activeTaskId) ws.toggleRightPanel(ui.activeTaskId)
+          }}
+        >
+          <PanelRight data-icon="inline-start" />
+          {threadNeedsPerson && (
+            <span
+              role="status"
+              aria-label={t('A thread needs you')}
+              className="absolute top-[3px] right-[3px] size-2 rounded-full bg-need pointer-events-none"
+            />
+          )}
+          {(terminalUnseen || heldShells > 0) && !terminalShown && (
+            <span
+              role="status"
+              aria-label={t('New terminal output')}
+              className="absolute right-[3px] bottom-[3px] size-1.5 rounded-full bg-primary pointer-events-none"
+            />
+          )}
+        </Button>
+      </nav>
+    </div>
   )
   const openSettings = () => {
     setSettingsSection('appearance')
