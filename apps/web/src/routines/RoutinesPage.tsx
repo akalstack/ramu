@@ -1765,26 +1765,29 @@ export function RoutineEditor({
                     />
                   )}
                   <FormBlock className="px-1.5 py-1.5">
-                    <AgentControls
-                      settings={input.settings}
-                      onChange={(settings) => setInput({ ...input, settings })}
-                      disabled={busy}
-                      showLogin={false}
-                      trailing={
-                        <LoginPicker
-                          label={t('Login')}
-                          provider={input.settings.provider}
-                          model={input.settings.model}
-                          accountId={input.settings.accountId}
-                          disabled={busy}
-                          onChange={(accountId) => {
-                            const { accountId: _old, ...settings } = input.settings
-                            setInput({ ...input, settings: accountId ? { ...settings, accountId } : settings })
-                          }}
-                          className="w-[230px]"
-                        />
-                      }
-                    />
+                    {/* The models of the host it runs on, which can be another than the one on screen. */}
+                    <HostProvider hostId={runsOn}>
+                      <AgentControls
+                        settings={input.settings}
+                        onChange={(settings) => setInput({ ...input, settings })}
+                        disabled={busy}
+                        showLogin={false}
+                        trailing={
+                          <LoginPicker
+                            label={t('Login')}
+                            provider={input.settings.provider}
+                            model={input.settings.model}
+                            accountId={input.settings.accountId}
+                            disabled={busy}
+                            onChange={(accountId) => {
+                              const { accountId: _old, ...settings } = input.settings
+                              setInput({ ...input, settings: accountId ? { ...settings, accountId } : settings })
+                            }}
+                            className="w-[230px]"
+                          />
+                        }
+                      />
+                    </HostProvider>
                   </FormBlock>
                 </>
               )}

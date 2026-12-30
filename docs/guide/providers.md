@@ -63,6 +63,8 @@ The model picker lists each provider's models. **In use now** marks the thread's
 
 The effort is always under the list. A new model keeps the effort you chose when it has it, otherwise it starts at its own default, and a model without levels shows **No effort setting**. On the desktop, changing the effort applies at once and leaves the menu open: **Tab** goes from the list to the effort, and **←** and **→** change it. On the phone, tap or drag to a level on the slider; a ring marks the model's default, and a model without one starts at **Default**, which leaves the effort to its provider. **Presets** in the same menu lists the model and effort pairs you saved.
 
+The list is always that of the host the thread runs on. When a host cannot give its models for a moment, the picker keeps the last ones it had; with none yet, it says whether it is still loading them, could not read them (**Try again**), or has no provider that lists any (**Set up a provider**), and it fills in by itself once the host answers.
+
 Release and retirement dates come from the public [models.dev](https://models.dev) and [LiteLLM](https://github.com/BerriAI/litellm) lists, read once a day. Nothing about you is sent. A model a provider has just added is tagged **New** in the model list; Ramu does not send a notice for it.
 
 ## Accounts

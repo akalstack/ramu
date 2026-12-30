@@ -48,6 +48,8 @@ import type { AgentProvider, AgentModel, AgentSettings, ModelStep } from '@ramu/
 import { useAppSettings } from '../settings/AppSettings'
 import { notifyError } from '../chat/Notifications'
 import { modelStepName, useModelSets } from './ModelSets'
+import { isModelListed } from '@ramu/shared/providers/modelVisibility'
+import { modelListNotice } from '@ramu/shared/providers/hostCatalogs'
 import { modelLabel, modelSearchText } from '@ramu/shared/providers/modelLabel'
 import { matchesWords } from '@ramu/shared/search/matchWords'
 import { ProviderIcon } from './ProviderIcon'
@@ -78,6 +80,7 @@ export function ModelPicker({
   onChange,
   onStep,
   onPresets,
+  onProviders,
   presets = false,
   effort,
   account,
@@ -88,6 +91,8 @@ export function ModelPicker({
   onStep: (settings: AgentSettings) => void
   /** Opens where presets are made. */
   onPresets: () => void
+  /** Opens where providers are set up and the listed models are chosen. */
+  onProviders: () => void
   /** Opens on the presets rather than every model. */
   presets?: boolean
   /** The effort of the chosen model, always in sight under the list. */
@@ -96,7 +101,7 @@ export function ModelPicker({
   account?: ReactNode
 }) {
   const language = useLanguage()
-  const { catalogs, preferences, reload } = useModelSets()
+  const { catalogs, preferences, state, reading, reload } = useModelSets()
   const app = useAppSettings()
   // A dropped row stays where it landed while the save runs, instead of snapping back until the host answers.
   const [landedFavorites, setLandedFavorites] = useState<string[] | null>(null)
@@ -120,6 +125,12 @@ export function ModelPicker({
   const input = useRef<HTMLInputElement>(null)
   useLayoutEffect(() => {
     input.current?.focus()
+  }, [])
+  const load = useRef({ missing: false, reload })
+  load.current = { missing: (state === 'failed' || state === 'none') && !reading, reload }
+  useEffect(() => {
+    // The menu shows why there is no list, so a failure here needs no message of its own.
+    if (load.current.missing) void load.current.reload({ rediscover: false }).catch(() => {})
   }, [])
   const deferredQuery = useDeferredValue(query)
   const q = deferredQuery.trim().toLowerCase()
@@ -213,6 +224,16 @@ export function ModelPicker({
   const sets = tab === 'sets' && !q ? preferences.sets : []
   const providerError =
     !q && tab !== 'all' && tab !== 'sets' ? catalogs.find((catalog) => catalog.provider === tab)?.error : undefined
+  // Why there is nothing to choose from, before any search or filter; a provider's own tab says what went wrong there.
+  const notice = providerError ? null : modelListNotice(state)
+  const onlyLegacy =
+    !showLegacy &&
+    all.some(
+      (model) =>
+        model.isLegacy &&
+        (tab === 'all' || model.provider === tab) &&
+        isModelListed(app.preferences.visibleModels, model),
+    )
 
   // Large provider catalogs mount only the visible rows, while search still covers every model.
   const list = useRef<HTMLDivElement>(null)
@@ -494,7 +515,7 @@ export function ModelPicker({
                         data-step
                         tabIndex={first ? 0 : -1}
                         disabled={!canStep(step)}
-                        title={canStep(step) ? undefined : t('Unavailable')}
+                        title={canStep(step) || notice ? undefined : t('Unavailable')}
                         style={{ height: rowHeight }}
                         className={`w-full justify-start gap-2 rounded-(--radius-s) px-2 text-left text-control font-medium text-foreground ${on ? 'bg-accent' : ''}`}
                         onKeyDown={onStepKey}
@@ -680,12 +701,45 @@ export function ModelPicker({
                 )
               })}
               {virtual && <div aria-hidden="true" style={{ height: (rows.length - end) * rowHeight }} />}
-              {(q || tab !== 'sets') && !rows.length && (
-                <p className="mp-empty m-0 p-3 text-muted-foreground text-control leading-[1.5]">
-                  {providerError || error || t('No matching models')}
-                </p>
+              {notice ? (
+                <div className="mp-empty flex flex-col items-start gap-2 p-3 text-control leading-[1.5] text-muted-foreground">
+                  <p className="m-0" role="status">
+                    {t(notice)}
+                  </p>
+                  {state !== 'loading' && (
+                    <div className="flex flex-wrap gap-2">
+                      {state === 'none' && (
+                        <Button size="sm" variant="secondary" onClick={onProviders}>
+                          {t('Set up a provider')}
+                        </Button>
+                      )}
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={reading}
+                        // A host that answered with nothing asks its providers again; one that was not reached is only read.
+                        onClick={() => void reload({ rediscover: state === 'none' }).catch(() => {})}
+                      >
+                        {reading ? t('Trying again…') : t('Try again')}
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                (q || tab !== 'sets') &&
+                !rows.length && (
+                  <p className="mp-empty m-0 p-3 text-muted-foreground text-control leading-[1.5]">
+                    {providerError ||
+                      error ||
+                      (q
+                        ? t('No matching models')
+                        : onlyLegacy
+                          ? t('Only legacy models here. Show legacy models to choose one.')
+                          : t('Every model here is hidden. Use Choose models to show some.'))}
+                  </p>
+                )
               )}
-              {(providerError || error) && (
+              {!notice && (providerError || error) && (
                 <Button
                   variant="secondary"
                   type="button"
@@ -725,7 +779,7 @@ export function ModelPicker({
             className="gap-1.5"
             onClick={() => {
               if (sets.length) onPresets()
-              else window.dispatchEvent(new CustomEvent('ramu:settings', { detail: { section: 'providers' } }))
+              else onProviders()
             }}
           >
             <SlidersHorizontal size={13} />

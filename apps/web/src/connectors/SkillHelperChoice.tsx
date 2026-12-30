@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useMemo } from 'react'
 import type { AgentModel, ReasoningEffort, SkillHelper } from '@ramu/shared/types'
 import { effortName } from '@ramu/shared/providers/providers'
 import { findModelByHandle, modelHandle } from '@ramu/shared/chat/modelChoice'
@@ -7,33 +7,16 @@ import { Combobox } from '@/components/combobox'
 import { Checkbox } from '@/components/desktop-checkbox'
 import { Dropdown } from '../Menu'
 import { modelOption } from '../models/modelOptions'
-import { useHost } from '../workspace/HostProvider'
+import { useHostModels } from '../models/modelSetsCache'
+import { useHostId } from '../workspace/HostProvider'
 import { t, useLanguage } from '../i18n'
 
 const INHERIT = ''
 
 /** This host's current models, for picking the one a skill runs on as a helper. */
-export function useHostModels(): AgentModel[] {
-  const { invoke } = useHost()
-  const [models, setModels] = useState<AgentModel[]>([])
-  useEffect(() => {
-    let alive = true
-    invoke('agent.catalog').then(
-      (catalogs) => {
-        if (alive)
-          setModels(
-            catalogs
-              .filter((catalog) => !catalog.error)
-              .flatMap((catalog) => catalog.models.filter((model) => !model.isLegacy)),
-          )
-      },
-      () => {},
-    )
-    return () => {
-      alive = false
-    }
-  }, [invoke])
-  return models
+export function useHelperModels(): AgentModel[] {
+  const { catalogs } = useHostModels(useHostId())
+  return useMemo(() => catalogs.flatMap((catalog) => catalog.models.filter((model) => !model.isLegacy)), [catalogs])
 }
 
 /** Only how a skill runs as a helper, without the rest of the skill. */

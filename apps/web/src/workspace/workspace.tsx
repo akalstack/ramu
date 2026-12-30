@@ -978,8 +978,8 @@ const HostWorkspace = memo(function HostWorkspace({ hostId, active }: { hostId: 
   useEffect(() => persistence.setLoaded(loaded), [persistence, loaded])
   // Warm what this host's shell needs first, so putting it on screen later shows no start screen.
   useEffect(() => {
-    if (loaded) void warmModelSets(hostId, (method) => invoke(method)).catch(() => {})
-  }, [loaded, hostId, invoke])
+    if (loaded) void warmModelSets(hostId)
+  }, [loaded, hostId])
 
   // A chat that stops working while you look elsewhere stays marked until you open it. Each host keeps its own marks;
   // only the store on screen counts as watching, so a hidden host never clears the chat it last had open.

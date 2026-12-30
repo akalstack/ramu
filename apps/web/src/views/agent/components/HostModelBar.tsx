@@ -1,31 +1,31 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import type { AgentSettings, AppPreferences, ModelPreferences, ProviderCatalog } from '@ramu/shared/types'
+import { useState, type ReactNode } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import type { AgentSettings, AppPreferences } from '@ramu/shared/types'
 import { ModelBar } from '../../../models/ModelBar'
-import { ModelSetsOverride, recommendedSets } from '../../../models/ModelSets'
+import { ipcQueryKeyOn, queryClient } from '../../../dataQueries'
 import { AppSettingsOverride, useAppSettings } from '../../../settings/AppSettings'
 import { HostProvider } from '../../../workspace/HostProvider'
-import { invokeOn } from '../../../ipc'
+import { invokeForQueryOn } from '../../../ipc'
 
 export interface HostModelCatalog {
-  preferences: ModelPreferences
-  catalogs: ProviderCatalog[]
   app: AppPreferences
 }
 
-/** Reads a host's model sets, catalogs and app settings, as its own composer starts from. */
-export async function loadHostModelCatalog(hostId: string): Promise<HostModelCatalog> {
-  const [saved, catalogs, app] = await Promise.all([
-    invokeOn(hostId, 'settings.models.get'),
-    invokeOn(hostId, 'agent.catalog'),
-    invokeOn(hostId, 'settings.app.get'),
-  ])
-  // A host that never saved its sets uses the recommended ones, as its own composer does.
-  return { preferences: saved ?? recommendedSets(catalogs), catalogs, app }
-}
+const appSettingsQuery = (hostId: string) => ({
+  queryKey: ipcQueryKeyOn(hostId, 'settings.app.get'),
+  queryFn: () => invokeForQueryOn(hostId, 'settings.app.get'),
+  retry: 3,
+  retryDelay: (attempt: number) => 1_000 * 3 ** attempt,
+})
+
+/** Reads a host's app settings, as its own composer starts from. */
+export const loadHostModelCatalog = async (hostId: string): Promise<HostModelCatalog> => ({
+  app: await queryClient.fetchQuery(appSettingsQuery(hostId)),
+})
 
 /**
  * The composer's model bar on another host's own models, model sets and favorites, for a thread that will run there.
- * Edits to that host's sets or favorites made here stay in this picker.
+ * Edits to that host's favorites made here stay in this picker.
  */
 export function HostModelBar({
   hostId,
@@ -36,28 +36,28 @@ export function HostModelBar({
   settings: AgentSettings
   onChange: (settings: AgentSettings) => void
   disabled: boolean
-  /** Shown until that host answers, or when it cannot. */
+  /** Shown until that host answers. */
   fallback: ReactNode
   /** Shown after the bar once it is there. */
   children?: ReactNode
 }) {
-  const [catalog, setCatalog] = useState<HostModelCatalog | null>(null)
-  useEffect(() => {
-    let live = true
-    void loadHostModelCatalog(hostId).then(
-      (loaded) => live && setCatalog(loaded),
-      () => {},
-    )
-    return () => {
-      live = false
-    }
-  }, [hostId])
+  const [edited, setEdited] = useState<{ host: string; catalog: HostModelCatalog } | null>(null)
+  // A read that failed is made again when the host connects, like every query on it (`retryFailedOn`).
+  const { data: app } = useQuery(appSettingsQuery(hostId), queryClient)
+  const catalog = edited?.host === hostId ? edited.catalog : app && { app }
   if (!catalog) return fallback
-  return <HostCatalogModelBar hostId={hostId} catalog={catalog} onCatalog={setCatalog} {...props} />
+  return (
+    <HostCatalogModelBar
+      hostId={hostId}
+      catalog={catalog}
+      onCatalog={(next) => setEdited({ host: hostId, catalog: next })}
+      {...props}
+    />
+  )
 }
 
 /**
- * The bar on a catalog already read from that host. `ownLogins` offers that host's own logins too, for changing the
+ * The bar on that host's models, which `useModelSets` follows by itself, and its settings already read. `ownLogins` offers that host's own logins too, for changing the
  * login of a thread that already runs there.
  */
 export function HostCatalogModelBar({
@@ -80,7 +80,6 @@ export function HostCatalogModelBar({
   children?: ReactNode
 }) {
   const app = useAppSettings()
-  const update = (next: Partial<HostModelCatalog>) => onCatalog({ ...catalog, ...next })
   return (
     <HostProvider hostId={hostId}>
       <AppSettingsOverride
@@ -94,31 +93,15 @@ export function HostCatalogModelBar({
             providerBinaries: ownLogins ? catalog.app.providerBinaries : {},
           },
           save: async (value) =>
-            update({
+            onCatalog({
               app: { ...catalog.app, favoriteModels: value.favoriteModels, visibleModels: value.visibleModels },
             }),
         }}
       >
-        <ModelSetsOverride
-          value={{
-            preferences: catalog.preferences,
-            catalogs: catalog.catalogs,
-            error: null,
-            initialSettings: settings,
-            save: async (preferences) => update({ preferences }),
-            reload: async ({ rediscover = true } = {}) =>
-              update({
-                catalogs: rediscover
-                  ? await invokeOn(hostId, 'agent.catalog', true)
-                  : await invokeOn(hostId, 'agent.catalog'),
-              }),
-          }}
-        >
-          <div className="flex flex-wrap items-center gap-2">
-            <ModelBar settings={settings} onChange={onChange} disabled={disabled} settingsHost={hostId} />
-            {children}
-          </div>
-        </ModelSetsOverride>
+        <div className="flex flex-wrap items-center gap-2">
+          <ModelBar settings={settings} onChange={onChange} disabled={disabled} settingsHost={hostId} />
+          {children}
+        </div>
       </AppSettingsOverride>
     </HostProvider>
   )

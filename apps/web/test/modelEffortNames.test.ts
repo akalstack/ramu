@@ -5,6 +5,7 @@ import { DEFAULT_AGENT_SETTINGS, type AgentModel, type AgentProvider } from '@ra
 import { effortDisplayName, modelStepName, settingsNames } from '../src/models/ModelSets'
 import { EffortRow } from '../src/models/EffortRow'
 
+vi.mock('../src/ipc', () => ({ invokerFor: vi.fn(), ramu: {}, bridge: {} }))
 vi.mock('../src/settings/AppSettings', () => ({ useAppSettings: vi.fn() }))
 vi.mock('../src/workspace/HostProvider', () => ({ useHost: vi.fn() }))
 vi.mock('../src/workspace/workspace', () => ({ useHostRuntime: vi.fn() }))

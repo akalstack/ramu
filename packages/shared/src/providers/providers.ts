@@ -415,12 +415,14 @@ export const effortName = (effort: string | null | undefined): string =>
 
 /** A model step as a picker lists it: the catalog's model name (or the provider's default) and its effort. */
 export function modelStepLabel(
-  step: Pick<ModelStep, 'provider' | 'model' | 'effort'>,
+  step: Pick<ModelStep, 'provider' | 'model' | 'effort'> & { name?: string },
   catalogs: readonly ProviderCatalog[],
 ): string {
   const model = catalogs
     .flatMap((catalog) => catalog.models)
     .find((entry) => entry.provider === step.provider && (entry.id === step.model || (!step.model && entry.isDefault)))
+  // A step keeps the name it was saved with, its effort included, while its model is not on the list.
+  if (!model && step.model && step.name) return step.name
   const name = model?.name ?? (step.model || `${providerName(step.provider)} default`)
   return `${name} ${effortName(step.effort ?? model?.defaultEffort)}`.trim()
 }

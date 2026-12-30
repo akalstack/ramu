@@ -31,7 +31,7 @@ import {
   type LearnedStatus,
 } from './LearnedSkills'
 import { learnedByRamu } from './toolCounts'
-import { helperFields, SkillHelperChoice, skillHelperSummary, useHostModels } from './SkillHelperChoice'
+import { helperFields, SkillHelperChoice, skillHelperSummary, useHelperModels } from './SkillHelperChoice'
 import { onHostChanges } from '../workspace/hostChanges'
 import { useHostRuntime } from '../workspace/workspace'
 
@@ -97,7 +97,7 @@ export function SkillsSection({
   const [elsewhere, setElsewhere] = useState(false)
   const [learnedStatus, setLearnedStatus] = useState<LearnedStatus>('active')
   const { status: sync, reload: reloadSync } = useToolSync()
-  const models = useHostModels()
+  const models = useHelperModels()
   const load = useCallback(async () => {
     const snapshot = await invoke('learning.get')
     setSkills(snapshot.skills)

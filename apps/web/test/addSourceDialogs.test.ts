@@ -31,7 +31,11 @@ vi.mock('../src/i18n', () => ({
   t: (text: string, values: Record<string, string> = {}) =>
     text.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? key),
 }))
-vi.mock('../src/workspace/HostProvider', () => ({ useHost: () => ({ invoke: state.invoke, on: () => () => {} }) }))
+vi.mock('../src/models/modelSetsCache', () => ({ useHostModels: () => ({ catalogs: [] }) }))
+vi.mock('../src/workspace/HostProvider', () => ({
+  useHost: () => ({ invoke: state.invoke, on: () => () => {} }),
+  useHostId: () => 'local',
+}))
 vi.mock('../src/workspace/workspace', () => ({ useHostRuntime: () => ({}) }))
 vi.mock('../src/Menu', () => ({ Dialog: 'dialog', Dropdown: 'dropdown', Menu: 'menu' }))
 vi.mock('../src/settings/InstalledSkills', () => ({ InstalledSkills: 'installed-skills' }))

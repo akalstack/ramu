@@ -5,7 +5,7 @@ import { grokCommandLogin, providerAccountId } from '../providers/providerBinari
 import { acpModels } from '../providers/acp'
 import { launchCompatibility } from '../providers/launchCompatibility'
 import { providerName, providerEnabled, usableAccountId } from '@ramu/shared/providers/providers'
-import type { AppPreferences, AgentSettings, AgentProvider, ProviderCatalog } from '@ramu/shared/types'
+import type { AppPreferences, AgentSettings, AgentProvider, AgentModel, ProviderCatalog } from '@ramu/shared/types'
 import { codexModels } from '../providers/codex'
 import type { QueryFn } from './types'
 import { fakeCatalogs, discoverCatalogs, claudeModels, grokBuildModels } from './catalog'
@@ -16,6 +16,9 @@ import { errorMessage } from './util'
 const FAILED_DISCOVERY_RETRY_MS = 30_000
 /** How long a successful catalog read stays cached before the next read asks providers again for new models. */
 export const CATALOG_REFRESH_MS = 6 * 60 * 60_000
+
+/** How long a provider that stopped answering keeps the models it last listed, before its error is shown instead. */
+const LAST_GOOD_KEPT_MS = 60 * 60_000
 
 /** No signals: one shared empty set, so an unchanged catalog keeps its classified result. */
 const EMPTY: ModelSignals = {}
@@ -38,6 +41,10 @@ export class CatalogService {
   constructor(private readonly host: CatalogServiceHost) {}
 
   private catalogs: Promise<ProviderCatalog[]> | null = null
+  /** The last finished discovery, answered while the next one runs; null once a provider's setup changed. */
+  private settled: ProviderCatalog[] | null = null
+  /** What each provider last listed, and since when it has listed nothing. */
+  private readonly good = new Map<AgentProvider, { models: AgentModel[]; failingSince: number | null }>()
   private catalogAttemptAt = 0
   private catalogHadError = false
   private classified: { raw: ProviderCatalog[]; signals: ModelSignals; result: ProviderCatalog[] } | null = null
@@ -46,7 +53,12 @@ export class CatalogService {
     return !providerEnabled(this.host.preferences()?.providerBinaries, provider)
   }
 
-  discoverCatalog(refresh: boolean): Promise<ProviderCatalog[]> {
+  /**
+   * Every provider's models. A refresh waits for the providers; any other read is answered from the last discovery while
+   * a new one runs, so one slow provider does not hold up the models of the rest.
+   */
+  async discoverCatalog(refresh: boolean): Promise<ProviderCatalog[]> {
+    if (process.env.RAMU_FAKE_AGENT === '1') return this.classify(fakeCatalogs())
     const age = Date.now() - this.catalogAttemptAt
     if (
       refresh ||
@@ -56,36 +68,74 @@ export class CatalogService {
       this.catalogs = null
       this.catalogHadError = false
     }
-    // Signals apply on read, so a fresh download shows up without asking each provider again; the result is reused
-    // until the catalog or the signals change.
-    const classify = (catalogs: ProviderCatalog[]) => {
-      this.catalogHadError = catalogs.some((catalog) => !!catalog.error && !this.providerOff(catalog.provider))
-      const signals = this.host.modelSignals?.() ?? EMPTY
-      if (this.classified?.raw !== catalogs || this.classified.signals !== signals) {
-        const news = this.host.modelNews?.()
-        // Each discovery is observed once: a model a known provider did not offer before is announced.
-        if (this.classified?.raw !== catalogs) news?.observe(catalogs)
-        this.classified = {
-          raw: catalogs,
-          signals,
-          result: catalogs.map((catalog) => {
-            const dated = applyModelSignals(catalog, signals)
-            return classifyLegacyCatalog(news ? news.tag(dated) : dated)
-          }),
-        }
+    this.catalogs ??= this.discover()
+    if (!refresh && this.settled?.some((catalog) => catalog.models.length)) return this.classify(this.settled)
+    return this.classify(await this.catalogs)
+  }
+
+  private discover(): Promise<ProviderCatalog[]> {
+    this.catalogAttemptAt = Date.now()
+    const discovery: Promise<ProviderCatalog[]> = discoverCatalogs({
+      providerOff: (provider) => this.providerOff(provider),
+      providerQuery: (args) => this.host.providerQuery(args),
+      providerConfiguration: () => this.host.preferences()?.providerBinaries,
+    }).then(
+      (found) => {
+        // One a newer discovery or a changed login replaced says nothing about what is offered now.
+        if (this.catalogs !== discovery) return found
+        this.catalogHadError = found.some(
+          (catalog) =>
+            !this.providerOff(catalog.provider) &&
+            (!!catalog.error || (!catalog.models.length && this.good.has(catalog.provider))),
+        )
+        this.settled = found.map((catalog) => this.withLastGood(catalog))
+        return this.settled
+      },
+      (error: unknown) => {
+        if (this.catalogs === discovery) this.catalogHadError = true
+        throw error
+      },
+    )
+    // Read by whoever asked, or by nobody when the last discovery answered them.
+    discovery.catch(() => {})
+    return discovery
+  }
+
+  /** A provider that lists nothing for a while, as when its command is slow, keeps what it last listed. */
+  private withLastGood(catalog: ProviderCatalog): ProviderCatalog {
+    if (this.providerOff(catalog.provider)) return catalog
+    if (catalog.models.length) {
+      this.good.set(catalog.provider, { models: catalog.models, failingSince: null })
+      return catalog
+    }
+    const good = this.good.get(catalog.provider)
+    if (!good) return catalog
+    good.failingSince ??= Date.now()
+    if (Date.now() - good.failingSince < LAST_GOOD_KEPT_MS) return { provider: catalog.provider, models: good.models }
+    this.good.delete(catalog.provider)
+    return catalog
+  }
+
+  /**
+   * Signals apply on read, so a fresh download shows up without asking each provider again; the result is reused until
+   * the catalog or the signals change.
+   */
+  private classify(catalogs: ProviderCatalog[]): ProviderCatalog[] {
+    const signals = this.host.modelSignals?.() ?? EMPTY
+    if (this.classified?.raw !== catalogs || this.classified.signals !== signals) {
+      const news = this.host.modelNews?.()
+      // Each discovery is observed once: a model a known provider did not offer before is announced.
+      if (this.classified?.raw !== catalogs) news?.observe(catalogs)
+      this.classified = {
+        raw: catalogs,
+        signals,
+        result: catalogs.map((catalog) => {
+          const dated = applyModelSignals(catalog, signals)
+          return classifyLegacyCatalog(news ? news.tag(dated) : dated)
+        }),
       }
-      return this.classified.result
     }
-    if (process.env.RAMU_FAKE_AGENT === '1') return Promise.resolve(classify(fakeCatalogs()))
-    if (!this.catalogs) {
-      this.catalogAttemptAt = Date.now()
-      this.catalogs = discoverCatalogs({
-        providerOff: (provider) => this.providerOff(provider),
-        providerQuery: (args) => this.host.providerQuery(args),
-        providerConfiguration: () => this.host.preferences()?.providerBinaries,
-      })
-    }
-    return this.catalogs.then(classify)
+    return this.classified.result
   }
 
   /** The models last discovered, without asking any provider; empty before the first discovery. */
@@ -93,8 +143,12 @@ export class CatalogService {
     return this.classified?.result.filter((entry) => !this.providerOff(entry.provider)) ?? []
   }
 
-  invalidateCatalog() {
+  /** The setup or login of these providers changed (all of them when none is named): what they listed no longer counts. */
+  invalidateCatalog(...providers: AgentProvider[]) {
     this.catalogs = null
+    this.settled = null
+    if (!providers.length) this.good.clear()
+    for (const provider of providers) this.good.delete(provider)
   }
 
   /**

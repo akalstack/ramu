@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Alert, View } from 'react-native'
 import { limitChoiceOf, limitChoiceSwitches } from '@ramu/shared/chat/limitPolicy'
+import { hasModels, modelListNotice } from '@ramu/shared/providers/hostCatalogs'
 import { isGeneratedModelSet, recommendedSets } from '@ramu/shared/providers/modelDefaults'
 import { isModelListed } from '@ramu/shared/providers/modelVisibility'
 import { effortName, modelStepLabel, providerName } from '@ramu/shared/providers/providers'
@@ -64,6 +65,7 @@ export function ModelSetSettings({ host, locked }: { host: Host; locked: boolean
   if (host.state.status !== 'ready') return null
   const known = new Set(host.state.settings.map((setting) => setting.path))
   const catalogs = store.catalogs[host.computerId] ?? []
+  const missing = hasModels(catalogs) ? null : modelListNotice(store.modelLists?.[host.computerId]?.state ?? 'loading')
   const visible = store.appPreferences[host.computerId]?.visibleModels
   const models: PickedModel[] = catalogs.flatMap((catalog) =>
     catalog.models
@@ -73,9 +75,11 @@ export function ModelSetSettings({ host, locked }: { host: Host; locked: boolean
   return (
     <>
       {known.has('fallback.order') ? (
-        <FallbackOrder host={host} locked={locked} catalogs={catalogs} models={models} />
+        <FallbackOrder missing={missing} host={host} locked={locked} catalogs={catalogs} models={models} />
       ) : null}
-      {known.has('$models') ? <ModelSets host={host} locked={locked} catalogs={catalogs} models={models} /> : null}
+      {known.has('$models') ? (
+        <ModelSets missing={missing} host={host} locked={locked} catalogs={catalogs} models={models} />
+      ) : null}
     </>
   )
 }
@@ -84,11 +88,14 @@ export function ModelSetSettings({ host, locked }: { host: Host; locked: boolean
 function FallbackOrder({
   host,
   locked,
+  missing,
   catalogs,
   models,
 }: {
   host: Host
   locked: boolean
+  /** Why the host's models are not there to choose from; null once they are. */
+  missing: string | null
   catalogs: ProviderCatalog[]
   models: PickedModel[]
 }) {
@@ -208,6 +215,7 @@ function FallbackOrder({
       >
         {step ? (
           <StepChoices
+            missing={missing}
             step={step}
             catalogs={catalogs}
             models={models}
@@ -241,11 +249,14 @@ function FallbackOrder({
 function ModelSets({
   host,
   locked,
+  missing,
   catalogs,
   models,
 }: {
   host: Host
   locked: boolean
+  /** Why the host's models are not there to choose from; null once they are. */
+  missing: string | null
   catalogs: ProviderCatalog[]
   models: PickedModel[]
 }) {
@@ -253,13 +264,16 @@ function ModelSets({
   const { c } = useTheme()
   const [open, setOpen] = useState<string | null>(null)
   // A host that has never saved model sets uses the recommended ones; the first change stores them.
-  const value = (host.read('$models') as ModelPreferences | null | undefined) ?? recommendedSets(catalogs)
+  const saved = host.read('$models') as ModelPreferences | null | undefined
+  const value = saved ?? recommendedSets(catalogs)
   const save = (next: ModelPreferences) => {
     if (next !== value) host.set('$models', next)
   }
   const defaultSet = value.sets.find((set) => set.id === value.defaultSetId) ?? value.sets[0]
   const bySteps = (host.read('$models.defaultBarMode') ?? value.defaultBarMode ?? 'model') !== 'effort'
   const set = value.sets.find((entry) => entry.id === open)
+  // A stand-in made without the host's own models must not be stored as its sets.
+  if (!saved && missing) return <Hint>{say(missing)}</Hint>
   // A set removed elsewhere closes its sheet for good, so restoring it does not open the sheet by itself.
   if (open && !set) setOpen(null)
   return (
@@ -338,7 +352,8 @@ function ModelSets({
           accessibilityRole="button"
           disabled={locked}
           style={{ paddingVertical: space.m, opacity: locked ? control.disabledOpacity : 1 }}
-          onPress={() =>
+          onPress={() => {
+            if (missing) return Alert.alert(say('Restore model sets'), say(missing))
             Alert.alert(
               say('Reset {0} to defaults?', { 0: say('Model sets') }),
               say('Your model sets are replaced by the ones Ramu recommends for your providers.'),
@@ -347,7 +362,7 @@ function ModelSets({
                 { text: say('Reset'), style: 'destructive', onPress: () => save(recommendedSets(catalogs)) },
               ],
             )
-          }
+          }}
         >
           <RowLabel title={say('Restore model sets')} />
           <RotateCcw size={16} color={c.text2} />
@@ -356,6 +371,7 @@ function ModelSets({
       <Sheet open={!!set} onClose={() => setOpen(null)} title={set?.name || say('Unnamed set')}>
         {set ? (
           <SetEditor
+            missing={missing}
             key={set.id}
             value={value}
             setId={set.id}
@@ -377,6 +393,7 @@ function SetEditor({
   value,
   setId,
   computerId,
+  missing,
   catalogs,
   models,
   locked,
@@ -386,6 +403,8 @@ function SetEditor({
   value: ModelPreferences
   setId: string
   computerId: string
+  /** Why the host's models are not there to choose from; null once they are. */
+  missing: string | null
   catalogs: ProviderCatalog[]
   models: PickedModel[]
   locked: boolean
@@ -422,6 +441,7 @@ function SetEditor({
           </T>
         </View>
         <StepChoices
+          missing={missing}
           step={step}
           catalogs={catalogs}
           models={models}
@@ -631,6 +651,7 @@ function AddRow({
  */
 function StepChoices({
   step,
+  missing,
   catalogs,
   models,
   withSpeed,
@@ -640,6 +661,8 @@ function StepChoices({
   /** More choices below the model's own, hidden while the model itself is being chosen. */
   children?: ReactNode
   step: Step
+  /** Why the host's models are not there to choose from; null once they are. */
+  missing: string | null
   catalogs: ProviderCatalog[]
   models: PickedModel[]
   withSpeed?: boolean
@@ -678,7 +701,7 @@ function StepChoices({
               ))}
           </SheetGroup>
         ))}
-        {!providers.length ? <Hint>{say('No matching models')}</Hint> : null}
+        {!providers.length ? <Hint>{say(missing ?? 'No matching models')}</Hint> : null}
       </>
     )
   }

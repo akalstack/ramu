@@ -72,6 +72,7 @@ it('renders a legacy reveal control and labels older models when revealed or sel
         onChange() {},
         onStep() {},
         onPresets() {},
+        onProviders() {},
         effort: null,
       }),
     )

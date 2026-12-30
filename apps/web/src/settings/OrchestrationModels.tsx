@@ -34,7 +34,6 @@ export function OrchestrationModels({
   const models = useMemo(
     () =>
       catalogs
-        .filter((catalog) => !catalog.error)
         .flatMap((catalog) => catalog.models)
         .filter((model) => !model.isLegacy && isModelListed(draft.visibleModels, model)),
     [catalogs, draft.visibleModels],

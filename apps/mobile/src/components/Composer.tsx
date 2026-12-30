@@ -30,7 +30,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { useFocusEffect } from 'expo-router'
+import { router, useFocusEffect } from 'expo-router'
 import {
   ActivityIndicator,
   Image,
@@ -133,6 +133,7 @@ import { fill, useT, useSay } from '../i18n'
 import { translate, type TranslationValues } from '@ramu/shared/i18n'
 import { Chip, IconButton, Pill, Row, Segmented, Sheet, T, Toggle, tap, type Icon, SheetScrollView, Button } from './ui'
 import type { QueuedEdit } from './queuedEdit'
+import { modelListNotice } from '@ramu/shared/providers/hostCatalogs'
 import { modelTags } from '@ramu/shared/providers/modelTags'
 import { modelLabel as pickerLabel, modelSearchText, shortModelName } from '@ramu/shared/providers/modelLabel'
 import { matchesWords } from '@ramu/shared/search/matchWords'
@@ -235,6 +236,47 @@ const FIELD_LINE = 21
 // The message field grows to this height, then scrolls: whole lines, so none is cut in half at its end.
 const FIELD_MAX_HEIGHT = FIELD_LINE * 6
 
+/** In place of the models: why there are none to choose from, and what helps. */
+function NoModels({ computerId, onLeave }: { computerId: string; onLeave?: () => void }) {
+  const store = useStore()
+  const say = useSay()
+  const list = store.modelLists?.[computerId]
+  const offline = !store.isOnline(computerId)
+  const notice = offline
+    ? 'Reconnect this host to choose a model.'
+    : (modelListNotice(list ? list.state : 'loading') ?? 'Every model of this host is hidden in Settings › Providers.')
+  const signIn = !offline && list?.state === 'none'
+  const again = !offline && (list?.state === 'none' || list?.state === 'failed')
+  return (
+    <View style={{ padding: space.l, gap: space.m, alignItems: 'flex-start' }}>
+      <T tone="text2" accessibilityLiveRegion="polite">
+        {say(notice)}
+      </T>
+      {signIn && onLeave ? (
+        <Button
+          kind="secondary"
+          title={say('Set up a provider')}
+          onPress={() => {
+            // Settings shows the selected host's providers.
+            store.select(computerId)
+            onLeave()
+            afterDismissals(() => router.push('/settings/providers'))
+          }}
+        />
+      ) : null}
+      {again ? (
+        <Button
+          kind="secondary"
+          title={list?.reading ? say('Trying again…') : say('Try again')}
+          disabled={list?.reading}
+          // A host that answered with nothing asks its providers again.
+          onPress={() => store.readModelList(computerId, list?.state === 'none')}
+        />
+      ) : null}
+    </View>
+  )
+}
+
 /**
  * The model picker shows each provider's first models, with the rest of a provider one tap further and a search across
  * all of them, so it never draws hundreds of rows at once (OpenCode lists very many). Every tap only selects. The bar
@@ -315,6 +357,13 @@ export function ModelChip({
   const [query, setQuery] = useState('')
   const hostId = computerId ?? store.selected
   const prefs = store.modelPrefs[hostId]
+  const list = store.modelLists?.[hostId]
+  const missing = !!list && list.state !== 'ready'
+  const readModelList = store.readModelList
+  // The picker says why there is no list; opening it asks for one again.
+  useEffect(() => {
+    if ((open || opened) && missing) readModelList(hostId)
+  }, [open, opened, missing, hostId, readModelList])
   // This phone's own choice, then the shared mobile setting, then the computer's. Changing it here only changes the list.
   const flow = useModelFlow(hostId).effective.value
   const [mode, setMode] = useState<'model' | 'effort'>(flow)
@@ -423,7 +472,6 @@ export function ModelChip({
           setQuery('')
         }
       : undefined
-  const offline = !store.isOnline(hostId)
   const providerCount = provider ? models.filter((m) => m.provider === provider).length : models.length
   const searchProps = {
     value: query,
@@ -572,9 +620,13 @@ export function ModelChip({
                   </Row>
                 ) : null}
                 {!shown.length ? (
-                  <T tone="text2" style={{ padding: space.l }}>
-                    {say('No model matches.')}
-                  </T>
+                  missing ? (
+                    <NoModels computerId={hostId} />
+                  ) : (
+                    <T tone="text2" style={{ padding: space.l }}>
+                      {say('No model matches.')}
+                    </T>
+                  )
                 ) : null}
               </View>
             ) : (
@@ -674,13 +726,7 @@ export function ModelChip({
                     </View>
                   )
                 })}
-                {!providers.length ? (
-                  <T tone="text2" style={{ padding: space.l }}>
-                    {offline
-                      ? say('Reconnect this host to choose a model.')
-                      : say('This host has not reported any models yet.')}
-                  </T>
-                ) : null}
+                {!providers.length ? <NoModels computerId={hostId} onLeave={cancel} /> : null}
               </View>
             )}
           </SheetScrollView>
@@ -2963,6 +3009,11 @@ function ChoiceBar({
         {fromStep ? (
           <T size={font.caption} tone="text2">
             {say('Effort set by this step')}
+          </T>
+        ) : !model && effort ? (
+          // Its levels are not known without the list, but what it runs at is.
+          <T size={font.caption} tone="text2">
+            {say(effortName(effort))}
           </T>
         ) : model && !model.efforts.length ? (
           <T size={font.caption} tone="text2">
