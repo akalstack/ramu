@@ -1,6 +1,7 @@
 import { VIEW_ONLY_WRITE_NOTICE } from '../../../composer/viewerAccess'
 import { useEffect, useState } from 'react'
-import { LoaderCircle, Paperclip, PenLine } from '@/icons'
+import { LoadingIcon } from '@/components/loading-icon'
+import { Paperclip, PenLine } from '@/icons'
 import { Button } from '@/components/desktop-button'
 import { Checkbox } from '@/components/desktop-checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/dialog'
@@ -160,7 +161,7 @@ export function EditFromHereDialog({
             disabled={readOnly || busy || !!offlineHost}
             onClick={() => void rewind()}
           >
-            {busy && <LoaderCircle className="animate-spin" />}
+            {busy && <LoadingIcon />}
             {t('Change message')}
           </Button>
         </div>

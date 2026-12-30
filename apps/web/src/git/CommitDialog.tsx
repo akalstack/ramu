@@ -1,6 +1,7 @@
 import { errorText } from '../lib/errors'
 import { useEffect, useMemo, useState } from 'react'
-import { GitBranch, LoaderCircle, Sparkles } from '@/icons'
+import { LoadingIcon } from '@/components/loading-icon'
+import { GitBranch, Sparkles } from '@/icons'
 import type { CommitAction, CommitBranchOptions, GitStatus, GitStatusEntry } from '@ramu/shared/types'
 import { Button } from '@/components/desktop-button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -491,7 +492,7 @@ function CommitForm({ request, onDone }: { request: Request; onDone: (plan: Comm
             autoFocus
             onClick={submit}
           >
-            {!branchInfo && <LoaderCircle className="animate-spin" />}
+            {!branchInfo && <LoadingIcon />}
             {submitLabel}
             <span className="font-normal opacity-80">{selected.length}</span>
           </Button>

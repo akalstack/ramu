@@ -147,8 +147,6 @@ import {
   ListOrdered as BaseListOrdered,
   ListTodo as BaseListTodo,
   ListTree as BaseListTree,
-  Loader2 as BaseLoader2,
-  LoaderCircle as BaseLoaderCircle,
   Lock as BaseLock,
   LockOpen as BaseLockOpen,
   LogIn as BaseLogIn,
@@ -435,8 +433,6 @@ export const ListFilter = themed('ListFilter', BaseListFilter)
 export const ListOrdered = themed('ListOrdered', BaseListOrdered)
 export const ListTodo = themed('ListTodo', BaseListTodo)
 export const ListTree = themed('ListTree', BaseListTree)
-export const Loader2 = themed('LoaderCircle', BaseLoader2)
-export const LoaderCircle = themed('LoaderCircle', BaseLoaderCircle)
 export const Lock = themed('Lock', BaseLock)
 export const LockOpen = themed('LockOpen', BaseLockOpen)
 export const LogIn = themed('LogIn', BaseLogIn)

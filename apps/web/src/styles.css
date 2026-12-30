@@ -1270,7 +1270,7 @@ body {
 }
 /* components/refresh-icon.tsx, which stops it at the end of a turn. */
 .refresh-turn {
-  animation: spin 0.8s linear infinite;
+  animation: spin 1s linear infinite;
 }
 
 /* Hovering a message reveals its time and a copy button, like Codex. */
